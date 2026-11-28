@@ -84,7 +84,7 @@ test('the time toggle reveals the slider and starts at the earliest year; the la
     // never on the timeline — and the status bar says so instead of hiding it.
     await expect(page.locator('.map-marker')).toHaveCount(2);
     await expect(page.locator('.map-marker[data-key="gamma"]')).toHaveCount(0);
-    await expect(page.getByText(/without a date/i)).toBeVisible();
+    await expect(page.locator(".map-status-text").getByText(/without a date/i)).toBeVisible();
 });
 
 test('a parent→child birthplace line appears once the child is born; turning the mode off brings the ordinary map back', async ({ page }) => {
