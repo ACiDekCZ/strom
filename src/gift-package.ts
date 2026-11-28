@@ -24,7 +24,8 @@
  * failure (out of memory among them) is noted and the next one follows.
  */
 
-import type { Person, PersonId, StromData } from './types.js';
+import type { HouseId, Person, PersonId, StromData } from './types.js';
+import type { HouseMapShots } from './house-map-shot.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
@@ -276,6 +277,11 @@ export interface GiftPackageEnv {
     pause?: () => Promise<void>;
     /** Today (who is living, dates on the outputs); default the clock. */
     now?: Date;
+    /**
+     * The cuts of the map of the package's houses (spec 145 T10), made from the protected data for the pages' house
+     * pages (with the layer switch) and the book's Houses chapter (today's map); none: their locations in words.
+     */
+    houseShots?: (data: StromData) => Promise<ReadonlyMap<HouseId, HouseMapShots>>;
 }
 
 export interface GiftPackageInput {
@@ -500,6 +506,14 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             end();
         }
 
+        // The cuts of the map of the houses (spec 145 T10): pictures in the pages and the book, unless the package
+        // leaves the locations out; none (offline, no consent to the map, an error): the locations in words.
+        let houseShots: ReadonlyMap<HouseId, HouseMapShots> | null = null;
+        if ((parts.pages || parts.book) && settings.houseLocations !== false && env.houseShots) {
+            try { houseShots = await env.houseShots(data); } catch { houseShots = null; }
+            checkAbort(signal);
+        }
+
         // 3. The family pages: the whole cut as a set of files under its folder.
         if (parts.pages) {
             begin('pages');
@@ -510,6 +524,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 clips: settings.photos ? 'full' : 'none', photos: settings.photos ? 'full' : 'none',
                 map: choices.include.map, groups: { ...choices.groups }, timelines: choices.include.timelines, houses: choices.houses, now,
                 ...(settings.houseLocations === false ? { houseLocations: false } : {}),
+                ...(houseShots?.size ? { houseMapShots: houseShots } : {}),
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
             const total = pageSetRenderedPages(set).length;
@@ -540,12 +555,15 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...base, ...remembered,
                 parts: { ...base.parts, ...(remembered.parts ?? {}), families: true },
                 selection: { kind: 'tree' }, privacy: 'full', lang,
+                // The houses' locations by the package's switch (spec 145 T10), not the book's remembered one.
+                houseMaps: settings.houseLocations !== false,
             };
             delete options.title;
             let since = 0;
             const html = await buildFamilyBookAsync(data, options, {
                 treeName: input.treeName, dateLabel, forSave: true, now,
                 ...(env.fonts?.book ? { fontCss: env.fonts.book } : {}),
+                ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
             }, async (s) => {
                 tick(s.k, s.n);
                 if (++since >= BATCH_PAGES) { since = 0; await hold(); } else checkAbort(signal);

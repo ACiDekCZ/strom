@@ -11,7 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings, HouseId, PersonId, StromData } from '../types.js';
 import { SettingsManager } from '../settings.js';
 import { applyContentOptions } from '../privacy.js';
-import { defaultGiftPrivacy, giftProtectedData } from '../gift-tree.js';
+import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, giftProtectedData, type GiftSettings } from '../gift-tree.js';
+import { buildGiftPackage, type GiftPackageEnv } from '../gift-package.js';
+import { blobBytes, readZipEntries } from './helpers/zip-read.js';
 import { houseShotRequests } from '../ui/house-map-shots.js';
 import { buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml } from '../family-pages-html.js';
@@ -333,6 +335,10 @@ describe('the book: "House locations and maps" (spec 145 T3, T10)', () => {
         expect(old).toContain('<img class="book-house-map-img" src="data:image/png;base64,CCCC"');
         expect(old).toContain('49.6000° N, 15.3000° E · Dnešní poloha · shoda čísla ověřená');
         expect(old).toContain('© přispěvatelé OpenStreetMap, licence ODbL');
+        // "Open elsewhere" (T10): the point's links on screen, left out of the print.
+        expect(old).toMatch(/<p class="book-house-map-else">.*openstreetmap\.org\/\?mlat=49\.60000/);
+        const html = buildFamilyBook(houseTree(), opts(), { dateLabel: 'x', ...env });
+        expect(html.slice(html.indexOf('@media print'))).toMatch(/\.book-house-map-else \{ display: none/);
         // A house with people of the last ~100 years: its location too (T10), the cut where one was made.
         const living = houseCh(ch, HOUSE_ID);
         expect(living).toContain('book-house-map');
@@ -430,6 +436,51 @@ describe('"House location in outputs" (spec 145 T10): the setting and every outp
         expect(on.houses?.[OLD_HOUSE_ID]?.location).toBeUndefined();
         const off = giftProtectedData(data, cut as never, defaultGiftPrivacy(), { photos: true, currentYear: 2026, houseLocations: false });
         expect(JSON.stringify(off.houses ?? {})).not.toContain('"lat"');
+    });
+
+    it('the gift: the house of people of the last ~100 years with its map in the pages (cuts with the layer switch, coordinates, certainty, Open elsewhere) and the book; Hide: none asked for', async () => {
+        const data = houseTree();
+        const settings = (houseLocations?: boolean): GiftSettings => ({
+            cut: { recipients: ['bohuslava' as PersonId], depth: 'all', branches: {} }, privacy: defaultGiftPrivacy(), parts: defaultGiftParts(),
+            photos: true, fan: defaultGiftFan(), cards: 'detailed',
+            letter: { lang: 'en', motif: 'none', salutation: 'Dear', message: 'For [name].', signature: 'Aunt', date: '2026-12-20' },
+            ...(houseLocations === undefined ? {} : { houseLocations }),
+        });
+        const shot = (view: string, label: string, b64: string) => ({ view, label, src: `data:image/png;base64,${b64}`, width: 600, height: 300, attribution: 'a' });
+        const asked: string[][] = [];
+        const env: GiftPackageEnv = {
+            now: HOUSE_NOW, pause: async () => {},
+            app: async (d) => new Blob([JSON.stringify(d)]),
+            book: { parts: { ...defaultBookOptions('en').parts, houses: true } },
+            houseShots: async (d) => {
+                asked.push(Object.keys(d.houses ?? {}).filter(k => d.houses![k]!.location));
+                return new Map([[HOUSE_ID as HouseId, { today: shot('today', 'Today', 'TODAYCUT'), layers: [shot('old', '1950s', 'OLDCUT')] }]]);
+            },
+        };
+        const files = async (houseLocations?: boolean) => readZipEntries(await blobBytes((await buildGiftPackage({
+            data: houseTree(), settings: settings(houseLocations), treeName: 'Prouzal', env,
+        })).blob)).map(e => ({ path: e.path, text: new TextDecoder().decode(e.data) }));
+        const on = await files();
+        expect(asked.length).toBe(1);
+        expect(asked[0]).toContain(HOUSE_ID);
+        const housePage = on.find(f => f.text.includes('data:image/png;base64,TODAYCUT') && f.text.includes('hmap-sw-in'));
+        expect(housePage, 'the pages\' house page with its cuts').toBeTruthy();
+        expect(housePage!.text).toContain('data:image/png;base64,OLDCUT');
+        expect(housePage!.text.match(/class="hmap-sw-in"/g)?.length).toBe(2);
+        expect(housePage!.text).toContain('49.5000° N, 15.2000° E');
+        expect(housePage!.text).toContain('openstreetmap.org/?mlat=49.50000');
+        expect(housePage!.text).not.toContain('data-hmap-act');
+        const book = on.find(f => f.text.includes('id="book-houses"'));
+        expect(book, 'the book with its Houses chapter').toBeTruthy();
+        expect(book!.text).toContain('<img class="book-house-map-img" src="data:image/png;base64,TODAYCUT"');
+        expect(book!.text).toContain('49.5000° N, 15.2000° E');
+        expect(book!.text).toContain('class="book-house-map-else"');
+        // The package's Hide: no cut asked for, no map anywhere.
+        asked.length = 0;
+        const off = await files(false);
+        expect(asked).toEqual([]);
+        for (const f of off) expect(f.text.includes('TODAYCUT') || f.text.includes('49.5000° N'), f.path).toBe(false);
+        expect(data.houses![HOUSE_ID].location).toBeDefined();
     });
 
     it('the cuts asked for: every house with a location (the recent one too), none when the output hides them', () => {

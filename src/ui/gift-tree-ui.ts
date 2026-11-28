@@ -8,13 +8,17 @@
  * it and changes it. × and Escape make nothing and remember the settings.
  */
 
-import type { CardDensity, Person, PersonId, StromData, TreeId } from '../types.js';
+import type { CardDensity, HouseId, Person, PersonId, StromData, TreeId } from '../types.js';
 import type { CardFieldSettings } from '../card-fields.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
 import { bindOutputSwitches, outputSwitchHtml } from './output-switch.js';
+import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
+import { collectHouses } from '../houses.js';
+import { houseStatus } from '../house-bridge.js';
+import type { HouseMapShots } from '../house-map-shot.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { shownName } from '../person-name.js';
 import { personInitials } from '../initials.js';
@@ -301,7 +305,8 @@ function giftCardsView(cards: GiftCards): { cardDensity: CardDensity; cardFields
 }
 
 /** What the making needs from the app: the app's file, PNG drawing, fonts, the book's and pages' remembered choices, the fan's look. */
-function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: (html: string) => void): GiftPackageEnv {
+function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: (html: string) => void,
+    houseShots?: GiftPackageEnv['houseShots']): GiftPackageEnv {
     const memory = loadBookMemory(bookStorage(), treeId);
     const book = bookOptionsFromMemory(settings.letter.lang, memory, { kind: 'tree' });
     const colorMode = TreeRenderer.getFanColorMode();
@@ -327,6 +332,7 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
             if (html.includes('STROMPOOL')) void textBlobWithImages(html).then(b => b.text()).then(onCover, () => undefined);
             return html;
         },
+        ...(houseShots ? { houseShots } : {}),
     };
 }
 
@@ -701,6 +707,16 @@ function branchRelation(u: GiftUi, b: GiftBranch): { kin: string; path: string }
 
 export const giftTreeMethods = uiModule({
     /**
+     * The cuts of the map of a package's houses (spec 145 T10), from its protected data: today's map and the
+     * research's layers around each house whose location the package shows, made once and kept (as the pages').
+     */
+    async giftHouseShots(data: StromData, lang: GiftSettings['letter']['lang']): Promise<ReadonlyMap<HouseId, HouseMapShots>> {
+        const b = this.houseResearchBridge();
+        const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
+        return prepareHouseShots(houseShotRequests(data, collectHouses(data), () => null, new Date(), layers), lang);
+    },
+
+    /**
      * Open the guide (`window.Strom.UI.showGiftTree`): for a person (default:
      * the person in focus), a couple or a list; it starts from what was
      * remembered for them (§9) or from the defaults.
@@ -871,7 +887,7 @@ export const giftTreeMethods = uiModule({
                     if (p.size !== undefined) run.sizes.set(p.step, p.size);
                     this.giftRunTick(run);
                 },
-                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }),
+                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d) => this.giftHouseShots(d, settings.letter.lang)),
             });
             if (ui !== u || u.run !== run) return;
             run.phase = 'done';
@@ -960,7 +976,7 @@ export const giftTreeMethods = uiModule({
                 onProgress: (p) => { info.progress = p; this.giftRunTick(run); },
                 onPersonDone: (row) => { info.done.push(row); this.giftRunTick(run); },
                 ...(folder ? { onPersonZip: async (name: string, blob: Blob) => { await writeToFolder(folder, name, blob); info.written.push(name); } } : {}),
-                env: giftPackageEnv(treeId, common, () => undefined),
+                env: giftPackageEnv(treeId, common, () => undefined, (d) => this.giftHouseShots(d, common.letter.lang)),
             });
             if (ui !== u || u.run !== run) return;
             run.ctrl = null;

@@ -203,6 +203,11 @@ ${PERSON_PAGE_CHART_CSS}
 .book-house-map figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1px 12px; margin-top: 3px; font: 9pt ${SANS}; color: #5c5546; }
 .book-house-map--words figcaption { margin-top: 0; }
 .book-house-map-pos, .book-house-map-attr { overflow-wrap: anywhere; min-width: 0; }
+.book-house-map-else { margin: -4px 0 10px; font: 9pt ${SANS}; color: #5c5546; }
+.book-house-map-else .hmap-else { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.book-house-map-else a { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.book-house-map-else .hmap-else-sep { color: #a39a86; }
+.book-house-map-else .hmap-else-note { font-style: italic; }
 .book-house-story { margin: 4px 0 10px; }
 .book-house-story h4.book-house-story-title { font-style: italic; font-weight: 400; color: #4a4438; }
 .book-house-story-src { margin: 2px 0 0; text-align: left; }
@@ -280,7 +285,7 @@ ${STORY_COMPARE_CSS}
     .book { max-width: none; }
     .book-sheet { padding: 0; margin: 0; box-shadow: none; background: #fff; }
     .book-sheet + .book-sheet { break-before: page; }
-    .book-toolbar, .book-nv, .book-compare, .book-story-approve, .book-research-controls { display: none !important; }
+    .book-toolbar, .book-nv, .book-compare, .book-story-approve, .book-research-controls, .book-house-map-else { display: none !important; }
     .book-title-page { min-height: 240mm; }
     a { text-decoration: none; }
     .book-source-scan a[data-print]::after { content: attr(data-print); }

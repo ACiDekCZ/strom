@@ -32,7 +32,7 @@ import { shownName } from './person-name.js';
 import { houseInteresting, houseTitle, type TreeHouse } from './houses.js';
 import { houseTreeRows, pictureSrc } from './house-page.js';
 import { researchSourceRef } from './research-link.js';
-import { houseCoordsText, houseSureText, type HouseMapPoint } from './house-map.js';
+import { houseCoordsText, houseElsewhereHtml, houseSureText, type HouseMapPoint } from './house-map.js';
 import type { HouseMapShot } from './house-map-shot.js';
 
 /** One house of the chapter: as the index of houses shows it, with the research's result for its sources and building. */
@@ -190,6 +190,8 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
             parts.push(`<figure class="book-house-map${shot ? '' : ' book-house-map--words'}">${img}<figcaption>`
                 + `<span class="book-house-map-pos">${esc(houseCoordsText(e.map.point))} · ${esc(houseSureText(ctx.lang, e.map.sure))}</span>`
                 + `${attr}</figcaption></figure>`);
+            // "Open elsewhere" (spec 145 T10): the links of the house's point on screen, not in the print.
+            parts.push(`<p class="book-house-map-else">${houseElsewhereHtml(e.map.point, ctx.lang)}</p>`);
         }
 
         // Numbers over time: a number's years before the last ~100 years ("1838–" when the span reaches them).
