@@ -492,6 +492,18 @@ describe('spec 145 T1: the look of a house', () => {
         expect(old.town).toMatchObject({ id: 'A0002' });
     });
 
+    it('spec 145 T9: summary.located and summary.look read as booleans, missing in an older research', () => {
+        const row = sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, located: true, look: false } })!;
+        expect(row.summary).toMatchObject({ located: true, look: false });
+        // An older research sends neither: not known, not "no".
+        const old = sanitizeHouseRow(MILL_ROW)!;
+        expect(old.summary).not.toHaveProperty('located');
+        expect(old.summary).not.toHaveProperty('look');
+        const odd = sanitizeHouseRow({ ...MILL_ROW, summary: { ...MILL_ROW.summary, located: 'yes', look: 1 } })!;
+        expect(odd.summary).not.toHaveProperty('located');
+        expect(odd.summary).not.toHaveProperty('look');
+    });
+
     it('the task of the look: work house with look true in the row and in the detail', () => {
         expect(sanitizeHouseRow({ ...QUEUED_ROW, work: 'house', look: true })).toMatchObject({ work: 'house', look: true });
         expect(sanitizeHouseRow({ ...QUEUED_ROW, work: 'house', look: 'yes' })).not.toHaveProperty('look');

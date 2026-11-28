@@ -76,6 +76,10 @@ export interface HouseSummary {
     unknown: number;
     materials: number;
     passed: number;
+    /** spec 145 T9 (`house.located`): the research placed the house on the map; missing = not known (older research). */
+    located?: boolean;
+    /** spec 145 T9 (`house.lookKnown`): the house's look is known; missing = not known (older research). */
+    look?: boolean;
 }
 
 /** One row of `GET /houses` (a house with a record, a task or material). */
@@ -635,6 +639,8 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
         summary: {
             events: count(s.events), holders: count(s.holders), residents: count(s.residents),
             unknown: count(s.unknown), materials: count(s.materials), passed: count(s.passed),
+            ...opt('located', typeof s.located === 'boolean' ? s.located : undefined),
+            ...opt('look', typeof s.look === 'boolean' ? s.look : undefined),
         },
     };
 }

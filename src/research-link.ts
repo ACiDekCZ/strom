@@ -3987,7 +3987,10 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     'house.chat', 'house.look',
     // spec 145 T4: the house's story (`story` of `GET /houses/<ref>`, `POST /houses/story`, `story?house=A…`; only where
     // the research has its agent: never in an archive or the demo).
-    'house.story'] as const;
+    'house.story',
+    // spec 145 T9: `summary.located` (the research placed the house on the map) and `summary.look` (its look is known)
+    // in each row of `GET /houses`; an older research sends neither (= not known, not "no").
+    'house.located', 'house.lookKnown'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 /** `/status.features`: the houses' reads, `/status.houses` and the task kind `house` (`kind=house`, `known=house`). */
 export const HOUSE_FEATURE: HouseFeature = 'house';
