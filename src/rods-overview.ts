@@ -6,7 +6,8 @@
  */
 
 import { Rod, RodId } from './lineage.js';
-import { Person, StromData } from './types.js';
+import { Person, PersonId, StromData } from './types.js';
+import { LIVED_FACT_KINDS, type TreeHouse } from './houses.js';
 import { normalizeSearchText } from './name-search.js';
 import { isLivingPerson } from './privacy.js';
 
@@ -128,4 +129,48 @@ export function rodLivingCount(rod: Rod, data: StromData, year: number, bounds: 
         if (p && !p.isPlaceholder && isLivingPerson(p, year, bounds)) n++;
     }
     return n;
+}
+
+/** A house of a family line and the years of the line's facts there (none when no fact has a year). */
+export interface RodHouse {
+    house: TreeHouse;
+    from?: number;
+    to?: number;
+    /** The line's people with a fact at the house. */
+    people: number;
+}
+
+/**
+ * The houses of a family line (spec 145 T9 §6): those where one of its people
+ * (members and those who married in, real people only, as the line's size
+ * counts them) has a birth, marriage, census, residence or death. The main
+ * house is the one with the longest span of those people's years there; on a
+ * tie the one with more of them, then the earlier start. `main` holds every
+ * house tied in all of it (the first is shown); empty without a house.
+ */
+export function rodHouses(data: StromData, rod: Rod, houses: readonly TreeHouse[]): { count: number; main: RodHouse[] } {
+    const people = new Set<PersonId>();
+    const real = (id: PersonId): boolean => { const p = data.persons[id]; return !!p && !p.isPlaceholder; };
+    for (const id of rod.memberIds) if (real(id)) people.add(id);
+    for (const s of rod.spouses) if (real(s.personId)) people.add(s.personId);
+    const found: RodHouse[] = [];
+    for (const house of houses) {
+        const who = new Set<PersonId>();
+        let from: number | undefined;
+        let to: number | undefined;
+        for (const f of house.facts) {
+            if (!LIVED_FACT_KINDS.has(f.kind) || !people.has(f.personId)) continue;
+            who.add(f.personId);
+            if (f.year === undefined) continue;
+            from = from === undefined ? f.year : Math.min(from, f.year);
+            to = to === undefined ? f.year : Math.max(to, f.year);
+        }
+        if (who.size > 0) found.push({ house, ...(from !== undefined ? { from, to: to! } : {}), people: who.size });
+    }
+    const span = (h: RodHouse): number => h.from === undefined ? -1 : h.to! - h.from;
+    const by = (a: RodHouse, b: RodHouse): number => span(b) - span(a) || b.people - a.people
+        || (a.from ?? Number.MAX_SAFE_INTEGER) - (b.from ?? Number.MAX_SAFE_INTEGER);
+    const ranked = [...found].sort(by);
+    const main = ranked.filter(h => by(h, ranked[0]!) === 0);
+    return { count: found.length, main };
 }

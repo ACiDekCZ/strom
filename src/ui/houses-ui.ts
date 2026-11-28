@@ -115,13 +115,15 @@ export const housesMethods = uiModule({
 
     /**
      * Open the Houses window: `town` shows one town only, `house` opens its
-     * row; `parent` is the dialog it came from (back to it on close).
+     * row; `onlyHistory` starts with the chip "With history" on (spec 145 T9,
+     * the tree overview); `parent` is the dialog it came from (back to it on close).
      */
-    showHousesWindow(opts: { town?: string; house?: HouseId; parent?: string } = {}): void {
+    showHousesWindow(opts: { town?: string; house?: HouseId; onlyHistory?: boolean; parent?: string } = {}): void {
         const data = DataManager.getData();
         const parent = opts.parent ?? null;
         state = freshState(parent);
         if (opts.town) state.filter.town = placeKey(opts.town);
+        if (opts.onlyHistory) state.filter.onlyHistory = true;
         this.loadHouses(data);
         if (opts.house) {
             const h = state.byId.get(opts.house);
