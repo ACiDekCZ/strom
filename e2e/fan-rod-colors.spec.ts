@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, seedTree, SeedPerson } from './helpers.js';
+import { openApp, seedTree, SeedPerson, choosePrivacyIn } from './helpers.js';
 
 /**
  * The fan in family-line colours (spec 114 §4, §5): the legend in parts by
@@ -468,6 +468,8 @@ test('fan family lines: print and the poster carry the highlight (spec 114 §7)'
     await page.evaluate(() => window.Strom.UI.showPosterDialog());
     const poster = page.locator('#poster-modal');
     await expect(poster).toBeVisible();
+    // The line is named after a living person; the poster's default protection (spec 151 §4) would shorten it.
+    await choosePrivacyIn(poster, '#poster-privacy-section', 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         poster.locator('.menu-option', { hasText: 'SVG' }).click(),
