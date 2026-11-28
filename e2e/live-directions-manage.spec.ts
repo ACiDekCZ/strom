@@ -125,7 +125,7 @@ test.describe('directions managed through the bridge', () => {
         await more.click();
         const menu = page.locator('#live-direction-menu');
         await expect(menu.locator('.research-direction-menu__item')).toHaveText([
-            /^Edit/, /^Pause/, /^End…/, /^Move up/, /^Move to the top/, /^Save as list…/, /^Check the line…/, /^Work on this direction/,
+            /^Edit/, /^Pause/, /^End…/, /^Move up/, /^Move to the top/, /^Save as list…/, /^Check the direction…/, /^Work on this direction/,
         ]);
         // Lists of people are the app's own: Save as list… also while the tree follows the research.
         await expect(menu.locator('[role="separator"]')).toHaveCount(3);

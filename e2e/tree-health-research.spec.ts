@@ -56,7 +56,7 @@ test.describe('tree check with a research', () => {
         await expect(dlg(page).locator('.kst-dlg-sub')).toContainText('research linked');
         await expect(dlg(page).locator('[data-scope="line"]')).toBeVisible();
         await expect(dlg(page).locator('.kst-builtins')).toContainText('Certainty of research facts');
-        await expect(dlg(page).locator('.kst-builtins')).toContainText('Lines and queue');
+        await expect(dlg(page).locator('.kst-builtins')).toContainText('Directions and queue');
         // No AI checks yet: the research without `health.ai` says so, the update with the terminal mark.
         await expect(dlg(page).locator('[data-kdlg-sec="ai"]')).toContainText('cannot run AI checks yet');
         await expect(dlg(page).locator('[data-kdlg="update"] .research-open-mark')).toHaveCount(1);
@@ -68,7 +68,7 @@ test.describe('tree check with a research', () => {
         expect(asked).toEqual(['tree']);
         const builtins = section(page, 'builtins');
         await expect(builtins.locator('[data-src="r-confirm"] .kst-src-v')).toHaveText('3 facts to confirm');
-        await expect(builtins.locator('[data-src="r-lines"] .kst-src-v')).toHaveText('2 lines, 1 stuck · queue 1 open, 0 parked');
+        await expect(builtins.locator('[data-src="r-lines"] .kst-src-v')).toHaveText('2 directions, 1 stuck · queue 1 open, 0 parked');
         await expect(builtins.locator('[data-src="r-decide"] .kst-src-v')).toHaveText('2 waiting');
         await expect(builtins.locator('.kst-src-why')).toHaveCount(0);
         const steps = section(page, 'steps');
@@ -124,7 +124,7 @@ test.describe('tree check with a research', () => {
         await page.keyboard.press('Escape');
         await expect(page.locator('#person-page-modal')).toHaveCount(0);
 
-        // A line's ⋯: "Check the line…".
+        // A line's ⋯: "Check the direction…".
         await openOverview(page);
         await directionRow(page, 'G0001').locator('.research-direction__more').click();
         await page.locator('#live-direction-menu [data-do="health"]').click();
@@ -132,7 +132,7 @@ test.describe('tree check with a research', () => {
         await expect(dlg(page).locator('[data-scope="line"]')).toHaveAttribute('aria-pressed', 'true');
         await expect(dlg(page).locator('[data-scope="line"]')).toContainText('Předci: Jan Fíšek');
         await dlg(page).locator('[data-kdlg="go"]').click();
-        await expect(report(page).locator('.kst-sub')).toContainText('line Předci: Jan Fíšek');
+        await expect(report(page).locator('.kst-sub')).toContainText('direction Předci: Jan Fíšek');
         await expect.poll(() => asked.at(-1)).toBe('line:G0001');
     });
 });

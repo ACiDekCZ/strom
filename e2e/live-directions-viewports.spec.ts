@@ -349,7 +349,7 @@ test.describe('directions on every screen', () => {
         await expect(menu).toHaveAttribute('role', 'menu');
         // Save as list… too: lists of people are the app's own, open while the tree follows the research; the line's check (spec 091 §1).
         await expect(menu.locator('[role="menuitem"]')).toHaveCount(4);
-        await expect(menu.locator('[data-do]')).toHaveText([/^End…/, /^Save as list…/, /^Check the line…/, /Work on this direction/]);
+        await expect(menu.locator('[data-do]')).toHaveText([/^End…/, /^Save as list…/, /^Check the direction…/, /Work on this direction/]);
         await expect(menu.locator('[data-do="work"] .research-ai-badge')).toHaveCount(1);
         await expect(menu.locator('[data-do="work"] .research-open-mark')).toHaveCount(1);
         await page.keyboard.press('ArrowDown');
@@ -365,7 +365,7 @@ test.describe('directions on every screen', () => {
         const third = directionRow(page, 'G0004');
         await third.locator('.research-direction__head').click();
         await third.locator('[data-do="more"]').click();
-        await expect(menu.locator('[data-do]')).toHaveText([/^End…/, 'Move to the top', /^Save as list…/, /^Check the line…/]);
+        await expect(menu.locator('[data-do]')).toHaveText([/^End…/, 'Move to the top', /^Save as list…/, /^Check the direction…/]);
         await menu.locator('[data-do="top"]').click();
         await expect.poll(() => directionWrites(b).length).toBe(1);
         expect(directionWrites(b)[0]).toMatchObject({ path: 'directions/order', body: { order: ['G0004', 'G0001', 'G0006', 'G0002'] } });

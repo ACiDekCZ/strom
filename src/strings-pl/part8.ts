@@ -1466,7 +1466,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             dDate: 'data zgonu', dPlace: 'miejsce zgonu', dSrc: 'źródło zgonu',
         },
         // §7 kontrole w komórkach
-        sev: { error: 'błąd', warning: 'do sprawdzenia', info: 'trop', unusual: 'nietypowe' },
+        sev: { error: 'błąd', warning: 'do sprawdzenia', info: 'wskazówka', unusual: 'nietypowe' },
         unusualChecked: 'Nietypowe, ale sprawdzone',
         notError: 'To nie błąd',
         reReport: 'Zgłaszaj ponownie',
@@ -1482,7 +1482,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         legendText: {
             error: 'Dane są ze sobą sprzeczne.',
             warning: 'Nietypowa wartość warta sprawdzenia.',
-            info: 'Trop do poszukiwań, nie błąd.',
+            info: 'Wskazówka do poszukiwań, nie błąd.',
             unusual: 'Ustalenie oznaczone „To nie błąd”.',
             uncertain: 'Około, przed, po lub zakres; nie jest to ustalenie.',
             reliability: 'W kolumnach Wiarygodność i badanie; przy związkach w grupie Ślub, przy wydarzeniach w grupie Źródło.',
@@ -1677,7 +1677,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         citesTitle: 'Pozostałe cytowania',
         noFindingsTitle: 'Bez błędów i rzeczy do sprawdzenia',
         noFindingsText: (n: number) => (n > 0
-            ? `Kontrole nie znalazły niczego, co warto sprawdzić. Tropy (${n}) są w Jakości danych.`
+            ? `Kontrole nie znalazły niczego, co warto sprawdzić. Wskazówki (${n}) są w Jakości danych.`
             : 'Kontrole nie znalazły niczego, co warto sprawdzić.'),
         nothingMissingTitle: 'Niczego nie brakuje',
         nothingMissingText: (n: number) => `Wszystkie śledzone pola (urodzenie, związki, zgon i ich źródła) są wypełnione ${n === 1 ? 'u jedynej osoby' : `u wszystkich osób (${n})`}.`,
