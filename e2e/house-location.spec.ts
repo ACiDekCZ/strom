@@ -5,13 +5,15 @@ import { openApp, seedTree, seedSetting, SeedPerson } from './helpers.js';
 import { fakeBridge, openResearch, poll, BRIDGE } from './research-bridge.js';
 
 /**
- * A house's location in outputs (spec 145 T3): the book's Houses chapter with a
- * cut of today's map at a house of old times only, none at a house with a
- * living person; the option "House locations" off; "Hide location in outputs"
- * on the house page (one undo step) taking it out of the book and the HTML;
- * the saved house page and the family pages with the cut as a picture in the
- * file, opened offline; a second save offline served from what is kept; the
- * research's historical layer beside today's map.
+ * A house's location in outputs (spec 145 T3, T10): the book's Houses chapter
+ * with a cut of today's map at every house with a location, the house with a
+ * living person too (its people still protected); the option "House locations
+ * and maps" off; "Hide location in outputs" on the house page (one undo step)
+ * taking it out of the book and the HTML; the saved house page's dialog (spec
+ * 151 §7) with its switch "House location and map"; the saved house page and
+ * the family pages with the cut as a picture in the file, opened offline; a
+ * second save offline served from what is kept; the research's historical
+ * layer beside today's map, with the layer switch in the file.
  *
  * Fake tiles and a fake layer answered here (nothing reaches a map server);
  * invented village Bělokamen: čp. 16 of the Prouzals (1820–1910), čp. 7 of
@@ -108,15 +110,30 @@ async function openHousePage(page: Page, id: string): Promise<Locator> {
     return win;
 }
 
-async function saveHousePage(page: Page): Promise<string> {
-    const [download] = await Promise.all([page.waitForEvent('download'), housePage(page).locator('.pp-save').click()]);
+/** Save HTML: the dialog (spec 151 §7), then its Save; `location` flips "House location and map" first when it differs. */
+async function saveHouseDownload(page: Page, location?: boolean) {
+    await housePage(page).locator('.pp-save').click();
+    const dlg = page.locator('#house-save-modal');
+    await expect(dlg).toBeVisible();
+    if (location !== undefined) {
+        const sw = dlg.locator('[data-osw="house-location"]');
+        if ((await sw.getAttribute('aria-checked')) !== String(location)) await sw.click();
+        await expect(sw).toHaveAttribute('aria-checked', String(location));
+    }
+    const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('.house-save-go').click()]);
+    await expect(dlg).toHaveCount(0);
+    return download;
+}
+
+async function saveHousePage(page: Page, location?: boolean): Promise<string> {
+    const download = await saveHouseDownload(page, location);
     return readFile((await download.path())!, 'utf8');
 }
 
 test.describe('A house\'s location in outputs (spec 145 T3)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('the book: the cut of today\'s map at the old house, none at the house with a living person; the option off: the town only', async ({ page, context }) => {
+    test('the book: the cut of today\'s map at the old house and at the house with a living person (T10); the option off: the town only', async ({ page, context }) => {
         await page.clock.setFixedTime(new Date('2026-11-20T10:30:00Z'));
         const tiles = await stubMapServers(page);
         await seedVillage(page);
@@ -124,7 +141,7 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         const sw = dialog.locator('.book-house-maps [data-switch="houseMaps"]');
         await expect(dialog.locator('.book-house-maps')).toBeVisible();
         await expect(sw).toHaveAttribute('aria-checked', 'true');
-        await expect(dialog.locator('.book-house-maps')).toContainText('House locations');
+        await expect(dialog.locator('.book-house-maps')).toContainText('House locations and maps');
 
         const book = await openBook(page, context);
         const old = chapterHouse(book, OLD);
@@ -133,11 +150,11 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         expect(await loadedWidth(img)).toBe(600);
         await expect(old.locator('.book-house-map-pos')).toHaveText('49.6118° N, 15.2251° E · Today’s location · number match confirmed');
         await expect(old.locator('.book-house-map-attr')).toHaveText('© OpenStreetMap contributors, licence ODbL');
-        // The house with the living: no picture, no coordinates.
+        // The house with the living: its location too (the location is not personal data), the living still protected.
         await expect(chapterHouse(book, LIVING)).toBeVisible();
-        await expect(chapterHouse(book, LIVING).locator('.book-house-map')).toHaveCount(0);
-        await expect(chapterHouse(book, LIVING)).not.toContainText('49.6125');
-        // Only tiles of zoom 17 around the old house were asked for.
+        await expect(chapterHouse(book, LIVING).locator('.book-house-map-pos')).toContainText('49.6125° N');
+        await expect(chapterHouse(book, LIVING)).not.toContainText('1988');
+        // Only tiles of zoom 17 were asked for.
         expect(tiles.asked.length).toBeGreaterThan(0);
         expect(tiles.asked.every(u => /tile\.openstreetmap\.org\/17\//.test(u))).toBe(true);
         await book.close();
@@ -189,10 +206,11 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         await win.locator('.pp-close').click();
 
         await bookDialog(page);
-        // The option goes with the last house whose location may show.
-        await expect(page.locator('#book-modal .book-house-maps')).toBeHidden();
+        // The option stays for the other house with a location (T10); the house hidden by hand has none.
+        await expect(page.locator('#book-modal .book-house-maps')).toBeVisible();
         const book = await openBook(page, context);
-        await expect(book.locator('.book-house-map')).toHaveCount(0);
+        await expect(chapterHouse(book, OLD).locator('.book-house-map')).toHaveCount(0);
+        await expect(chapterHouse(book, LIVING).locator('.book-house-map')).toHaveCount(1);
         await book.close();
         await page.evaluate(() => window.Strom.UI.closeBookDialog());
 
@@ -209,7 +227,7 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         const tiles = await stubMapServers(page);
         await seedVillage(page);
         await openHousePage(page, OLD);
-        const [download] = await Promise.all([page.waitForEvent('download'), housePage(page).locator('.pp-save').click()]);
+        const download = await saveHouseDownload(page);
         const file = testInfo.outputPath('house.html');
         await download.saveAs(file);
         const html = await readFile(file, 'utf8');
@@ -243,6 +261,84 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         expect(again.match(/<img class="hmap-shot-img" src="([^"]+)"/)?.[1]).toBe(src);
     });
 
+    test('Save HTML\'s dialog (spec 151 §7, spec 145 T10): the protection and "House location and map" from Settings; off: the town only; by hand: a line', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-11-20T10:30:00Z'));
+        await stubMapServers(page);
+        await seedVillage(page);
+        // The house with a living person: the block names the protection, its location goes out with the map.
+        await openHousePage(page, LIVING);
+        await housePage(page).locator('.pp-save').click();
+        const dlg = page.locator('#house-save-modal');
+        await expect(dlg.locator('h2')).toHaveText('Save house page');
+        await expect(dlg.locator('.house-save-sub')).toContainText('čp. 7');
+        await expect(dlg.locator('.pv input[value="initials"]')).toBeChecked();
+        await expect(dlg.locator('.pv-line')).toHaveText(/last ~100 years/);
+        await expect(dlg.locator('[data-osw="house-photos"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dlg.locator('[data-osw="house-location"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dlg.locator('#osw-house-location')).toHaveText('House location and map');
+        expect(await dlg.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        // Escape closes the dialog alone; the house page stays.
+        await page.keyboard.press('Escape');
+        await expect(dlg).toHaveCount(0);
+        await expect(housePage(page).locator('#hp-title')).toBeVisible();
+        await expect(housePage(page).locator('.pp-save')).toBeFocused();
+        const living = await saveHousePage(page);
+        expect(living).toContain('49.6125° N');
+        expect(living).toMatch(/<img class="hmap-shot-img" src="data:image\/png;base64,/);
+        expect(living).not.toContain('Vojmír');
+        expect(living).not.toContain('1988');
+        // Off: the town only, no picture, no coordinates.
+        const off = await saveHousePage(page, false);
+        expect(off).not.toContain('<figure class="hmap-shot"');
+        expect(off).not.toContain('49.6125');
+        expect(off).toContain('Bělokamen');
+        await housePage(page).locator('.pp-close').click();
+
+        // Settings › Data: Hide — the dialog's switch starts off.
+        await page.evaluate(() => window.Strom.UI.setOutputHouseLocation('hide'));
+        const win = await openHousePage(page, OLD);
+        await win.locator('.pp-save').click();
+        await expect(dlg.locator('[data-osw="house-location"]')).toHaveAttribute('aria-checked', 'false');
+        await dlg.locator('.close-btn').click();
+        await expect(dlg).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.setOutputHouseLocation('show'));
+        // Hidden by hand: no switch, one quiet line instead.
+        await win.locator('.hmap-out [data-hp-act="hide-location"]').click();
+        await win.locator('.pp-save').click();
+        await expect(dlg.locator('[data-osw="house-location"]')).toHaveCount(0);
+        await expect(dlg.locator('#house-save-hand')).toHaveText('The house location is hidden by hand; the file gives the town only.');
+        await dlg.locator('[data-dismiss]').click();
+    });
+
+    test('Settings › Data Hide (T10): the book\'s switch starts off; the HTML export\'s switch too, its data without coordinates', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-11-20T10:30:00Z'));
+        await stubMapServers(page);
+        await seedVillage(page);
+        await page.evaluate(() => window.Strom.UI.setOutputHouseLocation('hide'));
+        const dialog = await bookDialog(page);
+        await expect(dialog.locator('.book-house-maps [data-switch="houseMaps"]')).toHaveAttribute('aria-checked', 'false');
+        await page.evaluate(() => window.Strom.UI.closeBookDialog());
+
+        // The HTML export: the switch under the content, from Settings; on: the coordinates in the file's data.
+        const exportHtml = async (on: boolean): Promise<string> => {
+            await page.evaluate(() => window.Strom.UI.showExportDialog());
+            await page.evaluate(() => { void window.Strom.UI.exportTargetTreeApp(); });
+            const pwd = page.locator('#export-password-modal');
+            await expect(pwd).toBeVisible();
+            const sw = pwd.locator('#export-house-location .osw');
+            await expect(pwd.locator('#export-house-location')).toBeVisible();
+            await expect(pwd.locator('#osw-export-house-location')).toHaveText('House locations and maps');
+            await expect(sw).toHaveAttribute('aria-checked', 'false');
+            if (on) await sw.click();
+            await expect(sw).toHaveAttribute('aria-checked', String(on));
+            const [d] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+            return readFile((await d.path())!, 'utf8');
+        };
+        expect(await exportHtml(false)).not.toContain('49.6118');
+        expect(await exportHtml(true)).toContain('49.6118');
+        await page.evaluate(() => window.Strom.UI.setOutputHouseLocation('show'));
+    });
+
     test('the family pages: the house page in the file with the cut as a picture', async ({ page }) => {
         await page.clock.setFixedTime(new Date('2026-11-20T10:30:00Z'));
         await stubMapServers(page);
@@ -261,9 +357,10 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         expect(old).toBeTruthy();
         expect(old).toMatch(/<img class="hmap-shot-img" src="data:image\/png;base64,/);
         expect(old).toContain('© OpenStreetMap contributors, licence ODbL');
+        // The house with the living: its location too (T10), never the living's year.
         if (living) {
-            expect(living).not.toContain('<figure class="hmap-shot"');
-            expect(living).not.toContain('49.6125');
+            expect(living).toContain('49.6125');
+            expect(living).not.toContain('1988');
         }
     });
 });
@@ -335,12 +432,15 @@ test.describe('A house\'s location in outputs: the research\'s layers (spec 145 
         await expect(win.locator('.hmap-out-t')).toHaveText('Outputs (HTML, book) show the house location.');
 
         const html = await saveHousePage(page);
-        const shots = [...html.matchAll(/<figure class="hmap-shot" data-shot="([^"]+)"><img class="hmap-shot-img" src="(data:image\/[a-z]+);/g)]
+        const shots = [...html.matchAll(/<figure class="hmap-shot"(?: data-i="\d+")? data-shot="([^"]+)"><img class="hmap-shot-img" src="(data:image\/[a-z]+);/g)]
             .map(m => [m[1], m[2]]);
         expect(shots).toEqual([['today', 'data:image/png'], ['cz-ortho-1950', 'data:image/jpeg']]);
         expect(html).toContain('Archiv leteckých snímků Brodek, 1953');
         expect(html).toContain('CC BY 4.0');
         expect(html).toContain('Today’s location · number match assumed');
+        // The layer switch as in the app (T10): one radio per picture, the first chosen, no Confirm / Move.
+        expect(html.match(/class="hmap-sw-in" type="radio"/g)?.length).toBe(2);
+        expect(html).not.toContain('data-hp-act');
         // The layer asked once as one picture in its own system (S-JTSK), not as tiles.
         const aerial = tiles.asked.filter(u => u.startsWith('https://aerial.example.org/'));
         expect(aerial).toHaveLength(1);

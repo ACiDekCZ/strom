@@ -13,9 +13,11 @@
  * - the research's events of the last ~100 years and its sensitive events
  *   (confiscation, expulsion, collectivisation, auctions, allotments) left
  *   out, a sensitive one until a person reveals it (HouseUserData.revealInOutputs);
- * - the house's location only for a house without people of the last ~100 years
- *   and not hidden by hand (HouseUserData.hideLocation, spec 145 T3: the hand wins),
- *   with how sure its number's match with today's place is.
+ * - the house's location (spec 145 T10: not personal data, whoever lived there)
+ *   unless hidden by hand (HouseUserData.hideLocation: the hand wins, always) or
+ *   left out by the output's own choice ("House location and map", from
+ *   Settings › Data and privacy), with how sure its number's match with today's
+ *   place is.
  *
  * In the app everything shows (the living by today's rules); this is for
  * outputs only. `now` comes from the caller (fixed in tests).
@@ -122,10 +124,19 @@ export interface HouseOutput {
     sensitiveHidden: string[];
     /**
      * What outputs leave out: the research's events (sensitive and of the last ~100 years), the tree's facts, the
-     * location; `locationBy` why the location is left out: people of the last ~100 years (whatever the hand said),
-     * else hidden by hand.
+     * location; `locationBy` why the location is left out: hidden by hand (wins whatever the output chose), else the
+     * output's choice (`location: false`).
      */
-    hidden: { events: number; facts: number; location: boolean; locationBy: 'manual' | 'recent' | null };
+    hidden: { events: number; facts: number; location: boolean; locationBy: HouseLocationHiddenBy | null };
+}
+
+/** Why an output leaves out a house's location (spec 145 T10): by hand at the house, or the output's choice. */
+export type HouseLocationHiddenBy = 'manual' | 'output';
+
+/** What one output chose for its houses (spec 145 T10). */
+export interface HouseOutputChoice {
+    /** "House location and map": shown (default) or left out for every house of the output. */
+    location?: boolean;
 }
 
 const yearsOf = (...dates: (string | undefined)[]): number[] =>
@@ -134,10 +145,11 @@ const yearsOf = (...dates: (string | undefined)[]): number[] =>
 /**
  * The house as an output may show it. `research` is the research's whole
  * result of the house (null: none read); `ctx` built once per output
- * (housePrivacyContext) or here from `data` and `now`.
+ * (housePrivacyContext) or here from `data` and `now`; `choice` the output's
+ * own (the location shown unless it says no).
  */
 export function houseOutputFilter(house: TreeHouse, research: HouseResearch | null, data: StromData, now: Date,
-    ctx: HousePrivacyContext = housePrivacyContext(data, now)): HouseOutput {
+    ctx: HousePrivacyContext = housePrivacyContext(data, now), choice: HouseOutputChoice = {}): HouseOutput {
     const user: HouseUserData | undefined = data.houses?.[house.id];
     const revealed = new Set(user?.revealInOutputs ?? []);
     const from = ctx.from;
@@ -159,21 +171,16 @@ export function houseOutputFilter(house: TreeHouse, research: HouseResearch | nu
     }
     const sensitiveHidden = [...sensitive].filter(id => !revealed.has(id));
 
-    let recentPeople = shielded.size > 0 || house.facts.some(f => f.year !== undefined && f.year >= from);
     const holderOf = <T extends HouseHolder | HouseResident>(item: T): HouseOutputHolder<T> | null => {
         const personId = ctx.personOfRef(item.person);
         const inRecent = yearsOf(item.from, item.to).some(y => y >= from);
         if (personId) {
             const living = ctx.living(personId);
             const recent = living || ctx.recent(personId) || inRecent;
-            if (recent) recentPeople = true;
             return { item, personId, living, noYears: recent, owned: 'how' in item && item.sources.length > 0 };
         }
         // Someone the tree does not know, of the last ~100 years: possibly today's owner or resident — never.
-        if (inRecent) {
-            recentPeople = true;
-            return null;
-        }
+        if (inRecent) return null;
         return { item, personId: null, living: false, noYears: false, owned: 'how' in item && item.sources.length > 0 };
     };
     const holders = (research?.holders ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseHolder> => !!h);
@@ -182,8 +189,8 @@ export function houseOutputFilter(house: TreeHouse, research: HouseResearch | nu
     const loc = user?.location
         ? { lat: user.location.lat, lng: user.location.lng }
         : research?.location ? { lat: research.location.lat, lng: research.location.lon } : null;
-    // Hidden by hand stays out whoever lived there (spec 145 T3); the reason given is the rule's when it applies too.
-    const locationBy: 'manual' | 'recent' | null = !loc ? null : recentPeople ? 'recent' : user?.hideLocation ? 'manual' : null;
+    // Not personal data (spec 145 T10): out only by hand (wins, always) or by the output's choice.
+    const locationBy: HouseLocationHiddenBy | null = !loc ? null : user?.hideLocation ? 'manual' : choice.location === false ? 'output' : null;
     const location = loc && !locationBy ? loc : null;
     const locationSure = !location ? null
         : user?.location || research?.location?.confirmed ? 'confirmed' : 'assumed';

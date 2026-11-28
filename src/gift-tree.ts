@@ -20,7 +20,7 @@ import {
 } from './lineage.js';
 import { extractSubtree } from './subtree.js';
 import {
-    applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, stripResearchWork,
+    applyHouseLocations, applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, stripResearchWork,
     type DeceasedDetails, type LivingSensitive, type PrivacyMode,
 } from './privacy.js';
 import { stripMedia } from './attachments.js';
@@ -139,6 +139,11 @@ export interface GiftSettings {
     cards: GiftCards;
     letter: GiftLetter;
     fileName?: string;
+    /**
+     * The houses' locations and maps (spec 145 T10, "House location and map"): false leaves the coordinates out of
+     * every part; absent: the app's Settings → Data (the guide fills it in). A house hidden by hand never has them.
+     */
+    houseLocations?: boolean;
 }
 
 /** What the tree remembers for one person or couple (spec 093 §9). */
@@ -346,11 +351,12 @@ export function giftCutData(source: StromData | LineageIndex, cut: GiftCut): Str
  * sensitive details masked, the other living by `others` (under 'full'
  * masked by their own set, a couple by the stricter one, K6.5), the deceased's
  * details by `dead` — without the research's workshop, and without any
- * images when `photos` is off. The outputs apply no protection of their own.
+ * images when `photos` is off, the houses' locations by `houseLocations` (a
+ * house hidden by hand never has one). The outputs apply no protection of their own.
  */
 export function giftProtectedData(
     source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy,
-    opts: { photos: boolean; currentYear?: number },
+    opts: { photos: boolean; currentYear?: number; houseLocations?: boolean },
 ): StromData {
     const sub = giftCutData(source, cut);
     const fullIds = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
@@ -360,6 +366,8 @@ export function giftProtectedData(
     });
     out = stripResearchWork(out);
     if (!opts.photos) out = stripMedia(out);
+    // The houses' locations (spec 145 T10): never one hidden by hand; none when the package leaves them out.
+    out = applyHouseLocations(out, opts.houseLocations !== false);
     dropDanglingPortraitSources(out);
     return out;
 }

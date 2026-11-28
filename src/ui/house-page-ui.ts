@@ -34,8 +34,22 @@ import { mountHouseMap, resetHouseMapState } from './house-map-ui.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
 import { HOUSE_SHOT_TIMEOUT_MS, type HouseMapShots } from '../house-map-shot.js';
 import { uiModule } from './module.js';
+import { normalizeModal } from './modal-skeleton.js';
+import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
+import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-switch.js';
+import { houseOutputFilter, housePrivacyContext } from '../house-privacy.js';
+import type { PrivacyMode } from '../privacy.js';
 
 export const HOUSE_PAGE_ID = 'house-page-modal';
+/** The small dialog of Save HTML (spec 151 §7). */
+export const HOUSE_SAVE_ID = 'house-save-modal';
+
+/** What the dialog of Save HTML chose (spec 151 §7, spec 145 T8, T10). */
+export interface HouseSaveChoice {
+    privacy: PrivacyMode;
+    webPhotos: boolean;
+    location: boolean;
+}
 const CSS_ID = 'house-page-css';
 const PERSON_CSS_ID = 'person-page-css';
 
@@ -54,6 +68,8 @@ interface PageState {
 }
 
 let page: PageState | null = null;
+/** What opened the dialog of Save HTML (the focus goes back to it). */
+let houseSaveOpener: HTMLElement | null = null;
 /** The research's results of houses read for the page: by key, with the list's rev they were read for. */
 const read = new Map<string, { rev: string; house: HouseResearch }>();
 const loading = new Set<string>();
@@ -156,6 +172,7 @@ export const housePageMethods = uiModule({
 
     /** Escape: the ⋯ menu first, the name being written next, then the window. False: not the page's. */
     housePageEscape(topId: string | undefined): boolean {
+        if (topId === HOUSE_SAVE_ID) { this.closeHouseSaveDialog(); return true; }
         if (topId !== HOUSE_PAGE_ID) return false;
         const menu = overlayEl()?.querySelector<HTMLElement>('.pp-menu');
         if (menu && !menu.hidden) { this.closeHousePageMenu(true); return true; }
@@ -327,7 +344,7 @@ export const housePageMethods = uiModule({
         // The header.
         if (target.closest('.pp-close')) { this.closeHousePage(); return; }
         if (target.closest('.hp-back')) { this.housePageBack(house); return; }
-        if (target.closest('.pp-save')) { void this.saveHousePage(house, target.closest<HTMLElement>('.pp-save')); return; }
+        if (target.closest('.pp-save')) { this.showHouseSaveDialog(house, target.closest<HTMLElement>('.pp-save')); return; }
         if (target.closest('.pp-more')) { this.toggleHousePageMenu(house); return; }
         const menuItem = target.closest<HTMLElement>('[data-hp-menu]');
         if (menuItem) { this.runHousePageMenu(house, menuItem.dataset.hpMenu ?? '', menuItem); return; }
@@ -523,11 +540,95 @@ export const housePageMethods = uiModule({
     },
 
     /**
-     * Save HTML (K7.1): the page for outputs, one self-contained file. A house whose location the file shows gets
-     * the cuts of the map as pictures in it (spec 145 T3: today's map and the research's historical layers, made
-     * once or taken from what is kept; without them the location in words).
+     * Save HTML (spec 151 §7): a small dialog first — the house, the protection of the living (from Settings; it
+     * names the living and the people of the last ~100 years), the web photos and "House location and map" (spec
+     * 145 T10, from Settings; a location hidden by hand: one quiet line instead). Save makes the file.
      */
-    async saveHousePage(house: TreeHouse, btn: HTMLElement | null = null): Promise<void> {
+    showHouseSaveDialog(house: TreeHouse, opener: HTMLElement | null = null): void {
+        document.getElementById(HOUSE_SAVE_ID)?.remove();
+        const P = strings.houses.page;
+        const L = strings.outputHouseLocation;
+        const data = DataManager.getData();
+        const research = this.housePageResearch(house);
+        const now = new Date();
+        const out = houseOutputFilter(house, research, data, now, housePrivacyContext(data, now));
+        // The people whose names the mode gives: the living and those of the last ~100 years, the tree's and the research's.
+        const named = new Set<string>();
+        for (const p of out.persons) if (p.living || p.recent) named.add(p.personId);
+        for (const h of [...out.holders, ...out.residents]) if (h.personId && (h.living || h.noYears)) named.add(h.personId);
+        const user = data.houses?.[house.id];
+        const hasLocation = !!(user?.location || research?.location);
+        const byHand = hasLocation && !!user?.hideLocation;
+        const titleLine = [houseTitle(house), (user?.name ?? house.name ?? '').trim()].filter(Boolean).join(' · ');
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active house-save-overlay';
+        overlay.id = HOUSE_SAVE_ID;
+        const location = !hasLocation ? ''
+            : byHand ? `<p class="osw-note" id="house-save-hand">${esc(L.handHidden)}</p>`
+                : outputSwitchHtml('house-location', L.switch, L.switchHint, SettingsManager.isOutputHouseLocation());
+        overlay.innerHTML = `
+            <div class="modal modal--sm house-save-modal" role="dialog" aria-modal="true" aria-labelledby="${HOUSE_SAVE_ID}-title">
+                <div class="modal-header">
+                    <h2 id="${HOUSE_SAVE_ID}-title">${esc(P.saveTitle)}</h2>
+                    <button type="button" class="close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
+                </div>
+                <div class="modal-content">
+                    <p class="house-save-sub">${esc(titleLine)}</p>
+                    <div class="house-save-pv">${privacyBlockHtml({
+                        name: 'house-save-privacy', mode: SettingsManager.getOutputPrivacy(), origin: 'settings', heading: 'field', living: named.size,
+                        extraHtml: named.size ? `<p class="pv-line">${esc(strings.privacy.houseLine)}</p>` : '',
+                    })}</div>
+                    <div class="house-save-opts">
+                        ${outputSwitchHtml('house-photos', strings.outputWebPhotos.bookSwitch, strings.outputWebPhotos.fileHint, SettingsManager.isOutputWebPhotos())}
+                        ${location}
+                    </div>
+                </div>
+                <div class="buttons">
+                    <button type="button" class="secondary" data-dismiss>${esc(strings.buttons.cancel)}</button>
+                    <button type="button" class="primary house-save-go">${esc(strings.buttons.save)}</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        normalizeModal(overlay.querySelector('.modal') as HTMLElement);
+        const pv = overlay.querySelector<HTMLElement>('.house-save-pv');
+        if (pv) bindPrivacyBlock(pv, () => {});
+        bindOutputSwitches(overlay);
+        const close = (): void => this.closeHouseSaveDialog();
+        (overlay.querySelector('.close-btn') as HTMLButtonElement).onclick = close;
+        (overlay.querySelector('[data-dismiss]') as HTMLButtonElement).onclick = close;
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+        const go = overlay.querySelector<HTMLButtonElement>('.house-save-go')!;
+        houseSaveOpener = opener;
+        go.onclick = async () => {
+            const choice: HouseSaveChoice = {
+                privacy: (pv && privacyBlockMode(pv)) ?? SettingsManager.getOutputPrivacy(),
+                webPhotos: outputSwitchOn(overlay, 'house-photos') ?? SettingsManager.isOutputWebPhotos(),
+                location: outputSwitchOn(overlay, 'house-location') ?? SettingsManager.isOutputHouseLocation(),
+            };
+            const ok = await this.saveHousePage(house, go, choice);
+            if (ok) this.closeHouseSaveDialog();
+        };
+        (overlay.querySelector<HTMLInputElement>('.pv input[type="radio"]:checked') ?? go).focus();
+    },
+
+    /** Close the dialog of Save HTML; the focus back to what opened it. */
+    closeHouseSaveDialog(): void {
+        const el = document.getElementById(HOUSE_SAVE_ID);
+        if (!el) return;
+        el.remove();
+        const back = houseSaveOpener;
+        houseSaveOpener = null;
+        if (back?.isConnected) back.focus({ preventScroll: true });
+        else overlayEl()?.querySelector<HTMLElement>('.pp-body')?.focus({ preventScroll: true });
+    },
+
+    /**
+     * Save HTML (K7.1): the page for outputs, one self-contained file, as the dialog chose (`choice`; none: the
+     * Settings' defaults). A house whose location the file shows gets the cuts of the map as pictures in it (spec
+     * 145 T3, T10: today's map and the research's historical layers, made once or taken from what is kept; without
+     * them the location in words). True when the file was made.
+     */
+    async saveHousePage(house: TreeHouse, btn: HTMLElement | null = null, choice: Partial<HouseSaveChoice> = {}): Promise<boolean> {
         const P = strings.houses.page;
         try {
             const b = this.houseResearchBridge();
@@ -536,7 +637,8 @@ export const housePageMethods = uiModule({
             const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
             const now = new Date();
             const lang = getCurrentLanguage();
-            const reqs = houseShotRequests(data, [house], () => research, now, layers);
+            const showLocation = choice.location ?? SettingsManager.isOutputHouseLocation();
+            const reqs = houseShotRequests(data, [house], () => research, now, layers, { location: showLocation });
             const limit = HOUSE_SHOT_TIMEOUT_MS * (1 + layers.length) + 2000;
             const make = (): Promise<Map<HouseId, HouseMapShots>> => prepareHouseShots(reqs, lang, limit);
             const shots = !reqs.length ? new Map<HouseId, HouseMapShots>()
@@ -548,8 +650,11 @@ export const housePageMethods = uiModule({
                 layers,
                 fontCss: appFontFaceCss([...POSTER_SERIF_FACES]),
                 mapShots: shots.get(house.id) ?? null,
-                // Web photos in outputs (spec 145 T8, Settings → Data): the pictures from the web or the links only.
-                webPhotos: SettingsManager.isOutputWebPhotos(),
+                // Web photos in outputs (spec 145 T8, the dialog from Settings → Data): the pictures from the web or the links only.
+                webPhotos: choice.webPhotos ?? SettingsManager.isOutputWebPhotos(),
+                // The protection of the living (spec 151 §7) and the location (spec 145 T10), as the dialog chose.
+                privacyMode: choice.privacy ?? SettingsManager.getOutputPrivacy(),
+                location: showLocation,
             });
             const name = housePageFileName(house);
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -563,8 +668,10 @@ export const housePageMethods = uiModule({
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
             this.showToast(P.saved(name), 4000, { kind: 'person-page' });
+            return true;
         } catch {
             this.showToast(P.saveError, 8000, { kind: 'person-page' });
+            return false;
         }
     },
 
@@ -667,7 +774,7 @@ export const housePageMethods = uiModule({
 
     runHousePageMenu(house: TreeHouse, key: string, el: HTMLElement): void {
         this.closeHousePageMenu(false);
-        if (key === 'save') { void this.saveHousePage(house); return; }
+        if (key === 'save') { this.showHouseSaveDialog(house, overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null); return; }
         if (key === 'book') {
             // The book's dialog opens over the page, on this house (spec 030 §8).
             this.openBookDialog({ kind: 'menu' }, undefined, { output: 'book', selection: { kind: 'house', place: house.ref.town, house: house.text } });

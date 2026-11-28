@@ -75,9 +75,9 @@ export interface BookOptions {
      */
     houseRecent?: boolean;
     /**
-     * The Houses chapter's locations (spec 145 T3): a house whose location outputs may show (no people of the
-     * last ~100 years, not hidden by hand) with a cut of today's map, its coordinates and how sure it is; on unless
-     * false. Off: the town only, as before.
+     * The Houses chapter's locations (spec 145 T3, T10): each house with a location not hidden by hand, with a cut
+     * of today's map, its coordinates and how sure it is; on unless false (the dialog starts from Settings → Data
+     * "House location in outputs"). Off: the town only.
      */
     houseMaps?: boolean;
     /**
@@ -202,8 +202,8 @@ export function bookHouseStoriesLiving(options: Pick<BookOptions, 'houseStoriesL
 }
 
 /**
- * The houses of these whose location outputs may show (spec 145 T3, houseOutputFilter: no people of the last ~100
- * years, not hidden by hand), by the research's results read so far.
+ * The houses of these whose location outputs may show (spec 145 T3, T10, houseOutputFilter: a location not hidden
+ * by hand), by the research's results read so far.
  */
 export function housesWithLocation(data: StromData, houses: readonly TreeHouse[], env: Pick<BookEnv, 'houseResearch' | 'now'> = {}): Set<HouseId> {
     const out = new Set<HouseId>();
@@ -217,14 +217,14 @@ export function housesWithLocation(data: StromData, houses: readonly TreeHouse[]
     return out;
 }
 
-/** Does the book show the Houses chapter's locations (spec 145 T3)? On unless switched off. */
+/** Does the book show the Houses chapter's locations (spec 145 T3, T10)? On unless switched off. */
 export function bookHouseMaps(options: Pick<BookOptions, 'houseMaps'>): boolean {
     return options.houseMaps !== false;
 }
 
 /**
- * The switch "House locations" (spec 145 T3): shown only for a book whose Houses chapter is in and has a house
- * whose location outputs may show; the houses it applies to.
+ * The switch "House locations and maps" (spec 145 T3, T10): shown only for a book whose Houses chapter is in and
+ * has a house with a location not hidden by hand; the houses it applies to.
  */
 export function bookHouseMapsState(data: StromData, options: BookOptions, env: BookEnv = {}): { shown: boolean; houses: Set<HouseId> } {
     const parts = effectiveBookParts(data, options, env);

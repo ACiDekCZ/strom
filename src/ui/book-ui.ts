@@ -28,7 +28,7 @@ import { bookTitlePage, buildFamilyBook, buildFamilyBookAsync, type BookBuildEnv
 import { bookFileName, bookPreparingHtml } from '../book-window.js';
 import {
     BOOK_HOUSE_PARTS, BOOK_PART_KEYS, BookDetail, BookEnv, BookEstimate, BookLang, BookOptions, BookPartKey, BookSelectionSpec,
-    autoBookTitle, bookChapterHousesFor, bookHouseDefaults, bookHouseMaps, bookHouseMapsState, bookHouseStoriesLiving, housesStoryWithLiving, bookHouseRecent, bookPartAvailability, bookSelectionHouses, bookRodCounts, estimateBook,
+    autoBookTitle, bookChapterHousesFor, bookHouseDefaults, bookHouseMaps, bookHouseMapsState, housesWithLocation, bookHouseStoriesLiving, housesStoryWithLiving, bookHouseRecent, bookPartAvailability, bookSelectionHouses, bookRodCounts, estimateBook,
 } from '../book-options.js';
 import {
     BOOK_GENERATIONS_DEFAULT, BOOK_GENERATIONS_MAX, BOOK_GENERATIONS_MIN, BookEntry, BookOutput, PAGES_GROUP_KEYS, PagesChoices, PagesGroups, PagesHouses,
@@ -481,13 +481,14 @@ function optionsHtml(s: DialogState): string {
     const photos = `<div class="book-house-photos" hidden>${sw('webPhotos', strings.outputWebPhotos.bookSwitch, strings.outputWebPhotos.bookSwitchHint)}</div>`
         // The stories of houses with a living person in them (spec 145 T8): offered only when there is such a story.
         + `<div class="book-house-stories" hidden>${sw('houseStoriesLiving', D.houseStoriesLiving, D.houseStoriesLivingHint)}</div>`;
-    if (pages) return head + pagesOptionsHtml(sum, privacy, photos);
+    // The houses' locations and maps (spec 145 T3, T10): for a chapter or house pages with a house that has a location.
+    const maps = `<div class="book-house-maps" hidden>${sw('houseMaps', strings.outputHouseLocation.housesSwitch, strings.outputHouseLocation.housesSwitchHint)}</div>`;
+    if (pages) return head + pagesOptionsHtml(sum, privacy, maps + photos);
     return head
         + `<div class="book-sum">${sum('parts', D.parts)}${sum('detail', D.detail)}${sum('notes', D.notesRow)}`
         + `${sum('privacy', strings.privacy.label)}${sum('lang', D.lang)}${sum('title', D.title)}</div>`
         + `<section class="book-sec" data-sec="parts"><h3 class="book-sec-h">${esc(D.parts)}</h3><div class="book-parts">${parts}</div>`
-        // The Houses chapter's locations (spec 145 T3): shown for a chapter with a house whose location outputs may show.
-        + `<div class="book-house-maps" hidden>${sw('houseMaps', D.houseMaps, D.houseMapsHint)}</div>${photos}</section>`
+        + `${maps}${photos}</section>`
         + `<section class="book-sec" data-sec="detail"><h3 class="book-sec-h">${esc(D.detail)}</h3><div class="book-detail-line">`
         + seg('detail', DETAILS.map(d => [d, T.detail[d]] as [string, string]), D.detail)
         + `<p class="book-hint book-detail-hint"></p></div></section>`
@@ -784,6 +785,11 @@ function syncPages(s: DialogState, modal: HTMLElement): void {
     const webPics = setHouses.some(h => housePicturesOf(photosOf!(h)));
     modal.querySelectorAll<HTMLElement>('.book-house-photos').forEach(el => { el.hidden = !webPics; });
     modal.querySelectorAll<HTMLElement>('[data-switch="webPhotos"]').forEach(b => b.setAttribute('aria-checked', String(SettingsManager.isOutputWebPhotos())));
+    // The house pages' locations and maps (spec 145 T10): for a house page with a location not hidden by hand.
+    const pagesHouses = houses && p.houses === 'pages' ? housesOf(s).filter(h => s.est!.set.houseIds!.has(h.id)) : [];
+    const mapsShown = housesWithLocation(s.data, pagesHouses, { ...(photosOf ? { houseResearch: photosOf } : {}) }).size > 0;
+    modal.querySelectorAll<HTMLElement>('.book-house-maps').forEach(el => { el.hidden = !mapsShown; });
+    modal.querySelectorAll<HTMLElement>('[data-switch="houseMaps"]').forEach(b => b.setAttribute('aria-checked', String(bookHouseMaps(s.opts))));
     // The house pages' stories with living people (spec 145 T8): with a house page whose story names one.
     const storiesShown = housesStoryWithLiving(s.data, setHouses, photosOf);
     modal.querySelectorAll<HTMLElement>('.book-house-stories').forEach(el => { el.hidden = !storiesShown; });
@@ -1007,6 +1013,8 @@ function pageSetOptionsOf(s: DialogState): PageSetOptions {
         // Web photos in outputs (spec 145 T8): the app's setting.
         ...(SettingsManager.isOutputWebPhotos() ? {} : { webPhotos: false }),
         ...(p.houseStoriesLiving === false ? { houseStoriesLiving: false } : {}),
+        // The houses' locations and maps (spec 145 T10): the book's switch, from Settings.
+        ...(bookHouseMaps(s.opts) ? {} : { houseLocations: false }),
     };
 }
 
@@ -1252,6 +1260,8 @@ export const bookUiMethods = uiModule({
         // The protection of the living (spec 151 K1.3): remembered for this tree, else the Settings' default.
         const privacyRemembered = !!reuse || !!memory?.privacy;
         if (!privacyRemembered) opts.privacy = SettingsManager.getOutputPrivacy();
+        // The houses' locations and maps (spec 145 T10): remembered for this tree, else the Settings' default.
+        if (!reuse && memory?.houseMaps === undefined) opts.houseMaps = SettingsManager.isOutputHouseLocation();
         const sel = opts.selection;
         // A small lineage is listed only when the entry asks for it (its pages' window's Save as file).
         const all = new Set(allRods(index).map(r => r.id));
@@ -1904,7 +1914,8 @@ export const bookUiMethods = uiModule({
         const b = this.houseResearchBridge();
         const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
         const houses = protectedHouseIndex(set.protectedTree).houses.filter(h => ids.has(h.id));
-        const reqs = houseShotRequests(DataManager.getData(), houses, h => research?.get(h.id) ?? this.houseResearchRead(h), set.options.now, layers);
+        const reqs = houseShotRequests(DataManager.getData(), houses, h => research?.get(h.id) ?? this.houseResearchRead(h), set.options.now, layers,
+            set.houseLocations === false ? { location: false } : {});
         const got = await prepareHouseShots(reqs, set.options.lang);
         return got.size ? got : null;
     },

@@ -149,10 +149,10 @@ describe('the Houses chapter in the book: as outputs show a house', () => {
             for (const year of ['1926', '1950', '1962', '1970', '2001', '2015']) expect(ch).not.toContain(year);
             // One family's years end with the last record shown (1820–1920), not with the living's of 2015.
             expect(ch).toContain('Jedna rodina 100 let');
-            expect(ch).not.toContain('49.5');
-            expect(ch).not.toContain('15.2');
-            // The note says what is left out: with the locations on (spec 145 T3), that of a house with people of those years.
-            expect(ch).toContain('Události po roce 1925 a poloha domu s lidmi těchto let se v knize neuvádějí.');
+            // The location is not personal data (spec 145 T10): the house with people of those years has it too.
+            expect(ch).toContain('49.5000° N, 15.2000° E');
+            // The note says what is left out: the events of those years.
+            expect(ch).toContain('Události po roce 1925 se v knize neuvádějí.');
             // Lubor (1890–1950) is of the last ~100 years: a holder by name only.
             expect(ch).toMatch(/Lubor Prouzal(<sup[^>]*>\d+<\/sup>)?<\/td><td><\/td>/);
         }

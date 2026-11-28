@@ -110,7 +110,7 @@ describe('the index of houses in a book of a house: nothing protected leaks', ()
         expect(idx).toMatch(/Prouzal Svatobor[^<]*<\/span><span class="book-index-dots"><\/span><span class="book-index-refs"><b><a href="#kap-1">1<\/a><\/b>/);
         // The research's events the filter lets through, and the sentence that something is left out.
         expect(idx).toContain('Z dějin domu:</em> 1830 Stavení postaveno po rozdělení gruntu; 1868 Požár obce; Předání gruntu bez data');
-        expect(idx).toContain('Události po roce 1925 a poloha domu se v knize neuvádějí.');
+        expect(idx).toContain('Události po roce 1925 se v knize neuvádějí.');
     });
 
     it('under privacy: no living name, no years of people of the last ~100 years, no sensitive event, no location', () => {
@@ -119,7 +119,7 @@ describe('the index of houses in a book of a house: nothing protected leaks', ()
         expect(html).not.toContain(SENSITIVE_TEXT);
         expect(html).not.toContain('U Prouzalů');
         // The sentence names the first year left out; nothing else of the last ~100 years.
-        const idx = section(html).replace('Události po roce 1925 a poloha domu se v knize neuvádějí.', '');
+        const idx = section(html).replace('Události po roce 1925 se v knize neuvádějí.', '');
         for (const y of ['1950', '1925', '2001', '2015', '1962', '1948']) expect(idx).not.toContain(y);
         expect(idx).not.toContain('Přestavba stodoly');
         expect(html).not.toMatch(/49\.5|15\.2[01]?\b/);

@@ -69,8 +69,8 @@ export interface HouseMapInput {
     /** The file: how sure the location's match with the number is (houseOutputFilter `locationSure`). */
     sure?: 'confirmed' | 'assumed' | null;
     /**
-     * The app (spec 145 T3): what outputs do with the location, for a house whose location they would show by the
-     * rule of the last ~100 years: shown, or hidden by hand; `canEdit` the button that changes it. Null: no line.
+     * The app (spec 145 T3, T10): what outputs do with the house's location: shown (as each output chooses), or
+     * hidden by hand; `canEdit` the button that changes it. Null: no line.
      */
     outputs?: { hidden: boolean; canEdit: boolean } | null;
 }
@@ -261,13 +261,27 @@ export function houseMapShotHtml(shot: HouseMapShot, alt: string): string {
         + `<figcaption><span class="hmap-shot-l">${esc(shot.label)}</span><span class="hmap-shot-attr">${attr}</span></figcaption></figure>`;
 }
 
-/** The pictures of a file's map section: today's map first, the historical layers beside it ('' none). */
+/** The most pictures a file's layer switch picks between (its CSS has a rule for each, house-page-css.ts). */
+export const HOUSE_SHOT_SWITCH_MAX = 8;
+
+/**
+ * The pictures of a file's map section ('' none): today's map first, the historical layers after it. With more than
+ * one, a switch of the layers as in the app (spec 145 T10) — radios and CSS, no script: the picture of the chosen
+ * layer shows; a browser without `:has` and the print show them all side by side.
+ */
 function shotsHtml(input: HouseMapInput): string {
-    const shots = [input.shots?.today, ...(input.shots?.layers ?? [])].filter((x): x is HouseMapShot => !!x);
+    const shots = [input.shots?.today, ...(input.shots?.layers ?? [])].filter((x): x is HouseMapShot => !!x).slice(0, HOUSE_SHOT_SWITCH_MAX);
     if (!shots.length) return '';
     const M = getStringsForLang(input.lang).houses.page.map;
-    return `<div class="hmap-shots">${shots.map(s => houseMapShotHtml(s,
-        s.view === 'today' ? M.shotAlt(input.house.text) : M.layerShotAlt(s.label, input.house.text))).join('')}</div>`;
+    const alt = (s: HouseMapShot): string => s.view === 'today' ? M.shotAlt(input.house.text) : M.layerShotAlt(s.label, input.house.text);
+    if (shots.length === 1) return `<div class="hmap-shots">${houseMapShotHtml(shots[0]!, alt(shots[0]!))}</div>`;
+    const name = `hmap-sw-${input.house.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    const bar = `<div class="hmap-layers hmap-sw-bar" role="radiogroup" aria-label="${esc(M.layers)}">`
+        + shots.map((s, i) => `<label class="hmap-layer hmap-sw-opt"><input class="hmap-sw-in" type="radio" name="${esc(name)}" data-i="${i}"`
+            + `${i === 0 ? ' checked' : ''}><span>${esc(s.label)}</span></label>`).join('') + '</div>';
+    return `<div class="hmap-shots hmap-sw">${bar}`
+        + shots.map((s, i) => houseMapShotHtml(s, alt(s)).replace('<figure class="hmap-shot"', `<figure class="hmap-shot" data-i="${i}"`)).join('')
+        + '</div>';
 }
 
 /** "Today's location · number match confirmed / assumed" (spec 145 T3). */

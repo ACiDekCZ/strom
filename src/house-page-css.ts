@@ -163,6 +163,18 @@ export const HOUSE_PAGE_CSS = `
 .hp .hmap-shot-l { font-weight: 600; }
 .hp .hmap-shot-attr { overflow-wrap: anywhere; min-width: 0; }
 .hp .hmap-shot-attr a { color: inherit; }
+/* The file's layer switch (spec 145 T10): radios and CSS only; without :has (and in print) every picture shows. */
+.hp .hmap-sw-bar { display: none; }
+.hp .hmap-sw-opt { position: relative; display: inline-flex; align-items: center; border-radius: var(--r-sm, 4px); }
+.hp .hmap-sw-in { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.hp .hmap-sw-opt:has(.hmap-sw-in:checked) { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.hp .hmap-sw-opt:has(.hmap-sw-in:focus-visible) { outline: 2px solid var(--primary); outline-offset: 1px; }
+@supports selector(:has(*)) {
+    .hp .hmap-sw { grid-template-columns: minmax(0, 1fr); }
+    .hp .hmap-sw-bar { display: inline-flex; justify-self: start; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-md, 6px); }
+    .hp .hmap-sw .hmap-shot { display: none; }
+    .hp .hmap-sw:has(.hmap-sw-in[data-i="0"]:checked) .hmap-shot[data-i="0"], .hp .hmap-sw:has(.hmap-sw-in[data-i="1"]:checked) .hmap-shot[data-i="1"], .hp .hmap-sw:has(.hmap-sw-in[data-i="2"]:checked) .hmap-shot[data-i="2"], .hp .hmap-sw:has(.hmap-sw-in[data-i="3"]:checked) .hmap-shot[data-i="3"], .hp .hmap-sw:has(.hmap-sw-in[data-i="4"]:checked) .hmap-shot[data-i="4"], .hp .hmap-sw:has(.hmap-sw-in[data-i="5"]:checked) .hmap-shot[data-i="5"], .hp .hmap-sw:has(.hmap-sw-in[data-i="6"]:checked) .hmap-shot[data-i="6"], .hp .hmap-sw:has(.hmap-sw-in[data-i="7"]:checked) .hmap-shot[data-i="7"] { display: block; }
+}
 /* The app: what outputs do with the location, with Hide / Show location in outputs (spec 145 T3). */
 .hp .hmap-out { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0; font-size: 13px; color: var(--text-light); }
 .hp .hmap-out-t { min-width: 0; overflow-wrap: anywhere; }
@@ -211,6 +223,9 @@ export const HOUSE_PAGE_CSS = `
     .hp .hmap { height: 200px; }
 }
 @media print {
+    .hp .hmap-sw-bar { display: none !important; }
+    .hp .hmap-sw { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+    .hp .hmap-sw .hmap-shot { display: block !important; }
     .hp .hp-name-edit, .hp .hp-reveal, .hp .hp-mini, .hp .hp-acts, .hp .hp-out, .hp .hmap-zoom, .hp .hmap-acts, .hp .hmap-top, .hp .hmap-out { display: none !important; }
     .hp .hp-num, .hp .hp-tl-r, .hp .hp-table tr, .hp .hp-sr, .hp .hp-mat { break-inside: avoid; }
     .hp .hp-story-nv { display: none !important; }

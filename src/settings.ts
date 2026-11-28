@@ -679,6 +679,22 @@ class SettingsManagerClass {
     }
 
     /**
+     * "House location in outputs" (spec 145 T10): the saved house page, the
+     * book, the family pages, the gift and the HTML export start with the
+     * houses' locations and maps shown (default) or left out; each output's
+     * switch "House location and map" starts from it. A house hidden by hand
+     * stays out either way.
+     */
+    isOutputHouseLocation(): boolean {
+        return this.settings.outputHouseLocation !== false;
+    }
+
+    setOutputHouseLocation(show: boolean): void {
+        this.settings.outputHouseLocation = show;
+        this.save();
+    }
+
+    /**
      * "Protecting living people in outputs" (spec 151 K1.3): the mode the
      * outputs leaving the tree start with (export, sharing, the poster, the
      * table, the house page); default Initials + birth year.

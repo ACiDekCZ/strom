@@ -122,6 +122,7 @@ export function parseGiftMemory(raw: unknown, recipients: readonly PersonId[]): 
         cards: parseCards(s.cards),
         letter: parseLetter(s.letter),
         ...(typeof s.fileName === 'string' && s.fileName ? { fileName: s.fileName } : {}),
+        ...(typeof s.houseLocations === 'boolean' ? { houseLocations: s.houseLocations } : {}),
     };
     const cutSize = typeof raw.cutSize === 'number' && Number.isFinite(raw.cutSize) ? raw.cutSize : 0;
     return { lastAt: raw.lastAt, ...(typeof raw.madeAt === 'string' && raw.madeAt ? { madeAt: raw.madeAt } : {}), settings, cutSize };

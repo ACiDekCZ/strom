@@ -278,3 +278,23 @@ test('Protecting living people in outputs (Data and privacy, spec 151 §10): Ini
     await expect(row.locator('input[value="minimal"]')).toBeFocused();
     await page.evaluate(() => window.Strom.UI.setLanguage('en' as never));
 });
+
+test('House location in outputs (Data and privacy, spec 145 T10): Show by default, Hide remembered after a reload', async ({ page }) => {
+    await openApp(page);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('strom-settings') ?? '{}').outputHouseLocation);
+    expect(await stored()).toBeUndefined();
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+    const row = page.locator('#settings-modal #output-house-location-setting');
+    // Right after the protection of the living, in Data and privacy.
+    await expect(page.locator('#settings-modal #output-privacy-setting + #output-house-location-setting')).toHaveCount(1);
+    await expect(row.locator('.settings-name')).toHaveText('House location in outputs');
+    await expect(row.locator('.settings-radio')).toHaveText(['Show', 'Hide']);
+    await expect(row.locator('input[value="show"]')).toBeChecked();
+    await expect(row.locator('.settings-desc')).toHaveText(/^The saved house page, the family book, the family pages, the gift and the HTML export/);
+    await row.locator('input[value="hide"]').check();
+    expect(await stored()).toBe(false);
+    await page.reload();
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+    await expect(row.locator('input[value="hide"]')).toBeChecked();
+    await expect(row.locator('input[value="show"]')).not.toBeChecked();
+});

@@ -172,14 +172,11 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         hiddenOut: 'ukryte w wynikach',
         reveal: 'Pokaż w wynikach',
         hide: 'Ukryj w wynikach',
-        // What outputs leave out (spec 145 T3): the location for people of the last ~100 years or hidden by hand.
-        hiddenSummary: (e: number, loc: 'recent' | 'manual' | null) => e && loc === 'recent'
-            ? `W wynikach (HTML, książka) ${nPl(e, 'wydarzenie', 'wydarzenia', 'wydarzeń')} i położenie domu nie są pokazywane (ludzie ostatnich ~100 lat).`
-            : e && loc === 'manual'
-                ? `W wynikach (HTML, książka) ${nPl(e, 'wydarzenie nie jest pokazywane', 'wydarzenia nie są pokazywane', 'wydarzeń nie jest pokazywanych')}; położenie domu jest ukryte ręcznie.`
-                : e ? `W wynikach (HTML, książka) ${nPl(e, 'wydarzenie nie jest pokazywane', 'wydarzenia nie są pokazywane', 'wydarzeń nie jest pokazywanych')}.`
-                    : loc === 'manual' ? 'W wynikach (HTML, książka) położenie domu jest ukryte ręcznie.'
-                        : 'W wynikach (HTML, książka) położenie domu nie jest pokazywane: w domu mieszkali ludzie ostatnich ~100 lat.',
+        // What outputs leave out (spec 145 T3, T10): the research's events, the location hidden by hand.
+        hiddenSummary: (e: number, loc: 'manual' | null) => e && loc === 'manual'
+            ? `W wynikach (HTML, książka) ${nPl(e, 'wydarzenie nie jest pokazywane', 'wydarzenia nie są pokazywane', 'wydarzeń nie jest pokazywanych')}; położenie domu jest ukryte ręcznie.`
+            : e ? `W wynikach (HTML, książka) ${nPl(e, 'wydarzenie nie jest pokazywane', 'wydarzenia nie są pokazywane', 'wydarzeń nie jest pokazywanych')}.`
+                : loc === 'manual' ? 'W wynikach (HTML, książka) położenie domu jest ukryte ręcznie.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             title: 'Strona domu',
@@ -280,6 +277,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             save: 'Zapisz HTML',
             saved: (name: string) => `Zapisano: ${name}`,
             saveError: 'Nie udało się zapisać strony.',
+            // The dialog of Save HTML (spec 151 §7).
+            saveTitle: 'Zapisz stronę domu',
             more: 'Więcej działań',
             openInBook: 'Otwórz w książce…',
             onMap: 'Na mapie',

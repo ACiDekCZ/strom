@@ -466,7 +466,9 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const whole = dataOf(input.data);
         // `withRefs`: the data with the pooled images' references (the app, the GEDCOM: their files read
         // them as they are written); `data`: with a stand-in for each (the other parts' builders).
-        let withRefs = giftProtectedData(input.data, settings.cut, settings.privacy, { photos: settings.photos, currentYear: now.getFullYear() });
+        let withRefs = giftProtectedData(input.data, settings.cut, settings.privacy, {
+            photos: settings.photos, currentYear: now.getFullYear(), ...(settings.houseLocations === false ? { houseLocations: false } : {}),
+        });
         if (env.expand) withRefs = await env.expand(withRefs);
         const data = hasPoolRefs(withRefs) ? await treeWithPoolStandIns(withRefs) : withRefs;
         checkAbort(signal);
@@ -507,6 +509,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 lang, privacy: 'full', families: choices.families,
                 clips: settings.photos ? 'full' : 'none', photos: settings.photos ? 'full' : 'none',
                 map: choices.include.map, groups: { ...choices.groups }, timelines: choices.include.timelines, houses: choices.houses, now,
+                ...(settings.houseLocations === false ? { houseLocations: false } : {}),
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
             const total = pageSetRenderedPages(set).length;

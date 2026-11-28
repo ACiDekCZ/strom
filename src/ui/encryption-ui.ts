@@ -880,7 +880,35 @@ export const encryptionUiMethods = uiModule({
             sources: on('export-content-sources'),
             // Source images, when the tree has images from its research (chosen apart from attachments).
             ...this.exportSourceImagesOption(exportQuick),
+            // The HTML: the houses' locations (spec 145 T10); one hidden by hand never goes out.
+            ...(exportFormat === 'html' && !exportQuick ? { houseLocations: this.exportHouseLocationOn() } : {}),
         };
+    },
+
+    /** The export's switch "House locations and maps" (spec 145 T10): on unless switched off (from Settings). */
+    exportHouseLocationOn(): boolean {
+        const b = document.querySelector<HTMLElement>('#export-house-location .osw');
+        return b ? b.getAttribute('aria-checked') !== 'false' : SettingsManager.isOutputHouseLocation();
+    },
+
+    /** Flip the export's switch "House locations and maps". */
+    toggleExportHouseLocation(): void {
+        const b = document.querySelector<HTMLElement>('#export-house-location .osw');
+        if (b) b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') === 'false'));
+    },
+
+    /**
+     * The switch at the dialog's opening (spec 145 T10): for the HTML only, from Settings → Data; shown for a tree
+     * with a house whose location may go out (all trees or another tree: shown, not read here).
+     */
+    setupExportHouseLocation(format: ExportFormat, treeId: string | null, quick: boolean): void {
+        const row = document.getElementById('export-house-location');
+        if (!row) return;
+        const active = !treeId || treeId === TreeManager.getActiveTreeId();
+        const has = exportAllTrees || !active
+            || Object.values(DataManager.getData().houses ?? {}).some(h => !!h.location && !h.hideLocation);
+        row.hidden = quick || format !== 'html' || !has;
+        row.querySelector('.osw')?.setAttribute('aria-checked', String(SettingsManager.isOutputHouseLocation()));
     },
 
     /** UTF-8 byte length of a string (data URLs are ASCII, notes may not be). */
@@ -1132,6 +1160,7 @@ export const encryptionUiMethods = uiModule({
         this.setupExportSourceImages(showContent ? options.treeId ?? null : null);
         // What the chosen privacy leaves out, and the estimate on what remains: the exported tree's.
         void this.setExportMeasuredTree(exportAllTrees ? null : options.treeId ?? null);
+        this.setupExportHouseLocation(format, options.treeId ?? null, !!quick);
         this.renderExportPrivacyBlock();
         // GEDCOM: what the file is for (spec 066 §4); "Back" hides privacy and content.
         this.setupExportGedcomPurpose(format === 'gedcom' && !quick, options.gedcomPurpose ?? 'share');

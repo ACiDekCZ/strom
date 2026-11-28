@@ -29690,6 +29690,39 @@
         #book-modal .book-switch-text { display: flex; flex-direction: column; min-width: 0; }
         #book-modal .book-switch-t { font-size: 14.5px; }
         #book-modal .book-switch-text .book-hint { margin-top: 1px; }
+        /* An output's switch outside the book (spec 145 T10 "House location and map": the house page's Save, the export,
+           the gift): the look of the book's switches (src/ui/output-switch.ts). */
+        .osw-row { display: flex; align-items: flex-start; gap: 12px; padding: 4px 0; }
+        .osw-row + .osw-row { margin-top: 8px; }
+        .osw-row[hidden] { display: none; }
+        .osw { flex: none; width: 40px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; min-height: 0; min-width: 0; }
+        .osw-track { position: relative; display: block; width: 36px; height: 20px; margin: 2px; border-radius: 10px; background: var(--border); transition: background .15s; }
+        .osw-track::after {
+            content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+            box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s;
+        }
+        .osw[aria-checked="true"] .osw-track { background: var(--primary); }
+        .osw[aria-checked="true"] .osw-track::after { transform: translateX(16px); }
+        .osw:focus-visible { outline: none; }
+        .osw:focus-visible .osw-track { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .osw-text { display: flex; flex-direction: column; min-width: 0; }
+        .osw-t { font-size: 14.5px; color: var(--text); overflow-wrap: anywhere; }
+        .osw-hint { margin-top: 1px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .osw-note { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
+        @media (pointer: coarse) {
+            .osw { width: 44px; height: 44px; }
+        }
+        .gift-house-location { margin-top: 12px; }
+        /* The saved house page's dialog (spec 151 §7, spec 145 T10). */
+        .house-save-modal .house-save-sub { margin: 0 0 14px; color: var(--text-light); font-size: 13.5px; overflow-wrap: anywhere; }
+        .house-save-modal .house-save-opts { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
+        @media (max-width: 640px) {
+            .house-save-modal .house-save-opts { margin-top: 10px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .house-save-modal .house-save-sub { margin-bottom: 8px; }
+            .house-save-modal .house-save-opts { margin-top: 8px; }
+        }
         #book-modal .book-radios { display: flex; flex-direction: column; gap: 2px; }
         #book-modal .book-radio { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; cursor: pointer; }
         #book-modal .book-radio input { margin: 0; accent-color: var(--primary); }
@@ -40136,6 +40169,22 @@
                         <span class="settings-desc" id="output-privacy-desc" data-i18n="privacy.settingDesc"></span>
                         <span class="settings-desc" data-i18n="privacy.who"></span>
                     </div>
+                    <!-- House location in outputs (spec 145 T10): the outputs' switch "House location and map" starts from it
+                         (show by default); a house hidden by hand stays out either way. -->
+                    <div class="settings-row settings-row-stacked" id="output-house-location-setting">
+                        <span class="settings-name" id="output-house-location-label" data-i18n="outputHouseLocation.setting"></span>
+                        <div class="settings-options settings-segment sel-seg" role="radiogroup" aria-labelledby="output-house-location-label" aria-describedby="output-house-location-desc">
+                            <label class="settings-radio sel-opt" data-sel-form="seg">
+                                <input type="radio" name="output-house-location" value="show" onchange="window.Strom.UI.setOutputHouseLocation(this.value)">
+                                <span data-i18n="outputHouseLocation.show"></span>
+                            </label>
+                            <label class="settings-radio sel-opt" data-sel-form="seg">
+                                <input type="radio" name="output-house-location" value="hide" onchange="window.Strom.UI.setOutputHouseLocation(this.value)">
+                                <span data-i18n="outputHouseLocation.hide"></span>
+                            </label>
+                        </div>
+                        <span class="settings-desc" id="output-house-location-desc" data-i18n="outputHouseLocation.settingHint"></span>
+                    </div>
                     <!-- The import guide's rules saved per program (spec 134 K10.4, renderMergeRulesSetting); hidden while none is saved. -->
                     <div class="settings-row settings-row-stacked" id="merge-rules-row" hidden>
                         <span class="settings-text">
@@ -41570,6 +41619,11 @@
                     </label>
                 </div>
                 <fieldset class="content-source-images" id="export-source-images" hidden></fieldset>
+            </div>
+            <!-- The HTML: the houses' locations and maps (spec 145 T10), from Settings → Data. -->
+            <div class="form-group osw-row export-house-location" id="export-house-location" hidden>
+                <button type="button" class="osw" role="switch" aria-checked="true" aria-labelledby="osw-export-house-location" onclick="window.Strom.UI.toggleExportHouseLocation()"><span class="osw-track" aria-hidden="true"></span></button>
+                <div class="osw-text"><span class="osw-t" id="osw-export-house-location" data-i18n="outputHouseLocation.housesSwitch">House locations and maps</span><span class="osw-hint" data-i18n="outputHouseLocation.dataSwitchHint"></span></div>
             </div>
             <div id="export-encrypt-block" class="export-encrypt-block">
                 <label class="settings-checkbox export-encrypt-row" id="export-encrypt-row">

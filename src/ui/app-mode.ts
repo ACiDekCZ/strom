@@ -742,6 +742,11 @@ export const appModeMethods = uiModule({
         SettingsManager.setOutputWebPhotos(value !== 'link');
     },
 
+    /** Settings → Data → House location in outputs (spec 145 T10): 'show' (default) or 'hide'. */
+    setOutputHouseLocation(value: string): void {
+        SettingsManager.setOutputHouseLocation(value !== 'hide');
+    },
+
     /** Settings → Data → Protecting living people in outputs (spec 151 §10): the mode the outputs start with. */
     setOutputPrivacy(value: string): void {
         if ((PRIVACY_ORDER as readonly string[]).includes(value)) SettingsManager.setOutputPrivacy(value as PrivacyMode);

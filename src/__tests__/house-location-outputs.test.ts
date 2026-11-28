@@ -1,13 +1,21 @@
 /**
- * A house's location in outputs (spec 145 T3): one rule (houseOutputFilter: a
- * house without people of the last ~100 years and not hidden by hand), how sure
+ * A house's location in outputs (spec 145 T3, T10): one rule (houseOutputFilter:
+ * every house with a location, unless hidden by hand or the output's choice
+ * leaves the locations out; no rule of the last ~100 years), how sure
  * the location is, the sentence of what outputs leave out, the manual switch on
  * the house page, the cut of today's map made for an output (a fake loader and
  * canvas, its cache, no network), the book's option "House locations" and the
  * HTML's pictures. Fictional houses (helpers/house-book-fixture.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HouseId, StromData } from '../types.js';
+import type { AppSettings, HouseId, PersonId, StromData } from '../types.js';
+import { SettingsManager } from '../settings.js';
+import { applyContentOptions } from '../privacy.js';
+import { defaultGiftPrivacy, giftProtectedData } from '../gift-tree.js';
+import { houseShotRequests } from '../ui/house-map-shots.js';
+import { buildPageSet } from '../family-pages.js';
+import { buildPageSetHtml } from '../family-pages-html.js';
+import { buildLineages, rods } from '../lineage.js';
 import { collectHouses, mergeIncomingHouses, sanitizeHouseUserData, type TreeHouse } from '../houses.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { getStringsForLang, type Language } from '../strings.js';
@@ -64,22 +72,34 @@ describe('houseOutputFilter: the location in outputs (spec 145 T3)', () => {
         expect(houseOutputFilter(houseOf(b, OLD_HOUSE_ID), oldWithResearchPoint(b, true), b, HOUSE_NOW).locationSure).toBe('confirmed');
     });
 
-    it('a house with the living / people of the last ~100 years: no location, by the rule', () => {
+    it('a house with the living / people of the last ~100 years: its location too (T10), their names and events still out', () => {
         const data = houseTree();
         const out = houseOutputFilter(houseOf(data, HOUSE_ID), houseResearch(), data, HOUSE_NOW);
-        expect(out.location).toBeNull();
-        expect(out.locationSure).toBeNull();
-        expect(out.hidden).toMatchObject({ location: true, locationBy: 'recent' });
+        expect(out.location).toEqual({ lat: 49.5, lng: 15.2 });
+        expect(out.locationSure).toBe('confirmed');
+        expect(out.hidden).toMatchObject({ location: false, locationBy: null });
+        expect(out.persons.some(p => p.living || p.recent)).toBe(true);
+        expect(out.hidden.events).toBeGreaterThan(0);
     });
 
-    it('hidden by hand wins over an old house; the rule\'s reason stays when both apply', () => {
+    it('the output\'s choice Hide: no location for any house, by the output', () => {
+        const data = houseTree();
+        for (const id of [HOUSE_ID, OLD_HOUSE_ID]) {
+            const out = houseOutputFilter(houseOf(data, id), id === HOUSE_ID ? houseResearch() : null, data, HOUSE_NOW, undefined, { location: false });
+            expect(out.location, id).toBeNull();
+            expect(out.locationSure, id).toBeNull();
+            expect(out.hidden, id).toMatchObject({ location: true, locationBy: 'output' });
+        }
+    });
+
+    it('hidden by hand wins, even when the output shows the locations', () => {
         const data = houseTree();
         data.houses![OLD_HOUSE_ID].hideLocation = true;
-        const out = houseOutputFilter(houseOf(data, OLD_HOUSE_ID), null, data, HOUSE_NOW);
+        const out = houseOutputFilter(houseOf(data, OLD_HOUSE_ID), null, data, HOUSE_NOW, undefined, { location: true });
         expect(out.location).toBeNull();
         expect(out.hidden).toMatchObject({ location: true, locationBy: 'manual' });
         data.houses![HOUSE_ID].hideLocation = true;
-        expect(houseOutputFilter(houseOf(data, HOUSE_ID), houseResearch(), data, HOUSE_NOW).hidden.locationBy).toBe('recent');
+        expect(houseOutputFilter(houseOf(data, HOUSE_ID), houseResearch(), data, HOUSE_NOW, undefined, { location: false }).hidden.locationBy).toBe('manual');
     });
 
     it('a house without any point: nothing hidden', () => {
@@ -94,17 +114,15 @@ describe('hiddenSummary: what outputs leave out, by its reason, in four language
     it('every branch says something of its own, impersonal', () => {
         for (const lang of LANGS) {
             const H = getStringsForLang(lang).houses;
-            const texts = [H.hiddenSummary(2, 'recent'), H.hiddenSummary(2, 'manual'), H.hiddenSummary(2, null),
-                H.hiddenSummary(0, 'manual'), H.hiddenSummary(0, 'recent'), H.hiddenSummary(1, null)];
+            const texts = [H.hiddenSummary(2, 'manual'), H.hiddenSummary(2, null), H.hiddenSummary(0, 'manual'), H.hiddenSummary(1, null)];
             expect(new Set(texts).size, lang).toBe(texts.length);
             for (const t of texts) {
                 expect(t.length, lang).toBeGreaterThan(10);
                 expect(t, lang).not.toMatch(/\b(your|you|Sie|Ihr|váš|vaše|twój|twoje)\b/i);
             }
-            // The manual hide names the hand, the rule names the last ~100 years.
-            expect(H.hiddenSummary(0, 'recent'), lang).toContain('~100');
-            expect(H.hiddenSummary(0, 'manual'), lang).not.toContain('~100');
-            expect(H.hiddenSummary(2, 'recent'), lang).toContain('~100');
+            // The location is hidden only by hand (T10): no reason of the last ~100 years; nothing hidden, nothing said.
+            for (const t of texts) expect(t, lang).not.toContain('100');
+            expect(H.hiddenSummary(0, null), lang).toBe('');
         }
         expect(getStringsForLang('cs').houses.hiddenSummary(0, 'manual')).toBe('Ve výstupech (HTML, kniha) je poloha domu skrytá ručně.');
     });
@@ -235,8 +253,31 @@ describe('the house page: the location in outputs (spec 145 T3)', () => {
         expect(ro).not.toContain('data-hp-act="hide-location"');
     });
 
-    it('the app: no switch for a house whose location the rule leaves out', () => {
-        expect(page(houseTree(), HOUSE_ID, 'app')).not.toContain('hmap-out');
+    it('the app: the switch for a house with people of the last ~100 years too (T10)', () => {
+        expect(page(houseTree(), HOUSE_ID, 'app')).toContain('data-hp-act="hide-location" data-hide="hide"');
+    });
+
+    it('the file of a house with people of the last ~100 years: the map (cuts, coordinates, certainty, links), the living\'s names still hidden', () => {
+        const data = houseTree();
+        const today = { view: 'today', label: 'Dnes', src: 'data:image/png;base64,AAAA', width: 600, height: 300, attribution: 'OSM' };
+        const layer = { ...today, view: 'cz-ortho-1950', label: 'Letecké snímky 50. let', src: 'data:image/jpeg;base64,BBBB', attribution: 'Archiv' };
+        const html = page(data, HOUSE_ID, 'file', true, { mapShots: { today, layers: [layer] } });
+        expect(html).toContain('data:image/png;base64,AAAA');
+        expect(html).toContain('data:image/jpeg;base64,BBBB');
+        expect(html).toContain('49.5000° N, 15.2000° E');
+        expect(html).toContain('shoda čísla');
+        expect(html).toContain('openstreetmap.org/?mlat=');
+        // The layer switch: one radio per cut, no live map, no Confirm / Move.
+        expect(html.match(/class="hmap-sw-in"/g)?.length).toBe(2);
+        expect(html).toContain('class="hmap-shots hmap-sw"');
+        expect(html).not.toMatch(/tile\.openstreetmap\.org/);
+        expect(html).not.toContain('data-hp-act');
+        // The living resident by the mode (initials by default), never in full.
+        expect(html).not.toContain('Bohuslava');
+        // The default is to show; the output's Hide leaves the map out.
+        const off = page(data, HOUSE_ID, 'file', true, { mapShots: { today, layers: [layer] }, location: false });
+        expect(off).not.toContain('hmap-shot');
+        expect(off).not.toContain('49.5000');
     });
 
     it('the file: the cuts as pictures beside the coordinates and links; hidden by hand: none of it', () => {
@@ -269,7 +310,7 @@ describe('the house page: the location in outputs (spec 145 T3)', () => {
     });
 });
 
-describe('the book: "House locations" (spec 145 T3)', () => {
+describe('the book: "House locations and maps" (spec 145 T3, T10)', () => {
     beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(HOUSE_NOW); });
     afterEach(() => { vi.useRealTimers(); });
 
@@ -292,9 +333,10 @@ describe('the book: "House locations" (spec 145 T3)', () => {
         expect(old).toContain('<img class="book-house-map-img" src="data:image/png;base64,CCCC"');
         expect(old).toContain('49.6000° N, 15.3000° E · Dnešní poloha · shoda čísla ověřená');
         expect(old).toContain('© přispěvatelé OpenStreetMap, licence ODbL');
+        // A house with people of the last ~100 years: its location too (T10), the cut where one was made.
         const living = houseCh(ch, HOUSE_ID);
-        expect(living).not.toContain('book-house-map');
-        expect(living).not.toContain('49.5');
+        expect(living).toContain('book-house-map');
+        expect(living).toContain('49.5000° N');
     });
 
     it('no picture (offline, nothing kept): coordinates and certainty only', () => {
@@ -307,19 +349,21 @@ describe('the book: "House locations" (spec 145 T3)', () => {
         const off = chapter(buildFamilyBook(houseTree(), opts(false), { dateLabel: 'x', ...env, houseMapShot: () => shot }));
         expect(off).not.toContain('book-house-map');
         expect(off).not.toContain('49.6000');
-        expect(off).toContain('Události po roce 1925 a poloha domu se v knize neuvádějí.');
+        expect(off).toContain('Události po roce 1925 se v knize neuvádějí.');
         const data = houseTree();
         data.houses![OLD_HOUSE_ID].hideLocation = true;
         const hidden = chapter(buildFamilyBook(data, opts(), { dateLabel: 'x', ...env, houseMapShot: () => shot }));
-        expect(hidden).not.toContain('book-house-map');
+        expect(houseCh(hidden, OLD_HOUSE_ID)).not.toContain('book-house-map');
+        expect(houseCh(hidden, HOUSE_ID)).toContain('book-house-map');
     });
 
     it('the switch is offered only for a chapter with a house whose location may show', () => {
         const data = houseTree();
         expect(bookHouseMapsState(data, opts(), env)).toMatchObject({ shown: true });
-        expect([...bookHouseMapsState(data, opts(), env).houses]).toEqual([OLD_HOUSE_ID]);
+        expect([...bookHouseMapsState(data, opts(), env).houses].sort()).toEqual([HOUSE_ID, OLD_HOUSE_ID].sort());
         expect(bookHouseMapsState(data, { ...opts(), parts: { ...opts().parts, houses: false } }, env).shown).toBe(false);
         data.houses![OLD_HOUSE_ID].hideLocation = true;
+        data.houses![HOUSE_ID].hideLocation = true;
         expect(bookHouseMapsState(data, opts(), env).shown).toBe(false);
     });
 
@@ -338,5 +382,92 @@ describe('the book: "House locations" (spec 145 T3)', () => {
         const back = bookOptionsFromMemory('cs', loadBookMemory(storage as Storage, 't1' as never), { kind: 'tree' });
         expect(back.houseMaps).toBe(false);
         expect(bookOptionsFromMemory('cs', null, { kind: 'tree' }).houseMaps).toBeUndefined();
+    });
+});
+
+describe('"House location in outputs" (spec 145 T10): the setting and every output carrying houses', () => {
+    beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(HOUSE_NOW); });
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+    it('the setting: Show by default, Hide remembered after a restart', () => {
+        const store = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+            getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); },
+        });
+        const internals = SettingsManager as unknown as { load(): void; settings: AppSettings };
+        const restart = (): void => { internals.settings = { theme: 'system', language: 'system', encryption: false, auditLog: false }; internals.load(); };
+        restart();
+        expect(SettingsManager.isOutputHouseLocation()).toBe(true);
+        SettingsManager.setOutputHouseLocation(false);
+        restart();
+        expect(SettingsManager.isOutputHouseLocation()).toBe(false);
+        SettingsManager.setOutputHouseLocation(true);
+        restart();
+        expect(SettingsManager.isOutputHouseLocation()).toBe(true);
+        restart();
+    });
+
+    it('the HTML export\'s data: Show keeps the coordinates (not of a house hidden by hand), Hide none; the JSON untouched', () => {
+        const data = houseTree();
+        data.houses![OLD_HOUSE_ID].hideLocation = true;
+        const shown = applyContentOptions(data, { photos: true, attachments: true, notes: true, sources: true, houseLocations: true });
+        expect(shown.houses![HOUSE_ID].location).toEqual({ lat: 49.5, lng: 15.2, how: 'manual' });
+        expect(shown.houses![OLD_HOUSE_ID]?.location).toBeUndefined();
+        const hidden = applyContentOptions(data, { photos: true, attachments: true, notes: true, sources: true, houseLocations: false });
+        expect(JSON.stringify(hidden.houses ?? {})).not.toContain('"lat"');
+        expect(hidden.houses![HOUSE_ID].name).toBe('U Prouzalů');
+        const json = applyContentOptions(data, { photos: true, attachments: true, notes: true, sources: true });
+        expect(json.houses![OLD_HOUSE_ID].location).toBeDefined();
+        expect(data.houses![HOUSE_ID].location).toBeDefined();
+    });
+
+    it('the gift\'s data: the locations unless the package leaves them out; never one hidden by hand', () => {
+        const data = houseTree();
+        data.houses![OLD_HOUSE_ID].hideLocation = true;
+        const cut = { recipients: ['bohuslava'] as PersonId[], depth: 99, branches: {} };
+        const on = giftProtectedData(data, cut as never, defaultGiftPrivacy(), { photos: true, currentYear: 2026 });
+        expect(on.houses?.[HOUSE_ID]?.location).toBeDefined();
+        expect(on.houses?.[OLD_HOUSE_ID]?.location).toBeUndefined();
+        const off = giftProtectedData(data, cut as never, defaultGiftPrivacy(), { photos: true, currentYear: 2026, houseLocations: false });
+        expect(JSON.stringify(off.houses ?? {})).not.toContain('"lat"');
+    });
+
+    it('the cuts asked for: every house with a location (the recent one too), none when the output hides them', () => {
+        const data = houseTree();
+        const houses = collectHouses(data);
+        const research = (h: TreeHouse) => (h.id === HOUSE_ID ? houseResearch() : null);
+        expect(houseShotRequests(data, houses, research, HOUSE_NOW).map(r => r.houseId).sort()).toEqual([HOUSE_ID, OLD_HOUSE_ID].sort());
+        expect(houseShotRequests(data, houses, research, HOUSE_NOW, [], { location: false })).toEqual([]);
+        data.houses![OLD_HOUSE_ID].hideLocation = true;
+        expect(houseShotRequests(data, houses, research, HOUSE_NOW, [], { location: true }).map(r => r.houseId)).toEqual([HOUSE_ID]);
+    });
+
+    it('the linked pages: the house page with its location by default, the town only when the pages leave it out', () => {
+        const data = houseTree();
+        const rod = rods(buildLineages(data)).find(r => r.surname === 'Prouzal')!;
+        const housePage = (houseLocations?: boolean): string => {
+            const set = buildPageSet(data, { kind: 'rods', rods: [rod.id] }, {
+                lang: 'en', now: HOUSE_NOW, houseResearch: new Map([[HOUSE_ID, houseResearch()]]), ...(houseLocations === undefined ? {} : { houseLocations }),
+            });
+            const html = buildPageSetHtml(set);
+            const at = html.indexOf(`id="${set.houseSlug!.get(HOUSE_ID)!}"`);
+            return html.slice(at, html.indexOf('</section>', html.indexOf('</article>', at)));
+        };
+        expect(housePage()).toContain('49.5000° N, 15.2000° E');
+        expect(housePage(false)).not.toContain('49.5000');
+        expect(housePage(false)).not.toContain('hp-sec--map');
+    });
+
+    it('the layer switch: one radio per cut, its figure by index; a single cut without a switch', () => {
+        const house = houseOf(houseTree(), OLD_HOUSE_ID);
+        const shot = (view: string, label: string) => ({ view, label, src: `data:image/png;base64,${view}`, width: 600, height: 300, attribution: 'a' });
+        const base = { mode: 'file', lang: 'en', house, research: null, location: { lat: 49.6, lng: 15.3 }, layers: [], canEdit: false, hasResearch: false, sure: 'confirmed' } as unknown as HouseMapInput;
+        const two = houseMapHtml({ ...base, shots: { today: shot('today', 'Today'), layers: [shot('old', '1950s')] } });
+        expect(two.match(/type="radio"/g)?.length).toBe(2);
+        expect(two).toContain('data-i="1"');
+        expect(two).toMatch(/<input class="hmap-sw-in" type="radio" name="hmap-sw-[a-z0-9-]+" data-i="0" checked/);
+        const one = houseMapHtml({ ...base, shots: { today: shot('today', 'Today'), layers: [] } });
+        expect(one).not.toContain('type="radio"');
+        expect(one).toContain('data:image/png;base64,today');
     });
 });

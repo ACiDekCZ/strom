@@ -208,10 +208,15 @@ test.describe('The house page', () => {
         await expect(win.locator('#hp-sec-timeline')).toContainText('Přestavba stodoly na dílnu');
         await expect(win.locator('#hp-sec-people')).toContainText('Marie Prouzalová');
         await expect(win).toContainText('1950');
+        // Save HTML opens its dialog first (spec 151 §7): the protection from Settings, Save makes the file.
+        await pageWin(page).locator('.pp-save').click();
+        const dlg = page.locator('#house-save-modal');
+        await expect(dlg.locator('.pv input[value="initials"]')).toBeChecked();
         const [download] = await Promise.all([
             page.waitForEvent('download'),
-            pageWin(page).locator('.pp-save').click(),
+            dlg.locator('.house-save-go').click(),
         ]);
+        await expect(dlg).toHaveCount(0);
         expect(download.suggestedFilename()).toBe('belokamen-cp-16.html');
         const file = testInfo.outputPath('house.html');
         await download.saveAs(file);
@@ -564,6 +569,16 @@ test.describe('The house page on a phone', () => {
         expect(sizes.wide).toEqual([]);
         await win.locator('.pp-more').click();
         await expect(win.locator('.pp-menu [data-hp-menu="save"]')).toBeVisible();
+        // The ⋯ menu's Save opens the dialog of Save HTML, within the screen (spec 151 §7).
+        await win.locator('.pp-menu [data-hp-menu="save"]').click();
+        const dlg = page.locator('#house-save-modal');
+        await expect(dlg.locator('.house-save-go')).toBeVisible();
+        const fit = await dlg.locator('.modal').evaluate(el => ({ w: el.scrollWidth, cw: el.clientWidth, right: el.getBoundingClientRect().right }));
+        expect(fit.w).toBeLessThanOrEqual(fit.cw + 1);
+        expect(fit.right).toBeLessThanOrEqual(390);
+        await page.keyboard.press('Escape');
+        await expect(dlg).toHaveCount(0);
+        await expect(win).toBeVisible();
     });
 
     test('390 px: the map on the whole width, 240 px high, the layer switch under it, nothing wider than the screen', async ({ page }) => {

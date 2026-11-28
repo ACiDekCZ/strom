@@ -15,9 +15,10 @@
  * The app shows everything. The file goes through houseOutputFilter
  * (src/house-privacy.ts, K1.4a, K3.3): people of the last ~100 years by name
  * and role only, their facts left out, the living named as an output names
- * them (initials), today's owners and residents never, sensitive events
- * until a person reveals them, the location only for a house without people
- * of the last ~100 years. The file calls the network only for the pictures of
+ * them (by the mode of the save, spec 151 §7, and so the people of the last
+ * ~100 years), today's owners and residents never, sensitive events until a
+ * person reveals them, the location unless hidden by hand or left out by the
+ * save's "House location and map" (spec 145 T10). The file calls the network only for the pictures of
  * the house and the town under a free licence (spec 145 T8, `webPhotos`, on by
  * default): plain http(s) <img> without the referrer, never a script, a font
  * or a frame; without the network their caption with the link stays.
@@ -34,7 +35,7 @@ import type { LiveHouseLayer } from './research-link.js';
 import { houseFacts, houseLabel, houseTitle, type HouseFact, type TreeHouse } from './houses.js';
 import { houseKey } from './places.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext } from './house-privacy.js';
-import { applyLivingPrivacy } from './privacy.js';
+import { applyLivingPrivacy, namedAsLiving, type PrivacyMode } from './privacy.js';
 import { getStringsForLang, joinAnd, type Language } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
@@ -88,8 +89,19 @@ export interface HousePageOptions {
      * name alone (no page in the set, a protected living person).
      */
     personLink?: (id: PersonId, html: string) => string | null;
-    /** A set of family pages: the names as the set's privacy gives them (its protected tree); default the living by initials. */
+    /** A set of family pages: the names as the set's privacy gives them (its protected tree); default by `privacyMode`. */
     names?: StromData;
+    /**
+     * The saved page of one house (spec 151 §7, K2.4): the mode of the protection of the living, which names the
+     * living and the people of the last ~100 years alike (their other details stay out, K1.4a). None: the living
+     * by initials, the others of those years by their name.
+     */
+    privacyMode?: PrivacyMode;
+    /**
+     * The file (spec 145 T10, "House location and map"): the location, its cuts and its links shown (default) or
+     * left out; a location hidden by hand stays out either way.
+     */
+    location?: boolean;
     /**
      * A set of family pages: the living, the last ~100 years and the research's
      * people judged on the whole tree (a protected copy has lost the dates and
@@ -365,14 +377,30 @@ function makeCtx(data: StromData, house: TreeHouse, research: HouseResearch | nu
     const S = getStringsForLang(opts.lang);
     const app = mode === 'app';
     const pctx = opts.privacy ?? housePrivacyContext(data, opts.now);
-    const out = app ? null : houseOutputFilter(house, research, data, opts.now, pctx);
+    const out = app ? null : houseOutputFilter(house, research, data, opts.now, pctx, opts.location === false ? { location: false } : {});
     const recentHouse = !!out && (out.persons.some(p => p.recent || p.living)
         || house.facts.some(f => f.year !== undefined && f.year >= pctx.from));
     return {
         mode, app, lang: opts.lang, H: S.houses, P: S.houses.page,
-        names: app ? data : opts.names ?? applyLivingPrivacy(data, 'initials', opts.now.getFullYear()),
+        names: app ? data : opts.names ?? houseFileNames(data, opts.privacyMode, pctx, opts.now.getFullYear(), S.privacy.recentPerson),
         data, house, research, out, opts, personOfRef: pctx.personOfRef, recentHouse, recentFrom: app ? null : pctx.from, privacy: pctx,
     };
+}
+
+/**
+ * The names the file gives (spec 151 §7): the living by `mode`, and with a
+ * mode chosen the people of the last ~100 years named the same way (only
+ * their name and role show, K1.4a). No mode: the living by initials.
+ */
+function houseFileNames(data: StromData, mode: PrivacyMode | undefined, pctx: HousePrivacyContext, year: number, recentLabel: string): StromData {
+    const m = mode ?? 'initials';
+    const names = applyLivingPrivacy(data, m, year, { keepDeceasedSources: true });
+    if (m === 'full') return names;
+    for (const p of Object.values(data.persons)) {
+        if (p.isPlaceholder || pctx.living(p.id) || !pctx.recent(p.id)) continue;
+        names.persons[p.id] = namedAsLiving(p, m, recentLabel);
+    }
+    return names;
 }
 
 /** The house's facts the page shows (the file's filtered). */
@@ -445,8 +473,9 @@ function heroHtml(c: Ctx): string {
     const state = c.app ? c.opts.app?.stateHtml ?? '' : '';
     if (state) facts.push([P.factResearch, `<span class="hp-state">${state}</span>`]);
     const hidden = c.app && c.research ? houseOutputFilter(house, c.research, c.data, c.opts.now).hidden : null;
-    const outLine = hidden && (hidden.events || hidden.locationBy)
-        ? `<p class="hp-out">${esc(c.H.hiddenSummary(hidden.events, hidden.locationBy))}</p>` : '';
+    const byHand = hidden?.locationBy === 'manual' ? 'manual' : null;
+    const outLine = hidden && (hidden.events || byHand)
+        ? `<p class="hp-out">${esc(c.H.hiddenSummary(hidden.events, byHand))}</p>` : '';
     return `<header class="pp-sec hp-hero" id="hp-sec-facts">`
         + `<p class="pp-kicker">${esc(P.kicker)}</p>`
         + `<h1 class="pp-name">${esc(houseTitle(house))}</h1>${nameLine}`
@@ -996,7 +1025,7 @@ export function buildHousePage(data: StromData, house: TreeHouse, research: Hous
         : data.houses?.[house.id]?.location ? { lat: data.houses[house.id]!.location!.lat, lng: data.houses[house.id]!.location!.lng }
             : research?.location ? { lat: research.location.lat, lng: research.location.lon } : null;
     const townGeo = data.places?.[house.townKey];
-    // The app: what outputs do with the location, for a house whose location they would show (spec 145 T3).
+    // The app: what outputs do with the location (spec 145 T3, T10): shown, or hidden by hand.
     const forOutputs = c.app && location ? houseOutputFilter(house, research, data, opts.now, c.privacy).hidden.locationBy : null;
     const map = mapHtml({
         mode, lang: opts.lang, house, research, location, layers: opts.layers ?? [],
@@ -1004,7 +1033,7 @@ export function buildHousePage(data: StromData, house: TreeHouse, research: Hous
         how: c.out ? undefined : data.houses?.[house.id]?.location?.how,
         canEdit: !!opts.app?.canEdit, hasResearch: !!opts.research,
         ...(c.out ? { shots: opts.mapShots ?? null, sure: c.out.locationSure } : {}),
-        ...(c.app && location && forOutputs !== 'recent' ? { outputs: { hidden: forOutputs === 'manual', canEdit: !!opts.app?.canEdit } } : {}),
+        ...(c.app && location ? { outputs: { hidden: forOutputs === 'manual', canEdit: !!opts.app?.canEdit } } : {}),
     });
     const parts = result
         ? [heroHtml(c), summaryHtml(c), story, numbersHtml(c), timelineHtml(c), peopleHtml(c), lookHtml(c),

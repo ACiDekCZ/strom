@@ -137,6 +137,8 @@ export interface PageSetOptions {
     webPhotos?: boolean;
     /** The stories of houses in which a living person appears (spec 145 T8; default true): false leaves them out. */
     houseStoriesLiving?: boolean;
+    /** The houses' locations and maps (spec 145 T10, "House location and map"; default true): false gives the town only. */
+    houseLocations?: boolean;
 }
 
 /** The option Houses of a set (spec 145 T6). */
@@ -198,6 +200,8 @@ export interface PageSet {
     webPhotos?: boolean;
     /** False: a house page leaves out its story when a living person appears in it (spec 145 T8). */
     houseStoriesLiving?: boolean;
+    /** False: the house pages give the town only, no location, coordinates or map (spec 145 T10). */
+    houseLocations?: boolean;
     /** Slugs of the indexes and of the map ('' for a page the set does not have). */
     indexSlug: Record<PageSetIndexKind, string>;
     /** The indexes split by letters (1102 §7.4), their letters in order; [] for an index on one page. */
@@ -780,6 +784,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         ...(opts.houseResearch ? { houseResearch: opts.houseResearch } : {}),
         ...(opts.houseMapShots ? { houseMapShots: opts.houseMapShots } : {}),
         ...(opts.webPhotos === false ? { webPhotos: false } : {}),
+        ...(opts.houseLocations === false ? { houseLocations: false } : {}),
         ...(opts.houseStoriesLiving === false ? { houseStoriesLiving: false } : {}), indexSlug, indexLetters, minimalIds, mapSlug,
         introSlug: intro.slug, otherSlug, otherRodIds: small.map(r => r.id), otherAnchor, otherPersonIds, images, searchIndex: [], treeName: ctx.treeName?.trim() ?? '',
     };

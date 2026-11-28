@@ -346,7 +346,9 @@ export function giftCoverPreviewHtml(
     source: StromData | LineageIndex, settings: GiftSettings, o: { treeName: string; now: Date; appProgramBytes?: number; treeFanShape?: FanShape },
 ): string {
     const year = o.now.getFullYear();
-    const data = giftProtectedData(source, settings.cut, settings.privacy, { photos: settings.photos, currentYear: year });
+    const data = giftProtectedData(source, settings.cut, settings.privacy, {
+        photos: settings.photos, currentYear: year, ...(settings.houseLocations === false ? { houseLocations: false } : {}),
+    });
     const lang = settings.letter.lang;
     const recipients = settings.cut.recipients.filter(id => !!data.persons[id]);
     const people = recipients.map(id => ({ id, name: shownName(data.persons[id]) || '?' }));

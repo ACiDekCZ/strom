@@ -14,7 +14,7 @@ import type { LiveHouseLayer } from '../research-link.js';
 import type { TreeHouse } from '../houses.js';
 import type { Language } from '../strings.js';
 import { SettingsManager } from '../settings.js';
-import { houseOutputFilter, housePrivacyContext } from '../house-privacy.js';
+import { houseOutputFilter, housePrivacyContext, type HouseOutputChoice } from '../house-privacy.js';
 import {
     houseShotsFor, type HouseMapShots, type HouseShotDeps, type HouseShotRequest, type ShotCache, type ShotContext, type ShotImage,
 } from '../house-map-shot.js';
@@ -122,16 +122,18 @@ export function appShotDeps(): HouseShotDeps {
 }
 
 /**
- * The requests of an output's houses: each house whose location outputs may show (houseOutputFilter: no people of
- * the last ~100 years, not hidden by hand), with the research's layers for the HTML.
+ * The requests of an output's houses: each house whose location the output shows (houseOutputFilter, spec 145 T10:
+ * every house with a location, unless hidden by hand or the output's `choice` leaves the locations out), with the
+ * research's layers for the HTML.
  */
 export function houseShotRequests(data: StromData, houses: readonly TreeHouse[], research: (house: TreeHouse) => HouseResearch | null,
-    now: Date, layers?: readonly LiveHouseLayer[]): HouseShotRequest[] {
+    now: Date, layers?: readonly LiveHouseLayer[], choice: HouseOutputChoice = {}): HouseShotRequest[] {
+    if (choice.location === false) return [];
     const ctx = housePrivacyContext(data, now);
     const out: HouseShotRequest[] = [];
     for (const house of houses) {
         const r = research(house);
-        const loc = houseOutputFilter(house, r, data, now, ctx).location;
+        const loc = houseOutputFilter(house, r, data, now, ctx, choice).location;
         if (loc) out.push({ houseId: house.id, houseText: house.text, point: loc, research: r, ...(layers?.length ? { layers } : {}) });
     }
     return out;

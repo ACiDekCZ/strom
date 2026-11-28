@@ -312,6 +312,8 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Osoba żyjąca',
+        // The saved house page (spec 151 §7): a person of the last ~100 years who died, named under a mode without names.
+        recentPerson: 'Osoba',
         // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
         label: 'Ochrona osób żyjących',
         modeFull: 'Pełne dane',
@@ -326,6 +328,8 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
             anonymous: 'Osoby żyjące jako „Osoba żyjąca” bez nazwiska; pozostałe ich dane zostaną pominięte.',
         },
         deceasedStay: 'Zmarli pozostają w całości, także ze źródłami.',
+        // The saved house page's dialog (spec 151 §7): what the mode applies to there.
+        houseLine: 'Dotyczy imion osób żyjących i osób z ostatnich ~100 lat; pozostałe ich dane jak dotąd (tylko imię). Historia domu nie jest przepisywana.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
         originSettings: (link: string) => `domyślnie z ${link}`,
         originSettingsLink: 'Ustawień',

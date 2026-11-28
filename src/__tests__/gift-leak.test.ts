@@ -236,7 +236,7 @@ describe('K6.4 leak test: every part of the package', () => {
         }
     });
 
-    it('a house where people of the last ~100 years lived keeps its location and its name to itself in every file (spec 030 §10)', async () => {
+    it('a house where people of the last ~100 years lived keeps its name to itself in every file (spec 030 §10); its location by the package (spec 145 T10)', async () => {
         // Aldous (1931–2004) was born at the house: today it is another family's address.
         const tree = (): StromData => {
             const d = leakTree();
@@ -247,12 +247,15 @@ describe('K6.4 leak test: every part of the package', () => {
         };
         for (const privacy of [defaultGiftPrivacy(), { ...defaultGiftPrivacy(), others: 'full' as const }]) {
             const p = await pack(privacy, tree());
-            for (const [name, text] of p.texts) {
-                expect(text.includes('U Hollowmerů'), `house name in ${name}`).toBe(false);
-                expect(text.includes('49.123457'), `house location in ${name}`).toBe(false);
-            }
+            for (const [name, text] of p.texts) expect(text.includes('U Hollowmerů'), `house name in ${name}`).toBe(false);
+            // The location is not personal data: in the app's data unless the package leaves the locations out.
+            expect(p.app).toContain('49.123457');
             // What joins the houses stays.
             expect(p.app).toContain('belokamen|9');
+        }
+        const r = await buildGiftPackage({ data: tree(), settings: { ...settings(defaultGiftPrivacy()), houseLocations: false }, treeName: 'Fairbrook', env });
+        for (const e of readZipEntries(await blobBytes(r.blob))) {
+            expect(dec.decode(e.data).includes('49.123457'), `house location in ${e.path}`).toBe(false);
         }
     });
 

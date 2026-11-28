@@ -517,9 +517,9 @@ const stringsEN = {
         } as Record<'story' | 'chart' | 'history' | 'sources' | 'media' | 'smallRods' | 'houses' | 'houseIndex' | 'houseIndexChapter', string>,
         // ── The index of houses (spec 030 §8, §10) ──
         houseIndexNote: (houses: number) => `${nEn(houses, 'house', 'houses')} → people, years`,
-        houseIndexProtected: (year: number) => `Events after ${year} and the house location are not given in the book.`,
+        houseIndexProtected: (year: number) => `Events after ${year} are not given in the book.`,
         // The Houses chapter with house locations (spec 145 T3): only a house with people of those years without one.
-        houseChapterProtected: (year: number) => `Events after ${year} and the location of a house with people of these years are not given in the book.`,
+        houseChapterProtected: (year: number) => `Events after ${year} are not given in the book.`,
         houseIndexHistory: 'From the house’s history',
         // ── The Houses chapter (spec 030 §8, K7.3) ──
         housesNote: (houses: number, pages: number) => `${nEn(houses, 'house', 'houses')} · about ${nEn(pages, 'page', 'pages')}`,
@@ -626,10 +626,8 @@ const stringsEN = {
             researchHint: 'Evidence status of the facts, conflicts, the "For researchers" section of the person page.',
             // A book of a house (spec 030 K1.4a): people of the last ~100 years by name and role only.
             houseRecent: 'Last 100 years by name only',
-            houseRecentHint: 'People from roughly the last 100 years appear by name and role only, without dates; their events, sensitive events and the house location are left out.',
+            houseRecentHint: 'People from roughly the last 100 years appear by name and role only, without dates; their events and sensitive events are left out.',
             // The book's house locations (spec 145 T3).
-            houseMaps: 'House locations',
-            houseMapsHint: 'A cut of today’s map with the point of a house without people of the last ~100 years; off: the town only.',
             houseStoriesLiving: 'Stories of houses with living people',
             houseStoriesLivingHint: 'On: every story of a house goes in. Off: a story in which a living person appears is left out.',
             privacyHint: 'Applies to the text, the line tree, the contents and the index.',
@@ -1828,6 +1826,20 @@ const stringsEN = {
     },
 
     // Import filter: leave images out
+    // House location in outputs (spec 145 T10): Settings › Data and privacy, and each output's switch.
+    outputHouseLocation: {
+        setting: 'House location in outputs',
+        show: 'Show',
+        hide: 'Hide',
+        settingHint: 'The saved house page, the family book, the family pages, the gift and the HTML export show where houses stand: cuts of the map, the coordinates and links to other maps. Each of them can change it. A house whose location is hidden by hand stays without it.',
+        switch: 'House location and map',
+        switchHint: 'Cuts of the map layers as pictures in the file, the point, the coordinates and links to other maps; off: the town only.',
+        housesSwitch: 'House locations and maps',
+        housesSwitchHint: 'A cut of today’s map with the point of each house, its coordinates and how sure the number’s match is; off: the town only. A house hidden by hand stays without it.',
+        dataSwitchHint: 'The coordinates of houses go in the file; off: the town only. A house hidden by hand stays without them.',
+        handHidden: 'The house location is hidden by hand; the file gives the town only.',
+    },
+
     // Web photos in outputs (spec 145 T8): the houses' and towns' pictures load from the web or are only linked.
     outputWebPhotos: {
         setting: 'Web photos in outputs',
@@ -1835,6 +1847,8 @@ const stringsEN = {
         link: 'Link only',
         settingHint: 'The saved house page, the family book and the family pages show the pictures of houses and towns under a free licence from the web; without internet the caption with its link stays. Link only: the caption and the link.',
         bookSwitch: 'Photos of houses from the web',
+        // The saved house page's dialog (spec 151 §7): the switch's hint.
+        fileHint: 'They load when the file is opened; without internet the caption with its link stays.',
         bookSwitchHint: 'On: the pictures of houses and towns under a free licence load from the web (without internet the caption with its link stays). Off: the caption and the link only. The same setting is in Settings → Data.',
     },
 
@@ -9186,6 +9200,8 @@ const stringsEN = {
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Living person',
+        // The saved house page (spec 151 §7): a person of the last ~100 years who died, named under a mode without names.
+        recentPerson: 'Person',
         // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
         label: 'Protecting living people',
         modeFull: 'Full details',
@@ -9200,6 +9216,8 @@ const stringsEN = {
             anonymous: 'Living people as “Living person” without a name; their other details are left out.',
         },
         deceasedStay: 'The deceased stay complete, sources included.',
+        // The saved house page's dialog (spec 151 §7): what the mode applies to there.
+        houseLine: 'Applies to the names of living people and of people from the last ~100 years; their other details stay as today (name only). The house’s story is not rewritten.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
         originSettings: (link: string) => `default from ${link}`,
         originSettingsLink: 'Settings',
@@ -13779,14 +13797,11 @@ const stringsEN = {
         hiddenOut: 'hidden in outputs',
         reveal: 'Show in outputs',
         hide: 'Hide in outputs',
-        // What outputs leave out (spec 145 T3): the location for people of the last ~100 years or hidden by hand.
-        hiddenSummary: (e: number, loc: 'recent' | 'manual' | null) => e && loc === 'recent'
-            ? `In outputs (HTML, book) ${nEn(e, 'event', 'events')} and the house location are not shown (people of the last ~100 years).`
-            : e && loc === 'manual'
-                ? `In outputs (HTML, book) ${nEn(e, 'event is', 'events are')} not shown; the house location is hidden by hand.`
-                : e ? `In outputs (HTML, book) ${nEn(e, 'event is', 'events are')} not shown.`
-                    : loc === 'manual' ? 'In outputs (HTML, book) the house location is hidden by hand.'
-                        : 'In outputs (HTML, book) the house location is not shown: people of the last ~100 years lived there.',
+        // What outputs leave out (spec 145 T3, T10): the research's events, the location hidden by hand.
+        hiddenSummary: (e: number, loc: 'manual' | null) => e && loc === 'manual'
+            ? `In outputs (HTML, book) ${nEn(e, 'event is', 'events are')} not shown; the house location is hidden by hand.`
+            : e ? `In outputs (HTML, book) ${nEn(e, 'event is', 'events are')} not shown.`
+                : loc === 'manual' ? 'In outputs (HTML, book) the house location is hidden by hand.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             title: 'House page',
@@ -13888,6 +13903,8 @@ const stringsEN = {
             save: 'Save HTML',
             saved: (name: string) => `Saved: ${name}`,
             saveError: 'The page could not be saved.',
+            // The dialog of Save HTML (spec 151 §7).
+            saveTitle: 'Save house page',
             more: 'More actions',
             openInBook: 'Open in the book…',
             onMap: 'On the map',
@@ -14173,9 +14190,9 @@ const stringsCZ: StringsType = {
             houseIndexChapter: 'Jen s kapitolou Domy.',
         },
         houseIndexNote: (houses: number) => `${nCs(houses, 'dům', 'domy', 'domů')} → osoby, roky`,
-        houseIndexProtected: (year: number) => `Události po roce ${year} a poloha domu se v knize neuvádějí.`,
+        houseIndexProtected: (year: number) => `Události po roce ${year} se v knize neuvádějí.`,
         // The Houses chapter with house locations (spec 145 T3): only a house with people of those years without one.
-        houseChapterProtected: (year: number) => `Události po roce ${year} a poloha domu s lidmi těchto let se v knize neuvádějí.`,
+        houseChapterProtected: (year: number) => `Události po roce ${year} se v knize neuvádějí.`,
         houseIndexHistory: 'Z dějin domu',
         housesNote: (houses: number, pages: number) => `${nCs(houses, 'dům', 'domy', 'domů')} · asi ${nCs(pages, 'strana', 'strany', 'stran')}`,
         housesIntro: 'Domy, ve kterých rod žil aspoň dvě generace nebo třicet let. Čísla domů se v minulosti měnila; u každého domu je uvedeno, pod jakými čísly ho zápisy znají.',
@@ -14278,10 +14295,8 @@ const stringsCZ: StringsType = {
             research: 'Údaje pro badatele',
             researchHint: 'Stav doložení u údajů, rozpory, oddíl „Pro badatele“ ze stránky osoby.',
             houseRecent: 'Posledních 100 let jen jménem',
-            houseRecentHint: 'Lidé z posledních zhruba 100 let jen jménem a rolí, bez dat; jejich události, citlivé události a poloha domu se neuvádějí.',
+            houseRecentHint: 'Lidé z posledních zhruba 100 let jen jménem a rolí, bez dat; jejich události a citlivé události se neuvádějí.',
             // The book's house locations (spec 145 T3).
-            houseMaps: 'Poloha domů',
-            houseMapsHint: 'Výřez dnešní mapy s bodem domu bez lidí posledních ~100 let; vypnuto: jen obec.',
             houseStoriesLiving: 'Vyprávění o domech se žijícími osobami',
             houseStoriesLivingHint: 'Zapnuto: vloží se každé vyprávění o domě. Vypnuto: vyprávění, ve kterém vystupuje žijící osoba, se vynechá.',
             privacyHint: 'Platí pro text, rodokmen, obsah i rejstřík.',
@@ -15429,6 +15444,20 @@ const stringsCZ: StringsType = {
     },
 
     // Filtr importu: bez obrázků
+    // House location in outputs (spec 145 T10): Settings › Data and privacy, and each output's switch.
+    outputHouseLocation: {
+        setting: 'Poloha domů ve výstupech',
+        show: 'Ukázat',
+        hide: 'Skrýt',
+        settingHint: 'Uložená stránka domu, kniha rodu, propojené stránky, dárek a export HTML ukazují, kde domy stojí: výřezy mapy, souřadnice a odkazy na jiné mapy. Každý z nich to může změnit. Dům s ručně skrytou polohou zůstává bez ní.',
+        switch: 'Poloha a mapa domu',
+        switchHint: 'Výřezy vrstev mapy jako obrázky v souboru, bod, souřadnice a odkazy na jiné mapy; vypnuto: jen obec.',
+        housesSwitch: 'Poloha a mapa domů',
+        housesSwitchHint: 'Výřez dnešní mapy s bodem každého domu, souřadnice a jistota shody čísla; vypnuto: jen obec. Dům s ručně skrytou polohou zůstává bez ní.',
+        dataSwitchHint: 'Souřadnice domů jdou do souboru; vypnuto: jen obec. Dům s ručně skrytou polohou zůstává bez nich.',
+        handHidden: 'Poloha domu je skrytá ručně; soubor uvede jen obec.',
+    },
+
     // Web photos in outputs (spec 145 T8): the houses' and towns' pictures load from the web or are only linked.
     outputWebPhotos: {
         setting: 'Fotky z webu ve výstupech',
@@ -15436,6 +15465,8 @@ const stringsCZ: StringsType = {
         link: 'Jen odkaz',
         settingHint: 'Uložená stránka domu, rodinná kniha a rodinné stránky ukážou fotky domů a obcí s volnou licencí z webu; bez internetu zůstane popisek s odkazem. Jen odkaz: popisek a odkaz.',
         bookSwitch: 'Fotky domů z webu',
+        // The saved house page's dialog (spec 151 §7): the switch's hint.
+        fileHint: 'Načtou se při otevření souboru; bez internetu zůstane popisek s odkazem.',
         bookSwitchHint: 'Zapnuto: fotky domů a obcí s volnou licencí se načtou z webu (bez internetu zůstane popisek s odkazem). Vypnuto: jen popisek a odkaz. Totéž nastavení je v Nastavení → Data.',
     },
 
@@ -22640,6 +22671,8 @@ const stringsCZ: StringsType = {
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Žijící osoba',
+        // The saved house page (spec 151 §7): a person of the last ~100 years who died, named under a mode without names.
+        recentPerson: 'Osoba',
         // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
         label: 'Ochrana žijících osob',
         modeFull: 'Plná data',
@@ -22654,6 +22687,8 @@ const stringsCZ: StringsType = {
             anonymous: 'Žijící jako „Žijící osoba“ bez jména; ostatní jejich údaje se vynechají.',
         },
         deceasedStay: 'Zemřelí zůstávají celí, i s prameny.',
+        // The saved house page's dialog (spec 151 §7): what the mode applies to there.
+        houseLine: 'Platí pro jména žijících a lidí posledních ~100 let; jejich ostatní údaje se ukazují jako dnes (jen jméno). Vyprávění domu se nepřepisuje.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
         originSettings: (link: string) => `výchozí z ${link}`,
         originSettingsLink: 'Nastavení',
@@ -27082,14 +27117,11 @@ const stringsCZ: StringsType = {
         hiddenOut: 'skryto ve výstupech',
         reveal: 'Ukázat ve výstupech',
         hide: 'Skrýt ve výstupech',
-        // What outputs leave out (spec 145 T3): the location for people of the last ~100 years or hidden by hand.
-        hiddenSummary: (e: number, loc: 'recent' | 'manual' | null) => e && loc === 'recent'
-            ? `Ve výstupech (HTML, kniha) se ${nCs(e, 'událost', 'události', 'událostí')} a poloha domu neukazují (lidé posledních ~100 let).`
-            : e && loc === 'manual'
-                ? `Ve výstupech (HTML, kniha) se ${nCs(e, 'událost neukazuje', 'události neukazují', 'událostí neukazuje')}; poloha domu je skrytá ručně.`
-                : e ? `Ve výstupech (HTML, kniha) se ${nCs(e, 'událost neukazuje', 'události neukazují', 'událostí neukazuje')}.`
-                    : loc === 'manual' ? 'Ve výstupech (HTML, kniha) je poloha domu skrytá ručně.'
-                        : 'Ve výstupech (HTML, kniha) se poloha domu neukazuje: v domě žili lidé posledních ~100 let.',
+        // What outputs leave out (spec 145 T3, T10): the research's events, the location hidden by hand.
+        hiddenSummary: (e: number, loc: 'manual' | null) => e && loc === 'manual'
+            ? `Ve výstupech (HTML, kniha) se ${nCs(e, 'událost neukazuje', 'události neukazují', 'událostí neukazuje')}; poloha domu je skrytá ručně.`
+            : e ? `Ve výstupech (HTML, kniha) se ${nCs(e, 'událost neukazuje', 'události neukazují', 'událostí neukazuje')}.`
+                : loc === 'manual' ? 'Ve výstupech (HTML, kniha) je poloha domu skrytá ručně.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             title: 'Stránka domu',
@@ -27190,6 +27222,8 @@ const stringsCZ: StringsType = {
             save: 'Uložit HTML',
             saved: (name: string) => `Uloženo: ${name}`,
             saveError: 'Stránku se nepodařilo uložit.',
+            // The dialog of Save HTML (spec 151 §7).
+            saveTitle: 'Uložit stránku domu',
             more: 'Další akce',
             openInBook: 'Otevřít v knize…',
             onMap: 'Na mapě',
@@ -27469,9 +27503,9 @@ const stringsDE: StringsType = {
             houseIndexChapter: 'Nur mit dem Kapitel Häuser.',
         },
         houseIndexNote: (houses: number) => `${nDe(houses, 'Haus', 'Häuser')} → Personen, Jahre`,
-        houseIndexProtected: (year: number) => `Ereignisse nach ${year} und die Lage des Hauses werden im Buch nicht angegeben.`,
+        houseIndexProtected: (year: number) => `Ereignisse nach ${year} werden im Buch nicht angegeben.`,
         // The Houses chapter with house locations (spec 145 T3): only a house with people of those years without one.
-        houseChapterProtected: (year: number) => `Ereignisse nach ${year} und die Lage eines Hauses mit Menschen dieser Jahre werden im Buch nicht angegeben.`,
+        houseChapterProtected: (year: number) => `Ereignisse nach ${year} werden im Buch nicht angegeben.`,
         houseIndexHistory: 'Aus der Geschichte des Hauses',
         housesNote: (houses: number, pages: number) => `${nDe(houses, 'Haus', 'Häuser')} · etwa ${nDe(pages, 'Seite', 'Seiten')}`,
         housesIntro: 'Häuser, in denen die Familie mindestens zwei Generationen oder dreißig Jahre lebte. Hausnummern änderten sich in der Vergangenheit; bei jedem Haus steht, unter welchen Nummern die Einträge es kennen.',
@@ -27574,10 +27608,8 @@ const stringsDE: StringsType = {
             research: 'Daten für Forschende',
             researchHint: 'Belegstatus der Angaben, Widersprüche, der Abschnitt „Für Forschende“ der Personenseite.',
             houseRecent: 'Letzte 100 Jahre nur mit Namen',
-            houseRecentHint: 'Personen aus etwa den letzten 100 Jahren nur mit Namen und Rolle, ohne Daten; ihre Ereignisse, sensible Ereignisse und die Lage des Hauses entfallen.',
+            houseRecentHint: 'Personen aus etwa den letzten 100 Jahren nur mit Namen und Rolle, ohne Daten; ihre Ereignisse und sensible Ereignisse entfallen.',
             // The book's house locations (spec 145 T3).
-            houseMaps: 'Lage der Häuser',
-            houseMapsHint: 'Ein Ausschnitt der heutigen Karte mit dem Punkt eines Hauses ohne Menschen der letzten ~100 Jahre; aus: nur der Ort.',
             houseStoriesLiving: 'Erzählungen über Häuser mit lebenden Personen',
             houseStoriesLivingHint: 'Ein: Jede Erzählung über ein Haus kommt hinein. Aus: Eine Erzählung, in der eine lebende Person vorkommt, wird weggelassen.',
             privacyHint: 'Gilt für Text, Stammbaum der Linie, Inhalt und Register.',
@@ -28715,6 +28747,20 @@ const stringsDE: StringsType = {
     },
 
     // Importfilter: ohne Bilder
+    // House location in outputs (spec 145 T10): Settings › Data and privacy, and each output's switch.
+    outputHouseLocation: {
+        setting: 'Lage der Häuser in Ausgaben',
+        show: 'Zeigen',
+        hide: 'Ausblenden',
+        settingHint: 'Die gespeicherte Hausseite, das Familienbuch, die Familienseiten, das Geschenk und der HTML-Export zeigen, wo Häuser stehen: Kartenausschnitte, die Koordinaten und Links zu anderen Karten. Jede dieser Ausgaben kann das ändern. Ein Haus mit von Hand ausgeblendeter Lage bleibt ohne sie.',
+        switch: 'Lage und Karte des Hauses',
+        switchHint: 'Ausschnitte der Kartenebenen als Bilder in der Datei, der Punkt, die Koordinaten und Links zu anderen Karten; aus: nur der Ort.',
+        housesSwitch: 'Lage und Karte der Häuser',
+        housesSwitchHint: 'Ein Ausschnitt der heutigen Karte mit dem Punkt jedes Hauses, die Koordinaten und wie sicher die Nummer zugeordnet ist; aus: nur der Ort. Ein Haus mit von Hand ausgeblendeter Lage bleibt ohne sie.',
+        dataSwitchHint: 'Die Koordinaten der Häuser kommen in die Datei; aus: nur der Ort. Ein Haus mit von Hand ausgeblendeter Lage bleibt ohne sie.',
+        handHidden: 'Die Lage des Hauses ist von Hand ausgeblendet; die Datei nennt nur den Ort.',
+    },
+
     // Web photos in outputs (spec 145 T8): the houses' and towns' pictures load from the web or are only linked.
     outputWebPhotos: {
         setting: 'Fotos aus dem Web in Ausgaben',
@@ -28722,6 +28768,8 @@ const stringsDE: StringsType = {
         link: 'Nur Link',
         settingHint: 'Die gespeicherte Hausseite, das Familienbuch und die Familienseiten zeigen die Bilder von Häusern und Orten unter freier Lizenz aus dem Web; ohne Internet bleibt die Bildunterschrift mit dem Link. Nur Link: Bildunterschrift und Link.',
         bookSwitch: 'Fotos der Häuser aus dem Web',
+        // The saved house page's dialog (spec 151 §7): the switch's hint.
+        fileHint: 'Sie werden beim Öffnen der Datei geladen; ohne Internet bleibt die Bildunterschrift mit dem Link.',
         bookSwitchHint: 'Ein: Die Bilder von Häusern und Orten unter freier Lizenz werden aus dem Web geladen (ohne Internet bleibt die Bildunterschrift mit dem Link). Aus: nur Bildunterschrift und Link. Dieselbe Einstellung steht unter Einstellungen → Daten.',
     },
 
@@ -35854,6 +35902,8 @@ const stringsDE: StringsType = {
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Lebende Person',
+        // The saved house page (spec 151 §7): a person of the last ~100 years who died, named under a mode without names.
+        recentPerson: 'Person',
         // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
         label: 'Schutz lebender Personen',
         modeFull: 'Alle Angaben',
@@ -35868,6 +35918,8 @@ const stringsDE: StringsType = {
             anonymous: 'Lebende als „Lebende Person“ ohne Namen; ihre übrigen Angaben werden weggelassen.',
         },
         deceasedStay: 'Verstorbene bleiben vollständig, auch mit Quellen.',
+        // The saved house page's dialog (spec 151 §7): what the mode applies to there.
+        houseLine: 'Gilt für die Namen Lebender und der Menschen der letzten ~100 Jahre; ihre übrigen Angaben bleiben wie bisher (nur der Name). Die Geschichte des Hauses wird nicht umgeschrieben.',
         /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
         originSettings: (link: string) => `Standard aus den ${link}`,
         originSettingsLink: 'Einstellungen',
@@ -40290,14 +40342,11 @@ const stringsDE: StringsType = {
         hiddenOut: 'in Ausgaben verborgen',
         reveal: 'In Ausgaben zeigen',
         hide: 'In Ausgaben verbergen',
-        // What outputs leave out (spec 145 T3): the location for people of the last ~100 years or hidden by hand.
-        hiddenSummary: (e: number, loc: 'recent' | 'manual' | null) => e && loc === 'recent'
-            ? `In Ausgaben (HTML, Buch) werden ${nDe(e, 'Ereignis', 'Ereignisse')} und die Lage des Hauses nicht gezeigt (Menschen der letzten ~100 Jahre).`
-            : e && loc === 'manual'
-                ? `In Ausgaben (HTML, Buch) ${e === 1 ? 'wird 1 Ereignis' : `werden ${e} Ereignisse`} nicht gezeigt; die Lage des Hauses ist von Hand ausgeblendet.`
-                : e ? `In Ausgaben (HTML, Buch) ${e === 1 ? 'wird 1 Ereignis' : `werden ${e} Ereignisse`} nicht gezeigt.`
-                    : loc === 'manual' ? 'In Ausgaben (HTML, Buch) ist die Lage des Hauses von Hand ausgeblendet.'
-                        : 'In Ausgaben (HTML, Buch) wird die Lage des Hauses nicht gezeigt: Im Haus lebten Menschen der letzten ~100 Jahre.',
+        // What outputs leave out (spec 145 T3, T10): the research's events, the location hidden by hand.
+        hiddenSummary: (e: number, loc: 'manual' | null) => e && loc === 'manual'
+            ? `In Ausgaben (HTML, Buch) ${e === 1 ? 'wird 1 Ereignis' : `werden ${e} Ereignisse`} nicht gezeigt; die Lage des Hauses ist von Hand ausgeblendet.`
+            : e ? `In Ausgaben (HTML, Buch) ${e === 1 ? 'wird 1 Ereignis' : `werden ${e} Ereignisse`} nicht gezeigt.`
+                : loc === 'manual' ? 'In Ausgaben (HTML, Buch) ist die Lage des Hauses von Hand ausgeblendet.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
             title: 'Hausseite',
@@ -40398,6 +40447,8 @@ const stringsDE: StringsType = {
             save: 'HTML speichern',
             saved: (name: string) => `Gespeichert: ${name}`,
             saveError: 'Die Seite konnte nicht gespeichert werden.',
+            // The dialog of Save HTML (spec 151 §7).
+            saveTitle: 'Hausseite speichern',
             more: 'Weitere Aktionen',
             openInBook: 'Im Buch öffnen…',
             onMap: 'Auf der Karte',

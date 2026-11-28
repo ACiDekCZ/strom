@@ -63,6 +63,11 @@ export interface ContentOptions {
     sourceImages?: SourceImagesChoice;
     /** Excerpts loaded from the research, by source id: written as the sources' own (with `sourceImages` app / all). */
     researchExcerpts?: Record<string, SourceExcerpt[]>;
+    /**
+     * An output that leaves the tree (spec 145 T10, the HTML): the houses' locations shown (true; a house hidden by
+     * hand still without) or left out (false), applyHouseLocations. Missing: the data's as they are (JSON, a backup).
+     */
+    houseLocations?: boolean;
 }
 
 export type SourceImagesChoice = 'none' | 'app' | 'all';
@@ -254,6 +259,7 @@ export function applyContentOptions(data: StromData, content: boolean | ContentO
     if (!opts.sources) out = stripSources(out);
     // The merge history keeps the values a merge changed (notes, sources among them): not without them.
     if (!opts.notes || !opts.sources) delete out.merges;
+    if (opts.houseLocations !== undefined) applyHouseLocations(out, opts.houseLocations);
     // A fact left out takes its stored import value with it.
     for (const person of Object.values(out.persons)) forgetHiddenImports(person, false);
     for (const ps of Object.values(out.partnerships)) forgetHiddenImports(ps, false);
@@ -411,9 +417,10 @@ export function isRecentPerson(data: Pick<StromData, 'partnerships'>, person: Pe
 /**
  * What was said about houses as an output under a privacy mode carries it:
  * a house where people of the last ~100 years have a record (or a record of
- * the house falls in those years) loses its location and its name after the
- * farm; what joins houses and tells them apart stays. Works on `copy`, judged
- * on `data` (the tree before protection).
+ * the house falls in those years) loses its name after the farm; what joins
+ * houses and tells them apart stays. Its location is not personal data
+ * (spec 145 T10): the output's own choice decides it (applyHouseLocations).
+ * Works on `copy`, judged on `data` (the tree before protection).
  */
 function protectHouses(copy: StromData, data: StromData, currentYear: number, bounds: Map<string, number>): void {
     if (!copy.houses) return;
@@ -458,11 +465,27 @@ function protectHouses(copy: StromData, data: StromData, currentYear: number, bo
     }
     for (const [id, entry] of Object.entries(copy.houses)) {
         if (!protectedIds.has(id)) continue;
-        delete entry.location;
         delete entry.name;
         if (!Object.keys(entry).length) delete copy.houses[id];
     }
     if (!Object.keys(copy.houses).length) delete copy.houses;
+}
+
+/**
+ * The houses' locations of an output that leaves the tree (spec 145 T10,
+ * "House location and map"): `show` keeps them, except a house hidden by
+ * hand (HouseUserData.hideLocation, which always wins); false leaves out
+ * every one. The mark of the hand stays. Mutates `data`.
+ */
+export function applyHouseLocations(data: StromData, show: boolean): StromData {
+    if (!data.houses) return data;
+    for (const [id, entry] of Object.entries(data.houses)) {
+        if (!entry.location || (show && !entry.hideLocation)) continue;
+        delete entry.location;
+        if (!Object.keys(entry).length) delete data.houses[id];
+    }
+    if (!Object.keys(data.houses).length) delete data.houses;
+    return data;
 }
 
 /** First letter + '.', e.g. "Jan" -> "J.". Empty stays empty. */
@@ -798,6 +821,52 @@ function maskDeceased(holder: Person | Partnership, d: DeceasedDetails): void {
     if (masksAny(d)) forgetHiddenImports(holder, false);
 }
 
+/** A living person as `mode` shows them: the name shortened, the details gone ('full': unchanged). Mutates. */
+function obscureLiving(person: Person, mode: PrivacyMode, label: string = strings.privacy.livingPerson): void {
+    switch (mode) {
+        case 'initials': {
+            const birthYear = yearOf(person.birthDate);
+            const married = initial(person.marriedSurname ?? '');
+            person.firstName = initial(person.firstName);
+            person.lastName = initial(person.lastName);
+            stripDetails(person);
+            if (birthYear !== null) person.birthDate = String(birthYear);
+            // Shortened like the surname, never kept whole.
+            if (married) person.marriedSurname = married;
+            break;
+        }
+        case 'anonymous': {
+            stripDetails(person);
+            person.firstName = label;
+            person.lastName = '';
+            break;
+        }
+        case 'minimal': {
+            const keptLastName = person.lastName;
+            stripDetails(person);
+            person.firstName = label;
+            person.lastName = keptLastName;
+            break;
+        }
+    }
+}
+
+/**
+ * A copy of `person` named as `mode` names the living (spec 151 §7: the saved
+ * house page names its people of the last ~100 years so too), without the
+ * details the mode leaves out and without a birth year (K1.4a: name and role
+ * only); a mode without names calls them `label` (one who died: never "Living
+ * person"). 'full': the copy unchanged.
+ */
+export function namedAsLiving(person: Person, mode: PrivacyMode, label?: string): Person {
+    const copy = structuredClone(person);
+    if (mode === 'full') return copy;
+    obscureLiving(copy, mode, label);
+    delete copy.birthDate;
+    forgetHiddenImports(copy, true);
+    return copy;
+}
+
 /**
  * Return a deep copy of `data` with living persons obscured according to `mode`.
  * Deceased persons and placeholders are left untouched. 'full' is a no-op copy.
@@ -916,32 +985,7 @@ export function applyLivingPrivacy(
             continue;
         }
 
-        switch (mode) {
-            case 'initials': {
-                const birthYear = yearOf(person.birthDate);
-                const married = initial(person.marriedSurname ?? '');
-                person.firstName = initial(person.firstName);
-                person.lastName = initial(person.lastName);
-                stripDetails(person);
-                if (birthYear !== null) person.birthDate = String(birthYear);
-                // Shortened like the surname, never kept whole.
-                if (married) person.marriedSurname = married;
-                break;
-            }
-            case 'anonymous': {
-                stripDetails(person);
-                person.firstName = strings.privacy.livingPerson;
-                person.lastName = '';
-                break;
-            }
-            case 'minimal': {
-                const keptLastName = person.lastName;
-                stripDetails(person);
-                person.firstName = strings.privacy.livingPerson;
-                person.lastName = keptLastName;
-                break;
-            }
-        }
+        obscureLiving(person, mode);
         // Initials keep the birth year: not of a person kept to their name (K1.4a).
         if (recent?.has(person.id)) delete person.birthDate;
         // The file's values of what was just hidden must not stay behind.

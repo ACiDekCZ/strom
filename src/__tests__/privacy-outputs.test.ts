@@ -16,6 +16,10 @@ import {
     PRIVACY_ORDER, privacyModeLabel,
 } from '../privacy.js';
 import type { PersonId } from '../types.js';
+import type { PrivacyMode } from '../privacy.js';
+import { collectHouses } from '../houses.js';
+import { buildHousePage } from '../house-page.js';
+import { HOUSE_ID, HOUSE_NOW, LIVING_NAME, houseResearch, houseTree } from './helpers/house-book-fixture.js';
 import { buildTreeSvg } from '../export-image.js';
 import { buildTableModel } from '../ui/table-view/table-model.js';
 import { columnById, type ColumnDef } from '../ui/table-view/table-columns.js';
@@ -188,7 +192,36 @@ describe('outputs that leave the tree keep the deceased whole (spec 151 §12)', 
         expect(src).not.toContain("['initials', 'anonymous', 'minimal', 'full']");
     });
 
-    it.todo('House page: the living protected — D5');
+    it('House page (spec 151 §7): the living and the people of the last ~100 years named by the mode, the old in full', () => {
+        const data = houseTree();
+        const house = collectHouses(data).find(h => h.id === HOUSE_ID)!;
+        const file = (privacyMode?: PrivacyMode): string => buildHousePage(data, house, houseResearch(), 'file', { lang: 'en', now: HOUSE_NOW, ...(privacyMode ? { privacyMode } : {}) });
+        for (const mode of ['initials', 'anonymous', 'minimal'] as const) {
+            const html = file(mode);
+            // The living and the recently deceased (the holder Lubor †1950) never in full; the house of old times' people are.
+            expect(html, mode).not.toContain(LIVING_NAME);
+            expect(html, mode).not.toContain('Lubor');
+            expect(html, mode).toContain('Svatobor');
+        }
+        expect(file('initials')).toContain('<span class="hp-nm">L. P.</span>');
+        expect(file('minimal')).not.toContain('L. P.');
+        // A mode without names: one who died is a person, never "Living person"; the living is.
+        expect(file('anonymous')).toContain('<span class="hp-nm">Person</span>');
+        expect(file('minimal')).toContain('<span class="hp-nm">Person Prouzal</span>');
+        expect(file('minimal')).toContain('<span class="hp-nm">Living person Prouzalová</span>');
+        // No mode given: the initials, as before.
+        expect(file()).toContain('<span class="hp-nm">L. P.</span>');
+        // Full details: the names in full, their years still left out (K1.4a).
+        const full = file('full');
+        expect(full).toContain('Lubor Prouzal');
+        expect(full).toContain(LIVING_NAME);
+        expect(full).not.toContain('1912–1950');
+        // The file is filtered with the deceased's sources kept (§12).
+        const src = readFileSync(join(__dirname, '..', 'house-page.ts'), 'utf-8');
+        const calls = src.split('applyLivingPrivacy(').slice(1).map(rest => rest.slice(0, rest.indexOf(';')));
+        expect(calls.length).toBeGreaterThan(0);
+        for (const call of calls) expect(call).toContain('keepDeceasedSources: true');
+    });
 });
 
 describe('the mark of a protected file (spec 151 §13)', () => {

@@ -14,6 +14,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
+import { bindOutputSwitches, outputSwitchHtml } from './output-switch.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { shownName } from '../person-name.js';
 import { personInitials } from '../initials.js';
@@ -731,6 +732,8 @@ export const giftTreeMethods = uiModule({
             lang: lang(), signature: SettingsManager.getSenderName(), now: new Date(),
         });
         if (opts.depth !== undefined && mode !== 'list') g.settings.cut.depth = opts.depth;
+        // The houses' locations and maps (spec 145 T10): remembered for these recipients, else the Settings' default.
+        g.settings.houseLocations ??= SettingsManager.isOutputHouseLocation();
         ui = {
             g, data, focusId, listId: opts.listId, query: '', listWhy: false, closePicker: null,
             summaryKey: '', summary: null, livingKey: '', living: null, mq: null, onMq: null,
@@ -1336,6 +1339,14 @@ export const giftTreeMethods = uiModule({
             this.giftRender();
         }));
         left.appendChild(el('p', 'gift-note', K.photosNote));
+        // The houses' locations and maps (spec 145 T10): only for a tree with a house whose location may go out.
+        if (Object.values(u.data.houses ?? {}).some(h => !!h.location && !h.hideLocation)) {
+            const L = strings.outputHouseLocation;
+            const box = el('div', 'gift-house-location');
+            box.innerHTML = outputSwitchHtml('gift-house-location', L.housesSwitch, L.dataSwitchHint, s.houseLocations !== false);
+            bindOutputSwitches(box, (_key, on) => { s.houseLocations = on; this.giftRender(); });
+            left.appendChild(box);
+        }
 
         // The ZIP's contents as the package names them (the letter's language).
         right.appendChild(el('h3', 'gift-h3', K.zipH));
@@ -2620,6 +2631,7 @@ export const giftTreeMethods = uiModule({
             data: u.data, treeId: u.g.treeId, mode: u.g.mode, recipients: u.g.recipients,
             lang: lang(), signature: SettingsManager.getSenderName(), now: new Date(), storage: null,
         });
+        u.g.settings.houseLocations = SettingsManager.isOutputHouseLocation();
         this.giftRender();
         document.querySelector<HTMLElement>(`#${GIFT_MODAL_ID} [data-gk="mode-${u.g.mode}"]`)?.focus({ preventScroll: true });
     },

@@ -213,6 +213,7 @@ function housePageHtml(r: Render, page: SetPage): string {
         mapShots: set.houseMapShots?.get(shown.house.id) ?? null,
         webPhotos: set.webPhotos !== false,
         ...(set.houseStoriesLiving === false ? { storyLiving: false } : {}),
+        ...(set.houseLocations === false ? { location: false } : {}),
         personLink: (id, html) => {
             const slug = isProtectedPerson(prot, id) ? undefined : set.personSlug.get(id);
             return slug ? pageLink(r, slug, html) : null;
