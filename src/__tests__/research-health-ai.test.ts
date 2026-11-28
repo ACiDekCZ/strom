@@ -4,9 +4,10 @@ import {
     parseHealthRunInfo, parseHealthFinding, parseHealthStatus, parseHealthEstimate, healthRunScopeOf, sameRunScope,
     lastDoneRun, newestAiRun, runInProgress, findingsByType, filterFindings, orderedSteps, researchDecidesAudit,
     postHealthRun, postHealthDry, postAuditDecide, postHealthStop, decideAudit, auditExpectRev, forgetAuditRevs,
-    healthRefusalText, type HealthRunInfo, type HealthFinding,
+    healthRefusalText, aiOrderPlacesSteps, type HealthRunInfo, type HealthFinding,
 } from '../research-health-ai.js';
 import { strings, setLanguage } from '../strings.js';
+import { healthDay } from '../tree-health.js';
 
 const run = (id: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
     id, at: '2026-11-28T09:10:00Z', scope: { kind: 'tree' }, ai: ['G', 'A'], state: 'done',
@@ -248,6 +249,39 @@ describe('a decision soon after another one (091, verification 1128 finding 1)',
                 expect(healthRefusalText({ error: 'something new', code: 'audit.whatever' }, 409)).toBe(strings.health.refused.other);
                 expect(healthRefusalText(null, 0)).toBe(strings.health.aiOff);
             }
+        } finally {
+            setLanguage('en');
+        }
+    });
+});
+
+describe('"Order adjusted by the AI check" (091, verification 1128 finding 2)', () => {
+    const steps = [{ kind: 'people-empty' }, { kind: 'line-stuck', subject: 'G0002' }];
+
+    it('only when the AI\'s order placed at least one of the report\'s steps', () => {
+        // The research no longer has the steps the AI ordered: nothing moved, no sentence.
+        expect(aiOrderPlacesSteps(steps, [{ kind: 'queue-empty' }, { kind: 'line-stuck', subject: 'G0001' }])).toBe(false);
+        expect(aiOrderPlacesSteps(steps, undefined)).toBe(false);
+        expect(aiOrderPlacesSteps(steps, [])).toBe(false);
+        expect(aiOrderPlacesSteps(steps, [{ kind: 'queue-empty' }, { kind: 'line-stuck', subject: 'G0002' }])).toBe(true);
+        expect(aiOrderPlacesSteps(steps, [{ kind: 'line-stuck' }])).toBe(true);
+    });
+
+    it('one full stop after the day in every language', () => {
+        const now = new Date('2026-11-28T12:00:00Z');
+        try {
+            for (const l of ['cs', 'en', 'de', 'pl'] as const) {
+                setLanguage(l);
+                for (const at of ['2026-11-28T09:10:00Z', '2025-03-04T09:10:00Z']) {
+                    const t = strings.health.orderByAi(healthDay(at, l, now));
+                    expect(t, `${l} ${at}`).not.toMatch(/\.\.|\. \.$/);
+                    expect(t, `${l} ${at}`).toMatch(/\.$/);
+                }
+            }
+            setLanguage('cs');
+            expect(strings.health.orderByAi(healthDay('2026-11-28T09:10:00Z', 'cs', now))).toBe('Pořadí upravila AI kontrola 28. 11.');
+            setLanguage('de');
+            expect(strings.health.orderByAi(healthDay('2026-11-28T09:10:00Z', 'de', now))).toBe('Reihenfolge von der KI-Prüfung am 28.11. angepasst.');
         } finally {
             setLanguage('en');
         }

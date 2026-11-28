@@ -27247,7 +27247,7 @@ const stringsCZ: StringsType = {
         runStopFailed: (why: string) => `AI kontrola se nezastavila: ${why}`,
         hours: (h: number, m: number) => m ? `${h} h ${m} min` : `${h} h`,
         mins: (m: number) => `${m} min`,
-        orderByAi: (day: string) => `Pořadí upravila AI kontrola ${day}.`,
+        orderByAi: (day: string) => `Pořadí upravila AI kontrola ${day}${day.endsWith('.') ? '' : '.'}`,
         doneToast: (n: number) => `Kontrola stromu je hotová: ${nCs(n, 'nález', 'nálezy', 'nálezů')}`,
         fFilterLabel: 'Zobrazit nálezy',
         fFilter: { new: 'Nerozhodnuté', accepted: 'Přijaté', dismissed: 'Odmítnuté', all: 'Vše' } as Record<string, string>,

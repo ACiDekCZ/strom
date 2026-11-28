@@ -243,7 +243,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         runStopFailed: (why: string) => `Kontrola AI się nie zatrzymała: ${why}`,
         hours: (h: number, m: number) => m ? `${h} godz. ${m} min` : `${h} godz.`,
         mins: (m: number) => `${m} min`,
-        orderByAi: (day: string) => `Kolejność dostosowała kontrola AI ${day}.`,
+        orderByAi: (day: string) => `Kolejność dostosowała kontrola AI ${day}${day.endsWith('.') ? '' : '.'}`,
         doneToast: (n: number) => `Kontrola drzewa zakończona: ${nPl(n, 'ustalenie', 'ustalenia', 'ustaleń')}`,
         fFilterLabel: 'Pokaż ustalenia',
         fFilter: { new: 'Otwarte', accepted: 'Zaakceptowane', dismissed: 'Odrzucone', all: 'Wszystkie' } as Record<string, string>,

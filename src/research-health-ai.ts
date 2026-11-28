@@ -344,6 +344,11 @@ export function orderedSteps<T extends { kind: string; subject?: string }>(steps
     return [...out, ...left.map(step => ({ step }))];
 }
 
+/** Whether the AI's order placed at least one of the steps (§4, K6.10): only then "Order adjusted by the AI check". */
+export function aiOrderPlacesSteps<T extends { kind: string; subject?: string }>(steps: readonly T[], order: readonly HealthOrderStep[] | undefined): boolean {
+    return !!order?.some(o => steps.some(s => s.kind === o.kind && (!o.subject || s.subject === o.subject)));
+}
+
 /* ---- the bridge ---- */
 
 export interface BridgeAnswer<T> {

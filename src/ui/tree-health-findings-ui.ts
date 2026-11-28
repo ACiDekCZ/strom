@@ -17,7 +17,7 @@ import { researchRunsHealthAi } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
     AUDIT_MAX, FINDING_FILTERS, fetchHealthRun, fetchHealthRuns, filterFindings, findingsByType, healthRunScopeOf,
-    newestAiRun, orderedSteps, decideAudit, healthRefusalText, postHealthRun, postHealthStop, researchDecidesAudit, runInProgress, saidText,
+    aiOrderPlacesSteps, newestAiRun, orderedSteps, decideAudit, healthRefusalText, postHealthRun, postHealthStop, researchDecidesAudit, runInProgress, saidText,
     type AuditDo, type AuditType, type FindingFilter, type HealthFinding, type HealthRunInfo, type HealthStatus,
 } from '../research-health-ai.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
@@ -549,11 +549,14 @@ export function healthAiOrder<T extends { kind: string; subject?: string }>(r: H
     }));
 }
 
-/** The day the AI run of the report ordered its steps, or null (its "Order adjusted by the AI check on {d}."). */
-export function healthAiOrderDay(r: HealthRun): string | null {
+/**
+ * The day the AI run of the report ordered its steps, or null (its "Order adjusted by the AI check on {d}."):
+ * the same run `healthAiOrder` follows, and only when its order placed at least one of the report's steps.
+ */
+export function healthAiOrderDay<T extends { kind: string; subject?: string }>(r: HealthRun, steps: readonly T[]): string | null {
     const v = ai && ai.reportId === r.report.id ? ai : null;
-    const run = v?.run && v.run.state === 'done' && v.run.order?.length ? v.run : null;
-    return run ? healthDay(run.at, getCurrentLanguage()) : null;
+    const run = v?.run && (v.run.id === r.report.aiRun || !r.report.aiRun) && v.run.state === 'done' ? v.run : null;
+    return run && aiOrderPlacesSteps(steps, run.order) ? healthDay(run.at, getCurrentLanguage()) : null;
 }
 
 /** The AI run's summary sentence for the report (its language as the research wrote it), or null. */

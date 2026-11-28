@@ -587,7 +587,7 @@ export const treeHealthMethods = uiModule({
         const more = steps.length > shown.length
             ? `<button type="button" class="tov-link kst-more" data-kst="more-steps">${esc(h.moreSteps(steps.length - shown.length))}</button>` : '';
         const older = r.older ? `<p class="kst-muted kst-older-steps">${esc(h.olderNote(healthDay(r.report.at, lang())))}</p>` : '';
-        const aiDay = healthAiOrderDay(r);
+        const aiDay = healthAiOrderDay(r, steps);
         const byAi = aiDay ? `<p class="kst-muted kst-ai-order">${esc(h.orderByAi(aiDay))}</p>` : '';
         return `${older}${byAi}<div class="kst-steps">${rows}</div>${more}`;
     },
