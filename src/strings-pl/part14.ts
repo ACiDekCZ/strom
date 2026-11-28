@@ -305,6 +305,11 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             ruleLivedIn: 'Mieszkał(a) w domu',
             ruleYears: 'w latach',
             rulePreview: (n: number) => `Podgląd: ${nPl(n, 'osoba', 'osoby', 'osób')} · według urodzenia, ślubu, spisu, zamieszkania i zgonu w domu`,
+            ruleAnyHouse: 'dowolny dom',
+            rulePreviewAny: (n: number) => `Podgląd: ${nPl(n, 'osoba', 'osoby', 'osób')} · urodzenie, ślub, spis, zamieszkanie lub zgon w dowolnym domu`,
+            rulePreviewHistory: (n: number) => `Podgląd: ${nPl(n, 'osoba', 'osoby', 'osób')} · w domach powyżej progu (2 pokolenia lub 30 lat)`,
+            rulePreviewMarried: (n: number, house: string | null, y: string | null) =>
+                `Podgląd: ${nPl(n, 'osoba', 'osoby', 'osób')} · przez ślub do ${house ? `domu ${house}` : 'dowolnego domu'}${y ? ` w latach ${y}` : ''}`,
             statsHouses: 'Domy',
             statsPeople: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
             statsLongest: (n: string, y: number) => `Najdłużej jedna rodzina: ${n}, ${nPl(y, 'rok', 'lata', 'lat')}`,

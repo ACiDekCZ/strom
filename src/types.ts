@@ -1750,7 +1750,8 @@ export type RuleCondName =
     | 'family' | 'ancestors' | 'descendants' | 'rod' | 'line' | 'list'
     | 'born' | 'died' | 'married' | 'livedIn' | 'deathAge' | 'alive'
     | 'near' | 'gender' | 'occupation' | 'has' | 'count' | 'text'
-    | 'added' | 'changed' | 'tableFilter' | 'livedInHouse';
+    | 'added' | 'changed' | 'tableFilter' | 'livedInHouse'
+    | 'hasHouse' | 'livedInHistoryHouse' | 'marriedIntoHouse';
 
 /** A year period of a condition; at least one end is set. Both ends are included. */
 export interface RuleYears { from?: number; to?: number }
@@ -1810,6 +1811,12 @@ export interface RuleParamsMap {
     near: { placeKey: string; placeName: string; events: RuleNearEvent[]; km: number; below?: true };
     /** A birth, marriage, census, residence or death at a house of the tree (spec 030 §15), in the years when given. */
     livedInHouse: { house: HouseId; houseName: string; years?: RuleYears };
+    /** A birth, marriage, census, residence or death at any house of the tree (spec 145 T9 §4). */
+    hasHouse: Record<string, never>;
+    /** The same at a house with history (over the threshold: 2 generations or 30 years), in the years when given (spec 145 T9 §4). */
+    livedInHistoryHouse: { years?: RuleYears };
+    /** Came into the house by marriage (an empty house = any house), the wedding in the years when given (spec 145 T9 §4). */
+    marriedIntoHouse: { house: HouseId | ''; houseName: string; years?: RuleYears };
     gender: { value: 'male' | 'female' | 'unknown' };
     occupation: { values: string[]; labels: string[] };
     has: { have: boolean; what: RuleHasWhat };

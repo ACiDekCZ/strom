@@ -348,6 +348,49 @@ export function livedInHouseIds(index: LineageIndex, p: RuleParamsMap['livedInHo
     return new Set([...livedAtHouse(house, p.years)].filter(id => !!realPerson(index.data, id)));
 }
 
+/** Whether the years of a condition are given (at least one end). */
+function yearsGiven(y: RuleYears | undefined): y is RuleYears {
+    return !!y && (y.from !== undefined || y.to !== undefined);
+}
+
+/**
+ * The people with a birth, marriage, census, residence or death at a house of the tree (spec 145 T9 §4): any house,
+ * or only the houses with history (over the threshold), in the years when given. Read once per index.
+ */
+export function hasHouseIds(index: LineageIndex, history = false, years?: RuleYears): Set<PersonId> {
+    const dated = yearsGiven(years);
+    const make = (): Set<PersonId> => {
+        const out = new Set<PersonId>();
+        for (const h of housesOf(index).list) {
+            if (history && !h.overThreshold) continue;
+            for (const id of livedAtHouse(h, dated ? years : undefined)) if (realPerson(index.data, id)) out.add(id);
+        }
+        return out;
+    };
+    return dated ? make() : memo(index, history ? 'historyHouse' : 'hasHouse', make);
+}
+
+/** The people who came into the house by marriage (any house when none is chosen), the wedding in the years when given (spec 145 T9 §4). */
+export function marriedIntoHouseIds(index: LineageIndex, p: RuleParamsMap['marriedIntoHouse']): Set<PersonId> {
+    const one = p.house ? ruleHouseOf(index, p.house) : null;
+    if (p.house && !one) return new Set<PersonId>();
+    const dated = yearsGiven(p.years);
+    const out = new Set<PersonId>();
+    for (const h of one ? [one] : housesOf(index).list) {
+        for (const m of h.marriedIn) {
+            if (dated && (m.year === undefined || (p.years!.from !== undefined && m.year < p.years!.from) || (p.years!.to !== undefined && m.year > p.years!.to))) continue;
+            if (realPerson(index.data, m.personId)) out.add(m.personId);
+        }
+    }
+    return out;
+}
+
+/** The houses "Married into the house" offers: the tree's, by town and number, each with the people who married into it. */
+export function ruleMarriedHouseChoices(index: LineageIndex): Array<{ id: string; name: string; persons: number }> {
+    return housesOf(index).list.filter(h => h.persons > 0)
+        .map(h => ({ id: h.id, name: houseTitle(h), persons: new Set(h.marriedIn.map(m => m.personId)).size }));
+}
+
 /** Whether a place key is still a place of the tree (a person's or a union's place, a located or researched place). */
 function placeInTree(index: LineageIndex, key: string): boolean {
     const data = index.data;
@@ -391,6 +434,9 @@ export function condNeed(cond: RuleCond): RuleNeed | null {
         case 'livedInHouse':
             if (!cond.p.house) return 'place';
             return !cond.p.years || years(cond.p.years) ? null : 'years';
+        case 'livedInHistoryHouse': case 'marriedIntoHouse':
+            return !cond.p.years || years(cond.p.years) ? null : 'years';
+        case 'hasHouse': return null;
         case 'alive': case 'gender': case 'has': return null;
     }
 }
@@ -407,6 +453,8 @@ export function condMissing(index: LineageIndex, cond: RuleCond): Omit<MissingRe
         case 'near':
             return cond.p.placeKey && !placeInTree(index, cond.p.placeKey) ? { kind: 'place', name: cond.p.placeName || cond.p.placeKey } : null;
         case 'livedInHouse':
+            return cond.p.house && !ruleHouseOf(index, cond.p.house) ? { kind: 'place', name: cond.p.houseName || cond.p.house } : null;
+        case 'marriedIntoHouse':
             return cond.p.house && !ruleHouseOf(index, cond.p.house) ? { kind: 'place', name: cond.p.houseName || cond.p.house } : null;
         case 'list':
             return cond.p.listId && !personListsOf(data).some(l => l.id === cond.p.listId) ? { kind: 'list', name: cond.p.listName || '?' } : null;
@@ -578,6 +626,9 @@ function computeCond(index: LineageIndex, cond: RuleCond, env: ListEnv, st: Eval
             return out;
         }
         case 'livedInHouse': return livedInHouseIds(index, cond.p);
+        case 'hasHouse': return hasHouseIds(index);
+        case 'livedInHistoryHouse': return hasHouseIds(index, true, cond.p.years);
+        case 'marriedIntoHouse': return marriedIntoHouseIds(index, cond.p);
         case 'gender': {
             const v = cond.p.value;
             return byPerson(data, p => v === 'unknown' ? p.gender !== 'male' && p.gender !== 'female' : p.gender === v);
@@ -926,6 +977,7 @@ export function stripTemplateParams(root: RuleGroup): RuleGroup {
                 return { ...node, p: { ...node.p, personId: '' as PersonId, personName: '' } } as RuleCond;
             case 'near': return { ...node, p: { ...node.p, placeKey: '', placeName: '' } };
             case 'livedInHouse': return { ...node, p: { ...structuredClone(node.p), house: '', houseName: '' } };
+            case 'marriedIntoHouse': return { ...node, p: { ...structuredClone(node.p), house: '', houseName: '' } };
             case 'list': return { ...node, p: { listId: '', listName: '' } };
             case 'rod': return { ...node, p: { rodIds: [], rodName: '' } };
             case 'line': return { ...node, p: { directionId: '', lineName: '' } };
@@ -974,7 +1026,7 @@ export function ruleNeeds(root: RuleGroup): RuleNeed[] {
 /** Words a Table filter (the UI words it with the filter's chips); default the number of its items. */
 export type FilterWords = (p: RuleParamsMap['tableFilter']) => string;
 
-function yearsText(y: RuleYears): string {
+export function yearsText(y: RuleYears): string {
     return strings.lists.rules.years(y.from, y.to);
 }
 
@@ -1053,6 +1105,17 @@ export function condLabel(cond: RuleCond, index?: LineageIndex, filterWords?: Fi
             const y = cond.p.years;
             return t.say.livedInHouse(gone(house ? houseTitle(house) : cond.p.houseName || cond.p.house || '?', missing),
                 y && (y.from !== undefined || y.to !== undefined) ? yearsText(y) : null);
+        }
+        case 'hasHouse': return cond.not ? t.say.hasHouseNot : t.say.hasHouse;
+        case 'livedInHistoryHouse': {
+            const y = cond.p.years;
+            return t.say.livedInHistoryHouse(yearsGiven(y) ? yearsText(y) : null);
+        }
+        case 'marriedIntoHouse': {
+            const house = index && cond.p.house ? ruleHouseOf(index, cond.p.house) : null;
+            const y = cond.p.years;
+            return t.say.marriedIntoHouse(cond.p.house ? gone(house ? houseTitle(house) : cond.p.houseName || cond.p.house, missing) : null,
+                yearsGiven(y) ? yearsText(y) : null);
         }
         case 'gender': return (cond.not ? t.say.genderNot : t.say.gender)[cond.p.value];
         case 'occupation': return t.say.occupation((cond.p.labels.length ? cond.p.labels : cond.p.values).join(', '));

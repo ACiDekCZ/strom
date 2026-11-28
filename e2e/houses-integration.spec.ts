@@ -327,6 +327,34 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         await expect(row.locator('> .plr-m [data-pc="from"]')).toBeFocused();
     });
 
+    test('the lists\' rules Has a house, Lived in a house with history and Married into a house (spec 145 T9 §4)', async ({ page }) => {
+        await seedVillages(page);
+        await page.evaluate(() => window.Strom.UI.showPersonLists());
+        await page.locator('#person-lists-modal .pl-new').first().click();
+        const form = page.locator('#person-list-new');
+        await form.locator('.pln-opt[data-opt="custom"] .pln-opt-label').click();
+        await form.locator('.plr > .plr-add [data-rb="add"]').click();
+        const menu = page.locator('.plr-menu');
+        const ids = await menu.locator('.pl-menu-item').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.id));
+        const at = ids.indexOf('livedInHouse');
+        expect(ids.slice(at, at + 4)).toEqual(['livedInHouse', 'hasHouse', 'livedInHistoryHouse', 'marriedIntoHouse']);
+        await menu.locator('.pl-menu-item[data-id="marriedIntoHouse"]').click();
+
+        // Any house unless one is chosen: not a missing value; the menu's first row is Any house, then the houses by those who married in.
+        const row = form.locator('.plr-row[data-path="0"]');
+        const pick = row.locator('> .plr-m [data-pc="place"]');
+        await expect(pick).toContainText('any house');
+        await expect(pick).not.toHaveClass(/miss/);
+        await expect(row.locator('> .plr-m > .plr-s')).toHaveText(/^Preview: \d+ (person|people) · by marriage into any house$/);
+        await pick.click();
+        await expect(menu).toHaveAttribute('aria-label', 'Married into a house');
+        await expect(menu.locator('.pl-menu-item').first()).toHaveAttribute('data-id', '');
+        await menu.locator('.pl-menu-item[data-id="belokamen|16"]').click();
+        await expect(pick).toContainText('Bělokamen čp. 16');
+        await expect(row.locator('> .plr-m > .plr-s')).toHaveText(/^Preview: \d+ (person|people) · by marriage into the house Bělokamen čp\.\u00a016$/);
+        await expect(form.locator('.pln-total')).toHaveText(/match/);
+    });
+
     test('the Statistics\' topic Houses: the houses by their people, the longest one family and the married-in', async ({ page }) => {
         await seedVillages(page);
         await page.evaluate(() => window.Strom.UI.showActiveTreeStats());

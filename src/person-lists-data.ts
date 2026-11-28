@@ -186,6 +186,19 @@ function sanitizeCondParams(c: RuleCondName, raw: Record<string, unknown>): Rule
             if (y && (y.from !== undefined || y.to !== undefined)) p.years = y;
             return p;
         }
+        case 'hasHouse': return {};
+        case 'livedInHistoryHouse': {
+            const p: RuleParamsMap['livedInHistoryHouse'] = {};
+            const y = isObject(raw.years) ? years(raw.years) : null;
+            if (y && (y.from !== undefined || y.to !== undefined)) p.years = y;
+            return p;
+        }
+        case 'marriedIntoHouse': {
+            const p: RuleParamsMap['marriedIntoHouse'] = { house: str(raw.house), houseName: str(raw.houseName) };
+            const y = isObject(raw.years) ? years(raw.years) : null;
+            if (y && (y.from !== undefined || y.to !== undefined)) p.years = y;
+            return p;
+        }
         case 'gender': return raw.value === 'male' || raw.value === 'female' || raw.value === 'unknown' ? { value: raw.value } : null;
         case 'occupation': {
             const values = Array.isArray(raw.values) ? raw.values.filter((x): x is string => typeof x === 'string' && x !== '') : [];
@@ -218,6 +231,7 @@ function sanitizeCondParams(c: RuleCondName, raw: Record<string, unknown>): Rule
 const COND_NAMES: ReadonlySet<string> = new Set<RuleCondName>([
     'family', 'ancestors', 'descendants', 'rod', 'line', 'list', 'born', 'died', 'married', 'livedIn', 'deathAge', 'alive',
     'near', 'gender', 'occupation', 'has', 'count', 'text', 'added', 'changed', 'tableFilter', 'livedInHouse',
+    'hasHouse', 'livedInHistoryHouse', 'marriedIntoHouse',
 ]);
 
 function sanitizeNode(raw: unknown, level: number): RuleNode | null {
