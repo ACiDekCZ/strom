@@ -355,7 +355,7 @@ export function marriageOrderRowHtml(data: StromData, personId: PersonId, id: Pa
     return `<div class="mo-row" role="listitem" data-mo-id="${esc(id)}">`
         + `<span class="mo-n">${esc(strings.focus.unionOrdinal(i + 1))}</span>`
         + `<span class="mo-when">⚭ ${year !== null ? year : '?'}<span class="mo-dot-at">${clash ? marriageOrderDotHtml() : ''}</span></span>`
-        + `<span class="mo-who" title="${esc(name)}">${esc(name)}${years ? `<span class="mo-yrs">${esc(years)}</span>` : ''}</span>`
+        + `<span class="mo-who" title="${esc(name)}"><span class="mo-who-name">${esc(name)}</span>${years ? `<span class="mo-yrs">${esc(years)}</span>` : ''}</span>`
         + (canEdit ? marriageOrderMoveHtml(name, i, n) : '')
         + `</div>`;
 }

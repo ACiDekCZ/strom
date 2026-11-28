@@ -12,7 +12,7 @@ import { openApp, card, importAsNewTree } from './helpers.js';
  * data order 1908, undated, 1866. Invented data.
  */
 
-interface Opts { manual?: string[]; locked?: boolean; single?: boolean }
+interface Opts { manual?: string[]; locked?: boolean; single?: boolean; long?: boolean }
 
 async function setup(page: Page, opts: Opts = {}): Promise<void> {
     await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
@@ -29,7 +29,7 @@ async function setup(page: Page, opts: Opts = {}): Promise<void> {
             a: p('a', { firstName: 'Anna', lastName: 'Kmínková', birthDate: '1845', deathDate: '1880', partnerships: ['u1'] }),
             ...(opts.single ? {} : {
                 m: p('m', { firstName: 'Marie', lastName: 'Pomněnková', birthDate: '1870', deathDate: '1940', partnerships: ['u2'] }),
-                t: p('t', { firstName: 'Terezie', lastName: 'Jeřabinová', birthDate: '1850', deathDate: '1899', partnerships: ['u3'] }),
+                t: p('t', { firstName: opts.long ? 'Terezie Barbora Kunigunde' : 'Terezie', lastName: opts.long ? 'Jeřabinová-Ostružinová-Bezinková' : 'Jeřabinová', birthDate: '1850', deathDate: '1899', partnerships: ['u3'] }),
             }),
         },
         partnerships: {
@@ -198,4 +198,28 @@ test.describe('order of marriages in the tree check (spec 152 §4)', () => {
         await expect(panel.locator('.mo-state')).toHaveText('Order: arranged by hand');
         await expect(panel.locator('.mo-note')).toBeVisible();
     });
+});
+
+test.describe('order of marriages: a long partner name (verification of 152, finding 1)', () => {
+    for (const width of [1440, 390]) {
+        test(`only the name is cut, the years stay seen (${width} px)`, async ({ page }) => {
+            await setup(page, { long: true });
+            await page.setViewportSize({ width, height: 900 });
+            await openPage(page);
+            await link(page).click();
+            const r = row(page, 'Terezie');
+            await expect(r.locator('.mo-yrs')).toHaveText('1850–1899');
+            const box = await r.evaluate(el => {
+                const who = el.querySelector('.mo-who')!.getBoundingClientRect();
+                const yrs = el.querySelector('.mo-yrs')!.getBoundingClientRect();
+                const name = el.querySelector('.mo-who-name') as HTMLElement;
+                return { inside: yrs.left >= who.left - 0.5 && yrs.right <= who.right + 0.5, width: yrs.width, cut: name.scrollWidth > name.clientWidth };
+            });
+            expect(box.inside).toBe(true);
+            expect(box.width).toBeGreaterThan(40);
+            expect(box.cut).toBe(true);
+            await expect(r.locator('.mo-who')).toHaveAttribute('title', 'Terezie Barbora Kunigunde Jeřabinová-Ostružinová-Bezinková');
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        });
+    }
 });

@@ -4926,8 +4926,11 @@
         .mo-row + .mo-row { border-top: 1px solid var(--divider); }
         .mo-row .mo-n { min-width: 1.4em; }
         .mo-when { flex: none; display: inline-flex; align-items: baseline; gap: 5px; min-width: 64px; font-size: 13px; color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .mo-who { flex: 1 1 auto; min-width: 0; font-family: var(--font-serif); font-size: 15px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .mo-yrs { font-family: var(--font-sans); font-weight: 400; font-size: 12.5px; color: var(--text-light); margin-left: 6px; }
+        /* Only the name is cut: the partner's years always stay seen (verification of 152, finding 1). */
+        .mo-who { flex: 1 1 auto; display: flex; align-items: baseline; min-width: 0; font-family: var(--font-serif); font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; }
+        .mo-who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .mo-yrs { flex: none; font-family: var(--font-sans); font-weight: 400; font-size: 12.5px; color: var(--text-light); margin-left: 6px; }
+        @media (min-width: 641px) { .modal.modal--sm.mo-dlg { width: 560px; max-width: min(560px, calc(100vw - 32px)); } }
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             #marriage-order-modal { align-items: flex-end; }
             .modal.modal--sm.mo-dlg {

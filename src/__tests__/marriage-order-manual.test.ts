@@ -225,7 +225,7 @@ describe('marriageOrderClash (spec 152 §4)', () => {
         d.partnerships[U('u1')].endDate = '1865';
         expect(marriageClashText(d, P('H'))).toContain('(konec 1865)');
         setLanguage('en');
-        expect(marriageClashText(d, P('H'))).toBe('2. Anna Kmínková (end 1865) after 1. Marie Pomněnková (⚭ 1908) … and 1 more');
+        expect(marriageClashText(d, P('H'))).toBe('2nd Anna Kmínková (end 1865) after 1st Marie Pomněnková (⚭ 1908) … and 1 more');
         expect(marriageClashText(family(), P('H'))).toBe('');
     });
 });

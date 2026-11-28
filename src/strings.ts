@@ -1989,9 +1989,10 @@ const stringsEN = {
         position: (name: string, n: number, m: number) => `${name}: ${n} of ${m}`,
         clash: 'The order does not match the wedding dates.',
         clashPage: 'Marriages arranged by hand · The order does not match the wedding dates.',
-        // "3. Anna Kmínková (children from 1879) after 2. Terezie Jeřabinová (⚭ 1885)": the union placed later though dated earlier first
+        // "3rd Anna Kmínková (children from 1879) after 2nd Terezie Jeřabinová (⚭ 1885)": the union placed later though dated earlier first
+        // (ordinals as the Relationships' partners and the pills write them)
         clashDetail: (later: { n: number; partner: string; when: string }, earlier: { n: number; partner: string; when: string }, more: number) =>
-            `${later.n}. ${later.partner} (${later.when}) after ${earlier.n}. ${earlier.partner} (${earlier.when})${more > 0 ? ` … and ${more} more` : ''}`,
+            `${ordEn(later.n)} ${later.partner} (${later.when}) after ${ordEn(earlier.n)} ${earlier.partner} (${earlier.when})${more > 0 ? ` … and ${more} more` : ''}`,
         // The end of a union in the clash detail ("end 1870")
         endFrom: (y: string) => `end ${y}`,
         added: 'Added at the end of the order set by hand.',
