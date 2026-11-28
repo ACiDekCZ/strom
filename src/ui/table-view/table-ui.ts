@@ -3438,7 +3438,8 @@ export const tableMethods = uiModule({
      * findings in the XLSX (they would name the living). Full: as it is.
      */
     protectedTableExport(now: TableExportNow, privacy: PrivacyMode): TableExportNow {
-        if (privacy === 'full') return now;
+        // Nobody living (B2): nothing to protect, the findings stay.
+        if (privacy === 'full' || protectedPersonIds(now.input.model.data).length === 0) return now;
         const tree = treeKey();
         const st = stateOf(tree).types[now.type];
         const scope = now.type === 'sources' ? null : this.tableWindowScope();

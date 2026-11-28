@@ -52,6 +52,42 @@ test.describe('desktop (1440)', () => {
         await expect(panel.locator('.tv-xrows[aria-labelledby="tv-xf-rows"] .tv-xopt-pick')).toHaveCount(0);
     });
 
+    test('the protection of the living (spec 151 §8): the Settings\' default after Rows, the living\'s rows reduced to the name', async ({ page }) => {
+        await openTable(page);
+        await page.locator('#table-container .tv-export-btn').click();
+        const panel = page.locator('.tv-fpanel.tv-xpanel');
+        const modes = panel.locator('.pv [data-pv-mode]');
+        await expect(modes).toHaveText(['○Full details', '●Initials + birth year', '○Surname only', '○Hide names']);
+        await expect(panel.locator('.pv .pv-origin')).toBeVisible();
+        await expect(panel.locator('.tv-xwhat')).toContainText('Living people: name as protected, other columns empty.');
+        const [prot] = await Promise.all([
+            page.waitForEvent('download'),
+            panel.locator('.tv-fpanel-apply', { hasText: 'Download CSV' }).click(),
+        ]);
+        const lines = csvRows(await prot.path());
+        expect(lines).toHaveLength(7);
+        const mareth = lines.find(l => l[0] === 'M. O.')!;
+        expect(mareth).toBeDefined();
+        expect(lines.map(l => l.join(';')).join('\n')).not.toContain('Mareth');
+        expect(mareth.slice(1).filter(Boolean).every(v => /^(M\.|O\.|1952)$/.test(v))).toBe(true);
+        expect(lines.map(l => l[0])).toContain('Ferdan Oskvelt');
+
+        // Full details chosen by hand: the origin goes, the names as they are.
+        await page.locator('#table-container .tv-export-btn').click();
+        await modes.nth(0).click();
+        await expect(modes.nth(0)).toHaveAttribute('aria-checked', 'true');
+        await expect(panel.locator('.pv .pv-origin')).toHaveCount(0);
+        await expect(panel.locator('.tv-xwhat')).not.toContainText('Living people');
+        const [full] = await Promise.all([
+            page.waitForEvent('download'),
+            panel.locator('.tv-fpanel-apply').click(),
+        ]);
+        expect(csvRows(await full.path()).map(l => l[0])).toContain('Mareth Oskvelt');
+        // Each Export opens with the Settings' default again.
+        await page.locator('#table-container .tv-export-btn').click();
+        await expect(modes.nth(1)).toHaveAttribute('aria-checked', 'true');
+    });
+
     test('a filter: the rows shown by default with the count and the filter, or all without it (CSV and XLSX)', async ({ page }) => {
         await openTable(page);
         await chip(page, 'deceased').click();
@@ -86,7 +122,9 @@ test.describe('desktop (1440)', () => {
         ]);
         const lines = csvRows(await all.path());
         expect(lines).toHaveLength(7);
-        expect(lines.map(l => l[0])).toContain('Hedda Prellwin');
+        // Hedda (1975) is living: under the Settings' default her initials (spec 151 §8).
+        expect(lines.map(l => l[0])).toContain('H. P.');
+        expect(lines.map(l => l[0])).not.toContain('Hedda Prellwin');
         await expect(page.locator('.toast').last()).toContainText('7 people, 7 rows');
         // The table itself keeps its filter.
         await expect(status(page)).toHaveText('5 of 7 people');
