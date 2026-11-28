@@ -28367,6 +28367,17 @@
         .research-overview__knows.is-grouped { margin: 2px 0 0 13px; padding-left: 12px; border-left: 2px solid var(--border); }
         .research-overview__knows.is-grouped > li:last-child { border-bottom: 0; }
         .rok-tag--island { background: none; border: 1px solid var(--border); color: var(--text-light); font-weight: 400; line-height: 1.4; }
+        /* The band Houses (spec 145 T9 §7): a house's row (its page) and beside it "What is not known: N ›" (that section). */
+        .ds-krow { display: flex; align-items: stretch; gap: 4px; }
+        .ds-krow > .research-overview__knows-row { flex: 1 1 auto; min-width: 0; }
+        .ds-kpart + .ds-kpart::before { content: ' · '; color: var(--text-faint); }
+        .ds-kun {
+            flex: none; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: 12.5px;
+            color: var(--primary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap;
+        }
+        .ds-kun:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        @media (hover: hover) { .ds-kun:hover { background: var(--hover-bg); } }
+        @media (max-width: 640px), (pointer: coarse) { .ds-kun { min-height: 44px; } }
         @container rov-knows (max-width: 379px) {
             .research-overview__knows-grouphead { padding: 8px 8px 8px 6px; }
             .research-overview__knows-grouphead .research-overview__group-title { --group-title-lines: 4; }

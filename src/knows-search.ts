@@ -3,7 +3,8 @@
  * each row (an open conflict or a hypothesis) is searched by what its row
  * says. A conflict by its person (name and P…), its fact and its values (a
  * year like "1841" as text); a hypothesis by its person, its title and its
- * H…. The index is built when the rows say something else, not
+ * H…; a house (spec 145 T9 §7) by its town and number, its older numbers
+ * and its name. The index is built when the rows say something else, not
  * at each key.
  */
 
@@ -23,6 +24,8 @@ export interface KnowsSearchRow {
     words: readonly string[];
     /** A hypothesis's H… (none for a conflict). */
     hypoId?: string;
+    /** A house of the research (`name` its town and number, `words` its older numbers and its name): no H…. */
+    house?: true;
 }
 
 /** The text a row is searched by, before folding (the same text: the same document). */
@@ -35,7 +38,7 @@ export function knowsSearchDoc(r: KnowsSearchRow): SearchDoc {
     return {
         hay: foldSearch2(knowsSearchSource(r)),
         pn: idNumber(r.personRef),
-        ...(r.conflict ? {} : { hn: idNumber(r.hypoId) }),
+        ...(r.conflict || r.house ? {} : { hn: idNumber(r.hypoId) }),
     };
 }
 

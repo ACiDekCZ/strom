@@ -68,7 +68,9 @@ import { isOpenHypothesis } from '../view-links.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
 import { setQueueKindFilter } from './queue-kind-ui.js';
 import { beginQueueSlots, endQueueSlots } from '../research-queue-pages.js';
-import { KnowsKind, knowsKindChoice, knowsKindShows } from '../knows-kind.js';
+import { KnowsKind, knowsKindChoice, knowsKindOfKey, knowsKindShows, type KnowsRowKind } from '../knows-kind.js';
+import { knowsHouseParts, knowsHouseRows, type KnowsHouseRow } from '../knows-houses.js';
+import { searchHousesOf } from '../house-search.js';
 import { knowsGroupOptions, knowsGroupShown, knowsGroupedRows, knowsGroups, type KnowsGroup, type KnowsGroupLine, type KnowsGroupOf } from '../knows-group.js';
 import { personLineIds, researchLinesOf } from './table-view/table-research.js';
 import { SettingsManager } from '../settings.js';
@@ -160,6 +162,8 @@ const toggledGroups = new Set<string>();
 let waitingIndex: SearchIndex<LiveWaiting> | null = null;
 /** What the research knows' search index (spec 083 §2): built anew when its rows say something else. */
 let knowsIndex: KnowsIndex | null = null;
+/** The key of the houses' band of What the research knows in `knowsGroupsOpen` (spec 145 T9 §7). */
+const KNOWS_HOUSES_BAND = 'houses';
 /** The card lit up by hovering a change row. */
 let hovered: HTMLElement | null = null;
 
@@ -3789,7 +3793,8 @@ export const researchOverviewMethods = uiModule({
      * hypotheses. From ten rows (or while a text is typed) searched here
      * (spec 083 §2): the field under the title, the chips counting what was
      * found, the rows found, the bulk head and foot about the found ones, the
-     * Verifying block under it all unchanged.
+     * Verifying block under it all unchanged. The houses the research knows
+     * (spec 145 T9 §7) close it in a band of their own, whatever the grouping.
      */
     appendOverviewKnows(body: HTMLElement, fold: LiveFold, mode: Mode, treeId: string): void {
         const L = strings.live;
@@ -3824,12 +3829,15 @@ export const researchOverviewMethods = uiModule({
         const verify = this.treeVerifyBlock(() => { if (mode === 'sheet') this.closeResearchOverview(); });
         // The section's search: its field from ten rows, or while a text is typed (it stays while the text does).
         const typed = overviewSearches.text('knows');
-        if (rows.length === 0 && !verify && !typed) return;
+        // The houses the research knows (none without its houses or in a tree without houses).
+        const houses = this.knowsHousesNow();
+        const total = rows.length + houses.length;
+        if (total === 0 && !verify && !typed) return;
         rows.sort((a, b) => Number(b.conflict) - Number(a.conflict));
         const conflicts = rows.filter(r => r.conflict).length;
         const openHypos = rows.filter(r => r.hypo && isOpenHypothesis(r.hypo)).length;
-        const showField = !fold.collapsed && fieldVisible(rows.length, typed);
-        noteOverviewSectionRows('knows', rows.length);
+        const showField = !fold.collapsed && fieldVisible(total, typed);
+        noteOverviewSectionRows('knows', total + (houses.length > 0 ? 1 : 0));
         const search: SectionSearch | null = showField ? overviewSearches.ensure({
             section: 'knows', mode: 'local',
             placeholder: L.knowsSearchPlaceholder, ariaLabel: L.knowsSearchAria(L.knowsTitle),
@@ -3837,24 +3845,26 @@ export const researchOverviewMethods = uiModule({
             onArrowDown: () => focusFirstSectionRow(search!),
         }) : overviewSearches.get('knows');
         const host = liveSection(body, {
-            ...fold, title: L.knowsTitle, ...(rows.length > 0 ? { summary: L.knowsSum(conflicts, openHypos) } : {}),
+            ...fold, title: L.knowsTitle, ...(total > 0 ? { summary: L.knowsSum(conflicts, openHypos, houses.length) } : {}),
             ...(fold.collapsed && typed.trim() ? { summaryEl: searchSummaryEl(typed) } : {}),
         });
-        if (showField) mountSectionSearch(host, search, rows.length);
+        if (showField) mountSectionSearch(host, search, total);
         const toks = tokenize(showField ? search?.text ?? '' : '');
-        if (rows.length === 0 && toks.length === 0) {
+        if (total === 0 && toks.length === 0) {
             if (search) appendSearchOutcome(host, search, { searching: false, found: 0, total: 0, kindLabel: null, onAllKinds: () => {} });
             if (verify) host.appendChild(verify);
             return;
         }
-        // Its kinds (spec 052 §3): chips All / Conflicts / Hypotheses when both are there.
-        const choice = knowsKindChoice(conflicts, rows.length - conflicts, knowsKind);
+        // Its kinds (spec 052 §3, spec 145 T9 §7): chips All / Conflicts / Hypotheses / Houses when two of them are there.
+        const choice = knowsKindChoice(conflicts, rows.length - conflicts, houses.length, knowsKind);
         // The index is built when the rows say something else (or the language changes), not at each key.
-        knowsIndex = knowsSearchIndex(knowsIndex, rows, getCurrentLanguage());
-        const res = searchSection(knowsIndex.index, toks, key => key.startsWith('c:') ? 'con' : 'hyp', choice.kind);
+        knowsIndex = knowsSearchIndex(knowsIndex, [...rows, ...houses], getCurrentLanguage());
+        const res = searchSection(knowsIndex.index, toks, knowsKindOfKey, choice.kind);
         const searching = res.searching;
         const shownKeys = new Set(res.shown);
         const shownRows = rows.filter(r => shownKeys.has(r.key));
+        const shownHouses = houses.filter(r => shownKeys.has(r.key));
+        const rowKind = (r: { conflict: boolean }): KnowsRowKind => r.conflict ? 'con' : 'hyp';
         const hitOf = (r: { key: string }): SearchHit | undefined => searching ? res.hits.get(r.key) : undefined;
         // Its groups (spec 140): offered from two rows (D5), by line only with lines; a stored choice that cannot draw draws as None.
         const lineModel = researchLinesOf(DataManager.getData(), researchTableLive().places);
@@ -3877,26 +3887,31 @@ export const researchOverviewMethods = uiModule({
         const firstOnly = mode === 'sheet' && isMobile();
         if (groupBy !== 'none') {
             // Its guessed height in the own window's columns: the bar, each band (its title wrapped) and an open group's rows, without the search.
-            const est = knowsGroups(rows.filter(r => knowsKindShows(choice.kind, r.conflict)), groupBy, groupCtx);
-            noteOverviewSectionRows('knows', knowsGroupedRows(est.map((g, i) => ({
+            const est = knowsGroups(rows.filter(r => knowsKindShows(choice.kind, rowKind(r))), groupBy, groupCtx);
+            const bands = est.map((g, i) => ({
                 title: g.line?.done ? `${groupName(g)} · ${L.knowsLineEnded}` : groupName(g),
                 rows: sectionPartOpen(`${groupBy}:${g.key}`, !firstOnly || i === 0, false, knowsGroupsOpen, null) ? g.rows.length : 0,
-            }))));
+            }));
+            if (houses.length > 0 && knowsKindShows(choice.kind, 'house')) {
+                bands.push({ title: L.knowsHouses, rows: sectionPartOpen(KNOWS_HOUSES_BAND, !firstOnly || est.length === 0, false, knowsGroupsOpen, null) ? houses.length : 0 });
+            }
+            noteOverviewSectionRows('knows', knowsGroupedRows(bands));
         }
         // The kind chips and Group in one bar (the button wraps under the chips when it does not fit).
         if (choice.chips || offerGroups) {
             const bar = el('div', 'research-overview__knows-bar');
             if (choice.chips) {
                 bar.appendChild(this.knowsKindChips(choice.kind, {
-                    all: chipCount(res, 'all', rows.length), con: chipCount(res, 'con', conflicts), hyp: chipCount(res, 'hyp', rows.length - conflicts),
-                }, searching));
+                    all: chipCount(res, 'all', total), con: chipCount(res, 'con', conflicts), hyp: chipCount(res, 'hyp', rows.length - conflicts),
+                    house: chipCount(res, 'house', houses.length),
+                }, searching, choice.kinds));
             }
             if (offerGroups) bar.appendChild(this.knowsGroupButton(groupBy, knowsGroupOptions(hasLines), mode, treeId));
             host.appendChild(bar);
         }
         appendSearchOutcome(host, search, {
             searching, found: res.shown.length, total: res.total,
-            kindLabel: choice.kind === 'con' ? L.knowsKindCon : choice.kind === 'hyp' ? L.knowsKindHyp : null,
+            kindLabel: choice.kind === 'con' ? L.knowsKindCon : choice.kind === 'hyp' ? L.knowsKindHyp : choice.kind === 'house' ? L.knowsHouses : null,
             onAllKinds: () => {
                 knowsKind = 'all';
                 this.renderResearchOverview();
@@ -3912,7 +3927,7 @@ export const researchOverviewMethods = uiModule({
         } : null;
         // Accepting the agent's proposals at once (§10): a box before each hypothesis, the list's head and foot.
         // The head and "Select all" are about the rows shown; the conflicts alone have none.
-        const accept = choice.kind === 'con' || !shownRows.some(r => !r.conflict) ? null
+        const accept = choice.kind === 'con' || choice.kind === 'house' || !shownRows.some(r => !r.conflict) ? null
             : this.hypothesisKnowsAccept(shownRows.flatMap(r => r.hypo?.id ? [r.hypo.id] : []), mode, hypoSearch);
         // A row: its text and tags (an island's person "outside the tree" when grouped by line), its box when accepting.
         const rowLi = (row: typeof rows[number], box: boolean, island: boolean, where: string): HTMLLIElement => {
@@ -3963,11 +3978,14 @@ export const researchOverviewMethods = uiModule({
             li.appendChild(btn);
             return li;
         };
+        // The bands drawn before the houses' one (the houses' band is the first only after none).
+        let bandsDrawn = 0;
         if (groupBy !== 'none') {
             // Grouped (spec 140 §2, §3): the head of the accepting once over the first group, each group's band and its rows.
             host.classList.add('is-knows-grouped');
             if (accept?.head) host.appendChild(accept.head);
             const groups = knowsGroups(shownRows, groupBy, groupCtx);
+            bandsDrawn = groups.length;
             groups.forEach((g, i) => {
                 const key = `${groupBy}:${g.key}`;
                 const open = sectionPartOpen(key, !firstOnly || i === 0, searching, knowsGroupsOpen, search?.searchOpen);
@@ -4021,7 +4039,90 @@ export const researchOverviewMethods = uiModule({
             const foot = this.hypothesisAcceptFootEl(rid, 'knows', hypoSearch);
             if (foot) host.appendChild(foot);
         }
+        if (shownHouses.length > 0) {
+            const first = bandsDrawn === 0;
+            this.appendKnowsHousesBand(host, shownHouses, {
+                mode, searching, search,
+                first: first && shownRows.length === 0,
+                byDefault: !firstOnly || first,
+            });
+        }
         if (verify) host.appendChild(verify);
+    },
+
+    /**
+     * The houses of the tree the research knows (spec 145 T9 §7), in the tree's order of houses: only with the
+     * research's houses (`/status.features` `house`) in a tree with houses, without a house it knows nothing of.
+     * The list of `GET /houses` as last read (read again when its rev changes; the overview is drawn again then).
+     */
+    knowsHousesNow(): KnowsHouseRow[] {
+        if (!this.houseResearchBridge()) return [];
+        this.houseStatesSync();
+        const data = DataManager.getData();
+        let rev = 0;
+        try { rev = DataManager.getRevision(); } catch { rev = 0; }
+        const treeHouses = searchHousesOf(data, rev).houses;
+        if (treeHouses.length === 0) return [];
+        return knowsHouseRows(treeHouses, h => this.houseResearchRow(h));
+    },
+
+    /**
+     * The band "Houses" closing What the research knows (spec 145 T9 §7) and its rows: the house and what the
+     * research knows of it (its page), beside it "What is not known: N ›" (its page at that section). Folded by
+     * hand under `houses`; on a phone open by default only as the first band.
+     */
+    appendKnowsHousesBand(host: HTMLElement, rows: readonly KnowsHouseRow[], o: {
+        mode: Mode; searching: boolean; search: SectionSearch | null; first: boolean; byDefault: boolean;
+    }): void {
+        const L = strings.live;
+        host.classList.add('is-knows-grouped');
+        const key = KNOWS_HOUSES_BAND;
+        const open = sectionPartOpen(key, o.byDefault, o.searching, knowsGroupsOpen, o.search?.searchOpen);
+        const head = el('div', `research-overview__waiting-grouphead research-overview__knows-grouphead${o.first ? ' is-first' : ''}`);
+        const { button } = this.groupBandButton({
+            name: L.knowsHouses, titleAttr: L.knowsHouses, side: [el('span', 'research-overview__group-span', String(rows.length))],
+            label: L.knowsHousesBandAria(rows.length), open,
+            toggle: () => {
+                toggleSectionPart(key, open, o.searching, knowsGroupsOpen, o.search?.searchOpen);
+                this.renderResearchOverview();
+            },
+        });
+        button.dataset.band = key;
+        button.dataset.focusKey = `knows-band:${key}`;
+        head.appendChild(button);
+        host.appendChild(head);
+        if (!open) return;
+        const list = el('ul', 'live-panel-list research-overview__knows is-grouped');
+        list.setAttribute('aria-label', L.knowsHouses);
+        const leave = (): void => { if (o.mode === 'sheet') this.closeResearchOverview(); };
+        for (const row of rows) {
+            const li = el('li', 'ds-krow');
+            const btn = el('button', 'research-overview__knows-row');
+            btn.type = 'button';
+            btn.dataset.row = '';
+            btn.dataset.house = row.houseId;
+            btn.dataset.focusKey = `knows-row:${key}:${row.key}`;
+            for (const part of [row.title, ...knowsHouseParts(row)]) btn.appendChild(el('span', 'ds-kpart', part));
+            btn.append(' ›');
+            btn.onclick = () => {
+                leave();
+                this.openHouse(row.houseId);
+            };
+            li.appendChild(btn);
+            if (row.unknown > 0) {
+                const unk = el('button', 'ds-kun', L.knowsHouseUnknown(row.unknown));
+                unk.type = 'button';
+                unk.dataset.focusKey = `knows-unknown:${row.key}`;
+                unk.setAttribute('aria-label', L.knowsHouseUnknownAria(row.title, row.unknown));
+                unk.onclick = () => {
+                    leave();
+                    this.openHouse(row.houseId, undefined, { section: 'unknown' });
+                };
+                li.appendChild(unk);
+            }
+            list.appendChild(li);
+        }
+        host.appendChild(list);
     },
 
     /**
@@ -4029,12 +4130,14 @@ export const researchOverviewMethods = uiModule({
      * each with its count; while searching (spec 083 §2) what was found of
      * each, a kind with nothing found dashed in its place, still choosable.
      */
-    knowsKindChips(kind: KnowsKind, counts: Record<KnowsKind, number>, searching = false): HTMLElement {
+    knowsKindChips(kind: KnowsKind, counts: Record<KnowsKind, number>, searching = false,
+        kinds: readonly KnowsRowKind[] = ['con', 'hyp']): HTMLElement {
         const L = strings.live;
         const pills = el('div', 'research-overview__filters research-overview__knows-kinds');
         pills.setAttribute('role', 'radiogroup');
         pills.setAttribute('aria-label', L.knowsKindAria);
-        const options: [KnowsKind, string][] = [['all', L.knowsKindAll], ['con', L.knowsKindCon], ['hyp', L.knowsKindHyp]];
+        const labels: Record<KnowsRowKind, string> = { con: L.knowsKindCon, hyp: L.knowsKindHyp, house: L.knowsHouses };
+        const options: [KnowsKind, string][] = [['all', L.knowsKindAll], ...kinds.map((k): [KnowsKind, string] => [k, labels[k]])];
         for (const [id, label] of options) {
             const chip = el('button', 'research-overview__filter sel-opt');
             paintSearchChip(chip, label, counts[id], searching);
