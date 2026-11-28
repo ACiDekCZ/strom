@@ -252,7 +252,8 @@ export const treeHealthFindingsMethods = uiModule({
                 ? `<button type="button" class="tov-link" data-kai="decide" data-do="undo" data-id="${f.id}"${busy ? ' disabled' : ''}>${esc(h.fUndo)}</button>` : '';
             const chip = f.state === 'accepted'
                 ? (f.task && canDecide
-                    ? `<button type="button" class="tov-chip kst-fd-task" data-kai="task" data-id="${f.id}">${esc(h.fAccepted(f.task))}</button>`
+                    // One chip as "Dismissed" (§6, the design): its task part is the link into the queue.
+                    ? `<span class="tov-chip">${esc(h.fAcceptedNoTask)} · <button type="button" class="tov-link kst-fd-task" data-kai="task" data-id="${f.id}">${esc(h.fAcceptedTask(f.task))}</button></span>`
                     : `<span class="tov-chip">${esc(f.task ? h.fAccepted(f.task).replace(/\s*›$/, '') : h.fAcceptedNoTask)}</span>`)
                 : `<span class="tov-chip">${esc(h.fDismissed)}</span>`;
             const line = f.state === 'accepted' ? h.fFixLater : h.fDismissedNote;

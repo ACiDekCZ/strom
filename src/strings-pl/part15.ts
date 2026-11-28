@@ -256,6 +256,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         fProof: 'Dowód',
         fSuggestOnly: 'tylko propozycja',
         fAccepted: (task: string) => `Zaakceptowano · zadanie ${task} w kolejce ›`,
+        fAcceptedTask: (task: string) => `zadanie ${task} w kolejce ›`,
         fAcceptedNoTask: 'Zaakceptowano',
         fFixLater: 'Poprawka nastąpi przy zwykłym przebiegu agenta (historia, odwracalne).',
         fDismissed: 'Odrzucono',

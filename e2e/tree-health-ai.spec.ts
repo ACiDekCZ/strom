@@ -213,7 +213,12 @@ test.describe('tree check: AI checks', () => {
         await expect.poll(() => h.posts.at(-1)?.path).toBe('audit/A-000000a1');
         expect(h.posts.at(-1)!.body).toEqual({ do: 'accept', expect: 'r2' });
         await sec.locator('[data-kai="filter"][data-filter="all"]').click();
-        await expect(sec.locator('[data-finding="A-000000a1"] .kst-fd-task')).toHaveText('Accepted · task T0501 in the queue ›');
+        await expect(sec.locator('[data-finding="A-000000a1"] .kst-fd-state .tov-chip')).toHaveText('Accepted · task T0501 in the queue ›');
+        await expect(sec.locator('[data-finding="A-000000a1"] .kst-fd-task')).toHaveText('task T0501 in the queue ›');
+        // One chip as Dismissed has it (the design): its task part is the link (verification 1128, finding 3).
+        const look = (l: Locator) => l.evaluate(e => { const c = getComputedStyle(e); return `${c.fontSize} ${c.borderTopWidth} ${c.borderTopStyle} ${c.backgroundColor}`; });
+        const acceptedLook = await look(sec.locator('[data-finding="A-000000a1"] .kst-fd-state .tov-chip'));
+        expect(acceptedLook).toMatch(/^12\.5px 1px solid /);
         await sec.locator('[data-finding="A-000000a1"] [data-do="undo"]').click();
         await expect(sec.locator('[data-finding="A-000000a1"]')).toHaveAttribute('data-state', 'new');
 
@@ -236,6 +241,7 @@ test.describe('tree check: AI checks', () => {
         await expect.poll(() => h.posts.at(-1)?.path).toBe('audit/H-000000b1');
         await sec.locator('[data-kai="filter"][data-filter="dismissed"]').click();
         await expect(sec.locator('[data-finding="H-000000b1"] .kst-fd-state')).toContainText('It will not be reported again.');
+        expect(await look(sec.locator('[data-finding="H-000000b1"] .kst-fd-state .tov-chip'))).toBe(acceptedLook);
     });
 
     test('an older research: the AI part greyed with the update; no findings asked', async ({ page }) => {
