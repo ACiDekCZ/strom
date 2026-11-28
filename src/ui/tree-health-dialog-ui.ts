@@ -10,16 +10,20 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { PersonId, StromData, TreeId } from '../types.js';
-import { healthReportDays, healthScopePeople, type HealthReport, type HealthScope } from '../tree-health.js';
+import { healthDay, healthReportDays, healthScopePeople, type HealthReport, type HealthScope } from '../tree-health.js';
 import { researchRunsHealthAi, RESEARCH_HEALTH_ROWS } from '../research-health.js';
-import { researchLinkMark } from '../research-link.js';
+import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
+import {
+    AUDIT_TYPES, fetchHealthRuns, healthAiOffered, healthAiPickOf, healthAiRecommended, healthRunScopeOf, lastDoneRun, postHealthDry,
+    type AuditType, type HealthEstimate, type HealthRunInfo, type HealthRunScope,
+} from '../research-health-ai.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { SettingsManager } from '../settings.js';
 import { placeMenuVertically } from './menu-place.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { HEALTH_ERRORS_ID } from './tree-health-errors-ui.js';
 import { HEALTH_ERRORS_FILE_CSS, healthLivingNames } from '../tree-health-file.js';
-import { researchActionLabel } from './research-open-mark.js';
+import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { directionPersonIds } from './research-directions-ui.js';
 import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
@@ -36,6 +40,8 @@ export interface HealthDialogOptions {
     scope?: HealthScope;
     /** The dialog it was opened from (the Tree overview): the report goes back to it. */
     parentDialogId?: string;
+    /** "Only what changed since {d}" ticked at first (an import's "Check the import with AI"). */
+    aiChanged?: boolean;
 }
 
 interface DialogState {
@@ -43,9 +49,33 @@ interface DialogState {
     scope: HealthScope;
     opts: HealthDialogOptions;
     opener: HTMLElement | null;
+    /** The AI checks ticked (remembered for the tree). */
+    pick: AuditType[];
+    /** "Only what changed since {d}" ticked. */
+    changed: boolean;
+    /** The research's reports (for the last done AI check of the scope); null until read. */
+    runs: HealthRunInfo[] | null;
+    /** The research's estimate of the choice (`dry`), null until it comes. */
+    estimate: HealthEstimate | null;
+    /** The choice the estimate is of. */
+    estimateKey: string;
 }
 
 let dlg: DialogState | null = null;
+let estimateTimer: ReturnType<typeof setTimeout> | null = null;
+const PICK_KEY = 'strom.health.pick.';
+/** From this many people the whole tree's AI check says that a line is quicker (§2). */
+export const HEALTH_BIG_TREE = 2000;
+
+function readPick(treeId: string, hasHouses: boolean): AuditType[] {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(PICK_KEY + treeId); } catch { raw = null; }
+    return healthAiPickOf(raw, hasHouses);
+}
+
+function writePick(treeId: string, pick: readonly AuditType[]): void {
+    try { localStorage.setItem(PICK_KEY + treeId, JSON.stringify(pick)); } catch { /* not kept */ }
+}
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const phone = (): boolean => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
@@ -88,6 +118,11 @@ main{max-width:860px;margin:0 auto}h1{font-family:Georgia,serif;font-size:26px;m
 .kst-step-act,.kst-src-go,.tov-chev,button,.tov-disabled-hint{display:none!important}.kst-step-text{display:flex;flex-direction:column}.kst-step-t{font-weight:500}
 .kst-src{display:grid;grid-template-columns:minmax(160px,240px) 1fr;column-gap:16px}.kst-src>div{display:contents}.kst-src>div>*{padding:6px 0;border-bottom:1px solid var(--kf-line)}
 .kst-line{padding:6px 0;border-bottom:1px solid var(--kf-line)}.kst-scope{font-size:12px;color:var(--kf-faint)}.kst-nums{display:flex;gap:16px;color:var(--kf-muted)}
+.kst-grp-h{display:flex;gap:8px;align-items:baseline;font-weight:600;margin-top:14px;padding-bottom:4px;border-bottom:1px solid var(--kf-rule)}
+.kst-fd{display:grid;grid-template-columns:10px 1fr;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--kf-line)}.kst-fd>.tov-dot{width:8px;height:8px;border-radius:50%;border:1px solid var(--kf-faint);margin-top:7px}
+.kst-fd--error>.tov-dot{background:var(--kf-error);border:0}.kst-fd--warning>.tov-dot{background:var(--kf-warning);border:0}.kst-fd-text p{margin:0}.kst-fd-state{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 10px}
+.kst-fd-fix,.kst-fd-meta,.kst-fd-state,.kst-run-meta{color:var(--kf-muted);font-size:13px}.kst-fd-meta{display:flex;gap:10px}.kst-proof{font-size:13px;color:var(--kf-muted);margin-top:4px}.kst-proof q{font-family:Georgia,serif;color:var(--kf-ink)}
+.kst-id,.kst-grp-code{font-family:ui-monospace,Menlo,monospace;font-size:12px}.kst-run-t{margin:0}.bar{display:none}
 @media(max-width:640px){body{padding:20px 16px}main{overflow-wrap:anywhere}.kst-src{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
 ${HEALTH_ERRORS_FILE_CSS}`;
 
@@ -98,7 +133,12 @@ export const treeHealthDialogMethods = uiModule({
         if (!treeId || !TreeManager.getTreeMetadata(treeId as TreeId)) return;
         const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
         this.closeTreeHealthDialog(false);
-        dlg = { treeId, scope: opts.scope ?? { kind: 'tree' }, opts, opener };
+        const active = TreeManager.getActiveTreeId() === treeId && !DataManager.isViewMode();
+        const houses = active && hasNumberedHouse(DataManager.getData());
+        dlg = {
+            treeId, scope: opts.scope ?? { kind: 'tree' }, opts, opener,
+            pick: readPick(treeId, houses), changed: !!opts.aiChanged, runs: null, estimate: null, estimateKey: '',
+        };
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active kst-dlg-overlay';
         overlay.id = HEALTH_DIALOG_ID;
@@ -108,10 +148,135 @@ export const treeHealthDialogMethods = uiModule({
         this.wireTreeHealthDialog(overlay);
         this.pushDialog(HEALTH_DIALOG_ID);
         overlay.querySelector<HTMLElement>('[data-kdlg="go"]')?.focus({ preventScroll: true });
+        void this.healthDialogAiRead();
+    },
+
+    /** The AI part's state of the dialog: whether it can start here, and why not. */
+    healthDialogAiGate(): { ready: boolean; gated: boolean } {
+        const st = dlg;
+        if (!st) return { ready: false, gated: false };
+        const live = liveSession();
+        const ready = healthResearchPart(st.treeId) === 'ok' && researchRunsHealthAi(live?.features);
+        // A device of the home network: the research runs the AI check only from the computer (Q9, D4).
+        const gated = ready && !!researchDeviceState() && !researchDeviceAllows('health-run');
+        return { ready, gated };
+    },
+
+    /** The research's scope of the dialog's choice (an import's: none). */
+    healthDialogRunScope(): HealthRunScope | null {
+        const st = dlg;
+        if (!st) return null;
+        const person = st.scope.kind === 'person' && TreeManager.getActiveTreeId() === st.treeId
+            ? researchPersonRef(DataManager.getData().persons[st.scope.id as PersonId]?.refn) : null;
+        return healthRunScopeOf(st.scope, person);
+    },
+
+    /** The research's reports (the last AI check of the scope) and the estimate of the choice. */
+    async healthDialogAiRead(): Promise<void> {
+        const st = dlg;
+        const live = liveSession();
+        if (!st || !live || !this.healthDialogAiGate().ready) return;
+        if (st.runs === null) {
+            const runs = await fetchHealthRuns(live.bridge.base);
+            if (dlg !== st) return;
+            st.runs = runs ?? [];
+            this.healthDialogRedraw(true);
+        }
+        this.healthDialogEstimate();
+    },
+
+    /** The estimate of the choice asked again a moment after the last change (`POST /health {dry}`). */
+    healthDialogEstimate(): void {
+        const st = dlg;
+        const live = liveSession();
+        const scope = this.healthDialogRunScope();
+        if (estimateTimer) clearTimeout(estimateTimer);
+        estimateTimer = null;
+        if (!st || !live || !scope || !st.pick.length || !this.healthDialogAiGate().ready) return;
+        const changed = st.changed && !!this.healthDialogLastDone();
+        const key = this.healthDialogEstimateKey();
+        if (key === st.estimateKey) return;
+        estimateTimer = setTimeout(() => {
+            estimateTimer = null;
+            void postHealthDry(live.bridge.base, st.pick, scope, changed).then(est => {
+                if (dlg !== st) return;
+                st.estimate = est;
+                st.estimateKey = key;
+                this.healthDialogRedraw(true);
+            });
+        }, 250);
+    },
+
+    /** The key of the choice an estimate is of ('' without a research scope). */
+    healthDialogEstimateKey(): string {
+        const st = dlg;
+        const scope = this.healthDialogRunScope();
+        return st && scope ? JSON.stringify([st.pick, scope, st.changed && !!this.healthDialogLastDone()]) : '';
+    },
+
+    /** The last done AI check of the dialog's scope, or null. */
+    healthDialogLastDone(): HealthRunInfo | null {
+        const st = dlg;
+        const scope = this.healthDialogRunScope();
+        return st?.runs && scope ? lastDoneRun(st.runs, scope) : null;
+    },
+
+    /** The AI checks' part of the dialog (§2): the catalogue, "only what changed", the estimate. */
+    healthDialogAiHtml(active: boolean, data: StromData | null, personCount: number): string {
+        const st = dlg!;
+        const h = strings.health;
+        const { gated } = this.healthDialogAiGate();
+        if (st.scope.kind === 'import') {
+            return `<section class="kst-sec" data-kdlg-sec="ai"><div class="kst-sec-h"><h3 class="kst-sec-t">${esc(h.aiTitle)}</h3></div>
+                <p class="kst-muted">${esc(h.importAiNote)}</p></section>`;
+        }
+        const houses = !!data && hasNumberedHouse(data);
+        const est = st.estimate && st.estimateKey === this.healthDialogEstimateKey() ? st.estimate : null;
+        const dis = gated ? ' disabled aria-disabled="true"' : '';
+        const rows = healthAiOffered(houses).map(c => {
+            const [name, why] = h.aiTypes[c.code] ?? [c.code, ''];
+            const on = st.pick.includes(c.code);
+            const m = est?.byType[c.code];
+            return `<label class="kst-ck${gated ? ' is-off' : ''}" data-ai="${c.code}">
+                <input type="checkbox" data-kdlg-ai="${c.code}"${on ? ' checked' : ''}${dis}>
+                <span class="kst-ck-text"><span class="kst-ck-t"><span><span class="kst-grp-code">${c.code}</span> ${esc(name)}</span>${c.heavy ? `<span class="tov-chip">${esc(h.aiHeavy)}</span>` : ''}</span>
+                    <span class="kst-ck-d">${esc(why)}</span></span>
+                ${m ? `<span class="kst-ck-est">${esc(h.aiMinutes(m[0], m[1]))}</span>` : '<span></span>'}</label>`;
+        }).join('');
+        const last = this.healthDialogLastDone();
+        const changed = last
+            ? `<label class="kst-chk-line"><input type="checkbox" data-kdlg-changed${st.changed ? ' checked' : ''}${dis}>
+                <span>${esc(h.aiChanged(healthDay(last.at, getCurrentLanguage())))}</span></label>` : '';
+        const big = st.scope.kind === 'tree' && (est ? est.large : personCount >= HEALTH_BIG_TREE)
+            ? `<p class="kst-faint kst-ai-big">${esc(h.aiBigTree)}</p>` : '';
+        const links = gated ? '' : `<span class="kst-sec-links"><button type="button" class="tov-link" data-kdlg="ai-rec">${esc(h.aiRecommended)}</button>
+            <span aria-hidden="true">·</span><button type="button" class="tov-link" data-kdlg="ai-none">${esc(h.aiNone)}</button></span>`;
+        void active;
+        return `<section class="kst-sec" data-kdlg-sec="ai">
+                <div class="kst-sec-h"><h3 class="kst-sec-t">${esc(h.aiTitle)}</h3>${links}</div>
+                <p class="kst-muted">${esc(gated ? h.aiPhone : h.aiNote)}</p>
+                <div class="kst-aichk" role="group" aria-label="${esc(h.aiTitle)}">${rows}</div>
+                ${changed}${big}</section>`;
+    },
+
+    /** The estimate line over the footer (§2): built-in at once, the AI's minutes when asked. */
+    healthDialogEstimateHtml(): string {
+        const st = dlg!;
+        const h = strings.health;
+        const { ready, gated } = this.healthDialogAiGate();
+        const withAi = ready && !gated && st.scope.kind !== 'import' && st.pick.length > 0;
+        if (!withAi) return '';
+        const est = st.estimate && st.estimateKey === this.healthDialogEstimateKey() ? st.estimate : null;
+        const aiPart = est
+            ? `${h.aiEstimate(est.minutes[0], est.minutes[1])}${est.usd !== undefined ? ` ${h.aiUsd(est.usd.toFixed(2))}` : ''}`
+            : h.aiEstimateWait;
+        return `<p class="kst-est" aria-live="polite">${esc(h.estBuiltin)} ${esc(aiPart)}</p>`;
     },
 
     closeTreeHealthDialog(restoreFocus = true): void {
         this.closeTreeHealthPop();
+        if (estimateTimer) clearTimeout(estimateTimer);
+        estimateTimer = null;
         const el = document.getElementById(HEALTH_DIALOG_ID);
         const opener = dlg?.opener ?? null;
         dlg = null;
@@ -157,11 +322,10 @@ export const treeHealthDialogMethods = uiModule({
                 <p class="kst-muted">${esc(h.builtinsNote)}</p>
                 <div class="kst-builtins">${names.map(n => `<span>${esc(n)}</span>`).join('')}</div>
                 ${why ? `<p class="kst-faint">${esc(why)}</p>` : ''}</section>`;
-        // AI checks (U4): here only why there are none yet.
-        const live = liveSession();
-        const aiReady = part === 'ok' && researchRunsHealthAi(live?.features);
+        // AI checks (U4): the catalogue, or why there are none.
+        const aiReady = this.healthDialogAiGate().ready;
         const updateMark = researchLinkMark('update');
-        const ai = aiReady ? '' : `<section class="kst-sec" data-kdlg-sec="ai">
+        const ai = aiReady ? this.healthDialogAiHtml(active, data, meta.personCount) : `<section class="kst-sec" data-kdlg-sec="ai">
                 <div class="kst-sec-h"><h3 class="kst-sec-t">${esc(h.aiTitle)}</h3></div>
                 ${!meta.research
                     ? `<p class="kst-muted">${esc(h.aiNoResearch)} <button type="button" class="tov-link" data-kdlg="what">${esc(h.aiWhatIs)}</button></p>`
@@ -182,22 +346,58 @@ export const treeHealthDialogMethods = uiModule({
                     <div class="sel-seg kst-seg" role="group" aria-label="${esc(h.scopeLabel)}">${segs}</div></div>
                 ${builtins}${ai}
             </div>
+            ${this.healthDialogEstimateHtml()}
             <div class="buttons">
                 <button type="button" class="secondary" data-kdlg="cancel" data-dismiss>${esc(h.cancel)}</button>
-                <button type="button" class="primary kst-go" data-kdlg="go">${esc(h.createReport)}</button>
+                <button type="button" class="primary kst-go" data-kdlg="go">${this.healthDialogWithAi()
+                    ? researchBridgeActionLabel(h.startCheck, 'health-run') : esc(h.createReport)}</button>
             </div>
         </div>`;
     },
 
-    healthDialogRedraw(): void {
+    /** Whether "Start check" asks the research for AI checks too. */
+    healthDialogWithAi(): boolean {
+        const st = dlg;
+        const { ready, gated } = this.healthDialogAiGate();
+        return !!st && ready && !gated && st.scope.kind !== 'import' && st.pick.length > 0 && !!this.healthDialogRunScope();
+    },
+
+    /** Draw the dialog again; `keep`: the focus and the scroll stay where they were. */
+    healthDialogRedraw(keep = false): void {
         const el = document.getElementById(HEALTH_DIALOG_ID);
         if (!el || !dlg) return;
+        const focused = keep && document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
+        const key = focused?.dataset.kdlgAi ? `[data-kdlg-ai="${focused.dataset.kdlgAi}"]`
+            : focused?.hasAttribute('data-kdlg-changed') ? '[data-kdlg-changed]'
+            : focused?.dataset.kdlg ? `[data-kdlg="${focused.dataset.kdlg}"]` : null;
+        const scroll = el.querySelector<HTMLElement>('.modal-content')?.scrollTop ?? 0;
         el.innerHTML = this.healthDialogHtml();
         normalizeModal(el.querySelector('.modal') as HTMLElement);
+        this.healthDialogEstimate();
+        if (!keep) return;
+        const content = el.querySelector<HTMLElement>('.modal-content');
+        if (content) content.scrollTop = scroll;
+        if (key) el.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
     },
 
     wireTreeHealthDialog(overlay: HTMLElement): void {
         overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) this.closeTreeHealthDialog(); });
+        overlay.addEventListener('change', (e) => {
+            const input = e.target as HTMLInputElement;
+            const st = dlg;
+            if (!st || !(input instanceof HTMLInputElement)) return;
+            if (input.dataset.kdlgAi) {
+                const code = input.dataset.kdlgAi as AuditType;
+                const set = new Set(st.pick);
+                if (input.checked) set.add(code); else set.delete(code);
+                st.pick = AUDIT_TYPES.filter(t => set.has(t));
+                writePick(st.treeId, st.pick);
+            } else if (input.hasAttribute('data-kdlg-changed')) {
+                st.changed = input.checked;
+            } else return;
+            this.healthDialogRedraw(true);
+            this.healthDialogEstimate();
+        });
         overlay.addEventListener('click', (e) => {
             const el = (e.target as HTMLElement).closest<HTMLElement>('[data-kdlg]');
             if (!el || !overlay.contains(el) || !dlg) return;
@@ -208,8 +408,18 @@ export const treeHealthDialogMethods = uiModule({
                     return;
                 case 'go': {
                     const { treeId, scope, opts } = st;
+                    const ai = this.healthDialogWithAi() ? { types: [...st.pick], changed: st.changed && !!this.healthDialogLastDone() } : undefined;
                     this.closeTreeHealthDialog(false);
-                    void this.openTreeHealthReport({ treeId, scope, ...(opts.parentDialogId ? { parentDialogId: opts.parentDialogId } : {}) });
+                    void this.openTreeHealthReport({ treeId, scope, ...(opts.parentDialogId ? { parentDialogId: opts.parentDialogId } : {}), ...(ai ? { ai } : {}) });
+                    return;
+                }
+                case 'ai-rec':
+                case 'ai-none': {
+                    const houses = TreeManager.getActiveTreeId() === st.treeId && hasNumberedHouse(DataManager.getData());
+                    st.pick = el.dataset.kdlg === 'ai-rec' ? healthAiRecommended(houses) : [];
+                    writePick(st.treeId, st.pick);
+                    this.healthDialogRedraw(true);
+                    this.healthDialogEstimate();
                     return;
                 }
                 case 'what':
@@ -342,7 +552,7 @@ export const treeHealthDialogMethods = uiModule({
         }
         copy.querySelectorAll('button, .tov-disabled-hint, .kst-ro').forEach(el => {
             // A person's name stays as text; the rest of the buttons go.
-            if (el.matches('.kst-name')) el.replaceWith(document.createTextNode(el.textContent ?? ''));
+            if (el.matches('.kst-name, .kst-fd-task')) el.replaceWith(document.createTextNode(el.textContent ?? ''));
             else if (el.matches('.tov-sec-head')) {
                 const t = el.querySelector('.tov-sec-title')?.textContent ?? '';
                 const sum = el.querySelector('.tov-sum')?.textContent ?? '';

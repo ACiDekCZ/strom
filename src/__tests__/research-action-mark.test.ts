@@ -174,6 +174,16 @@ describe('the map of research actions to their marks', () => {
         const story = researchBridgeActionLabel(strings.houses.writeStory, 'house-story');
         expect(story).toContain('research-ai-badge');
         expect(story).not.toContain('research-open-mark');
+        // The tree check's AI part (spec 091 §3, §6): its run is the agent's through the bridge, the AI badge alone;
+        // stopping it and deciding a finding are the research's code: nothing.
+        expect(RESEARCH_BRIDGE_MARKS['health-run']).toBe('bridgeAgent');
+        const run = researchBridgeActionLabel(strings.health.startCheck, 'health-run');
+        expect(run).toContain('research-ai-badge');
+        expect(run).not.toContain('research-open-mark');
+        expect(RESEARCH_BRIDGE_MARKS['health-stop']).toBe('none');
+        expect(RESEARCH_BRIDGE_MARKS['audit-decide']).toBe('none');
+        expect(researchBridgeActionLabel(strings.health.runStop, 'health-stop')).toBe(strings.health.runStop);
+        expect(researchBridgeActionLabel(strings.health.fAccept, 'audit-decide')).toBe(strings.health.fAccept);
     });
 });
 
@@ -200,7 +210,8 @@ describe('on a device of the home network (spec 094 §6)', () => {
         for (const a of ['open', 'chat', 'work', 'places', 'history', 'story', 'review', 'sessions', 'experiment', 'setup',
             'update', 'fixes', 'doctor', 'seal', 'archive', 'finish', 'task', 'new', 'research', 'sync-undo', 'verify',
             'verify-bulk', 'material-sort', 'run-limit', 'read-document', 'devices', 'research-tools', 'tree-settings',
-            'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story'] as const) expect(researchDeviceAllows(a)).toBe(false);
+            'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story',
+            'health-run', 'health-stop', 'audit-decide'] as const) expect(researchDeviceAllows(a)).toBe(false);
         // A decision only once the gateway announces it in status.device.actions.
         for (const a of ['conflict', 'hypothesis', 'hypotheses', 'sync-undo-this'] as const) expect(researchDeviceAllows(a)).toBe(false);
         expect(deviceAllows('conflict', ['conflict.decide'])).toBe(true);

@@ -23,6 +23,7 @@ import { ReadAccepts, LiveRead, READ_FEATURE, sanitizeReadAccepts, sanitizeReads
 import { readAgainSaid, waitingProposalsSaid, type ReadSourceProposal, type ReadSourceState } from './research-read-task.js';
 import { READ_CHOICES_NOW_FEATURE, READ_CHOOSE_FEATURE } from './read-choices.js';
 import { verifyStatusSaid, type LiveVerifyStatus } from './research-verify.js';
+import { parseHealthStatus, type HealthStatus } from './research-health-ai.js';
 import { researchPersonRef, researchFamilyRef, personResearchRef, familyResearchRef, confirmationEdits } from './verify.js';
 import { TASKS_AUDIT_FEATURE, sanitizeWaitingAudit, type WaitingAudit } from './research-audit.js';
 import { HISTORY_KINDS, isHistoryKind, parseHistoryKindList, type HistoryKind } from './history.js';
@@ -147,7 +148,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  * run and set the most runs at once (spec 126 U10, `run.stop`, `run.limit`).
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
-    'run-stop', 'run-limit', 'house-story'] as const;
+    'run-stop', 'run-limit', 'house-story', 'health-run', 'health-stop', 'audit-decide'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -166,6 +167,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     'run-stop': 'none', 'run-limit': 'none',
     // spec 145 T4: the agent writes a house's story; its task goes on top of the queue, no terminal.
     'house-story': 'bridgeAgent',
+    // spec 091 §2, Q2: the AI checks of the tree check, a task first in the queue (no terminal); stopping one and
+    // the person's decision on a finding (accepted: a task in the queue, nothing done yet) carry nothing.
+    'health-run': 'bridgeAgent', 'health-stop': 'none', 'audit-decide': 'none',
 };
 
 /**
@@ -327,6 +331,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, boolean | string>> = 
     // A house's research taken over from files on the computer (spec 030 §2.8): only there; so the house's story
     // asked of the agent (spec 145 T4).
     house: false, 'house-story': false,
+    // The AI checks of the tree check and the decisions on their findings (spec 091 Q9): only on the computer.
+    'health-run': false, 'health-stop': false, 'audit-decide': false,
     devices: false, 'research-tools': false, 'tree-settings': false, 'load-version': false, 'direction-new': false,
 };
 
@@ -460,7 +466,8 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', devices: 'hide', 'research-tools': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
 };
@@ -3843,6 +3850,8 @@ export interface LiveStatus {
     books?: LiveBooks;
     /** `queueCounts` (with `queue.page` in `features`): the queue's counts for the filters; absent: not said. */
     queueCounts?: LiveQueueCounts;
+    /** `health` (with `health` in `features`, spec 091): the tree check's print and its last report; absent: not said. */
+    health?: HealthStatus;
     /** `runs` (with `run.lines` in `features`, spec 126 U10): the runs working now, at most 20; absent: not said. */
     runs?: LiveRunWire[];
     /** `runsEnded` (with `run.lines` in `features`): the runs ended in the last 10 minutes and why; absent: not said. */
@@ -6139,6 +6148,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...(features?.includes(INTAKE_AUTO_FEATURE) && sanitizeIntakeSetting(r.intake) ? { intake: sanitizeIntakeSetting(r.intake)! } : {}),
         ...(features?.includes(SORT_CONFIRM_FEATURE) && sanitizeSortSetting(r.sort) ? { sort: sanitizeSortSetting(r.sort)! } : {}),
         ...(features?.includes(QUEUE_PAGE_FEATURE) && sanitizeQueueCounts(r.queueCounts) ? { queueCounts: sanitizeQueueCounts(r.queueCounts)! } : {}),
+        ...(features?.includes('health') && parseHealthStatus(r.health) ? { health: parseHealthStatus(r.health)! } : {}),
         ...runsSaid(r, features),
         ...agentSaid(r.agent),
         ...(sanitizeBrowser(r) ? { browser: sanitizeBrowser(r)! } : {}),

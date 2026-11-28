@@ -1,0 +1,183 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+    AUDIT_TYPES, HEALTH_AI_CATALOG, healthAiOffered, healthAiRecommended, healthAiPickOf, saidText,
+    parseHealthRunInfo, parseHealthFinding, parseHealthStatus, parseHealthEstimate, healthRunScopeOf, sameRunScope,
+    lastDoneRun, newestAiRun, runInProgress, findingsByType, filterFindings, orderedSteps, researchDecidesAudit,
+    postHealthRun, postHealthDry, postAuditDecide, postHealthStop, type HealthRunInfo, type HealthFinding,
+} from '../research-health-ai.js';
+
+const run = (id: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id, at: '2026-11-28T09:10:00Z', scope: { kind: 'tree' }, ai: ['G', 'A'], state: 'done',
+    counts: { new: 2, accepted: 1, dismissed: 0 }, lang: 'cs', ...extra,
+});
+const finding = (id: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id, type: id[0], code: 'story.unbacked', severity: 'warning', records: ['P0012', 'bad'],
+    what: { cs: 'Příběh bez faktu' }, fix: { cs: 'Doplnit fakt' }, proof: [{ id: 'S0003', quote: 'pokřtěn 1871' }, { nope: 1 }],
+    lang: 'cs', state: 'new', run: 'C0002', ...extra,
+});
+
+describe('the catalogue (spec 091 §2)', () => {
+    it('offers twelve checks; Houses only with houses; the demanding four not recommended', () => {
+        expect(HEALTH_AI_CATALOG.map(e => e.code)).toEqual([...AUDIT_TYPES]);
+        expect(healthAiOffered(false).map(e => e.code)).not.toContain('L');
+        expect(healthAiOffered(true).map(e => e.code)).toContain('L');
+        expect(healthAiRecommended(false)).toEqual(['G', 'A', 'B', 'C', 'D', 'H', 'I']);
+        expect(healthAiRecommended(true)).toEqual(['G', 'A', 'B', 'C', 'D', 'H', 'I', 'L']);
+        for (const c of ['E', 'F', 'J', 'K']) expect(HEALTH_AI_CATALOG.find(e => e.code === c)).toMatchObject({ heavy: true, recommended: false });
+    });
+
+    it('reads a remembered pick, kept to what is offered; unreadable or absent: the recommended ones', () => {
+        expect(healthAiPickOf('["E","L","Z"]', false)).toEqual(['E']);
+        expect(healthAiPickOf('["E","L"]', true)).toEqual(['L', 'E']);
+        expect(healthAiPickOf('[]', false)).toEqual([]);
+        expect(healthAiPickOf('{oops', false)).toEqual(healthAiRecommended(false));
+        expect(healthAiPickOf(null, false)).toEqual(healthAiRecommended(false));
+    });
+
+    it('decides findings only with audit.decide', () => {
+        expect(researchDecidesAudit(['health', 'health.ai'])).toBe(false);
+        expect(researchDecidesAudit(['health', 'health.ai', 'audit.decide'])).toBe(true);
+        expect(researchDecidesAudit(null)).toBe(false);
+    });
+});
+
+describe('what the research said', () => {
+    it('the app\'s language when given, else the research\'s own (never translated)', () => {
+        expect(saidText({ en: 'A', cs: 'B' }, 'cs')).toBe('B');
+        expect(saidText({ cs: 'B' }, 'de')).toBe('B');
+        expect(saidText(undefined, 'en')).toBe('');
+    });
+});
+
+describe('parsing the research\'s answers (research 1.38.0)', () => {
+    it('a run: unknown letters and a malformed order dropped, counts defaulted; a bad one null', () => {
+        const r = parseHealthRunInfo(run('C0002', { ai: ['G', 'Z', 'A'], counts: { new: -1 }, order: [{ kind: 'decide', why: { cs: 'Nejdřív' } }, { kind: 'x' }], task: 'T0400', done: 3.7, total: 7 }))!;
+        expect(r.ai).toEqual(['G', 'A']);
+        expect(r.counts).toEqual({ new: 0, accepted: 0, dismissed: 0 });
+        expect(r.order).toEqual([{ kind: 'decide', why: { cs: 'Nejdřív' } }]);
+        expect(r).toMatchObject({ task: 'T0400', done: 3, total: 7 });
+        expect(parseHealthRunInfo(run('X1'))).toBeNull();
+        expect(parseHealthRunInfo(run('C0002', { state: 'dancing' }))).toBeNull();
+        expect(parseHealthRunInfo(run('C0002', { at: 'never' }))).toBeNull();
+        expect(parseHealthRunInfo(run('C0002', { scope: { kind: 'galaxy' } }))).toBeNull();
+    });
+
+    it('a finding: its records and evidence kept to valid ones; its letter must match the type', () => {
+        const f = parseHealthFinding(finding('A-000000a1', { task: 'T0501', taskStarted: true, suggestOnly: true, estimate: { minutes: [5, 10] } }))!;
+        expect(f.records).toEqual(['P0012']);
+        expect(f.proof).toEqual([{ id: 'S0003', quote: 'pokřtěn 1871' }]);
+        expect(f).toMatchObject({ type: 'A', state: 'new', task: 'T0501', taskStarted: true, suggestOnly: true, estimate: { minutes: [5, 10] } });
+        expect(parseHealthFinding(finding('A-000000a1', { severity: 'loud', state: 'maybe' }))).toMatchObject({ severity: 'info', state: 'new' });
+        expect(parseHealthFinding(finding('A-000000a1', { type: 'B' }))).toBeNull();
+        expect(parseHealthFinding(finding('A-1'))).toBeNull();
+        expect(parseHealthFinding(finding('A-000000a1', { what: 'plain' }))).toBeNull();
+        // taskStarted without a task means nothing.
+        expect(parseHealthFinding(finding('A-000000a1', { taskStarted: true }))).not.toHaveProperty('taskStarted');
+    });
+
+    it('the status\'s health and an estimate with its minutes by type', () => {
+        expect(parseHealthStatus({ rev: 'r3', last: run('C0002'), before: 2, left: 74.6 })).toMatchObject({ rev: 'r3', before: 2, left: 75, last: { id: 'C0002' } });
+        expect(parseHealthStatus({ last: run('C0002') })).toBeNull();
+        const e = parseHealthEstimate({ total: { minutes: [12, 25], sessions: 1, usd: 0.4 }, byType: { G: { minutes: [3, 6] }, Z: { minutes: [1, 2] }, A: {} }, people: 40, large: true })!;
+        expect(e).toEqual({ minutes: [12, 25], sessions: 1, usd: 0.4, people: 40, large: true, byType: { G: [3, 6] } });
+        expect(parseHealthEstimate({ total: {} })).toBeNull();
+    });
+});
+
+describe('scopes, runs and findings', () => {
+    const runs = (['C0005', 'C0004', 'C0003'] as const).map((id, i) => parseHealthRunInfo(run(id, {
+        state: ['running', 'done', 'done'][i], ...(i === 2 ? { scope: { kind: 'line', id: 'G0001' } } : {}),
+    }))!) as HealthRunInfo[];
+
+    it('the research\'s scope of the app\'s; an import is not one it checks', () => {
+        expect(healthRunScopeOf({ kind: 'tree' })).toEqual({ kind: 'tree' });
+        expect(healthRunScopeOf({ kind: 'line', id: 'G0001' })).toEqual({ kind: 'line', id: 'G0001' });
+        expect(healthRunScopeOf({ kind: 'person', id: 'p1' }, 'P0012')).toEqual({ kind: 'person', id: 'P0012' });
+        expect(healthRunScopeOf({ kind: 'person', id: 'p1' }, null)).toBeNull();
+        expect(healthRunScopeOf({ kind: 'import', id: 'i1' } as never)).toBeNull();
+        expect(sameRunScope({ kind: 'line', id: 'G1' }, { kind: 'line', id: 'G2' })).toBe(false);
+    });
+
+    it('the last done and the newest AI run of a scope; in progress while queued or running', () => {
+        expect(lastDoneRun(runs, { kind: 'tree' })?.id).toBe('C0004');
+        expect(newestAiRun(runs, { kind: 'tree' })?.id).toBe('C0005');
+        expect(lastDoneRun(runs, { kind: 'line', id: 'G0001' })?.id).toBe('C0003');
+        expect(runInProgress(runs[0])).toBe(true);
+        expect(runInProgress(runs[1])).toBe(false);
+        expect(runInProgress(null)).toBe(false);
+    });
+
+    it('groups findings by the catalogue\'s order and filters them by state', () => {
+        const fs = [finding('H-000000b1'), finding('A-000000a1', { state: 'accepted' }), finding('G-000000c1', { state: 'dismissed' }), finding('A-000000a2')]
+            .map(parseHealthFinding) as HealthFinding[];
+        expect(findingsByType(fs).map(g => [g.type, g.findings.length])).toEqual([['G', 1], ['A', 2], ['H', 1]]);
+        expect(filterFindings(fs, 'new').map(f => f.id)).toEqual(['H-000000b1', 'A-000000a2']);
+        expect(filterFindings(fs, 'accepted').map(f => f.id)).toEqual(['A-000000a1']);
+        expect(filterFindings(fs, 'all')).toHaveLength(4);
+    });
+
+    it('orders the steps as the AI gave (§4, K6.10), its why with them; the rest after in their own order', () => {
+        const steps = [{ kind: 'noSource' }, { kind: 'line-stuck', subject: 'Předci' }, { kind: 'line-stuck', subject: 'Potomci' }, { kind: 'decide' }];
+        const out = orderedSteps(steps, [
+            { kind: 'line-stuck', subject: 'Potomci', why: { cs: 'Krátká větev' } }, { kind: 'decide', why: { cs: 'Rychlé' } }, { kind: 'gone', why: { cs: '?' } },
+        ]);
+        expect(out.map(o => o.step.subject ?? o.step.kind)).toEqual(['Potomci', 'decide', 'noSource', 'Předci']);
+        expect(out[0].why).toEqual({ cs: 'Krátká větev' });
+        expect(out[2].why).toBeUndefined();
+        expect(orderedSteps(steps, undefined).map(o => o.step)).toEqual(steps);
+    });
+});
+
+describe('the bridge calls', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const reply = (status: number, body: unknown) => {
+        const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
+        vi.stubGlobal('fetch', fetch);
+        return fetch;
+    };
+    const sent = (f: ReturnType<typeof reply>, i = 0) => ({ url: String(f.mock.calls[i][0]), body: JSON.parse(String(f.mock.calls[i][1]?.body)) });
+
+    it('POST /health asks the run (changed only when set); a refusal keeps its code and raw body', async () => {
+        let f = reply(200, { id: 'C0003', task: 'T0400', estimate: { total: { minutes: [12, 25], sessions: 1 } } });
+        const a = await postHealthRun('http://127.0.0.1:1/abc', ['G', 'A'], { kind: 'tree' }, false);
+        expect(a).toMatchObject({ ok: true, body: { id: 'C0003', task: 'T0400', estimate: { minutes: [12, 25] } } });
+        expect(sent(f)).toMatchObject({ body: { ai: ['G', 'A'], scope: { kind: 'tree' } } });
+        expect(sent(f).url).toMatch(/^http:\/\/127\.0\.0\.1:1\/abc\/health/);
+        expect(sent(f).body).not.toHaveProperty('changed');
+        f = reply(409, { error: 'running', code: 'health.running', id: 'C0002' });
+        const b = await postHealthRun('http://127.0.0.1:1/abc', ['G'], { kind: 'line', id: 'G0001' }, true);
+        expect(b).toMatchObject({ ok: false, status: 409, code: 'health.running', raw: { id: 'C0002' } });
+        expect(sent(f).body).toMatchObject({ changed: true, scope: { kind: 'line', id: 'G0001' } });
+    });
+
+    it('the estimate is dry and asked only with a pick', async () => {
+        const f = reply(200, { estimate: { total: { minutes: [1, 2], sessions: 1 }, people: 4 } });
+        expect(await postHealthDry('http://b/t', [], { kind: 'tree' }, false)).toBeNull();
+        expect(f).not.toHaveBeenCalled();
+        expect(await postHealthDry('http://b/t', ['G'], { kind: 'tree' }, false)).toMatchObject({ minutes: [1, 2], people: 4 });
+        expect(sent(f).body).toMatchObject({ dry: true });
+    });
+
+    it('one finding to /audit/<id>, several to /audit with ids; the expected rev sent along', async () => {
+        let f = reply(200, { finding: finding('A-000000a1', { state: 'accepted', task: 'T0501' }), rev: 'r4' });
+        const one = await postAuditDecide('http://b/t', ['A-000000a1'], 'accept', 'r3');
+        expect(sent(f).url).toMatch(/\/audit\/A-000000a1/);
+        expect(sent(f).body).toEqual({ do: 'accept', expect: 'r3' });
+        expect(one.body?.findings.map(x => x.state)).toEqual(['accepted']);
+        expect(one.body?.rev).toBe('r4');
+        f = reply(200, { findings: [finding('A-000000a1', { state: 'dismissed' }), finding('A-000000a2', { state: 'dismissed' })], rev: 'r5' });
+        const many = await postAuditDecide('http://b/t', ['A-000000a1', 'A-000000a2'], 'dismiss');
+        expect(sent(f).url).toMatch(/\/audit(\?|$)/);
+        expect(sent(f).body).toEqual({ ids: ['A-000000a1', 'A-000000a2'], do: 'dismiss' });
+        expect(many.body?.findings).toHaveLength(2);
+        reply(409, { code: 'health.rev', rev: 'r9' });
+        expect(await postAuditDecide('http://b/t', ['A-000000a1'], 'undo', 'r3')).toMatchObject({ ok: false, code: 'health.rev', raw: { rev: 'r9' } });
+    });
+
+    it('stop; a bridge out of reach is status 0, nothing thrown', async () => {
+        reply(200, { ok: true, id: 'C0003', state: 'stopped' });
+        expect(await postHealthStop('http://b/t', 'C0003')).toMatchObject({ ok: true, body: { state: 'stopped' } });
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+        expect(await postHealthStop('http://b/t', 'C0003')).toMatchObject({ ok: false, status: 0, body: null });
+    });
+});

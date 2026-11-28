@@ -30458,7 +30458,9 @@
         .kst-grp-code { color: var(--text-faint); font-weight: 600; margin-right: 2px; }
         .kst-grp-acts { margin-left: auto; display: flex; gap: 14px; font-size: 13px; }
         .kst-fd { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--divider); }
-        .kst-fd > .tov-dot { margin-top: 6px; }
+        /* Each part in its own column: the overview's phone rule hides .tov-dot, which must not pull the text into the dot's column. */
+        .kst-fd > .tov-dot { display: block; grid-column: 1; margin-top: 6px; }
+        .kst-fd > .kst-fd-text { grid-column: 2; }
         .kst-fd--error > .tov-dot { border: 0; background: var(--danger); }
         .kst-fd--warning > .tov-dot { border: 0; background: var(--accent); }
         .kst-fd-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 14px; line-height: 1.45; }
@@ -30468,17 +30470,77 @@
         .kst-fd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; color: var(--text-faint); }
         .kst-fd-acts { display: flex; align-items: center; gap: 6px; }
         .kst-fd-acts .tov-btn, .kst-fd-acts .stv-btn { height: 30px; padding: 0 12px; font-size: 13px; }
+        /* `.modal button` (0,1,1) takes the outline of `.tov-btn`: Accept keeps the design's outlined primary button. */
+        .modal.kst .kst-fd-acts .tov-btn { border: 1px solid var(--primary); }
         .kst-more-btn { width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text-light); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
         .kst-proof { margin-top: 6px; padding: 8px 0 2px; display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--divider); font-size: 13px; }
-        .kst-proof q { font-family: var(--font-serif); font-size: 14px; color: var(--text); quotes: '„' '“'; }
+        .kst-proof[hidden] { display: none; }
+        /* A decision's toast and its Undo stand over the open report (above its footer). */
+        body:has(#tree-health-modal.active) .toast[data-kind="tree-health"] { z-index: 250; }
+        .kst-proof q { font-family: var(--font-serif); font-size: 14px; color: var(--text); }
         .kst-fd-state { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
         .kst-fd.is-done .kst-fd-what, .kst-fd.is-done .kst-fd-fix { color: var(--text-light); }
+        /* The AI check's run (§3) and its findings (§6). */
+        .kst-run { display: flex; flex-direction: column; gap: 6px; }
+        .kst-run .bar { width: min(320px, 100%); color: var(--text); }
+        .kst-run-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+        .kst-run-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .kst-run-t { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .kst-run-line > .kst-run-t { flex: 1 1 220px; min-width: 0; }
+        .kst-run-meta { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-light); }
+        .kst-run-stop { flex: none; }
+        .kst-run-err { margin: 0; font-size: 13px; line-height: 1.45; color: var(--danger); overflow-wrap: anywhere; }
+        .kst-ai-filter { margin-top: 4px; }
+        .kst-ai-filter .sel-opt { display: inline-flex; align-items: center; gap: 6px; }
+        .kst-ai-gate, .kst-ai-limit, .kst-ai-order { margin: 0; }
+        .kst-afs { display: flex; flex-direction: column; gap: 8px; }
+        .kst-grp-h .kst-cnt { margin-right: auto; }
+        .kst-grp-h .kst-grp-acts { margin-left: 0; }
+        .kst-grp-more { display: none; }
+        .kst-fd-text > p { margin: 0; }
+        .kst-fd-text .kst-name { padding: 0; }
+        .kst-proof-btn { font-size: 12.5px; }
+        .kst-proof-row { overflow-wrap: anywhere; }
+        .kst-fd-state .tov-chip { max-width: 260px; text-align: right; white-space: normal; }
+        .kst-fd-state .kst-faint { max-width: 260px; }
+        .kst-fd-state-acts { display: flex; align-items: center; gap: 10px; }
+        button.tov-chip.kst-fd-task { font: inherit; font-size: 12px; cursor: pointer; }
+        .kst-qrow-ai { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--text-light); }
+        .kst-qrow-ai .bar { width: 120px; margin-top: 0; }
+        .kst-ai-big { margin: 0; }
+        .kst-dlg > .kst-est { margin: 0; padding: 0 24px 8px; }
+        @media (hover: hover) {
+            .kst-more-btn:hover { background: var(--surface-2); color: var(--text); }
+            button.tov-chip.kst-fd-task:hover { color: var(--text); }
+        }
+        @media (pointer: coarse) {
+            .kst-more-btn { width: 44px; height: 44px; }
+            .kst-fd-acts .tov-btn, .kst-fd-acts .stv-btn { height: 44px; }
+            .kst-ai-filter .sel-opt { height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .kst-fd { grid-template-columns: 10px minmax(0, 1fr); row-gap: 10px; }
+            .kst-fd-acts { grid-column: 2; }
+            .kst-fd-acts .tov-btn, .kst-fd-acts .stv-btn { flex: 1 1 0; height: 44px; justify-content: center; }
+            .kst-more-btn { width: 44px; height: 44px; flex: none; }
+            .kst-fd-state { grid-column: 2; align-items: flex-start; text-align: left; }
+            .kst-fd-state .tov-chip { text-align: left; max-width: 100%; }
+            .kst-fd-state .kst-faint { max-width: none; }
+            .kst-grp-h .kst-grp-acts { display: none; }
+            .kst-grp-more { display: inline-flex; align-items: center; justify-content: center; }
+            .kst-dlg > .kst-est { padding: 0 16px 8px; }
+            .kst-qrow-ai .bar { width: 100%; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .kst-fd { grid-template-columns: 10px minmax(0, 1fr) auto; }
+        }
         .kst-dlg .modal-header h2 { font-size: 17px; font-weight: 600; }
         .kst-dlg .modal-content { display: flex; flex-direction: column; gap: 18px; }
         .kst-sec { display: flex; flex-direction: column; gap: 6px; }
         .kst-sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
         .kst-sec-t { font-size: 14px; font-weight: 600; }
-        .kst-sec-links { margin-left: auto; display: flex; gap: 14px; font-size: 13px; }
+        .kst-sec-links { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-faint); }
+        .modal .kst-sec-links .tov-link { padding: 0; min-height: 0; }
         .kst-scope-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
         .kst-seg .sel-opt { height: 34px; padding: 0 14px; font: inherit; font-size: 13.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         .kst-seg .sel-opt .scope-cv { margin-left: 2px; }
@@ -30486,7 +30548,7 @@
         .kst-builtins > span { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
         .kst-builtins > span::before { content: '✓'; flex: none; color: var(--text-faint); font-size: 12px; }
         .kst-aichk { display: flex; flex-direction: column; border-top: 1px solid var(--divider); }
-        .kst-ck { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--divider); cursor: pointer; }
+        .kst-aichk > .kst-ck { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--divider); cursor: pointer; }
         .kst-ck input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
         .kst-ck-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
         .kst-ck-t { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; font-weight: 500; }
@@ -30494,7 +30556,7 @@
         .kst-ck-est { font-size: 12.5px; color: var(--text-light); white-space: nowrap; font-variant-numeric: tabular-nums; padding-top: 2px; }
         .kst-ck.is-off { cursor: default; }
         .kst-ck.is-off .kst-ck-t, .kst-ck.is-off .kst-ck-d, .kst-ck.is-off .kst-ck-est { color: var(--text-faint); }
-        .kst-chk-line { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+        .kst-sec .kst-chk-line { display: flex; align-items: center; gap: 10px; font-size: 14px; }
         .kst-chk-line input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
         .kst-est { font-size: 13px; line-height: 1.5; color: var(--text-light); }
         .kst-dlg .buttons .kst-foot-note { margin-right: auto; font-size: 12.5px; color: var(--text-light); }
@@ -30517,7 +30579,7 @@
         .kst-sheet { width: 390px; }
         .kst-sheet .bottom-sheet { max-width: none; }
         .kst-sheet-body { padding: 0 8px; display: flex; flex-direction: column; gap: 14px; }
-        .kst-sheet .kst-ck { padding: 12px 0; grid-template-columns: 22px minmax(0, 1fr) auto; }
+        .kst-sheet .kst-aichk > .kst-ck { padding: 12px 0; grid-template-columns: 22px minmax(0, 1fr) auto; }
         .kst-sheet .kst-ck input { width: 22px; height: 22px; }
         .kst-sheet-foot { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px 4px; border-top: 1px solid var(--divider); background: var(--surface); }
         .kst-sheet-foot button { min-height: 44px; border-radius: var(--r-lg); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
@@ -30623,6 +30685,8 @@
             body.printing-health #tree-health-modal .kst-main { overflow: visible; }
             body.printing-health #tree-health-modal :is(.stv-topics, .kst-head-acts, .kst-icon, .stv-close, .stv-foot, .tov-btn, .tov-chev, .tov-disabled-hint) { display: none !important; }
             body.printing-health #tree-health-modal .tov-sec-body[hidden] { display: flex !important; }
+            body.printing-health #tree-health-modal :is(.kst-proof[hidden]) { display: flex !important; }
+            body.printing-health #tree-health-modal :is(.kst-fd-acts, .kst-more-btn, .kst-grp-acts, .kst-grp-more, .kst-ai-filter, .kst-proof-btn, .kst-run-stop) { display: none !important; }
             body.printing-health #tree-health-modal .tov-sec { break-inside: avoid-page; }
         }
         /* Tree overview sections: touch, phone, phone sideways. */

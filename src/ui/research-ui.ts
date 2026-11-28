@@ -62,6 +62,7 @@ import {
     LiveQueueCounts, QUEUE_PAGE_FEATURE, QUEUE_SEARCH_FEATURE, type QueueTaskKind,
     researchLinkMark, researchUrlMark, researchMediaKeys, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
 } from '../research-link.js';
+import type { HealthStatus } from '../research-health-ai.js';
 import { keepImports } from '../import-origin.js';
 import { uiModule } from './module.js';
 import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.js';
@@ -339,6 +340,8 @@ export interface LiveSession {
     queueMore: number;
     /** The queue's counts for the filters (its last status's `queueCounts`, `queue.page`; absent: not said). */
     queueCounts?: LiveQueueCounts;
+    /** The tree check's print and last report (its last status's `health`, spec 091; absent: not said). */
+    health?: HealthStatus;
     update: { version: string } | null;
     /** Sessions and runs working now (its last status's `busy`; absent: not said). */
     busy?: LiveBusy;
@@ -4474,6 +4477,7 @@ export const researchUiMethods = uiModule({
                 queue: status.queue,
                 queueMore: status.queueMore,
                 ...(status.queueCounts ? { queueCounts: status.queueCounts } : {}),
+                ...(status.health ? { health: status.health } : {}),
                 update: status.update,
                 ...(status.busy ? { busy: status.busy } : {}),
                 ...(status.runs ? { runs: status.runs } : {}),
@@ -4831,6 +4835,9 @@ export const researchUiMethods = uiModule({
         s.queue = status.queue;
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
+        const healthBefore = s.health;
+        s.health = status.health;
+        if (status.health?.rev !== healthBefore?.rev) this.treeHealthStatusChanged(healthBefore, status.health);
         // A new order of the queue: the pages on screen are read again (after a pause), the others forgotten.
         if (status.queueCounts) noteQueueRev(s.bridge.base, status.queueCounts.rev, status.features);
         s.researches = status.researches;

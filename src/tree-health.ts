@@ -101,6 +101,8 @@ export interface HealthReport {
     steps: HealthStep[];
     /** The research's rows (feature `health`, V7), when its bridge sent them for this report. */
     research?: { at: string; rows: ResearchHealthRow[] };
+    /** The research's report of the AI checks asked with it (`C…`, `POST /health`); its findings stay in the research. */
+    aiRun?: string;
 }
 
 /** The facts a built-in report is made of, counted by the caller. */
@@ -298,6 +300,7 @@ export function sanitizeHealthReports(raw: unknown): HealthReport[] | undefined 
             ai: Array.isArray(x.ai) ? (x.ai as unknown[]).filter((a): a is string => typeof a === 'string') : [],
             errors: { errors: errors.errors, warnings: errors.warnings, traces: errors.traces }, sources, steps,
             ...(rows ? { research: { at: rx!.at as string, rows } } : {}),
+            ...(typeof x.aiRun === 'string' && /^C\d{4,9}$/.test(x.aiRun) ? { aiRun: x.aiRun } : {}),
         });
         if (out.length === 2) break;
     }

@@ -1,0 +1,442 @@
+/**
+ * The AI part of the tree check (spec 091 §2–§7, ZADANI_VYZKUM 091, research 1.38.0):
+ * the checks A–L asked through the bridge (`POST /health`, feature `health.ai`),
+ * their progress (`/status.health`, `GET /health`, `GET /health/<C…>`), the
+ * findings the agent reported and the person's decision on them (`POST /audit`,
+ * feature `audit.decide`). Nothing is written to the tree without a decision
+ * (K2.3): an accepted finding is a task in the research's queue.
+ */
+
+import { withAppVersion } from './research-link.js';
+import { researchRunsHealthAi } from './research-health.js';
+import type { HealthScope } from './tree-health.js';
+
+/** `/status.features`: `POST /audit` and `/audit/<id>` (accept, dismiss, undo). */
+export const AUDIT_DECIDE_FEATURE = 'audit.decide';
+
+export function researchDecidesAudit(features: readonly string[] | null | undefined): boolean {
+    return researchRunsHealthAi(features) && !!features?.includes(AUDIT_DECIDE_FEATURE);
+}
+
+/** The AI checks in the order of the choice (§2): the recommended ones first, the heavy ones last. */
+export const AUDIT_TYPES = ['G', 'A', 'B', 'C', 'D', 'H', 'I', 'L', 'E', 'F', 'J', 'K'] as const;
+export type AuditType = typeof AUDIT_TYPES[number];
+
+export interface AuditCatalogEntry {
+    code: AuditType;
+    /** Checked when nothing was remembered. */
+    recommended: boolean;
+    /** Long and costly (the chip "heavy"); never checked by itself. */
+    heavy: boolean;
+    /** Only offered where the tree has numbered houses. */
+    housesOnly?: boolean;
+}
+
+export const HEALTH_AI_CATALOG: readonly AuditCatalogEntry[] = AUDIT_TYPES.map(code => ({
+    code,
+    recommended: !['E', 'F', 'J', 'K'].includes(code),
+    heavy: ['E', 'F', 'J', 'K'].includes(code),
+    ...(code === 'L' ? { housesOnly: true } : {}),
+}));
+
+export const isAuditType = (t: unknown): t is AuditType => typeof t === 'string' && (AUDIT_TYPES as readonly string[]).includes(t);
+
+/** The checks offered for a tree (L only with houses). */
+export function healthAiOffered(hasHouses: boolean): AuditCatalogEntry[] {
+    return HEALTH_AI_CATALOG.filter(e => !e.housesOnly || hasHouses);
+}
+
+/** The recommended checks of a tree (§2 "Recommended"). */
+export function healthAiRecommended(hasHouses: boolean): AuditType[] {
+    return healthAiOffered(hasHouses).filter(e => e.recommended).map(e => e.code);
+}
+
+/** The pick remembered for a tree, kept to the checks offered (absent or unreadable: the recommended ones). */
+export function healthAiPickOf(raw: string | null, hasHouses: boolean): AuditType[] {
+    const offered = healthAiOffered(hasHouses).map(e => e.code);
+    try {
+        const v = raw ? JSON.parse(raw) as unknown : null;
+        if (Array.isArray(v)) return offered.filter(c => v.includes(c));
+    } catch { /* the recommended ones */ }
+    return healthAiRecommended(hasHouses);
+}
+
+/** One text the research said, in its own language (`{lang: text}`, one key as a rule). */
+export type Said = Record<string, string>;
+
+/** The text in the app's language when the research gave it, else the research's only one (Q8: never translated). */
+export function saidText(said: Said | undefined, lang: string): string {
+    if (!said) return '';
+    if (typeof said[lang] === 'string') return said[lang];
+    const first = Object.values(said).find(v => typeof v === 'string');
+    return first ?? '';
+}
+
+export type HealthRunState = 'built' | 'queued' | 'running' | 'done' | 'stopped' | 'failed';
+const RUN_STATES: readonly HealthRunState[] = ['built', 'queued', 'running', 'done', 'stopped', 'failed'];
+
+export type HealthRunScope = { kind: 'tree' } | { kind: 'line'; id: string } | { kind: 'person'; id: string };
+
+export interface HealthOrderStep {
+    kind: string;
+    subject?: string;
+    why: Said;
+}
+
+/** A report of the research (`GET /health`'s rows, `/status.health.last`). */
+export interface HealthRunInfo {
+    id: string;
+    at: string;
+    scope: HealthRunScope;
+    ai: AuditType[];
+    changed?: boolean;
+    task?: string;
+    state: HealthRunState;
+    done?: number;
+    total?: number;
+    findings?: number;
+    counts: { new: number; accepted: number; dismissed: number };
+    reason?: string;
+    order?: HealthOrderStep[];
+    summary?: Said;
+    lang: string;
+}
+
+export type FindingSeverity = 'error' | 'warning' | 'info';
+export type FindingState = 'new' | 'accepted' | 'dismissed';
+
+export interface HealthFinding {
+    id: string;
+    type: AuditType;
+    code: string;
+    severity: FindingSeverity;
+    /** The research's records it is about (P…, F…, S…, E…). */
+    records: string[];
+    what: Said;
+    fix: Said;
+    proof: { id: string; quote?: string }[];
+    suggestOnly?: boolean;
+    estimate?: { minutes: [number, number] };
+    lang: string;
+    state: FindingState;
+    task?: string;
+    /** Its task has started: no undo from the app. */
+    taskStarted?: boolean;
+    run: string;
+}
+
+/** `/status.health` (feature `health`). */
+export interface HealthStatus {
+    rev: string;
+    last?: HealthRunInfo;
+    /** Queued: tasks before its own. */
+    before?: number;
+    /** Queued or running: about how many minutes are left. */
+    left?: number;
+}
+
+export interface HealthEstimate {
+    minutes: [number, number];
+    sessions: number;
+    usd?: number;
+    people: number;
+    large: boolean;
+    /** Minutes by type, when the research sends them. */
+    byType: Partial<Record<AuditType, [number, number]>>;
+}
+
+/** The most findings an agent reports in one check (the research's AUDIT_MAX). */
+export const AUDIT_MAX = 30;
+
+const REPORT_ID = /^C\d{4,9}$/;
+const FINDING_ID = /^[A-L]-[0-9a-f]{8}$/;
+const RECORD = /^[A-Z]\d{1,9}$/;
+
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const text = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.length > 0 ? v.slice(0, max) : undefined);
+
+export const isHealthRunId = (id: unknown): id is string => typeof id === 'string' && REPORT_ID.test(id);
+export const isFindingId = (id: unknown): id is string => typeof id === 'string' && FINDING_ID.test(id);
+
+function parseSaid(v: unknown, max = 2000): Said | undefined {
+    const o = obj(v);
+    if (!o) return undefined;
+    const out: Said = {};
+    for (const [k, t] of Object.entries(o).slice(0, 4)) {
+        if (/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(k) && typeof t === 'string' && t.trim()) out[k] = t.slice(0, max);
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+function parseMinutes(v: unknown): [number, number] | undefined {
+    if (!Array.isArray(v) || v.length !== 2 || !isCount(v[0]) || !isCount(v[1])) return undefined;
+    const a = Math.round(v[0]);
+    const b = Math.round(v[1]);
+    return [Math.min(a, b), Math.max(a, b)];
+}
+
+function parseScope(v: unknown): HealthRunScope | null {
+    const o = obj(v);
+    if (!o) return null;
+    if (o.kind === 'tree') return { kind: 'tree' };
+    if ((o.kind === 'line' || o.kind === 'person') && typeof o.id === 'string' && RECORD.test(o.id)) return { kind: o.kind, id: o.id };
+    return null;
+}
+
+export function parseHealthRunInfo(raw: unknown): HealthRunInfo | null {
+    const r = obj(raw);
+    if (!r || !isHealthRunId(r.id) || typeof r.at !== 'string' || !Number.isFinite(Date.parse(r.at))) return null;
+    const scope = parseScope(r.scope);
+    const state = r.state as HealthRunState;
+    if (!scope || !RUN_STATES.includes(state)) return null;
+    const ai = Array.isArray(r.ai) ? AUDIT_TYPES.filter(t => (r.ai as unknown[]).includes(t)) : [];
+    const c = obj(r.counts);
+    const order = Array.isArray(r.order) ? (r.order as unknown[]).flatMap(s => {
+        const x = obj(s);
+        const kind = text(x?.kind, 40);
+        const why = parseSaid(x?.why, 400);
+        if (!x || !kind || !why) return [];
+        const subject = text(x.subject, 120);
+        return [{ kind, why, ...(subject ? { subject } : {}) }];
+    }).slice(0, 20) : undefined;
+    const summary = parseSaid(r.summary, 1200);
+    const task = typeof r.task === 'string' && /^T\d{1,9}$/.test(r.task) ? r.task : undefined;
+    const reason = text(r.reason, 300);
+    return {
+        id: r.id,
+        at: r.at,
+        scope,
+        ai,
+        ...(r.changed === true ? { changed: true } : {}),
+        ...(task ? { task } : {}),
+        state,
+        ...(isCount(r.done) ? { done: Math.floor(r.done) } : {}),
+        ...(isCount(r.total) ? { total: Math.floor(r.total) } : {}),
+        ...(isCount(r.findings) ? { findings: Math.floor(r.findings) } : {}),
+        counts: { new: isCount(c?.new) ? Math.floor(c.new) : 0, accepted: isCount(c?.accepted) ? Math.floor(c.accepted) : 0, dismissed: isCount(c?.dismissed) ? Math.floor(c.dismissed) : 0 },
+        ...(reason ? { reason } : {}),
+        ...(order?.length ? { order } : {}),
+        ...(summary ? { summary } : {}),
+        lang: text(r.lang, 12) ?? '',
+    };
+}
+
+export function parseHealthFinding(raw: unknown): HealthFinding | null {
+    const f = obj(raw);
+    if (!f || !isFindingId(f.id) || !isAuditType(f.type) || f.id[0] !== f.type) return null;
+    const what = parseSaid(f.what);
+    if (!what) return null;
+    const severity: FindingSeverity = f.severity === 'error' || f.severity === 'warning' ? f.severity : 'info';
+    const state: FindingState = f.state === 'accepted' || f.state === 'dismissed' ? f.state : 'new';
+    const records = Array.isArray(f.records) ? (f.records as unknown[]).filter((x): x is string => typeof x === 'string' && RECORD.test(x)).slice(0, 20) : [];
+    const proof = Array.isArray(f.proof) ? (f.proof as unknown[]).flatMap(p => {
+        const x = obj(p);
+        const id = text(x?.id, 40);
+        if (!x || !id) return [];
+        const quote = text(x.quote, 600);
+        return [{ id, ...(quote ? { quote } : {}) }];
+    }).slice(0, 10) : [];
+    const minutes = parseMinutes(obj(f.estimate)?.minutes);
+    const task = typeof f.task === 'string' && /^T\d{1,9}$/.test(f.task) ? f.task : undefined;
+    return {
+        id: f.id,
+        type: f.type,
+        code: text(f.code, 40) ?? '',
+        severity,
+        records,
+        what,
+        fix: parseSaid(f.fix) ?? {},
+        proof,
+        ...(f.suggestOnly === true ? { suggestOnly: true } : {}),
+        ...(minutes ? { estimate: { minutes } } : {}),
+        lang: text(f.lang, 12) ?? '',
+        state,
+        ...(task ? { task } : {}),
+        ...(task && f.taskStarted === true ? { taskStarted: true } : {}),
+        run: isHealthRunId(f.run) ? f.run : '',
+    };
+}
+
+/** `/status.health` (null: not sent or not one). */
+export function parseHealthStatus(raw: unknown): HealthStatus | null {
+    const h = obj(raw);
+    const rev = text(h?.rev, 40);
+    if (!h || !rev) return null;
+    const last = parseHealthRunInfo(h.last);
+    return {
+        rev,
+        ...(last ? { last } : {}),
+        ...(isCount(h.before) ? { before: Math.floor(h.before) } : {}),
+        ...(isCount(h.left) ? { left: Math.round(h.left) } : {}),
+    };
+}
+
+export function parseHealthEstimate(raw: unknown): HealthEstimate | null {
+    const e = obj(raw);
+    const total = obj(e?.total);
+    const minutes = parseMinutes(total?.minutes);
+    if (!e || !total || !minutes) return null;
+    return {
+        minutes,
+        sessions: isCount(total.sessions) ? Math.floor(total.sessions) : 0,
+        ...(isCount(total.usd) ? { usd: total.usd } : {}),
+        people: isCount(e.people) ? Math.floor(e.people) : 0,
+        large: e.large === true,
+        byType: Object.fromEntries(Object.entries(obj(e.byType) ?? {})
+            .map(([k, v]) => [k, parseMinutes(obj(v)?.minutes)] as const)
+            .filter((x): x is readonly [AuditType, [number, number]] => isAuditType(x[0]) && !!x[1])),
+    };
+}
+
+/** The research's scope of an app's scope (`POST /health`'s `scope`); null: one it does not check (an import). */
+export function healthRunScopeOf(scope: HealthScope, personRef?: string | null): HealthRunScope | null {
+    if (scope.kind === 'tree') return { kind: 'tree' };
+    if (scope.kind === 'line') return /^G\d+$/.test(scope.id) ? { kind: 'line', id: scope.id } : null;
+    if (scope.kind === 'person') return personRef && /^P\d+$/.test(personRef) ? { kind: 'person', id: personRef } : null;
+    return null;
+}
+
+export function sameRunScope(a: HealthRunScope, b: HealthRunScope): boolean {
+    return a.kind === b.kind && (a.kind === 'tree' || (b.kind !== 'tree' && a.id === b.id));
+}
+
+/** The last done check of the AI of a scope (the "only what changed since {d}" of §2), newest first in the list. */
+export function lastDoneRun(runs: readonly HealthRunInfo[], scope: HealthRunScope): HealthRunInfo | null {
+    return runs.find(r => r.state === 'done' && r.ai.length > 0 && sameRunScope(r.scope, scope)) ?? null;
+}
+
+/** The newest check of the AI of a scope (any state). */
+export function newestAiRun(runs: readonly HealthRunInfo[], scope: HealthRunScope): HealthRunInfo | null {
+    return runs.find(r => r.ai.length > 0 && sameRunScope(r.scope, scope)) ?? null;
+}
+
+/** Still to come (queued or at work). */
+export const runInProgress = (r: HealthRunInfo | null | undefined): boolean => r?.state === 'queued' || r?.state === 'running';
+
+/** The findings grouped by type in the order of the catalogue. */
+export function findingsByType(findings: readonly HealthFinding[]): { type: AuditType; findings: HealthFinding[] }[] {
+    return AUDIT_TYPES.map(type => ({ type, findings: findings.filter(f => f.type === type) })).filter(g => g.findings.length > 0);
+}
+
+export type FindingFilter = 'new' | 'accepted' | 'dismissed' | 'all';
+export const FINDING_FILTERS: readonly FindingFilter[] = ['new', 'accepted', 'dismissed', 'all'];
+
+export function filterFindings(findings: readonly HealthFinding[], filter: FindingFilter): HealthFinding[] {
+    return filter === 'all' ? [...findings] : findings.filter(f => f.state === filter);
+}
+
+/**
+ * The steps in the order the AI gave (§4, K6.10): a step it named (kind, and its subject when it gave one)
+ * comes first in its order with its why; the rest keep theirs after them.
+ */
+export function orderedSteps<T extends { kind: string; subject?: string }>(steps: readonly T[], order: readonly HealthOrderStep[] | undefined): { step: T; why?: Said }[] {
+    if (!order?.length) return steps.map(step => ({ step }));
+    const left = [...steps];
+    const out: { step: T; why?: Said }[] = [];
+    for (const o of order) {
+        const i = left.findIndex(s => s.kind === o.kind && (!o.subject || s.subject === o.subject));
+        if (i < 0) continue;
+        out.push({ step: left[i], why: o.why });
+        left.splice(i, 1);
+    }
+    return [...out, ...left.map(step => ({ step }))];
+}
+
+/* ---- the bridge ---- */
+
+export interface BridgeAnswer<T> {
+    ok: boolean;
+    status: number;
+    body: T | null;
+    /** The refusal's code (`health.running`, `audit.started`, …). */
+    code?: string;
+    raw: Record<string, unknown> | null;
+}
+
+export const HEALTH_BRIDGE_TIMEOUT_MS = 8000;
+
+async function bridgeCall(url: string, init: RequestInit, timeoutMs = HEALTH_BRIDGE_TIMEOUT_MS): Promise<{ status: number; raw: Record<string, unknown> | null }> {
+    if (typeof fetch !== 'function') return { status: 0, raw: null };
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+    try {
+        const res = await fetch(withAppVersion(url), { mode: 'cors', credentials: 'omit', cache: 'no-store', ...init, signal: ctl?.signal });
+        let raw: Record<string, unknown> | null = null;
+        try { raw = obj(JSON.parse(await res.text())); } catch { raw = null; }
+        return { status: res.status, raw };
+    } catch {
+        return { status: 0, raw: null };
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
+function post(body: unknown): RequestInit {
+    return { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body) };
+}
+
+function answer<T>(status: number, raw: Record<string, unknown> | null, read: (raw: Record<string, unknown>) => T | null): BridgeAnswer<T> {
+    const ok = status >= 200 && status < 300 && !!raw;
+    const body = ok && raw ? read(raw) : null;
+    const code = !ok && typeof raw?.code === 'string' ? raw.code : undefined;
+    return { ok: ok && body !== null, status, body, ...(code ? { code } : {}), raw };
+}
+
+export interface HealthRunAsked {
+    id: string;
+    task?: string;
+    estimate: HealthEstimate | null;
+}
+
+/** `POST /health {ai, scope, changed?}`: the check asked (a task first in the queue). 409 health.running: `raw.id` is the one at work. */
+export async function postHealthRun(base: string, ai: readonly AuditType[], scope: HealthRunScope, changed: boolean): Promise<BridgeAnswer<HealthRunAsked>> {
+    const { status, raw } = await bridgeCall(`${base}/health`, post({ ai, scope, ...(changed ? { changed: true } : {}) }));
+    return answer(status, raw, r => (isHealthRunId(r.id)
+        ? { id: r.id, ...(typeof r.task === 'string' ? { task: r.task } : {}), estimate: parseHealthEstimate(r.estimate) }
+        : null));
+}
+
+/** `POST /health {…, dry: true}`: what it would take, nothing written. */
+export async function postHealthDry(base: string, ai: readonly AuditType[], scope: HealthRunScope, changed: boolean): Promise<HealthEstimate | null> {
+    if (!ai.length) return null;
+    const { status, raw } = await bridgeCall(`${base}/health`, post({ ai, scope, ...(changed ? { changed: true } : {}), dry: true }), 5000);
+    return status === 200 && raw ? parseHealthEstimate(raw.estimate) : null;
+}
+
+/** `POST /health/stop {id}`. */
+export async function postHealthStop(base: string, id: string): Promise<BridgeAnswer<{ state: string }>> {
+    const { status, raw } = await bridgeCall(`${base}/health/stop`, post({ id }));
+    return answer(status, raw, r => (r.ok === true ? { state: typeof r.state === 'string' ? r.state : '' } : null));
+}
+
+export type AuditDo = 'accept' | 'dismiss' | 'undo';
+
+/** `POST /audit/<id>` (one) or `POST /audit {ids}` (many): the findings as they are now and the new `health.rev`. */
+export async function postAuditDecide(base: string, ids: readonly string[], what: AuditDo, expect?: string): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
+    const one = ids.length === 1;
+    const url = one ? `${base}/audit/${encodeURIComponent(ids[0])}` : `${base}/audit`;
+    const { status, raw } = await bridgeCall(url, post({ ...(one ? {} : { ids }), do: what, ...(expect ? { expect } : {}) }));
+    return answer(status, raw, r => {
+        const list = one ? [r.finding] : Array.isArray(r.findings) ? r.findings as unknown[] : [];
+        const findings = list.map(parseHealthFinding).filter((f): f is HealthFinding => !!f);
+        return { findings, rev: typeof r.rev === 'string' ? r.rev : '' };
+    });
+}
+
+/** `GET /health`: the research's reports, newest first (null: not reached). */
+export async function fetchHealthRuns(base: string): Promise<HealthRunInfo[] | null> {
+    const { status, raw } = await bridgeCall(`${base}/health`, { method: 'GET' }, 5000);
+    if (status !== 200 || !raw || !Array.isArray(raw.reports)) return null;
+    return (raw.reports as unknown[]).map(parseHealthRunInfo).filter((r): r is HealthRunInfo => !!r);
+}
+
+/** `GET /health/<C…>`: one report and its findings (null: not reached or not there). */
+export async function fetchHealthRun(base: string, id: string): Promise<{ run: HealthRunInfo; findings: HealthFinding[] } | null> {
+    if (!isHealthRunId(id)) return null;
+    const { status, raw } = await bridgeCall(`${base}/health/${id}`, { method: 'GET' }, 5000);
+    const run = status === 200 && raw ? parseHealthRunInfo(raw.report) : null;
+    if (!run || !raw) return null;
+    const findings = Array.isArray(raw.findings) ? (raw.findings as unknown[]).map(parseHealthFinding).filter((f): f is HealthFinding => !!f) : [];
+    return { run, findings };
+}

@@ -41,6 +41,8 @@ import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, type ResearchActionMark, type ResearchLinkAction } from '../research-link.js';
 import { liveSession, type LiveSession } from './research-ui.js';
 import { uiModule } from './module.js';
+import { forgetHealthAi, healthAiOrder, healthAiOrderDay, healthAiSummary } from './tree-health-findings-ui.js';
+import type { AuditType } from '../research-health-ai.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { shownCount } from './file-pick.js';
 import { evidenceIds } from './evidence-ui.js';
@@ -77,6 +79,8 @@ export interface HealthReportOptions {
     onClose?: (plain: boolean) => void;
     /** A kept report to show (Report ›, Older reports) instead of checking anew. */
     reportId?: string;
+    /** The AI checks to ask the research for with the report (§3): its letters and "only what changed". */
+    ai?: { types: AuditType[]; changed: boolean };
 }
 
 /** Whether the research's part is in the report: no research, a research without the `health` feature, not reached, sent. */
@@ -112,6 +116,11 @@ const OPEN_KEY = 'strom.health.open';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const overlayEl = (): HTMLElement | null => document.getElementById(HEALTH_OVERLAY_ID);
+
+/** The open report, or null (the AI part reads it). */
+export function openHealthRun(): HealthRun | null {
+    return overlayEl() ? run : null;
+}
 const lang = (): Language => getCurrentLanguage();
 const capitalize = (s: string): string => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
@@ -266,7 +275,10 @@ export const treeHealthMethods = uiModule({
         const previous = shown
             ? list.slice(at + 1).find(r => sameScope(r.scope, shown.scope)) ?? null
             : list.find(r => sameScope(r.scope, scope)) ?? null;
-        const report = shown ?? buildBuiltinReport(facts, scope, new Date(), undefined, builtin);
+        const built = shown ?? buildBuiltinReport(facts, scope, new Date(), undefined, builtin);
+        // With AI (§3): the report says its letters at once, the research's run follows.
+        const withAi = !shown && opts.ai?.types.length && researchPart === 'ok' && researchRunsHealthAi(live?.features) ? opts.ai : null;
+        const report = withAi ? { ...built, ai: [...withAi.types] } : built;
         const stored = shown ? true : active && DataManager.storeHealthReport(treeId as TreeId, report);
 
         // After an import that brought nothing to review: a toast, the report a click away (D1).
@@ -314,6 +326,7 @@ export const treeHealthMethods = uiModule({
         const section = opts.focus ? 'errors' : opts.section;
         if (section) this.scrollTreeHealthTo(section, opts.focus ? this.healthErrorsTarget(opts) : null);
         else overlay.querySelector<HTMLElement>('.stv-close')?.focus({ preventScroll: true });
+        if (withAi) void this.healthAiStart(run, withAi.types, withAi.changed);
     },
 
     /** The facts of the built-in report (each source counted once, on the checked data). */
@@ -373,6 +386,7 @@ export const treeHealthMethods = uiModule({
         const overlay = overlayEl();
         const closing = run;
         run = null;
+        forgetHealthAi();
         if (!overlay) return;
         overlay.remove();
         this.endHealthErrors();
@@ -419,16 +433,23 @@ export const treeHealthMethods = uiModule({
     },
 
     /** The window: head, the sections' column, the sections, the footer. */
-    healthShellHtml(r: HealthRun): string {
+    /** The subtitle: tree · scope · day and time · built-in only / + AI (letters). */
+    healthSubParts(r: HealthRun): string[] {
         const h = strings.health;
-        const esc = (s: string): string => this.escapeHtml(s);
         const rep = r.report;
         const scope = rep.scope.kind === 'import'
             ? (rep.scope.merge ? h.scopeMerge : h.scopeImport)
             : rep.scope.kind === 'person' ? shownNameOrEmpty(r.data.persons[rep.scope.id as PersonId]) || h.scopeTree
             : rep.scope.kind === 'line' ? h.scopeLine(rep.scope.name ?? rep.scope.id)
             : h.scopeTree;
-        const sub = [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), rep.ai.length ? h.withAi(rep.ai.join(', ')) : h.builtinOnly];
+        return [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), rep.ai.length ? h.withAi(rep.ai.join(', ')) : h.builtinOnly];
+    },
+
+    healthShellHtml(r: HealthRun): string {
+        const h = strings.health;
+        const esc = (s: string): string => this.escapeHtml(s);
+        const rep = r.report;
+        const sub = this.healthSubParts(r);
         const closed = readClosed();
         const want = r.opts.focus ? 'errors' : r.opts.section;
         const counts = rep.errors;
@@ -436,7 +457,7 @@ export const treeHealthMethods = uiModule({
         const holds = this.healthHoldsLines(r);
         const topicN: Record<HealthSectionId, string> = {
             summary: '', holds: String(holds.length), steps: String(rep.steps.length), errors: String(errTotal),
-            findings: '–', builtins: String(rep.sources.length + (rep.research?.rows.length ?? 0)), compare: '',
+            findings: this.healthAiSum(r) === h.nothing ? '–' : this.healthAiSum(r), builtins: String(rep.sources.length + (rep.research?.rows.length ?? 0)), compare: '',
         };
         const titles: Record<HealthSectionId, string> = {
             summary: h.secSummary, holds: h.secHolds, steps: h.secSteps, errors: h.secErrors,
@@ -457,7 +478,7 @@ export const treeHealthMethods = uiModule({
                 html: r.older ? `<p class="kst-muted">${esc(h.olderErrors)}</p>`
                     : `<div id="${HEALTH_ERRORS_ID}" class="validation-content kst-errors"></div>`,
             },
-            findings: { sum: esc(h.nothing), html: this.healthFindingsHtml(r) },
+            findings: { sum: esc(this.healthAiSum(r)), html: this.healthAiSectionHtml(r) },
             builtins: { sum: esc(h.srcCount(rep.sources.length + (rep.research?.rows.length ?? 0))), html: this.healthBuiltinsHtml(r) },
             compare: this.healthCompareParts(r),
         };
@@ -510,7 +531,8 @@ export const treeHealthMethods = uiModule({
         const h = strings.health;
         const esc = (s: string): string => this.escapeHtml(s);
         const s = healthSummary(r.report);
-        const lead = s.kind === 'clean' ? h.summaryClean : s.kind === 'steps' ? h.summarySteps(s.steps) : h.summaryCheckOnly;
+        // The AI run's own sentence may take the template's place (§4), as the research wrote it.
+        const lead = healthAiSummary(r) ?? (s.kind === 'clean' ? h.summaryClean : s.kind === 'steps' ? h.summarySteps(s.steps) : h.summaryCheckOnly);
         const c = r.report.errors;
         return `<p class="kst-lead">${esc(lead)}</p>
             <div class="kst-nums"><span>${esc(h.secSteps)} <span class="kst-cnt">${r.report.steps.length}</span></span>
@@ -542,9 +564,13 @@ export const treeHealthMethods = uiModule({
         const esc = (s: string): string => this.escapeHtml(s);
         const steps = r.report.steps;
         if (!steps.length) return `<p class="tov-muted">${esc(h.nothing)}</p>`;
-        const shown = r.stepsAll ? steps : steps.slice(0, HEALTH_STEPS_SHOWN);
-        const rows = shown.map((step, i) => {
-            const { title, why, act, changes, mark } = this.healthStepParts(r, step);
+        // The AI run's order and its "why" (K6.10), when it sent them; `i` stays the step's place in the report.
+        const ordered = healthAiOrder(r, steps);
+        const shown = r.stepsAll ? ordered : ordered.slice(0, HEALTH_STEPS_SHOWN);
+        const rows = shown.map(({ step, i, why: aiWhy }, n) => {
+            const parts = this.healthStepParts(r, step);
+            const { title, act, changes, mark } = parts;
+            const why = aiWhy ?? parts.why;
             const research = RESEARCH_KINDS.has(step.kind);
             // A research step needs the research running now; an older report's steps read only (one sentence above them).
             const hint = r.older ? '' : research && r.researchPart !== 'ok' ? h.researchOff
@@ -554,14 +580,16 @@ export const treeHealthMethods = uiModule({
             const btn = `<button type="button" class="tov-btn${off ? ' is-disabled' : ''}" data-kst="step" data-kind="${step.kind}" data-i="${i}"
                     ${off ? 'disabled aria-disabled="true"' : ''}${hint ? ` title="${esc(hint)}"` : ''}>${label}</button>`;
             const act2 = hint ? `<span class="tov-disabled-wrap">${btn}<span class="tov-disabled-hint">${esc(hint)}</span></span>` : btn;
-            return `<div class="kst-step" data-step="${step.kind}"><span class="kst-step-n">${i + 1}</span>
+            return `<div class="kst-step" data-step="${step.kind}"><span class="kst-step-n">${n + 1}</span>
                 <div class="kst-step-text"><span class="kst-step-t">${esc(title)}</span>${why ? `<span class="kst-step-why">${esc(why)}</span>` : ''}</div>
                 <div class="kst-step-act">${act2}</div></div>`;
         }).join('');
         const more = steps.length > shown.length
             ? `<button type="button" class="tov-link kst-more" data-kst="more-steps">${esc(h.moreSteps(steps.length - shown.length))}</button>` : '';
         const older = r.older ? `<p class="kst-muted kst-older-steps">${esc(h.olderNote(healthDay(r.report.at, lang())))}</p>` : '';
-        return `${older}<div class="kst-steps">${rows}</div>${more}`;
+        const aiDay = healthAiOrderDay(r);
+        const byAi = aiDay ? `<p class="kst-muted kst-ai-order">${esc(h.orderByAi(aiDay))}</p>` : '';
+        return `${older}${byAi}<div class="kst-steps">${rows}</div>${more}`;
     },
 
     /** A step's sentence, its "why", its button and whether it changes the tree. */
@@ -611,15 +639,6 @@ export const treeHealthMethods = uiModule({
             case 'parts':
                 return { title: h.stepParts(step.count), why: h.stepPartsWhy(step.count - 1), act: h.stepPartsAct, changes: true, mark };
         }
-    },
-
-    /** AI findings: none without a research that sends them (§9). */
-    healthFindingsHtml(r: HealthRun): string {
-        const h = strings.health;
-        const esc = (s: string): string => this.escapeHtml(s);
-        const why = r.report.scope.kind === 'import' && r.research ? h.importAiNote
-            : r.research ? h.findingsOldResearch : h.findingsNoResearch;
-        return `<p class="tov-muted">${esc(h.nothing)} ${esc(why)}</p>`;
     },
 
     /** Built-in checks (P7): source · state · where to go. */
@@ -766,6 +785,8 @@ export const treeHealthMethods = uiModule({
             if (e.target === overlay) this.closeTreeHealthReport();
         });
         overlay.addEventListener('click', (e) => {
+            const aiEl = (e.target as HTMLElement).closest<HTMLElement>('[data-kai]');
+            if (aiEl && overlay.contains(aiEl) && run && this.healthAiClick(run, aiEl)) return;
             const el = (e.target as HTMLElement).closest<HTMLElement>('[data-kst]');
             if (!el || !overlay.contains(el)) return;
             const r = run;

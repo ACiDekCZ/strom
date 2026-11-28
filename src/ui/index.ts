@@ -79,6 +79,7 @@ import { encryptionUiMethods } from './encryption-ui.js';
 import { healthErrorsMethods } from './tree-health-errors-ui.js';
 import { treeHealthMethods } from './tree-health-ui.js';
 import { treeHealthDialogMethods } from './tree-health-dialog-ui.js';
+import { treeHealthFindingsMethods } from './tree-health-findings-ui.js';
 import { treeManagementMethods } from './tree-management.js';
 import { treeActionsMethods } from './tree-actions.js';
 import { miscMethods } from './misc.js';
@@ -789,6 +790,10 @@ Object.assign(UIClass.prototype, treeHealthMethods);
 type TreeHealthDialogMethods = typeof treeHealthDialogMethods;
 export interface UIClass extends TreeHealthDialogMethods {}
 Object.assign(UIClass.prototype, treeHealthDialogMethods);
+
+type TreeHealthFindingsMethods = typeof treeHealthFindingsMethods;
+export interface UIClass extends TreeHealthFindingsMethods {}
+Object.assign(UIClass.prototype, treeHealthFindingsMethods);
 
 type TreeManagementMethods = typeof treeManagementMethods;
 export interface UIClass extends TreeManagementMethods {}

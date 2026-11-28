@@ -62,6 +62,8 @@ import { shownName } from '../person-name.js';
 import { openPersonPopover } from './person-popover.js';
 import { yearOf } from '../dates.js';
 import { uiModule } from './module.js';
+import { liveSession } from './research-ui.js';
+import { barHtml } from './prog-bar.js';
 import { evidenceIds, type HighlightGroup } from './evidence-ui.js';
 import { healthDay } from './tree-health-ui.js';
 import { setRodSelection } from './rod-view.js';
@@ -2063,8 +2065,14 @@ export const treeOverviewMethods = uiModule({
         const h = strings.health;
         const last = (st.data.healthReports ?? []).find(r => r.scope.kind === 'tree');
         const checkState = last ? `${h.lastRun(healthDay(last.at, getCurrentLanguage()))} · ${h.stepsCount(last.steps.length)}` : h.notRun;
+        // The research's AI check of the tree (§3): waiting, running (its share), its open findings.
+        const liveHealth = st.active ? liveSession()?.health : undefined;
+        const aiRun = liveHealth?.last && !liveSession()?.ended && liveSession()?.treeId === st.treeId ? liveHealth.last : undefined;
+        const aiState = aiRun?.state === 'queued' ? `<span class="kst-qrow-ai">${barHtml(null)}<span>${esc(h.rowQueued)}</span></span>`
+            : aiRun?.state === 'running' ? `<span class="kst-qrow-ai">${barHtml((aiRun.done ?? 0) / Math.max(aiRun.total ?? aiRun.ai.length, 1))}<span>${esc(h.rowRunning(aiRun.done ?? 0, aiRun.total ?? aiRun.ai.length))}</span></span>`
+            : aiRun && aiRun.counts.new > 0 ? `<span class="kst-qrow-ai"><span>${esc(h.rowFindings(aiRun.counts.new))}</span></span>` : '';
         const check = q.persons === 0 ? '' : block('check', h.title, `<div class="kst-qrow">
-            <div class="kst-qrow-text"><span class="kst-qrow-state">${esc(checkState)}</span></div>
+            <div class="kst-qrow-text"><span class="kst-qrow-state">${esc(checkState)}</span>${aiState}</div>
             <div class="kst-qrow-acts">${last ? `<button type="button" class="tov-link" data-tov="health-report" data-busy="idle">${esc(h.report)}</button>` : ''}
                 ${st.active ? `<button type="button" class="tov-btn" data-tov="health" data-busy="idle">${checkBtn(h.checkTree)}</button>`
                     : this.treeOverviewActionHtml('health', h.checkTree, 'tov-btn')}</div></div>`);

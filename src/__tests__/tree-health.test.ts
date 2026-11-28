@@ -137,6 +137,13 @@ describe('kept reports', () => {
         expect(sanitizeHealthReports({})).toBeUndefined();
     });
 
+    it('sanitize: the AI run of a report (spec 091 §3) kept only as a research report id', () => {
+        const good = buildBuiltinReport(clean(), { kind: 'tree' }, NOW, 'g');
+        const out = sanitizeHealthReports([{ ...good, ai: ['G'], aiRun: 'C0012' }, { ...good, id: 'h', aiRun: '../x' }])!;
+        expect(out[0].aiRun).toBe('C0012');
+        expect(out[1]).not.toHaveProperty('aiRun');
+    });
+
     it('a report id: the time and a random part', () => {
         expect(healthReportId(NOW, () => 0)).toBe(`hr-${NOW.getTime().toString(36)}-0000`);
         expect(healthReportId(NOW, () => 0.5)).not.toBe(healthReportId(NOW, () => 0.25));

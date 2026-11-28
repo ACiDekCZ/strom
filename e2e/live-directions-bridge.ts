@@ -118,6 +118,8 @@ export interface ManagedBridge {
     preview?: { inside: string[]; move: number };
     /** Tasks moved into a direction when it was made, by direction (`POST directions/<G>/gather/undo` takes them back). */
     gathered: Record<string, number>;
+    /** `/status.health` (spec 091, `health` in `features`; absent: none sent); a test changes it as the research would. */
+    health?: Record<string, unknown>;
 }
 
 /** The status's window of a queue read by pages: 14 tasks up next, then up to 6 set aside. */
@@ -483,6 +485,8 @@ export async function followManaged(page: Page, opts: {
     agents?: Record<string, unknown>[];
     /** `POST directions/preview`'s answer (absent: nothing inside). */
     preview?: { inside: string[]; move: number };
+    /** `/status.health` (absent: none sent). */
+    health?: Record<string, unknown>;
 } = {}): Promise<ManagedBridge> {
     const links = [...ALL_LINKS, ...(opts.links ?? [])];
     await page.setViewportSize(opts.size ?? { width: 1440, height: 900 });
@@ -518,6 +522,7 @@ export async function followManaged(page: Page, opts: {
         ...(opts.agents ? { agents: structuredClone(opts.agents) } : {}),
         ...(opts.preview ? { preview: structuredClone(opts.preview) } : {}),
         gathered: {},
+        ...(opts.health ? { health: structuredClone(opts.health) } : {}),
     };
     if (opts.features?.includes('queue.next')) {
         b.queueNext = { base: b.queue.map(q => String(q.id)), at: new Map(), clock: 0 };
@@ -553,6 +558,7 @@ export async function followManaged(page: Page, opts: {
         ...(b.agents ? { agents: b.agents } : {}),
         ...(b.caps ? { caps: b.caps } : {}),
         ...(b.offLine ? { offLine: b.offLine } : {}),
+        ...(b.health ? { health: b.health } : {}),
         ...(opts.features ? { features: opts.features } : {}),
     });
     await page.route(`${BRIDGE}/**`, async (route) => {
