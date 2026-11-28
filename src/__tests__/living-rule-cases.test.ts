@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, countLivingPersons } from '../privacy.js';
 import { latestYearOf, yearOf } from '../dates.js';
 import { convertToStrom, parseGedcom } from '../ged-parser.js';
+import { exportToGedcom } from '../ged-exporter.js';
 import type { LifeEvent, Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
 
 interface Case {
@@ -177,6 +178,37 @@ describe('the same table through the research\'s full GEDCOM, imported by the ap
             '0 @I2@ INDI', '1 NAME Eda /Beránek/', '1 BIRT', '2 DATE 1990', '1 CREM', '0 TRLR', ''].join('\n');
         const data = convertToStrom(parseGedcom(ged)).data;
         for (const p of Object.values(data.persons)) expect(isLivingPerson(p, 2026, inferBirthUpperBounds(data))).toBe(false);
+    });
+});
+
+describe('the table through the app\'s own GEDCOM and back (spec 151 K1.1)', () => {
+    it('a manual Deceased goes out as DEAT Y and every row comes back judged the same', () => {
+        const data = toStromData(cases);
+        const ged = exportToGedcom(data).content;
+        const manual = cases.persons.filter(p => p.isDeceased === true && !p.deathDate);
+        expect(manual.length).toBeGreaterThan(0);
+        const blocks = ged.split(/\n(?=0 )/);
+        for (const p of manual) {
+            const block = blocks.find(b => b.includes(`1 NAME ${p.firstName ?? ''} /${p.lastName ?? ''}/`))!;
+            expect(block, p.id).toMatch(/^1 DEAT Y$/m);
+        }
+        const back = convertToStrom(parseGedcom(ged)).data;
+        const bounds = inferBirthUpperBounds(back);
+        const byName = new Map(Object.values(back.persons).map(p => [`${p.firstName} ${p.lastName}`, p]));
+        const judged = Object.fromEntries(Object.keys(cases.expect).map(id => {
+            const row = cases.persons.find(p => p.id === id)!;
+            return [id, isLivingPerson(byName.get(`${row.firstName} ${row.lastName}`)!, cases.currentYear, bounds)];
+        }));
+        expect(judged).toEqual(cases.expect);
+    });
+
+    it('a bare DEAT, a bare BURI and BURI Y imported: deceased', () => {
+        const ged = ['0 HEAD', '1 CHAR UTF-8', '0 @I1@ INDI', '1 NAME Ivo /Beránek/', '1 BIRT', '2 DATE 1990', '1 DEAT',
+            '0 @I2@ INDI', '1 NAME Eda /Beránek/', '1 BIRT', '2 DATE 1990', '1 BURI',
+            '0 @I3@ INDI', '1 NAME Ota /Beránek/', '1 BIRT', '2 DATE 1990', '1 BURI Y', '0 TRLR', ''].join('\n');
+        const data = convertToStrom(parseGedcom(ged)).data;
+        expect(Object.keys(data.persons)).toHaveLength(3);
+        for (const p of Object.values(data.persons)) expect(isLivingPerson(p, 2026, inferBirthUpperBounds(data)), p.firstName).toBe(false);
     });
 });
 
