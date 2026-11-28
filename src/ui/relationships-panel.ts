@@ -60,6 +60,12 @@ import { busySpinHtml } from './busy.js';
 import { imgSrcAttr } from '../image-src.js';
 import { unionPhotoCaption } from '../union-photo.js';
 import { dialogScopeSource } from './search-scope-ui.js';
+import { marriageOrder, type MarriageDateOverrides } from '../marriage-order.js';
+import {
+    moveInOrder, marriageOrderMoveHtml, marriageOrderStateHtml, marriageOrderNoteHtml, marriageOrderDotHtml, marriageOrderLiveHtml,
+    marriageOrderShown, marriageOrderChange, saveMarriageOrder, clashingUnions, wireMarriageOrder, arrangeMarriageRows,
+    afterMarriageOrderMove, afterMarriageOrderByDates, type MarriageOrderDir, type MarriageOrderState,
+} from './marriage-order-ui.js';
 export const relationshipsPanelMethods = uiModule({
     showRelationshipsPanel(personId: PersonId, returnToEdit: boolean = false, preservePending: boolean = false): void {
         // Setup dialog stack for standalone mode (when opened directly from card, not from edit dialog)
@@ -81,7 +87,10 @@ export const relationshipsPanelMethods = uiModule({
         // A fresh open starts the staged session: immediate operations
         // (relation type, witnesses, citations, add/remove, reassign) apply
         // live, but only Save keeps them — as one undo step (review S9).
-        if (!preservePending) this.beginRelationshipsSession();
+        if (!preservePending) {
+            this.beginRelationshipsSession();
+            this.relSessionUnions = new Set(person.partnerships);
+        }
 
         this.relationshipsPanelPersonId = personId;
 
@@ -105,7 +114,13 @@ export const relationshipsPanelMethods = uiModule({
             .map(id => DataManager.getPerson(id))
             .filter((p): p is import('../types.js').Person => p !== null);
 
-        const partners = DataManager.getPartners(personId);
+        // The partners in the order of the marriages (spec 152 §1): the session's order, the "?" stand-in families last.
+        const partners = this.relPartnerUnions(personId)
+            .map(uid => {
+                const union = DataManager.getPartnership(uid);
+                return union ? DataManager.getPerson(union.person1Id === personId ? union.person2Id : union.person1Id) : null;
+            })
+            .filter((p): p is import('../types.js').Person => p !== null);
         const children = person.childIds
             .map(id => DataManager.getPerson(id))
             .filter((p): p is import('../types.js').Person => p !== null);
@@ -120,6 +135,12 @@ export const relationshipsPanelMethods = uiModule({
             ${this.buildRelSection('children', strings.relationships.children, children, personId, true, isLocked)}
             ${this.buildRelSection('siblings', strings.relationships.siblings, siblings, personId, true, isLocked)}
         `;
+
+        // The arrows of the order of marriages and "By dates" (spec 152 §1, §3): the panel's session only.
+        wireMarriageOrder(content, {
+            move: (uid, dir) => this.moveRelMarriage(uid, dir),
+            byDates: () => this.relMarriageByDates(),
+        });
 
         // Attach event listeners for remove buttons
         content.querySelectorAll('.rel-remove-btn').forEach(btn => {
@@ -248,6 +269,7 @@ export const relationshipsPanelMethods = uiModule({
                 // Keep the locale's input form (15.5.1880), not raw ISO.
                 target.value = formatDateForInput(normalized);
                 this.setPartnershipUpdates(partnershipId, { startDate: normalized });
+                this.syncRelMarriageOrder(true);
             });
         });
 
@@ -270,6 +292,7 @@ export const relationshipsPanelMethods = uiModule({
                 if (normalized === null) return;
                 target.value = formatDateForInput(normalized);
                 this.setPartnershipUpdates(partnershipId, { endDate: normalized });
+                this.syncRelMarriageOrder(true);
             });
         });
 
@@ -644,8 +667,13 @@ export const relationshipsPanelMethods = uiModule({
             siblings: 'sibling'
         };
 
+        // The order of marriages (spec 152 §1): with two marriages or more a number on each, arrows to move it.
+        const mo = type === 'partners' ? this.relMarriageOrderView(currentPersonId, isLocked) : null;
+        const numbered = !!mo && mo.state.order.length >= 2;
+
         const items = persons.map(p => {
             let statusHtml = '';
+            let unionId: PartnershipId | null = null;
             // The link's reliability: a parent or a partner link that came from a loaded family tree.
             let linkMarkHtml = '';
             if (type === 'parents') linkMarkHtml = this.relationLinkMarkHtml(DataManager.getPerson(currentPersonId)?.importedParents?.[p.id]);
@@ -671,6 +699,7 @@ export const relationshipsPanelMethods = uiModule({
             if (type === 'partners') {
                 const partnership = DataManager.getPartnershipBetween(currentPersonId, p.id);
                 if (partnership) {
+                    unionId = partnership.id;
                     const status = partnership.status || 'married';
                     statusHtml = `
                         <select class="rel-status-select" data-partnership-id="${this.escapeHtml(partnership.id)}">
@@ -727,6 +756,29 @@ export const relationshipsPanelMethods = uiModule({
                     `;
                 }
             }
+            if (numbered && mo && unionId) {
+                // Number, icon, name (serif, its whole in the tooltip), the link's mark, the dot of a clash, ↑ ↓,
+                // the status, Remove. A "?" stand-in family stands last with no number and no arrows.
+                const at = mo.state.order.indexOf(unionId);
+                const name = shownNameOrEmpty(p) || '?';
+                const standIn = at < 0;
+                return `
+                <div class="rel-item mo-item" data-mo-id="${this.escapeHtml(unionId)}">
+                    <span class="rel-item-name">
+                        <span class="mo-n">${standIn ? '' : this.escapeHtml(strings.focus.unionOrdinal(at + 1))}</span>
+                        <span class="rel-item-icon">${iconSvg('user', { size: 16 })}</span>
+                        <span class="mo-name${standIn ? ' mo-name--none' : ''}" title="${this.escapeHtml(name)}">${this.escapeHtml(name)}</span>${linkMarkHtml}<span class="mo-dot-at">${mo.clash.has(unionId) ? marriageOrderDotHtml() : ''}</span>
+                    </span>
+                    ${!standIn && mo.canEdit ? marriageOrderMoveHtml(name, at, mo.state.order.length) : ''}
+                    ${statusHtml}
+                    ${!isLocked ? `<button class="rel-remove-btn" data-rel-type="${relType[type]}" data-rel-id="${this.escapeHtml(p.id)}">
+                        ${strings.relationships.remove}
+                    </button>` : ''}
+                </div>
+                ${mo.state.manual && mo.added.has(unionId) ? `<p class="mo-added" role="status">${this.escapeHtml(strings.marriageOrder.added)}</p>` : ''}
+                ${partnershipDetailsHtml}
+            `;
+            }
             return `
                 <div class="rel-item">
                     <span class="rel-item-name">
@@ -746,6 +798,17 @@ export const relationshipsPanelMethods = uiModule({
             `;
         }).join('');
 
+        if (numbered && mo) {
+            return `
+            <div class="rel-section mo-sec">
+                <div class="mo-head">${this.relMarriageHeadHtml(title, mo)}</div>
+                ${marriageOrderNoteHtml(mo.clash.size > 0)}
+                ${items}
+                ${canAdd && !isLocked ? `<button class="rel-add-btn" data-rel-type="${relType[type]}">${addBtnText[type]}</button>` : ''}
+                ${marriageOrderLiveHtml()}
+            </div>
+        `;
+        }
         return `
             <div class="rel-section">
                 <div class="rel-section-title">${title}</div>
@@ -753,6 +816,105 @@ export const relationshipsPanelMethods = uiModule({
                 ${canAdd && !isLocked ? `<button class="rel-add-btn" data-rel-type="${relType[type]}">${addBtnText[type]}</button>` : ''}
             </div>
         `;
+    },
+
+    /** The dates of the panel's unions as typed and not saved yet (the clash and "By dates" count them). */
+    relMarriageOverrides(): MarriageDateOverrides {
+        const overrides: Record<string, { startDate?: string; endDate?: string }> = {};
+        for (const [uid, changes] of this.pendingPartnershipChanges) {
+            if (changes.startDate === undefined && changes.endDate === undefined) continue;
+            overrides[uid] = {
+                ...(changes.startDate !== undefined ? { startDate: changes.startDate } : {}),
+                ...(changes.endDate !== undefined ? { endDate: changes.endDate } : {}),
+            };
+        }
+        return overrides as MarriageDateOverrides;
+    },
+
+    /** The order of marriages the panel shows (spec 152 §1): the session's, else as stored. */
+    relMarriageState(personId: PersonId): MarriageOrderState {
+        return marriageOrderShown(DataManager.getData(), personId, this.pendingMarriageOrder, this.pendingMarriageManual,
+            this.relMarriageOverrides());
+    },
+
+    /** The person's unions as the Partners section lists them: the marriages in the shown order, the stand-in families last. */
+    relPartnerUnions(personId: PersonId): PartnershipId[] {
+        const order = this.relMarriageState(personId).order;
+        const inOrder = new Set(order);
+        return [...order, ...marriageOrder(DataManager.getData(), personId, { standIns: 'last' }).filter(id => !inOrder.has(id))];
+    },
+
+    /** What the Partners section draws of the order: its state, the unions of a clash, editable, the unions added in the session. */
+    relMarriageOrderView(personId: PersonId, isLocked: boolean): {
+        state: MarriageOrderState; clash: Set<PartnershipId>; canEdit: boolean; added: Set<PartnershipId>;
+    } {
+        const state = this.relMarriageState(personId);
+        const start = this.relSessionUnions;
+        return {
+            state,
+            clash: clashingUnions(DataManager.getData(), personId, state, this.relMarriageOverrides()),
+            canEdit: !isLocked && !DataManager.isReadOnly(),
+            added: new Set(start ? state.order.filter(id => !start.has(id)) : []),
+        };
+    },
+
+    /** The head of the Partners section with two marriages or more: the title, the state and, set by hand, "By dates". */
+    relMarriageHeadHtml(title: string, mo: { state: MarriageOrderState; canEdit: boolean }): string {
+        return `<div class="rel-section-title">${title}</div>${marriageOrderStateHtml(mo.state.manual, mo.canEdit)}`;
+    },
+
+    /**
+     * Draw the Partners section's order anew without drawing the section
+     * (spec 152 §1): the rows moved into the order (what is typed in them
+     * stays), the numbers, the end arrows, the dots, the state and the note.
+     * `marksOnly` (a date typed): by dates nothing moves under the cursor.
+     */
+    syncRelMarriageOrder(marksOnly = false): void {
+        const personId = this.relationshipsPanelPersonId;
+        const section = document.querySelector<HTMLElement>('#relationships-content .rel-section.mo-sec');
+        if (!personId || !section) return;
+        const mo = this.relMarriageOrderView(personId, DataManager.isPersonLocked(personId));
+        if (marksOnly && !mo.state.manual) return;
+        arrangeMarriageRows(section, mo.state.order, mo.clash);
+        const head = section.querySelector<HTMLElement>('.mo-head');
+        const title = head?.querySelector('.rel-section-title')?.innerHTML ?? strings.relationships.partners;
+        if (head) head.innerHTML = this.relMarriageHeadHtml(title, mo);
+        section.querySelector('.mo-note')?.remove();
+        head?.insertAdjacentHTML('afterend', marriageOrderNoteHtml(mo.clash.size > 0));
+        if (!mo.state.manual) section.querySelectorAll('.mo-added').forEach(el => el.remove());
+    },
+
+    /** ↑ / ↓ on a union of the Partners section: the order set by hand in the session, the focus kept (spec 152 §1). */
+    moveRelMarriage(unionId: PartnershipId, dir: MarriageOrderDir): void {
+        const personId = this.relationshipsPanelPersonId;
+        const content = document.getElementById('relationships-content');
+        if (!personId || !content || DataManager.isPersonLocked(personId) || DataManager.isReadOnly()) return;
+        const next = moveInOrder(this.relMarriageState(personId).order, unionId, dir);
+        this.pendingMarriageOrder = next;
+        this.pendingMarriageManual = true;
+        this.syncRelMarriageOrder();
+        const union = DataManager.getPartnership(unionId);
+        const partner = union ? DataManager.getPerson(union.person1Id === personId ? union.person2Id : union.person1Id) : null;
+        const section = content.querySelector<HTMLElement>('.rel-section.mo-sec') ?? content;
+        afterMarriageOrderMove(section, unionId, dir, (partner && shownNameOrEmpty(partner)) || '?', next.indexOf(unionId) + 1, next.length);
+    },
+
+    /** "By dates" (spec 152 §3): the session back to the order by dates, the focus on the state. */
+    relMarriageByDates(): void {
+        const personId = this.relationshipsPanelPersonId;
+        if (!personId) return;
+        this.pendingMarriageManual = false;
+        this.pendingMarriageOrder = null;
+        this.syncRelMarriageOrder();
+        const section = document.querySelector<HTMLElement>('#relationships-content .rel-section.mo-sec');
+        if (section) afterMarriageOrderByDates(section);
+    },
+
+    /** The session's order of marriages forgotten (open, close, Save). */
+    resetRelMarriageOrder(): void {
+        this.pendingMarriageOrder = null;
+        this.pendingMarriageManual = null;
+        this.relSessionUnions = null;
     },
 
     /**
@@ -945,11 +1107,15 @@ export const relationshipsPanelMethods = uiModule({
         }
 
         // Apply all pending partnership changes — one Save, one undo step.
+        // The order of marriages goes last: moved on its own, the step is named after it (spec 152 §3).
+        const orderPersonId = this.relationshipsPanelPersonId;
         DataManager.runBatch(null, () => {
             for (const [partnershipId, changes] of this.pendingPartnershipChanges) {
                 DataManager.updatePartnership(partnershipId, changes);
             }
+            if (orderPersonId) saveMarriageOrder(orderPersonId, this.pendingMarriageOrder, this.pendingMarriageManual);
         });
+        this.resetRelMarriageOrder();
 
         if (this.pendingPartnershipChanges.size > 1) {
             const treeId = DataManager.getCurrentTreeId();
@@ -980,6 +1146,7 @@ export const relationshipsPanelMethods = uiModule({
     beginRelationshipsSession(): void {
         if (this.relSessionOwned) DataManager.rollbackEditSession();
         this.relPhotoDrops.clear();
+        this.resetRelMarriageOrder();
         this.relSessionOwned = DataManager.beginEditSession();
         if (this.relSessionListener) return;
         this.relSessionListener = true;
@@ -989,6 +1156,7 @@ export const relationshipsPanelMethods = uiModule({
             if (this.relSessionOwned && !DataManager.isEditSessionActive()) {
                 this.relSessionOwned = false;
                 this.pendingPartnershipChanges.clear();
+                this.resetRelMarriageOrder();
                 this.closeRelationshipsPanel();
             }
         });
@@ -998,6 +1166,7 @@ export const relationshipsPanelMethods = uiModule({
         onAllDialogsClosed(() => {
             if (!this.relSessionOwned) return;
             this.pendingPartnershipChanges.clear();
+            this.resetRelMarriageOrder();
             this.relationshipsPanelPersonId = null;
             this.returnToEditPersonId = null;
             const idx = this.dialogStack.indexOf('relationships-modal');
@@ -1020,8 +1189,10 @@ export const relationshipsPanelMethods = uiModule({
 
     /** Unsaved = a pending form change OR an immediate operation since open. */
     hasRelationshipsChanges(): boolean {
+        const personId = this.relationshipsPanelPersonId;
         return this.pendingPartnershipChanges.size > 0
-            || (this.relSessionOwned && DataManager.editSessionHasChanges());
+            || (this.relSessionOwned && DataManager.editSessionHasChanges())
+            || (!!personId && marriageOrderChange(DataManager.getData(), personId, this.pendingMarriageOrder, this.pendingMarriageManual) !== null);
     },
 
     /**
@@ -1109,6 +1280,7 @@ export const relationshipsPanelMethods = uiModule({
 
     closeRelationshipsPanel(): void {
         document.getElementById('relationships-modal')?.classList.remove('active');
+        this.resetRelMarriageOrder();
         // Closing without Save discards the staged session (after Save it is
         // already committed and this is a no-op).
         this.endRelationshipsSession();

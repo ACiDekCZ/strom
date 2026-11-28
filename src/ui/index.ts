@@ -621,6 +621,12 @@ export class UIClass {
     relSessionListener = false;
     // Pending changes for relationships (not saved until user clicks Save)
     pendingPartnershipChanges: Map<PartnershipId, PartnershipUpdates> = new Map();
+    /** The order of the partners' unions moved in the panel (spec 152 §1), null = as stored. */
+    pendingMarriageOrder: PartnershipId[] | null = null;
+    /** The panel's state of that order: true = set by hand, false = back to by dates, null = as stored. */
+    pendingMarriageManual: boolean | null = null;
+    /** The person's unions when the panel opened: one added since is told "Added at the end" (spec 152 §6). */
+    relSessionUnions: Set<PartnershipId> | null = null;
 
     // Custom dialog promise resolver
     dialogResolve: ((value: boolean) => void) | null = null;

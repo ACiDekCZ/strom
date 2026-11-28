@@ -4856,7 +4856,8 @@
             .rel-item { flex-wrap: wrap; }
             .rel-item-name { flex: 1 0 100%; }
         }
-        .rel-status-select,
+        /* .modal select: must outrank the generic `.modal select` (full width, a form field's padding). */
+        .modal select.rel-status-select,
         .modal select.parent-rel-type-select {
             width: auto;
             flex: 0 0 auto;
@@ -4874,6 +4875,44 @@
             outline: none;
             border-color: var(--primary);
             box-shadow: var(--shadow-focus);
+        }
+        /* The order of marriages in Relationships › Partners (spec 152 §1, §3, §4, §6, §7): the state
+           and "By dates" beside the title, a quiet note on a clash with the dates, on each union its number,
+           the partner's name in the serif and ↑ ↓ (buttons, no selection drawn). Tokens only. */
+        .mo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; min-height: 30px; }
+        .mo-head .rel-section-title { margin-bottom: 0; }
+        .mo-state { margin-left: auto; font-size: 12.5px; color: var(--text-light); }
+        .mo-state:focus { outline: none; }
+        .mo-state:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
+        .modal button.secondary.mo-bydates { padding: 5px 12px; font-size: 13px; border-radius: var(--r-md); }
+        .mo-note { display: flex; align-items: baseline; gap: 7px; margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
+        .mo-dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); transform: translateY(-1px); }
+        .mo-dot-at { display: contents; }
+        .mo-added { margin: -2px 0 6px; padding-left: 10px; font-size: 12.5px; color: var(--text-light); }
+        .mo-n { flex: none; min-width: 1.6em; font-size: 13px; font-weight: 600; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .rel-item-name .mo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-serif); font-size: 15px; font-weight: 600; }
+        .rel-item-name .mo-name--none { font-family: var(--font-sans); font-weight: 400; color: var(--text-light); }
+        .rel-item-name .mo-dot { margin-left: -2px; }
+        .mo-move.card-field-move { flex: none; }
+        .modal .mo-move button {
+            width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; border: none; border-radius: var(--r-sm);
+            background: transparent; color: var(--text-light); font-size: 14px; line-height: 1; cursor: pointer;
+        }
+        .modal .mo-move button:disabled { opacity: 0.3; cursor: default; }
+        @media (hover: hover) { .modal .mo-move button:hover:not(:disabled) { background: var(--hover-bg); } }
+        .mo-live { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+        /* A thumb: 44 × 44 targets 8 px apart, "By dates" 44 px high (a touch screen, a phone, a phone sideways). */
+        @media (max-width: 640px), (pointer: coarse), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal .mo-move { gap: 8px; }
+            .modal .mo-move button { width: 44px; height: 44px; font-size: 18px; }
+            .modal button.secondary.mo-bydates { min-height: 44px; padding: 6px 14px; font-size: 14px; }
+        }
+        /* A phone: number, name and arrows on the first line, the status and Remove on the second. */
+        @media (max-width: 640px) {
+            .rel-item.mo-item .rel-item-name { flex: 1 1 0; }
+            .rel-item.mo-item::after { content: ''; order: 1; flex-basis: 100%; height: 0; }
+            .rel-item.mo-item .rel-status-select { order: 2; }
+            .rel-item.mo-item .rel-remove-btn { order: 3; }
         }
         /* .modal qualifier: must outrank the generic `.modal textarea` rule,
            which otherwise overrides the compact font-size and padding here. */

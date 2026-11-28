@@ -5300,7 +5300,9 @@ class DataManagerClass {
         }
 
         if (!changed) {
-            this.pendingBefore = null;   // nothing changed — no undo step
+            // Nothing changed — no undo step. Inside a batch (the relationships editor's Save) the snapshot
+            // is the batch's: dropping it would lose the step of what else the batch changes.
+            if (!this.batchActive) this.pendingBefore = null;
             return partnership;
         }
 
@@ -5395,6 +5397,7 @@ class DataManagerClass {
         person.partnerships = next;
         person.marriageOrderManual = true;
         this.commitMutation(strings.undo.marriageOrder(auditPersonName(person)));
+        this.logMarriageOrder(person);
         return true;
     }
 
@@ -5410,7 +5413,14 @@ class DataManagerClass {
         this.beginMutation();
         delete person.marriageOrderManual;
         this.commitMutation(strings.undo.marriageOrder(auditPersonName(person)));
+        this.logMarriageOrder(person);
         return true;
+    }
+
+    /** The change log's line of an order of marriages set or cleared: "Updated {name}: Order of marriages". */
+    private logMarriageOrder(person: Person): void {
+        AuditLogManager.log(this.currentTreeId, 'person.update',
+            strings.auditLog.updatedPerson(auditPersonName(person), strings.marriageOrder.title));
     }
 
     /** After unions went: a person with at most one marriage left has no order set by hand (spec 152 §6). */
