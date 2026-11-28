@@ -55,6 +55,18 @@ describe('the gift guide (spec 093 §2, §4, §9)', () => {
         expect(giftCanProceed(g, data)).toBe(true);
     });
 
+    it('the other living start as Settings\' default of the outputs (spec 151 S11.3); a remembered choice wins', () => {
+        const fresh = giftGuideStart({ data, treeId: TREE, mode: 'single', recipients: [P('daniel')], lang: 'en', signature: 'Eva', now: NOW, storage, othersDefault: 'anonymous' });
+        expect(fresh.memory).toBeNull();
+        expect(fresh.settings.privacy.others).toBe('anonymous');
+        expect(fresh.settings.privacy.fullIds).toEqual([]);
+        fresh.settings.privacy.others = 'minimal';
+        giftRemember(fresh, 10, NOW, { storage });
+        const again = giftGuideStart({ data, treeId: TREE, mode: 'single', recipients: [P('daniel')], lang: 'en', signature: 'Eva', now: LATER, storage, othersDefault: 'anonymous' });
+        expect(again.memory).not.toBeNull();
+        expect(again.settings.privacy.others).toBe('minimal');
+    });
+
     it('jumping between steps: forward marks the steps before as done, back keeps them, the ends hold', () => {
         const g = start('single', [P('daniel')]);
         giftGoTo(g, 4);

@@ -84,7 +84,8 @@ function helpMarkHtml(): string {
         + ` aria-label="${esc(h.mark(name))}" title="${esc(h.markTitle(name, HELP_TOPICS.privacy))}">?</button>`;
 }
 
-function originHtml(origin: PrivacyOrigin): string {
+/** The origin's label of a block (Settings with its link, the last choice for this tree, or none). */
+export function privacyOriginHtml(origin: PrivacyOrigin): string {
     const p = strings.privacy;
     if (origin === 'settings') {
         const link = `<button type="button" class="link-button" data-pv-settings>${esc(p.originSettingsLink)}</button>`;
@@ -106,14 +107,14 @@ export function privacyBlockHtml(o: PrivacyBlockOptions): string {
     const hid = `${o.name}-h`;
     if (o.line !== undefined) {
         return `<div class="${cls}" role="group" aria-labelledby="${esc(hid)}" data-pv-name="${esc(o.name)}">`
-            + `<div class="pv-h"><span class="pv-t" id="${esc(hid)}">${esc(o.title ?? p.label)}</span>${originHtml(o.origin)}${helpMarkHtml()}</div>`
+            + `<div class="pv-h"><span class="pv-t" id="${esc(hid)}">${esc(o.title ?? p.label)}</span>${privacyOriginHtml(o.origin)}${helpMarkHtml()}</div>`
             + `<p class="pv-line">${o.line}</p>${extra}</div>`;
     }
     const tCls = o.heading === 'section' ? 'pv-t pv-t--sec' : o.heading === 'setting' ? 'pv-t pv-t--set' : 'pv-t';
     const radios = PRIVACY_ORDER.map(m => `<label class="pv-radio"><input type="radio" name="${esc(o.name)}" value="${m}"${m === o.mode ? ' checked' : ''}>`
         + `<span>${esc(privacyModeLabel(m, o.short === true))}</span></label>`).join('');
     return `<div class="${cls}" role="group" aria-labelledby="${esc(hid)}" data-pv-name="${esc(o.name)}">`
-        + `<div class="pv-h"><span class="${tCls}" id="${esc(hid)}">${esc(o.title ?? p.label)}</span>${originHtml(o.origin)}${helpMarkHtml()}</div>`
+        + `<div class="pv-h"><span class="${tCls}" id="${esc(hid)}">${esc(o.title ?? p.label)}</span>${privacyOriginHtml(o.origin)}${helpMarkHtml()}</div>`
         + `<div class="pv-radios" role="radiogroup" aria-labelledby="${esc(hid)}">${radios}</div>`
         + `<p class="pv-desc">${esc(privacyDescText(o.mode))}</p>`
         + (o.selfLine ? `<p class="pv-self">${esc(p.selfOnly)}</p>` : '')
@@ -315,7 +316,7 @@ export function privacyTvRows(o: { mode: PrivacyMode; origin: PrivacyOrigin; liv
             + `<span class="tv-xopt-dot" aria-hidden="true">${on ? '●' : '○'}</span><span class="tv-xopt-text">${esc(privacyModeLabel(m))}</span></button>`;
     };
     return '<div class="pv" role="group" aria-labelledby="tv-pv-h">'
-        + `<div class="pv-h"><span class="tv-xlab" id="tv-pv-h">${esc(p.label)}</span>${originHtml(o.origin)}${helpMarkHtml()}</div>`
+        + `<div class="pv-h"><span class="tv-xlab" id="tv-pv-h">${esc(p.label)}</span>${privacyOriginHtml(o.origin)}${helpMarkHtml()}</div>`
         + `<div class="tv-xrows" role="radiogroup" aria-labelledby="tv-pv-h">${PRIVACY_ORDER.map(pick).join('')}</div>`
         + `<p class="pv-desc">${esc(privacyDescText(o.mode))}</p>`
         + '</div>';

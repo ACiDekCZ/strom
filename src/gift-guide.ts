@@ -90,6 +90,8 @@ export interface GiftStartOptions {
     signature: string;
     now: Date;
     storage?: StorageLike | null;
+    /** The mode the other living start with when nothing is remembered: Settings' default of the outputs (spec 151 S11.3). */
+    othersDefault?: PrivacyMode;
 }
 
 /**
@@ -127,6 +129,7 @@ export function giftGuideStart(o: GiftStartOptions): GiftState {
         return { treeId: o.treeId, mode: o.mode, recipients: [...o.recipients], settings, step: 1, done, memory };
     }
     const settings = defaultGiftSettings(chosen, giftDefaultLetter(o.data, chosen, o.lang, o.signature, o.now));
+    if (o.othersDefault) settings.privacy.others = o.othersDefault;
     return { treeId: o.treeId, mode: o.mode, recipients: [...o.recipients], settings, step: 1, done: new Set(), memory: null };
 }
 

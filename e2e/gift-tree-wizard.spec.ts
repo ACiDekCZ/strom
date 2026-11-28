@@ -95,7 +95,9 @@ test('from the person menu: steps 1 to 3, an exception in full changes the numbe
     // The other living's modes named and ordered as every output's block (spec 151 §9), the label tied to its select.
     await expect(dialog.locator('[data-gk="others"] option')).toHaveText(['Full details', 'Initials + birth year', 'Surname only', 'Hide names']);
     await expect(dialog.getByLabel('Other living people', { exact: false }).first()).toHaveAttribute('data-gk', 'others');
-    await expect(dialog.locator('.gift-others .pv-origin')).toHaveText('last used for this tree');
+    // Nothing remembered for this person yet: the mode is Settings' default, with its link (spec 151 S11.3).
+    await expect(dialog.locator('.gift-others .pv-origin')).toHaveText('default from Settings');
+    await expect(dialog.locator('.gift-others .pv-origin button')).toHaveText('Settings');
     await expect(dialog.locator('.gift-others .help-mark')).toBeVisible();
     await dialog.locator('[data-gk="others"]').selectOption('full');
     await expect(sens.locator('[data-gk="osens-sources"]')).toBeEnabled();
@@ -131,6 +133,8 @@ test('from the person menu: steps 1 to 3, an exception in full changes the numbe
     await dialog.locator('#gift-nav [data-step="3"]').click();
     await expect(dialog.locator('#gift-sub')).toHaveText('step 3 of 6: Living people');
     await expect(livingRow(dialog, 'Sarah Walsh').locator('input')).toBeChecked();
+    // Remembered for this person now: the origin says so.
+    await expect(dialog.locator('.gift-others .pv-origin')).toHaveText('last used for this tree');
 
     // Start over with defaults: no exception, no "Last time".
     await dialog.locator('#gift-nav [data-step="1"]').click();
