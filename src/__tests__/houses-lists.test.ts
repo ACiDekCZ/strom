@@ -17,7 +17,7 @@ import '../ui/person-list-rule-near.js';
 import { withYears } from '../ui/person-list-rule-house.js';
 import { getStringsForLang, setLanguage } from '../strings.js';
 import { DEFAULT_STATS_OPTIONS, STATS_GROUPS, defaultSort, isValueTopic, sortRows as sortStatsRows, statsContext, statsCsv, statsGroupsOf, statsTable } from '../tree-stats.js';
-import { housePeriodText, houseRowTargetHtml, houseStatsParts, houseStatsSentencesHtml } from '../ui/tree-stats-ui.js';
+import { housePeriodText, houseRowLabelHtml, houseRowTargetHtml, houseStatsParts, houseStatsSentencesHtml } from '../ui/tree-stats-ui.js';
 import { findHousesByQuery, houseOfDetailMatch, searchHousesOf } from '../house-search.js';
 import { detailMatch } from '../search-filter.js';
 import { normalizeSearchText } from '../name-search.js';
@@ -182,7 +182,7 @@ describe('Statistics › Houses by house or by town (spec 145 T9)', () => {
         expect(defaultSort('houses', byTown)).toBe('count');
         const t = table(data);
         const bel = t.rows.find(r => r.key === 'belokamen|16')!;
-        expect(bel.house).toEqual({ id: 'belokamen|16', period: { from: 1801, to: 1934 } });
+        expect(bel.house).toEqual({ id: 'belokamen|16', period: { from: 1801, to: 1934 }, no: 'čp.\u00a016' });
         expect(housePeriodText(bel.house!.period)).toBe('1801–1934');
         expect(housePeriodText({ from: 1880, to: 1880 })).toBe('1880');
         expect(housePeriodText(undefined)).toBe('');
@@ -192,6 +192,22 @@ describe('Statistics › Houses by house or by town (spec 145 T9)', () => {
         const o = table(older);
         expect(sortStatsRows(o.rows, 'value', 'cs').map(r => r.key)).toEqual(['mlynkovice|8', 'belokamen|16']);
         expect(sortStatsRows(o.rows, 'count', 'cs').map(r => r.key)).toEqual(['belokamen|16', 'mlynkovice|8']);
+    });
+
+    it('by house: a long town shortens, the house\'s number has its own part and stays seen (145 T9, check 1128)', () => {
+        const d = village();
+        const long = 'Bělokamen nad Vltavou u Horních Pohořelic';
+        for (const p of Object.values(d.persons)) if (p.birthPlace === 'Bělokamen') p.birthPlace = long;
+        for (const p of Object.values(d.persons)) for (const e of p.events ?? []) if (e.place === 'Bělokamen') e.place = long;
+        const row = table(d).rows.find(r => r.house?.no === 'čp.\u00a016')!;
+        expect(row).toBeDefined();
+        const html = houseRowLabelHtml(row, 'ds-grid', '');
+        expect(html).toMatch(/^<span class="ds-hl"><span class="ds-town">[^<]+<\/span> <span class="ds-no">čp.\u00a016<\/span><\/span>$/);
+        expect(html.replace(/<[^>]+>/g, '')).toBe(row.label);
+        // The search's marks in both parts; by town and without a house: the label as it was.
+        expect(houseRowLabelHtml(row, 'ds-grid', '16')).toContain('<span class="ds-no">čp.\u00a0<mark');
+        expect(houseRowLabelHtml(row, 'ds-grid--towns', '')).not.toContain('ds-no');
+        expect(houseRowLabelHtml({ ...row, house: undefined }, 'ds-grid', '')).not.toContain('ds-no');
     });
 
     it('by town: each person once over the town\'s houses, and its number of houses', () => {

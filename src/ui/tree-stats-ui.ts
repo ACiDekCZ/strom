@@ -373,6 +373,18 @@ export function houseRowTargetHtml(row: StatsRow, active: boolean): string {
         + `<span class="ds-house-t">${esc(text)}</span><span class="ds-house-g" aria-hidden="true">›</span></button>`;
 }
 
+/**
+ * A row's label; a house's (by house) as its town and its number, so a long town name shortens and the number
+ * stays seen (spec 145 T9, check 1128): "Bělokamen nad Vltavou u Horních…  čp. 16".
+ */
+export function houseRowLabelHtml(row: StatsRow, hg: '' | 'ds-grid' | 'ds-grid--towns', q: string): string {
+    const part = (text: string): string => (q ? highlightHtml(text, q) : esc(text));
+    const no = row.house?.no;
+    if (hg !== 'ds-grid' || !no || !row.label.endsWith(no) || row.label.length === no.length) return part(row.label);
+    const town = row.label.slice(0, row.label.length - no.length).trimEnd();
+    return `<span class="ds-hl"><span class="ds-town">${part(town)}</span> <span class="ds-no">${part(no)}</span></span>`;
+}
+
 /** A house's period as the row shows it ("1781–1923"; one year when it starts and ends in it). */
 export function housePeriodText(period: { from: number; to: number } | undefined): string {
     if (!period) return '';
@@ -1101,7 +1113,7 @@ export const statsWindowMethods = uiModule({
             if (row.town) v2.push(`<span class="v2">${esc(I.statsTownHouses(row.town.houses))}</span>`);
             const period = hg === 'ds-grid' ? housePeriodText(row.house?.period) : '';
             if (period) v2.push(`<span class="ds-sub">${esc(period)}</span>`);
-            const label = q2 ? highlightHtml(row.label, q2) : esc(row.label);
+            const label = houseRowLabelHtml(row, hg, q2);
             const attrs = r.active
                 ? ` tabindex="${i === tabStop ? 0 : -1}" title="${esc(t.rowTitle(row.count) + (row.house ? t.houseKey : ''))}"`
                 : '';

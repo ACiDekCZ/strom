@@ -25,7 +25,7 @@ import { ageBirthDate } from './recorded-age.js';
 import { birthYearOf, deathAgeOf, deathDateOf } from './tree-overview.js';
 import { feminineFormIn, isGapOnlyName, surnameKey, withSurnameRules } from './surnames.js';
 import { knownStreets, placeKey, townOfPlace } from './places.js';
-import { collectHouses, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
+import { collectHouses, houseLabel, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
 import { placeAliasMap, placeRecordOf, variantGroupKey, type PlaceGroupContext } from './place-groups.js';
 import type { BridgePlaces } from './places-bridge.js';
 import type { KnownStreets } from './streets.js';
@@ -115,8 +115,8 @@ export interface StatsRow {
     muted?: boolean;
     /** The tie of the order by value: houses by town, then number (collectHouses' order). */
     rank?: number;
-    /** Houses by house (spec 145 T9): the house and the years of its facts. */
-    house?: { id: HouseId; period?: { from: number; to: number } };
+    /** Houses by house (spec 145 T9): the house, the years of its facts and its number as the label ends with it ("čp. 16"). */
+    house?: { id: HouseId; period?: { from: number; to: number }; no?: string };
     /** Houses by town (spec 145 T9): the town's key and its houses with a person of the scope. */
     town?: { key: string; name: string; houses: number };
 }
@@ -847,7 +847,7 @@ function houseRows(data: StromData, ids: readonly PersonId[], ctx: StatsContext,
         const h = byId.get(row.key);
         if (h) {
             row.rank = h.rank;
-            row.house = { id: h.house.id, ...(h.house.period ? { period: { ...h.house.period } } : {}) };
+            row.house = { id: h.house.id, ...(h.house.period ? { period: { ...h.house.period } } : {}), no: houseLabel(h.house.text) };
             continue;
         }
         const town = towns.get(row.key);

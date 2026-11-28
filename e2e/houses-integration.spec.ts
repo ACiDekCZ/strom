@@ -376,6 +376,32 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         await expect(win.locator('.ds-sum2')).toContainText('Married into the house: 1 of');
     });
 
+    test('the Statistics\' Houses by house on a wide window: a long town shortens, each house\'s number stays seen (145 T9)', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+        await openApp(page);
+        const long = 'Bělokamen nad Vltavou u Horních Pohořelic a Dolních Mlýnků';
+        const people = JSON.parse(JSON.stringify(PEOPLE).replaceAll('"Bělokamen"', JSON.stringify(long))) as typeof PEOPLE;
+        await seedTree(page, people, 'Prouzal', 'hostivit');
+        await page.evaluate(() => window.Strom.UI.showActiveTreeStats());
+        const win = page.locator('#tree-stats-modal .modal.stv');
+        await win.locator('.stv-topic[data-topic="houses"]').click();
+        const rows = win.locator('.stv-vbody .stv-row:has(.ds-no)');
+        await expect(rows.first()).toBeVisible();
+        const seen = await rows.evaluateAll(els => els.map((row) => {
+            const val = row.querySelector<HTMLElement>('.stv-val')!.getBoundingClientRect();
+            const town = row.querySelector<HTMLElement>('.ds-town')!;
+            const no = row.querySelector<HTMLElement>('.ds-no')!;
+            const n = no.getBoundingClientRect();
+            return { town: town.textContent, no: no.textContent, inside: n.width > 0 && n.left >= val.left - 0.5 && n.right <= val.right + 0.5, townCut: town.scrollWidth > town.clientWidth };
+        }));
+        const inLong = seen.filter(r => r.town === long);
+        expect(inLong.map(r => r.no).sort()).toEqual(['čp.\u00a016', 'čp.\u00a040', 'čp.\u00a07', 'čp.\u00a09']);
+        for (const r of inLong) expect(r, r.no ?? '').toMatchObject({ inside: true, townCut: true });
+        // A short town is not cut, its number seen all the same.
+        for (const r of seen.filter(x => x.town !== long)) expect(r, r.no ?? '').toMatchObject({ inside: true, townCut: false });
+    });
+
     test('a tree without a house has no topic Houses', async ({ page }) => {
         await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
         await openApp(page);

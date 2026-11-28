@@ -30981,6 +30981,10 @@
             .stv .stv-row.is-link:hover .ds-house { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
         }
         .stv-row .ds-sub { display: none; }
+        /* A house's row (spec 145 T9, check 1128): a long town shortens, the house's number stays seen. */
+        .stv .stv-row .ds-hl { display: flex; align-items: baseline; column-gap: 0.3em; min-width: 0; }
+        .stv .stv-row .ds-hl > .ds-town { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .stv .stv-row .ds-hl > .ds-no { flex: none; white-space: nowrap; }
         .modal.stv .ds-sum2 { margin: 0; padding: 0 14px 8px; font-size: 13px; line-height: 1.45; color: var(--text-light); }
         .modal.stv .ds-sum2[hidden] { display: none; }
         .modal.stv .ds-sum2 .tov-link { padding: 0; border-radius: 2px; font-size: 13px; }
