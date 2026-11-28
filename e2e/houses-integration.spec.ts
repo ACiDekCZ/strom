@@ -441,6 +441,38 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         for (const r of seen.filter(x => x.town !== long)) expect(r, r.no ?? '').toMatchObject({ inside: true, townCut: false });
     });
 
+    test('the Statistics\' Houses on a phone: the longest family\'s long house flows in its sentence, the comma after it on its last line, and opens its page (145)', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+        await openApp(page);
+        const long = 'Bělokamen nad Mlýnkovickou u Kvitelkova Hrádku a Prouzalova Dvora';
+        const people = JSON.parse(JSON.stringify(PEOPLE).replaceAll('"Bělokamen"', JSON.stringify(long))) as typeof PEOPLE;
+        await seedTree(page, people, 'Prouzal', 'hostivit');
+        await page.evaluate(() => window.Strom.UI.showActiveTreeStats());
+        const win = page.locator('#tree-stats-modal .modal.stv');
+        // A phone picks the topic in its sheet.
+        await win.locator('.stv-pbtn[data-stv="topic-sheet"]').click();
+        await page.locator('.stv-sheet [data-topic="houses"]').click();
+        await expect(page.locator('.stv-sheet')).toHaveCount(0);
+        const link = win.locator('.ds-sum2 .tov-link[data-stv="house"]');
+        await expect(link).toHaveText(`${long} čp.\u00a016`);
+        const flow = await link.evaluate((a) => {
+            const lines = a.getClientRects();
+            const after = a.nextSibling!;
+            const r = document.createRange();
+            r.setStart(after, 0);
+            r.setEnd(after, 1);
+            const comma = r.getBoundingClientRect();
+            const last = lines[lines.length - 1];
+            const box = a.closest('.ds-sum2')!;
+            return { lines: lines.length, char: after.textContent!.charAt(0), sameLine: Math.abs(comma.top - last.top) < 2, wide: box.scrollWidth <= box.clientWidth };
+        });
+        expect(flow).toEqual({ lines: flow.lines, char: ',', sameLine: true, wide: true });
+        expect(flow.lines).toBeGreaterThan(1);
+        await link.click();
+        await expect(housePage(page)).toBeVisible();
+    });
+
     test('a tree without a house has no topic Houses', async ({ page }) => {
         await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
         await openApp(page);

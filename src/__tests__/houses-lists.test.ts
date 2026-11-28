@@ -259,9 +259,9 @@ describe('Statistics › Houses by house or by town (spec 145 T9)', () => {
         setLanguage('cs');
         const t = table(data);
         const html = houseStatsSentencesHtml(t, true);
-        expect(html).toContain(`Nejdéle jedna rodina: <button type="button" class="tov-link" data-stv="house" data-id="belokamen|16">Bělokamen čp.\u00a016</button>, ${t.houses!.longest!.years} let`);
+        expect(html).toContain(`Nejdéle jedna rodina: <a href="#" class="tov-link" data-stv="house" data-id="belokamen|16">Bělokamen čp.\u00a016</a>, ${t.houses!.longest!.years} let`);
         expect(html).toContain(' · Přiženění nebo přivdání:');
-        expect(houseStatsSentencesHtml(t, false)).not.toContain('<button');
+        expect(houseStatsSentencesHtml(t, false)).not.toContain('<a ');
         expect(houseStatsSentencesHtml(t, false)).toBe(houseStatsParts(t).join(' · '));
     });
 

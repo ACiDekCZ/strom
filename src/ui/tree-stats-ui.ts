@@ -352,7 +352,9 @@ export function houseStatsSentencesHtml(t: StatsTable, link: boolean): string {
     if (h.longest) {
         const mark = '\u0000';
         const title = link
-            ? `<button type="button" class="tov-link" data-stv="house" data-id="${esc(h.longest.id)}">${esc(h.longest.title)}</button>`
+            // An anchor, not a button: a button stays one box however it is set, so a long town wrapped
+            // it into a block and the comma after it began the next line at 390px (145).
+            ? `<a href="#" class="tov-link" data-stv="house" data-id="${esc(h.longest.id)}">${esc(h.longest.title)}</a>`
             : esc(h.longest.title);
         out.push(esc(I.statsLongest(mark, h.longest.years)).replace(mark, title));
     }
@@ -1328,7 +1330,7 @@ export const statsWindowMethods = uiModule({
                 }
                 if (what === 'topic-sheet') { this.showTreeStatsTopicSheet(); return; }
                 if (what === 'scope-sheet') { this.showTreeStatsScopeSheet(); return; }
-                if (what === 'house') { if (r.active && act.dataset.id) this.openHouse(act.dataset.id, OVERLAY_ID); return; }
+                if (what === 'house') { e.preventDefault(); if (r.active && act.dataset.id) this.openHouse(act.dataset.id, OVERLAY_ID); return; }
             }
             const topic = el.closest<HTMLElement>('.stv-topic');
             if (topic?.dataset.topic) { this.setTreeStatsTopic(topic.dataset.topic as StatsTopic); return; }
