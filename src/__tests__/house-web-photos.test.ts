@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings, StromData } from '../types.js';
 import type { HouseResearch } from '../house-bridge.js';
 import { collectHouses, type TreeHouse } from '../houses.js';
-import { buildHousePageDocument, housePicturesOf } from '../house-page.js';
+import { buildHousePage, buildHousePageDocument, housePicturesOf, pictureSrc } from '../house-page.js';
 import { defaultBookOptions } from '../book-options.js';
 import { buildFamilyBook } from '../book.js';
 import { buildPageSet } from '../family-pages.js';
@@ -130,6 +130,73 @@ describe('the house pages of a set of family pages', () => {
         expect(webImgs(page())).toEqual([HOUSE_IMG, TOWN_IMG]);
         expect(webImgs(page(false))).toEqual([]);
         expect(page(false)).toContain(`href="${TOWN_IMG}"`);
+    });
+});
+
+describe('a picture given as a page (1128): a Commons file page drawn from Special:FilePath, another page only linked', () => {
+    const COMMONS_PAGE = 'https://commons.wikimedia.org/wiki/File:N%C3%A1ves_od_kaple.jpg';
+    const COMMONS_SRC = 'https://commons.wikimedia.org/wiki/Special:FilePath/N%C3%A1ves_od_kaple.jpg?width=800';
+    const OTHER_PAGE = 'https://www.example.org/obec/fotogalerie';
+
+    it('pictureSrc: the Commons file page becomes Special:FilePath, a picture\'s own address stays, another page is null', () => {
+        expect(pictureSrc('https://commons.wikimedia.org/wiki/File:X.jpg')).toBe('https://commons.wikimedia.org/wiki/Special:FilePath/X.jpg?width=800');
+        expect(pictureSrc(COMMONS_PAGE)).toBe(COMMONS_SRC);
+        // Diacritics and a space written as such: one name, the space as an underscore, encoded.
+        expect(pictureSrc('https://commons.wikimedia.org/wiki/File:Náves od kaple.jpg')).toBe(COMMONS_SRC);
+        expect(pictureSrc('https://commons.wikimedia.org/wiki/File:Kaple_(Bělokamen),_1912.jpg'))
+            .toBe('https://commons.wikimedia.org/wiki/Special:FilePath/Kaple_(B%C4%9Blokamen)%2C_1912.jpg?width=800');
+        expect(pictureSrc('https://commons.m.wikimedia.org/wiki/File:X.jpg')).toBe('https://commons.wikimedia.org/wiki/Special:FilePath/X.jpg?width=800');
+        expect(pictureSrc('https://commons.wikimedia.org/w/index.php?title=File:X.jpg&oldid=1')).toBe('https://commons.wikimedia.org/wiki/Special:FilePath/X.jpg?width=800');
+        expect(pictureSrc('https://cs.wikipedia.org/wiki/B%C4%9Blokamen#/media/Soubor:X.jpg')).toBe('https://commons.wikimedia.org/wiki/Special:FilePath/X.jpg?width=800');
+        const upload = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/X.jpg';
+        expect(pictureSrc(upload)).toBe(upload);
+        expect(pictureSrc('https://commons.wikimedia.org/wiki/Special:FilePath/X.jpg?width=800')).toBe('https://commons.wikimedia.org/wiki/Special:FilePath/X.jpg?width=800');
+        expect(pictureSrc(HOUSE_IMG)).toBe(HOUSE_IMG);
+        expect(pictureSrc('https://example.org/foto/kaple.JPEG')).toBe('https://example.org/foto/kaple.JPEG');
+        expect(pictureSrc(OTHER_PAGE)).toBeNull();
+        expect(pictureSrc('https://commons.wikimedia.org/wiki/Category:B%C4%9Blokamen')).toBeNull();
+        expect(pictureSrc('not a url')).toBeNull();
+    });
+
+    const pages = (): HouseResearch => {
+        const r = withPictures();
+        r.look!.images = [{ url: COMMONS_PAGE, license: 'CC BY 4.0', credit: 'Archiv Brodek' }];
+        r.town!.pictures = [{ id: 'i1', url: OTHER_PAGE, license: 'CC BY-SA 4.0', credit: 'Jan Brodský', shows: 'Náves od kaple, 1912' }];
+        return r;
+    };
+    const data = houseTree();
+    const house = houseOf(data, HOUSE_ID);
+
+    it('the house page in the app and the saved one: <img> from Special:FilePath, its caption links the file page; the other page caption only', () => {
+        for (const html of [buildHousePage(data, house, pages(), 'app', { lang: 'en', now: HOUSE_NOW }),
+            buildHousePageDocument(data, house, pages(), { lang: 'en', now: HOUSE_NOW })]) {
+            expect(webImgs(html)).toEqual([COMMONS_SRC]);
+            expect(html).toContain(`href="${COMMONS_PAGE}"`);
+            expect(html).toContain('Archiv Brodek · CC BY 4.0');
+            expect(html).toContain(`href="${OTHER_PAGE}"`);
+            expect(html).toContain('Jan Brodský · CC BY-SA 4.0');
+            expect(html).toContain('Náves od kaple, 1912');
+        }
+        expect(housePicturesOf(pages())).toBe(true);
+        const onlyPage = pages();
+        onlyPage.look!.images = [];
+        expect(housePicturesOf(onlyPage)).toBe(false);
+    });
+
+    it('the book and the family pages the same', () => {
+        const ch = buildFamilyBook(houseTree(), {
+            ...defaultBookOptions('en'), selection: { kind: 'tree' }, privacy: 'full',
+            parts: { ...defaultBookOptions('en').parts, houses: true },
+        }, { dateLabel: 'x', now: HOUSE_NOW, houseResearch: h => (h.id === HOUSE_ID ? pages() : null) });
+        expect(webImgs(ch)).toEqual([COMMONS_SRC]);
+        expect(ch).toContain(`href="${COMMONS_PAGE}"`);
+        expect(ch).toContain(`href="${OTHER_PAGE}"`);
+        expect(ch).toContain('book-house-fig--link');
+        const rod = rods(buildLineages(data)).find(r => r.surname === 'Prouzal')!;
+        const set = buildPageSet(data, { kind: 'rods', rods: [rod.id] }, { lang: 'en', now: HOUSE_NOW, houseResearch: new Map([[HOUSE_ID, pages()]]) });
+        const html = buildPageSetHtml(set);
+        expect(webImgs(html)).toEqual([COMMONS_SRC]);
+        expect(html).toContain(`href="${OTHER_PAGE}"`);
     });
 });
 

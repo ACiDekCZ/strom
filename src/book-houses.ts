@@ -30,7 +30,7 @@ import { getStringsForLang } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
 import { houseInteresting, houseTitle, type TreeHouse } from './houses.js';
-import { houseTreeRows } from './house-page.js';
+import { houseTreeRows, pictureSrc } from './house-page.js';
 import { researchSourceRef } from './research-link.js';
 import { houseCoordsText, houseSureText, type HouseMapPoint } from './house-map.js';
 import type { HouseMapShot } from './house-map-shot.js';
@@ -68,9 +68,11 @@ function hostOf(url: string): string {
  */
 function picturesHtml(research: HouseResearch | null, web: boolean, seen: Set<string>, townLabel: string): string {
     const fig = (url: string, what: string, by: string): string => {
-        const img = web ? `<img class="book-house-img" src="${esc(url)}" alt="" referrerpolicy="no-referrer">` : '';
+        // A Commons file page drawn from its Special:FilePath; another page only linked (pictureSrc).
+        const src = web ? pictureSrc(url) : null;
+        const img = src ? `<img class="book-house-img" src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : '';
         const link = `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(hostOf(url))} ↗</a>`;
-        return `<figure class="book-house-fig${web ? '' : ' book-house-fig--link'}">${img}<figcaption>`
+        return `<figure class="book-house-fig${img ? '' : ' book-house-fig--link'}">${img}<figcaption>`
             + `${what ? `<span class="book-house-fig-what">${esc(what)}</span>` : ''}`
             + `<span class="book-house-fig-by">${by ? `${esc(by)} · ` : ''}${link}</span></figcaption></figure>`;
     };

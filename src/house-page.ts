@@ -725,23 +725,66 @@ const outLink = (url: string, text: string): string =>
 
 /** The house has pictures an output may show (its own under a free licence, its town's): the switch Web photos is offered. */
 export function housePicturesOf(r: HouseResearch | null): boolean {
-    return !!r && ((r.look?.images ?? []).some(im => im.license && im.url && safeHttpUrl(im.url))
-        || (r.town?.pictures ?? []).some(p => safeHttpUrl(p.url)));
+    const shown = (url: string | undefined): boolean => { const u = url ? safeHttpUrl(url) : null; return !!u && !!pictureSrc(u); };
+    return !!r && ((r.look?.images ?? []).some(im => im.license && shown(im.url))
+        || (r.town?.pictures ?? []).some(p => shown(p.url)));
+}
+
+/** The file namespace of a wiki address (Commons says File:, a Wikipedia its own language's word). */
+const WIKI_FILE_NS = /^(?:File|Image|Soubor|Súbor|Datei|Bild|Plik|Fichier|Archivo)$/i;
+/** A path that is a picture itself (by its extension). */
+const IMAGE_PATH = /\.(?:jpe?g|png|webp|gif|svg|tiff?)$/i;
+/** Hosts whose addresses are pictures themselves. */
+const IMAGE_HOSTS = new Set(['upload.wikimedia.org']);
+
+/** The file's name from a wiki title ("File:Náves 1912.jpg" → "Náves_1912.jpg"), null when it is not a file. */
+function wikiFileName(title: string): string | null {
+    let t = title;
+    try { t = decodeURIComponent(title); } catch { /* left as written */ }
+    const at = t.indexOf(':');
+    if (at <= 0 || !WIKI_FILE_NS.test(t.slice(0, at))) return null;
+    const name = t.slice(at + 1).trim().replace(/ /g, '_');
+    return name ? name : null;
+}
+
+/**
+ * The address an <img> of a house or town picture takes (issue 1128): the research often gives the Wikimedia
+ * Commons page of the file (`…/wiki/File:<name>`, also a Wikipedia's file page or its `#/media/File:` view), which
+ * is a page, not a picture — it becomes Commons' `Special:FilePath/<name>?width=800`, which redirects to the
+ * picture. A picture's own address (upload.wikimedia.org, or a path ending in an image extension) stays as it is.
+ * Any other address is a page: null, no <img> (the caption with its author, licence and link stays).
+ */
+export function pictureSrc(url: string): string | null {
+    let u: URL;
+    try { u = new URL(url); } catch { return null; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const host = u.hostname.toLowerCase();
+    if (IMAGE_HOSTS.has(host)) return url;
+    if (/(^|\.)(wikimedia|wikipedia)\.org$/.test(host)) {
+        const fromPath = u.pathname.startsWith('/wiki/') ? u.pathname.slice(6) : '';
+        // Already the picture (Special:FilePath / Special:Redirect/file): as it is.
+        if (/^Special(?::|%3A)(?:FilePath|Redirect)\b/i.test(fromPath)) return url;
+        const media = u.hash.match(/^#\/media\/(.+)$/)?.[1] ?? '';
+        const name = wikiFileName(media) ?? wikiFileName(fromPath) ?? wikiFileName(u.searchParams.get('title') ?? '');
+        if (name) return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=800`;
+    }
+    return IMAGE_PATH.test(u.pathname) ? url : null;
 }
 
 /** The page shows the pictures from the web: always in the app, in the file by the setting (spec 145 T8, default on). */
 const webPictures = (c: Ctx): boolean => c.app || c.opts.webPhotos !== false;
 
 /**
- * A picture of the house or the town ('' when the page only links to it). In the file an empty alt and no fixed
+ * A picture of the house or the town ('' when the page only links to it, or its address is a page: `pictureSrc`). In the file an empty alt and no fixed
  * height (`hp-img--web`): without the network the picture takes no room and no broken mark shows — the caption with
  * its author, licence and link says what it is. No script (no onerror): the file stays without one.
  */
 function pictureImg(c: Ctx, url: string, alt: string): string {
-    if (!webPictures(c)) return '';
+    const src = webPictures(c) ? pictureSrc(url) : null;
+    if (!src) return '';
     return c.app
-        ? `<img class="hp-img" src="${esc(url)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer">`
-        : `<img class="hp-img hp-img--web" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+        ? `<img class="hp-img" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer">`
+        : `<img class="hp-img hp-img--web" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
 }
 
 /** A house number without its marker ("čp. 16" → "16"), to tell a field name at this house. */
