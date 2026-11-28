@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
-    buildBuiltinReport, healthSteps, healthSummary, compareReports, sameScope, healthSourcesFor,
+    buildBuiltinReport, healthScopePeople, healthScopeRoot, healthSteps, healthSummary, compareReports, sameScope, healthSourcesFor,
     sanitizeHealthReports, keepHealthReports, healthReportId, HEALTH_BACKUP_DAYS,
     type BuiltinFacts, type HealthReport,
 } from '../tree-health.js';
+import type { StromData } from '../types.js';
 
 /** The tree check's report as data (spec 091, the built-in part). */
 
@@ -144,5 +145,40 @@ describe('kept reports', () => {
     it('healthSteps reads the rows as they are (a stored report keeps its steps)', () => {
         const r = buildBuiltinReport(clean({ parts: 2 }), { kind: 'tree' }, NOW);
         expect(healthSteps(r)).toEqual(r.steps);
+    });
+});
+
+describe('a scope\'s people and the person whose ancestors it counts (spec 091 D1, N3)', () => {
+    const p = (id: string, extra: Record<string, unknown> = {}) => ({
+        id, firstName: id, lastName: 'Lhoták', gender: 'male', isPlaceholder: false, parentIds: [], childIds: [], partnerships: [], ...extra,
+    });
+    const data = {
+        persons: {
+            a: p('a'), b: p('b', { importId: 'I2' }), c: p('c', { importId: 'I2' }), d: p('d', { importId: 'I1' }),
+            x: p('x', { importId: 'I2', isPlaceholder: true }),
+        },
+    } as unknown as Pick<StromData, 'persons'>;
+
+    it('an import\'s report without its people covers the people its file brought', () => {
+        expect([...healthScopePeople({ kind: 'import', importId: 'I2' }, data)!].sort()).toEqual(['b', 'c']);
+        expect([...healthScopePeople({ kind: 'import', importId: 'I1' }, data)!]).toEqual(['d']);
+    });
+
+    it('people given win; a file without a record, or one whose people are gone, covers the whole tree', () => {
+        expect([...healthScopePeople({ kind: 'import', merge: true, personIds: ['a'] }, data)!]).toEqual(['a']);
+        expect(healthScopePeople({ kind: 'import' }, data)).toBeNull();
+        expect(healthScopePeople({ kind: 'import', importId: 'I9' }, data)).toBeNull();
+        expect(healthScopePeople({ kind: 'tree' }, data)).toBeNull();
+        expect([...healthScopePeople({ kind: 'person', id: 'c' }, data)!]).toEqual(['c']);
+    });
+
+    it('ancestors counted from the person checked or the line\'s start person, else the tree\'s own', () => {
+        expect(healthScopeRoot({ kind: 'person', id: 'c' }, data)).toBe('c');
+        expect(healthScopeRoot({ kind: 'line', id: 'G3', personIds: ['d', 'a'] }, data)).toBe('d');
+        expect(healthScopeRoot({ kind: 'line', id: 'G3' }, data)).toBeNull();
+        expect(healthScopeRoot({ kind: 'person', id: 'x' }, data)).toBeNull();
+        expect(healthScopeRoot({ kind: 'person', id: 'gone' }, data)).toBeNull();
+        expect(healthScopeRoot({ kind: 'tree' }, data)).toBeNull();
+        expect(healthScopeRoot({ kind: 'import', importId: 'I2' }, data)).toBeNull();
     });
 });

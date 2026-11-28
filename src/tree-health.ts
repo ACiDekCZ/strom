@@ -3,6 +3,7 @@ import {
     type ResearchHealthBuiltin, type ResearchHealthRow, type ResearchStepKind,
 } from './research-health.js';
 import type { Language } from './strings.js';
+import type { StromData } from './types.js';
 
 /**
  * The tree check (spec 091): its report as data, without the DOM.
@@ -20,6 +21,33 @@ export type HealthScope =
     | { kind: 'line'; id: string; name?: string; personIds?: string[] }
     | { kind: 'person'; id: string }
     | { kind: 'import'; importId?: string; merge?: boolean; personIds?: string[] };
+
+/**
+ * The people of a narrower scope (null: the whole tree). An import's report
+ * without its people (a file loaded, spec 091 D1) covers the people the file
+ * brought: those that carry its import record (Person.importId); a file with
+ * no record (JSON) or whose people are all gone, the whole tree.
+ */
+export function healthScopePeople(scope: HealthScope, data: Pick<StromData, 'persons'>): ReadonlySet<string> | null {
+    if (scope.kind === 'person') return new Set([scope.id]);
+    if (scope.kind === 'line') return scope.personIds ? new Set(scope.personIds) : null;
+    if (scope.kind !== 'import') return null;
+    if (scope.personIds) return new Set(scope.personIds);
+    if (!scope.importId) return null;
+    const ids = Object.values(data.persons).filter(p => !p.isPlaceholder && p.importId === scope.importId).map(p => p.id as string);
+    return ids.length ? new Set(ids) : null;
+}
+
+/**
+ * The person whose ancestors a scope counts (Ancestor coverage): the person
+ * checked, a line's start person (the first of its people); null: the tree's
+ * own (the one in focus or the start person).
+ */
+export function healthScopeRoot(scope: HealthScope, data: Pick<StromData, 'persons'>): string | null {
+    const id = scope.kind === 'person' ? scope.id : scope.kind === 'line' ? scope.personIds?.[0] : undefined;
+    const p = id ? data.persons[id as keyof StromData['persons']] : undefined;
+    return p && !p.isPlaceholder ? p.id : null;
+}
 
 /** The built-in checks a report lists (order of the list in ZADANI_DEV 091 §2, without a research). */
 export const HEALTH_SOURCES = ['errors', 'evidence', 'structure', 'safety', 'ancestors', 'places', 'houses'] as const;

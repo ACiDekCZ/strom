@@ -10,7 +10,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { PersonId, StromData, TreeId } from '../types.js';
-import { healthReportDays, type HealthReport, type HealthScope } from '../tree-health.js';
+import { healthReportDays, healthScopePeople, type HealthReport, type HealthScope } from '../tree-health.js';
 import { researchRunsHealthAi, RESEARCH_HEALTH_ROWS } from '../research-health.js';
 import { researchLinkMark } from '../research-link.js';
 import { shownNameOrEmpty } from '../person-name.js';
@@ -134,11 +134,13 @@ export const treeHealthDialogMethods = uiModule({
                 ${disabled ? 'disabled aria-disabled="true"' : ''}><span>${esc(label)}</span>${more ? '<span class="scope-cv" aria-hidden="true">▾</span>' : ''}</button>`;
         const lineName = st.scope.kind === 'line' ? (st.scope.name ?? st.scope.id) : '';
         const personName = st.scope.kind === 'person' ? healthScopeLabel(st.scope, data) : '';
+        // What an import or a merge added (D1): offered while the choice came from that report, to go back to it.
+        const imported = st.opts.scope?.kind === 'import' ? st.opts.scope : null;
         const segs = [
             seg('tree', h.segTree, false),
             meta.research && lines.length ? seg('line', lineName || h.segLine, true) : '',
             seg('person', personName || h.segPerson, true, !active),
-            st.scope.kind === 'import' ? seg('import', h.scopeImport, false) : '',
+            imported ? seg('import', imported.merge ? h.scopeMerge : h.scopeImport, false) : '',
         ].join('');
         // The built-in checks it runs: the app's always, the research's while it sends them (`health`).
         // Houses (spec 145 T9): only in a tree with houses (one not open here is not read for it).
@@ -232,6 +234,12 @@ export const treeHealthDialogMethods = uiModule({
         if (!st) return;
         if (kind === 'tree') {
             st.scope = { kind: 'tree' };
+            this.healthDialogRedraw();
+            return;
+        }
+        if (kind === 'import') {
+            if (st.opts.scope?.kind !== 'import') return;
+            st.scope = st.opts.scope;
             this.healthDialogRedraw();
             return;
         }
@@ -389,9 +397,12 @@ export const treeHealthDialogMethods = uiModule({
         }]);
     },
 
-    /** "Check again…": the choice over the report, its scope chosen (an import's: the whole tree). */
+    /**
+     * "Check again…": the choice over the report, its scope chosen; an import's with its people (D1), the whole
+     * tree a click away (an import without people of its own, such as a JSON file's new tree: the whole tree).
+     */
     healthCheckAgain(r: HealthRun): void {
-        const scope = r.report.scope.kind === 'import' ? { kind: 'tree' as const } : r.report.scope;
+        const scope = r.report.scope.kind === 'import' && !healthScopePeople(r.report.scope, r.data) ? { kind: 'tree' as const } : r.report.scope;
         this.openTreeHealthDialog({ treeId: r.treeId, scope, ...(r.opts.parentDialogId ? { parentDialogId: r.opts.parentDialogId } : {}) });
     },
 });

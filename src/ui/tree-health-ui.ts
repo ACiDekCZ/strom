@@ -28,7 +28,7 @@ import { hasUnsavedChanges } from '../file-copy.js';
 import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import {
-    buildBuiltinReport, compareReports, healthSummary, sameScope, healthDay, HEALTH_STEPS_SHOWN,
+    buildBuiltinReport, compareReports, healthScopePeople, healthScopeRoot, healthSummary, sameScope, healthDay, HEALTH_STEPS_SHOWN,
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
 import {
@@ -135,8 +135,13 @@ const realPerson = (data: StromData, id: string | null | undefined): Person | nu
     return p && !p.isPlaceholder ? p : null;
 };
 
-/** The person whose ancestors the report counts: the one in focus, for a tree not open its start person. */
-function rootOf(data: StromData, active: boolean): PersonId | null {
+/**
+ * The person whose ancestors the report counts: the person or the line's start person checked; else the one in
+ * focus, for a tree not open its start person.
+ */
+function rootOf(data: StromData, active: boolean, scope: HealthScope): PersonId | null {
+    const checked = healthScopeRoot(scope, data);
+    if (checked) return checked as PersonId;
     if (active) {
         const focus = realPerson(data, TreeRenderer.getFocusPersonId());
         if (focus) return focus.id;
@@ -146,12 +151,10 @@ function rootOf(data: StromData, active: boolean): PersonId | null {
     return realPerson(data, chosen)?.id ?? Object.values(data.persons).find(p => !p.isPlaceholder)?.id ?? null;
 }
 
-/** The people of a narrower scope (null: the whole tree). */
-function scopePeople(scope: HealthScope): ReadonlySet<string> | null {
-    if (scope.kind === 'import') return scope.personIds ? new Set(scope.personIds) : null;
-    if (scope.kind === 'person') return new Set([scope.id]);
-    if (scope.kind === 'line') return scope.personIds ? new Set(scope.personIds) : null;
-    return null;
+/** An import's people for the Data issues' view (undefined: the whole tree). */
+function healthImportIds(scope: HealthScope, data: StromData): string[] | undefined {
+    const people = healthScopePeople(scope, data);
+    return people ? [...people] : undefined;
 }
 
 /** The live session of this tree's research (null: none, or not this tree). */
@@ -253,7 +256,7 @@ export const treeHealthMethods = uiModule({
         if (!checked) return;
         const { data, result } = checked;
         const active = !DataManager.isViewMode() && TreeManager.getActiveTreeId() === treeId;
-        const rootId = rootOf(data, active);
+        const rootId = rootOf(data, active, scope);
         const facts = this.healthFacts(treeId, data, result, scope, rootId);
         const builtin = await researchJob;
         const list = data.healthReports ?? [];
@@ -305,7 +308,7 @@ export const treeHealthMethods = uiModule({
         const host = document.getElementById(HEALTH_ERRORS_ID);
         if (host && !run.older) {
             this.renderHealthErrors(host, treeId, data, result, {
-                filter: opts.filter, focus: opts.focus, personIds: scope.kind === 'import' ? scope.personIds : undefined,
+                filter: opts.filter, focus: opts.focus, personIds: scope.kind === 'import' ? healthImportIds(scope, data) : undefined,
             });
         }
         const section = opts.focus ? 'errors' : opts.section;
@@ -315,7 +318,7 @@ export const treeHealthMethods = uiModule({
 
     /** The facts of the built-in report (each source counted once, on the checked data). */
     healthFacts(treeId: string, data: StromData, result: ValidationResult, scope: HealthScope, rootId: PersonId | null): BuiltinFacts {
-        const people = scopePeople(scope);
+        const people = healthScopePeople(scope, data);
         const shown = this.healthErrorsShown(result, data, treeId, people);
         const counts = validationCounts(shown.issues);
         const persons = Object.values(data.persons).filter(p => !p.isPlaceholder && (!people || people.has(p.id)));
@@ -393,7 +396,7 @@ export const treeHealthMethods = uiModule({
         if (!run || run.treeId !== treeId) return;
         run.data = data;
         run.result = result;
-        const people = scopePeople(run.report.scope);
+        const people = healthScopePeople(run.report.scope, run.data);
         const counts = validationCounts(this.healthErrorsShown(result, data, treeId, people).issues);
         const total = counts.errors + counts.warnings + counts.traces;
         const overlay = overlayEl();
@@ -592,7 +595,7 @@ export const treeHealthMethods = uiModule({
                 return { title: h.stepBackup(step.n ?? 0), why: h.stepBackupWhy, act: h.stepBackupAct, changes: false, mark };
             case 'errors': {
                 // The kinds of the first errors, as the Data issues name them.
-                const kinds = [...new Set(this.healthErrorsShown(r.result, r.data, r.treeId, scopePeople(r.report.scope)).issues
+                const kinds = [...new Set(this.healthErrorsShown(r.result, r.data, r.treeId, healthScopePeople(r.report.scope, r.data)).issues
                     .filter(i => i.severity === 'error').map(i => translateValidationType(i.type)))];
                 return { title: h.stepErrors(step.count), why: kinds.slice(0, 2).join('; '), act: h.stepErrorsAct, changes: false, mark };
             }
@@ -844,7 +847,7 @@ export const treeHealthMethods = uiModule({
             case 'noSource': {
                 if (!(await this.healthOpenTree(r))) return;
                 const opts = r.opts;
-                const people = scopePeople(r.report.scope);
+                const people = healthScopePeople(r.report.scope, r.data);
                 const ids = (data: StromData): PersonId[] => evidenceIds(data, 'noSource', null).filter(id => !people || people.has(id));
                 this.closeTreeHealthReport(false);
                 if (this.isTreeOverviewOpen()) this.closeTreeOverview();
