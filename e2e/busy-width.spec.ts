@@ -1,7 +1,7 @@
 /**
  * A button keeps its width while it works (waiting buttons §1.2): its working words are drawn with it from the
  * start (`.bl`), so the state that comes after 120 ms does not widen it. The places of the heavy computations
- * (§8): Validation details in the tree overview (C102), another cut of Split into families (B211), the Table's
+ * (§8): Data issues in the tree overview (C102), another cut of Split into families (B211), the Table's
  * Export (C99), Re-analyze (C23/C86), Accept changes and Review in detail of a packet (C84/C85).
  * German (the longest words) and a wide font (CI's fonts are wider than a Mac's).
  *
@@ -95,7 +95,7 @@ async function workingWidth(page: Page, btn: Locator): Promise<{ rest: number; w
 
 for (const wide of [false, true]) {
     test.describe(`a working button keeps its width (de${wide ? ', a wide font' : ''})`, () => {
-        test('Validation details in the tree overview (C102)', async ({ page }) => {
+        test('Data issues in the tree overview (C102)', async ({ page }) => {
             const treeId = await loadTree(page, 1440, wide);
             await page.evaluate((id) => window.Strom.UI.showTreeOverview(id), treeId);
             const quality = page.locator('#tree-overview-modal .tov-sec[data-section="quality"]');
@@ -106,9 +106,9 @@ for (const wide of [false, true]) {
             expect(Math.abs(m.working - m.rest)).toBeLessThanOrEqual(1);
             expect(m.words).toBe('Wird geprüft…');
             // Its name stays its own (the working words are hidden from the screen reader).
-            await expect(btn).toHaveAccessibleName('Validierungsdetails');
+            await expect(btn).toHaveAccessibleName('Fehler in den Daten ›');
             await release(page);
-            await expect(page.locator('#tree-validation-modal')).toBeVisible({ timeout: 20_000 });
+            await expect(page.locator('#tree-health-modal')).toBeVisible({ timeout: 20_000 });
         });
 
         test('another cut of Split into families (B211): the spinner in the segment, the words under it', async ({ page }) => {

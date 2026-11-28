@@ -1,6 +1,8 @@
 /**
- * tree stats UI methods. Extracted from the original UIClass;
- * see src/ui/module.ts for the composition pattern.
+ * The tree check's Data issues section (spec 091 §4): the findings of the
+ * built-in checks by severity, their fixes, "not an error" and the
+ * research's verdicts, drawn into the report window (tree-health-ui.ts).
+ * See src/ui/module.ts for the composition pattern.
  */
 
 import { DataManager, auditPersonName } from '../data.js';
@@ -93,7 +95,11 @@ export interface ValidationShown {
 interface ValidationView {
     treeId: string;
     /** Sections opened or closed by hand (else the default). */
-    sections: Partial<Record<IssueCategory, boolean>>;
+    sections: Partial<Record<ErrorSection, boolean>>;
+    /** Vše · Chyby · K ověření · Stopy: kept until the report closes. */
+    filter: HealthErrorsFilter;
+    /** The report of an import or a merge: only the findings about these people (null: the whole tree). */
+    personIds: ReadonlySet<string> | null;
     /** Groups opened or closed by hand (else open when the group holds an error). */
     groups: Map<string, boolean>;
     /** Rows shown of a long group. */
@@ -112,6 +118,21 @@ interface ValidationView {
     /** Those events put off with Later: hidden until the dialog closes. */
     sameJoinLater: Set<string>;
 }
+
+/** The three severities the section lists (Errors · To check · Leads). */
+export type ErrorSection = 'error' | 'warning' | 'trace';
+export type HealthErrorsFilter = 'all' | ErrorSection;
+
+export interface HealthErrorsOptions {
+    filter?: HealthErrorsFilter;
+    focus?: { type: string; category: IssueCategory; dismissed: boolean };
+    personIds?: readonly string[];
+}
+
+const ERROR_SECTIONS: readonly ErrorSection[] = ['error', 'warning', 'trace'];
+
+/** The element of the report the section is drawn into. */
+export const HEALTH_ERRORS_ID = 'health-errors';
 
 /** A long group (≥ 50 rows) shows its rows by this many. */
 const LONG_GROUP = 50;
@@ -158,141 +179,102 @@ function personLabel(data: StromData, id: string): string {
 /** From this many people the tree check says its state at once (it computes for longer than 120 ms). */
 export const CHECK_SHOWN_AT_ONCE = 5000;
 
-export const treeStatsMethods = uiModule({
+export const healthErrorsMethods = uiModule({
     /**
-     * Show tree validation dialog (checks for genealogical inconsistencies).
-     * `opts.leads`: opened from the Tree overview's "n leads" — the Problems
-     * closed, the Leads open and scrolled to. `opts.focus`: opened from a
-     * finding of the Table view (spec 073 §7.4) — its group open and scrolled
-     * to (a finding marked "Not an error": the marked findings).
+     * Draw the Data issues section of the tree check report into `host`
+     * (ZADANI_DEV 091 §4, the former tree validation dialog). `opts.filter`:
+     * only one severity ("Leads n ›" of the Tree overview opens on the leads).
+     * `opts.focus`: opened from a finding of the Table view (spec 073 §7.4) —
+     * its group open and scrolled to (a finding marked "Not an error": the
+     * marked findings). `opts.personIds`: the report of an import or a merge —
+     * only the findings about those people.
      */
-    async showTreeValidationDialog(treeId: string, parentDialogId?: string,
-        opts: { leads?: boolean; focus?: { type: string; category: IssueCategory; dismissed: boolean } } = {}): Promise<void> {
-        const tree = TreeManager.getTreeMetadata(treeId as TreeId);
-        if (!tree) return;
-        // §8: the check is one computation over the whole tree; the element of the click says it first
-        // ("Checking 2,400 people…"), at once for a large tree (timers do not run while it computes).
-        const el = activatedElement();
-        const check = async (): Promise<{ treeData: StromData; result: TreeValidationResult } | null> => {
-            const treeData = await this.treeValidationData(treeId);
-            if (!treeData) return null;
-            if (el) await nextPaint();
-            return { treeData, result: validateTreeData(treeData) };
-        };
-        const n = tree.personCount;
-        const checked = el
-            ? await runBusy(el, check, { heavy: n >= CHECK_SHOWN_AT_ONCE ? 'now' : true, label: strings.busy.checkingPeople(n, shownCount(n)) })
-            : await check();
-        if (!checked) return;
-        const { treeData, result } = checked;
-
-        const modal = document.getElementById('tree-validation-modal');
-        const title = document.getElementById('tree-validation-title');
-        const content = document.getElementById('tree-validation-content');
-
-        if (title) {
-            title.textContent = `${strings.treeManager.validationTitle}: ${tree.name}`;
-        }
-
+    renderHealthErrors(host: HTMLElement, treeId: string, treeData: StromData, result: TreeValidationResult, opts: HealthErrorsOptions = {}): void {
         this.listenForQualityMarks();
         this.endDismissToastRoom();
         view = {
             treeId, sections: {}, groups: new Map(), shown: new Map(), dismissedOpen: false, asideOpen: new Set(), toastTimer: null,
             nameLinks: false, nameLinkLater: new Set(), sameJoins: false, sameJoinLater: new Set(),
+            filter: opts.filter ?? 'all', personIds: opts.personIds ? new Set(opts.personIds) : null,
         };
-        if (opts.leads) view.sections = { problem: false, trace: true };
-        if (opts.focus?.dismissed) view.dismissedOpen = true;
-        else if (opts.focus) {
-            view.sections[opts.focus.category] = true;
-            view.groups.set(opts.focus.type, true);
-        }
-
-        if (content) {
-            content.innerHTML = this.generateTreeValidationHtml(result, treeData, treeId);
-            this.bindTreeValidationActions(content, result, treeId);
-        }
-
-        // Handle dialog stack for ESC navigation
-        this.clearDialogStack();
-        if (parentDialogId) {
-            this.pushDialog(parentDialogId);
-            this.closeDialogById(parentDialogId);
-        }
-        this.pushDialog('tree-validation-modal');
-
-        modal?.classList.add('active');
-        // The research's verdicts on the possible duplicates (§3): asked now, the dialog does not wait.
-        void this.startDuplicateVerdicts(treeId, treeData, result.issues);
-        if (opts.leads && content) {
-            requestAnimationFrame(() => {
-                content.querySelector<HTMLElement>('.vq-section[data-section="trace"]')?.scrollIntoView({ block: 'start' });
-            });
-        }
         const focus = opts.focus;
-        if (focus && content) {
-            requestAnimationFrame(() => {
-                const target = focus.dismissed
-                    ? content.querySelector<HTMLElement>('[data-vq="dismissed"]')
-                    : [...content.querySelectorAll<HTMLElement>('.vq-group[data-type]')].find(g => g.dataset.type === focus.type);
-                target?.scrollIntoView({ block: 'start' });
-            });
+        if (focus?.dismissed) view.dismissedOpen = true;
+        else if (focus) {
+            const severity = result.issues.find(i => i.type === focus.type)?.severity;
+            view.sections[focus.category === 'trace' ? 'trace' : severity === 'error' ? 'error' : 'warning'] = true;
+            view.groups.set(focus.type, true);
         }
+        host.innerHTML = this.healthErrorsHtml(result, treeData, treeId);
+        this.bindHealthErrorsActions(host, result, treeId);
+        // The research's verdicts on the possible duplicates (§3): asked now, the report does not wait.
+        void this.startDuplicateVerdicts(treeId, treeData, result.issues);
     },
 
-    /** The tree whose check is open now, or null. */
-    treeValidationOpenFor(): string | null {
-        return view && document.getElementById('tree-validation-modal')?.classList.contains('active') ? view.treeId : null;
+    /** Where the open report's Data issues section starts (a focus target), or null. */
+    healthErrorsTarget(opts: HealthErrorsOptions): HTMLElement | null {
+        const host = document.getElementById(HEALTH_ERRORS_ID);
+        if (!host) return null;
+        const focus = opts.focus;
+        if (focus?.dismissed) return host.querySelector<HTMLElement>('[data-vq="dismissed"]');
+        if (focus) return [...host.querySelectorAll<HTMLElement>('.vq-group[data-type]')].find(g => g.dataset.type === focus.type) ?? null;
+        return null;
     },
 
-    closeTreeValidationDialog(): void {
-        document.getElementById('tree-validation-modal')?.classList.remove('active');
+    /** The section was taken down with its report: nothing redraws it any more. */
+    endHealthErrors(): void {
         this.endDismissToastRoom();
         view = null;
-        this.returnToParentDialog();
+    },
+
+    /** The tree whose report shows its Data issues now, or null. */
+    healthErrorsOpenFor(): string | null {
+        return view && document.getElementById(HEALTH_ERRORS_ID)?.closest('.modal-overlay')?.classList.contains('active') ? view.treeId : null;
     },
 
     /** The data of the checked tree: the open tree as it is in memory, another one as stored. */
-    async treeValidationData(treeId: string): Promise<StromData | null> {
+    async healthTreeData(treeId: string): Promise<StromData | null> {
         if (!DataManager.isViewMode() && TreeManager.getActiveTreeId() === treeId) return DataManager.getData();
         return TreeManager.getTreeData(treeId as TreeId);
     },
 
     /** Nothing in the checked tree can be changed: a read-only view, or the tree is locked. */
-    treeValidationReadOnly(treeId: string): boolean {
+    healthReadOnly(treeId: string): boolean {
         return DataManager.isReadOnly() || TreeManager.isTreeUnreadable(treeId as TreeId);
     },
 
-    /** Redraw the open dialog when the marks change (the research's bridge, an undo, another edit). */
+    /** Redraw the open section when the marks change (the research's bridge, an undo, another edit). */
     listenForQualityMarks(): void {
         if (listening) return;
         listening = true;
         const redraw = (): void => {
-            if (!view || !document.getElementById('tree-validation-modal')?.classList.contains('active')) return;
-            void this.refreshTreeValidationDialog(view.treeId);
+            if (!view || this.healthErrorsOpenFor() !== view.treeId) return;
+            void this.refreshHealthErrors(view.treeId);
         };
         window.addEventListener(QUALITY_CHANGED_EVENT, redraw);
         window.addEventListener('strom:user-change', redraw);
     },
 
     /**
-     * Re-render validation dialog with fresh data (after a fix), keeping the
-     * scroll position and the keyboard focus.
+     * Redraw the Data issues section with fresh data (after a fix, a mark, a
+     * verdict), keeping the scroll position and the keyboard focus; the
+     * report's counts follow.
      */
-    async refreshTreeValidationDialog(treeId: string): Promise<void> {
-        const treeData = await this.treeValidationData(treeId);
+    async refreshHealthErrors(treeId: string): Promise<void> {
+        const treeData = await this.healthTreeData(treeId);
         if (!treeData) return;
 
-        const content = document.getElementById('tree-validation-content');
+        const content = document.getElementById(HEALTH_ERRORS_ID);
         if (!content) return;
 
-        const scroller = content.closest<HTMLElement>('.modal-content') ?? content;
+        const scroller = content.closest<HTMLElement>('.kst-main') ?? content;
         const top = scroller.scrollTop;
         const focusKey = document.activeElement instanceof HTMLElement && content.contains(document.activeElement)
             ? document.activeElement.dataset.focusKey ?? null : null;
 
         const result = validateTreeData(treeData);
-        content.innerHTML = this.generateTreeValidationHtml(result, treeData, treeId);
-        this.bindTreeValidationActions(content, result, treeId);
+        content.innerHTML = this.healthErrorsHtml(result, treeData, treeId);
+        this.bindHealthErrorsActions(content, result, treeId);
+        this.healthReportErrorsChanged(treeId, treeData, result);
 
         scroller.scrollTop = top;
         const again = focusKey ? content.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey)}"]`) : null;
@@ -314,14 +296,14 @@ export const treeStatsMethods = uiModule({
      * tree even match) and leave the checked one as it was. "Not an error"
      * and Restore do the same.
      */
-    bindTreeValidationActions(content: HTMLElement, result: TreeValidationResult, treeId: string): void {
+    bindHealthErrorsActions(content: HTMLElement, result: TreeValidationResult, treeId: string): void {
         const inTree = async (change: () => void): Promise<void> => {
             if (TreeManager.getActiveTreeId() !== treeId) await this.switchToTree(treeId as TreeId);
             if (TreeManager.getActiveTreeId() !== treeId) return;
             change();
-            void this.refreshTreeValidationDialog(treeId);
+            void this.refreshHealthErrors(treeId);
         };
-        const redraw = (): void => { void this.refreshTreeValidationDialog(treeId); };
+        const redraw = (): void => { void this.refreshHealthErrors(treeId); };
         content.onclick = (e) => {
             const target = e.target as HTMLElement;
             const issueAt = (el: HTMLElement): ValidationIssue | undefined => {
@@ -333,7 +315,7 @@ export const treeStatsMethods = uiModule({
                 const treeIdAttr = target.getAttribute('data-tree-id');
                 const personIdAttr = target.getAttribute('data-person-id');
                 if (treeIdAttr && personIdAttr) {
-                    void this.focusPersonFromValidation(treeIdAttr, personIdAttr);
+                    void this.focusPersonFromHealth(treeIdAttr, personIdAttr);
                 }
                 return;
             }
@@ -348,7 +330,7 @@ export const treeStatsMethods = uiModule({
                 void inTree(() => {
                     // In the tree now: the fixable findings it shows (its marks left out).
                     const data = DataManager.getData();
-                    const fixable = this.treeValidationShown(validateTreeData(data), data, treeId).issues
+                    const fixable = this.healthErrorsShown(validateTreeData(data), data, treeId, view?.personIds).issues
                         .filter(i => DataManager.isFixableIssue(i));
                     const count = DataManager.repairAllFixableIssues(fixable);
                     if (count > 0) this.showAlert(strings.treeManager.valFixed(count), 'info');
@@ -360,10 +342,15 @@ export const treeStatsMethods = uiModule({
             e.preventDefault();
             switch (el.dataset.vq) {
                 case 'section': {
-                    const cat = el.dataset.section as IssueCategory;
+                    const cat = el.dataset.section as ErrorSection;
                     view.sections[cat] = el.getAttribute('aria-expanded') !== 'true';
                     // The research's verdicts that came while the group was open take their place now.
                     if (cat === 'trace') this.settleDuplicateVerdicts(treeId);
+                    redraw();
+                    return;
+                }
+                case 'filter': {
+                    view.filter = (el.dataset.filter as HealthErrorsFilter | undefined) ?? 'all';
                     redraw();
                     return;
                 }
@@ -386,7 +373,7 @@ export const treeStatsMethods = uiModule({
                 case 'merge': {
                     const a = el.dataset.a ?? '';
                     const b = el.dataset.b ?? '';
-                    if (!a || !b || this.treeValidationReadOnly(treeId)) return;
+                    if (!a || !b || this.healthReadOnly(treeId)) return;
                     void this.mergeDuplicateFromValidation(treeId, a, b);
                     return;
                 }
@@ -395,7 +382,7 @@ export const treeStatsMethods = uiModule({
                     return;
                 case 'unifyShared': {
                     const share = el.dataset.share ?? '';
-                    if (!share || this.treeValidationReadOnly(treeId)) return;
+                    if (!share || this.healthReadOnly(treeId)) return;
                     void (async () => {
                         if (TreeManager.getActiveTreeId() !== treeId) await this.switchToTree(treeId as TreeId);
                         if (TreeManager.getActiveTreeId() !== treeId) return;
@@ -406,13 +393,13 @@ export const treeStatsMethods = uiModule({
                 }
                 case 'separateShared': {
                     const share = el.dataset.share ?? '';
-                    if (!share || this.treeValidationReadOnly(treeId)) return;
+                    if (!share || this.healthReadOnly(treeId)) return;
                     void inTree(() => { this.separateDivergentShared(share); });
                     return;
                 }
                 case 'openShared': {
                     const share = el.dataset.share ?? '';
-                    if (share) void this.openSharedFromValidation(treeId, share);
+                    if (share) void this.openSharedFromHealth(treeId, share);
                     return;
                 }
                 case 'more': {
@@ -428,7 +415,7 @@ export const treeStatsMethods = uiModule({
                 case 'nameLinkReview':
                 case 'nameLinkBack': {
                     view.nameLinks = el.dataset.vq === 'nameLinkReview';
-                    void this.refreshTreeValidationDialog(treeId).then(() => {
+                    void this.refreshHealthErrors(treeId).then(() => {
                         const scroller = content.closest<HTMLElement>('.modal-content') ?? content;
                         scroller.scrollTop = 0;
                         const key = view?.nameLinks ? 'nameLinkBack' : 'nameLinkReview';
@@ -439,7 +426,7 @@ export const treeStatsMethods = uiModule({
                 case 'sameJoinReview':
                 case 'sameJoinBack': {
                     view.sameJoins = el.dataset.vq === 'sameJoinReview';
-                    void this.refreshTreeValidationDialog(treeId).then(() => {
+                    void this.refreshHealthErrors(treeId).then(() => {
                         const scroller = content.closest<HTMLElement>('.modal-content') ?? content;
                         scroller.scrollTop = 0;
                         const key = view?.sameJoins ? 'sameJoinBack' : 'sameJoinReview';
@@ -449,7 +436,7 @@ export const treeStatsMethods = uiModule({
                 }
                 case 'sameJoin': {
                     const group = this.sameJoinGroupAt(el.dataset.i);
-                    if (!group || this.treeValidationReadOnly(treeId)) return;
+                    if (!group || this.healthReadOnly(treeId)) return;
                     void inTree(() => this.joinSameEventFromQuality(group.key, redraw));
                     return;
                 }
@@ -463,13 +450,13 @@ export const treeStatsMethods = uiModule({
                 case 'nameLinkLink': {
                     const lead = this.nameLinkLeadAt(el.dataset.i);
                     const pid = el.dataset.pid as PersonId | undefined;
-                    if (!lead || !pid || this.treeValidationReadOnly(treeId)) return;
+                    if (!lead || !pid || this.healthReadOnly(treeId)) return;
                     void inTree(() => this.linkNameFromList(lead, pid));
                     return;
                 }
                 case 'nameLinkReject': {
                     const lead = this.nameLinkLeadAt(el.dataset.i);
-                    if (!lead || this.treeValidationReadOnly(treeId)) return;
+                    if (!lead || this.healthReadOnly(treeId)) return;
                     void inTree(() => this.rejectNameFromList(lead));
                     return;
                 }
@@ -482,13 +469,13 @@ export const treeStatsMethods = uiModule({
                 }
                 case 'dismiss': {
                     const issue = issueAt(el);
-                    if (!issue || this.treeValidationReadOnly(treeId)) return;
+                    if (!issue || this.healthReadOnly(treeId)) return;
                     void inTree(() => this.dismissValidationIssue(issue, treeId));
                     return;
                 }
                 case 'restore': {
                     const key = el.dataset.key ?? '';
-                    if (!key || this.treeValidationReadOnly(treeId)) return;
+                    if (!key || this.healthReadOnly(treeId)) return;
                     void inTree(() => {
                         const mark = (DataManager.getData().qualityDismissed ?? []).find(d => dismissalKey(d) === key);
                         if (!mark) return;
@@ -514,14 +501,14 @@ export const treeStatsMethods = uiModule({
         this.startDismissToastRoom();
         this.showToast(issue.type === 'possibleDuplicate' ? s.dismissedPairToast : s.dismissedToast, DISMISS_TOAST_MS, {
             kind: DISMISS_TOAST_KIND,
-            clearOf: '#tree-validation-modal .buttons',
+            clearOf: '#tree-health-modal .stv-foot',
             action: {
                 label: s.valUndo,
                 run: () => {
                     this.endDismissToastRoom();
                     if (TreeManager.getActiveTreeId() !== treeId || DataManager.isReadOnly()) return;
                     if (DataManager.restoreQualityDismissal(key, label)) this.qualityMarksChanged();
-                    void this.refreshTreeValidationDialog(treeId);
+                    void this.refreshHealthErrors(treeId);
                 },
             },
         });
@@ -529,7 +516,7 @@ export const treeStatsMethods = uiModule({
 
     /** While the toast stands, the dialog's body ends 84 px lower: its last row can be scrolled above the toast. */
     startDismissToastRoom(): void {
-        const content = document.getElementById('tree-validation-content');
+        const content = document.getElementById(HEALTH_ERRORS_ID);
         if (!content) return;
         content.classList.add('vq-toast-room');
         if (view?.toastTimer) window.clearInterval(view.toastTimer);
@@ -544,7 +531,7 @@ export const treeStatsMethods = uiModule({
     },
 
     endDismissToastRoom(): void {
-        document.getElementById('tree-validation-content')?.classList.remove('vq-toast-room');
+        document.getElementById(HEALTH_ERRORS_ID)?.classList.remove('vq-toast-room');
         if (view?.toastTimer) {
             window.clearInterval(view.toastTimer);
             view.toastTimer = null;
@@ -594,7 +581,7 @@ export const treeStatsMethods = uiModule({
         const text = head ? sentence.slice(head.length) : sentence;
         const share = esc(d.shareId);
         const off = divergentPersons(d).length;
-        const actionsHtml = this.treeValidationReadOnly(treeId) ? '' : [
+        const actionsHtml = this.healthReadOnly(treeId) ? '' : [
             `<button type="button" class="vq-shared-unify" data-vq="unifyShared" data-share="${share}" data-focus-key="unify:${share}">${esc(v.unify)}</button>`,
             `<button type="button" class="vq-verdict-action" data-vq="separateShared" data-share="${share}" data-focus-key="sep:${share}">${esc(off === 1 ? v.separateCopy : v.separateCopies(off))}</button>`,
         ].join('');
@@ -627,10 +614,12 @@ export const treeStatsMethods = uiModule({
      * the same): those marked "not an error" left out, and those the hook
      * sets aside.
      */
-    treeValidationShown(result: TreeValidationResult, data: StromData, treeId: string): ValidationShown {
+    healthErrorsShown(result: TreeValidationResult, data: StromData, treeId: string, personIds?: ReadonlySet<string> | null): ValidationShown {
         const issues: ValidationIssue[] = [];
         const aside = new Map<string, ValidationIssue[]>();
         for (const issue of visibleValidation(result, data).issues) {
+            // An import's or a merge's report: the findings about its people (those about no one stay).
+            if (personIds && issue.personIds?.length && !issue.personIds.some(id => personIds.has(id))) continue;
             if (this.validationRowExtra(issue, treeId, data)?.setAside) {
                 (aside.get(issue.type) ?? aside.set(issue.type, []).get(issue.type)!).push(issue);
             } else {
@@ -645,13 +634,13 @@ export const treeStatsMethods = uiModule({
      * summary sentence, the Problems and the Leads, each by type in groups,
      * and the findings marked "not an error" at the end.
      */
-    generateTreeValidationHtml(result: TreeValidationResult, treeData: StromData, treeId: string): string {
+    healthErrorsHtml(result: TreeValidationResult, treeData: StromData, treeId: string): string {
         const s = strings.treeManager;
         const esc = (t: string): string => this.escapeHtml(t);
         const v: ValidationView = view && view.treeId === treeId ? view
             : { treeId, sections: {}, groups: new Map(), shown: new Map(), dismissedOpen: false, asideOpen: new Set(), toastTimer: null,
-                nameLinks: false, nameLinkLater: new Set(), sameJoins: false, sameJoinLater: new Set() };
-        const ro = this.treeValidationReadOnly(treeId);
+                nameLinks: false, nameLinkLater: new Set(), sameJoins: false, sameJoinLater: new Set(), filter: 'all', personIds: null };
+        const ro = this.healthReadOnly(treeId);
         // Review one by one: the godparents and witnesses by name in place of the check (spec 085 6g).
         if (v.nameLinks) {
             return (ro ? `<p class="vq-readonly">${esc(s.valReadOnly)}</p>` : '') + this.nameLinkListHtml(treeData, v.nameLinkLater, ro);
@@ -660,7 +649,7 @@ export const treeStatsMethods = uiModule({
         if (v.sameJoins) {
             return (ro ? `<p class="vq-readonly">${esc(s.valReadOnly)}</p>` : '') + this.sameJoinListHtml(treeData, v.sameJoinLater, ro);
         }
-        const shown = this.treeValidationShown(result, treeData, treeId);
+        const shown = this.healthErrorsShown(result, treeData, treeId, v.personIds);
         const counts = validationCounts(shown.issues);
         const sections = groupValidationIssues(shown.issues, validationGroupTitle);
         // A group of findings all set aside still shows its sub-list.
@@ -700,19 +689,45 @@ export const treeStatsMethods = uiModule({
             </div>`;
         }
 
-        const hasProblems = sections.some(sec => sec.category === 'problem' && sec.count > 0);
+        // Vše · Chyby · K ověření · Stopy with their counts (§4 D1), when there is anything to filter.
+        const total = counts.errors + counts.warnings + counts.traces;
+        if (total > 0) {
+            const f = strings.health;
+            const chip = (id: HealthErrorsFilter, label: string, n: number): string =>
+                `<button type="button" class="sel-opt" data-sel-form="chip" data-vq="filter" data-filter="${id}" data-focus-key="filter:${id}"
+                    aria-pressed="${v.filter === id}">${esc(label)} <span class="kst-filter-n">${n}</span></button>`;
+            html += `<div class="kst-filter" role="group" aria-label="${esc(f.errorsFilterLabel)}">`
+                + chip('all', f.filterAll, total) + chip('error', f.filterErrors, counts.errors)
+                + chip('warning', f.filterWarnings, counts.warnings) + chip('trace', f.filterLeads, counts.traces) + '</div>';
+        }
+
+        // The Problems split by severity (Errors · To check), the Leads as they are.
+        const parts: { id: ErrorSection; groups: ValidationGroup[]; count: number }[] = [];
         for (const sec of sections) {
-            const open = v.sections[sec.category] ?? (sec.category === 'problem' || !(isPhone() && hasProblems));
-            const label = sec.category === 'problem' ? s.valProblems : s.valLeads;
-            html += `<section class="vq-section" data-section="${sec.category}">
-                <button type="button" class="vq-section-head" data-vq="section" data-section="${sec.category}"
-                    data-focus-key="sec:${sec.category}" aria-expanded="${open}">
-                    <span class="vq-section-title">${esc(label)}</span>
-                    <span class="vq-section-count">${sec.count}</span>
-                    <span class="vq-chev" aria-hidden="true">${open ? '▼' : '▶'}</span>
+            if (sec.category === 'trace') {
+                parts.push({ id: 'trace', groups: sec.groups, count: sec.count });
+                continue;
+            }
+            for (const id of ['error', 'warning'] as const) {
+                const groups = sec.groups.filter(g => (g.severity === 'error') === (id === 'error'));
+                if (groups.length) parts.push({ id, groups, count: groups.reduce((n, g) => n + g.issues.length, 0) });
+            }
+        }
+        parts.sort((x, y) => ERROR_SECTIONS.indexOf(x.id) - ERROR_SECTIONS.indexOf(y.id));
+        const hasProblems = parts.some(p => p.id !== 'trace' && p.count > 0);
+        const labels: Record<ErrorSection, string> = { error: strings.health.filterErrors, warning: s.valProblems, trace: s.valLeads };
+        for (const sec of parts) {
+            if (v.filter !== 'all' && v.filter !== sec.id) continue;
+            const open = v.filter === sec.id || (v.sections[sec.id] ?? (sec.id !== 'trace' || !(isPhone() && hasProblems)));
+            html += `<section class="vq-section" data-section="${sec.id}">
+                <button type="button" class="vq-section-head kst-ecat" data-vq="section" data-section="${sec.id}"
+                    data-focus-key="sec:${sec.id}" aria-expanded="${open}">
+                    <span class="vq-chev tov-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>
+                    <span class="vq-section-title kst-ecat-t">${esc(labels[sec.id])}</span>
+                    <span class="vq-section-count kst-ecat-n">${sec.count}</span>
                 </button>`;
             if (open) {
-                if (sec.category === 'trace') {
+                if (sec.id === 'trace') {
                     html += `<div class="vq-leads-intro"><span class="vq-leads-text">${esc(s.leadsIntro)}</span>`
                         + `<span class="vq-leads-skipped">${esc(s.leadsSkipped)}</span></div>`;
                 }
@@ -733,6 +748,9 @@ export const treeStatsMethods = uiModule({
                 html += '</div>';
             }
             html += '</section>';
+        }
+        if (v.filter !== 'all' && !parts.some(p => p.id === v.filter && p.count > 0)) {
+            html += `<p class="tov-muted vq-filter-empty">${esc(strings.health.nothingToCheck)}</p>`;
         }
 
         if (dismissed.length > 0) html += this.qualityDismissedHtml(dismissed, treeData, treeId, ro, v.dismissedOpen);
@@ -875,8 +893,8 @@ export const treeStatsMethods = uiModule({
      * Switches to the tree if needed and focuses on the person
      */
     /** Open in a shared event's finding: the dialogs closed, the editor of the first differing copy from its person's side. */
-    async openSharedFromValidation(treeId: string, shareId: string): Promise<void> {
-        this.closeTreeValidationDialog();
+    async openSharedFromHealth(treeId: string, shareId: string): Promise<void> {
+        this.closeTreeHealthReport(false);
         if (this.isTreeOverviewOpen()) this.closeTreeOverview();
         this.closeTreeManagerDialog();
         if (TreeManager.getActiveTreeId() !== treeId) await this.switchToTree(treeId as TreeId);
@@ -885,9 +903,9 @@ export const treeStatsMethods = uiModule({
         if (copy) this.openEventEditorFor(copy.personId, copy.eventId);
     },
 
-    async focusPersonFromValidation(treeId: string, personId: string): Promise<void> {
+    async focusPersonFromHealth(treeId: string, personId: string): Promise<void> {
         // Close all dialogs (the tree overview too, when validation was opened from it)
-        this.closeTreeValidationDialog();
+        this.closeTreeHealthReport(false);
         if (this.isTreeOverviewOpen()) this.closeTreeOverview();
         this.closeTreeManagerDialog();
 

@@ -16307,7 +16307,7 @@
         @media (min-width: 641px) and (max-width: 1024px) {
             .content-checks { grid-template-columns: 1fr 1fr; }
         }
-        #validation-modal {
+        #file-check-modal {
             z-index: 500;  /* Above other modals (200) */
         }
         #confirmation-modal h2 {
@@ -21522,312 +21522,312 @@
         /* Tree validation (data quality): summary sentence, Problems and Leads,
            groups by type, rows, "Not an error", the marked list. Scoped to the
            dialog body; the skeleton's .modal-content scrolls, not this box. */
-        #tree-validation-content { max-height: none; overflow: visible; gap: 14px; }
-        #tree-validation-content.vq-toast-room { padding-bottom: 84px; }
-        #tree-validation-content button { font-family: inherit; }
-        #tree-validation-content .vq-readonly { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-light); }
-        #tree-validation-content .vq-summary { justify-content: space-between; padding: 12px 14px; }
-        #tree-validation-content .vq-summary-text { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--text); }
+        #health-errors { max-height: none; overflow: visible; gap: 14px; }
+        #health-errors.vq-toast-room { padding-bottom: 84px; }
+        #health-errors button { font-family: inherit; }
+        #health-errors .vq-readonly { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-light); }
+        #health-errors .vq-summary { justify-content: space-between; padding: 12px 14px; }
+        #health-errors .vq-summary-text { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--text); }
         /* What Fix all fixes (T54 G15): a quiet line under the sentence and the button, the whole width. */
-        #tree-validation-content .vq-fixall-note { flex: 1 1 100%; min-width: 0; margin-top: -6px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-        #tree-validation-content .vq-section-head {
+        #health-errors .vq-fixall-note { flex: 1 1 100%; min-width: 0; margin-top: -6px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        #health-errors .vq-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+        #health-errors .vq-section-head {
             display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0;
             background: transparent; border: 0; border-radius: 4px; text-align: left; cursor: pointer; color: var(--accent-text);
         }
-        #tree-validation-content .vq-section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-        #tree-validation-content .vq-section-count { font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
-        #tree-validation-content .vq-section-head .vq-chev { margin-left: auto; }
-        #tree-validation-content .vq-chev { flex: none; font-size: 10px; line-height: 1; color: var(--text-faint); }
-        #tree-validation-content .vq-leads-intro { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.5; }
-        #tree-validation-content .vq-leads-text { color: var(--text-light); }
-        #tree-validation-content .vq-leads-skipped { color: var(--text-faint); }
-        #tree-validation-content .vq-groups { display: flex; flex-direction: column; gap: 8px; }
-        #tree-validation-content .vq-group { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-width: 0; }
-        #tree-validation-content .vq-group-head {
+        #health-errors .vq-section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+        #health-errors .vq-section-count { font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+        #health-errors .vq-section-head .vq-chev { margin-left: auto; }
+        #health-errors .vq-chev { flex: none; font-size: 10px; line-height: 1; color: var(--text-faint); }
+        #health-errors .vq-leads-intro { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.5; }
+        #health-errors .vq-leads-text { color: var(--text-light); }
+        #health-errors .vq-leads-skipped { color: var(--text-faint); }
+        #health-errors .vq-groups { display: flex; flex-direction: column; gap: 8px; }
+        #health-errors .vq-group { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-width: 0; }
+        #health-errors .vq-group-head {
             display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 12px;
             border: 0; border-radius: 0; background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer;
         }
-        #tree-validation-content .vq-group--error > .vq-group-head { background: var(--danger-soft); }
-        #tree-validation-content .vq-group--warning > .vq-group-head { background: var(--warning-soft); }
-        #tree-validation-content .vq-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-ghost); }
-        #tree-validation-content .vq-group--error .vq-dot { background: var(--danger); }
-        #tree-validation-content .vq-group--warning .vq-dot { background: var(--warning); }
-        #tree-validation-content .vq-group-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-        #tree-validation-content .vq-group-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-        #tree-validation-content .vq-group-note { font-size: 12px; color: var(--text-faint); line-height: 1.4; }
+        #health-errors .vq-group--error > .vq-group-head { background: var(--danger-soft); }
+        #health-errors .vq-group--warning > .vq-group-head { background: var(--warning-soft); }
+        #health-errors .vq-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-ghost); }
+        #health-errors .vq-group--error .vq-dot { background: var(--danger); }
+        #health-errors .vq-group--warning .vq-dot { background: var(--warning); }
+        #health-errors .vq-group-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+        #health-errors .vq-group-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+        #health-errors .vq-group-note { font-size: 12px; color: var(--text-faint); line-height: 1.4; }
         /* The research's verdicts not come in time (§10.3): under the head, the head's own sides (all widths; touch: the link 44 px). */
-        #tree-validation-content .vq-group-msg { margin: 0; padding: 6px 12px 8px 40px; border-top: 1px solid var(--divider); }
-        @media (max-width: 640px) { #tree-validation-content .vq-group-msg { padding-left: 12px; } }
-        #tree-validation-content .vq-group-count {
+        #health-errors .vq-group-msg { margin: 0; padding: 6px 12px 8px 40px; border-top: 1px solid var(--divider); }
+        @media (max-width: 640px) { #health-errors .vq-group-msg { padding-left: 12px; } }
+        #health-errors .vq-group-count {
             flex: none; min-width: 22px; padding: 1px 8px; border-radius: 999px; text-align: center;
             font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--surface); color: var(--text-light);
         }
-        #tree-validation-content .vq-group--error .vq-group-count { background: var(--danger); color: var(--on-primary); }
-        #tree-validation-content .vq-rows { display: flex; flex-direction: column; }
-        #tree-validation-content .vq-row {
+        #health-errors .vq-group--error .vq-group-count { background: var(--danger); color: var(--on-primary); }
+        #health-errors .vq-rows { display: flex; flex-direction: column; }
+        #health-errors .vq-row {
             align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 0; border-left: 0;
             border-top: 1px solid var(--border); background: var(--surface);
         }
-        #tree-validation-content .vq-row.error { background: var(--danger-soft); }
-        #tree-validation-content .vq-row.warning { background: var(--warning-soft); }
-        #tree-validation-content .vq-row .validation-issue-dot { width: 7px; height: 7px; margin-top: 6px; }
-        #tree-validation-content .vq-row.info .validation-issue-dot { background: var(--text-ghost); }
-        #tree-validation-content .vq-subject { font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-        #tree-validation-content .vq-row .validation-issue-persons { margin-top: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-subject + .validation-issue-persons { margin-top: 2px; }
-        #tree-validation-content .vq-years { margin-left: 4px; font-size: 12px; color: var(--text-faint); white-space: nowrap; }
-        #tree-validation-content .vq-sep { color: var(--text-faint); }
-        #tree-validation-content .vq-actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; max-width: 50%; }
-        #tree-validation-content .vq-actions .validation-fix-btn { padding: 4px 10px; font-size: 12px; min-height: 28px; }
-        #tree-validation-content .vq-dismiss {
+        #health-errors .vq-row.error { background: var(--danger-soft); }
+        #health-errors .vq-row.warning { background: var(--warning-soft); }
+        #health-errors .vq-row .validation-issue-dot { width: 7px; height: 7px; margin-top: 6px; }
+        #health-errors .vq-row.info .validation-issue-dot { background: var(--text-ghost); }
+        #health-errors .vq-subject { font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+        #health-errors .vq-row .validation-issue-persons { margin-top: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-subject + .validation-issue-persons { margin-top: 2px; }
+        #health-errors .vq-years { margin-left: 4px; font-size: 12px; color: var(--text-faint); white-space: nowrap; }
+        #health-errors .vq-sep { color: var(--text-faint); }
+        #health-errors .vq-actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; max-width: 50%; }
+        #health-errors .vq-actions .validation-fix-btn { padding: 4px 10px; font-size: 12px; min-height: 28px; }
+        #health-errors .vq-dismiss {
             min-height: 28px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent;
             font-size: 12px; color: var(--text-light); text-decoration: underline; text-decoration-color: var(--text-ghost);
             text-underline-offset: 3px; white-space: nowrap; cursor: pointer;
         }
-        #tree-validation-content .vq-more {
+        #health-errors .vq-more {
             display: block; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-top: 1px solid var(--border);
             border-radius: 0; background: transparent; color: var(--primary); font-size: 12.5px; font-weight: 500; cursor: pointer;
         }
-        #tree-validation-content .vq-dismissed { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
-        #tree-validation-content .vq-dismissed-head {
+        #health-errors .vq-dismissed { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+        #health-errors .vq-dismissed-head {
             display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0;
             border: 0; border-radius: 4px; background: transparent; color: var(--text-light); font-size: 13px; text-align: left; cursor: pointer;
         }
-        #tree-validation-content .vq-dismissed-head .vq-chev { margin-left: auto; }
-        #tree-validation-content .vq-dismissed-list { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-        #tree-validation-content .vq-dismissed-row {
+        #health-errors .vq-dismissed-head .vq-chev { margin-left: auto; }
+        #health-errors .vq-dismissed-list { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+        #health-errors .vq-dismissed-row {
             display: flex; align-items: center; gap: 6px 12px; padding: 8px 12px; background: var(--surface-2); color: var(--text-light);
         }
-        #tree-validation-content .vq-dismissed-row + .vq-dismissed-row { border-top: 1px solid var(--border); }
-        #tree-validation-content .vq-dismissed-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
-        #tree-validation-content .vq-dismissed-type { font-weight: 600; }
-        #tree-validation-content .vq-dismissed-meta { font-size: 11.5px; color: var(--text-faint); }
-        #tree-validation-content .vq-sync { flex: none; font-size: 11.5px; color: var(--text-faint); white-space: nowrap; }
-        #tree-validation-content .vq-sync--queued { color: var(--warning-text); }
-        #tree-validation-content .vq-restore {
+        #health-errors .vq-dismissed-row + .vq-dismissed-row { border-top: 1px solid var(--border); }
+        #health-errors .vq-dismissed-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+        #health-errors .vq-dismissed-type { font-weight: 600; }
+        #health-errors .vq-dismissed-meta { font-size: 11.5px; color: var(--text-faint); }
+        #health-errors .vq-sync { flex: none; font-size: 11.5px; color: var(--text-faint); white-space: nowrap; }
+        #health-errors .vq-sync--queued { color: var(--warning-text); }
+        #health-errors .vq-restore {
             flex: none; min-height: 28px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 6px;
             background: var(--surface); color: var(--text); font-size: 12px; white-space: nowrap; cursor: pointer;
         }
         /* The research's verdict on a possible duplicate: a label and its reason above the
            pair, Merge… / Load the new version, and the pairs told apart at the group's end. */
-        #tree-validation-content .vq-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 3px; }
-        #tree-validation-content .vq-verdict-tag {
+        #health-errors .vq-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 3px; }
+        #health-errors .vq-verdict-tag {
             flex: none; padding: 2px 7px; border: 1px solid transparent; border-radius: 5px;
             font-size: 11.5px; font-weight: 600; line-height: 1.35; white-space: nowrap;
         }
-        #tree-validation-content .vq-verdict-tag--same,
-        #tree-validation-content .vq-verdict-tag--merged { background: var(--primary-soft); color: var(--primary-dark); }
-        #tree-validation-content .vq-verdict-tag--unsure { background: var(--warning-soft); color: var(--warning-text); }
-        #tree-validation-content .vq-verdict-tag--different { background: var(--surface); border-color: var(--border); color: var(--text-light); }
-        #tree-validation-content .vq-verdict-reason { min-width: 0; font-size: 12px; line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-verdict-action {
+        #health-errors .vq-verdict-tag--same,
+        #health-errors .vq-verdict-tag--merged { background: var(--primary-soft); color: var(--primary-dark); }
+        #health-errors .vq-verdict-tag--unsure { background: var(--warning-soft); color: var(--warning-text); }
+        #health-errors .vq-verdict-tag--different { background: var(--surface); border-color: var(--border); color: var(--text-light); }
+        #health-errors .vq-verdict-reason { min-width: 0; font-size: 12px; line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; }
+        #health-errors .vq-verdict-action {
             min-height: 28px; padding: 0 10px; border: 1px solid var(--primary); border-radius: 6px; background: transparent;
             color: var(--primary); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer;
         }
         /* A shared event whose copies differ (spec 085 4c): the sentence, then Make all match… · Separate · Open under it. */
-        #tree-validation-content .vq-row[data-type="sharedCopiesDiffer"] { flex-wrap: wrap; }
-        #tree-validation-content .vq-row[data-type="sharedCopiesDiffer"] .validation-issue-content { flex: 1 1 calc(100% - 17px); }
-        #tree-validation-content .vq-row[data-type="sharedCopiesDiffer"] .vq-actions { flex: 1 1 100%; max-width: none; justify-content: flex-start; padding-left: 17px; }
-        #tree-validation-content .vq-shared-text { font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-shared-text strong { font-weight: 600; }
-        #tree-validation-content .vq-shared-unify {
+        #health-errors .vq-row[data-type="sharedCopiesDiffer"] { flex-wrap: wrap; }
+        #health-errors .vq-row[data-type="sharedCopiesDiffer"] .validation-issue-content { flex: 1 1 calc(100% - 17px); }
+        #health-errors .vq-row[data-type="sharedCopiesDiffer"] .vq-actions { flex: 1 1 100%; max-width: none; justify-content: flex-start; padding-left: 17px; }
+        #health-errors .vq-shared-text { font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-shared-text strong { font-weight: 600; }
+        #health-errors .vq-shared-unify {
             min-height: 28px; padding: 0 12px; border: 1px solid var(--primary); border-radius: 6px; background: var(--primary);
             color: var(--on-primary); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer;
         }
-        #tree-validation-content .vq-shared-open {
+        #health-errors .vq-shared-open {
             min-height: 28px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent;
             color: var(--primary); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer;
         }
-        #tree-validation-content :is(.vq-shared-unify, .vq-shared-open):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        #health-errors :is(.vq-shared-unify, .vq-shared-open):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         @media (hover: hover) {
-            #tree-validation-content .vq-shared-unify:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
-            #tree-validation-content .vq-shared-open:hover { background: var(--primary-soft); }
+            #health-errors .vq-shared-unify:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+            #health-errors .vq-shared-open:hover { background: var(--primary-soft); }
         }
         @media (pointer: coarse) {
-            #tree-validation-content :is(.vq-shared-unify, .vq-shared-open) { min-height: 44px; }
+            #health-errors :is(.vq-shared-unify, .vq-shared-open) { min-height: 44px; }
         }
-        #tree-validation-content .vq-aside { display: flex; flex-direction: column; }
-        #tree-validation-content .vq-aside-head {
+        #health-errors .vq-aside { display: flex; flex-direction: column; }
+        #health-errors .vq-aside-head {
             display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 9px 12px 9px 34px;
             border: 0; border-top: 1px solid var(--border); border-radius: 0; background: var(--surface-2);
             color: var(--text-light); text-align: left; cursor: pointer;
         }
-        #tree-validation-content .vq-aside-label { flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.4; }
-        #tree-validation-content .vq-aside-row {
+        #health-errors .vq-aside-label { flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.4; }
+        #health-errors .vq-aside-row {
             display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 9px 12px 9px 34px;
             border-top: 1px solid var(--border); background: var(--surface-2);
         }
-        #tree-validation-content .vq-aside-row .vq-verdict { margin-bottom: 0; }
-        #tree-validation-content .vq-aside-row .validation-issue-persons { margin-top: 0; font-size: 12.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content :is(.vq-section-head, .vq-group-head, .vq-dismissed-head, .vq-dismiss, .vq-more, .vq-restore, .vq-verdict-action, .vq-aside-head):focus-visible {
+        #health-errors .vq-aside-row .vq-verdict { margin-bottom: 0; }
+        #health-errors .vq-aside-row .validation-issue-persons { margin-top: 0; font-size: 12.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors :is(.vq-section-head, .vq-group-head, .vq-dismissed-head, .vq-dismiss, .vq-more, .vq-restore, .vq-verdict-action, .vq-aside-head):focus-visible {
             outline: 2px solid var(--primary); outline-offset: -2px;
         }
         @media (hover: hover) {
-            #tree-validation-content .vq-section-head:hover .vq-section-title,
-            #tree-validation-content .vq-dismissed-head:hover { color: var(--text); }
-            #tree-validation-content .vq-group-head:hover .vq-group-name { text-decoration: underline; text-decoration-color: var(--text-ghost); }
-            #tree-validation-content .vq-dismiss:hover { background: var(--hover-bg); color: var(--text); }
-            #tree-validation-content .vq-more:hover { background: var(--hover-bg); }
-            #tree-validation-content .vq-restore:hover { background: var(--hover-bg); }
-            #tree-validation-content .vq-verdict-action:hover { background: var(--primary-soft); }
-            #tree-validation-content .vq-aside-head:hover .vq-aside-label { color: var(--text); }
+            #health-errors .vq-section-head:hover .vq-section-title,
+            #health-errors .vq-dismissed-head:hover { color: var(--text); }
+            #health-errors .vq-group-head:hover .vq-group-name { text-decoration: underline; text-decoration-color: var(--text-ghost); }
+            #health-errors .vq-dismiss:hover { background: var(--hover-bg); color: var(--text); }
+            #health-errors .vq-more:hover { background: var(--hover-bg); }
+            #health-errors .vq-restore:hover { background: var(--hover-bg); }
+            #health-errors .vq-verdict-action:hover { background: var(--primary-soft); }
+            #health-errors .vq-aside-head:hover .vq-aside-label { color: var(--text); }
         }
         /* Tablet: a little less room between the rows' text and actions. */
         @media (min-width: 641px) and (max-width: 1024px) {
-            #tree-validation-content .vq-actions { max-width: 45%; }
+            #health-errors .vq-actions { max-width: 45%; }
         }
         /* Phone: the actions go under the text (indented past the dot), Fix all under the sentence. */
         @media (max-width: 640px) {
-            #tree-validation-content .vq-summary { flex-direction: column; align-items: stretch; }
-            #tree-validation-content .vq-summary .validation-fix-all-btn { align-self: flex-start; min-height: 44px; }
-            #tree-validation-content .vq-row { flex-wrap: wrap; }
-            #tree-validation-content .vq-row .validation-issue-content { flex: 1 1 calc(100% - 17px); }
-            #tree-validation-content .vq-actions { flex: 1 1 100%; max-width: none; justify-content: flex-start; padding-left: 17px; }
-            #tree-validation-content .vq-actions > * { min-height: 44px; }
-            #tree-validation-content .vq-dismissed-row { flex-wrap: wrap; }
-            #tree-validation-content .vq-dismissed-text { flex-basis: 100%; }
-            #tree-validation-content .vq-dismissed-row .vq-restore { margin-left: auto; }
+            #health-errors .vq-summary { flex-direction: column; align-items: stretch; }
+            #health-errors .vq-summary .validation-fix-all-btn { align-self: flex-start; min-height: 44px; }
+            #health-errors .vq-row { flex-wrap: wrap; }
+            #health-errors .vq-row .validation-issue-content { flex: 1 1 calc(100% - 17px); }
+            #health-errors .vq-actions { flex: 1 1 100%; max-width: none; justify-content: flex-start; padding-left: 17px; }
+            #health-errors .vq-actions > * { min-height: 44px; }
+            #health-errors .vq-dismissed-row { flex-wrap: wrap; }
+            #health-errors .vq-dismissed-text { flex-basis: 100%; }
+            #health-errors .vq-dismissed-row .vq-restore { margin-left: auto; }
         }
         /* Phone held sideways: little height, so the heads stay low. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            #tree-validation-content .vq-group-head,
-            #tree-validation-content .vq-aside-head { min-height: 44px; }
+            #health-errors .vq-group-head,
+            #health-errors .vq-aside-head { min-height: 44px; }
         }
         /* Touch: targets of at least 44 px (48 for the group heads and More). */
         @media (pointer: coarse) {
-            #tree-validation-content .vq-section-head,
-            #tree-validation-content .vq-dismissed-head,
-            #tree-validation-content .vq-dismiss,
-            #tree-validation-content .vq-restore,
-            #tree-validation-content .vq-actions .validation-fix-btn,
-            #tree-validation-content .vq-verdict-action { min-height: 44px; }
-            #tree-validation-content .vq-group-head,
-            #tree-validation-content .vq-more,
-            #tree-validation-content .vq-aside-head { min-height: 48px; }
+            #health-errors .vq-section-head,
+            #health-errors .vq-dismissed-head,
+            #health-errors .vq-dismiss,
+            #health-errors .vq-restore,
+            #health-errors .vq-actions .validation-fix-btn,
+            #health-errors .vq-verdict-action { min-height: 44px; }
+            #health-errors .vq-group-head,
+            #health-errors .vq-more,
+            #health-errors .vq-aside-head { min-height: 48px; }
         }
 
         /* Godparents and witnesses recorded by name who are probably in the tree (spec 085 4c, 6g, 6h):
            a trace in Leads with Review one by one, then the list in place of the check. */
-        #tree-validation-content .vq-namelink { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; background: var(--surface-2); }
-        #tree-validation-content .vq-namelink-lead { flex: 1 1 260px; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
-        #tree-validation-content .vq-namelink-lead .vq-dot { transform: translateY(-1px); }
-        #tree-validation-content .vq-namelink-lead-text { min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-namelink-review,
-        #tree-validation-content .vq-namelink-link {
+        #health-errors .vq-namelink { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; background: var(--surface-2); }
+        #health-errors .vq-namelink-lead { flex: 1 1 260px; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+        #health-errors .vq-namelink-lead .vq-dot { transform: translateY(-1px); }
+        #health-errors .vq-namelink-lead-text { min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-namelink-review,
+        #health-errors .vq-namelink-link {
             flex: none; min-height: 30px; padding: 0 12px; border: 1px solid var(--primary); border-radius: 6px;
             background: var(--primary); color: var(--on-primary); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
         }
-        #tree-validation-content .vq-namelink-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-        #tree-validation-content .vq-namelink-back {
+        #health-errors .vq-namelink-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        #health-errors .vq-namelink-back {
             align-self: flex-start; min-height: 30px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent;
             color: var(--primary); font-size: 13px; font-weight: 500; cursor: pointer;
         }
-        #tree-validation-content .vq-namelink-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-namelink-hint { margin: -4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
-        #tree-validation-content .vq-namelink-item {
+        #health-errors .vq-namelink-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-namelink-hint { margin: -4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
+        #health-errors .vq-namelink-item {
             display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px;
             border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
         }
-        #tree-validation-content .vq-namelink-head { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-        #tree-validation-content .vq-namelink-name { font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-namelink-where { font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-namelink-cand {
+        #health-errors .vq-namelink-head { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        #health-errors .vq-namelink-name { font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-namelink-where { font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        #health-errors .vq-namelink-cand {
             display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px;
             border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2);
         }
-        #tree-validation-content .vq-namelink-who { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-        #tree-validation-content .vq-namelink-cname { font-weight: 600; color: var(--text); }
-        #tree-validation-content .vq-namelink-meta { color: var(--text-light); }
-        #tree-validation-content .vq-namelink-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-        #tree-validation-content .vq-namelink-reject {
+        #health-errors .vq-namelink-who { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+        #health-errors .vq-namelink-cname { font-weight: 600; color: var(--text); }
+        #health-errors .vq-namelink-meta { color: var(--text-light); }
+        #health-errors .vq-namelink-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+        #health-errors .vq-namelink-reject {
             min-height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
             color: var(--text); font-size: 12.5px; white-space: nowrap; cursor: pointer;
         }
-        #tree-validation-content .vq-namelink-later {
+        #health-errors .vq-namelink-later {
             min-height: 30px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text-light);
             font-size: 12.5px; text-decoration: underline; text-decoration-color: var(--text-ghost); text-underline-offset: 3px; cursor: pointer;
         }
-        #tree-validation-content .vq-namelink-rejected { margin: 0; font-size: 12.5px; color: var(--text-faint); }
-        #tree-validation-content :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-back, .vq-namelink-reject, .vq-namelink-later):focus-visible {
+        #health-errors .vq-namelink-rejected { margin: 0; font-size: 12.5px; color: var(--text-faint); }
+        #health-errors :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-back, .vq-namelink-reject, .vq-namelink-later):focus-visible {
             outline: 2px solid var(--primary); outline-offset: 2px;
         }
         @media (hover: hover) {
-            #tree-validation-content :is(.vq-namelink-review, .vq-namelink-link):hover { background: var(--primary-dark); border-color: var(--primary-dark); }
-            #tree-validation-content .vq-namelink-back:hover { text-decoration: underline; }
-            #tree-validation-content .vq-namelink-reject:hover { background: var(--hover-bg); }
-            #tree-validation-content .vq-namelink-later:hover { color: var(--text); }
+            #health-errors :is(.vq-namelink-review, .vq-namelink-link):hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+            #health-errors .vq-namelink-back:hover { text-decoration: underline; }
+            #health-errors .vq-namelink-reject:hover { background: var(--hover-bg); }
+            #health-errors .vq-namelink-later:hover { color: var(--text); }
         }
         @media (pointer: coarse) {
-            #tree-validation-content :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-back, .vq-namelink-reject, .vq-namelink-later) { min-height: 44px; }
+            #health-errors :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-back, .vq-namelink-reject, .vq-namelink-later) { min-height: 44px; }
         }
         /* Phone: the buttons span the item, 44 px high. */
         @media (max-width: 640px) {
-            #tree-validation-content .vq-namelink { flex-direction: column; align-items: stretch; }
-            #tree-validation-content .vq-namelink-lead { flex-basis: auto; }
-            #tree-validation-content .vq-namelink-cand { flex-direction: column; align-items: stretch; gap: 6px; }
-            #tree-validation-content .vq-namelink-acts { flex-direction: column; align-items: stretch; }
-            #tree-validation-content :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-reject, .vq-namelink-later) { width: 100%; min-height: 44px; }
-            #tree-validation-content .vq-namelink-back { min-height: 44px; }
+            #health-errors .vq-namelink { flex-direction: column; align-items: stretch; }
+            #health-errors .vq-namelink-lead { flex-basis: auto; }
+            #health-errors .vq-namelink-cand { flex-direction: column; align-items: stretch; gap: 6px; }
+            #health-errors .vq-namelink-acts { flex-direction: column; align-items: stretch; }
+            #health-errors :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-reject, .vq-namelink-later) { width: 100%; min-height: 44px; }
+            #health-errors .vq-namelink-back { min-height: 44px; }
         }
         /* Phone held sideways: low heads, targets still 44 px. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            #tree-validation-content :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-reject, .vq-namelink-later, .vq-namelink-back) { min-height: 44px; }
+            #health-errors :is(.vq-namelink-review, .vq-namelink-link, .vq-namelink-reject, .vq-namelink-later, .vq-namelink-back) { min-height: 44px; }
         }
 
         /* The same event recorded separately at several persons (spec 085 K1.6 b): a trace in Leads
            with Join into one event, or Review one by one with the list in place of the check. */
-        #tree-validation-content .vq-samejoin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; background: var(--surface-2); }
-        #tree-validation-content .vq-samejoin-lead { flex: 1 1 260px; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
-        #tree-validation-content .vq-samejoin-lead .vq-dot { flex: none; transform: translateY(-1px); }
-        #tree-validation-content .vq-samejoin-lead-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-        #tree-validation-content .vq-samejoin-lead-text { min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-samejoin-review,
-        #tree-validation-content .vq-samejoin-join {
+        #health-errors .vq-samejoin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; background: var(--surface-2); }
+        #health-errors .vq-samejoin-lead { flex: 1 1 260px; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+        #health-errors .vq-samejoin-lead .vq-dot { flex: none; transform: translateY(-1px); }
+        #health-errors .vq-samejoin-lead-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        #health-errors .vq-samejoin-lead-text { min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-samejoin-review,
+        #health-errors .vq-samejoin-join {
             flex: none; min-height: 30px; padding: 0 12px; border: 1px solid var(--primary); border-radius: 6px;
             background: var(--primary); color: var(--on-primary); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
         }
-        #tree-validation-content .vq-samejoin-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-        #tree-validation-content .vq-samejoin-back {
+        #health-errors .vq-samejoin-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        #health-errors .vq-samejoin-back {
             align-self: flex-start; min-height: 30px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent;
             color: var(--primary); font-size: 13px; font-weight: 500; cursor: pointer;
         }
-        #tree-validation-content .vq-samejoin-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-samejoin-hint { margin: -4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
-        #tree-validation-content .vq-samejoin-item {
+        #health-errors .vq-samejoin-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-samejoin-hint { margin: -4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
+        #health-errors .vq-samejoin-item {
             display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px;
             border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
         }
-        #tree-validation-content .vq-samejoin-head { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-        #tree-validation-content .vq-samejoin-name { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-samejoin-where { font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
-        #tree-validation-content .vq-samejoin-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-        #tree-validation-content .vq-samejoin-later {
+        #health-errors .vq-samejoin-head { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        #health-errors .vq-samejoin-name { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+        #health-errors .vq-samejoin-where { font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        #health-errors .vq-samejoin-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+        #health-errors .vq-samejoin-later {
             min-height: 30px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text-light);
             font-size: 12.5px; text-decoration: underline; text-decoration-color: var(--text-ghost); text-underline-offset: 3px; cursor: pointer;
         }
-        #tree-validation-content :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-back, .vq-samejoin-later):focus-visible {
+        #health-errors :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-back, .vq-samejoin-later):focus-visible {
             outline: 2px solid var(--primary); outline-offset: 2px;
         }
         @media (hover: hover) {
-            #tree-validation-content :is(.vq-samejoin-review, .vq-samejoin-join):hover { background: var(--primary-dark); border-color: var(--primary-dark); }
-            #tree-validation-content .vq-samejoin-back:hover { text-decoration: underline; }
-            #tree-validation-content .vq-samejoin-later:hover { color: var(--text); }
+            #health-errors :is(.vq-samejoin-review, .vq-samejoin-join):hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+            #health-errors .vq-samejoin-back:hover { text-decoration: underline; }
+            #health-errors .vq-samejoin-later:hover { color: var(--text); }
         }
         @media (pointer: coarse) {
-            #tree-validation-content :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-back, .vq-samejoin-later) { min-height: 44px; }
+            #health-errors :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-back, .vq-samejoin-later) { min-height: 44px; }
         }
         /* Phone: the buttons span the item, 44 px high. */
         @media (max-width: 640px) {
-            #tree-validation-content .vq-samejoin { flex-direction: column; align-items: stretch; }
-            #tree-validation-content .vq-samejoin-lead { flex-basis: auto; }
-            #tree-validation-content .vq-samejoin-acts { flex-direction: column; align-items: stretch; }
-            #tree-validation-content :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-later) { width: 100%; min-height: 44px; white-space: normal; }
-            #tree-validation-content .vq-samejoin-back { min-height: 44px; }
+            #health-errors .vq-samejoin { flex-direction: column; align-items: stretch; }
+            #health-errors .vq-samejoin-lead { flex-basis: auto; }
+            #health-errors .vq-samejoin-acts { flex-direction: column; align-items: stretch; }
+            #health-errors :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-later) { width: 100%; min-height: 44px; white-space: normal; }
+            #health-errors .vq-samejoin-back { min-height: 44px; }
         }
         /* Phone held sideways: targets still 44 px. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            #tree-validation-content :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-later, .vq-samejoin-back) { min-height: 44px; }
+            #health-errors :is(.vq-samejoin-review, .vq-samejoin-join, .vq-samejoin-later, .vq-samejoin-back) { min-height: 44px; }
         }
 
         /* Default person dialog */
@@ -30249,6 +30249,195 @@
             .tov-foot { display: none; }
         }
 
+        /* ---- Tree check (src/ui/tree-health-ui.ts, spec 091) ----
+           The report in the Statistics' window (stv-*): the sections' list on
+           the left, the sections (tov-sec) on the right scrolling in .kst-main;
+           Data issues (#health-errors) keep the vq-* rows. The row in Data
+           quality (.kst-qrow) sits in the Tree overview. */
+        .kst-qrow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 44px; }
+        .kst-qrow-text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .kst-qrow-state { font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .kst-qrow-acts { flex: none; display: flex; align-items: center; gap: 14px; }
+        .kst-qrow .bar { width: 160px; color: var(--text); margin-top: 4px; }
+        .kst-head-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+        .stv .kst-head-acts .stv-btn { height: 32px; padding: 0 12px; font-size: 13px; }
+        .kst-sub { font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .kst-main { min-width: 0; display: flex; flex-direction: column; }
+        .kst-main .tov-sec:last-child { border-bottom: 0; }
+        .kst-main .tov-sec-head { padding: 0 22px 0 20px; }
+        .kst-main .tov-sec-body { padding: 0 22px 20px 42px; gap: 12px; }
+        .kst-cnt { flex: none; min-width: 22px; padding: 0 7px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; line-height: 18px; text-align: center; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .kst-nums { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13.5px; color: var(--text-light); }
+        .kst-nums > span { display: inline-flex; align-items: center; gap: 6px; }
+        .kst-nums .kst-cnt { color: var(--text); font-weight: 600; }
+        .kst-lead { font-size: 15px; line-height: 1.5; color: var(--text); max-width: 720px; text-wrap: pretty; }
+        .kst-scope { font-size: 12px; color: var(--text-faint); white-space: nowrap; }
+        .kst-muted { font-size: 13px; line-height: 1.45; color: var(--text-light); }
+        .kst-faint { font-size: 12.5px; line-height: 1.45; color: var(--text-faint); }
+        .kst-name { font-family: var(--font-serif); font-size: 1.02em; }
+        .kst-id { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; color: var(--text-light); }
+        .kst-block { display: flex; flex-direction: column; }
+        .kst-block > .kst-line { border-bottom: 1px solid var(--divider); }
+        .kst-block > .kst-line:last-child { border-bottom: 0; }
+        .kst-line { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 0; font-size: 14px; line-height: 1.4; }
+        .kst-line > .kst-line-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .kst-line > .kst-line-n { flex: none; color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+        .kst-steps { display: flex; flex-direction: column; }
+        .kst-step { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--divider); }
+        .kst-steps > .kst-step:last-of-type { border-bottom: 0; }
+        .kst-step-n { padding-top: 1px; font-size: 13.5px; font-weight: 600; color: var(--text-faint); font-variant-numeric: tabular-nums; text-align: right; }
+        .kst-step-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+        .kst-step-t { font-size: 14px; line-height: 1.45; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+        .kst-step-why { font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .kst-step-act { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+        .kst-step-act .tov-disabled-hint { max-width: 220px; }
+        .kst-step-act .tov-btn { display: inline-flex; align-items: center; }
+        .kst-more { align-self: flex-start; margin-top: 8px; }
+        .tov-btn .research-open-text, .stv-btn .research-open-text { display: inline-flex; align-items: center; }
+        .kst-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+        .kst-filter .sel-opt { height: 30px; padding: 0 10px; font: inherit; font-size: 13px; cursor: pointer; }
+        .kst-grp { display: flex; flex-direction: column; }
+        .kst-grp-h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 40px; padding-top: 8px; border-bottom: 1px solid var(--divider); }
+        .kst-grp-t { font-size: 13.5px; font-weight: 600; }
+        .kst-grp-code { color: var(--text-faint); font-weight: 600; margin-right: 2px; }
+        .kst-grp-acts { margin-left: auto; display: flex; gap: 14px; font-size: 13px; }
+        .kst-fd { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--divider); }
+        .kst-fd > .tov-dot { margin-top: 6px; }
+        .kst-fd--error > .tov-dot { border: 0; background: var(--danger); }
+        .kst-fd--warning > .tov-dot { border: 0; background: var(--accent); }
+        .kst-fd-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 14px; line-height: 1.45; }
+        .kst-fd-what { overflow-wrap: anywhere; }
+        .kst-fd-fix { font-size: 13px; color: var(--text-light); overflow-wrap: anywhere; }
+        .kst-fd-fix b { font-weight: 600; color: var(--text-light); }
+        .kst-fd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; color: var(--text-faint); }
+        .kst-fd-acts { display: flex; align-items: center; gap: 6px; }
+        .kst-fd-acts .tov-btn, .kst-fd-acts .stv-btn { height: 30px; padding: 0 12px; font-size: 13px; }
+        .kst-more-btn { width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text-light); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+        .kst-proof { margin-top: 6px; padding: 8px 0 2px; display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--divider); font-size: 13px; }
+        .kst-proof q { font-family: var(--font-serif); font-size: 14px; color: var(--text); quotes: '„' '“'; }
+        .kst-fd-state { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+        .kst-fd.is-done .kst-fd-what, .kst-fd.is-done .kst-fd-fix { color: var(--text-light); }
+        .kst-dlg .modal-header h2 { font-size: 17px; font-weight: 600; }
+        .kst-dlg .modal-content { display: flex; flex-direction: column; gap: 18px; }
+        .kst-sec { display: flex; flex-direction: column; gap: 6px; }
+        .kst-sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+        .kst-sec-t { font-size: 14px; font-weight: 600; }
+        .kst-sec-links { margin-left: auto; display: flex; gap: 14px; font-size: 13px; }
+        .kst-scope-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+        .kst-seg .sel-opt { height: 34px; padding: 0 14px; font: inherit; font-size: 13.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .kst-seg .sel-opt .scope-cv { margin-left: 2px; }
+        .kst-builtins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 2px; margin-top: 2px; font-size: 13.5px; }
+        .kst-builtins > span { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+        .kst-builtins > span::before { content: '✓'; flex: none; color: var(--text-faint); font-size: 12px; }
+        .kst-aichk { display: flex; flex-direction: column; border-top: 1px solid var(--divider); }
+        .kst-ck { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--divider); cursor: pointer; }
+        .kst-ck input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+        .kst-ck-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .kst-ck-t { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; font-weight: 500; }
+        .kst-ck-d { font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .kst-ck-est { font-size: 12.5px; color: var(--text-light); white-space: nowrap; font-variant-numeric: tabular-nums; padding-top: 2px; }
+        .kst-ck.is-off { cursor: default; }
+        .kst-ck.is-off .kst-ck-t, .kst-ck.is-off .kst-ck-d, .kst-ck.is-off .kst-ck-est { color: var(--text-faint); }
+        .kst-chk-line { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+        .kst-chk-line input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+        .kst-est { font-size: 13px; line-height: 1.5; color: var(--text-light); }
+        .kst-dlg .buttons .kst-foot-note { margin-right: auto; font-size: 12.5px; color: var(--text-light); }
+        .modal button.primary .research-ai-badge { margin-left: 8px; }
+        .modal button.primary .research-open-mark { margin-left: 6px; color: inherit; }
+        .modal button.primary.kst-go { display: inline-flex; align-items: center; }
+        .kst-src { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) auto; column-gap: 16px; font-size: 13.5px; }
+        .kst-src > div { display: contents; }
+        .kst-src > div > * { padding: 9px 0; border-bottom: 1px solid var(--divider); min-width: 0; }
+        .kst-src > div:last-child > * { border-bottom: 0; }
+        .kst-src-n { font-weight: 500; }
+        .kst-src-v { color: var(--text-light); overflow-wrap: anywhere; }
+        .kst-src-v strong { color: var(--text); font-weight: 600; }
+        .kst-src-go { text-align: right; white-space: nowrap; }
+        .kst-ok { color: var(--text-light); }
+        .kst-diff { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.5; }
+        .kst-diff details > summary { cursor: pointer; color: var(--primary); width: fit-content; list-style: none; }
+        .kst-diff details > summary::-webkit-details-marker { display: none; }
+        .kst-diff ul { margin: 6px 0 0 18px; padding: 0; color: var(--text-light); }
+        .kst-sheet { width: 390px; }
+        .kst-sheet .bottom-sheet { max-width: none; }
+        .kst-sheet-body { padding: 0 8px; display: flex; flex-direction: column; gap: 14px; }
+        .kst-sheet .kst-ck { padding: 12px 0; grid-template-columns: 22px minmax(0, 1fr) auto; }
+        .kst-sheet .kst-ck input { width: 22px; height: 22px; }
+        .kst-sheet-foot { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px 4px; border-top: 1px solid var(--divider); background: var(--surface); }
+        .kst-sheet-foot button { min-height: 44px; border-radius: var(--r-lg); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+        .kst-sheet-foot .primary { border: 0; background: var(--primary); color: var(--on-primary); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+        .kst-sheet-foot .secondary { border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 500; }
+        .kst-pbtn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-color); border-radius: var(--r-md); background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; }
+        .kst-pbtn > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .kst-paper { width: 794px; padding: 56px 64px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); font-size: 12.5px; line-height: 1.45; display: flex; flex-direction: column; gap: 14px; }
+        .kst-paper h1 { font-family: var(--font-serif); font-size: 22px; font-weight: 600; margin: 0; }
+        .kst-paper h2 { font-size: 13.5px; font-weight: 600; margin: 8px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+        .kst-paper .kst-step { padding: 6px 0; }
+        .kst-paper .kst-step-t { font-size: 12.5px; }
+        .kst-paper .kst-step-why, .kst-paper .kst-fd-fix { font-size: 11.5px; }
+        .kst-paper .kst-fd { padding: 6px 0; grid-template-columns: 10px minmax(0, 1fr); }
+        .kst-paper .kst-fd-text { font-size: 12.5px; }
+        .kst-paper .kst-goto { color: var(--text-light); white-space: nowrap; }
+        .kst-paper .kst-src { font-size: 12px; }
+        .kst-paper .kst-src > div > * { padding: 5px 0; }
+        .kst-main { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+        .kst-sub { margin: 0; }
+        .kst-lead, .kst-muted, .kst-faint { margin: 0; }
+        .kst-ro { padding: 12px 22px 0 20px; }
+        .modal.kst .tov-link, .modal.tov .kst-qrow .tov-link { padding: 0; border-radius: 2px; }
+        .modal.kst .tov-btn { padding: 6px 12px; }
+        #health-errors { padding-top: 2px; }
+        #tree-health-modal .stv-foot .stv-btn { flex: none; }
+        @media (pointer: coarse) {
+            .modal.kst .tov-btn { min-height: 44px; }
+            .modal.kst .tov-sec-head { min-height: 52px; }
+            .modal.kst .tov-link { min-height: 44px; display: inline-flex; align-items: center; }
+            .kst-head-acts .stv-btn { min-height: 44px; }
+        }
+        /* Tablet: the sections' list narrower. */
+        @media (min-width: 641px) and (max-width: 1024px) {
+            #tree-health-modal .stv-body { grid-template-columns: 200px minmax(0, 1fr); }
+        }
+        /* Phone and phone sideways: no sections' list; the header's actions wrap under the title. */
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            #tree-health-modal .stv-body { display: flex; flex-direction: column; overflow: hidden; }
+            #tree-health-modal .kst-main { flex: 1 1 auto; }
+            .kst-main .tov-sec-head { padding: 0 16px; min-height: 52px; }
+            .kst-main .tov-sec-body { padding: 0 16px 18px; }
+            .kst-step { grid-template-columns: 20px minmax(0, 1fr); row-gap: 10px; }
+            .kst-step-act { grid-column: 2; align-items: stretch; }
+            .kst-step-act .tov-btn { justify-content: center; min-height: 44px; }
+            .kst-src { grid-template-columns: minmax(0, 1fr) auto; }
+            .kst-src-v { grid-column: 1; padding-top: 0 !important; }
+            .kst-src > div > .kst-src-n { border-bottom: 0; padding-bottom: 2px; grid-column: 1; }
+            .kst-src > div > .kst-src-go { grid-row: span 2; align-self: center; }
+        }
+        @media (max-width: 640px) {
+            #tree-health-modal .stv-titlebar { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+            #tree-health-modal .stv-title { flex: 1 1 0; }
+            #tree-health-modal .stv-close { order: 2; }
+            #tree-health-modal .kst-head-acts { order: 3; flex: 1 0 100%; margin-left: 0; }
+            #tree-health-modal .kst-head-acts .stv-btn { flex: 1 1 0; height: 44px; justify-content: center; }
+            #tree-health-modal .kst-print { display: none; }
+            #tree-health-modal .stv-foot .stv-btn, #tree-health-modal .stv-foot .stv-foot-close { flex: 1 1 0; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            #tree-health-modal .stv-head { flex-wrap: nowrap; }
+            #tree-health-modal .kst-sub { display: none; }
+            #tree-health-modal .kst-print { display: none; }
+            #tree-health-modal .stv-body { overflow: hidden; }
+        }
+        @media print {
+            /* !important: the global print rule hides every .modal-overlay with !important. */
+            body.printing-health > :not(#tree-health-modal) { display: none !important; }
+            body.printing-health #tree-health-modal { position: static; display: block !important; background: none; }
+            body.printing-health #tree-health-modal .modal.stv { position: static; width: auto; max-width: none; height: auto; max-height: none; overflow: visible; box-shadow: none; border-radius: 0; }
+            body.printing-health #tree-health-modal .stv-body { display: block; }
+            body.printing-health #tree-health-modal .kst-main { overflow: visible; }
+            body.printing-health #tree-health-modal :is(.stv-topics, .kst-head-acts, .stv-close, .stv-foot, .tov-btn, .tov-chev) { display: none !important; }
+            body.printing-health #tree-health-modal .tov-sec-body[hidden] { display: flex !important; }
+            body.printing-health #tree-health-modal .tov-sec { break-inside: avoid-page; }
+        }
         /* Tree overview sections: touch, phone, phone sideways. */
         @media (pointer: coarse) {
             .tov-ev-row { min-height: 44px; }
@@ -30436,7 +30625,7 @@
            Topic and Scope as two buttons opening sheets. Phone sideways: one
            52px bar, the content scrolls under it. The buttons outrank the
            generic `.modal button` with `.stv` in front. */
-        #tree-stats-modal .modal.stv {
+        :is(#tree-stats-modal, #tree-health-modal) .modal.stv {
             --stv-row-h: 32px;
             position: relative; width: 1120px; max-width: calc(100vw - 48px); height: min(820px, calc(100vh - 48px)); max-height: none;
             display: flex; flex-direction: column; padding: 0; overflow: hidden;
@@ -30589,11 +30778,11 @@
         .stv-scope-pick .sp-rodpick-pop { width: 380px; }
         /* Tablet held upright: the window's width less 48px, the topics stay. */
         @media (min-width: 641px) and (max-width: 1024px) {
-            #tree-stats-modal .modal.stv { width: calc(100vw - 48px); }
+            :is(#tree-stats-modal, #tree-health-modal) .modal.stv { width: calc(100vw - 48px); }
         }
         /* Touch: 44px targets. */
         @media (pointer: coarse) {
-            #tree-stats-modal .modal.stv { --stv-row-h: 44px; }
+            :is(#tree-stats-modal, #tree-health-modal) .modal.stv { --stv-row-h: 44px; }
             .stv .stv-topic { min-height: 44px; }
             .stv .stv-close, .stv .stv-pexport { width: 44px; height: 44px; }
             .stv-search, .stv-year, .stv .stv-scope-btn, .stv .stv-btn, .stv .stv-foot-close, .stv .stv-seg > .sel-opt { height: 44px; }
@@ -30602,8 +30791,8 @@
         }
         /* Phone and phone sideways: full screen, no topic column, Topic and Scope as buttons (sheets). */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            #tree-stats-modal { align-items: stretch; }
-            #tree-stats-modal .modal.stv {
+            #tree-stats-modal, #tree-health-modal { align-items: stretch; }
+            :is(#tree-stats-modal, #tree-health-modal) .modal.stv {
                 --stv-row-h: 44px;
                 width: 100vw; max-width: 100vw; min-width: 0; height: 100%; max-height: 100%; border-radius: 0; box-shadow: none;
                 padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
@@ -40790,18 +40979,18 @@
     </div>
 
     <!-- Validation Error Dialog -->
-    <div class="modal-overlay" id="validation-modal">
+    <div class="modal-overlay" id="file-check-modal">
         <div class="modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true">
             <div class="modal-header">
-                <h2 data-i18n="validation.validationFailed">Validation</h2>
-                <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="document.getElementById('validation-modal').classList.remove('active')">&times;</button>
+                <h2 id="file-check-title" data-i18n="validation.validationFailed">The file cannot be imported</h2>
+                <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="document.getElementById('file-check-modal').classList.remove('active')">&times;</button>
             </div>
-            <div id="validation-content" class="validation-content">
-                <!-- Validation errors/warnings rendered here -->
+            <div id="file-check-content" class="validation-content">
+                <!-- The file's errors or warnings rendered here -->
             </div>
             <div class="buttons">
-                <button class="secondary" id="validation-dismiss" data-dismiss onclick="document.getElementById('validation-modal').classList.remove('active')" data-i18n="buttons.close">Close</button>
-                <button class="primary" id="validation-continue-btn" style="display:none" data-i18n="validation.continueWithWarnings">Continue</button>
+                <button class="secondary" id="file-check-dismiss" data-dismiss onclick="document.getElementById('file-check-modal').classList.remove('active')" data-i18n="buttons.close">Close</button>
+                <button class="primary" id="file-check-continue-btn" style="display:none" data-i18n="validation.continueWithWarnings">Continue</button>
             </div>
         </div>
     </div>
@@ -40964,22 +41153,6 @@
                 <button type="button" class="secondary" id="gift-prev" hidden>Back</button>
                 <button type="button" class="secondary" id="gift-cancel" data-dismiss data-i18n="buttons.cancel" onclick="window.Strom.UI.closeGiftTree()">Cancel</button>
                 <button type="button" class="primary" id="gift-next">Next</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Tree Validation Dialog (genealogical consistency checks) -->
-    <div class="modal-overlay" id="tree-validation-modal">
-        <div class="modal validation-modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true">
-            <div class="modal-header">
-                <h2 id="tree-validation-title" data-i18n="treeManager.validationTitle">Tree validation</h2>
-                <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeTreeValidationDialog()">&times;</button>
-            </div>
-            <div id="tree-validation-content" class="validation-content">
-                <!-- Validation results rendered dynamically -->
-            </div>
-            <div class="buttons">
-                <button class="secondary" data-dismiss onclick="window.Strom.UI.closeTreeValidationDialog()" data-i18n="buttons.close"></button>
             </div>
         </div>
     </div>

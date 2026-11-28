@@ -1,0 +1,214 @@
+import { test, expect, type Page, type Locator } from '@playwright/test';
+import { openApp, createFirstPerson } from './helpers.js';
+
+/**
+ * The tree check (spec 091, the built-in part): one report window in place
+ * of the tree validation dialog and the data check after an import. It opens
+ * from Data quality (its row and the former validation entries), from the
+ * Table, after a JSON import (no window when nothing turned up, a toast with
+ * "Report ›"), keeps the report with the tree and compares with the last one.
+ */
+
+type P = Record<string, unknown>;
+
+/**
+ * The Lhoták family (invented): Václav died before he was born (an error),
+ * Marie has a residence after her death (a warning), two Jan Lhoták born the
+ * same year (a lead) and Čapkov written two ways (a lead).
+ */
+function lhotak(): { persons: Record<string, P>; partnerships: Record<string, P> } {
+    const person = (id: string, firstName: string, lastName: string, gender: 'male' | 'female', extra: P = {}): P => ({
+        id, firstName, lastName, gender, isPlaceholder: false, partnerships: [], parentIds: [], childIds: [], ...extra,
+    });
+    return {
+        persons: {
+            vaclav: person('vaclav', 'Václav', 'Lhoták', 'male', { birthDate: '1850', deathDate: '1840', birthPlace: 'Čapkov' }),
+            marie: person('marie', 'Marie', 'Lhotáková', 'female', {
+                birthDate: '1825', deathDate: '1881', birthPlace: 'Capkov', events: [{ id: 'e_marie', type: 'residence', date: '1890' }],
+            }),
+            jan1: person('jan1', 'Jan', 'Lhoták', 'male', { birthDate: '1852', birthPlace: 'Čapkov' }),
+            jan2: person('jan2', 'Jan', 'Lhoták', 'male', { birthDate: '1852' }),
+        },
+        partnerships: {},
+    };
+}
+
+async function importTree(page: Page, data: { persons: Record<string, P>; partnerships: Record<string, P> }, name = 'Lhoták'): Promise<string> {
+    return page.evaluate(async ({ data, name }) => {
+        const S = window.Strom;
+        const id = await S.DataManager.importAsNewTree(data as never, name);
+        S.UI.updateTreeSwitcher?.();
+        await S.TreeRenderer.renderAsync();
+        return id as string;
+    }, { data, name });
+}
+
+async function openOverview(page: Page, treeId: string, opts?: Record<string, unknown>): Promise<Locator> {
+    await page.evaluate(({ treeId, opts }) => window.Strom.UI.showTreeOverview(treeId, opts), { treeId, opts });
+    const dialog = page.locator('#tree-overview-modal');
+    await expect(dialog).toBeVisible();
+    return dialog;
+}
+
+const report = (page: Page): Locator => page.locator('#tree-health-modal');
+const section = (page: Page, id: string): Locator => report(page).locator(`[data-kst-sec="${id}"]`);
+const stored = (page: Page) => page.evaluate(() => (window.Strom.DataManager.getData().healthReports ?? []) as Array<Record<string, unknown>>);
+
+test.describe('tree check: the report', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openApp(page);
+    });
+
+    test('Data quality: the row, the check, the report kept with the tree, back to the overview', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        const overview = await openOverview(page, treeId, { section: 'quality' });
+        const row = overview.locator('.tov-block[data-block="check"]');
+        await expect(row.locator('.kst-qrow-state')).toHaveText('Not run yet');
+        await expect(row.locator('[data-tov="health-report"]')).toHaveCount(0);
+
+        await row.locator('[data-tov="health"]').click();
+        const win = report(page);
+        await expect(win).toBeVisible();
+        await expect(win.locator('.stv-title')).toHaveText('Tree check');
+        await expect(win.locator('.kst-sub')).toContainText('Lhoták · whole tree');
+        await expect(win.locator('.kst-sub')).toContainText(' · built-in');
+        // The sections' list with their counts; the Data issues hold the former dialog.
+        await expect(win.locator('.stv-topic')).toHaveCount(7);
+        await expect(win.locator('.stv-topic[data-kst-topic="errors"] .stv-topic-n')).toHaveText('4');
+        await expect(section(page, 'errors').locator('.tov-sum')).toHaveText('1 error, 1 to check, 2 leads');
+        await expect(win.locator('#health-errors .vq-summary-text')).toHaveText('1 error, 1 to check, 2 leads.');
+        // Steps: the errors first (no backup step: a new tree), then the people without a source.
+        const steps = section(page, 'steps').locator('.kst-step');
+        await expect(steps.first()).toHaveAttribute('data-step', 'errors');
+        await expect(steps.first().locator('.kst-step-t')).toHaveText('1 error in the data');
+        await expect(section(page, 'steps').locator('.kst-step[data-step="noSource"] .kst-step-t')).toHaveText('4 people without a source');
+        // Built-in checks: one row per source.
+        await expect(section(page, 'builtins').locator('.kst-src > div')).toHaveCount(6);
+        await expect(section(page, 'compare')).toContainText('This is the first check.');
+        await expect(win.locator('.stv-foot-what')).toContainText('none before');
+
+        const kept = await stored(page);
+        expect(kept).toHaveLength(1);
+        expect(kept[0].scope).toEqual({ kind: 'tree' });
+        expect(kept[0].errors).toEqual({ errors: 1, warnings: 1, traces: 2 });
+
+        // A plain close: the overview again, its row with the last run.
+        await win.locator('.stv-foot-close').click();
+        await expect(win).toHaveCount(0);
+        await expect(overview).toBeVisible();
+        await page.evaluate((id) => { window.Strom.UI.closeTreeOverview(); return window.Strom.UI.showTreeOverview(id, { section: 'quality' }); }, treeId);
+        await expect(row.locator('.kst-qrow-state')).toHaveText(/^Last run 28 Nov · \d+ suggested steps?$/);
+        await expect(row.locator('[data-tov="health-report"]')).toBeVisible();
+    });
+
+    test('a second check compares with the first; only the last two are kept', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await expect(report(page)).toBeVisible();
+        // Fix the error, check again from the header.
+        await page.evaluate(() => {
+            const S = window.Strom;
+            S.DataManager.updatePerson('vaclav' as never, { deathDate: '1900' } as never);
+        });
+        await report(page).locator('[data-kst="again"]').click();
+        await expect(section(page, 'compare').locator('.tov-sum')).toHaveText('28 Nov');
+        await expect(section(page, 'compare')).toContainText('errors 1 → 0');
+        await expect(report(page).locator('.stv-foot-what')).toContainText('previous 28 Nov');
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        expect(await stored(page)).toHaveLength(2);
+    });
+
+    test('the former validation entries open the Data issues section; Escape closes', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        const overview = await openOverview(page, treeId, { section: 'quality' });
+        await expect(overview.locator('[data-block="actions"] [data-tov="validation"]')).toContainText('Data issues ›');
+        await overview.locator('[data-block="actions"] [data-tov="validation"]').click();
+        await expect(report(page)).toBeVisible();
+        await expect(report(page).locator('.stv-topic[data-kst-topic="errors"]')).toHaveAttribute('aria-current', 'true');
+        await expect(section(page, 'errors').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        await expect(report(page)).toHaveCount(0);
+        await expect(overview).toBeVisible();
+
+        // "Leads n ›": the Data issues on the leads.
+        await overview.locator('[data-tov="validation-leads"]').click();
+        await expect(report(page).locator('#health-errors .vq-section[data-section="trace"]')).toBeVisible();
+        await expect(report(page).locator('#health-errors .vq-section[data-section="problem"]')).toHaveCount(0);
+    });
+
+    test('a collapsed section stays collapsed at the next open', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        const head = section(page, 'builtins').locator('.tov-sec-head');
+        await head.click();
+        await expect(head).toHaveAttribute('aria-expanded', 'false');
+        await expect(section(page, 'builtins').locator('.tov-sec-body')).toBeHidden();
+        await page.keyboard.press('Escape');
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await expect(section(page, 'builtins').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'false');
+        // A section asked for opens anyway.
+        await page.keyboard.press('Escape');
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'builtins' }), treeId);
+        await expect(section(page, 'builtins').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test('no "validation" word in the report or the file dialog', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await expect(report(page)).not.toContainText(/validat/i);
+        await expect(page.locator('#tree-validation-modal')).toHaveCount(0);
+        await expect(page.locator('#validation-modal')).toHaveCount(0);
+    });
+});
+
+test.describe('tree check: after an import', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openApp(page);
+        await createFirstPerson(page, 'Seed', 'Person');
+    });
+
+    async function importJson(page: Page, data: unknown, name: string): Promise<void> {
+        await page.evaluate(({ data, name }) => {
+            const dt = new DataTransfer();
+            dt.items.add(new File([JSON.stringify(data)], name, { type: 'application/json' }));
+            const input = document.getElementById('file-input') as HTMLInputElement;
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }, { data, name });
+        const importDialog = page.locator('#import-tree-modal');
+        await expect(importDialog).toBeVisible();
+        await importDialog.getByRole('button', { name: 'Import' }).click();
+    }
+
+    test('findings: the import\'s report opens on the Data issues', async ({ page }) => {
+        await importJson(page, {
+            version: 11,
+            persons: { p1: { id: 'p1', firstName: 'Jan', lastName: 'Novak', gender: 'male', isPlaceholder: false,
+                parentIds: [], childIds: [], partnerships: [], birthDate: '1950', deathDate: '1940' } },
+            partnerships: {},
+        }, 'bad.json');
+        await expect(report(page)).toBeVisible();
+        await expect(report(page).locator('.kst-sub')).toContainText('What the import added');
+        await expect(report(page).locator('#health-errors')).toContainText(/before birth/i);
+        await expect(page.locator('#confirmation-modal')).not.toHaveClass(/active/);
+        await expect(section(page, 'findings')).not.toContainText(/AI check did not run/);
+    });
+
+    test('nothing found: no window, a toast with Report ›', async ({ page }) => {
+        await importJson(page, {
+            version: 11,
+            persons: { p1: { id: 'p1', firstName: 'Jan', lastName: 'Novak', gender: 'male', isPlaceholder: false,
+                parentIds: [], childIds: [], partnerships: [], birthDate: '1950' } },
+            partnerships: {},
+        }, 'clean.json');
+        const toast = page.locator('.toast', { hasText: 'The tree check found nothing to review in the import.' });
+        await expect(toast).toBeVisible();
+        await expect(report(page)).toHaveCount(0);
+        await toast.getByRole('button', { name: 'Report ›' }).click();
+        await expect(report(page)).toBeVisible();
+        await expect(section(page, 'summary')).toContainText(/./);
+    });
+});

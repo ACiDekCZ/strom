@@ -1381,7 +1381,7 @@ export const importExportMethods = uiModule({
             try {
                 parsed = JSON.parse(content);
             } catch {
-                this.showValidationDialog({ valid: false, errors: ['validation.invalidJson'], warnings: [] });
+                this.showFileCheckDialog({ valid: false, errors: ['validation.invalidJson'], warnings: [] });
                 return;
             }
         }
@@ -1422,7 +1422,7 @@ export const importExportMethods = uiModule({
 
         const result = validateJsonImport(content);
         if (!result.valid) {
-            this.showValidationDialog(result);
+            this.showFileCheckDialog(result);
             return;
         }
         const data = result.data!;
@@ -1430,7 +1430,7 @@ export const importExportMethods = uiModule({
         const withImages = (include: boolean) => this.processJsonImport(include ? data : stripMedia(data), into);
         if (result.warnings.length > 0) {
             // The dialog is shown anyway: it carries the images checkbox too.
-            this.showValidationDialog(result, withImages,
+            this.showFileCheckDialog(result, withImages,
                 images.photos + images.attachments + images.excerpts > 0 ? images.bytes : undefined);
         } else {
             withImages(SettingsManager.isImportImages());
@@ -2012,8 +2012,19 @@ export const importExportMethods = uiModule({
         if (options.gedcom && this.offerImportNextCard(treeId, options)) return;
         // Merging asks its own question about new issues.
         if (options.path === 'merge') return;
-        await this.offerPostImportValidation(treeId);
-        await this.offerPostImportSplit(treeId);
+        // The import's report (spec 091 D1): the built-in checks at once; nothing found, only a toast.
+        // The families' question follows once the report is closed by hand (not when another window,
+        // such as a merge guide, took its place: the question would stand over that window).
+        const plain = await new Promise<boolean>(resolve => {
+            let done = false;
+            const next = (closedByHand: boolean): void => { if (!done) { done = true; resolve(closedByHand); } };
+            void this.openTreeHealthReport({
+                treeId, section: 'errors', quietWhenClean: true, onClose: next,
+                scope: { kind: 'import', ...(options.importId ? { importId: options.importId } : {}) },
+            }).then(() => { if (!this.isTreeHealthOpen()) next(true); });
+        });
+        // Nor when another window opened meanwhile (the check takes a moment on a big tree).
+        if (plain && this.dialogStack.length === 0) await this.offerPostImportSplit(treeId);
         // A tree of a research: its places not on the map, once the research here takes them (spec 034 U5 point 7).
         if (TreeManager.getTreeMetadata(treeId)?.research) this.armPlacesOffer(treeId);
     },
@@ -2037,24 +2048,6 @@ export const importExportMethods = uiModule({
             { ok: strings.split.menu, cancel: strings.buttons.close }
         );
         if (split) await this.showSplitDialog(treeId, undefined);
-    },
-
-    /**
-     * After importing a tree, quietly validate it and — only if something looks
-     * off — offer to open the validation report. Shows care for the data and
-     * gives a free aha-moment; silent when the data is clean.
-     */
-    async offerPostImportValidation(treeId: TreeId): Promise<void> {
-        const data = DataManager.getData();
-        const result = validateTreeData(data);
-        const notable = result.stats.errors + result.stats.warnings;
-        if (notable === 0) return;
-        const review = await this.showConfirm(
-            strings.treeManager.postImportCheck(notable),
-            strings.treeManager.postImportCheckTitle,
-            { ok: strings.treeManager.postImportReview, cancel: strings.buttons.close }
-        );
-        if (review) await this.showTreeValidationDialog(treeId);
     },
 
     /**

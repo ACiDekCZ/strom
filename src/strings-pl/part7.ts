@@ -258,7 +258,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         renameTableView: (name: string) => `zmiana nazwy widoku tabeli: ${name}`,
         deleteTableView: (name: string) => `usunięcie widoku tabeli: ${name}`,
         loadedData: 'import danych',
-        repairedIssue: 'naprawa z walidacji',
+        repairedIssue: 'naprawa z kontroli drzewa',
         deletePerson: (name: string) => `usunięcie osoby ${name}`,
         addPartnership: (a: string, b: string) => `związek ${a} & ${b}`,
         editPartnership: (a: string, b: string) => `edycja związku ${a} & ${b}`,

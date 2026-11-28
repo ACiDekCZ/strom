@@ -603,11 +603,11 @@ export const mergeUiMethods = uiModule({
         }
         if (this.dialogStack.length > 0) {
             const parentDialog = this.dialogStack[this.dialogStack.length - 1];
-            if (parentDialog === 'tree-validation-modal') {
+            if (parentDialog === 'tree-health-modal') {
                 // Back to the tree check it was opened from (it stays on the stack), redrawn: the pair may be one person now.
                 this.openDialogById(parentDialog);
-                const treeId = this.treeValidationOpenFor();
-                if (treeId) void this.refreshTreeValidationDialog(treeId);
+                const treeId = this.healthErrorsOpenFor();
+                if (treeId) void this.refreshHealthErrors(treeId);
                 return;
             }
             this.dialogStack.pop();

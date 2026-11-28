@@ -61,7 +61,7 @@ async function village(page: Page, opts: { width?: number; height?: number; long
 
 const editor = (page: Page) => page.locator('#event-editor-modal');
 const witnessesDialog = (page: Page) => page.locator('#wedding-witnesses-modal');
-const quality = (page: Page) => page.locator('#tree-validation-modal');
+const quality = (page: Page) => page.locator('#tree-health-modal');
 const toast = (page: Page) => page.locator('.toast').last();
 const participantsOf = (page: Page) => page.evaluate(() =>
     window.Strom.DataManager.getPerson('p_vu' as never)!.events!.find((e: { id: string }) => e.id === 'ev_bap')!.participants);
@@ -70,7 +70,7 @@ const witnessesOf = (page: Page) => page.evaluate(() =>
 
 async function noOverflow(scope: Locator): Promise<void> {
     const over = await scope.evaluate(el => {
-        const content = (el.querySelector('.modal-content') ?? el) as HTMLElement;
+        const content = (el.querySelector('.modal-content, .kst-main') ?? el) as HTMLElement;
         return Math.max(content.scrollWidth - content.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
     });
     expect(over).toBe(0);
@@ -78,7 +78,7 @@ async function noOverflow(scope: Locator): Promise<void> {
 
 /** Each box lies inside the dialog's content (nothing sticks out on the right). */
 async function inside(scope: Locator, items: Locator): Promise<void> {
-    const c = await scope.locator('.modal-content').boundingBox();
+    const c = await scope.locator('.modal-content, .kst-main').first().boundingBox();
     for (const box of await items.all()) {
         const b = await box.boundingBox();
         if (!b) continue;
@@ -106,7 +106,7 @@ async function openWitnesses(page: Page): Promise<Locator> {
 }
 
 async function openQuality(page: Page, treeId: string): Promise<Locator> {
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
     const modal = quality(page);
     await expect(modal).toBeVisible();
     return modal;
@@ -218,7 +218,7 @@ test.describe('link a participant recorded by name', () => {
         await modal.getByRole('button', { name: /Back/ }).click();
         await expect(trace.locator('.vq-namelink-lead-text')).toHaveText('1 godparent or witness recorded by name matches a person in the tree.');
         // Reopened: Later is forgotten.
-        await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+        await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
         modal = await openQuality(page, treeId);
         await modal.locator('.vq-namelink').getByRole('button', { name: 'Review one by one' }).click();
         await expect(modal.locator('.vq-namelink-item .vq-namelink-name')).toHaveText(['Radslav Křemínek']);
@@ -286,7 +286,7 @@ test.describe('link a participant recorded by name', () => {
                 await noOverflow(modal);
                 await inside(modal, modal.locator('.vq-namelink-item, .vq-namelink-item button'));
                 await shot(page, `G3-quality-list-de-${width}-${scheme}`);
-                await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+                await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
             }
         });
     }

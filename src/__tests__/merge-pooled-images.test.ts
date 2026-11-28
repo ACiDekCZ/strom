@@ -368,7 +368,7 @@ describe('the merge guide pools the import (merge/ui.ts)', () => {
     const T1 = 't1' as TreeId;
     const ui = {
         showAlert: vi.fn(async () => {}), showConfirm: vi.fn(async () => false), showToast: vi.fn(),
-        showTreeManagerDialog: vi.fn(), showTreeValidationDialog: vi.fn(async () => {}), refreshSearch: vi.fn(),
+        showTreeManagerDialog: vi.fn(), openTreeHealthReport: vi.fn(async () => {}), refreshSearch: vi.fn(),
         updateTreeSwitcher: vi.fn(), closeTreeManagerDialog: vi.fn(), pushDialog: vi.fn(),
         afterImport: vi.fn(async () => {}), importNextPendingFor: vi.fn(() => false),
     };

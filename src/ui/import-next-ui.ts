@@ -317,7 +317,10 @@ export const importNextMethods = uiModule({
         if (row.kind === 'check') {
             text.append(el('div', 'import-next-row-title', strings.treeManager.postImportCheckTitle),
                 el('div', 'import-next-row-desc', row.findings > 0 ? s.checkFound(row.findings) : s.checkClean));
-            if (row.findings > 0) add(button('import-next-btn', s.review), () => { void this.showTreeValidationDialog(treeId); });
+            const importId = pending?.importId;
+            add(button('import-next-btn', strings.health.openReport), () => {
+                void this.openTreeHealthReport({ treeId, scope: { kind: 'import', ...(importId ? { importId } : {}) } });
+            });
         } else if (row.kind === 'split') {
             text.append(el('div', 'import-next-row-title', strings.split.postImportTitle),
                 el('div', 'import-next-row-desc', s.splitText(row.families)));

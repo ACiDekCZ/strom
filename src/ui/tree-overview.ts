@@ -37,7 +37,7 @@ import { LAST_FOCUSED } from '../model-values.js';
 import {
     validateTreeData, translateValidationType, groupValidationIssues, validationCounts, ValidationResult, ValidationIssue,
 } from '../validation.js';
-import { validationSummaryText, validationGroupTitle } from './tree-stats.js';
+import { validationSummaryText, validationGroupTitle } from './tree-health-errors-ui.js';
 import { STATS_TOPICS, type StatsOptions, type StatsTopic } from '../tree-stats.js';
 import { QUALITY_CHANGED_EVENT } from './quality-ui.js';
 import {
@@ -63,6 +63,7 @@ import { openPersonPopover } from './person-popover.js';
 import { yearOf } from '../dates.js';
 import { uiModule } from './module.js';
 import { evidenceIds, type HighlightGroup } from './evidence-ui.js';
+import { healthDay } from './tree-health-ui.js';
 import { setRodSelection } from './rod-view.js';
 import {
     LineageIndex, Rod, RodId, SMALL_ROD_MAX_MEMBERS, buildLineages, marriedInto, otherFamilyRods, rodGenerations, rodLabels, rodOf,
@@ -941,7 +942,7 @@ export const treeOverviewMethods = uiModule({
     treeOverviewValidation(): ValidationResult {
         return cached('validation', false, () => {
             const st = state!;
-            const { issues } = this.treeValidationShown(validateTreeData(st.data), st.data, st.treeId);
+            const { issues } = this.healthErrorsShown(validateTreeData(st.data), st.data, st.treeId);
             const { errors, warnings, traces } = validationCounts(issues);
             return { valid: errors === 0, issues, stats: { errors, warnings, infos: traces } };
         });
@@ -1979,6 +1980,16 @@ export const treeOverviewMethods = uiModule({
             : '';
         const consistency = block('consistency', t.consistencyTitle, counts + (findings ? `<div class="tov-findings">${findings}</div>` : '') + more + leadsRow);
 
+        // The tree check (spec 091 §1): its last report of the whole tree, the report and a new check.
+        const h = strings.health;
+        const last = (st.data.healthReports ?? []).find(r => r.scope.kind === 'tree');
+        const checkState = last ? `${h.lastRun(healthDay(last.at, getCurrentLanguage()))} · ${h.stepsCount(last.steps.length)}` : h.notRun;
+        const check = q.persons === 0 ? '' : block('check', h.title, `<div class="kst-qrow">
+            <div class="kst-qrow-text"><span class="kst-qrow-state">${esc(checkState)}</span></div>
+            <div class="kst-qrow-acts">${last ? `<button type="button" class="tov-link" data-tov="health-report" data-busy="idle">${esc(h.report)}</button>` : ''}
+                ${st.active ? `<button type="button" class="tov-btn" data-tov="health" data-busy="idle">${checkBtn(h.checkTree)}</button>`
+                    : this.treeOverviewActionHtml('health', h.checkTree, 'tov-btn')}</div></div>`);
+
         // Completeness: four bars (the share with a source is the header's
         // number, so it is not repeated here), the tree's content, the media warning.
         const c = q.completeness;
@@ -2059,7 +2070,7 @@ export const treeOverviewMethods = uiModule({
             q.parts.length > 1 ? esc(t.qualityParts(q.parts.length)) : '',
         ].filter(Boolean).join(' · ');
         const certainty = st.research ? this.treeOverviewCertaintyHtml() : '';
-        return { body: consistency + completeness + certainty + evidence + structure + actions, summary };
+        return { body: check + consistency + completeness + certainty + evidence + structure + actions, summary };
     },
 
     treeOverviewHighlightsData(): HighlightsData {
@@ -2181,10 +2192,14 @@ export const treeOverviewMethods = uiModule({
                 return;
             }
             case 'validation':
-                void this.showTreeValidationDialog(st.treeId, OVERLAY_ID);
+                void this.openTreeHealthReport({ treeId: st.treeId, section: 'errors', parentDialogId: OVERLAY_ID });
                 return;
             case 'validation-leads':
-                void this.showTreeValidationDialog(st.treeId, OVERLAY_ID, { leads: true });
+                void this.openTreeHealthReport({ treeId: st.treeId, section: 'errors', filter: 'trace', parentDialogId: OVERLAY_ID });
+                return;
+            case 'health':
+            case 'health-report':
+                void this.openTreeHealthReport({ treeId: st.treeId, parentDialogId: OVERLAY_ID });
                 return;
             case 'research':
                 this.closeTreeOverview();

@@ -43,8 +43,8 @@ test('a 3.8.1 (v10) JSON tree imports with everything kept and is stored as the 
     await openApp(page);
     await page.locator('#file-input').setInputFiles({ name: 'strom-381.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v10Tree())) });
 
-    // An older format is no warning (no "Validation failed"): straight to the import, images along (the setting).
-    await expect(page.locator('#validation-modal')).not.toHaveClass(/active/);
+    // An older format is no warning (no "The file cannot be imported"): straight to the import, images along (the setting).
+    await expect(page.locator('#file-check-modal')).not.toHaveClass(/active/);
 
     const dialog = page.locator('#import-tree-modal');
     await expect(dialog).toBeVisible();

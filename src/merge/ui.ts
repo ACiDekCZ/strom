@@ -1767,7 +1767,10 @@ class MergerUIClass {
             noNextCard: !w.newTree && w.gedcom,
             showInTree: () => void this.finishDone({ show: true }),
             saveAsList: () => void this.saveWrittenAsList(w),
-            checkTree: () => void getUI().showTreeValidationDialog(w.treeId, 'merge-modal'),
+            checkTree: () => void getUI().openTreeHealthReport({
+                treeId: w.treeId, parentDialogId: 'merge-modal',
+                scope: { kind: 'import', merge: true, personIds: [...w.record.added, ...w.record.joined.map(([id]) => id)] },
+            }),
             undoMerge: () => getUI().showUndoMerge(w.treeId, w.record.id, 'merge-modal'),
             research: this.step6Research(w),
             // A copy of a research tree (also the new tree a merge made of one): no research, nothing sent (spec 139 K5.3).

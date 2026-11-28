@@ -160,9 +160,9 @@ test('tree validation flags date inconsistencies with details', async ({ page })
     const treeId = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId());
     await page.evaluate((id) => window.Strom.UI.showTreeOverview(id, { section: 'quality' }), treeId);
     const quality = page.locator('#tree-overview-modal .tov-sec[data-section="quality"]');
-    await quality.getByRole('button', { name: 'Validation details', exact: true }).click();
+    await quality.getByRole('button', { name: 'Data issues ›', exact: true }).click();
 
-    const modal = page.locator('#tree-validation-modal');
+    const modal = page.locator('#tree-health-modal');
     await expect(modal).toBeVisible();
     // The error's group is open; the warning's group opens on a click.
     const deathGroup = modal.locator('.vq-group--error', { hasText: 'Death date is before birth' });
@@ -179,9 +179,9 @@ test('a clean tree shows the passed badge as an SVG check, never an emoji', asyn
 
     // A lone, dateless, source-free person raises no issues.
     const treeId = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId());
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
 
-    const modal = page.locator('#tree-validation-modal');
+    const modal = page.locator('#tree-health-modal');
     await expect(modal).toBeVisible();
 
     // Passed state: the badge is a green circle with an inline SVG check —

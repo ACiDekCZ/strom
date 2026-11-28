@@ -168,7 +168,10 @@ export const mergeHistoryMethods = uiModule({
                 void MergerUI.showWrittenInTree(shown);
             },
             saveAsList: () => void MergerUI.saveWrittenAsList(shown, body),
-            checkTree: () => void this.showTreeValidationDialog(treeId, RECORD_ID),
+            checkTree: () => void this.openTreeHealthReport({
+                treeId, parentDialogId: RECORD_ID,
+                scope: { kind: 'import', merge: true, personIds: [...record.added, ...record.joined.map(([id]) => id)] },
+            }),
             undoMerge: () => this.showUndoMerge(treeId, record.id, RECORD_ID),
         };
         modal.querySelector('#merge-record-title')!.textContent = W.recTitle(dayText(record.at));

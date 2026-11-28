@@ -140,14 +140,15 @@ test.describe('tree overview', () => {
         await expect(anc.getByRole('button', { name: 'Line ends (3)' })).toBeVisible();
     });
 
-    test('Fix opens the validation details and Escape comes back to the overview', async ({ page }) => {
+    test('Fix opens the Data issues of the tree check and Escape comes back to the overview', async ({ page }) => {
         const treeId = await setup(page);
         const dialog = await openOverview(page, treeId);
         await section(dialog, 'focus').getByRole('button', { name: 'Fix' }).click();
-        await expect(page.locator('#tree-validation-modal')).toBeVisible();
-        await expect(dialog).toBeHidden();
+        await expect(page.locator('#tree-health-modal')).toBeVisible();
+        // The overview stays under the report (as under the statistics), the report on its Data issues.
+        await expect(page.locator('#tree-health-modal [data-kst-sec="errors"] .tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
         await page.keyboard.press('Escape');
-        await expect(page.locator('#tree-validation-modal')).toBeHidden();
+        await expect(page.locator('#tree-health-modal')).toBeHidden();
         await expect(dialog).toBeVisible();
     });
 
@@ -285,7 +286,7 @@ test.describe('tree overview', () => {
         // Their names (Validation details carries its working words, hidden, from the start: §1.2).
         await expect.poll(() => quality.locator('[data-block="actions"] .tov-btn').evaluateAll(bs =>
             bs.map(b => ((b.querySelector('.b-idle') ?? b).textContent ?? '').trim())))
-            .toEqual(['Validation details', 'Clean up orphaned places (0)', 'Split into families']);
+            .toEqual(['Data issues ›', 'Clean up orphaned places (0)', 'Split into families']);
         await expect(quality.getByRole('button', { name: 'Clean up orphaned places (0)' })).toBeDisabled();
         // People without a source: the highlight with Cite.
         await evidence.locator('[data-kind="noSource"]').click();
@@ -431,10 +432,10 @@ test.describe('tree overview', () => {
         // The error card offers the validation details instead of Fix: reading them changes nothing.
         const card = section(dialog, 'focus').locator('.tov-card[data-card="validation"]');
         await expect(card.getByRole('button', { name: 'Fix' })).toHaveCount(0);
-        const details = card.getByRole('button', { name: 'Validation details' });
+        const details = card.getByRole('button', { name: 'Data issues ›' });
         await expect(details).not.toHaveAttribute('aria-disabled', 'true');
         await details.click();
-        await expect(page.locator('#tree-validation-modal')).toBeVisible();
+        await expect(page.locator('#tree-health-modal')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(dialog).toBeVisible();
         await expect(section(dialog, 'focus').getByRole('button', { name: 'Open tree and show' })).toHaveCount(2);
@@ -832,7 +833,7 @@ test.describe('tree overview: ask the family, certainty, the Data quality shortc
         await expect(block.locator('.tov-block-title')).toHaveText('Certainty of research facts');
         // After Data completeness.
         expect(await section(dialog, 'quality').locator('[data-block]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.block)))
-            .toEqual(['consistency', 'completeness', 'certainty', 'evidence', 'structure', 'actions']);
+            .toEqual(['check', 'consistency', 'completeness', 'certainty', 'evidence', 'structure', 'actions']);
         await expect(block.locator('.tov-cert-leg')).toHaveText(['Proven', 'Probable', 'Possible', 'Lead']);
         await expect(block.locator('.tov-cert-label')).toHaveText(['Birth', 'Death', 'Marriage']);
         const birth = block.locator('.tov-cert-row[data-fact="birth"]');
@@ -1117,7 +1118,7 @@ test.describe('tree overview: the jump to a section, the findings', () => {
         await context.close();
     });
 
-    test('the leads are one line under the problems; it opens the validation on the Leads; the comma stays next to the name', async ({ page }) => {
+    test('the leads are one line under the problems; it opens the Data issues on the Leads; the comma stays next to the name', async ({ page }) => {
         const data = family();
         const baptism = (id: string, date: string): P => ({
             id, type: 'baptism', date, participants: [{ id: `pt_${id}`, role: 'godparent', name: 'Ivar Dahl' }],
@@ -1157,14 +1158,14 @@ test.describe('tree overview: the jump to a section, the findings', () => {
         });
         expect(Math.abs(gap)).toBeLessThan(1.5);
 
-        // The line opens the validation with the Problems closed and the Leads open.
+        // The line opens the Data issues filtered to the Leads (091): the other sections not drawn.
         await leads.locator('.tov-link').click();
-        const validation = page.locator('#tree-validation-modal');
+        const validation = page.locator('#tree-health-modal');
         await expect(validation).toBeVisible();
-        await expect(validation.locator('.vq-section[data-section="problem"] > .vq-section-head')).toHaveAttribute('aria-expanded', 'false');
+        await expect(validation.locator('.kst-filter [data-filter="trace"]')).toHaveAttribute('aria-pressed', 'true');
         await expect(validation.locator('.vq-section[data-section="trace"] > .vq-section-head')).toHaveAttribute('aria-expanded', 'true');
         await expect(validation.locator('.vq-section[data-section="trace"] .vq-group')).toHaveCount(2);
-        await expect(validation.locator('.vq-section[data-section="problem"] .vq-group')).toHaveCount(0);
+        await expect(validation.locator('.vq-section[data-section="error"], .vq-section[data-section="warning"]')).toHaveCount(0);
         await page.keyboard.press('Escape');
         await expect(validation).toBeHidden();
 
@@ -1250,7 +1251,7 @@ test.describe('Research › to the Research overview (spec 057 §7.5)', () => {
 });
 
 test.describe('the tree check of a large tree (C102, waiting buttons §8)', () => {
-    test('Validation details says "Checking…" at the button before the check, its width kept, then opens the dialog', async ({ page }) => {
+    test('Data issues says "Checking…" at the button before the check, its width kept, then opens the report', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1440, height: 900 });
         await openApp(page);
@@ -1266,22 +1267,21 @@ test.describe('the tree check of a large tree (C102, waiting buttons §8)', () =
         const quality = dialog.locator('.tov-sec[data-section="quality"]');
         const head = quality.locator('.tov-sec-head');
         if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
-        const button = quality.locator('.tov-sec-body').getByRole('button', { name: 'Validation details', exact: true });
+        const button = quality.locator('.tov-sec-body').getByRole('button', { name: 'Data issues ›', exact: true });
         await expect(button).toBeVisible();
         // What the button says before the dialog opens (the check blocks the page: watched, not polled).
         await button.evaluate((b) => {
             const w = window as unknown as { __said: string[] };
             w.__said = [];
-            const modal = document.getElementById('tree-validation-modal')!;
             new MutationObserver(() => {
-                if (b.getAttribute('aria-busy') === 'true' && !modal.classList.contains('active')) {
+                if (b.getAttribute('aria-busy') === 'true' && !document.getElementById('tree-health-modal')) {
                     w.__said.push(`${b.querySelector('.b-busy')?.textContent ?? ''}|${Math.round(b.getBoundingClientRect().width)}`);
                 }
             }).observe(b, { attributes: true, childList: true, subtree: true, characterData: true });
         });
         const rest = Math.round((await button.boundingBox())!.width);
         await button.click();
-        await expect(page.locator('#tree-validation-modal')).toBeVisible();
+        await expect(page.locator('#tree-health-modal')).toBeVisible();
         const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
         // The button's own short words (drawn with it: the count would widen it by half in German, §1.2).
         expect(said.some(t => t.startsWith('Checking…|'))).toBe(true);

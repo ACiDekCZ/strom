@@ -1180,7 +1180,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         originInsert: (tree: string, n: number, prog: string, date: string) => `Wstawiono do drzewa ${tree}: ${nPl(n, 'osoba', 'osoby', 'osób')} z ${prog} (plik ${date})`,
         originMerge: (tree: string, a: number, u: number, prog: string, date: string) => `Scalono z drzewem ${tree}: ${nPl(a, 'nowa osoba', 'nowe osoby', 'nowych osób')}, ${nPl(u, 'uzupełniona', 'uzupełnione', 'uzupełnionych')} · z ${prog} (plik ${date})`,
         checkFound: (n: number) => `Znalazła ${nPl(n, 'rzecz', 'rzeczy', 'rzeczy')} do przejrzenia. Nic nie poprawia się samo.`,
-        checkClean: 'Kontrola danych nie znalazła nic do poprawy.',
+        checkClean: 'Kontrola drzewa nie znalazła w imporcie nic do sprawdzenia.',
         review: 'Przejrzyj',
         splitText: (n: number) => `${nPl(n, 'rodzina', 'rodziny', 'rodzin')}, których nic nie łączy. Z każdej może powstać osobne drzewo.`,
         researchTitle: 'Badanie przodków z tym drzewem',

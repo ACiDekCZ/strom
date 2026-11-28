@@ -1173,6 +1173,10 @@ export const miscMethods = uiModule({
                         this.dismissTreeStats();
                         return;
                     }
+                    if (currentDialog === 'tree-health-modal') {
+                        this.closeTreeHealthReport();
+                        return;
+                    }
                     if (currentDialog === 'tree-overview-modal') {
                         if (this.closeTreeOverviewPopover()) return;
                         this.dismissTreeOverview();
@@ -1456,7 +1460,8 @@ export const miscMethods = uiModule({
                 this.hideContextMenu();
                 this.closeGedcomResultDialog();
                 this.closeSaveCurrentDialog();
-                this.closeValidationDialog();
+                this.closeFileCheckDialog();
+                this.closeTreeHealthReport(false);
                 this.closePendingMergeDialog();
                 this.closeNewTreeMenu();
                 this.closeExportAllDialog();
@@ -1670,18 +1675,19 @@ export const miscMethods = uiModule({
         this.dialogStack = [];
     },
 
-    // ---- VALIDATION DIALOG ----
+    // ---- FILE CHECK DIALOG ----
     /**
-     * Show validation errors/warnings dialog
-     */
-    /**
+     * A JSON file's own errors or warnings before its import (spec 091 D1):
+     * with errors "The file cannot be imported" (the list, Close), with
+     * warnings "File import" (the warnings, the images' checkbox, Cancel /
+     * Continue). The tree check of the data follows the import.
      * @param imageBytes when the file carries images: offer to leave them out
      *   (checkbox pre-set from the setting); onContinue gets the choice.
      */
-    showValidationDialog(result: ValidationResult, onContinue?: (includeImages: boolean) => void, imageBytes?: number): void {
-        const modal = document.getElementById('validation-modal');
-        const content = document.getElementById('validation-content');
-        const continueBtn = document.getElementById('validation-continue-btn');
+    showFileCheckDialog(result: ValidationResult, onContinue?: (includeImages: boolean) => void, imageBytes?: number): void {
+        const modal = document.getElementById('file-check-modal');
+        const content = document.getElementById('file-check-content');
+        const continueBtn = document.getElementById('file-check-continue-btn');
 
         if (!modal || !content || !continueBtn) return;
 
@@ -1720,7 +1726,7 @@ export const miscMethods = uiModule({
             html += `
                 <div class="import-images-row">
                     <label class="import-images-check">
-                        <input type="checkbox" id="validation-import-images"${SettingsManager.isImportImages() ? ' checked' : ''}>
+                        <input type="checkbox" id="file-check-images"${SettingsManager.isImportImages() ? ' checked' : ''}>
                         <span>${this.escapeHtml(strings.importImages.label)}</span>
                         <span class="import-images-size">${this.escapeHtml(strings.importImages.size((imageBytes / (1024 * 1024)).toFixed(1)))}</span>
                     </label>
@@ -1735,9 +1741,9 @@ export const miscMethods = uiModule({
             continueBtn.style.display = 'block';
             continueBtn.onclick = () => {
                 const include = offerImages
-                    ? (document.getElementById('validation-import-images') as HTMLInputElement | null)?.checked ?? true
+                    ? (document.getElementById('file-check-images') as HTMLInputElement | null)?.checked ?? true
                     : SettingsManager.isImportImages();
-                this.closeValidationDialog();
+                this.closeFileCheckDialog();
                 onContinue(include);
             };
         } else {
@@ -1745,15 +1751,17 @@ export const miscMethods = uiModule({
         }
         // Only errors: nothing to go on with, so "Close"; with Continue it cancels.
         const canContinue = continueBtn.style.display !== 'none';
-        const dismiss = document.getElementById('validation-dismiss');
+        const dismiss = document.getElementById('file-check-dismiss');
         if (dismiss) dismiss.textContent = canContinue ? strings.buttons.cancel : strings.buttons.close;
         modal.querySelector('.modal')?.setAttribute('data-dialog-kind', canContinue ? 'choice' : 'info');
+        const title = document.getElementById('file-check-title');
+        if (title) title.textContent = result.errors.length > 0 ? strings.validation.validationFailed : strings.validation.importFileTitle;
 
         modal.classList.add('active');
     },
 
-    closeValidationDialog(): void {
-        document.getElementById('validation-modal')?.classList.remove('active');
+    closeFileCheckDialog(): void {
+        document.getElementById('file-check-modal')?.classList.remove('active');
     },
 
     formatValidationMessage(code: string): string {

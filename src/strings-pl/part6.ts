@@ -101,7 +101,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         // Validation around a merge (non-blocking)
         preValidationWarning: (existing: number, incoming: number) =>
             `Istniejące drzewo ma ${nPl(existing, 'problem', 'problemy', 'problemów')}, przychodzące ${incoming} – scalenie przeniesie je dalej.`,
-        preValidationHint: 'Można je najpierw naprawić przez walidację.',
+        preValidationHint: 'Można je najpierw naprawić w kontroli drzewa.',
 
         // Manual match dialog
         incomingPerson: 'Osoba przychodząca:',
@@ -363,7 +363,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         undoMerge: 'Cofnij scalenie…',
         listName: (src: string, d: string) => `Z ${src} ${d}`,
         inHistory: 'Scalenie jest w historii scaleń drzewa; zestawienie można otworzyć, a scalenie cofnąć także później.',
-        noNextCard: 'Sprawdzanie danych jest tutaj (Sprawdź drzewo); karta Co dalej po tym scaleniu już się nie pokaże.',
+        noNextCard: 'Kontrola drzewa jest tutaj (Sprawdź drzewo); karta Co dalej po tym scaleniu już się nie pokaże.',
         subWritten: 'zapisano',
         subDone: 'gotowe',
         toastAdded: (n: number, t: string) => `Dodano ${nPl(n, 'osobę', 'osoby', 'osób')} do drzewa ${t}`,
@@ -935,10 +935,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         persons: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
         families: (n: number) => nPl(n, 'rodzina', 'rodziny', 'rodzin'),
         // Validation
-        validationTitle: 'Walidacja drzewa',
-        postImportCheckTitle: 'Kontrola danych',
-        postImportCheck: (n: number) => `Sprawdzono zaimportowane dane i znaleziono ${n} ${plPl(n, 'rzecz do przejrzenia', 'rzeczy do przejrzenia', 'rzeczy do przejrzenia')}. Wyświetlić?`,
-        postImportReview: 'Pokaż',
+        postImportCheckTitle: 'Kontrola drzewa',
         validationPassed: 'Nic do sprawdzenia',
         validationErrors: 'błędy',
         validationWarnings: 'do sprawdzenia',

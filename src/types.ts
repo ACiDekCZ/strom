@@ -7,6 +7,7 @@
 // tests that run the code. Runtime values and helpers of the model are in
 // src/ids.ts, src/model-values.ts, src/layout-config.ts and src/version.ts
 // (STROM_DATA_VERSION with its history, APP_VERSION).
+import type { HealthReport } from './tree-health.js';
 import type { LAST_FOCUSED, PARTNERSHIP_CITATION_FIELDS, PERSON_CITATION_FIELDS } from './model-values.js';
 
 // Kept for readers outside the app that take the data version of a checkout
@@ -2172,6 +2173,12 @@ export interface StromData {
      * version 13): not reported again. Newest last.
      */
     qualityDismissed?: QualityDismissal[];
+
+    /**
+     * The tree check's last report and the one before it (spec 091 D2, the
+     * built-in part; the research keeps its own). Into backups and JSON, not GED.
+     */
+    healthReports?: HealthReport[];
 
     /**
      * Manual corrections of the lineages (data version 14): founders set by

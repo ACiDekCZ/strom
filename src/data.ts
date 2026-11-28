@@ -73,6 +73,7 @@ import { collectPlaces, renamePlace, placeKey, orphanedPlaceKeys, splitPlaceHous
 import { StorageManager } from './storage.js';
 import { surnameForms, addSurnameGroup, removeSurnameGroup, surnameKey } from './surnames.js';
 import { buildLineages, cleanLineageOverrides, LineagePatch, type LineageIndex } from './lineage.js';
+import { sanitizeHealthReports, keepHealthReports, type HealthReport } from './tree-health.js';
 import { sanitizeQualityDismissed, sanitizeSurnameRejections, dismissalKey, surnameRejectionKey } from './quality-dismiss.js';
 import { ChangePacket, applyPacketOntoData } from './share-diff.js';
 import { freeCopyName } from './tree-copy-name.js';
@@ -470,6 +471,9 @@ export function migrateData(data: unknown): StromData {
     if (surnameRejections?.length) result.surnameRejections = surnameRejections;
     const qualityDismissed = sanitizeQualityDismissed(d.qualityDismissed);
     if (qualityDismissed?.length) result.qualityDismissed = qualityDismissed;
+    // spec 091 D2: the tree check's last two reports; anything malformed is dropped.
+    const healthReports = sanitizeHealthReports(d.healthReports);
+    if (healthReports) result.healthReports = healthReports;
 
     if (typeof d.researchAsOf === 'string') {
         result.researchAsOf = d.researchAsOf;
@@ -1532,6 +1536,19 @@ class DataManagerClass {
     /** Store the open tree again as it is (its research base changed: they are stored together). */
     resaveCurrent(): void {
         this.save('state');
+    }
+
+    /**
+     * Keep a tree check's report with the open tree (spec 091 D2): it and the
+     * one before it, no undo step and no edit of the user's. False when the
+     * tree is not the open one or cannot be changed (the report then lives
+     * only while its window is open).
+     */
+    storeHealthReport(treeId: TreeId, report: HealthReport): boolean {
+        if (this.currentTreeId !== treeId || this.isReadOnly() || this.windowSink) return false;
+        this.data.healthReports = keepHealthReports(this.data.healthReports, report);
+        this.save('state');
+        return true;
     }
 
     /**

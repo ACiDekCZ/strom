@@ -1,0 +1,240 @@
+/**
+ * The tree check (spec 091): its report as data, without the DOM.
+ *
+ * The built-in part is assembled from what the app already knows (the data
+ * issues, sources, structure, backups, ancestors, places); the research adds
+ * its own rows and AI findings through the bridge once it sends them (the
+ * `health` features of /status). `buildBuiltinReport` takes the facts already
+ * counted by the caller, so it stays pure and quick to test.
+ */
+
+/** What a report covers. `import`: what an import or a merge added (its people, null = all of the tree). */
+export type HealthScope =
+    | { kind: 'tree' }
+    | { kind: 'line'; id: string }
+    | { kind: 'person'; id: string }
+    | { kind: 'import'; importId?: string; merge?: boolean; personIds?: string[] };
+
+/** The built-in checks a report lists (order of the list in ZADANI_DEV 091 §2, without a research). */
+export const HEALTH_SOURCES = ['errors', 'evidence', 'structure', 'safety', 'ancestors', 'places'] as const;
+export type HealthSourceId = typeof HEALTH_SOURCES[number];
+
+/** A built-in check's row: found something (`count`), all right, or not known here. */
+export interface HealthSource {
+    id: HealthSourceId;
+    state: 'ok' | 'found' | 'unknown';
+    count?: number;
+    /** A second number the row says (people without a source "of all", ancestors "of 2ⁿ"). */
+    of?: number;
+    /** The ancestors' generation, the days since the last backup. */
+    n?: number;
+    /** Data safety: ISO time of the last full copy in a file (absent: none on this device). */
+    at?: string;
+}
+
+/** The kinds of a recommended step the app finds itself (N1, data issues, evidence, N3, N7, parts). */
+export type HealthStepKind = 'backup' | 'errors' | 'noSource' | 'ancestors' | 'places' | 'parts';
+
+export interface HealthStep {
+    kind: HealthStepKind;
+    count: number;
+    of?: number;
+    n?: number;
+}
+
+/** The counts of the Data issues section (the findings marked "not an error" left out). */
+export interface HealthErrorCounts {
+    errors: number;
+    warnings: number;
+    traces: number;
+}
+
+export interface HealthReport {
+    id: string;
+    /** ISO time of the check. */
+    at: string;
+    scope: HealthScope;
+    /** The AI checks run with it (letters of the catalogue); empty = built-in only. */
+    ai: string[];
+    persons: number;
+    errors: HealthErrorCounts;
+    sources: HealthSource[];
+    steps: HealthStep[];
+}
+
+/** The facts a built-in report is made of, counted by the caller. */
+export interface BuiltinFacts {
+    persons: number;
+    errors: HealthErrorCounts;
+    /** People without any source, of `persons`. */
+    noSource: number;
+    /** Unconnected families (2 or more people each); 1 = all connected. */
+    parts: number;
+    /**
+     * The last full copy in a file (`lastAt`, null: none) and the whole days
+     * since it (or since the tree was made); null: not known here (a tree
+     * viewed read-only).
+     */
+    backup: { lastAt: string | null; days: number; unsaved: boolean } | null;
+    /** The first generation of the chosen person's ancestors with someone missing (null: no person chosen). */
+    ancestors: { n: number; known: number; expected: number } | null;
+    /** Places used in the tree without a location. */
+    placesUnplaced: number;
+}
+
+/** From this many days without a saved file the report says so (N1, dirigent 28 Nov 2026). */
+export const HEALTH_BACKUP_DAYS = 30;
+/** From this many people the check's choice warns that an AI check of the whole tree takes long. */
+export const HEALTH_BIG_TREE = 2000;
+/** Steps shown at once; the rest behind "and n more steps ›". */
+export const HEALTH_STEPS_SHOWN = 10;
+/** A gap in the ancestors worth a step: up to the great-grandparents. */
+const ANCESTOR_STEP_MAX_GEN = 3;
+
+/** The order of K6.10 for the app's own kinds: data safety first, then reliability, then extension. */
+const STEP_ORDER: readonly HealthStepKind[] = ['backup', 'errors', 'noSource', 'ancestors', 'places', 'parts'];
+
+/** A report id: the time and a short random part (two checks of one second stay apart). */
+export function healthReportId(now: Date, rnd: () => number = Math.random): string {
+    return `hr-${now.getTime().toString(36)}-${Math.floor(rnd() * 36 ** 4).toString(36).padStart(4, '0')}`;
+}
+
+/** The built-in report: its check rows and the steps that follow from them. */
+export function buildBuiltinReport(facts: BuiltinFacts, scope: HealthScope, now: Date, id = healthReportId(now)): HealthReport {
+    const e = facts.errors;
+    const sources: HealthSource[] = [
+        { id: 'errors', state: e.errors + e.warnings + e.traces > 0 ? 'found' : 'ok', count: e.errors + e.warnings + e.traces },
+        { id: 'evidence', state: facts.noSource > 0 ? 'found' : 'ok', count: facts.noSource, of: facts.persons },
+        { id: 'structure', state: facts.parts > 1 ? 'found' : 'ok', count: facts.parts },
+        facts.backup === null
+            ? { id: 'safety', state: 'unknown' }
+            : {
+                id: 'safety', state: facts.backup.days >= HEALTH_BACKUP_DAYS && facts.backup.unsaved ? 'found' : 'ok',
+                n: facts.backup.days, ...(facts.backup.lastAt ? { at: facts.backup.lastAt } : {}),
+            },
+        facts.ancestors === null
+            ? { id: 'ancestors', state: 'unknown' }
+            : { id: 'ancestors', state: facts.ancestors.known < facts.ancestors.expected ? 'found' : 'ok',
+                count: facts.ancestors.known, of: facts.ancestors.expected, n: facts.ancestors.n },
+        { id: 'places', state: facts.placesUnplaced > 0 ? 'found' : 'ok', count: facts.placesUnplaced },
+    ];
+    const report: HealthReport = {
+        id, at: now.toISOString(), scope, ai: [], persons: facts.persons, errors: { ...e }, sources, steps: [],
+    };
+    report.steps = healthSteps(report);
+    return report;
+}
+
+/** The recommended steps of a report's rows, in the order of K6.10 (all of them; the UI shows the first ten). */
+export function healthSteps(report: Pick<HealthReport, 'sources' | 'errors'>): HealthStep[] {
+    const steps: HealthStep[] = [];
+    for (const src of report.sources) {
+        if (src.state !== 'found') continue;
+        switch (src.id) {
+            case 'safety':
+                steps.push({ kind: 'backup', count: 1, n: src.n });
+                break;
+            case 'errors':
+                // The errors are a step; what is only to check or a lead waits in its section.
+                if (report.errors.errors > 0) steps.push({ kind: 'errors', count: report.errors.errors });
+                break;
+            case 'evidence':
+                steps.push({ kind: 'noSource', count: src.count ?? 0, of: src.of });
+                break;
+            case 'ancestors':
+                if ((src.n ?? Infinity) <= ANCESTOR_STEP_MAX_GEN) {
+                    steps.push({ kind: 'ancestors', count: (src.of ?? 0) - (src.count ?? 0), of: src.of, n: src.n });
+                }
+                break;
+            case 'places':
+                steps.push({ kind: 'places', count: src.count ?? 0 });
+                break;
+            case 'structure':
+                steps.push({ kind: 'parts', count: src.count ?? 0 });
+                break;
+        }
+    }
+    return steps.sort((a, b) => STEP_ORDER.indexOf(a.kind) - STEP_ORDER.indexOf(b.kind));
+}
+
+/** Which summary sentence a report gets. */
+export type HealthSummaryKind = 'clean' | 'steps' | 'checkOnly';
+
+export function healthSummary(report: Pick<HealthReport, 'steps' | 'errors'>): { kind: HealthSummaryKind; steps: number } {
+    if (report.steps.length > 0) return { kind: 'steps', steps: report.steps.length };
+    if (report.errors.warnings + report.errors.traces > 0) return { kind: 'checkOnly', steps: 0 };
+    return { kind: 'clean', steps: 0 };
+}
+
+/** A step's identity across reports (kind; the count may change). */
+const stepKey = (s: HealthStep): string => s.kind;
+
+/** "Compared with the previous check" (P2): what changed between `before` and `now`. */
+export interface HealthComparison {
+    errors: number;
+    warnings: number;
+    traces: number;
+    newSteps: HealthStep[];
+    goneSteps: HealthStep[];
+}
+
+export function sameScope(a: HealthScope, b: HealthScope): boolean {
+    if (a.kind !== b.kind) return false;
+    if (a.kind === 'line' || a.kind === 'person') return a.id === (b as typeof a).id;
+    return true;
+}
+
+export function compareReports(before: HealthReport, now: HealthReport): HealthComparison {
+    const had = new Set(before.steps.map(stepKey));
+    const has = new Set(now.steps.map(stepKey));
+    return {
+        errors: now.errors.errors - before.errors.errors,
+        warnings: now.errors.warnings - before.errors.warnings,
+        traces: now.errors.traces - before.errors.traces,
+        newSteps: now.steps.filter(s => !had.has(stepKey(s))),
+        goneSteps: before.steps.filter(s => !has.has(stepKey(s))),
+    };
+}
+
+/**
+ * D3: which sources a narrower scope narrows. The data issues and the
+ * evidence follow the line's or the person's people; the structure, the data
+ * safety and the places stay the whole tree's (the row says "whole tree").
+ */
+export function healthSourcesFor(scope: HealthScope): { id: HealthSourceId; narrows: boolean }[] {
+    const narrowing = new Set<HealthSourceId>(['errors', 'evidence', 'ancestors']);
+    return HEALTH_SOURCES.map(id => ({ id, narrows: scope.kind !== 'tree' && narrowing.has(id) }));
+}
+
+/** The last report and the one before it, kept in the tree's data (D2): anything malformed is dropped. */
+export function sanitizeHealthReports(raw: unknown): HealthReport[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    const out: HealthReport[] = [];
+    for (const r of raw) {
+        if (!r || typeof r !== 'object') continue;
+        const x = r as Record<string, unknown>;
+        const scope = x.scope as HealthScope | undefined;
+        const errors = x.errors as Record<string, unknown> | undefined;
+        if (typeof x.id !== 'string' || typeof x.at !== 'string' || !Number.isFinite(Date.parse(x.at))) continue;
+        if (!scope || typeof scope !== 'object' || !['tree', 'line', 'person', 'import'].includes(scope.kind)) continue;
+        if (!errors || !isCount(errors.errors) || !isCount(errors.warnings) || !isCount(errors.traces)) continue;
+        if (!isCount(x.persons) || !Array.isArray(x.sources) || !Array.isArray(x.steps)) continue;
+        const sources = (x.sources as HealthSource[]).filter(s => s && (HEALTH_SOURCES as readonly string[]).includes(s.id)
+            && ['ok', 'found', 'unknown'].includes(s.state));
+        const steps = (x.steps as HealthStep[]).filter(s => s && STEP_ORDER.includes(s.kind) && isCount(s.count));
+        out.push({
+            id: x.id, at: x.at, scope, persons: x.persons,
+            ai: Array.isArray(x.ai) ? (x.ai as unknown[]).filter((a): a is string => typeof a === 'string') : [],
+            errors: { errors: errors.errors, warnings: errors.warnings, traces: errors.traces }, sources, steps,
+        });
+        if (out.length === 2) break;
+    }
+    return out.length ? out : undefined;
+}
+
+/** The kept list after a new report: it first, then the last one (the previous of the same scope). */
+export function keepHealthReports(list: readonly HealthReport[] | undefined, report: HealthReport): HealthReport[] {
+    const before = (list ?? []).find(r => r.id !== report.id);
+    return before ? [report, before] : [report];
+}

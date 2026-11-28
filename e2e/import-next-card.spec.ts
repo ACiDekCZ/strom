@@ -13,7 +13,7 @@ import { VERIFY_FEATURES, fakeVerify, verifyGed } from './verify-bridge.js';
 
 /**
  * A file another program wrote: two families nothing connects (Habrcetl,
- * Sprtec). With `finding`, the son is born before his father (a data check
+ * Sprtec). With `finding`, the son is born before his father (a tree check
  * finding).
  */
 function writeOtherProgramGedcom(testInfo: TestInfo, opts: { finding?: boolean; oneFamily?: boolean } = {}): string {
@@ -59,7 +59,7 @@ function storedImports(page: Page): Promise<Array<{ id: string; program: string;
     });
 }
 
-test('a GEDCOM from another program: the card with its origin, the data check, the families and the research', async ({ page }, testInfo) => {
+test('a GEDCOM from another program: the card with its origin, the tree check, the families and the research', async ({ page }, testInfo) => {
     await openApp(page);
     await importAsNewTree(page, writeOtherProgramGedcom(testInfo, { finding: true }));
 
@@ -71,11 +71,11 @@ test('a GEDCOM from another program: the card with its origin, the data check, t
     await expect(card.locator('.import-next-origin'))
         .toHaveText(/^Tree from Family Tree Maker 24\.0 \(file 12 Mar 2024\) · 5 people$/);
 
-    // The data check found something: what it is, and the way to it.
+    // The tree check found something: what it is, and the way to it.
     const check = card.locator('.import-next-row--check');
-    await expect(check.locator('.import-next-row-title')).toHaveText('Data check');
+    await expect(check.locator('.import-next-row-title')).toHaveText('Tree check');
     await expect(check.locator('.import-next-row-desc')).toHaveText(/^Found \d+ things? worth a look\. Nothing is corrected automatically\.$/);
-    await expect(check.getByRole('button', { name: 'Review' })).toBeVisible();
+    await expect(check.getByRole('button', { name: 'Open the report' })).toBeVisible();
     // Two families nothing connects.
     const split = card.locator('.import-next-row--split');
     await expect(split.locator('.import-next-row-desc')).toHaveText('2 families with nothing connecting them. Each can become a tree of its own.');
@@ -104,14 +104,14 @@ test('a GEDCOM from another program: the card with its origin, the data check, t
     await expect(page.locator('#confirmation-modal')).not.toHaveClass(/active/);
 });
 
-test('a clean file of one family: the check row says so, without a button, and no split row', async ({ page }, testInfo) => {
+test('a clean file of one family: the check row says so, with its report, and no split row', async ({ page }, testInfo) => {
     await openApp(page);
     await importAsNewTree(page, writeOtherProgramGedcom(testInfo, { oneFamily: true }));
     const card = nextCard(page);
     await expect(card).toBeVisible();
     const check = card.locator('.import-next-row--check');
-    await expect(check.locator('.import-next-row-desc')).toHaveText('The data check found nothing to fix.');
-    await expect(check.locator('button')).toHaveCount(0);
+    await expect(check.locator('.import-next-row-desc')).toHaveText('The tree check found nothing to review in the import.');
+    await expect(check.getByRole('button', { name: 'Open the report' })).toBeVisible();
     await expect(card.locator('.import-next-row--split')).toHaveCount(0);
     // Escape closes it.
     await page.keyboard.press('Escape');
@@ -141,13 +141,14 @@ test('another tree opened: the card goes with its tree and comes back with it; i
     await expect(card).toHaveCount(0);
 });
 
-test('Review on the card opens the data check, and the card is closed for good', async ({ page }, testInfo) => {
+test('Open the report on the card opens the import\'s tree check, and the card is closed for good', async ({ page }, testInfo) => {
     await openApp(page);
     await importAsNewTree(page, writeOtherProgramGedcom(testInfo, { finding: true }));
     const card = nextCard(page);
-    await card.getByRole('button', { name: 'Review' }).click();
+    await card.getByRole('button', { name: 'Open the report' }).click();
     await expect(card).toHaveCount(0);
-    await expect(page.locator('#tree-validation-modal')).toBeVisible();
+    await expect(page.locator('#tree-health-modal')).toBeVisible();
+    await expect(page.locator('#tree-health-modal .kst-sub')).toContainText('What the import added');
     await expect.poll(async () => (await storedImports(page))[0]?.nextCardClosed).toBe(true);
 });
 
@@ -181,7 +182,7 @@ test('"Insert into tree": the card says where the people went, and a backup was 
     await expect(card).toBeVisible();
     await expect(card.locator('.import-next-origin'))
         .toHaveText(`Inserted into the tree ${treeName}: 5 people from Family Tree Maker 24.0 (file 12 Mar 2024)`);
-    // K1.3: the data check after "Insert into tree" too (it is the card's first row).
+    // K1.3: the tree check after "Insert into tree" too (it is the card's first row).
     await expect(card.locator('.import-next-row--check .import-next-row-desc')).toHaveText(/^Found \d+ things? worth a look/);
     await expect(page.locator('.toast', { hasText: 'Import complete' })).toHaveCount(0);
 });
@@ -253,9 +254,9 @@ test('Strom\'s own GEDCOM (exported, then loaded again) is no import from anothe
     expect(readFileSync(own, 'utf-8')).toMatch(/^1 SOUR STROM/m);
 
     await importAsNewTree(page, own, 'Again');
-    // The questions of before (the data check finding), not the card.
-    await expect(page.locator('#confirmation-modal')).toHaveClass(/active/);
-    await expect(page.locator('#confirmation-modal')).toContainText(/worth a look/);
+    // The tree check's report on the data issues (no question first), not the card.
+    await expect(page.locator('#tree-health-modal')).toBeVisible();
+    await expect(page.locator('#confirmation-modal')).not.toHaveClass(/active/);
     await expect(nextCard(page)).toHaveCount(0);
 });
 

@@ -1132,7 +1132,7 @@ export const tableMethods = uiModule({
             empty.addEventListener('click', (e) => {
                 const act = (e.target as Element).closest<HTMLElement>('[data-empty-act]')?.dataset.emptyAct;
                 if (act === 'add') this.showAddPersonModal();
-                else if (act === 'quality') void this.showTreeValidationDialog(treeKey() as TreeId);
+                else if (act === 'quality') void this.openTreeHealthReport({ treeId: treeKey(), section: 'errors' });
                 else if (act === 'follow') this.showLiveResearchNow();
             });
             const bulk = document.createElement('div');
@@ -1468,7 +1468,7 @@ export const tableMethods = uiModule({
     openTableFindings(line: GridLine, colPos: number, cell: HTMLElement, list: readonly CellFinding[], about: boolean): void {
         if (!list.length || !mounted) return;
         const treeId = treeKey();
-        const readOnly = this.treeValidationReadOnly(treeId);
+        const readOnly = this.healthReadOnly(treeId);
         const container = mounted.container;
         const s = stateOf(treeId);
         const key = rowKey(line.row);
@@ -1504,7 +1504,8 @@ export const tableMethods = uiModule({
                 const copy = this.divergentCopyOf(f.issue.shareId);
                 if (copy) this.openEventEditorFor(copy.personId, copy.eventId);
             } else if (what === 'quality') {
-                void this.showTreeValidationDialog(treeId, undefined, {
+                void this.openTreeHealthReport({
+                    treeId, section: 'errors',
                     focus: { type: f.issue.type, category: issueCategory(f.issue), dismissed: f.dismissed },
                 });
             }
@@ -1522,7 +1523,7 @@ export const tableMethods = uiModule({
 
     /** "Not an error" in a finding's bubble (§7.5): marked as Data quality marks it, a toast with Undo. */
     dismissTableFinding(f: CellFinding, treeId: string): void {
-        if (this.treeValidationReadOnly(treeId)) return;
+        if (this.healthReadOnly(treeId)) return;
         const mark = dismissalFor(f.issue);
         const label = this.qualityMarkLabel(mark, DataManager.getData());
         if (!DataManager.dismissQualityFinding(mark, label)) return;
@@ -1546,7 +1547,7 @@ export const tableMethods = uiModule({
 
     /** "Report again" on a finding marked "Not an error". */
     restoreTableFinding(f: CellFinding, treeId: string): void {
-        if (this.treeValidationReadOnly(treeId)) return;
+        if (this.healthReadOnly(treeId)) return;
         const data = DataManager.getData();
         const mark = (data.qualityDismissed ?? []).find(d => dismissalKey(d) === f.key);
         if (!mark) return;

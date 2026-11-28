@@ -69,8 +69,8 @@ const censuses = (page: Page, pid: string) => page.evaluate((id) =>
 const persons = (page: Page) => page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData().persons));
 
 async function openQuality(page: Page, treeId: string): Promise<Locator> {
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
-    const modal = page.locator('#tree-validation-modal');
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
+    const modal = page.locator('#tree-health-modal');
     await expect(modal).toBeVisible();
     return modal;
 }
@@ -79,7 +79,7 @@ const trace = (modal: Locator) => modal.locator('.vq-samejoin');
 /** The dialog's content and the page never scroll sideways. */
 async function noOverflow(scope: Locator): Promise<void> {
     const over = await scope.evaluate(el => {
-        const content = (el.querySelector('.modal-content') ?? el) as HTMLElement;
+        const content = (el.querySelector('.modal-content, .kst-main') ?? el) as HTMLElement;
         return Math.max(content.scrollWidth - content.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
     });
     expect(over).toBe(0);
@@ -87,7 +87,7 @@ async function noOverflow(scope: Locator): Promise<void> {
 
 /** Each box lies inside the dialog's content. */
 async function inside(scope: Locator, items: Locator): Promise<void> {
-    const c = await scope.locator('.modal-content').boundingBox();
+    const c = await scope.locator('.modal-content, .kst-main').first().boundingBox();
     for (const box of await items.all()) {
         const b = await box.boundingBox();
         if (!b) continue;
@@ -121,7 +121,7 @@ test.describe('the same event recorded separately (K1.6 b)', () => {
         await expect(pill.locator('.undo-toast-msg').last()).toHaveText('Census 1921: joined into one event for 3 people.');
 
         // The Life: one census with the others named; its editor says it is shared by 3.
-        await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+        await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
         await cardAction(page, 'Dobroslav', 'edit');
         const pm = personModal(page);
         const rows = pm.locator('#events-list .event-row', { hasText: 'Census' });
@@ -257,7 +257,7 @@ test.describe('the same event recorded separately (K1.6 b)', () => {
                 await noOverflow(modal);
                 await inside(modal, modal.locator('.vq-samejoin-item, .vq-samejoin-item button'));
                 await shot(page, `list-de-${width}-${scheme}`);
-                await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+                await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
             }
         });
     }

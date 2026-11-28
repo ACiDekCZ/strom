@@ -110,7 +110,7 @@ test.describe('desktop (1440)', () => {
         // Data quality ›: the dialog on this finding's group, warnings named "to check".
         await (await cell(page, 'p:g', 'dDate')).click();
         await bubble.locator('[data-act="quality"]').click();
-        const modal = page.locator('#tree-validation-modal');
+        const modal = page.locator('#tree-health-modal');
         await expect(modal).toHaveClass(/active/);
         await expect(modal.locator('.vq-summary-text')).toContainText('1 to check');
         const group = modal.locator('.vq-group[data-type="deathBeforeBirth"] .vq-group-head');

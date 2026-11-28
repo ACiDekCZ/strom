@@ -6,7 +6,7 @@ import {
 } from './research-bridge.js';
 
 /**
- * The tree validation as Problems and Leads (spec 021 K1.4, K1.5): one
+ * The Data issues of the tree check (spec 021 K1.4, K1.5; 091): one
  * summary sentence, the findings in groups by type, long groups by 20, the
  * Leads apart; a finding marked "not an error" (or a pair "two different
  * people") leaves the counts, comes back by Undo or Restore, and on a
@@ -61,14 +61,14 @@ async function importTree(page: Page, data: { persons: Record<string, P>; partne
 }
 
 async function openValidation(page: Page, treeId: string): Promise<Locator> {
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
-    const modal = page.locator('#tree-validation-modal');
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
+    const modal = page.locator('#tree-health-modal');
     await expect(modal).toBeVisible();
     return modal;
 }
 
 const group = (modal: Locator, type: string): Locator => modal.locator(`.vq-group[data-type="${type}"]`);
-const sectionHead = (modal: Locator, which: 'problem' | 'trace'): Locator =>
+const sectionHead = (modal: Locator, which: 'error' | 'warning' | 'trace'): Locator =>
     modal.locator(`.vq-section[data-section="${which}"] > .vq-section-head`);
 const marks = (page: Page) => page.evaluate(() => (window.Strom.DataManager.getData().qualityDismissed ?? []) as Array<Record<string, unknown>>);
 
@@ -83,13 +83,14 @@ test.describe('validation: Problems and Leads', () => {
         const modal = await openValidation(page, treeId);
 
         await expect(modal.locator('.vq-summary-text')).toHaveText('1 error, 1 to check, 2 leads.');
-        // Problems: errors and warnings; the error's group open, the warning's closed.
-        await expect(sectionHead(modal, 'problem')).toHaveAttribute('aria-expanded', 'true');
-        await expect(sectionHead(modal, 'problem').locator('.vq-section-count')).toHaveText('2');
-        const problems = modal.locator('.vq-section[data-section="problem"] .vq-group');
-        await expect(problems).toHaveCount(2);
-        await expect(problems.nth(0)).toHaveAttribute('data-type', 'deathBeforeBirth');
-        await expect(problems.nth(1)).toHaveAttribute('data-type', 'eventAfterDeath');
+        // By severity (091 §4): Errors, then To check, both open; the error's group open, the warning's closed.
+        await expect(sectionHead(modal, 'error')).toHaveAttribute('aria-expanded', 'true');
+        await expect(sectionHead(modal, 'error').locator('.vq-section-count')).toHaveText('1');
+        await expect(sectionHead(modal, 'warning')).toHaveAttribute('aria-expanded', 'true');
+        await expect(sectionHead(modal, 'warning').locator('.vq-section-count')).toHaveText('1');
+        await expect(modal.locator('.vq-section').first()).toHaveAttribute('data-section', 'error');
+        await expect(modal.locator('.vq-section[data-section="error"] .vq-group')).toHaveAttribute('data-type', 'deathBeforeBirth');
+        await expect(modal.locator('.vq-section[data-section="warning"] .vq-group')).toHaveAttribute('data-type', 'eventAfterDeath');
         const death = group(modal, 'deathBeforeBirth');
         await expect(death.locator('.vq-group-head')).toHaveAttribute('aria-expanded', 'true');
         await expect(death.locator('.vq-group-count')).toHaveText('1');
@@ -124,10 +125,11 @@ test.describe('validation: Problems and Leads', () => {
         await expect(sectionHead(modal, 'trace')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    test('the first group is "To check"; "Fix all (n)" says under it what it fixes (T54 G15)', async ({ page }) => {
+    test('the sections are Errors, To check, Leads; "Fix all (n)" says under it what it fixes (T54 G15)', async ({ page }) => {
         const treeId = await importTree(page, lhotak());
         const modal = await openValidation(page, treeId);
-        await expect(sectionHead(modal, 'problem').locator('.vq-section-title')).toHaveText('To check');
+        await expect(sectionHead(modal, 'error').locator('.vq-section-title')).toHaveText('Errors');
+        await expect(sectionHead(modal, 'warning').locator('.vq-section-title')).toHaveText('To check');
         await expect(sectionHead(modal, 'trace').locator('.vq-section-title')).toHaveText('Leads');
         const fixAll = modal.locator('.validation-fix-all-btn');
         await expect(fixAll).toHaveText('Fix all (1)');
@@ -138,7 +140,7 @@ test.describe('validation: Problems and Leads', () => {
         const noteBox = (await note.boundingBox())!;
         expect(noteBox.y).toBeGreaterThanOrEqual((await fixAll.boundingBox())!.y + (await fixAll.boundingBox())!.height - 1);
         // Read-only: no button, no line.
-        await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+        await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
         await page.evaluate(() => { (window.Strom.DataManager as unknown as { viewMode: boolean }).viewMode = true; });
         const ro = await openValidation(page, treeId);
         await expect(ro.locator('.vq-fixall-note')).toHaveCount(0);
@@ -171,10 +173,11 @@ test.describe('validation: Problems and Leads', () => {
         // Gone, counted no more; the toast says so and the body makes room for it.
         await expect(group(modal, 'eventAfterDeath')).toHaveCount(0);
         await expect(modal.locator('.vq-summary-text')).toHaveText('1 error, 2 leads.');
-        await expect(sectionHead(modal, 'problem').locator('.vq-section-count')).toHaveText('1');
+        await expect(sectionHead(modal, 'error').locator('.vq-section-count')).toHaveText('1');
+        await expect(modal.locator('.vq-section[data-section="warning"]')).toHaveCount(0);
         await expect(page.locator('.toast', { hasText: 'This finding will not be reported again.' })).toBeVisible();
-        await expect(page.locator('#tree-validation-content')).toHaveClass(/vq-toast-room/);
-        await expect(page.locator('#tree-validation-content')).toHaveCSS('padding-bottom', '84px');
+        await expect(page.locator('#health-errors')).toHaveClass(/vq-toast-room/);
+        await expect(page.locator('#health-errors')).toHaveCSS('padding-bottom', '84px');
         expect(await marks(page)).toEqual([expect.objectContaining({ kind: 'eventAfterDeath', persons: ['marie'], subject: '1890' })]);
 
         // The marked list: closed with its count, open with the finding, no send state (not a research tree).
@@ -239,7 +242,7 @@ test.describe('validation: Problems and Leads', () => {
         await expect(modal.locator('.validation-fix-all-btn')).toBeVisible();
         await group(modal, 'deathBeforeBirth').locator('.vq-dismiss').click();
         await expect(group(modal, 'deathBeforeBirth')).toHaveCount(0);
-        await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+        await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
 
         await page.evaluate(() => { (window.Strom.DataManager as unknown as { viewMode: boolean }).viewMode = true; });
         modal = await openValidation(page, treeId);
@@ -265,8 +268,8 @@ test.describe('validation: Problems and Leads', () => {
         await expect(quality.locator('.tov-finding').first()).toHaveClass(/tov-finding--error/);
         await expect(quality.locator('.tov-leads')).toHaveText('2 leads ›');
 
-        await quality.getByRole('button', { name: 'Validation details', exact: true }).click();
-        const modal = page.locator('#tree-validation-modal');
+        await quality.getByRole('button', { name: 'Data issues ›', exact: true }).click();
+        const modal = page.locator('#tree-health-modal');
         await expect(modal).toBeVisible();
         await group(modal, 'eventAfterDeath').locator('.vq-group-head').click();
         await group(modal, 'eventAfterDeath').locator('.vq-dismiss').click();
@@ -376,7 +379,7 @@ async function phone(browser: Browser, width: number, height: number): Promise<{
 /** Nothing wider than the screen, nor than the dialog's scrolling body. */
 async function expectNoOverflow(page: Page): Promise<void> {
     const widths = await page.evaluate(() => {
-        const body = document.querySelector('#tree-validation-modal .modal-content') as HTMLElement;
+        const body = document.querySelector('#tree-health-modal .kst-main') as HTMLElement;
         return { doc: document.documentElement.scrollWidth, win: window.innerWidth, body: body.scrollWidth, bodyClient: body.clientWidth };
     });
     expect(widths.doc).toBeLessThanOrEqual(widths.win);
@@ -533,7 +536,7 @@ test.describe('validation: the research\'s verdicts on possible duplicates', () 
         await expect(told.locator('button:not(.vq-aside-head)')).toHaveCount(0);
 
         // Kept between openings for the same head: not asked again.
-        await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+        await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
         const again = await openResearchValidation(page);
         await expect(group(again, 'possibleDuplicate').locator('.vq-group-note')).toHaveText('Assessed by the research');
         expect(b.duplicates!.asks.length).toBe(1);
@@ -616,7 +619,7 @@ test.describe('validation: the research\'s verdicts on possible duplicates', () 
         const modal = await openResearchValidation(page);
         await openGroup(modal, 'possibleDuplicate');
         await dupRows(modal).nth(1).locator('.vq-verdict-action').click();
-        await expect(modal).not.toHaveClass(/active/);
+        await expect(modal).toHaveCount(0);
         await acceptLoad(page);
         await expect.poll(() => page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons)
             .filter(p => p.firstName === 'Karel').length)).toBe(1);
@@ -655,7 +658,7 @@ test.describe('validation: the research\'s verdicts on possible duplicates', () 
         await openGroup(modal, 'possibleDuplicate');
         await expect(modal.locator('.vq-verdict, .vq-aside')).toHaveCount(0);
         expect(b.duplicates!.asks).toEqual([]);
-        await page.evaluate(() => window.Strom.UI.closeTreeValidationDialog());
+        await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
 
         // Running again, but the research turns the request down (busy): the same sentence, asked once.
         b.down = false;

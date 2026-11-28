@@ -21,6 +21,11 @@ async function openGuide(page: Page): Promise<Locator> {
     await page.clock.setFixedTime(WRITTEN);
     await openApp(page);
     await importJsonAsNewTree(page, 'e2e/fixtures/modrinovi.json', 'Modřínovi');
+    // The import's tree check found nothing: its toast closed (on the fixed clock its 3 s never pass,
+    // so the merge's toast would wait behind it).
+    const clean = page.locator('.toast', { hasText: 'The tree check found nothing to review in the import.' });
+    await clean.locator('.toast-close').click();
+    await expect(clean).toHaveCount(0);
     await page.locator('#gedcom-input').setInputFiles('e2e/fixtures/rodokmen-jilmovi.ged');
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
@@ -56,9 +61,9 @@ test('written into Modřínovi: step 6 says when, the totals and the backup, off
 
     // Check the tree opens the tree's check above the guide, which stays.
     await act(wizard, 'check').click();
-    const check = page.locator('#tree-validation-modal');
+    const check = page.locator('#tree-health-modal');
     await expect(check).toBeVisible();
-    await check.locator('.close-btn').first().click();
+    await check.locator('.stv-close').click();
     await expect(check).toBeHidden();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
 });

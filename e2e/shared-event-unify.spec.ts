@@ -82,8 +82,8 @@ async function cell(page: Page, row: Locator, colId: string): Promise<Locator> {
 }
 
 async function openValidation(page: Page, treeId: string): Promise<Locator> {
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
-    const modal = page.locator('#tree-validation-modal');
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
+    const modal = page.locator('#tree-health-modal');
     await expect(modal).toBeVisible();
     return modal;
 }
@@ -336,7 +336,7 @@ test.describe('German, long names', () => {
                 const finding = sharedRow(modal);
                 await expect(finding.locator('.vq-shared-text')).toContainText('Zbyhněv Mstivoj Prostivoj Hurdálek-Smyšlenický');
                 await finding.scrollIntoViewIfNeeded();
-                await noOverflow(page, modal.locator('.modal-content'));
+                await noOverflow(page, modal.locator('.kst-main'));
                 await shot(page, `quality-de-${width}-${scheme}`);
 
                 await finding.locator('[data-vq="unifyShared"]').click();

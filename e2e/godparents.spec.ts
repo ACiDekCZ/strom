@@ -25,14 +25,14 @@ test('a name at several baptisms is reported as a lead', async ({ page }) => {
     });
 
     const treeId = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId());
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
-    await expect(page.locator('#tree-validation-modal')).toBeVisible();
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
+    await expect(page.locator('#tree-health-modal')).toBeVisible();
 
     // This is the pattern a genealogist follows: she is nobody in the tree yet.
     // The name has to be there — "a godparent keeps turning up" without saying
     // which one is useless.
     // A lead: in the Leads, its group closed until opened.
-    const group = page.locator('#tree-validation-content .vq-section[data-section="trace"] .vq-group[data-type="recurringGodparent"]');
+    const group = page.locator('#health-errors .vq-section[data-section="trace"] .vq-group[data-type="recurringGodparent"]');
     await expect(group.locator('.vq-group-count')).toHaveText('1');
     await group.locator('.vq-group-head').click();
     const report = group.locator('.vq-row');
@@ -53,7 +53,7 @@ test('a godparent at one baptism is just a neighbour', async ({ page }) => {
         });
     });
     const treeId = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId());
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
-    await expect(page.locator('#tree-validation-content .validation-passed')).toBeVisible();
-    await expect(page.locator('#tree-validation-content .vq-group[data-type="recurringGodparent"]')).toHaveCount(0);
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
+    await expect(page.locator('#health-errors .validation-passed')).toBeVisible();
+    await expect(page.locator('#health-errors .vq-group[data-type="recurringGodparent"]')).toHaveCount(0);
 });

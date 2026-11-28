@@ -39,8 +39,8 @@ test('a place written two ways is flagged and unified by the Fix button', async 
     });
 
     const treeId = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeId());
-    await page.evaluate((id) => window.Strom.UI.showTreeValidationDialog(id), treeId);
-    const modal = page.locator('#tree-validation-modal');
+    await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id, section: 'errors' }), treeId);
+    const modal = page.locator('#tree-health-modal');
     await expect(modal).toBeVisible();
     // A lead (Leads, its group closed until opened) named after the type.
     const group = modal.locator('.vq-group[data-type="placeSpelling"]');

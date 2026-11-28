@@ -130,6 +130,10 @@ function fullTree(): Required<StromData> {
         surnameVariants: [['Fíšek', 'Fyšek', 'Fischek']],
         surnameRejections: [{ forms: ['Lhoták', 'Lhota'], id: 'sg_lhotak_lhota', at: '2026-10-20T10:00:00.000Z' }],
         qualityDismissed: [{ kind: 'possibleDuplicate', persons: [ALICE, BOB].sort(), at: '2026-10-21T09:00:00.000Z', sync: 'sent' }],
+        healthReports: [{
+            id: 'hr-1', at: '2026-11-28T10:00:00.000Z', scope: { kind: 'tree' }, ai: [], persons: 2,
+            errors: { errors: 0, warnings: 1, traces: 0 }, sources: [{ id: 'errors', state: 'found', count: 1 }], steps: [],
+        }],
         lineageOverrides: { founders: [BOB], notCarriers: [ALICE] },
         tableViews: [{
             id: 'tv-1', name: 'Births 1840–1870', rowType: 'persons', columns: [{ id: 'name', width: 240 }, { id: 'bDate' }], pinned: 1,

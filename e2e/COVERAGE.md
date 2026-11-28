@@ -51,7 +51,7 @@ the table honest.
 | JSON export privacy (living persons) | `export-poster.spec.ts` | covered | `initials` mode hides full names |
 | Persistence across reload | `person-crud.spec.ts` | covered | reload after a deterministic IndexedDB flush wait |
 | Save to a file (File System Access) | `file-access.spec.ts` | partial | mocked handle: save writes tree JSON, indicator shows, Ctrl+S re-saves; unsupported context hides controls. Real picker/permission UI and cross-reload handle persistence can't be driven headlessly |
-| Invalid JSON import | `data-import-export.spec.ts` | covered | validation dialog, existing data intact |
+| Invalid JSON import | `data-import-export.spec.ts` | covered | the file's dialog of errors, existing data intact |
 | Invalid/garbage GEDCOM import | `data-import-export.spec.ts` | covered | lenient parser → empty result dialog, app stays alive |
 | Demo → export → import | `data-import-export.spec.ts` | covered | person count matches |
 | Cancelled startup unlock | `data-safety.spec.ts` | covered | "Unlock" banner (`storage-notice`); an edit while locked is refused with a toast and never overwrites the encrypted tree; banner reopens the prompt |
@@ -81,7 +81,7 @@ the table honest.
 | Source excerpts: limit of two, reliability, unsaved changes, one undo step | `source-excerpts.spec.ts` | covered | third excerpt refused with a toast |
 | Another entry from the same register; picker recents + transcript search; catalog from picker | `source-excerpts.spec.ts` | covered | cited in the chip's context, never from the catalog |
 | Crop editor keyboard; phone layout (360 px, DE) | `source-excerpts.spec.ts` | covered | arrows / Alt+arrows / Enter; no horizontal overflow |
-| Import without images: GEDCOM result, research update dialog | `source-excerpts.spec.ts` | covered | text of sources kept; the choice does not change the setting. JSON import checkbox only when the validation dialog is shown anyway |
+| Import without images: GEDCOM result, research update dialog | `source-excerpts.spec.ts` | covered | text of sources kept; the choice does not change the setting. JSON import checkbox only when the file's dialog of errors and warnings is shown anyway |
 | Sources catalog in the tree actions menu | `menus.spec.ts` | covered | hidden in plain mode, shown with research fields or once a source exists |
 | Person menu: first level (~10 rows), Add grid, Research › / More › flyouts, keyboard, read-only / locked | `card-menu.spec.ts` | covered | a submenu of one is its item on the first level; the Research row carries the conflict tag |
 | Person bottom sheet: tiles, Add grid, second page with ‹ Back, 560 px at most, notice two lines | `card-menu.spec.ts` | covered | 360 × 640 with a notice: no scrolling; tablet 1366: centred |

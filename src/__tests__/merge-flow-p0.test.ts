@@ -126,7 +126,7 @@ const ui = {
     showConfirm: vi.fn(async (m: string) => { ui.confirms.push(m); return ui.confirmAnswer; }),
     showToast: vi.fn(),
     showTreeManagerDialog: vi.fn(),
-    showTreeValidationDialog: vi.fn(async () => {}),
+    openTreeHealthReport: vi.fn(async () => {}),
     refreshSearch: vi.fn(),
     updateTreeSwitcher: vi.fn(),
     closeTreeManagerDialog: vi.fn(),

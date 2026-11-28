@@ -75,7 +75,8 @@ import { importExportMethods, type AfterImportOptions } from './import-export.js
 import { mergeUiMethods } from './merge-ui.js';
 import { mergeHistoryMethods } from './merge-history-ui.js';
 import { encryptionUiMethods } from './encryption-ui.js';
-import { treeStatsMethods } from './tree-stats.js';
+import { healthErrorsMethods } from './tree-health-errors-ui.js';
+import { treeHealthMethods } from './tree-health-ui.js';
 import { treeManagementMethods } from './tree-management.js';
 import { treeActionsMethods } from './tree-actions.js';
 import { miscMethods } from './misc.js';
@@ -761,9 +762,13 @@ type EncryptionUiMethods = typeof encryptionUiMethods;
 export interface UIClass extends EncryptionUiMethods {}
 Object.assign(UIClass.prototype, encryptionUiMethods);
 
-type TreeStatsMethods = typeof treeStatsMethods;
-export interface UIClass extends TreeStatsMethods {}
-Object.assign(UIClass.prototype, treeStatsMethods);
+type HealthErrorsMethods = typeof healthErrorsMethods;
+export interface UIClass extends HealthErrorsMethods {}
+Object.assign(UIClass.prototype, healthErrorsMethods);
+
+type TreeHealthMethods = typeof treeHealthMethods;
+export interface UIClass extends TreeHealthMethods {}
+Object.assign(UIClass.prototype, treeHealthMethods);
 
 type TreeManagementMethods = typeof treeManagementMethods;
 export interface UIClass extends TreeManagementMethods {}
