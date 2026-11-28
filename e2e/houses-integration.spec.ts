@@ -370,8 +370,10 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         await expect(win.locator('.stv-vbody .stv-row')).toHaveCount(6);
         // Everybody has a fact at a house: no Not given.
         await expect(win.locator('.stv-none-row')).toHaveCount(0);
-        await expect(win.locator('.stv-total')).toContainText('Longest one family:');
-        await expect(win.locator('.stv-total')).toContainText('Married into the house: 1 of');
+        // The total, then the sentences on their own line (spec 145 T9 §1).
+        await expect(win.locator('.stv-total')).toHaveText('6 houses · 3 with history · 2 towns · 11 people');
+        await expect(win.locator('.ds-sum2')).toContainText('Longest one family:');
+        await expect(win.locator('.ds-sum2')).toContainText('Married into the house: 1 of');
     });
 
     test('a tree without a house has no topic Houses', async ({ page }) => {

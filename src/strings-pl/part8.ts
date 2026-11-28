@@ -1435,7 +1435,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         computedFrom: (what: string) => `Obliczono z: ${what}`,
         from: {
             evAge: 'daty urodzenia i daty wydarzenia',
-            house: 'miejsca i adresu urodzenia oraz domów połączonych ręcznie', evHouse: 'miejsca i adresu wydarzenia oraz domów połączonych ręcznie',
+            house: 'miejsca i adresu urodzenia oraz domów połączonych ręcznie', evHouse: 'miejsca i adresu wydarzenia oraz domów połączonych ręcznie', wHouse: 'miejsca i adresu ślubu oraz domów połączonych ręcznie',
             srcPersons: 'cytowań przy osobach, ich wydarzeniach i związkach', srcFacts: 'cytowań przy osobach, ich wydarzeniach i związkach',
             living: 'daty urodzenia i zgonu', gen: 'powiązania rodziców i dzieci', kin: 'powiązania z osobą główną', lineage: 'powiązania rodziców i dzieci z osobą główną',
             rod: 'nazwiska i powiązania rodziców', fAge: 'data urodzenia ojca i data urodzenia',

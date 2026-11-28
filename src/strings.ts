@@ -12316,7 +12316,7 @@ const stringsEN = {
         computedFrom: (what: string) => `Computed from: ${what}`,
         from: {
             evAge: 'the birth date and the date of the event',
-            house: 'the birthplace, the birth address and the houses joined by hand', evHouse: 'the place and the address of the event and the houses joined by hand',
+            house: 'the birthplace, the birth address and the houses joined by hand', evHouse: 'the place and the address of the event and the houses joined by hand', wHouse: 'the place and the address of the wedding and the houses joined by hand',
             srcPersons: 'the citations at the people, their events and unions', srcFacts: 'the citations at the people, their events and unions',
             living: 'birth and death dates', gen: 'parent and child links', kin: 'links to the home person', lineage: 'parent and child links to the home person',
             rod: 'surnames and parent links', fAge: 'the father’s birth date and the birth date',
@@ -25793,7 +25793,7 @@ const stringsCZ: StringsType = {
         computedFrom: (what: string) => `Vypočteno z: ${what}`,
         from: {
             evAge: 'data narození a události',
-            house: 'místa a adresy narození a domů spojených ručně', evHouse: 'místa a adresy události a domů spojených ručně',
+            house: 'místa a adresy narození a domů spojených ručně', evHouse: 'místa a adresy události a domů spojených ručně', wHouse: 'místa a adresy sňatku a domů spojených ručně',
             srcPersons: 'citací u osob, jejich událostí a svazků', srcFacts: 'citací u osob, jejich událostí a svazků',
             living: 'data narození a úmrtí', gen: 'vazby rodičů a dětí', kin: 'vazby k hlavní osobě', lineage: 'vazby rodičů a dětí k hlavní osobě',
             rod: 'příjmení a vazby rodičů', fAge: 'datum narození otce a datum narození',
@@ -39095,7 +39095,7 @@ const stringsDE: StringsType = {
         computedFrom: (what: string) => `Berechnet aus: ${what}`,
         from: {
             evAge: 'Geburtsdatum und Datum des Ereignisses',
-            house: 'Geburtsort, Geburtsadresse und von Hand verbundenen Häusern', evHouse: 'Ort und Adresse des Ereignisses und von Hand verbundenen Häusern',
+            house: 'Geburtsort, Geburtsadresse und von Hand verbundenen Häusern', evHouse: 'Ort und Adresse des Ereignisses und von Hand verbundenen Häusern', wHouse: 'Ort und Adresse der Heirat und von Hand verbundenen Häusern',
             srcPersons: 'den Zitaten bei den Personen, ihren Ereignissen und Verbindungen', srcFacts: 'den Zitaten bei den Personen, ihren Ereignissen und Verbindungen',
             living: 'Geburts- und Sterbedatum', gen: 'Eltern-Kind-Beziehungen', kin: 'Beziehungen zur Hauptperson', lineage: 'Eltern-Kind-Beziehungen zur Hauptperson',
             rod: 'Nachnamen und Elternbeziehungen', fAge: 'Geburtsdatum des Vaters und Geburtsdatum',
