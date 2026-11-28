@@ -2,6 +2,7 @@ import {
     RESEARCH_HEALTH_ROWS, RESEARCH_STEP_KINDS, researchHealthRows,
     type ResearchHealthBuiltin, type ResearchHealthRow, type ResearchStepKind,
 } from './research-health.js';
+import type { Language } from './strings.js';
 
 /**
  * The tree check (spec 091): its report as data, without the DOM.
@@ -268,4 +269,38 @@ export function sanitizeHealthReports(raw: unknown): HealthReport[] | undefined 
 export function keepHealthReports(list: readonly HealthReport[] | undefined, report: HealthReport): HealthReport[] {
     const before = (list ?? []).find(r => r.id !== report.id);
     return before ? [report, before] : [report];
+}
+
+/** "21. 11." / "21 Nov" / "21.11." — the year too when it is not this one. */
+export function healthDay(iso: string, language: Language, now = new Date()): string {
+    const d = new Date(iso);
+    const year = d.getFullYear() !== now.getFullYear();
+    if (language === 'en') {
+        return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }).format(d);
+    }
+    const dm = language === 'cs' ? `${d.getDate()}. ${d.getMonth() + 1}.` : `${d.getDate()}.${d.getMonth() + 1}.`;
+    return year ? `${dm}${language === 'cs' ? ' ' : ''}${d.getFullYear()}` : dm;
+}
+
+/** "10:42": the time of a report, 24-hour in every language of the app. */
+export function healthTime(iso: string, language: Language): string {
+    return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+}
+
+/**
+ * The days of the kept reports as "Older reports ▾" lists them (spec 091 §7):
+ * a report made on the same day as another one also says its time, so two
+ * checks of one day can be told apart ("28. 11. 10:42", "28. 11. 14:05").
+ */
+export function healthReportDays(reports: ReadonlyArray<Pick<HealthReport, 'at'>>, language: Language, now = new Date()): string[] {
+    const dayKey = (iso: string): string => {
+        const d = new Date(iso);
+        return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    };
+    const perDay = new Map<string, number>();
+    for (const r of reports) perDay.set(dayKey(r.at), (perDay.get(dayKey(r.at)) ?? 0) + 1);
+    return reports.map(r => {
+        const day = healthDay(r.at, language, now);
+        return (perDay.get(dayKey(r.at)) ?? 0) > 1 ? `${day} ${healthTime(r.at, language)}` : day;
+    });
 }

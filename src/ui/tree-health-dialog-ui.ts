@@ -10,7 +10,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { PersonId, StromData, TreeId } from '../types.js';
-import type { HealthReport, HealthScope } from '../tree-health.js';
+import { healthReportDays, type HealthReport, type HealthScope } from '../tree-health.js';
 import { researchRunsHealthAi, RESEARCH_HEALTH_ROWS } from '../research-health.js';
 import { researchLinkMark } from '../research-link.js';
 import { isLivingPerson } from '../privacy.js';
@@ -18,11 +18,13 @@ import { PERSON_PAGE_DEFAULT_PRIVACY } from '../person-page.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { placeMenuVertically } from './menu-place.js';
 import { normalizeModal } from './modal-skeleton.js';
+import { HEALTH_ERRORS_ID } from './tree-health-errors-ui.js';
+import { HEALTH_ERRORS_FILE_CSS } from '../tree-health-file.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { directionPersonIds } from './research-directions-ui.js';
 import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
-import { HEALTH_OVERLAY_ID, healthDay, healthResearchPart, type HealthRun } from './tree-health-ui.js';
+import { HEALTH_OVERLAY_ID, healthResearchPart, type HealthRun } from './tree-health-ui.js';
 
 export const HEALTH_DIALOG_ID = 'tree-health-dlg';
 const POP_ID = 'tree-health-pop';
@@ -75,14 +77,19 @@ export function healthReportFileHtml(title: string, bodyHtml: string, css: strin
 <title>${esc(title)}</title><style>${css}</style></head><body class="kst-file">${bodyHtml}</body></html>`;
 }
 
-/** Styles of the saved report (a reading page, no buttons). */
-const FILE_CSS = `body{margin:0;padding:32px 20px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#2b2620;background:#fbf8f2}
-main{max-width:860px;margin:0 auto}h1{font-family:Georgia,serif;font-size:26px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 8px;padding-bottom:4px;border-bottom:1px solid #ddd3c2}
-.sub,.kst-muted,.kst-step-why,.kst-src-v,.tov-muted,.kst-faint{color:#6b6257}.kst-step{display:grid;grid-template-columns:24px 1fr;gap:4px 10px;padding:8px 0;border-bottom:1px solid #eee5d6}
+/** Styles of the saved report (a reading page, no buttons), on its tokens; the Data issues section's own (091). */
+const FILE_CSS = `:root{--kf-bg:#fbf8f2;--kf-ink:#2b2620;--kf-muted:#6b6257;--kf-faint:#8b8174;--kf-line:#eee5d6;--kf-rule:#ddd3c2;
+--kf-error:#b3261e;--kf-warning:#b7791f;--kf-trace:#5b7a99}
+@media(prefers-color-scheme:dark){:root{--kf-bg:#1e1b17;--kf-ink:#ece4d6;--kf-muted:#b5aa9a;--kf-faint:#9a8f80;--kf-line:#3a342c;--kf-rule:#4a4238;
+--kf-error:#f28b82;--kf-warning:#e0b15a;--kf-trace:#8fb0d0}}
+body{margin:0;padding:32px 20px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--kf-ink);background:var(--kf-bg)}
+main{max-width:860px;margin:0 auto}h1{font-family:Georgia,serif;font-size:26px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--kf-rule)}
+.sub,.kst-muted,.kst-step-why,.kst-src-v,.tov-muted,.kst-faint{color:var(--kf-muted)}.kst-step{display:grid;grid-template-columns:24px 1fr;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--kf-line)}
 .kst-step-act,.kst-src-go,.tov-chev,button,.tov-disabled-hint{display:none!important}.kst-step-text{display:flex;flex-direction:column}.kst-step-t{font-weight:500}
-.kst-src{display:grid;grid-template-columns:minmax(160px,240px) 1fr;column-gap:16px}.kst-src>div{display:contents}.kst-src>div>*{padding:6px 0;border-bottom:1px solid #eee5d6}
-.kst-line{padding:6px 0;border-bottom:1px solid #eee5d6}.kst-scope{font-size:12px;color:#8b8174}.kst-nums{display:flex;gap:16px;color:#6b6257}
-.vq-actions,.vq-item-actions,.vq-filters,.vq-dismiss{display:none!important}@media(prefers-color-scheme:dark){body{background:#1e1b17;color:#ece4d6}.sub,.kst-muted,.kst-step-why,.kst-src-v,.tov-muted{color:#b5aa9a}}`;
+.kst-src{display:grid;grid-template-columns:minmax(160px,240px) 1fr;column-gap:16px}.kst-src>div{display:contents}.kst-src>div>*{padding:6px 0;border-bottom:1px solid var(--kf-line)}
+.kst-line{padding:6px 0;border-bottom:1px solid var(--kf-line)}.kst-scope{font-size:12px;color:var(--kf-faint)}.kst-nums{display:flex;gap:16px;color:var(--kf-muted)}
+@media(max-width:640px){body{padding:20px 16px}main{overflow-wrap:anywhere}.kst-src{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
+${HEALTH_ERRORS_FILE_CSS}`;
 
 export const treeHealthDialogMethods = uiModule({
     /** "Check the tree…" (§2): the scope and the checks, then "Create report". */
@@ -297,8 +304,10 @@ export const treeHealthDialogMethods = uiModule({
     openOlderHealthReports(r: HealthRun, anchor: HTMLElement): void {
         const h = strings.health;
         const list: HealthReport[] = r.data.healthReports ?? [];
-        this.openTreeHealthPop(anchor, h.olderLabel, list.map(rep => ({
-            label: h.olderRow(healthDay(rep.at, getCurrentLanguage()), healthScopeLabel(rep.scope, r.data), rep.ai.length > 0, h.stepsCount(rep.steps.length)),
+        // Two reports of one day: their times too (091).
+        const days = healthReportDays(list, getCurrentLanguage());
+        this.openTreeHealthPop(anchor, h.olderLabel, list.map((rep, i) => ({
+            label: h.olderRow(days[i], healthScopeLabel(rep.scope, r.data), rep.ai.length > 0, h.stepsCount(rep.steps.length)),
             selected: rep.id === r.report.id,
             run: () => {
                 if (rep.id === r.report.id) return;
@@ -314,6 +323,13 @@ export const treeHealthDialogMethods = uiModule({
         const main = overlay?.querySelector<HTMLElement>('.kst-main');
         if (!main) return;
         const copy = main.cloneNode(true) as HTMLElement;
+        // Data issues by its own template (091): groups, severities, a finding a line, names as text.
+        const errors = copy.querySelector<HTMLElement>(`#${HEALTH_ERRORS_ID}`);
+        if (errors) {
+            errors.removeAttribute('id');
+            errors.className = 'kst-errors';
+            errors.innerHTML = this.healthErrorsFileHtml(r.result, r.data, r.treeId);
+        }
         copy.querySelectorAll('button, .tov-disabled-hint, .kst-ro').forEach(el => {
             // A person's name stays as text; the rest of the buttons go.
             if (el.matches('.kst-name')) el.replaceWith(document.createTextNode(el.textContent ?? ''));

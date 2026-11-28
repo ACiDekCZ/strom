@@ -27,7 +27,7 @@ import { hasUnsavedChanges } from '../file-copy.js';
 import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import {
-    buildBuiltinReport, compareReports, healthSummary, sameScope, HEALTH_STEPS_SHOWN,
+    buildBuiltinReport, compareReports, healthSummary, sameScope, healthDay, HEALTH_STEPS_SHOWN,
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
 import {
@@ -126,16 +126,8 @@ function writeClosed(closed: ReadonlySet<HealthSectionId>): void {
     try { localStorage.setItem(OPEN_KEY, JSON.stringify([...closed])); } catch { /* not kept */ }
 }
 
-/** "21. 11." / "21 Nov" / "21.11." — the year too when it is not this one. */
-export function healthDay(iso: string, language: Language, now = new Date()): string {
-    const d = new Date(iso);
-    const year = d.getFullYear() !== now.getFullYear();
-    if (language === 'en') {
-        return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }).format(d);
-    }
-    const dm = language === 'cs' ? `${d.getDate()}. ${d.getMonth() + 1}.` : `${d.getDate()}.${d.getMonth() + 1}.`;
-    return year ? `${dm}${language === 'cs' ? ' ' : ''}${d.getFullYear()}` : dm;
-}
+/** The day of a report (pure, in tree-health.ts; kept importable from here). */
+export { healthDay };
 
 const realPerson = (data: StromData, id: string | null | undefined): Person | null => {
     const p = id ? data.persons[id as PersonId] : undefined;

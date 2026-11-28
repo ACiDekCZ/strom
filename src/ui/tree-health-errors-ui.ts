@@ -47,7 +47,7 @@ import {
     validateTreeData, ValidationResult as TreeValidationResult, ValidationIssue, translateValidationType,
     groupValidationIssues, validationCounts, fixAllNoteText, issueCategory, type IssueCategory, type ValidationGroup,
 } from '../validation.js';
-import { visibleValidation, summaryKind, dismissalFor, dismissalKey, dismissBody } from '../quality-dismiss.js';
+import { visibleValidation, dismissalFor, dismissalKey, dismissBody } from '../quality-dismiss.js';
 import { QUALITY_CHANGED_EVENT } from './quality-ui.js';
 import { nameLinkKey } from './name-link-ui.js';
 import type { QualityDismissal } from '../types.js';
@@ -64,6 +64,7 @@ import { orphanedPlaceKeys } from '../places.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { shareDivergence } from '../shared-events.js';
 import { divergenceSentence, divergenceTitle, divergentPersons } from '../shared-divergence.js';
+import { healthErrorsFileHtml, healthLifeYears, validationGroupTitle, validationSummaryText } from '../tree-health-file.js';
 
 /**
  * What a finding of the tree check shows besides the app's own word: the
@@ -146,29 +147,8 @@ let listening = false;
 
 const isPhone = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
 
-/** The title of a group: the type's name; a possible duplicate without the old "(same name and birth year)". */
-export function validationGroupTitle(type: string): string {
-    return type === 'possibleDuplicate' ? strings.treeManager.valGroupPossibleDuplicate : translateValidationType(type);
-}
-
-/** The summary sentence of the dialog and the Tree overview (ZADANI_DEV §1.1), from the counts shown. */
-export function validationSummaryText(c: { errors: number; warnings: number; traces: number }): string {
-    const s = strings.treeManager;
-    switch (summaryKind(c)) {
-        case 'errors': return s.summaryErrors(c.errors, c.warnings, c.traces);
-        case 'noErrors': return s.summaryNoErrors(c.warnings, c.traces);
-        case 'leadsOnly': return s.summaryLeadsOnly(c.traces);
-        default: return s.validationPassed;
-    }
-}
-
-/** "* 1820, † 1881" of a person, or '' without either year. */
-function lifeYears(p: Person | undefined): string {
-    if (!p) return '';
-    const b = yearOf(p.birthDate);
-    const d = yearOf(p.deathDate);
-    return [b !== null ? `* ${b}` : '', d !== null ? `† ${d}` : ''].filter(Boolean).join(', ');
-}
+export { validationGroupTitle, validationSummaryText };
+const lifeYears = healthLifeYears;
 
 /** The name of a mark's or a finding's person in this tree (the id when it is gone). */
 function personLabel(data: StromData, id: string): string {
@@ -755,6 +735,46 @@ export const healthErrorsMethods = uiModule({
 
         if (dismissed.length > 0) html += this.qualityDismissedHtml(dismissed, treeData, treeId, ro, v.dismissedOpen);
         return html;
+    },
+
+    /**
+     * The Data issues section for the saved report (091): the findings the
+     * window counts (an import's report: about its people), all of them, by
+     * severity and group, as plain text (tree-health-file.ts).
+     */
+    healthErrorsFileHtml(result: TreeValidationResult, treeData: StromData, treeId: string): string {
+        const personIds = view && view.treeId === treeId ? view.personIds : null;
+        const shown = this.healthErrorsShown(result, treeData, treeId, personIds);
+        const plain = (html: string): string => {
+            // The research's label and reason, a shared event's head and sentence: their texts with " · " between.
+            const box = document.createElement('div');
+            box.innerHTML = html;
+            box.querySelectorAll('button').forEach(b => b.remove());
+            const parts: string[] = [];
+            const walk = (n: Node): void => {
+                if (n.nodeType === Node.TEXT_NODE) {
+                    const t = (n.textContent ?? '').trim().replace(/^·\s*/, '');
+                    if (t) parts.push(t);
+                } else n.childNodes.forEach(walk);
+            };
+            walk(box);
+            return parts.join(' · ');
+        };
+        return healthErrorsFileHtml({
+            issues: shown.issues,
+            data: treeData,
+            dismissed: (treeData.qualityDismissed ?? []).length,
+            extra: issue => {
+                const x = this.validationRowExtra(issue, treeId, treeData);
+                if (!x) return null;
+                return {
+                    ...(x.badgeHtml ? { text: plain(x.badgeHtml) } : {}),
+                    ...(x.hidePeople ? { hidePeople: true } : {}),
+                    ...(x.hideDetail ? { hideDetail: true } : {}),
+                    ...(x.rank !== undefined ? { rank: x.rank } : {}),
+                };
+            },
+        });
     },
 
     /** One group: its head (arrow, dot, title, count) and, open, its rows by 20 when long. */

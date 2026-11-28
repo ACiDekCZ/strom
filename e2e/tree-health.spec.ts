@@ -136,12 +136,15 @@ test.describe('tree check: the report', () => {
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
         await expect(report(page).locator('[data-kst="older"]')).toHaveCount(0);
         await page.evaluate(() => window.Strom.DataManager.updatePerson('vaclav' as never, { deathDate: '1900' } as never));
+        // A second check later that day: the two rows say their times (091).
+        await page.clock.setFixedTime(new Date('2026-11-28T14:05:00'));
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
         await report(page).locator('[data-kst="older"]').click();
         const list = page.locator('#tree-health-pop[role="listbox"]');
         await expect(list.locator('[role="option"]')).toHaveCount(2);
         await expect(list.locator('[role="option"]').first()).toHaveAttribute('aria-selected', 'true');
-        await expect(list.locator('[role="option"]').nth(1)).toHaveText(/^28 Nov · whole tree · built-in · \d+ suggested steps?$/);
+        await expect(list.locator('[role="option"]').first()).toHaveText(/^28 Nov 14:05 · whole tree · built-in · /);
+        await expect(list.locator('[role="option"]').nth(1)).toHaveText(/^28 Nov 10:42 · whole tree · built-in · \d+ suggested steps?$/);
         await list.locator('[role="option"]').nth(1).click();
         await expect(list).toHaveCount(0);
         await expect(section(page, 'steps').locator('.kst-older-steps')).toContainText('An older report from 28 Nov');
@@ -170,6 +173,12 @@ test.describe('tree check: the report', () => {
         expect(html).toContain('<h1>Tree check</h1>');
         expect(html).toContain('1 error in the data');
         expect(html).not.toContain('<button');
+        // Data issues by its own template (091): severities, groups, a finding a line, names as text.
+        expect(html).toMatch(/<h3 class="kf-sev-h">.*Errors <span class="kf-n">1<\/span><\/h3>/);
+        expect(html).toContain('<h4 class="kf-group-h">Death date is before birth date <span class="kf-n">1</span></h4>');
+        expect(html).toContain('<span class="kf-name">Václav Lhoták</span> <span class="kf-years">(* 1850, † 1840)</span>');
+        expect(html).toContain('Leads that may help the research. Not reported:');
+        expect(html).not.toMatch(/href="#"|data-person-id|data-tree-id|<script/);
         await expect(page.locator('.toast', { hasText: 'The report is saved as an HTML file.' })).toBeVisible();
     });
 
