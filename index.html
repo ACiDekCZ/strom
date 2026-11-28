@@ -29990,6 +29990,51 @@
             #book-modal .book-dlg[data-out="pages"] .book-dlg-foot .buttons { position: sticky; bottom: calc(-12px - env(safe-area-inset-bottom)); z-index: 1;
                 padding: 8px 0 calc(12px + env(safe-area-inset-bottom)); margin-bottom: calc(-12px - env(safe-area-inset-bottom)); background: var(--card-bg); }
         }
+        /* ── Protecting living people (spec 151 §1, src/ui/privacy-block.ts): one block in every output, its row in
+           Settings, the compact choice of a window's bar and its popover; tokens only. ── */
+        .pv { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .modal .pv.form-group { margin-bottom: 16px; }
+        .pv-h { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; min-height: 20px; }
+        .pv-h > .pv-t { margin: 0; }
+        .pv-h > .pv-t, .modal .pv-h > label.pv-t, .modal .pv-h > span.pv-t { display: inline; margin: 0; font-size: 12px; color: var(--text-light); font-weight: 500; }
+        .pv-h > .pv-t.pv-t--sec, .modal .pv-h > span.pv-t.pv-t--sec { font-size: 13.5px; font-weight: 600; color: var(--accent-text); }
+        .pv-h > .pv-t.pv-t--set, .modal .pv-h > span.pv-t.pv-t--set { font-size: 14px; font-weight: 400; color: var(--text); }
+        .pv-origin { margin-left: auto; font-size: 12px; color: var(--text-faint); white-space: nowrap; }
+        .pv-origin .link-button { padding: 0; font-size: 12px; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+        .pv-h > button.help-mark { margin-left: 0; }
+        .pv-radios { display: flex; flex-direction: column; gap: 2px; }
+        .modal label.pv-radio, label.pv-radio { display: flex; align-items: center; gap: 10px; min-height: 32px; margin: 0; font-size: 14px; font-weight: 400; color: var(--text); cursor: pointer; }
+        .pv-radio input { width: auto; margin: 0; accent-color: var(--primary); flex: none; }
+        .pv-desc, .pv-none, .pv-self, .pv-count, .pv-line { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .pv-count b, .pv-line b { font-weight: 600; color: var(--text); }
+        .pv--touch label.pv-radio { min-height: 44px; font-size: 15px; }
+        .pv--touch .pv-radio input { width: 20px; height: 20px; }
+        /* The compact form of a window's bar (person page, family pages): the short name and a popover with the block. */
+        .pv-compact { display: inline-flex; align-items: center; gap: 6px; }
+        .pv-compact .pv-compact-v { font-weight: 600; }
+        .pv-compact .pv-caret { font-size: 10px; color: var(--text-faint); }
+        .pv-pop { width: 340px; max-width: calc(100vw - 32px); padding: 12px 14px; }
+        .pv-pop .pv { gap: 8px; }
+        .pv-pop .pv-t, .pv-sheet .pv-t { font-size: 13px; font-weight: 600; color: var(--text); }
+        .pv-sheet .pv { padding: 4px 12px 8px; gap: 8px; }
+        /* Settings: the row with the same block. */
+        .settings-row.pv-set { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+        /* The table: the same modes as the panel's own options (tv-xopt). */
+        .tv-xform .pv-desc { margin: 4px 0 0; }
+        /* Touch (tablet or phone): 44px rows of the modes. */
+        @media (pointer: coarse) {
+            .pv label.pv-radio, .modal .pv label.pv-radio { min-height: 44px; font-size: 15px; }
+            .pv .pv-radio input { width: 20px; height: 20px; }
+            .pv-origin .link-button { min-height: 32px; }
+        }
+        /* Phone, also held sideways: the origin's words may wrap under the heading (long German names). */
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .pv-origin { white-space: normal; }
+        }
+        /* A phone held sideways: the four modes in two columns (less height). */
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .pv-radios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+        }
         /* Life and health, Family through time, Data quality, Highlights */
         .tov-block { display: flex; flex-direction: column; gap: 8px; }
         .tov-block-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
@@ -40064,6 +40109,21 @@
                             </label>
                         </div>
                         <span class="settings-desc" id="output-web-photos-desc" data-i18n="outputWebPhotos.settingHint"></span>
+                    </div>
+                    <!-- Protecting living people in outputs (spec 151 §10, K1.3): the mode export, sharing, the poster, the table
+                         and the house page start with; the same block as in the outputs (src/ui/privacy-block.ts). -->
+                    <div class="settings-row pv pv-set" id="output-privacy-setting" role="group" aria-labelledby="output-privacy-label">
+                        <div class="pv-h">
+                            <span class="pv-t pv-t--set" id="output-privacy-label" data-i18n="privacy.settingTitle"></span>
+                        </div>
+                        <div class="pv-radios" role="radiogroup" aria-labelledby="output-privacy-label" aria-describedby="output-privacy-desc">
+                            <label class="pv-radio"><input type="radio" name="output-privacy" value="full" onchange="window.Strom.UI.setOutputPrivacy(this.value)"><span data-i18n="privacy.modeFull"></span></label>
+                            <label class="pv-radio"><input type="radio" name="output-privacy" value="initials" onchange="window.Strom.UI.setOutputPrivacy(this.value)"><span data-i18n="privacy.modeInitials"></span></label>
+                            <label class="pv-radio"><input type="radio" name="output-privacy" value="minimal" onchange="window.Strom.UI.setOutputPrivacy(this.value)"><span data-i18n="privacy.modeMinimal"></span></label>
+                            <label class="pv-radio"><input type="radio" name="output-privacy" value="anonymous" onchange="window.Strom.UI.setOutputPrivacy(this.value)"><span data-i18n="privacy.modeAnonymous"></span></label>
+                        </div>
+                        <span class="settings-desc" id="output-privacy-desc" data-i18n="privacy.settingDesc"></span>
+                        <span class="settings-desc" data-i18n="privacy.who"></span>
                     </div>
                     <!-- The import guide's rules saved per program (spec 134 K10.4, renderMergeRulesSetting); hidden while none is saved. -->
                     <div class="settings-row settings-row-stacked" id="merge-rules-row" hidden>

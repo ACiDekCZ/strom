@@ -408,6 +408,20 @@ export function yearOf(value?: string): number | null {
 }
 
 /**
+ * The latest year a date can mean (spec 151 A2), or null when it sets no
+ * upper bound: a range or a period by its end ('1910..1930', '1910/1930' →
+ * 1930), 'after 1900' ('>1900') nothing, a period from a year on ('1910/')
+ * its start (it began then), about and before ('~1915', '<1920') their year.
+ */
+export function latestYearOf(value?: string): number | null {
+    const d = parseFlexDate(value);
+    if (!d) return null;
+    if (d.end) return d.end.year;
+    if (d.qualifier === '>' && !d.period) return null;
+    return d.year;
+}
+
+/**
  * Intra-year fraction (0.05..0.95) from a flex date, so dates of one year
  * order by month and day; a date without a month or day takes its middle.
  */

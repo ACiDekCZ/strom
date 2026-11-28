@@ -27,6 +27,9 @@ export const HELP_TOPICS = {
     // The Houses window (showHousesWindow, spec 030 §1). No chapter of its own yet: "How facts write a
     // place" (street and house number in the house field) until the help gets one for houses.
     houses: 'R4.2.1',
+    // The block "Protecting living people" of every output and its row in Settings (src/ui/privacy-block.ts,
+    // spec 151 §1). The chapter of its own comes with the help (doc); until then "Privacy of living people".
+    privacy: 'A7.2',
 } as const;
 
 export type HelpTopic = keyof typeof HELP_TOPICS;

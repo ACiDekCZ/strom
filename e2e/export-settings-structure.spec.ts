@@ -247,3 +247,34 @@ test('Spacing (Person card): absent from the settings by default, stored as dens
     await expect(row.locator('input[value="dense"]')).toBeChecked();
     await expect(row.locator('input[value="normal"]')).not.toBeChecked();
 });
+
+test('Protecting living people in outputs (Data and privacy, spec 151 §10): Initials by default, the four modes in order, remembered after a reload', async ({ page }) => {
+    await openApp(page);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('strom-settings') ?? '{}').outputPrivacy);
+    expect(await stored()).toBeUndefined();
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+    const row = page.locator('#settings-modal #output-privacy-setting');
+    // Right after Web photos in outputs, in Data and privacy.
+    await expect(page.locator('#settings-modal #output-web-photos-setting + #output-privacy-setting')).toHaveCount(1);
+    await expect(row.locator('.pv-t')).toHaveText('Protecting living people in outputs');
+    await expect(row.locator('.pv-h .help-mark')).toHaveAttribute('aria-label', /Protecting living people/);
+    await expect(row.locator('.pv-radio')).toHaveText(['Full details', 'Initials + birth year', 'Surname only', 'Hide names']);
+    await expect(row.locator('input[value="initials"]')).toBeChecked();
+    await expect(row.locator('.settings-desc').first()).toHaveText(/^Prefills export, sharing, the poster, the table and the house page\./);
+    await expect(row.locator('.settings-desc').nth(1)).toHaveText(/burial or cremation without a date of death means a deceased person\.$/);
+    await row.locator('input[value="minimal"]').check();
+    expect(await stored()).toBe('minimal');
+    await page.reload();
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+    await expect(row.locator('input[value="minimal"]')).toBeChecked();
+    await expect(row.locator('input[value="initials"]')).not.toBeChecked();
+    // The link of a block's origin opens Settings at this row.
+    await page.evaluate(() => window.Strom.UI.closeSettingsDialog());
+    await page.evaluate(() => window.Strom.UI.setLanguage('cs' as never));
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog('privacy'));
+    await expect(row.locator('.pv-t')).toHaveText('Ochrana žijících ve výstupech');
+    await expect(row.locator('.pv-radio')).toHaveText(['Plná data', 'Iniciály + rok narození', 'Jen příjmení', 'Skrýt jména']);
+    await expect(row.locator('.pv-h .help-mark')).toHaveAttribute('aria-label', /Ochrana žijících osob/);
+    await expect(row.locator('input[value="minimal"]')).toBeFocused();
+    await page.evaluate(() => window.Strom.UI.setLanguage('en' as never));
+});

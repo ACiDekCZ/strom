@@ -11,7 +11,7 @@
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
 import { StromData, Person, PersonId, Partnership, SourceExcerpt } from './types.js';
 import { strings } from './strings.js';
-import { yearOf } from './dates.js';
+import { latestYearOf, yearOf } from './dates.js';
 import { collectHouses } from './houses.js';
 import { houseKey } from './places.js';
 import { forgetHiddenImports } from './import-origin.js';
@@ -21,6 +21,25 @@ import { allMedia, dropMediaPlaces, mediaSourceIds, placePartnershipId, placePer
 import { stripAttachments, stripExcerpts } from './attachments.js';
 
 export type PrivacyMode = 'full' | 'initials' | 'anonymous' | 'minimal';
+
+/**
+ * The modes in the one order every output shows them (spec 151 §1), mildest
+ * first. Every choice of a mode takes this list; a later mode (P2's 'omit')
+ * goes at its end.
+ */
+export const PRIVACY_ORDER: readonly PrivacyMode[] = ['full', 'initials', 'minimal', 'anonymous'];
+
+const MODE_LABEL_KEY = { full: 'modeFull', initials: 'modeInitials', minimal: 'modeMinimal', anonymous: 'modeAnonymous' } as const;
+
+/** The name of a mode in the block (spec 151 §1); `short` the short form of a window's bar or a phone's summary. */
+export function privacyModeLabel(mode: PrivacyMode, short = false): string {
+    return short ? strings.privacy.short[mode] : strings.privacy[MODE_LABEL_KEY[mode]];
+}
+
+/** The sentence under the block: what the mode does to the living (spec 151 §1). */
+export function privacyModeDesc(mode: PrivacyMode): string {
+    return strings.privacy.desc[mode];
+}
 
 // ==================== GRANULAR EXPORT CONTENT ====================
 
@@ -249,14 +268,32 @@ const ASSUMED_MAX_AGE = 110;
 const MIN_PARENT_AGE = 12;
 /** Nobody marries younger than this (historically conservative). */
 const MIN_MARRIAGE_AGE = 14;
+/** Couple events that end a union: not counted towards the partners' birth bounds. */
+const UNION_END_EVENTS: ReadonlySet<string> = new Set(['divorceFiled', 'annulment']);
+
+/** Life events that mean the person has died, even without a date of death (spec 151 A1). */
+const DEATH_EVENTS: ReadonlySet<string> = new Set(['burial', 'cremation']);
 
 /**
- * Whether a person should be treated as living. A death date (or isDeceased:
- * true) means deceased; isDeceased: false forces living. Otherwise: living if
- * the latest possible birth year is within ASSUMED_MAX_AGE. `bounds` (see
- * inferBirthUpperBounds) lets people WITHOUT any dates of their own be
- * recognised as certainly deceased from indirect evidence; without it, only
- * the person's own birth year is used and unknowns stay living (safe default).
+ * Whether the person's record says they died: a date or any other detail of
+ * the death (a place, a cause, an age – GEDCOM `DEAT` without a date), a
+ * burial or a cremation (spec 151 A1, the same as the research's rule: any
+ * DEAT, BURI or CREM).
+ */
+function hasDeathRecord(person: Person): boolean {
+    if (person.deathDate || person.deathPlace || person.deathAddress || person.deathCause || person.deathAge) return true;
+    return (person.events ?? []).some(ev => DEATH_EVENTS.has(ev.type));
+}
+
+/**
+ * Whether a person should be treated as living (spec 151 K1.1, the same rule
+ * in every output and in the research). isDeceased: true means deceased,
+ * isDeceased: false forces living; a death, a burial or a cremation of
+ * record means deceased. Otherwise: living if the latest possible birth year
+ * is within ASSUMED_MAX_AGE. `bounds` (see inferBirthUpperBounds) lets people
+ * WITHOUT any dates of their own be recognised as certainly deceased from
+ * indirect evidence; without it, only the person's own birth year is used and
+ * unknowns stay living (safe default).
  */
 export function isLivingPerson(
     person: Person,
@@ -265,8 +302,8 @@ export function isLivingPerson(
 ): boolean {
     if (person.isDeceased === true) return false;
     if (person.isDeceased === false) return true;
-    if (person.deathDate) return false;
-    const birthYear = bounds?.get(person.id) ?? yearOf(person.birthDate);
+    if (hasDeathRecord(person)) return false;
+    const birthYear = bounds?.get(person.id) ?? latestYearOf(person.birthDate);
     if (birthYear === null || birthYear === undefined) return true;
     return currentYear - birthYear < ASSUMED_MAX_AGE;
 }
@@ -288,15 +325,20 @@ export function inferBirthUpperBounds(data: StromData): Map<string, number> {
         return false;
     };
 
+    // Each date by the latest year it can mean (spec 151 A2): a range by
+    // its end, 'after X' no bound at all.
     for (const p of Object.values(data.persons)) {
-        tighten(p.id, yearOf(p.birthDate));
-        tighten(p.id, yearOf(p.deathDate));               // born no later than died
-        for (const ev of p.events ?? []) tighten(p.id, yearOf(ev.date));
+        tighten(p.id, latestYearOf(p.birthDate));
+        tighten(p.id, latestYearOf(p.deathDate));         // born no later than died
+        for (const ev of p.events ?? []) tighten(p.id, latestYearOf(ev.date));
     }
     for (const u of Object.values(data.partnerships)) {
-        // The banns, a census of the household: dated like the wedding.
-        for (const date of [u.startDate, ...(u.events ?? []).map(e => e.date)]) {
-            const wy = yearOf(date);
+        // The banns, a census of the household: dated like the wedding. The
+        // end of the union (a divorce filed, an annulment) is not counted,
+        // the same as the research's rule.
+        const events = (u.events ?? []).filter(e => !UNION_END_EVENTS.has(e.type));
+        for (const date of [u.startDate, ...events.map(e => e.date)]) {
+            const wy = latestYearOf(date);
             if (wy === null) continue;
             tighten(u.person1Id, wy - MIN_MARRIAGE_AGE);
             tighten(u.person2Id, wy - MIN_MARRIAGE_AGE);

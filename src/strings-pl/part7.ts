@@ -312,12 +312,33 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Osoba żyjąca',
-        label: 'Prywatność osób żyjących',
-        tooltip: 'Ukrywa dane osób, które prawdopodobnie żyją, gdy drzewo opuszcza rodzinę. Struktura zostaje zachowana.',
+        // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
+        label: 'Ochrona osób żyjących',
         modeFull: 'Pełne dane',
         modeInitials: 'Inicjały + rok urodzenia',
+        modeMinimal: 'Tylko nazwisko',
         modeAnonymous: 'Ukryj imiona i nazwiska',
-        modeMinimal: 'Zostaw tylko nazwisko',
+        short: { full: 'Pełne dane', initials: 'Inicjały', minimal: 'Nazwisko', anonymous: 'Bez imion' },
+        desc: {
+            full: 'Zawiera wszystkie dane osób żyjących – nie do udostępniania.',
+            initials: 'Osoby żyjące tylko inicjałami i rokiem urodzenia; daty, miejsca, zdjęcia, notatki i źródła żyjących zostaną pominięte.',
+            minimal: 'Osoby żyjące jako „Osoba żyjąca” z nazwiskiem; pozostałe ich dane zostaną pominięte.',
+            anonymous: 'Osoby żyjące jako „Osoba żyjąca” bez nazwiska; pozostałe ich dane zostaną pominięte.',
+        },
+        deceasedStay: 'Zmarli pozostają w całości, także ze źródłami.',
+        /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
+        originSettings: (link: string) => `domyślnie z ${link}`,
+        originSettingsLink: 'Ustawień',
+        originTree: 'ostatnio dla tego drzewa',
+        noLiving: 'W tym eksporcie nie ma osób żyjących.',
+        who: 'Za żyjącą uznaje się osobę bez daty śmierci, urodzoną mniej niż 110 lat temu – także w przybliżeniu według ślubu lub dzieci. Kto nie ma żadnej daty, jest uznawany za żyjącego. Ręczne „Zmarł/a” lub „Żyje” w edycji osoby ma pierwszeństwo. Pogrzeb lub kremacja bez daty śmierci oznacza osobę zmarłą.',
+        selfOnly: 'Zawiera wszystkie dane osób żyjących – do własnej kopii lub przeniesienia, nie do udostępniania.',
+        /** The compact choice in a window's bar: 'Ochrona: <short> ▾'. */
+        compactPrefix: 'Ochrona:',
+        // Settings › Data and privacy (spec 151 §10)
+        settingTitle: 'Ochrona osób żyjących w eksportach',
+        settingDesc: 'Wstępnie ustawia eksport, udostępnianie, plakat, tabelę i stronę domu. Księga, strony, prezent i strona osoby zapamiętują wybór dla każdego drzewa. Kopie zapasowe i przeniesienia pozostają pełne.',
+        tooltip: 'Ukrywa dane osób, które prawdopodobnie żyją, gdy drzewo opuszcza rodzinę. Struktura zostaje zachowana.',
         stripPhotos: 'Eksportuj bez zdjęć i załączników',
         // Granular export content (R8)
         contentLabel: 'Zawartość',

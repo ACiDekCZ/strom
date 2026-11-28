@@ -1,0 +1,185 @@
+/**
+ * The one block "Protecting living people" (spec 151 §1, src/ui/privacy-block.ts):
+ * the same heading, the four modes in PRIVACY_ORDER, the sentence of the chosen
+ * mode and the deceased staying whole; an output without living people only
+ * says so (B2); where the mode came from; the mode the outputs start with
+ * (Settings, K1.3, default Initials).
+ */
+
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppSettings } from '../types.js';
+import { PRIVACY_ORDER, privacyModeDesc, privacyModeLabel, type PrivacyMode } from '../privacy.js';
+import { setLanguage, strings } from '../strings.js';
+import { SettingsManager } from '../settings.js';
+import { SETTINGS_KEY } from '../model-values.js';
+import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, privacyTvRows } from '../ui/privacy-block.js';
+import { HELP_TOPICS } from '../help/topics.js';
+
+const base = { name: 'export-pv', origin: null, heading: 'field' as const, living: 3 };
+
+/** The radios' values in their order and the one checked. */
+function radios(html: string): { values: string[]; checked: string[] } {
+    const values = [...html.matchAll(/<input type="radio" name="[^"]+" value="([a-z]+)"( checked)?>/g)];
+    return { values: values.map(m => m[1]), checked: values.filter(m => m[2]).map(m => m[1]) };
+}
+
+describe('privacyBlockHtml (spec 151 §1)', () => {
+    beforeAll(() => { setLanguage('en'); });
+
+    it('the modes in one order, mildest first', () => {
+        expect(PRIVACY_ORDER).toEqual(['full', 'initials', 'minimal', 'anonymous']);
+    });
+
+    for (const mode of PRIVACY_ORDER) {
+        it(`${mode}: the heading, the four radios in order with ${mode} checked, its sentence and the deceased staying whole`, () => {
+            const html = privacyBlockHtml({ ...base, mode });
+            expect(html).toContain('<span class="pv-t" id="export-pv-h">Protecting living people</span>');
+            expect(html).toContain('class="help-mark"');
+            expect(html).toContain(`aria-label="${strings.help.mark(strings.help.topics.privacy)}"`);
+            const r = radios(html);
+            expect(r.values).toEqual([...PRIVACY_ORDER]);
+            expect(r.checked).toEqual([mode]);
+            expect(html).toContain(`<p class="pv-desc">${privacyModeDesc(mode)} The deceased stay complete, sources included.</p>`);
+            expect(html).not.toContain('pv-none');
+        });
+    }
+
+    it('the names of the modes, long and short', () => {
+        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m))).toEqual(['Full details', 'Initials + birth year', 'Surname only', 'Hide names']);
+        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m, true))).toEqual(['Full', 'Initials', 'Surname', 'No names']);
+        const html = privacyBlockHtml({ ...base, mode: 'initials', short: true });
+        expect(html).toContain('<span>No names</span>');
+    });
+
+    it('no living people in the output (B2): one sentence, nothing to choose', () => {
+        const html = privacyBlockHtml({ ...base, mode: 'initials', living: 0 });
+        expect(html).toContain('<p class="pv-none">There are no living people in this output.</p>');
+        expect(html).not.toContain('type="radio"');
+        expect(html).not.toContain('pv-desc');
+    });
+
+    it('where the mode came from: Settings with its link, this tree, or no label', () => {
+        const s = privacyBlockHtml({ ...base, mode: 'initials', origin: 'settings' });
+        expect(s).toContain('<span class="pv-origin">default from <button type="button" class="link-button" data-pv-settings>Settings</button></span>');
+        const t = privacyBlockHtml({ ...base, mode: 'initials', origin: 'tree' });
+        expect(t).toContain('<span class="pv-origin">last used for this tree</span>');
+        expect(privacyBlockHtml({ ...base, mode: 'initials' })).not.toContain('pv-origin');
+    });
+
+    it('the heading takes the host\'s form; touch, the line for oneself and the host\'s own extra', () => {
+        expect(privacyBlockHtml({ ...base, mode: 'full', heading: 'section' })).toMatch(/^<div class="pv" [^>]*>.*class="pv-t pv-t--sec"/);
+        expect(privacyBlockHtml({ ...base, mode: 'full', heading: 'setting' })).toMatch(/^<div class="settings-row pv pv-set" .*class="pv-t pv-t--set"/);
+        expect(privacyBlockHtml({ ...base, mode: 'full' })).toMatch(/^<div class="form-group pv" /);
+        expect(privacyBlockHtml({ ...base, mode: 'full', touch: true })).toMatch(/^<div class="form-group pv pv--touch" /);
+        const self = privacyBlockHtml({ ...base, mode: 'full', selfLine: true, extraHtml: '<p class="x">more</p>' });
+        expect(self).toContain(`<p class="pv-self">${strings.privacy.selfOnly}</p><p class="x">more</p></div>`);
+    });
+
+    it('P2 (§15) is not drawn yet: a count passed draws nothing more', () => {
+        expect(privacyBlockHtml({ ...base, mode: 'initials', count: 12 })).toBe(privacyBlockHtml({ ...base, mode: 'initials' }));
+        expect(privacyBlockHtml({ ...base, mode: 'initials' })).not.toContain('pv-count');
+    });
+
+    it('names and sentences escaped', () => {
+        const html = privacyBlockHtml({ ...base, name: 'a"b', mode: 'full' });
+        expect(html).toContain('name="a&quot;b"');
+    });
+
+    it('the help mark leads to the chapter of the privacy of the living', () => {
+        expect(HELP_TOPICS.privacy).toBe('A7.2');
+    });
+
+    it('the table\'s rows (§8): the same modes as tv-xopt radio buttons, the checked one the tab stop', () => {
+        const html = privacyTvRows({ mode: 'minimal', origin: 'settings', living: 2 });
+        const picks = [...html.matchAll(/data-pv-mode="([a-z]+)" aria-checked="(true|false)" tabindex="(-?\d)"/g)];
+        expect(picks.map(m => m[1])).toEqual([...PRIVACY_ORDER]);
+        expect(picks.filter(m => m[2] === 'true').map(m => m[1])).toEqual(['minimal']);
+        expect(picks.find(m => m[1] === 'minimal')![3]).toBe('0');
+        expect(html).toContain(`<p class="pv-desc">${privacyDescText('minimal')}</p>`);
+        expect(privacyTvRows({ mode: 'minimal', origin: null, living: 0 })).toContain('pv-none');
+    });
+});
+
+describe('the block in four languages', () => {
+    afterAll(() => { setLanguage('en'); });
+    const expected: Record<'cs' | 'de' | 'pl', [string, string[], string]> = {
+        cs: ['Ochrana žijících osob', ['Plná data', 'Iniciály + rok narození', 'Jen příjmení', 'Skrýt jména'], 'Zemřelí zůstávají celí, i s prameny.'],
+        de: ['Schutz lebender Personen', ['Alle Angaben', 'Initialen + Geburtsjahr', 'Nur Nachname', 'Namen ausblenden'], 'Verstorbene bleiben vollständig, auch mit Quellen.'],
+        pl: ['Ochrona osób żyjących', ['Pełne dane', 'Inicjały + rok urodzenia', 'Tylko nazwisko', 'Ukryj imiona i nazwiska'], 'Zmarli pozostają w całości, także ze źródłami.'],
+    };
+    for (const [lang, [label, modes, stay]] of Object.entries(expected)) {
+        it(lang, () => {
+            setLanguage(lang as 'cs' | 'de' | 'pl');
+            const html = privacyBlockHtml({ ...base, mode: 'initials', origin: 'settings' });
+            expect(html).toContain(`>${label}</span>`);
+            expect(PRIVACY_ORDER.map(m => privacyModeLabel(m))).toEqual(modes);
+            expect(html).toContain(stay);
+            for (const m of PRIVACY_ORDER) expect(strings.privacy.desc[m].length).toBeGreaterThan(20);
+        });
+    }
+});
+
+describe('bindPrivacyBlock: a change of the radio writes the sentence anew', () => {
+    beforeAll(() => { setLanguage('en'); });
+
+    type Listener = (e: { target: unknown; preventDefault(): void }) => void;
+    function fakeBlock() {
+        const listeners: Record<string, Listener[]> = {};
+        const desc = { textContent: privacyDescText('initials') };
+        const block = {
+            matches: (sel: string) => sel === '.pv',
+            querySelectorAll: () => [],
+            querySelector: (sel: string) => (sel === '.pv-desc' ? desc : null),
+            addEventListener: (type: string, fn: Listener) => { (listeners[type] ??= []).push(fn); },
+        };
+        const fire = (value: string, type = 'radio') => listeners.change?.forEach(fn => fn({ target: { type, value }, preventDefault() {} }));
+        return { block, desc, fire };
+    }
+
+    it('the new mode\'s sentence and the callback; anything else no change', () => {
+        const { block, desc, fire } = fakeBlock();
+        const seen: PrivacyMode[] = [];
+        bindPrivacyBlock(block as unknown as HTMLElement, m => seen.push(m));
+        fire('anonymous');
+        expect(desc.textContent).toBe(privacyDescText('anonymous'));
+        expect(desc.textContent).toContain('without a name');
+        fire('full');
+        expect(desc.textContent).toBe(`${strings.privacy.desc.full} ${strings.privacy.deceasedStay}`);
+        fire('omit');
+        fire('initials', 'checkbox');
+        expect(seen).toEqual(['anonymous', 'full']);
+    });
+});
+
+describe('the setting "Protecting living people in outputs" (spec 151 K1.3)', () => {
+    let store: Map<string, string>;
+    const internals = SettingsManager as unknown as { load(): void; settings: AppSettings };
+    const restart = (): void => {
+        internals.settings = { theme: 'system', language: 'system', encryption: false, auditLog: false };
+        internals.load();
+    };
+    beforeEach(() => {
+        store = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+            getItem: (k: string) => store.get(k) ?? null,
+            setItem: (k: string, v: string) => { store.set(k, v); },
+            removeItem: (k: string) => { store.delete(k); },
+        });
+        restart();
+    });
+    afterEach(() => { restart(); vi.unstubAllGlobals(); });
+
+    it('Initials by default; a choice is remembered after a restart; a broken value falls back to Initials', () => {
+        expect(SettingsManager.getOutputPrivacy()).toBe('initials');
+        SettingsManager.setOutputPrivacy('anonymous');
+        expect(JSON.parse(store.get(SETTINGS_KEY) ?? '{}').outputPrivacy).toBe('anonymous');
+        restart();
+        expect(SettingsManager.getOutputPrivacy()).toBe('anonymous');
+        SettingsManager.setOutputPrivacy('full');
+        restart();
+        expect(SettingsManager.getOutputPrivacy()).toBe('full');
+        store.set(SETTINGS_KEY, JSON.stringify({ outputPrivacy: 'omit' }));
+        restart();
+        expect(SettingsManager.getOutputPrivacy()).toBe('initials');
+    });
+});

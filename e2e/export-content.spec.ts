@@ -155,7 +155,7 @@ test.describe('export with privacy of living people: sources and attachments', (
         // Default: initials + birth year.
         await expect(privacy).toHaveValue('initials');
         await expect(note).toBeVisible();
-        await expect(note).toHaveText('With any choice other than “Full data”, sources, citations and attachments are not exported, not even for deceased people.');
+        await expect(note).toHaveText('With any choice other than “Full details”, sources, citations and attachments are not exported, not even for deceased people.');
         await expect(contentNote).toBeVisible();
         await expect(contentNote).toHaveText('Attachments and sources are left out by the chosen privacy of living people.');
         await expect(pwd.locator('#export-content-attachments')).toBeDisabled();

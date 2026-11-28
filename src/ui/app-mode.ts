@@ -49,6 +49,7 @@ function formatDateTime(iso: string): string {
 }
 import { AppExporter } from '../export.js';
 import { SettingsManager } from '../settings.js';
+import { PRIVACY_ORDER, type PrivacyMode } from '../privacy.js';
 import { ThemeMode, LanguageSetting, AppMode, AuditLog, SurnameDisplay } from '../types.js';
 import { APP_VERSION } from '../version.js';
 import { importFromFileUrl } from '../pwa.js';
@@ -739,6 +740,11 @@ export const appModeMethods = uiModule({
     /** Settings → Data → Web photos in outputs (spec 145 T8): 'load' from the web or 'link' only. */
     setOutputWebPhotos(value: string): void {
         SettingsManager.setOutputWebPhotos(value !== 'link');
+    },
+
+    /** Settings → Data → Protecting living people in outputs (spec 151 §10): the mode the outputs start with. */
+    setOutputPrivacy(value: string): void {
+        if ((PRIVACY_ORDER as readonly string[]).includes(value)) SettingsManager.setOutputPrivacy(value as PrivacyMode);
     },
 
     toggleFamilyButton(enabled: boolean): void {

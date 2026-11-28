@@ -4,6 +4,7 @@
  */
 
 import { personMediaCount } from './media.js';
+import type { PrivacyMode } from './privacy.js';
 import { AppSettings, BranchMarker, ThemeMode, SurnameDisplay, LanguageSetting, CardDensity, TreeSpacing, StromData, CardPhotoSize, CardPhotoShape, SavedMergeRule, ListTemplate } from './types.js';
 import { sanitizeCustomRule } from './person-lists-data.js';
 import { CARD_SIZE, NORMAL_PHOTO_BOX } from './layout-config.js';
@@ -674,6 +675,21 @@ class SettingsManagerClass {
 
     setOutputWebPhotos(load: boolean): void {
         this.settings.outputWebPhotos = load;
+        this.save();
+    }
+
+    /**
+     * "Protecting living people in outputs" (spec 151 K1.3): the mode the
+     * outputs leaving the tree start with (export, sharing, the poster, the
+     * table, the house page); default Initials + birth year.
+     */
+    getOutputPrivacy(): PrivacyMode {
+        const m = this.settings.outputPrivacy;
+        return m === 'full' || m === 'initials' || m === 'minimal' || m === 'anonymous' ? m : 'initials';
+    }
+
+    setOutputPrivacy(mode: PrivacyMode): void {
+        this.settings.outputPrivacy = mode;
         this.save();
     }
 

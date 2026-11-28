@@ -317,7 +317,7 @@ export const miscMethods = uiModule({
 
     // ---- SETTINGS DIALOG ----
     /** Settings; `section` 'fan': scrolled to the fan's group (the Appearance panel's link, spec 118 §10). */
-    showSettingsDialog(section?: 'fan'): void {
+    showSettingsDialog(section?: 'fan' | 'privacy'): void {
         const modal = document.getElementById('settings-modal');
         if (!modal) return;
         // A fresh opening (not a redraw while open, as on a language change): no
@@ -423,6 +423,13 @@ export const miscMethods = uiModule({
         if (importImagesToggle) importImagesToggle.checked = SettingsManager.isImportImages();
         const webPhotos = SettingsManager.isOutputWebPhotos() ? 'load' : 'link';
         document.querySelectorAll<HTMLInputElement>('input[name="output-web-photos"]').forEach(r => { r.checked = r.value === webPhotos; });
+        const outputPrivacy = SettingsManager.getOutputPrivacy();
+        document.querySelectorAll<HTMLInputElement>('input[name="output-privacy"]').forEach(r => { r.checked = r.value === outputPrivacy; });
+        // The help mark of the row (spec 151 §10): made once, named again in the language of the day.
+        const privacyHead = document.querySelector<HTMLElement>('#output-privacy-setting .pv-h');
+        const privacyMark = privacyHead?.querySelector<HTMLButtonElement>(':scope > .help-mark');
+        if (privacyMark) setHelpMarkTopic(privacyMark, 'privacy');
+        else privacyHead?.append(helpMark('privacy'));
         renderMergeRulesSetting();
         const advancedToggle = document.getElementById('advanced-fields-toggle') as HTMLInputElement | null;
         if (advancedToggle) advancedToggle.checked = SettingsManager.isAdvancedFields();
@@ -435,6 +442,12 @@ export const miscMethods = uiModule({
         modal.classList.add('active');
         this.fitSurnameDisplaySetting();
         if (section === 'fan') document.getElementById('settings-group-fan')?.scrollIntoView({ block: 'start' });
+        // From the block of an output (spec 151 §1): the row of the protection of the living, its checked mode focused.
+        if (section === 'privacy') {
+            const row = document.getElementById('output-privacy-setting');
+            row?.scrollIntoView({ block: 'center' });
+            row?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus({ preventScroll: true });
+        }
     },
 
     /**

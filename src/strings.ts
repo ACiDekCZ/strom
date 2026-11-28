@@ -9185,12 +9185,33 @@ const stringsEN = {
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Living person',
-        label: 'Privacy of living people',
-        tooltip: 'Hide details of people who are probably still alive when the tree leaves the family. The structure stays intact.',
-        modeFull: 'Full data',
+        // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
+        label: 'Protecting living people',
+        modeFull: 'Full details',
         modeInitials: 'Initials + birth year',
+        modeMinimal: 'Surname only',
         modeAnonymous: 'Hide names',
-        modeMinimal: 'Keep surname only',
+        short: { full: 'Full', initials: 'Initials', minimal: 'Surname', anonymous: 'No names' },
+        desc: {
+            full: 'Contains all details of living people – not for sharing.',
+            initials: 'Living people only by initials and birth year; dates, places, photos, notes and sources of the living are left out.',
+            minimal: 'Living people as “Living person” with the surname; their other details are left out.',
+            anonymous: 'Living people as “Living person” without a name; their other details are left out.',
+        },
+        deceasedStay: 'The deceased stay complete, sources included.',
+        /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
+        originSettings: (link: string) => `default from ${link}`,
+        originSettingsLink: 'Settings',
+        originTree: 'last used for this tree',
+        noLiving: 'There are no living people in this output.',
+        who: 'A person without a date of death, born less than 110 years ago – also estimated from a marriage or children – counts as living. Someone with no date at all counts as living. A manual “Deceased” or “Living” in the person\'s editor takes precedence. A burial or cremation without a date of death means a deceased person.',
+        selfOnly: 'Contains all details of living people – for an own backup or transfer, not for sharing.',
+        /** The compact choice in a window's bar: 'Protection: <short> ▾'. */
+        compactPrefix: 'Protection:',
+        // Settings › Data and privacy (spec 151 §10)
+        settingTitle: 'Protecting living people in outputs',
+        settingDesc: 'Prefills export, sharing, the poster, the table and the house page. The book, the pages, the gift and the person page remember the choice for each tree. Backups and transfers stay complete.',
+        tooltip: 'Hide details of people who are probably still alive when the tree leaves the family. The structure stays intact.',
         stripPhotos: 'Export without photos & attachments',
         // Granular export content (R8)
         contentLabel: 'Content',
@@ -11573,7 +11594,7 @@ const stringsEN = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `How it works: ${topic}`,
         markTitle: (topic: string, id: string) => `How it works: ${topic} (${id})`,
-        topics: { queue: 'Queue', places: 'Places', placesManager: 'Places in the tree', conflicts: 'Conflicts', personConflicts: 'Conflicts', waiting: 'Awaiting action', now: 'Agent at work', nowPaused: 'Pause', imagesHeld: 'Image only in the research', readDocument: 'Reading a document', hypotheses: 'Who decides the hypotheses', mapLookup: 'Looking up places in the research', following: 'Following in the fan and on the map', nameVariants: 'Other spellings of the name', eventParticipants: 'Godparents and witnesses', story: 'Stories', reliability: 'What the marks mean', houses: 'Houses' },
+        topics: { queue: 'Queue', places: 'Places', placesManager: 'Places in the tree', conflicts: 'Conflicts', personConflicts: 'Conflicts', waiting: 'Awaiting action', now: 'Agent at work', nowPaused: 'Pause', imagesHeld: 'Image only in the research', readDocument: 'Reading a document', hypotheses: 'Who decides the hypotheses', mapLookup: 'Looking up places in the research', following: 'Following in the fan and on the map', nameVariants: 'Other spellings of the name', eventParticipants: 'Godparents and witnesses', story: 'Stories', reliability: 'What the marks mean', houses: 'Houses', privacy: 'Protecting living people' },
     },
     // The "What next" card after a GEDCOM import from another program (src/ui/import-next-ui.ts, spec 066 §1).
     importNext: {
@@ -22613,12 +22634,33 @@ const stringsCZ: StringsType = {
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Žijící osoba',
-        label: 'Soukromí žijících osob',
-        tooltip: 'Skryje údaje o osobách, které pravděpodobně žijí, když strom opouští rodinu. Struktura zůstane zachována.',
+        // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
+        label: 'Ochrana žijících osob',
         modeFull: 'Plná data',
         modeInitials: 'Iniciály + rok narození',
+        modeMinimal: 'Jen příjmení',
         modeAnonymous: 'Skrýt jména',
-        modeMinimal: 'Ponechat jen příjmení',
+        short: { full: 'Plná data', initials: 'Iniciály', minimal: 'Jen příjmení', anonymous: 'Bez jmen' },
+        desc: {
+            full: 'Obsahuje všechny údaje žijících osob – ne ke sdílení.',
+            initials: 'Žijící jen iniciálami a rokem narození; data, místa, fotky, poznámky a prameny žijících se vynechají.',
+            minimal: 'Žijící jako „Žijící osoba“ s příjmením; ostatní jejich údaje se vynechají.',
+            anonymous: 'Žijící jako „Žijící osoba“ bez jména; ostatní jejich údaje se vynechají.',
+        },
+        deceasedStay: 'Zemřelí zůstávají celí, i s prameny.',
+        /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
+        originSettings: (link: string) => `výchozí z ${link}`,
+        originSettingsLink: 'Nastavení',
+        originTree: 'naposledy pro tento strom',
+        noLiving: 'Ve výstupu nejsou žijící osoby.',
+        who: 'Za žijící se počítá osoba bez data úmrtí, narozená před méně než 110 lety – i odhadem podle sňatku nebo dětí. Kdo nemá žádné datum, počítá se jako žijící. Ruční „Zemřel/a“ nebo „Žije“ v úpravě osoby platí přednostně. Pohřeb nebo kremace bez data úmrtí znamená zemřelou osobu.',
+        selfOnly: 'Obsahuje všechny údaje žijících osob – pro vlastní zálohu nebo přenos, ne ke sdílení.',
+        /** The compact choice in a window's bar: 'Ochrana: <short> ▾'. */
+        compactPrefix: 'Ochrana:',
+        // Settings › Data and privacy (spec 151 §10)
+        settingTitle: 'Ochrana žijících ve výstupech',
+        settingDesc: 'Předvyplní export, sdílení, plakát, tabulku a stránku domu. Kniha, stránky, dárek a stránka osoby si pamatují volbu pro každý strom. Zálohy a přenos zůstávají plné.',
+        tooltip: 'Skryje údaje o osobách, které pravděpodobně žijí, když strom opouští rodinu. Struktura zůstane zachována.',
         stripPhotos: 'Exportovat bez fotek a příloh',
         // Granular export content (R8)
         contentLabel: 'Obsah',
@@ -24939,7 +24981,7 @@ const stringsCZ: StringsType = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `Jak to funguje: ${topic}`,
         markTitle: (topic: string, id: string) => `Jak to funguje: ${topic} (${id})`,
-        topics: { queue: 'Fronta', places: 'Místa', placesManager: 'Místa ve stromu', conflicts: 'Rozpory', personConflicts: 'Rozpory', waiting: 'Čeká na vyřízení', now: 'Práce agenta', nowPaused: 'Pozastavení', imagesHeld: 'Obraz jen ve výzkumu', readDocument: 'Přečtení dokumentu', hypotheses: 'Kdo rozhoduje hypotézy', mapLookup: 'Dohledání míst ve výzkumu', following: 'Sledování ve vějíři a na mapě', nameVariants: 'Další tvary jména', eventParticipants: 'Kmotři a svědci', story: 'Vyprávění', reliability: 'Co značky znamenají', houses: 'Domy' },
+        topics: { queue: 'Fronta', places: 'Místa', placesManager: 'Místa ve stromu', conflicts: 'Rozpory', personConflicts: 'Rozpory', waiting: 'Čeká na vyřízení', now: 'Práce agenta', nowPaused: 'Pozastavení', imagesHeld: 'Obraz jen ve výzkumu', readDocument: 'Přečtení dokumentu', hypotheses: 'Kdo rozhoduje hypotézy', mapLookup: 'Dohledání míst ve výzkumu', following: 'Sledování ve vějíři a na mapě', nameVariants: 'Další tvary jména', eventParticipants: 'Kmotři a svědci', story: 'Vyprávění', reliability: 'Co značky znamenají', houses: 'Domy', privacy: 'Ochrana žijících osob' },
     },
     importNext: {
         title: 'Co teď',
@@ -35804,12 +35846,33 @@ const stringsDE: StringsType = {
     // Living-person privacy filter for exports
     privacy: {
         livingPerson: 'Lebende Person',
-        label: 'Privatsphäre lebender Personen',
-        tooltip: 'Details von Personen verbergen, die wahrscheinlich noch leben, wenn der Stammbaum die Familie verlässt. Die Struktur bleibt erhalten.',
-        modeFull: 'Vollständige Daten',
+        // One block of protection of the living in every output (spec 151 §1): heading, the modes in PRIVACY_ORDER, a sentence of each.
+        label: 'Schutz lebender Personen',
+        modeFull: 'Alle Angaben',
         modeInitials: 'Initialen + Geburtsjahr',
-        modeAnonymous: 'Namen verbergen',
-        modeMinimal: 'Nur Nachname behalten',
+        modeMinimal: 'Nur Nachname',
+        modeAnonymous: 'Namen ausblenden',
+        short: { full: 'Alle Angaben', initials: 'Initialen', minimal: 'Nachname', anonymous: 'Ohne Namen' },
+        desc: {
+            full: 'Enthält alle Angaben zu lebenden Personen – nicht zum Weitergeben.',
+            initials: 'Lebende nur mit Initialen und Geburtsjahr; Daten, Orte, Fotos, Notizen und Quellen Lebender werden weggelassen.',
+            minimal: 'Lebende als „Lebende Person“ mit Nachnamen; ihre übrigen Angaben werden weggelassen.',
+            anonymous: 'Lebende als „Lebende Person“ ohne Namen; ihre übrigen Angaben werden weggelassen.',
+        },
+        deceasedStay: 'Verstorbene bleiben vollständig, auch mit Quellen.',
+        /** The label of a mode taken from Settings; `link` is the button that opens Settings › Data and privacy. */
+        originSettings: (link: string) => `Standard aus den ${link}`,
+        originSettingsLink: 'Einstellungen',
+        originTree: 'zuletzt für diesen Stammbaum',
+        noLiving: 'In der Ausgabe sind keine lebenden Personen.',
+        who: 'Als lebend gilt eine Person ohne Sterbedatum, die vor weniger als 110 Jahren geboren ist – auch geschätzt nach Heirat oder Kindern. Wer gar kein Datum hat, gilt als lebend. Ein manuelles „Verstorben“ oder „Lebt“ in der Bearbeitung der Person hat Vorrang. Eine Beerdigung oder Einäscherung ohne Sterbedatum bedeutet eine verstorbene Person.',
+        selfOnly: 'Enthält alle Angaben zu lebenden Personen – für die eigene Sicherung oder Übertragung, nicht zum Weitergeben.',
+        /** The compact choice in a window's bar: 'Schutz: <short> ▾'. */
+        compactPrefix: 'Schutz:',
+        // Settings › Data and privacy (spec 151 §10)
+        settingTitle: 'Schutz lebender Personen in Ausgaben',
+        settingDesc: 'Füllt Export, Teilen, Plakat, Tabelle und Hausseite vor. Buch, Seiten, Geschenk und Personenseite merken sich die Wahl für jeden Stammbaum. Sicherungen und Übertragungen bleiben vollständig.',
+        tooltip: 'Details von Personen verbergen, die wahrscheinlich noch leben, wenn der Stammbaum die Familie verlässt. Die Struktur bleibt erhalten.',
         stripPhotos: 'Ohne Fotos & Anhänge exportieren',
         contentLabel: 'Inhalt',
         contentTooltip: 'Auswählen, was mit der Datei mitgeht. Struktur und Namen des Stammbaums bleiben immer erhalten.',
@@ -38122,7 +38185,7 @@ const stringsDE: StringsType = {
         // The help mark "?" in a heading (src/ui/help-mark.ts, 1105 §9–§10).
         mark: (topic: string) => `So funktioniert es: ${topic}`,
         markTitle: (topic: string, id: string) => `So funktioniert es: ${topic} (${id})`,
-        topics: { queue: 'Warteschlange', places: 'Orte', placesManager: 'Orte im Baum', conflicts: 'Widersprüche', personConflicts: 'Widersprüche', waiting: 'Wartet auf Bearbeitung', now: 'Arbeit des Agenten', nowPaused: 'Pause', imagesHeld: 'Bild nur in der Forschung', readDocument: 'Ein Dokument lesen', hypotheses: 'Wer die Hypothesen entscheidet', mapLookup: 'Orte in der Forschung suchen', following: 'Folgen im Fächer und auf der Karte', nameVariants: 'Andere Schreibweisen des Namens', eventParticipants: 'Paten und Zeugen', story: 'Erzählungen', reliability: 'Was die Marken bedeuten', houses: 'Häuser' },
+        topics: { queue: 'Warteschlange', places: 'Orte', placesManager: 'Orte im Baum', conflicts: 'Widersprüche', personConflicts: 'Widersprüche', waiting: 'Wartet auf Bearbeitung', now: 'Arbeit des Agenten', nowPaused: 'Pause', imagesHeld: 'Bild nur in der Forschung', readDocument: 'Ein Dokument lesen', hypotheses: 'Wer die Hypothesen entscheidet', mapLookup: 'Orte in der Forschung suchen', following: 'Folgen im Fächer und auf der Karte', nameVariants: 'Andere Schreibweisen des Namens', eventParticipants: 'Paten und Zeugen', story: 'Erzählungen', reliability: 'Was die Marken bedeuten', houses: 'Häuser', privacy: 'Schutz lebender Personen' },
     },
     importNext: {
         title: 'Wie weiter',
