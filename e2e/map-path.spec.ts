@@ -660,6 +660,8 @@ test('a person with one or no place of their own and ancestors on the map has th
     await page.evaluate(() => window.Strom.UI.setDisplayViewMode('tree'));
     const w = page.locator('#person-page-modal');
 
+    // Elowen is living: her page under Full details (the window follows the protection, spec 151 §6).
+    await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
     // Elowen has no place, her father one: no "Places of life", the link on its own row.
     await page.evaluate(() => window.Strom.UI.showPersonPage('elowen' as never));
     await expect(w.locator('h1')).toContainText('Elowen Yarrowby');

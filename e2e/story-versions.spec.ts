@@ -375,7 +375,8 @@ test.describe('a story\'s new version', () => {
     test('the family book: banners for the person and the couple, the comparison in the book\'s window, nothing printed', async ({ page, context }) => {
         await setup(page);
         await page.evaluate(() => window.Strom.UI.showBookDialog());
-        await page.locator('#book-modal input[name="book-privacy"][value="full"]').check();
+        // Nobody living in this tree: the block says so, there is nothing to choose (spec 151 §1).
+        await expect(page.locator('#book-modal [data-sec="privacy"] .pv-none')).toBeVisible();
         const [book] = await Promise.all([
             context.waitForEvent('page'),
             page.locator('#book-modal').getByRole('button', { name: 'Open book' }).click(),

@@ -51,6 +51,11 @@ async function injectPhoto(page: Page, chars: number): Promise<void> {
 }
 
 const outBtn = (dialog: Locator, o: string): Locator => dialog.locator(`.book-out [data-output="${o}"]`);
+
+/** Windows under Full details (spec 151 §5, §6: they follow the protection) – for tests that look at the living's details. */
+async function fullDataWindows(page: Page): Promise<void> {
+    await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
+}
 const pagesOf = async (dialog: Locator): Promise<number> =>
     Number((await dialog.locator('.fp-est-d').textContent())!.match(/^(\d+) page/)![1]);
 
@@ -143,11 +148,11 @@ test.describe('family pages: the dialog', () => {
         await setup(page);
         const dialog = await openDialog(page, 'pages');
         await expect(dialog.locator('input[name="book-privacy"][value="initials"]')).toBeChecked();
-        await expect(dialog.locator('.fp-warn')).toBeHidden();
+        await expect(dialog.locator('.fp-living')).toBeHidden();
         await dialog.locator('input[name="book-privacy"][value="full"]').check();
-        await expect(dialog.locator('.fp-warn')).toHaveText(/^The selection includes \d+ living people\. The file will carry their names, dates and places\.$/);
+        await expect(dialog.locator('.fp-living')).toHaveText(/^The selection includes \d+ living people\. The file will carry their names, dates and places\.$/);
         await dialog.locator('input[name="book-privacy"][value="anonymous"]').check();
-        await expect(dialog.locator('.fp-warn')).toBeHidden();
+        await expect(dialog.locator('.fp-living')).toBeHidden();
     });
 
     test('over 15 MB the offers with their own estimates and the set of files as a choice; over 50 MB the set of files only', async ({ page }) => {
@@ -359,7 +364,7 @@ test.describe('family pages: the dialog', () => {
         await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
         const dialog = await openDialog(page, 'pages');
         await dialog.locator('input[name="book-privacy"][value="full"]').check();
-        await expect(dialog.locator('.fp-warn')).toBeVisible();
+        await expect(dialog.locator('.fp-living')).toBeVisible();
         const lum = (c: string): number => {
             const [r, g, b] = (c.match(/[\d.]+/g) ?? ['0', '0', '0']).map(Number);
             return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
@@ -368,12 +373,14 @@ test.describe('family pages: the dialog', () => {
             const cs = (sel: string) => getComputedStyle(o.querySelector(sel)!);
             return {
                 dlg: cs('.book-dlg').backgroundColor, text: cs('.fp-est-t').color,
-                warnBg: cs('.fp-warn').backgroundColor, warn: cs('.fp-warn').color,
+                living: cs('.fp-living').color, livingBg: cs('.fp-living').backgroundColor,
             };
         });
         expect(lum(colors.dlg)).toBeLessThan(0.3);
         expect(lum(colors.text)).toBeGreaterThan(0.6);
-        expect(lum(colors.warn)).toBeGreaterThan(lum(colors.warnBg));
+        // The living of the selection: a quiet line under the block, no longer a warning box (spec 151 §5).
+        expect(colors.livingBg).toBe('rgba(0, 0, 0, 0)');
+        expect(lum(colors.living)).toBeGreaterThan(0.45);
     });
 });
 
@@ -386,7 +393,7 @@ test.describe('family pages: the dialog on a phone', () => {
         const modal = dialog.locator('.book-dlg');
         const box = (await modal.boundingBox())!;
         expect(box.width).toBe(390);
-        await expect(dialog.locator('.book-sum-row:not([hidden]) .book-sum-l')).toHaveText(['Privacy of living people', 'Families', 'Person pages', 'Images', 'Includes']);
+        await expect(dialog.locator('.book-sum-row:not([hidden]) .book-sum-l')).toHaveText(['Protecting living people', 'Families', 'Person pages', 'Images', 'Includes']);
         // No house with history: no row Houses (spec 145 T6).
         await expect(dialog.locator('[data-sub-open="houses"]')).toBeHidden();
         await expect(dialog.locator('[data-sum="privacy"]')).toHaveText('Initials');
@@ -502,6 +509,7 @@ test.describe('family pages: the entries', () => {
             birthDate: '1931', deathDate: '2001', partnerships: [], parentIds: [], childIds: [],
         };
         await setup(page, tree);
+        await fullDataWindows(page);
         const viaMenu = async (): Promise<void> => {
             await page.locator('.actions-menu-btn').click();
             await page.locator('#actions-family-row').click();
@@ -531,6 +539,66 @@ test.describe('family pages: the entries', () => {
         await expect(page.locator('#book-modal')).not.toHaveClass(/active/);
         await expect(win.locator('.pp-body section.sp-page--other')).toBeVisible();
         await expect(win.locator('.pp-body [data-sp-open="person:solo"]').first()).toBeVisible();
+    });
+
+    test('the window\'s protection (spec 151 §5, B3): from the book and pages, a change for the window only, print as shown', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'));
+        await setup(page);
+        const openLine = async (): Promise<void> => {
+            const menu = await openCardRodMenu(page, 'b14');
+            await menu.locator('[data-rod-act="page"]').click();
+            await expect(win).toHaveClass(/pp-is-set/);
+            await expect(win.locator('#pp-title')).toContainText('Brandvold');
+        };
+        const win = page.locator('#person-page-modal');
+        const body = win.locator('.pp-body');
+        const btn = win.locator('.pp-head .pv-compact');
+        const bookKeys = (): Promise<string[]> => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('strom.book.')));
+        const before = await bookKeys();
+        await openLine();
+        // Nothing remembered for the book and pages: the Settings' default; Mikael (born 1958) is living.
+        await expect(btn).toBeVisible();
+        await expect(btn).toContainText('Initials');
+        await expect(body).not.toContainText('Mikael');
+        await btn.click();
+        const pop = page.locator('.pv-pop');
+        await expect(pop.locator('.pv-origin')).toContainText('default from');
+        await expect(pop.locator('.pv-pop-line')).toContainText('the tree\'s book and pages');
+        // Full data for the window: drawn anew at once, the book's memory untouched.
+        await pop.locator('input[name="pv-pop"][value="full"]').check();
+        await expect(body).toContainText('Mikael');
+        await expect(btn).toContainText('Full');
+        await page.keyboard.press('Escape');
+        expect(await bookKeys()).toEqual(before);
+        // Print prints what the window shows.
+        await page.evaluate(() => { window.print = () => {}; });
+        await win.locator('.pp-print').click();
+        await page.emulateMedia({ media: 'print' });
+        expect(await win.evaluate((el) => (el as HTMLElement).innerText)).toContain('Mikael');
+        await page.emulateMedia({ media: 'screen' });
+        await btn.click();
+        await pop.locator('input[name="pv-pop"][value="anonymous"]').check();
+        await page.keyboard.press('Escape');
+        await win.locator('.pp-print').click();
+        await page.emulateMedia({ media: 'print' });
+        const printed = await win.evaluate((el) => (el as HTMLElement).innerText);
+        expect(printed).not.toContain('Mikael');
+        expect(printed).toContain('Brandvold');
+        await page.emulateMedia({ media: 'screen' });
+        expect(await bookKeys()).toEqual(before);
+        await page.keyboard.press('Escape');
+        await expect(win).toHaveCount(0);
+
+        // The book and pages remembered with Surname only: the next window starts from it.
+        await page.evaluate(() => {
+            const id = window.Strom.DataManager.getCurrentTreeId();
+            localStorage.setItem(`strom.book.${id}`, JSON.stringify({ privacy: 'minimal' }));
+        });
+        await openLine();
+        await expect(btn).toContainText('Surname');
+        await expect(body).not.toContainText('Mikael');
+        await btn.click();
+        await expect(pop.locator('.pv-origin')).toContainText('last used for this tree');
     });
 
     test('Export → Print and image: Family pages opens the dialog with the pages and the focus person\'s line; Family book the book', async ({ page }) => {
@@ -672,6 +740,7 @@ test.describe('family pages: the families in the app', () => {
 
     test('the card\'s ⋯ menu: Family page (Karl and Ester) after Family line page opens the family\'s page; Back from a partner\'s page returns to it', async ({ page }) => {
         await setup(page);
+        await fullDataWindows(page);
         const menu = await openCardRodMenu(page, 'b14');
         await expect(menu.getByRole('menuitem')).toHaveText([
             'Show family line in tree', 'Family line page', 'Family page (Karl and Ester)', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
@@ -691,8 +760,30 @@ test.describe('family pages: the families in the app', () => {
         await expect(win.locator('#pp-title')).toHaveText('Karl Brandvold and Ester Fagerholm');
     });
 
+    test('the window\'s protection changed on a family\'s page: the same page under the other mode, Back too (spec 151 §5)', async ({ page }) => {
+        await setup(page);
+        const menu = await openCardRodMenu(page, 'b14');
+        await menu.locator('[data-rod-act="family"][data-fam="bu8"]').click();
+        const win = page.locator('#person-page-modal');
+        await expect(win.locator('#pp-title')).toHaveText('Karl Brandvold and E. F.');
+        await win.locator('.pp-head .pv-compact').click();
+        await page.locator('.pv-pop input[name="pv-pop"][value="full"]').check();
+        await page.keyboard.press('Escape');
+        await expect(win.locator('#pp-title')).toHaveText('Karl Brandvold and Ester Fagerholm');
+        // A partner's person page and back: the family's page under the window's mode.
+        await win.locator('.pp-body .sp-go[data-sp-open="person:b14"]').click();
+        await expect(win).not.toHaveClass(/pp-is-set/);
+        await win.locator('.pp-head .pv-compact').click();
+        await page.locator('.pv-pop input[name="pv-pop"][value="initials"]').check();
+        await page.keyboard.press('Escape');
+        await win.locator('.pp-back').click();
+        await expect(win).toHaveClass(/pp-is-set/);
+        await expect(win.locator('#pp-title')).toHaveText('Karl Brandvold and Ester Fagerholm');
+    });
+
     test('several marriages: one item Family pages unfolds them as ⚭ year and partner; each opens its family; closing the menu folds it', async ({ page }) => {
         await setup(page, twoMarriages());
+        await fullDataWindows(page);
         let menu = await openCardRodMenu(page, 'b14');
         const many = menu.locator('[data-rod-act="families"]');
         await expect(menu.getByRole('menuitem')).toHaveText([
@@ -729,6 +820,7 @@ test.describe('family pages: the families in the app', () => {
 
     test('the marriage\'s excerpt: a click enlarges it in the app\'s image viewer, Escape returns to it; its scan in the archive under it', async ({ page }) => {
         await setup(page, marriageExcerpt());
+        await fullDataWindows(page);
         await page.evaluate(() => window.Strom.UI.showPersonPage('b14' as never));
         const win = page.locator('#person-page-modal');
         await win.locator('.pp-body .sp-famcard[data-sp-open="family:bu8"]').click();
@@ -748,6 +840,7 @@ test.describe('family pages: the families in the app', () => {
 
     test('the person page\'s window: a card Family page at the own family and at the parents\'; it opens the family, Back the person', async ({ page }) => {
         await setup(page);
+        await fullDataWindows(page);
         await page.evaluate(() => window.Strom.UI.showPersonPage('b14' as never));
         const win = page.locator('#person-page-modal');
         await expect(win).toBeVisible();
@@ -768,6 +861,7 @@ test.describe('family pages: the families in the app', () => {
 test.describe('family pages: the window\'s bar (§3.1, §3.4)', () => {
     test('the breadcrumb: wide the whole path without "‹ the page above" (no repeated target), on a phone "‹ the page above" alone (1101)', async ({ page }) => {
         await setup(page);
+        await fullDataWindows(page);
         const win = page.locator('#person-page-modal');
         const crumbs = win.locator('.sp-app nav.sp-crumbs');
         const seen = (): Promise<string[]> => crumbs.evaluate(nav => [...nav.children].filter(e => getComputedStyle(e).display !== 'none').map(e => e.textContent!.trim()));

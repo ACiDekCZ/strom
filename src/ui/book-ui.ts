@@ -21,7 +21,8 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage, getStringsForLang } from '../strings.js';
-import { PrivacyMode } from '../privacy.js';
+import { PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
+import { bindPrivacyBlock, privacyBlockHtml, privacyDescText } from './privacy-block.js';
 import { HouseId, PersonId, StromData, TreeId } from '../types.js';
 import { bookTitlePage, buildFamilyBook, buildFamilyBookAsync, type BookBuildEnv } from '../book.js';
 import { bookFileName, bookPreparingHtml } from '../book-window.js';
@@ -97,7 +98,6 @@ const KINDS: readonly Kind[] = ['tree', 'rods', 'ancestors', 'descendants', 'gif
 /** The rows of the house popover per group. */
 const HOUSE_PICK_LIMIT = 50;
 const DETAILS: readonly BookDetail[] = ['brief', 'normal', 'all'];
-const PRIVACY: readonly PrivacyMode[] = ['full', 'initials', 'minimal', 'anonymous'];
 const LANGS: readonly BookLang[] = ['cs', 'en', 'de', 'pl'];
 const IMAGE_CHOICES: readonly ImageChoice[] = ['full', 'small', 'none'];
 const INCLUDES = ['map', 'timelines'] as const;
@@ -182,6 +182,10 @@ interface DialogState {
     moved: boolean;
     /** The options apart from the selection (that one comes from kind / rods / person). */
     opts: BookOptions;
+    /** Living people of the tree, counted once per opening: 0 → the block says there are none (spec 151 B2). */
+    living: number;
+    /** Where the protection's mode came from: this tree's last book or pages, the Settings' default, or a change here (none). */
+    privacyOrigin: 'tree' | 'settings' | null;
     /** The preset chosen, Custom's own values and the hint line (§4.9). */
     presets: BookPresetState;
     titleEdited: boolean;
@@ -431,10 +435,6 @@ function optionsHtml(s: DialogState): string {
         `<div class="book-switch-row"><button type="button" class="book-switch" role="switch" data-switch="${key}" aria-labelledby="book-sw-${key}">`
         + `<span class="book-switch-track" aria-hidden="true"></span></button>`
         + `<div class="book-switch-text"><span class="book-switch-t" id="book-sw-${key}">${esc(title)}</span><span class="book-hint">${esc(hintText)}</span></div></div>`;
-    const privacyLabel: Record<PrivacyMode, string> = {
-        full: strings.privacy.modeFull, initials: strings.privacy.modeInitials,
-        minimal: strings.privacy.modeMinimal, anonymous: strings.privacy.modeAnonymous,
-    };
     const sum = (sub: Sub, label: string): string =>
         `<button type="button" class="book-sum-row" data-sub-open="${sub}"><span class="book-sum-l">${esc(label)}</span>`
         + `<span class="book-sum-v" data-sum="${sub}"></span><span class="book-chev" aria-hidden="true">›</span></button>`;
@@ -473,17 +473,18 @@ function optionsHtml(s: DialogState): string {
             + `<p class="book-hint book-sel-state" aria-live="polite"></p>`
             + `<button type="button" class="primary book-sub-done">${esc(F.selDone)}</button></div>` : '')
         + `</section>`;
-    const privacyRadios = `<div class="book-radios" role="radiogroup" aria-labelledby="book-privacy-h">`
-        + PRIVACY.map(m => `<label class="book-radio"><input type="radio" name="book-privacy" value="${m}"><span>${esc(privacyLabel[m])}</span></label>`).join('')
-        + `</div>`;
+    // The protection of the living (spec 151 §5): the one block, remembered per tree (strom.book.{treeId}).
+    const privacy = (extraHtml: string): string => privacyBlockHtml({
+        name: 'book-privacy', mode: s.opts.privacy, origin: s.privacyOrigin, heading: 'section', living: s.living, extraHtml,
+    });
     // Web photos in outputs (spec 145 T8): the app's setting (Settings → Data), offered where the houses are.
     const photos = `<div class="book-house-photos" hidden>${sw('webPhotos', strings.outputWebPhotos.bookSwitch, strings.outputWebPhotos.bookSwitchHint)}</div>`
         // The stories of houses with a living person in them (spec 145 T8): offered only when there is such a story.
         + `<div class="book-house-stories" hidden>${sw('houseStoriesLiving', D.houseStoriesLiving, D.houseStoriesLivingHint)}</div>`;
-    if (pages) return head + pagesOptionsHtml(sum, privacyRadios, photos);
+    if (pages) return head + pagesOptionsHtml(sum, privacy, photos);
     return head
         + `<div class="book-sum">${sum('parts', D.parts)}${sum('detail', D.detail)}${sum('notes', D.notesRow)}`
-        + `${sum('privacy', D.privacy)}${sum('lang', D.lang)}${sum('title', D.title)}</div>`
+        + `${sum('privacy', strings.privacy.label)}${sum('lang', D.lang)}${sum('title', D.title)}</div>`
         + `<section class="book-sec" data-sec="parts"><h3 class="book-sec-h">${esc(D.parts)}</h3><div class="book-parts">${parts}</div>`
         // The Houses chapter's locations (spec 145 T3): shown for a chapter with a house whose location outputs may show.
         + `<div class="book-house-maps" hidden>${sw('houseMaps', D.houseMaps, D.houseMapsHint)}</div>${photos}</section>`
@@ -493,8 +494,7 @@ function optionsHtml(s: DialogState): string {
         + `<section class="book-sec" data-sec="notes"><h3 class="book-sec-h book-sub-only">${esc(D.notesRow)}</h3>`
         + sw('notes', D.notes, D.notesHint) + sw('research', D.research, D.researchHint) + `</section>`
         // Privacy, then the book's language across the column (all four names whole at every width; question 20).
-        + `<section class="book-sec" data-sec="privacy"><h3 class="book-sec-h" id="book-privacy-h">${esc(D.privacy)}</h3>`
-        + privacyRadios + `<p class="book-hint">${esc(D.privacyHint)}</p>`
+        + `<section class="book-sec" data-sec="privacy">` + privacy(`<p class="book-hint">${esc(D.privacyHint)}</p>`)
         // A book of a house: people of the last ~100 years by name only (K1.4a), under the protection of the living.
         + `<div class="book-house-recent" hidden>${sw('houseRecent', D.houseRecent, D.houseRecentHint)}</div></section>`
         + `<section class="book-sec" data-sec="lang"><h3 class="book-sec-h">${esc(D.lang)}</h3>`
@@ -510,7 +510,7 @@ function optionsHtml(s: DialogState): string {
  * the families, the images, what the pages include; on a phone rows with a
  * summary, each opening a sub-sheet (6b).
  */
-function pagesOptionsHtml(sum: (sub: Sub, label: string) => string, privacyRadios: string, photos: string): string {
+function pagesOptionsHtml(sum: (sub: Sub, label: string) => string, privacy: (extraHtml: string) => string, photos: string): string {
     const D = strings.book.dlg;
     const F = strings.familyPages;
     const imgRow = (key: 'clips' | 'photos', label: string): string =>
@@ -518,9 +518,10 @@ function pagesOptionsHtml(sum: (sub: Sub, label: string) => string, privacyRadio
         + `<div class="book-seg sel-seg" role="radiogroup" aria-labelledby="fp-img-${key}">`
         + IMAGE_CHOICES.map(c => `<button type="button" role="radio" class="sel-opt" data-sel-form="seg" data-${key}="${c}">${esc(F.imgChoice[c])}</button>`).join('')
         + `</div><span class="fp-img-n" data-n="${key}"></span></div>`;
-    return `<div class="book-sum">${sum('privacy', D.privacy)}${sum('families', F.families)}${sum('groups', F.groupsRow)}${sum('images', F.images)}${sum('include', F.include)}${sum('houses', F.housesRow)}</div>`
-        + `<section class="book-sec" data-sec="privacy"><h3 class="book-sec-h" id="book-privacy-h">${esc(D.privacy)}</h3>`
-        + privacyRadios + `<p class="fp-warn" role="status" hidden></p><p class="book-hint">${esc(F.privacyHint)}</p></section>`
+    return `<div class="book-sum">${sum('privacy', strings.privacy.label)}${sum('families', F.families)}${sum('groups', F.groupsRow)}${sum('images', F.images)}${sum('include', F.include)}${sum('houses', F.housesRow)}</div>`
+        // The living of the selection under full data: a quiet line under the block, no longer a warning (spec 151 §5).
+        + `<section class="book-sec" data-sec="privacy">`
+        + privacy(`<p class="pv-line fp-living" role="status" hidden></p><p class="book-hint">${esc(F.privacyHint)}</p>`) + `</section>`
         + `<section class="book-sec" data-sec="families"><h3 class="book-sec-h" id="fp-families-h">${esc(F.families)}</h3>`
         + `<div class="book-radios" role="radiogroup" aria-labelledby="fp-families-h">`
         + (['pages', 'section'] as const).map(v => `<label class="book-radio"><input type="radio" name="fp-families" value="${v}"><span>${esc(F.famOpt[v])}</span></label>`).join('')
@@ -631,9 +632,10 @@ function sync(s: DialogState): void {
         modal.querySelector<HTMLButtonElement>('[data-gen="1"]')!.disabled = n >= BOOK_GENERATIONS_MAX;
     }
     modal.querySelectorAll<HTMLInputElement>('input[name="book-privacy"]').forEach(i => { i.checked = i.value === s.opts.privacy; });
+    setText(modal, '[data-sec="privacy"] .pv-desc', privacyDescText(s.opts.privacy));
 
     const sum = (key: string, text: string): void => setText(modal, `[data-sum="${key}"]`, text);
-    sum('privacy', D.privacyShort[s.opts.privacy]);
+    sum('privacy', s.living ? privacyModeLabel(s.opts.privacy, true) : '');
     const labels = rodLabels(s.index);
     const selSum = s.kind === 'rods' ? (s.rods.map(id => labels.get(id) ?? '').filter(Boolean).join(', ') || D.choose)
         : s.kind === 'persons' ? (s.selIds.length ? F.nPersons(s.selIds.length) : D.choose)
@@ -656,7 +658,7 @@ function sync(s: DialogState): void {
     // The phone's sub-sheet
     if (s.sub) modal.dataset.sub = s.sub; else delete modal.dataset.sub;
     const subTitle: Record<Sub, string> = {
-        sel: D.kind[s.kind], parts: D.parts, detail: D.detail, notes: D.notesRow, privacy: D.privacy, lang: D.lang, title: D.title,
+        sel: D.kind[s.kind], parts: D.parts, detail: D.detail, notes: D.notesRow, privacy: strings.privacy.label, lang: D.lang, title: D.title,
         families: F.families, images: F.images, groups: F.groupsRow, include: F.include, houses: F.housesRow,
     };
     setText(modal, '.book-sub-title', s.sub ? subTitle[s.sub] : '');
@@ -792,7 +794,7 @@ function syncPages(s: DialogState, modal: HTMLElement): void {
     if (tl) tl.hidden = noLines;
     setText(modal, '.fp-img-n[data-n="clips"]', s.est ? F.nClips(s.est.clips) : '');
     setText(modal, '.fp-img-n[data-n="photos"]', s.est ? F.nPhotos(s.est.photos) : '');
-    const warn = modal.querySelector<HTMLElement>('.fp-warn');
+    const warn = modal.querySelector<HTMLElement>('.fp-living');
     if (warn) {
         const text = s.opts.privacy === 'full' ? s.est?.warn ?? '' : '';
         warn.hidden = !text;
@@ -1100,6 +1102,14 @@ function renderOptions(s: DialogState): void {
     if (!body) return;
     body.innerHTML = optionsHtml(s);
     body.scrollTop = 0;
+    // The help mark and the sentence; the choice itself goes through the dialog's change handler (book-privacy).
+    const pv = body.querySelector<HTMLElement>('[data-sec="privacy"] .pv');
+    if (pv) bindPrivacyBlock(pv, () => {
+        // The options follow through the modal's change listener; a change of the Settings' default is no longer it.
+        if (s.privacyOrigin !== 'settings') return;
+        s.privacyOrigin = null;
+        pv.querySelector('.pv-origin')?.remove();
+    });
     const host = body.querySelector<HTMLElement>('.book-sel-picker');
     if (host) mountSelPicker(s, host);
 }
@@ -1239,6 +1249,9 @@ export const bookUiMethods = uiModule({
             ? { ...reuse.options, parts: { ...reuse.options.parts } }
             : bookOptionsFromMemory(appLang, memory, over?.selection ?? bookEntrySelection(entry, index, memory?.lastRods),
                 bookHouseDefaults({ finishedHouses }));
+        // The protection of the living (spec 151 K1.3): remembered for this tree, else the Settings' default.
+        const privacyRemembered = !!reuse || !!memory?.privacy;
+        if (!privacyRemembered) opts.privacy = SettingsManager.getOutputPrivacy();
         const sel = opts.selection;
         // A small lineage is listed only when the entry asks for it (its pages' window's Save as file).
         const all = new Set(allRods(index).map(r => r.id));
@@ -1283,6 +1296,8 @@ export const bookUiMethods = uiModule({
             ...(treeHouses?.length ? { houseResearch: (house: TreeHouse) => this.houseResearchRead(house) } : {}),
             moved: movedToTree,
             opts,
+            living: countLivingPersons(data),
+            privacyOrigin: privacyRemembered ? 'tree' : 'settings',
             presets: initialPresetState(opts, memory),
             titleEdited: !!opts.title?.trim(),
             win: reuse?.win ?? null,

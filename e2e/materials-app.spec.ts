@@ -180,6 +180,8 @@ test.describe('Materials window without a research', () => {
     test('the person page\'s Materials opens the window filtered to them (not the old list)', async ({ page }) => {
         await tree(page);
         await files(page);
+        // A living person: the page under Full details (the window follows the protection, spec 151 §6).
+        await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
         await page.evaluate(() => window.Strom.UI.showPersonPage('p1' as never));
         const open = page.locator('#pp-sec-materials .pp-gal-open');
         await expect(open).toBeVisible();

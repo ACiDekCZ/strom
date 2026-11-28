@@ -632,7 +632,6 @@ const stringsEN = {
             houseMapsHint: 'A cut of today’s map with the point of a house without people of the last ~100 years; off: the town only.',
             houseStoriesLiving: 'Stories of houses with living people',
             houseStoriesLivingHint: 'On: every story of a house goes in. Off: a story in which a living person appears is left out.',
-            privacy: 'Privacy of living people',
             privacyHint: 'Applies to the text, the line tree, the contents and the index.',
             lang: 'Book language',
             langHint: 'Changes the book\'s headings and labels. The tree\'s data is not translated.',
@@ -646,7 +645,6 @@ const stringsEN = {
             partsCount: (k: number, n: number) => `${k} of ${n}`,
             notesRow: 'Notes and researcher data',
             notesSummary: { none: 'no', notes: 'notes', research: 'researcher data', both: 'both' } as Record<'none' | 'notes' | 'research' | 'both', string>,
-            privacyShort: { full: 'Full data', initials: 'Initials', minimal: 'Surname only', anonymous: 'Names hidden' } as Record<'full' | 'initials' | 'minimal' | 'anonymous', string>,
             back: 'Back',
             choose: 'choose',
         },
@@ -9211,6 +9209,8 @@ const stringsEN = {
         selfOnly: 'Contains all details of living people – for an own backup or transfer, not for sharing.',
         /** The compact choice in a window's bar: 'Protection: <short> ▾'. */
         compactPrefix: 'Protection:',
+        /** Under the window bar's choice (spec 151 §5, §6): the window and its print follow it; where it was prefilled from. */
+        windowLine: (from: 'pages' | 'page') => `The window and its print follow this choice. Prefilled from ${from === 'pages' ? 'the tree\'s book and pages' : 'saving the person page'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Protecting living people in outputs',
         settingDesc: 'Prefills export, sharing, the poster, the table and the house page. The book, the pages, the gift and the person page remember the choice for each tree. Backups and transfers stay complete.',
@@ -9227,7 +9227,6 @@ const stringsEN = {
         contentNotes: 'Notes',
         contentSources: 'Sources & citations',
         // GEDCOM: the deceased keep their sources, only the living lose them (spec 066 §4).
-        dropsLivingOnly: 'Sources, images and attachments are left out for living people only; the deceased keep them.',
         // A protected file read in (spec 151 §13): `mode` is the mode's label, already marked up.
         importProtected: (mode: string, n: number) => `The file is protected (${mode}): the details of ${nEn(n, 'living person', 'living people')} are missing from it.`,
         importProtectedMerge: 'The living are added as protected (without details).',
@@ -11155,7 +11154,6 @@ const stringsEN = {
                 materials: 'Images from materials', sources: 'Sources', research: 'For researchers',
             },
             always: 'Header, family, story and timeline are always in the file.',
-            privacy: 'Privacy of living people',
             privacyWho: (s: string) => `Applies to living people only: ${s}.`,
             size: (mb: string, n: number) => `About ${mb} MB · ${nEn(n, 'image', 'images')}`,
             sizeHint: 'One file; opens in a browser, also offline. Over 15 MB may not pass by e-mail.',
@@ -14286,7 +14284,6 @@ const stringsCZ: StringsType = {
             houseMapsHint: 'Výřez dnešní mapy s bodem domu bez lidí posledních ~100 let; vypnuto: jen obec.',
             houseStoriesLiving: 'Vyprávění o domech se žijícími osobami',
             houseStoriesLivingHint: 'Zapnuto: vloží se každé vyprávění o domě. Vypnuto: vyprávění, ve kterém vystupuje žijící osoba, se vynechá.',
-            privacy: 'Ochrana žijících',
             privacyHint: 'Platí pro text, rodokmen, obsah i rejstřík.',
             lang: 'Jazyk knihy',
             langHint: 'Mění nadpisy a popisky knihy. Údaje ze stromu se nepřekládají.',
@@ -14300,7 +14297,6 @@ const stringsCZ: StringsType = {
             partsCount: (k: number, n: number) => `${k} z ${n}`,
             notesRow: 'Poznámky a údaje pro badatele',
             notesSummary: { none: 'ne', notes: 'poznámky', research: 'údaje', both: 'obojí' },
-            privacyShort: { full: 'Plná data', initials: 'Iniciály', minimal: 'Jen příjmení', anonymous: 'Bez jmen' },
             back: 'Zpět',
             choose: 'vybrat',
         },
@@ -22667,6 +22663,7 @@ const stringsCZ: StringsType = {
         selfOnly: 'Obsahuje všechny údaje žijících osob – pro vlastní zálohu nebo přenos, ne ke sdílení.',
         /** The compact choice in a window's bar: 'Ochrana: <short> ▾'. */
         compactPrefix: 'Ochrana:',
+        windowLine: (from: 'pages' | 'page') => `Okno i tisk z okna podle této volby. Předvyplněno z ${from === 'pages' ? 'knihy a stránek stromu' : 'uložení stránky osoby'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Ochrana žijících ve výstupech',
         settingDesc: 'Předvyplní export, sdílení, plakát, tabulku a stránku domu. Kniha, stránky, dárek a stránka osoby si pamatují volbu pro každý strom. Zálohy a přenos zůstávají plné.',
@@ -22682,7 +22679,6 @@ const stringsCZ: StringsType = {
         contentAttachments: 'Přílohy, dokumenty a výřezy pramenů',
         contentNotes: 'Poznámky',
         contentSources: 'Zdroje a citace',
-        dropsLivingOnly: 'Prameny, výřezy a přílohy se vynechají jen u žijících osob; zemřelým zůstanou.',
         importProtected: (mode: string, n: number) => `Soubor je chráněný (${mode}): údaje ${nCs(n, 'žijící osoby', 'žijících osob', 'žijících osob')} v něm chybí.`,
         importProtectedMerge: 'Žijící se přidají jako chránění (bez údajů).',
         protectedCopyName: (name: string) => `${name} (chráněná kopie)`,
@@ -24555,7 +24551,6 @@ const stringsCZ: StringsType = {
                 materials: 'Obrázky z materiálů', sources: 'Prameny', research: 'Pro badatele',
             },
             always: 'Hlavička, rodina, vyprávění a časová osa jsou v souboru vždy.',
-            privacy: 'Ochrana žijících osob',
             privacyWho: (s: string) => `Týká se jen žijících: ${s}.`,
             size: (mb: string, n: number) => `Asi ${mb} MB · ${nCs(n, 'obrázek', 'obrázky', 'obrázků')}`,
             sizeHint: 'Jeden soubor, otevře se v prohlížeči i bez internetu. Nad 15 MB nemusí projít e-mailem.',
@@ -27585,7 +27580,6 @@ const stringsDE: StringsType = {
             houseMapsHint: 'Ein Ausschnitt der heutigen Karte mit dem Punkt eines Hauses ohne Menschen der letzten ~100 Jahre; aus: nur der Ort.',
             houseStoriesLiving: 'Erzählungen über Häuser mit lebenden Personen',
             houseStoriesLivingHint: 'Ein: Jede Erzählung über ein Haus kommt hinein. Aus: Eine Erzählung, in der eine lebende Person vorkommt, wird weggelassen.',
-            privacy: 'Schutz lebender Personen',
             privacyHint: 'Gilt für Text, Stammbaum der Linie, Inhalt und Register.',
             lang: 'Sprache des Buchs',
             langHint: 'Ändert Überschriften und Beschriftungen des Buchs. Daten aus dem Stammbaum werden nicht übersetzt.',
@@ -27599,7 +27593,6 @@ const stringsDE: StringsType = {
             partsCount: (k: number, n: number) => `${k} von ${n}`,
             notesRow: 'Notizen und Daten für Forschende',
             notesSummary: { none: 'nein', notes: 'Notizen', research: 'Forschungsdaten', both: 'beides' },
-            privacyShort: { full: 'Alle Daten', initials: 'Initialen', minimal: 'Nur Nachname', anonymous: 'Ohne Namen' },
             back: 'Zurück',
             choose: 'wählen',
         },
@@ -35884,6 +35877,7 @@ const stringsDE: StringsType = {
         selfOnly: 'Enthält alle Angaben zu lebenden Personen – für die eigene Sicherung oder Übertragung, nicht zum Weitergeben.',
         /** The compact choice in a window's bar: 'Schutz: <short> ▾'. */
         compactPrefix: 'Schutz:',
+        windowLine: (from: 'pages' | 'page') => `Fenster und Druck aus dem Fenster folgen dieser Wahl. Vorausgefüllt aus ${from === 'pages' ? 'Buch und Seiten des Stammbaums' : 'dem Speichern der Personenseite'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Schutz lebender Personen in Ausgaben',
         settingDesc: 'Füllt Export, Teilen, Plakat, Tabelle und Hausseite vor. Buch, Seiten, Geschenk und Personenseite merken sich die Wahl für jeden Stammbaum. Sicherungen und Übertragungen bleiben vollständig.',
@@ -35898,7 +35892,6 @@ const stringsDE: StringsType = {
         contentAttachments: 'Anhänge, Dokumente & Quellenausschnitte',
         contentNotes: 'Notizen',
         contentSources: 'Quellen & Zitate',
-        dropsLivingOnly: 'Quellen, Ausschnitte und Anhänge entfallen nur bei lebenden Personen; Verstorbene behalten sie.',
         importProtected: (mode: string, n: number) => `Die Datei ist geschützt (${mode}): die Angaben zu ${nDe(n, 'lebenden Person', 'lebenden Personen')} fehlen darin.`,
         importProtectedMerge: 'Lebende werden geschützt hinzugefügt (ohne Angaben).',
         protectedCopyName: (name: string) => `${name} (geschützte Kopie)`,
@@ -37764,7 +37757,6 @@ const stringsDE: StringsType = {
                 materials: 'Bilder aus Materialien', sources: 'Quellen', research: 'Für Forschende',
             },
             always: 'Kopf, Familie, Erzählung und Lebenslauf sind immer in der Datei.',
-            privacy: 'Schutz lebender Personen',
             privacyWho: (s: string) => `Betrifft nur lebende Personen: ${s}.`,
             size: (mb: string, n: number) => `Etwa ${mb} MB · ${nDe(n, 'Bild', 'Bilder')}`,
             sizeHint: 'Eine Datei; öffnet sich im Browser, auch offline. Über 15 MB geht sie per E-Mail eventuell nicht durch.',

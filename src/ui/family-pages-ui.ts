@@ -23,7 +23,10 @@ import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { HouseId, PartnershipId, PersonId, StromData } from '../types.js';
 import { BookSelectionSpec } from '../book-options.js';
-import { PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, SetPage, buildPageSet, pageSetFileName, pageSetImages } from '../family-pages.js';
+import { PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, SetPage, buildPageSet, pageSetFileName, pageSetImages, pageSetLivingNames } from '../family-pages.js';
+import type { PrivacyMode } from '../privacy.js';
+import { loadBookMemory, type StorageLike } from '../book-memory.js';
+import { SettingsManager } from '../settings.js';
 import { ZipBlobSink, ZipWriter } from '../zip.js';
 import { spoolFor, type SpoolFile } from '../spool.js';
 import { imageFileBytes, standInImage, textBlobWithImages, treeWithPoolStandIns } from '../image-standin.js';
@@ -64,6 +67,8 @@ export interface SetRef {
     title: string;
     pending?: string;
     anchor?: string;
+    /** The protection of the living the slug was taken under (a page's slug carries names, spec 151 §5). */
+    privacy?: PrivacyMode;
 }
 
 /** The window's selection (spec 026 P3 §2.4): the whole tree. */
@@ -110,9 +115,63 @@ function historyKey(h: SetHistory): string {
     return `${n}|${JSON.stringify(h.env?.kinds ?? null)}|${h.env?.queue?.length ?? 0}`;
 }
 
-/** The window's set for a selection: the app's language, full data, families as pages, the lines' timelines; kept until the tree changes. */
-function cacheKey(spec: BookSelectionSpec, history: SetHistory = historyOf()): string {
-    return `${DataManager.getCurrentTreeId() ?? ''}|${getCurrentLanguage()}|${JSON.stringify(spec)}|${historyKey(history)}`;
+/**
+ * The window's protection of the living (spec 151 §5, B3): prefilled from the
+ * tree's book and pages (`strom.book.{treeId}`), else the Settings' default;
+ * a change in the window's bar is the window's alone (never written there).
+ * The window and its print show the pages under it.
+ */
+let winPrivacy: PrivacyMode = 'initials';
+
+/** The mode a new window starts with, and where it came from. */
+export function windowPagesPrivacyPreset(storage: StorageLike | null, treeId: string | null): { mode: PrivacyMode; origin: 'tree' | 'settings' } {
+    const kept = loadBookMemory(storage, treeId)?.privacy;
+    return kept ? { mode: kept, origin: 'tree' } : { mode: SettingsManager.getOutputPrivacy(), origin: 'settings' };
+}
+
+/** The window's mode (the person page window sets it before it draws a set's page). */
+export function setWindowPagesPrivacy(mode: PrivacyMode): void {
+    winPrivacy = mode;
+}
+
+export function windowPagesPrivacy(): PrivacyMode {
+    return winPrivacy;
+}
+
+/** Living people of a window's set (judged before protection): 0 → the window's bar offers no choice. */
+export function windowSetLiving(set: PageSet): number {
+    return pageSetLivingNames(set).length;
+}
+
+/**
+ * The window's set for a selection: the app's language, the window's protection of the living, families as pages,
+ * the lines' timelines; kept until the tree changes.
+ */
+export function windowSetCacheKey(spec: BookSelectionSpec, privacy: PrivacyMode = winPrivacy, history: SetHistory = historyOf()): string {
+    return `${DataManager.getCurrentTreeId() ?? ''}|${getCurrentLanguage()}|${privacy}|${JSON.stringify(spec)}|${historyKey(history)}`;
+}
+const cacheKey = (spec: BookSelectionSpec, history?: SetHistory): string => windowSetCacheKey(spec, windowMode(), history);
+
+/**
+ * The mode the window's sets are built under: the open window's own; with no window open, the one a new window
+ * starts with (its pages and their slugs are taken before it opens). Outside a browser: the mode set last.
+ */
+function windowMode(): PrivacyMode {
+    if (typeof document === 'undefined' || document.getElementById('person-page-modal')) return winPrivacy;
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { /* no storage: the Settings' default */ }
+    winPrivacy = windowPagesPrivacyPreset(storage, DataManager.getCurrentTreeId()).mode;
+    return winPrivacy;
+}
+
+/** The same page in a set built under another mode (its slug may differ: names): by its kind and id. */
+function slugIn(from: PageSet | null, to: PageSet, slug: string): string {
+    if (to.bySlug.has(slug) || !from) return slug;
+    const page = from.bySlug.get(slug);
+    if (!page) return slug;
+    if (from.introSlug === slug) return to.introSlug;
+    for (const p of to.bySlug.values()) if (p.kind === page.kind && p.id === page.id) return p.slug;
+    return slug;
 }
 
 /** The window's page drawn last (a page whose images came after another was drawn is not drawn). */
@@ -161,7 +220,7 @@ export function windowPageSet(spec: BookSelectionSpec): PageSet {
     const shown = imageLoads.view(data);
     // Pooled images as stand-ins: a page drawn gets the images it shows put in (family-pages-images.ts).
     const set = buildPageSet(treeWithStandIns(shown), spec, {
-        lang: getCurrentLanguage(), privacy: 'full', families: 'pages', timelines: true, history, houseResearch: winHouses.research,
+        lang: getCurrentLanguage(), privacy: winPrivacy, families: 'pages', timelines: true, history, houseResearch: winHouses.research,
         ...(shown !== data ? { imageWait: pageImageWait } : {}),
     }, { treeName: treeName() });
     if (shown !== data) waitingSets.add(set);
@@ -172,7 +231,7 @@ export function windowPageSet(spec: BookSelectionSpec): PageSet {
 
 function refOf(spec: BookSelectionSpec, set: PageSet, slug: string, anchor?: string): SetRef {
     const page = set.bySlug.get(slug) ?? set.bySlug.get(set.introSlug);
-    return { spec, slug: page?.slug ?? set.introSlug, title: page?.title ?? '', ...(anchor ? { anchor } : {}) };
+    return { spec, slug: page?.slug ?? set.introSlug, title: page?.title ?? '', privacy: set.options.privacy, ...(anchor ? { anchor } : {}) };
 }
 
 /** Whether the window shows the preparing state before the whole tree's set is built (§3.3). */
@@ -702,9 +761,11 @@ export const familyPagesMethods = uiModule({
      * window calls this for a set entry); `scrollTop`: where its body stands
      * once drawn (the page's images may come a moment later).
      */
-    renderFamilyPagesEntry(overlay: HTMLElement, ref: SetRef, scrollTop?: number): void {
+    renderFamilyPagesEntry(overlay: HTMLElement, ref: SetRef, scrollTop?: number, privacy?: PrivacyMode): void {
         ensureAppCss();
         bindHistory(this);
+        // The window's protection of the living (spec 151 §5): its pages, their cache and the print follow it.
+        if (privacy) setWindowPagesPrivacy(privacy);
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;
         const head = (title: string, kicker: string): void => {
             const h2 = overlay.querySelector('#pp-title') as HTMLElement;
@@ -720,6 +781,7 @@ export const familyPagesMethods = uiModule({
             if (!ready) {
                 // A large tree (§3.3): the window first, the set after the next frame, then the page asked for.
                 head(ref.title, strings.familyPages.kTree);
+                this.syncWindowPrivacy(0);
                 const token = String(++preparing);
                 scroller.innerHTML = preparingHtml(getCurrentLanguage(), token);
                 requestAnimationFrame(() => setTimeout(() => {
@@ -733,11 +795,18 @@ export const familyPagesMethods = uiModule({
             }
             const to = treeTargetRef(ready, ref.pending);
             ref.slug = to.slug;
+            ref.privacy = ready.options.privacy;
             ref.title = to.title;
             if (to.anchor) ref.anchor = to.anchor;
             delete ref.pending;
         }
         const set = windowPageSet(ref.spec);
+        this.syncWindowPrivacy(windowSetLiving(set));
+        // Taken under another mode (the window's choice changed since, or "‹ Back" to such a page): the same page here.
+        if (ref.privacy && ref.privacy !== set.options.privacy) {
+            ref.slug = slugIn(cache.get(windowSetCacheKey(ref.spec, ref.privacy)) ?? null, set, ref.slug);
+        }
+        ref.privacy = set.options.privacy;
         let slug = ref.slug;
         let html = renderPage(set, slug);
         if (!html) { slug = set.introSlug; html = renderPage(set, slug); }
@@ -788,6 +857,18 @@ export const familyPagesMethods = uiModule({
                 this.renderFamilyPagesEntry(overlay, ref, scroller.scrollTop);
             }
         });
+    },
+
+    /** The open window's mode for its pages (spec 151 §5): the sets and the slugs its links take follow it. */
+    setWindowPagesMode(mode: PrivacyMode): void {
+        setWindowPagesPrivacy(mode);
+    },
+
+    /** The protection a new window's pages start with (spec 151 §5, B3): the tree's book and pages, else Settings. */
+    windowPagesPrivacyPreset(): { mode: PrivacyMode; origin: 'tree' | 'settings' } {
+        let storage: Storage | null = null;
+        try { storage = window.localStorage; } catch { /* no storage: the Settings' default */ }
+        return windowPagesPrivacyPreset(storage, DataManager.getCurrentTreeId());
     },
 
     /** "Save as file": the dialog with the pages output and this set's selection. */

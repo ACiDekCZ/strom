@@ -89,6 +89,8 @@ async function seedZbyhoslav(page: Page, kind: 'source' | 'plain' | 'noPhoto', e
             ...extra,
         },
     });
+    // Zbyhoslav (born 1931) is living: his page under Full details (the window follows the protection, spec 151 §6).
+    await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
     return img;
 }
 

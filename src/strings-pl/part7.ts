@@ -335,6 +335,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         selfOnly: 'Zawiera wszystkie dane osób żyjących – do własnej kopii lub przeniesienia, nie do udostępniania.',
         /** The compact choice in a window's bar: 'Ochrona: <short> ▾'. */
         compactPrefix: 'Ochrona:',
+        windowLine: (from: 'pages' | 'page') => `Okno i wydruk z okna według tego wyboru. Wstępnie ${from === 'pages' ? 'z księgi i stron drzewa' : 'z zapisu strony osoby'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Ochrona osób żyjących w eksportach',
         settingDesc: 'Wstępnie ustawia eksport, udostępnianie, plakat, tabelę i stronę domu. Księga, strony, prezent i strona osoby zapamiętują wybór dla każdego drzewa. Kopie zapasowe i przeniesienia pozostają pełne.',
@@ -351,7 +352,6 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         contentNotes: 'Notatki',
         contentSources: 'Źródła i cytaty',
         // Any privacy mode but Full data leaves the source catalog, citations and attachments out (all persons).
-        dropsLivingOnly: 'Źródła, wycinki i załączniki są pomijane tylko u osób żyjących; zmarłym pozostają.',
         importProtected: (mode: string, n: number) => `Plik jest chroniony (${mode}): brakuje w nim danych ${nPl(n, 'osoby żyjącej', 'osób żyjących', 'osób żyjących')}.`,
         importProtectedMerge: 'Osoby żyjące zostaną dodane jako chronione (bez danych).',
         protectedCopyName: (name: string) => `${name} (kopia chroniona)`,

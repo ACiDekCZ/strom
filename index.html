@@ -29794,9 +29794,14 @@
             #book-modal .book-dlg[data-sub="title"] [data-sec="title"] { display: block; border-top: 0; padding-top: 4px; }
             #book-modal .book-dlg[data-sub="privacy"] [data-sec="privacy"], #book-modal .book-dlg[data-sub="lang"] [data-sec="lang"] { display: block; padding-top: 4px; }
             #book-modal .book-dlg[data-sub] .book-sec-h:not(.book-sub-only) { display: none; }
+            /* The sub-sheet's title names the block: its own heading keeps only the origin and the help. */
+            #book-modal .book-dlg[data-sub] .pv-h .pv-t { display: none; }
             #book-modal .book-sel { margin-top: 0; }
             #book-modal .book-rods-list { max-height: none; }
             #book-modal .book-rod-row, #book-modal .book-part, #book-modal .book-radio { min-height: 48px; }
+            /* The protection of the living in its sub-sheet: touch rows (spec 151 §5). */
+            #book-modal .pv label.pv-radio { min-height: 48px; font-size: 15px; }
+            #book-modal .pv .pv-radio input { width: 20px; height: 20px; }
             #book-modal .book-parts { grid-template-columns: minmax(0, 1fr); }
             #book-modal .book-part { align-items: center; }
             #book-modal .book-part input { margin: 0; }
@@ -29835,6 +29840,7 @@
             #book-modal .book-seg button { min-width: 44px; }
             #book-modal .book-sel-persons .ppm-chip-x { width: 44px; height: 44px; margin: -8px -2px -8px 0; }
             #book-modal .book-rod-row, #book-modal .book-part, #book-modal .book-radio { min-height: 44px; }
+            #book-modal .pv label.pv-radio { min-height: 44px; }
             #book-modal .book-step { width: 44px; height: 44px; }
             #book-modal .book-person-btn, #book-modal .book-house-btn { min-height: 44px; }
             #book-modal .book-switch { width: 44px; height: 44px; }
@@ -29865,8 +29871,10 @@
         #book-modal .fp-open[hidden], #book-modal .fp-l-phone { display: none; }
         #book-modal .book-kind.is-disabled { cursor: default; border-style: dashed; background: none; }
         #book-modal .book-kind.is-disabled .book-kind-t { color: var(--text-faint); }
-        #book-modal .fp-warn { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--warning-soft); color: var(--warning-text); font-size: 13px; line-height: 1.45; }
-        #book-modal .fp-warn[hidden] { display: none; }
+        #book-modal .fp-living[hidden] { display: none; }
+        /* The book's block of the protection of the living (spec 151 §5): the section's heading, the hint as one of its lines. */
+        #book-modal .pv-h { margin-bottom: 4px; }
+        #book-modal .pv .book-hint { margin: 0; }
         #book-modal .fp-img-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
         #book-modal .fp-img-row + .fp-img-row { margin-top: 10px; }
         #book-modal .fp-img-l { flex: 0 0 170px; min-width: 0; font-size: 14px; }
@@ -30023,6 +30031,8 @@
         .pv-compact .pv-caret { font-size: 10px; color: var(--text-faint); }
         .pv-pop { width: 340px; max-width: calc(100vw - 32px); padding: 12px 14px; }
         .pv-pop .pv { gap: 8px; }
+        .pv-pop-line { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--divider); }
+        .pv-sheet .pv-pop-line { margin: 0 12px 8px; }
         .pv-pop .pv-t, .pv-sheet .pv-t { font-size: 13px; font-weight: 600; color: var(--text); }
         .pv-sheet .pv { padding: 4px 12px 8px; gap: 8px; }
         /* Settings: the row with the same block. */
@@ -33248,11 +33258,14 @@
             background: transparent; border: 0; text-align: left; font: inherit; font-size: 14.5px; color: var(--text); cursor: pointer;
         }
         .pp-menu-item--narrow { display: none !important; }
+        /* The protection of the living as the phone's first item of ⋯ (spec 151 §5): its short mode on the right. */
+        .pp-menu-pv-v { white-space: pre; color: var(--text-light); font-weight: 400; }
         /* The house page's ⋯ groups (spec 030 §3). */
         .pp-menu-sep { height: 1px; margin: 4px 6px; background: var(--divider); }
         /* A page of the family pages (spec 026 §0.8): Save as file, Print and the Family book in the header, ⋯ only on a phone. */
         .pp-is-set .modal--page .pp-head .pp-more { display: none; }
         .modal--page .pp-head .pp-book { font-weight: 500; }
+        .modal--page .pp-head .pv-compact { font-weight: 400; }
         @media (pointer: coarse) {
             .modal .pp-menu-item { min-height: 44px; }
             .modal--page .pp-head button { min-height: 44px; }
@@ -33275,7 +33288,8 @@
                 position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0;
             }
             .pp-head { min-height: 52px; padding: 0 2px 0 4px; gap: 0; }
-            .pp-titles, .modal--page .pp-head .pp-print, .modal--page .pp-head .pp-save, .modal--page .pp-head .pp-book { display: none; }
+            .pp-titles, .modal--page .pp-head .pp-print, .modal--page .pp-head .pp-save, .modal--page .pp-head .pp-book,
+            .modal--page .pp-head .pv-compact { display: none; }
             .pp-is-set .modal--page .pp-head .pp-more { display: inline-flex; }
             .pp-mtitle {
                 display: block; flex: 1 1 auto; min-width: 0; padding: 0 6px;
@@ -33310,6 +33324,7 @@
                 overflow: visible; box-shadow: none; border-radius: 0; background: none; display: block;
             }
             body.printing-person-page .pp-menu { display: none !important; }
+            body.printing-person-page .pv-pop, body.printing-person-page .pv-sheet-overlay { display: none !important; }
             body.printing-person-page .pp-layout { display: block; padding: 0; }
         }
 
@@ -33849,18 +33864,9 @@
         @media (hover: hover) { .ppx-check:hover { background: var(--hover-bg); } }
         .ppx-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         .ppx-note[hidden] { display: none; }
-        /* A 2 × 2 segment (.sel-seg, src/ui/sel-css.ts): one frame, the hairlines
-           are the 1 px gaps over the frame's colour, so the cells keep no edge of their own. */
-        .modal .ppx-privacy.sel-seg {
-            display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
-            overflow: hidden; background: var(--border);
-        }
-        .modal .ppx-privacy.sel-seg > .sel-opt { border: 0; border-radius: 0; }
-        .modal .ppx-privacy .segment-btn {
-            min-height: 40px; min-width: 0; padding: 6px 10px;
-            font-size: 13.5px; text-align: center; text-wrap: balance; overflow-wrap: anywhere;
-        }
-        .ppx-privacy .segment-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+        /* The protection of the living (spec 151 §6): the one block, who it applies to as its last line. */
+        .pp-export .ppx-pv .pv.form-group { margin: 0; }
+        .pp-export .ppx-pv .ppx-note { margin: 0; }
         .ppx-size {
             display: flex; flex-direction: column; gap: 2px;
             background: var(--surface-2); border-radius: var(--r-md); padding: 10px 12px; font-size: 13px; color: var(--text-light);
@@ -33872,7 +33878,6 @@
         .ppx-remember { margin-right: auto; font-size: 12px; color: var(--text-light); }
         @media (pointer: coarse) {
             .modal label.ppx-check { min-height: 48px; }
-            .modal .ppx-privacy .segment-btn { min-height: 44px; }
         }
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             #person-page-export-modal { align-items: flex-end; }
@@ -33881,7 +33886,8 @@
                 padding-bottom: calc(16px + env(safe-area-inset-bottom));
             }
             .modal label.ppx-check { min-height: 48px; }
-            .modal .ppx-privacy .segment-btn { min-height: 44px; font-size: 14px; }
+            .pp-export .pv label.pv-radio { min-height: 44px; font-size: 15px; }
+            .pp-export .pv .pv-radio input { width: 20px; height: 20px; }
             /* A bottom sheet (5b): a handle on top, the file name under the title
                instead of its own block, rows split by hairlines, the size as a line. */
             .pp-export .ppx-grab {

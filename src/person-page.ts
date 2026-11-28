@@ -15,7 +15,7 @@
 import { mediaSourceId, personMedia, personMediaById, placePersonId } from './media.js';
 import { unionPhotoCaption } from './union-photo.js';
 import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo, FactStatus } from './types.js';
-import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PrivacyMode } from './privacy.js';
+import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode } from './privacy.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
 import {
     computePersonHistory, HistoryPayload, PersonHistoryEnv, LifelineHistoryItem, historySourceLabel, interleaveHistory, residencePoints, HISTORY_KINDS,
@@ -112,17 +112,14 @@ export const PERSON_PAGE_ALL_GROUPS: Readonly<PersonPageGroups> = Object.freeze(
 /** The export's privacy of living people when no choice is remembered (K2.4). */
 export const PERSON_PAGE_DEFAULT_PRIVACY: PrivacyMode = 'initials';
 
-/** The export dialog's privacy choices, in its order. */
-export const PERSON_PAGE_PRIVACY_MODES: readonly PrivacyMode[] = ['full', 'initials', 'anonymous', 'minimal'];
-
 /**
  * The privacy the export dialog starts with: full data when nobody on the
  * page is living (there is nothing to protect), else the remembered choice,
- * else initials + birth year.
+ * else `fallback` (the Settings' default; initials + birth year).
  */
-export function personPageExportPrivacy(living: boolean, saved: PrivacyMode | undefined): PrivacyMode {
+export function personPageExportPrivacy(living: boolean, saved: PrivacyMode | undefined, fallback: PrivacyMode = PERSON_PAGE_DEFAULT_PRIVACY): PrivacyMode {
     if (!living) return 'full';
-    return saved && PERSON_PAGE_PRIVACY_MODES.includes(saved) ? saved : PERSON_PAGE_DEFAULT_PRIVACY;
+    return saved && PRIVACY_ORDER.includes(saved) ? saved : fallback;
 }
 
 export interface PersonPageOptions {

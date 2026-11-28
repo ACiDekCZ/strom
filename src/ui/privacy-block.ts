@@ -189,6 +189,8 @@ export interface PrivacyPopoverOptions {
     onClose?: () => void;
     /** A sheet from below (default: on a phone, ≤ 640 px). */
     sheet?: boolean;
+    /** A quiet line under the block (HTML, already escaped): what the choice applies to (a window and its print). */
+    lineHtml?: string;
 }
 
 let closeOpenPopover: (() => void) | null = null;
@@ -210,7 +212,8 @@ export function openPrivacyPopover(anchor: HTMLElement, o: PrivacyPopoverOptions
     const win = doc.defaultView ?? window;
     const sheet = o.sheet ?? win.matchMedia(MQ_MOBILE).matches;
     const touch = win.matchMedia('(pointer: coarse)').matches;
-    const block = privacyBlockHtml({ name: 'pv-pop', mode: o.mode, origin: o.origin, heading: 'field', living: o.living, touch: touch || sheet });
+    const block = privacyBlockHtml({ name: 'pv-pop', mode: o.mode, origin: o.origin, heading: 'field', living: o.living, touch: touch || sheet })
+        + (o.lineHtml ? `<p class="pv-line pv-pop-line">${o.lineHtml}</p>` : '');
     let root: HTMLElement;
     let pop: HTMLElement;
     if (sheet) {

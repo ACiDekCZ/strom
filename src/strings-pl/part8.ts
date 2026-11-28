@@ -734,7 +734,6 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
                 materials: 'Obrazy z materiałów', sources: 'Źródła', research: 'Dla badaczy',
             },
             always: 'Nagłówek, rodzina, opowieść i oś czasu są w pliku zawsze.',
-            privacy: 'Ochrona osób żyjących',
             privacyWho: (s: string) => `Dotyczy tylko osób żyjących: ${s}.`,
             size: (mb: string, n: number) => `Ok. ${mb} MB · ${nPl(n, 'obraz', 'obrazy', 'obrazów')}`,
             sizeHint: 'Jeden plik, otwiera się w przeglądarce także bez internetu. Powyżej 15 MB może nie przejść przez e-mail.',

@@ -143,6 +143,25 @@ test.describe('family book: the options dialog', () => {
         }
     });
 
+    test('protecting the living (spec 151 §5): the one block with the book\'s hint, the Settings\' default until a choice', async ({ page }) => {
+        await setup(page);
+        const dialog = await openDialog(page);
+        const block = dialog.locator('.book-sec[data-sec="privacy"] .pv');
+        await expect(block.locator('.pv-h')).toContainText('Protecting living people');
+        await expect(block.locator('input[name="book-privacy"]')).toHaveCount(4);
+        await expect(block.locator('input[name="book-privacy"]:checked')).toHaveValue('initials');
+        await expect(block.locator('.pv-origin')).toContainText('default from');
+        await expect(block.locator('.pv-desc')).toContainText('The deceased stay complete');
+        await expect(block.locator('.book-hint')).toBeVisible();
+        await block.locator('input[name="book-privacy"][value="anonymous"]').check();
+        await expect(block.locator('.pv-desc')).toContainText('without a name');
+        await expect(block.locator('.pv-origin')).toHaveCount(0);
+        for (const width of [1440, 1024]) {
+            await page.setViewportSize({ width, height: 900 });
+            expect(await block.evaluate(el => el.scrollWidth - el.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+        }
+    });
+
     test('family lines: none chosen → Open book disabled with the message; the estimate follows the choice; Other families only for the whole tree', async ({ page }) => {
         await setup(page);
         const dialog = await openDialog(page);
@@ -513,9 +532,23 @@ test.describe('family book: phone', () => {
         expect(over).toBeLessThanOrEqual(0);
         // The rows with their summaries.
         await expect(dialog.locator('.book-sum-row .book-sum-l')).toHaveText([
-            'Parts of the book', 'Detail per person', 'Notes and researcher data', 'Privacy of living people', 'Book language', 'Title',
+            'Parts of the book', 'Detail per person', 'Notes and researcher data', 'Protecting living people', 'Book language', 'Title',
         ]);
         await expect(dialog.locator('[data-sum="detail"]')).toHaveText('Normal');
+        await expect(dialog.locator('[data-sum="privacy"]')).toHaveText('Initials');
+        // Protecting the living (spec 151 §5): the row opens a sub-sheet with the block, rows for a finger.
+        await dialog.locator('[data-sub-open="privacy"]').click();
+        await expect(dialog.locator('.book-sub-title')).toHaveText('Protecting living people');
+        const pv = dialog.locator('.book-sec[data-sec="privacy"] .pv');
+        await expect(pv).toBeVisible();
+        const rowH = await pv.locator('label.pv-radio').first().evaluate(el => el.getBoundingClientRect().height);
+        expect(rowH).toBeGreaterThanOrEqual(44);
+        await pv.locator('label.pv-radio', { has: page.locator('input[value="minimal"]') }).click();
+        await page.keyboard.press('Escape');
+        await expect(dialog.locator('[data-sum="privacy"]')).toHaveText('Surname');
+        await dialog.locator('[data-sub-open="privacy"]').click();
+        await pv.locator('label.pv-radio', { has: page.locator('input[value="initials"]') }).click();
+        await page.keyboard.press('Escape');
         await expect(dialog.locator('[data-sum="privacy"]')).toHaveText('Initials');
         // A sub-sheet: its title and Back; Escape steps back, not out.
         await dialog.locator('[data-sub-open="parts"]').click();

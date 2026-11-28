@@ -17,7 +17,7 @@
  */
 
 import { PersonId } from './types.js';
-import { PrivacyMode } from './privacy.js';
+import { PRIVACY_ORDER, PrivacyMode } from './privacy.js';
 import { LineageIndex, RodId } from './lineage.js';
 import { chapterRods } from './book-model.js';
 import { ImageChoice } from './image-registry.js';
@@ -99,7 +99,7 @@ export type BookEntry =
     | { kind: 'rods'; rods: readonly RodId[] }
     | { kind: 'person'; person: PersonId };
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
 export function bookMemoryKey(treeId: string): string {
     return `strom.book.${treeId}`;
@@ -108,7 +108,6 @@ export function bookMemoryKey(treeId: string): string {
 const LANGS: readonly BookLang[] = ['cs', 'en', 'de', 'pl'];
 const DETAILS: readonly BookDetail[] = ['brief', 'normal', 'all'];
 const PRESETS: readonly BookPreset[] = ['family', 'research', 'custom'];
-const PRIVACY: readonly PrivacyMode[] = ['full', 'initials', 'minimal', 'anonymous'];
 const OUTPUTS: readonly BookOutput[] = ['book', 'pages'];
 const FAMILIES: readonly PagesChoices['families'][] = ['pages', 'section'];
 const IMAGES: readonly ImageChoice[] = ['full', 'small', 'none'];
@@ -135,7 +134,7 @@ export function parseBookMemory(raw: string | null | undefined): Partial<BookMem
     if (preset) out.preset = preset;
     const detail = oneOf(DETAILS, o.detail);
     if (detail) out.detail = detail;
-    const privacy = oneOf(PRIVACY, o.privacy);
+    const privacy = oneOf(PRIVACY_ORDER, o.privacy);
     if (privacy) out.privacy = privacy;
     const lang = oneOf(LANGS, o.lang);
     if (lang) out.lang = lang;

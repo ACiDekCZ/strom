@@ -59,6 +59,19 @@ async function seedFisek(page: Page, s1: Record<string, unknown> = {}): Promise<
 
 const win = (page: Page) => page.locator('#person-page-modal');
 
+/** Windows under Full details (spec 151 §5, §6: they follow the protection) – for tests that look at the living's details. */
+async function fullDataWindows(page: Page): Promise<void> {
+    await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
+}
+
+/** The window's protection of the living from its bar (spec 151 §6): the popover's block, then closed. */
+async function windowPrivacy(page: Page, mode: 'full' | 'initials' | 'minimal' | 'anonymous'): Promise<void> {
+    await win(page).locator('.pp-head .pv-compact').click();
+    await page.locator('.pv-pop input[name="pv-pop"][value="' + mode + '"]').check();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.pv-pop')).toHaveCount(0);
+}
+
 async function openPageFromMenu(page: Page, name = 'Jan'): Promise<void> {
     await card(page, name).click();
     await page.locator('.context-menu .context-menu-header--page').click();
@@ -196,7 +209,7 @@ test.describe('desktop', () => {
         await expect(dlg.locator('[data-ppx-media="images"]')).toBeChecked();
         await expect(dlg.locator('[data-ppx-group="sources"]')).toBeChecked();
         await expect(dlg.locator('[data-ppx-group="history"]')).toHaveCount(0);
-        await expect(dlg.locator('[data-ppx-privacy]')).toHaveCount(4);
+        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(4);
         await expect(dlg.locator('.ppx-note', { hasText: 'Applies to living people only' })).toContainText('Evelina Mala');
         await expect(dlg.locator('#ppx-size-mb')).toContainText('MB');
         // Desktop: no Share.
@@ -307,26 +320,31 @@ test.describe('desktop', () => {
         await expect(w.locator('h1')).toContainText('Rosa Fiskova');
         await w.locator('.pp-save').click();
         const dlg = page.locator('#person-page-export-modal');
-        await expect(dlg.locator('[data-ppx-privacy]')).toHaveCount(4);
+        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(4);
         // Nothing remembered yet: initials + birth year (K2.4).
-        await expect(dlg.locator('[data-ppx-privacy="initials"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
         await expect(dlg.locator('.ppx-note', { hasText: 'Applies to living people only' })).toContainText('Evelina Mala');
         // The choice and the names it covers lead (after the file name): in view at the dialog's first height (1280 × 720),
         // not under the scroll area's fade.
         const inView = await dlg.evaluate((el) => {
             const body = el.querySelector('.modal-content')!.getBoundingClientRect();
-            const note = el.querySelector('.ppx-privacy + .ppx-note')!.getBoundingClientRect();
+            const note = el.querySelector('.ppx-who')!.getBoundingClientRect();
             return note.top >= body.top && note.bottom <= body.bottom - 24;
         });
         expect(inView).toBe(true);
-        // Sources and excerpts stay on: only the living lose them, the note says so (K2.7).
-        await expect(dlg.locator('#ppx-drops')).toBeVisible();
-        await expect(dlg.locator('#ppx-drops')).toContainText('for living people only');
+        // Sources and excerpts stay on: only the living lose them; the block's sentence says the deceased keep them
+        // (K2.7, spec 151 §6) and no note under the groups repeats it.
+        await expect(dlg.locator('.ppx-pv .pv-desc')).toContainText('deceased');
+        await expect(dlg.locator('#ppx-drops')).toHaveCount(0);
         await expect(dlg.locator('[data-ppx-group="sources"]')).toBeEnabled();
         await expect(dlg.locator('[data-ppx-media="images"]')).toBeChecked();
-        await dlg.locator('[data-ppx-privacy="full"]').click();
-        await expect(dlg.locator('#ppx-drops')).toBeHidden();
-        await dlg.locator('[data-ppx-privacy="initials"]').click();
+        // Remembered nothing: the Settings' default, said so.
+        await expect(dlg.locator('.ppx-pv .pv-origin')).toBeVisible();
+        const desc = await dlg.locator('.ppx-pv .pv-desc').textContent();
+        await dlg.locator('input[name="ppx-privacy"][value="full"]').check();
+        await expect(dlg.locator('.ppx-pv .pv-desc')).not.toHaveText(desc ?? '');
+        await expect(dlg.locator('.ppx-pv .pv-origin')).toHaveCount(0);
+        await dlg.locator('input[name="ppx-privacy"][value="initials"]').check();
         const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
         const html = readFileSync(await download.path(), 'utf-8');
         expect(html).toContain('Rosa');
@@ -343,11 +361,11 @@ test.describe('desktop', () => {
 
         // A remembered choice wins over the default, full data too.
         await w.locator('.pp-save').click();
-        await expect(dlg.locator('[data-ppx-privacy="initials"]')).toHaveAttribute('aria-checked', 'true');
-        await dlg.locator('[data-ppx-privacy="full"]').click();
+        await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
+        await dlg.locator('input[name="ppx-privacy"][value="full"]').check();
         await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
         await w.locator('.pp-save').click();
-        await expect(dlg.locator('[data-ppx-privacy="full"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dlg.locator('input[name="ppx-privacy"][value="full"]')).toBeChecked();
     });
 
     test('a story in draft is on the page, marked as a draft, and in the file as the story', async ({ page }) => {
@@ -450,12 +468,13 @@ test.describe('desktop', () => {
         await page.evaluate(() => window.Strom.UI.showPersonPage('karel' as never));
         await expect(win(page).locator('h1')).toContainText('Karel Fisek');
         await win(page).locator('.pp-save').click();
-        await expect(dlg.locator('[data-ppx-privacy]')).toHaveCount(0);
+        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(0);
+        await expect(dlg.locator('.ppx-pv .pv-none')).toBeVisible();
         await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
         await page.evaluate(() => window.Strom.UI.showPersonPage('rosa' as never));
         await expect(win(page).locator('h1')).toContainText('Rosa Fiskova');
         await win(page).locator('.pp-save').click();
-        await expect(dlg.locator('[data-ppx-privacy="initials"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
     });
 
     test('person page 2: the summary, the open question, the people around, the gallery zooming in place', async ({ page }) => {
@@ -550,11 +569,15 @@ test.describe('desktop', () => {
         await seedFisek(page);
         await page.evaluate(() => window.Strom.UI.showPersonPage('rosa' as never));
         const w = win(page);
-        // In the window the living child is named and opens her page.
+        // The window follows the protection too (spec 151 §6): nothing remembered, the Settings' default (initials).
+        const evaName = w.locator('.pp-ft [data-pp-person="eva"] .pp-ft-name, .pp-ft .pp-ft-card--living .pp-ft-name');
+        await expect(evaName.first()).toHaveText('E. M.');
+        // Full data in the bar: the living child is named in the window – for the window only.
+        await windowPrivacy(page, 'full');
         await expect(w.locator('.pp-ft [data-pp-person="eva"] .pp-ft-name')).toHaveText('Evelina Mala');
         await w.locator('.pp-save').click();
         const dlg = page.locator('#person-page-export-modal');
-        await expect(dlg.locator('[data-ppx-privacy="initials"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
         const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
         const html = readFileSync(await download.path(), 'utf-8');
         for (const word of ['Evelina', 'Mala', 'Lhota', '1955-04-04']) expect(html).not.toContain(word);
@@ -586,6 +609,95 @@ test.describe('desktop', () => {
         await expect(page.locator('#tree-container')).toBeHidden();
         await expect(page.locator('.toolbar').first()).toBeHidden();
         await page.emulateMedia({ media: 'screen' });
+    });
+
+    test('the window\'s protection (spec 151 §6): the bar\'s choice before Print, print shows what the window does', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'));
+        await openApp(page);
+        await seedFisek(page);
+        const w = win(page);
+        // Karel's page has nobody living: no choice in the bar.
+        await page.evaluate(() => window.Strom.UI.showPersonPage('karel' as never));
+        await expect(w.locator('h1')).toContainText('Karel Fisek');
+        await expect(w.locator('.pp-head .pv-compact')).toBeHidden();
+        // Jan's has his living granddaughter: the choice stands before Print, the Settings' default (nothing remembered).
+        await page.evaluate(() => window.Strom.UI.showPersonPage('jan' as never));
+        await expect(w.locator('h1')).toContainText('Jan Fisek');
+        const btn = w.locator('.pp-head .pv-compact');
+        await expect(btn).toBeVisible();
+        await expect(btn).toContainText('Initials');
+        expect(await btn.evaluate((el) => el.nextElementSibling?.classList.contains('pp-print'))).toBe(true);
+        await btn.click();
+        const pop = page.locator('.pv-pop');
+        await expect(pop.locator('input[name="pv-pop"][value="initials"]')).toBeChecked();
+        await expect(pop.locator('.pv-origin')).toBeVisible();
+        await expect(pop.locator('.pv-pop-line')).toContainText('The window and its print follow this choice');
+        await page.keyboard.press('Escape');
+        await expect(pop).toHaveCount(0);
+        await expect(btn).toBeFocused();
+
+        // Print under the protection: the living granddaughter's name nowhere on the sheet.
+        await page.evaluate(() => { window.print = () => {}; });
+        await w.locator('.pp-print').click();
+        await page.emulateMedia({ media: 'print' });
+        let printed = await w.evaluate((el) => (el as HTMLElement).innerText);
+        expect(printed).toContain('Jan Fisek');
+        expect(printed).not.toContain('Evelina');
+        await expect(btn).toBeHidden();
+        await page.emulateMedia({ media: 'screen' });
+
+        // Full data for the window: shown and printed, never remembered for the saved page.
+        await windowPrivacy(page, 'full');
+        await expect(btn).toContainText('Full');
+        await w.locator('.pp-print').click();
+        await page.emulateMedia({ media: 'print' });
+        printed = await w.evaluate((el) => (el as HTMLElement).innerText);
+        expect(printed).toContain('Evelina Mala');
+        await page.emulateMedia({ media: 'screen' });
+        await w.locator('.pp-save').click();
+        const dlg = page.locator('#person-page-export-modal');
+        await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
+        // A choice remembered by saving is the next window's preset.
+        await dlg.locator('input[name="ppx-privacy"][value="minimal"]').check();
+        await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
+        await expect(dlg).toBeHidden();
+        await page.evaluate(() => window.Strom.UI.closePersonPage());
+        await expect(w).toBeHidden();
+        await page.evaluate(() => window.Strom.UI.showPersonPage('jan' as never));
+        await expect(w.locator('.pp-head .pv-compact')).toContainText('Surname');
+        await w.locator('.pp-head .pv-compact').click();
+        await expect(page.locator('.pv-pop .pv-origin')).toContainText(/tree/i);
+    });
+
+    test('phone: the window\'s protection is the first item of ⋯, a sheet with the block', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'));
+        await openApp(page);
+        await seedFisek(page);
+        const w = win(page);
+        await page.evaluate(() => window.Strom.UI.showPersonPage('jan' as never));
+        await expect(w.locator('h1')).toContainText('Jan Fisek');
+        await expect(w.locator('.pp-head .pv-compact')).toBeHidden();
+        await w.locator('.pp-more').click();
+        const first = w.locator('.pp-menu [role="menuitem"]:visible').first();
+        await expect(first).toHaveAttribute('data-pp-menu', 'privacy');
+        await expect(first).toContainText('Protecting living people');
+        await expect(first).toContainText('Initials');
+        await first.click();
+        const sheet = page.locator('.pv-sheet');
+        await expect(sheet).toBeVisible();
+        await expect(w.locator('.pp-body')).not.toContainText('Evelina');
+        await sheet.locator('input[name="pv-pop"][value="full"]').check();
+        await expect(w.locator('.pp-body')).toContainText('Evelina Mala');
+        const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(sw).toBeLessThanOrEqual(390);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        // Nobody living on Karel's page: no such item.
+        await page.evaluate(() => window.Strom.UI.showPersonPage('karel' as never));
+        await expect(w.locator('h1')).toContainText('Karel Fisek');
+        await w.locator('.pp-more').click();
+        await expect(w.locator('.pp-menu [data-pp-menu="privacy"]')).toHaveCount(0);
     });
 
     test('Print waits for the images below the fold: none is printed as an empty frame', async ({ page }) => {
@@ -883,6 +995,7 @@ test.describe('person page 2: places of life and the life chart', () => {
 
     test('the life chart: the line of a former partner ends at the dated divorce, faded out, not at today (1106)', async ({ page }) => {
         await openApp(page);
+        await fullDataWindows(page);
         await page.evaluate(async () => {
             const P = (id: string, firstName: string, lastName: string, gender: string, extra: Record<string, unknown> = {}) =>
                 ({ id, firstName, lastName, gender, isPlaceholder: false, parentIds: [], childIds: [], partnerships: [], ...extra });
@@ -920,6 +1033,7 @@ test.describe('person page 2: places of life and the life chart', () => {
     test('the map with its list, Children’s places and selection; a place in the header scrolls to it; the chart leads to the timeline', async ({ page }) => {
         await openApp(page);
         await seedTraveller(page);
+        await fullDataWindows(page);
         await page.evaluate(() => window.Strom.UI.showPersonPage('karl' as never));
         const w = win(page);
         const sec = w.locator('#pp-sec-places');
@@ -993,11 +1107,12 @@ test.describe('person page 2: places of life and the life chart', () => {
         await seedTraveller(page);
         await page.evaluate(() => window.Strom.UI.showPersonPage('karl' as never));
         const w = win(page);
+        await windowPrivacy(page, 'full');
         await expect(w.locator('#pp-sec-places .pp-map-row', { hasText: 'Toronto' })).toBeVisible();
         await expect(w.locator('.pp-chart')).toContainText('Magdalena');
         await w.locator('.pp-save').click();
         const dlg = page.locator('#person-page-export-modal');
-        await expect(dlg.locator('[data-ppx-privacy="initials"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
         const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
         const html = readFileSync(await download.path(), 'utf-8');
         expect(html).toContain('id="pp-sec-places"');
@@ -1115,7 +1230,7 @@ test.describe('person page 2: the saved file follows the window\'s switches', ()
         await expect(w.locator('[data-pp-switch="kidPlaces"]')).toHaveAttribute('aria-checked', 'false');
         await w.locator('.pp-save').click();
         const dlg = page.locator('#person-page-export-modal');
-        await dlg.locator('[data-ppx-privacy="full"]').click();
+        await dlg.locator('input[name="ppx-privacy"][value="full"]').check();
         const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
         const html = readFileSync(await download.path(), 'utf-8');
         expect(html).toMatch(/<article class="pp pp-no-kids"/);
@@ -1412,7 +1527,8 @@ test.describe('a phone', () => {
         expect(fits).toBe(true);
         // Save and Print in ⋯ on a phone.
         await w.locator('.pp-more').click();
-        await expect(w.locator('.pp-menu-item:visible')).toHaveText(['Save as HTML', 'Print', 'Edit person', 'Focus in tree', 'Give a family tree…']);
+        // The window's protection first (Jan's granddaughter is living, spec 151 §5).
+        await expect(w.locator('.pp-menu-item:visible')).toHaveText(['Protecting living people · Initials ›', 'Save as HTML', 'Print', 'Edit person', 'Focus in tree', 'Give a family tree…']);
     });
 
     test('Ancestors (1031): the fan across the screen, 236 px (+ the band for ⛶), only ⛶, the tap line; a tap opens the ancestor', async ({ page }) => {
@@ -1625,6 +1741,8 @@ test.describe('Ancestors: every ancestor carries a label (1101)', () => {
             await window.Strom.DataManager.importAsNewTree({ persons, partnerships: {} } as never, 'Pedigree');
             await window.Strom.TreeRenderer.setFocus('a1' as never);
         }, PEDIGREE);
+        // Julvi is living: her page under Full details (the window follows the protection, spec 151 §6).
+        await fullDataWindows(page);
         await page.evaluate(() => window.Strom.UI.showPersonPage('a1' as never));
         const fan = win(page).locator('#pp-sec-ancestors .pp-anc-fan');
         await fan.scrollIntoViewIfNeeded();
