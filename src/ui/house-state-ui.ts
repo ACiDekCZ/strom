@@ -22,6 +22,7 @@ import type { HouseUserData, StromData } from '../types.js';
 import type { HouseResearchOf } from '../validation.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { uiModule } from './module.js';
+import { overviewChanged } from '../windows/overview-window.js';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -169,6 +170,8 @@ export const houseStateMethods = uiModule({
         if (document.querySelector('#image-viewer-panel .mv-uses [data-use="house"]')) redrawViewerList();
         // The houses of What the research knows (spec 145 T9 §7).
         if (this.isResearchOverviewOpen()) this.renderResearchOverview();
+        // An overview in its own window hears it too (its houses come in the next snapshot).
+        else overviewChanged();
     },
 
     /** The rev of the list read now ('' none). */

@@ -317,6 +317,23 @@ describe('the overview\'s controls ask the main window', () => {
         expect(port.focusMain).toHaveBeenCalledTimes(1);
     });
 
+    it('145 T9 §7: the houses of What the research knows are the snapshot\'s; a house\'s row opens its page in the main window', () => {
+        const house = { key: 'x:belokamen|16', conflict: false, name: 'Bělokamen čp. 16', personRef: null, words: ['U Prouzalů'], house: true, houseId: 'belokamen|16', title: 'Bělokamen čp. 16', holders: 3, residents: 5, look: true, unknown: 2 };
+        const { o, sent, port } = overrides(stateOf({ extras: { ...emptyOverviewExtras(), houses: [house] as never } }));
+        expect(o.knowsHousesNow()).toEqual([house]);
+        expect(overrides().o.knowsHousesNow()).toEqual([]);
+        o.openHouse('belokamen|16');
+        o.openHouse('belokamen|16', undefined, { section: 'unknown' });
+        expect(sent).toEqual([
+            { action: 'open-house', args: { houseId: 'belokamen|16' } },
+            { action: 'open-house', args: { houseId: 'belokamen|16', section: 'unknown' } },
+        ]);
+        expect(port.focusMain).toHaveBeenCalledTimes(2);
+        expect(readOverviewAction('open-house', { houseId: 'belokamen|16', section: 'unknown' })).toEqual(sent[1]);
+        expect(readOverviewAction('open-house', { houseId: 'belokamen|16', section: 'history' })).toBeNull();
+        expect(readOverviewAction('open-house', { houseId: '' })).toBeNull();
+    });
+
     it('Stop of a run (spec 126 U10 §4) asks the main window and says its answer; no answer is the main window\'s silence', async () => {
         const { o, sent, port } = overrides();
         port.ask.mockResolvedValueOnce({ ok: true });

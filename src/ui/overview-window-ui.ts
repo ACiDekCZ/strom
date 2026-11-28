@@ -110,6 +110,9 @@ export const overviewWindowMethods = uiModule({
             };
             // The tree's "Verifying" as the docked overview draws it (its Stop and bulk verification are run here).
             extras.verify = this.treeVerifyNow();
+            // The houses of What the research knows (spec 145 T9 §7): read here through this window's bridge.
+            const houses = this.knowsHousesNow();
+            if (houses?.length) extras.houses = houses.map(h => ({ ...h, words: [...h.words] }));
             extras.offLineSettings = this.offLineSettingsOffered(treeId);
             extras.queueStart = this.queueStartNow();
             extras.runStarts = this.runStartsNow();
@@ -180,6 +183,10 @@ export const overviewWindowMethods = uiModule({
                         : a.args.hypo ? { hypo: { id: a.args.hypo, ...(a.args.variant ? { variant: a.args.variant } : {}) } } : {}),
                     ...(a.args.edge ? { edge: true } : {}), ...(a.args.questions ? { questions: true } : {}),
                 });
+                return true;
+            case 'open-house':
+                if (!this.treeHouseOf(a.args.houseId)) return false;
+                this.openHouse(a.args.houseId, undefined, a.args.section ? { section: a.args.section } : {});
                 return true;
             case 'tree-overview':
                 if (!treeId) return false;

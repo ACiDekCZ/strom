@@ -94,7 +94,7 @@ const QUESTION = 'Which house is čp. 4 after the renumbering?';
  * A research with house history: čp. 16 queued (its own task), čp. 21 queued as a takeover of an own
  * research, čp. 7 the town's frame (a task without a house), čp. 4 waiting for an answer.
  */
-async function researchWithHouses(page: Page): Promise<void> {
+async function researchWithHouses(page: Page, opts: { knows?: boolean } = {}): Promise<void> {
     await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
     const rows = [
         researchRow('belokamen|16', '16', { state: 'queued', task: 'T0050', work: 'house' }),
@@ -102,6 +102,11 @@ async function researchWithHouses(page: Page): Promise<void> {
         researchRow('belokamen|7', '7', { state: 'queued', task: 'T0051', work: 'town' }),
         researchRow('belokamen|4', '4', { state: 'waiting', task: 'T0042', question: { id: 'T0042', text: QUESTION } }),
     ];
+    // What the research knows of čp. 16 and čp. 4 (its holders, residents, what is not known): the band Houses (145 T9 §7).
+    if (opts.knows) {
+        rows[0].summary = { events: 4, holders: 3, residents: 5, unknown: 2, materials: 0, passed: 0 };
+        rows[3].summary = { events: 1, holders: 1, residents: 0, unknown: 0, materials: 0, passed: 0 };
+    }
     await fakeBridge(page, {
         features: ['house', 'house.material', 'house.request'], links: ['send', 'open', 'live', 'app', 'setup'],
         statusExtra: {
@@ -202,6 +207,40 @@ test.describe('Houses: the research\'s queue and Awaiting action (§14)', () => 
         await expect(link).toHaveText('House čp. 4 ›');
         await link.click();
         await onHousePage(page, 'Bělokamen čp. 4');
+    });
+
+    test('the overview\'s own window has the band Houses of What the research knows; a house\'s row opens its page in the main window (145 T9 §7)', async ({ page }) => {
+        await researchWithHouses(page, { knows: true });
+        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        const mainHead = overview(page).locator('.live-section__head[aria-controls="ov-sec-knows"]');
+        await expect(mainHead).toBeVisible();
+        if (await mainHead.getAttribute('aria-expanded') === 'false') await mainHead.click();
+        const mainBand = overview(page).locator('#ov-sec-knows [data-band="houses"]');
+        await expect(mainBand).toBeVisible();
+        if (await overview(page).locator('#ov-sec-knows .research-overview__knows-row[data-house]').count() === 0) await mainBand.click();
+        await expect(overview(page).locator('#ov-sec-knows .research-overview__knows-row[data-house]').first()).toBeVisible();
+        const mainHeadText = (await mainHead.innerText()).trim();
+        expect(mainHeadText).toMatch(/2 houses/);
+        const mainRows = await overview(page).locator('#ov-sec-knows .research-overview__knows-row[data-house]').evaluateAll(els => els.map(e => e.getAttribute('data-house')));
+        expect(mainRows.length).toBeGreaterThan(0);
+        await page.locator('#view-window-btn').click();
+        const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#view-window-menu [data-view="overview"]').click()]);
+        await popup.waitForLoadState('domcontentloaded');
+        const win = popup.locator('#research-overview.research-overview--window');
+        await expect(win).toBeVisible();
+        const head = win.locator('.live-section__head[aria-controls="ov-sec-knows"]');
+        await expect(head).toBeVisible();
+        if (await head.getAttribute('aria-expanded') === 'false') await head.click();
+        // The summary "· 2 houses" and the band as in the main window.
+        await expect.poll(async () => (await head.innerText()).trim()).toBe(mainHeadText);
+        const band = win.locator('#ov-sec-knows [data-band="houses"]');
+        await expect(band).toBeVisible();
+        if (await win.locator('#ov-sec-knows .research-overview__knows-row[data-house]').count() === 0) await band.click();
+        await expect.poll(() => win.locator('#ov-sec-knows .research-overview__knows-row[data-house]')
+            .evaluateAll(els => els.map(e => e.getAttribute('data-house')))).toEqual(mainRows);
+        await win.locator(`#ov-sec-knows .research-overview__knows-row[data-house="${mainRows[0]}"]`).click();
+        await expect(housePage(page)).toBeVisible();
+        await popup.close();
     });
 });
 

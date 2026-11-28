@@ -115,6 +115,21 @@ describe('the state sent to the overview window', () => {
         expect(() => structuredClone(state)).not.toThrow();
     });
 
+    it('145 T9 §7: the houses the research knows go along (read here), none without them; a house\'s page opens here', () => {
+        fake.live = liveOf();
+        expect(overviewWindowMethods.overviewWindowState.call(stateUi({ knowsHousesNow: () => [] }) as never).extras.houses).toBeUndefined();
+        const house = { key: 'x:belokamen|16', conflict: false, name: 'Bělokamen čp. 16', personRef: null, words: ['U Prouzalů'], house: true, houseId: 'belokamen|16', title: 'Bělokamen čp. 16', holders: 3, residents: 5, look: true, unknown: 2 };
+        const state = overviewWindowMethods.overviewWindowState.call(stateUi({ knowsHousesNow: () => [house] }) as never);
+        expect(state.extras.houses).toEqual([house]);
+        expect(() => structuredClone(state)).not.toThrow();
+        const ui = fakeUi({ treeHouseOf: vi.fn((id: string) => (id === 'belokamen|16' ? { id } : null)), openHouse: vi.fn() });
+        const run = (a: OverviewAction) => overviewWindowMethods.runOverviewWindowAction.call(ui as never, a);
+        expect(run({ action: 'open-house', args: { houseId: 'belokamen|16', section: 'unknown' } })).toBe(true);
+        expect(ui.openHouse).toHaveBeenCalledWith('belokamen|16', undefined, { section: 'unknown' });
+        expect(run({ action: 'open-house', args: { houseId: 'belokamen|99' } })).toBe(false);
+        expect(ui.openHouse).toHaveBeenCalledTimes(1);
+    });
+
     it('D: a tree without research says no verification, the light of its tree still goes along', () => {
         const ui = stateUi({
             activeResearchId: () => null,

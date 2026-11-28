@@ -212,6 +212,11 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         },
         // The tree's "Verifying" as the main window's snapshot says it: Stop asked there, the bulk dialog opened there.
         treeVerifyNow() { return extras().verify ?? null; },
+        // The houses of What the research knows (spec 145 T9 §7) as the main window read them; a house's page there.
+        knowsHousesNow() { return extras().houses ?? []; },
+        openHouse(id: string, _parent?: string, opts: { section?: string } = {}): void {
+            run('open-house', { houseId: id, ...(opts.section === 'unknown' ? { section: 'unknown' as const } : {}) });
+        },
         /**
          * Stop written by the main window (its bridge): the button here says the work until its outcome (§11.2);
          * nothing heard of the main window for 10 s: "The main Strom window does not respond."

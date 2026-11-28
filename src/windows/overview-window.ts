@@ -30,6 +30,7 @@ import type { AsideDo } from '../research-aside.js';
 import { sanitizeTaskOrderWas, type TaskOrderWas } from '../research-directions-write.js';
 import { queueQuery, type QueueFilter } from '../research-queue-pages.js';
 import { calendarDay } from '../research-waiting-write.js';
+import type { KnowsHouseRow } from '../knows-houses.js';
 
 /** Raised when the snapshot's shape changes in a way an older window cannot read. */
 export const OVERVIEW_STATE_VERSION = 1;
@@ -91,6 +92,11 @@ export interface OverviewExtras {
      * verification offered (null: the research does not verify, or its bridge does not answer).
      */
     verify?: OverviewVerifyState | null;
+    /**
+     * The houses of the tree the research knows (spec 145 T9 §7, `knowsHousesNow`) as the main window reads them
+     * (its bridge's `GET /houses`); absent: none (no research with houses, a tree without houses).
+     */
+    houses?: KnowsHouseRow[];
     /** The group the evidence pill lights up in the main window's tree now: its kind and the pill's name (null: none). */
     highlight?: OverviewHighlight | null;
     /** Research for this tree has its group "Work outside the directions" (offLineSettingsOffered); absent: not. */
@@ -346,6 +352,8 @@ export type OverviewAction =
      * satellite's too: at a hypothesis's variant, the research edges' section, the question).
      */
     | { action: 'person-research'; args: { personId: string; conflict?: string; hypo?: string; variant?: string; edge?: boolean; questions?: boolean } }
+    /** A house's row of "What the research knows" (spec 145 T9 §7): its page in the main window, at What is not known. */
+    | { action: 'open-house'; args: { houseId: string; section?: 'unknown' } }
     /** "Where evidence is missing": the tree overview's Data quality. */
     | { action: 'tree-overview'; args?: Record<string, never> }
     /** A place's questions of "Awaiting action" (the places dialog). */
@@ -452,7 +460,7 @@ export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
 
 export const OVERVIEW_ACTION_IDS = [
-    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'tree-overview', 'waiting-places', 'waiting-group-note',
+    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'tree-overview', 'waiting-places', 'waiting-group-note',
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
     'hover-person', 'verify-stop', 'run-stop', 'highlight-end', 'follow-live', 'stop-follow', 'follow-tree', 'follow-view', 'follow-run', 'turn-on',
     'line-select', 'line-state', 'line-move', 'line-retry',
@@ -463,7 +471,7 @@ export const OVERVIEW_ACTION_IDS = [
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
 export const OVERVIEW_ACTIONS_TO_MAIN: ReadonlySet<OverviewActionId> = new Set<OverviewActionId>([
-    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'tree-overview', 'waiting-places', 'waiting-group-note',
+    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'tree-overview', 'waiting-places', 'waiting-group-note',
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
 ]);
 
@@ -534,6 +542,9 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
                 },
             };
         }
+        case 'open-house':
+            if (!str(a.houseId) || (a.section !== undefined && a.section !== 'unknown')) return null;
+            return { action, args: { houseId: a.houseId, ...(a.section ? { section: 'unknown' as const } : {}) } };
         case 'tree-overview':
         case 'line-new':
         case 'verify-bulk':
