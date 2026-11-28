@@ -12,7 +12,7 @@
 
 import { PersonId, PartnershipId, Partnership, StromData } from '../../types.js';
 import { coupleSides } from '../../model-values.js';
-import { compareMarriages, marriageDates } from '../../marriage-order.js';
+import { marriageOrderIndex } from '../../marriage-order.js';
 import {
     BuildModelInput,
     LayoutModel,
@@ -535,21 +535,21 @@ function expandPartnerChains(
         if (!primaryUnion) continue;
 
         // Collect all partnerships for this person that are in selection, in
-        // chronological order (wedding date, else its latest possible date —
-        // the union's end, its first child's birth — then data order; T13,
-        // T50): the extra partners on one side of the shared person then
-        // stand in the order of the marriages, the earliest next to the
-        // person (buildChainBlockPersonOrder walks them in this order).
+        // the valid order of the marriages (marriageOrder: set by hand, else
+        // the wedding date or its latest possible date — the union's end, its
+        // first child's birth — then data order; T13, T50, spec 152): the
+        // extra partners on one side of the shared person then stand in the
+        // order of the marriages, the earliest next to the person
+        // (buildChainBlockPersonOrder walks them in this order).
         // A chain limited to some unions (DisplayPolicy.chainPartnershipsOf)
         const allowed = chainPartnershipsOf?.get(sharedPersonId);
+        const rank = marriageOrderIndex(data, sharedPersonId);
         const personPartnerships = person.partnerships
             .map((pid, index) => ({ id: pid, index, partnership: data.partnerships[pid] }))
             .filter(p => selection.partnerships.has(p.id))
             .filter(p => !allowed || allowed.has(p.id) || p.id === primaryUnion.partnershipId)
             .filter(p => p.partnership && selection.persons.has(p.partnership.person1Id) && selection.persons.has(p.partnership.person2Id))
-            .sort((a, b) => compareMarriages(
-                marriageDates(data, a.partnership, a.index),
-                marriageDates(data, b.partnership, b.index)));
+            .sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.index - b.index);
 
         if (personPartnerships.length <= 1) {
             continue;

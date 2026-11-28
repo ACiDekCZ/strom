@@ -16,6 +16,7 @@ import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } fro
 import { getStringsForLang, Language } from './strings.js';
 import { sourceEntryText } from './source-location.js';
 import { formatFlexDate, yearOf } from './dates.js';
+import { marriageOrder } from './marriage-order.js';
 import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
 import { shownCitationsOn } from './citation-order.js';
@@ -970,10 +971,14 @@ function parentUnionOf(tree: StromData, p: Person): Partnership | undefined {
     return undefined;
 }
 
-/** A person's unions with both partners recorded, by date (undated last, as recorded). */
+/**
+ * A person's unions with both partners recorded, in the valid order of the
+ * marriages (marriageOrder, spec 152: set by hand, else by dates): "2nd
+ * marriage" is the place in it.
+ */
 function datedUnions(tree: StromData, p: Person): Partnership[] {
-    const list = p.partnerships.map(id => tree.partnerships[id]).filter((u): u is Partnership => !!u && coupleOf(tree, u).length === 2);
-    return list.map((u, i) => ({ u, i, y: yearOf(u.startDate) ?? Infinity })).sort((a, b) => a.y - b.y || a.i - b.i).map(x => x.u);
+    return marriageOrder(tree, p.id).map(id => tree.partnerships[id])
+        .filter((u): u is Partnership => !!u && coupleOf(tree, u).length === 2);
 }
 
 function dateAndPlace(r: Render, date: string | undefined, place: string | undefined): string {

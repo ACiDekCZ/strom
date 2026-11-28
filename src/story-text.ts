@@ -15,8 +15,9 @@
  * and `1. ` (a Czech date opens a line: "1. ledna 1831 …").
  */
 
-import type { Partnership, Person, StromData } from './types.js';
+import type { Partnership, Person, PersonId, StromData } from './types.js';
 import { yearOf } from './dates.js';
+import { inMarriageOrder } from './marriage-order.js';
 
 /** Where a union's sorting year comes from (partnershipSortKey). */
 export type PartnershipSortSource = 'wedding' | 'children' | 'event';
@@ -54,8 +55,14 @@ export function comparePartnershipKeys(a: PartnershipSortKey, b: PartnershipSort
     return (a.from === 'wedding' ? 0 : 1) - (b.from === 'wedding' ? 0 : 1);
 }
 
-/** Unions in the order of partnershipSortKey; a tie keeps the given order (the person's order in the data). */
-export function partnershipsInOrder<T extends Partnership>(data: StromData, unions: readonly T[]): T[] {
+/**
+ * Unions in the order of the marriages. With `personId` (the unions are
+ * that person's): the person's valid order (marriageOrder, spec 152: set by
+ * hand, else by dates as the diagram has it). Without one (a list of unions
+ * of no one person): by partnershipSortKey; a tie keeps the given order.
+ */
+export function partnershipsInOrder<T extends Partnership>(data: StromData, unions: readonly T[], personId?: PersonId): T[] {
+    if (personId) return inMarriageOrder(data, personId, unions, u => u.id);
     return unions
         .map((u, i) => ({ u, i, k: partnershipSortKey(u, (u.childIds ?? []).map(id => data.persons[id])) }))
         .sort((a, b) => comparePartnershipKeys(a.k, b.k) || a.i - b.i)
@@ -68,7 +75,7 @@ export function partnershipsInOrder<T extends Partnership>(data: StromData, unio
  */
 export function coupleStories(data: StromData, person: Person): Partnership[] {
     return partnershipsInOrder(data, person.partnerships.map(id => data.partnerships[id])
-        .filter((u): u is Partnership => !!u?.story?.text?.trim()));
+        .filter((u): u is Partnership => !!u?.story?.text?.trim()), person.id);
 }
 
 /** How many story chapters the person has: the own story and one per couple's story. */

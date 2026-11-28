@@ -595,7 +595,19 @@ export interface Person {
     dismissedMarriedSuggestion?: string;
     gender: Gender;
     isPlaceholder: boolean;
+    /**
+     * The person's unions. With `marriageOrderManual` their order here is the
+     * order of the marriages set by hand; otherwise only a tie-break of the
+     * order by dates (marriageOrder, src/marriage-order.ts).
+     */
     partnerships: PartnershipId[];
+    /**
+     * The order of the person's marriages was set by hand (spec 152, data
+     * v28): `partnerships` holds it. Absent = by dates. Belongs to the person,
+     * not to a union (the partner has the same union in an order of their
+     * own). True or absent, nothing else.
+     */
+    marriageOrderManual?: true;
     parentIds: PersonId[];
     childIds: PersonId[];
     // Extended info

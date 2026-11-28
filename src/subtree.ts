@@ -95,6 +95,15 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>):
         persons[union.person1Id]?.partnerships.push(uid);
         persons[union.person2Id]?.partnerships.push(uid);
     }
+    // Each person's unions in the person's own order (an order of the
+    // marriages set by hand is that order, spec 152); with one marriage
+    // left there is no order to keep.
+    for (const [id, copy] of Object.entries(persons) as [PersonId, Person][]) {
+        const own = data.persons[id]?.partnerships ?? [];
+        const rank = new Map(own.map((uid, i) => [uid, i]));
+        copy.partnerships.sort((a, b) => ((rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity)) || 0);
+        if (copy.partnerships.length < 2) delete copy.marriageOrderManual;
+    }
 
     // 4. Prune the source catalog to citations that still exist.
     const usedSources = new Set<string>();

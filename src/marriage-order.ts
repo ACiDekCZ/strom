@@ -1,8 +1,10 @@
 /**
- * Marriage order (T13).
+ * Marriage order (T13, spec 152).
  *
  * A person's unions in chronological order — by the wedding date, then by the
- * order they have in the data (the person's `partnerships` list). A union
+ * order they have in the data (the person's `partnerships` list) — or, when
+ * the order was set by hand (Person.marriageOrderManual), in the order of
+ * that list (marriageOrder: one rule for every place). A union
  * without a wedding date takes the latest the wedding can have been (T50,
  * T13): the end of the union (a divorce) or the birth of its first child,
  * whichever is earlier; a union with none of them comes after the others.
@@ -95,32 +97,240 @@ export function compareMarriages(a: MarriageDates, b: MarriageDates): number {
     return a.index - b.index;
 }
 
-/** The person's unions (ids) in chronological order, "?" stand-in families left out. */
+/** Where marriageOrder puts a person's "?" stand-in families: left out, or after the marriages. */
+export type MarriageOrderStandIns = 'omit' | 'last';
+
+/** Options of marriageOrder. */
+export interface MarriageOrderOptions {
+    /** 'omit' (default): the stand-in families are not in the list; 'last': after the marriages, in data order. */
+    standIns?: MarriageOrderStandIns;
+}
+
+/** Is `union` of the person a "?" stand-in family (an empty partner the diagram leaves out, T11)? */
+function isStandInUnion(data: StromData, personId: PersonId, union: Partnership): boolean {
+    const partnerId = union.person1Id === personId ? union.person2Id : union.person1Id;
+    return isDiagramStandIn(data, partnerId);
+}
+
+/** The person's unions with their place in the data, split into marriages and "?" stand-in families. */
+function unionsOf(data: StromData, personId: PersonId): {
+    marriages: Array<{ id: PartnershipId; index: number; union: Partnership }>;
+    standIns: PartnershipId[];
+} {
+    const marriages: Array<{ id: PartnershipId; index: number; union: Partnership }> = [];
+    const standIns: PartnershipId[] = [];
+    const seen = new Set<PartnershipId>();
+    (data.persons[personId]?.partnerships ?? []).forEach((id, index) => {
+        const union = data.partnerships[id];
+        if (!union || seen.has(id)) return;
+        seen.add(id);
+        if (isStandInUnion(data, personId, union)) standIns.push(id);
+        else marriages.push({ id, index, union });
+    });
+    return { marriages, standIns };
+}
+
+/** Is the person's order of marriages set by hand (spec 152, Person.marriageOrderManual)? */
+export function isMarriageOrderManual(data: StromData, personId: PersonId): boolean {
+    return data.persons[personId]?.marriageOrderManual === true;
+}
+
+/**
+ * The valid order of a person's unions (spec 152 K1.3), the one rule every
+ * place that lists or counts a person's marriages follows (the pills, the
+ * hover card, the partner chain, the person page, the book, the family pages,
+ * the GEDCOM FAMS lines). Set by hand (Person.marriageOrderManual): the
+ * order of `person.partnerships`. Otherwise by dates (compareMarriages): the
+ * wedding date, else the latest it can have been (the union's end, its first
+ * child's birth), the order in the data on a tie. A "?" stand-in family is
+ * never part of the order: left out (`standIns: 'omit'`, the default) or put
+ * after the marriages in data order (`'last'`).
+ */
+export function marriageOrder(data: StromData, personId: PersonId, options: MarriageOrderOptions = {}): PartnershipId[] {
+    const { marriages, standIns } = unionsOf(data, personId);
+    const ordered = isMarriageOrderManual(data, personId)
+        ? marriages
+        : [...marriages].sort((a, b) => compareMarriages(marriageDates(data, a.union, a.index), marriageDates(data, b.union, b.index)));
+    const ids = ordered.map(e => e.id);
+    return options.standIns === 'last' ? [...ids, ...standIns] : ids;
+}
+
+/**
+ * The index of each union in the person's valid order (marriageOrder with the
+ * stand-ins last): what a list of some of the person's unions sorts by.
+ */
+export function marriageOrderIndex(data: StromData, personId: PersonId): Map<PartnershipId, number> {
+    return new Map(marriageOrder(data, personId, { standIns: 'last' }).map((id, i) => [id, i]));
+}
+
+/**
+ * `ids` (unions of the person) sorted by the person's valid order
+ * (marriageOrderIndex); one the order does not know goes last, the given
+ * order kept among those.
+ */
+export function inMarriageOrder<T>(data: StromData, personId: PersonId, items: readonly T[], idOf: (item: T) => PartnershipId): T[] {
+    const rank = marriageOrderIndex(data, personId);
+    return items
+        .map((item, i) => ({ item, i, r: rank.get(idOf(item)) ?? Infinity }))
+        .sort((a, b) => (a.r === b.r ? a.i - b.i : a.r < b.r ? -1 : 1))
+        .map(e => e.item);
+}
+
+/** The person's unions (ids) in the valid order (marriageOrder), "?" stand-in families left out. */
 export function marriagesInOrder(data: StromData, personId: PersonId): PartnershipId[] {
-    const ids = data.persons[personId]?.partnerships ?? [];
-    return ids
-        .map((id, index) => ({ id, index, union: data.partnerships[id] }))
-        .filter((e): e is { id: PartnershipId; index: number; union: Partnership } => {
-            if (!e.union) return false;
-            const partnerId = e.union.person1Id === personId ? e.union.person2Id : e.union.person1Id;
-            return !isDiagramStandIn(data, partnerId);
-        })
-        .sort((a, b) => compareMarriages(marriageDates(data, a.union, a.index), marriageDates(data, b.union, b.index)))
-        .map(e => e.id);
+    return marriageOrder(data, personId);
 }
 
 /**
  * The person's unions (ids) the last marriage first (spec 010, K4.1): the
  * ones with a wedding date from the latest wedding back, then the undated
- * ones from the last in order (marriagesInOrder). One rule for the married
- * surname (married-suggestion.ts) and for the lineage a spouse is told in
- * ("wife in the Novák line", lineage.ts).
+ * ones from the last in order (marriagesInOrder). Set by hand (spec 152):
+ * simply the order reversed, the last one in it being the last marriage.
+ * One rule for the married surname (married-suggestion.ts) and for the
+ * lineage a spouse is told in ("wife in the Novák line", lineage.ts).
  */
 export function marriagesLatestFirst(data: StromData, personId: PersonId): PartnershipId[] {
     const all = marriagesInOrder(data, personId);
+    if (isMarriageOrderManual(data, personId)) return [...all].reverse();
     const dated = all.filter(id => parseFlexDate(data.partnerships[id]?.startDate));
     const undated = all.filter(id => !parseFlexDate(data.partnerships[id]?.startDate));
     return [...dated.reverse(), ...undated.reverse()];
+}
+
+/** A union's dates as an edit not yet saved has them (the relationships editor's session). */
+export type MarriageDateOverrides = Readonly<Partial<Record<PartnershipId, Partial<Pick<Partnership, 'startDate' | 'endDate'>>>>>;
+
+/** What marriageOrderClash finds. */
+export interface MarriageOrderClash {
+    clash: boolean;
+    /** Every pair out of date order, as [placed first, placed after], in the order of the first one, then the second. */
+    pairs: [PartnershipId, PartnershipId][];
+}
+
+/**
+ * Does the order set by hand go against the dates (spec 152 §4)? A pair
+ * clashes when union A stands before union B in the order and both have a
+ * chronological key (marriageKey: the wedding, else the latest it can have
+ * been — the union's end, the first child's birth) with key(A) > key(B). A
+ * union with no date at all never clashes (K2.1), a stand-in family is not
+ * part of the order. Only an order set by hand clashes: by dates never.
+ *
+ * `order`: an order not saved yet (the session of the relationships editor
+ * or the person page's dialog), taken as set by hand; `overrides`: dates of
+ * that session not saved yet. Without `order` the person's stored state.
+ */
+export function marriageOrderClash(
+    data: StromData,
+    personId: PersonId,
+    order?: readonly PartnershipId[],
+    overrides?: MarriageDateOverrides,
+): MarriageOrderClash {
+    if (!order && !isMarriageOrderManual(data, personId)) return { clash: false, pairs: [] };
+    const { marriages } = unionsOf(data, personId);
+    const byId = new Map(marriages.map(e => [e.id, e] as const));
+    const ids = (order ?? marriages.map(e => e.id)).filter(id => byId.has(id));
+    const keys = ids.map(id => {
+        const e = byId.get(id)!;
+        const o = overrides?.[id];
+        const union = o ? { ...e.union, ...o } : e.union;
+        return marriageKey(marriageDates(data, union, e.index));
+    });
+    const pairs: [PartnershipId, PartnershipId][] = [];
+    for (let i = 0; i < ids.length; i++) {
+        if (keys[i] === Infinity) continue;
+        for (let j = i + 1; j < ids.length; j++) {
+            if (keys[j] !== Infinity && keys[i] > keys[j]) pairs.push([ids[i], ids[j]]);
+        }
+    }
+    return { clash: pairs.length > 0, pairs };
+}
+
+/** What a union's date in the clash detail is read from ("⚭ 1885", "children from 1879", "end 1870"). */
+export type MarriageClashWhenKind = 'wedding' | 'children' | 'end';
+
+/** One union of a clash as its detail names it. */
+export interface MarriageClashSide {
+    partnershipId: PartnershipId;
+    /** 1-based place in the order (the session's order when given). */
+    number: number;
+    /** The other partner, null when the union has none. */
+    partnerId: PersonId | null;
+    /** Where the shown year comes from: the date marriageKey reads first. */
+    whenKind: MarriageClashWhenKind;
+    /** The year as shown ('~1866' keeps the qualifier). */
+    year: string;
+}
+
+/** The first clashing pair of a person, both sides named, and how many more pairs there are (the detail of the finding and the note). */
+export interface MarriageClashDetail {
+    /** The union placed after the other, though dated earlier ("3. Anna Kmínková (children from 1879)"). */
+    later: MarriageClashSide;
+    /** The union placed before it ("2. Terezie Jeřabinová (⚭ 1885)"). */
+    earlier: MarriageClashSide;
+    /** Further clashing pairs beyond this one. */
+    more: number;
+}
+
+/** Which date of a union gives its chronological key, and its year as shown. */
+function clashWhen(data: StromData, union: Partnership): { kind: MarriageClashWhenKind; year: string } {
+    if (parseFlexDate(union.startDate)) return { kind: 'wedding', year: displayYear(union.startDate!) };
+    const end = weddingKey(union.endDate) - BOUND;
+    let child = Infinity;
+    let childDate: string | undefined;
+    for (const id of union.childIds) {
+        const p = data.persons[id];
+        if (!p || p.isPlaceholder) continue;
+        const k = weddingKey(p.birthDate) - BOUND;
+        if (k < child) { child = k; childDate = p.birthDate; }
+    }
+    if (childDate !== undefined && child <= end) return { kind: 'children', year: displayYear(childDate) };
+    if (union.endDate && end !== Infinity) return { kind: 'end', year: displayYear(union.endDate) };
+    return { kind: 'wedding', year: '' };
+}
+
+/**
+ * The first clashing pair of a person's order (marriageOrderClash, same
+ * arguments) with both sides named for the text; null without a clash. The
+ * finding of the tree check and the note of the editors read it alike
+ * (marriageClashDetailText).
+ */
+export function marriageClashDetail(
+    data: StromData,
+    personId: PersonId,
+    order?: readonly PartnershipId[],
+    overrides?: MarriageDateOverrides,
+): MarriageClashDetail | null {
+    const { pairs } = marriageOrderClash(data, personId, order, overrides);
+    if (pairs.length === 0) return null;
+    const ids = order ? [...order] : marriageOrder(data, personId);
+    const side = (pid: PartnershipId): MarriageClashSide => {
+        const stored = data.partnerships[pid];
+        const union = overrides?.[pid] ? { ...stored, ...overrides[pid] } : stored;
+        const other = union.person1Id === personId ? union.person2Id : union.person1Id;
+        const when = clashWhen(data, union);
+        return {
+            partnershipId: pid,
+            number: ids.indexOf(pid) + 1,
+            partnerId: other && other !== personId && data.persons[other] ? other : null,
+            whenKind: when.kind,
+            year: when.year,
+        };
+    };
+    const [first, second] = pairs[0];
+    return { later: side(second), earlier: side(first), more: pairs.length - 1 };
+}
+
+/**
+ * Drop the mark of an order set by hand when the person has at most one
+ * marriage left ("?" stand-in families not counted, spec 152 §6): there is
+ * nothing to order then. The person is changed in place; true when it was.
+ */
+export function tidyMarriageOrderMark(data: StromData, personId: PersonId): boolean {
+    const person = data.persons[personId];
+    if (!person || !('marriageOrderManual' in person)) return false;
+    if (person.marriageOrderManual === true && unionsOf(data, personId).marriages.length > 1) return false;
+    delete person.marriageOrderManual;
+    return true;
 }
 
 /** One union of a person as the hover card lists it (T37). */

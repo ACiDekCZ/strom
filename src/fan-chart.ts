@@ -20,7 +20,7 @@ import { dateSortKey } from './dates.js';
 import { imageAddrAttr } from './image-ref.js';
 import { shownName, shownNameFull } from './person-name.js';
 import { strings } from './strings.js';
-import { compareMarriages, marriageDates } from './marriage-order.js';
+import { marriageOrder } from './marriage-order.js';
 import { isDiagramStandIn } from './layout/pipeline/placeholders.js';
 import { LineageIndex, RodId, buildLineages, rodOf, rodLabels } from './lineage.js';
 import {
@@ -226,9 +226,9 @@ interface DescNode {
 }
 
 /**
- * A person's families for the descendant fan: unions in marriage order (the
- * wedding date or its latest possible date, then the data order;
- * compareMarriages), each with its children by birth; an
+ * A person's families for the descendant fan: unions in the valid order of
+ * the marriages (marriageOrder: set by hand, else the wedding date or its
+ * latest possible date, then the data order), each with its children by birth; an
  * unknown partner (none recorded, a "?" stand-in) collects the stand-in
  * families and the children outside any union, in one band.
  */
@@ -247,10 +247,9 @@ function familiesOf(data: StromData, p: Person): Array<{ partner: Person | null;
         }
         return out;
     };
-    const unions = p.partnerships
-        .map((id, index) => ({ u: data.partnerships[id], index }))
-        .filter(e => !!e.u)
-        .sort((a, b) => compareMarriages(marriageDates(data, a.u, a.index), marriageDates(data, b.u, b.index)));
+    const unions = marriageOrder(data, p.id, { standIns: 'last' })
+        .map(id => ({ u: data.partnerships[id] }))
+        .filter(e => !!e.u);
     const out: Array<{ partner: Person | null; childIds: PersonId[] }> = [];
     let unknown: { partner: null; childIds: PersonId[] } | null = null;
     for (const { u } of unions) {

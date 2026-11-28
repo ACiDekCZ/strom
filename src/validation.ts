@@ -19,6 +19,8 @@ import { nameLinkLeads, type ParticipantRef } from './participant-match.js';
 import { isPendingImageUrl } from './research-image-refs.js';
 import { isPoolRef, looksLikePoolRef } from './image-ref.js';
 import { imageMetaOf, isOwnImage } from './image-meta.js';
+import { marriageOrder, marriageOrderClash } from './marriage-order.js';
+import { marriageClashText } from './marriage-order-text.js';
 
 // ==================== ISSUE TYPES ====================
 
@@ -59,6 +61,12 @@ export interface ValidationIssue {
     shareId?: string;
     /** nameLink: the participant recorded by name who matches persons of the tree (spec 085 §6). */
     participant?: ParticipantRef;
+    /**
+     * marriageOrderClash: the person's unions in the order set by hand (spec
+     * 152 §4). Part of the finding's key (qualityFinding): "Not an error"
+     * holds for this order, a changed one brings the finding back.
+     */
+    marriageOrder?: PartnershipId[];
 }
 
 export interface ValidationResult {
@@ -88,7 +96,7 @@ export function validateTreeData(data: StromData): ValidationResult {
         partnershipIds?: PartnershipId[],
         detail?: string,
         subject?: string,
-        extra?: Pick<ValidationIssue, 'year' | 'field' | 'shareId' | 'participant'>
+        extra?: Pick<ValidationIssue, 'year' | 'field' | 'shareId' | 'participant' | 'marriageOrder'>
     ) => {
         issues.push({
             id: `issue_${++issueId}`,
@@ -102,7 +110,8 @@ export function validateTreeData(data: StromData): ValidationResult {
             ...(extra?.year !== undefined ? { year: extra.year } : {}),
             ...(extra?.field ? { field: extra.field } : {}),
             ...(extra?.shareId ? { shareId: extra.shareId } : {}),
-            ...(extra?.participant ? { participant: extra.participant } : {})
+            ...(extra?.participant ? { participant: extra.participant } : {}),
+            ...(extra?.marriageOrder ? { marriageOrder: extra.marriageOrder } : {})
         });
     };
 
@@ -129,6 +138,7 @@ export function validateTreeData(data: StromData): ValidationResult {
     checkNameLinks(data, addIssue);
     checkSeparateSameEvents(data, addIssue);
     checkImportMerges(data, addIssue);
+    checkMarriageOrders(data, addIssue);
 
     const stats = {
         errors: issues.filter(i => i.severity === 'error').length,
@@ -1076,12 +1086,32 @@ function checkPhotoData(data: StromData, addIssue: AddIssue): void {
     }
 }
 
+// ==================== CHECK: ORDER OF MARRIAGES (spec 152 §4) ====================
+
+/**
+ * A person whose marriages were put in an order by hand that goes against
+ * their dates (marriageOrderClash): one warning per person, however many
+ * pairs are out of order, with the first pair's unions and its detail
+ * ("3. Anna Kmínková (children from 1879) after 2. Terezie Jeřabinová (⚭ 1885)").
+ * Nothing to repair: the order was chosen; "By dates" is in the editor.
+ */
+function checkMarriageOrders(data: StromData, addIssue: AddIssue): void {
+    for (const person of Object.values(data.persons)) {
+        if (person?.marriageOrderManual !== true) continue;
+        const { pairs } = marriageOrderClash(data, person.id);
+        if (pairs.length === 0) continue;
+        addIssue('warning', 'marriageOrderClash', strings.validation.marriageOrderClash(getPersonName(person)),
+            [person.id], [...pairs[0]], marriageClashText(data, person.id), undefined,
+            { marriageOrder: marriageOrder(data, person.id) });
+    }
+}
+
 // ==================== CHECK: DATE CONSISTENCY ====================
 
 type AddIssue = (
     s: IssueSeverity, t: string, m: string,
     p?: PersonId[], pp?: PartnershipId[], detail?: string, subject?: string,
-    extra?: Pick<ValidationIssue, 'year' | 'field' | 'shareId' | 'participant'>
+    extra?: Pick<ValidationIssue, 'year' | 'field' | 'shareId' | 'participant' | 'marriageOrder'>
 ) => void;
 
 /**
@@ -1646,6 +1676,7 @@ const VALIDATION_TYPE_KEYS: Record<string, string> = {
     'separateSameEvent': 'valSeparateSameEvent',
     'photoUnsafeData': 'valPhotoUnsafeData',
     'importMerge': 'valImportMerge',
+    'marriageOrderClash': 'valMarriageOrderClash',
 };
 
 /** Localized message for a validation issue type (falls back to the raw type). */
@@ -1775,6 +1806,9 @@ export function qualityFinding(issue: ValidationIssue): { kind: string; persons:
     } else if (issue.type === 'sharedCopiesDiffer') {
         // The share itself: "Not an error" stays while its copies differ in whatever way.
         subject = issue.shareId;
+    } else if (issue.type === 'marriageOrderClash') {
+        // The order set by hand (spec 152 §4): "Not an error" holds for this order only.
+        subject = issue.marriageOrder?.join(' ') || undefined;
     } else if (issue.type !== 'possibleDuplicate') {
         subject = issue.subject?.normalize('NFC').trim() || undefined;
     }

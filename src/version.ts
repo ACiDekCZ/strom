@@ -208,8 +208,13 @@
  *   and the HTML then show the location again where the rule of the last
  *   ~100 years allows it). Were they released later than v27, it would
  *   need a bump of its own.
+ * - v28: the order of a person's marriages set by hand (spec 152,
+ *   Person.marriageOrderManual: the person's `partnerships` list holds the
+ *   order). Additive: absent = by dates, nothing is rewritten when a tree of
+ *   v27 is read. An older app ignores the mark and keeps the list as it is,
+ *   so it shows the marriages by dates (the list's order only breaks ties).
  */
-export const STROM_DATA_VERSION = 27;
+export const STROM_DATA_VERSION = 28;
 
 /**
  * Current app version, shown in the About dialog and stamped into exports.

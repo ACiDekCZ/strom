@@ -530,7 +530,8 @@ export const healthErrorsMethods = uiModule({
             const y = years ? lifeYears(data.persons[id as PersonId]) : '';
             return personLabel(data, id) + (y ? ` (${y})` : '');
         }).join(dup ? ' × ' : ', ');
-        if (!mark.subject) return people;
+        // The order of the marriages (spec 152) is the mark's key, not words to show.
+        if (!mark.subject || mark.kind === 'marriageOrderClash') return people;
         const dated = mark.kind === 'eventAfterDeath' || mark.kind === 'weddingAfterDeath';
         if (dated) return people ? `${people} · ${mark.subject}` : mark.subject;
         return people ? `${mark.subject} – ${people}` : mark.subject;

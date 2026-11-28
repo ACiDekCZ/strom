@@ -1005,6 +1005,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
     validation: {
         // A shared event whose copies differ (spec 085 §4)
         groupShared: 'Wspólne wydarzenia',
+        marriageOrderClash: (name: string) => `${name}: ręczna kolejność małżeństw nie zgadza się z datami`,
         // Chrzestni i świadkowie z nazwiska, którzy prawdopodobnie są w drzewie (spec 085 §6, 6g)
         nameLinkLead: (n: number) => n === 1
             ? '1 chrzestny lub świadek zapisany z nazwiska odpowiada osobie w drzewie.'

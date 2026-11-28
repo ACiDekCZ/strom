@@ -227,6 +227,21 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
     // The marriage-order pill in the dense spacing: the marriage's number only (the bubble says it all)
     marriageOrder: {
         short: (n: number) => `∞ ${n}`,
+        // The order of a person's marriages set by hand (spec 152)
+        title: 'Kolejność małżeństw',
+        dialogTitle: (name: string) => `Kolejność małżeństw: ${name}`,
+        stateAuto: 'Kolejność: według dat',
+        stateManual: 'Kolejność: ułożona ręcznie',
+        byDates: 'Według dat',
+        moveUp: (name: string) => `Przesuń w górę: ${name}`,
+        moveDown: (name: string) => `Przesuń w dół: ${name}`,
+        position: (name: string, n: number, m: number) => `${name}: ${n}. z ${m}`,
+        clash: 'Kolejność nie zgadza się z datami ślubów.',
+        clashPage: 'Małżeństwa ułożone ręcznie · Kolejność nie zgadza się z datami ślubów.',
+        clashDetail: (later: { n: number; partner: string; when: string }, earlier: { n: number; partner: string; when: string }, more: number) =>
+            `${later.n}. ${later.partner} (${later.when}) dopiero po ${earlier.n}. ${earlier.partner} (${earlier.when})${more > 0 ? ` … i jeszcze ${more}` : ''}`,
+        endFrom: (y: string) => `koniec ${y}`,
+        added: 'Dodano na koniec ręcznie ułożonej kolejności.',
     },
 
     // Sticky generation labels

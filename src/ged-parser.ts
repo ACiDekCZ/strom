@@ -1683,6 +1683,8 @@ interface GedcomIndividual {
     sex: string;
     /** `1 _STROM_LINE`: the person's lineage correction. */
     stromLine?: 'FOUNDER' | 'NOCARRY';
+    /** `1 _STROM_FAMS_ORDER MANUAL` (Strom's own files only): the FAMS lines are an order of the marriages set by hand (spec 152). */
+    famsOrderManual?: boolean;
     birthDate: string;
     birthPlace: string;
     deathDate: string;
@@ -4508,6 +4510,11 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         case 'FAMS':
                             indi.fams.push(value);
                             break;
+                        case '_STROM_FAMS_ORDER':
+                            // The order of the marriages set by hand (spec 152), Strom's own files only.
+                            if (stromResearch || stromApp) { if (value.trim().toUpperCase() === 'MANUAL') indi.famsOrderManual = true; }
+                            else drop(tag);
+                            break;
                         case 'FAMC':
                             indi.famcLinks.push({ famId: value, pedi: '' });
                             break;
@@ -7048,6 +7055,24 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         const note = participantNote(role, r, undefined);
         return { id: generateParticipantId(), role: r, personId, ...(note ? { note } : {}) };
     });
+
+    // The order of each person's unions is the order of the person's FAMS
+    // lines (spec 152 K3.1), not of the FAM records: a union the lines do not
+    // name keeps its place after them. Set by hand only where Strom's own
+    // file says so (`1 _STROM_FAMS_ORDER MANUAL`); a file of another program
+    // keeps the order by dates (its FAMS order breaks the ties).
+    for (const [gedId, indi] of validIndividuals) {
+        const pid = personIdMap.get(gedId);
+        const person = pid ? persons[pid] : undefined;
+        if (!person) continue;
+        const named: PartnershipId[] = [];
+        for (const famId of indi.fams) {
+            const uid = famPartnership.get(famId)?.id;
+            if (uid && person.partnerships.includes(uid) && !named.includes(uid)) named.push(uid);
+        }
+        if (named.length > 0) person.partnerships = [...named, ...person.partnerships.filter(uid => !named.includes(uid))];
+        if (indi.famsOrderManual && person.partnerships.length >= 2) person.marriageOrderManual = true;
+    }
 
     // A parent alone with children (Strom's own _STROM_NO_COUPLE families): the "?" family the app keeps.
     normalizeSingleParents({ persons, partnerships } as StromData);

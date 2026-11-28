@@ -390,12 +390,14 @@ describe('family', () => {
         add('u0', 'Kateřina', [['k0', '1886']]);
         add('u4', 'Bohumila', [], { events: [{ id: 'pe1', type: 'custom', date: '1900' }] as Partnership['events'] });
         const html = body(d);
-        // 5 unions: the upright tree, a union a row in the sorted order.
+        // 5 unions: the upright tree, a union a row in the order of the marriages
+        // (spec 152: the diagram's order; an event alone does not date a union,
+        // so u4 stays after u3 in data order).
         const order = [...html.matchAll(/<div class="pp-rail-u"><div class="pp-rail-side">.*?data-pp-person="(w?u?\w+)"/g)].map(m => m[1]);
-        expect(order).toEqual(['wu0', 'marie', 'wu2', 'wu4', 'wu3']);
+        expect(order).toEqual(['wu0', 'marie', 'wu2', 'wu3', 'wu4']);
         expect(html).toContain('⚭ rok neznámý · děti od 1886');
         expect(html).toContain('⚭ rok neznámý · děti od 1888');
-        // An event alone gives the order, not the label; no inferred "before 1886".
+        // An event alone gives neither the order nor the label; no inferred "before 1886".
         expect(html).not.toContain('děti od 1900');
         expect(html).not.toContain('před 1886');
         expect(body(d, { lang: 'en' })).toContain('⚭ year unknown · children from 1886');

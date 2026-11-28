@@ -45,8 +45,8 @@ function reset(data: StromData): void {
 beforeAll(() => setLanguage('en'));
 
 describe('data version 27', () => {
-    it('is the current version', () => {
-        expect(STROM_DATA_VERSION).toBe(27);
+    it('is out (v28 since spec 152)', () => {
+        expect(STROM_DATA_VERSION).toBeGreaterThanOrEqual(27);
     });
 
     it('a load keeps valid houses, drops junk, and adds nothing to a tree without them', () => {

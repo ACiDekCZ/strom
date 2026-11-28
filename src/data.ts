@@ -55,6 +55,7 @@ import {
 import { generatePersonId, generateLifeEventId, generateSourceId, generateParticipantId, generateAttachmentId, generatePartnershipId } from './ids.js';
 import { partnershipParticipants, LAST_FOCUSED, PERSON_CITATION_FIELDS, PARTNERSHIP_CITATION_FIELDS, isGender, oppositeGender, isPrimaryName, mergedPrimaryName, isEmbeddedEnvelope } from './model-values.js';
 import { STROM_DATA_VERSION } from './version.js';
+import { marriageOrder, tidyMarriageOrderMark } from './marriage-order.js';
 import { sanitizeMergeRecords } from './merge/record.js';
 import { isHouseId, sanitizeHouseUserData, sanitizeHouses } from './houses.js';
 import { moveContactsIntoPeople, cleanEmails } from './person-contact.js';
@@ -386,7 +387,12 @@ export function migrateData(data: unknown): StromData {
         if (person && typeof person === 'object' && 'dismissedMarriedSuggestion' in person
             && (typeof person.dismissedMarriedSuggestion !== 'string' || !person.dismissedMarriedSuggestion.trim())) {
             delete person.dismissedMarriedSuggestion;
-        }        // v22 (spec 084): when the person came into the tree, an ISO time or nothing.
+        }
+        // v28 (spec 152): the order of the marriages set by hand is `true` or absent.
+        if (person && typeof person === 'object' && 'marriageOrderManual' in person && person.marriageOrderManual !== true) {
+            delete person.marriageOrderManual;
+        }
+        // v22 (spec 084): when the person came into the tree, an ISO time or nothing.
         if (person && typeof person === 'object' && 'addedAt' in person) {
             const at = sanitizeAddedAt(person.addedAt);
             if (at) person.addedAt = at; else delete person.addedAt;
@@ -5335,6 +5341,7 @@ class DataManagerClass {
 
         unlinkPortraitsFromUnion(this.data, partnershipId);
         delete this.data.partnerships[partnershipId];
+        this.tidyMarriageOrderMarks([partnerId]);
     }
 
     getPartnerships(personId: PersonId): Partnership[] {
@@ -5363,6 +5370,52 @@ class DataManagerClass {
 
     getAllPartners(personId: PersonId): Person[] {
         return this.getPartners(personId);
+    }
+
+    // ==================== ORDER OF MARRIAGES (spec 152) ====================
+
+    /**
+     * Set the order of a person's marriages by hand: `order` must hold each
+     * of the person's unions that is not a "?" stand-in family exactly once;
+     * the stand-in families follow in their present order. The person is
+     * marked as ordered by hand (Person.marriageOrderManual). One undo step
+     * named "Order of marriages: {name}" (joins a running batch). False while
+     * read-only, for a locked person, for an order that is not such a
+     * permutation, or when nothing changes.
+     */
+    setMarriageOrder(personId: PersonId, order: readonly PartnershipId[]): boolean {
+        const person = this.data.persons[personId];
+        if (!person || this.isReadOnly() || this.isPersonLocked(personId)) return false;
+        const marriages = new Set(marriageOrder(this.data, personId));
+        if (order.length !== marriages.size || new Set(order).size !== order.length || order.some(id => !marriages.has(id))) return false;
+        const next = [...order, ...person.partnerships.filter(id => !marriages.has(id))];
+        if (person.marriageOrderManual === true && next.length === person.partnerships.length
+            && next.every((id, i) => person.partnerships[i] === id)) return false;
+        this.beginMutation();
+        person.partnerships = next;
+        person.marriageOrderManual = true;
+        this.commitMutation(strings.undo.marriageOrder(auditPersonName(person)));
+        return true;
+    }
+
+    /**
+     * Back to the order by dates: the mark of an order set by hand goes, the
+     * list of unions stays as it is (it only breaks ties of the dates then).
+     * One undo step; false when the person has no order set by hand, while
+     * read-only or for a locked person.
+     */
+    clearMarriageOrder(personId: PersonId): boolean {
+        const person = this.data.persons[personId];
+        if (!person || person.marriageOrderManual !== true || this.isReadOnly() || this.isPersonLocked(personId)) return false;
+        this.beginMutation();
+        delete person.marriageOrderManual;
+        this.commitMutation(strings.undo.marriageOrder(auditPersonName(person)));
+        return true;
+    }
+
+    /** After unions went: a person with at most one marriage left has no order set by hand (spec 152 §6). */
+    private tidyMarriageOrderMarks(personIds: Iterable<PersonId | undefined>): void {
+        for (const id of personIds) if (id) tidyMarriageOrderMark(this.data, id);
     }
 
     // ==================== PARENT-CHILD OPERATIONS ====================
@@ -5590,6 +5643,7 @@ class DataManagerClass {
         // The couple's photo goes with the union; portraits cut from it stay (spec 107, 10d).
         unlinkPortraitsFromUnion(this.data, partnership.id);
         delete this.data.partnerships[partnership.id];
+        this.tidyMarriageOrderMarks([person1Id, person2Id]);
         this.commitMutation(strings.undo.removePartnership(p1Name, p2Name));
         // Audit log
         AuditLogManager.log(
@@ -6235,6 +6289,9 @@ class DataManagerClass {
             }
         }
 
+        // The removed person's partners, for their order of marriages after the merge (spec 152 §6).
+        const mergedPartnerIds = removePerson.partnerships.map(uid => this.data.partnerships[uid])
+            .filter((u): u is Partnership => !!u).map(u => (u.person1Id === removeId ? u.person2Id : u.person1Id));
         for (const removePartnershipId of [...removePerson.partnerships]) {
             const removePartnership = this.data.partnerships[removePartnershipId];
             if (!removePartnership) continue;
@@ -6450,6 +6507,10 @@ class DataManagerClass {
 
         // 7. Delete the removed person
         delete this.data.persons[removeId];
+        // The order of marriages (spec 152 §6): the kept person keeps its own,
+        // the removed one's unions after it (never its order set by hand); a
+        // partner left with one marriage has no order set by hand.
+        this.tidyMarriageOrderMarks([keepId, ...mergedPartnerIds]);
         // A link of an own record of a part at a couple's event merged away goes (spec 085).
         // A share the merge left with one copy (the two persons were its only
         // ones) is an ordinary event.
@@ -6611,6 +6672,7 @@ class DataManagerClass {
                 if (p2) p2.partnerships = p2.partnerships.filter(id => id !== partnershipId);
                 unlinkPortraitsFromUnion(this.data, partnershipId);
                 delete this.data.partnerships[partnershipId];
+                this.tidyMarriageOrderMarks([p1?.id, p2?.id]);
                 repaired = true;
                 break;
             }
@@ -6759,6 +6821,7 @@ class DataManagerClass {
                 if (dp2) dp2.partnerships = dp2.partnerships.filter(id => id !== duplicateId);
                 foldUnionPhoto(this.data, duplicate, kept);
                 delete this.data.partnerships[duplicateId];
+                this.tidyMarriageOrderMarks([dp1?.id, dp2?.id]);
                 repaired = true;
                 break;
             }

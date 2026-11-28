@@ -525,7 +525,7 @@ export function protectPersonPageTree(data: StromData, privacy: PrivacyMode, now
 function familyOf(tree: StromData, person: Person) {
     const parents = person.parentIds.filter(id => tree.persons[id] && !tree.persons[id].isPlaceholder);
     // §4.5: a union without a wedding date by its first child (or first event), after a dated one of that year.
-    const unions = partnershipsInOrder(tree, person.partnerships.map(id => tree.partnerships[id]).filter((u): u is Partnership => !!u));
+    const unions = partnershipsInOrder(tree, person.partnerships.map(id => tree.partnerships[id]).filter((u): u is Partnership => !!u), person.id);
     const children = sortByBirth(person.childIds.filter(id => tree.persons[id] && !tree.persons[id].isPlaceholder), tree);
     const sibs = new Set<PersonId>();
     for (const pid of parents) for (const c of tree.persons[pid]?.childIds ?? []) {
@@ -541,7 +541,7 @@ function relativeView(p: Person, withEvents: boolean): Person {
         partnerships: [...p.partnerships], parentIds: [...p.parentIds], childIds: [...p.childIds],
     };
     for (const k of ['titleBefore', 'titleAfter', 'marriedSurname', 'marriedFirstName', 'primaryName', 'birthDate', 'birthPlace',
-        'deathDate', 'deathPlace', 'isDeceased'] as const) {
+        'deathDate', 'deathPlace', 'isDeceased', 'marriageOrderManual'] as const) {
         if (p[k] !== undefined) (keep as unknown as Record<string, unknown>)[k] = p[k];
     }
     // A child's burial and marriages are rows of the parent's timeline.
@@ -1786,7 +1786,7 @@ function familyPageBlocksHtml(c: Ctx): string {
         out.push(block(F.fam.parents, '', lines));
     }
     // The person's own families, in their order.
-    const unions = partnershipsInOrder(tree, p.partnerships.map(id => tree.partnerships[id]).filter((u): u is Partnership => !!u));
+    const unions = partnershipsInOrder(tree, p.partnerships.map(id => tree.partnerships[id]).filter((u): u is Partnership => !!u), p.id);
     let own = 0;
     for (const u of unions) {
         const other = real(u.person1Id === p.id ? u.person2Id : u.person1Id);
@@ -2890,7 +2890,7 @@ function excerptEvent(c: Ctx, sid: string): { event: PersonPageCaptionEvent | nu
  */
 function couplePhotoItems(c: Ctx): GalleryItem[] {
     if (!c.page.groups.materials) return [];
-    const unions = partnershipsInOrder(c.tree, c.person.partnerships.map(id => c.tree.partnerships[id]).filter((u): u is Partnership => !!u));
+    const unions = partnershipsInOrder(c.tree, c.person.partnerships.map(id => c.tree.partnerships[id]).filter((u): u is Partnership => !!u), c.person.id);
     const out: GalleryItem[] = [];
     for (const u of unions) {
         const src = safeImage(u.photo);

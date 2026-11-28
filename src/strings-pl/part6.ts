@@ -982,6 +982,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         valPhotoUnsafeData: 'Zdjęcie nie jest obsługiwanym obrazem',
         valPartnerAgeGap: 'Skrajna różnica wieku partnerów',
         valPossibleDuplicate: 'Możliwy duplikat osoby (to samo imię i nazwisko oraz rok urodzenia)',
+        valMarriageOrderClash: 'Ręczna kolejność małżeństw nie zgadza się z datami',
         valImportMerge: 'Prawdopodobnie dwie osoby scalone w jedną podczas importu pliku GEDCOM (Strom 3.8.1 i starsze). Rozwiązanie: ponowny import oryginalnego pliku GEDCOM jako nowego drzewa.',
         valPlaceSpelling: 'Jedno miejsce zapisane na kilka sposobów',
         valRecurringGodparent: 'Powtarzający się chrzestny – często to krewny',

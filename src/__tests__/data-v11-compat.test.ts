@@ -118,8 +118,9 @@ describe('data format 10 -> 11', () => {
         // couple's photo (spec 107), 24 for the tree's files as records with
         // their places (spec 102), 25 for every portrait in a record of the
         // files (verification of 3.30.0, N2), 26 for a person's contact
-        // (e-mail addresses, spec 134 K0.10).
-        expect(STROM_DATA_VERSION).toBe(27);
+        // (e-mail addresses, spec 134 K0.10), 27 for what was said about
+        // houses (spec 030), 28 for the order of marriages set by hand (spec 152).
+        expect(STROM_DATA_VERSION).toBe(28);
         // A raise would stop an older build at its start (VersionError) — the
         // whole app, also an older exported HTML file: never raised again.
         const storage = readFileSync(new URL('../storage.ts', import.meta.url), 'utf8');

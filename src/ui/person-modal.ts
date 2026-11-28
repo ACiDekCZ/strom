@@ -412,7 +412,7 @@ export const personModalMethods = uiModule({
         const data = DataManager.getData();
         const FP = strings.familyPages;
         const families = partnershipsInOrder(data, person!.partnerships.map(id => data.partnerships[id])
-            .filter((u): u is NonNullable<typeof u> => !!u && familyHasWindowPage(data, index!, u)));
+            .filter((u): u is NonNullable<typeof u> => !!u && familyHasWindowPage(data, index!, u)), person!.id);
         const famItem = (uid: string, label: string): string =>
             `<button type="button" role="menuitem" class="pm-rod-item" data-rod-act="family" data-fam="${esc(uid)}">${esc(label)}</button>`;
         const famLabel = (u: typeof families[number]): string => FP.fam.menu(familyFirstNames(data, u, getCurrentLanguage()));

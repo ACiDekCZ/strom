@@ -230,6 +230,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         undo: 'Cofnij',
         redo: 'Ponów',
         addPerson: (name: string) => `dodanie osoby ${name}`,
+        marriageOrder: (name: string) => `Kolejność małżeństw: ${name}`,
         editPerson: (name: string) => `edycja osoby ${name}`,
         portrait: (name: string) => `portret osoby ${name}`,
         unionPhoto: (a: string, b: string) => `zdjęcie pary ${a} i ${b}`,

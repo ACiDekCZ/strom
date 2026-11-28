@@ -53,6 +53,7 @@ import { cleanEmails, emailOfLine } from './person-contact.js';
 import { isPoolRef, poolIdOf } from './image-ref.js';
 import { imageMetaOf } from './image-meta.js';
 import { sameImageSync } from './image-equal.js';
+import { marriageOrder } from './marriage-order.js';
 
 /** What to leave out of a GEDCOM export (the export dialog's Content section). */
 export interface GedcomExportOptions {
@@ -343,6 +344,13 @@ export const SURNAME_GROUPS_MARKER = 'Strom surname-variant groups';
 export const STROM_LINE_TAG = '_STROM_LINE';
 /** In the header: the file says which lineage corrections there are (any person without the tag has none). */
 export const STROM_LINES_TAG = '_STROM_LINES';
+/**
+ * Under INDI: the order of the person's FAMS lines is the order of the
+ * marriages set by hand (`1 _STROM_FAMS_ORDER MANUAL`, spec 152); read back
+ * from Strom's own files only. Without it the FAMS lines are in the order by
+ * dates and the person is ordered by dates.
+ */
+export const STROM_FAMS_ORDER_TAG = '_STROM_FAMS_ORDER';
 /** Separates spellings within one group inside the header NOTE. */
 export const SURNAME_GROUP_SEP = ' | ';
 /**
@@ -1843,6 +1851,13 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         if (sexOrigin?.kind) lines.push(`1 _STROM_SEX_ORIGIN ${researchOriginValue(sexOrigin)}`);
         const lineTag = lineTagOf(personId);
         if (lineTag) lines.push(`1 ${STROM_LINE_TAG} ${lineTag}`);
+        // The FAMS lines below in the order of the marriages (spec 152): set
+        // by hand, said so when two or more of the person's families are in the file.
+        const famsOrder = marriageOrder(data, personId, { standIns: 'last' });
+        if (person.marriageOrderManual === true
+            && marriageOrder(data, personId).filter(id => partnershipIdMap.has(id)).length >= 2) {
+            lines.push(`1 ${STROM_FAMS_ORDER_TAG} MANUAL`);
+        }
 
         // Birth (with the citations of the birth entry: 2 SOUR)
         const birthNoted = notedDate(notedBirth, person, 'birthDate', person.birthDate);
@@ -2057,8 +2072,10 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             if (att.places.some(p => atOwner(p, q => 'personId' in q && q.personId === personId))) pushMediaSlot(att, 1, 'person');
         }
 
-        // Family as spouse (FAMS) - partnerships where this person is a partner
-        for (const partnershipId of person.partnerships) {
+        // Family as spouse (FAMS) - partnerships where this person is a partner,
+        // in the valid order of the marriages (marriageOrder, spec 152), the
+        // "?" stand-in families after them.
+        for (const partnershipId of famsOrder) {
             const famId = partnershipIdMap.get(partnershipId);
             if (famId) {
                 lines.push(`1 FAMS ${famId}`);

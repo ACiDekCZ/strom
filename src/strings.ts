@@ -1978,6 +1978,23 @@ const stringsEN = {
     // The marriage-order pill in the dense spacing: the marriage's number only (the bubble says it all)
     marriageOrder: {
         short: (n: number) => `∞ ${n}`,
+        // The order of a person's marriages set by hand (spec 152)
+        title: 'Order of marriages',
+        dialogTitle: (name: string) => `Order of marriages: ${name}`,
+        stateAuto: 'Order: by dates',
+        stateManual: 'Order: arranged by hand',
+        byDates: 'By dates',
+        moveUp: (name: string) => `Move ${name} up`,
+        moveDown: (name: string) => `Move ${name} down`,
+        position: (name: string, n: number, m: number) => `${name}: ${n} of ${m}`,
+        clash: 'The order does not match the wedding dates.',
+        clashPage: 'Marriages arranged by hand · The order does not match the wedding dates.',
+        // "3. Anna Kmínková (children from 1879) after 2. Terezie Jeřabinová (⚭ 1885)": the union placed later though dated earlier first
+        clashDetail: (later: { n: number; partner: string; when: string }, earlier: { n: number; partner: string; when: string }, more: number) =>
+            `${later.n}. ${later.partner} (${later.when}) after ${earlier.n}. ${earlier.partner} (${earlier.when})${more > 0 ? ` … and ${more} more` : ''}`,
+        // The end of a union in the clash detail ("end 1870")
+        endFrom: (y: string) => `end ${y}`,
+        added: 'Added at the end of the order set by hand.',
     },
 
     // Sticky generation labels
@@ -6428,6 +6445,8 @@ const stringsEN = {
     validation: {
         // A shared event whose copies differ (spec 085 §4)
         groupShared: 'Shared events',
+        // A person's marriages set in an order against their dates (spec 152 §4)
+        marriageOrderClash: (name: string) => `${name}: the marriage order set by hand does not match the dates`,
         // Godparents and witnesses recorded by name who are probably in the tree (spec 085 §6, 6g)
         nameLinkLead: (n: number) => n === 1
             ? '1 godparent or witness recorded by name matches a person in the tree.'
@@ -7504,6 +7523,7 @@ const stringsEN = {
         valPhotoUnsafeData: 'Photo is not a supported image',
         valPartnerAgeGap: 'Extreme age difference between partners',
         valPossibleDuplicate: 'Possible duplicate person (same name and birth year)',
+        valMarriageOrderClash: 'Marriage order set by hand does not match the dates',
         valImportMerge: 'Two people probably merged into one when a GEDCOM file was imported (Strom 3.8.1 and older). Import the original GEDCOM file again as a new tree.',
         valPlaceSpelling: 'One place written several ways',
         valRecurringGodparent: 'A godparent who keeps turning up — often a relative',
@@ -9118,6 +9138,8 @@ const stringsEN = {
         undo: 'Undo',
         redo: 'Redo',
         addPerson: (name: string) => `adding ${name}`,
+        // A person's marriages put in order by hand or back by dates (spec 152)
+        marriageOrder: (name: string) => `Order of marriages: ${name}`,
         editPerson: (name: string) => `editing ${name}`,
         portrait: (name: string) => `portrait of ${name}`,
         unionPhoto: (a: string, b: string) => `the couple’s photo of ${a} and ${b}`,
@@ -15596,6 +15618,21 @@ const stringsCZ: StringsType = {
     // The marriage-order pill in the dense spacing: the marriage's number only (the bubble says it all)
     marriageOrder: {
         short: (n: number) => `∞ ${n}`,
+        // The order of a person's marriages set by hand (spec 152)
+        title: 'Pořadí sňatků',
+        dialogTitle: (name: string) => `Pořadí sňatků: ${name}`,
+        stateAuto: 'Pořadí: podle dat',
+        stateManual: 'Pořadí: seřazeno ručně',
+        byDates: 'Podle dat',
+        moveUp: (name: string) => `Posunout výš: ${name}`,
+        moveDown: (name: string) => `Posunout níž: ${name}`,
+        position: (name: string, n: number, m: number) => `${name}: ${n}. ze ${m}`,
+        clash: 'Pořadí neodpovídá datům sňatků.',
+        clashPage: 'Sňatky seřazené ručně · Pořadí neodpovídá datům sňatků.',
+        clashDetail: (later: { n: number; partner: string; when: string }, earlier: { n: number; partner: string; when: string }, more: number) =>
+            `${later.n}. ${later.partner} (${later.when}) až po ${earlier.n}. ${earlier.partner} (${earlier.when})${more > 0 ? ` … a další ${more}` : ''}`,
+        endFrom: (y: string) => `konec ${y}`,
+        added: 'Přidáno na konec ručního pořadí.',
     },
 
     // Sticky generation labels
@@ -19940,6 +19977,7 @@ const stringsCZ: StringsType = {
     validation: {
         // A shared event whose copies differ (spec 085 §4)
         groupShared: 'Společné události',
+        marriageOrderClash: (name: string) => `${name}: ruční pořadí sňatků neodpovídá datům`,
         // Kmotři a svědci zapsaní jménem, kteří jsou nejspíš ve stromu (spec 085 §6, 6g)
         nameLinkLead: (n: number) => n === 1
             ? '1 kmotr či svědek zapsaný jménem odpovídá osobě ve stromu.'
@@ -20998,6 +21036,7 @@ const stringsCZ: StringsType = {
         valPhotoUnsafeData: 'Fotka není podporovaný obrázek',
         valPartnerAgeGap: 'Extrémní věkový rozdíl partnerů',
         valPossibleDuplicate: 'Možná duplicitní osoba (stejné jméno a rok narození)',
+        valMarriageOrderClash: 'Ruční pořadí sňatků neodpovídá datům',
         valImportMerge: 'Nejspíš dvě osoby sloučené do jedné při importu souboru GEDCOM (Strom 3.8.1 a starší). Řešení: původní soubor GEDCOM importovat znovu jako nový strom.',
         valPlaceSpelling: 'Jedno místo zapsané víckrát jinak',
         valRecurringGodparent: 'Kmotr, který se opakuje — bývá to příbuzný',
@@ -22592,6 +22631,7 @@ const stringsCZ: StringsType = {
         undo: 'Vrátit',
         redo: 'Znovu',
         addPerson: (name: string) => `přidání osoby ${name}`,
+        marriageOrder: (name: string) => `Pořadí sňatků: ${name}`,
         editPerson: (name: string) => `úprava osoby ${name}`,
         portrait: (name: string) => `portrét osoby ${name}`,
         unionPhoto: (a: string, b: string) => `fotka svazku ${a} a ${b}`,
@@ -28901,6 +28941,21 @@ const stringsDE: StringsType = {
     // The marriage-order pill in the dense spacing: the marriage's number only (the bubble says it all)
     marriageOrder: {
         short: (n: number) => `∞ ${n}`,
+        // The order of a person's marriages set by hand (spec 152)
+        title: 'Reihenfolge der Ehen',
+        dialogTitle: (name: string) => `Reihenfolge der Ehen: ${name}`,
+        stateAuto: 'Reihenfolge: nach Daten',
+        stateManual: 'Reihenfolge: von Hand geordnet',
+        byDates: 'Nach Daten',
+        moveUp: (name: string) => `${name} nach oben`,
+        moveDown: (name: string) => `${name} nach unten`,
+        position: (name: string, n: number, m: number) => `${name}: ${n}. von ${m}`,
+        clash: 'Die Reihenfolge passt nicht zu den Heiratsdaten.',
+        clashPage: 'Ehen von Hand geordnet · Die Reihenfolge passt nicht zu den Heiratsdaten.',
+        clashDetail: (later: { n: number; partner: string; when: string }, earlier: { n: number; partner: string; when: string }, more: number) =>
+            `${later.n}. ${later.partner} (${later.when}) erst nach ${earlier.n}. ${earlier.partner} (${earlier.when})${more > 0 ? ` … und ${more} weitere` : ''}`,
+        endFrom: (y: string) => `Ende ${y}`,
+        added: 'Am Ende der von Hand gesetzten Reihenfolge eingefügt.',
     },
 
     // Sticky generation labels
@@ -33216,6 +33271,7 @@ const stringsDE: StringsType = {
     validation: {
         // A shared event whose copies differ (spec 085 §4)
         groupShared: 'Gemeinsame Ereignisse',
+        marriageOrderClash: (name: string) => `${name}: die von Hand gesetzte Reihenfolge der Ehen passt nicht zu den Daten`,
         // Namentlich eingetragene Paten und Zeugen, die wohl im Stammbaum sind (spec 085 §6, 6g)
         nameLinkLead: (n: number) => n === 1
             ? '1 namentlich eingetragener Pate oder Zeuge entspricht einer Person im Stammbaum.'
@@ -34247,6 +34303,7 @@ const stringsDE: StringsType = {
         valPhotoUnsafeData: 'Foto ist kein unterstütztes Bild',
         valPartnerAgeGap: 'Extremer Altersunterschied zwischen Partnern',
         valPossibleDuplicate: 'Mögliche doppelte Person (gleicher Name und Geburtsjahr)',
+        valMarriageOrderClash: 'Von Hand gesetzte Reihenfolge der Ehen passt nicht zu den Daten',
         valImportMerge: 'Wahrscheinlich zwei Personen, die beim Import einer GEDCOM-Datei zu einer verschmolzen sind (Strom 3.8.1 und älter). Die ursprüngliche GEDCOM-Datei erneut als neuen Stammbaum importieren.',
         valPlaceSpelling: 'Ein Ort auf mehrere Arten geschrieben',
         valRecurringGodparent: 'Ein Pate, der immer wieder auftaucht — oft ein Verwandter',
@@ -35825,6 +35882,7 @@ const stringsDE: StringsType = {
         undo: 'Rückgängig',
         redo: 'Wiederholen',
         addPerson: (name: string) => `${name} hinzufügen`,
+        marriageOrder: (name: string) => `Reihenfolge der Ehen: ${name}`,
         editPerson: (name: string) => `${name} bearbeiten`,
         portrait: (name: string) => `Porträt von ${name}`,
         unionPhoto: (a: string, b: string) => `Paarfoto von ${a} und ${b}`,

@@ -15,6 +15,7 @@ import { PrivacyMode } from './privacy.js';
 import { getStringsForLang } from './strings.js';
 import { sourceEntryText, sourcePlaceParts } from './source-location.js';
 import { formatFlexDate, parseFlexDate, yearOf } from './dates.js';
+import { marriageOrder } from './marriage-order.js';
 import { sortCoupleEvents } from './events.js';
 import { CitationRef, shownCitationsOn } from './citation-order.js';
 import { shownNameOrEmpty } from './person-name.js';
@@ -1342,10 +1343,10 @@ function lineRowHtml(id: PersonId, line: PageLine, ctx: BookCtx, members: Readon
         sub += `<p class="sp-row-sub">${esc(F.childWord[gKey(p)])} · ${fam}</p>`;
     }
     if (young) sub += `<p class="sp-row-note">${esc(F.diedChild[gKey(p)])}</p>`;
-    const unions = p.partnerships.map(uid => ctx.tree.partnerships[uid]).filter((u): u is Partnership => !!u)
-        .map((u, i) => ({ u, i, y: yearOf(u.startDate) }))
-        .sort((a, b) => (a.y ?? Infinity) - (b.y ?? Infinity) || a.i - b.i)
-        .map(x => lineUnionHtml(x.u, id, ctx)).filter(Boolean);
+    // The valid order of the marriages (marriageOrder, spec 152), stand-in families after them.
+    const unions = marriageOrder(ctx.tree, id, { standIns: 'last' }).map(uid => ctx.tree.partnerships[uid])
+        .filter((u): u is Partnership => !!u)
+        .map(u => lineUnionHtml(u, id, ctx)).filter(Boolean);
     return `<div class="sp-row${young ? ' sp-row--young' : ''}"><p class="sp-row-main">${name}${yrs}${meta ? `<span class="sp-meta"> · ${esc(meta)}</span>` : ''}</p>`
         + `${sub}${unions.length ? `<ul class="sp-unions">${unions.join('')}</ul>` : ''}</div>`;
 }
