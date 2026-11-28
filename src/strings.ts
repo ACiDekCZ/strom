@@ -28769,7 +28769,7 @@ const stringsDE: StringsType = {
         settingHint: 'Die gespeicherte Hausseite, das Familienbuch und die Familienseiten zeigen die Bilder von Häusern und Orten unter freier Lizenz aus dem Web; ohne Internet bleibt die Bildunterschrift mit dem Link. Nur Link: Bildunterschrift und Link.',
         bookSwitch: 'Fotos der Häuser aus dem Web',
         // The saved house page's dialog (spec 151 §7): the switch's hint.
-        fileHint: 'Sie werden beim Öffnen der Datei geladen; ohne Internet bleibt die Bildunterschrift mit dem Link.',
+        fileHint: 'Die Fotos werden beim Öffnen der Datei geladen; ohne Internet bleibt die Bildunterschrift mit dem Link.',
         bookSwitchHint: 'Ein: Die Bilder von Häusern und Orten unter freier Lizenz werden aus dem Web geladen (ohne Internet bleibt die Bildunterschrift mit dem Link). Aus: nur Bildunterschrift und Link. Dieselbe Einstellung steht unter Einstellungen → Daten.',
     },
 

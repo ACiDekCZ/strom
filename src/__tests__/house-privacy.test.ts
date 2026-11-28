@@ -61,9 +61,9 @@ describe('houseOutputFilter', () => {
         expect(r.hidden.events).toBe(1);
     });
 
-    it('location: none for a house with people of the last ~100 years, kept for a house of the 19th century', () => {
-        expect(out.location).toBeNull();
-        expect(out.hidden.location).toBe(true);
+    it('location (spec 145 T10): kept for a house with people of the last ~100 years too, and for a house of the 19th century', () => {
+        expect(out.location).not.toBeNull();
+        expect(out.hidden.location).toBe(false);
         const old = houseOutputFilter(houseOf(data, OLD_HOUSE_ID), null, data, HOUSE_NOW);
         expect(old.location).toEqual({ lat: 49.6, lng: 15.3 });
         expect(old.hidden.location).toBe(false);
@@ -77,11 +77,11 @@ describe('houseOutputFilter', () => {
         expect(r.holders.find(h => h.item.id === 'h3')!.noYears).toBe(false);
     });
 
-    it('without the research: the tree\'s people and facts only, the location of the person\'s word judged the same', () => {
+    it('without the research: the tree\'s people and facts only, the house\'s own location (spec 145 T10)', () => {
         const r = houseOutputFilter(house, null, data, HOUSE_NOW);
         expect(r.timeline).toEqual([]);
         expect(r.holders).toEqual([]);
-        expect(r.location).toBeNull();
+        expect(r.location).toEqual({ lat: 49.5, lng: 15.2 });
     });
 
     it('one context serves every house of an output', () => {
@@ -107,11 +107,11 @@ describe('isRecentPerson', () => {
 });
 
 describe('houses in an export under privacy (spec 030 §10)', () => {
-    it('a house of people of the last ~100 years loses its location and name; a house of the 19th century keeps them', () => {
+    it('a house of people of the last ~100 years loses its name, keeps its location (spec 145 T10); a house of the 19th century keeps both', () => {
         const data = houseTree();
         for (const mode of ['initials', 'anonymous', 'minimal'] as const) {
             const out = applyLivingPrivacy(data, mode, 2026);
-            expect(out.houses?.[HOUSE_ID]).toBeUndefined();
+            expect(out.houses?.[HOUSE_ID]).toEqual({ location: { lat: 49.5, lng: 15.2, how: 'manual' } });
             expect(out.houses?.[OLD_HOUSE_ID]).toEqual({ name: 'Na Mlýnku', location: { lat: 49.6, lng: 15.3, how: 'confirmed' } });
         }
         // Full data without a gift's choices: the tree as it is.
@@ -122,10 +122,10 @@ describe('houses in an export under privacy (spec 030 §10)', () => {
         const data = houseTree();
         data.houses![HOUSE_ID] = { ...data.houses![HOUSE_ID], merged: ['belokamen|9'], revealInOutputs: ['e9'] };
         const out = applyLivingPrivacy(data, 'initials', 2026);
-        expect(out.houses?.[HOUSE_ID]).toEqual({ merged: ['belokamen|9'], revealInOutputs: ['e9'] });
+        expect(out.houses?.[HOUSE_ID]).toEqual({ location: { lat: 49.5, lng: 15.2, how: 'manual' }, merged: ['belokamen|9'], revealInOutputs: ['e9'] });
     });
 
-    it('a house joined to a protected one without a fact of its own loses its name and location too', () => {
+    it('a house joined to a protected one without a fact of its own loses its name too, keeps its location (spec 145 T10)', () => {
         const data = houseTree();
         data.houses!['belokamen|9'] = { name: 'U Starého', location: { lat: 49.9, lng: 15.9, how: 'confirmed' }, merged: ['belokamen|5'] };
         data.houses!['belokamen|5'] = { name: 'Na Vršku' };
@@ -134,7 +134,7 @@ describe('houses in an export under privacy (spec 030 §10)', () => {
         data.houses!['belokamen|7'] = { name: 'U Lípy', merged: [HOUSE_ID], split: [HOUSE_ID] };
         for (const mode of ['initials', 'anonymous', 'minimal'] as const) {
             const out = applyLivingPrivacy(data, mode, 2026);
-            expect(out.houses?.['belokamen|9']).toEqual({ merged: ['belokamen|5'] });
+            expect(out.houses?.['belokamen|9']).toEqual({ location: { lat: 49.9, lng: 15.9, how: 'confirmed' }, merged: ['belokamen|5'] });
             expect(out.houses?.['belokamen|5']).toBeUndefined();
             expect(out.houses?.['belokamen|7']?.name).toBe('U Lípy');
             expect(out.houses?.[OLD_HOUSE_ID]?.name).toBe('Na Mlýnku');

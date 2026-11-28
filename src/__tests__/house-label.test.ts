@@ -113,16 +113,16 @@ describe('the round\'s texts (questions 2, 10, 12, 28, 30, 44)', () => {
         expect(pos('pl')).toEqual(['Położenie ustawione ręcznie', 'Położenie potwierdzone', 'Położenie według badań · wysoka pewność']);
     });
 
-    it('the book\'s switch for the last 100 years (44)', () => {
+    it('the book\'s switch for the last 100 years (44); the house location no longer by it (145 T10)', () => {
         const sw = (l: 'cs' | 'en' | 'de' | 'pl') => [S(l).book.dlg.houseRecent, S(l).book.dlg.houseRecentHint];
         expect(sw('cs')).toEqual(['Posledních 100 let jen jménem',
-            'Lidé z posledních zhruba 100 let jen jménem a rolí, bez dat; jejich události, citlivé události a poloha domu se neuvádějí.']);
+            'Lidé z posledních zhruba 100 let jen jménem a rolí, bez dat; jejich události a citlivé události se neuvádějí.']);
         expect(sw('en')).toEqual(['Last 100 years by name only',
-            'People from roughly the last 100 years appear by name and role only, without dates; their events, sensitive events and the house location are left out.']);
+            'People from roughly the last 100 years appear by name and role only, without dates; their events and sensitive events are left out.']);
         expect(sw('de')).toEqual(['Letzte 100 Jahre nur mit Namen',
-            'Personen aus etwa den letzten 100 Jahren nur mit Namen und Rolle, ohne Daten; ihre Ereignisse, sensible Ereignisse und die Lage des Hauses entfallen.']);
+            'Personen aus etwa den letzten 100 Jahren nur mit Namen und Rolle, ohne Daten; ihre Ereignisse und sensible Ereignisse entfallen.']);
         expect(sw('pl')).toEqual(['Ostatnie 100 lat tylko z nazwiska',
-            'Osoby z mniej więcej ostatnich 100 lat tylko z imienia, nazwiska i roli, bez dat; ich wydarzenia, wydarzenia wrażliwe i położenie domu są pomijane.']);
+            'Osoby z mniej więcej ostatnich 100 lat tylko z imienia, nazwiska i roli, bez dat; ich wydarzenia i wydarzenia wrażliwe są pomijane.']);
     });
 });
 
