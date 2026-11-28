@@ -3388,8 +3388,8 @@ class DataManagerClass {
         if (this.isPersonLocked(id)) {
             if (updates.isLocked !== undefined) {
                 this.commitMutation(strings.undo.editPerson(auditPersonName(person)));
-            } else {
-                this.pendingBefore = null;
+            } else if (!this.batchActive) {
+                this.pendingBefore = null;   // inside a batch the snapshot is the batch's
             }
             return person;
         }
@@ -3549,7 +3549,7 @@ class DataManagerClass {
         }
 
         if (JSON.stringify(person) === personBefore) {
-            this.pendingBefore = null;   // nothing changed — no undo step, no toast
+            if (!this.batchActive) this.pendingBefore = null;   // nothing changed — no undo step, no toast (inside a batch the snapshot is the batch's)
             return person;
         }
         this.commitMutation(strings.undo.editPerson(auditPersonName(person)));
@@ -6851,7 +6851,7 @@ class DataManagerClass {
                 strings.auditLog.repairedIssue(desc)
             );
         } else {
-            this.pendingBefore = null;   // nothing changed — drop the snapshot
+            if (!this.batchActive) this.pendingBefore = null;   // nothing changed — drop the snapshot (inside a batch it is the batch's)
         }
 
         return repaired;

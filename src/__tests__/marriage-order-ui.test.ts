@@ -178,6 +178,18 @@ describe('Save in the relationships editor\'s session (spec 152 §1, §3)', () =
         expect(h().marriageOrderManual).toBeUndefined();
     });
 
+    it('a person update that changes nothing inside the batch does not lose the step either', () => {
+        expect(DataManager.beginEditSession()).toBe(true);
+        DataManager.runBatch(null, () => {
+            DataManager.updatePerson(P('H'), { firstName: h().firstName });
+            saveMarriageOrder(P('H'), [U('u3'), U('u1'), U('u2')], true);
+        });
+        DataManager.commitEditSession(null);
+        expect(UndoManager.peekUndoDescription()).toBe('Pořadí sňatků: Josef Ostružina');
+        DataManager.undo();
+        expect(h().marriageOrderManual).toBeUndefined();
+    });
+
     it('"By dates" clears the mark in the same step, the list stays', () => {
         DataManager.setMarriageOrder(P('H'), [U('u3'), U('u1'), U('u2')]);
         expect(DataManager.beginEditSession()).toBe(true);
