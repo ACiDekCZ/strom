@@ -257,14 +257,15 @@ describe('a decision soon after another one (091, verification 1128 finding 1)',
 
 describe('"Order adjusted by the AI check" (091, verification 1128 finding 2)', () => {
     const steps = [{ kind: 'people-empty' }, { kind: 'line-stuck', subject: 'G0002' }];
+    const why = { en: 'first' };
 
     it('only when the AI\'s order placed at least one of the report\'s steps', () => {
         // The research no longer has the steps the AI ordered: nothing moved, no sentence.
-        expect(aiOrderPlacesSteps(steps, [{ kind: 'queue-empty' }, { kind: 'line-stuck', subject: 'G0001' }])).toBe(false);
+        expect(aiOrderPlacesSteps(steps, [{ kind: 'queue-empty', why }, { kind: 'line-stuck', subject: 'G0001', why }])).toBe(false);
         expect(aiOrderPlacesSteps(steps, undefined)).toBe(false);
         expect(aiOrderPlacesSteps(steps, [])).toBe(false);
-        expect(aiOrderPlacesSteps(steps, [{ kind: 'queue-empty' }, { kind: 'line-stuck', subject: 'G0002' }])).toBe(true);
-        expect(aiOrderPlacesSteps(steps, [{ kind: 'line-stuck' }])).toBe(true);
+        expect(aiOrderPlacesSteps(steps, [{ kind: 'queue-empty', why }, { kind: 'line-stuck', subject: 'G0002', why }])).toBe(true);
+        expect(aiOrderPlacesSteps(steps, [{ kind: 'line-stuck', why }])).toBe(true);
     });
 
     it('one full stop after the day in every language', () => {
