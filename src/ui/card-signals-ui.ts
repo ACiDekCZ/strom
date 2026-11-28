@@ -192,9 +192,10 @@ export const cardSignalsUiMethods = uiModule({
                 : `<div class="${cls}" role="menuitem" tabindex="-1" data-action="${action}">${body}</div>`;
         };
         // The tree check of one person (spec 091 §1): a tree with a research only, no mark (the choice opens first).
+        // Not for a ghost of a view link: its own block stays on top of its menu (its page still has "Person check ›").
         const treeId = TreeManager.getActiveTreeId();
         const health = treeId && TreeManager.getTreeMetadata(treeId)?.research && !DataManager.isViewMode()
-            && !DataManager.getData().persons[personId]?.isPlaceholder
+            && !DataManager.getData().persons[personId]?.isPlaceholder && !this.viewLinkGhostOf(personId)
             ? item('health-person', 'health', '<span class="menu-act-glyph" aria-hidden="true">✓</span>', strings.health.menuPerson) : '';
         if (!s) return health;
         const glyph = (a: ActionSignal): string => `<span class="menu-signal-glyph signal-${a}" aria-hidden="true">${ACTION_GLYPH[a]}</span>`;

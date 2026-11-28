@@ -104,6 +104,8 @@ export interface HealthRun {
 
 let run: HealthRun | null = null;
 let returnFocus: HTMLElement | null = null;
+/** The toast of an import that brought nothing to review ("Report ›"): it goes once another window takes over. */
+let cleanImportToast: { close(): void } | null = null;
 
 const OPEN_KEY = 'strom.health.open';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -221,7 +223,14 @@ export const treeHealthMethods = uiModule({
      * report is kept with the tree. `opts.section` opens and scrolls to one
      * section (the Data issues for every former entry of the validation).
      */
+    /** The clean import's toast closed: another window (a merge guide, a report) came over it. */
+    closeCleanImportToast(): void {
+        cleanImportToast?.close();
+        cleanImportToast = null;
+    },
+
     async openTreeHealthReport(opts: HealthReportOptions = {}): Promise<void> {
+        this.closeCleanImportToast();
         const treeId = opts.treeId ?? TreeManager.getActiveTreeId();
         if (!treeId) return;
         const meta = TreeManager.getTreeMetadata(treeId as TreeId);
@@ -267,7 +276,7 @@ export const treeHealthMethods = uiModule({
         // After an import that brought nothing to review: a toast, the report a click away (D1).
         const e = report.errors;
         if (opts.quietWhenClean && e.errors + e.warnings + e.traces === 0) {
-            this.showToast(strings.health.importClean, 8000, {
+            cleanImportToast = this.showToast(strings.health.importClean, 8000, {
                 kind: 'tree-health', closable: true,
                 action: { label: strings.health.report, run: () => void this.openTreeHealthReport({ ...opts, quietWhenClean: false, onClose: undefined }) },
             });

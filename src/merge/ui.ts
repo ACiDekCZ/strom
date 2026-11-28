@@ -686,6 +686,8 @@ class MergerUIClass {
 
         // A merge saved before the guide existed had its comparison run.
         this.renderValidationBanner();
+        // An import's "nothing to review · Report ›" belongs to the tree before; the guide's own messages follow.
+        getUI().closeCleanImportToast();
         modal.classList.add('active');
         this.wizard.open(this.wizardSource(), { compared: this.resumedState });
     }

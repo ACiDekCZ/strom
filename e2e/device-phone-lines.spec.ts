@@ -225,11 +225,11 @@ async function overlapping(page: Page, sel: string): Promise<string[]> {
 const L = {
     en: {
         actions: (n: string) => `Line actions · ${n}`, up: 'Move up', down: 'Move down', top: 'Move to the top', pause: 'Pause', end: 'End…',
-        show: 'Show in tree', workHere: '“Work on this line” (agent) is on Pracovna.', only: 'Only on the computer with the research.',
+        show: 'Show in tree', check: 'Check the line…', workHere: '“Work on this line” (agent) is on Pracovna.', only: 'Only on the computer with the research.',
     },
     de: {
         actions: (n: string) => `Aktionen der Linie · ${n}`, up: 'Nach oben', down: 'Nach unten', top: 'An den Anfang', pause: 'Pausieren', end: 'Beenden…',
-        show: 'Im Stammbaum zeigen', workHere: '„An dieser Linie arbeiten“ (Agent) ist auf Pracovna.', only: 'Nur auf dem Computer mit der Forschung.',
+        show: 'Im Stammbaum zeigen', check: 'Linie prüfen…', workHere: '„An dieser Linie arbeiten“ (Agent) ist auf Pracovna.', only: 'Nur auf dem Computer mit der Forschung.',
     },
 } as const;
 
@@ -265,7 +265,7 @@ test.describe('a line\'s actions on a phone of the home network', () => {
                 await expect(sheet).toBeVisible();
                 await expect(sheet.locator('.bottom-sheet-menu-title')).toHaveText(L[lang].actions('Hřibík a jeho sourozenci'));
                 const items = sheet.locator('.bottom-sheet-item .bottom-sheet-label');
-                await expect(items).toHaveText([L[lang].up, L[lang].top, L[lang].pause, L[lang].end, L[lang].show].map(t => new RegExp(`^${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)));
+                await expect(items).toHaveText([L[lang].up, L[lang].top, L[lang].pause, L[lang].end, L[lang].show, L[lang].check].map(t => new RegExp(`^${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)));
                 await expect(sheet.locator('.bottom-sheet-quiet')).toHaveText(L[lang].workHere);
                 // Through the bridge: no mark of the terminal or the agent.
                 await expect(sheet.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
