@@ -377,6 +377,11 @@ export const healthErrorsMethods = uiModule({
                     void inTree(() => { this.separateDivergentShared(share); });
                     return;
                 }
+                case 'openRelationships': {
+                    const pid = el.dataset.personId ?? '';
+                    if (pid) void this.openRelationshipsFromHealth(treeId, pid);
+                    return;
+                }
                 case 'openShared': {
                     const share = el.dataset.share ?? '';
                     if (share) void this.openSharedFromHealth(treeId, share);
@@ -543,7 +548,23 @@ export const healthErrorsMethods = uiModule({
      */
     validationRowExtra(issue: ValidationIssue, treeId: string, data: StromData): ValidationRowExtra | null {
         if (issue.type === 'sharedCopiesDiffer') return this.sharedDiffRowExtra(issue, treeId, data);
+        if (issue.type === 'marriageOrderClash') return this.marriageOrderRowExtra(issue);
         return this.duplicateVerdictRowExtra(issue, treeId, data);
+    },
+
+    /**
+     * An order of marriages set by hand that goes against the dates (spec 152
+     * §4): "Relationships…" opens the person's Relationships, where the order
+     * is moved or put back by dates; nothing to fix here.
+     */
+    marriageOrderRowExtra(issue: ValidationIssue): ValidationRowExtra | null {
+        const id = issue.personIds?.[0];
+        if (!id) return null;
+        const pid = this.escapeHtml(id);
+        return {
+            actionsHtml: `<button type="button" class="vq-shared-open" data-vq="openRelationships" data-person-id="${pid}"`
+                + ` data-focus-key="rel:${pid}">${this.escapeHtml(strings.treeManager.openRelationships)}</button>`,
+        };
     },
 
     /**
@@ -922,6 +943,13 @@ export const healthErrorsMethods = uiModule({
         if (TreeManager.getActiveTreeId() !== treeId) return;
         const copy = this.divergentCopyOf(shareId);
         if (copy) this.openEventEditorFor(copy.personId, copy.eventId);
+    },
+
+    /** "Relationships…" of a finding: the dialogs closed as on the way to the person, the person's Relationships open. */
+    async openRelationshipsFromHealth(treeId: string, personId: string): Promise<void> {
+        await this.focusPersonFromHealth(treeId, personId);
+        if (TreeManager.getActiveTreeId() !== treeId || !DataManager.getPerson(personId as PersonId)) return;
+        this.showRelationshipsPanel(personId as PersonId);
     },
 
     async focusPersonFromHealth(treeId: string, personId: string): Promise<void> {

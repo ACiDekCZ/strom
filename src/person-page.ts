@@ -36,6 +36,7 @@ import { isPendingImageUrl } from './research-image-refs.js';
 import { imageMetaOf } from './image-meta.js';
 import { imgGlyphHtml, imgStateAttr, type ImgState } from './ui/image-slot.js';
 import { nameSourceCodes, storyBasisBodyHtml, storyBasisEmpty, storyBasisHead, storyBasisShown, storyBasisWords, storyFactText } from './story-sources.js';
+import { marriageOrderClash } from './marriage-order.js';
 import { storyProseHtml, coupleStories, coupleStoryYears, splitProseLead, partnershipsInOrder, partnershipSortKey } from './story-text.js';
 import { excerptImageUrl } from './excerpts.js';
 import { personSourceRows, lifeEventLabel, coupleEventLabelIn, PersonSourceRow } from './person-sources.js';
@@ -229,6 +230,8 @@ export interface PersonPageContext {
     health?: { last: string | null };
     /** Read-only mode or a locked person: no links into the research. */
     readOnly?: boolean;
+    /** The person may be edited here (not read-only, the person and the tree not locked): the window's edit links (spec 152 §2). */
+    canEdit?: boolean;
     /** A tree already protected once for many pages (protectPersonPageTree; a set of pages, §8). */
     protected?: ProtectedPersonPageTree;
 }
@@ -274,6 +277,10 @@ export interface PersonPageData {
     storyDraft: boolean;
     changedAt?: string;
     readOnly: boolean;
+    /** The window's edit links are drawn (mode 'app' and the person editable, spec 152 §2); never in a file or print. */
+    canEdit: boolean;
+    /** The person's marriages are in an order set by hand that goes against their dates (the window's quiet note, spec 152 §4). */
+    marriageClash: boolean;
     /** What each content group holds (for the export dialog: a group with 0 is not offered). */
     counts: PersonPageGroupCounts;
     /**
@@ -579,7 +586,8 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         return {
             personId: id, lang: opts.lang, privacy: opts.privacy, groups, research: opts.research, tree,
             living: new Set(), history: [], historyPending: false, waiting: [], waitingOpen: 0, health: null, storyDraft: false,
-            readOnly: !!ctx.readOnly, counts: { history: 0, childEvents: 0, excerpts: 0, materials: 0, pdf: 0, sources: 0, research: 0 },
+            readOnly: !!ctx.readOnly, canEdit: false, marriageClash: false,
+            counts: { history: 0, childEvents: 0, excerpts: 0, materials: 0, pdf: 0, sources: 0, research: 0 },
             participations: [], places: [], geo: {}, rod: null, ancestors: null,
         };
     }
@@ -710,6 +718,9 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         storyDraft: groups.research && prot.drafts.has(id) && !!person.story?.text?.trim(),
         ...(ctx.changedAt ? { changedAt: ctx.changedAt } : {}),
         readOnly: !!ctx.readOnly,
+        canEdit: opts.mode === 'app' && !!ctx.canEdit,
+        // On the data as it is (the page's tree may hide a living child's birth under privacy).
+        marriageClash: opts.mode === 'app' && marriageOrderClash(data, id).clash,
         counts: { history: 0, childEvents: 0, excerpts: 0, materials: 0, pdf: 0, sources: 0, research: 0 },
         participations, places, geo,
         // A lineage's name is a surname: with initials or hidden names a living person's row is left out (§3.4).
@@ -1731,7 +1742,15 @@ function familyTreeHtml(c: Ctx): string {
     const core = !(d.parents.length || d.unions.length || d.solo.length) ? ''
         : upright ? familyTreeRailHtml(c, d, true) : familyTreeDesktopBothHtml(c, d) + familyTreeRailHtml(c, d);
     const tree = any ? `<div class="pp-fam pp-wide">${core}${familyTreeMoreHtml(c, d)}</div>` : '';
-    return section('family', c.P.sec.family, `${tree}${blocks}`);
+    // The order of the marriages (spec 152 §2): the window's link with two marriages or more, the person editable;
+    // its quiet note when the order set by hand goes against the dates. Never in a file or print.
+    const inWindow = c.app && c.opts.links === 'app';
+    const link = inWindow && c.page.canEdit && d.unions.length >= 2
+        ? `<button type="button" class="pp-act" data-pp-action="marriage-order">${esc(c.P.marriageOrderLink)}</button>` : '';
+    const head = link ? `<div class="pp-sec-head"><h2>${esc(c.P.sec.family)}</h2>${link}</div>` : '';
+    const note = inWindow && c.page.marriageClash && d.unions.length >= 2
+        ? `<p class="mo-ppnote"><span class="mo-dot" aria-hidden="true"></span>${esc(c.S.marriageOrder.clashPage)}</p>` : '';
+    return section('family', c.P.sec.family, `${note}${tree}${blocks}`, head);
 }
 
 /**

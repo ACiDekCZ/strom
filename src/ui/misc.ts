@@ -1234,6 +1234,11 @@ export const miscMethods = uiModule({
                         return;
                     }
                     // The person page: Esc closes the whole window, never a step back (spec 025).
+                    // "Order of marriages…" over the page (spec 152 §2): Esc = Cancel.
+                    if (currentDialog === 'marriage-order-modal') {
+                        this.closeMarriageOrderDialog();
+                        return;
+                    }
                     if (currentDialog === 'person-page-export-modal') {
                         this.closePersonPageExport();
                         return;

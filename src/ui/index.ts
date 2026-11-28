@@ -70,6 +70,7 @@ import { duplicateSuggestMethods } from './duplicate-suggest.js';
 import { relationModalMethods } from './relation-modal.js';
 import { dialogsMethods } from './dialogs.js';
 import { relationshipsPanelMethods } from './relationships-panel.js';
+import { marriageOrderDialogMethods } from './marriage-order-ui.js';
 import { searchMethods } from './search.js';
 import { importExportMethods, type AfterImportOptions } from './import-export.js';
 import { mergeUiMethods } from './merge-ui.js';
@@ -751,6 +752,10 @@ Object.assign(UIClass.prototype, dialogsMethods);
 type RelationshipsPanelMethods = typeof relationshipsPanelMethods;
 export interface UIClass extends RelationshipsPanelMethods {}
 Object.assign(UIClass.prototype, relationshipsPanelMethods);
+
+type MarriageOrderDialogMethods = typeof marriageOrderDialogMethods;
+export interface UIClass extends MarriageOrderDialogMethods {}
+Object.assign(UIClass.prototype, marriageOrderDialogMethods);
 
 type SearchMethods = typeof searchMethods;
 export interface UIClass extends SearchMethods {}

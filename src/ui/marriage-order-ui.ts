@@ -17,8 +17,12 @@
 
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
-import type { PartnershipId, PersonId, StromData } from '../types.js';
+import type { PartnershipId, Person, PersonId, StromData } from '../types.js';
 import { isMarriageOrderManual, marriageOrder, marriageOrderClash, type MarriageDateOverrides } from '../marriage-order.js';
+import { yearOf } from '../dates.js';
+import { shownNameOrEmpty } from '../person-name.js';
+import { TreeRenderer } from '../renderer.js';
+import { uiModule } from './module.js';
 
 /** A move of one union in the order. */
 export type MarriageOrderDir = 'up' | 'down';
@@ -293,4 +297,198 @@ export function afterMarriageOrderMove(root: HTMLElement, id: PartnershipId, dir
 /** After "By dates": the focus on the state (the button is gone), which a screen reader reads. */
 export function afterMarriageOrderByDates(root: HTMLElement): void {
     root.querySelector<HTMLElement>('.mo-state')?.focus();
+}
+
+// ─── The small dialog "Order of marriages" (spec 152 §2) ──────────────────────
+
+/** The overlay of the small dialog over the person page. */
+export const MARRIAGE_ORDER_DIALOG_ID = 'marriage-order-modal';
+
+/** The dialog's own order until Save (null = untouched, as the stored one). */
+interface MarriageOrderDialog {
+    personId: PersonId;
+    pendingOrder: PartnershipId[] | null;
+    pendingManual: boolean | null;
+    onSaved?: () => void;
+    opener: HTMLElement | null;
+}
+
+let dialog: MarriageOrderDialog | null = null;
+
+const dialogEl = (): HTMLElement | null => document.getElementById(MARRIAGE_ORDER_DIALOG_ID);
+
+/** The person may change the order here: not read-only, the person and the tree not locked. */
+function canEditOrder(personId: PersonId): boolean {
+    return !DataManager.isReadOnly() && !DataManager.isPersonLocked(personId);
+}
+
+/** "1842–1883", "* 1842", "† 1883" or ''. */
+function lifeYears(p: Person | undefined): string {
+    const b = yearOf(p?.birthDate), d = yearOf(p?.deathDate);
+    if (b !== null && d !== null) return `${b}–${d}`;
+    if (b !== null) return `* ${b}`;
+    return d !== null ? `† ${d}` : '';
+}
+
+/** The partner of the person in union `id` (undefined for a missing one). */
+function partnerOf(data: StromData, personId: PersonId, id: PartnershipId): Person | undefined {
+    const u = data.partnerships[id];
+    const other = u ? (u.person1Id === personId ? u.person2Id : u.person1Id) : undefined;
+    return other ? data.persons[other] : undefined;
+}
+
+const nameOf = (p: Person | undefined): string => (p && shownNameOrEmpty(p)) || '?';
+
+const partnerName = (data: StromData, personId: PersonId, id: PartnershipId): string => nameOf(partnerOf(data, personId, id));
+
+/**
+ * One marriage of the dialog: its number, "⚭ 1866" / "⚭ ?" with the dot of a
+ * clash, the partner's name in the serif (whole in the title) with the years,
+ * ↑ ↓ when the order may change.
+ */
+export function marriageOrderRowHtml(data: StromData, personId: PersonId, id: PartnershipId, i: number, n: number,
+    clash: boolean, canEdit: boolean): string {
+    const partner = partnerOf(data, personId, id);
+    const name = nameOf(partner);
+    const year = yearOf(data.partnerships[id]?.startDate);
+    const years = lifeYears(partner);
+    return `<div class="mo-row" role="listitem" data-mo-id="${esc(id)}">`
+        + `<span class="mo-n">${esc(strings.focus.unionOrdinal(i + 1))}</span>`
+        + `<span class="mo-when">⚭ ${year !== null ? year : '?'}<span class="mo-dot-at">${clash ? marriageOrderDotHtml() : ''}</span></span>`
+        + `<span class="mo-who" title="${esc(name)}">${esc(name)}${years ? `<span class="mo-yrs">${esc(years)}</span>` : ''}</span>`
+        + (canEdit ? marriageOrderMoveHtml(name, i, n) : '')
+        + `</div>`;
+}
+
+/** The dialog's head: the state and, set by hand, "By dates" (wraps on a narrow width). */
+function dialogHeadHtml(state: MarriageOrderState, canEdit: boolean): string {
+    return marriageOrderStateHtml(state.manual, canEdit);
+}
+
+export const marriageOrderDialogMethods = uiModule({
+    /**
+     * "Order of marriages…" of the person page (spec 152 §2): a small dialog
+     * on its own overlay over the page, which stays open. Its own order
+     * until Save (one undo step "Order of marriages: {name}"); Cancel, × and
+     * Esc drop it. `onSaved` after a Save that changed the order.
+     */
+    openMarriageOrderDialog(personId: PersonId, opts: { onSaved?: () => void } = {}): void {
+        const data = DataManager.getData();
+        const person = data.persons[personId];
+        if (!person || !canEditOrder(personId) || marriageOrder(data, personId).length < 2) return;
+        this.closeMarriageOrderDialog(false);
+        const active = document.activeElement;
+        dialog = {
+            personId, pendingOrder: null, pendingManual: null, opener: active instanceof HTMLElement ? active : null,
+            ...(opts.onSaved ? { onSaved: opts.onSaved } : {}),
+        };
+        const o = strings.marriageOrder;
+        const st = marriageOrderShown(data, personId, null, null);
+        const clash = clashingUnions(data, personId, st);
+        const rows = st.order.map((id, i) => marriageOrderRowHtml(data, personId, id, i, st.order.length, clash.has(id), true)).join('');
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.id = MARRIAGE_ORDER_DIALOG_ID;
+        overlay.innerHTML = `<div class="modal modal--sm mo-dlg" role="dialog" aria-modal="true" aria-labelledby="mo-dlg-title" data-skeleton="done">`
+            + `<div class="modal-header"><h2 id="mo-dlg-title">${esc(o.dialogTitle(shownNameOrEmpty(person) || '?'))}</h2>`
+            + `<button type="button" class="close-btn" data-mo-dlg="cancel" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`
+            + `<div class="modal-content">`
+            + `<div class="mo-dlg-head">${dialogHeadHtml(st, true)}</div>`
+            + marriageOrderNoteHtml(clash.size > 0)
+            + `<div class="mo-list" role="list">${rows}</div>`
+            + marriageOrderLiveHtml()
+            + `</div>`
+            + `<div class="buttons">`
+            + `<button type="button" class="secondary" data-mo-dlg="cancel">${esc(strings.buttons.cancel)}</button>`
+            + `<button type="button" class="primary" data-mo-dlg="save">${esc(strings.buttons.save)}</button>`
+            + `</div></div>`;
+        overlay.addEventListener('mousedown', e => { if (e.target === overlay) this.closeMarriageOrderDialog(); });
+        overlay.addEventListener('click', e => {
+            const act = (e.target as HTMLElement).closest<HTMLElement>('[data-mo-dlg]')?.dataset.moDlg;
+            if (act === 'cancel') this.closeMarriageOrderDialog();
+            else if (act === 'save') this.saveMarriageOrderDialog();
+        });
+        const modal = overlay.querySelector<HTMLElement>('.mo-dlg')!;
+        wireMarriageOrder(modal, {
+            move: (id, dir) => this.moveMarriageOrderDialog(id, dir),
+            byDates: () => this.marriageOrderDialogByDates(),
+        });
+        document.body.appendChild(overlay);
+        this.pushDialog(MARRIAGE_ORDER_DIALOG_ID);
+        // The first arrow that can move (the order is what the dialog is for).
+        modal.querySelector<HTMLButtonElement>('.mo-move button:not(:disabled)')?.focus({ preventScroll: true });
+    },
+
+    /** The dialog's head, note, rows and dots after a change of its order (the rows' nodes moved, the focus kept). */
+    syncMarriageOrderDialog(): MarriageOrderState | null {
+        const modal = dialogEl()?.querySelector<HTMLElement>('.mo-dlg');
+        if (!modal || !dialog) return null;
+        const data = DataManager.getData();
+        const st = marriageOrderShown(data, dialog.personId, dialog.pendingOrder, dialog.pendingManual);
+        const clash = clashingUnions(data, dialog.personId, st);
+        const list = modal.querySelector<HTMLElement>('.mo-list');
+        if (list) arrangeMarriageRows(list, st.order, clash);
+        const head = modal.querySelector<HTMLElement>('.mo-dlg-head');
+        if (head) head.innerHTML = dialogHeadHtml(st, true);
+        modal.querySelector('.mo-note')?.remove();
+        head?.insertAdjacentHTML('afterend', marriageOrderNoteHtml(clash.size > 0));
+        return st;
+    },
+
+    /** ↑ / ↓ in the dialog: its order set by hand, the focus on the arrow, the new place read out. */
+    moveMarriageOrderDialog(id: PartnershipId, dir: MarriageOrderDir): void {
+        const modal = dialogEl()?.querySelector<HTMLElement>('.mo-dlg');
+        if (!modal || !dialog || !canEditOrder(dialog.personId)) return;
+        const data = DataManager.getData();
+        const current = marriageOrderShown(data, dialog.personId, dialog.pendingOrder, dialog.pendingManual);
+        const next = moveInOrder(current.order, id, dir);
+        dialog.pendingOrder = next;
+        dialog.pendingManual = true;
+        this.syncMarriageOrderDialog();
+        afterMarriageOrderMove(modal, id, dir, partnerName(data, dialog.personId, id), next.indexOf(id) + 1, next.length);
+    },
+
+    /** "By dates" in the dialog: back to the order by dates, the focus on the state. */
+    marriageOrderDialogByDates(): void {
+        const modal = dialogEl()?.querySelector<HTMLElement>('.mo-dlg');
+        if (!modal || !dialog) return;
+        dialog.pendingManual = false;
+        dialog.pendingOrder = null;
+        this.syncMarriageOrderDialog();
+        afterMarriageOrderByDates(modal);
+    },
+
+    /** Save: the dialog's order written (one undo step), the tree and the page drawn anew. */
+    saveMarriageOrderDialog(): void {
+        const d = dialog;
+        if (!d) return;
+        const changed = canEditOrder(d.personId) && saveMarriageOrder(d.personId, d.pendingOrder, d.pendingManual);
+        this.closeMarriageOrderDialog(false);
+        if (changed) {
+            TreeRenderer.render();
+            d.onSaved?.();
+        }
+        focusBack(d.opener);
+        // The change also redraws the page on the next frame (strom:user-change), which replaces the link:
+        // the focus follows it to the link drawn anew, unless something else took it meanwhile.
+        if (changed) requestAnimationFrame(() => requestAnimationFrame(() => {
+            const at = document.activeElement;
+            if (!at || at === document.body || !at.isConnected) focusBack(null);
+        }));
+    },
+
+    /** Cancel, ×, Esc or a click outside: the dialog's order dropped. `focus`: back to what opened it. */
+    closeMarriageOrderDialog(focus = true): void {
+        const d = dialog;
+        dialog = null;
+        this.dialogStack = this.dialogStack.filter(id => id !== MARRIAGE_ORDER_DIALOG_ID);
+        dialogEl()?.remove();
+        if (focus && d) focusBack(d.opener);
+    },
+});
+
+/** The focus back on the opener, or on the page's link drawn anew in its place. */
+function focusBack(opener: HTMLElement | null): void {
+    if (opener?.isConnected) { opener.focus({ preventScroll: true }); return; }
+    document.querySelector<HTMLElement>('#person-page-modal [data-pp-action="marriage-order"]')?.focus({ preventScroll: true });
 }

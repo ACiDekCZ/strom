@@ -527,6 +527,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         menuAria: (n: string) => `Strona osoby: ${n}`,
         back: (n: string) => `Wróć do: ${n}`,
         print: 'Drukuj',
+        marriageOrderLink: 'Kolejność małżeństw…',
         save: 'Zapisz jako HTML',
         share: 'Udostępnij',
         saveShort: 'Zapisz',

@@ -651,6 +651,12 @@ export const PERSON_PAGE_WAIT_CSS = `
 .pp-health { margin: 4px 0 0; font-size: 13.5px; }
 .pp-health .pp-act { margin-top: 0; }
 .pp-health-last { color: var(--text-light); }
+/* The order of the marriages (spec 152 §2, §4): the Family section's link and the quiet note of a clash, the window only. */
+.pp-sec-head .pp-act[data-pp-action="marriage-order"] { margin-top: 0; }
+.pp .mo-ppnote { display: flex; align-items: baseline; gap: 7px; margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--text-light); }
+.pp .pp-sec-head + .mo-ppnote { margin-top: -6px; }
+.pp .mo-ppnote .mo-dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); transform: translateY(-1px); }
+@media (pointer: coarse) { .pp-sec-head .pp-act[data-pp-action="marriage-order"] { min-height: 44px; } }
 .pp-portrait--wait { display: flex; align-items: center; justify-content: center; cursor: default; }
 .pp-portrait--wait .pp-initials-text { font-family: var(--font-serif); font-size: 30px; line-height: 1; color: var(--text-light); }
 .pp-portrait-col { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; width: 128px; }

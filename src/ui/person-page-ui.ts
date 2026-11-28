@@ -638,6 +638,8 @@ export const personPageMethods = uiModule({
     /** What the page reads from the app around the data: history layer, waiting tasks, last change, read-only. */
     personPageContext(personId: PersonId): PersonPageContext {
         const ctx: PersonPageContext = { readOnly: DataManager.isReadOnly() };
+        // The same condition as "Edit" in ⋯ (personPageMenuHtml).
+        if (!DataManager.isReadOnly() && !DataManager.isPersonLocked(personId)) ctx.canEdit = true;
         const history = this.personPageHistory(personId);
         if (history) ctx.history = history;
         const ref = researchPersonRef(DataManager.getPerson(personId)?.refn);
@@ -1058,6 +1060,17 @@ export const personPageMethods = uiModule({
                 this.closePersonPage({ focus: false });
                 this.showPersonMaterials(personId);
             }
+            return;
+        }
+        if (action === 'marriage-order') {
+            // The small dialog over the page (spec 152 §2), which stays open; Save draws the page anew.
+            this.openMarriageOrderDialog(personId, {
+                onSaved: () => {
+                    if (!overlayEl() || state?.current.personId !== personId) return;
+                    this.snapshotPersonPage();
+                    this.renderPersonPage();
+                },
+            });
             return;
         }
         if (action === 'health:person') {
