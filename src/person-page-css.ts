@@ -346,9 +346,6 @@ span.pp-gal-thumb { cursor: default; }
 .pp-lb-cap { min-width: 0; color: #c9c2b0; overflow-wrap: anywhere; }
 .pp-lb-navs { flex: 0 0 auto; display: flex; gap: 4px; }
 .pp-open-mark { display: inline-flex; vertical-align: -1px; margin-left: 5px; opacity: .8; }
-.pp-health { margin: 4px 0 0; font-size: 13.5px; }
-.pp-health .pp-act { margin-top: 0; }
-.pp-health-last { color: var(--text-light); }
 .pp-act { display: inline-block; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .pp .pp-src-intro { margin: 4px 0 12px; font-size: 14px; color: var(--text-light); }
 .pp-src-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
@@ -650,6 +647,10 @@ window.addEventListener('afterprint',function(){shut.forEach(function(f){f.open=
  * veil itself is the app's ([data-img-state], index.html).
  */
 export const PERSON_PAGE_WAIT_CSS = `
+/* The person's check (spec 091 §1): the app's window only, never a saved page. */
+.pp-health { margin: 4px 0 0; font-size: 13.5px; }
+.pp-health .pp-act { margin-top: 0; }
+.pp-health-last { color: var(--text-light); }
 .pp-portrait--wait { display: flex; align-items: center; justify-content: center; cursor: default; }
 .pp-portrait--wait .pp-initials-text { font-family: var(--font-serif); font-size: 30px; line-height: 1; color: var(--text-light); }
 .pp-portrait-col { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; width: 128px; }
