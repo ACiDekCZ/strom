@@ -11,6 +11,7 @@ import { personMedia } from '../media.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
+import { healthDay } from './tree-health-ui.js';
 import { PersonId, PartnershipId, StromData, Attachment } from '../types.js';
 import { buildLineages, type RodId } from '../lineage.js';
 import { windowFamilyPages } from '../family-pages.js';
@@ -631,6 +632,10 @@ export const personPageMethods = uiModule({
         }
         const treeId = DataManager.getCurrentTreeId();
         const meta = treeId ? TreeManager.getTreeMetadata(treeId) : null;
+        if (meta?.research && !DataManager.isViewMode()) {
+            const last = (DataManager.getData().healthReports ?? []).find(r => r.scope.kind === 'person' && r.scope.id === personId);
+            ctx.health = { last: last ? healthDay(last.at, getCurrentLanguage()) : null };
+        }
         const changedAt = meta?.changedAt ?? meta?.lastModifiedAt;
         if (changedAt) ctx.changedAt = changedAt;
         return ctx;
@@ -976,6 +981,11 @@ export const personPageMethods = uiModule({
                 this.closePersonPage({ focus: false });
                 this.showPersonMaterials(personId);
             }
+            return;
+        }
+        if (action === 'health:person') {
+            this.closePersonPage({ focus: false });
+            this.openTreeHealthDialog({ scope: { kind: 'person', id: personId } });
             return;
         }
         if (action === 'research:waiting') {

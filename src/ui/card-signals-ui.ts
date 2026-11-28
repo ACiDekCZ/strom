@@ -182,7 +182,6 @@ export const cardSignalsUiMethods = uiModule({
      */
     personSignalsMenuHtml(personId: PersonId, touch: boolean, itemClass: 'context-menu-item' | 'bottom-sheet-item'): string {
         const s = TreeRenderer.cardSignalsFor(personId);
-        if (!s) return '';
         const c = strings.card;
         const esc = (t: string): string => this.escapeHtml(t);
         const item = (action: string, kind: string, glyph: string, text: string, textHtml?: string): string => {
@@ -192,6 +191,12 @@ export const cardSignalsUiMethods = uiModule({
                 ? `<button type="button" class="${cls}" role="menuitem" data-action="${action}">${body}</button>`
                 : `<div class="${cls}" role="menuitem" tabindex="-1" data-action="${action}">${body}</div>`;
         };
+        // The tree check of one person (spec 091 §1): a tree with a research only, no mark (the choice opens first).
+        const treeId = TreeManager.getActiveTreeId();
+        const health = treeId && TreeManager.getTreeMetadata(treeId)?.research && !DataManager.isViewMode()
+            && !DataManager.getData().persons[personId]?.isPlaceholder
+            ? item('health-person', 'health', '<span class="menu-act-glyph" aria-hidden="true">✓</span>', strings.health.menuPerson) : '';
+        if (!s) return health;
         const glyph = (a: ActionSignal): string => `<span class="menu-signal-glyph signal-${a}" aria-hidden="true">${ACTION_GLYPH[a]}</span>`;
         const items: string[] = [];
         if (s.waiting) {
@@ -221,6 +226,7 @@ export const cardSignalsUiMethods = uiModule({
                 items.push(item('signal-verify-first', 'verify-first', verifyGlyph, '', researchBridgeActionLabel(strings.verify.prioritize, 'verify')));
             }
         }
+        if (health) items.push(health);
         if (s.showAgent) items.push(item('signal-agent', 'agent', '<span class="agent-mark" aria-hidden="true"></span>', c.menuAgent));
         const trees = groupCrossTreeMatches(TreeRenderer.crossTreeMatchesFor(personId));
         if (trees.length > 0) {

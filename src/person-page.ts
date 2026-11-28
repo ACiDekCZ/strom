@@ -228,6 +228,8 @@ export interface PersonPageContext {
     waitingOpen?: number;
     /** Last change of the tree (ISO), for the window's footer. */
     changedAt?: string;
+    /** "Person check ›" in the app (spec 091 §1): a tree with a research; `last` the day of the person's last check. */
+    health?: { last: string | null };
     /** Read-only mode or a locked person: no links into the research. */
     readOnly?: boolean;
     /** A tree already protected once for many pages (protectPersonPageTree; a set of pages, §8). */
@@ -270,6 +272,8 @@ export interface PersonPageData {
     waiting: readonly string[];
     /** "Awaiting action · N ›" in the app (spec 150 K2.3); 0: not drawn. */
     waitingOpen: number;
+    /** "Person check ›" (spec 091 §1), in the app only; null: not drawn. */
+    health: { last: string | null } | null;
     storyDraft: boolean;
     changedAt?: string;
     readOnly: boolean;
@@ -577,7 +581,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     if (!src) {
         return {
             personId: id, lang: opts.lang, privacy: opts.privacy, groups, research: opts.research, tree,
-            living: new Set(), history: [], historyPending: false, waiting: [], waitingOpen: 0, storyDraft: false,
+            living: new Set(), history: [], historyPending: false, waiting: [], waitingOpen: 0, health: null, storyDraft: false,
             readOnly: !!ctx.readOnly, counts: { history: 0, childEvents: 0, excerpts: 0, materials: 0, pdf: 0, sources: 0, research: 0 },
             participations: [], places: [], geo: {}, rod: null, ancestors: null,
         };
@@ -705,6 +709,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         history, historyPending: groups.research && historyPending,
         waiting: groups.research ? [...(ctx.waiting ?? [])] : [],
         waitingOpen: groups.research ? ctx.waitingOpen ?? 0 : 0,
+        health: groups.research && opts.mode === 'app' && ctx.health ? ctx.health : null,
         storyDraft: groups.research && prot.drafts.has(id) && !!person.story?.text?.trim(),
         ...(ctx.changedAt ? { changedAt: ctx.changedAt } : {}),
         readOnly: !!ctx.readOnly,
@@ -3357,11 +3362,16 @@ function researchHtml(c: Ctx, items: ResearchItems, rows: PersonSourceRow[]): st
         + group(P.research.pending, items.pending) + group(P.research.hypotheses, items.hypotheses)
         + group(P.research.certainty, certainty)
         + group(P.research.ids, ids, ' pp-ids');
-    if (!body) return '';
+    // The person's tree check (spec 091 §1): the app's window only, not the saved page (not the person's content).
+    const health = c.app && c.page.health
+        ? `<p class="pp-health"><button type="button" class="pp-act" data-pp-action="health:person">${esc(c.S.health.pageRow)}</button>`
+            + (c.page.health.last ? ` <span class="pp-health-last">${esc(c.S.health.pageLast(c.page.health.last))}</span>` : '') + '</p>'
+        : '';
+    if (!body && !health) return '';
     const head = `<span class="pp-sum-main"><span class="pp-h2-text">${esc(P.sec.research)}</span></span>` + foldState(`${P.expand} ▸`, `${P.collapse} ▾`);
     const intro = `<span class="pp-research-intro">${esc(P.research.intro)}</span>`;
     return `<section class="pp-sec pp-sec--research" id="pp-sec-research">`
-        + fold(c, { key: 'research', id: 'pp-research', cls: 'pp-research', head, heading: true, after: intro, body })
+        + fold(c, { key: 'research', id: 'pp-research', cls: 'pp-research', head, heading: true, after: intro, body: body + health })
         + `</section>`;
 }
 

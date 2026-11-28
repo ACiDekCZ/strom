@@ -727,6 +727,9 @@ export const contextMenuMethods = uiModule({
             case 'signal-verify':
                 this.showVerifyPersonDialog(personId);
                 break;
+            case 'health-person':
+                this.openTreeHealthDialog({ scope: { kind: 'person', id: personId } });
+                break;
             case 'signal-verify-first':
                 this.showVerifyPersonDialog(personId, { prioritize: true });
                 break;

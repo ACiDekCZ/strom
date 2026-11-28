@@ -1,3 +1,8 @@
+import {
+    RESEARCH_HEALTH_ROWS, RESEARCH_STEP_KINDS, researchHealthRows,
+    type ResearchHealthBuiltin, type ResearchHealthRow, type ResearchStepKind,
+} from './research-health.js';
+
 /**
  * The tree check (spec 091): its report as data, without the DOM.
  *
@@ -11,7 +16,7 @@
 /** What a report covers. `import`: what an import or a merge added (its people, null = all of the tree). */
 export type HealthScope =
     | { kind: 'tree' }
-    | { kind: 'line'; id: string }
+    | { kind: 'line'; id: string; name?: string; personIds?: string[] }
     | { kind: 'person'; id: string }
     | { kind: 'import'; importId?: string; merge?: boolean; personIds?: string[] };
 
@@ -36,10 +41,13 @@ export interface HealthSource {
 export type HealthStepKind = 'backup' | 'errors' | 'noSource' | 'ancestors' | 'places' | 'parts';
 
 export interface HealthStep {
-    kind: HealthStepKind;
+    kind: HealthStepKind | ResearchStepKind;
     count: number;
     of?: number;
     n?: number;
+    /** A research step's subject (a line, a fix) and its action (a research link or a place of the app). */
+    subject?: string;
+    action?: string;
 }
 
 /** The counts of the Data issues section (the findings marked "not an error" left out). */
@@ -60,6 +68,8 @@ export interface HealthReport {
     errors: HealthErrorCounts;
     sources: HealthSource[];
     steps: HealthStep[];
+    /** The research's rows (feature `health`, V7), when its bridge sent them for this report. */
+    research?: { at: string; rows: ResearchHealthRow[] };
 }
 
 /** The facts a built-in report is made of, counted by the caller. */
@@ -92,7 +102,15 @@ export const HEALTH_STEPS_SHOWN = 10;
 const ANCESTOR_STEP_MAX_GEN = 3;
 
 /** The order of K6.10 for the app's own kinds: data safety first, then reliability, then extension. */
-const STEP_ORDER: readonly HealthStepKind[] = ['backup', 'errors', 'noSource', 'ancestors', 'places', 'parts'];
+const STEP_ORDER: readonly (HealthStepKind | ResearchStepKind)[] = [
+    'backup',
+    // Blocking (K6.1, K6.2, K6.5 + N4, K6.6).
+    'line-stuck', 'sent-old', 'decide', 'queue-empty',
+    // Reliability (K6.3, K6.4).
+    'errors', 'fix', 'verify-line', 'check', 'noSource',
+    // Extension (K6.7, K6.8, N3, N7).
+    'edge', 'material', 'ancestors', 'places', 'parts',
+];
 
 /** A report id: the time and a short random part (two checks of one second stay apart). */
 export function healthReportId(now: Date, rnd: () => number = Math.random): string {
@@ -100,7 +118,8 @@ export function healthReportId(now: Date, rnd: () => number = Math.random): stri
 }
 
 /** The built-in report: its check rows and the steps that follow from them. */
-export function buildBuiltinReport(facts: BuiltinFacts, scope: HealthScope, now: Date, id = healthReportId(now)): HealthReport {
+export function buildBuiltinReport(facts: BuiltinFacts, scope: HealthScope, now: Date, id = healthReportId(now),
+    research: ResearchHealthBuiltin | null = null): HealthReport {
     const e = facts.errors;
     const sources: HealthSource[] = [
         { id: 'errors', state: e.errors + e.warnings + e.traces > 0 ? 'found' : 'ok', count: e.errors + e.warnings + e.traces },
@@ -121,13 +140,16 @@ export function buildBuiltinReport(facts: BuiltinFacts, scope: HealthScope, now:
     const report: HealthReport = {
         id, at: now.toISOString(), scope, ai: [], persons: facts.persons, errors: { ...e }, sources, steps: [],
     };
-    report.steps = healthSteps(report);
+    if (research) report.research = { at: research.at, rows: researchHealthRows(research) };
+    report.steps = healthSteps(report, research?.steps ?? []);
     return report;
 }
 
 /** The recommended steps of a report's rows, in the order of K6.10 (all of them; the UI shows the first ten). */
-export function healthSteps(report: Pick<HealthReport, 'sources' | 'errors'>): HealthStep[] {
-    const steps: HealthStep[] = [];
+export function healthSteps(report: Pick<HealthReport, 'sources' | 'errors'>, research: readonly ResearchHealthBuiltin['steps'][number][] = []): HealthStep[] {
+    const steps: HealthStep[] = research.map(r => ({
+        kind: r.kind, count: r.count ?? 1, action: r.action, ...(r.subject ? { subject: r.subject } : {}),
+    }));
     for (const src of report.sources) {
         if (src.state !== 'found') continue;
         switch (src.id) {
@@ -166,8 +188,8 @@ export function healthSummary(report: Pick<HealthReport, 'steps' | 'errors'>): {
     return { kind: 'clean', steps: 0 };
 }
 
-/** A step's identity across reports (kind; the count may change). */
-const stepKey = (s: HealthStep): string => s.kind;
+/** A step's identity across reports (kind and subject; the count may change). */
+const stepKey = (s: HealthStep): string => `${s.kind}|${s.subject ?? ''}`;
 
 /** "Compared with the previous check" (P2): what changed between `before` and `now`. */
 export interface HealthComparison {
@@ -222,11 +244,20 @@ export function sanitizeHealthReports(raw: unknown): HealthReport[] | undefined 
         if (!isCount(x.persons) || !Array.isArray(x.sources) || !Array.isArray(x.steps)) continue;
         const sources = (x.sources as HealthSource[]).filter(s => s && (HEALTH_SOURCES as readonly string[]).includes(s.id)
             && ['ok', 'found', 'unknown'].includes(s.state));
-        const steps = (x.steps as HealthStep[]).filter(s => s && STEP_ORDER.includes(s.kind) && isCount(s.count));
+        const steps = (x.steps as HealthStep[]).filter(s => s && STEP_ORDER.includes(s.kind) && isCount(s.count)
+            && (s.subject === undefined || typeof s.subject === 'string') && (s.action === undefined || typeof s.action === 'string')
+            && ((RESEARCH_STEP_KINDS as readonly string[]).includes(s.kind) ? typeof s.action === 'string' : true));
+        const rx = x.research as { at?: unknown; rows?: unknown } | undefined;
+        const rows = rx && typeof rx.at === 'string' && Array.isArray(rx.rows)
+            ? (rx.rows as ResearchHealthRow[]).filter(r => r && (RESEARCH_HEALTH_ROWS as readonly string[]).includes(r.id)
+                && (r.state === 'ok' || r.state === 'found') && r.n && typeof r.n === 'object'
+                && Object.values(r.n).every(isCount)).map(r => ({ id: r.id, state: r.state, n: { ...r.n }, wholeTree: r.wholeTree === true }))
+            : null;
         out.push({
             id: x.id, at: x.at, scope, persons: x.persons,
             ai: Array.isArray(x.ai) ? (x.ai as unknown[]).filter((a): a is string => typeof a === 'string') : [],
             errors: { errors: errors.errors, warnings: errors.warnings, traces: errors.traces }, sources, steps,
+            ...(rows ? { research: { at: rx!.at as string, rows } } : {}),
         });
         if (out.length === 2) break;
     }

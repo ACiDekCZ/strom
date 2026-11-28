@@ -1352,6 +1352,17 @@ export const researchDirectionsMethods = uiModule({
      * The ⋯ menu of a managed direction: Edit · Pause / Restart · End… ·
      * the moves it can make · Save as list… · Work on it (its agent in the terminal).
      */
+    /** "Check the line…" (spec 091 §1): the tree check's choice with the line's people. */
+    directionHealthItem(d: LiveDirection): DirectionMenuItem {
+        return {
+            do: 'health', label: strings.health.menuLine,
+            run: () => {
+                const ids = directionPersonIds(d);
+                this.openTreeHealthDialog({ scope: { kind: 'line', id: d.id, name: d.name || d.id, ...(ids ? { personIds: ids } : {}) } });
+            },
+        };
+    },
+
     openManagedDirectionMenu(anchor: HTMLElement, s: LiveSession, d: LiveDirection): void {
         const L = strings.live;
         const items: (DirectionMenuItem | null)[] = [];
@@ -1371,6 +1382,8 @@ export const researchDirectionsMethods = uiModule({
         }
         // Save as list (spec 084 §6, 6e): stays in the app, so no mark.
         if (!DataManager.listsReadOnly()) items.push(null, this.directionSaveListItem(d));
+        // The tree check of the line (spec 091 §1): the choice opens in the app, no mark.
+        items.push(this.directionHealthItem(d));
         // Its own run (spec 126 U10 §1), before the conversation: held with the reason as its hint; absent while it runs.
         const offer = this.lineRunOffer(s, d);
         const runItem: DirectionMenuItem | null = offer?.kind === 'offer'
@@ -1411,6 +1424,7 @@ export const researchDirectionsMethods = uiModule({
         else rows.push({ id: 'device-dir-resume', label: L.dirResume, sub: L.dirResumeHint, run: () => void this.changeDirectionState(d, 'resume') });
         if (d.state !== 'done') rows.push({ id: 'device-dir-end', label: L.dirEndMenu, sub: L.dirEndHint, run: () => this.openDirectionEnd(anchor, d) });
         if (directionPersonIds(d)) rows.push({ id: 'device-dir-show', label: L.dirShow, run: () => this.showDirectionInTree(d, 'sheet') });
+        rows.push({ id: 'device-dir-health', label: strings.health.menuLine, run: () => this.directionHealthItem(d).run() });
         const pc = deviceComputerName();
         // A device that starts the agent (K3.15 `agent.start`): the conversation as on the computer, through the gateway.
         const work = d.state === 'active' && !this.activeResearchNoAgent() ? this.activeResearchLink('chat', { research: d.id }) : null;
@@ -1439,6 +1453,7 @@ export const researchDirectionsMethods = uiModule({
             if (items.length > 0) items.push(null);
             items.push(this.directionSaveListItem(d));
         }
+        items.push(this.directionHealthItem(d));
         const work = d.state === 'active' && !this.activeResearchNoAgent() ? this.activeResearchLink('chat', { research: d.id }) : null;
         if (work) {
             if (items.length > 0) items.push(null);

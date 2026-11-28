@@ -1,0 +1,138 @@
+import { test, expect, type Page, type Locator } from '@playwright/test';
+import { card } from './helpers.js';
+import { BRIDGE, followManaged, launchedLinks, openOverview, overview, directionRow } from './live-directions-bridge.js';
+
+/**
+ * The tree check of a tree with a research (spec 091 §1, §2, §5, §9): the
+ * choice before a report (scope, the built-in checks, why there are no AI
+ * checks), the research's built-in rows and steps while the bridge sends
+ * `health` (`GET /health/builtin`), only one quiet sentence without it, the
+ * entries from a person's menu and a line's ⋯.
+ */
+
+const dlg = (page: Page): Locator => page.locator('#tree-health-dlg');
+const report = (page: Page): Locator => page.locator('#tree-health-modal');
+const section = (page: Page, id: string): Locator => report(page).locator(`[data-kst-sec="${id}"]`);
+
+const BUILTIN = {
+    builtin: {
+        at: '2026-11-28T09:40:00Z', head: 'h1',
+        check: { ok: true, errors: 0, warnings: 2, unproven: 0 },
+        growth: { persons: 4, facts: 12, sources: 3 },
+        lines: [
+            { id: 'G0001', name: 'Předci: Jan Fíšek', state: 'active', tasks: 2, waiting: 1, stuck: true },
+            { id: 'G0002', name: 'Potomci: Josef Fíšek', state: 'active', tasks: 0, waiting: 0, stuck: false },
+        ],
+        queue: { open: 1, parked: 0, empty: false },
+        sentOld: [], decide: { conflicts: 2 }, fixes: [], verify: { waiting: 3 },
+        tasksAudit: 0,
+        steps: [
+            { kind: 'line-stuck', subject: 'Předci: Jan Fíšek', action: 'work?research=G0001' },
+            { kind: 'decide', count: 2, action: 'waiting' },
+        ],
+    },
+};
+
+/** `GET /health/builtin` of the bridge; the scopes asked. */
+async function routeBuiltin(page: Page, body: unknown = BUILTIN): Promise<string[]> {
+    const asked: string[] = [];
+    await page.route(`${BRIDGE}/health/builtin*`, (route) => {
+        asked.push(new URL(route.request().url()).searchParams.get('scope') ?? '');
+        return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    });
+    return asked;
+}
+
+test.describe('tree check with a research', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-11-28T10:42:00'));
+    });
+
+    test('with health: the research rows in the choice and the report, its steps, a step opens its place', async ({ page }) => {
+        await followManaged(page, { features: ['health'] });
+        const asked = await routeBuiltin(page);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await expect(dlg(page)).toBeVisible();
+        await expect(dlg(page).locator('.kst-dlg-sub')).toContainText('research linked');
+        await expect(dlg(page).locator('[data-scope="line"]')).toBeVisible();
+        await expect(dlg(page).locator('.kst-builtins')).toContainText('Certainty of research facts');
+        await expect(dlg(page).locator('.kst-builtins')).toContainText('Lines and queue');
+        // No AI checks yet: the research without `health.ai` says so, the update with the terminal mark.
+        await expect(dlg(page).locator('[data-kdlg-sec="ai"]')).toContainText('cannot run AI checks yet');
+        await expect(dlg(page).locator('[data-kdlg="update"] .research-open-mark')).toHaveCount(1);
+        await expect(dlg(page)).not.toContainText(/validat/i);
+
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        await expect(dlg(page)).toHaveCount(0);
+        await expect(report(page)).toBeVisible();
+        expect(asked).toEqual(['tree']);
+        const builtins = section(page, 'builtins');
+        await expect(builtins.locator('[data-src="r-confirm"] .kst-src-v')).toHaveText('3 facts to confirm');
+        await expect(builtins.locator('[data-src="r-lines"] .kst-src-v')).toHaveText('2 lines, 1 stuck · queue 1 open, 0 parked');
+        await expect(builtins.locator('[data-src="r-decide"] .kst-src-v')).toHaveText('2 waiting');
+        await expect(builtins.locator('.kst-src-why')).toHaveCount(0);
+        const steps = section(page, 'steps');
+        await expect(steps.locator('.kst-step[data-step="line-stuck"]')).toBeVisible();
+        await expect(steps.locator('.kst-step[data-step="decide"]')).toBeVisible();
+        // The line's work: its agent in the research's terminal (AI badge + the terminal mark), as the line's own "Work on it".
+        const work = steps.locator('.kst-step[data-step="line-stuck"] [data-kst="step"]');
+        await expect(work.locator('.research-ai-badge')).toHaveCount(1);
+        await work.click();
+        await expect.poll(() => launchedLinks(page)).toEqual([expect.stringMatching(/^strom-research:\/\/chat\?.*research=G0001/)]);
+    });
+
+    test('without health: no research rows, one sentence why, the bridge not asked', async ({ page }) => {
+        await followManaged(page);
+        const asked = await routeBuiltin(page);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await expect(dlg(page).locator('.kst-builtins')).not.toContainText('Certainty of research facts');
+        await expect(dlg(page).locator('[data-kdlg-sec="builtins"]')).toContainText('come with a newer Strom Research');
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        await expect(report(page)).toBeVisible();
+        await expect(section(page, 'builtins').locator('[data-src^="r-"]')).toHaveCount(0);
+        await expect(section(page, 'builtins').locator('.kst-src-why')).toHaveText('The research’s own checks come with a newer Strom Research.');
+        expect(asked).toEqual([]);
+    });
+
+    test('the entries: a person\'s menu and a line\'s ⋯ open the choice with their scope', async ({ page }) => {
+        await followManaged(page, { features: ['health'] });
+        const asked = await routeBuiltin(page);
+        // A person's menu: "Check this person…", no mark.
+        await card(page, 'Jan').locator('.name').click();
+        const item = page.locator('.context-menu [data-action="health-person"]');
+        await expect(item).toHaveText(/Check this person…/);
+        await expect(item.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
+        await item.click();
+        await expect(dlg(page).locator('[data-scope="person"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(dlg(page).locator('[data-scope="person"]')).toContainText('Jan');
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        await expect(report(page).locator('.kst-sub')).toContainText('Jan');
+        await expect.poll(() => asked).toEqual(['person:P0012']);
+        await page.keyboard.press('Escape');
+        await expect(report(page)).toHaveCount(0);
+
+        // The person's page: "Person check ›" with the day of the last one, in the app's window only.
+        await page.evaluate(() => {
+            const S = window.Strom;
+            const p = Object.values(S.DataManager.getData().persons).find(x => (x as { refn?: string }).refn === 'P0012') as { id: string };
+            S.UI.showPersonPage(p.id as never);
+        });
+        const row = page.locator('#person-page-modal [data-pp-action="health:person"]');
+        await expect(row).toHaveCount(1);
+        await expect(row).toHaveText('Person check ›');
+        await expect(page.locator('#person-page-modal .pp-health-last')).toHaveText('last check 28 Nov');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#person-page-modal')).toHaveCount(0);
+
+        // A line's ⋯: "Check the line…".
+        await openOverview(page);
+        await directionRow(page, 'G0001').locator('.research-direction__more').click();
+        await page.locator('#live-direction-menu [data-do="health"]').click();
+        await expect(overview(page)).toBeVisible();
+        await expect(dlg(page).locator('[data-scope="line"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(dlg(page).locator('[data-scope="line"]')).toContainText('Předci: Jan Fíšek');
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        await expect(report(page).locator('.kst-sub')).toContainText('line Předci: Jan Fíšek');
+        await expect.poll(() => asked.at(-1)).toBe('line:G0001');
+    });
+});

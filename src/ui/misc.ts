@@ -1174,7 +1174,13 @@ export const miscMethods = uiModule({
                         return;
                     }
                     if (currentDialog === 'tree-health-modal') {
+                        if (this.closeTreeHealthPop()) return;
                         this.closeTreeHealthReport();
+                        return;
+                    }
+                    if (currentDialog === 'tree-health-dlg') {
+                        if (this.closeTreeHealthPop()) return;
+                        this.closeTreeHealthDialog();
                         return;
                     }
                     if (currentDialog === 'tree-overview-modal') {

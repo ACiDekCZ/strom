@@ -69,6 +69,14 @@ test.describe('tree check: the report', () => {
         await expect(row.locator('[data-tov="health-report"]')).toHaveCount(0);
 
         await row.locator('[data-tov="health"]').click();
+        // The choice first (§2): the whole tree, the built-in checks, no AI without a research.
+        const choice = page.locator('#tree-health-dlg');
+        await expect(choice).toBeVisible();
+        await expect(choice.locator('[data-scope="tree"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(choice.locator('[data-scope="line"]')).toHaveCount(0);
+        await expect(choice.locator('[data-kdlg-sec="ai"]')).toContainText('AI checks work with a tree linked to Strom Research.');
+        await choice.locator('[data-kdlg="go"]').click();
+        await expect(choice).toHaveCount(0);
         const win = report(page);
         await expect(win).toBeVisible();
         await expect(win.locator('.stv-title')).toHaveText('Tree check');
@@ -113,11 +121,72 @@ test.describe('tree check: the report', () => {
             S.DataManager.updatePerson('vaclav' as never, { deathDate: '1900' } as never);
         });
         await report(page).locator('[data-kst="again"]').click();
+        // "Check again…" opens the choice over the report, its scope chosen.
+        await expect(page.locator('#tree-health-dlg [data-scope="tree"]')).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('#tree-health-dlg [data-kdlg="go"]').click();
         await expect(section(page, 'compare').locator('.tov-sum')).toHaveText('28 Nov');
         await expect(section(page, 'compare')).toContainText('errors 1 → 0');
         await expect(report(page).locator('.stv-foot-what')).toContainText('previous 28 Nov');
         await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
         expect(await stored(page)).toHaveLength(2);
+    });
+
+    test('older reports: the list, an older one read with its note, its data issues not kept', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await expect(report(page).locator('[data-kst="older"]')).toHaveCount(0);
+        await page.evaluate(() => window.Strom.DataManager.updatePerson('vaclav' as never, { deathDate: '1900' } as never));
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await report(page).locator('[data-kst="older"]').click();
+        const list = page.locator('#tree-health-pop[role="listbox"]');
+        await expect(list.locator('[role="option"]')).toHaveCount(2);
+        await expect(list.locator('[role="option"]').first()).toHaveAttribute('aria-selected', 'true');
+        await expect(list.locator('[role="option"]').nth(1)).toHaveText(/^28 Nov · whole tree · built-in · \d+ suggested steps?$/);
+        await list.locator('[role="option"]').nth(1).click();
+        await expect(list).toHaveCount(0);
+        await expect(section(page, 'steps').locator('.kst-older-steps')).toContainText('An older report from 28 Nov');
+        await expect(section(page, 'errors')).toContainText('The data issues of an older report are not kept');
+        await expect(report(page).locator('#health-errors')).toHaveCount(0);
+        // Its steps are read, not run.
+        await expect(section(page, 'steps').locator('[data-kst="step"]').first()).toBeDisabled();
+        // Escape closes the list first, then the report.
+        await report(page).locator('[data-kst="older"]').click();
+        await expect(list).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(list).toHaveCount(0);
+        await expect(report(page)).toBeVisible();
+    });
+
+    test('Save HTML: one file named by the tree and the day, no buttons in it', async ({ page }) => {
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            report(page).locator('[data-kst="save"]').click(),
+        ]);
+        expect(download.suggestedFilename()).toBe('Tree check – Lhoták – 2026-11-28.html');
+        const html = await (await import('node:fs/promises')).readFile(await download.path(), 'utf8');
+        expect(html).toMatch(/^<!doctype html>/);
+        expect(html).toContain('<h1>Tree check</h1>');
+        expect(html).toContain('1 error in the data');
+        expect(html).not.toContain('<button');
+        await expect(page.locator('.toast', { hasText: 'The report is saved as an HTML file.' })).toBeVisible();
+    });
+
+    test('phone: the header actions under "…", the choice as a sheet', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const treeId = await importTree(page, lhotak());
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        await expect(report(page).locator('.kst-head-acts')).toBeHidden();
+        await report(page).locator('[data-kst="more"]').click();
+        const sheet = page.locator('.bottom-sheet-overlay.active, .bottom-sheet').last();
+        await expect(sheet).toContainText('Save HTML');
+        await sheet.getByText('Check again…').click();
+        const choice = page.locator('#tree-health-dlg .modal');
+        await expect(choice).toBeVisible();
+        const box = await choice.boundingBox();
+        expect(box!.width).toBeGreaterThanOrEqual(389);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
 
     test('the former validation entries open the Data issues section; Escape closes', async ({ page }) => {

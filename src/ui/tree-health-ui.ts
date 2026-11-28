@@ -30,6 +30,15 @@ import {
     buildBuiltinReport, compareReports, healthSummary, sameScope, HEALTH_STEPS_SHOWN,
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
+import {
+    fetchResearchHealthBuiltin, healthBuiltinScopeParam, researchRunsHealthAi, researchSendsHealth,
+    type ResearchHealthRow, type ResearchStepKind,
+} from '../research-health.js';
+import { researchPersonRef } from '../research-link.js';
+import { isLivingPerson } from '../privacy.js';
+import { researchActionLabel } from './research-open-mark.js';
+import { researchLinkMark, type ResearchActionMark, type ResearchLinkAction } from '../research-link.js';
+import { liveSession, type LiveSession } from './research-ui.js';
 import { uiModule } from './module.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { shownCount } from './file-pick.js';
@@ -65,7 +74,12 @@ export interface HealthReportOptions {
      * `plain`: closed by hand (×, Close, Escape); false when another window took its place.
      */
     onClose?: (plain: boolean) => void;
+    /** A kept report to show (Report ›, Older reports) instead of checking anew. */
+    reportId?: string;
 }
+
+/** Whether the research's part is in the report: no research, a research without the `health` feature, not reached, sent. */
+export type HealthResearchPart = 'none' | 'old' | 'off' | 'ok';
 
 /** The open report. */
 export interface HealthRun {
@@ -82,6 +96,10 @@ export interface HealthRun {
     rootId: PersonId | null;
     opts: HealthReportOptions;
     stepsAll: boolean;
+    /** The research's part now (its steps' buttons work only with 'ok'). */
+    researchPart: HealthResearchPart;
+    /** A kept report older than the last one: its steps read only. */
+    older: boolean;
 }
 
 let run: HealthRun | null = null;
@@ -137,7 +155,64 @@ function rootOf(data: StromData, active: boolean): PersonId | null {
 function scopePeople(scope: HealthScope): ReadonlySet<string> | null {
     if (scope.kind === 'import') return scope.personIds ? new Set(scope.personIds) : null;
     if (scope.kind === 'person') return new Set([scope.id]);
+    if (scope.kind === 'line') return scope.personIds ? new Set(scope.personIds) : null;
     return null;
+}
+
+/** The live session of this tree's research (null: none, or not this tree). */
+function liveOf(treeId: string): LiveSession | null {
+    const s = liveSession();
+    return s && !s.ended && s.treeId === treeId ? s : null;
+}
+
+/** The research's part of a tree now (§9). */
+export function healthResearchPart(treeId: string): HealthResearchPart {
+    const meta = TreeManager.getTreeMetadata(treeId as TreeId);
+    if (!meta?.research || DataManager.isViewMode()) return 'none';
+    const s = liveOf(treeId);
+    if (!s) return 'off';
+    return researchSendsHealth(s.features) ? 'ok' : 'old';
+}
+
+/** The research steps' kinds (their buttons need the running research). */
+const RESEARCH_KINDS: ReadonlySet<string> = new Set<ResearchStepKind>(['line-stuck', 'sent-old', 'decide', 'queue-empty', 'fix', 'verify-line', 'edge', 'material', 'check']);
+const BLOCKING_KINDS: ReadonlySet<string> = new Set(['line-stuck', 'sent-old', 'decide', 'queue-empty']);
+
+/**
+ * Where a research step's button goes (V7 `steps[].action`): a research link (`work?research=G…`, `open`,
+ * `direction?research=G…`) by its own mark, or a place of the app (`waiting?research=G…`, `waiting`, `decide`,
+ * `fixes…`, `verify-line:G…`, `materials`, `direction-new…`), which has none.
+ */
+export interface ResearchStepTarget {
+    link: ResearchLinkAction | null;
+    params: Record<string, string>;
+    app: 'waiting' | 'fixes' | 'verify' | 'materials' | 'new-line' | null;
+}
+
+export function researchStepTarget(action: string | undefined): ResearchStepTarget {
+    const a = action ?? '';
+    const [head, query = ''] = a.split('?');
+    const params: Record<string, string> = {};
+    for (const [k, v] of new URLSearchParams(query)) params[k] = v;
+    const out = (link: ResearchLinkAction | null, app: ResearchStepTarget['app'] = null): ResearchStepTarget => ({ link, params, app });
+    if (head.startsWith('verify-line')) return out(null, 'verify');
+    switch (head) {
+        case 'waiting': case 'decide': return out(null, 'waiting');
+        case 'fixes': return out(null, 'fixes');
+        case 'materials': return out(null, 'materials');
+        case 'direction-new': case 'new-line': return out(null, 'new-line');
+        // A line's work (`work?research=G…`): the conversation with its agent, as the line's "Work on it" (its own run
+        // is a choice of its own, Run the line…); without a line the research's terminal.
+        case 'work': return out(params.research ? 'chat' : 'open');
+        case 'open': case 'direction': case 'research': return out(head as ResearchLinkAction);
+    }
+    return out(a ? 'open' : null);
+}
+
+/** A line's id from a research action (`waiting?research=G12`, `work?research=G12`, `verify-line:G12`). */
+function actionLine(action: string | undefined): string | null {
+    const m = action ? /(?:research=|verify-line:)(G\d+)/.exec(action) : null;
+    return m ? m[1] : null;
 }
 
 export const treeHealthMethods = uiModule({
@@ -152,6 +227,13 @@ export const treeHealthMethods = uiModule({
         const meta = TreeManager.getTreeMetadata(treeId as TreeId);
         if (!meta) return;
         const scope: HealthScope = opts.scope ?? { kind: 'tree' };
+        let researchPart = healthResearchPart(treeId);
+        const live = liveOf(treeId);
+        // The research's own rows (feature `health`), asked for while the app checks its own data.
+        const personRef = scope.kind === 'person' ? researchPersonRef(DataManager.getData().persons[scope.id as PersonId]?.refn) : null;
+        const param = healthBuiltinScopeParam(scope, personRef);
+        const researchJob = !opts.reportId && researchPart === 'ok' && live && param
+            ? fetchResearchHealthBuiltin(live.bridge.base, param) : Promise.resolve(null);
         // §3: one computation over the tree; the element of the click says it first
         // ("Checking 2,400 people…"), at once for a large tree (timers do not run while it computes).
         // After an import there is no button of the check (the import's own button is gone with its dialog).
@@ -171,9 +253,16 @@ export const treeHealthMethods = uiModule({
         const active = !DataManager.isViewMode() && TreeManager.getActiveTreeId() === treeId;
         const rootId = rootOf(data, active);
         const facts = this.healthFacts(treeId, data, result, scope, rootId);
-        const previous = (data.healthReports ?? []).find(r => sameScope(r.scope, scope)) ?? null;
-        const report = buildBuiltinReport(facts, scope, new Date());
-        const stored = active && DataManager.storeHealthReport(treeId as TreeId, report);
+        const builtin = await researchJob;
+        const list = data.healthReports ?? [];
+        const shown = opts.reportId ? list.find(r => r.id === opts.reportId) ?? null : null;
+        if (researchPart === 'ok' && !builtin && !opts.reportId && param) researchPart = 'off';
+        const at = shown ? list.findIndex(r => r.id === shown.id) : -1;
+        const previous = shown
+            ? list.slice(at + 1).find(r => sameScope(r.scope, shown.scope)) ?? null
+            : list.find(r => sameScope(r.scope, scope)) ?? null;
+        const report = shown ?? buildBuiltinReport(facts, scope, new Date(), undefined, builtin);
+        const stored = shown ? true : active && DataManager.storeHealthReport(treeId as TreeId, report);
 
         // After an import that brought nothing to review: a toast, the report a click away (D1).
         const e = report.errors;
@@ -194,6 +283,7 @@ export const treeHealthMethods = uiModule({
         run = {
             treeId, treeName: meta.name, data, result, report, previous, stored, active,
             readOnly: this.healthReadOnly(treeId), research: !!meta.research, rootId, opts, stepsAll: false,
+            researchPart, older: !!shown && at > 0,
         };
         // "Check again" keeps the dialog it was opened from.
         const parent = opts.parentDialogId ?? keepParent ?? undefined;
@@ -211,7 +301,7 @@ export const treeHealthMethods = uiModule({
         this.pushDialog(HEALTH_OVERLAY_ID);
 
         const host = document.getElementById(HEALTH_ERRORS_ID);
-        if (host) {
+        if (host && !run.older) {
             this.renderHealthErrors(host, treeId, data, result, {
                 filter: opts.filter, focus: opts.focus, personIds: scope.kind === 'import' ? scope.personIds : undefined,
             });
@@ -324,6 +414,7 @@ export const treeHealthMethods = uiModule({
         const scope = rep.scope.kind === 'import'
             ? (rep.scope.merge ? h.scopeMerge : h.scopeImport)
             : rep.scope.kind === 'person' ? shownNameOrEmpty(r.data.persons[rep.scope.id as PersonId]) || h.scopeTree
+            : rep.scope.kind === 'line' ? h.scopeLine(rep.scope.name ?? rep.scope.id)
             : h.scopeTree;
         const sub = [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), rep.ai.length ? h.withAi(rep.ai.join(', ')) : h.builtinOnly];
         const closed = readClosed();
@@ -333,7 +424,7 @@ export const treeHealthMethods = uiModule({
         const holds = this.healthHoldsLines(r);
         const topicN: Record<HealthSectionId, string> = {
             summary: '', holds: String(holds.length), steps: String(rep.steps.length), errors: String(errTotal),
-            findings: '–', builtins: String(rep.sources.length), compare: '',
+            findings: '–', builtins: String(rep.sources.length + (rep.research?.rows.length ?? 0)), compare: '',
         };
         const titles: Record<HealthSectionId, string> = {
             summary: h.secSummary, holds: h.secHolds, steps: h.secSteps, errors: h.secErrors,
@@ -351,10 +442,11 @@ export const treeHealthMethods = uiModule({
             steps: { sum: rep.steps.length ? String(rep.steps.length) : esc(h.nothing), html: this.healthStepsHtml(r) },
             errors: {
                 sum: this.healthErrorsSum(counts),
-                html: `<div id="${HEALTH_ERRORS_ID}" class="validation-content kst-errors"></div>`,
+                html: r.older ? `<p class="kst-muted">${esc(h.olderErrors)}</p>`
+                    : `<div id="${HEALTH_ERRORS_ID}" class="validation-content kst-errors"></div>`,
             },
             findings: { sum: esc(h.nothing), html: this.healthFindingsHtml(r) },
-            builtins: { sum: esc(h.srcCount(rep.sources.length)), html: this.healthBuiltinsHtml(r) },
+            builtins: { sum: esc(h.srcCount(rep.sources.length + (rep.research?.rows.length ?? 0))), html: this.healthBuiltinsHtml(r) },
             compare: this.healthCompareParts(r),
         };
         const sections = HEALTH_SECTIONS.map(id => {
@@ -370,14 +462,20 @@ export const treeHealthMethods = uiModule({
             : h.footNotStored;
         const back = r.opts.parentDialogId === 'merge-modal' || (rep.scope.kind === 'import' && rep.scope.merge && r.opts.parentDialogId)
             ? `<button type="button" class="stv-btn" data-kst="close">${esc(h.backToMerge)}</button>` : '';
-        return `<div class="modal stv kst" role="dialog" aria-modal="true" aria-labelledby="kst-title">
+        const kept = r.data.healthReports ?? [];
+        const older = kept.length > 1 || (kept.length === 1 && kept[0].id !== rep.id)
+            ? `<button type="button" class="stv-btn kst-older" data-kst="older" aria-haspopup="listbox">${esc(h.olderReports)}</button>` : '';
+        return `<div class="modal stv kst${r.older ? ' kst--older' : ''}" role="dialog" aria-modal="true" aria-labelledby="kst-title">
             <header class="stv-head">
                 <div class="stv-titlebar">
                     <h2 class="stv-title" id="kst-title">${esc(h.title)}</h2>
                     <div class="kst-head-acts">
+                        ${older}
                         <button type="button" class="stv-btn kst-print" data-kst="print">${esc(h.print)}</button>
+                        <button type="button" class="stv-btn kst-save" data-kst="save">${esc(h.saveHtml)}</button>
                         <button type="button" class="stv-btn" data-kst="again">${esc(h.checkAgain)}</button>
                     </div>
+                    <button type="button" class="stv-btn kst-icon" data-kst="more" aria-label="${esc(h.moreActs)}" aria-haspopup="menu">…</button>
                     <button type="button" class="stv-close" data-kst="close" aria-label="${esc(h.closeLabel)}">&times;</button>
                 </div>
                 <p class="kst-sub">${sub.map(esc).join(' · ')}</p>
@@ -412,9 +510,18 @@ export const treeHealthMethods = uiModule({
         const h = strings.health;
         const esc = (s: string): string => this.escapeHtml(s);
         const parts = r.report.sources.find(s => s.id === 'structure');
-        if (!parts || parts.state !== 'found') return [];
-        return [`<div class="kst-line"><span class="kst-line-t">${esc(h.holdsParts((parts.count ?? 1) - 1))}</span>
-            <button type="button" class="tov-link" data-kst="goto" data-sec="builtins">${esc(h.linkStructure)}</button></div>`];
+        const out: string[] = [];
+        if (parts && parts.state === 'found') {
+            out.push(`<div class="kst-line"><span class="kst-line-t">${esc(h.holdsParts((parts.count ?? 1) - 1))}</span>
+            <button type="button" class="tov-link" data-kst="goto" data-sec="builtins">${esc(h.linkStructure)}</button></div>`);
+        }
+        // The research's blocking steps (K6.10): what stops the research's work.
+        for (const step of r.report.steps.filter(s => BLOCKING_KINDS.has(s.kind))) {
+            const { title } = this.healthStepParts(r, step);
+            out.push(`<div class="kst-line" data-hold="${step.kind}"><span class="kst-line-t">${esc(title)}</span>
+            <button type="button" class="tov-link" data-kst="goto" data-sec="steps">${esc(h.linkSteps)}</button></div>`);
+        }
+        return out;
     },
 
     /** Suggested steps (§5): the first ten, the rest behind "and n more steps ›". */
@@ -425,41 +532,72 @@ export const treeHealthMethods = uiModule({
         if (!steps.length) return `<p class="tov-muted">${esc(h.nothing)}</p>`;
         const shown = r.stepsAll ? steps : steps.slice(0, HEALTH_STEPS_SHOWN);
         const rows = shown.map((step, i) => {
-            const { title, why, act, changes } = this.healthStepParts(r, step);
-            const off = changes && r.readOnly;
+            const { title, why, act, changes, mark } = this.healthStepParts(r, step);
+            const research = RESEARCH_KINDS.has(step.kind);
+            // A research step needs the research running now; an older report's steps read only (one sentence above them).
+            const hint = r.older ? '' : research && r.researchPart !== 'ok' ? h.researchOff
+                : (changes || research) && r.readOnly ? h.readOnly : '';
+            const off = r.older || !!hint;
+            const label = researchActionLabel(act, mark);
+            const btn = `<button type="button" class="tov-btn${off ? ' is-disabled' : ''}" data-kst="step" data-kind="${step.kind}" data-i="${i}"
+                    ${off ? 'disabled aria-disabled="true"' : ''}${hint ? ` title="${esc(hint)}"` : ''}>${label}</button>`;
+            const act2 = hint ? `<span class="tov-disabled-wrap">${btn}<span class="tov-disabled-hint">${esc(hint)}</span></span>` : btn;
             return `<div class="kst-step" data-step="${step.kind}"><span class="kst-step-n">${i + 1}</span>
                 <div class="kst-step-text"><span class="kst-step-t">${esc(title)}</span>${why ? `<span class="kst-step-why">${esc(why)}</span>` : ''}</div>
-                <div class="kst-step-act"><button type="button" class="tov-btn${off ? ' is-disabled' : ''}" data-kst="step" data-kind="${step.kind}"
-                    ${off ? 'disabled aria-disabled="true"' : ''}>${esc(act)}</button></div></div>`;
+                <div class="kst-step-act">${act2}</div></div>`;
         }).join('');
         const more = steps.length > shown.length
             ? `<button type="button" class="tov-link kst-more" data-kst="more-steps">${esc(h.moreSteps(steps.length - shown.length))}</button>` : '';
-        return `<div class="kst-steps">${rows}</div>${more}`;
+        const older = r.older ? `<p class="kst-muted kst-older-steps">${esc(h.olderNote(healthDay(r.report.at, lang())))}</p>` : '';
+        return `${older}<div class="kst-steps">${rows}</div>${more}`;
     },
 
     /** A step's sentence, its "why", its button and whether it changes the tree. */
-    healthStepParts(r: HealthRun, step: HealthStep): { title: string; why: string; act: string; changes: boolean } {
+    healthStepParts(r: HealthRun, step: HealthStep): { title: string; why: string; act: string; changes: boolean; mark: ResearchActionMark } {
         const h = strings.health;
+        const target = researchStepTarget(step.action);
+        const mark: ResearchActionMark = target.link ? researchLinkMark(target.link) : 'none';
+        const line = step.subject ?? '';
+        const research = (title: string, why: string, act: string): ReturnType<typeof this.healthStepParts> =>
+            ({ title, why, act, changes: false, mark });
         switch (step.kind) {
+            case 'line-stuck':
+                return research(h.stepLineStuck(line), h.stepLineStuckWhy, target.link === 'work' ? h.actWork : h.actOpen);
+            case 'sent-old':
+                return research(h.stepSentOld(step.count), h.stepSentOldWhy, h.actAnswer);
+            case 'decide':
+                return research(h.stepDecide(step.count), h.stepDecideWhy, h.actOpen);
+            case 'queue-empty':
+                return research(h.stepQueueEmpty, h.stepQueueEmptyWhy, target.link === 'work' ? h.actWork : h.actResearch);
+            case 'fix':
+                return research(h.stepFix(step.count), h.stepFixWhy, h.actFix);
+            case 'verify-line':
+                return research(h.stepVerifyLine(step.count, line), h.stepVerifyLineWhy, h.actVerify);
+            case 'check':
+                return research(h.stepCheck(step.count), h.stepCheckWhy, target.link ? h.actResearch : h.actOpen);
+            case 'edge':
+                return research(h.stepEdge(step.count), h.stepEdgeWhy, h.actNewLine);
+            case 'material':
+                return research(h.stepMaterial(step.count), h.stepMaterialWhy, h.actMaterials);
             case 'backup':
-                return { title: h.stepBackup(step.n ?? 0), why: h.stepBackupWhy, act: h.stepBackupAct, changes: false };
+                return { title: h.stepBackup(step.n ?? 0), why: h.stepBackupWhy, act: h.stepBackupAct, changes: false, mark };
             case 'errors': {
                 // The kinds of the first errors, as the Data issues name them.
                 const kinds = [...new Set(this.healthErrorsShown(r.result, r.data, r.treeId, scopePeople(r.report.scope)).issues
                     .filter(i => i.severity === 'error').map(i => translateValidationType(i.type)))];
-                return { title: h.stepErrors(step.count), why: kinds.slice(0, 2).join('; '), act: h.stepErrorsAct, changes: false };
+                return { title: h.stepErrors(step.count), why: kinds.slice(0, 2).join('; '), act: h.stepErrorsAct, changes: false, mark };
             }
             case 'noSource':
-                return { title: h.stepNoSource(step.count), why: h.stepNoSourceWhy, act: h.stepNoSourceAct, changes: false };
+                return { title: h.stepNoSource(step.count), why: h.stepNoSourceWhy, act: h.stepNoSourceAct, changes: false, mark };
             case 'ancestors': {
                 const name = shownNameOrEmpty(r.data.persons[r.rootId as PersonId]) || '';
                 const gen = capitalize(ancestorGenerationLabel(step.n ?? 1, lang()));
-                return { title: h.stepAncestors(gen, name, (step.of ?? 0) - step.count, step.of ?? 0), why: h.stepAncestorsWhy, act: h.stepAncestorsAct, changes: false };
+                return { title: h.stepAncestors(gen, name, (step.of ?? 0) - step.count, step.of ?? 0), why: h.stepAncestorsWhy, act: h.stepAncestorsAct, changes: false, mark };
             }
             case 'places':
-                return { title: h.stepPlaces(step.count), why: h.stepPlacesWhy, act: h.stepPlacesAct, changes: true };
+                return { title: h.stepPlaces(step.count), why: h.stepPlacesWhy, act: h.stepPlacesAct, changes: true, mark };
             case 'parts':
-                return { title: h.stepParts(step.count), why: h.stepPartsWhy(step.count - 1), act: h.stepPartsAct, changes: true };
+                return { title: h.stepParts(step.count), why: h.stepPartsWhy(step.count - 1), act: h.stepPartsAct, changes: true, mark };
         }
     },
 
@@ -483,7 +621,37 @@ export const treeHealthMethods = uiModule({
                 <span class="kst-src-go">${go}</span></div>`;
         }).join('');
         void t;
-        return `<div class="kst-src">${rows}</div>`;
+        const narrow = r.report.scope.kind !== 'tree';
+        const research = (r.report.research?.rows ?? []).map(row => {
+            const { label, value } = this.healthResearchRow(row);
+            const whole = narrow && row.wholeTree ? ` <span class="kst-scope">${esc(h.srcWholeTree)}</span>` : '';
+            return `<div data-src="r-${row.id}" data-state="${row.state}"><span class="kst-src-n">${esc(label)}${whole}</span>
+                <span class="kst-src-v">${esc(value)}</span><span class="kst-src-go"><span class="kst-faint">–</span></span></div>`;
+        }).join('');
+        // Rows a research would add, and why they are not here (§9; the card: hidden until the bridge sends them).
+        const why = r.report.research ? ''
+            : !r.research ? h.builtinsMore
+            : r.researchPart === 'old' ? h.builtinsWhyOld
+            : r.researchPart === 'off' ? h.builtinsWhyOff : '';
+        return `<div class="kst-src">${rows}${research}</div>${why ? `<p class="kst-muted kst-src-why">${esc(why)}</p>` : ''}`;
+    },
+
+    /** A research row's label and value (ZADANI_DEV 091 §2, the research's built-in rows). */
+    healthResearchRow(row: ResearchHealthRow): { label: string; value: string } {
+        const h = strings.health;
+        const n = (k: string): number => row.n[k] ?? 0;
+        switch (row.id) {
+            case 'confirm': return { label: h.srcConfirm, value: h.srcConfirmValue(n('waiting')) };
+            case 'waiting': return { label: h.srcWaiting, value: h.srcWaitingValue(n('sentOld'), n('tasksAudit')) };
+            case 'lines': return { label: h.srcLines, value: h.srcLinesValue(n('lines'), n('stuck'), n('open'), n('parked')) };
+            case 'fixes': return { label: h.srcFixes, value: h.srcFixesValue(n('fixes')) };
+            case 'originals': return { label: h.srcOriginals, value: h.srcOriginalsValue(n('noPage'), n('noImage')) };
+            case 'decide': return { label: h.srcDecide, value: h.srcDecideValue(n('decide')) };
+            case 'edges': return { label: h.srcEdges, value: h.srcEdgesValue(n('unsearched')) };
+            case 'material': return { label: h.srcMaterial, value: h.srcMaterialValue(n('unsorted'), n('unlinked')) };
+            case 'consistency': return { label: h.srcConsistency, value: h.srcConsistencyValue(n('errors'), n('warnings')) };
+            case 'growth': return { label: h.srcGrowth, value: h.srcGrowthValue(n('persons'), n('facts'), n('sources')) };
+        }
     },
 
     healthSourceRow(r: HealthRun, src: HealthSource): { label: string; value: string; go: string } {
@@ -598,7 +766,16 @@ export const treeHealthMethods = uiModule({
                     return;
                 }
                 case 'again':
-                    void this.openTreeHealthReport({ ...r.opts, quietWhenClean: false, section: undefined, focus: undefined });
+                    this.healthCheckAgain(r);
+                    return;
+                case 'older':
+                    this.openOlderHealthReports(r, el);
+                    return;
+                case 'save':
+                    this.saveHealthReportHtml(r);
+                    return;
+                case 'more':
+                    this.openHealthMoreSheet(r);
                     return;
                 case 'topic':
                     this.scrollTreeHealthTo(el.dataset.kstTopic as HealthSectionId);
@@ -617,9 +794,11 @@ export const treeHealthMethods = uiModule({
                     if (body) body.innerHTML = this.healthStepsHtml(r);
                     return;
                 }
-                case 'step':
-                    void this.runHealthStep(r, el.dataset.kind as HealthStep['kind']);
+                case 'step': {
+                    const step = r.report.steps[Number(el.dataset.i)];
+                    if (step && !r.older) void this.runHealthStep(r, step.kind, step);
                     return;
+                }
                 case 'src':
                     void this.runHealthSource(r, el.dataset.go ?? '');
                     return;
@@ -631,7 +810,11 @@ export const treeHealthMethods = uiModule({
     },
 
     /** A step's button (§5). Whatever leaves the report opens the checked tree first. */
-    async runHealthStep(r: HealthRun, kind: HealthStep['kind']): Promise<void> {
+    async runHealthStep(r: HealthRun, kind: HealthStep['kind'], step?: HealthStep): Promise<void> {
+        if (RESEARCH_KINDS.has(kind)) {
+            await this.runHealthResearchStep(r, step ?? r.report.steps.find(s => s.kind === kind) ?? null);
+            return;
+        }
         switch (kind) {
             case 'errors':
                 this.scrollTreeHealthTo('errors');
@@ -664,6 +847,42 @@ export const treeHealthMethods = uiModule({
                 return;
             case 'parts':
                 void this.showSplitDialog(r.treeId, HEALTH_OVERLAY_ID);
+                return;
+        }
+    },
+
+    /** A research step's button (§5, K6.1–K6.8): the research running and the tree open. */
+    async runHealthResearchStep(r: HealthRun, step: HealthStep | null): Promise<void> {
+        if (!step || r.researchPart !== 'ok') return;
+        if (!(await this.healthOpenTree(r))) return;
+        const target = researchStepTarget(step.action);
+        const lineId = actionLine(step.action) ?? (target.params.research || null);
+        const lineName = step.subject ?? lineId ?? '';
+        if (target.link) {
+            const params: Record<string, string> = {};
+            if (target.params.research) params.research = target.params.research;
+            const url = this.activeResearchLink(target.link, params);
+            if (url) void this.launchResearchLink(url, researchLinkMark(target.link) === 'agent' ? 'agent' : 'terminal');
+            return;
+        }
+        this.closeTreeHealthReport(false);
+        if (this.isTreeOverviewOpen()) this.closeTreeOverview();
+        switch (target.app) {
+            case 'waiting':
+                if (lineId) this.openWaitingScope({ kind: 'line', id: lineId, name: lineName });
+                else this.openResearchOverview({ showWaiting: true });
+                return;
+            case 'fixes':
+                this.showResearchFixesDialog();
+                return;
+            case 'verify':
+                this.showVerifyBulkDialog();
+                return;
+            case 'materials':
+                this.openMaterials(target.params.batch ? { batch: target.params.batch, group: 'batch' } : {});
+                return;
+            case 'new-line':
+                this.openDirectionForm({ mode: 'new', ...(target.params.person ? { person: target.params.person } : {}) });
                 return;
         }
     },

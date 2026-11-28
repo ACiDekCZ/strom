@@ -2198,9 +2198,13 @@ export const treeOverviewMethods = uiModule({
                 void this.openTreeHealthReport({ treeId: st.treeId, section: 'errors', filter: 'trace', parentDialogId: OVERLAY_ID });
                 return;
             case 'health':
-            case 'health-report':
-                void this.openTreeHealthReport({ treeId: st.treeId, parentDialogId: OVERLAY_ID });
+                this.openTreeHealthDialog({ treeId: st.treeId, parentDialogId: OVERLAY_ID });
                 return;
+            case 'health-report': {
+                const last = (st.data.healthReports ?? []).find(r => r.scope.kind === 'tree');
+                void this.openTreeHealthReport({ treeId: st.treeId, parentDialogId: OVERLAY_ID, ...(last ? { reportId: last.id } : {}) });
+                return;
+            }
             case 'research':
                 this.closeTreeOverview();
                 this.showResearchWaiting();
