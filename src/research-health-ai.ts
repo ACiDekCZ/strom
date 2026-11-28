@@ -8,6 +8,7 @@
  */
 
 import { withAppVersion } from './research-link.js';
+import { strings } from './strings.js';
 import { researchRunsHealthAi } from './research-health.js';
 import type { HealthScope } from './tree-health.js';
 
@@ -352,11 +353,13 @@ export interface BridgeAnswer<T> {
     /** The refusal's code (`health.running`, `audit.started`, …). */
     code?: string;
     raw: Record<string, unknown> | null;
+    /** Seconds the research asked to wait before asking again (its Retry-After, else the body's `retry`). */
+    retryAfter?: number;
 }
 
 export const HEALTH_BRIDGE_TIMEOUT_MS = 8000;
 
-async function bridgeCall(url: string, init: RequestInit, timeoutMs = HEALTH_BRIDGE_TIMEOUT_MS): Promise<{ status: number; raw: Record<string, unknown> | null }> {
+async function bridgeCall(url: string, init: RequestInit, timeoutMs = HEALTH_BRIDGE_TIMEOUT_MS): Promise<{ status: number; raw: Record<string, unknown> | null; retryAfter?: number }> {
     if (typeof fetch !== 'function') return { status: 0, raw: null };
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
@@ -364,7 +367,10 @@ async function bridgeCall(url: string, init: RequestInit, timeoutMs = HEALTH_BRI
         const res = await fetch(withAppVersion(url), { mode: 'cors', credentials: 'omit', cache: 'no-store', ...init, signal: ctl?.signal });
         let raw: Record<string, unknown> | null = null;
         try { raw = obj(JSON.parse(await res.text())); } catch { raw = null; }
-        return { status: res.status, raw };
+        const said = res.headers?.get?.('Retry-After');
+        const header = said ? Number(said) : NaN;
+        const retryAfter = Number.isFinite(header) && header >= 0 ? header : typeof raw?.retry === 'number' && raw.retry >= 0 ? raw.retry : undefined;
+        return { status: res.status, raw, ...(retryAfter !== undefined ? { retryAfter } : {}) };
     } catch {
         return { status: 0, raw: null };
     } finally {
@@ -376,11 +382,11 @@ function post(body: unknown): RequestInit {
     return { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body) };
 }
 
-function answer<T>(status: number, raw: Record<string, unknown> | null, read: (raw: Record<string, unknown>) => T | null): BridgeAnswer<T> {
+function answer<T>(status: number, raw: Record<string, unknown> | null, read: (raw: Record<string, unknown>) => T | null, retryAfter?: number): BridgeAnswer<T> {
     const ok = status >= 200 && status < 300 && !!raw;
     const body = ok && raw ? read(raw) : null;
     const code = !ok && typeof raw?.code === 'string' ? raw.code : undefined;
-    return { ok: ok && body !== null, status, body, ...(code ? { code } : {}), raw };
+    return { ok: ok && body !== null, status, body, ...(code ? { code } : {}), raw, ...(!ok && retryAfter !== undefined ? { retryAfter } : {}) };
 }
 
 export interface HealthRunAsked {
@@ -416,12 +422,86 @@ export type AuditDo = 'accept' | 'dismiss' | 'undo';
 export async function postAuditDecide(base: string, ids: readonly string[], what: AuditDo, expect?: string): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
     const one = ids.length === 1;
     const url = one ? `${base}/audit/${encodeURIComponent(ids[0])}` : `${base}/audit`;
-    const { status, raw } = await bridgeCall(url, post({ ...(one ? {} : { ids }), do: what, ...(expect ? { expect } : {}) }));
+    const { status, raw, retryAfter } = await bridgeCall(url, post({ ...(one ? {} : { ids }), do: what, ...(expect ? { expect } : {}) }));
     return answer(status, raw, r => {
         const list = one ? [r.finding] : Array.isArray(r.findings) ? r.findings as unknown[] : [];
         const findings = list.map(parseHealthFinding).filter((f): f is HealthFinding => !!f);
         return { findings, rev: typeof r.rev === 'string' ? r.rev : '' };
-    });
+    }, retryAfter);
+}
+
+/** The newest `health.rev` a decision answered, and the `/status` rev it was asked over (per bridge). */
+const decidedRev = new Map<string, { rev: string; statusRev: string | undefined }>();
+
+/**
+ * The rev a decision expects (§6): the one the last decision answered while `/status` still shows the rev it was
+ * asked over (the poll has not caught up); once `/status` moved on, its own.
+ */
+export function auditExpectRev(base: string, statusRev: string | undefined): string | undefined {
+    const last = decidedRev.get(base);
+    return last && last.statusRev === statusRev ? last.rev : statusRev;
+}
+
+/** The longest wait before a decision is asked again (seconds). */
+const DECIDE_RETRY_MAX_S = 10;
+
+/**
+ * A decision on findings as the research takes it (§6): over the newest rev known (`auditExpectRev`); a moved
+ * rev (409 health.rev) asked once more over the research's new one, a busy research (503 research.busy) once
+ * more after its Retry-After.
+ */
+export async function decideAudit(
+    base: string, ids: readonly string[], what: AuditDo, statusRev: string | undefined,
+    wait: (ms: number) => Promise<void> = ms => new Promise(res => setTimeout(res, ms)),
+): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
+    let expect = auditExpectRev(base, statusRev);
+    let a = await postAuditDecide(base, ids, what, expect);
+    let revAgain = false;
+    let busyAgain = false;
+    while (!a.ok) {
+        if (a.code === 'health.rev' && !revAgain) {
+            revAgain = true;
+            expect = typeof a.raw?.rev === 'string' ? a.raw.rev : undefined;
+        } else if ((a.code === 'research.busy' || (a.status === 503 && !a.code)) && !busyAgain) {
+            busyAgain = true;
+            await wait(Math.min(DECIDE_RETRY_MAX_S, Math.max(1, a.retryAfter ?? 5)) * 1000);
+        } else break;
+        a = await postAuditDecide(base, ids, what, expect);
+    }
+    if (a.ok && a.body?.rev) decidedRev.set(base, { rev: a.body.rev, statusRev });
+    return a;
+}
+
+/**
+ * The sentence of a refusal of the research (a check, a stop, a decision) in the app's language, by its code:
+ * never the research's own English sentence. Out of reach (status 0): the AI checks need it running.
+ */
+export function healthRefusalText(raw: Record<string, unknown> | null, status: number): string {
+    const s = strings.health.refused;
+    if (status === 0) return strings.health.aiOff;
+    const code = typeof raw?.code === 'string' ? raw.code : '';
+    switch (code) {
+        case 'research.busy': return s.busy;
+        case 'audit.started': return s.started;
+        case 'audit.unknown': return s.unknown;
+        case 'health.rev': return s.rev;
+        case 'audit.body': case 'health.body': case 'health.scope': return s.body;
+        case 'health.archive': return s.archive;
+        case 'health.none': return s.none;
+        case 'health.unknown': return s.report;
+        case 'locked': return s.locked;
+        case 'app.only': return s.appOnly;
+        case 'disk.full': return s.diskFull;
+        case 'seal.foreign': return s.sealForeign;
+        case 'tree.not-downloaded': return s.notDownloaded;
+        case 'audit.failed': case 'health.failed': return s.failed;
+        default: return status === 503 ? s.busy : s.other;
+    }
+}
+
+/** The decisions' revs forgotten (tests; a new bridge). */
+export function forgetAuditRevs(): void {
+    decidedRev.clear();
 }
 
 /** `GET /health`: the research's reports, newest first (null: not reached). */

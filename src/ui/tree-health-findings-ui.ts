@@ -17,7 +17,7 @@ import { researchRunsHealthAi } from '../research-health.js';
 import { researchDeviceAllows, researchDeviceState, researchLinkMark, researchPersonRef } from '../research-link.js';
 import {
     AUDIT_MAX, FINDING_FILTERS, fetchHealthRun, fetchHealthRuns, filterFindings, findingsByType, healthRunScopeOf,
-    newestAiRun, orderedSteps, postAuditDecide, postHealthRun, postHealthStop, researchDecidesAudit, runInProgress, saidText,
+    newestAiRun, orderedSteps, decideAudit, healthRefusalText, postHealthRun, postHealthStop, researchDecidesAudit, runInProgress, saidText,
     type AuditDo, type AuditType, type FindingFilter, type HealthFinding, type HealthRunInfo, type HealthStatus,
 } from '../research-health-ai.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
@@ -65,11 +65,8 @@ function liveOf(treeId: string): LiveSession | null {
     return s && !s.ended && s.treeId === treeId ? s : null;
 }
 
-/** The research's sentence of a refusal (its `error`, cut), else the plain one. */
-function refusalSentence(raw: Record<string, unknown> | null, status: number): string {
-    const said = typeof raw?.error === 'string' ? raw.error.trim().slice(0, 200) : '';
-    return said || (status === 0 ? strings.health.aiOff : strings.health.runFailedNoReason);
-}
+/** A refusal of the research in the app's language (by its code, never the research's English sentence). */
+const refusalSentence = healthRefusalText;
 
 /** "about 1 h 20 min" of minutes. */
 function leftText(min: number): string {
@@ -392,12 +389,8 @@ export const treeHealthFindingsMethods = uiModule({
         ids.forEach(id => v.busy.add(id));
         v.note = null;
         this.healthAiRedraw();
-        let a = await postAuditDecide(live.bridge.base, ids, what, live.health?.rev);
-        // The research's state moved on meanwhile (another decision): once more over its new rev.
-        if (!a.ok && a.code === 'health.rev') {
-            const rev = typeof a.raw?.rev === 'string' ? a.raw.rev : undefined;
-            a = await postAuditDecide(live.bridge.base, ids, what, rev);
-        }
+        // Over the rev the last decision answered (the poll of /status comes later); a moved rev or a busy research once more.
+        const a = await decideAudit(live.bridge.base, ids, what, live.health?.rev);
         ids.forEach(id => v.busy.delete(id));
         if (ai !== v) return false;
         if (a.ok && a.body) {

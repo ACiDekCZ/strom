@@ -3,8 +3,10 @@ import {
     AUDIT_TYPES, HEALTH_AI_CATALOG, healthAiOffered, healthAiRecommended, healthAiPickOf, saidText,
     parseHealthRunInfo, parseHealthFinding, parseHealthStatus, parseHealthEstimate, healthRunScopeOf, sameRunScope,
     lastDoneRun, newestAiRun, runInProgress, findingsByType, filterFindings, orderedSteps, researchDecidesAudit,
-    postHealthRun, postHealthDry, postAuditDecide, postHealthStop, type HealthRunInfo, type HealthFinding,
+    postHealthRun, postHealthDry, postAuditDecide, postHealthStop, decideAudit, auditExpectRev, forgetAuditRevs,
+    healthRefusalText, type HealthRunInfo, type HealthFinding,
 } from '../research-health-ai.js';
+import { strings, setLanguage } from '../strings.js';
 
 const run = (id: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
     id, at: '2026-11-28T09:10:00Z', scope: { kind: 'tree' }, ai: ['G', 'A'], state: 'done',
@@ -179,5 +181,75 @@ describe('the bridge calls', () => {
         expect(await postHealthStop('http://b/t', 'C0003')).toMatchObject({ ok: true, body: { state: 'stopped' } });
         vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
         expect(await postHealthStop('http://b/t', 'C0003')).toMatchObject({ ok: false, status: 0, body: null });
+    });
+});
+
+describe('a decision soon after another one (091, verification 1128 finding 1)', () => {
+    afterEach(() => { vi.unstubAllGlobals(); forgetAuditRevs(); });
+    type Reply = { status: number; body: unknown; headers?: Record<string, string> };
+    const replies = (...list: Reply[]) => {
+        const fetch = vi.fn(async (_url: string, _init?: RequestInit) => {
+            const r = list.shift() ?? { status: 500, body: {} };
+            return new Response(JSON.stringify(r.body), { status: r.status, headers: r.headers });
+        });
+        vi.stubGlobal('fetch', fetch);
+        return fetch;
+    };
+    const expected = (f: ReturnType<typeof replies>, i: number) => JSON.parse(String(f.mock.calls[i][1]?.body)).expect;
+    const ok = (rev: string, id = 'A-000000a1') => ({ status: 200, body: { finding: finding(id, { state: 'dismissed' }), rev } });
+
+    it('the next decision expects the rev the previous one answered, not the stale /status rev', async () => {
+        const f = replies(ok('r2'), ok('r3', 'B-000000b1'));
+        expect((await decideAudit('http://b/t', ['A-000000a1'], 'dismiss', 'r1')).ok).toBe(true);
+        // /status still says r1 (its poll has not caught up): one POST, over r2.
+        expect((await decideAudit('http://b/t', ['B-000000b1'], 'dismiss', 'r1')).ok).toBe(true);
+        expect(f).toHaveBeenCalledTimes(2);
+        expect([expected(f, 0), expected(f, 1)]).toEqual(['r1', 'r2']);
+        // Once /status moved on, its rev counts.
+        expect(auditExpectRev('http://b/t', 'r7')).toBe('r7');
+        expect(auditExpectRev('http://b/t', 'r1')).toBe('r3');
+    });
+
+    it('a moved rev is asked once more over the research\'s new one', async () => {
+        const f = replies({ status: 409, body: { code: 'health.rev', rev: 'r9' } }, ok('r10'));
+        expect((await decideAudit('http://b/t', ['A-000000a1'], 'dismiss', 'r1')).ok).toBe(true);
+        expect([expected(f, 0), expected(f, 1)]).toEqual(['r1', 'r9']);
+    });
+
+    it('a busy research is asked once more after its Retry-After; twice busy: refused', async () => {
+        const waits: number[] = [];
+        const wait = async (ms: number) => { waits.push(ms); };
+        const busy: Reply = { status: 503, body: { error: 'the research is busy — ask again in a moment', code: 'research.busy', retry: 5 }, headers: { 'Retry-After': '3' } };
+        let f = replies(busy, ok('r2'));
+        expect((await decideAudit('http://b/t', ['A-000000a1'], 'dismiss', 'r1', wait)).ok).toBe(true);
+        expect(f).toHaveBeenCalledTimes(2);
+        expect(waits).toEqual([3000]);
+        forgetAuditRevs();
+        f = replies(busy, busy, ok('r2'));
+        const a = await decideAudit('http://b/t', ['A-000000a1'], 'dismiss', 'r1', wait);
+        expect(a).toMatchObject({ ok: false, code: 'research.busy', retryAfter: 3 });
+        expect(f).toHaveBeenCalledTimes(2);
+        // Busy, then the rev moved meanwhile: each once.
+        f = replies(busy, { status: 409, body: { code: 'health.rev', rev: 'r5' } }, ok('r6'));
+        expect((await decideAudit('http://b/t', ['A-000000a1'], 'dismiss', 'r1', wait)).ok).toBe(true);
+        expect(f).toHaveBeenCalledTimes(3);
+        expect(expected(f, 2)).toBe('r5');
+    });
+
+    it('a refusal reads in the app\'s language by its code, never the research\'s English sentence', () => {
+        const raw = { error: 'the research is busy — ask again in a moment', code: 'research.busy' };
+        try {
+            for (const l of ['cs', 'en', 'de', 'pl'] as const) {
+                setLanguage(l);
+                const t = healthRefusalText(raw, 503);
+                expect(t).toBe(strings.health.refused.busy);
+                expect(t).not.toContain('ask again');
+                expect(healthRefusalText({ error: 'its task T0003 has started', code: 'audit.started' }, 409)).toBe(strings.health.refused.started);
+                expect(healthRefusalText({ error: 'something new', code: 'audit.whatever' }, 409)).toBe(strings.health.refused.other);
+                expect(healthRefusalText(null, 0)).toBe(strings.health.aiOff);
+            }
+        } finally {
+            setLanguage('en');
+        }
     });
 });
