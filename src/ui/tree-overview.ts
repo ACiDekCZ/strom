@@ -560,6 +560,24 @@ interface AncestorData {
     lineEnds: PersonId[];
 }
 
+/**
+ * What a Consistency finding is about, after its type: the godparent or the place (without it the line says
+ * "a godparent keeps turning up" and never which one), the house (spec 145 T9), a number without a town
+ * by its fact ("Residence 1851: čp. 27"); '' for the others.
+ */
+export function consistencyFindingSubject(issue: Pick<ValidationIssue, 'type' | 'subject'>): string {
+    const t = strings.treeOverview;
+    if (!issue.subject) return '';
+    switch (issue.type) {
+        case 'recurringGodparent': return t.findingGodparent(issue.subject);
+        case 'placeSpelling': return t.findingPlace(issue.subject);
+        case 'houseNumbersOverlap':
+        case 'houseNoLocation': return t.findingHouse(issue.subject);
+        case 'houseNumberNoTown': return issue.subject;
+        default: return '';
+    }
+}
+
 export const treeOverviewMethods = uiModule({
     /**
      * Open the overview of a tree (the active one or another, read only).
@@ -2028,11 +2046,7 @@ export const treeOverviewMethods = uiModule({
             const who = (issue.personIds ?? []).map(id => realPerson(st.data, id)).filter((p): p is Person => !!p)
                 .map(p => `<button type="button" class="tov-link" data-tov="person" data-id="${esc(p.id)}">${esc(shownName(p))}</button>`)
                 .join(', ');
-            // The godparent or the place the finding is about: without it the line
-            // says "a godparent keeps turning up" and never which one.
-            const subject = !issue.subject ? ''
-                : issue.type === 'recurringGodparent' ? t.findingGodparent(issue.subject)
-                : issue.type === 'placeSpelling' ? t.findingPlace(issue.subject) : '';
+            const subject = consistencyFindingSubject(issue);
             return `<div class="tov-finding tov-finding--${issue.severity}"><span class="tov-dot" aria-hidden="true"></span>`
                 + `${who ? `<span class="tov-finding-who">${who}</span>` : ''}<span class="tov-finding-what">${esc(translateValidationType(issue.type))}</span>`
                 + `${subject ? `<span class="tov-finding-subject">${esc(subject)}</span>` : ''}</div>`;

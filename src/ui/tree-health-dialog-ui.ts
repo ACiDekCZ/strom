@@ -25,6 +25,7 @@ import { directionPersonIds } from './research-directions-ui.js';
 import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
 import { HEALTH_OVERLAY_ID, healthResearchPart, type HealthRun } from './tree-health-ui.js';
+import { hasNumberedHouse } from '../houses.js';
 
 export const HEALTH_DIALOG_ID = 'tree-health-dlg';
 const POP_ID = 'tree-health-pop';
@@ -141,7 +142,9 @@ export const treeHealthDialogMethods = uiModule({
             st.scope.kind === 'import' ? seg('import', h.scopeImport, false) : '',
         ].join('');
         // The built-in checks it runs: the app's always, the research's while it sends them (`health`).
-        const app = [strings.health.secErrors, h.srcEvidence, h.srcStructure, h.srcSafety, h.srcAncestors, h.srcPlaces];
+        // Houses (spec 145 T9): only in a tree with houses (one not open here is not read for it).
+        const app = [strings.health.secErrors, h.srcEvidence, h.srcStructure, h.srcSafety, h.srcAncestors, h.srcPlaces,
+            ...(data && hasNumberedHouse(data) ? [h.srcHouses] : [])];
         const researchRows: Record<typeof RESEARCH_HEALTH_ROWS[number], string> = {
             confirm: h.srcConfirm, waiting: h.srcWaiting, lines: h.srcLines, fixes: h.srcFixes, originals: h.srcOriginals,
             decide: h.srcDecide, edges: h.srcEdges, material: h.srcMaterial, consistency: h.srcConsistency, growth: h.srcGrowth,

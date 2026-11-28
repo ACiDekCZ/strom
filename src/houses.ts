@@ -133,6 +133,16 @@ export function houseOfFact(fact: { place?: string; house?: string }, ctx: House
     return had && houseHasNumber(had) ? { town: place, house: had } : null;
 }
 
+/**
+ * The house number of a fact that has one but no place, so no house is made of it (spec 145 T9, the check
+ * houseNumberNoTown): the house field as written ("čp. 27"), or null (a place given, no number, no field).
+ */
+export function houseNumberWithoutTown(fact: { place?: string; house?: string }): string | null {
+    if (fact.place?.trim()) return null;
+    const had = fact.house?.trim();
+    return had && houseHasNumber(had) ? had : null;
+}
+
 function factKind(fact: PlaceFact): HouseFactKind {
     if (fact.ref.startsWith('birth:')) return 'birth';
     if (fact.ref.startsWith('death:')) return 'death';

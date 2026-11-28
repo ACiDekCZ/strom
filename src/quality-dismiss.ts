@@ -39,9 +39,12 @@ export function dismissalKey(d: Pick<QualityDismissal, 'kind' | 'persons' | 'sub
     return qualityFindingKey(d);
 }
 
+/** Findings about a house, not about people (spec 145 T9): their mark needs only the subject (the house's id). */
+const PERSONLESS_KINDS: ReadonlySet<string> = new Set(['houseNumbersOverlap', 'houseNoLocation']);
+
 /**
  * The marks as stored (a file or an older save may carry anything): a mark
- * needs a kind and one or more people; the people sorted and unique, one mark
+ * needs a kind and one or more people (a house's finding: its subject instead); the people sorted and unique, one mark
  * per key (the last one wins: it is the newest), the order kept.
  */
 export function sanitizeQualityDismissed(raw: unknown): QualityDismissal[] | undefined {
@@ -53,7 +56,7 @@ export function sanitizeQualityDismissed(raw: unknown): QualityDismissal[] | und
         const kind = typeof r.kind === 'string' ? r.kind.trim() : '';
         if (!kind || !Array.isArray(r.persons)) continue;
         const persons = [...new Set(r.persons.filter((p): p is string => typeof p === 'string' && p.trim() !== ''))].sort();
-        if (persons.length === 0) continue;
+        if (persons.length === 0 && !(PERSONLESS_KINDS.has(kind) && cleanSubject(r.subject))) continue;
         const d: QualityDismissal = {
             kind,
             persons,

@@ -17,7 +17,9 @@ import { formatFlexDate } from '../dates.js';
 import { fetchHouses, houseCache, houseFeature, houseStatus, type HouseListRow, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
+import { TreeManager } from '../tree-manager.js';
 import type { HouseUserData, StromData } from '../types.js';
+import type { HouseResearchOf } from '../validation.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { uiModule } from './module.js';
 
@@ -192,6 +194,32 @@ export const houseStateMethods = uiModule({
         const b = this.houseResearchBridge();
         if (!b || list?.base !== b.base) return null;
         return list.byKey.get(key) ?? (id ? list.rows.find(r => r.id === id) ?? null : null);
+    },
+
+    /**
+     * What the research says of the open tree's houses for the checks of houses (spec 145 T9, validateTreeData):
+     * the rows of `GET /houses` as last read; null for a tree without a research (or with a research that does
+     * not know houses: only a location by hand counts); 'unknown' when its list is not here (the bridge down, not
+     * read yet, a satellite, a tree viewed read-only, data that is not the open tree's): no house is reported
+     * for a missing location then, as the research may have placed it.
+     */
+    houseValidationResearch(data: StromData): HouseResearchOf {
+        if (DataManager.isViewMode() || data !== DataManager.getData()) return 'unknown';
+        const treeId = DataManager.getCurrentTreeId();
+        const researchId = (treeId ? TreeManager.getTreeMetadata(treeId)?.research?.id : undefined)?.toLowerCase();
+        if (!researchId) return null;
+        const b = this.houseResearchBridge();
+        if (!b) {
+            // A research whose bridge answers without the feature `house` keeps no houses.
+            const status = this.researchBridgeUp(researchId) ? this.researchStatusOf(researchId) : null;
+            return status && !houseFeature(status.features, 'house') ? null : 'unknown';
+        }
+        this.houseStatesSync();
+        if (list?.base !== b.base) return 'unknown';
+        return h => {
+            const row = this.houseResearchRow(h);
+            return row ? { ...(row.summary.located !== undefined ? { located: row.summary.located } : {}), ...(row.numbers ? { numbers: row.numbers } : {}) } : null;
+        };
     },
 
     /** The research's row of a house of the tree (any of its joined numbers), or null. */

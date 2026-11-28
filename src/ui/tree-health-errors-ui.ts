@@ -51,6 +51,10 @@ import { visibleValidation, dismissalFor, dismissalKey, dismissBody } from '../q
 import { QUALITY_CHANGED_EVENT } from './quality-ui.js';
 import { nameLinkKey } from './name-link-ui.js';
 import type { QualityDismissal } from '../types.js';
+import type { HousePageSectionKey } from '../house-page.js';
+import { collectHouses, houseTitle } from '../houses.js';
+import type { HouseId } from '../types.js';
+import { houseGroupIds } from '../houses-view.js';
 import { isLivingPerson, inferBirthUpperBounds } from '../privacy.js';
 import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
@@ -387,6 +391,23 @@ export const healthErrorsMethods = uiModule({
                     if (share) void this.openSharedFromHealth(treeId, share);
                     return;
                 }
+                case 'openHouse': {
+                    const house = el.dataset.house ?? '';
+                    const section = el.dataset.section === 'numbers' ? 'numbers' : 'map';
+                    if (house) void this.openHouseFromHealth(treeId, house, section, content.closest<HTMLElement>('.modal-overlay')?.id || null);
+                    return;
+                }
+                case 'splitHouse': {
+                    const house = el.dataset.house ?? '';
+                    if (house && !this.healthReadOnly(treeId)) this.splitHouseFromHealth(treeId, house, content.closest<HTMLElement>('.modal-overlay')?.id || null);
+                    return;
+                }
+                case 'editHouseFact': {
+                    const pid = el.dataset.personId ?? '';
+                    const fact = el.dataset.fact ?? '';
+                    if (pid && fact && !this.healthReadOnly(treeId)) void this.editHouseFactFromHealth(treeId, pid, fact);
+                    return;
+                }
                 case 'more': {
                     const type = el.dataset.type ?? '';
                     view.shown.set(type, (view.shown.get(type) ?? GROUP_STEP) + GROUP_STEP);
@@ -537,6 +558,12 @@ export const healthErrorsMethods = uiModule({
         }).join(dup ? ' × ' : ', ');
         // The order of the marriages (spec 152) is the mark's key, not words to show.
         if (!mark.subject || mark.kind === 'marriageOrderClash') return people;
+        // A house's mark keeps its id (spec 145 T9): shown as the house is written now.
+        if (mark.kind === 'houseNumbersOverlap' || mark.kind === 'houseNoLocation') {
+            const [id = '', ...numbers] = mark.subject.split(' · ');
+            const house = collectHouses(data).find(h => h.id === id || houseGroupIds(h).includes(id as HouseId));
+            return [house ? houseTitle(house) : id, ...numbers].join(' · ');
+        }
         const dated = mark.kind === 'eventAfterDeath' || mark.kind === 'weddingAfterDeath';
         if (dated) return people ? `${people} · ${mark.subject}` : mark.subject;
         return people ? `${mark.subject} – ${people}` : mark.subject;
@@ -549,7 +576,85 @@ export const healthErrorsMethods = uiModule({
     validationRowExtra(issue: ValidationIssue, treeId: string, data: StromData): ValidationRowExtra | null {
         if (issue.type === 'sharedCopiesDiffer') return this.sharedDiffRowExtra(issue, treeId, data);
         if (issue.type === 'marriageOrderClash') return this.marriageOrderRowExtra(issue);
+        if (issue.type === 'houseNumbersOverlap' || issue.type === 'houseNoLocation' || issue.type === 'houseNumberNoTown') {
+            return this.houseCheckRowExtra(issue, treeId);
+        }
         return this.duplicateVerdictRowExtra(issue, treeId, data);
+    },
+
+    /**
+     * The checks of houses (spec 145 T9): "House ›" opens the house page on its numbers in time (an overlap) or
+     * its map (no location); "Split the house…" the Houses window's dialog (the tree open and editable);
+     * a number without a town "Edit…" the fact at the person.
+     */
+    houseCheckRowExtra(issue: ValidationIssue, treeId: string): ValidationRowExtra | null {
+        const esc = (t: string): string => this.escapeHtml(t);
+        const ro = this.healthReadOnly(treeId);
+        if (issue.type === 'houseNumberNoTown') {
+            const pid = issue.personIds?.[0];
+            if (!pid || !issue.factRef || ro) return null;
+            return {
+                actionsHtml: `<button type="button" class="vq-shared-open" data-vq="editHouseFact" data-person-id="${esc(pid)}"`
+                    + ` data-fact="${esc(issue.factRef)}" data-focus-key="fact:${esc(issue.factRef)}">${esc(strings.treeManager.editHouseFact)}</button>`,
+            };
+        }
+        const id = issue.houseId;
+        if (!id) return null;
+        const I = strings.houses.integration;
+        const section: HousePageSectionKey = issue.type === 'houseNumbersOverlap' ? 'numbers' : 'map';
+        const open = `<button type="button" class="vq-shared-open" data-vq="openHouse" data-house="${esc(id)}" data-section="${section}"`
+            + ` data-focus-key="house:${esc(id)}" aria-label="${esc(I.searchHouseAria(issue.subject ?? ''))}">${esc(I.searchHouse)}</button>`;
+        const canSplit = issue.type === 'houseNumbersOverlap' && !ro && !DataManager.isViewMode()
+            && TreeManager.getActiveTreeId() === treeId && !DataManager.housesReadOnly();
+        const split = canSplit
+            ? `<button type="button" class="vq-verdict-action" data-vq="splitHouse" data-house="${esc(id)}"`
+                + ` data-focus-key="split:${esc(id)}:${esc((issue.houseNumbers ?? []).join('|'))}">${esc(I.splitHouse)}</button>`
+            : '';
+        return { actionsHtml: open + split };
+    },
+
+    /** "House ›" of a finding: the house page over the report (back to it on close); another tree is switched to first. */
+    async openHouseFromHealth(treeId: string, houseId: string, section: HousePageSectionKey, overlayId: string | null): Promise<void> {
+        if (TreeManager.getActiveTreeId() !== treeId || DataManager.isViewMode()) {
+            this.closeTreeHealthReport(false);
+            if (this.isTreeOverviewOpen()) this.closeTreeOverview();
+            this.closeTreeManagerDialog();
+            await this.switchToTree(treeId as TreeId);
+            if (TreeManager.getActiveTreeId() !== treeId) return;
+            this.openHouse(houseId, undefined, { section });
+            return;
+        }
+        this.openHouse(houseId, overlayId ?? undefined, { section });
+    },
+
+    /** "Split the house…": the Houses window on the house over the report, its dialog of telling a number apart. */
+    splitHouseFromHealth(treeId: string, houseId: string, overlayId: string | null): void {
+        if (TreeManager.getActiveTreeId() !== treeId || DataManager.isViewMode() || DataManager.housesReadOnly()) return;
+        const h = this.treeHouseOf(houseId);
+        if (!h) return;
+        this.showHousesWindow({ town: h.ref.town, house: h.id, ...(overlayId ? { parent: overlayId } : {}) });
+        this.showHouseSplitDialog(h.id);
+    },
+
+    /** "Edit…" of a house number without a town: the fact's editor at the person (birth, death, an event, the union). */
+    async editHouseFactFromHealth(treeId: string, personId: string, factRef: string): Promise<void> {
+        await this.focusPersonFromHealth(treeId, personId);
+        const pid = personId as PersonId;
+        if (TreeManager.getActiveTreeId() !== treeId || !DataManager.getPerson(pid)) return;
+        const at = factRef.indexOf(':');
+        const kind = factRef.slice(0, at);
+        const id = factRef.slice(at + 1);
+        if (kind === 'event') {
+            this.openEventEditorFor(pid, id);
+        } else if (kind === 'coupleEvent') {
+            const union = Object.values(DataManager.getData().partnerships).find(u => u.events?.some(e => e.id === id));
+            if (union) this.openDerivedEvent({ partnershipId: union.id, eventId: id });
+            else this.showRelationshipsPanel(pid);
+        } else if (kind === 'wedding') {
+            this.showRelationshipsPanel(pid);
+        } else {
+            this.showEditPersonModal(pid);
+        }
     },
 
     /**

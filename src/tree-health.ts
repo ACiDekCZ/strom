@@ -22,7 +22,7 @@ export type HealthScope =
     | { kind: 'import'; importId?: string; merge?: boolean; personIds?: string[] };
 
 /** The built-in checks a report lists (order of the list in ZADANI_DEV 091 §2, without a research). */
-export const HEALTH_SOURCES = ['errors', 'evidence', 'structure', 'safety', 'ancestors', 'places'] as const;
+export const HEALTH_SOURCES = ['errors', 'evidence', 'structure', 'safety', 'ancestors', 'places', 'houses'] as const;
 export type HealthSourceId = typeof HEALTH_SOURCES[number];
 
 /** A built-in check's row: found something (`count`), all right, or not known here. */
@@ -36,6 +36,8 @@ export interface HealthSource {
     n?: number;
     /** Data safety: ISO time of the last full copy in a file (absent: none on this device). */
     at?: string;
+    /** Houses: the leads (houses with history without a location) besides `count` (to check). */
+    traces?: number;
 }
 
 /** The kinds of a recommended step the app finds itself (N1, data issues, evidence, N3, N7, parts). */
@@ -91,6 +93,11 @@ export interface BuiltinFacts {
     ancestors: { n: number; known: number; expected: number } | null;
     /** Places used in the tree without a location. */
     placesUnplaced: number;
+    /**
+     * The findings of the checks of houses shown (spec 145 T9): numbers overlapping in time, a number without
+     * a town (to check), a house with history without a location (a lead). null: a tree without houses (no row).
+     */
+    houses?: { overlap: number; noTown: number; noLocation: number } | null;
 }
 
 /** From this many days without a saved file the report says so (N1, dirigent 28 Nov 2026). */
@@ -138,6 +145,10 @@ export function buildBuiltinReport(facts: BuiltinFacts, scope: HealthScope, now:
                 count: facts.ancestors.known, of: facts.ancestors.expected, n: facts.ancestors.n },
         { id: 'places', state: facts.placesUnplaced > 0 ? 'found' : 'ok', count: facts.placesUnplaced },
     ];
+    if (facts.houses) {
+        const check = facts.houses.overlap + facts.houses.noTown;
+        sources.push({ id: 'houses', state: check + facts.houses.noLocation > 0 ? 'found' : 'ok', count: check, traces: facts.houses.noLocation });
+    }
     const report: HealthReport = {
         id, at: now.toISOString(), scope, ai: [], persons: facts.persons, errors: { ...e }, sources, steps: [],
     };
@@ -222,7 +233,7 @@ export function compareReports(before: HealthReport, now: HealthReport): HealthC
 /**
  * D3: which sources a narrower scope narrows. The data issues and the
  * evidence follow the line's or the person's people; the structure, the data
- * safety and the places stay the whole tree's (the row says "whole tree").
+ * safety, the places and the houses stay the whole tree's (the row says "whole tree").
  */
 export function healthSourcesFor(scope: HealthScope): { id: HealthSourceId; narrows: boolean }[] {
     const narrowing = new Set<HealthSourceId>(['errors', 'evidence', 'ancestors']);

@@ -301,6 +301,12 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             taskHouse: (n: string, t: string) => `Historia domu ${n}, ${t}`,
             taskSkeleton: (t: string) => `Szkielet miejscowości ${t} dla domów`,
             taskImport: (n: string) => `Przejmij kwerendę domu ${n}`,
+            // Data quality (spec 145 T9): the checks of houses.
+            overlapDetail: (a: string, b: string) => `${a} i ${b}`,
+            noTownSubject: (what: string, year: number | undefined, n: string) => `${what}${year !== undefined ? ` ${year}` : ''}: ${n}`,
+            noTownDetail: 'brak miejscowości, dom nie powstaje',
+            noLocationDetail: (period: string, n: number) => [period, nPl(n, 'osoba', 'osoby', 'osób'), 'bez położenia ręcznego ani z badań'].filter(Boolean).join(' · '),
+            splitHouse: 'Rozdziel dom…',
             tableCol: 'Dom',
             ruleLivedIn: 'Mieszkał(a) w domu',
             ruleYears: 'w latach',

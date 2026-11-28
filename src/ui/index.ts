@@ -242,6 +242,7 @@ import { releaseNotesMethods } from './release-notes-ui.js';
 import { helpMethods } from './help-ui.js';
 import { showcaseOpenMethods } from './showcase-open-ui.js';
 import { setUIGetter } from '../ui-ref.js';
+import { setHouseResearchSource } from '../validation.js';
 
 export class UIClass {
     currentId: PersonId | null = null;
@@ -1387,3 +1388,5 @@ export const UI = new UIClass();
 
 // The modules that UI itself depends on reach it through getUI() (src/ui-ref.ts).
 setUIGetter(() => UI);
+// The checks of houses read the research's list of houses the UI keeps (spec 145 T9).
+setHouseResearchSource(data => UI.houseValidationResearch(data));

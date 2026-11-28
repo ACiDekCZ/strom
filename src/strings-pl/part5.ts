@@ -605,6 +605,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         moreIssues: (n: number) => `i jeszcze ${n}…`,
         findingGodparent: (name: string) => `Rodzic chrzestny: ${name}`,
         findingPlace: (place: string) => `Miejsce: ${place}`,
+        findingHouse: (house: string) => `Dom: ${house}`,
         completenessTitle: 'Kompletność danych',
         fieldBirthDate: 'Data urodzenia',
         fieldDeathDate: 'Data zgonu (u zmarłych)',

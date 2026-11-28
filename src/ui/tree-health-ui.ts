@@ -22,6 +22,7 @@ import { validateTreeData, validationCounts, translateValidationType, type Valid
 import { computeEvidenceGaps } from '../stats.js';
 import { findComponents } from '../components.js';
 import { collectPlaces } from '../places.js';
+import { hasNumberedHouse } from '../houses.js';
 import { ancestorGenerations, ancestorGenerationLabel } from '../tree-overview.js';
 import { hasUnsavedChanges } from '../file-copy.js';
 import { formatDateTime } from '../format.js';
@@ -341,7 +342,14 @@ export const treeHealthMethods = uiModule({
         }
         const geos = data.places ?? {};
         const placesUnplaced = [...collectPlaces(data).keys()].filter(k => !geos[k]).length;
-        return { persons: persons.length, errors: counts, noSource, parts, backup, ancestors, placesUnplaced };
+        // The checks of houses (spec 145 T9): counted as Data issues shows them (those marked "not an error" left
+        // out; a narrower scope keeps a house's findings, they name no one); a tree without houses has no row.
+        let houses: BuiltinFacts['houses'] = null;
+        if (hasNumberedHouse(data)) {
+            const n = (type: string): number => shown.issues.filter(i => i.type === type).length;
+            houses = { overlap: n('houseNumbersOverlap'), noTown: n('houseNumberNoTown'), noLocation: n('houseNoLocation') };
+        }
+        return { persons: persons.length, errors: counts, noSource, parts, backup, ancestors, placesUnplaced, houses };
     },
 
     isTreeHealthOpen(): boolean {
@@ -694,6 +702,14 @@ export const treeHealthMethods = uiModule({
                     label: h.srcPlaces,
                     value: esc(src.state === 'ok' ? h.srcPlacesOk : h.stepPlaces(src.count ?? 0)),
                     go: r.active && src.state === 'found' ? link('places', h.linkPlaces) : faint,
+                };
+            case 'houses':
+                // The findings are in Data issues (spec 145 T9): the link goes there.
+                return {
+                    label: h.srcHouses,
+                    value: esc(src.state === 'found' ? h.srcHousesValue(src.count ?? 0, src.traces ?? 0) : h.srcHousesOk),
+                    go: src.state === 'found'
+                        ? `<button type="button" class="tov-link" data-kst="goto" data-sec="errors">${esc(h.linkErrors)}</button>` : faint,
                 };
         }
     },

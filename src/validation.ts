@@ -5,7 +5,7 @@
 
 import { StromData, Person, Partnership, PersonId, PartnershipId, Source, LifeEventType, PortraitSource } from './types.js';
 import { personSourceIds, partnershipSourceIds, partnershipParticipants, gendersCompatible } from './model-values.js';
-import { parseFlexDate, FlexDate, ageRangeBetween, approxAgeBetween } from './dates.js';
+import { parseFlexDate, FlexDate, ageRangeBetween, approxAgeBetween, yearOf } from './dates.js';
 import { dataUrlImageSize, isPortraitRegionSquare, isPortraitSourceShape } from './photo.js';
 import { collectPlaces } from './places.js';
 import { allMedia, filterMedia, mediaSourceId, personMedia, personMediaById } from './media.js';
@@ -21,6 +21,8 @@ import { isPoolRef, looksLikePoolRef } from './image-ref.js';
 import { imageMetaOf, isOwnImage } from './image-meta.js';
 import { marriageOrder, marriageOrderClash } from './marriage-order.js';
 import { marriageClashText } from './marriage-order-text.js';
+import { collectHouses, houseNumberWithoutTown, houseTitle, withResearchNumbers, type HouseNumber, type ResearchHouseNumber, type TreeHouse } from './houses.js';
+import { forEachPlaceFact } from './places.js';
 
 // ==================== ISSUE TYPES ====================
 
@@ -67,6 +69,42 @@ export interface ValidationIssue {
      * holds for this order, a changed one brings the finding back.
      */
     marriageOrder?: PartnershipId[];
+    /** houseNumbersOverlap, houseNoLocation: the house (TreeHouse.id) the finding is about (spec 145 T9). */
+    houseId?: string;
+    /** houseNumbersOverlap: the two numbers whose periods overlap, as written. Part of the finding's key. */
+    houseNumbers?: [string, string];
+    /** houseNumberNoTown: the fact (PlaceFact.ref) with a house number and no place. */
+    factRef?: string;
+    /** houseNumberNoTown: the number as written ("čp. 27"). Part of the finding's key. */
+    houseNumber?: string;
+}
+
+/** What the checks of houses read of a row of the research's `GET /houses` (src/house-bridge.ts HouseListRow). */
+export interface HouseResearchFacts {
+    /** The research placed the house on the map; missing = not known (an older research). */
+    located?: boolean;
+    numbers?: readonly ResearchHouseNumber[];
+}
+
+/**
+ * What the research says of the tree's houses, for the checks of houses (spec 145 T9):
+ * - a function: the research's list is here; it gives a house's row, null when the research does not know the house;
+ * - null: the tree has no research that knows houses, only a location set by hand counts;
+ * - 'unknown': a research whose list is not here (its bridge down, not read yet, another tree than the open one):
+ *   a house without a location by hand is not reported (no false leads).
+ */
+export type HouseResearchOf = ((house: TreeHouse) => HouseResearchFacts | null) | null | 'unknown';
+
+/** The app's source of HouseResearchOf for a tree's data (src/ui/house-state-ui.ts); none: null. */
+let houseResearchSource: (data: StromData) => HouseResearchOf = () => null;
+
+export function setHouseResearchSource(source: ((data: StromData) => HouseResearchOf) | null): void {
+    houseResearchSource = source ?? (() => null);
+}
+
+export interface ValidationOptions {
+    /** What the research says of the houses (else the app's source, setHouseResearchSource). */
+    houseResearch?: HouseResearchOf;
 }
 
 export interface ValidationResult {
@@ -84,7 +122,7 @@ export interface ValidationResult {
 /**
  * Run all validation checks on tree data
  */
-export function validateTreeData(data: StromData): ValidationResult {
+export function validateTreeData(data: StromData, opts: ValidationOptions = {}): ValidationResult {
     const issues: ValidationIssue[] = [];
     let issueId = 0;
 
@@ -96,7 +134,7 @@ export function validateTreeData(data: StromData): ValidationResult {
         partnershipIds?: PartnershipId[],
         detail?: string,
         subject?: string,
-        extra?: Pick<ValidationIssue, 'year' | 'field' | 'shareId' | 'participant' | 'marriageOrder'>
+        extra?: IssueExtra
     ) => {
         issues.push({
             id: `issue_${++issueId}`,
@@ -111,7 +149,11 @@ export function validateTreeData(data: StromData): ValidationResult {
             ...(extra?.field ? { field: extra.field } : {}),
             ...(extra?.shareId ? { shareId: extra.shareId } : {}),
             ...(extra?.participant ? { participant: extra.participant } : {}),
-            ...(extra?.marriageOrder ? { marriageOrder: extra.marriageOrder } : {})
+            ...(extra?.marriageOrder ? { marriageOrder: extra.marriageOrder } : {}),
+            ...(extra?.houseId ? { houseId: extra.houseId } : {}),
+            ...(extra?.houseNumbers ? { houseNumbers: extra.houseNumbers } : {}),
+            ...(extra?.factRef ? { factRef: extra.factRef } : {}),
+            ...(extra?.houseNumber ? { houseNumber: extra.houseNumber } : {})
         });
     };
 
@@ -139,6 +181,7 @@ export function validateTreeData(data: StromData): ValidationResult {
     checkSeparateSameEvents(data, addIssue);
     checkImportMerges(data, addIssue);
     checkMarriageOrders(data, addIssue);
+    checkHouses(data, addIssue, () => opts.houseResearch !== undefined ? opts.houseResearch : houseResearchSource(data));
 
     const stats = {
         errors: issues.filter(i => i.severity === 'error').length,
@@ -1108,10 +1151,13 @@ function checkMarriageOrders(data: StromData, addIssue: AddIssue): void {
 
 // ==================== CHECK: DATE CONSISTENCY ====================
 
+type IssueExtra = Pick<ValidationIssue, 'year' | 'field' | 'shareId' | 'participant' | 'marriageOrder'
+    | 'houseId' | 'houseNumbers' | 'factRef' | 'houseNumber'>;
+
 type AddIssue = (
     s: IssueSeverity, t: string, m: string,
     p?: PersonId[], pp?: PartnershipId[], detail?: string, subject?: string,
-    extra?: Pick<ValidationIssue, 'year' | 'field' | 'shareId' | 'participant' | 'marriageOrder'>
+    extra?: IssueExtra
 ) => void;
 
 /**
@@ -1371,6 +1417,84 @@ function checkPlaceSpellings(
             `"${place.display}" is written in ${place.variants.size} ways`,
             undefined, undefined, spellings, ranked[0][0]);
     }
+}
+
+// ==================== CHECK: HOUSES (spec 145 T9) ====================
+
+/** Two numbers of a house overlap in time when their periods share more than this many years (a renumbering's year). */
+const HOUSE_OVERLAP_YEARS = 1;
+
+/** "Residence", "Birth", "Marriage": what a fact with a house field is, in the UI's language. */
+function placeFactLabel(fact: { ref: string; event?: { type: LifeEventType; customLabel?: string }; coupleEvent?: { type: string; customLabel?: string } }): string {
+    if (fact.event) {
+        return fact.event.type === 'custom' && fact.event.customLabel?.trim() ? fact.event.customLabel.trim() : strings.events.types[fact.event.type];
+    }
+    if (fact.coupleEvent) {
+        const types = strings.partnerEvents.types as Record<string, string>;
+        return fact.coupleEvent.type === 'custom' && fact.coupleEvent.customLabel?.trim()
+            ? fact.coupleEvent.customLabel.trim() : types[fact.coupleEvent.type] ?? fact.coupleEvent.type;
+    }
+    if (fact.ref.startsWith('birth:')) return strings.events.types.birth;
+    if (fact.ref.startsWith('death:')) return strings.events.types.death;
+    const m = strings.houses.ev.marriage;
+    return m.charAt(0).toLocaleUpperCase() + m.slice(1);
+}
+
+/**
+ * The three checks of houses (spec 145 T9), only in a tree with houses:
+ * - houseNumbersOverlap (to check): two numbers of one house (its own, joined by hand, the research's)
+ *   whose periods overlap by more than a year;
+ * - houseNumberNoTown (to check): a fact with a house number and no place, so no house is made of it;
+ * - houseNoLocation (a lead): a house with history without a location by hand and without the research's
+ *   (HouseResearchOf: without the research's list here, such a house is not reported).
+ */
+function checkHouses(data: StromData, addIssue: AddIssue, researchOf: () => HouseResearchOf): void {
+    const houses = collectHouses(data);
+    if (houses.length === 0) return;
+    let research: HouseResearchOf;
+    try {
+        research = researchOf();
+    } catch {
+        research = 'unknown';
+    }
+    const T = strings.houses.integration;
+    const span = (n: HouseNumber): string => `${n.from}–${n.to}`;
+    for (const house of houses) {
+        const row = typeof research === 'function' ? research(house) : null;
+        const numbers = row?.numbers?.length ? withResearchNumbers(house, row.numbers, data.houses?.[house.id]) : house.numbers;
+        const dated = numbers.filter(n => n.from !== undefined && n.to !== undefined);
+        for (let i = 0; i < dated.length; i++) {
+            for (let j = i + 1; j < dated.length; j++) {
+                const a = dated[i], b = dated[j];
+                if (Math.min(a.to!, b.to!) - Math.max(a.from!, b.from!) <= HOUSE_OVERLAP_YEARS) continue;
+                addIssue('warning', 'houseNumbersOverlap',
+                    `${houseTitle(house)}: house numbers ${a.house} (${span(a)}) and ${b.house} (${span(b)}) overlap in time`,
+                    undefined, undefined, T.overlapDetail(`${a.house} (${span(a)})`, `${b.house} (${span(b)})`), houseTitle(house),
+                    { houseId: house.id, houseNumbers: [a.house, b.house] });
+            }
+        }
+        if (!house.overThreshold || data.houses?.[house.id]?.location) continue;
+        // The research's location: reported only when the research does not know the house, or says it did not
+        // place it; a research whose list is not here, or that does not say (an older one), may have placed it.
+        if (research === 'unknown') continue;
+        if (row && row.located !== false) continue;
+        const period = house.period ? `${house.period.from}–${house.period.to}` : '';
+        addIssue('info', 'houseNoLocation', `${houseTitle(house)}: a house with history has no location`,
+            undefined, undefined, T.noLocationDetail(period, house.persons), houseTitle(house), { houseId: house.id });
+    }
+    forEachPlaceFact(data, fact => {
+        if (!fact.hasHouseField) return;
+        const number = houseNumberWithoutTown(fact);
+        if (!number) return;
+        const persons = fact.persons.filter(id => data.persons[id] && !data.persons[id].isPlaceholder);
+        if (persons.length === 0) return;
+        const year = yearOf(fact.date) ?? undefined;
+        const what = placeFactLabel(fact);
+        addIssue('warning', 'houseNumberNoTown',
+            `${persons.map(id => getPersonName(data.persons[id])).join(', ')}: house number ${number} without a place`,
+            persons, undefined, T.noTownDetail, T.noTownSubject(what, year, number),
+            { factRef: fact.ref, houseNumber: number, ...(year !== undefined ? { year } : {}) });
+    });
 }
 
 /** Where the year a person was born comes from: the birth, the baptism, or the death and the age at it. */
@@ -1677,6 +1801,9 @@ const VALIDATION_TYPE_KEYS: Record<string, string> = {
     'photoUnsafeData': 'valPhotoUnsafeData',
     'importMerge': 'valImportMerge',
     'marriageOrderClash': 'valMarriageOrderClash',
+    'houseNumbersOverlap': 'valHouseNumbersOverlap',
+    'houseNumberNoTown': 'valHouseNumberNoTown',
+    'houseNoLocation': 'valHouseNoLocation',
 };
 
 /** Localized message for a validation issue type (falls back to the raw type). */
@@ -1809,6 +1936,16 @@ export function qualityFinding(issue: ValidationIssue): { kind: string; persons:
     } else if (issue.type === 'marriageOrderClash') {
         // The order set by hand (spec 152 §4): "Not an error" holds for this order only.
         subject = issue.marriageOrder?.join(' ') || undefined;
+    } else if (issue.type === 'houseNumbersOverlap') {
+        // The house's id and both numbers (spec 145 T9): another pair of its numbers is another finding; the id
+        // stays when the house's spelling or name changes.
+        subject = [issue.houseId ?? issue.subject, ...(issue.houseNumbers ?? [])].map(x => x?.normalize('NFC').trim()).filter(Boolean).join(' · ') || undefined;
+    } else if (issue.type === 'houseNoLocation') {
+        subject = (issue.houseId ?? issue.subject)?.normalize('NFC').trim() || undefined;
+    } else if (issue.type === 'houseNumberNoTown') {
+        // The number and the fact's year, the same in every language (the subject shown is in the UI's).
+        subject = [issue.houseNumber?.normalize('NFC').trim(), issue.year !== undefined ? String(issue.year).padStart(4, '0') : '']
+            .filter(Boolean).join(' · ') || undefined;
     } else if (issue.type !== 'possibleDuplicate') {
         subject = issue.subject?.normalize('NFC').trim() || undefined;
     }
