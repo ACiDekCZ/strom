@@ -60,6 +60,8 @@ export interface ColumnDef {
      * offers it (setResearchOffer), else not in the catalog at all.
      */
     fromResearch: boolean;
+    /** The column needs a house in the tree (spec 145 T9 §5): offered only then (setHouseOffer). */
+    needsHouses?: boolean;
     /** Default width (px, desktop). */
     width: number;
     align: 'left' | 'right';
@@ -483,7 +485,7 @@ function personStatusCell(ctx: TableContext, p: Person): CellValue {
 // ---------------------------------------------------------------------------
 // The catalog
 
-type Def = Omit<ColumnDef, 'rowType' | 'computed' | 'unionScoped' | 'phase' | 'align' | 'kind' | 'fromResearch'> & Partial<Pick<ColumnDef, 'computed' | 'unionScoped' | 'kind' | 'align' | 'fromResearch'>>;
+type Def = Omit<ColumnDef, 'rowType' | 'computed' | 'unionScoped' | 'phase' | 'align' | 'kind' | 'fromResearch'> & Partial<Pick<ColumnDef, 'computed' | 'unionScoped' | 'kind' | 'align' | 'fromResearch' | 'needsHouses'>>;
 
 function cols(rowType: RowType, defs: Def[]): ColumnDef[] {
     return defs.map(d => {
@@ -771,6 +773,11 @@ export const UNION_COLUMNS: readonly ColumnDef[] = cols('unions', [
     { id: 'uResearchId', group: 'pair', label: 'researchId', width: 110, fromResearch: true, get: (c, r) => c.research ? unionResearchIdCell(asUnion(r).union) : emptyCell() },
     { id: 'wDate', group: 'wed', label: 'wDate', width: 124, kind: 'date', get: (c, r) => wedOf(r, dateCell(c, asUnion(r).union.startDate)) },
     { id: 'wPlace', group: 'wed', label: 'wPlace', width: 210, get: (_c, r) => wedOf(r, textCell(asUnion(r).union.startPlace)) },
+    // The marriage house (spec 145 T9 §5): the tree's house of the wedding's place and address, as an event's house reads it.
+    {
+        id: 'wHouse', group: 'wed', label: 'wHouse', width: 200, computed: true, needsHouses: true,
+        get: (c, r) => wedOf(r, houseCell(c.houses().of(asUnion(r).union.startPlace, asUnion(r).union.address))),
+    },
     { id: 'age1', group: 'wed', label: 'age1', width: 92, kind: 'age', computed: true, get: (c, r) => wedOf(r, partnerAge(c, r, 1)) },
     { id: 'rec1', group: 'wed', label: 'rec1', width: 100, get: (c, r) => wedOf(r, partnerRec(c, r, 1)) },
     { id: 'age2', group: 'wed', label: 'age2', width: 92, kind: 'age', computed: true, get: (c, r) => wedOf(r, partnerAge(c, r, 2)) },
@@ -1132,8 +1139,17 @@ export function setResearchOffer(next: Partial<Record<RowType, Iterable<string>>
     };
 }
 
-/** Whether the tree on screen offers a column (§16.1: a research column only in a research tree that has it). */
+/** Whether the tree on screen has a house (spec 145 T9 §5: a column that needs one is offered only then). */
+let houseOffer = false;
+
+/** Set whether the tree on screen has a house (the view, before it reads its state, like setResearchOffer). */
+export function setHouseOffer(on: boolean): void {
+    houseOffer = on;
+}
+
+/** Whether the tree on screen offers a column (§16.1: a research column only in a research tree that has it; a house column only with houses). */
 export function columnOffered(col: ColumnDef): boolean {
+    if (col.needsHouses && !houseOffer) return false;
     return !col.fromResearch || offer[col.rowType].has(col.id);
 }
 

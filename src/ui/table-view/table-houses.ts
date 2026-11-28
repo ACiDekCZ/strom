@@ -6,8 +6,8 @@
  * faint in brackets ("(9)"). Sorted by town, then by number.
  */
 
-import type { StromData } from '../../types.js';
-import { collectHouses, findHouse, houseContext, houseOfFact, houseTitle, type TreeHouse } from '../../houses.js';
+import type { PersonId, StromData } from '../../types.js';
+import { collectHouses, findHouse, houseContext, houseOfFact, houseTitle, livedAtHouse, type TreeHouse } from '../../houses.js';
 import { houseKey } from '../../places.js';
 import type { CellValue } from './table-model.js';
 
@@ -21,18 +21,40 @@ export interface TableHouse {
 export interface TableHouses {
     /** The house of a fact's place and address (null: none with a number, or not a house of the tree). */
     of(place: string | undefined, address: string | undefined): TableHouse | null;
+    /** Whether the tree has a house (spec 145 T9: the Marriage house column and the house chips only then). */
+    any(): boolean;
+    /** The people who lived in a house (`livedAtHouse`), in any and in one with history (spec 145 T9 §5 chips). */
+    lived(): { any: ReadonlySet<PersonId>; history: ReadonlySet<PersonId> };
 }
 
 /** The tree's houses for one model: read at the first fact asked about. */
 export function tableHouses(data: StromData): TableHouses {
     let all: { houses: TreeHouse[]; rank: Map<string, number>; ctx: ReturnType<typeof houseContext> } | null = null;
+    let lived: { any: Set<PersonId>; history: Set<PersonId> } | null = null;
+    const read = () => {
+        if (!all) {
+            const houses = collectHouses(data);
+            all = { houses, rank: new Map(houses.map((h, i) => [h.id, i])), ctx: houseContext(data) };
+        }
+        return all;
+    };
     return {
+        any: () => read().houses.length > 0,
+        lived() {
+            if (!lived) {
+                lived = { any: new Set(), history: new Set() };
+                for (const h of read().houses) {
+                    for (const id of livedAtHouse(h)) {
+                        lived.any.add(id);
+                        if (h.overThreshold) lived.history.add(id);
+                    }
+                }
+            }
+            return lived;
+        },
         of(place, address) {
             if (!place?.trim()) return null;
-            if (!all) {
-                const houses = collectHouses(data);
-                all = { houses, rank: new Map(houses.map((h, i) => [h.id, i])), ctx: houseContext(data) };
-            }
+            const all = read();
             const ref = houseOfFact({ place, ...(address?.trim() ? { house: address } : {}) }, all.ctx);
             const house = ref ? findHouse(data, ref.town, ref.house, all.houses) : null;
             if (!ref || !house) return null;

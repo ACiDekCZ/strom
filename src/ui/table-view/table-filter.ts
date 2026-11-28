@@ -32,7 +32,7 @@ import { yearOf as dateYearOf } from '../../dates.js';
 // The filter's shape (§8.2, §9.1). Part D stores it in `TableView.filter`.
 
 /** The quick chips (§8.1), in their fixed order. */
-export const CHIP_ORDER = ['living', 'deceased', 'blood', 'rod', 'gen', 'multiU', 'noBirth', 'noPlace', 'uncertain', 'noSource', 'finding', 'unusual', 'unconfirmed'] as const;
+export const CHIP_ORDER = ['living', 'deceased', 'blood', 'rod', 'gen', 'multiU', 'noBirth', 'noPlace', 'histHouse', 'noHouse', 'uncertain', 'noSource', 'finding', 'unusual', 'unconfirmed'] as const;
 
 /** The Events table's quick chips (§14.1), in their fixed order. */
 export const EVENT_CHIP_ORDER = ['evBirth', 'evMarriage', 'evDeath', 'evOther', 'noSource'] as const;
@@ -51,6 +51,9 @@ export const STATS_CHIP = 'stats';
 
 /** A work list's chips (spec 084 §13d): first in the row while the scope is a work list; they exclude each other. */
 export const LIST_CHIPS = ['left', 'done'] as const;
+
+/** The house chips (spec 145 T9 §5): only in a tree with houses; they exclude each other. */
+export const HOUSE_CHIPS = ['histHouse', 'noHouse'] as const;
 
 /** A chip of the quick row (not the research's block, §16.5): its words are `strings.table.chip`. */
 export type QuickChipId = Exclude<ChipId, `line:${string}` | typeof STATS_CHIP>;
@@ -207,7 +210,8 @@ export function setChip(filter: TableFilter, chip: ChipId, on: boolean, choice: 
         filter.items[at] = item;
     } else {
         // Living and deceased exclude each other: the other goes off; so do the event families.
-        const other = chip === 'living' ? 'deceased' : chip === 'deceased' ? 'living' : chip === 'left' ? 'done' : chip === 'done' ? 'left' : null;
+        const other = chip === 'living' ? 'deceased' : chip === 'deceased' ? 'living' : chip === 'left' ? 'done' : chip === 'done' ? 'left'
+            : chip === 'histHouse' ? 'noHouse' : chip === 'noHouse' ? 'histHouse' : null;
         if (other) setChip(filter, other, false);
         if (chip in EVENT_KIND_CHIPS) for (const c of Object.keys(EVENT_KIND_CHIPS)) if (c !== chip) setChip(filter, c as ChipId, false);
         filter.items.push(item);
@@ -373,6 +377,7 @@ export function chipAvailable(model: TableModel, type: RowType, chip: ChipId): b
     if ((LIST_CHIPS as readonly string[]).includes(chip)) return type === 'persons' && !!model.ctx.scope?.done;
     if (type !== 'persons' || !(CHIP_ORDER as readonly string[]).includes(chip)) return false;
     if (chip === 'unconfirmed') return model.ctx.reliability.researchTree;
+    if ((HOUSE_CHIPS as readonly string[]).includes(chip)) return model.ctx.houses().any();
     return true;
 }
 
@@ -485,6 +490,9 @@ export function personPassesChip(model: TableModel, row: PersonRow, item: ChipFi
         case 'noBirth': return !p.birthDate?.trim();
         // No place of any kind the map shows (spec 098 §5; the map's "N people … no place" agrees).
         case 'noPlace': return !personHasMapPlace(p, ctx.data);
+        // spec 145 T9 §5: lived in a house with history (a birth, marriage, census, residence or death there), or in none.
+        case 'histHouse': return ctx.houses().lived().history.has(row.id as PersonId);
+        case 'noHouse': return !ctx.houses().lived().any.has(row.id as PersonId);
         case 'uncertain': return cellOf(model, row, col('persons', 'bDate')).uncertain || cellOf(model, row, col('persons', 'dDate')).uncertain;
         case 'noSource': return cellOf(model, row, col('persons', 'srcCount')).sortKey === 0;
         case 'finding': {

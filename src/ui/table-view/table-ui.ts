@@ -28,7 +28,7 @@ import { runBusy, nextPaint, busyButtonHtml } from '../busy.js';
 import { isPhoneBar, isTabletOrMobile } from '../../breakpoints.js';
 import { strings, countText, getCurrentLanguage, type Language } from '../../strings.js';
 import { uiModule } from '../module.js';
-import { cellOf, columnById, columnLabel, columnNote, dateCell, eventPersons, eventTypeLabel, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
+import { cellOf, columnById, columnLabel, columnNote, dateCell, eventPersons, eventTypeLabel, setHouseOffer, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
 import {
     applyResearch, isResearchChipId, researchChipCounts, researchChipOffer, researchColumnLiveOff, researchConflictWhat, researchOffer,
     researchAgentRow, researchOpenConflicts, researchTableEnv, type ResearchChipId, type ResearchColumnId, type ResearchNewWindow, type ResearchTableEnv, type ResearchTableInput,
@@ -927,6 +927,8 @@ export const tableMethods = uiModule({
         const research = this.tableResearchEnv(data, rev, m);
         applyResearch(m, research);
         setResearchOffer(research ? researchOffer(research) : {});
+        // spec 145 T9 §5: the Marriage house column only in a tree with houses (read once per model).
+        setHouseOffer(m.ctx.houses().any());
         // §16.5: the research's views the tree offers, before its state is read (a view no longer offered falls back).
         setResearchViews(research && research.input.kind !== 'none' ? {
             overview: true,

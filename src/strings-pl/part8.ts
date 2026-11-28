@@ -1373,7 +1373,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             bDate: 'Data urodzenia', bPlace: 'Miejsce urodzenia', bAddr: 'Adres urodzenia', house: 'Dom', bapDate: 'Data chrztu', bapPlace: 'Miejsce chrztu',
             fAge: 'Wiek ojca przy urodzeniu', mAge: 'Wiek matki przy urodzeniu', bComp: 'Kompletność urodzenia',
             father: 'Ojciec', mother: 'Matka', sibs: 'Liczba rodzeństwa', sibOrder: 'Kolejność wśród rodzeństwa',
-            uCount: 'Liczba związków', partner: 'Partner', wDate: 'Data ślubu', wPlace: 'Miejsce ślubu',
+            uCount: 'Liczba związków', partner: 'Partner', wDate: 'Data ślubu', wPlace: 'Miejsce ślubu', wHouse: 'Dom ślubu',
             wAge: 'Wiek przy ślubie', wAgeRec: 'Wiek zapisany przy ślubie', wAgeDiff: 'Różnica wieku zapisanego',
             pAge: 'Wiek partnera przy ślubie', pAgeRec: 'Wiek zapisany partnera', pAgeDiff: 'Różnica wieku partnera',
             uStatus: 'Stan związku', witnesses: 'Świadkowie', uLen: 'Długość związku', uKids: 'Liczba dzieci', uComp: 'Kompletność związku', uPhoto: 'Zdjęcie',
@@ -1494,7 +1494,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         chip: {
             left: 'Zostało', done: 'Gotowe',
             living: 'Żyjący', deceased: 'Zmarli', blood: 'Krewni', rod: 'Ród', gen: 'Pokolenie',
-            multiU: 'Kilka związków', noBirth: 'Bez daty urodzenia', noPlace: 'Bez miejsca', uncertain: 'Niepewna data', noSource: 'Bez źródła',
+            multiU: 'Kilka związków', noBirth: 'Bez daty urodzenia', noPlace: 'Bez miejsca', histHouse: 'W domu z historią', noHouse: 'Bez domu', uncertain: 'Niepewna data', noSource: 'Bez źródła',
             finding: 'Z ustaleniami', unusual: 'Nietypowe', unconfirmed: 'Niepotwierdzone z badania',
             evBirth: 'Urodzenia i chrzty', evMarriage: 'Śluby', evDeath: 'Zgony i pochówki', evOther: 'Inne wydarzenia', participant: 'Uczestnik',
             srcNoPerson: 'Bez osoby', srcUnread: 'Nieprzeczytane', srcTranscript: 'Z transkrypcją', srcOnline: 'Online',
