@@ -419,7 +419,7 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
         await openApp(page);
-        const long = 'Bělokamen nad Vltavou u Horních Pohořelic a Dolních Mlýnků';
+        const long = 'Bělokamen nad Mlýnkovickou u Kvitelkova Hrádku a Prouzalova Dvora';
         const people = JSON.parse(JSON.stringify(PEOPLE).replaceAll('"Bělokamen"', JSON.stringify(long))) as typeof PEOPLE;
         await seedTree(page, people, 'Prouzal', 'hostivit');
         await page.evaluate(() => window.Strom.UI.showActiveTreeStats());

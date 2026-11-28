@@ -196,7 +196,7 @@ describe('Statistics › Houses by house or by town (spec 145 T9)', () => {
 
     it('by house: a long town shortens, the house\'s number has its own part and stays seen (145 T9, check 1128)', () => {
         const d = village();
-        const long = 'Bělokamen nad Vltavou u Horních Pohořelic';
+        const long = 'Bělokamen nad Mlýnkovickou u Kvitelkova Hrádku';
         for (const p of Object.values(d.persons)) if (p.birthPlace === 'Bělokamen') p.birthPlace = long;
         for (const p of Object.values(d.persons)) for (const e of p.events ?? []) if (e.place === 'Bělokamen') e.place = long;
         const row = table(d).rows.find(r => r.house?.no === 'čp.\u00a016')!;

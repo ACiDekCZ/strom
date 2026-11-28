@@ -375,7 +375,7 @@ export function houseRowTargetHtml(row: StatsRow, active: boolean): string {
 
 /**
  * A row's label; a house's (by house) as its town and its number, so a long town name shortens and the number
- * stays seen (spec 145 T9, check 1128): "Bělokamen nad Vltavou u Horních…  čp. 16".
+ * stays seen (spec 145 T9, check 1128): "Bělokamen nad Mlýnkovickou u…  čp. 16".
  */
 export function houseRowLabelHtml(row: StatsRow, hg: '' | 'ds-grid' | 'ds-grid--towns', q: string): string {
     const part = (text: string): string => (q ? highlightHtml(text, q) : esc(text));
