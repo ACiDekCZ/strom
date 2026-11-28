@@ -2029,6 +2029,63 @@ export function keepMarriedSurname(next: StromData, previous: StromData, feature
     return keepPrimaryName(keepDismissedMarriedSuggestions(keepMarriedSurnameField(next, previous, features, received), previous), previous, features);
 }
 
+/**
+ * The bridge feature of a research that keeps the order of a person's
+ * marriages (spec 152 K3.2): the order of the person's FAMS lines and
+ * `1 _STROM_FAMS_ORDER MANUAL` both ways.
+ */
+export const MARRIAGE_ORDER_FEATURE = 'person.marriageOrder';
+
+/**
+ * The order of each person's unions (Person.partnerships) and the mark of an
+ * order set by hand (Person.marriageOrderManual) when a research version
+ * comes in. A research without `person.marriageOrder` in its `features` (not
+ * known = an older research) gives the families back in an order of its own
+ * and without the mark: each person of `next` takes the previous state's
+ * order and mark, matched by REFN, its unions matched by the partner's REFN
+ * (`next` has fresh ids before stabilizeIds); a union the previous state did
+ * not have goes after the others in the version's order. With the feature
+ * the research decides and `next` comes back as it is. Returns a new object
+ * when any person changed; neither input is changed.
+ */
+export function keepMarriageOrder(next: StromData, previous: StromData, features: readonly string[] | null | undefined): StromData {
+    if (features?.includes(MARRIAGE_ORDER_FEATURE)) return next;
+    const prevByRefn = uniqueRefns(previous);
+    if (prevByRefn.size === 0) return next;
+    /** The partner's REFN of each of the person's unions, in the person's order (null: a partner without one). */
+    const partnerRefns = (data: StromData, personId: PersonId): Array<{ uid: PartnershipId; refn: string | null }> =>
+        (data.persons[personId]?.partnerships ?? []).map(uid => {
+            const u = data.partnerships?.[uid];
+            const other = u ? (u.person1Id === personId ? u.person2Id : u.person1Id) : undefined;
+            return { uid, refn: (other && data.persons[other]?.refn?.trim()) || null };
+        });
+    let persons: StromData['persons'] | null = null;
+    for (const [refn, id] of uniqueRefns(next)) {
+        const prevId = prevByRefn.get(refn);
+        const was = prevId ? previous.persons[prevId] : undefined;
+        const p = next.persons[id];
+        if (!was || !p) continue;
+        const theirs = partnerRefns(next, id);
+        const taken = new Set<PartnershipId>();
+        const order: PartnershipId[] = [];
+        for (const { refn: partner } of partnerRefns(previous, prevId!)) {
+            if (!partner) continue;
+            const hit = theirs.find(t => t.refn === partner && !taken.has(t.uid));
+            if (hit) { taken.add(hit.uid); order.push(hit.uid); }
+        }
+        for (const t of theirs) if (!taken.has(t.uid)) order.push(t.uid);
+        const manual = was.marriageOrderManual === true && order.length >= 2;
+        const sameOrder = order.every((uid, i) => p.partnerships[i] === uid);
+        if (sameOrder && manual === (p.marriageOrderManual === true)) continue;
+        const changed: Person = { ...p, partnerships: order };
+        if (manual) changed.marriageOrderManual = true;
+        else delete changed.marriageOrderManual;
+        persons ??= { ...next.persons };
+        persons[id] = changed;
+    }
+    return persons ? { ...next, persons } : next;
+}
+
 /** The bridge feature of a research that keeps the name a person goes by (`2 _STROM_PRIMARY Y` under a NAME). */
 export const PRIMARY_NAME_FEATURE = 'person.primary';
 

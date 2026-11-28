@@ -23,7 +23,7 @@ import { FactPart, PartnershipId, PersonId, ResearchConflict, ResearchConflictVa
 import { formatFlexDate } from '../dates.js';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
-    researchConflictRef, ResearchConflictTake, ResearchHeader, parseLiveBridge, readResearchHeader, stabilizeIds, keepContacts, keepEventShares, keepTitles, keepMarriedSurname, keepSurnameVariants, keepLineageOverrides, researchHasTitles,
+    researchConflictRef, ResearchConflictTake, ResearchHeader, parseLiveBridge, readResearchHeader, stabilizeIds, keepContacts, keepEventShares, keepTitles, keepMarriedSurname, keepMarriageOrder, keepSurnameVariants, keepLineageOverrides, researchHasTitles,
     researchLinkMark, researchPersonRef,
 } from '../research-link.js';
 import { keepImports } from '../import-origin.js';
@@ -746,7 +746,7 @@ export const conflictDecideMethods = uiModule({
         const link = this.researchSyncLink()?.link;
         const here = DataManager.getData();
         const features = link ? this.researchStatusOf(link.id)?.features : null;
-        return stabilizeIds(keepHouses(keepContacts(keepEventShares(keepTableViews(keepImports(keepLineageOverrides(keepSurnameVariants(keepMarriedSurname(keepTitles(data, here, features, researchHasTitles(link, features)), here, features), here), here), here, features), here), here, features), here, features), here), here);
+        return stabilizeIds(keepHouses(keepContacts(keepEventShares(keepTableViews(keepImports(keepLineageOverrides(keepSurnameVariants(keepMarriageOrder(keepMarriedSurname(keepTitles(data, here, features, researchHasTitles(link, features)), here, features), here, features), here), here), here, features), here), here, features), here, features), here), here);
     },
 
     /** A card's notice action: try the same side again, send the tree, load the research's version, decide in the research. */
