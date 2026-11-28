@@ -390,8 +390,9 @@ export const treeHealthFindingsMethods = uiModule({
         ids.forEach(id => v.busy.add(id));
         v.note = null;
         this.healthAiRedraw();
-        // Over the rev the last decision answered (the poll of /status comes later); a moved rev or a busy research once more.
-        const a = await decideAudit(live.bridge.base, ids, what, live.health?.rev);
+        // Queued behind the earlier decisions (shown busy meanwhile): asked after the previous answer, over its rev
+        // (the poll of /status comes later; /status read at its turn); a moved rev or a busy research once more.
+        const a = await decideAudit(live.bridge.base, ids, what, () => (liveOf(r.treeId) ?? live).health?.rev);
         ids.forEach(id => v.busy.delete(id));
         if (ai !== v) return false;
         if (a.ok && a.body) {

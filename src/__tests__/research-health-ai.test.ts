@@ -237,6 +237,67 @@ describe('a decision soon after another one (091, verification 1128 finding 1)',
         expect(expected(f, 2)).toBe('r5');
     });
 
+    it('quick decisions are queued: one POST at a time, each over the rev the previous answered; a busy head waits once', async () => {
+        // A fake bridge: one rev, a write takes a while, the first ask finds the research busy (someone else writing).
+        let rev = 'r1';
+        let n = 0;
+        let inFlight = 0;
+        let most = 0;
+        let failOnce = false;
+        const sentExpect: string[] = [];
+        const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+            inFlight++;
+            most = Math.max(most, inFlight);
+            await new Promise(res => setTimeout(res, 5));
+            inFlight--;
+            const body = JSON.parse(String(init?.body));
+            sentExpect.push(body.expect);
+            if (failOnce) { failOnce = false; return new Response(JSON.stringify({ code: 'audit.failed' }), { status: 500 }); }
+            if (n++ === 0) return new Response(JSON.stringify({ code: 'research.busy', retry: 5 }), { status: 503, headers: { 'Retry-After': '5' } });
+            if (body.expect !== rev) return new Response(JSON.stringify({ code: 'health.rev', rev }), { status: 409 });
+            rev = `r${Number(rev.slice(1)) + 1}`;
+            const ids: string[] = body.ids ?? [String(_url).split('/audit/')[1].split('?')[0]];
+            return new Response(JSON.stringify(ids.length === 1 && !body.ids
+                ? { finding: finding(ids[0], { state: 'accepted' }), rev }
+                : { findings: ids.map(id => finding(id, { state: 'accepted' })), rev }), { status: 200 });
+        });
+        vi.stubGlobal('fetch', fetch);
+        const waits: number[] = [];
+        const wait = async (ms: number) => { waits.push(ms); };
+        // Accept A, dismiss B, accept all of G: clicked before the research answered any; /status stays r1.
+        const all = await Promise.all([
+            decideAudit('http://b/q', ['A-000000a1'], 'accept', () => 'r1', wait),
+            decideAudit('http://b/q', ['B-000000b1'], 'dismiss', () => 'r1', wait),
+            decideAudit('http://b/q', ['G-000000c1', 'G-000000c2'], 'accept', () => 'r1', wait),
+        ]);
+        expect(all.map(a => a.ok)).toEqual([true, true, true]);
+        expect(most).toBe(1);
+        expect(fetch).toHaveBeenCalledTimes(4);
+        expect(sentExpect).toEqual(['r1', 'r1', 'r2', 'r3']);
+        expect(waits).toEqual([5000]);
+        expect(all[2].body?.findings.map(f => f.id)).toEqual(['G-000000c1', 'G-000000c2']);
+        // A refused decision does not stop the ones behind it.
+        failOnce = true;
+        const failed = decideAudit('http://b/q', ['A-000000a1'], 'undo', () => 'r4', wait);
+        const next = decideAudit('http://b/q', ['A-000000a1'], 'undo', () => 'r4', wait);
+        expect((await failed).ok).toBe(false);
+        expect((await next).ok).toBe(true);
+    });
+
+    it('/status catching up with only a rev in between still means the newest own answer (finding 2)', async () => {
+        const f = replies(ok('r1'), ok('r2', 'B-000000b1'), ok('r3'));
+        expect((await decideAudit('http://b/t', ['A-000000a1'], 'accept', 'r0')).ok).toBe(true);
+        expect((await decideAudit('http://b/t', ['B-000000b1'], 'undo', 'r0')).ok).toBe(true);
+        // The poll shows r1 (the first answer), not yet r2.
+        expect(auditExpectRev('http://b/t', 'r1')).toBe('r2');
+        expect((await decideAudit('http://b/t', ['A-000000a1'], 'dismiss', 'r1')).ok).toBe(true);
+        expect([expected(f, 0), expected(f, 1), expected(f, 2)]).toEqual(['r0', 'r1', 'r2']);
+        expect(f).toHaveBeenCalledTimes(3);
+        expect(auditExpectRev('http://b/t', 'r2')).toBe('r3');
+        // Someone else wrote: /status shows a rev of its own, that one counts and starts a new series.
+        expect(auditExpectRev('http://b/t', 'x9')).toBe('x9');
+    });
+
     it('a refusal reads in the app\'s language by its code, never the research\'s English sentence', () => {
         const raw = { error: 'the research is busy — ask again in a moment', code: 'research.busy' };
         try {

@@ -435,31 +435,63 @@ export async function postAuditDecide(base: string, ids: readonly string[], what
     }, retryAfter);
 }
 
-/** The newest `health.rev` a decision answered, and the `/status` rev it was asked over (per bridge). */
-const decidedRev = new Map<string, { rev: string; statusRev: string | undefined }>();
+/**
+ * The revs of this app's own decisions (per bridge): every rev a decision was asked over or answered with, oldest
+ * first, and the newest answer. While `/status` shows any of them, the poll has not caught up with the newest.
+ */
+const decidedRevs = new Map<string, { revs: string[]; last: string }>();
+
+/** How many own revs are remembered per bridge. */
+const DECIDED_REVS_MAX = 32;
 
 /**
- * The rev a decision expects (§6): the one the last decision answered while `/status` still shows the rev it was
- * asked over (the poll has not caught up); once `/status` moved on, its own.
+ * The rev a decision expects (§6): the newest one this app's decisions answered while `/status` still shows any
+ * rev of that series (the poll has not caught up, even when it caught up with a rev in between); once `/status`
+ * shows a rev of its own (someone else wrote), that one.
  */
 export function auditExpectRev(base: string, statusRev: string | undefined): string | undefined {
-    const last = decidedRev.get(base);
-    return last && last.statusRev === statusRev ? last.rev : statusRev;
+    const known = decidedRevs.get(base);
+    return known && (statusRev === undefined || known.revs.includes(statusRev)) ? known.last : statusRev;
+}
+
+/** A decision taken: its revs join the series `/status` was in, or start a new one when `/status` moved on its own. */
+function rememberRevs(base: string, statusRev: string | undefined, asked: readonly (string | undefined)[], answered: string): void {
+    const known = decidedRevs.get(base);
+    const revs = known && (statusRev === undefined || known.revs.includes(statusRev)) ? [...known.revs] : [];
+    for (const r of [statusRev, ...asked, answered]) if (r && !revs.includes(r)) revs.push(r);
+    decidedRevs.set(base, { revs: revs.slice(-DECIDED_REVS_MAX), last: answered });
 }
 
 /** The longest wait before a decision is asked again (seconds). */
 const DECIDE_RETRY_MAX_S = 10;
 
+/** The decisions waiting their turn (per bridge): the tail of the queue. */
+const decideQueue = new Map<string, Promise<unknown>>();
+
 /**
- * A decision on findings as the research takes it (§6): over the newest rev known (`auditExpectRev`); a moved
- * rev (409 health.rev) asked once more over the research's new one, a busy research (503 research.busy) once
- * more after its Retry-After.
+ * A decision on findings as the research takes it (§6), queued behind this app's earlier ones on the same bridge:
+ * the next one is asked only after the research answered the previous one, over the rev that answer brought
+ * (`auditExpectRev`), so quick clicks neither find the research busy with each other nor a moved rev. At its
+ * turn: a moved rev (409 health.rev) asked once more over the research's new one, a busy research (503
+ * research.busy, someone else writing) once more after its Retry-After. `statusRev` is read at its turn.
  */
-export async function decideAudit(
-    base: string, ids: readonly string[], what: AuditDo, statusRev: string | undefined,
+export function decideAudit(
+    base: string, ids: readonly string[], what: AuditDo, statusRev: string | undefined | (() => string | undefined),
     wait: (ms: number) => Promise<void> = ms => new Promise(res => setTimeout(res, ms)),
 ): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
+    const before = decideQueue.get(base) ?? Promise.resolve();
+    const turn = before.then(() => decideNow(base, ids, what, typeof statusRev === 'function' ? statusRev() : statusRev, wait));
+    const tail = turn.catch(() => undefined);
+    decideQueue.set(base, tail);
+    void tail.then(() => { if (decideQueue.get(base) === tail) decideQueue.delete(base); });
+    return turn;
+}
+
+async function decideNow(
+    base: string, ids: readonly string[], what: AuditDo, statusRev: string | undefined, wait: (ms: number) => Promise<void>,
+): Promise<BridgeAnswer<{ findings: HealthFinding[]; rev: string }>> {
     let expect = auditExpectRev(base, statusRev);
+    const asked = [expect];
     let a = await postAuditDecide(base, ids, what, expect);
     let revAgain = false;
     let busyAgain = false;
@@ -467,13 +499,14 @@ export async function decideAudit(
         if (a.code === 'health.rev' && !revAgain) {
             revAgain = true;
             expect = typeof a.raw?.rev === 'string' ? a.raw.rev : undefined;
+            asked.push(expect);
         } else if ((a.code === 'research.busy' || (a.status === 503 && !a.code)) && !busyAgain) {
             busyAgain = true;
             await wait(Math.min(DECIDE_RETRY_MAX_S, Math.max(1, a.retryAfter ?? 5)) * 1000);
         } else break;
         a = await postAuditDecide(base, ids, what, expect);
     }
-    if (a.ok && a.body?.rev) decidedRev.set(base, { rev: a.body.rev, statusRev });
+    if (a.ok && a.body?.rev) rememberRevs(base, statusRev, asked, a.body.rev);
     return a;
 }
 
@@ -506,7 +539,8 @@ export function healthRefusalText(raw: Record<string, unknown> | null, status: n
 
 /** The decisions' revs forgotten (tests; a new bridge). */
 export function forgetAuditRevs(): void {
-    decidedRev.clear();
+    decidedRevs.clear();
+    decideQueue.clear();
 }
 
 /** `GET /health`: the research's reports, newest first (null: not reached). */
