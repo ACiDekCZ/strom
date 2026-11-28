@@ -55,7 +55,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
         optDesc: {
             male: 'mężczyźni', female: 'kobiety', unknownSex: 'płeć nie podana', first: 'pierwsze imię', each: 'każde imię',
             birthName: 'nazwiska rodowe', withMarried: 'u kobiet także po ślubie', decades: 'dziesięcioleciami', months: 'miesiącami',
-            town: 'miejscowości', district: 'powiaty', country: 'kraje',
+            town: 'miejscowości', district: 'powiaty', country: 'kraje', byHouse: 'według domu', byTown: 'według miejscowości',
         },
         topicOpts: (t: string, opts: string) => `${t} – ${opts}`,
         alsoForm: (f: string) => `też ${f}`,
@@ -67,7 +67,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
         col: {
             count: 'Liczba', share: 'Udział',
             value: {
-                name: 'Imię', surname: 'Nazwisko', place: 'Miejsce', house: 'Dom', occupation: 'Zawód', religion: 'Wyznanie',
+                name: 'Imię', surname: 'Nazwisko', place: 'Miejsce', house: 'Dom', town: 'Miejscowość', occupation: 'Zawód', religion: 'Wyznanie',
                 age: 'Wiek', children: 'Dzieci', decade: 'Dziesięciolecie', month: 'Miesiąc',
             },
         },
@@ -102,7 +102,9 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
             placesTown: 'Bez hierarchii miejsc liczone są miejscowości: ulice i numery domów należą do miejscowości.',
             placesLevel: 'Poziom według miejsc ustalonych przez badania.',
             houses: 'Osoba liczy się przy każdym domu, w którym ma urodzenie, ślub, spis, zamieszkanie lub zgon; numery jednego domu połączone ręcznie liczą się razem.',
+            housesTowns: 'Miejscowość: osoby z faktem w dowolnym domu miejscowości, każda raz.',
         },
+        houseKey: ' · → strona domu',
         noDistrict: 'bez ustalonego powiatu',
         noCountry: 'bez ustalonego kraju',
         forms: (n: number) => cnt(n, 'zapis', 'zapisy', 'zapisów'),

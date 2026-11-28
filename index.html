@@ -30949,6 +30949,41 @@
         .stv .stv-foot-close { flex: none; height: 34px; padding: 0 18px; border-radius: var(--r-md); font-weight: 600; }
         /* The scope's choice under its button (an absolute host in the overlay). */
         .stv-scope-pick .sp-rodpick-pop { width: 380px; }
+        /* Statistics › Houses (spec 145 T9): by house a Period column; by town the town's houses; the row's own target
+           (House ›, Houses of the town ›) before ›; the sentences under the total on their own line. */
+        .stv-grid.ds-grid { grid-template-columns: minmax(0, 1fr) 96px 84px 64px 150px 64px 28px; }
+        .stv-grid.ds-grid--towns { grid-template-columns: minmax(0, 1fr) 84px 64px 150px 132px 28px; }
+        .ds-period { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-light); white-space: nowrap; }
+        .stv-hrow .ds-period { color: inherit; }
+        .stv .ds-house {
+            justify-self: end; max-width: 100%; padding: 2px 4px; border: 0; border-radius: var(--r-sm); background: none;
+            font: inherit; font-size: 12.5px; color: var(--text-light); text-decoration: none; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+        }
+        .stv .ds-house .ds-house-g { display: none; }
+        .stv .ds-house:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; color: var(--primary); }
+        .stv .stv-row:focus-within .ds-house { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+        @media (hover: hover) {
+            .stv .stv-row.is-link:hover .ds-house { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+        }
+        .stv-row .ds-sub { display: none; }
+        .modal.stv .ds-sum2 { margin: 0; padding: 0 14px 8px; font-size: 13px; line-height: 1.45; color: var(--text-light); }
+        .modal.stv .ds-sum2[hidden] { display: none; }
+        .modal.stv .ds-sum2 .tov-link { padding: 0; border-radius: 2px; font-size: 13px; }
+        /* Tablet held upright: the period under the house's name, a shorter bar. */
+        @media (min-width: 641px) and (max-width: 1024px) {
+            .stv-grid.ds-grid { grid-template-columns: minmax(0, 1fr) 60px 56px 80px 64px 28px; column-gap: 8px; }
+            .stv-grid.ds-grid--towns { grid-template-columns: minmax(0, 1fr) 60px 56px 80px 132px 28px; column-gap: 8px; }
+            .stv-grid.ds-grid .ds-period { display: none; }
+            #tree-stats-modal .modal.stv.ds-houses { --stv-row-h: 44px; }
+            .stv .stv-row .ds-sub, .stv .stv-row.ds-grid--towns .stv-val .v2 {
+                display: block; margin: 0; font-size: 11.5px; line-height: 1.2; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis;
+            }
+        }
+        @media (pointer: coarse) {
+            .stv .ds-house { min-height: 40px; padding: 0 6px; }
+            .modal.stv .ds-sum2 .tov-link { padding: 10px 0; }
+        }
         /* Tablet held upright: the window's width less 48px, the topics stay. */
         @media (min-width: 641px) and (max-width: 1024px) {
             :is(#tree-stats-modal, #tree-health-modal) .modal.stv { width: calc(100vw - 48px); }
@@ -30988,6 +31023,15 @@
             .stv-hrow { padding: 0 10px 0 12px; }
             .stv .stv-hsort { min-height: 34px; }
             .stv .stv-row .stv-val .v2 { display: block; margin: 0; font-size: 11.5px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+            /* Houses (spec 145 T9): the period under the name, the target a 44px › instead of the bar. */
+            #tree-stats-modal .modal.stv.ds-houses { --stv-row-h: 52px; }
+            .stv-grid:is(.ds-grid, .ds-grid--towns) { grid-template-columns: minmax(0, 1fr) 46px 52px 44px; column-gap: 6px; }
+            .stv-grid:is(.ds-grid, .ds-grid--towns) :is(.ds-period, .stv-bar, .ds-barh) { display: none; }
+            .stv-hrow:is(.ds-grid, .ds-grid--towns) .stv-go-h, .stv-grid:is(.ds-grid, .ds-grid--towns) .stv-go { display: none; }
+            .stv .stv-row .ds-sub { display: block; margin: 0; font-size: 11.5px; line-height: 1.2; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; }
+            .stv .ds-house { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 18px; }
+            .stv .ds-house .ds-house-t { display: none; }
+            .stv .ds-house .ds-house-g { display: inline; }
         }
         /* Phone held upright: sticky head (title, tree and people, ×), Topic and Scope below it, the footer of two buttons. */
         @media (max-width: 640px) {

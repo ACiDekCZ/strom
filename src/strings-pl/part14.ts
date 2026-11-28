@@ -314,6 +314,15 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             statsPeople: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
             statsLongest: (n: string, y: number) => `Najdłużej jedna rodzina: ${n}, ${nPl(y, 'rok', 'lata', 'lat')}`,
             statsMarriedIn: (n: number, of: number) => `Wżenienie: ${n} z ${of} ${of === 1 ? 'domu' : 'domów'} z historią`,
+            statsByHouse: 'Według domu',
+            statsByTown: 'Według miejscowości',
+            statsSummary: (h: number, w: number, t: number, p: number) =>
+                `${nPl(h, 'dom', 'domy', 'domów')} · ${w} z historią · ${nPl(t, 'miejscowość', 'miejscowości', 'miejscowości')} · ${nPl(p, 'osoba', 'osoby', 'osób')}`,
+            statsTownSummary: (t: number, h: number, p: number) =>
+                `${nPl(t, 'miejscowość', 'miejscowości', 'miejscowości')} · ${nPl(h, 'dom', 'domy', 'domów')} · ${nPl(p, 'osoba', 'osoby', 'osób')}`,
+            statsTownHouses: (n: number) => nPl(n, 'dom', 'domy', 'domów'),
+            townHouses: 'Domy miejscowości ›',
+            townHousesAria: (t: string) => `Domy miejscowości ${t}`,
             searchGroup: 'Domy',
             searchHouse: 'Dom ›',
             searchPeople: 'Osoby',

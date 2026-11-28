@@ -257,6 +257,7 @@ function optsKey(topic: StatsTopic, o: StatsOptions): string {
         case 'surnames': return o.surnames;
         case 'birthPlaces': case 'deathPlaces': case 'marriagePlaces': return o.level;
         case 'births': return o.births;
+        case 'houses': return o.houseGroup;
         default: return '';
     }
 }
@@ -304,6 +305,7 @@ function optsDesc(r: Runtime, topic: StatsTopic, t: StatsTable | null): string {
         case 'firstNames': return `${d[o.sex === 'unknown' ? 'unknownSex' : o.sex]}, ${d[o.names]}`;
         case 'surnames': return d[o.surnames === 'birth' ? 'birthName' : 'withMarried'];
         case 'births': return d[o.births === 'decade' ? 'decades' : 'months'];
+        case 'houses': return d[o.houseGroup === 'town' ? 'byTown' : 'byHouse'];
         default: return isPlaceTopic(topic) && t?.hasLevels ? d[o.level] : '';
     }
 }
@@ -326,9 +328,55 @@ function totalText(r: Runtime, t: StatsTable, shown: readonly StatsRow[]): strin
         case 'deathAge': case 'firstMarriageAge': case 'firstChildAge': return T.ages(t.units, t.known, t.rows.length);
         case 'childrenPerCouple': return T.couples(t.units, t.rows.length);
         case 'births': return r.win.opts.births === 'month' ? T.months(t.units, t.known, t.rows.length) : T.births(t.units, t.known, t.rows.length);
-        case 'houses': return [T.persons(t.units, t.rows.length), ...houseStatsParts(t)].join(' · ');
+        case 'houses': {
+            const sum = t.houses?.summary;
+            if (!sum) return T.persons(t.units, t.rows.length);
+            const I = strings.houses.integration;
+            return r.win.opts.houseGroup === 'town'
+                ? I.statsTownSummary(sum.towns, sum.houses, t.known)
+                : I.statsSummary(sum.houses, sum.withHistory, sum.towns, t.known);
+        }
         default: return T.persons(t.units, t.rows.length);
     }
+}
+
+/**
+ * The sentences under the total of houses (spec 145 T9: their own line): the
+ * house one family held longest a link to its page (the open tree only).
+ */
+export function houseStatsSentencesHtml(t: StatsTable, link: boolean): string {
+    const h = t.houses;
+    if (!h) return '';
+    const I = strings.houses.integration;
+    const out: string[] = [];
+    if (h.longest) {
+        const mark = '\u0000';
+        const title = link
+            ? `<button type="button" class="tov-link" data-stv="house" data-id="${esc(h.longest.id)}">${esc(h.longest.title)}</button>`
+            : esc(h.longest.title);
+        out.push(esc(I.statsLongest(mark, h.longest.years)).replace(mark, title));
+    }
+    if (h.marriedIn.of > 0) out.push(esc(I.statsMarriedIn(h.marriedIn.houses, h.marriedIn.of)));
+    return out.join(' · ');
+}
+
+/**
+ * A row's own target in the table of houses (spec 145 T9): "House ›" to the
+ * house page, "Houses of the town ›" to the town's houses; not a Tab stop (→
+ * reaches it). An empty cell in a tree that is not open (nothing to open).
+ */
+export function houseRowTargetHtml(row: StatsRow, active: boolean): string {
+    const I = strings.houses.integration;
+    if (!active || (!row.house && !row.town)) return '<span class="ds-gohdr"></span>';
+    const [aria, text] = row.house ? [I.searchHouseAria(row.label), I.searchHouse] : [I.townHousesAria(row.label), I.townHouses];
+    return `<button type="button" class="ds-house" tabindex="-1" aria-label="${esc(aria)}">`
+        + `<span class="ds-house-t">${esc(text)}</span><span class="ds-house-g" aria-hidden="true">›</span></button>`;
+}
+
+/** A house's period as the row shows it ("1781–1923"; one year when it starts and ends in it). */
+export function housePeriodText(period: { from: number; to: number } | undefined): string {
+    if (!period) return '';
+    return period.from === period.to ? String(period.from) : `${period.from}–${period.to}`;
 }
 
 /** Under the table of houses (spec 030 §15): the house one family held longest, the houses with history somebody married into. */
@@ -357,10 +405,16 @@ function noteText(r: Runtime, t: StatsTable): string {
     if (isAgeTopic(topic)) parts.push(N.ages, N.ageNone);
     if (topic === 'childrenPerCouple') parts.push(N.couples);
     if (topic === 'births') parts.push(N.births);
-    if (topic === 'houses') parts.push(N.houses);
+    if (topic === 'houses') parts.push(r.win.opts.houseGroup === 'town' ? N.housesTowns : N.houses);
     if (!(topic === 'firstNames' && r.win.opts.names === 'each')) parts.push(N.share);
     parts.push(N.real);
     return parts.join(' ');
+}
+
+/** The grid of the table of houses (spec 145 T9): by house or by town; '' for the other topics. */
+function houseGridOf(r: Runtime, topic: StatsTopic): '' | 'ds-grid' | 'ds-grid--towns' {
+    if (topic !== 'houses') return '';
+    return r.win.opts.houseGroup === 'town' ? 'ds-grid--towns' : 'ds-grid';
 }
 
 function valueColumn(r: Runtime, topic: StatsTopic): string {
@@ -369,7 +423,7 @@ function valueColumn(r: Runtime, topic: StatsTopic): string {
         case 'firstNames': return v.name;
         case 'surnames': return v.surname;
         case 'birthPlaces': case 'deathPlaces': case 'marriagePlaces': return v.place;
-        case 'houses': return v.house;
+        case 'houses': return r.win.opts.houseGroup === 'town' ? v.town : v.house;
         case 'occupations': return v.occupation;
         case 'religions': return v.religion;
         case 'childrenPerCouple': return v.children;
@@ -380,7 +434,7 @@ function valueColumn(r: Runtime, topic: StatsTopic): string {
 
 function valueSortLabel(topic: StatsTopic): string {
     const s = strings.treeStats.sort;
-    return topic === 'births' ? s.byPeriod : topic === 'childrenPerCouple' ? s.byChildren : s.byAge;
+    return topic === 'births' || topic === 'houses' ? s.byPeriod : topic === 'childrenPerCouple' ? s.byChildren : s.byAge;
 }
 
 function searchPlaceholder(topic: StatsTopic): string {
@@ -672,6 +726,12 @@ export const statsWindowMethods = uiModule({
     closeTreeStatsPopover(): boolean {
         if (closePop) { closePop(); return true; }
         if (closePicker) { closePicker(); return true; }
+        // On a house's target in a row: back to the row (spec 145 T9).
+        const at = document.activeElement;
+        if (rt && at instanceof HTMLElement && at.classList.contains('ds-house') && overlayEl()?.contains(at)) {
+            const row = at.closest<HTMLElement>('.stv-row');
+            if (row) { this.focusTreeStatsRow(Number(row.dataset.i)); return true; }
+        }
         return false;
     },
 
@@ -884,11 +944,17 @@ export const statsWindowMethods = uiModule({
                 { v: 'decade', html: esc(t.opt.decades), on: o.births === 'decade' },
                 { v: 'month', html: esc(t.opt.months), on: o.births === 'month' },
             ]));
+        } else if (topic === 'houses' && !empty) {
+            const I = strings.houses.integration;
+            parts.push(seg('house-group', t.opt.group, [
+                { v: 'house', html: esc(I.statsByHouse), on: o.houseGroup !== 'town' },
+                { v: 'town', html: esc(I.statsByTown), on: o.houseGroup === 'town' },
+            ]));
         }
         box.innerHTML = parts.join('');
         box.hidden = parts.length === 0;
         const sort = sortOf(r, topic);
-        const items = isValueTopic(topic)
+        const items = isValueTopic(topic, o)
             ? [{ v: 'value', html: esc(valueSortLabel(topic)), on: sort === 'value' }, { v: 'count', html: esc(t.sort.byCount), on: sort === 'count' }]
             : [{ v: 'count', html: esc(t.sort.byCount), on: sort === 'count' }, { v: 'name', html: esc(t.sort.byName), on: sort === 'name' }];
         sortBox.innerHTML = seg('sort', t.sort.label, items, ' stv-sort');
@@ -934,21 +1000,30 @@ export const statsWindowMethods = uiModule({
         };
         const mark = (col: 'value' | 'count'): string => ariaSort(col) !== 'none' ? '<span class="stv-sortmark" aria-hidden="true">▾</span>' : '';
         const searching = !!r.win.search.trim();
+        // Houses (spec 145 T9): by house a Period column, and the house's (or town's) own target before ›.
+        const hg = houseGridOf(r, tab.topic);
+        const grid = `stv-grid${hg ? ` ${hg}` : ''}`;
+        const byHouse = hg === 'ds-grid';
         const none = !searching && tab.noneCount > 0
             ? (r.active
-                ? `<button type="button" class="stv-row stv-grid stv-none-row" data-none="" title="${esc(t.rowTitle(tab.noneCount))}">`
-                : '<div class="stv-row stv-grid stv-none-row">')
-                + `<span class="stv-val is-none">${esc(t.none)}</span><span class="stv-n">${num(tab.noneCount)}</span><span class="stv-pct"></span><span></span><span class="stv-go" aria-hidden="true">›</span>`
+                ? `<button type="button" class="stv-row ${grid} stv-none-row" data-none="" title="${esc(t.rowTitle(tab.noneCount))}">`
+                : `<div class="stv-row ${grid} stv-none-row">`)
+                + `<span class="stv-val is-none">${esc(t.none)}</span>${byHouse ? '<span class="ds-period"></span>' : ''}`
+                + `<span class="stv-n">${num(tab.noneCount)}</span><span class="stv-pct"></span><span${hg ? ' class="ds-barh"' : ''}></span>`
+                + `${hg ? '<span class="ds-gohdr"></span>' : ''}<span class="stv-go" aria-hidden="true">›</span>`
                 + (r.active ? '</button>' : '</div>')
             : '';
+        q('.modal.stv')?.classList.toggle('ds-houses', !!hg);
         area.innerHTML = `<div class="stv-table" role="table" aria-label="${esc(t.topics[tab.topic])}">`
             + '<div class="stv-rows" tabindex="-1">'
-            + `<div class="stv-hrow stv-grid" role="row" aria-rowindex="1">`
+            + `<div class="stv-hrow ${grid}" role="row" aria-rowindex="1">`
             + `<span role="columnheader" aria-sort="${ariaSort('value')}"><button type="button" class="stv-hsort" data-hsort="value">${esc(valueColumn(r, tab.topic))}${mark('value')}</button></span>`
+            + (byHouse ? `<span role="columnheader" class="r ds-period">${esc(strings.houses.integration.colPeriod)}</span>` : '')
             + `<span role="columnheader" class="r" aria-sort="${ariaSort('count')}"><button type="button" class="stv-hsort" data-hsort="count">${esc(t.col.count)}${mark('count')}</button></span>`
-            + `<span role="columnheader" class="r">${esc(t.col.share)}</span><span role="presentation"></span><span role="presentation" class="stv-go-h"></span></div>`
+            + `<span role="columnheader" class="r">${esc(t.col.share)}</span><span role="presentation"${hg ? ' class="ds-barh"' : ''}></span>`
+            + `${hg ? '<span role="presentation" class="ds-gohdr"></span>' : ''}<span role="presentation" class="stv-go-h"></span></div>`
             + '<div class="stv-vbody" role="rowgroup"></div></div></div>'
-            + `<div class="stv-sum">${none}<p class="stv-total" aria-live="polite"></p></div>`
+            + `<div class="stv-sum">${none}<p class="stv-total" aria-live="polite"></p>${hg ? '<p class="ds-sum2"></p>' : ''}</div>`
             + `<p class="stv-note"></p>`;
         const rows = area.querySelector<HTMLElement>('.stv-rows');
         rows?.addEventListener('scroll', () => this.renderTreeStatsRows(false), { passive: true });
@@ -975,6 +1050,11 @@ export const statsWindowMethods = uiModule({
         if (noneRow) noneRow.hidden = searching;
         const total = q('.stv-total');
         if (total) total.innerHTML = strongNumbers(totalText(r, tab, r.shown));
+        const sum2 = q('.ds-sum2');
+        if (sum2) {
+            sum2.innerHTML = houseStatsSentencesHtml(tab, r.active);
+            sum2.hidden = !sum2.innerHTML;
+        }
         const note = q('.stv-note');
         if (note) note.textContent = noteText(r, tab);
         this.renderTreeStatsRows(true);
@@ -1009,6 +1089,8 @@ export const statsWindowMethods = uiModule({
         const q2 = r.win.search.trim();
         const max = tab.rows.reduce((m, row) => Math.max(m, row.count), 0) || 1;
         const tabStop = r.focusIndex >= from && r.focusIndex < to ? r.focusIndex : from;
+        const hg = houseGridOf(r, tab.topic);
+        const I = strings.houses.integration;
         const out: string[] = [];
         for (let i = from; i < to; i++) {
             const row = r.shown[i];
@@ -1016,15 +1098,22 @@ export const statsWindowMethods = uiModule({
             const v2: string[] = [];
             if (row.alt) v2.push(`<span class="v2">${esc(t.alsoForm(row.alt))}</span>`);
             if (row.forms && row.forms.length >= 2) v2.push(`<span class="v2" title="${esc(t.formsTip(row.forms.join(', ')))}">${esc(t.forms(row.forms.length))}</span>`);
+            if (row.town) v2.push(`<span class="v2">${esc(I.statsTownHouses(row.town.houses))}</span>`);
+            const period = hg === 'ds-grid' ? housePeriodText(row.house?.period) : '';
+            if (period) v2.push(`<span class="ds-sub">${esc(period)}</span>`);
             const label = q2 ? highlightHtml(row.label, q2) : esc(row.label);
             const attrs = r.active
-                ? ` tabindex="${i === tabStop ? 0 : -1}" title="${esc(t.rowTitle(row.count))}"`
+                ? ` tabindex="${i === tabStop ? 0 : -1}" title="${esc(t.rowTitle(row.count) + (row.house ? t.houseKey : ''))}"`
                 : '';
-            out.push(`<div class="stv-row stv-grid${row.muted ? ' is-muted' : ''}${r.active ? ' is-link' : ''}" role="row" aria-rowindex="${i + 2}" data-i="${i}" style="top:${i * h}px"${attrs}>`
+            // The house's page (or the town's houses): a target inside the row, not a Tab stop (→ reaches it).
+            const target = hg ? houseRowTargetHtml(row, r.active) : '';
+            out.push(`<div class="stv-row stv-grid${hg ? ` ${hg} ds-row` : ''}${row.muted ? ' is-muted' : ''}${r.active ? ' is-link' : ''}" role="row" aria-rowindex="${i + 2}" data-i="${i}" style="top:${i * h}px"${attrs}>`
                 + `<span class="stv-val" role="cell">${label}${v2.join('')}</span>`
+                + (hg === 'ds-grid' ? `<span class="ds-period" role="cell">${esc(period)}</span>` : '')
                 + `<span class="stv-n" role="cell">${num(row.count)}</span>`
                 + `<span class="stv-pct" role="cell">${share === null ? '' : `${shareText(share, l)} %`}</span>`
                 + `<span class="stv-bar" aria-hidden="true"><span style="width:${(row.count / max * 100).toFixed(1)}%"></span></span>`
+                + target
                 + '<span class="stv-go" aria-hidden="true">›</span></div>');
         }
         body.innerHTML = out.join('');
@@ -1084,7 +1173,15 @@ export const statsWindowMethods = uiModule({
         const qs = r.win.search.trim();
         const what = topicWithOpts(r, tab.topic, tab) + (qs ? `, ${t.export.search(qs)}` : '');
         const desc = t.export.desc(what, scopeDescText(r), r.treeName, new Date().toLocaleDateString(l));
-        const csv = statsCsv(tab, r.shown, { desc, head: t.export.head, none: t.export.none, total: t.export.total, searching: !!qs }, l);
+        const I = strings.houses.integration;
+        const hg = houseGridOf(r, tab.topic);
+        // Houses (spec 145 T9): House, Period, Count, Share – or Town, Houses, Count, Share.
+        const head: readonly [string, string, string] = hg ? [valueColumn(r, tab.topic), t.export.head[1], t.export.head[2]] : t.export.head;
+        const extra = hg === 'ds-grid' ? { head: I.colPeriod, cell: (row: StatsRow) => housePeriodText(row.house?.period) }
+            : hg ? { head: I.statsHouses, cell: (row: StatsRow) => row.town ? String(row.town.houses) : '' } : undefined;
+        const csv = statsCsv(tab, r.shown, {
+            desc, head, none: t.export.none, total: t.export.total, searching: !!qs, ...(extra ? { extra } : {}),
+        }, l);
         const file = tableCsvFileName(r.treeName, t.export.view(t.topics[tab.topic]), new Date());
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
@@ -1117,6 +1214,7 @@ export const statsWindowMethods = uiModule({
         if (!r || (r.win.opts as unknown as Record<string, string>)[name] === value) return;
         (r.win.opts as unknown as Record<string, string>)[name] = value;
         if (name === 'births') delete r.win.sort.births;
+        if (name === 'houseGroup') delete r.win.sort.houses;
         this.renderTreeStatsTopics();
         this.renderTreeStatsMain();
         if (!cachedTable(r, r.win.topic)) this.computeTreeStats();
@@ -1129,8 +1227,8 @@ export const statsWindowMethods = uiModule({
     setTreeStatsSort(sort: StatsSort): void {
         const r = rt;
         if (!r) return;
-        if (sort === 'value' && !isValueTopic(r.win.topic)) sort = 'name';
-        if (sort === 'name' && isValueTopic(r.win.topic)) sort = 'value';
+        if (sort === 'value' && !isValueTopic(r.win.topic, r.win.opts)) sort = 'name';
+        if (sort === 'name' && isValueTopic(r.win.topic, r.win.opts)) sort = 'value';
         r.win.sort[r.win.topic] = sort;
         this.renderTreeStatsMain();
     },
@@ -1218,6 +1316,7 @@ export const statsWindowMethods = uiModule({
                 }
                 if (what === 'topic-sheet') { this.showTreeStatsTopicSheet(); return; }
                 if (what === 'scope-sheet') { this.showTreeStatsScopeSheet(); return; }
+                if (what === 'house') { if (r.active && act.dataset.id) this.openHouse(act.dataset.id, OVERLAY_ID); return; }
             }
             const topic = el.closest<HTMLElement>('.stv-topic');
             if (topic?.dataset.topic) { this.setTreeStatsTopic(topic.dataset.topic as StatsTopic); return; }
@@ -1230,12 +1329,16 @@ export const statsWindowMethods = uiModule({
                 else if (d.surnames) this.setTreeStatsOption('surnames', d.surnames);
                 else if (d.level) this.setTreeStatsOption('level', d.level);
                 else if (d.births) this.setTreeStatsOption('births', d.births);
+                else if (d.houseGroup) this.setTreeStatsOption('houseGroup', d.houseGroup);
                 return;
             }
             const hs = el.closest<HTMLElement>('.stv-hsort');
             if (hs) { this.setTreeStatsSort(hs.dataset.hsort === 'count' ? 'count' : 'value'); return; }
             if (!r.active) return;
             if (el.closest('.stv-none-row')) { this.openTreeStatsRow(null); return; }
+            // The house's own target first: the rest of the row goes to the Table.
+            const house = el.closest<HTMLElement>('.stv-vbody .ds-house');
+            if (house) { this.openTreeStatsHouse(Number(house.closest<HTMLElement>('.stv-row')?.dataset.i)); return; }
             const row = el.closest<HTMLElement>('.stv-vbody .stv-row');
             if (row) this.openTreeStatsRow(Number(row.dataset.i));
         });
@@ -1274,8 +1377,21 @@ export const statsWindowMethods = uiModule({
                 return;
             }
             const row = el.closest<HTMLElement>('.stv-vbody .stv-row');
+            if (row && rt && el.classList.contains('ds-house')) {
+                // On a house's target: ← back to its row, ↑ ↓ the next rows, Enter the house page.
+                const i = Number(row.dataset.i);
+                const to = e.key === 'ArrowLeft' ? i : e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : null;
+                if (to !== null) { e.preventDefault(); this.focusTreeStatsRow(to); return; }
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openTreeStatsHouse(i); }
+                return;
+            }
             if (row && rt) {
                 const i = Number(row.dataset.i);
+                if (e.key === 'ArrowRight') {
+                    const house = row.querySelector<HTMLElement>('.ds-house');
+                    if (house) { e.preventDefault(); house.focus(); }
+                    return;
+                }
                 const scroller = q('.stv-rows');
                 const page = Math.max(1, Math.floor((scroller?.clientHeight ?? 320) / rowHeight()) - 1);
                 const keys: Record<string, number> = {
@@ -1285,6 +1401,18 @@ export const statsWindowMethods = uiModule({
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openTreeStatsRow(i); }
             }
         });
+    },
+
+    /**
+     * A row's own target (spec 145 T9): a house's page, or a town's houses in
+     * the Houses window; a plain close of either comes back to the Statistics.
+     */
+    openTreeStatsHouse(i: number): void {
+        const r = rt;
+        const row = r?.shown[i];
+        if (!r || !r.active || !row) return;
+        if (row.house) this.openHouse(row.house.id, OVERLAY_ID);
+        else if (row.town) this.showTownHouses(row.town.name, OVERLAY_ID);
     },
 
     /** A value's people (index into the shown rows) or "Not given" (null) to the Table. */

@@ -16,8 +16,8 @@ import { ruleCatalog } from '../ui/person-list-rule-editors.js';
 import '../ui/person-list-rule-near.js';
 import { withYears } from '../ui/person-list-rule-house.js';
 import { getStringsForLang, setLanguage } from '../strings.js';
-import { DEFAULT_STATS_OPTIONS, STATS_GROUPS, statsContext, statsGroupsOf, statsTable } from '../tree-stats.js';
-import { houseStatsParts } from '../ui/tree-stats-ui.js';
+import { DEFAULT_STATS_OPTIONS, STATS_GROUPS, defaultSort, isValueTopic, sortRows as sortStatsRows, statsContext, statsCsv, statsGroupsOf, statsTable } from '../tree-stats.js';
+import { housePeriodText, houseRowTargetHtml, houseStatsParts, houseStatsSentencesHtml } from '../ui/tree-stats-ui.js';
 import { findHousesByQuery, houseOfDetailMatch, searchHousesOf } from '../house-search.js';
 import { detailMatch } from '../search-filter.js';
 import { normalizeSearchText } from '../name-search.js';
@@ -164,6 +164,115 @@ describe('the statistics of houses (§15)', () => {
             expect(S.treeStats.note.houses, lang).toBeTruthy();
             expect(S.houses.integration.statsMarriedIn(1, 2), lang).toMatch(/1.*2/);
         }
+    });
+});
+
+describe('Statistics › Houses by house or by town (spec 145 T9)', () => {
+    afterEach(() => setLanguage('cs'));
+    const data = village();
+    const byHouse = { ...DEFAULT_STATS_OPTIONS };
+    const byTown = { ...DEFAULT_STATS_OPTIONS, houseGroup: 'town' as const };
+    const table = (d: StromData, o = byHouse, ids = Object.keys(d.persons) as PersonId[]) => statsTable(d, ids, 'houses', o, statsContext(d));
+
+    it('by house: a row carries its house and period; sorted by the period by default, by town and number on a tie', () => {
+        expect(DEFAULT_STATS_OPTIONS.houseGroup).toBe('house');
+        expect(isValueTopic('houses', byHouse)).toBe(true);
+        expect(isValueTopic('houses', byTown)).toBe(false);
+        expect(defaultSort('houses', byHouse)).toBe('value');
+        expect(defaultSort('houses', byTown)).toBe('count');
+        const t = table(data);
+        const bel = t.rows.find(r => r.key === 'belokamen|16')!;
+        expect(bel.house).toEqual({ id: 'belokamen|16', period: { from: 1801, to: 1934 } });
+        expect(housePeriodText(bel.house!.period)).toBe('1801–1934');
+        expect(housePeriodText({ from: 1880, to: 1880 })).toBe('1880');
+        expect(housePeriodText(undefined)).toBe('');
+        // Mlýnkovice čp. 8 with an earlier fact: first by the period, second by the count.
+        const older = village();
+        older.persons['dobromil' as PersonId]!.birthDate = '1790';
+        const o = table(older);
+        expect(sortStatsRows(o.rows, 'value', 'cs').map(r => r.key)).toEqual(['mlynkovice|8', 'belokamen|16']);
+        expect(sortStatsRows(o.rows, 'count', 'cs').map(r => r.key)).toEqual(['belokamen|16', 'mlynkovice|8']);
+    });
+
+    it('by town: each person once over the town\'s houses, and its number of houses', () => {
+        const t = table(data, byTown);
+        expect(t.rows.map(r => [r.label, r.count, r.town?.houses])).toEqual([['Bělokamen', 5, 1], ['Mlýnkovice', 3, 1]]);
+        expect(t.rows[0]!.town).toEqual({ key: t.rows[0]!.key, name: 'Bělokamen', houses: 1 });
+        expect(t.rows.every(r => !r.house)).toBe(true);
+        expect(t.none).toEqual(['vratislav']);
+        // A second house in Bělokamen: two houses, a person living in both counted once.
+        const two = village();
+        two.persons['lubor' as PersonId]!.deathAddress = 'čp. 40';
+        const tt = table(two, byTown);
+        expect(tt.rows.map(r => [r.label, r.count, r.town?.houses])).toEqual([['Bělokamen', 5, 2], ['Mlýnkovice', 3, 1]]);
+        expect(table(two).rows.map(r => r.count).reduce((a, b) => a + b)).toBe(9);
+    });
+
+    it('the total in four languages, by house and by town', () => {
+        const t = table(data);
+        expect(t.houses!.summary).toEqual({ houses: 2, withHistory: t.houses!.marriedIn.of, towns: 2 });
+        expect(table(data, byTown).houses!.summary).toEqual(t.houses!.summary);
+        const S = (l: 'cs' | 'en' | 'de' | 'pl') => getStringsForLang(l).houses.integration;
+        expect(S('cs').statsSummary(12, 5, 3, 48)).toBe('12 domů · 5 s historií · 3 obce · 48 osob');
+        expect(S('en').statsSummary(12, 5, 3, 48)).toBe('12 houses · 5 with history · 3 towns · 48 people');
+        expect(S('de').statsSummary(12, 5, 3, 48)).toBe('12 Häuser · 5 mit Geschichte · 3 Orte · 48 Personen');
+        expect(S('pl').statsSummary(12, 5, 3, 48)).toBe('12 domów · 5 z historią · 3 miejscowości · 48 osób');
+        expect(S('cs').statsTownSummary(3, 12, 48)).toBe('3 obce · 12 domů · 48 osob');
+        expect(S('en').statsTownSummary(1, 1, 1)).toBe('1 town · 1 house · 1 person');
+        for (const l of ['cs', 'en', 'de', 'pl'] as const) {
+            const L = getStringsForLang(l);
+            expect(L.houses.integration.statsByHouse && L.houses.integration.statsByTown, l).toBeTruthy();
+            expect(L.houses.integration.townHousesAria('Bělokamen'), l).toContain('Bělokamen');
+            expect(L.treeStats.col.value.town && L.treeStats.note.housesTowns && L.treeStats.houseKey, l).toBeTruthy();
+            expect(L.treeStats.optDesc.byHouse && L.treeStats.optDesc.byTown, l).toBeTruthy();
+        }
+    });
+
+    it('a row\'s own target: House › to its page, Houses of the town ›; nothing to open in a tree that is not open', () => {
+        setLanguage('cs');
+        const house = table(data).rows.find(r => r.house)!;
+        expect(houseRowTargetHtml(house, true)).toBe('<button type="button" class="ds-house" tabindex="-1" aria-label="Stránka domu Bělokamen čp.\u00a016">'
+            + '<span class="ds-house-t">Dům ›</span><span class="ds-house-g" aria-hidden="true">›</span></button>');
+        const town = table(data, byTown).rows[0]!;
+        expect(houseRowTargetHtml(town, true)).toContain('aria-label="Domy obce Bělokamen"');
+        expect(houseRowTargetHtml(town, true)).toContain('Domy obce ›');
+        expect(houseRowTargetHtml(house, false)).toBe('<span class="ds-gohdr"></span>');
+    });
+
+    it('the sentences under the total: the longest house a link in the open tree only', () => {
+        setLanguage('cs');
+        const t = table(data);
+        const html = houseStatsSentencesHtml(t, true);
+        expect(html).toContain(`Nejdéle jedna rodina: <button type="button" class="tov-link" data-stv="house" data-id="belokamen|16">Bělokamen čp.\u00a016</button>, ${t.houses!.longest!.years} let`);
+        expect(html).toContain(' · Přiženění nebo přivdání:');
+        expect(houseStatsSentencesHtml(t, false)).not.toContain('<button');
+        expect(houseStatsSentencesHtml(t, false)).toBe(houseStatsParts(t).join(' · '));
+    });
+
+    it('the CSV: House, Period, Count, Share – or Town, Houses, Count, Share', () => {
+        const t = table(data);
+        const rows = sortStatsRows(t.rows, 'value', 'cs');
+        const base = { desc: 'Domy', head: ['Dům', 'Počet', 'Podíl'] as const, none: 'Neuvedeno', total: 'Celkem' };
+        const csv = statsCsv(t, rows, { ...base, extra: { head: 'Období', cell: r => housePeriodText(r.house?.period) } }, 'cs');
+        const lines = csv.replace('\uFEFF', '').trim().split('\r\n');
+        expect(lines[1]).toBe('Dům;Období;Počet;Podíl');
+        expect(lines[2]).toMatch(/^Bělokamen čp.\u00a016;1801–1934;5;/);
+        expect(lines[lines.length - 2]).toBe('Neuvedeno;;1;');
+        expect(lines[lines.length - 1]).toBe('Celkem;;7;');
+        const tt = table(data, byTown);
+        const csv2 = statsCsv(tt, tt.rows, { ...base, head: ['Obec', 'Počet', 'Podíl'], extra: { head: 'Domy', cell: r => String(r.town?.houses ?? '') } }, 'cs');
+        expect(csv2.split('\r\n')[2]).toMatch(/^Bělokamen;1;5;/);
+        // Without the extra column nothing changes.
+        expect(statsCsv(t, rows, base, 'cs').split('\r\n')[1]).toBe('Dům;Počet;Podíl');
+    });
+
+    it('a tree without houses offers no topic Houses, and its table is empty', () => {
+        const none: StromData = { persons: { vratislav: data.persons['vratislav' as PersonId]! } as StromData['persons'], partnerships: {} };
+        expect(statsGroupsOf(none, statsContext(none)).flatMap(g => g.topics)).not.toContain('houses');
+        const t = table(none, byTown);
+        expect(t.rows).toEqual([]);
+        expect(t.houses!.summary).toEqual({ houses: 0, withHistory: 0, towns: 0 });
+        expect(houseStatsSentencesHtml(t, true)).toBe('');
     });
 });
 
