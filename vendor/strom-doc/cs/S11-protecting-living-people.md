@@ -48,18 +48,20 @@ Pro všechny výstupy aplikace i výzkumu platí jedno pravidlo. Rozhoduje se v 
   - děti: rodič je nejméně o 12 let starší než dítě, přes všechny generace.
 - **Výzkum** soudí totéž podle plného souboru GEDCOM celého stromu: úmrtí je každý řádek `DEAT`, `BURI` nebo `CREM`;
   vodítka jsou datované údaje osoby (kromě `CHAN` a vlastních značek `_`), údaje rodiny `FAM` (kromě `DIV`, `DIVF`,
-  `ANUL`) a děti. Ruční **Zemřel/a** jde do souboru jako úmrtí; ručně odškrtnuté **Zemřel/a** soubor nenese.
-  Aplikace a výzkum mají společnou tabulku případů v testech.
+  `ANUL`) a děti. Ruční **Zemřel/a** bez data a místa úmrtí zapíše soubor GEDCOM aplikace jako `1 DEAT Y`; ručně
+  odškrtnuté **Zemřel/a** soubor nenese. Aplikace a výzkum mají společnou tabulku případů v testech; projde
+  i souborem GEDCOM aplikace a zpět se stejným výsledkem.
+- **Import souboru GEDCOM:** holé `DEAT`, holé `BURI` i `BURI Y` znamenají zemřelou osobu, i bez data.
 - **Hranice:**
   - značka † u osoby ve stromu je jiné pravidlo (domněle zemřelá po 120 letech) a ochranu neřídí;
   - výzkum pro řízení vlastní práce (žijící se nezkoumají) má své pravidlo se 100 lety; pro výstupy neplatí;
   - zástupná osoba se mezi žijící nepočítá.
 - **Ovládání:** zaškrtávátko **Zemřel/a** v úpravě osoby; při přidání příbuzného se zaškrtne samo, když se vyplní
-  datum nebo místo úmrtí. Nápověda bloku ochrany pravidlo shrne.
+  datum nebo místo úmrtí. Nápověda bloku ochrany pravidlo shrne a vede sem.
 - **Platí od:** aplikace 1.2.0 (dřív jako [A7.1](A7-book-pages-and-export.md#A7.1)); pohřeb a kremace jako úmrtí,
   rozpětí dat podle konce a výzkum: aplikace 3.33.0, výzkum 1.38.0
 
-<!-- zdroj: app:61f9b492 src/privacy.ts isLivingPerson (isDeceased true/false, hasDeathRecord, bez meze = žijící, ASSUMED_MAX_AGE 110), inferBirthUpperBounds (latestYearOf, UNION_END_EVENTS, MIN_MARRIAGE_AGE 14, MIN_PARENT_AGE 12, fixpoint), countLivingPersons (bez isPlaceholder), presumedDeceasedSet · src/ui/person-modal.ts:2118 (deceasedToggled → isDeceased) · src/ged-exporter.ts:1892 (isDeceased true) · strings.ts privacy.who, person.deceased · research:ccfe4110 src/gedcom/privacy.ts ASSUMED_MAX_AGE, MIN_PARENT_AGE, MIN_MARRIAGE_AGE, latestYear, OWN_FACT, ENDS, livingOf · src/core/review.ts livingBorn, DEATH_AFTER_YEARS (beze změny) · test/fixtures/living-rule-cases.json (obě repa) -->
+<!-- zdroj: app:61f9b492 src/privacy.ts isLivingPerson (isDeceased true/false, hasDeathRecord, bez meze = žijící, ASSUMED_MAX_AGE 110), inferBirthUpperBounds (latestYearOf, UNION_END_EVENTS, MIN_MARRIAGE_AGE 14, MIN_PARENT_AGE 12, fixpoint), countLivingPersons (bez isPlaceholder), presumedDeceasedSet · src/ui/person-modal.ts:2118 (deceasedToggled → isDeceased) · src/ged-exporter.ts:1892 (isDeceased true) · app:f7c4aabd src/__tests__/living-rule-cases.test.ts (ruční Zemřel/a → DEAT Y a zpět; holé DEAT, holé BURI, BURI Y → zemřelá) · src/ged-exporter.ts writePerson (1 DEAT Y), src/ged-parser.ts case 'DEAT' (deceased) na app:c10e7295 · strings.ts privacy.who, person.deceased · research:ccfe4110 src/gedcom/privacy.ts ASSUMED_MAX_AGE, MIN_PARENT_AGE, MIN_MARRIAGE_AGE, latestYear, OWN_FACT, ENDS, livingOf · src/core/review.ts livingBorn, DEATH_AFTER_YEARS (beze změny) · test/fixtures/living-rule-cases.json (obě repa) -->
 
 <a id="S11.2"></a>
 ## S11.2 Režimy ochrany
@@ -86,12 +88,13 @@ Každý výstup ven nabízí stejné čtyři režimy ve stejném pořadí.
   osoby vypadne s jejími údaji, vyprávění o domě řídí přepínač výstupu
   ([S10.14.2](S10-houses.md#S10.14.2)).
 - **Ovládání:** blok **Ochrana žijících osob** v dialogu výstupu: nadpis, odkud je režim ([S11.3](#S11.3)),
-  nápověda **?**, čtyři volby a věta režimu s „Zemřelí zůstávají celí, i s prameny.“ Na telefonu mají volby krátké
+  nápověda **?** (vede do této kapitoly S11, stejně jako nápověda řádku v Nastavení), čtyři volby a věta režimu
+  s „Zemřelí zůstávají celí, i s prameny.“ Na telefonu mají volby krátké
   názvy (**Plná data**, **Iniciály**, **Jen příjmení**, **Bez jmen**).
 - **Platí od:** aplikace 1.2.0 (dřív jako [A7.2](A7-book-pages-and-export.md#A7.2)); jednotné názvy, pořadí
   a prameny zemřelých ve všech výstupech aplikace 3.33.0
 
-<!-- zdroj: app:61f9b492 src/privacy.ts PRIVACY_ORDER, privacyModeLabel, stripDetails, stripPartnershipDetails, applyLivingPrivacy (merges, house name, keepDeceasedSources) · fe52bfb2 applyOutputPrivacy (keepDeceasedSources: true všude) · src/ui/privacy-block.ts privacyBlockHtml, privacyDescText · strings.ts privacy.label, modeFull, modeInitials, modeMinimal, modeAnonymous, short, desc.*, deceasedStay, livingPerson · dirigent:spec/151 K1.2, K1.4, Mimo rozsah (vyprávění) -->
+<!-- zdroj: app:61f9b492 src/privacy.ts PRIVACY_ORDER, privacyModeLabel, stripDetails, stripPartnershipDetails, applyLivingPrivacy (merges, house name, keepDeceasedSources) · fe52bfb2 applyOutputPrivacy (keepDeceasedSources: true všude) · src/ui/privacy-block.ts privacyBlockHtml, privacyDescText · strings.ts privacy.label, modeFull, modeInitials, modeMinimal, modeAnonymous, short, desc.*, deceasedStay, livingPerson · app:24f94c3e nápověda bloku a řádku Nastavení → S11 · dirigent:spec/151 K1.2, K1.4, Mimo rozsah (vyprávění) -->
 
 <a id="S11.3"></a>
 ## S11.3 Výchozí ochrana z Nastavení
@@ -99,16 +102,17 @@ Každý výstup ven nabízí stejné čtyři režimy ve stejném pořadí.
 Výchozí režim všech výstupů ven je jeden: **Nastavení › Data a soukromí › Ochrana žijících ve výstupech**, výchozí
 **Iniciály + rok narození**. Volba v dialogu platí pro ten jeden výstup.
 
-- **Předvyplní ho** export (HTML, GEDCOM ke sdílení, CSV), **Poslat rodině**, plakát, export Tabulky a uložení
-  stránky domu. Blok pak u nadpisu napíše „výchozí z Nastavení“ s odkazem do Nastavení; po ruční změně to zmizí.
-- **Pro každý strom si volbu pamatují** kniha rodu a propojené stránky (společně), stránka osoby a dárek. Když strom
-  volbu ještě nemá, kniha, stránky a stránka osoby vezmou výchozí z Nastavení. Zapamatovaná volba má u nadpisu
-  „naposledy pro tento strom“.
+- **Předvyplní ho** export (HTML, GEDCOM ke sdílení, CSV), **Poslat rodině**, plakát, export Tabulky, uložení
+  stránky domu a dárek. Blok pak u nadpisu napíše „výchozí z Nastavení“ s odkazem do Nastavení; po ruční změně to
+  zmizí.
+- **Pro každý strom si volbu pamatují** kniha rodu a propojené stránky (společně) a stránka osoby. Když strom volbu
+  ještě nemá, vezmou výchozí z Nastavení. Zapamatovaná volba má u nadpisu „naposledy pro tento strom“.
 - **Okno Stránky rodu** začne volbou knihy a stránek stromu, jinak výchozí z Nastavení. Změna v okně platí jen pro
   okno a zpět se nezapisuje.
 - **Plakát** vezme výchozí z Nastavení při prvním otevření a dál drží poslední volbu, dokud je stránka otevřená.
-- **Dárek** začíná vždy **Iniciálami + rokem narození** (ne z Nastavení) a pamatuje si volbu u osoby nebo páru na
-  tomto zařízení ([A7.9](A7-book-pages-and-export.md#A7.9)).
+- **Dárek:** **Ostatní žijící** začnou výchozím z Nastavení („výchozí z Nastavení“). Volbu si dárek pamatuje u osoby
+  nebo páru na tomto zařízení; „naposledy pro tento strom“ napíše, jen když volbu pro tyto obdarované už má, ne
+  napoprvé ([A7.9](A7-book-pages-and-export.md#A7.9)).
 - **Bez žijících:** když ve výstupu žijící osoba není, blok je sbalený do věty „Ve výstupu nejsou žijící osoby.“
   a výstup jde s plnými daty. Stránka osoby bez žijících začne Plnými daty.
 - **Hranice:** zálohy a přenos zůstávají plné, Nastavení je neřídí ([S11.5](#S11.5)). Poloha domů má vlastní volbu
@@ -116,7 +120,7 @@ Výchozí režim všech výstupů ven je jeden: **Nastavení › Data a soukrom�
 - **Ovládání:** **Nastavení › Data a soukromí › Ochrana žijících ve výstupech**; odkaz „Nastavení“ v bloku ochrany.
 - **Platí od:** aplikace 3.33.0; výchozí podle výstupu dřív v [A7.2.1](A7-book-pages-and-export.md#A7.2.1)
 
-<!-- zdroj: app:61f9b492 src/settings.ts getOutputPrivacy (výchozí initials), index.html output-privacy-setting · src/ui/privacy-block.ts originHtml (settings | tree), noLiving · strings.ts privacy.settingTitle, settingDesc, originSettings, originSettingsLink, originTree, noLiving · src/ui/encryption-ui.ts exportPresetPrivacy, exportPrivacyTouched · bda4fd2c src/ui/share-ui.ts, src/ui/export-image-ui.ts posterPrivacyChoice, src/ui/gift-tree-ui.ts (defaultGiftPrivacy others initials, originTree) · 355a550d src/ui/book-ui.ts:1262 (strom.book.{treeId}, jinak Nastavení), src/ui/family-pages-ui.ts windowPagesPrivacyPreset, src/ui/person-page-ui.ts:718, src/person-page.ts personPageExportPrivacy · 51223455 src/ui/house-page-ui.ts:578 · fbc447a0 src/ui/table-view/table-ui.ts showTableExport -->
+<!-- zdroj: app:61f9b492 src/settings.ts getOutputPrivacy (výchozí initials), index.html output-privacy-setting · src/ui/privacy-block.ts originHtml (settings | tree), noLiving · strings.ts privacy.settingTitle, settingDesc, originSettings, originSettingsLink, originTree, noLiving · src/ui/encryption-ui.ts exportPresetPrivacy, exportPrivacyTouched · bda4fd2c src/ui/share-ui.ts, src/ui/export-image-ui.ts posterPrivacyChoice, src/ui/gift-tree-ui.ts (originTree) · app:fbbe874d src/ui/gift-tree-ui.ts othersDefault SettingsManager.getOutputPrivacy(), privacyOriginHtml (memory → tree, others = Nastavení → settings, jinak nic) · 355a550d src/ui/book-ui.ts:1262 (strom.book.{treeId}, jinak Nastavení), src/ui/family-pages-ui.ts windowPagesPrivacyPreset, src/ui/person-page-ui.ts:718, src/person-page.ts personPageExportPrivacy · 51223455 src/ui/house-page-ui.ts:578 · fbc447a0 src/ui/table-view/table-ui.ts showTableExport -->
 
 <a id="S11.4"></a>
 ## S11.4 Výstupy ven

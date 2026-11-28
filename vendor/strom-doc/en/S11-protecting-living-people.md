@@ -49,8 +49,11 @@ One rule applies to all outputs of the app and the research. It decides in this 
   - children: a parent is at least 12 years older than a child, across all generations.
 - **The research** judges the same from the full GEDCOM file of the whole tree: a death is any line `DEAT`, `BURI` or
   `CREM`; the clues are the person's dated facts (except `CHAN` and own tags `_`), the family's facts `FAM` (except
-  `DIV`, `DIVF`, `ANUL`) and children. A manual **Deceased** goes into the file as a death; a **Deceased** unticked
-  by hand is not in the file. The app and the research share a table of cases in their tests.
+  `DIV`, `DIVF`, `ANUL`) and children. A manual **Deceased** without a date and place of death is written by the app's
+  GEDCOM file as `1 DEAT Y`; a **Deceased** unticked by hand is not in the file. The app and the research share a
+  table of cases in their tests; it also goes through the app's GEDCOM file and back with the same result.
+- **Import of a GEDCOM file:** a bare `DEAT`, a bare `BURI` and `BURI Y` mean a deceased person, even without a
+  date.
 - **Limits:**
   - the mark † at a person in the tree is a different rule (presumed deceased after 120 years) and does not control
     the protection;
@@ -58,11 +61,11 @@ One rule applies to all outputs of the app and the research. It decides in this 
     does not apply to outputs;
   - a placeholder person does not count among the living.
 - **Controls:** the checkbox **Deceased** when editing a person; when a relative is added it is ticked by itself once
-  a date or place of death is filled in. The help of the protection block sums the rule up.
+  a date or place of death is filled in. The help of the protection block sums the rule up and leads here.
 - **Since:** app 1.2.0 (before as [A7.1](A7-book-pages-and-export.md#A7.1)); burial and cremation as death, date
   ranges by their end and the research: app 3.33.0, research 1.38.0
 
-<!-- zdroj: app:61f9b492 src/privacy.ts isLivingPerson (isDeceased true/false, hasDeathRecord, bez meze = žijící, ASSUMED_MAX_AGE 110), inferBirthUpperBounds (latestYearOf, UNION_END_EVENTS, MIN_MARRIAGE_AGE 14, MIN_PARENT_AGE 12, fixpoint), countLivingPersons (bez isPlaceholder), presumedDeceasedSet · src/ui/person-modal.ts:2118 (deceasedToggled → isDeceased) · src/ged-exporter.ts:1892 (isDeceased true) · strings.ts privacy.who, person.deceased · research:ccfe4110 src/gedcom/privacy.ts ASSUMED_MAX_AGE, MIN_PARENT_AGE, MIN_MARRIAGE_AGE, latestYear, OWN_FACT, ENDS, livingOf · src/core/review.ts livingBorn, DEATH_AFTER_YEARS (beze změny) · test/fixtures/living-rule-cases.json (obě repa) -->
+<!-- zdroj: app:61f9b492 src/privacy.ts isLivingPerson (isDeceased true/false, hasDeathRecord, bez meze = žijící, ASSUMED_MAX_AGE 110), inferBirthUpperBounds (latestYearOf, UNION_END_EVENTS, MIN_MARRIAGE_AGE 14, MIN_PARENT_AGE 12, fixpoint), countLivingPersons (bez isPlaceholder), presumedDeceasedSet · src/ui/person-modal.ts:2118 (deceasedToggled → isDeceased) · src/ged-exporter.ts:1892 (isDeceased true) · app:f7c4aabd src/__tests__/living-rule-cases.test.ts (ruční Zemřel/a → DEAT Y a zpět; holé DEAT, holé BURI, BURI Y → zemřelá) · src/ged-exporter.ts writePerson (1 DEAT Y), src/ged-parser.ts case 'DEAT' (deceased) na app:c10e7295 · strings.ts privacy.who, person.deceased · research:ccfe4110 src/gedcom/privacy.ts ASSUMED_MAX_AGE, MIN_PARENT_AGE, MIN_MARRIAGE_AGE, latestYear, OWN_FACT, ENDS, livingOf · src/core/review.ts livingBorn, DEATH_AFTER_YEARS (beze změny) · test/fixtures/living-rule-cases.json (obě repa) -->
 
 <a id="S11.2"></a>
 ## S11.2 Protection modes
@@ -89,12 +92,13 @@ Every output going out offers the same four modes in the same order.
   living person's story drops out with their details, a house's story is governed by the output's switch
   ([S10.14.2](S10-houses.md#S10.14.2)).
 - **Controls:** the block **Protecting living people** in the output's dialog: the heading, where the mode comes from
-  ([S11.3](#S11.3)), the help **?**, four choices and the mode's sentence with "The deceased stay complete, sources
+  ([S11.3](#S11.3)), the help **?** (it leads to this chapter S11, as does the help of the row in Settings), four
+  choices and the mode's sentence with "The deceased stay complete, sources
   included." On a phone the choices have short names (**Full**, **Initials**, **Surname**, **No names**).
 - **Since:** app 1.2.0 (before as [A7.2](A7-book-pages-and-export.md#A7.2)); uniform names, order and the sources of
   the deceased in all outputs app 3.33.0
 
-<!-- zdroj: app:61f9b492 src/privacy.ts PRIVACY_ORDER, privacyModeLabel, stripDetails, stripPartnershipDetails, applyLivingPrivacy (merges, house name, keepDeceasedSources) · fe52bfb2 applyOutputPrivacy (keepDeceasedSources: true všude) · src/ui/privacy-block.ts privacyBlockHtml, privacyDescText · strings.ts privacy.label, modeFull, modeInitials, modeMinimal, modeAnonymous, short, desc.*, deceasedStay, livingPerson · dirigent:spec/151 K1.2, K1.4, Mimo rozsah (vyprávění) -->
+<!-- zdroj: app:61f9b492 src/privacy.ts PRIVACY_ORDER, privacyModeLabel, stripDetails, stripPartnershipDetails, applyLivingPrivacy (merges, house name, keepDeceasedSources) · fe52bfb2 applyOutputPrivacy (keepDeceasedSources: true všude) · src/ui/privacy-block.ts privacyBlockHtml, privacyDescText · strings.ts privacy.label, modeFull, modeInitials, modeMinimal, modeAnonymous, short, desc.*, deceasedStay, livingPerson · app:24f94c3e nápověda bloku a řádku Nastavení → S11 · dirigent:spec/151 K1.2, K1.4, Mimo rozsah (vyprávění) -->
 
 <a id="S11.3"></a>
 ## S11.3 The default protection from Settings
@@ -103,17 +107,18 @@ All outputs going out have one default mode: **Settings › Data and privacy ›
 by default **Initials + birth year**. The choice in a dialog applies to that one output.
 
 - **It is prefilled by** the export (HTML, GEDCOM to share, CSV), **Send to a relative**, the poster, the Table's
-  export and saving the house page. The block then says "default from Settings" at the heading, with a link to
+  export, saving the house page and the gift. The block then says "default from Settings" at the heading, with a link to
   Settings; after a change by hand this disappears.
-- **For each tree the choice is remembered by** the family book and the linked pages (together), the person page and
-  the gift. When a tree has no choice yet, the book, the pages and the person page take the default from Settings. A
+- **For each tree the choice is remembered by** the family book and the linked pages (together) and the person page.
+  When a tree has no choice yet, they take the default from Settings. A
   remembered choice has "last used for this tree" at the heading.
 - **The Family pages window** starts from the choice of the tree's book and pages, otherwise from the default in
   Settings. A change in the window applies only to the window and is not written back.
 - **The poster** takes the default from Settings when first opened and then keeps the last choice while the page is
   open.
-- **The gift** always starts with **Initials + birth year** (not from Settings) and remembers the choice for the
-  person or couple on this device ([A7.9](A7-book-pages-and-export.md#A7.9)).
+- **The gift:** **Other living people** start from the default in Settings ("default from Settings"). The gift
+  remembers the choice for the person or couple on this device; it writes "last used for this tree" only when it
+  already has a choice for these recipients, not the first time ([A7.9](A7-book-pages-and-export.md#A7.9)).
 - **Without living people:** when no living person is in the output, the block is folded into the sentence "There
   are no living people in this output." and the output goes with full details. A person page without living people
   starts with Full details.
@@ -123,7 +128,7 @@ by default **Initials + birth year**. The choice in a dialog applies to that one
   protection block.
 - **Since:** app 3.33.0; defaults by output before in [A7.2.1](A7-book-pages-and-export.md#A7.2.1)
 
-<!-- zdroj: app:61f9b492 src/settings.ts getOutputPrivacy (výchozí initials), index.html output-privacy-setting · src/ui/privacy-block.ts originHtml (settings | tree), noLiving · strings.ts privacy.settingTitle, settingDesc, originSettings, originSettingsLink, originTree, noLiving · src/ui/encryption-ui.ts exportPresetPrivacy, exportPrivacyTouched · bda4fd2c src/ui/share-ui.ts, src/ui/export-image-ui.ts posterPrivacyChoice, src/ui/gift-tree-ui.ts (defaultGiftPrivacy others initials, originTree) · 355a550d src/ui/book-ui.ts:1262 (strom.book.{treeId}, jinak Nastavení), src/ui/family-pages-ui.ts windowPagesPrivacyPreset, src/ui/person-page-ui.ts:718, src/person-page.ts personPageExportPrivacy · 51223455 src/ui/house-page-ui.ts:578 · fbc447a0 src/ui/table-view/table-ui.ts showTableExport -->
+<!-- zdroj: app:61f9b492 src/settings.ts getOutputPrivacy (výchozí initials), index.html output-privacy-setting · src/ui/privacy-block.ts originHtml (settings | tree), noLiving · strings.ts privacy.settingTitle, settingDesc, originSettings, originSettingsLink, originTree, noLiving · src/ui/encryption-ui.ts exportPresetPrivacy, exportPrivacyTouched · bda4fd2c src/ui/share-ui.ts, src/ui/export-image-ui.ts posterPrivacyChoice, src/ui/gift-tree-ui.ts (originTree) · app:fbbe874d src/ui/gift-tree-ui.ts othersDefault SettingsManager.getOutputPrivacy(), privacyOriginHtml (memory → tree, others = Nastavení → settings, jinak nic) · 355a550d src/ui/book-ui.ts:1262 (strom.book.{treeId}, jinak Nastavení), src/ui/family-pages-ui.ts windowPagesPrivacyPreset, src/ui/person-page-ui.ts:718, src/person-page.ts personPageExportPrivacy · 51223455 src/ui/house-page-ui.ts:578 · fbc447a0 src/ui/table-view/table-ui.ts showTableExport -->
 
 <a id="S11.4"></a>
 ## S11.4 Outputs going out

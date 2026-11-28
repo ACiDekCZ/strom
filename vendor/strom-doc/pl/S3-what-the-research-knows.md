@@ -356,3 +356,30 @@ słowo, bez względu na wielkość liter i znaki diakrytyczne.
 - **Obowiązuje od:** aplikacja 3.28.0
 
 <!-- zdroj: app:cd0030b0 src/knows-search.ts knowsSearchSource (jméno, P…, údaj a hodnoty rozporu, název hypotézy, H…), knowsSearchDoc (pn, hn), knowsSearchIndex · src/ui/research-overview-ui.ts appendOverviewKnows (fieldVisible na řádky, knowsKindChoice + chipCount, appendSearchOutcome s knowsKindCon/Hyp, hypoSearch, hypothesisKnowsAccept, searchHitTag h a p, treeVerifyBlock beze změny) · src/ui/hypothesis-waiting-ui.ts hypothesisAcceptHeadEl, hypothesisAcceptFootEl · src/section-search-match.ts, src/section-search-filter.ts, src/ui/section-search-view.ts (jako S4.4.2) · strings.ts live.knowsSearchPlaceholder, knowsSearchAria, sectionSearchFound, sectionSearchNoneKind, sectionSearchAllKinds, bulkSelectFound, bulkSelectedHidden, bulkDeselectHidden, knowsKindAll/Con/Hyp · e2e/overview-knows-search.spec.ts · CHANGELOG.cs.md 3.28.0 (e540e4b5) · spec 083 K2.1, K2.2 -->
+
+<a id="S3.7.2"></a>
+### S3.7.2 Domy w Co wie badanie
+
+W drzewie z numerami domów sekcja **Co wie badanie** w **Przeglądzie badania** kończy się pasem **Domy**. Ma wiersz
+dla każdego domu drzewa, o którym badanie coś wie ([S10](S10-houses.md)): „Bělokamen čp. 16 · 4 właścicieli ·
+7 mieszkańców · wygląd znany”.
+
+- **Wiersz:** część z zerem jest pominięta; „wygląd znany” tylko od badania, które zgłasza wygląd domu. Dom, o którym
+  badanie nic nie wie (żaden zapis ani wygląd), wiersza nie ma; dom badania, do którego prowadzą dwa domy drzewa, jest
+  tylko raz. Wiersze idą w kolejności domów drzewa (miejscowość, numer).
+- **Kliknięcie** wiersza otwiera stronę domu ([S10.3](S10-houses.md#S10.3)). **Czego nie wiemy: 3 ›** obok otwiera
+  stronę domu na sekcji o tym, czego o domu się nie wie.
+- **Pas** jest zawsze ostatni, jakkolwiek sekcja jest pogrupowana. Podsumowanie sekcji liczy też domy
+  („3 sprzeczności · 1 hipoteza · 2 domy”). Etykiety ([S3.7](#S3.7)) mają też **Domy**, gdy w sekcji jest obok domów
+  co najmniej jeden inny rodzaj; **Wszystko** pokazuje domy na końcu. Przy **Domy** zbiorcze przyjęcie hipotez nie
+  jest oferowane.
+- **Wyszukiwanie** ([S3.7.1](#S3.7.1)) znajduje dom według miejscowości i numeru, starszego numeru (drzewa,
+  połączonego ręcznie i badania) i nazwy domu.
+- **Okno Przeglądu:** pas, podsumowanie i wyszukiwanie są takie same także w **Przeglądzie badania** w osobnym oknie
+  ([S4.1.6](S4-research-from-the-app.md#S4.1.6)). Kliknięcie domu otwiera tam jego stronę w oknie głównym; nowe
+  wczytanie domów badania dociera też do okna.
+- **Granice:** drzewo bez numerów domów i badanie bez domów (most bez funkcji `house`) pasa nie mają.
+- **Obsługa:** aplikacja: **Przegląd badania → Co wie badanie → Domy**.
+- **Obowiązuje od:** aplikacja 3.33.0 („wygląd znany” z badaniem 1.38.0)
+
+<!-- zdroj: app:dd498b1f src/knows-houses.ts houseKnowsSomething (look nebo počet > 0), knowsHouseRows (řádek GET /houses s id, jednou, pořadí domů stromu; words starší čísla a jméno), knowsHouseParts (0 vynechána) · src/knows-kind.ts KNOWS_ROW_KINDS con/hyp/house, knowsKindChoice (štítky od 2 druhů) · src/knows-search.ts house · src/ui/research-overview-ui.ts appendOverviewKnows (KNOWS_HOUSES_BAND poslední, knowsSum s domy, accept null u house), unknown → stránka domu · strings.ts live.knowsHouses, knowsHousesBandAria, knowsHouseHolders, knowsHouseResidents, knowsHouseLook, knowsHouseUnknown, knowsSum · app:a82334f1 src/windows/overview-window.ts extras.houses, src/ui/overview-window-view.ts, src/ui/house-state-ui.ts (open-house, unknown; nové načtení oznámí oknu) · app:385cce37 src/house-bridge.ts summary.located, summary.look (house.located, house.lookKnown; starší výzkum = neznámo) · research:3bfe7c4f src/core/houses.ts, src/core/live.ts (summary.located, summary.look; /status house.located, house.lookKnown) · spec 145 T9 §7 -->

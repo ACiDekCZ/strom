@@ -613,6 +613,9 @@ Własną kwerendę domu (notatki, wypisy, linki) można przekazać badaniu. Teks
 - **Plik z Materiałów:** plik badania można dołączyć do domu także w oknie **Materiały**: **Połącz z…** → **Dom**
   ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)). Wtedy jest w **Materiały domu** przy domu w oknie **Domy** i w **Gdzie
   użyto** przy pliku ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)).
+- **Z domu do Materiałów:** **Pokaż w Materiałach ›** obok **Materiały domu** na stronie domu otwiera okno
+  **Materiały** z filtrem **Dom** na tym domu ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)); tylko w aplikacji,
+  z badaniem, które mówi, do których domów plik należy.
 - **Granice:**
   - `.html`, `.htm` i plików w podfolderach nie przyjmuje, tylko je wypisuje;
   - zadanie przejęcia przy wyłączonej Historii domów nie jest odkładane;
@@ -625,7 +628,7 @@ Własną kwerendę domu (notatki, wypisy, linki) można przekazać badaniu. Teks
 - **Pilnuje kod:** pytanie o niejasne, zgoda świadka, zadanie przejęcia. **Tylko metodyka:** pewność z tekstu,
   licencje załączników.
 
-<!-- zdroj: research:src/commands/house.ts import 927, material 809–830 · src/core/houseimport.ts · assets/terms/houses.json (ručně, badatelna) · cs.json ui.house.import.*, house.takeover(.why), ui.link.what.house.import · src/core/houseauto.ts houseTaskForMaterial (top false) · assets/method/house.md house-takeover · app:strings.ts houses.st.takeover, takeoverNote · commity 5703ae19, 4a6869fd, f766c63f · nálezy: materiál k domu nejde na vršek (komentář × kód), licence materiálu jen metodika · 1128: app:fc290355 src/ui/batch-ui.ts noteHad (media/known, PUT /media, batch/done known, zip known), batchHadToHouse (POST /houses/material po 500, house.material, hadHouseFailed), batchNothingNew, batchHadHtml · strings.ts batch.hadTitle, hadOne, hadHouse, hadHouseFailed · app:7389ceb2 src/ui/material-attach-ui.ts (záložka Dům) · src/ui/house-material-ui.ts renderHouseMaterialsHtml (houses.materials) · app:f527db12 src/ui/material-uses-ui.ts materialHouseRow -->
+<!-- zdroj: research:src/commands/house.ts import 927, material 809–830 · src/core/houseimport.ts · assets/terms/houses.json (ručně, badatelna) · cs.json ui.house.import.*, house.takeover(.why), ui.link.what.house.import · src/core/houseauto.ts houseTaskForMaterial (top false) · assets/method/house.md house-takeover · app:strings.ts houses.st.takeover, takeoverNote · commity 5703ae19, 4a6869fd, f766c63f · nálezy: materiál k domu nejde na vršek (komentář × kód), licence materiálu jen metodika · 1128: app:fc290355 src/ui/batch-ui.ts noteHad (media/known, PUT /media, batch/done known, zip known), batchHadToHouse (POST /houses/material po 500, house.material, hadHouseFailed), batchNothingNew, batchHadHtml · strings.ts batch.hadTitle, hadOne, hadHouse, hadHouseFailed · app:7389ceb2 src/ui/material-attach-ui.ts (záložka Dům) · src/ui/house-material-ui.ts renderHouseMaterialsHtml (houses.materials) · app:f527db12 src/ui/material-uses-ui.ts materialHouseRow · 145 T9: app:dd4b37f4 src/ui/house-page-ui.ts, src/house-page.ts showInMaterials, src/ui/materials-window.ts (okno na domě) -->
 
 <a id="S10.9"></a>
 ## S10.9 Omówić dom z agentem
@@ -696,21 +699,29 @@ o nie poprosi.
 | oś czasu rodu | chip **Domy ⌂**: wżenienie, wyjście z domu, ostatni w domu |
 | mapa | warstwa **Domy rodu** (domyślnie włączona, tylko gdy któryś dom ma punkt); dom bliżej niż 30 px od punktu miejscowości zostaje w miejscowości, dopóki mapa się nie przybliży; w migracji domów nie ma |
 | okno **Miejsca** | przy miejscowości **Domy rodu** z listą; **Domy w miejscowości ›**; pozycja **Historia domu <numer>** |
-| Tabela | kolumna **Dom** (dom urodzenia lub wydarzenia, link do strony, starszy numer w nawiasie) |
-| listy osób | reguła **Mieszkał(a) w domu** (także w latach), według urodzenia, ślubu, spisu, miejsca zamieszkania i zgonu ([A11](A11-lists-of-people.md)) |
-| Statystyki | temat **Domy**; najdłużej jedna rodzina, wżenienie ([A13](A13-tree-statistics.md)) |
+| Tabela | kolumna **Dom** (dom urodzenia lub wydarzenia, link do strony, starszy numer w nawiasie); przy związkach **Dom ślubu**; chipy **W domu z historią** i **Bez domu** ([A6.7.2](A6-views.md#A6.7.2), [A6.7.6](A6-views.md#A6.7.6)) |
+| listy osób | warunki **Mieszkał(a) w domu**, **Ma dom**, **Mieszkał(a) w domu z historią** i **Wszedł(a) do domu przez ślub** (także w latach), według urodzenia, ślubu, spisu, miejsca zamieszkania i zgonu ([A11.2.5](A11-lists-of-people.md#A11.2.5)) |
+| Statystyki | temat **Domy** **Według domu** (z **Okres**, **Dom ›**) albo **Według miejscowości** (**Domy miejscowości ›**); najdłużej jedna rodzina, wżenienie ([A13.6](A13-tree-statistics.md#A13.6)) |
+| **Przegląd drzewa** | **Ciekawostki** zaczynają się blokiem **Domy** (z historią, najdłużej jedna rodzina, [A13.6](A13-tree-statistics.md#A13.6)); szczegóły rodu mają daną **Domy** z głównym domem rodu ([A4.1](A4-surnames-and-families.md#A4.1)) |
+| **Jakość danych** | kontrole domów w **Sprawdź drzewo…** ([A5.8](A5-tree-check.md#A5.8)) |
+| **Co wie badanie** | pas **Domy** z właścicielami, mieszkańcami i wyglądem, także w osobnym oknie Przeglądu ([S3.7.2](S3-what-the-research-knows.md#S3.7.2)) |
 | wyszukiwanie | grupa **Domy** nad osobami (najwyżej 5); przy osobie znalezionej po numerze domu **Dom ›** |
 | kolejka i **Czeka na załatwienie** | zadania **Historia domu <numer>, <miejscowość>**, **Przejmij kwerendę domu <numer>**, **Szkielet miejscowości <miejscowość> dla domów**; **Strona domu ›**; pytanie domu z „Dom <numer> ›”; nowa wersja opowieści „Opowieść o domu <numer> czeka na zatwierdzenie” ([S10.14](#S10.14)) |
-| okno **Materiały** | **Połącz z…** → **Dom** dołącza plik badania do domu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Gdzie użyto** ma wiersz **Dom** z linkiem do strony domu ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)) |
+| okno **Materiały** | **Połącz z…** → **Dom** dołącza plik badania do domu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Gdzie użyto** ma wiersz **Dom** z linkiem do strony domu ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)); filtr **Dom** i na stronie domu **Pokaż w Materiałach ›** ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)) |
 | opowieść osoby | w aplikacji link **Dom <numer> ›** do domu z zatwierdzoną opowieścią ([S10.14](#S10.14)); w księdze i na stronach rodu także do szkicu ([S10.14.2](#S10.14.2)) |
 | GEDCOM | zapis `_HOUSE` tylko dla domu z nazwą lub połączonego (miejscowość, numery z datą, nazwa, „ten sam dom”); rozdzielenie, położenie, ręczne ukrycie położenia i odkryte wydarzenia tylko w JSON; opowieści o domu GEDCOM nie przenosi |
 
 - **Badanie i `_HOUSE`:** `strom sync` czyta domy z GEDCOM aplikacji jako słowo człowieka: nazwę, brakujący numer
   i „ten sam dom”. Niczego nie usuwa; miejscowość, która nie jest miejscem badania, tylko zgłasza. Badanie nie zapisuje
   `_HOUSE` do pliku.
+- **Lista domów badania:** wiersz domu w `GET /houses` i `strom house list --json` ma w `summary` też `located`
+  (badanie dało domowi położenie, także potwierdzony punkt człowieka) i `look` (wygląd domu jest znany); funkcje
+  mostu `house.located` i `house.lookKnown`. Aplikacja bierze z nich „wygląd znany”
+  ([S3.7.2](S3-what-the-research-knows.md#S3.7.2)) i dom z historią bez położenia w kontroli drzewa; przy starszym
+  badaniu bez nich tego nie wiadomo.
 - **Obowiązuje od:** aplikacja 3.33.0, badanie 1.38.0
 
-<!-- zdroj: app:src/person-page.ts, src/person-houses.ts (integration.ppHouses, 4bb8b52e) · src/rod-timeline.ts, src/house-events.ts (integration.chip, f5b46c5b) · src/map-houses.ts, src/ui/map-houses-ui.ts (houses.mapLayer, 30 px, mapMigOff; 20f6ef91, 31130150, cef1ed0f) · src/ui/house-request-ui.ts familyHouses.* (fa5df8fb) · Tabulka integration.tableCol (fc7aced0) · ruleLivedIn, ruleYears (9cfd8ef1) · src/ui/tree-stats-ui.ts statsHouses, statsLongest, statsMarriedIn (6acc0762) · src/house-search.ts searchGroup, searchHouse (dfe6c13d) · src/house-tasks.ts taskHouse, taskImport, taskSkeleton (4e322dec) · src/ged-houses.ts (d3fd1e86) · research:src/core/housesync.ts planHouses, applyHouseChange (3fbde6b7), ui.sync.house.* · nález: _HOUSE jen jedním směrem · 1128: app:7389ceb2 src/ui/material-attach-ui.ts (attachTarget.house), app:f527db12 src/ui/material-uses-ui.ts materialHouseRow, app:28099151 src/book.ts storyHouses, src/ui/house-page-ui.ts houseHasStory (status final) -->
+<!-- zdroj: app:src/person-page.ts, src/person-houses.ts (integration.ppHouses, 4bb8b52e) · src/rod-timeline.ts, src/house-events.ts (integration.chip, f5b46c5b) · src/map-houses.ts, src/ui/map-houses-ui.ts (houses.mapLayer, 30 px, mapMigOff; 20f6ef91, 31130150, cef1ed0f) · src/ui/house-request-ui.ts familyHouses.* (fa5df8fb) · Tabulka integration.tableCol (fc7aced0) · ruleLivedIn, ruleYears (9cfd8ef1) · src/ui/tree-stats-ui.ts statsHouses, statsLongest, statsMarriedIn (6acc0762) · src/house-search.ts searchGroup, searchHouse (dfe6c13d) · src/house-tasks.ts taskHouse, taskImport, taskSkeleton (4e322dec) · src/ged-houses.ts (d3fd1e86) · research:src/core/housesync.ts planHouses, applyHouseChange (3fbde6b7), ui.sync.house.* · nález: _HOUSE jen jedním směrem · 145 T9: app:597a5e13, e80dd3bc, 6919edc8 (Statistiky), 9398ed69 (Přehled stromu, rod), 8808026a (pravidla seznamů), e1d7dc37, c7af1b3f (Tabulka), dd498b1f, a82334f1 (Co ví výzkum, okno Přehledu), dd4b37f4 (Materiály), 385cce37 src/house-bridge.ts located, look · src/validation.ts checkHouses · research:3bfe7c4f src/core/houses.ts, src/core/live.ts summary.located, summary.look, /status house.located, house.lookKnown · CHANGELOG.cs.md 3.33.0 „Domy v celém stromu“ · 1128: app:7389ceb2 src/ui/material-attach-ui.ts (attachTarget.house), app:f527db12 src/ui/material-uses-ui.ts materialHouseRow, app:28099151 src/book.ts storyHouses, src/ui/house-page-ui.ts houseHasStory (status final) -->
 
 <a id="S10.12"></a>
 ## S10.12 Polecenia `strom house`

@@ -185,6 +185,10 @@ z Tabulky**, v pořadí tabulky.
 | **Věk při úmrtí** | věk při úmrtí jako sloupec Tabulky | do 5 let; 0–130 |
 | **Žijící / zemřelý** | žijící, nebo zemřelé osoby jako čip Tabulky | žijící |
 | **Místo a okolí** | narození, úmrtí, sňatek nebo bydliště v místě a jeho okolí ([A11.2.7](#A11.2.7)) | všechny čtyři události, **jen místo** |
+| **Žil(a) v domě** | narození, sňatek, sčítání, bydliště nebo úmrtí v jednom domě stromu ([S10](S10-houses.md)) | dům se vybere; **v letech** volitelně |
+| **Má dům** | totéž v kterémkoli domě stromu | bez nastavení |
+| **Žil(a) v domě s historií** | totéž v domě nad prahem (2 generace nebo 30 let) | **v letech** volitelně |
+| **Přiženil(a) se / přivdala se do domu** | kdo přišel do domu sňatkem | **kterýkoli dům** nebo jeden dům; **v letech** volitelně |
 | **Pohlaví** | ženy, muži, nebo pohlaví neznámé | ženy |
 | **Povolání** | osoby s některým z vybraných povolání | povolání se vyberou (i víc) |
 | **Má údaj** | osoby, které údaj mají (**má**), nebo nemají (**nemá**) | nemá doklad nebo pramen |
@@ -209,10 +213,20 @@ z Tabulky**, v pořadí tabulky.
 - **Změněno za období:** čas změny se zapíše u osoby, když se v aplikaci změní její údaje, události, citace nebo
   rodiče, a u obou partnerů, když se změní jejich svazek; nová osoba ho nemá (má údaj „přidáno“). U podmínky stojí
   „údaj o změně se zapisuje od verze 3.32 – starší úpravy se nepočítají“.
+- **Podmínky domů** (od aplikace 3.33.0) jsou ve skupině **Místa** hned za
+  **Místo a okolí**, jen ve stromu s čísly domů. Údaje domu jsou narození, sňatek, sčítání, bydliště a úmrtí; čísla
+  jednoho domu spojená ručně jsou jeden dům. **v letech** u domu bere údaje z těch let, u **Přiženil(a) se /
+  přivdala se do domu** rok sňatku (sňatek bez roku pak podmínku nesplní). Výběr domu u **Přiženil(a) se /
+  přivdala se do domu** má nahoře **kterýkoli dům** a u každého domu počet osob, které se do něj přiženily nebo
+  přivdaly; hledá se v něm. Náhled pod podmínkou: „Náhled: 12 osob · v domech nad prahem (2 generace nebo 30 let)“.
+  Pravidlo slovy: „má dům“, „žil(a) v domě s historií v letech 1850–1900“, „přiženil(a) se nebo přivdala do domu
+  Bělokamen čp. 16“; po **kromě** „osob s domem“. Dům, který ve stromu už není, je **chybí**
+  ([A11.2.11](#A11.2.11)).
 - **Uložený filtr Tabulky:** podmínka drží kopii filtru („kopie filtru: {pohled}“); pozdější změna pohledu Tabulky
   ji nezmění.
-- **Platí od:** aplikace 3.32.0
+- **Platí od:** aplikace 3.32.0; podmínky domů aplikace 3.33.0
 
+<!-- zdroj: 3.33.0: app:8808026a src/person-list-rules.ts hasHouseIds (history, years přes livedAtHouse), marriedIntoHouseIds (rok sňatku v letech, bez roku ven), ruleMarriedHouseChoices, condMissing marriedIntoHouse, say.hasHouse / hasHouseNot / livedInHistoryHouse / marriedIntoHouse · src/ui/person-list-rule-house.ts registerRuleCondEditor livedInHouse (group c order 1), hasHouse 2, livedInHistoryHouse 3, marriedIntoHouse 4 (available: ruleHouseChoices), ruleAnyHouse, rulePreview* · src/person-lists-data.ts (parametry v datech seznamu) · src/types.ts RuleParamsMap · strings.ts lists.rules.cond.*, catalog.head.*, say.*; houses.integration.ruleLivedIn, ruleYears, ruleAnyHouse, rulePreviewAny, rulePreviewHistory, rulePreviewMarried · spec 145 T9 §4, spec 030 §15 -->
 <!-- zdroj: app:src/types.ts RuleCondName (21 podmínek) · src/person-list-rules.ts (spanInside celé rozpětí, ABOUT_YEARS 2, LIFE_YEARS_WITHOUT_DEATH 90, livedSpan, born birthOrBaptism, died deathOrBurial, married startDate svazku, count children / uCount / srcCount, has: čipy a buňky Tabulky, conflict nerozhodnutý, openTask, text fold bez diakritiky, added/changed hours 24 / days / since, gender unknown) · src/ui/person-list-rule-editors.ts ruleCatalog (skupina, pořadí, available) · src/ui/person-list-rule-cond-editors.ts (výchozí: deathAge to 5, has nemá source, count děti aspoň 5, rod první rod, line první linie, tableFilter první pohled; HAS_GROUPS, výzkum jen ve stromu z výzkumu; CHANGED_FROM 3.32) · src/person-lists-data.ts stampChangedAt · strings.ts lists.rules.cond.*, catalog.head.*, has.*, livedHint, textHint, changedFrom, filterCopy, countWhat, cmp · app:ffc7ff32, 6f3847ec, 4bc39c94 · spec 136 K1.1 -->
 
 <a id="A11.2.6"></a>

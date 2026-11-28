@@ -359,3 +359,31 @@ case and diacritics.
 - **Since:** app 3.28.0
 
 <!-- zdroj: app:cd0030b0 src/knows-search.ts knowsSearchSource (jméno, P…, údaj a hodnoty rozporu, název hypotézy, H…), knowsSearchDoc (pn, hn), knowsSearchIndex · src/ui/research-overview-ui.ts appendOverviewKnows (fieldVisible na řádky, knowsKindChoice + chipCount, appendSearchOutcome s knowsKindCon/Hyp, hypoSearch, hypothesisKnowsAccept, searchHitTag h a p, treeVerifyBlock beze změny) · src/ui/hypothesis-waiting-ui.ts hypothesisAcceptHeadEl, hypothesisAcceptFootEl · src/section-search-match.ts, src/section-search-filter.ts, src/ui/section-search-view.ts (jako S4.4.2) · strings.ts live.knowsSearchPlaceholder, knowsSearchAria, sectionSearchFound, sectionSearchNoneKind, sectionSearchAllKinds, bulkSelectFound, bulkSelectedHidden, bulkDeselectHidden, knowsKindAll/Con/Hyp · e2e/overview-knows-search.spec.ts · CHANGELOG.cs.md 3.28.0 (e540e4b5) · spec 083 K2.1, K2.2 -->
+
+<a id="S3.7.2"></a>
+### S3.7.2 Houses in What the research knows
+
+In a tree with house numbers the section **What the research knows** in the **Research overview** ends with the
+band **Houses**. It has a row for each house of the tree the research knows something about ([S10](S10-houses.md)):
+“Bělokamen čp. 16 · 4 holders · 7 residents · look known”.
+
+- **Row:** a part with zero is left out; “look known” only from a research that reports the look of a house. A house
+  the research knows nothing about (no record and no look) has no row; a house of the research to which two houses of
+  the tree lead is there only once. The rows go in the order of the tree's houses (town, number).
+- **A click** on a row opens the house page ([S10.3](S10-houses.md#S10.3)). **What is not known: 3 ›** next to it
+  opens the house page at the section on what is not known about the house.
+- **The band** is always last, however the section is grouped. The summary of the section counts the houses too
+  (“3 conflicts · 1 hypothesis · 2 houses”). The chips ([S3.7](#S3.7)) have **Houses** too when the section has at
+  least one other kind besides houses; **All** shows the houses at the end. With **Houses** the bulk acceptance of
+  hypotheses is not offered.
+- **Search** ([S3.7.1](#S3.7.1)) finds a house by town and number, by an older number (of the tree, joined by hand
+  and of the research) and by the house's name.
+- **The Overview window:** the band, the summary and the search are the same in the **Research overview** in a
+  separate window ([S4.1.6](S4-research-from-the-app.md#S4.1.6)). A click on a house there opens its page in the main
+  window; a new load of the research's houses reaches the window too.
+- **Limits:** a tree without house numbers and a research without houses (a bridge without the feature `house`) have
+  no band.
+- **Controls:** app: **Research overview → What the research knows → Houses**.
+- **Since:** app 3.33.0 (“look known” with research 1.38.0)
+
+<!-- zdroj: app:dd498b1f src/knows-houses.ts houseKnowsSomething (look nebo počet > 0), knowsHouseRows (řádek GET /houses s id, jednou, pořadí domů stromu; words starší čísla a jméno), knowsHouseParts (0 vynechána) · src/knows-kind.ts KNOWS_ROW_KINDS con/hyp/house, knowsKindChoice (štítky od 2 druhů) · src/knows-search.ts house · src/ui/research-overview-ui.ts appendOverviewKnows (KNOWS_HOUSES_BAND poslední, knowsSum s domy, accept null u house), unknown → stránka domu · strings.ts live.knowsHouses, knowsHousesBandAria, knowsHouseHolders, knowsHouseResidents, knowsHouseLook, knowsHouseUnknown, knowsSum · app:a82334f1 src/windows/overview-window.ts extras.houses, src/ui/overview-window-view.ts, src/ui/house-state-ui.ts (open-house, unknown; nové načtení oznámí oknu) · app:385cce37 src/house-bridge.ts summary.located, summary.look (house.located, house.lookKnown; starší výzkum = neznámo) · research:3bfe7c4f src/core/houses.ts, src/core/live.ts (summary.located, summary.look; /status house.located, house.lookKnown) · spec 145 T9 §7 -->

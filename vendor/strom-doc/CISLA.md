@@ -332,6 +332,10 @@ nenapsáno) · `neplatí od <verze>`.
 | A5.1.3 | A5-tree-check.md | aplikace 3.33.0 | platí | Zabudované kontroly a doporučené kroky | Built-in checks and suggested steps | Eingebaute Prüfungen und empfohlene Schritte | Wbudowane kontrole i zalecane kroki |
 | A5.1.4 | A5-tree-check.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Řádky a kroky výzkumu | The research's rows and steps | Zeilen und Schritte der Forschung | Wiersze i kroki badania |
 | A5.1.5 | A5-tree-check.md | aplikace 3.33.0 | platí | Starší zprávy, tisk a Uložit HTML | Older reports, print and Save HTML | Ältere Berichte, Drucken und HTML speichern | Starsze raporty, druk i Zapisz HTML |
+| A5.1.6 | A5-tree-check.md | aplikace 3.33.0 | platí | AI kontroly ve volbě | AI checks in the choice | KI-Prüfungen in der Wahl | Kontrole AI w wyborze |
+| A5.1.7 | A5-tree-check.md | aplikace 3.33.0 | platí | Běh AI kontroly | The AI check at work | Die KI-Prüfung bei der Arbeit | Kontrola AI w toku |
+| A5.1.8 | A5-tree-check.md | aplikace 3.33.0 | platí | Nálezy AI a rozhodnutí | AI findings and decisions | KI-Befunde und Entscheidungen | Ustalenia AI i decyzje |
+| A5.1.9 | A5-tree-check.md | aplikace 3.33.0 | platí | Souhrn a pořadí kroků podle AI | Summary and order of steps by the AI | Übersicht und Reihenfolge der Schritte nach der KI | Podsumowanie i kolejność kroków według AI |
 | A5.2 | A5-tree-check.md | aplikace 1.16.0 | platí | Vazby v rodině | Family links | Verbindungen in der Familie | Relacje w rodzinie |
 | A5.3 | A5-tree-check.md | aplikace 3.17.0 | platí | Data a věk | Dates and age | Daten und Alter | Daty i wiek |
 | A5.4 | A5-tree-check.md | aplikace 3.9.0 | platí | Prameny, přílohy a sloučení při importu | Sources, attachments and merges on import | Quellen, Anhänge und Verschmelzung beim Import | Źródła, załączniki i scalenie przy imporcie |
@@ -343,6 +347,8 @@ nenapsáno) · `neplatí od <verze>`.
 | A5.7 | A5-tree-check.md | aplikace 3.17.0 (výzkum 1.22.0) | platí | Není chyba | Not an error | Kein Fehler | To nie błąd |
 | A5.8 | A5-tree-check.md | aplikace 3.17.0 | platí | Přehled stromu → Kvalita dat | Tree overview → Data quality | Stammbaum-Überblick → Datenqualität | Przegląd drzewa → Jakość danych |
 | A5.9 | A5-tree-check.md | výzkum 1.38.0 | platí | `strom health` v terminálu | `strom health` in the terminal | `strom health` im Terminal | `strom health` w terminalu |
+| A5.9.1 | A5-tree-check.md | výzkum 1.38.0 | platí | AI kontroly v terminálu: `strom health --ai` a `strom audit` | AI checks in the terminal: `strom health --ai` and `strom audit` | KI-Prüfungen im Terminal: `strom health --ai` und `strom audit` | Kontrole AI w terminalu: `strom health --ai` i `strom audit` |
+| A5.10 | A5-tree-check.md | aplikace 3.33.0 | platí | Domy v kontrole | Houses in the check | Häuser in der Prüfung | Domy w kontroli |
 | A6 | A6-views.md | aplikace 1.0.0 | platí | Pohledy a výběr osob | Views and the choice of people | Ansichten und Auswahl der Personen | Widoki i wybór osób |
 | A6.1 | A6-views.md | aplikace 1.0.0 | platí | Okolí ústřední osoby v pohledu Rodina | The surroundings of the central person in the Family view | Umfeld der zentralen Person in der Ansicht Familie | Otoczenie osoby w centrum w widoku Rodzina |
 | A6.1.1 | A6-views.md | aplikace 1.0.0 | platí | Výchozí osoba a pohled | Default person and view | Standardperson und -ansicht | Domyślna osoba i widok |
@@ -351,6 +357,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A6.1.4 | A6-views.md | aplikace 3.29.0 | koncept | Fotka na kartě | Photo on the card | Foto auf der Karte | Zdjęcie na karcie |
 | A6.1.5 | A6-views.md | aplikace 3.30.0 | koncept | Značení linií | Lineage markers | Linienmarkierung | Oznaczenie linii |
 | A6.1.6 | A6-views.md | aplikace 3.30.0 | platí | Zpět na výchozí osobu: ⌂ | Back to the default person: ⌂ | Zurück zur Standardperson: ⌂ | Powrót do osoby domyślnej: ⌂ |
+| A6.1.7 | A6-views.md | aplikace 3.33.0 | platí | Pořadí sňatků | Order of marriages | Reihenfolge der Ehen | Kolejność małżeństw |
 | A6.2 | A6-views.md | aplikace 1.4.0 | platí | Pohled Potomci | The Descendants view | Ansicht Nachkommen | Widok Potomkowie |
 | A6.3 | A6-views.md | aplikace 1.5.0 | platí | Časová osa | Timeline | Zeitleiste | Oś czasu |
 | A6.3.1 | A6-views.md | aplikace 3.31.0 | platí | Řádek dějin přes celou osu | The history row across the whole timeline | Die Zeile der Geschichte über die ganze Zeitleiste | Wiersz historii przez całą oś |
@@ -498,6 +505,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A13.3 | A13-tree-statistics.md | aplikace 3.32.0 | platí | Rozsah a období narození | Scope and period of birth | Umfang und Geburtszeitraum | Zakres i okres urodzenia |
 | A13.4 | A13-tree-statistics.md | aplikace 3.32.0 | platí | Z hodnoty do Tabulky | From a value to the Table | Von einem Wert zur Tabelle | Od wartości do Tabeli |
 | A13.5 | A13-tree-statistics.md | aplikace 3.32.0 | platí | Export CSV | CSV export | CSV-Export | Eksport CSV |
+| A13.6 | A13-tree-statistics.md | aplikace 3.33.0 | platí | Domy | Houses | Häuser | Domy |
 | A14 | A14-trees-and-structure.md | aplikace 3.32.0 | platí | Správa stromů a změna struktury | Managing trees and changing the structure | Stammbäume verwalten und die Struktur ändern | Zarządzanie drzewami i zmiana struktury |
 | A14.1 | A14-trees-and-structure.md | aplikace 3.32.0 | platí | Správa stromů | Manage trees | Stammbäume verwalten | Zarządzanie drzewami |
 | A14.2 | A14-trees-and-structure.md | aplikace 3.32.0 | platí | Změnit strukturu… | Change structure… | Struktur ändern… | Zmień strukturę… |
@@ -530,6 +538,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S2.3 | S2-edits-from-the-app.md | výzkum 1.5.0 | platí | Co výzkum s poslanými úpravami udělá | What the research does with sent edits | Was die Forschung mit gesendeten Änderungen tut | Co badanie zrobi z wysłanymi zmianami |
 | S2.3.1 | S2-edits-from-the-app.md | aplikace 3.29.0, výzkum 1.34.0 | koncept | Hlavní citace a odebraná citace z aplikace | The main citation and a removed citation from the app | Hauptzitat und entferntes Zitat aus der App | Cytat główny i usunięty cytat z aplikacji |
 | S2.3.2 | S2-edits-from-the-app.md | výzkum 1.35.0 | platí | Poznámka účastníka z aplikace | A participant's note from the app | Notiz eines Beteiligten aus der App | Notatka uczestnika z aplikacji |
+| S2.3.3 | S2-edits-from-the-app.md | výzkum 1.38.0 | platí | Pořadí sňatků z aplikace | The order of marriages from the app | Reihenfolge der Ehen aus der App | Kolejność małżeństw z aplikacji |
 | S2.4 | S2-edits-from-the-app.md | výzkum 1.12.0 | platí | Archiv Stromu a výzkum bez agenta | A Strom archive and a research without an agent | Strom-Archiv und Forschung ohne Agent | Archiwum Strom i badanie bez agenta |
 | S2.5 | S2-edits-from-the-app.md | aplikace 3.11.0, výzkum 1.12.0 | platí | Co výzkum nepřijme | What the research does not accept | Was die Forschung nicht annimmt | Czego badanie nie przyjmie |
 | S2.5.1 | S2-edits-from-the-app.md | aplikace 3.29.0, výzkum 1.34.0 | koncept | Nepřevzaté změny jmenovitě | Changes not taken, by name | Nicht übernommene Änderungen einzeln | Nieprzyjęte zmiany z nazwy |
@@ -551,6 +560,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S3.6 | S3-what-the-research-knows.md | aplikace 3.4.0 | platí | Prohledáno | Searched | Durchsucht | Przeszukano |
 | S3.7 | S3-what-the-research-knows.md | aplikace 3.5.0 | platí | Oddíl Co ví výzkum v panelu výzkumu | The section What the research knows in the research panel | Abschnitt Was die Forschung weiß im Panel der Forschung | Sekcja Co wie badanie w panelu badania |
 | S3.7.1 | S3-what-the-research-knows.md | aplikace 3.28.0 | platí | Hledání v Co ví výzkum | Searching What the research knows | Suche in Was die Forschung weiß | Wyszukiwanie w Co wie badanie |
+| S3.7.2 | S3-what-the-research-knows.md | aplikace 3.33.0 | platí | Domy v Co ví výzkum | Houses in What the research knows | Häuser in Was die Forschung weiß | Domy w Co wie badanie |
 | S4 | S4-research-from-the-app.md | aplikace 3.4.0 | platí | Výzkum řízený z aplikace | Research run from the app | Forschung aus der App gesteuert | Badanie sterowane z aplikacji |
 | S4.1 | S4-research-from-the-app.md | aplikace 3.5.0 | platí | Panel a Přehled výzkumu ukazují běžící práci | The panel and the Research overview show running work | Panel und Forschungsübersicht zeigen die laufende Arbeit | Panel i Przegląd badania pokazują bieżącą pracę |
 | S4.1.1 | S4-research-from-the-app.md | aplikace 3.5.0 | platí | Sledovat agenta ve stromu | Follow the agent in the tree | Agenten im Stammbaum folgen | Śledź agenta w drzewie |

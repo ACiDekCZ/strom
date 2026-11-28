@@ -186,6 +186,10 @@ and **From the tree and the Table**, in the order of the table.
 | **Age at death** | the age at death as the Table's column | up to 5 years; 0–130 |
 | **Living / deceased** | living or deceased people as the Table's chip | living |
 | **Place and surroundings** | birth, death, marriage or residence in the place and its surroundings ([A11.2.7](#A11.2.7)) | all four events, **place only** |
+| **Lived in the house** | a birth, marriage, census, residence or death in one house of the tree ([S10](S10-houses.md)) | the house is chosen; **in the years** optional |
+| **Has a house** | the same in any house of the tree | no setting |
+| **Lived in a house with history** | the same in a house over the threshold (2 generations or 30 years) | **in the years** optional |
+| **Married into a house** | who came into the house by marriage | **any house** or one house; **in the years** optional |
 | **Sex** | women, men, or sex unknown | women |
 | **Occupation** | people with any of the chosen occupations | the occupations are chosen (several too) |
 | **Has a fact** | people who have the fact (**has**) or do not have it (**has not**) | has not: citation or source |
@@ -213,8 +217,18 @@ and **From the tree and the Table**, in the order of the table.
   condition shows “the change time is recorded from version 3.32 – older edits do not count”.
 - **Saved Table filter:** the condition holds a copy of the filter (“a copy of the filter: {view}”); a later change
   of the Table's view does not change it.
-- **Since:** app 3.32.0
+- **House conditions** (from app 3.33.0) are in the group **Places** right after **Place and surroundings**, only
+  in a tree with house numbers. The records of a house are a birth, marriage, census, residence and death; numbers of
+  one house joined by hand are one house. **in the years** at a house takes the records of those years, at **Married
+  into a house** the year of the wedding (a wedding without a year then does not meet the condition). The choice of
+  the house at **Married into a house** has **any house** at the top and at each house the number of people who
+  married into it; it can be searched. The preview below the condition: “Preview: 12 people · in houses over the
+  threshold (2 generations or 30 years)”. The rule in words: “has a house”, “lived in a house with history in the
+  years 1850–1900”, “married into the house Bělokamen čp. 16”; after **except** “people with a house”. A house that
+  is no longer in the tree is **missing** ([A11.2.11](#A11.2.11)).
+- **Since:** app 3.32.0; house conditions app 3.33.0
 
+<!-- zdroj: 3.33.0: app:8808026a src/person-list-rules.ts hasHouseIds (history, years přes livedAtHouse), marriedIntoHouseIds (rok sňatku v letech, bez roku ven), ruleMarriedHouseChoices, condMissing marriedIntoHouse, say.hasHouse / hasHouseNot / livedInHistoryHouse / marriedIntoHouse · src/ui/person-list-rule-house.ts registerRuleCondEditor livedInHouse (group c order 1), hasHouse 2, livedInHistoryHouse 3, marriedIntoHouse 4 (available: ruleHouseChoices), ruleAnyHouse, rulePreview* · src/person-lists-data.ts (parametry v datech seznamu) · src/types.ts RuleParamsMap · strings.ts lists.rules.cond.*, catalog.head.*, say.*; houses.integration.ruleLivedIn, ruleYears, ruleAnyHouse, rulePreviewAny, rulePreviewHistory, rulePreviewMarried · spec 145 T9 §4, spec 030 §15 -->
 <!-- zdroj: app:src/types.ts RuleCondName (21 podmínek) · src/person-list-rules.ts (spanInside celé rozpětí, ABOUT_YEARS 2, LIFE_YEARS_WITHOUT_DEATH 90, livedSpan, born birthOrBaptism, died deathOrBurial, married startDate svazku, count children / uCount / srcCount, has: čipy a buňky Tabulky, conflict nerozhodnutý, openTask, text fold bez diakritiky, added/changed hours 24 / days / since, gender unknown) · src/ui/person-list-rule-editors.ts ruleCatalog (skupina, pořadí, available) · src/ui/person-list-rule-cond-editors.ts (výchozí: deathAge to 5, has nemá source, count děti aspoň 5, rod první rod, line první linie, tableFilter první pohled; HAS_GROUPS, výzkum jen ve stromu z výzkumu; CHANGED_FROM 3.32) · src/person-lists-data.ts stampChangedAt · strings.ts lists.rules.cond.*, catalog.head.*, has.*, livedHint, textHint, changedFrom, filterCopy, countWhat, cmp · app:ffc7ff32, 6f3847ec, 4bc39c94 · spec 136 K1.1 -->
 
 <a id="A11.2.6"></a>

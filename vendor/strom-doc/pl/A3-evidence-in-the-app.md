@@ -435,7 +435,16 @@ badania.
 - **Obowiązuje od:** aplikacja 3.30.0
 - **Od aplikacji 3.31.0:** na telefonie okno otwiera się też z **Więcej → Dla rodziny**: pierwszy wiersz **Materiały**
   z liczbą plików. Na tablecie **Materiały** zostają na pierwszym poziomie **Więcej**.
+- **Od aplikacji 3.33.0:** w drzewie z numerami domów za filtrem osoby jest filtr **Dom**: **Dowolny dom** (pliki co
+  najmniej jednego domu), potem domy drzewa, do których jest jakiś plik, z liczbą plików, najwięcej plików pierwsze;
+  pole „Szukaj domu lub miejscowości…” szuka bez względu na znaki diakrytyczne. Dom obejmuje też numery połączone
+  ręcznie. Nagłówek mówi, co filtr zostawił („3 pliki domu Bělokamen čp. 16”, „12 plików domów”), filtr liczy się do
+  **Filtry · N**. Na urządzeniu zapamiętuje się tylko **Dowolny dom**, jeden dom nie (jak osoba). Do 1024 px filtr
+  jest w arkuszu **Filtry** pod osobą. Strona domu ma przy **Materiały domu** odnośnik **Pokaż w Materiałach ›**,
+  który otwiera okno na tym domu ([S10.8](S10-houses.md#S10.8)); tylko w aplikacji, nie w zapisanej stronie. Filtr
+  i odnośnik są tylko z badaniem, które mówi, do których domów plik należy; ze starszym badaniem ich nie ma.
 
+<!-- zdroj: 3.33.0: app:dd4b37f4 src/materials-overview.ts (domy: any nebo klíče domu, houseRefs, seznam Kterýkoli dům + domy podle počtu, hledání bez diakritiky, pamatuje jen any), src/ui/materials-window.ts (Dům ▾ za Osobou, list Filtry ≤ 1024, záhlaví summaryHouse / summaryAnyHouse, Filtry · N, nabízí jen strom s domy a výzkum s material.houses), src/ui/house-page-ui.ts, src/house-page.ts showInMaterials (jen v aplikaci, s materiály) · strings.ts materials.fHouse, anyHouse, anyHouseChip, houseSearch, houseFiles, summaryHouse, summaryAnyHouse; houses.page.showInMaterials · research:c29010f7 material.houses · spec 145 T9 §8 -->
 <!-- zdroj: app:c9775287 src/materials-overview.ts chooseSort, sortOverviewGroups (uvnitř skupin), src/ui/materials-window.ts mwSortChipHtml, mwSortMenu, mwSortColumns (intree jen model archive), mwSetSort → writeListPrefs (localStorage), filtry ≤ 1024 · strings.ts materials.sortBy, sortChip, sortDefault, sortAscending, sortDescending · app:1ebf7896 src/ui/materials-ui.ts, src/ui/materials-window.ts (skupiny, Kde soubory jsou) · app:a1127378 sloupce seznamu, Ctrl/Cmd+A · app:b198b1c2 src/media-uses.ts materialPersonLabel (Neznámá osoba) · app:e6e16634 staleEdit · app:prace/1117-app-102-materialy D1 (telefon: bez řádku Materiály ve Více) · strings.ts materials.groupAdded, groupPerson, groupBatch, groupDate, whereTitle, whereApp, whereArchiveResearch, whereEncryptedResearch, search, showHidden, unknownPerson, staleEdit · 3.31.0: app:122a5096 src/ui/bottom-sheet.ts materialsRow (s počtem materialsAppCount) jako první řádek stránky menu.forFamily jen isPhoneBar, jinak v první úrovni · strings.ts materials.menu, menu.forFamily · dirigent:prace/1122-app-mobil-drobnosti -->
 
 <a id="A3.5.2"></a>

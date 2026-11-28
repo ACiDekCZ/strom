@@ -69,7 +69,7 @@ takže se na obrazovku vejde víc osob. **Normální** je výchozí, i na telefo
   na kartě nejblíž středu. Stejně se strom chová po změně **Detail karet**.
 - **Pořadí sňatku:** v Husté je místo pilulky „1. ∞ 1866“ jen krátké „∞ 1“ na okraji karty, tedy pořadí tohoto
   sňatku. Celé pořadí ukáže bublina (myší, klávesnicí i klepnutím). Pilulka, pro kterou u karty není místo, se
-  nekreslí.
+  nekreslí. Od aplikace 3.33.0 platí i ruční pořadí sňatků ([A6.1.7](#A6.1.7)).
 - **Export:** export plakátu má vlastní volbu **Rozestupy** (za formátem papíru a orientací). Když se liší od
   obrazovky, obrázek, plakát i PDF po listech se rozloží znovu s vybranými rozestupy, se stejným výběrem osob a
   stejnými kartami; obrazovka se nemění. Pod každou volbou je počet listů („26 listů A4“), když se počty liší. Tisk
@@ -248,6 +248,50 @@ vlevo dole nebo Alt+← vrátí předchozí střed.
 
 <!-- zdroj: app:e52adde6 src/default-person.ts defaultTarget (specific, first, opened, fallbackFirst; prázdný strom null), startupPerson · src/ui/default-focus.ts FALLBACK_TO_FIRST = true, rememberOpenedFocus, isAtDefault (Vějíř: liveFollowPinned ?? focus), isDefaultFocusContext (hlavní okno, HOME_VIEWS family/descendants/fan), focusDefaultPerson (unpinFanCenter, TreeRenderer.focusFromTab → showFocusToast) · app:b6df0770 §3 telefon (panel osoby), §6 defaultFocusKey (H/h bez Ctrl/⌘/Alt mimo pole; ⌘1 / Ctrl+1 podle code Digit1 i z pole), src/ui/misc.ts defaultFocusKeyHeld, §7 Potomci (#descendants-badge), Vějíř (pilulka vlevo nahoře, pin), §9 pauza sledování · strings.ts focus.focusedOn, focusHome, focusHomeFirst, focusHomeOpened, focusHomeAt, focusToast, focusToastBack · CHANGELOG.cs.md 3.30.0 „Zpět na výchozí osobu“ · dirigent:spec/111 K1.1–K1.6 · app:docs/ZADANI_DEV_vychozi-osoba.md §1–§9 · ⌘1 / Ctrl+1 v kartě prohlížeče neměřeno (spec 111 Otevřené) -->
 
+<a id="A6.1.7"></a>
+### A6.1.7 Pořadí sňatků
+
+Sňatky osoby jdou seřadit ručně, když chybějí jejich data nebo je pořadí známé z pramene („podruhé ženatý“).
+Ruční pořadí patří osobě: partner může mít týž sňatek ve svém pořadí jinde. Bez ručního pořadí platí pořadí podle
+dat ([A6.4](#A6.4), **Od aplikace 3.27.0**).
+
+- **Kde platí:** jedno pořadí všude: čísla sňatků na kartách („1. ∞ 1866“, v Husté „∞ 1“, [A6.1.2](#A6.1.2)),
+  partneři vedle osoby ve stromu a na plakátu, bublina karty, Tabulka ([A6.7.1](#A6.7.1)), vějíř v tvaru
+  **Oboustranný** ([A6.4](#A6.4)), stránka osoby a vyprávění, rodinné stránky, kniha, dárek a export části stromu,
+  soubor GEDCOM ([A2.7](A2-loading-a-family-tree.md#A2.7)) a návrh příjmení po sňatku
+  ([A4.6.1](A4-surnames-and-families.md#A4.6.1)). Kniha a rodinné stránky do aplikace 3.32.0 řadily sňatky jen
+  podle roku sňatku.
+- **Zástupná rodina „?“** jde vždy na konec, bez čísla a bez šipek; do pořadí se nepočítá.
+- **Nový sňatek** osoby s ručním pořadím přijde na konec; editor řekne „Přidáno na konec ručního pořadí.“.
+- **Podle dat** vrátí pořadí podle dat. Ruční pořadí zůstane jen pro rozhodnutí mezi sňatky se stejným klíčem data.
+- **Pořadí proti datům:** ruční pořadí, ve kterém stojí dřívější sňatek až za pozdějším, dostane tichou poznámku
+  „Pořadí neodpovídá datům sňatků.“ a tečku u obou sňatků. Datum se bere jako u pořadí podle dat: sňatek, jinak
+  dřívější z konce svazku a narození prvního dítěte. Sňatek bez těchto dat se s ničím nepere. Počítají se i data
+  napsaná v editoru, dokud nejsou uložená. Na stránce osoby stojí „Sňatky seřazené ručně · Pořadí neodpovídá datům
+  sňatků.“ a **Zkontrolovat strom…** takové pořadí uvede jako upozornění ([A5](A5-tree-check.md)).
+- **Sloučení osob:** ponechaná osoba si nechá svoje pořadí; sňatky odebrané osoby přijdou za ně a její ruční pořadí
+  se nepřebírá. Když osobě zbude nejvýš jeden sňatek (odebraný svazek, sloučení, oprava), značka ručního pořadí
+  zmizí.
+- **Hranice:**
+  - ↑ ↓ a **Pořadí sňatků…** jsou jen u osoby se dvěma a více sňatky, jen když strom ani osoba nejsou zamčené
+    a strom není jen ke čtení;
+  - **Pořadí sňatků…** je jen v okně aplikace, nikdy v uložené stránce ani v tisku; stejně tichá poznámka stránky
+    osoby;
+  - starší aplikace ruční pořadí nezná: ukáže sňatky podle dat.
+- **Ovládání:**
+  - **Spravovat vztahy** → **Vztahy: {jméno}**, oddíl **Partneři**: sňatky s čísly („1.“, „2.“ …), ↑ ↓ u každého,
+    stav **Pořadí: podle dat** / **Pořadí: seřazeno ručně** a **Podle dat**. **Uložit** zapíše pořadí s ostatními
+    úpravami jedním krokem, **Zrušit** ho zahodí;
+  - stránka osoby, oddíl **Rodina** → **Pořadí sňatků…**: dialog **Pořadí sňatků: {jméno}** s řádky (číslo, ⚭ rok
+    nebo ?, partner s roky života), ↑ ↓, stavem, **Podle dat**, poznámkou a **Zrušit** / **Uložit**; Esc a ×
+    zruší. Na telefonu je to list zespodu s řádky 44 px;
+  - každá změna pořadí je jeden krok **Zpět** („Pořadí sňatků: {jméno}“) a řádek v historii změn.
+- **Data:** značka ručního pořadí je v datech osoby (verze dat 28); záloha JSON ji nese.
+- **Výzkum:** pořadí jde do výzkumu při synchronizaci ([S2.3.3](S2-edits-from-the-app.md#S2.3.3)).
+- **Platí od:** aplikace 3.33.0, výzkum 1.38.0
+
+<!-- zdroj: app:35ac39dd src/marriage-order.ts marriageOrder (manual: pořadí partnerships, jinak compareMarriages; standIns omit|last), marriagesInOrder, marriageOrderIndex, inMarriageOrder, marriagesLatestFirst, marriageOrderClash (jen ruční, klíč A > klíč B, bez data nikdy), marriageClashDetail, tidyMarriageOrderMark · src/data.ts setMarriageOrder, clearMarriageOrder (Zpět undo.marriageOrder, auditLog.updatedPerson 'Pořadí sňatků'; false jen ke čtení / zamčená osoba; Podle dat ponechá partnerships) · merge: ponechaná osoba drží pořadí, odebrané za ní, manual nepřebírá · extractSubtree (dárek, export části) · src/ui/relationships-panel.ts, src/ui/marriage-order-ui.ts (unionOrdinal, ↑ ↓ jen bez zámku a jen ke čtení, stateAuto/stateManual, byDates, clash s neuloženými daty, added, position) · src/person-page.ts personPage.marriageOrderLink (links==='app', editovatelná osoba, 2+ svazky), dialog dialogTitle (telefon list 44 px, 560 px), clashPage jen v okně · src/book-blocks.ts, src/family-pages-html.ts marriageOrder (do 3.32.0 podle roku), src/fan-chart.ts familiesOf · src/types.ts Person.marriageOrderManual, migrateData v28 · strings.ts marriageOrder.*, undo.marriageOrder · CHANGELOG.cs.md 3.33.0 „Pořadí sňatků“ · dirigent:spec/152 -->
+
 <a id="A6.2"></a>
 ## A6.2 Pohled Potomci
 
@@ -395,6 +439,8 @@ Vějíř ukazuje předky ústřední osoby v kruhových výsečích, generaci po
 - **Od aplikace 3.27.0:** svazek bez data sňatku se řadí podle nejpozdějšího možného data sňatku: dřívějšího z konce
   svazku (rozvodu) a narození prvního dítěte svazku. Sňatek „před 1982“ jde před sňatek v roce 1982. Svazek bez
   těchto dat jde za ostatní. Stejné pořadí mají partneři vedle osoby a značky pořadí manželství („1. ∞“) na kartách.
+- **Od aplikace 3.33.0:** osoba s ručním pořadím sňatků má partnery a čísla sňatků v tomto pořadí, i ve vějíři
+  v tvaru **Oboustranný** ([A6.1.7](#A6.1.7)).
 
 <!-- zdroj: app:src/fan-chart.ts FAN_MIN_GENERATIONS, FAN_MAX_GENERATIONS, FAN_DEFAULT_GENERATIONS, parentSlots, repeatOf · strings.ts fan.shapeHalf, fan.shapeFull, fan.shapeTwo, fan.colorGender, fan.colorLine, fan.colorRod, fan.legendRepeats, fan.originPerson, fan.showFirst, fanChart.kekuleHint · settings fanKekule (výchozí false) · spec 029 · CHANGELOG.cs.md 3.20.0 · 3.30.0: app:cecd72a4 src/fan-colors.ts LINE_HUE [258, 232, 352, 5], PARENT_LINE_HUE, DESCENDANT_LINE_HUE 82, parentLineColor, descLineColor (dřív 50/95/215/320, rodiče 70/250, potomci 150) · 3.27.0: app:ad1ca16c src/marriage-order.ts marriageKey (BOUND 0.5, qualifier „<“; bez sňatku min(endDate, narození dětí)), marriageDates, compareMarriages, marriagesInOrder (partneři vedle osoby, značka „1. ∞“) · src/fan-chart.ts familiesOf · CHANGELOG.cs.md 3.27.0 · dirigent:prace/1109-app-tester-vlna1 (T50, T13) -->
 
@@ -998,6 +1044,7 @@ Osoba se dvěma a více svazky má v tabulce osob vlastní řádek a pod ním po
   Svazek bez data sňatku se řadí podle nejpozdějšího možného data sňatku (dřívější z rozvodu a narození prvního
   dítěte); svazek bez těchto dat jde za ostatní. Při shodě rozhoduje pořadí svazků u osoby v datech. Prázdná
   zástupná rodina („?“) jde na konec v pořadí zápisu.
+  - **Od aplikace 3.33.0:** u osoby s ručním pořadím sňatků jdou svazky v ručním pořadí ([A6.1.7](#A6.1.7)).
 - **Sbaleno:** řádek osoby ukáže první svazek a počet ostatních. Výchozí je rozbaleno; vestavěný pohled **Mezery**
   má svazky sbalené.
 - **Filtr ve sloupci svazku** se posuzuje u každého svazku zvlášť. Osoba zůstane, když vyhoví aspoň jeden svazek;
@@ -1064,7 +1111,11 @@ Sloupce jsou ve skupinách. Které jsou vidět a v jakém pořadí, je část po
     **Sloupce** šipka ↑ nebo ↓.
 - **Od aplikace 3.28.0:** ukotvené sloupce v libovolném pořadí. Do 3.27.0 bylo **Celé jméno** vždy první a nešlo
   posunout, ukotvené sloupce se posouvaly jen v rámci své skupiny a posun, který nešel, byl zašedlý.
+- **Od aplikace 3.33.0:** ve stromu s čísly domů mají svazky ve skupině **Sňatek** sloupec **Dům sňatku**: dům místa
+  a adresy sňatku, jak ho čte dům události ([S10.11](S10-houses.md#S10.11)), s odkazem na stránku domu. Řadí se
+  podle obce a čísla. „Vypočteno z: místa a adresy sňatku a domů spojených ručně“. Strom bez domů sloupec nenabízí.
 
+<!-- zdroj: 3.33.0: app:e1d7dc37 src/ui/table-view/table-columns.ts wHouse (group wed, computed, needsHouses, houseCell), isColumnOffered houseOffer / setHouseOffer, table-houses.ts (any, řazení rank obec a číslo) · app:c7af1b3f strings.ts table.computedWhat.wHouse · strings.ts table.col.wHouse · spec 145 T9 §5 -->
 <!-- zdroj: app:4b1373a7 src/ui/table-view/table-state.ts normalizeColumns (zamčený sloupec ukotvený, kdekoli v ukotvené části), columnRun (ukotvená část: [0, pinned − 1]; mimo ni skupina), canMoveColumn, moveColumnBy · table-headmenu.ts headMenuItems (moveLeft/moveRight jen canMove; Skrýt ne u zamčeného; Uvolnit ne u zamčeného) · table-colpanel.ts (šipka jen pro možný posun) · commit 19dbb595 (dřív columnRun locked = 1, disabled/aria-disabled) · dirigent:spec/082-tester-3.28 K2.1 -->
 <!-- zdroj: app:src/ui/table-view/table-columns.ts PERSON_GROUPS, UNION_GROUPS, katalog sloupců (surname marriedSurname || lastName, birthSurname lastName, researchId /^P\d{1,7}$/, eventValues nejnovější první, sortKey jména), pinnedWidth 156 na telefonu · table-state.ts MIN_COLUMN_WIDTH, BAND_WIDTH, lockedColumn · table-checks.ts bandSeverity · table-colpanel.ts panelGroups · table-headmenu.ts headMenuItems · strings.ts table.group.*, col.*, columns, columnsCount, searchColumn, all, pinnedLabel, resetColumns, done, coverageRow, sortAsc, sortDesc, sortAdd, sortAddHint, filterColumn, pin, unpin, moveLeft, moveRight, hide, collapseGroup, expandGroup, computedFrom · commity 89602f35, 49b96d92, e4a35406 · refn (skupina person, textCell p.refn; commit 7e648e24, T54 F3), question, crossTree (crossTreeCell), personStatus (personStatusCell, cardStatus, CARD_STATUS_CLASSES), strings.ts table.col.refn, question, crossTree, personStatus · „Celé jméno“ (id `name`) a sloupec firstName, záhlaví „Ref. číslo“ bez „(REFN)“: commity 79764eba, 8fdf52ca (T54 G10, G3) · 3.30.0: app:45f7ca2a table-columns.ts:732 uPhoto (group uextra, skrytý) · app:0971647c table-columns.ts addedCell (dateCell, sortKey + zlomek dne, bez údaje emptyCell s textem earlier), sloupec added (group person, nenabízí se ve výchozím stavu), strings.ts table.col.added, table.earlier · e2e/person-list-table.spec.ts, src/__tests__/table-view-added.test.ts · app:cecd72a4 table-columns.ts lineage (group person, skrytý, getFocusPersonId, řazení paternal → both → maternal → descendant, prázdné poslední, filtr hodnot), table-grid.ts lineageHtml (znak ve zvoleném tvaru), strings.ts branchColors.tableColumn, tableBoth, tableDescendant, tableSlotBoth · app:675e1c5e strings.ts table.col.rLine „Linie výzkumu“ (do 3.29.0 „Linie“), src/__tests__/table-column-labels-unique.test.ts -->
 
@@ -1163,6 +1214,9 @@ Filtr vybere řádky, hledání je zúží dál, řazení určí pořadí.
   (jen strom z výzkumu). Čipy nálezů čekají na kontrolu („Až doběhnou kontroly“). Co se nevejde, je v **Další (n)**.
   - **Od aplikace 3.31.0:** za **Bez data narození** je čip **Bez místa**: osoby bez místa narození, sňatku, úmrtí
     i jiné události, tedy bez místa, které by ukázala mapa ([A6.5.8](#A6.5.8)).
+  - **Od aplikace 3.33.0:** ve stromu s čísly domů jsou za **Bez místa** čipy **S domem s historií** (narození,
+    sňatek, sčítání, bydliště nebo úmrtí v domě nad prahem, [S10.1](S10-houses.md#S10.1)) a **Bez domu** (žádný takový
+    údaj v žádném domě). Vylučují se.
 - **Filtr ve sloupci** (**Filtr…** v hlavičce) podle druhu sloupce:
   - hodnoty ze seznamu (pohlaví, stav svazku, úroveň nálezu, rod …);
   - rozsah **od**–**do** (u data **Rok**, u věku, počtu a procent číslo);
@@ -1195,6 +1249,7 @@ Filtr vybere řádky, hledání je zúží dál, řazení určí pořadí.
     Starší aplikace použije všechna vyloučení a z „A nebo B“ jen první hodnotu;
   - hodně štítků se zkrátí „…“, **Zrušit filtry** zůstane v řádku.
 
+<!-- zdroj: 3.33.0: app:e1d7dc37 src/ui/table-view/table-filter.ts CHIP_ORDER (…noPlace, histHouse, noHouse…), HOUSE_CHIPS (jen houses().any()), setChip (histHouse × noHouse), personPassesChip (lived().history, !lived().any), table-houses.ts lived (livedAtHouse, overThreshold) · strings.ts table.chip.histHouse, noHouse · spec 145 T9 §5 -->
 <!-- zdroj: app:src/ui/table-view/table-filter.ts CHIP_ORDER, setChip (Žijící × Zemřelí), personPassesChip (finding: chyba nebo k ověření; unusual; unconfirmed jen researchTree, relN/relB/relD), CHECK_CHIPS, rodChoices, generationSpan, filterKindOf, cellPasses, foldText · table-filterbar.ts SEARCH_DELAY_MS, columnFilterForm, chipChoiceForm · table-state.ts řazení (vzestupně → sestupně → vypnuto; Shift přidá, otočí, odebere; prázdné na konci; Intl.Collator numeric) · strings.ts table.chip.*, chipRod, chipGen, moreN, filters, clearFilters, search, matches, noMatch, checksWait, matchContains, matchStarts, rangeFrom, rangeTo, rangeYears, onlyEmpty, onlyFilled · commity dd1d74bc, e64b8b06, fc746037 · je / není: strings.ts table.matchEquals, matchNotEquals (commit 05d9a9ab, T54 F4) · 3.30.0: app:ec39d469 table-filter.ts isExclusionItem, addWithoutFilter, addOnlyFilter (or, picked), removeColumnItemAt, mainItemIndex, setColumnFilter(at), equalValues · strings.ts joinOr (od 4 hodnot „A, B +2“), table.filterOr · app:8891a860 table-filter.ts columnEqualValues, equalChoices, equalsOf, equalValueLabel, namesakes, table.nameBorn (nar.), table-filterbar.ts (.tv-ff-values, 48 px na telefonu) · CHANGELOG.cs.md 3.30.0 „Filtry Tabulky“ · spec 103 K1.1–K1.5 · dirigent:test/vysledek-1116-app-103-tabulka.md, vysledek-1116-app-103-odkazy-083-razeni.md -->
 
 <a id="A6.7.7"></a>

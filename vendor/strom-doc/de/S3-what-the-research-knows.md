@@ -388,3 +388,32 @@ und diakritische Zeichen.
 - **Gilt seit:** App 3.28.0
 
 <!-- zdroj: app:cd0030b0 src/knows-search.ts knowsSearchSource (jméno, P…, údaj a hodnoty rozporu, název hypotézy, H…), knowsSearchDoc (pn, hn), knowsSearchIndex · src/ui/research-overview-ui.ts appendOverviewKnows (fieldVisible na řádky, knowsKindChoice + chipCount, appendSearchOutcome s knowsKindCon/Hyp, hypoSearch, hypothesisKnowsAccept, searchHitTag h a p, treeVerifyBlock beze změny) · src/ui/hypothesis-waiting-ui.ts hypothesisAcceptHeadEl, hypothesisAcceptFootEl · src/section-search-match.ts, src/section-search-filter.ts, src/ui/section-search-view.ts (jako S4.4.2) · strings.ts live.knowsSearchPlaceholder, knowsSearchAria, sectionSearchFound, sectionSearchNoneKind, sectionSearchAllKinds, bulkSelectFound, bulkSelectedHidden, bulkDeselectHidden, knowsKindAll/Con/Hyp · e2e/overview-knows-search.spec.ts · CHANGELOG.cs.md 3.28.0 (e540e4b5) · spec 083 K2.1, K2.2 -->
+
+<a id="S3.7.2"></a>
+### S3.7.2 Häuser in Was die Forschung weiß
+
+In einem Stammbaum mit Hausnummern endet der Abschnitt **Was die Forschung weiß** in der **Forschungsübersicht** mit
+dem Band **Häuser**. Es hat eine Zeile für jedes Haus des Stammbaums, über das die Forschung etwas weiß
+([S10](S10-houses.md)): „Bělokamen čp. 16 · 4 Besitzer · 7 Bewohner · Aussehen bekannt“.
+
+- **Zeile:** ein Teil mit null fehlt; „Aussehen bekannt“ nur von einer Forschung, die das Aussehen eines Hauses
+  meldet. Ein Haus, über das die Forschung nichts weiß (kein Eintrag und kein Aussehen), hat keine Zeile; ein Haus der
+  Forschung, zu dem zwei Häuser des Stammbaums führen, steht nur einmal da. Die Zeilen folgen der Reihenfolge der
+  Häuser des Stammbaums (Ort, Nummer).
+- **Ein Klick** auf eine Zeile öffnet die Hausseite ([S10.3](S10-houses.md#S10.3)). **Was nicht bekannt ist: 3 ›**
+  daneben öffnet die Hausseite beim Abschnitt, was über das Haus nicht bekannt ist.
+- **Das Band** ist immer das letzte, wie auch immer der Abschnitt gruppiert ist. Die Zusammenfassung des Abschnitts
+  zählt auch die Häuser („3 Widersprüche · 1 Hypothese · 2 Häuser“). Die Etiketten ([S3.7](#S3.7)) haben auch
+  **Häuser**, wenn der Abschnitt neben den Häusern mindestens eine andere Art hat; **Alle** zeigt die Häuser am Ende.
+  Bei **Häuser** wird die gesammelte Annahme von Hypothesen nicht angeboten.
+- **Suche** ([S3.7.1](#S3.7.1)) findet ein Haus nach Ort und Nummer, nach einer älteren Nummer (des Stammbaums, von
+  Hand verbunden und der Forschung) und nach dem Namen des Hauses.
+- **Fenster der Übersicht:** Band, Zusammenfassung und Suche sind auch in der **Forschungsübersicht** im eigenen
+  Fenster gleich ([S4.1.6](S4-research-from-the-app.md#S4.1.6)). Ein Klick auf ein Haus öffnet dort seine Seite im
+  Hauptfenster; ein neues Laden der Häuser der Forschung erreicht auch das Fenster.
+- **Grenzen:** ein Stammbaum ohne Hausnummern und eine Forschung ohne Häuser (Brücke ohne die Funktion `house`) haben
+  das Band nicht.
+- **Bedienung:** App: **Forschungsübersicht → Was die Forschung weiß → Häuser**.
+- **Gilt seit:** App 3.33.0 („Aussehen bekannt“ mit Forschung 1.38.0)
+
+<!-- zdroj: app:dd498b1f src/knows-houses.ts houseKnowsSomething (look nebo počet > 0), knowsHouseRows (řádek GET /houses s id, jednou, pořadí domů stromu; words starší čísla a jméno), knowsHouseParts (0 vynechána) · src/knows-kind.ts KNOWS_ROW_KINDS con/hyp/house, knowsKindChoice (štítky od 2 druhů) · src/knows-search.ts house · src/ui/research-overview-ui.ts appendOverviewKnows (KNOWS_HOUSES_BAND poslední, knowsSum s domy, accept null u house), unknown → stránka domu · strings.ts live.knowsHouses, knowsHousesBandAria, knowsHouseHolders, knowsHouseResidents, knowsHouseLook, knowsHouseUnknown, knowsSum · app:a82334f1 src/windows/overview-window.ts extras.houses, src/ui/overview-window-view.ts, src/ui/house-state-ui.ts (open-house, unknown; nové načtení oznámí oknu) · app:385cce37 src/house-bridge.ts summary.located, summary.look (house.located, house.lookKnown; starší výzkum = neznámo) · research:3bfe7c4f src/core/houses.ts, src/core/live.ts (summary.located, summary.look; /status house.located, house.lookKnown) · spec 145 T9 §7 -->

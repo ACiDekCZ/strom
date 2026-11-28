@@ -51,9 +51,12 @@ Für alle Ausgaben von App und Forschung gilt eine Regel. Entschieden wird in di
   - Kinder: ein Elternteil ist mindestens 12 Jahre älter als das Kind, über alle Generationen.
 - **Die Forschung** urteilt ebenso nach der vollständigen GEDCOM-Datei des ganzen Stammbaums: ein Tod ist jede Zeile
   `DEAT`, `BURI` oder `CREM`; Anhaltspunkte sind die datierten Angaben der Person (außer `CHAN` und eigenen Tags `_`),
-  die Angaben der Familie `FAM` (außer `DIV`, `DIVF`, `ANUL`) und die Kinder. Ein manuelles **Verstorben** geht als
-  Tod in die Datei; ein von Hand abgehaktes **Verstorben** trägt die Datei nicht. App und Forschung haben in ihren
-  Tests eine gemeinsame Tabelle von Fällen.
+  die Angaben der Familie `FAM` (außer `DIV`, `DIVF`, `ANUL`) und die Kinder. Ein manuelles **Verstorben** ohne
+  Sterbedatum und Sterbeort schreibt die GEDCOM-Datei der App als `1 DEAT Y`; ein von Hand abgehaktes **Verstorben**
+  trägt die Datei nicht. App und Forschung haben in ihren Tests eine gemeinsame Tabelle von Fällen; sie geht auch
+  durch die GEDCOM-Datei der App und zurück mit demselben Ergebnis.
+- **Import einer GEDCOM-Datei:** ein bloßes `DEAT`, ein bloßes `BURI` und `BURI Y` bedeuten eine verstorbene Person,
+  auch ohne Datum.
 - **Grenzen:**
   - das Zeichen † bei einer Person im Stammbaum folgt einer anderen Regel (vermutlich verstorben nach 120 Jahren) und
     steuert den Schutz nicht;
@@ -62,11 +65,11 @@ Für alle Ausgaben von App und Forschung gilt eine Regel. Entschieden wird in di
   - eine Platzhalterperson zählt nicht zu den Lebenden.
 - **Bedienung:** das Kästchen **Verstorben** in der Bearbeitung der Person; beim Hinzufügen eines Verwandten wird es
   von selbst angehakt, wenn Sterbedatum oder Sterbeort ausgefüllt werden. Die Hilfe des Schutzblocks fasst die Regel
-  zusammen.
+  zusammen und führt hierher.
 - **Gilt seit:** App 1.2.0 (vorher als [A7.1](A7-book-pages-and-export.md#A7.1)); Beerdigung und Einäscherung als
   Tod, Datumsspannen nach ihrem Ende und die Forschung: App 3.33.0, Forschung 1.38.0
 
-<!-- zdroj: app:61f9b492 src/privacy.ts isLivingPerson (isDeceased true/false, hasDeathRecord, bez meze = žijící, ASSUMED_MAX_AGE 110), inferBirthUpperBounds (latestYearOf, UNION_END_EVENTS, MIN_MARRIAGE_AGE 14, MIN_PARENT_AGE 12, fixpoint), countLivingPersons (bez isPlaceholder), presumedDeceasedSet · src/ui/person-modal.ts:2118 (deceasedToggled → isDeceased) · src/ged-exporter.ts:1892 (isDeceased true) · strings.ts privacy.who, person.deceased · research:ccfe4110 src/gedcom/privacy.ts ASSUMED_MAX_AGE, MIN_PARENT_AGE, MIN_MARRIAGE_AGE, latestYear, OWN_FACT, ENDS, livingOf · src/core/review.ts livingBorn, DEATH_AFTER_YEARS (beze změny) · test/fixtures/living-rule-cases.json (obě repa) -->
+<!-- zdroj: app:61f9b492 src/privacy.ts isLivingPerson (isDeceased true/false, hasDeathRecord, bez meze = žijící, ASSUMED_MAX_AGE 110), inferBirthUpperBounds (latestYearOf, UNION_END_EVENTS, MIN_MARRIAGE_AGE 14, MIN_PARENT_AGE 12, fixpoint), countLivingPersons (bez isPlaceholder), presumedDeceasedSet · src/ui/person-modal.ts:2118 (deceasedToggled → isDeceased) · src/ged-exporter.ts:1892 (isDeceased true) · app:f7c4aabd src/__tests__/living-rule-cases.test.ts (ruční Zemřel/a → DEAT Y a zpět; holé DEAT, holé BURI, BURI Y → zemřelá) · src/ged-exporter.ts writePerson (1 DEAT Y), src/ged-parser.ts case 'DEAT' (deceased) na app:c10e7295 · strings.ts privacy.who, person.deceased · research:ccfe4110 src/gedcom/privacy.ts ASSUMED_MAX_AGE, MIN_PARENT_AGE, MIN_MARRIAGE_AGE, latestYear, OWN_FACT, ENDS, livingOf · src/core/review.ts livingBorn, DEATH_AFTER_YEARS (beze změny) · test/fixtures/living-rule-cases.json (obě repa) -->
 
 <a id="S11.2"></a>
 ## S11.2 Schutzstufen
@@ -93,13 +96,14 @@ Jede Ausgabe nach außen bietet dieselben vier Stufen in derselben Reihenfolge.
   umgeschrieben: die Erzählung einer lebenden Person fällt mit ihren Angaben weg, die Geschichte eines Hauses steuert
   der Schalter der Ausgabe ([S10.14.2](S10-houses.md#S10.14.2)).
 - **Bedienung:** der Block **Schutz lebender Personen** im Dialog der Ausgabe: Überschrift, woher die Stufe kommt
-  ([S11.3](#S11.3)), die Hilfe **?**, vier Wahlmöglichkeiten und der Satz der Stufe mit „Verstorbene bleiben
+  ([S11.3](#S11.3)), die Hilfe **?** (sie führt in dieses Kapitel S11, wie die Hilfe der Zeile in den
+  Einstellungen), vier Wahlmöglichkeiten und der Satz der Stufe mit „Verstorbene bleiben
   vollständig, auch mit Quellen.“ Auf dem Telefon haben die Wahlmöglichkeiten kurze Namen (**Alle Angaben**,
   **Initialen**, **Nachname**, **Ohne Namen**).
 - **Gilt seit:** App 1.2.0 (vorher als [A7.2](A7-book-pages-and-export.md#A7.2)); einheitliche Namen, Reihenfolge und
   die Quellen Verstorbener in allen Ausgaben App 3.33.0
 
-<!-- zdroj: app:61f9b492 src/privacy.ts PRIVACY_ORDER, privacyModeLabel, stripDetails, stripPartnershipDetails, applyLivingPrivacy (merges, house name, keepDeceasedSources) · fe52bfb2 applyOutputPrivacy (keepDeceasedSources: true všude) · src/ui/privacy-block.ts privacyBlockHtml, privacyDescText · strings.ts privacy.label, modeFull, modeInitials, modeMinimal, modeAnonymous, short, desc.*, deceasedStay, livingPerson · dirigent:spec/151 K1.2, K1.4, Mimo rozsah (vyprávění) -->
+<!-- zdroj: app:61f9b492 src/privacy.ts PRIVACY_ORDER, privacyModeLabel, stripDetails, stripPartnershipDetails, applyLivingPrivacy (merges, house name, keepDeceasedSources) · fe52bfb2 applyOutputPrivacy (keepDeceasedSources: true všude) · src/ui/privacy-block.ts privacyBlockHtml, privacyDescText · strings.ts privacy.label, modeFull, modeInitials, modeMinimal, modeAnonymous, short, desc.*, deceasedStay, livingPerson · app:24f94c3e nápověda bloku a řádku Nastavení → S11 · dirigent:spec/151 K1.2, K1.4, Mimo rozsah (vyprávění) -->
 
 <a id="S11.3"></a>
 ## S11.3 Der Standardschutz aus den Einstellungen
@@ -108,17 +112,18 @@ Alle Ausgaben nach außen haben eine Standardstufe: **Einstellungen › Daten un
 in Ausgaben**, standardmäßig **Initialen + Geburtsjahr**. Die Wahl im Dialog gilt für diese eine Ausgabe.
 
 - **Vorausgefüllt wird sie** beim Export (HTML, GEDCOM zum Teilen, CSV), bei **An Verwandte senden**, beim Poster, beim
-  Export der Tabelle und beim Speichern der Hausseite. Der Block schreibt dann an der Überschrift „Standard aus den
+  Export der Tabelle, beim Speichern der Hausseite und beim Geschenk. Der Block schreibt dann an der Überschrift „Standard aus den
   Einstellungen“ mit einem Link in die Einstellungen; nach einer Änderung von Hand verschwindet das.
-- **Für jeden Stammbaum merken sich die Wahl** das Familienbuch und die verknüpften Seiten (gemeinsam), die
-  Personenseite und das Geschenk. Hat ein Stammbaum noch keine Wahl, nehmen Buch, Seiten und Personenseite den
-  Standard aus den Einstellungen. Eine gemerkte Wahl hat an der Überschrift „zuletzt für diesen Stammbaum“.
+- **Für jeden Stammbaum merken sich die Wahl** das Familienbuch und die verknüpften Seiten (gemeinsam) und die
+  Personenseite. Hat ein Stammbaum noch keine Wahl, nehmen sie den Standard aus den Einstellungen. Eine gemerkte Wahl hat an der Überschrift „zuletzt für diesen Stammbaum“.
 - **Das Fenster Familienseiten** beginnt mit der Wahl von Buch und Seiten des Stammbaums, sonst mit dem Standard aus
   den Einstellungen. Eine Änderung im Fenster gilt nur für das Fenster und wird nicht zurückgeschrieben.
 - **Das Poster** nimmt beim ersten Öffnen den Standard aus den Einstellungen und hält dann die letzte Wahl, solange
   die Seite offen ist.
-- **Das Geschenk** beginnt immer mit **Initialen + Geburtsjahr** (nicht aus den Einstellungen) und merkt sich die
-  Wahl bei der Person oder dem Paar auf diesem Gerät ([A7.9](A7-book-pages-and-export.md#A7.9)).
+- **Das Geschenk:** **Übrige Lebende** beginnen mit dem Standard aus den Einstellungen („Standard aus den
+  Einstellungen“). Das Geschenk merkt sich die Wahl bei der Person oder dem Paar auf diesem Gerät; „zuletzt für
+  diesen Stammbaum“ schreibt es nur, wenn es für diese Beschenkten schon eine Wahl hat, nicht beim ersten Mal
+  ([A7.9](A7-book-pages-and-export.md#A7.9)).
 - **Ohne Lebende:** ist in der Ausgabe keine lebende Person, ist der Block zum Satz „In der Ausgabe sind keine
   lebenden Personen.“ zusammengeklappt, und die Ausgabe geht mit allen Angaben. Eine Personenseite ohne Lebende
   beginnt mit Alle Angaben.
@@ -129,7 +134,7 @@ in Ausgaben**, standardmäßig **Initialen + Geburtsjahr**. Die Wahl im Dialog g
   „Einstellungen“ im Schutzblock.
 - **Gilt seit:** App 3.33.0; Standards je Ausgabe vorher in [A7.2.1](A7-book-pages-and-export.md#A7.2.1)
 
-<!-- zdroj: app:61f9b492 src/settings.ts getOutputPrivacy (výchozí initials), index.html output-privacy-setting · src/ui/privacy-block.ts originHtml (settings | tree), noLiving · strings.ts privacy.settingTitle, settingDesc, originSettings, originSettingsLink, originTree, noLiving · src/ui/encryption-ui.ts exportPresetPrivacy, exportPrivacyTouched · bda4fd2c src/ui/share-ui.ts, src/ui/export-image-ui.ts posterPrivacyChoice, src/ui/gift-tree-ui.ts (defaultGiftPrivacy others initials, originTree) · 355a550d src/ui/book-ui.ts:1262 (strom.book.{treeId}, jinak Nastavení), src/ui/family-pages-ui.ts windowPagesPrivacyPreset, src/ui/person-page-ui.ts:718, src/person-page.ts personPageExportPrivacy · 51223455 src/ui/house-page-ui.ts:578 · fbc447a0 src/ui/table-view/table-ui.ts showTableExport -->
+<!-- zdroj: app:61f9b492 src/settings.ts getOutputPrivacy (výchozí initials), index.html output-privacy-setting · src/ui/privacy-block.ts originHtml (settings | tree), noLiving · strings.ts privacy.settingTitle, settingDesc, originSettings, originSettingsLink, originTree, noLiving · src/ui/encryption-ui.ts exportPresetPrivacy, exportPrivacyTouched · bda4fd2c src/ui/share-ui.ts, src/ui/export-image-ui.ts posterPrivacyChoice, src/ui/gift-tree-ui.ts (originTree) · app:fbbe874d src/ui/gift-tree-ui.ts othersDefault SettingsManager.getOutputPrivacy(), privacyOriginHtml (memory → tree, others = Nastavení → settings, jinak nic) · 355a550d src/ui/book-ui.ts:1262 (strom.book.{treeId}, jinak Nastavení), src/ui/family-pages-ui.ts windowPagesPrivacyPreset, src/ui/person-page-ui.ts:718, src/person-page.ts personPageExportPrivacy · 51223455 src/ui/house-page-ui.ts:578 · fbc447a0 src/ui/table-view/table-ui.ts showTableExport -->
 
 <a id="S11.4"></a>
 ## S11.4 Ausgaben nach außen

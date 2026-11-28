@@ -338,3 +338,28 @@ a diakritiku.
 - **Platí od:** aplikace 3.28.0
 
 <!-- zdroj: app:cd0030b0 src/knows-search.ts knowsSearchSource (jméno, P…, údaj a hodnoty rozporu, název hypotézy, H…), knowsSearchDoc (pn, hn), knowsSearchIndex · src/ui/research-overview-ui.ts appendOverviewKnows (fieldVisible na řádky, knowsKindChoice + chipCount, appendSearchOutcome s knowsKindCon/Hyp, hypoSearch, hypothesisKnowsAccept, searchHitTag h a p, treeVerifyBlock beze změny) · src/ui/hypothesis-waiting-ui.ts hypothesisAcceptHeadEl, hypothesisAcceptFootEl · src/section-search-match.ts, src/section-search-filter.ts, src/ui/section-search-view.ts (jako S4.4.2) · strings.ts live.knowsSearchPlaceholder, knowsSearchAria, sectionSearchFound, sectionSearchNoneKind, sectionSearchAllKinds, bulkSelectFound, bulkSelectedHidden, bulkDeselectHidden, knowsKindAll/Con/Hyp · e2e/overview-knows-search.spec.ts · CHANGELOG.cs.md 3.28.0 (e540e4b5) · spec 083 K2.1, K2.2 -->
+
+<a id="S3.7.2"></a>
+### S3.7.2 Domy v Co ví výzkum
+
+Ve stromu s čísly domů končí oddíl **Co ví výzkum** v **Přehledu výzkumu** pruhem **Domy**. Má řádek pro každý dům
+stromu, o kterém výzkum něco ví ([S10](S10-houses.md)): „Bělokamen čp. 16 · 4 držitelé · 7 obyvatel · podoba
+známá“.
+
+- **Řádek:** část s nulou chybí; „podoba známá“ jen od výzkumu, který podobu domu hlásí. Dům, o kterém výzkum nic
+  neví (žádný zápis ani podoba), řádek nemá; dům výzkumu, ke kterému vedou dva domy stromu, je jen jednou. Řádky jdou
+  v pořadí domů stromu (obec, číslo).
+- **Klik** na řádek otevře stránku domu ([S10.3](S10-houses.md#S10.3)). **Co nevíme: 3 ›** vedle otevře stránku domu
+  na oddílu, co se o domě neví.
+- **Pruh** je vždy poslední, ať je oddíl seskupený jakkoli. Souhrn oddílu počítá i domy („3 rozpory · 1 hypotéza ·
+  2 domy“). Štítky ([S3.7](#S3.7)) mají i **Domy**, když je v oddílu aspoň druh vedle domů; **Vše** ukáže domy
+  na konci. S **Domy** se hromadné přijetí hypotéz nenabízí.
+- **Hledání** ([S3.7.1](#S3.7.1)) najde dům podle obce a čísla, staršího čísla (stromu, spojeného ručně i výzkumu)
+  a jména domu.
+- **Okno Přehledu:** pruh, souhrn i hledání jsou stejné i v **Přehledu výzkumu** v samostatném okně ([S4.1.6](S4-research-from-the-app.md#S4.1.6)). Klik na dům
+  tam otevře jeho stránku v hlavním okně; nové načtení domů výzkumu se okna týká také.
+- **Hranice:** strom bez čísel domů a výzkum bez domů (most bez funkce `house`) pruh nemají.
+- **Ovládání:** aplikace: **Přehled výzkumu → Co ví výzkum → Domy**.
+- **Platí od:** aplikace 3.33.0 („podoba známá“ s výzkumem 1.38.0)
+
+<!-- zdroj: app:dd498b1f src/knows-houses.ts houseKnowsSomething (look nebo počet > 0), knowsHouseRows (řádek GET /houses s id, jednou, pořadí domů stromu; words starší čísla a jméno), knowsHouseParts (0 vynechána) · src/knows-kind.ts KNOWS_ROW_KINDS con/hyp/house, knowsKindChoice (štítky od 2 druhů) · src/knows-search.ts house · src/ui/research-overview-ui.ts appendOverviewKnows (KNOWS_HOUSES_BAND poslední, knowsSum s domy, accept null u house), unknown → stránka domu · strings.ts live.knowsHouses, knowsHousesBandAria, knowsHouseHolders, knowsHouseResidents, knowsHouseLook, knowsHouseUnknown, knowsSum · app:a82334f1 src/windows/overview-window.ts extras.houses, src/ui/overview-window-view.ts, src/ui/house-state-ui.ts (open-house, unknown; nové načtení oznámí oknu) · app:385cce37 src/house-bridge.ts summary.located, summary.look (house.located, house.lookKnown; starší výzkum = neznámo) · research:3bfe7c4f src/core/houses.ts, src/core/live.ts (summary.located, summary.look; /status house.located, house.lookKnown) · spec 145 T9 §7 -->

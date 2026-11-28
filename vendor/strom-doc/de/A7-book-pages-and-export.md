@@ -96,8 +96,8 @@ Quellen.
   einen Ausschnitt. Weitere Familien gibt es nur im Buch des ganzen Stammbaums.
 - **Voreinstellung:** **Für die Familie** (alle Teile, normale Detailstufe, ohne Notizen und Angaben für Forschende)
   · **Für Forschende** (volle Detailstufe, Notizen, Angaben für Forschende: Stand der Belege und Widersprüche,
-  [R3.8](R3-verification-and-citation.md#R3.8)) · **Eigene**. Standard ist Ganzer Stammbaum, Für die Familie,
-  Initialen + Geburtsjahr und die Sprache der App.
+  [R3.8](R3-verification-and-citation.md#R3.8)) · **Eigene**. Standard ist Ganzer Stammbaum, Für die Familie, der
+  Schutz aus den Einstellungen ([S11.3](S11-protecting-living-people.md#S11.3)) und die Sprache der App.
 - Der **Titel** entsteht aus der Auswahl (Name des Stammbaums, Stammlinie X, Vorfahren: Name, Nachkommen: Name) und
   lässt sich überschreiben.
 - Die **Sprache des Buchs** ändert Überschriften und Beschriftungen; Angaben aus dem Stammbaum werden nicht übersetzt.
@@ -153,8 +153,8 @@ Registern der Personen, Familien, Nachnamen und Orte.
 - **Familienseiten:** eine oder mehrere Stammlinien ([A4](A4-surnames-and-families.md)).
 - **Seiten des Stammbaums:** **Seiten für den ganzen Stammbaum** (alle Stammlinien und Weitere Familien),
   **Ausgewählte Personen**, Vorfahren einer Person mit gewählter Zahl der Generationen.
-- Schutz lebender Personen und Quellen nach [S11.2](S11-protecting-living-people.md#S11.2); Standard Initialen +
-  Geburtsjahr.
+- Schutz lebender Personen und Quellen nach [S11.2](S11-protecting-living-people.md#S11.2); Standard aus den
+  Einstellungen ([S11.3](S11-protecting-living-people.md#S11.3)).
 - Eine geschützte lebende Person hat keine eigene Seite und keinen Link; im Register steht sie unter dem geschützten
   Namen.
 - **Gilt seit:** Familienseiten App 3.20.0; Seiten des Stammbaums App 3.21.0
@@ -372,8 +372,10 @@ ist, steht in keinem anderen.
 - **Ausnahmen:** eine in der Liste **Lebende im Stammbaum** angehakte Person ist vollständig (angehakt =
   vollständig).
 - **Übrige Lebende:** die Schutzstufen mit denselben Namen und in derselben Reihenfolge wie überall
-  ([S11.2](S11-protecting-living-people.md#S11.2)), standardmäßig **Initialen + Geburtsjahr** (nicht aus den
-  Einstellungen).
+  ([S11.2](S11-protecting-living-people.md#S11.2)). Sie beginnen mit dem Standard aus **Einstellungen › Daten und
+  Datenschutz › Schutz lebender Personen in Ausgaben** ([S11.3](S11-protecting-living-people.md#S11.3)) mit „Standard
+  aus den Einstellungen“ und einem Link in die Einstellungen. Eine gemerkte Wahl für diese Beschenkten hat „zuletzt
+  für diesen Stammbaum“; beim ersten Mal steht das nicht da.
 - **Bei vollständig gezeigten Lebenden** lässt sich jede Art abschalten:
 
 | Art | Standard | Was das Abschalten entfernt |
@@ -389,7 +391,7 @@ ist, steht in keinem anderen.
 - **Bei Verstorbenen:** **Todesursachen**, **Notizen und Geschichten**, **Quellen und ihre Scans**; standardmäßig
   alles behalten. Die Quellen der Verstorbenen bleiben auch beim Schutz lebender Personen.
 - Standardmäßig trägt der Haushalt der beschenkten Person also Adressen, aber keine E-Mails, Telefonnummern und
-  Notizen; die übrigen Lebenden nur Initialen und Geburtsjahr. Kürzt der Schutz bei Lebenden etwas, sagt es der
+  Notizen; die übrigen Lebenden nach den Einstellungen (ohne Änderung in den Einstellungen Initialen und Geburtsjahr). Kürzt der Schutz bei Lebenden etwas, sagt es der
   Begleitbrief in der Fußzeile.
 - Ohne Fotos (Schritt 4) verschwinden Fotos, Anhänge und Quellenausschnitte bei allen Personen. Die
   Forschungswerkstatt kommt nie ins Geschenk ([A7.3](#A7.3)).
@@ -397,7 +399,7 @@ ist, steht in keinem anderen.
   gezeigten Lebenden**, **Bei Verstorbenen**.
 - **Gilt seit:** App 3.33.0
 
-<!-- zdroj: app:src/gift-tree.ts defaultGiftPrivacy (others initials; sensitive contacts:false, notes:false, ostatní true; dead vše true), giftHouseholdIds (bez rozvedených a odloučených; pár jen oba; děti každého), giftProtectedData (jednou před výstupy, keepDeceasedSources, stripResearchWork, stripMedia bez fotek), giftShortensLiving · src/privacy.ts LivingSensitive (komentář druhů), maskSensitive, maskSensitiveCouple, maskEvent, keepsEvent RELIGION_EVENTS, RESIDENCE_EVENTS, BIRTH_DATE_EVENTS, maskDeceased · strings.ts giftTree.guide.livingH, checkedFull, othersH, sensitiveH, sensitive, deadH, dead, giftTree.cover.shortened · test/vysledek-1126-app-093.md (Soukromí K6.2, K6.4) · dirigent:spec/093 K6.1–K6.4 · 3.33.0 názvy a pořadí: app:bda4fd2c src/ui/gift-tree-ui.ts (PRIVACY_ORDER, privacyModeLabel, originTree) · dirigent:spec/151 Okrajové případy (dárek jen názvy a pořadí) -->
+<!-- zdroj: app:src/gift-tree.ts defaultGiftPrivacy (others initials; sensitive contacts:false, notes:false, ostatní true; dead vše true), giftHouseholdIds (bez rozvedených a odloučených; pár jen oba; děti každého), giftProtectedData (jednou před výstupy, keepDeceasedSources, stripResearchWork, stripMedia bez fotek), giftShortensLiving · src/privacy.ts LivingSensitive (komentář druhů), maskSensitive, maskSensitiveCouple, maskEvent, keepsEvent RELIGION_EVENTS, RESIDENCE_EVENTS, BIRTH_DATE_EVENTS, maskDeceased · strings.ts giftTree.guide.livingH, checkedFull, othersH, sensitiveH, sensitive, deadH, dead, giftTree.cover.shortened · test/vysledek-1126-app-093.md (Soukromí K6.2, K6.4) · dirigent:spec/093 K6.1–K6.4 · 3.33.0 názvy a pořadí: app:bda4fd2c src/ui/gift-tree-ui.ts (PRIVACY_ORDER, privacyModeLabel, originTree) · dirigent:spec/151 Okrajové případy (dárek jen názvy a pořadí) · app:fbbe874d src/ui/gift-tree-ui.ts othersDefault SettingsManager.getOutputPrivacy(), privacyOriginHtml (memory → tree, Nastavení → settings) -->
 
 <a id="A7.9.3"></a>
 ### A7.9.3 Inhalt des Pakets

@@ -92,8 +92,8 @@ Kniha rodu je kniha ke čtení od začátku: rodokmen, rodiny po generacích, vy
   stromu.
 - **Předvolba:** **Pro rodinu** (všechny části, běžná podrobnost, bez poznámek a údajů pro badatele) ·
   **Pro badatele** (plná podrobnost, poznámky, údaje pro badatele: stav doložení a rozpory,
-  [R3.8](R3-verification-and-citation.md#R3.8)) · **Vlastní**. Výchozí je Celý strom, Pro rodinu, Iniciály + rok
-  narození a jazyk aplikace.
+  [R3.8](R3-verification-and-citation.md#R3.8)) · **Vlastní**. Výchozí je Celý strom, Pro rodinu, ochrana z Nastavení
+  ([S11.3](S11-protecting-living-people.md#S11.3)) a jazyk aplikace.
 - **Název** se tvoří podle výběru (název stromu, Rod X, Předci: jméno, Potomci: jméno) a jde přepsat.
 - **Jazyk knihy** mění nadpisy a popisky; údaje ze stromu se nepřekládají.
 - Volby se pamatují pro každý strom.
@@ -145,7 +145,8 @@ příjmení a obcí.
 - **Stránky rodu:** jeden nebo víc rodů ([A4](A4-surnames-and-families.md)).
 - **Stránky stromu:** **Stránky celého stromu** (všechny rody a Další rodiny), **Vybrané osoby**, předci osoby
   se zvoleným počtem generací.
-- Ochrana žijících a prameny podle [S11.2](S11-protecting-living-people.md#S11.2); výchozí Iniciály + rok narození.
+- Ochrana žijících a prameny podle [S11.2](S11-protecting-living-people.md#S11.2); výchozí z Nastavení
+  ([S11.3](S11-protecting-living-people.md#S11.3)).
 - Chráněná žijící osoba nemá vlastní stránku ani odkaz; v rejstříku je pod chráněným jménem.
 - **Platí od:** Stránky rodu aplikace 3.20.0; Stránky stromu aplikace 3.21.0
 - **Od aplikace 3.33.0:** volba **Domy**: domy s historií, rejstřík domů a stránka každého domu
@@ -331,7 +332,9 @@ stejná chráněná data. Co je skryté v jedné části, není v žádné jiné
   U páru oba a děti každého z nich. Nevlastní děti jdou plně jen jako výjimka.
 - **Výjimky:** v seznamu **Žijící v rodokmenu** zaškrtnutá osoba je plně (zaškrtnuté = plně).
 - **Ostatní žijící:** režimy ochrany se stejnými názvy a v pořadí jako všude
-  ([S11.2](S11-protecting-living-people.md#S11.2)), výchozí **Iniciály + rok narození** (ne z Nastavení).
+  ([S11.2](S11-protecting-living-people.md#S11.2)). Začínají výchozím z **Nastavení › Data a soukromí › Ochrana
+  žijících ve výstupech** ([S11.3](S11-protecting-living-people.md#S11.3)) s „výchozí z Nastavení“ a odkazem do
+  Nastavení. Zapamatovaná volba pro tyto obdarované má „naposledy pro tento strom“; napoprvé to tam není.
 - **U žijících ukázaných plně** jde vypnout po druzích:
 
 | Druh | Výchozí | Co vypnutí odebere |
@@ -347,14 +350,15 @@ stejná chráněná data. Co je skryté v jedné části, není v žádné jiné
 - **U zemřelých:** **Příčiny úmrtí**, **Poznámky a příběhy**, **Prameny a jejich snímky**; výchozí vše ponechat.
   Prameny zemřelých zůstávají i při ochraně žijících.
 - Ve výchozím stavu tedy domácnost obdarovaného ponese adresy, ale ne e-maily, telefony a poznámky; ostatní žijící
-  jen iniciály a rok narození. Když ochrana něco u žijících zkrátí, průvodní list to řekne v patičce.
+  podle Nastavení (bez změny v Nastavení iniciály a rok narození). Když ochrana něco u žijících zkrátí, průvodní list
+  to řekne v patičce.
 - Bez fotek (krok 4) zmizí fotky, přílohy a výřezy pramenů u všech osob. Pracovní dílna výzkumu se do daru nedává
   nikdy ([A7.3](#A7.3)).
 - **Ovládání:** krok **Údaje žijících**: **Žijící v rodokmenu**, **Ostatní žijící**, **U žijících ukázaných
   plně**, **U zemřelých**.
 - **Platí od:** aplikace 3.33.0
 
-<!-- zdroj: app:src/gift-tree.ts defaultGiftPrivacy (others initials; sensitive contacts:false, notes:false, ostatní true; dead vše true), giftHouseholdIds (bez rozvedených a odloučených; pár jen oba; děti každého), giftProtectedData (jednou před výstupy, keepDeceasedSources, stripResearchWork, stripMedia bez fotek), giftShortensLiving · src/privacy.ts LivingSensitive (komentář druhů), maskSensitive, maskSensitiveCouple, maskEvent, keepsEvent RELIGION_EVENTS, RESIDENCE_EVENTS, BIRTH_DATE_EVENTS, maskDeceased · strings.ts giftTree.guide.livingH, checkedFull, othersH, sensitiveH, sensitive, deadH, dead, giftTree.cover.shortened · test/vysledek-1126-app-093.md (Soukromí K6.2, K6.4) · dirigent:spec/093 K6.1–K6.4 · 3.33.0 názvy a pořadí: app:bda4fd2c src/ui/gift-tree-ui.ts (PRIVACY_ORDER, privacyModeLabel, originTree) · dirigent:spec/151 Okrajové případy (dárek jen názvy a pořadí) -->
+<!-- zdroj: app:src/gift-tree.ts defaultGiftPrivacy (others initials; sensitive contacts:false, notes:false, ostatní true; dead vše true), giftHouseholdIds (bez rozvedených a odloučených; pár jen oba; děti každého), giftProtectedData (jednou před výstupy, keepDeceasedSources, stripResearchWork, stripMedia bez fotek), giftShortensLiving · src/privacy.ts LivingSensitive (komentář druhů), maskSensitive, maskSensitiveCouple, maskEvent, keepsEvent RELIGION_EVENTS, RESIDENCE_EVENTS, BIRTH_DATE_EVENTS, maskDeceased · strings.ts giftTree.guide.livingH, checkedFull, othersH, sensitiveH, sensitive, deadH, dead, giftTree.cover.shortened · test/vysledek-1126-app-093.md (Soukromí K6.2, K6.4) · dirigent:spec/093 K6.1–K6.4 · 3.33.0 názvy a pořadí: app:bda4fd2c src/ui/gift-tree-ui.ts (PRIVACY_ORDER, privacyModeLabel, originTree) · dirigent:spec/151 Okrajové případy (dárek jen názvy a pořadí) · app:fbbe874d src/ui/gift-tree-ui.ts othersDefault SettingsManager.getOutputPrivacy(), privacyOriginHtml (memory → tree, Nastavení → settings) -->
 
 <a id="A7.9.3"></a>
 ### A7.9.3 Co v balíčku bude

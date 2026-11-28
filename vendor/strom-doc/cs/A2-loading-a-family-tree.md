@@ -341,7 +341,14 @@ Hlavička `1 SOUR STROM` říká, že soubor psal Strom.
   s vlastní `PAGE`, ne jako druhý pramen.
 - **Od aplikace 3.31.0:** pod `_STROM_IMAGE` se vrací i `2 _STROM_DERIVED Y`, značka snímku, který výzkum zjistil
   ze svých evidovaných skenů ([A2.6](#A2.6)).
+- **Od aplikace 3.33.0:** každý export GEDCOM píše rodiny osoby (`FAMS`) v pořadí jejích sňatků
+  ([A6.1.7](A6-views.md#A6.1.7)), zástupné rodiny na konci. Osoba s ručním pořadím a aspoň dvěma sňatky v souboru má
+  pod `INDI` řádek `1 _STROM_FAMS_ORDER MANUAL`; píše se i do **Zpět do {program}**. Při načtení jdou sňatky osoby
+  v pořadí jejích řádků `FAMS` (rodiny, které tam nejsou, za nimi). Značku ručního pořadí aplikace čte jen ze
+  souboru Stromu (aplikace nebo výzkumu); u souboru jiného programu je osoba v pořadí podle dat a pořadí `FAMS`
+  rozhoduje jen mezi sňatky se stejným klíčem data.
 
+<!-- zdroj: 3.33.0: app:35ac39dd src/ged-exporter.ts FAMS v marriageOrder (standIns last, bez podmínky backTo), STROM_FAMS_ORDER_TAG (manual a 2+ sňatky v souboru) · src/ged-parser.ts řazení svazků podle FAMS (bez FAMS za nimi), značka jen stromResearch || stromApp · spec 152 -->
 <!-- zdroj: app:src/ged-exporter.ts:506 STROM_SEX_U_LINE, :508 exportToGedcom, :680 TYPE married · app:src/ged-parser.ts:2174 _STROM_VERIFIED/_STROM_READ, :2324 výzkumné bloky, :2574 _DRAFT, :2654 _STROM_STATUS, :1914 _STROM_PLACE · app:src/research-link.ts:2936 researchHeaderLines · 3.27.0: app:c3278633 src/ged-exporter.ts sourceFields (false pro výzkum bez sources.fields, nikdy u backTo), src/ged-parser.ts placeFields (s _STROM_* platí pole) · 3.28.0: app:80c2ffb9 src/ged-shares.ts (_STROM_SHARE + _ROLE/ROLE, _STROM_ROLE + _STROM_AT + 4 TYPE, LINK_REJECTED_TAG _STROM_NOT_LINK), src/ged-exporter.ts (_STROM_SHARE jen s ≥ 2 kopiemi v souboru), strings.ts exportHelp sharedEvents · 3.29.0: app:e361220d, d32eedf1 src/ged-exporter.ts citationMain, citationFileOrder, pushCitations (markMain, ≥ 2 citace, level ≥ 2), 1 DATA / 2 EVEN · ZADANI_VYZKUM_hlavni-citace.md Implementace aplikace (V8) · 3.31.0: app:2e68d373 src/ged-parser.ts _STROM_DERIVED pod _STROM_IMAGE, src/ged-exporter.ts 2 _STROM_DERIVED Y -->
 
 <a id="A2.8"></a>

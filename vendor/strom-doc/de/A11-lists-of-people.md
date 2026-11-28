@@ -206,6 +206,10 @@ Der Katalog der Bedingungen hat die Gruppen **Familie und Linien**, **Leben in d
 | **Sterbealter** | das Alter beim Tod wie die Spalte der Tabelle | bis 5 Jahre; 0–130 |
 | **Lebend / verstorben** | lebende oder verstorbene Personen wie der Chip der Tabelle | lebend |
 | **Ort und Umgebung** | Geburt, Tod, Heirat oder Wohnort im Ort und seiner Umgebung ([A11.2.7](#A11.2.7)) | alle vier Ereignisse, **nur der Ort** |
+| **Wohnte im Haus** | Geburt, Heirat, Volkszählung, Wohnort oder Tod in einem Haus des Stammbaums ([S10](S10-houses.md)) | das Haus wird gewählt; **in den Jahren** wahlweise |
+| **Hat ein Haus** | dasselbe in einem beliebigen Haus des Stammbaums | ohne Einstellung |
+| **Wohnte in einem Haus mit Geschichte** | dasselbe in einem Haus über der Schwelle (2 Generationen oder 30 Jahre) | **in den Jahren** wahlweise |
+| **Ins Haus eingeheiratet** | wer durch Heirat ins Haus kam | **beliebiges Haus** oder ein Haus; **in den Jahren** wahlweise |
 | **Geschlecht** | Frauen, Männer oder Geschlecht unbekannt | Frauen |
 | **Beruf** | Personen mit einem der gewählten Berufe | die Berufe werden gewählt (auch mehrere) |
 | **Hat Angabe** | Personen, die die Angabe haben (**hat**) oder nicht haben (**hat nicht**) | hat nicht: Beleg oder Quelle |
@@ -234,8 +238,18 @@ Der Katalog der Bedingungen hat die Gruppen **Familie und Linien**, **Leben in d
   Version 3.32 erfasst – ältere Änderungen zählen nicht“.
 - **Gespeicherter Tabellenfilter:** Die Bedingung hält eine Kopie des Filters („Kopie des Filters: {Ansicht}“); eine
   spätere Änderung der Ansicht der Tabelle ändert sie nicht.
-- **Gilt seit:** App 3.32.0
+- **Bedingungen der Häuser** (ab App 3.33.0) stehen in der Gruppe **Orte** gleich nach **Ort und Umgebung**, nur in
+  einem Stammbaum mit Hausnummern. Angaben eines Hauses sind Geburt, Heirat, Volkszählung, Wohnort und Tod; von Hand
+  verbundene Nummern eines Hauses sind ein Haus. **in den Jahren** nimmt beim Haus die Angaben dieser Jahre, bei **Ins
+  Haus eingeheiratet** das Jahr der Heirat (eine Heirat ohne Jahr erfüllt die Bedingung dann nicht). Die Wahl des
+  Hauses bei **Ins Haus eingeheiratet** hat oben **beliebiges Haus** und bei jedem Haus die Zahl der Personen, die in
+  es eingeheiratet haben; in ihr lässt sich suchen. Vorschau unter der Bedingung: „Vorschau: 12 Personen · in Häusern
+  über der Schwelle (2 Generationen oder 30 Jahre)“. Die Regel in Worten: „hat ein Haus“, „wohnte in einem Haus mit
+  Geschichte in den Jahren 1850–1900“, „ins Haus Bělokamen čp. 16 eingeheiratet“; nach **außer** „Personen mit Haus“.
+  Ein Haus, das es im Stammbaum nicht mehr gibt, erscheint als **fehlt** ([A11.2.11](#A11.2.11)).
+- **Gilt seit:** App 3.32.0; Bedingungen der Häuser App 3.33.0
 
+<!-- zdroj: 3.33.0: app:8808026a src/person-list-rules.ts hasHouseIds (history, years přes livedAtHouse), marriedIntoHouseIds (rok sňatku v letech, bez roku ven), ruleMarriedHouseChoices, condMissing marriedIntoHouse, say.hasHouse / hasHouseNot / livedInHistoryHouse / marriedIntoHouse · src/ui/person-list-rule-house.ts registerRuleCondEditor livedInHouse (group c order 1), hasHouse 2, livedInHistoryHouse 3, marriedIntoHouse 4 (available: ruleHouseChoices), ruleAnyHouse, rulePreview* · src/person-lists-data.ts (parametry v datech seznamu) · src/types.ts RuleParamsMap · strings.ts lists.rules.cond.*, catalog.head.*, say.*; houses.integration.ruleLivedIn, ruleYears, ruleAnyHouse, rulePreviewAny, rulePreviewHistory, rulePreviewMarried · spec 145 T9 §4, spec 030 §15 -->
 <!-- zdroj: app:src/types.ts RuleCondName (21 podmínek) · src/person-list-rules.ts (spanInside celé rozpětí, ABOUT_YEARS 2, LIFE_YEARS_WITHOUT_DEATH 90, livedSpan, born birthOrBaptism, died deathOrBurial, married startDate svazku, count children / uCount / srcCount, has: čipy a buňky Tabulky, conflict nerozhodnutý, openTask, text fold bez diakritiky, added/changed hours 24 / days / since, gender unknown) · src/ui/person-list-rule-editors.ts ruleCatalog (skupina, pořadí, available) · src/ui/person-list-rule-cond-editors.ts (výchozí: deathAge to 5, has nemá source, count děti aspoň 5, rod první rod, line první linie, tableFilter první pohled; HAS_GROUPS, výzkum jen ve stromu z výzkumu; CHANGED_FROM 3.32) · src/person-lists-data.ts stampChangedAt · strings.ts lists.rules.cond.*, catalog.head.*, has.*, livedHint, textHint, changedFrom, filterCopy, countWhat, cmp · app:ffc7ff32, 6f3847ec, 4bc39c94 · spec 136 K1.1 -->
 
 <a id="A11.2.6"></a>

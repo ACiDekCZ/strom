@@ -6,7 +6,7 @@ polski przykład to drzewo **Przykład – rodzina Jaworskich**. Są dwie drogi:
 pliku bez instalacji ([S9.1](#S9.1), [S9.2](#S9.2)), a badania w terminalu zakładają poleceniem `strom demo`
 przykładowe badanie ([S9.4](#S9.4)). Własne drzewa i badania w obu przypadkach pozostają bez zmian. Gdy przykład się
 nie pobierze, aplikacja proponuje mały przykład, który jest w samej aplikacji ([S9.3](#S9.3)). Rozdział opisuje
-aplikację Strom 3.33.0 i badania 1.38.0.
+aplikację Strom 3.33.0 i badanie 1.38.0.
 
 | Droga | Co powstaje | Potrzebuje | Usunięcie |
 |---|---|---|---|
@@ -203,7 +203,7 @@ badania, linie, kolejkę, źródła, materiały i zadania czekające na człowie
   - język inny niż `cs`, `en`, `de`, `pl` badania odrzucają.
 - **Obsługa:** terminal: `strom demo`, `strom demo pl`; strona: strona instalacji badań, sekcja **Przykładowe
   badania**
-- **Obowiązuje od:** badania 1.38.0
+- **Obowiązuje od:** badanie 1.38.0
 - **Dlaczego:** przykład ma dać się przejrzeć bez subskrypcji AI; agent może nad nim pracować, ale badania żadnego
   nie proponują ani nie polecają (decyzja z 25. 11. 2026).
 
@@ -222,6 +222,6 @@ ustawienia i klucze pieczęci. Niczego więcej nie usuwa. Kopię przykładu w ap
   - gdy most przykładu się nie zakończy, nic nie jest usuwane;
   - bez przykładu na komputerze: „Na tym komputerze nie ma przykładowego badania.”
 - **Obsługa:** terminal: `strom demo --remove`; aplikacja: **Zarządzanie drzewami → Usuń drzewo…**
-- **Obowiązuje od:** badania 1.38.0
+- **Obowiązuje od:** badanie 1.38.0
 
 <!-- zdroj: research:src/commands/demo.ts removeDemo (anyoneAtWork → demo.atwork, stopLive → demo.bridge, rmSync root) · assets/lang/cs.json ui.demo.none, ui.demo.removed, ui.demo.removed.app, ui.error.demo.atwork, ui.error.demo.bridge -->

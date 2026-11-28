@@ -78,6 +78,7 @@ Standard, auch auf dem Telefon.
 - **Ehefolge:** bei Dicht steht statt der Marke „1. ∞ 1866“ nur ein kurzes „∞ 1“ am Rand der Karte, also die
   Stelle dieser Ehe in der Folge. Die ganze Reihenfolge zeigt eine Blase (mit der Maus, der Tastatur und durch Tippen).
   Eine Marke, die an der Karte keinen Platz hat, wird nicht gezeichnet.
+  Ab App 3.33.0 gilt auch die von Hand gesetzte Reihenfolge der Ehen ([A6.1.7](#A6.1.7)).
 - **Export:** der Posterexport hat eine eigene Einstellung **Abstände** (nach dem Papierformat und der Ausrichtung).
   Weicht sie vom Bildschirm ab, werden Bild, Poster und PDF in Blättern mit den gewählten Abständen neu angeordnet,
   mit derselben Auswahl der Personen und denselben Karten; der Bildschirm ändert sich nicht. Unter jeder Möglichkeit
@@ -282,6 +283,60 @@ zurück.
 
 <!-- zdroj: app:e52adde6 src/default-person.ts defaultTarget (specific, first, opened, fallbackFirst; prázdný strom null), startupPerson · src/ui/default-focus.ts FALLBACK_TO_FIRST = true, rememberOpenedFocus, isAtDefault (Vějíř: liveFollowPinned ?? focus), isDefaultFocusContext (hlavní okno, HOME_VIEWS family/descendants/fan), focusDefaultPerson (unpinFanCenter, TreeRenderer.focusFromTab → showFocusToast) · app:b6df0770 §3 telefon (panel osoby), §6 defaultFocusKey (H/h bez Ctrl/⌘/Alt mimo pole; ⌘1 / Ctrl+1 podle code Digit1 i z pole), src/ui/misc.ts defaultFocusKeyHeld, §7 Potomci (#descendants-badge), Vějíř (pilulka vlevo nahoře, pin), §9 pauza sledování · strings.ts focus.focusedOn, focusHome, focusHomeFirst, focusHomeOpened, focusHomeAt, focusToast, focusToastBack · CHANGELOG.cs.md 3.30.0 „Zpět na výchozí osobu“ · dirigent:spec/111 K1.1–K1.6 · app:docs/ZADANI_DEV_vychozi-osoba.md §1–§9 · ⌘1 / Ctrl+1 v kartě prohlížeče neměřeno (spec 111 Otevřené) -->
 
+<a id="A6.1.7"></a>
+### A6.1.7 Reihenfolge der Ehen
+
+Die Ehen einer Person lassen sich von Hand ordnen, wenn ihre Daten fehlen oder die Reihenfolge aus einer Quelle
+bekannt ist („zum zweiten Mal verheiratet“). Die von Hand gesetzte Reihenfolge gehört der Person: der Partner kann
+dieselbe Ehe in seiner Reihenfolge an anderer Stelle haben. Ohne Reihenfolge von Hand gilt die Reihenfolge nach den
+Daten ([A6.4](#A6.4), **Ab App 3.27.0**).
+
+- **Wo sie gilt:** eine Reihenfolge überall: die Nummern der Ehen auf den Karten („1. ∞ 1866“, bei Dicht „∞ 1“,
+  [A6.1.2](#A6.1.2)), die Partner neben der Person im Stammbaum und auf dem Poster, die Blase der Karte, die Tabelle
+  ([A6.7.1](#A6.7.1)), der Fächer in der Form **Beidseitig** ([A6.4](#A6.4)), die Personenseite und die Erzählung,
+  die Familienseiten, das Buch, das Geschenk und der Export eines Teils des Stammbaums, die GEDCOM-Datei
+  ([A2.7](A2-loading-a-family-tree.md#A2.7)) und der Vorschlag des Ehenamens
+  ([A4.6.1](A4-surnames-and-families.md#A4.6.1)). Buch und Familienseiten ordneten die Ehen bis App 3.32.0 nur nach
+  dem Jahr der Heirat.
+- **Eine Platzhalterfamilie „?“** kommt immer ans Ende, ohne Nummer und ohne Pfeile; sie zählt in der Reihenfolge
+  nicht mit.
+- **Eine neue Ehe** einer Person mit Reihenfolge von Hand kommt ans Ende; der Editor sagt „Am Ende der von Hand
+  gesetzten Reihenfolge eingefügt.“.
+- **Nach Daten** stellt die Reihenfolge nach den Daten wieder her. Die Reihenfolge von Hand bleibt nur für die
+  Entscheidung zwischen Ehen mit demselben Datumsschlüssel.
+- **Reihenfolge gegen die Daten:** eine Reihenfolge von Hand, in der eine frühere Ehe nach einer späteren steht,
+  bekommt den leisen Hinweis „Die Reihenfolge passt nicht zu den Heiratsdaten.“ und einen Punkt bei beiden Ehen. Das
+  Datum wird wie bei der Reihenfolge nach den Daten genommen: die Heirat, sonst das frühere aus dem Ende der
+  Verbindung und der Geburt des ersten Kindes. Eine Ehe ohne diese Daten widerspricht keiner. Auch im Editor
+  eingetippte Daten zählen, solange sie nicht gespeichert sind. Auf der Personenseite steht „Ehen von Hand geordnet ·
+  Die Reihenfolge passt nicht zu den Heiratsdaten.“ und **Stammbaum prüfen…** führt eine solche Reihenfolge als
+  Warnung auf ([A5](A5-tree-check.md)).
+- **Zusammenführen von Personen:** die behaltene Person behält ihre Reihenfolge; die Ehen der entfernten Person
+  kommen danach, ihre Reihenfolge von Hand wird nicht übernommen. Bleibt einer Person höchstens eine Ehe (entfernte
+  Verbindung, Zusammenführung, Korrektur), verschwindet die Marke der Reihenfolge von Hand.
+- **Grenzen:**
+  - ↑ ↓ und **Reihenfolge der Ehen…** gibt es nur bei einer Person mit zwei und mehr Ehen, nur wenn weder Stammbaum
+    noch Person gesperrt sind und der Stammbaum nicht schreibgeschützt ist;
+  - **Reihenfolge der Ehen…** gibt es nur im Fenster der App, nie in einer gespeicherten Seite oder im Druck; ebenso
+    den leisen Hinweis der Personenseite;
+  - eine ältere App kennt die Reihenfolge von Hand nicht: sie zeigt die Ehen nach den Daten.
+- **Bedienung:**
+  - **Beziehungen verwalten** → **Beziehungen: {Name}**, Abschnitt **Partner**: die Ehen mit Nummern („1.“,
+    „2.“ …), ↑ ↓ bei jeder, der Zustand **Reihenfolge: nach Daten** / **Reihenfolge: von Hand geordnet** und **Nach
+    Daten**. **Speichern** schreibt die Reihenfolge mit den übrigen Änderungen in einem Schritt, **Abbrechen** verwirft
+    sie;
+  - Personenseite, Abschnitt **Familie** → **Reihenfolge der Ehen…**: der Dialog **Reihenfolge der Ehen: {Name}** mit
+    Zeilen (Nummer, ⚭ Jahr oder ?, Partner mit Lebensjahren), ↑ ↓, Zustand, **Nach Daten**, Hinweis und
+    **Abbrechen** / **Speichern**; Esc und × brechen ab. Auf dem Telefon ist es eine Liste von unten mit Zeilen von
+    44 px;
+  - jede Änderung der Reihenfolge ist ein Schritt **Rückgängig** („Reihenfolge der Ehen: {Name}“) und eine Zeile im
+    Änderungsverlauf.
+- **Daten:** die Marke der Reihenfolge von Hand steht in den Daten der Person (Datenversion 28); eine JSON-Sicherung
+  trägt sie.
+- **Forschung:** die Reihenfolge geht beim Abgleich in die Forschung ([S2.3.3](S2-edits-from-the-app.md#S2.3.3)).
+- **Gilt seit:** App 3.33.0, Forschung 1.38.0
+
+<!-- zdroj: app:35ac39dd src/marriage-order.ts marriageOrder (manual: pořadí partnerships, jinak compareMarriages; standIns omit|last), marriagesInOrder, marriageOrderIndex, inMarriageOrder, marriagesLatestFirst, marriageOrderClash (jen ruční, klíč A > klíč B, bez data nikdy), marriageClashDetail, tidyMarriageOrderMark · src/data.ts setMarriageOrder, clearMarriageOrder (Zpět undo.marriageOrder, auditLog.updatedPerson 'Pořadí sňatků'; false jen ke čtení / zamčená osoba; Podle dat ponechá partnerships) · merge: ponechaná osoba drží pořadí, odebrané za ní, manual nepřebírá · extractSubtree (dárek, export části) · src/ui/relationships-panel.ts, src/ui/marriage-order-ui.ts (unionOrdinal, ↑ ↓ jen bez zámku a jen ke čtení, stateAuto/stateManual, byDates, clash s neuloženými daty, added, position) · src/person-page.ts personPage.marriageOrderLink (links==='app', editovatelná osoba, 2+ svazky), dialog dialogTitle (telefon list 44 px, 560 px), clashPage jen v okně · src/book-blocks.ts, src/family-pages-html.ts marriageOrder (do 3.32.0 podle roku), src/fan-chart.ts familiesOf · src/types.ts Person.marriageOrderManual, migrateData v28 · strings.ts marriageOrder.*, undo.marriageOrder · CHANGELOG.cs.md 3.33.0 „Pořadí sňatků“ · dirigent:spec/152 -->
 <a id="A6.2"></a>
 ## A6.2 Ansicht Nachkommen
 
@@ -452,6 +507,8 @@ Der Fächer zeigt die Vorfahren der zentralen Person in Kreissegmenten, Generati
   Partnerschaft. Eine Hochzeit „vor 1982“ steht vor einer Hochzeit im Jahr 1982. Eine Partnerschaft ohne diese Daten
   kommt nach den anderen. Dieselbe Reihenfolge haben die Partner neben der Person und die Marken der Ehefolge („1. ∞“)
   auf den Karten.
+- **Ab App 3.33.0:** eine Person mit Reihenfolge der Ehen von Hand hat die Partner und die Nummern der Ehen in dieser
+  Reihenfolge, auch im Fächer in der Form **Beidseitig** ([A6.1.7](#A6.1.7)).
 
 <!-- zdroj: app:src/fan-chart.ts FAN_MIN_GENERATIONS, FAN_MAX_GENERATIONS, FAN_DEFAULT_GENERATIONS, parentSlots, repeatOf · strings.ts fan.shapeHalf, fan.shapeFull, fan.shapeTwo, fan.colorGender, fan.colorLine, fan.colorRod, fan.legendRepeats, fan.originPerson, fan.showFirst, fanChart.kekuleHint · settings fanKekule (výchozí false) · spec 029 · CHANGELOG.cs.md 3.20.0 · 3.30.0: app:cecd72a4 src/fan-colors.ts LINE_HUE [258, 232, 352, 5], PARENT_LINE_HUE, DESCENDANT_LINE_HUE 82, parentLineColor, descLineColor (dřív 50/95/215/320, rodiče 70/250, potomci 150) · 3.27.0: app:ad1ca16c src/marriage-order.ts marriageKey (BOUND 0.5, qualifier „<“; bez sňatku min(endDate, narození dětí)), marriageDates, compareMarriages, marriagesInOrder (partneři vedle osoby, značka „1. ∞“) · src/fan-chart.ts familiesOf · CHANGELOG.cs.md 3.27.0 · dirigent:prace/1109-app-tester-vlna1 (T50, T13) -->
 
@@ -1169,6 +1226,7 @@ für jede Verbindung („Verbindung 2 von 3“). Die Zeile der Person hat in der
   möglichen Datum der Hochzeit geordnet (dem früheren aus der Scheidung und der Geburt des ersten Kindes); eine
   Verbindung ohne diese Daten kommt nach den anderen. Bei Gleichstand entscheidet die Reihenfolge der Verbindungen der
   Person in den Daten. Eine leere Platzhalterfamilie („?“) kommt ans Ende in der Reihenfolge der Erfassung.
+  - **Ab App 3.33.0:** bei einer Person mit Reihenfolge der Ehen von Hand folgen die Verbindungen dieser Reihenfolge ([A6.1.7](#A6.1.7)).
 - **Zugeklappt:** die Zeile der Person zeigt die erste Verbindung und die Zahl der übrigen. Standard ist
   aufgeklappt; die vorgegebene Ansicht **Lücken** hat die Verbindungen zugeklappt.
 - **Ein Filter in einer Spalte der Verbindung** wird bei jeder Verbindung einzeln beurteilt. Die Person bleibt, wenn
@@ -1245,7 +1303,12 @@ Die Spalten stehen in Gruppen. Welche sichtbar sind und in welcher Reihenfolge, 
 - **Ab App 3.28.0:** fixierte Spalten in beliebiger Reihenfolge. Bis 3.27.0 war **Vollständiger Name** immer der
   erste und ließ sich nicht verschieben, fixierte Spalten verschoben sich nur innerhalb ihrer Gruppe, und eine
   Verschiebung, die nicht ging, war ausgegraut.
+- **Ab App 3.33.0:** in einem Stammbaum mit Hausnummern haben die Verbindungen in der Gruppe **Heirat** die Spalte
+  **Haus der Heirat**: das Haus von Ort und Adresse der Heirat, wie es das Haus eines Ereignisses liest
+  ([S10.11](S10-houses.md#S10.11)), mit Link zur Hausseite. Sortiert wird nach Ort und Nummer. „Berechnet aus: Ort und
+  Adresse der Heirat und von Hand verbundenen Häusern“. Ein Stammbaum ohne Häuser bietet die Spalte nicht an.
 
+<!-- zdroj: 3.33.0: app:e1d7dc37 src/ui/table-view/table-columns.ts wHouse (group wed, computed, needsHouses, houseCell), isColumnOffered houseOffer / setHouseOffer, table-houses.ts (any, řazení rank obec a číslo) · app:c7af1b3f strings.ts table.computedWhat.wHouse · strings.ts table.col.wHouse · spec 145 T9 §5 -->
 <!-- zdroj: app:4b1373a7 src/ui/table-view/table-state.ts normalizeColumns (zamčený sloupec ukotvený, kdekoli v ukotvené části), columnRun (ukotvená část: [0, pinned − 1]; mimo ni skupina), canMoveColumn, moveColumnBy · table-headmenu.ts headMenuItems (moveLeft/moveRight jen canMove; Skrýt ne u zamčeného; Uvolnit ne u zamčeného) · table-colpanel.ts (šipka jen pro možný posun) · commit 19dbb595 (dřív columnRun locked = 1, disabled/aria-disabled) · dirigent:spec/082-tester-3.28 K2.1 -->
 <!-- zdroj: app:src/ui/table-view/table-columns.ts PERSON_GROUPS, UNION_GROUPS, katalog sloupců (surname marriedSurname || lastName, birthSurname lastName, researchId /^P\d{1,7}$/, eventValues nejnovější první, sortKey jména), pinnedWidth 156 na telefonu · table-state.ts MIN_COLUMN_WIDTH, BAND_WIDTH, lockedColumn · table-checks.ts bandSeverity · table-colpanel.ts panelGroups · table-headmenu.ts headMenuItems · strings.ts table.group.*, col.*, columns, columnsCount, searchColumn, all, pinnedLabel, resetColumns, done, coverageRow, sortAsc, sortDesc, sortAdd, sortAddHint, filterColumn, pin, unpin, moveLeft, moveRight, hide, collapseGroup, expandGroup, computedFrom · commity 89602f35, 49b96d92, e4a35406 · refn (skupina person, textCell p.refn; commit 7e648e24, T54 F3), question, crossTree (crossTreeCell), personStatus (personStatusCell, cardStatus, CARD_STATUS_CLASSES), strings.ts table.col.refn, question, crossTree, personStatus · „Celé jméno“ (id `name`) a sloupec firstName, záhlaví „Ref. číslo“ bez „(REFN)“: commity 79764eba, 8fdf52ca (T54 G10, G3) · 3.30.0: app:45f7ca2a table-columns.ts:732 uPhoto (group uextra, skrytý) · app:0971647c table-columns.ts addedCell (dateCell, sortKey + zlomek dne, bez údaje emptyCell s textem earlier), sloupec added (group person, nenabízí se ve výchozím stavu), strings.ts table.col.added, table.earlier · e2e/person-list-table.spec.ts, src/__tests__/table-view-added.test.ts · app:cecd72a4 table-columns.ts lineage (group person, skrytý, getFocusPersonId, řazení paternal → both → maternal → descendant, prázdné poslední, filtr hodnot), table-grid.ts lineageHtml (znak ve zvoleném tvaru), strings.ts branchColors.tableColumn, tableBoth, tableDescendant, tableSlotBoth · app:675e1c5e strings.ts table.col.rLine „Linie výzkumu“ (do 3.29.0 „Linie“), src/__tests__/table-column-labels-unique.test.ts -->
 
@@ -1359,6 +1422,9 @@ Der Filter wählt die Zeilen aus, die Suche engt sie weiter ein, die Sortierung 
   („Sobald die Prüfungen fertig sind“). Was nicht hineinpasst, steht unter **Weitere (n)**.
   - **Ab App 3.31.0:** nach **Ohne Geburtsdatum** steht der Chip **Ohne Ort**: Personen ohne Ort für Geburt, Heirat,
     Tod und anderes Ereignis, also ohne einen Ort, den die Karte zeigen würde ([A6.5.8](#A6.5.8)).
+  - **Ab App 3.33.0:** in einem Stammbaum mit Hausnummern stehen nach **Ohne Ort** die Chips **In einem Haus mit
+    Geschichte** (Geburt, Heirat, Volkszählung, Wohnort oder Tod in einem Haus über der Schwelle,
+    [S10.1](S10-houses.md#S10.1)) und **Ohne Haus** (keine solche Angabe in irgendeinem Haus). Sie schließen sich aus.
 - **Filter in der Spalte** (**Filter…** im Spaltenkopf) nach der Art der Spalte:
   - Werte aus einer Liste (Geschlecht, Stand der Verbindung, Stufe des Befunds, Stamm …);
   - Bereich **von**–**bis** (beim Datum **Jahr**, bei Alter, Anzahl und Prozent eine Zahl);
@@ -1398,6 +1464,7 @@ Der Filter wählt die Zeilen aus, die Suche engt sie weiter ein, die Sortierung 
     und die Datenversion bleibt. Eine ältere App wendet alle Ausschlüsse an und von „A oder B“ nur den ersten Wert;
   - viele Chips werden mit „…“ gekürzt, **Filter aufheben** bleibt in der Zeile.
 
+<!-- zdroj: 3.33.0: app:e1d7dc37 src/ui/table-view/table-filter.ts CHIP_ORDER (…noPlace, histHouse, noHouse…), HOUSE_CHIPS (jen houses().any()), setChip (histHouse × noHouse), personPassesChip (lived().history, !lived().any), table-houses.ts lived (livedAtHouse, overThreshold) · strings.ts table.chip.histHouse, noHouse · spec 145 T9 §5 -->
 <!-- zdroj: app:src/ui/table-view/table-filter.ts CHIP_ORDER, setChip (Žijící × Zemřelí), personPassesChip (finding: chyba nebo k ověření; unusual; unconfirmed jen researchTree, relN/relB/relD), CHECK_CHIPS, rodChoices, generationSpan, filterKindOf, cellPasses, foldText · table-filterbar.ts SEARCH_DELAY_MS, columnFilterForm, chipChoiceForm · table-state.ts řazení (vzestupně → sestupně → vypnuto; Shift přidá, otočí, odebere; prázdné na konci; Intl.Collator numeric) · strings.ts table.chip.*, chipRod, chipGen, moreN, filters, clearFilters, search, matches, noMatch, checksWait, matchContains, matchStarts, rangeFrom, rangeTo, rangeYears, onlyEmpty, onlyFilled · commity dd1d74bc, e64b8b06, fc746037 · je / není: strings.ts table.matchEquals, matchNotEquals (commit 05d9a9ab, T54 F4) · 3.30.0: app:ec39d469 table-filter.ts isExclusionItem, addWithoutFilter, addOnlyFilter (or, picked), removeColumnItemAt, mainItemIndex, setColumnFilter(at), equalValues · strings.ts joinOr (od 4 hodnot „A, B +2“), table.filterOr · app:8891a860 table-filter.ts columnEqualValues, equalChoices, equalsOf, equalValueLabel, namesakes, table.nameBorn (nar.), table-filterbar.ts (.tv-ff-values, 48 px na telefonu) · CHANGELOG.cs.md 3.30.0 „Filtry Tabulky“ · spec 103 K1.1–K1.5 · dirigent:test/vysledek-1116-app-103-tabulka.md, vysledek-1116-app-103-odkazy-083-razeni.md -->
 
 <a id="A6.7.7"></a>

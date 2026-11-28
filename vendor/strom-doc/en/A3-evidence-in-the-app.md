@@ -440,7 +440,17 @@ research's files too.
 - **Since:** app 3.30.0
 - **From app 3.31.0:** on a phone the window also opens from **More → For the family**: the first row **Materials**
   with the number of files. On a tablet **Materials** stays on the first level of **More**.
+- **From app 3.33.0:** in a tree with house numbers the filter **House** comes after the person filter: **Any house**
+  (files of at least one house), then the houses of the tree that have some file, with the numbers of files, most
+  files first; the field “Search house or town…” searches regardless of accents. A house includes the numbers joined
+  by hand too. The header says what the filter left (“3 files of the house Bělokamen čp. 16”, “12 files of houses”),
+  the filter counts in **Filters · N**. Only **Any house** is remembered on the device, one house is not (as with a
+  person). Up to 1024 px the filter is in the sheet **Filters** below the person. The house page has the link **Show
+  in Materials ›** at **House materials**, which opens the window on that house ([S10.8](S10-houses.md#S10.8)); only
+  in the app, not in a saved page. The filter and the link are there only with a research that says which houses a
+  file belongs to; with an older research they are not.
 
+<!-- zdroj: 3.33.0: app:dd4b37f4 src/materials-overview.ts (domy: any nebo klíče domu, houseRefs, seznam Kterýkoli dům + domy podle počtu, hledání bez diakritiky, pamatuje jen any), src/ui/materials-window.ts (Dům ▾ za Osobou, list Filtry ≤ 1024, záhlaví summaryHouse / summaryAnyHouse, Filtry · N, nabízí jen strom s domy a výzkum s material.houses), src/ui/house-page-ui.ts, src/house-page.ts showInMaterials (jen v aplikaci, s materiály) · strings.ts materials.fHouse, anyHouse, anyHouseChip, houseSearch, houseFiles, summaryHouse, summaryAnyHouse; houses.page.showInMaterials · research:c29010f7 material.houses · spec 145 T9 §8 -->
 <!-- zdroj: app:c9775287 src/materials-overview.ts chooseSort, sortOverviewGroups (uvnitř skupin), src/ui/materials-window.ts mwSortChipHtml, mwSortMenu, mwSortColumns (intree jen model archive), mwSetSort → writeListPrefs (localStorage), filtry ≤ 1024 · strings.ts materials.sortBy, sortChip, sortDefault, sortAscending, sortDescending · app:1ebf7896 src/ui/materials-ui.ts, src/ui/materials-window.ts (skupiny, Kde soubory jsou) · app:a1127378 sloupce seznamu, Ctrl/Cmd+A · app:b198b1c2 src/media-uses.ts materialPersonLabel (Neznámá osoba) · app:e6e16634 staleEdit · app:prace/1117-app-102-materialy D1 (telefon: bez řádku Materiály ve Více) · strings.ts materials.groupAdded, groupPerson, groupBatch, groupDate, whereTitle, whereApp, whereArchiveResearch, whereEncryptedResearch, search, showHidden, unknownPerson, staleEdit · 3.31.0: app:122a5096 src/ui/bottom-sheet.ts materialsRow (s počtem materialsAppCount) jako první řádek stránky menu.forFamily jen isPhoneBar, jinak v první úrovni · strings.ts materials.menu, menu.forFamily · dirigent:prace/1122-app-mobil-drobnosti -->
 
 <a id="A3.5.2"></a>

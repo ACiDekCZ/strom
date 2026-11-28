@@ -33,21 +33,21 @@ jde odkazovat (např. R2.3). Pojmy vysvětluje [rejstřík pojmů](../REJSTRIK.m
 - [A3 Doložení v aplikaci](A3-evidence-in-the-app.md): prameny, citace, výřezy, přílohy, materiály a kde chybí doklady
 - [A4 Rody a příjmení](A4-surnames-and-families.md): rod a zakladatel, přivdaní, ženské tvary příjmení, hledání jmen
 - [A5 Kontrola stromu](A5-tree-check.md): co aplikace ve stromu hlídá, s jakými prahy, a Není chyba
-- [A6 Pohledy a výběr osob](A6-views.md): Rodina, Potomci, Časová osa, Vějíř, Mapa, rod v pohledu, Tabulka a pohled v samostatném okně
+- [A6 Pohledy a výběr osob](A6-views.md): Rodina, pořadí sňatků, Potomci, Časová osa, Vějíř, Mapa, rod v pohledu, Tabulka a pohled v samostatném okně
 - [A7 Kniha, stránky a export](A7-book-pages-and-export.md): kniha rodu, stránky, uložené HTML, darovat rodokmen osoby, rozsah exportu Rodokmen osoby
 - [A8 Sloučení stromů](A8-merging-trees.md): průvodce sloučením souboru, stromu nebo výběru do stromu, párování osob, historie a odvolání sloučení
 - [A9 Ovládání aplikace](A9-using-the-app.md): kde co je, čitelné názvy prvků, úpravy při sledování výzkumu, agent v aplikaci, dolní lišta na telefonu a tabletu
 - [A10 Jedna událost u více osob](A10-shared-events.md): společná událost domácnosti (Spolu s), Sjednotit, Spojit do jedné události, kmotři a svědci v životě osoby, sloučení a starší stromy
 - [A11 Seznamy osob](A11-lists-of-people.md): pevný, automatický a pracovní seznam, pravidla, vlastní pravidlo z podmínek, rodina osoby, šablony seznamů, Udržovat podle pravidla, Zmrazit, ruční řazení, Přidat do seznamu, Uložit jako seznam, údaj „přidáno“, odškrtávání hotových, export seznamu
 - [A12 Portrét a fotka svazku](A12-portrait-and-couple-photo.md): editor výřezu portrétu, originál se štítkem Portrét, Upravit výřez, Jako portrét…, fotka svazku a portréty z ní, kde se ukážou, export, GEDCOM a verze dat 24
-- [A13 Statistiky stromu](A13-tree-statistics.md): okno Statistiky, témata, rozsah a období narození, proklik do Tabulky, export CSV
+- [A13 Statistiky stromu](A13-tree-statistics.md): okno Statistiky, témata, rozsah a období narození, proklik do Tabulky, export CSV, domy
 - [A14 Správa stromů a změna struktury](A14-trees-and-structure.md): Správa stromů, rozpracovaná sloučení, Změnit strukturu…, nový strom z výběru, kopie celého stromu, rozdělení, spojení do jiného stromu
 
 ## S Aplikace a výzkum spolu
 
 - [S1 Propojení aplikace a výzkumu](S1-connecting-app-and-research.md): most výzkumu, druhy stromů, sledování živě, verze
-- [S2 Úpravy z aplikace ve výzkumu](S2-edits-from-the-app.md): kdy a co se posílá, co výzkum zapíše a co nepřijme
-- [S3 Co ví výzkum](S3-what-the-research-knows.md): rozpory, hypotézy, prohledáno a Nad osobou v aplikaci
+- [S2 Úpravy z aplikace ve výzkumu](S2-edits-from-the-app.md): kdy a co se posílá, co výzkum zapíše (i pořadí sňatků) a co nepřijme
+- [S3 Co ví výzkum](S3-what-the-research-knows.md): rozpory, hypotézy, prohledáno, domy a Nad osobou v aplikaci
 - [S4 Výzkum řízený z aplikace](S4-research-from-the-app.md): panel a přehled výzkumu, fronta, linie, akce do terminálu
 - [S5 Telefon](S5-phone.md): stránka výzkumu v telefonu, párování, fotky po dávkách
 - [S6 Strom z jiného programu](S6-tree-from-another-program.md): rodokmen z MyHeritage, Gramps, FamilySearch a programů pro Windows: co se načte, značky spolehlivosti, údaje z rodokmenu jako vodítka, karta Co teď, zálohy, export zpět, opakovaný import, e-mail osoby jako kontakt, údaje z rodokmenu ○○ i ve výzkumu a otázka „Přišlo to z rodokmenu?“

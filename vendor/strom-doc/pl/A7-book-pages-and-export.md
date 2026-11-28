@@ -94,8 +94,8 @@ Księga rodu to księga do czytania od początku: drzewo genealogiczne, rodziny 
   całego drzewa.
 - **Ustawienie wstępne:** **Dla rodziny** (wszystkie części, zwykła szczegółowość, bez notatek i danych dla
   badaczy) · **Dla badaczy** (pełna szczegółowość, notatki, dane dla badaczy: stan udokumentowania i sprzeczności,
-  [R3.8](R3-verification-and-citation.md#R3.8)) · **Własne**. Domyślnie jest Całe drzewo, Dla rodziny, Inicjały +
-  rok urodzenia i język aplikacji.
+  [R3.8](R3-verification-and-citation.md#R3.8)) · **Własne**. Domyślnie jest Całe drzewo, Dla rodziny, ochrona
+  z Ustawień ([S11.3](S11-protecting-living-people.md#S11.3)) i język aplikacji.
 - **Tytuł** tworzy się według wyboru (nazwa drzewa, Ród X, Przodkowie: imię, Potomkowie: imię) i można go zmienić.
 - **Język księgi** zmienia nagłówki i opisy; danych z drzewa się nie tłumaczy.
 - Wybory zapamiętuje się dla każdego drzewa.
@@ -149,8 +149,8 @@ nazwisk i miejscowości.
 - **Strony rodu:** jeden lub więcej rodów ([A4](A4-surnames-and-families.md)).
 - **Strony drzewa:** **Strony całego drzewa** (wszystkie rody i Inne rodziny), **Wybrane osoby**, przodkowie osoby
   z wybraną liczbą pokoleń.
-- Ochrona osób żyjących i źródła według [S11.2](S11-protecting-living-people.md#S11.2); domyślnie Inicjały + rok
-  urodzenia.
+- Ochrona osób żyjących i źródła według [S11.2](S11-protecting-living-people.md#S11.2); domyślnie z Ustawień
+  ([S11.3](S11-protecting-living-people.md#S11.3)).
 - Chroniona osoba żyjąca nie ma własnej strony ani odnośnika; w indeksie jest pod chronionym imieniem.
 - **Obowiązuje od:** Strony rodu aplikacja 3.20.0; Strony drzewa aplikacja 3.21.0
 - **Od aplikacji 3.33.0:** opcja **Domy**: domy z historią, indeks domów i strona każdego domu
@@ -346,7 +346,10 @@ ma go w żadnej innej.
   separacji oraz jego dzieci. Przy parze oboje i dzieci każdego z nich. Pasierbowie idą w całości tylko jako wyjątek.
 - **Wyjątki:** osoba zaznaczona na liście **Żyjący w rodowodzie** jest w całości (zaznaczone = w całości).
 - **Pozostali żyjący:** tryby ochrony o tych samych nazwach i w tej samej kolejności co wszędzie
-  ([S11.2](S11-protecting-living-people.md#S11.2)), domyślnie **Inicjały + rok urodzenia** (nie z Ustawień).
+  ([S11.2](S11-protecting-living-people.md#S11.2)). Zaczynają od trybu domyślnego z **Ustawienia › Dane
+  i prywatność › Ochrona osób żyjących w eksportach** ([S11.3](S11-protecting-living-people.md#S11.3))
+  z „domyślnie z Ustawień” i linkiem do Ustawień. Zapamiętany wybór dla tych obdarowanych ma „ostatnio dla tego
+  drzewa”; za pierwszym razem tego nie ma.
 - **U żyjących pokazanych w całości** każdy rodzaj można wyłączyć:
 
 | Rodzaj | Domyślnie | Co usuwa wyłączenie |
@@ -361,15 +364,15 @@ ma go w żadnej innej.
 
 - **U zmarłych:** **Przyczyny śmierci**, **Notatki i historie**, **Źródła i ich skany**; domyślnie wszystko zostaje.
   Źródła zmarłych zostają także przy ochronie żyjących.
-- Domyślnie więc domownicy obdarowanego niosą adresy, ale nie e-maile, telefony i notatki; pozostali żyjący tylko
-  inicjały i rok urodzenia. Gdy ochrona coś u żyjących skróci, list przewodni mówi to w stopce.
+- Domyślnie więc domownicy obdarowanego niosą adresy, ale nie e-maile, telefony i notatki; pozostali żyjący według
+  Ustawień (bez zmiany w Ustawieniach inicjały i rok urodzenia). Gdy ochrona coś u żyjących skróci, list przewodni mówi to w stopce.
 - Bez zdjęć (krok 4) znikają zdjęcia, załączniki i wycinki źródeł u wszystkich osób. Warsztat badania nigdy nie
   trafia do prezentu ([A7.3](#A7.3)).
 - **Obsługa:** krok **Dane żyjących**: **Żyjący w rodowodzie**, **Pozostali żyjący**, **U żyjących pokazanych w
   całości**, **U zmarłych**.
 - **Obowiązuje od:** aplikacja 3.33.0
 
-<!-- zdroj: app:src/gift-tree.ts defaultGiftPrivacy (others initials; sensitive contacts:false, notes:false, ostatní true; dead vše true), giftHouseholdIds (bez rozvedených a odloučených; pár jen oba; děti každého), giftProtectedData (jednou před výstupy, keepDeceasedSources, stripResearchWork, stripMedia bez fotek), giftShortensLiving · src/privacy.ts LivingSensitive (komentář druhů), maskSensitive, maskSensitiveCouple, maskEvent, keepsEvent RELIGION_EVENTS, RESIDENCE_EVENTS, BIRTH_DATE_EVENTS, maskDeceased · strings.ts giftTree.guide.livingH, checkedFull, othersH, sensitiveH, sensitive, deadH, dead, giftTree.cover.shortened · test/vysledek-1126-app-093.md (Soukromí K6.2, K6.4) · dirigent:spec/093 K6.1–K6.4 · 3.33.0 názvy a pořadí: app:bda4fd2c src/ui/gift-tree-ui.ts (PRIVACY_ORDER, privacyModeLabel, originTree) · dirigent:spec/151 Okrajové případy (dárek jen názvy a pořadí) -->
+<!-- zdroj: app:src/gift-tree.ts defaultGiftPrivacy (others initials; sensitive contacts:false, notes:false, ostatní true; dead vše true), giftHouseholdIds (bez rozvedených a odloučených; pár jen oba; děti každého), giftProtectedData (jednou před výstupy, keepDeceasedSources, stripResearchWork, stripMedia bez fotek), giftShortensLiving · src/privacy.ts LivingSensitive (komentář druhů), maskSensitive, maskSensitiveCouple, maskEvent, keepsEvent RELIGION_EVENTS, RESIDENCE_EVENTS, BIRTH_DATE_EVENTS, maskDeceased · strings.ts giftTree.guide.livingH, checkedFull, othersH, sensitiveH, sensitive, deadH, dead, giftTree.cover.shortened · test/vysledek-1126-app-093.md (Soukromí K6.2, K6.4) · dirigent:spec/093 K6.1–K6.4 · 3.33.0 názvy a pořadí: app:bda4fd2c src/ui/gift-tree-ui.ts (PRIVACY_ORDER, privacyModeLabel, originTree) · dirigent:spec/151 Okrajové případy (dárek jen názvy a pořadí) · app:fbbe874d src/ui/gift-tree-ui.ts othersDefault SettingsManager.getOutputPrivacy(), privacyOriginHtml (memory → tree, Nastavení → settings) -->
 
 <a id="A7.9.3"></a>
 ### A7.9.3 Co będzie w paczce

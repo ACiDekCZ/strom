@@ -76,6 +76,7 @@ The option **Spacing** sets the gaps between cards and between generations in th
 - **Marriage order:** in Dense, instead of the pill “1. ∞ 1866” there is only a short “∞ 1” at the edge of the card,
   that is the order of this marriage. The whole order is shown by a bubble (with the mouse, the keyboard and a tap). A
   pill that has no room at the card is not drawn.
+  From app 3.33.0 the order of marriages set by hand holds too ([A6.1.7](#A6.1.7)).
 - **Export:** the poster export has its own option **Spacing** (after the paper format and the orientation). When it
   differs from the screen, the image, the poster and the PDF in sheets are laid out again with the chosen spacing,
   with the same choice of people and the same cards; the screen does not change. Under each option is the number of
@@ -270,6 +271,54 @@ centre is. It does the same as **Focus** at a card: a new step of the history an
 
 <!-- zdroj: app:e52adde6 src/default-person.ts defaultTarget (specific, first, opened, fallbackFirst; prázdný strom null), startupPerson · src/ui/default-focus.ts FALLBACK_TO_FIRST = true, rememberOpenedFocus, isAtDefault (Vějíř: liveFollowPinned ?? focus), isDefaultFocusContext (hlavní okno, HOME_VIEWS family/descendants/fan), focusDefaultPerson (unpinFanCenter, TreeRenderer.focusFromTab → showFocusToast) · app:b6df0770 §3 telefon (panel osoby), §6 defaultFocusKey (H/h bez Ctrl/⌘/Alt mimo pole; ⌘1 / Ctrl+1 podle code Digit1 i z pole), src/ui/misc.ts defaultFocusKeyHeld, §7 Potomci (#descendants-badge), Vějíř (pilulka vlevo nahoře, pin), §9 pauza sledování · strings.ts focus.focusedOn, focusHome, focusHomeFirst, focusHomeOpened, focusHomeAt, focusToast, focusToastBack · CHANGELOG.cs.md 3.30.0 „Zpět na výchozí osobu“ · dirigent:spec/111 K1.1–K1.6 · app:docs/ZADANI_DEV_vychozi-osoba.md §1–§9 · ⌘1 / Ctrl+1 v kartě prohlížeče neměřeno (spec 111 Otevřené) -->
 
+<a id="A6.1.7"></a>
+### A6.1.7 Order of marriages
+
+A person's marriages can be ordered by hand when their dates are missing or the order is known from a source
+(“married for the second time”). The order set by hand belongs to the person: the partner can have the same marriage
+in another place of their own order. Without an order set by hand the order by the dates holds ([A6.4](#A6.4),
+**From app 3.27.0**).
+
+- **Where it holds:** one order everywhere: the marriage numbers on the cards (“1. ∞ 1866”, in Dense “∞ 1”,
+  [A6.1.2](#A6.1.2)), the partners next to the person in the tree and on the poster, the card's bubble, the Table
+  ([A6.7.1](#A6.7.1)), the fan of the shape **Two-way** ([A6.4](#A6.4)), the person page and the story, the family
+  pages, the book, the gift and the export of a part of the tree, the GEDCOM file
+  ([A2.7](A2-loading-a-family-tree.md#A2.7)) and the suggestion of the married surname
+  ([A4.6.1](A4-surnames-and-families.md#A4.6.1)). Up to app 3.32.0 the book and the family pages ordered marriages
+  only by the year of the wedding.
+- **A stand-in family “?”** always goes last, without a number and without arrows; it does not count in the order.
+- **A new marriage** of a person with an order set by hand comes at the end; the editor says “Added at the end of the
+  order set by hand.”.
+- **By dates** returns the order by the dates. The order set by hand stays only to decide between marriages with the
+  same date key.
+- **Order against the dates:** an order set by hand in which an earlier marriage stands after a later one gets a quiet
+  note “The order does not match the wedding dates.” and a dot at both marriages. The date is taken as in the order by
+  the dates: the wedding, otherwise the earlier of the end of the union and the birth of the first child. A marriage
+  without these dates clashes with nothing. Dates typed in the editor count too, before they are saved. The person
+  page says “Marriages arranged by hand · The order does not match the wedding dates.” and **Check the tree…** lists
+  such an order as a warning ([A5](A5-tree-check.md)).
+- **Merging people:** the kept person keeps their order; the marriages of the removed person come after them and its
+  order set by hand is not taken over. When a person is left with at most one marriage (a removed union, a merge, a
+  fix), the mark of the order set by hand disappears.
+- **Limits:**
+  - ↑ ↓ and **Order of marriages…** are only at a person with two or more marriages, only when neither the tree nor
+    the person is locked and the tree is not read-only;
+  - **Order of marriages…** is only in the app's window, never in a saved page or in print; the same holds for the
+    quiet note of the person page;
+  - an older app does not know the order set by hand: it shows the marriages by the dates.
+- **Controls:**
+  - **Manage relationships** → **Relationships: {name}**, section **Partners**: the marriages with numbers (“1.”,
+    “2.” …), ↑ ↓ at each, the state **Order: by dates** / **Order: arranged by hand** and **By dates**. **Save**
+    writes the order with the other edits in one step, **Cancel** throws it away;
+  - the person page, section **Family** → **Order of marriages…**: the dialog **Order of marriages: {name}** with rows
+    (number, ⚭ year or ?, partner with years of life), ↑ ↓, the state, **By dates**, the note and **Cancel** /
+    **Save**; Esc and × cancel. On a phone it is a sheet from the bottom with rows of 44 px;
+  - each change of the order is one step of **Undo** (“Order of marriages: {name}”) and a row in the change history.
+- **Data:** the mark of the order set by hand is in the person's data (data version 28); a JSON backup carries it.
+- **Research:** the order goes to the research with the sync ([S2.3.3](S2-edits-from-the-app.md#S2.3.3)).
+- **Since:** app 3.33.0, research 1.38.0
+
+<!-- zdroj: app:35ac39dd src/marriage-order.ts marriageOrder (manual: pořadí partnerships, jinak compareMarriages; standIns omit|last), marriagesInOrder, marriageOrderIndex, inMarriageOrder, marriagesLatestFirst, marriageOrderClash (jen ruční, klíč A > klíč B, bez data nikdy), marriageClashDetail, tidyMarriageOrderMark · src/data.ts setMarriageOrder, clearMarriageOrder (Zpět undo.marriageOrder, auditLog.updatedPerson 'Pořadí sňatků'; false jen ke čtení / zamčená osoba; Podle dat ponechá partnerships) · merge: ponechaná osoba drží pořadí, odebrané za ní, manual nepřebírá · extractSubtree (dárek, export části) · src/ui/relationships-panel.ts, src/ui/marriage-order-ui.ts (unionOrdinal, ↑ ↓ jen bez zámku a jen ke čtení, stateAuto/stateManual, byDates, clash s neuloženými daty, added, position) · src/person-page.ts personPage.marriageOrderLink (links==='app', editovatelná osoba, 2+ svazky), dialog dialogTitle (telefon list 44 px, 560 px), clashPage jen v okně · src/book-blocks.ts, src/family-pages-html.ts marriageOrder (do 3.32.0 podle roku), src/fan-chart.ts familiesOf · src/types.ts Person.marriageOrderManual, migrateData v28 · strings.ts marriageOrder.*, undo.marriageOrder · CHANGELOG.cs.md 3.33.0 „Pořadí sňatků“ · dirigent:spec/152 -->
 <a id="A6.2"></a>
 ## A6.2 The Descendants view
 
@@ -429,6 +478,8 @@ The Fan shows the central person's ancestors in circular segments, generation by
   been: the earlier of the end of the union (a divorce) and the birth of the union's first child. A marriage “before
   1982” comes before a marriage in 1982. A union without these dates comes after the others. The partners next to a
   person and the marriage-order marks (“1. ∞”) on the cards follow the same order.
+- **From app 3.33.0:** a person with an order of marriages set by hand has the partners and the marriage numbers in
+  that order, in the fan of the shape **Two-way** too ([A6.1.7](#A6.1.7)).
 
 <!-- zdroj: app:src/fan-chart.ts FAN_MIN_GENERATIONS, FAN_MAX_GENERATIONS, FAN_DEFAULT_GENERATIONS, parentSlots, repeatOf · strings.ts fan.shapeHalf, fan.shapeFull, fan.shapeTwo, fan.colorGender, fan.colorLine, fan.colorRod, fan.legendRepeats, fan.originPerson, fan.showFirst, fanChart.kekuleHint · settings fanKekule (výchozí false) · spec 029 · CHANGELOG.cs.md 3.20.0 · 3.30.0: app:cecd72a4 src/fan-colors.ts LINE_HUE [258, 232, 352, 5], PARENT_LINE_HUE, DESCENDANT_LINE_HUE 82, parentLineColor, descLineColor (dřív 50/95/215/320, rodiče 70/250, potomci 150) · 3.27.0: app:ad1ca16c src/marriage-order.ts marriageKey (BOUND 0.5, qualifier „<“; bez sňatku min(endDate, narození dětí)), marriageDates, compareMarriages, marriagesInOrder (partneři vedle osoby, značka „1. ∞“) · src/fan-chart.ts familiesOf · CHANGELOG.cs.md 3.27.0 · dirigent:prace/1109-app-tester-vlna1 (T50, T13) -->
 
@@ -1108,6 +1159,7 @@ empty.
   on the card. A union without a wedding date is placed by the latest the wedding can have been (the earlier of a
   divorce and the birth of the first child); a union without these dates comes after the others. On a tie, the order
   of the person's unions in the data decides. An empty stand-in family (“?”) goes last in the order of entry.
+  - **From app 3.33.0:** for a person with an order of marriages set by hand the unions go in that order ([A6.1.7](#A6.1.7)).
 - **Collapsed:** the person's row shows the first union and the number of the others. The default is expanded; the
   built-in view **Gaps** has the unions collapsed.
 - **A filter in a union column** is judged for each union separately. The person stays when at least one union
@@ -1179,7 +1231,13 @@ The columns are in groups. Which are visible and in what order is part of the vi
     **Columns** the arrow ↑ or ↓.
 - **From app 3.28.0:** pinned columns in any order. Up to 3.27.0 **Full name** was always first and could not be
   moved, pinned columns moved only within their group, and a move that could not be made was greyed out.
+- **From app 3.33.0:** in a tree with house numbers the unions have the column **Marriage house** in the group
+  **Marriage**: the house of the place and the address of the wedding, read as the house of an event
+  ([S10.11](S10-houses.md#S10.11)), with a link to the house page. It sorts by town and number. “Computed from: the
+  place and the address of the wedding and the houses joined by hand”. A tree without houses does not offer the
+  column.
 
+<!-- zdroj: 3.33.0: app:e1d7dc37 src/ui/table-view/table-columns.ts wHouse (group wed, computed, needsHouses, houseCell), isColumnOffered houseOffer / setHouseOffer, table-houses.ts (any, řazení rank obec a číslo) · app:c7af1b3f strings.ts table.computedWhat.wHouse · strings.ts table.col.wHouse · spec 145 T9 §5 -->
 <!-- zdroj: app:4b1373a7 src/ui/table-view/table-state.ts normalizeColumns (zamčený sloupec ukotvený, kdekoli v ukotvené části), columnRun (ukotvená část: [0, pinned − 1]; mimo ni skupina), canMoveColumn, moveColumnBy · table-headmenu.ts headMenuItems (moveLeft/moveRight jen canMove; Skrýt ne u zamčeného; Uvolnit ne u zamčeného) · table-colpanel.ts (šipka jen pro možný posun) · commit 19dbb595 (dřív columnRun locked = 1, disabled/aria-disabled) · dirigent:spec/082-tester-3.28 K2.1 -->
 <!-- zdroj: app:src/ui/table-view/table-columns.ts PERSON_GROUPS, UNION_GROUPS, katalog sloupců (surname marriedSurname || lastName, birthSurname lastName, researchId /^P\d{1,7}$/, eventValues nejnovější první, sortKey jména), pinnedWidth 156 na telefonu · table-state.ts MIN_COLUMN_WIDTH, BAND_WIDTH, lockedColumn · table-checks.ts bandSeverity · table-colpanel.ts panelGroups · table-headmenu.ts headMenuItems · strings.ts table.group.*, col.*, columns, columnsCount, searchColumn, all, pinnedLabel, resetColumns, done, coverageRow, sortAsc, sortDesc, sortAdd, sortAddHint, filterColumn, pin, unpin, moveLeft, moveRight, hide, collapseGroup, expandGroup, computedFrom · commity 89602f35, 49b96d92, e4a35406 · refn (skupina person, textCell p.refn; commit 7e648e24, T54 F3), question, crossTree (crossTreeCell), personStatus (personStatusCell, cardStatus, CARD_STATUS_CLASSES), strings.ts table.col.refn, question, crossTree, personStatus · „Celé jméno“ (id `name`) a sloupec firstName, záhlaví „Ref. číslo“ bez „(REFN)“: commity 79764eba, 8fdf52ca (T54 G10, G3) · 3.30.0: app:45f7ca2a table-columns.ts:732 uPhoto (group uextra, skrytý) · app:0971647c table-columns.ts addedCell (dateCell, sortKey + zlomek dne, bez údaje emptyCell s textem earlier), sloupec added (group person, nenabízí se ve výchozím stavu), strings.ts table.col.added, table.earlier · e2e/person-list-table.spec.ts, src/__tests__/table-view-added.test.ts · app:cecd72a4 table-columns.ts lineage (group person, skrytý, getFocusPersonId, řazení paternal → both → maternal → descendant, prázdné poslední, filtr hodnot), table-grid.ts lineageHtml (znak ve zvoleném tvaru), strings.ts branchColors.tableColumn, tableBoth, tableDescendant, tableSlotBoth · app:675e1c5e strings.ts table.col.rLine „Linie výzkumu“ (do 3.29.0 „Linie“), src/__tests__/table-column-labels-unique.test.ts -->
 
@@ -1286,6 +1344,9 @@ The filter chooses the rows, the search narrows them further, the sort sets the 
   finish”). What does not fit is in **More (n)**.
   - **From app 3.31.0:** after **No birth date** there is the chip **No place**: people without a place of birth,
     marriage, death or another event, that is without a place the map would show ([A6.5.8](#A6.5.8)).
+  - **From app 3.33.0:** in a tree with house numbers the chips **In a house with history** (a birth, marriage,
+    census, residence or death in a house over the threshold, [S10.1](S10-houses.md#S10.1)) and **No house** (no such
+    record in any house) come after **No place**. They exclude each other.
 - **A filter in a column** (**Filter…** in the header) by the kind of column:
   - values from a list (sex, union status, level of a finding, family line …);
   - a range **from**–**to** (for a date **Year**, for an age, count and percentage a number);
@@ -1321,6 +1382,7 @@ The filter chooses the rows, the search narrows them further, the sort sets the 
     An older app applies all the exclusions and from “A or B” only the first value;
   - many chips are shortened with “…”, **Clear filters** stays in the row.
 
+<!-- zdroj: 3.33.0: app:e1d7dc37 src/ui/table-view/table-filter.ts CHIP_ORDER (…noPlace, histHouse, noHouse…), HOUSE_CHIPS (jen houses().any()), setChip (histHouse × noHouse), personPassesChip (lived().history, !lived().any), table-houses.ts lived (livedAtHouse, overThreshold) · strings.ts table.chip.histHouse, noHouse · spec 145 T9 §5 -->
 <!-- zdroj: app:src/ui/table-view/table-filter.ts CHIP_ORDER, setChip (Žijící × Zemřelí), personPassesChip (finding: chyba nebo k ověření; unusual; unconfirmed jen researchTree, relN/relB/relD), CHECK_CHIPS, rodChoices, generationSpan, filterKindOf, cellPasses, foldText · table-filterbar.ts SEARCH_DELAY_MS, columnFilterForm, chipChoiceForm · table-state.ts řazení (vzestupně → sestupně → vypnuto; Shift přidá, otočí, odebere; prázdné na konci; Intl.Collator numeric) · strings.ts table.chip.*, chipRod, chipGen, moreN, filters, clearFilters, search, matches, noMatch, checksWait, matchContains, matchStarts, rangeFrom, rangeTo, rangeYears, onlyEmpty, onlyFilled · commity dd1d74bc, e64b8b06, fc746037 · je / není: strings.ts table.matchEquals, matchNotEquals (commit 05d9a9ab, T54 F4) · 3.30.0: app:ec39d469 table-filter.ts isExclusionItem, addWithoutFilter, addOnlyFilter (or, picked), removeColumnItemAt, mainItemIndex, setColumnFilter(at), equalValues · strings.ts joinOr (od 4 hodnot „A, B +2“), table.filterOr · app:8891a860 table-filter.ts columnEqualValues, equalChoices, equalsOf, equalValueLabel, namesakes, table.nameBorn (nar.), table-filterbar.ts (.tv-ff-values, 48 px na telefonu) · CHANGELOG.cs.md 3.30.0 „Filtry Tabulky“ · spec 103 K1.1–K1.5 · dirigent:test/vysledek-1116-app-103-tabulka.md, vysledek-1116-app-103-odkazy-083-razeni.md -->
 
 <a id="A6.7.7"></a>

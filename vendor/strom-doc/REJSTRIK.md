@@ -791,7 +791,7 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | de | Haus · Haus mit Geschichte · Fenster Häuser · Hausseite | Ort und Hausnummer, zusammengesetzt aus den Einträgen des Stammbaums (Geburt, Heirat, Volkszählung, Wohnort, Tod). Ein Haus mit Geschichte hat mindestens 2 Generationen oder Einträge über 30 Jahre. Das Fenster **Häuser** zeigt die Häuser nach Orten, die Hausseite ein Haus mit Zeitleiste, Besitzern, Bewohnern, Aussehen und Karte. |
 | pl | dom · dom z historią · okno Domy · strona domu | Miejscowość i numer domu, złożone z zapisów drzewa (urodzenie, ślub, spis, miejsce zamieszkania, zgon). Dom z historią ma co najmniej 2 pokolenia lub zapisy z ponad 30 lat. Okno **Domy** pokazuje domy według miejscowości, strona domu jeden dom z osią czasu, właścicielami, mieszkańcami, wyglądem i mapą. |
 
-- **Čísla:** [S10.1](cs/S10-houses.md#S10.1), S10, S10.1.1, S10.1.2, S10.2, S10.3
+- **Čísla:** [S10.1](cs/S10-houses.md#S10.1), S10, S10.1.1, S10.1.2, S10.2, S10.3, S10.11, A13.6, S3.7.2, A11.2.5, A6.7.2, A6.7.6
 
 <a id="person-email"></a>
 ### E-mail osoby
@@ -1026,12 +1026,24 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 
 | Jazyk | Termín | Definice |
 |---|---|---|
-| cs | Kontrola stromu · Zkontrolovat strom… · Chyby v datech | Zpráva o celém stromu, linii nebo osobě: souhrn, co brzdí růst stromu, doporučené kroky a chyby v datech (vazby, data, věk, prameny a stopy), s výzkumem i jeho řádky. Strom nemění; opravu dělá člověk. |
-| en | Tree check · Check the tree… · Data issues | A report on the whole tree, a line or a person: a summary, what holds the tree back, suggested steps and the data issues (links, dates, age, sources and leads), with the research also its rows. It does not change the tree; a person makes the fix. |
-| de | Stammbaum-Prüfung · Stammbaum prüfen… · Fehler in den Daten | Ein Bericht über den ganzen Stammbaum, eine Linie oder eine Person: Übersicht, was das Wachstum bremst, empfohlene Schritte und die Fehler in den Daten (Verbindungen, Daten, Alter, Quellen und Hinweise), mit der Forschung auch ihre Zeilen. Sie ändert den Stammbaum nicht; die Korrektur macht ein Mensch. |
-| pl | Kontrola drzewa · Sprawdź drzewo… · Błędy w danych | Raport o całym drzewie, linii lub osobie: podsumowanie, co hamuje rozwój drzewa, zalecane kroki i błędy w danych (powiązania, daty, wiek, źródła i wskazówki), z badaniem także jego wiersze. Drzewa nie zmienia; poprawkę robi człowiek. |
+| cs | Kontrola stromu · Zkontrolovat strom… · Chyby v datech | Zpráva o celém stromu, linii nebo osobě: souhrn, co brzdí růst stromu, doporučené kroky a chyby v datech (vazby, data, věk, prameny, stopy a domy), s výzkumem i jeho řádky a AI kontroly. Strom nemění; opravu dělá člověk. |
+| en | Tree check · Check the tree… · Data issues | A report on the whole tree, a direction or a person: a summary, what holds the tree back, suggested steps and the data issues (links, dates, age, sources, leads and houses), with the research also its rows and AI checks. It does not change the tree; a person makes the fix. |
+| de | Stammbaum-Prüfung · Stammbaum prüfen… · Fehler in den Daten | Ein Bericht über den ganzen Stammbaum, eine Richtung oder eine Person: Übersicht, was das Wachstum bremst, empfohlene Schritte und die Fehler in den Daten (Verbindungen, Daten, Alter, Quellen, Hinweise und Häuser), mit der Forschung auch ihre Zeilen und KI-Prüfungen. Sie ändert den Stammbaum nicht; die Korrektur macht ein Mensch. |
+| pl | Kontrola drzewa · Sprawdź drzewo… · Błędy w danych | Raport o całym drzewie, linii lub osobie: podsumowanie, co hamuje rozwój drzewa, zalecane kroki i błędy w danych (powiązania, daty, wiek, źródła, wskazówki i domy), z badaniem także jego wiersze i kontrole AI. Drzewa nie zmienia; poprawkę robi człowiek. |
 
-- **Čísla:** [A5.1](cs/A5-tree-check.md#A5.1), A5.1.1, A5.1.2, A5.1.3, A5.1.4, A5.1.5, A5.8, A5.9
+- **Čísla:** [A5.1](cs/A5-tree-check.md#A5.1), A5.1.1, A5.1.2, A5.1.3, A5.1.4, A5.1.5, A5.8, A5.9, A5.1.6, A5.1.7, A5.1.8, A5.1.9, A5.9.1, A5.10
+
+<a id="ai-checks"></a>
+### AI kontroly · Nálezy AI
+
+| Jazyk | Termín | Definice |
+|---|---|---|
+| cs | AI kontroly · Spustit kontrolu · Nálezy AI · Přijmout · Odmítnout | Volitelná část Kontroly stromu u stromu s běžícím výzkumem: agent výzkumu čte data a navrhuje opravy, nic nemění. Jeden běh zapíše nejvýš 30 nálezů. Přijatý nález se stane úkolem ve frontě výzkumu, odmítnutý se už nehlásí. Rozhoduje člověk, v aplikaci nebo `strom audit`. |
+| en | AI checks · Start check · AI findings · Accept · Dismiss | An optional part of the tree check for a tree with a running research: the research agent reads the data and suggests fixes; it changes nothing. One run writes at most 30 findings. An accepted finding becomes a task in the research queue, a dismissed one is not reported again. A person decides, in the app or with `strom audit`. |
+| de | KI-Prüfungen · Prüfung starten · KI-Befunde · Annehmen · Ablehnen | Ein wählbarer Teil der Stammbaum-Prüfung bei einem Stammbaum mit laufender Forschung: der Agent der Forschung liest die Daten und schlägt Korrekturen vor; er ändert nichts. Ein Lauf schreibt höchstens 30 Befunde. Ein angenommener Befund wird eine Aufgabe in der Warteschlange der Forschung, ein abgelehnter wird nicht mehr gemeldet. Es entscheidet ein Mensch, in der App oder mit `strom audit`. |
+| pl | Kontrole AI · Rozpocznij kontrolę · Ustalenia AI · Akceptuj · Odrzuć | Wybierana część kontroli drzewa przy drzewie z działającym badaniem: agent badania czyta dane i proponuje poprawki; niczego nie zmienia. Jeden przebieg zapisuje najwyżej 30 ustaleń. Zaakceptowane ustalenie staje się zadaniem w kolejce badania, odrzucone nie jest już zgłaszane. Decyduje człowiek, w aplikacji lub przez `strom audit`. |
+
+- **Čísla:** [A5.1.6](cs/A5-tree-check.md#A5.1.6), A5.1.7, A5.1.8, A5.1.9, A5.9.1
 
 <a id="gedcom-conversion"></a>
 ### Konverze GEDCOM
@@ -1344,6 +1356,18 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | pl | Uruchamianie agenta z aplikacji Strom: z potwierdzeniem · bez potwierdzenia (`run.confirm` ask · no) · Start agenta bez potwierdzenia (aplikacja) | Ustawienie tego komputera, dla wszystkich jego badań. **Z potwierdzeniem** (domyślnie) terminal przed pracą agenta, o którą poprosiła aplikacja, pyta **Kontynuować?**; **bez potwierdzenia** uruchamia ją od razu i mówi o tym jedną linią. Pytanie z ceną w pieniądzach, zgody, usuwanie, wysłanie prośby i warunek samodzielnej pracy pytają dalej. Włącza je tylko człowiek: w terminalu albo po potwierdzeniu w aplikacji na komputerze z badaniem. |
 
 - **Čísla:** [S4.5.5](cs/S4-research-from-the-app.md#S4.5.5), S4.4.15, S4.5, R7.1.2, R5.6
+
+<a id="marriage-order"></a>
+### Pořadí sňatků
+
+| Jazyk | Termín | Definice |
+|---|---|---|
+| cs | Pořadí sňatků · Pořadí: seřazeno ručně · Podle dat | Pořadí sňatků osoby na kartách („1. ∞“), ve stromu, v Tabulce, ve výstupech i v GEDCOM. Bez ručního pořadí platí pořadí podle dat. Ruční pořadí patří osobě; zástupná rodina „?“ jde vždy na konec. **Podle dat** vrátí pořadí podle dat. |
+| en | Order of marriages · Order: arranged by hand · By dates | A person's order of marriages on the cards (“1. ∞”), in the tree, in the Table, in outputs and in GEDCOM. Without an order arranged by hand the order by the dates holds. The order by hand belongs to the person; a stand-in family “?” always goes last. **By dates** returns the order by the dates. |
+| de | Reihenfolge der Ehen · Reihenfolge: von Hand geordnet · Nach Daten | Die Reihenfolge der Ehen einer Person auf den Karten („1. ∞“), im Stammbaum, in der Tabelle, in Ausgaben und im GEDCOM. Ohne Reihenfolge von Hand gilt die Reihenfolge nach den Daten. Die Reihenfolge von Hand gehört der Person; eine Platzhalterfamilie „?“ kommt immer ans Ende. **Nach Daten** stellt die Reihenfolge nach den Daten wieder her. |
+| pl | Kolejność małżeństw · Kolejność: ułożona ręcznie · Według dat | Kolejność małżeństw osoby na kartach („1. ∞”), w drzewie, w Tabeli, w wynikach i w GEDCOM. Bez ręcznej kolejności obowiązuje kolejność według dat. Ręczna kolejność należy do osoby; rodzina zastępcza „?” zawsze idzie na koniec. **Według dat** przywraca kolejność według dat. |
+
+- **Čísla:** [A6.1.7](cs/A6-views.md#A6.1.7), A6.4, A6.7.1, A2.7, A4.6.1, S2.3.3
 
 <a id="send-mode"></a>
 ### Posílat úpravy

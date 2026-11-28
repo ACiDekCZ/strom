@@ -367,7 +367,15 @@ GEDCOM 5.5.1 nie potrafi. Nagłówek `1 SOUR STROM` mówi, że plik napisał Str
   drugie źródło.
 - **Od aplikacji 3.31.0:** pod `_STROM_IMAGE` wraca też `2 _STROM_DERIVED Y`, znacznik skanu, który badanie ustaliło
   ze swoich zarejestrowanych skanów ([A2.6](#A2.6)).
+- **Od aplikacji 3.33.0:** każdy eksport GEDCOM zapisuje rodziny osoby (`FAMS`) w kolejności jej małżeństw
+  ([A6.1.7](A6-views.md#A6.1.7)), rodziny zastępcze na końcu. Osoba z ręczną kolejnością i co najmniej dwoma
+  małżeństwami w pliku ma pod `INDI` wiersz `1 _STROM_FAMS_ORDER MANUAL`; zapisuje się też do **Z powrotem do
+  {program}**. Przy wczytaniu małżeństwa osoby idą w kolejności jej wierszy `FAMS` (rodziny, których tam nie ma, za
+  nimi). Oznaczenie ręcznej kolejności aplikacja czyta tylko z pliku Stromu (aplikacji lub badania); w pliku innego
+  programu osoba jest w kolejności według dat, a kolejność `FAMS` decyduje tylko między małżeństwami o tym samym
+  kluczu daty.
 
+<!-- zdroj: 3.33.0: app:35ac39dd src/ged-exporter.ts FAMS v marriageOrder (standIns last, bez podmínky backTo), STROM_FAMS_ORDER_TAG (manual a 2+ sňatky v souboru) · src/ged-parser.ts řazení svazků podle FAMS (bez FAMS za nimi), značka jen stromResearch || stromApp · spec 152 -->
 <!-- zdroj: app:src/ged-exporter.ts:506 STROM_SEX_U_LINE, :508 exportToGedcom, :680 TYPE married · app:src/ged-parser.ts:2174 _STROM_VERIFIED/_STROM_READ, :2324 výzkumné bloky, :2574 _DRAFT, :2654 _STROM_STATUS, :1914 _STROM_PLACE · app:src/research-link.ts:2936 researchHeaderLines · 3.27.0: app:c3278633 src/ged-exporter.ts sourceFields (false pro výzkum bez sources.fields, nikdy u backTo), src/ged-parser.ts placeFields (s _STROM_* platí pole) · 3.28.0: app:80c2ffb9 src/ged-shares.ts (_STROM_SHARE + _ROLE/ROLE, _STROM_ROLE + _STROM_AT + 4 TYPE, LINK_REJECTED_TAG _STROM_NOT_LINK), src/ged-exporter.ts (_STROM_SHARE jen s ≥ 2 kopiemi v souboru), strings.ts exportHelp sharedEvents · 3.29.0: app:e361220d, d32eedf1 src/ged-exporter.ts citationMain, citationFileOrder, pushCitations (markMain, ≥ 2 citace, level ≥ 2), 1 DATA / 2 EVEN · ZADANI_VYZKUM_hlavni-citace.md Implementace aplikace (V8) · 3.31.0: app:2e68d373 src/ged-parser.ts _STROM_DERIVED pod _STROM_IMAGE, src/ged-exporter.ts 2 _STROM_DERIVED Y -->
 
 <a id="A2.8"></a>

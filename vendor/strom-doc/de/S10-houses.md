@@ -667,6 +667,9 @@ als Material „eigene Recherche“ gespeichert, und eine Übernahmeaufgabe trä
   zuordnen: **Verknüpfen mit…** → **Haus** ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)). Dann steht sie in
   **Hausmaterialien** beim Haus im Fenster **Häuser** und in **Wo verwendet** bei der Datei
   ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)).
+- **Vom Haus zu den Materialien:** **In Materialien zeigen ›** neben **Hausmaterialien** auf der Hausseite öffnet das
+  Fenster **Materialien** mit dem Filter **Haus** bei diesem Haus ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)); nur in
+  der App, mit einer Forschung, die sagt, zu welchen Häusern eine Datei gehört.
 - **Grenzen:**
   - `.html`, `.htm` und Dateien in Unterordnern nimmt sie nicht, sie führt sie nur auf;
   - die Übernahmeaufgabe wird bei ausgeschalteter Hausgeschichte nicht zurückgestellt;
@@ -679,7 +682,7 @@ als Material „eigene Recherche“ gespeichert, und eine Übernahmeaufgabe trä
 - **Prüft der Code:** Rückfrage bei Unklarem, Einwilligung des Zeitzeugen, Übernahmeaufgabe. **Nur Methodik:**
   Sicherheit aus dem Text, Lizenzen der Anhänge.
 
-<!-- zdroj: research:src/commands/house.ts import 927, material 809–830 · src/core/houseimport.ts · assets/terms/houses.json (ručně, badatelna) · cs.json ui.house.import.*, house.takeover(.why), ui.link.what.house.import · src/core/houseauto.ts houseTaskForMaterial (top false) · assets/method/house.md house-takeover · app:strings.ts houses.st.takeover, takeoverNote · commity 5703ae19, 4a6869fd, f766c63f · nálezy: materiál k domu nejde na vršek (komentář × kód), licence materiálu jen metodika · 1128: app:fc290355 src/ui/batch-ui.ts noteHad (media/known, PUT /media, batch/done known, zip known), batchHadToHouse (POST /houses/material po 500, house.material, hadHouseFailed), batchNothingNew, batchHadHtml · strings.ts batch.hadTitle, hadOne, hadHouse, hadHouseFailed · app:7389ceb2 src/ui/material-attach-ui.ts (záložka Dům) · src/ui/house-material-ui.ts renderHouseMaterialsHtml (houses.materials) · app:f527db12 src/ui/material-uses-ui.ts materialHouseRow -->
+<!-- zdroj: research:src/commands/house.ts import 927, material 809–830 · src/core/houseimport.ts · assets/terms/houses.json (ručně, badatelna) · cs.json ui.house.import.*, house.takeover(.why), ui.link.what.house.import · src/core/houseauto.ts houseTaskForMaterial (top false) · assets/method/house.md house-takeover · app:strings.ts houses.st.takeover, takeoverNote · commity 5703ae19, 4a6869fd, f766c63f · nálezy: materiál k domu nejde na vršek (komentář × kód), licence materiálu jen metodika · 1128: app:fc290355 src/ui/batch-ui.ts noteHad (media/known, PUT /media, batch/done known, zip known), batchHadToHouse (POST /houses/material po 500, house.material, hadHouseFailed), batchNothingNew, batchHadHtml · strings.ts batch.hadTitle, hadOne, hadHouse, hadHouseFailed · app:7389ceb2 src/ui/material-attach-ui.ts (záložka Dům) · src/ui/house-material-ui.ts renderHouseMaterialsHtml (houses.materials) · app:f527db12 src/ui/material-uses-ui.ts materialHouseRow · 145 T9: app:dd4b37f4 src/ui/house-page-ui.ts, src/house-page.ts showInMaterials, src/ui/materials-window.ts (okno na domě) -->
 
 <a id="S10.9"></a>
 ## S10.9 Ein Haus mit dem Agenten besprechen
@@ -754,21 +757,29 @@ legt eine Folgeaufgabe nur an, wenn ein Mensch darum bittet.
 | Zeitleiste der Stammlinie | Chip **Häuser ⌂**: Einheirat, Auszug aus dem Haus, als Letzter im Haus |
 | Karte | Ebene **Häuser der Familie** (standardmäßig an, nur wenn ein Haus einen Punkt hat); ein Haus näher als 30 px am Punkt des Ortes bleibt im Ort, bis die Karte vergrößert wird; in der Migration gibt es keine Häuser |
 | Fenster **Orte** | beim Ort **Häuser der Familie** mit Liste; **Häuser im Ort ›**; Eintrag **Hausgeschichte <Nummer>** |
-| Tabelle | Spalte **Haus** (Haus der Geburt oder des Ereignisses, Link zur Seite, ältere Nummer in Klammern) |
-| Personenlisten | Regel **Wohnte im Haus** (auch in den Jahren), nach Geburt, Heirat, Volkszählung, Wohnort und Tod ([A11](A11-lists-of-people.md)) |
-| Statistik | Thema **Häuser**; am längsten eine Familie, Einheirat ([A13](A13-tree-statistics.md)) |
+| Tabelle | Spalte **Haus** (Haus der Geburt oder des Ereignisses, Link zur Seite, ältere Nummer in Klammern); bei Verbindungen **Haus der Heirat**; Chips **In einem Haus mit Geschichte** und **Ohne Haus** ([A6.7.2](A6-views.md#A6.7.2), [A6.7.6](A6-views.md#A6.7.6)) |
+| Personenlisten | Bedingungen **Wohnte im Haus**, **Hat ein Haus**, **Wohnte in einem Haus mit Geschichte** und **Ins Haus eingeheiratet** (auch in den Jahren), nach Geburt, Heirat, Volkszählung, Wohnort und Tod ([A11.2.5](A11-lists-of-people.md#A11.2.5)) |
+| Statistik | Thema **Häuser** **Nach Haus** (mit **Zeitraum**, **Haus ›**) oder **Nach Ort** (**Häuser des Ortes ›**); am längsten eine Familie, Einheirat ([A13.6](A13-tree-statistics.md#A13.6)) |
+| **Stammbaum-Überblick** | **Bemerkenswertes** beginnt mit dem Block **Häuser** (mit Geschichte, am längsten eine Familie, [A13.6](A13-tree-statistics.md#A13.6)); das Detail einer Stammlinie hat die Angabe **Häuser** mit dem Stammhaus ([A4.1](A4-surnames-and-families.md#A4.1)) |
+| **Datenqualität** | Prüfungen der Häuser in **Stammbaum prüfen…** ([A5.8](A5-tree-check.md#A5.8)) |
+| **Was die Forschung weiß** | Band **Häuser** mit Besitzern, Bewohnern und Aussehen, auch im eigenen Fenster der Übersicht ([S3.7.2](S3-what-the-research-knows.md#S3.7.2)) |
 | Suche | Gruppe **Häuser** über den Personen (höchstens 5); bei einer über die Hausnummer gefundenen Person **Haus ›** |
 | Warteschlange und **Wartet auf Bearbeitung** | Aufgaben **Hausgeschichte <Nummer>, <Ort>**, **Recherche für Haus <Nummer> übernehmen**, **Ortsgerüst <Ort> für Häuser**; **Hausseite ›**; eine Frage zum Haus mit „Haus <Nummer> ›“; eine neue Fassung der Erzählung „Die Erzählung über Haus <Nummer> wartet auf Freigabe“ ([S10.14](#S10.14)) |
-| Fenster **Materialien** | **Verknüpfen mit…** → **Haus** ordnet eine Datei der Forschung einem Haus zu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Wo verwendet** hat die Zeile **Haus** mit einem Link auf die Hausseite ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)) |
+| Fenster **Materialien** | **Verknüpfen mit…** → **Haus** ordnet eine Datei der Forschung einem Haus zu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Wo verwendet** hat die Zeile **Haus** mit einem Link auf die Hausseite ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)); Filter **Haus** und auf der Hausseite **In Materialien zeigen ›** ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)) |
 | Erzählung einer Person | in der App Link **Haus <Nummer> ›** auf ein Haus mit freigegebener Erzählung ([S10.14](#S10.14)); im Buch und in den Familienseiten auch auf einen Entwurf ([S10.14.2](#S10.14.2)) |
 | GEDCOM | Datensatz `_HOUSE` nur für ein Haus mit Namen oder ein zusammengeführtes (Ort, Nummern mit Datum, Name, „dasselbe Haus“); Trennung, Lage, Ausblenden der Lage von Hand und freigegebene Ereignisse nur in JSON; die Erzählung über das Haus trägt GEDCOM nicht |
 
 - **Die Forschung und `_HOUSE`:** `strom sync` liest Häuser aus dem GEDCOM der App als Wort eines Menschen: Name,
   fehlende Nummer und „dasselbe Haus“. Es nimmt nichts weg; einen Ort, der kein Ort der Forschung ist, meldet es nur.
   Die Forschung schreibt `_HOUSE` nicht in die Datei.
+- **Liste der Häuser der Forschung:** eine Zeile eines Hauses in `GET /houses` und `strom house list --json` hat in
+  `summary` auch `located` (die Forschung gab dem Haus eine Lage, auch ein bestätigter Punkt eines Menschen) und
+  `look` (das Aussehen des Hauses ist bekannt); Funktionen der Brücke `house.located` und `house.lookKnown`. Die App
+  nimmt daraus „Aussehen bekannt“ ([S3.7.2](S3-what-the-research-knows.md#S3.7.2)) und ein Haus mit Geschichte ohne
+  Lage in der Stammbaum-Prüfung; bei einer älteren Forschung ohne sie ist das nicht bekannt.
 - **Gilt seit:** App 3.33.0, Forschung 1.38.0
 
-<!-- zdroj: app:src/person-page.ts, src/person-houses.ts (integration.ppHouses, 4bb8b52e) · src/rod-timeline.ts, src/house-events.ts (integration.chip, f5b46c5b) · src/map-houses.ts, src/ui/map-houses-ui.ts (houses.mapLayer, 30 px, mapMigOff; 20f6ef91, 31130150, cef1ed0f) · src/ui/house-request-ui.ts familyHouses.* (fa5df8fb) · Tabulka integration.tableCol (fc7aced0) · ruleLivedIn, ruleYears (9cfd8ef1) · src/ui/tree-stats-ui.ts statsHouses, statsLongest, statsMarriedIn (6acc0762) · src/house-search.ts searchGroup, searchHouse (dfe6c13d) · src/house-tasks.ts taskHouse, taskImport, taskSkeleton (4e322dec) · src/ged-houses.ts (d3fd1e86) · research:src/core/housesync.ts planHouses, applyHouseChange (3fbde6b7), ui.sync.house.* · nález: _HOUSE jen jedním směrem · 1128: app:7389ceb2 src/ui/material-attach-ui.ts (attachTarget.house), app:f527db12 src/ui/material-uses-ui.ts materialHouseRow, app:28099151 src/book.ts storyHouses, src/ui/house-page-ui.ts houseHasStory (status final) -->
+<!-- zdroj: app:src/person-page.ts, src/person-houses.ts (integration.ppHouses, 4bb8b52e) · src/rod-timeline.ts, src/house-events.ts (integration.chip, f5b46c5b) · src/map-houses.ts, src/ui/map-houses-ui.ts (houses.mapLayer, 30 px, mapMigOff; 20f6ef91, 31130150, cef1ed0f) · src/ui/house-request-ui.ts familyHouses.* (fa5df8fb) · Tabulka integration.tableCol (fc7aced0) · ruleLivedIn, ruleYears (9cfd8ef1) · src/ui/tree-stats-ui.ts statsHouses, statsLongest, statsMarriedIn (6acc0762) · src/house-search.ts searchGroup, searchHouse (dfe6c13d) · src/house-tasks.ts taskHouse, taskImport, taskSkeleton (4e322dec) · src/ged-houses.ts (d3fd1e86) · research:src/core/housesync.ts planHouses, applyHouseChange (3fbde6b7), ui.sync.house.* · nález: _HOUSE jen jedním směrem · 145 T9: app:597a5e13, e80dd3bc, 6919edc8 (Statistiky), 9398ed69 (Přehled stromu, rod), 8808026a (pravidla seznamů), e1d7dc37, c7af1b3f (Tabulka), dd498b1f, a82334f1 (Co ví výzkum, okno Přehledu), dd4b37f4 (Materiály), 385cce37 src/house-bridge.ts located, look · src/validation.ts checkHouses · research:3bfe7c4f src/core/houses.ts, src/core/live.ts summary.located, summary.look, /status house.located, house.lookKnown · CHANGELOG.cs.md 3.33.0 „Domy v celém stromu“ · 1128: app:7389ceb2 src/ui/material-attach-ui.ts (attachTarget.house), app:f527db12 src/ui/material-uses-ui.ts materialHouseRow, app:28099151 src/book.ts storyHouses, src/ui/house-page-ui.ts houseHasStory (status final) -->
 
 <a id="S10.12"></a>
 ## S10.12 Die Befehle `strom house`

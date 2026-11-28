@@ -579,6 +579,9 @@ Vlastní rešerši domu (poznámky, výpisy, odkazy) jde dát výzkumu. Text se 
 - **Soubor z Materiálů:** soubor výzkumu jde k domu připojit i v okně **Materiály**: **Připojit k…** → **Dům**
   ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)). Pak je v **Materiály domu** u domu v okně **Domy** a v **Kde je
   použit** u souboru ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)).
+- **Z domu do Materiálů:** **Ukázat v Materiálech ›** vedle **Materiály domu** na stránce domu otevře okno
+  **Materiály** s filtrem **Dům** na tom domě ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)); jen v aplikaci, s
+  výzkumem, který říká, ke kterým domům soubor patří.
 - **Hranice:**
   - `.html`, `.htm` a soubory v podsložkách nebere, jen je vypíše;
   - úkol převzetí se při vypnuté Historii domů neodkládá;
@@ -591,7 +594,7 @@ Vlastní rešerši domu (poznámky, výpisy, odkazy) jde dát výzkumu. Text se 
 - **Hlídá kód:** dotaz na nejasné, souhlas pamětníka, úkol převzetí. **Jen metodika:** jistota z textu, licence
   příloh.
 
-<!-- zdroj: research:src/commands/house.ts import 927, material 809–830 · src/core/houseimport.ts · assets/terms/houses.json (ručně, badatelna) · cs.json ui.house.import.*, house.takeover(.why), ui.link.what.house.import · src/core/houseauto.ts houseTaskForMaterial (top false) · assets/method/house.md house-takeover · app:strings.ts houses.st.takeover, takeoverNote · commity 5703ae19, 4a6869fd, f766c63f · nálezy: materiál k domu nejde na vršek (komentář × kód), licence materiálu jen metodika · 1128: app:fc290355 src/ui/batch-ui.ts noteHad (media/known, PUT /media, batch/done known, zip known), batchHadToHouse (POST /houses/material po 500, house.material, hadHouseFailed), batchNothingNew, batchHadHtml · strings.ts batch.hadTitle, hadOne, hadHouse, hadHouseFailed · app:7389ceb2 src/ui/material-attach-ui.ts (záložka Dům) · src/ui/house-material-ui.ts renderHouseMaterialsHtml (houses.materials) · app:f527db12 src/ui/material-uses-ui.ts materialHouseRow -->
+<!-- zdroj: research:src/commands/house.ts import 927, material 809–830 · src/core/houseimport.ts · assets/terms/houses.json (ručně, badatelna) · cs.json ui.house.import.*, house.takeover(.why), ui.link.what.house.import · src/core/houseauto.ts houseTaskForMaterial (top false) · assets/method/house.md house-takeover · app:strings.ts houses.st.takeover, takeoverNote · commity 5703ae19, 4a6869fd, f766c63f · nálezy: materiál k domu nejde na vršek (komentář × kód), licence materiálu jen metodika · 1128: app:fc290355 src/ui/batch-ui.ts noteHad (media/known, PUT /media, batch/done known, zip known), batchHadToHouse (POST /houses/material po 500, house.material, hadHouseFailed), batchNothingNew, batchHadHtml · strings.ts batch.hadTitle, hadOne, hadHouse, hadHouseFailed · app:7389ceb2 src/ui/material-attach-ui.ts (záložka Dům) · src/ui/house-material-ui.ts renderHouseMaterialsHtml (houses.materials) · app:f527db12 src/ui/material-uses-ui.ts materialHouseRow · 145 T9: app:dd4b37f4 src/ui/house-page-ui.ts, src/house-page.ts showInMaterials, src/ui/materials-window.ts (okno na domě) -->
 
 <a id="S10.9"></a>
 ## S10.9 Probrat dům s agentem
@@ -657,20 +660,27 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
 | časová osa rodu | čip **Domy ⌂**: přiženění a přivdání, odchod z domu, poslední v domě |
 | mapa | vrstva **Domy rodu** (výchozí zapnutá, jen když má nějaký dům bod); dům blíž než 30 px k bodu obce zůstane v obci, dokud se mapa nepřiblíží; v migraci domy nejsou |
 | okno **Místa** | u obce **Domy rodu** se seznamem; **Domy obce ›**; položka **Historie domu <číslo>** |
-| Tabulka | sloupec **Dům** (dům narození nebo události, odkaz na stránku, starší číslo v závorce) |
-| seznamy osob | pravidlo **Žil(a) v domě** (i v letech), podle narození, sňatku, sčítání, bydliště a úmrtí ([A11](A11-lists-of-people.md)) |
-| Statistiky | téma **Domy**; nejdéle jedna rodina, přiženění a přivdání ([A13](A13-tree-statistics.md)) |
+| Tabulka | sloupec **Dům** (dům narození nebo události, odkaz na stránku, starší číslo v závorce); u svazků **Dům sňatku**; čipy **S domem s historií** a **Bez domu** ([A6.7.2](A6-views.md#A6.7.2), [A6.7.6](A6-views.md#A6.7.6)) |
+| seznamy osob | podmínky **Žil(a) v domě**, **Má dům**, **Žil(a) v domě s historií** a **Přiženil(a) se / přivdala se do domu** (i v letech), podle narození, sňatku, sčítání, bydliště a úmrtí ([A11.2.5](A11-lists-of-people.md#A11.2.5)) |
+| Statistiky | téma **Domy** **Po domech** (s **Období**, **Dům ›**) nebo **Po obcích** (**Domy obce ›**); nejdéle jedna rodina, přiženění a přivdání ([A13.6](A13-tree-statistics.md#A13.6)) |
+| **Přehled stromu** | **Zajímavosti** začínají blokem **Domy** (s historií, nejdéle jedna rodina, [A13.6](A13-tree-statistics.md#A13.6)); detail rodu má údaj **Domy** s hlavním domem rodu ([A4.1](A4-surnames-and-families.md#A4.1)) |
+| **Kvalita dat** | kontroly domů ve **Zkontrolovat strom…** ([A5.8](A5-tree-check.md#A5.8)) |
+| **Co ví výzkum** | pruh **Domy** s držiteli, obyvateli a podobou, i v samostatném okně Přehledu ([S3.7.2](S3-what-the-research-knows.md#S3.7.2)) |
 | hledání | skupina **Domy** nad osobami (nejvýš 5); u osoby nalezené číslem domu **Dům ›** |
 | fronta a **Čeká na vyřízení** | úkoly **Historie domu <číslo>, <obec>**, **Převzít rešerši domu <číslo>**, **Kostra obce <obec> pro domy**; **Stránka domu ›**; otázka domu s „Dům <číslo> ›“; nová verze vyprávění „Vyprávění o domě <číslo> čeká na schválení“ ([S10.14](#S10.14)) |
-| okno **Materiály** | **Připojit k…** → **Dům** připojí soubor výzkumu k domu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Kde je použit** má řádek **Dům** s odkazem na stránku domu ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)) |
+| okno **Materiály** | **Připojit k…** → **Dům** připojí soubor výzkumu k domu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Kde je použit** má řádek **Dům** s odkazem na stránku domu ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)); filtr **Dům** a na stránce domu **Ukázat v Materiálech ›** ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)) |
 | vyprávění osoby | v aplikaci odkaz **Dům <číslo> ›** na dům se schváleným vyprávěním ([S10.14](#S10.14)); v knize a ve stránkách rodu i na koncept ([S10.14.2](#S10.14.2)) |
 | GEDCOM | záznam `_HOUSE` jen pro dům se jménem nebo spojený (obec, čísla s datem, jméno, „tentýž dům“); oddělení, poloha, ruční skrytí polohy a odkryté události jen v JSON; vyprávění o domě GEDCOM nenese |
 
 - **Výzkum a `_HOUSE`:** `strom sync` čte domy z GEDCOM aplikace jako slovo člověka: jméno, chybějící číslo
   a „tentýž dům“. Nic neubírá; obec, která není místem výzkumu, jen ohlásí. Výzkum `_HOUSE` do souboru nepíše.
+- **Seznam domů výzkumu:** řádek domu v `GET /houses` a `strom house list --json` má v `summary` i `located` (výzkum
+  dal domu polohu, i potvrzený bod člověka) a `look` (podoba domu je známá); funkce mostu `house.located`
+  a `house.lookKnown`. Aplikace z nich bere „podoba známá“ ([S3.7.2](S3-what-the-research-knows.md#S3.7.2)) a dům
+  s historií bez polohy v kontrole stromu; u staršího výzkumu bez nich se to neví.
 - **Platí od:** aplikace 3.33.0, výzkum 1.38.0
 
-<!-- zdroj: app:src/person-page.ts, src/person-houses.ts (integration.ppHouses, 4bb8b52e) · src/rod-timeline.ts, src/house-events.ts (integration.chip, f5b46c5b) · src/map-houses.ts, src/ui/map-houses-ui.ts (houses.mapLayer, 30 px, mapMigOff; 20f6ef91, 31130150, cef1ed0f) · src/ui/house-request-ui.ts familyHouses.* (fa5df8fb) · Tabulka integration.tableCol (fc7aced0) · ruleLivedIn, ruleYears (9cfd8ef1) · src/ui/tree-stats-ui.ts statsHouses, statsLongest, statsMarriedIn (6acc0762) · src/house-search.ts searchGroup, searchHouse (dfe6c13d) · src/house-tasks.ts taskHouse, taskImport, taskSkeleton (4e322dec) · src/ged-houses.ts (d3fd1e86) · research:src/core/housesync.ts planHouses, applyHouseChange (3fbde6b7), ui.sync.house.* · nález: _HOUSE jen jedním směrem · 1128: app:7389ceb2 src/ui/material-attach-ui.ts (attachTarget.house), app:f527db12 src/ui/material-uses-ui.ts materialHouseRow, app:28099151 src/book.ts storyHouses, src/ui/house-page-ui.ts houseHasStory (status final) -->
+<!-- zdroj: app:src/person-page.ts, src/person-houses.ts (integration.ppHouses, 4bb8b52e) · src/rod-timeline.ts, src/house-events.ts (integration.chip, f5b46c5b) · src/map-houses.ts, src/ui/map-houses-ui.ts (houses.mapLayer, 30 px, mapMigOff; 20f6ef91, 31130150, cef1ed0f) · src/ui/house-request-ui.ts familyHouses.* (fa5df8fb) · Tabulka integration.tableCol (fc7aced0) · ruleLivedIn, ruleYears (9cfd8ef1) · src/ui/tree-stats-ui.ts statsHouses, statsLongest, statsMarriedIn (6acc0762) · src/house-search.ts searchGroup, searchHouse (dfe6c13d) · src/house-tasks.ts taskHouse, taskImport, taskSkeleton (4e322dec) · src/ged-houses.ts (d3fd1e86) · research:src/core/housesync.ts planHouses, applyHouseChange (3fbde6b7), ui.sync.house.* · nález: _HOUSE jen jedním směrem · 145 T9: app:597a5e13, e80dd3bc, 6919edc8 (Statistiky), 9398ed69 (Přehled stromu, rod), 8808026a (pravidla seznamů), e1d7dc37, c7af1b3f (Tabulka), dd498b1f, a82334f1 (Co ví výzkum, okno Přehledu), dd4b37f4 (Materiály), 385cce37 src/house-bridge.ts located, look · src/validation.ts checkHouses · research:3bfe7c4f src/core/houses.ts, src/core/live.ts summary.located, summary.look, /status house.located, house.lookKnown · CHANGELOG.cs.md 3.33.0 „Domy v celém stromu“ · 1128: app:7389ceb2 src/ui/material-attach-ui.ts (attachTarget.house), app:f527db12 src/ui/material-uses-ui.ts materialHouseRow, app:28099151 src/book.ts storyHouses, src/ui/house-page-ui.ts houseHasStory (status final) -->
 
 <a id="S10.12"></a>
 ## S10.12 Příkazy `strom house`
