@@ -277,10 +277,13 @@ export const housePageMethods = uiModule({
             ? `<button type="button" class="hp-mini hp-mini--primary" data-hp-act="story-approve">${researchActionLabel(strings.research.approveStory, researchLinkMark('story'))}</button>` : '';
         const storyCompare = story?.status === 'final' && story.draft
             ? `<button type="button" class="hp-mini" data-hp-act="story-compare">${esc(strings.story.compare)}</button>` : '';
+        // "Show in Materials ›" (spec 145 T9 §8): the Materials window on this house, with a research that says its files.
+        const materialsLink = this.materialsHousesOn()
+            ? `<button type="button" class="pp-act" data-hp-act="materials">${esc(P.showInMaterials)}</button>` : '';
         const body = buildHousePage(data, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, layers, look: !!b && houseFeature(b.features, 'house.look'),
             app: {
-                stateHtml, materialActionsHtml: materialActions, lookAttachHtml: lookAttach, canEdit,
+                stateHtml, materialActionsHtml: materialActions, lookAttachHtml: lookAttach, materialsLinkHtml: materialsLink, canEdit,
                 canConfirm: canEdit && !!b && houseFeature(b.features, 'house.confirm'),
                 storyApproveHtml: storyApprove, storyCompareHtml: storyCompare,
             },
@@ -412,6 +415,11 @@ export const housePageMethods = uiModule({
     /** An action inside the page: the name after the farm, a reveal, Confirm / Not the same house. */
     async housePageAct(house: TreeHouse, el: HTMLElement): Promise<void> {
         const act = el.dataset.hpAct;
+        if (act === 'materials') {
+            // The Materials window over the page, on this house (a window of its own: in the main window).
+            this.openMaterials({ house: house.id });
+            return;
+        }
         if (act === 'story-approve') {
             const url = this.houseStoryUrl(this.housePageResearch(house), 'final');
             if (url) this.launchResearchLink(url);

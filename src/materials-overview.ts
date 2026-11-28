@@ -10,6 +10,8 @@
  */
 
 import { Attachment } from './types.js';
+import { houseTitle, type TreeHouse } from './houses.js';
+import { houseGroupIds } from './houses-view.js';
 import {
     MaterialItem, MaterialList, MaterialBatch, MaterialFile, MaterialKind,
     materialFileItem, attachmentItem, materialFolder, foldText,
@@ -50,24 +52,31 @@ export interface OverviewFilters {
     query: string;
     /** Only these files of the research (I…): a batch with nothing new opens on them (1128; not remembered). */
     files?: readonly string[] | null;
+    /**
+     * Files of houses (`material.houses`, spec 145 T9 §8): `'any'` those of at least one house, else the tree's house
+     * (its id) whose keys are `houseKeys`. Only `'any'` is remembered (a house is not, as a person is not).
+     */
+    house: string | null;
+    /** The research's keys of the chosen house (its numbers joined by hand, its row's key); none: the id alone. */
+    houseKeys?: readonly string[] | null;
 }
 
 export function emptyFilters(): OverviewFilters {
-    return { person: null, kinds: [], batch: null, noPerson: false, noTitle: false, noSource: false, where: null, left: false, showHidden: false, query: '' };
+    return { person: null, kinds: [], batch: null, noPerson: false, noTitle: false, noSource: false, where: null, left: false, showHidden: false, query: '', house: null };
 }
 
 /** Filters that narrow the list ("Filters · N"; the search is not counted, showing hidden is). */
 export function activeFilterCount(f: OverviewFilters): number {
-    return (f.person ? 1 : 0) + (f.kinds.length ? 1 : 0) + (f.batch ? 1 : 0) + (f.noPerson ? 1 : 0)
+    return (f.person ? 1 : 0) + (f.house ? 1 : 0) + (f.kinds.length ? 1 : 0) + (f.batch ? 1 : 0) + (f.noPerson ? 1 : 0)
         + (f.noTitle ? 1 : 0) + (f.noSource ? 1 : 0) + (f.where ? 1 : 0) + (f.left ? 1 : 0) + (f.showHidden ? 1 : 0) + (f.files?.length ? 1 : 0);
 }
 
 /** Something leaves items out (groups then say "k of n" and skip groups without a match). */
 export function narrowing(f: OverviewFilters): boolean {
-    return !!(f.person || f.kinds.length || f.batch || f.noPerson || f.noTitle || f.noSource || f.where || f.left || f.files?.length || f.query.trim());
+    return !!(f.person || f.house || f.kinds.length || f.batch || f.noPerson || f.noTitle || f.noSource || f.where || f.left || f.files?.length || f.query.trim());
 }
 
-/** The remembered filters (`strom.materials.view` `filters`; the search and the person are not kept). */
+/** The remembered filters (`strom.materials.view` `filters`; the search, the person and a house are not kept, "any house" is). */
 export function parseFilters(raw: unknown): Partial<OverviewFilters> {
     const out: Partial<OverviewFilters> = {};
     if (!raw || typeof raw !== 'object') return out;
@@ -75,6 +84,7 @@ export function parseFilters(raw: unknown): Partial<OverviewFilters> {
     if (Array.isArray(r.kinds)) out.kinds = r.kinds.filter((k): k is KindFilter => (KNOWN_KINDS as readonly unknown[]).includes(k));
     for (const k of ['noPerson', 'noTitle', 'noSource', 'showHidden'] as const) if (r[k] === true) out[k] = true;
     if (r.where === 'tree' || r.where === 'archive') out.where = r.where;
+    if (r.house === 'any') out.house = 'any';
     return out;
 }
 
@@ -84,6 +94,7 @@ export function storedFilters(f: OverviewFilters): Record<string, unknown> {
     if (f.kinds.length) out.kinds = f.kinds;
     for (const k of ['noPerson', 'noTitle', 'noSource', 'showHidden'] as const) if (f[k]) out[k] = true;
     if (f.where) out.where = f.where;
+    if (f.house === 'any') out.house = 'any';
     return out;
 }
 
@@ -241,6 +252,7 @@ export function sourceOfPersons(item: Pick<MaterialItem, 'persons' | 'sourceOf'>
 export function passesFilters(item: MaterialItem, f: OverviewFilters, words: string[] = queryWords(f.query)): boolean {
     if (item.hidden && !f.showHidden) return false;
     if (f.person && !item.persons.includes(f.person)) return false;
+    if (f.house && !itemOfHouse(item, f.house, f.houseKeys)) return false;
     if (f.kinds.length && !f.kinds.includes(itemKindFilter(item))) return false;
     if (f.batch && item.batch?.id !== f.batch) return false;
     if (f.files?.length && !(item.file && f.files.includes(item.file.id))) return false;
@@ -255,6 +267,89 @@ export function passesFilters(item: MaterialItem, f: OverviewFilters, words: str
         if (!words.every(w => h.includes(w))) return false;
     }
     return true;
+}
+
+// ==================== HOUSES (spec 145 T9 §8) ====================
+
+/** The item is material of a house (`'any'`: of at least one; else of one of `keys`, by default `house` itself). */
+export function itemOfHouse(item: Pick<MaterialItem, 'file'>, house: string, keys?: readonly string[] | null): boolean {
+    const of = item.file?.houses;
+    if (!of?.length) return false;
+    if (house === 'any') return true;
+    const want = keys?.length ? keys : [house];
+    return of.some(h => want.includes(h.key));
+}
+
+/** A house of the tree as the House filter knows it: its id, title, town and the research's keys it answers to. */
+export interface HouseFilterHouse {
+    id: string;
+    title: string;
+    town: string;
+    keys: readonly string[];
+}
+
+/** The tree's houses for the House filter (`rowKey`: the research's row of a house, when its list is read). */
+export function houseFilterHouses(houses: readonly TreeHouse[], rowKey?: (h: TreeHouse) => string | null | undefined): HouseFilterHouse[] {
+    return houses.map(h => {
+        const keys: string[] = houseGroupIds(h);
+        const row = rowKey?.(h);
+        if (row && !keys.includes(row)) keys.push(row);
+        return { id: h.id, title: houseTitle(h), town: h.ref.town, keys };
+    });
+}
+
+/** A row of the House filter's list: a house of the tree some file is material of, with its count of files. */
+export interface HouseFilterRow {
+    id: string;
+    title: string;
+    keys: readonly string[];
+    count: number;
+}
+
+/**
+ * The House filter's list: "Any house" with the files of at least one house, then the tree's houses some file is
+ * material of with their counts, most files first (then by title). Hidden files count only while shown.
+ */
+export function houseFilterRows(items: readonly MaterialItem[], houses: readonly HouseFilterHouse[], showHidden = false): { any: number; rows: HouseFilterRow[] } {
+    const byKey = new Map<string, HouseFilterHouse>();
+    for (const h of houses) for (const k of h.keys) if (!byKey.has(k)) byKey.set(k, h);
+    const counts = new Map<string, number>();
+    let any = 0;
+    for (const item of items) {
+        const of = item.file?.houses;
+        if (!of?.length || (item.hidden && !showHidden)) continue;
+        any++;
+        const seen = new Set<string>();
+        for (const m of of) {
+            const h = byKey.get(m.key);
+            if (!h || seen.has(h.id)) continue;
+            seen.add(h.id);
+            counts.set(h.id, (counts.get(h.id) ?? 0) + 1);
+        }
+    }
+    const rows = houses.filter(h => counts.has(h.id))
+        .map(h => ({ id: h.id, title: h.title, keys: h.keys, count: counts.get(h.id)! }))
+        .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
+    return { any, rows };
+}
+
+/** The rows of the House filter that match its search (the town or the number, without diacritics). */
+export function matchHouseRows<T extends { title: string }>(rows: readonly T[], query: string): T[] {
+    const words = queryWords(query);
+    if (!words.length) return [...rows];
+    return rows.filter(r => {
+        const h = foldText(r.title);
+        return words.every(w => h.includes(w));
+    });
+}
+
+/**
+ * The House filter is offered: beside a research archive, in a tree with houses, with a research that says
+ * which houses a file is material of (`material.houses`, or files that carry `houses`). An older research: none.
+ */
+export function houseFilterOffered(o: { archive: boolean; treeHouses: number; feature: boolean; items: readonly Pick<MaterialItem, 'file'>[] }): boolean {
+    if (!o.archive || o.treeHouses === 0) return false;
+    return o.feature || o.items.some(i => !!i.file?.houses?.length);
 }
 
 // ==================== SUMMARY ====================

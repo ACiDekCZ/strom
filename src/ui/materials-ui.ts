@@ -71,6 +71,8 @@ export interface MaterialsOpenOptions {
     group?: 'batch' | 'date' | 'added' | 'person';
     /** Only these files of the research (I…): a batch with nothing new (1128). */
     files?: string[];
+    /** A house of the tree (its id): the files of the house (spec 145 T9 §8, the house page's "Show in Materials ›"). */
+    house?: string;
 }
 
 /** Where a research write on items was asked from (the dialogs' context). */
@@ -395,6 +397,16 @@ export const materialsMethods = uiModule({
         return { treeId, researchId: '', base: null, env, caps: materialCaps(env), agent: !!ctx?.agent };
     },
 
+    /**
+     * The research says which houses a file is material of (spec 145 T9 §8: `material.houses`, or files of its
+     * list that carry `houses`): the House filter and the house page's "Show in Materials ›". An older research: no.
+     */
+    materialsHousesOn(): boolean {
+        const ctx = this.materialsContext();
+        if (!ctx?.caps.list || !this.materialsWindowOn()) return false;
+        return !!ctx.caps.houses || !!cachedMaterialList(ctx.treeId)?.files.some(f => !!f.houses?.length);
+    },
+
     /** The Actions menu's "Materials N" (a tree without a listing research): the tree's files. */
     materialsAppCount(): number {
         return treeMedia(DataManager.getData()).length;
@@ -446,6 +458,7 @@ export const materialsMethods = uiModule({
             main.run(RESEARCH_DIALOG_ACTION, {
                 dialog: 'materials', ...(opts.person ? { person: opts.person } : {}), ...(opts.batch ? { batch: opts.batch } : {}),
                 ...(opts.group ? { group: opts.group } : {}), ...(opts.files?.length ? { files: opts.files } : {}),
+                ...(opts.house ? { house: opts.house } : {}),
             }, true);
             return;
         }
@@ -468,6 +481,8 @@ export const materialsMethods = uiModule({
         if (person) overlay.dataset.person = person;
         if (batch) overlay.dataset.batch = batch;
         const files = archive ? (opts.files ?? []).filter(f => /^I\d{1,9}$/.test(f)) : [];
+        // A house's files only beside a research that says them (an older one: the window as always).
+        const house = archive && opts.house && this.materialsHousesOn() ? opts.house : null;
         const group = archive
             ? (opts.group === 'date' || opts.group === 'batch' ? opts.group : undefined)
             : (opts.group === 'added' || opts.group === 'person' ? opts.group : undefined);
@@ -507,7 +522,7 @@ export const materialsMethods = uiModule({
             const ctx = this.materialsContext();
             if (ctx) void markBatchOpened(ctx.treeId, batch);
         }
-        this.initMaterialsWindow({ ...(group ? { group } : {}), person, batch, ...(files.length ? { files } : {}) });
+        this.initMaterialsWindow({ ...(group ? { group } : {}), person, batch, ...(files.length ? { files } : {}), ...(house ? { house } : {}) });
         (overlay.querySelector('.close-btn') as HTMLElement | null)?.focus();
     },
 

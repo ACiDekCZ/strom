@@ -20,6 +20,9 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-h3 { margin: 18px 0 8px; font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; color: var(--text-light); }
 .hp .hp-h3-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 18px 0 8px; }
 .hp .hp-h3-row .hp-h3 { margin: 0; }
+/* The link to the Materials window beside the heading of materials (spec 145 T9 §8, the app only). */
+.hp .hp-h3-row .pp-act { margin-top: 0; }
+@media (pointer: coarse) { .hp .hp-h3-row .pp-act { min-height: 44px; } }
 .hp .hp-note { margin: 18px 0 0; font-size: 14px; color: var(--text-light); }
 
 /* origin tags: research, own research, conjecture, married in */

@@ -274,6 +274,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                     : state === 'waiting' ? 'Zadanie opowieści czeka w badaniach na odpowiedź.'
                         : 'Opowieść o domu czeka w kolejce badań.',
             materials: 'Materiały domu',
+            showInMaterials: 'Pokaż w Materiałach ›',
             save: 'Zapisz HTML',
             saved: (name: string) => `Zapisano: ${name}`,
             saveError: 'Nie udało się zapisać strony.',

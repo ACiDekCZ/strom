@@ -58,6 +58,11 @@ export interface HousePageApp {
     materialActionsHtml?: string;
     /** Attach material… under a look not known (spec 145 T1: `house.material`, a tree that can be changed); '' none. */
     lookAttachHtml?: string;
+    /**
+     * "Show in Materials ›" beside House materials (spec 145 T9 §8: the Materials window filtered to the house, a
+     * research that says which houses a file is material of), drawn by the window; '' none. Shown only with materials.
+     */
+    materialsLinkHtml?: string;
     /** A renumbering's Confirm / Not the same house (`house.confirm`, a tree that can be changed). */
     canConfirm?: boolean;
     /** The name after the farm, the reveal of a sensitive event: a tree that can be changed. */
@@ -991,7 +996,10 @@ function sourcesHtml(c: Ctx): string {
         + (s.pages.length ? `<span class="hp-sr-s">${esc(s.pages.join(' · '))}</span>` : '')
         + (s.url ? `<span class="hp-sr-ref"><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(hostOf(s.url))} ↗</a></span>` : '')
         + '</div>').join('')}</div>` : '';
-    const matList = mats.length ? `<h3 class="hp-h3">${esc(c.P.materials)}</h3><div class="hp-mats">${mats.map(m => materialHtml(c, m)).join('')}</div>` : '';
+    // "Show in Materials ›" (spec 145 T9 §8): in the app only, beside the heading of materials there are.
+    const link = c.app ? c.opts.app?.materialsLinkHtml ?? '' : '';
+    const head = link ? `<div class="hp-h3-row"><h3 class="hp-h3">${esc(c.P.materials)}</h3>${link}</div>` : `<h3 class="hp-h3">${esc(c.P.materials)}</h3>`;
+    const matList = mats.length ? `${head}<div class="hp-mats">${mats.map(m => materialHtml(c, m)).join('')}</div>` : '';
     return section('sources', c.P.sec.sources, srcs + matList + (acts ? `<div class="hp-acts">${acts}</div>` : ''));
 }
 

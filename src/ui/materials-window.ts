@@ -44,7 +44,9 @@ import {
     itemWithoutPerson, OverviewSummary, inMaterialFolder, firstFolderLine, ViewPrefs,
     ListSort, ListColumn, SortChoice, sortOverviewGroups, chooseSort, storedFilters, itemInTree, sourceOfPersons,
     WindowHeadAction, windowHeadMenu, dragCarriesFiles,
+    HouseFilterHouse, HouseFilterRow, houseFilterHouses, houseFilterRows, matchHouseRows, houseFilterOffered, passesFilters,
 } from '../materials-overview.js';
+import { collectHouses } from '../houses.js';
 import { materialThumbs, ThumbSnapshot } from '../material-thumbs.js';
 import { imageLoads } from '../image-loads.js';
 import { setTileState, waitingTileHtml } from './image-slot.js';
@@ -101,13 +103,30 @@ function esc(text: string): string {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/**
+ * The House list's rows (spec 145 T9 §8): "Any house" with the files of any house first, then the houses matching
+ * the search with their counts; the chosen one selected (`current`: 'any' or a house's id).
+ */
+export function houseListHtml(list: { any: number; rows: readonly HouseFilterRow[] }, query: string, current: string | null): string {
+    const m = strings.materials;
+    const row = (id: string, label: string, n: number, cls = '') =>
+        `<div class="person-picker-item sel-opt" data-sel-form="row" role="option" tabindex="-1" aria-selected="${current === id}" data-pop="house" data-house="${esc(id)}">`
+        + `<span class="person-picker-name ds-hrow"><span class="ds-hrow-t${cls}">${esc(label)}</span><span class="ds-hrow-n">${esc(m.houseFiles(n))}</span></span></div>`;
+    return row('any', m.anyHouse, list.any, ' ds-any') + matchHouseRows(list.rows, query).map(r => row(r.id, r.title, r.count)).join('');
+}
+
+/** The popover is the filters sheet (≤ 1024), not a filter's own panel. */
+function isSheetPop(pop: HTMLElement): boolean {
+    return pop.classList.contains('mw-pop-sheet');
+}
+
 function media(query: string): boolean {
     return typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
 }
 
 /** Controls that take each other's place when redrawn (the focus moves to the pair). */
 const FOCUS_PAIRS: Record<string, string> = {
-    'clear-person': 'person', 'clear-kind': 'kind', 'clear-batch': 'batch', 'clear-files': 'files',
+    'clear-person': 'person', 'clear-house': 'house', 'clear-kind': 'kind', 'clear-batch': 'batch', 'clear-files': 'files',
     'thumbs-pause': 'thumbs-resume', 'thumbs-resume': 'thumbs-pause', 'sel-hide': 'sel-restore', 'sel-restore': 'sel-hide',
 };
 
@@ -154,7 +173,7 @@ function writeListPrefs(sort: ListSort | null, filters: OverviewFilters): void {
 /** The window's model: the research's archive with the tree's files, or the tree's own files alone. */
 type WindowModel = 'archive' | 'app';
 
-type PopKind = 'person' | 'kind' | 'batch' | 'sheet' | 'batchMenu' | 'folderMenu' | 'selMenu' | 'headMenu' | 'itemMenu' | 'where';
+type PopKind = 'person' | 'house' | 'kind' | 'batch' | 'sheet' | 'batchMenu' | 'folderMenu' | 'selMenu' | 'headMenu' | 'itemMenu' | 'where';
 
 /** A batch's reading: done, stopped (its menu closed, the window gone) or refused with the research's error. */
 type BatchLoad = { ok: true } | { ok: false; stopped: true } | { ok: false; error: MaterialError; stopped?: undefined };
@@ -202,6 +221,9 @@ interface Win {
     searchTimer: ReturnType<typeof setTimeout> | null;
     raf: number;
     picker: PersonPicker | null;
+    /** The tree's houses for the House filter (spec 145 T9 §8), read once per data revision. */
+    houses: HouseFilterHouse[] | null;
+    housesRev: number;
     pop: HTMLElement | null;
     popKind: PopKind | null;
     popAnchor: HTMLElement | null;
@@ -239,7 +261,7 @@ interface SelAction {
 }
 
 function capsKey(caps: MaterialCaps, base: string | null): string {
-    return `${caps.list}|${caps.assign}|${caps.thumb}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${caps.mediaApp}|${base ?? ''}`;
+    return `${caps.list}|${caps.assign}|${caps.thumb}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${base ?? ''}`;
 }
 
 let win: Win | null = null;
@@ -299,7 +321,7 @@ function emptyLayout(): OverviewLayout {
 
 export const materialsWindowMethods = uiModule({
     /** Fill the window `openMaterials` just put up (called once per opening). */
-    initMaterialsWindow(opts: { group?: MaterialsOpenOptions['group']; person: string | null; batch: string | null; files?: string[] }): void {
+    initMaterialsWindow(opts: { group?: MaterialsOpenOptions['group']; person: string | null; batch: string | null; files?: string[]; house?: string }): void {
         this.teardownMaterialsWindow();
         const overlay = document.getElementById(MODAL_ID);
         const body = overlay?.querySelector<HTMLElement>('#materials-window-body');
@@ -325,8 +347,8 @@ export const materialsWindowMethods = uiModule({
                 <div class="mw-selbar" role="region" hidden></div>
             </div>`;
         // The last filters come back (spec 102 §8), except for a window opened for a person or a batch.
-        const filters: OverviewFilters = { ...emptyFilters(), ...(opts.person || opts.batch || opts.files ? {} : prefs.filters) };
-        if (model === 'app') filters.where = null;
+        const filters: OverviewFilters = { ...emptyFilters(), ...(opts.person || opts.batch || opts.files || opts.house ? {} : prefs.filters) };
+        if (model === 'app') { filters.where = null; filters.house = null; }
         filters.person = opts.person;
         filters.batch = opts.batch;
         if (opts.files?.length) filters.files = opts.files;
@@ -367,6 +389,8 @@ export const materialsWindowMethods = uiModule({
             searchTimer: null,
             raf: 0,
             picker: null,
+            houses: null,
+            housesRev: -1,
             pop: null,
             popKind: null,
             popAnchor: null,
@@ -385,6 +409,12 @@ export const materialsWindowMethods = uiModule({
             sortAdded: 0,
         };
         win = w;
+        // A house's files (the house page's "Show in Materials ›"): the house of the tree with the research's keys of it.
+        if (opts.house && model === 'archive') {
+            const h = this.mwHouses(w).find(x => x.id === opts.house || x.keys.includes(opts.house!));
+            w.filters.house = h?.id ?? opts.house;
+            w.filters.houseKeys = h?.keys ?? null;
+        }
         const thumbs = materialThumbs();
         thumbs.resetFailures();
         w.unsubThumbs = thumbs.subscribe(s => this.mwThumbStrip(s));
@@ -650,6 +680,11 @@ export const materialsWindowMethods = uiModule({
         }
         // A research without assigning never sends hidden files; "Show hidden" is not offered.
         if (!ctx.caps.assign) w.filters.showHidden = false;
+        // The House filter goes with a research that no longer says the houses of files (its list read), or the tree's houses.
+        if (w.filters.house && (model !== 'archive' || (rec && !this.mwHouseOn()))) {
+            w.filters.house = null;
+            w.filters.houseKeys = null;
+        }
         this.mwSortMarks();
         w.drawnLeft = sortLeftKey(w.treeId);
         w.summary = overviewSummary(w.items, list, !!rec?.full);
@@ -746,6 +781,11 @@ export const materialsWindowMethods = uiModule({
         if (w.model === 'app') text = w.filters.noPerson ? m.summaryNoPerson(s.noPerson, s.files) : m.summaryApp(s.files, s.noPerson);
         else if (!rec) text = ctx.caps.bridgeUp && !w.loadError ? m.loading : '';
         else if (w.filters.noPerson) text = m.summaryNoPerson(s.noPerson, s.files);
+        else if (w.filters.house) {
+            // The files the House filter leaves (with the other filters), spec 145 T9 §8.
+            const left = w.items.reduce((n, item) => n + (passesFilters(item, w.filters) ? 1 : 0), 0);
+            text = w.filters.house === 'any' ? m.summaryAnyHouse(left) : m.summaryHouse(left, this.mwHouseTitle(w.filters.house));
+        }
         else text = `${m.summary(s.files, s.batches, s.noPerson)}${w.filters.showHidden ? ` ${m.summaryHidden(s.hidden)}` : ''}`;
         el.textContent = text;
         el.title = text;
@@ -763,6 +803,9 @@ export const materialsWindowMethods = uiModule({
             ? `<span class="mw-chip sel-opt is-active"><button type="button" class="mw-chip-main" data-mw="${act}"${popup ? ' aria-haspopup="dialog"' : ''}>${esc(active)}</button><button type="button" class="mw-chip-x" data-mw="clear-${act}" aria-label="${esc(`${m.removeFilter}: ${active}`)}">×</button></span>`
             : `<button type="button" class="mw-chip sel-opt" data-mw="${act}" aria-haspopup="dialog">${esc(label)} <span aria-hidden="true">▾</span></button>`;
         const personName = f.person ? nameWithoutYears(w.names.get(f.person) ?? f.person) : '';
+        // House ▾ (spec 145 T9 §8): a tree with houses beside a research that says the houses of files; an active one always.
+        const houseChip = f.house || this.mwHouseOn()
+            ? chip('house', m.fHouse, f.house ? m.filterChip(m.fHouse, f.house === 'any' ? m.anyHouseChip : this.mwHouseTitle(f.house)) : null) : '';
         const kindLabel = (k: KindFilter) => (k === 'none' ? m.kindNone : k === 'tree' ? m.kindTrees : m.kind[k] ?? k);
         const batchName = f.batch ? (w.list?.batches.find(b => b.id === f.batch)?.name ?? f.batch) : '';
         const count = activeFilterCount(f);
@@ -775,6 +818,7 @@ export const materialsWindowMethods = uiModule({
             <div class="mw-chips">
                 ${f.files?.length ? chip('files', m.fFiles, m.filterChip(m.fFiles, f.files.length.toLocaleString(getCurrentLanguage())), false) : ''}
                 ${chip('person', m.fPerson, f.person ? m.filterChip(m.fPerson, personName) : null)}
+                ${houseChip}
                 ${chip('kind', m.fKind, f.kinds.length ? m.filterChip(m.fKind, f.kinds.map(kindLabel).join(', ')) : null)}
                 ${w.model === 'archive' ? chip('batch', m.fBatch, f.batch ? m.filterChip(m.fBatch, batchName) : null) : ''}
                 ${toggle('noperson', `${m.noPerson} · ${w.summary.noPerson.toLocaleString(getCurrentLanguage())}`, f.noPerson)}
@@ -1933,7 +1977,7 @@ export const materialsWindowMethods = uiModule({
         pop.className = `mw-pop mw-pop-${kind}`;
         const menu = kind === 'batchMenu' || kind === 'folderMenu' || kind === 'selMenu' || kind === 'headMenu' || kind === 'itemMenu';
         pop.setAttribute('role', menu ? 'menu' : 'dialog');
-        if (!menu) pop.setAttribute('aria-label', kind === 'where' ? m.whereTitle : kind === 'sheet' ? m.filtersTitle : kind === 'person' ? m.fPerson : kind === 'kind' ? m.fKind : m.fBatch);
+        if (!menu) pop.setAttribute('aria-label', kind === 'where' ? m.whereTitle : kind === 'sheet' ? m.filtersTitle : kind === 'person' ? m.fPerson : kind === 'house' ? m.fHouse : kind === 'kind' ? m.fKind : m.fBatch);
         w.overlay.appendChild(pop);
         w.pop = pop;
         w.popKind = kind;
@@ -1971,6 +2015,7 @@ export const materialsWindowMethods = uiModule({
         document.addEventListener('keydown', w.popKey, true);
         document.addEventListener('mousedown', w.popOutside, true);
         if (kind === 'person') w.picker?.focusInput();
+        else if (kind === 'house') pop.querySelector<HTMLElement>('.mw-house-input')?.focus();
         else if (kind === 'where') { pop.tabIndex = -1; pop.focus(); }
         else pop.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"]), input, button')?.focus();
     },
@@ -2176,6 +2221,8 @@ export const materialsWindowMethods = uiModule({
                 <div id="mw-person-picker" class="mw-person-picker"></div>
             </div>`);
         }
+        // House (spec 145 T9 §8): under Person in the sheet, its own panel on a computer.
+        if (kind === 'house' || (sheet && (f.house || this.mwHouseOn()))) parts.push(this.mwHouseSectionHtml(sheet));
         if (kind === 'kind' || sheet) {
             parts.push(`<div class="mw-pop-section" role="group" aria-label="${esc(m.fKind)}">
                 ${sheet ? `<div class="mw-pop-title">${esc(m.fKind)}</div>` : ''}
@@ -2241,6 +2288,13 @@ export const materialsWindowMethods = uiModule({
                 },
             });
         }
+        pop.addEventListener('input', (e) => {
+            const input = e.target as HTMLInputElement;
+            if (!input.classList.contains('mw-house-input')) return;
+            const listEl = pop.querySelector<HTMLElement>('.mw-house-list');
+            if (listEl) listEl.innerHTML = this.mwHouseRowsHtml(input.value);
+        });
+        pop.addEventListener('keydown', (e) => this.mwHouseKey(e, pop));
         pop.addEventListener('change', (e) => {
             const input = e.target as HTMLInputElement;
             if (input.dataset.pop === 'kind') {
@@ -2264,8 +2318,13 @@ export const materialsWindowMethods = uiModule({
                 this.mwRefillSheet();
                 return;
             }
+            if (btn.dataset.pop === 'house') {
+                this.mwPickHouse(btn.dataset.house ?? '', sheet);
+                return;
+            }
             switch (btn.dataset.pop) {
                 case 'clear-person': w.filters.person = null; break;
+                case 'clear-house': w.filters.house = null; w.filters.houseKeys = null; break;
                 case 'noperson': w.filters.noPerson = !w.filters.noPerson; break;
                 case 'notitle': w.filters.noTitle = !w.filters.noTitle; break;
                 case 'nosource': w.filters.noSource = !w.filters.noSource; break;
@@ -2284,6 +2343,90 @@ export const materialsWindowMethods = uiModule({
             this.mwFiltersChanged();
             if (sheet) this.mwRefillSheet(); else this.mwClosePop();
         });
+    },
+
+    // ==================== THE HOUSE FILTER (spec 145 T9 §8) ====================
+
+    /** The tree's houses for the House filter, read once per data revision (the research's keys of each with them). */
+    mwHouses(w: Win = win!): HouseFilterHouse[] {
+        const rev = DataManager.getRevision();
+        if (!w.houses || w.housesRev !== rev) {
+            w.houses = houseFilterHouses(collectHouses(DataManager.getData()), h => this.houseResearchRow(h)?.key);
+            w.housesRev = rev;
+        }
+        return w.houses;
+    },
+
+    /** House ▾ is offered: a tree with houses beside a research that says which houses a file is material of. */
+    mwHouseOn(): boolean {
+        const w = win;
+        const ctx = this.materialsWindowContext();
+        if (!w || !ctx || w.model !== 'archive') return false;
+        return houseFilterOffered({ archive: true, treeHouses: this.mwHouses(w).length, feature: !!ctx.caps.houses, items: w.items });
+    },
+
+    /** The chosen house's title ("Bělokamen čp. 16"); its key while the tree has no such house. */
+    mwHouseTitle(id: string): string {
+        return this.mwHouses().find(h => h.id === id)?.title ?? id;
+    },
+
+    /** The House panel (and its part of the filters sheet): the active house, the search, the list of houses. */
+    mwHouseSectionHtml(sheet: boolean): string {
+        const w = win!;
+        const m = strings.materials;
+        const f = w.filters;
+        const current = f.house ? m.filterChip(m.fHouse, f.house === 'any' ? m.anyHouseChip : this.mwHouseTitle(f.house)) : '';
+        return `<div class="mw-pop-section mw-house-picker">
+                ${sheet ? `<div class="mw-pop-title">${esc(m.fHouse)}</div>` : ''}
+                ${current ? `<span class="mw-chip sel-opt is-active"><span class="mw-chip-main">${esc(current)}</span><button type="button" class="mw-chip-x" data-pop="clear-house" aria-label="${esc(`${m.removeFilter}: ${current}`)}">×</button></span>` : ''}
+                <input type="search" class="person-picker-input mw-house-input" placeholder="${esc(m.houseSearch)}" aria-label="${esc(m.houseSearch)}" autocomplete="off" spellcheck="false">
+                <div class="mw-house-list" role="listbox" aria-label="${esc(m.fHouse)}">${this.mwHouseRowsHtml('')}</div>
+            </div>`;
+    },
+
+    /** The House list's rows: Any house first, then the tree's houses some file is material of (matching the search). */
+    mwHouseRowsHtml(query: string): string {
+        const w = win!;
+        return houseListHtml(houseFilterRows(w.items, this.mwHouses(w), w.filters.showHidden), query, w.filters.house);
+    },
+
+    /** A row of the House list chosen: its files (Any house: those of any), the panel closed, the sheet drawn anew. */
+    mwPickHouse(id: string, sheet: boolean): void {
+        const w = win;
+        if (!w || !id) return;
+        if (id === 'any') { w.filters.house = 'any'; w.filters.houseKeys = null; }
+        else {
+            const h = this.mwHouses(w).find(x => x.id === id);
+            if (!h) return;
+            w.filters.house = h.id;
+            w.filters.houseKeys = h.keys;
+        }
+        this.mwFiltersChanged();
+        if (sheet) this.mwRefillSheet(); else { const back = w.popAnchor; this.mwClosePop(); back?.focus(); }
+    },
+
+    /** The House list by keyboard: ↓ from the search into the rows, ↑ ↓ between them (↑ from the first back), Enter or Space picks. */
+    mwHouseKey(e: KeyboardEvent, pop: HTMLElement): void {
+        const t = e.target as HTMLElement;
+        const listEl = pop.querySelector<HTMLElement>('.mw-house-list');
+        if (!listEl) return;
+        const rows = Array.from(listEl.querySelectorAll<HTMLElement>('[role="option"]'));
+        if (t.classList.contains('mw-house-input')) {
+            if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); rows[0].focus(); }
+            else if (e.key === 'Enter' && rows.length === 2) { e.preventDefault(); this.mwPickHouse(rows[1].dataset.house ?? '', isSheetPop(pop)); }
+            return;
+        }
+        const i = rows.indexOf(t);
+        if (i < 0) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const next = i + (e.key === 'ArrowDown' ? 1 : -1);
+            if (next < 0) pop.querySelector<HTMLElement>('.mw-house-input')?.focus();
+            else rows[Math.min(next, rows.length - 1)].focus();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this.mwPickHouse(t.dataset.house ?? '', isSheetPop(pop));
+        }
     },
 
     /** Redraw the open sheet with the current filters (keeps it open). */
@@ -2414,6 +2557,7 @@ export const materialsWindowMethods = uiModule({
         const f = w.filters;
         switch (btn.dataset.mw) {
             case 'person': this.mwOpenPop('person', btn); return;
+            case 'house': this.mwOpenPop('house', btn); return;
             case 'kind': this.mwOpenPop('kind', btn); return;
             case 'batch': this.mwOpenPop('batch', btn); return;
             case 'files': return;
@@ -2423,6 +2567,7 @@ export const materialsWindowMethods = uiModule({
             case 'add': this.mwAddMaterials(); return;
             case 'head-menu': this.mwOpenPop('headMenu', btn); return;
             case 'clear-person': f.person = null; break;
+            case 'clear-house': f.house = null; f.houseKeys = null; break;
             case 'clear-kind': f.kinds = []; break;
             case 'clear-batch': f.batch = null; w.focusBatch = null; break;
             case 'clear-files': f.files = null; break;

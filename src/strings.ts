@@ -3114,6 +3114,16 @@ const stringsEN = {
         fKind: 'Type',
         fBatch: 'Batch',
         fFiles: 'Files',
+        // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
+        fHouse: 'House',
+        anyHouse: 'Any house',
+        /** The active chip's value for any house ("House: any"). */
+        anyHouseChip: 'any',
+        houseSearch: 'Search house or town…',
+        houseFiles: (n: number) => `${numEn(n)} ${plural('en', n, 'file', 'files')}`,
+        /** The header with the House filter on: the files it leaves (a house; any house). */
+        summaryHouse: (n: number, house: string) => `${numEn(n)} ${plural('en', n, 'file', 'files')} of the house ${house}`,
+        summaryAnyHouse: (n: number) => `${numEn(n)} ${plural('en', n, 'file', 'files')} of houses`,
         noPerson: 'No person',
         showHidden: 'Show hidden',
         groupBatch: 'Batches',
@@ -13963,6 +13973,8 @@ const stringsEN = {
                     : state === 'waiting' ? 'The task of the story waits for an answer in the research.'
                         : 'The story of the house is in the research queue.',
             materials: 'House materials',
+            /** Beside House materials, in the app only (spec 145 T9 §8): the Materials window on this house. */
+            showInMaterials: 'Show in Materials ›',
             save: 'Save HTML',
             saved: (name: string) => `Saved: ${name}`,
             saveError: 'The page could not be saved.',
@@ -16776,6 +16788,14 @@ const stringsCZ: StringsType = {
         fKind: 'Druh',
         fBatch: 'Dávka',
         fFiles: 'Soubory',
+        // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
+        fHouse: 'Dům',
+        anyHouse: 'Kterýkoli dům',
+        anyHouseChip: 'kterýkoli',
+        houseSearch: 'Hledat dům nebo obec…',
+        houseFiles: (n: number) => `${numCs(n)} ${plural('cs', n, 'soubor', 'soubory', 'souborů')}`,
+        summaryHouse: (n: number, house: string) => `${numCs(n)} ${plural('cs', n, 'soubor', 'soubory', 'souborů')} u domu ${house}`,
+        summaryAnyHouse: (n: number) => `${numCs(n)} ${plural('cs', n, 'soubor', 'soubory', 'souborů')} u domů`,
         noPerson: 'Bez osoby',
         showHidden: 'Zobrazit skryté',
         groupBatch: 'Dávky',
@@ -27353,6 +27373,7 @@ const stringsCZ: StringsType = {
                     : state === 'waiting' ? 'Úkol vyprávění ve výzkumu čeká na odpověď.'
                         : 'Vyprávění o domě je ve frontě výzkumu.',
             materials: 'Materiály domu',
+            showInMaterials: 'Ukázat v Materiálech ›',
             save: 'Uložit HTML',
             saved: (name: string) => `Uloženo: ${name}`,
             saveError: 'Stránku se nepodařilo uložit.',
@@ -30148,6 +30169,14 @@ const stringsDE: StringsType = {
         fKind: 'Art',
         fBatch: 'Stapel',
         fFiles: 'Dateien',
+        // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
+        fHouse: 'Haus',
+        anyHouse: 'Beliebiges Haus',
+        anyHouseChip: 'beliebig',
+        houseSearch: 'Haus oder Ort suchen…',
+        houseFiles: (n: number) => `${numDe(n)} ${plural('de', n, 'Datei', 'Dateien')}`,
+        summaryHouse: (n: number, house: string) => `${numDe(n)} ${plural('de', n, 'Datei', 'Dateien')} zum Haus ${house}`,
+        summaryAnyHouse: (n: number) => `${numDe(n)} ${plural('de', n, 'Datei', 'Dateien')} zu Häusern`,
         noPerson: 'Ohne Person',
         showHidden: 'Ausgeblendete zeigen',
         groupBatch: 'Stapel',
@@ -40648,6 +40677,7 @@ const stringsDE: StringsType = {
                     : state === 'waiting' ? 'Die Aufgabe der Erzählung wartet in der Forschung auf eine Antwort.'
                         : 'Die Erzählung über das Haus steht in der Warteschlange der Forschung.',
             materials: 'Materialien des Hauses',
+            showInMaterials: 'In Materialien zeigen ›',
             save: 'HTML speichern',
             saved: (name: string) => `Gespeichert: ${name}`,
             saveError: 'Die Seite konnte nicht gespeichert werden.',

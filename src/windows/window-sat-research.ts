@@ -511,7 +511,7 @@ export type MaterialsGroup = 'date' | 'batch' | 'added' | 'person';
 
 export type ResearchDialogArgs =
     /** The Materials window, filtered to a person (a REFN or a PersonId) or a batch. */
-    | { dialog: 'materials'; person?: string; batch?: string; group?: MaterialsGroup; files?: string[] }
+    | { dialog: 'materials'; person?: string; batch?: string; group?: MaterialsGroup; files?: string[]; house?: string }
     /** "Send material…" for a person or a source. */
     | { dialog: 'material'; personId: string }
     | { dialog: 'material'; sourceId: string }
@@ -522,13 +522,15 @@ export type ResearchDialogArgs =
 
 const MATERIALS_GROUPS: readonly MaterialsGroup[] = ['date', 'batch', 'added', 'person'];
 const DIALOG_KEYS: Record<ResearchDialogArgs['dialog'], ReadonlySet<string>> = {
-    materials: new Set(['dialog', 'person', 'batch', 'group', 'files']),
+    materials: new Set(['dialog', 'person', 'batch', 'group', 'files', 'house']),
     material: new Set(['dialog', 'personId', 'sourceId']),
     read: new Set(['dialog', 'readId', 'sourceId', 'personId']),
     'read-again': new Set(['dialog', 'sourceId', 'clip']),
 };
 /** An id or a key of the app (a person, a source, a reading, a batch): short, without spaces or controls. */
 const idOf = (v: unknown): v is string => typeof v === 'string' && /^[^\s\u0000-\u001f]{1,200}$/.test(v);
+/** A house of the tree ("<town>|<house>", the town may have spaces): short, one bar, without controls. */
+const houseIdOf = (v: unknown): v is string => typeof v === 'string' && v.length <= 200 && /^[^|\u0000-\u001f]+\|[^|\u0000-\u001f]+$/.test(v);
 
 /** A satellite's research dialog, read strictly (unknown keys, a malformed id: null). */
 export function readResearchDialogArgs(raw: unknown): ResearchDialogArgs | null {
@@ -543,9 +545,11 @@ export function readResearchDialogArgs(raw: unknown): ResearchDialogArgs | null 
             if (a.group !== undefined && !MATERIALS_GROUPS.includes(a.group as MaterialsGroup)) return null;
             const files = a.files;
             if (files !== undefined && !(Array.isArray(files) && files.length <= 5000 && files.every(f => typeof f === 'string' && /^I\d{1,9}$/.test(f)))) return null;
+            if (a.house !== undefined && !houseIdOf(a.house)) return null;
             return {
                 dialog, ...(a.person ? { person: a.person as string } : {}), ...(a.batch ? { batch: a.batch as string } : {}),
                 ...(a.group ? { group: a.group as MaterialsGroup } : {}), ...(Array.isArray(files) && files.length ? { files: files as string[] } : {}),
+                ...(a.house ? { house: a.house as string } : {}),
             };
         }
         case 'material':
