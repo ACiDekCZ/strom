@@ -100,7 +100,7 @@ export function describedVersions(text: string): Partial<HelpDescribes> {
 const phraseSubject = (phrase: string): 'research' | 'app' | null =>
     phrase.split(/\s+/).map(subjectOf).find(Boolean) ?? null;
 
-const SINCE_SUBJECT = '(výzkum|výzkumem|research|Forschung|badanie|badaniem|aplikace Strom|aplikace|aplikací|'
+const SINCE_SUBJECT = '(výzkum|výzkumem|research|Forschung|badanie|badania|badaniem|aplikace Strom|aplikace|aplikací|'
     + 'aplikacja Strom|aplikacja|aplikacją|Strom app|app|Strom-App|App)';
 const SINCE_PAIR = `${SINCE_SUBJECT}\\s+(${VERSION})`
     + `(?:(?:\\s*,\\s*|\\s+(?:s|with|mit|z)\\s+|\\s*\\(\\s*)${SINCE_SUBJECT}\\s+(${VERSION})`;
