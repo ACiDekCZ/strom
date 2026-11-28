@@ -27,7 +27,6 @@ import { PersonMenuAction } from './context-menu.js';
 import { personSubtitle } from './person-sources-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { researchSendMode, isBlockSendAction } from './research-sync-ui.js';
-import { researchTrialTagHtml } from './research-tree-settings-ui.js';
 import { researchSendPreviewSkipped, exportReminderDue, lastExportAll, noteExportReminderShown } from '../research-device.js';
 import { exportDate } from './snapshots-ui.js';
 import { waitingTodoCount } from '../research-waiting.js';
@@ -118,10 +117,10 @@ interface SubmenuItem {
 /**
  * The research menu's content: the toolbar dropdown and the More sheet's page draw it alike.
  * The state block on top, at most six actions, "Other actions ⌄" (the now-and-then items, the
- * occasional ones quieter, opened in place), and the footer with "trial".
+ * occasional ones quieter, opened in place), and the footer with what the mark means.
  */
 interface ResearchMenuModel {
-    /** The tree is tied to a research: the footer with "trial". */
+    /** The tree is tied to a research: the footer (what the mark means, when an item carries it). */
     foot: boolean;
     /** The state blocks: the research's state (or following live), an older research. */
     blocks: string;
@@ -630,15 +629,16 @@ export const researchActionsMethods = uiModule({
                 + (model.moreQuiet.length ? `<div class="research-menu-group is-quiet" role="group">${items(model.moreQuiet)}</div>` : '')
                 + '</div>'
             : '';
-        // Not an item: "trial" and what the mark means (the whole sentence as its title) — only "trial"
-        // when nothing in the menu carries the mark (menu 1020 D8).
+        // Not an item: what the mark means (the whole sentence as its title), only when an item in the menu
+        // carries the mark (menu 1020 D8).
         const anyExt = [...model.first, ...model.more, ...model.moreQuiet].some(i => i.ext || !!i.link) || model.blocks.includes('research-open-mark');
-        // The showcase's snapshot continues nowhere: its own sentence in place of "trial · continues in the research".
+        // The showcase's snapshot continues nowhere: its own sentence in place of "continues in the research".
         const foot = !model.foot ? ''
             : inShowcase()
                 ? `<div class="research-menu-foot" id="research-menu-foot" role="none"><span class="research-menu-foot-text">${esc(strings.sample.whyTitle)}</span></div>`
-                : `<div class="research-menu-foot" id="research-menu-foot" role="none"${anyExt ? ` title="${esc(desc)}"` : ''}>${researchTrialTagHtml(true)}`
-                    + (anyExt ? `<span class="research-menu-foot-text">${researchOpenSvgMark(12)}${esc(r.footer)}</span>` : '') + '</div>';
+                : anyExt
+                    ? `<div class="research-menu-foot" id="research-menu-foot" role="none" title="${esc(desc)}"><span class="research-menu-foot-text">${researchOpenSvgMark(12)}${esc(r.footer)}</span></div>`
+                    : '';
         const only = model.onlyComputer ? `<div class="research-menu-only-computer" id="research-menu-only-computer" role="none">${esc(model.onlyComputer)}</div>` : '';
         return heading + model.blocks + first + more + only + foot;
     },
@@ -804,14 +804,14 @@ export const researchActionsMethods = uiModule({
         // An item done closes the menu (its own action may have opened a dialog already).
         menu.addEventListener('click', (e) => {
             const item = (e.target as Element | null)?.closest('[role="menuitem"]');
-            if (!item || item.matches('.research-trial-tag, .research-item-more, #research-item-tools, .research-tools-back, [data-action="cancelLoad"], [data-action="conflicts"], [aria-disabled="true"]')) return;
+            if (!item || item.matches('.research-item-more, #research-item-tools, .research-tools-back, [data-action="cancelLoad"], [data-action="conflicts"], [aria-disabled="true"]')) return;
             if (this.isResearchMenuOpen()) this.closeResearchMenu();
         });
         menu.addEventListener('keydown', (e) => this.researchMenuKeydown(e));
         // Tab out of it: the menu closes, focus goes on in the toolbar.
         wrap.addEventListener('focusout', (e) => {
             const next = e.relatedTarget as Node | null;
-            if (!next || wrap!.contains(next) || document.getElementById('research-trial-note')?.contains(next)) return;
+            if (!next || wrap!.contains(next)) return;
             if (this.isResearchMenuOpen()) this.closeResearchMenu();
         });
     },
@@ -907,7 +907,6 @@ export const researchActionsMethods = uiModule({
             menu!.classList.remove('active');
             btn?.setAttribute('aria-expanded', 'false');
             btn?.classList.remove('is-open');
-            this.closeResearchTrialNote();
         }
         // An action on the More sheet's research page closes the sheet too.
         if (sheetResearchBody()) this.hideBottomSheet();

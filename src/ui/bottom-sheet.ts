@@ -20,8 +20,6 @@ import { currentFullscreenOffer, toggleFullscreen } from './fullscreen.js';
 import { menuItemBody, menuItemAria, menuItemOffAttrs, PersonMenuAction } from './context-menu.js';
 import { shownName, shownNameFull, nameHtml } from '../person-name.js';
 import type { ResearchSheetGroup } from './research-actions-ui.js';
-import { researchTrialTagHtml } from './research-tree-settings-ui.js';
-import { inShowcase } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
 import { getSelection, selectionText } from './view-selection-ui.js';
 import { selectionOffered } from './selection-picker-ui.js';
@@ -341,7 +339,6 @@ export const bottomSheetMethods = uiModule({
             this.bottomSheetOnClose = null;
             onClose?.();
             this.exportReminderClosed();
-            this.closeResearchTrialNote();
             // Focus back to what opened the sheet — unless the row's action
             // already put it somewhere (a dialog it opened).
             const trigger = this.bottomSheetTrigger;
@@ -868,7 +865,6 @@ export const bottomSheetMethods = uiModule({
         const hideResearchPage = (): void => {
             if (!researchPage || researchPage.hidden) return;
             this.researchNoteMenuWrittenSeen();
-            this.closeResearchTrialNote();
             researchPage.hidden = true;
             this.setResearchMoreOpen(false);
             title.hidden = false;
@@ -887,9 +883,7 @@ export const bottomSheetMethods = uiModule({
             const r = strings.research;
             const head = document.createElement('div');
             head.className = 'bottom-sheet-section research-sheet-heading';
-            // "trial" on the right of the heading's line (it adds no height); the second level's footer has it too.
-            // Not in the showcase: its research continues nowhere, and the sample is only to look at.
-            head.innerHTML = `<span>${esc(r.menuTitle)}</span>${inShowcase() ? '' : researchTrialTagHtml(true)}`;
+            head.innerHTML = `<span>${esc(r.menuTitle)}</span>`;
             list.appendChild(head);
             if (group.state) {
                 const st = group.state;
@@ -968,7 +962,7 @@ export const bottomSheetMethods = uiModule({
                 }
                 // An item done closes the sheet (unless it put another sheet in its place).
                 const item = target?.closest('[role="menuitem"]');
-                if (!item || item.matches('.research-trial-tag, .research-item-more, #research-item-tools, .research-tools-back, [data-action="cancelLoad"], [data-action="conflicts"]')) return;
+                if (!item || item.matches('.research-item-more, #research-item-tools, .research-tools-back, [data-action="cancelLoad"], [data-action="conflicts"]')) return;
                 if (this.bottomSheet === overlay) this.hideBottomSheet();
             });
             sheet.appendChild(researchPage);
@@ -1040,7 +1034,7 @@ export const bottomSheetMethods = uiModule({
         });
         // Escape on the research page: back to the list, focus on "All research actions" (a second one closes).
         sheet.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && researchPage && !researchPage.hidden && !document.getElementById('research-trial-note')) {
+            if (e.key === 'Escape' && researchPage && !researchPage.hidden) {
                 e.preventDefault();
                 e.stopPropagation();
                 hideResearchPage();

@@ -220,43 +220,6 @@ export function researchSendPrinciplesHtml(inDialog = false): string {
         + (inDialog ? `<p class="research-send-later">${esc(t.changeLater)}</p>` : '');
 }
 
-/** "trial" beside a title: a button that opens a short note (the research is in trial operation). */
-export function researchTrialTagHtml(menuItem = false): string {
-    return `<button type="button" class="research-trial-tag"${menuItem ? ' role="menuitem"' : ''} aria-expanded="false" aria-haspopup="true"`
-        + ` onclick="event.stopPropagation(); window.Strom.UI.toggleResearchTrialNote(this)">${esc(strings.treeSettings.trialTag)}</button>`;
-}
-
-const TRIAL_NOTE_ID = 'research-trial-note';
-
-function trialNoteOutside(e: Event): void {
-    const note = document.getElementById(TRIAL_NOTE_ID);
-    const target = e.target as Element | null;
-    if (!note || (target && (note.contains(target) || target.closest?.('.research-trial-tag')))) return;
-    closeTrialNote();
-}
-
-function trialNoteEsc(e: KeyboardEvent): void {
-    if (e.key !== 'Escape' || !document.getElementById(TRIAL_NOTE_ID)) return;
-    // Only the note closes, not the dialog or menu under it.
-    e.stopPropagation();
-    e.preventDefault();
-    closeTrialNote(true);
-}
-
-function closeTrialNote(refocus = false): void {
-    const note = document.getElementById(TRIAL_NOTE_ID);
-    if (!note) return;
-    const owner = document.querySelector<HTMLButtonElement>('.research-trial-tag[aria-expanded="true"]');
-    note.remove();
-    document.querySelectorAll('.research-trial-tag').forEach(b => b.setAttribute('aria-expanded', 'false'));
-    document.removeEventListener('pointerdown', trialNoteOutside, true);
-    document.removeEventListener('keydown', trialNoteEsc, true);
-    window.removeEventListener('resize', closeTrialNoteQuiet);
-    if (refocus) owner?.focus();
-}
-
-function closeTrialNoteQuiet(): void { closeTrialNote(); }
-
 /** The choice the cards hold now (each dialog has its own group: two open at once never share one). */
 export function researchSendModeChecked(root: ParentNode, name: string): ResearchSendMode | null {
     const v = root.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value;
@@ -274,33 +237,6 @@ function sourcesAtSwitch(data: StromData, sent: Record<string, string> | undefin
 }
 
 export const researchTreeSettingsMethods = uiModule({
-    /** The "trial" tag: its note opens under it (click or Enter), Esc and a click outside close it. */
-    toggleResearchTrialNote(tag: HTMLElement): void {
-        const open = tag.getAttribute('aria-expanded') === 'true';
-        closeTrialNote();
-        if (open) return;
-        const note = document.createElement('div');
-        note.id = TRIAL_NOTE_ID;
-        note.className = 'research-trial-note';
-        note.setAttribute('role', 'note');
-        note.textContent = strings.treeSettings.trialSentence;
-        // A click in it is not a click outside the menu or dialog it belongs to.
-        note.addEventListener('click', e => e.stopPropagation());
-        document.body.appendChild(note);
-        const r = tag.getBoundingClientRect();
-        const width = note.offsetWidth;
-        note.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - width - 8))}px`;
-        note.style.top = `${r.bottom + 6}px`;
-        tag.setAttribute('aria-expanded', 'true');
-        document.addEventListener('pointerdown', trialNoteOutside, true);
-        document.addEventListener('keydown', trialNoteEsc, true);
-        window.addEventListener('resize', closeTrialNoteQuiet);
-    },
-
-    closeResearchTrialNote(): void {
-        closeTrialNote();
-    },
-
     /** ⋯ → Research → "Research for this tree…": the active tree. */
     researchActionTreeSettings(): void {
         this.closeActionsMenu();
@@ -400,9 +336,8 @@ export const researchTreeSettingsMethods = uiModule({
             <div class="modal modal--md research-tree-settings" role="dialog" data-dialog-kind="settings" aria-modal="true" aria-labelledby="research-tree-settings-title">
                 <div class="modal-header">
                     <div class="audit-log-heading">
-                        <div class="research-title-row"><h2 id="research-tree-settings-title">${esc(t.title)}${archive || agentAway ? ` <span class="research-sync-tag research-sync-tag--inline">${esc(s.archiveTag)}</span>` : ''}</h2>${researchTrialTagHtml()}</div>
+                        <div class="research-title-row"><h2 id="research-tree-settings-title">${esc(t.title)}${archive || agentAway ? ` <span class="research-sync-tag research-sync-tag--inline">${esc(s.archiveTag)}</span>` : ''}</h2></div>
                         <div class="audit-log-subtitle">${esc(t.subtitle(meta.name, researchDisplayName(link.id), meta.personCount))}</div>
-                        <div class="research-trial-sentence">${esc(t.trialSentence)}</div>
                         ${modeLine ? `<div class="research-mode-line">${esc(modeLine)}</div>` : ''}
                         ${betaChannel ? `<div class="research-mode-line research-channel-line">${esc(t.channelBeta)}</div>` : ''}
                     </div>

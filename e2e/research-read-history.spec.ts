@@ -234,7 +234,7 @@ test.describe('Read a document: from a source and a person', () => {
         // Research for this tree: the row starts where the dialog's text does.
         const modal = await openSettings(page);
         await expect(row(page)).toBeVisible();
-        expect(await left(row(page))).toBe(await left(modal.locator('.research-trial-sentence')));
+        expect(await left(row(page))).toBe(await left(modal.locator('.audit-log-subtitle')));
     });
 
     test('a person\'s sources: the link under the row of a source from a reading only', async ({ page }) => {

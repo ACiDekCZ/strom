@@ -803,8 +803,6 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         handoffFamilies: (n: number) => plPl(n, 'rodzina', 'rodziny', 'rodzin'),
         handoffSources: (n: number) => plPl(n, 'źródło', 'źródła', 'źródeł'),
         handoffCounts: (p: number, f: number, s: number) => `${nPl(p, 'osoba', 'osoby', 'osób')} · ${nPl(f, 'rodzina', 'rodziny', 'rodzin')} · ${nPl(s, 'źródło', 'źródła', 'źródeł')}`,
-        trialTag: 'okres próbny',
-        trialSentence: 'Badanie działa w okresie próbnym. Aplikacja przed każdym wczytaniem jego wersji zapisuje kopię zapasową. Dla bezpieczeństwa warto od czasu do czasu wyeksportować wszystkie drzewa.',
         principles: ['Główne jest drzewo w aplikacji.', 'Badanie ma własną kopię.', 'To, czego badanie nie zapisze, jest zawsze widoczne.'],
         effectAgent: 'Badanie zapisuje zmiany. Zmiana danej popartej zapisem staje się sprzecznością do rozstrzygnięcia.',
         effectReview: 'Zmiany są zapisywane w badaniu dopiero po potwierdzeniu.',

@@ -38,7 +38,7 @@ import { normalizeModal } from './modal-skeleton.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
 import { whilePicking } from './file-pick.js';
 import { setPendingAdopt, clearPendingAdopt } from './pending-adopt.js';
-import { researchSendModeCardsHtml, researchSendPrinciplesHtml, researchSendModeChecked, researchTrialTagHtml } from './research-tree-settings-ui.js';
+import { researchSendModeCardsHtml, researchSendPrinciplesHtml, researchSendModeChecked } from './research-tree-settings-ui.js';
 import { researchSendMode, knownResearchTreesRoot } from './research-sync-ui.js';
 import { AdoptProgress, type AdoptPhase, type AdoptStep } from './adopt-progress.js';
 import { TreeEditLock } from './tree-edit-lock.js';
@@ -1119,7 +1119,7 @@ export const researchAdoptMethods = uiModule({
                 ${opts.movedFrom ? `<p class="research-adopt-moved"><span class="research-adopt-moved-tag">${esc(r.transferTag)}</span> ${esc(opts.movedFrom === 'mobile' ? r.transferCameMobile : r.transferCame(appBrowserName(opts.movedFrom)))}</p>` : ''}
                 <div class="modal-header">
                     <div class="audit-log-heading">
-                        <div class="research-title-row"><h2 id="research-adopt-title">${esc(opts.install ? strings.install.adoptTitle : r.adoptTitle)}</h2>${researchTrialTagHtml()}</div>
+                        <div class="research-title-row"><h2 id="research-adopt-title">${esc(opts.install ? strings.install.adoptTitle : r.adoptTitle)}</h2></div>
                         <div class="audit-log-subtitle">${esc(opts.install ? strings.install.adoptSub(tree.name, persons, researchName) : `${tree.name} → ${r.adoptTarget(researchName)}`)}</div>
                         <div class="research-adopt-counts-line">${esc(t.handoffCounts(persons, families, sources))}</div>
                     </div>

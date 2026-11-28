@@ -9797,17 +9797,14 @@
             margin-top: 4px; padding: 6px 14px 4px; font-size: 12px; line-height: 1.4; color: var(--text-light);
             overflow-wrap: anywhere;
         }
-        /* The footer (not an item): "trial" and what ↗ means, the whole sentence in its title. */
+        /* The footer (not an item): what the mark means, the whole sentence in its title. */
         .research-menu-foot {
             display: flex; align-items: center; gap: 8px; min-height: 34px; box-sizing: border-box; margin-top: 6px; padding: 6px 14px 0;
             border-top: 1px solid var(--divider); font-size: 12px; color: var(--text-light);
         }
-        .research-menu-foot .research-trial-tag, .toolbar .research-menu-foot button.research-trial-tag { margin: 0; flex: none; }
         .research-menu-foot-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* The More sheet: the research group on top (a narrow window with a mouse) and its page with the whole menu. */
         .research-sheet-heading { display: flex; align-items: center; gap: 8px; }
-        /* "trial" on the right of the heading's line; the negative margins keep the line as tall as before. */
-        .research-sheet-heading .research-trial-tag { margin: -4px 0 -4px auto; text-transform: none; letter-spacing: normal; }
         .research-sheet-state {
             display: flex; align-items: center; gap: 8px; margin: 4px 12px 6px; padding: 6px 8px 6px 12px;
             border-radius: var(--r-lg); background: var(--surface-2); color: var(--text); font-size: 14px;
@@ -25400,33 +25397,8 @@
         .research-send-piled .link-button, .research-send-preview-off .link-button { font-size: inherit; font-weight: 600; }
         .research-send-preview-off { margin: 8px 0 0; font-size: 12px; color: var(--text-light); }
         .research-tree-settings [hidden] { display: none !important; }
-        /* "trial": an amber outline, no fill (open: a soft amber); its note under it. */
-        .research-trial-tag, .modal button.research-trial-tag {
-            display: inline-flex; align-items: center; margin: 0 0 0 6px; padding: 1px 6px; vertical-align: middle;
-            border: 1px solid var(--warning); border-radius: var(--r-tag); background: none; cursor: pointer;
-            font-family: var(--font-sans); font-size: 11.5px; font-weight: 600; line-height: 1.4; color: var(--warning-text);
-        }
-        .toolbar button.research-trial-tag {
-            min-height: 0; height: auto; margin: 0; padding: 1px 6px; border: 1px solid var(--warning); border-radius: var(--r-tag);
-            background: none; color: var(--warning-text); font-size: 11.5px; font-weight: 600; line-height: 1.4; box-shadow: none;
-        }
-        @media (hover: hover) { .toolbar button.research-trial-tag:hover {
-            min-height: 0; height: auto; margin: 0; padding: 1px 6px; border: 1px solid var(--warning); border-radius: var(--r-tag);
-            background: none; color: var(--warning-text); font-size: 11.5px; font-weight: 600; line-height: 1.4; box-shadow: none;
-        } }
-        .research-trial-tag[aria-expanded="true"], .modal button.research-trial-tag[aria-expanded="true"],
-        .toolbar button.research-trial-tag[aria-expanded="true"] { background: var(--warning-soft); }
-        .research-trial-tag:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-        .research-trial-note {
-            position: fixed; z-index: 2000; width: 290px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 8px 10px;
-            background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-            box-shadow: 0 6px 18px var(--shadow), var(--shadow-sm);
-            font-family: var(--font-sans); font-size: 12px; line-height: 1.45; color: var(--text);
-        }
         .research-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
         .research-title-row h2 { margin: 0; }
-        .research-title-row .research-trial-tag { margin-left: 0; }
-        .research-trial-sentence { margin-top: 4px; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
         /* The hand-over and the one-time question: header and footer stay, the body scrolls (Hand over always in view). */
         .modal.research-send-dialog { max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); }
         .modal .buttons .research-send-dialog-note { margin-right: auto; font-size: 12px; line-height: 1.4; color: var(--text-light); }

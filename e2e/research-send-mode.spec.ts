@@ -3,8 +3,8 @@ import { editJan, fakeBridge, FakeBridge, links, UUID, openResearch, openResearc
 
 /**
  * How changes go to the research, as one set of cards everywhere (the
- * hand-over, the one-time question, Research for this tree), the "trial" tag
- * with its note, and what "only load" leaves out (data protection, 3.9).
+ * hand-over, the one-time question, Research for this tree), no "trial" tag
+ * any more, and what "only load" leaves out (data protection, 3.9).
  */
 
 const ACCEPTS = { mode: 'research', sync: { auto: 'write' }, sources: true, verified: true, media: null };
@@ -19,8 +19,6 @@ async function manualTree(page: Page, time?: Date): Promise<FakeBridge> {
 
 const treeId = (page: Page) => page.evaluate(() => window.Strom.TreeManager.getActiveTreeId()!);
 const settings = (page: Page) => page.locator('#research-tree-settings-modal');
-const note = (page: Page) => page.locator('#research-trial-note');
-const TRIAL = 'The research is in trial operation. The app saves a backup before loading each of its versions. To be safe, export all trees now and then.';
 
 /** The hand-over dialog for the open tree, as ?adopt= opens it (not answered here). */
 async function openHandOver(page: Page): Promise<void> {
@@ -33,44 +31,25 @@ async function openHandOver(page: Page): Promise<void> {
     await expect(page.locator('#research-adopt-modal')).toBeVisible();
 }
 
-test.describe('the "trial" tag', () => {
-    test('in the Research menu\'s footer and in Research for this tree (with the sentence); its note opens by click and Enter, Esc and a click outside close it', async ({ page }) => {
+test.describe('no "trial" tag', () => {
+    test('the research is out of trial: no tag, note or sentence in the Research menu, Research for this tree and the hand-over', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await manualTree(page);
         await openResearchMenu(page);
         const foot = page.locator('#research-menu #research-menu-foot');
-        await expect(foot).toContainText('continues in the research');
-        const menuTag = foot.locator('.research-trial-tag');
-        await expect(menuTag).toHaveText('trial');
-        await expect(menuTag).toHaveAttribute('aria-expanded', 'false');
-        await menuTag.click();
-        await expect(note(page)).toHaveText(TRIAL);
-        await expect(menuTag).toHaveAttribute('aria-expanded', 'true');
-        // A click in the note keeps the menu; no "More" link while there is no help page.
-        await note(page).click();
-        await expect(page.locator('#research-menu')).toBeVisible();
-        await expect(note(page).locator('a, button')).toHaveCount(0);
-        // Closing the menu closes the note.
+        await expect(foot).toHaveText('continues in the research');
+        await expect(page.locator('.research-trial-tag')).toHaveCount(0);
         await page.evaluate(() => window.Strom.UI.closeActionsMenu());
-        await expect(note(page)).toHaveCount(0);
 
         await page.evaluate(() => window.Strom.UI.researchActionTreeSettings());
-        await expect(settings(page).locator('.research-trial-sentence')).toHaveText(TRIAL);
-        const tag = settings(page).locator('.research-trial-tag');
-        await tag.focus();
-        await page.keyboard.press('Enter');
-        await expect(note(page)).toBeVisible();
-        await expect(tag).toHaveAttribute('aria-expanded', 'true');
-        // Esc closes only the note (the dialog stays), focus back on the tag.
-        await page.keyboard.press('Escape');
-        await expect(note(page)).toHaveCount(0);
         await expect(settings(page)).toBeVisible();
-        await expect(tag).toBeFocused();
-        await expect(tag).toHaveAttribute('aria-expanded', 'false');
-        await tag.click();
-        await expect(note(page)).toBeVisible();
-        await settings(page).locator('.research-transcripts-title').first().click();
-        await expect(note(page)).toHaveCount(0);
+        await expect(settings(page)).not.toContainText('trial');
+        await expect(page.locator('.research-trial-tag, .research-trial-sentence, #research-trial-note')).toHaveCount(0);
+        await settings(page).locator('#research-tree-settings-x').click();
+
+        await openHandOver(page);
+        await expect(page.locator('#research-adopt-modal .research-title-row h2')).toBeVisible();
+        await expect(page.locator('.research-trial-tag')).toHaveCount(0);
     });
 });
 
@@ -89,7 +68,6 @@ test.describe('the hand-over', () => {
             await expect(dialog.locator('label:has(input[value="manual"])')).toContainText('Recommended');
             await expect(dialog.locator('.research-send-principles.is-boxed')).toBeVisible();
             await expect(dialog).toContainText('Change it any time: Research → Other actions → Research for this tree…');
-            await expect(dialog.locator('.research-trial-tag')).toBeVisible();
             if (vp.width >= 640) {
                 await expect(dialog.locator('.research-adopt-tiles')).toBeVisible();
                 await expect(dialog.locator('.research-adopt-counts-line')).toBeHidden();

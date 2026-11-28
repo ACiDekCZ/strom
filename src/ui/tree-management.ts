@@ -530,7 +530,6 @@ export const treeManagementMethods = uiModule({
      */
     closeActionsMenu(): void {
         this.closeActionsSubmenu();
-        this.closeResearchTrialNote();
         const dropdown = document.getElementById('actions-menu-dropdown');
         if (dropdown?.classList.contains('active')) this.exportReminderClosed();
         dropdown?.classList.remove('active');

@@ -154,7 +154,6 @@ function makeUi(): Ui {
         researchSyncAction: vi.fn(),
         researchNoteMenuWrittenSeen: () => {},
         exportReminderClosed: () => {},
-        closeResearchTrialNote: () => {},
     };
     return self as unknown as Ui;
 }
