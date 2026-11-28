@@ -48,8 +48,8 @@ test.describe('desktop (1440)', () => {
         await openTable(page);
         await page.locator('#table-container .tv-export-btn').click();
         const panel = page.locator('.tv-fpanel.tv-xpanel');
-        await expect(panel.locator('.tv-xrows .tv-xopt')).toHaveText(['●Everything shown · 7 people']);
-        await expect(panel.locator('.tv-xrows .tv-xopt-pick')).toHaveCount(0);
+        await expect(panel.locator('.tv-xrows[aria-labelledby="tv-xf-rows"] .tv-xopt')).toHaveText(['●Everything shown · 7 people']);
+        await expect(panel.locator('.tv-xrows[aria-labelledby="tv-xf-rows"] .tv-xopt-pick')).toHaveCount(0);
     });
 
     test('a filter: the rows shown by default with the count and the filter, or all without it (CSV and XLSX)', async ({ page }) => {
@@ -58,8 +58,8 @@ test.describe('desktop (1440)', () => {
         await expect(status(page)).toHaveText('5 of 7 people');
         await page.locator('#table-container .tv-export-btn').click();
         const panel = page.locator('.tv-fpanel.tv-xpanel');
-        const rows = panel.locator('.tv-xrows .tv-xopt-pick');
-        await expect(panel.locator('.tv-xrows')).toHaveAttribute('role', 'radiogroup');
+        const rows = panel.locator('.tv-xrows[aria-labelledby="tv-xf-rows"] .tv-xopt-pick');
+        await expect(panel.locator('.tv-xrows[aria-labelledby="tv-xf-rows"]')).toHaveAttribute('role', 'radiogroup');
         await expect(rows).toHaveText(['●Shown · 5 of 7 people (filter: Deceased)', '○All people without the filter · 7']);
         await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
         await expect(panel.locator('.tv-xwhat')).toContainText('filter and sort as now');
@@ -110,7 +110,7 @@ test.describe('desktop (1440)', () => {
         await page.locator('#table-container .tv-search-q').fill('Prellwin');
         await expect(status(page)).toHaveText('1 of 7 people');
         await page.locator('#table-container .tv-export-btn').click();
-        await expect(page.locator('.tv-fpanel.tv-xpanel .tv-xrows .tv-xopt-pick'))
+        await expect(page.locator('.tv-fpanel.tv-xpanel .tv-xrows[aria-labelledby="tv-xf-rows"] .tv-xopt-pick'))
             .toHaveText(['●Shown · 1 of 7 people (filter: “Prellwin”)', '○All people without the filter · 7']);
     });
 });
@@ -131,7 +131,7 @@ test.describe('phone (390)', () => {
         await page.locator('.bottom-sheet-menu .bottom-sheet-item', { hasText: 'Export' }).tap();
         const xs = page.locator('.tv-fsheet.tv-xpanel');
         await expect(xs).toBeVisible();
-        const rows = xs.locator('.tv-xrows .tv-xopt-pick');
+        const rows = xs.locator('.tv-xrows[aria-labelledby="tv-xf-rows"] .tv-xopt-pick');
         await expect(rows).toHaveText(['●Shown · 1 of 7 people (filter: “Prellwin”)', '○All people without the filter · 7']);
         for (const box of [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()]) {
             expect(box!.height).toBeGreaterThanOrEqual(44);

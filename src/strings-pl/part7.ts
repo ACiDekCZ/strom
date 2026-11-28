@@ -338,7 +338,6 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Ochrona osób żyjących w eksportach',
         settingDesc: 'Wstępnie ustawia eksport, udostępnianie, plakat, tabelę i stronę domu. Księga, strony, prezent i strona osoby zapamiętują wybór dla każdego drzewa. Kopie zapasowe i przeniesienia pozostają pełne.',
-        tooltip: 'Ukrywa dane osób, które prawdopodobnie żyją, gdy drzewo opuszcza rodzinę. Struktura zostaje zachowana.',
         stripPhotos: 'Eksportuj bez zdjęć i załączników',
         // Granular export content (R8)
         contentLabel: 'Zawartość',

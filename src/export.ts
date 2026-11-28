@@ -167,7 +167,7 @@ export function jsonForScript(value: unknown): string {
  * before, its JSON read from the pool a few images at a time). `spool`:
  * that JSON written to its file (a large tree, spool.ts), let go of once saved.
  */
-function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool?: Spool | null): () => void {
+function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool?: Spool | null, privacy?: PrivacyMode): () => void {
     const kept: StromData | string = countPoolRefs(data) > 0 ? poolRefSnapshot(data) : JSON.stringify(data);
     return () => {
         void (async () => {
@@ -175,7 +175,7 @@ function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool
             // With its images read from the pool as a Blob: a tree whose images weigh gigabytes is never one text (1127).
             const json = typeof kept === 'string' ? kept : (await jsonFileWithImages(kept, { spool })).blob;
             try {
-                await saveBaselineJson(treeId, exportId, json, Date.now());
+                await saveBaselineJson(treeId, exportId, json, Date.now(), privacy);
             } finally {
                 if (typeof json !== 'string') await spool?.drop(json);
             }
@@ -283,13 +283,15 @@ class AppExporterClass {
                 data: embedDataContent,
                 ...(share?.senderMessage ? { senderMessage: share.senderMessage } : {}),
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
-                ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {})
+                ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
+                // The protection it was written with: a reply of changes keeps it (spec 151 §3).
+                privacy: privacyMode,
             };
 
             // Track last export ID in the source tree, and keep a local baseline
             // of exactly what was shared so a change packet can be reconstructed.
             TreeManager.setLastExportId(targetTreeId, exportId);
-            const baseline = exportBaseline(targetTreeId, exportId, data);
+            const baseline = exportBaseline(targetTreeId, exportId, data, null, privacyMode);
 
             // The embedded data script inserted before </head>, its images read as the file is written.
             const file = await htmlFileWithImages(html, envelope, (e) => `<script>window.STROM_EMBEDDED_DATA = ${jsonForScript(e)};<\/script>`);
@@ -434,7 +436,9 @@ class AppExporterClass {
                 data: embedDataContent,
                 ...(share?.senderMessage ? { senderMessage: share.senderMessage } : {}),
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
-                ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {})
+                ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
+                // The protection it was written with: a reply of changes keeps it (spec 151 §3).
+                privacy: privacyMode,
             };
 
             // A shared branch must be traceable for the reply flow — track the
@@ -444,7 +448,7 @@ class AppExporterClass {
             let baseline: (() => void) | null = null;
             if (share?.trackTreeId) {
                 TreeManager.setLastExportId(share.trackTreeId, exportId);
-                baseline = exportBaseline(share.trackTreeId, exportId, filteredData);
+                baseline = exportBaseline(share.trackTreeId, exportId, filteredData, null, privacyMode);
             }
 
             // Embedded data script with focused data inserted before </head>, the images read as the file is written.

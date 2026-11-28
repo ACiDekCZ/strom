@@ -1,6 +1,6 @@
 import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, card, chooseExportPrivacy } from './helpers.js';
+import { openApp, card, chooseExportPrivacy, choosePrivacyIn } from './helpers.js';
 
 /**
  * Linked in the view only, the outputs: the poster (SVG, PNG, the sheets),
@@ -58,7 +58,7 @@ async function posterSvg(page: Page): Promise<string> {
     await page.evaluate(() => window.Strom.UI.showPosterDialog());
     const dialog = page.locator('#poster-modal');
     await expect(dialog).toBeVisible();
-    await dialog.locator('#poster-privacy-mode').selectOption('full');
+    await choosePrivacyIn(dialog, '#poster-privacy-section', 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         dialog.locator('.menu-option', { hasText: 'SVG' }).click(),
@@ -383,7 +383,7 @@ test.describe('linked in the view only: the outputs', () => {
             await page.evaluate(() => window.Strom.UI.showShareDialog());
             const share = page.locator('#share-modal');
             await share.locator('#share-sender-name').fill('Test');
-            await share.locator('#share-privacy-mode').selectOption('full');
+            await choosePrivacyIn(share, '#share-privacy-section', 'full');
             if (await share.locator(`#share-scope option[value="${scope}"]`).count()) await share.locator('#share-scope').selectOption(scope);
             const [download] = await Promise.all([
                 page.waitForEvent('download'),

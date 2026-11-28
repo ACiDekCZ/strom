@@ -92,6 +92,11 @@ test('from the person menu: steps 1 to 3, an exception in full changes the numbe
     await expect(sens.locator('[data-gk="osens-sources"]')).toBeDisabled();
     await expect(sens.locator('[data-gk="osens-birthDates"]')).toHaveAttribute('aria-label', 'Birth dates – Other living');
     await expect(dialog.locator('.gift-sens-off')).toBeVisible();
+    // The other living's modes named and ordered as every output's block (spec 151 §9), the label tied to its select.
+    await expect(dialog.locator('[data-gk="others"] option')).toHaveText(['Full details', 'Initials + birth year', 'Surname only', 'Hide names']);
+    await expect(dialog.getByLabel('Other living people', { exact: false }).first()).toHaveAttribute('data-gk', 'others');
+    await expect(dialog.locator('.gift-others .pv-origin')).toHaveText('last used for this tree');
+    await expect(dialog.locator('.gift-others .help-mark')).toBeVisible();
     await dialog.locator('[data-gk="others"]').selectOption('full');
     await expect(sens.locator('[data-gk="osens-sources"]')).toBeEnabled();
     await expect(sens.locator('[data-gk="osens-sources"]')).not.toBeChecked();

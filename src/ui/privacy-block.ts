@@ -47,6 +47,12 @@ export interface PrivacyBlockOptions {
     count?: number;
     /** The heading's text where the host names it otherwise (Settings: "… in outputs"). */
     title?: string;
+    /**
+     * In place of the modes and their sentence, one line (HTML, already
+     * escaped): an output whose protection is given, not chosen (Share's
+     * "Only the changes" keeps the original share's, spec 151 §3).
+     */
+    line?: string;
 }
 
 function esc(text: string): string {
@@ -97,6 +103,11 @@ export function privacyBlockHtml(o: PrivacyBlockOptions): string {
     const extra = o.extraHtml ?? '';
     if (o.living === 0) return `<div class="${cls}" data-pv-name="${esc(o.name)}"><p class="pv-none">${esc(p.noLiving)}</p>${extra}</div>`;
     const hid = `${o.name}-h`;
+    if (o.line !== undefined) {
+        return `<div class="${cls}" role="group" aria-labelledby="${esc(hid)}" data-pv-name="${esc(o.name)}">`
+            + `<div class="pv-h"><span class="pv-t" id="${esc(hid)}">${esc(o.title ?? p.label)}</span>${originHtml(o.origin)}${helpMarkHtml()}</div>`
+            + `<p class="pv-line">${o.line}</p>${extra}</div>`;
+    }
     const tCls = o.heading === 'section' ? 'pv-t pv-t--sec' : o.heading === 'setting' ? 'pv-t pv-t--set' : 'pv-t';
     const radios = PRIVACY_ORDER.map(m => `<label class="pv-radio"><input type="radio" name="${esc(o.name)}" value="${m}"${m === o.mode ? ' checked' : ''}>`
         + `<span>${esc(privacyModeLabel(m, o.short === true))}</span></label>`).join('');

@@ -25,7 +25,9 @@ import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { imagesBeforeOutput } from './output-images.js';
 import { LayoutConfig, Person, StromData, TreeSpacing, ViewMode } from '../types.js';
 import { layoutConfigFor, personCardHeight } from '../layout-config.js';
-import { applyLivingPrivacy, PrivacyMode, presumedDeceasedSet } from '../privacy.js';
+import { applyLivingPrivacy, PrivacyMode, protectedPersonIds } from '../privacy.js';
+import { bindPrivacyBlock, privacyBlockHtml } from './privacy-block.js';
+import { MQ_MOBILE } from '../breakpoints.js';
 import { classifyBranches, BranchSet } from '../branch-colors.js';
 import { computeIndirectIds } from '../indirect.js';
 import { SettingsManager } from '../settings.js';
@@ -57,10 +59,55 @@ function posterFilename(ext: string): string {
     return `${safeFileName(TreeManager.getActiveTreeMetadata()?.name, 'family-tree')}.${ext}`;
 }
 
+/**
+ * The poster's protection of the living (spec 151 §4): the Settings' default
+ * at the first opening of the page, then kept while the page is open (null:
+ * not opened yet); `posterPrivacyTouched`: chosen by hand.
+ */
+let posterPrivacyChoice: PrivacyMode | null = null;
+let posterPrivacyTouched = false;
+
 function posterPrivacyMode(): PrivacyMode {
-    const sel = document.getElementById('poster-privacy-mode') as HTMLSelectElement | null;
-    const v = sel?.value;
-    return (v === 'initials' || v === 'anonymous' || v === 'minimal') ? v : 'full';
+    return posterPrivacyChoice ?? SettingsManager.getOutputPrivacy();
+}
+
+/**
+ * The poster's data and who is living in it (spec 151 §4, K1.1): the living
+ * as the mode says, the deceased whole with their sources; `living` the
+ * people the rule takes for living in the tree (the cards' † and marks are
+ * drawn only for the others).
+ */
+function posterData(): { data: StromData; living: ReadonlySet<string> } {
+    const full = DataManager.getData();
+    const year = new Date().getFullYear();
+    return {
+        data: applyLivingPrivacy(full, posterPrivacyMode(), year, { keepDeceasedSources: true }),
+        living: new Set<string>(protectedPersonIds(full, year)),
+    };
+}
+
+/** The people the poster of the current view prints (its cards, the fan's sectors, the timeline's rows). */
+function posterPersonIds(): string[] {
+    const mode = TreeRenderer.getViewMode();
+    if (mode === 'timeline') return [...TreeRenderer.getTimelinePersonIds({ output: true })];
+    if (mode === 'fan') {
+        const focusId = TreeRenderer.getFocusPersonId();
+        const model = focusId ? buildFanModel(DataManager.getData(), focusId, {
+            generations: TreeRenderer.getFanGenerations(),
+            shape: TreeRenderer.getFanShape(),
+            descGenerations: TreeRenderer.getFanDescGenerations(),
+        }) : null;
+        if (!model) return [];
+        return [model.focus, ...model.sectors.map(x => x.person), ...model.desc.map(x => x.person)]
+            .filter((p): p is Person => !!p).map(p => p.id);
+    }
+    return [...TreeRenderer.getPosterLayout({ spacing: SettingsManager.getPosterSpacing() }).positions.keys()];
+}
+
+/** The living people the poster of the current view prints (B2: none → one sentence, no choice). */
+function posterLivingCount(): number {
+    const living = new Set<string>(protectedPersonIds(DataManager.getData()));
+    return new Set(posterPersonIds().filter(id => living.has(id))).size;
 }
 
 /** What the poster will print, given the current view. */
@@ -132,10 +179,11 @@ interface PosterBuild {
  * longest text; with the height "by content" each card's own height) its date
  * and label columns, its lines and its fonts. Shared by the poster and the family book's tree page, so both
  * draw the cards the layout was made for. `data` is the (privacy-filtered)
- * data the cards are drawn from.
+ * data the cards are drawn from; `deceasedSet` the people drawn with † (the
+ * rule of the living, spec 151 K1.1: the poster's deceased).
  */
 export function treeCardDrawing(data: StromData, layout: ReturnType<typeof TreeRenderer.getPosterLayout>,
-    spacing: TreeSpacing = TreeRenderer.getLayoutSpacing()): {
+    spacing: TreeSpacing = TreeRenderer.getLayoutSpacing(), deceasedSet: Set<string> = new Set()): {
     cardConfig: LayoutConfig; drawing: PosterOptions;
 } {
     const mode = TreeRenderer.getViewMode();
@@ -169,7 +217,6 @@ export function treeCardDrawing(data: StromData, layout: ReturnType<typeof TreeR
             return [id as string, p && !p.isPlaceholder ? cardLines(p, data, fields) : []];
         }))
         : undefined;
-    const deceasedSet = presumedDeceasedSet(data);
     // The years under the name, as the screen says them ("1841 †" for one presumed dead).
     const cardYearsMap = custom && fields.years
         ? new Map([...layout.positions.keys()].map(id => {
@@ -339,7 +386,7 @@ function buildCurrentPoster(look?: FanLook): PosterBuild | null {
     const mode = TreeRenderer.getViewMode();
     if (mode === 'map' || mode === 'table') return null; // not printable
 
-    const data = applyLivingPrivacy(DataManager.getData(), posterPrivacyMode());
+    const { data, living } = posterData();
     const meta = posterFooterMeta(mode, data);
 
     if (mode === 'timeline') {
@@ -426,13 +473,15 @@ function buildCurrentPoster(look?: FanLook): PosterBuild | null {
     const spacing = SettingsManager.getPosterSpacing();
     const layout = TreeRenderer.getPosterLayout({ spacing });
     if (layout.positions.size === 0) return null;
-    const { drawing } = treeCardDrawing(data, layout, spacing);
-    // Marriage-order pills numbered as on screen, from the unfiltered data (T13).
+    // † by the rule of the living (spec 151 K1.1), the same people the filter leaves whole.
+    const ids = [...layout.positions.keys()];
+    const deceased = new Set<string>(ids.filter(id => !living.has(id)));
+    const { drawing } = treeCardDrawing(data, layout, spacing, deceased);
+    // Marriage-order pills numbered as on screen, from the unfiltered data (T13): the order only, no text.
     // The status mark and the story's fold as the cards show them (spec 066 P4 §7), from the app's own data;
-    // under a living-privacy mode only for the people it leaves as they are (the presumed deceased).
+    // under a living-privacy mode only for the people it leaves as they are (the deceased by the rule).
     const privacy = posterPrivacyMode();
-    const deceased = privacy === 'full' ? null : presumedDeceasedSet(DataManager.getData());
-    const markIds = [...layout.positions.keys()].filter(id => !deceased || deceased.has(id));
+    const markIds = ids.filter(id => privacy === 'full' || deceased.has(id));
     const options: PosterOptions = { ...meta, ...drawing, orderData: DataManager.getData(),
         cardMarks: TreeRenderer.posterCardMarks(markIds) };
     const svg = buildTreeSvg(data, layout, options);
@@ -602,7 +651,32 @@ export const exportImageMethods = uiModule({
         document.querySelectorAll<HTMLInputElement>('input[name="poster-spacing"]').forEach(radio => {
             radio.checked = radio.value === current;
         });
+        // The protection of the living (spec 151 §4): the Settings' default at the page's first opening, then kept.
+        posterPrivacyChoice ??= SettingsManager.getOutputPrivacy();
+        this.renderPosterPrivacyBlock();
         this.updatePosterSheets();
+    },
+
+    /**
+     * The block "Protecting living people" of the poster (spec 151 §4): the
+     * full modes (the dialog is no narrow panel), the short ones on a phone;
+     * without living people in what it prints one sentence (B2).
+     */
+    renderPosterPrivacyBlock(): void {
+        const host = document.getElementById('poster-privacy-section');
+        if (!host) return;
+        const mode = posterPrivacyMode();
+        const fromSettings = !posterPrivacyTouched && mode === SettingsManager.getOutputPrivacy();
+        host.innerHTML = privacyBlockHtml({
+            name: 'poster-privacy', mode, origin: fromSettings ? 'settings' : null, heading: 'field',
+            living: posterLivingCount(), short: window.matchMedia(MQ_MOBILE).matches,
+        });
+        bindPrivacyBlock(host, (m) => {
+            posterPrivacyChoice = m;
+            posterPrivacyTouched = true;
+            host.querySelector('.pv-origin')?.remove();
+            this.updatePosterSheets();
+        });
     },
 
     /**
@@ -645,7 +719,7 @@ export const exportImageMethods = uiModule({
         const mode = TreeRenderer.getViewMode();
         const counts = new Map<TreeSpacing, number>();
         if (isTreePosterView(mode)) {
-            const meta = posterFooterMeta(mode, applyLivingPrivacy(DataManager.getData(), posterPrivacyMode()));
+            const meta = posterFooterMeta(mode, posterData().data);
             const { format, orientation } = posterPaper();
             for (const spacing of ['normal', 'dense'] as const) {
                 const geom = treePosterGeometry(spacing, meta);

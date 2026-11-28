@@ -23,7 +23,8 @@ import { MQ_PHONE_BAR } from '../breakpoints.js';
 import { formatTreeSize } from '../format.js';
 import { iconSvg } from '../icons.js';
 import { COFFEE_URL } from '../about-links.js';
-import { inferBirthUpperBounds, isLivingPerson, type PrivacyMode } from '../privacy.js';
+import { helpMark } from './help-mark.js';
+import { inferBirthUpperBounds, isLivingPerson, PRIVACY_ORDER, privacyModeLabel, type PrivacyMode } from '../privacy.js';
 import { giftPersonKey, loadGiftMemory, saveGiftMemory } from '../gift-memory.js';
 import {
     buildGiftBatch, buildGiftPackage, estimateGiftSize, GiftOutOfMemory, giftBatchFileName, giftFanShape, giftFileNames, giftNamesLabel, giftStepsFor, isAbortError,
@@ -2713,16 +2714,18 @@ export const giftTreeMethods = uiModule({
 
         if (living > 0) {
             // The other living: today's modes, with what each makes of them.
-            const field = el('label', 'gift-field gift-others');
-            field.appendChild(el('span', 'gift-label', G.othersH));
+            // The modes named and ordered as every output's block (spec 151 §9), the gift's own sentence below.
+            const field = el('div', 'gift-field gift-others');
+            const head = el('span', 'pv-h');
+            const label = el('label', 'gift-label', G.othersH);
+            label.htmlFor = 'gift-others-mode';
+            head.append(label, el('span', 'pv-origin', strings.privacy.originTree), helpMark('privacy'));
+            field.appendChild(head);
             const select = el('select', 'gift-select');
+            select.id = 'gift-others-mode';
             select.dataset.gk = 'others';
-            const P = strings.privacy;
-            const labels: Record<PrivacyMode, string> = {
-                full: P.modeFull, initials: P.modeInitials, anonymous: P.modeAnonymous, minimal: P.modeMinimal,
-            };
-            for (const m of ['initials', 'anonymous', 'minimal', 'full'] as PrivacyMode[]) {
-                const o = el('option', undefined, labels[m]);
+            for (const m of PRIVACY_ORDER) {
+                const o = el('option', undefined, privacyModeLabel(m));
                 o.value = m;
                 o.selected = s.privacy.others === m;
                 select.appendChild(o);

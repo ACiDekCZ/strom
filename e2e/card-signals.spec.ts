@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, card, cardAction } from './helpers.js';
+import { openApp, card, cardAction, choosePrivacyIn } from './helpers.js';
 import { FakeBridge, fakeBridge, openResearch, poll, researchGed as bridgeGed, touchScreenNow } from './research-bridge.js';
 import { FakeVerify, VERIFY_FEATURES, fakeVerify, verifyGed } from './verify-bridge.js';
 
@@ -684,7 +684,7 @@ test.describe('card signals', () => {
             b: { firstName: 'Zdeslava', lastName: 'Kvapilíková', birthDate: '1990', birthSourceIds: ['s1'], story: { text: 'Dnes.', status: 'final' } },
         }, { s1: { id: 's1', title: 'Matrika' } });
         await page.evaluate(() => window.Strom.UI.showPosterDialog());
-        await page.locator('#poster-privacy-mode').selectOption('initials');
+        await choosePrivacyIn(page.locator('body'), '#poster-privacy-section', 'initials');
         const svg = await posterSvg(page);
         expect(svg.match(/<g class="card-status-mark"/g) ?? []).toHaveLength(1);
         expect(svg.match(/<g class="card-story/g) ?? []).toHaveLength(1);

@@ -8,6 +8,7 @@
  */
 
 import { StromData } from './types.js';
+import type { PrivacyMode } from './privacy.js';
 import { StorageManager } from './storage.js';
 import { SettingsManager } from './settings.js';
 import { CryptoSession, EncryptedData } from './crypto.js';
@@ -27,6 +28,12 @@ interface StoredBaseline {
      * without encryption (the text must be held whole to be encrypted).
      */
     blob?: Blob;
+    /**
+     * The protection of the living the share was written with (spec 151 §3):
+     * a change packet against this baseline is filtered the same way on both
+     * sides of its diff. Absent: a share of an older version (not known).
+     */
+    privacy?: PrivacyMode;
 }
 
 /** A baseline over this many bytes is stored as a Blob (StoredBaseline.blob), not as text. */
@@ -37,8 +44,8 @@ export const BASELINE_TEXT_MAX = 64 * 1024 * 1024;
  * is locked, nothing is stored (and "send only changes" won't be offered).
  * Returns true when a baseline was written.
  */
-export async function saveBaseline(treeId: string, exportId: string, data: StromData, now: number): Promise<boolean> {
-    return saveBaselineJson(treeId, exportId, JSON.stringify(data), now);
+export async function saveBaseline(treeId: string, exportId: string, data: StromData, now: number, privacy?: PrivacyMode): Promise<boolean> {
+    return saveBaselineJson(treeId, exportId, JSON.stringify(data), now, privacy);
 }
 
 /**
@@ -47,8 +54,8 @@ export async function saveBaseline(treeId: string, exportId: string, data: Strom
  * over BASELINE_TEXT_MAX is stored as it is; with encryption on it is not
  * kept ("send only changes" is not offered for that export).
  */
-export async function saveBaselineJson(treeId: string, exportId: string, json: string | Blob, now: number): Promise<boolean> {
-    const rec: StoredBaseline = { exportId, treeId, savedAt: now };
+export async function saveBaselineJson(treeId: string, exportId: string, json: string | Blob, now: number, privacy?: PrivacyMode): Promise<boolean> {
+    const rec: StoredBaseline = { exportId, treeId, savedAt: now, ...(privacy ? { privacy } : {}) };
     const large = typeof json !== 'string' && json.size > BASELINE_TEXT_MAX;
     if (SettingsManager.isEncryptionEnabled()) {
         if (!CryptoSession.isUnlocked() || large) return false;
@@ -87,6 +94,12 @@ export async function loadBaseline(exportId: string): Promise<StromData | null> 
 export async function getBaselineTreeId(exportId: string): Promise<string | null> {
     const rec = await StorageManager.get<StoredBaseline>('shareBaselines', exportId);
     return rec?.treeId ?? null;
+}
+
+/** The protection of the living a baseline's share was written with (spec 151 §3); null: not known (an older share, or none). */
+export async function getBaselinePrivacy(exportId: string): Promise<PrivacyMode | null> {
+    const rec = await StorageManager.get<StoredBaseline>('shareBaselines', exportId);
+    return rec?.privacy ?? null;
 }
 
 /** Whether a usable baseline exists for an exportId (decryptable if encrypted). */

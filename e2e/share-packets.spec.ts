@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, createFirstPerson, addRelation, card, cardAction, waitForPersist, mergeCompare, mergeGroup } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, card, cardAction, waitForPersist, mergeCompare, mergeGroup, choosePrivacyIn } from './helpers.js';
 
 /**
  * Collaboration beyond the basic round trip (share.spec.ts, share-diff.spec.ts):
@@ -41,7 +41,13 @@ async function shareOwnerTree(page: Page, testInfo: TestInfo): Promise<string> {
     await expect(share).toBeVisible();
     await share.locator('#share-sender-name').fill('Milan');
     await share.locator('#share-message').fill('Please fill in what you know');
-    await share.locator('#share-privacy-mode').selectOption('full');
+    // The block of every output (spec 151 §3): the Settings' default, said so until chosen by hand.
+    const pv = share.locator('#share-privacy-section');
+    if (await pv.locator('input[type="radio"]').count() > 0) {
+        await expect(pv.locator('input[type="radio"][value="initials"]')).toBeChecked();
+        await expect(pv.locator('.pv-origin')).toBeVisible();
+    }
+    await choosePrivacyIn(share, '#share-privacy-section', 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         share.getByRole('button', { name: 'Create file to send' }).click(),
@@ -84,11 +90,12 @@ async function openSendBack(uncle: Page, scope: 'whole' | 'changes'): Promise<vo
             s.value = 'changes';
             s.dispatchEvent(new Event('change'));
         });
-        // A change file carries no privacy / password choice.
-        await expect(share.locator('#share-privacy-mode')).toBeHidden();
+        // A change file carries no password and no choice of protection: it keeps the original share's (spec 151 §3).
+        await expect(share.locator('#share-privacy-section input[type="radio"]')).toHaveCount(0);
+        await expect(share.locator('#share-privacy-section .pv-line')).toContainText('same protection as the original share');
         await expect(share.locator('#share-password')).toBeHidden();
     } else {
-        await share.locator('#share-privacy-mode').selectOption('full');
+        await choosePrivacyIn(share, '#share-privacy-section', 'full');
     }
 }
 

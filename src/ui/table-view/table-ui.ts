@@ -94,6 +94,9 @@ import {
 } from './table-views.js';
 import { exportDownloadLabel, exportForm, ViewBar, viewNameForm, type ExportFormat, type ExportSummary } from './table-viewbar.js';
 import { buildTableCsv, exportColumnCount, exportsNotLive, tableCsvFileName, type TableCsvInput } from './table-export.js';
+import { protectTableExport } from './table-privacy.js';
+import { SettingsManager } from '../../settings.js';
+import { protectedPersonIds, type PrivacyMode } from '../../privacy.js';
 import { buildTableXlsx } from './table-xlsx.js';
 import {
     applyChecks, bandSeverity, CHECK_COLUMNS, CheckIndex, conflictCells, lineFindings, lineUnion, type CellFinding, type ConflictCell,
@@ -413,6 +416,8 @@ const CHECK_BATCH = 500;
 let exportFormat: ExportFormat = 'csv';
 /** The open Export takes all rows without the filter (1110); each Export opens with the rows shown. */
 let exportUnfiltered = false;
+/** The open Export's protection of the living (spec 151 §8): the Settings' default at each opening (null: not opened). */
+let exportPrivacy: PrivacyMode | null = null;
 
 /** What an export takes from the table shown now (tableExportNow). */
 interface TableExportNow {
@@ -427,6 +432,24 @@ interface TableExportNow {
     filtered: { filter: string; total: number } | null;
 }
 const DISMISS_TOAST_MS = 6000;
+
+/**
+ * The living people an export's rows are about (spec 151 §8, B2: none → one
+ * sentence, no choice): the people, a union's partners, an event's people;
+ * sources: any living person of the tree (a source can name them).
+ */
+function exportLivingRows(input: TableCsvInput): number {
+    const living = new Set<string>(protectedPersonIds(input.model.data));
+    if (input.type === 'sources') return living.size;
+    const seen = new Set<string>();
+    for (const row of input.rows) {
+        const ids = row.kind === 'person' ? [row.id]
+            : row.kind === 'union' ? [row.p1?.id, row.p2?.id]
+                : row.kind === 'event' ? row.persons.map(p => p.id) : [];
+        for (const id of ids) if (id && living.has(id)) seen.add(id);
+    }
+    return seen.size;
+}
 
 function whenIdle(fn: (deadline: { timeRemaining(): number } | null) => void): void {
     const ric = (window as Window & { requestIdleCallback?: (cb: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number })
@@ -3370,6 +3393,7 @@ export const tableMethods = uiModule({
         if (!now) return;
         const t = strings.table;
         exportUnfiltered = false;
+        exportPrivacy = SettingsManager.getOutputPrivacy();
         const csv = buildTableCsv(now.input);
         const all = now.filtered ? this.tableExportNow(true) : null;
         const sum: ExportSummary = {
@@ -3380,7 +3404,10 @@ export const tableMethods = uiModule({
             exportFormat = f;
             const btn = form.closest('.tv-fpanel, .tv-fsheet')?.querySelector('.tv-fpanel-apply, .tv-fs-apply');
             if (btn) btn.textContent = exportDownloadLabel(f);
-        }, (rows) => { exportUnfiltered = rows; });
+        }, (rows) => { exportUnfiltered = rows; }, {
+            mode: exportPrivacy, origin: 'settings', living: exportLivingRows(now.input),
+            onChange: (mode) => { exportPrivacy = mode; },
+        });
         this.showTableFilterForm(mounted.exportBtn, '', form, () => { void this.downloadTableExport(); }, {
             applyLabel: exportDownloadLabel(exportFormat), ariaLabel: t.export, cls: 'tv-xpanel', noCancel: true,
         });
@@ -3391,9 +3418,11 @@ export const tableMethods = uiModule({
      * rows (§8): the panel closed by Download, the toolbar's Export says "Saving the file…" first (at once for a large
      * table: the page cannot paint while it builds), then the toast; resolves when the file is handed over.
      */
-    async downloadTableExport(format: ExportFormat = exportFormat, unfiltered: boolean = exportUnfiltered): Promise<void> {
-        const now = this.tableExportNow(unfiltered);
-        if (!now) return;
+    async downloadTableExport(format: ExportFormat = exportFormat, unfiltered: boolean = exportUnfiltered,
+        privacy: PrivacyMode = exportPrivacy ?? SettingsManager.getOutputPrivacy()): Promise<void> {
+        const shown = this.tableExportNow(unfiltered);
+        if (!shown) return;
+        const now = this.protectedTableExport(shown, privacy);
         const btn = mounted?.exportBtn;
         const make = (): void => this.saveTableExport(now, format);
         if (!btn?.isConnected) { make(); return; }
@@ -3401,6 +3430,21 @@ export const tableMethods = uiModule({
         // A phone has Export in ⋯ (the toolbar's button hidden): the state goes to a progress toast (§4, §2).
         await runBusy(btn, async () => { await nextPaint(); make(); },
             { heavy: cells >= TABLE_EXPORT_SHOWN_AT_ONCE ? 'now' : true, label: strings.busy.savingFile, toastWhenGone: true });
+    },
+
+    /**
+     * The export under the protection of the living (spec 151 §8): the rows
+     * from the protected data, the living's columns empty but the name; no
+     * findings in the XLSX (they would name the living). Full: as it is.
+     */
+    protectedTableExport(now: TableExportNow, privacy: PrivacyMode): TableExportNow {
+        if (privacy === 'full') return now;
+        const tree = treeKey();
+        const st = stateOf(tree).types[now.type];
+        const scope = now.type === 'sources' ? null : this.tableWindowScope();
+        const input = protectTableExport(now.input, privacy, new Date().getFullYear(),
+            now.input.groups ? (m, rows) => this.tableExportGroups(m, now.type, st, scope, rows) : undefined);
+        return { ...now, input, checks: null };
     },
 
     /** The export built and handed to the browser, and its toast. */
@@ -3436,14 +3480,49 @@ export const tableMethods = uiModule({
     },
 
     /**
-     * ⋯ of a list › Export › CSV (spec 084 §12): downloaded at once — the
-     * People table's columns as the Table has them, # first (and Done of a
-     * work list), the list's people in its order, `{tree}_{list}_{day}.csv`.
+     * ⋯ of a list › Export › CSV (spec 084 §12): the Table's Export panel
+     * (spec 151 §8) without the Rows group, CSV only, with the protection of
+     * the living; Download writes `{tree}_{list}_{day}.csv`.
      */
     exportPersonListCsv(listId: string): void {
+        const built = this.personListCsvInput(listId);
+        if (!built) return;
+        const t = strings.table;
+        const { input, file, name } = built;
+        let privacy = SettingsManager.getOutputPrivacy();
+        let csv: ReturnType<typeof buildTableCsv>;
+        let living: number;
+        try {
+            csv = buildTableCsv(input);
+            living = exportLivingRows(input);
+        } finally {
+            built.restore();
+        }
+        const sum: ExportSummary = { items: csv.items, columns: csv.columns, files: { csv: file, xlsx: file } };
+        const form = exportForm('persons', sum, 'csv', () => {}, () => {}, {
+            mode: privacy, origin: 'settings', living, list: { name },
+            onChange: (mode) => { privacy = mode; },
+        });
+        // Anchored to the list's ⋯ (the overview's row or the open list's); on a phone a sheet.
+        const anchor = document.querySelector<HTMLElement>(`#person-lists-modal [data-act="menu-detail"]`)
+            ?? document.querySelector<HTMLElement>(`#person-lists-modal .pl-row[data-list="${CSS.escape(listId)}"] .pl-dots`)
+            ?? document.querySelector<HTMLElement>('#person-lists-modal')
+            ?? document.body;
+        this.showTableFilterForm(anchor, t.exportListTitle, form, () => { this.savePersonListCsv(listId, privacy); }, {
+            applyLabel: exportDownloadLabel('csv'), ariaLabel: t.exportListTitle, cls: 'tv-xpanel', noCancel: true,
+        });
+    },
+
+    /**
+     * The list's CSV as the Table would write it (spec 084 §12): the People
+     * table's columns as the Table has them, # first (and Done of a work
+     * list), the list's people in its order; the scope's cells set while it
+     * is built (`restore` puts the model's own back).
+     */
+    personListCsvInput(listId: string): { input: TableCsvInput; file: string; name: string; restore: () => void } | null {
         const list = DataManager.getPersonList(listId);
         const scope = tableScopeOf(listId);
-        if (!list || !scope) return;
+        if (!list || !scope) return null;
         const data = DataManager.getData();
         const lang = getCurrentLanguage();
         const homeId = TreeRenderer.getFocusPersonId();
@@ -3457,23 +3536,32 @@ export const tableMethods = uiModule({
         applyResearch(m, this.tableResearchEnv(data, rev, m));
         const before = m.ctx.scope;
         applyScopeCells(m, scope);
+        const st = stateOf(tree).types.persons;
+        const columns = [...leadColumnsOf(scope), ...shownColumns('persons', st, false).columns];
+        const input: TableCsvInput = { model: m, type: 'persons', rows: scopeRows(m, 'persons', scope), columns, pass: null };
+        const treeName = (tree && TreeManager.getTreeMetadata(tree as TreeId)?.name) || '';
+        const name = listDisplayName(list);
+        const file = tableCsvFileName(treeName, name, new Date(), 'csv');
+        return { input, file, name, restore: () => { m.ctx.scope = before; } };
+    },
+
+    /** Download the list's CSV under the protection chosen (spec 151 §8) and say what went in. */
+    savePersonListCsv(listId: string, privacy: PrivacyMode): void {
+        const built = this.personListCsvInput(listId);
+        if (!built) return;
         try {
-            const st = stateOf(tree).types.persons;
-            const columns = [...leadColumnsOf(scope), ...shownColumns('persons', st, false).columns];
-            const csv = buildTableCsv({ model: m, type: 'persons', rows: scopeRows(m, 'persons', scope), columns, pass: null });
-            const treeName = (tree && TreeManager.getTreeMetadata(tree as TreeId)?.name) || '';
-            const file = tableCsvFileName(treeName, listDisplayName(list), new Date(), 'csv');
+            const csv = buildTableCsv(protectTableExport(built.input, privacy));
             const url = URL.createObjectURL(new Blob([csv.csv], { type: 'text/csv;charset=utf-8' }));
             const a = document.createElement('a');
             a.href = url;
-            a.download = file;
+            a.download = built.file;
             document.body.appendChild(a);
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 0);
-            this.showToast(strings.table.exportedToast.p(file, csv.items, csv.lines, csv.columns), 5000);
+            this.showToast(strings.table.exportedToast.p(built.file, csv.items, csv.lines, csv.columns), 5000);
         } finally {
-            m.ctx.scope = before;
+            built.restore();
         }
     },
 

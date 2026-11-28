@@ -14,7 +14,7 @@
 
 import { strings } from '../../strings.js';
 import { neutralizeFormula } from '../../csv-export.js';
-import { cellOf, cellPlainText, columnLabel, type ColumnDef } from './table-columns.js';
+import { cellOf, cellOf as cellAt, cellPlainText, columnLabel, emptyCell, type ColumnDef } from './table-columns.js';
 import type { CellValue, RowType, TableModel, TableRow } from './table-model.js';
 import { passingUnions, type UnionPredicate } from './table-subrows.js';
 
@@ -63,6 +63,8 @@ export interface TableCsvInput {
      * in each; absent: not grouped.
      */
     groups?: readonly { group: string; row: TableRow }[] | null;
+    /** A cell written empty (spec 151 §8: a living person's columns besides the protected name). */
+    blank?: ((row: TableRow, col: ColumnDef) => boolean) | null;
 }
 
 export interface TableCsv {
@@ -145,6 +147,9 @@ export function buildExportTable(input: TableCsvInput): ExportTable {
         }
         lines.push({ row, union, continuation, cells, texts });
     };
+    const blank = input.blank;
+    const cellOf = (m: TableModel, row: TableRow, col: ColumnDef, union?: number): CellValue =>
+        (blank?.(row, col) ? emptyCell(col.computed) : cellAt(m, row, col, union));
     const entries = input.groups ?? rows.map(row => ({ group: '', row }));
     for (const { group: g, row } of entries) {
         group = g;

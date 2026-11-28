@@ -439,6 +439,20 @@ export async function chooseExportPrivacy(
     if (await radio.count() > 0) await radio.check();
 }
 
+/**
+ * Pick the protection of the living in an output's block (spec 151 §3, §4:
+ * the share dialog's `#share-privacy-section`, the poster's
+ * `#poster-privacy-section`). Without living people there is no choice.
+ */
+export async function choosePrivacyIn(
+    root: Locator, host: string,
+    mode: 'full' | 'initials' | 'minimal' | 'anonymous' | string
+): Promise<void> {
+    const radio = root.locator(`${host} input[type="radio"][value="${mode}"]`);
+    await expect(root.locator(host)).toBeAttached();
+    if (await radio.count() > 0) await radio.check();
+}
+
 export async function exportTreeJson(
     page: Page,
     privacy: 'full' | 'initials' | 'minimal' | 'anonymous' = 'full'

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { pathToFileURL } from 'url';
 import { writeFileSync } from 'fs';
-import { openApp, createFirstPerson, card, addRelation, mergeCompare, mergeGroup } from './helpers.js';
+import { openApp, createFirstPerson, card, addRelation, mergeCompare, mergeGroup, choosePrivacyIn } from './helpers.js';
 
 /**
  * Change packets ("send only changes"): the sender shares a whole tree; the
@@ -19,7 +19,7 @@ test('change packet round-trip: preview names the change, Accept applies with un
     const share = page.locator('#share-modal');
     await expect(share).toBeVisible();
     await share.locator('#share-sender-name').fill('Milan');
-    await share.locator('#share-privacy-mode').selectOption('full');
+    await choosePrivacyIn(share, '#share-privacy-section', 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         share.getByRole('button', { name: 'Create file to send' }).click(),
@@ -110,7 +110,7 @@ test('change packet preview: Review in detail opens the merge wizard', async ({ 
     const share = page.locator('#share-modal');
     await expect(share).toBeVisible();
     await share.locator('#share-sender-name').fill('Milan');
-    await share.locator('#share-privacy-mode').selectOption('full');
+    await choosePrivacyIn(share, '#share-privacy-section', 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         share.getByRole('button', { name: 'Create file to send' }).click(),

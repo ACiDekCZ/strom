@@ -16,7 +16,8 @@ import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
 import { classifyShareFile } from '../share.js';
 import { strings } from '../strings.js';
-import { PrivacyMode } from '../privacy.js';
+import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
+import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
 import { EmbeddedDataEnvelope, PersonId, StromData, TreeId } from '../types.js';
 import { uiModule } from './module.js';
 import { activatedElement, busyLocal, busyToast, runHeavy } from './busy.js';
@@ -48,6 +49,13 @@ export const shareUiMethods = uiModule({
     pendingChangePacketBase: null as StromData | null,
     /** The person's family tree the share dialog sends (opened from Export's person scope, spec 093 §10). */
     sharePersonScope: null as { ids: Set<PersonId>; defaultPersonId?: PersonId; name: string } | null,
+    /** The protection of the living the share dialog has (spec 151 §3): the Settings' default until chosen by hand. */
+    sharePrivacyMode: 'initials' as PrivacyMode,
+    sharePrivacyTouched: false,
+    /** The protection the original share was written with (for "Only the changes"); null: not known. */
+    shareChangesPrivacy: null as PrivacyMode | null,
+    /** The living people of each scope, counted once per opening (B2). */
+    shareLivingCounts: new Map<string, number>(),
 
     // ==================== SHARE DIALOG ====================
 
@@ -64,8 +72,11 @@ export const shareUiMethods = uiModule({
         if (msgInput) msgInput.value = '';
         const pwdInput = document.getElementById('share-password') as HTMLInputElement | null;
         if (pwdInput) pwdInput.value = '';
-        const privacy = document.getElementById('share-privacy-mode') as HTMLSelectElement | null;
-        if (privacy) privacy.value = 'initials';
+        // The protection of the living (spec 151 §3): the Settings' default at each opening.
+        this.sharePrivacyMode = SettingsManager.getOutputPrivacy();
+        this.sharePrivacyTouched = false;
+        this.shareChangesPrivacy = null;
+        this.shareLivingCounts = new Map();
         const scope = document.getElementById('share-scope') as HTMLSelectElement | null;
         const personOpt = document.getElementById('share-scope-person') as HTMLOptionElement | null;
         if (personOpt) {
@@ -91,20 +102,65 @@ export const shareUiMethods = uiModule({
         const treeId = TreeManager.getActiveTreeId();
         const meta = treeId ? TreeManager.getTreeMetadata(treeId) : null;
         let show = false;
+        let privacy: PrivacyMode | null = null;
         if (meta?.receivedExportId) {
-            const { hasBaseline } = await import('../share-baselines.js');
+            const { hasBaseline, getBaselinePrivacy } = await import('../share-baselines.js');
             show = await hasBaseline(meta.receivedExportId);
+            if (show) privacy = await getBaselinePrivacy(meta.receivedExportId);
         }
         opt.style.display = show ? '' : 'none';
+        this.shareChangesPrivacy = privacy;
+        if ((document.getElementById('share-scope') as HTMLSelectElement | null)?.value === 'changes') this.renderSharePrivacyBlock();
     },
 
-    /** Change-packets carry no privacy/password — hide those inputs for it. */
+    /** The living people of what a scope sends (B2): the tree, the view's branch or the person's family tree. */
+    shareLivingCount(scope: string): number {
+        const known = this.shareLivingCounts.get(scope);
+        if (known !== undefined) return known;
+        const data = scope === 'branch' ? TreeRenderer.getFocusedData()
+            : scope === 'person' && this.sharePersonScope ? scopedExportData(DataManager.getData(), this.sharePersonScope)
+                : DataManager.getData();
+        const n = data ? countLivingPersons(data) : 0;
+        this.shareLivingCounts.set(scope, n);
+        return n;
+    },
+
+    /**
+     * The block "Protecting living people" of the share dialog (spec 151 §3):
+     * the Settings' default (or the mode chosen by hand); "Only the changes"
+     * chooses nothing — its line says the original share's protection, or
+     * that it is not known and the Settings' default is used.
+     */
+    renderSharePrivacyBlock(): void {
+        const host = document.getElementById('share-privacy-section');
+        if (!host) return;
+        const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value || 'whole';
+        if (scope === 'changes') {
+            const known = this.shareChangesPrivacy;
+            const label = `<b>${esc(privacyModeLabel(known ?? SettingsManager.getOutputPrivacy()))}</b>`;
+            const line = known ? strings.shareDiff.samePrivacy(label) : strings.shareDiff.privacyUnknown(label);
+            host.innerHTML = privacyBlockHtml({ name: 'share-privacy', mode: known ?? SettingsManager.getOutputPrivacy(), origin: null, heading: 'field', living: 1, line });
+            bindPrivacyBlock(host, () => {});
+            return;
+        }
+        host.innerHTML = privacyBlockHtml({
+            name: 'share-privacy', mode: this.sharePrivacyMode, origin: this.sharePrivacyTouched ? null : 'settings',
+            heading: 'field', living: this.shareLivingCount(scope),
+        });
+        bindPrivacyBlock(host, (mode) => {
+            this.sharePrivacyMode = mode;
+            this.sharePrivacyTouched = true;
+            // Chosen by hand: no longer "default from Settings".
+            host.querySelector('.pv-origin')?.remove();
+        });
+    },
+
+    /** Change-packets carry no password and keep the original share's protection (spec 151 §3). */
     onShareScopeChange(): void {
         const isChanges = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value === 'changes';
-        const priv = (document.getElementById('share-privacy-mode') as HTMLElement | null)?.closest('.form-group') as HTMLElement | null;
         const pwd = (document.getElementById('share-password') as HTMLElement | null)?.closest('.form-group') as HTMLElement | null;
-        if (priv) priv.style.display = isChanges ? 'none' : '';
         if (pwd) pwd.style.display = isChanges ? 'none' : '';
+        this.renderSharePrivacyBlock();
         // One narration line explaining where the change file should go.
         const hint = document.getElementById('share-changes-hint') as HTMLElement | null;
         if (hint) hint.style.display = isChanges ? '' : 'none';
@@ -128,7 +184,9 @@ export const shareUiMethods = uiModule({
         const senderName = typedName || strings.share.unknownSender;
         const senderMessage = val('share-message').trim().slice(0, 500) || undefined;
         const password = val('share-password') || null;
-        const privacyMode = ((document.getElementById('share-privacy-mode') as HTMLSelectElement | null)?.value || 'initials') as PrivacyMode;
+        const host = document.getElementById('share-privacy-section');
+        // No living people (the block is one sentence): the default stays, nothing is filtered anyway.
+        const privacyMode = (host ? privacyBlockMode(host) : null) ?? this.sharePrivacyMode;
         const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value || 'whole';
 
         const share = {
@@ -233,7 +291,9 @@ export const shareUiMethods = uiModule({
                 envelope.senderName || strings.share.unknownSender);
             // Keep the received data as a baseline so B can later send only changes.
             const { saveBaseline } = await import('../share-baselines.js');
-            void expandedData(DataManager.getData()).then(data => saveBaseline(treeId, envelope.exportId, data, Date.now())).catch(() => {});
+            // With the protection it was shared with: the changes sent back keep it (spec 151 §3).
+            const privacy = PRIVACY_ORDER.includes(envelope.privacy as PrivacyMode) ? envelope.privacy : undefined;
+            void expandedData(DataManager.getData()).then(data => saveBaseline(treeId, envelope.exportId, data, Date.now(), privacy)).catch(() => {});
             try { localStorage.removeItem(COLLAB_HIDE_KEY(treeId)); } catch { /* ignore */ }
         }
         this.updateCollabBar();
@@ -280,13 +340,16 @@ export const shareUiMethods = uiModule({
         const meta = TreeManager.getTreeMetadata(treeId);
         const baseId = meta?.receivedExportId;
         if (!baseId) return;
-        const { loadBaseline } = await import('../share-baselines.js');
+        const { loadBaseline, getBaselinePrivacy } = await import('../share-baselines.js');
         const base = await loadBaseline(baseId);
         if (!base) { this.showAlert(strings.shareDiff.baselineMissing, 'warning'); return; }
 
-        const { buildChangePacket, isEmptyPacket } = await import('../share-diff.js');
+        const { buildProtectedChangePacket, isEmptyPacket } = await import('../share-diff.js');
         const treeName = meta?.name;
-        const packet = buildChangePacket(base, await expandedData(DataManager.getData()), { baseExportId: baseId, senderName, ...(senderMessage ? { senderMessage } : {}), ...(treeName ? { treeName } : {}) });
+        // The original share's protection on both sides of the diff (spec 151 §3); not known: the Settings' default.
+        const privacy = (await getBaselinePrivacy(baseId)) ?? SettingsManager.getOutputPrivacy();
+        const packet = buildProtectedChangePacket(base, await expandedData(DataManager.getData()), privacy,
+            { baseExportId: baseId, senderName, ...(senderMessage ? { senderMessage } : {}), ...(treeName ? { treeName } : {}) });
         if (isEmptyPacket(packet)) { this.showToast(strings.shareDiff.noChanges); return; }
 
         const safe = safeFileName(treeName, 'strom');

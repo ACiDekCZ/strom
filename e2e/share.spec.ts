@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, createFirstPerson, card, addRelation, mergeCompare, mergeGroup } from './helpers.js';
+import { openApp, createFirstPerson, card, addRelation, mergeCompare, mergeGroup, choosePrivacyIn } from './helpers.js';
 
 /**
  * Collaboration round-trip ("send to a relative"):
@@ -20,7 +20,7 @@ test('share round-trip: welcome, collaboration bar, reply merge offer', { tag: '
     await expect(share).toBeVisible();
     await share.locator('#share-sender-name').fill('Milan');
     await share.locator('#share-message').fill('Doplň prosím, co víš!');
-    await share.locator('#share-privacy-mode').selectOption('full');
+    await choosePrivacyIn(share, '#share-privacy-section', 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         share.getByRole('button', { name: 'Create file to send' }).click(),
@@ -52,7 +52,7 @@ test('share round-trip: welcome, collaboration bar, reply merge offer', { tag: '
     const uncleShare = uncle.locator('#share-modal');
     await expect(uncleShare).toBeVisible();
     await uncleShare.locator('#share-sender-name').fill('Strejda');
-    await uncleShare.locator('#share-privacy-mode').selectOption('full');
+    await choosePrivacyIn(uncleShare, '#share-privacy-section', 'full');
     const [reply] = await Promise.all([
         uncle.waitForEvent('download'),
         uncleShare.getByRole('button', { name: 'Create file to send' }).click(),

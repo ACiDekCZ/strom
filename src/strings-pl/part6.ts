@@ -1141,6 +1141,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
     shareDiff: {
         scopeChanges: 'Tylko zmiany od ostatniego udostępnienia',
         changesHint: 'Wysyła tylko uzupełnienia. Plik wraca do osoby, która udostępniła drzewo.',
+        samePrivacy: (mode: string) => `Zmiany są udostępniane z tą samą ochroną co pierwotne udostępnienie: ${mode}.`,
+        privacyUnknown: (mode: string) => `Pierwotna ochrona nie jest znana (udostępnienie ze starszej wersji); użyta zostanie domyślna z Ustawień: ${mode}.`,
         packetSaved: 'Zapisano plik ze zmianami',
         noChanges: 'Od ostatniego udostępnienia nic się nie zmieniło',
         baselineMissing: 'Brak stanu bazowego dla tych zmian – lepiej poprosić o cały plik',

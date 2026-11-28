@@ -13,6 +13,8 @@
 
 import { strings } from '../../strings.js';
 import { ROW_KEY, type RowType } from './table-model.js';
+import type { PrivacyMode } from '../../privacy.js';
+import { bindPrivacyTvRows, privacyTvRows, type PrivacyOrigin } from '../privacy-block.js';
 
 export interface ViewBarState {
     name: string;
@@ -182,9 +184,23 @@ function radioGroup<T extends string>(picks: HTMLButtonElement[], attr: string, 
  * (the default, the count and the filter said) or all without the filter;
  * a change calls `onRows` and updates what goes in.
  */
+/**
+ * The export panel's protection of the living (spec 151 §8): the mode (the
+ * Settings' default, `origin` until chosen by hand), the living it would
+ * protect (none: one sentence) and the change; `list` makes it the list's
+ * CSV panel (CSV only, no Rows group, its own what-line).
+ */
+export interface ExportPrivacy {
+    mode: PrivacyMode;
+    origin: PrivacyOrigin;
+    living: number;
+    onChange: (mode: PrivacyMode) => void;
+    list?: { name: string };
+}
+
 export function exportForm(
     type: RowType, sum: ExportSummary, format: ExportFormat, onFormat: (f: ExportFormat) => void,
-    onRows: (all: boolean) => void = () => {},
+    onRows: (all: boolean) => void = () => {}, privacy?: ExportPrivacy,
 ): HTMLElement {
     const t = strings.table;
     const k = ROW_KEY[type];
@@ -201,14 +217,33 @@ export function exportForm(
             + ` <span class="tv-xopt-note">${esc(t.exportFilterNote(f.filter))}</span>`)
           + pick('data-rows', 'all', false, esc(t.exportUnfiltered[k](f.total)))
         : opt(t.exportAll[k](sum.items));
+    const list = privacy?.list;
+    if (list) format = 'csv';
+    // A living person's row keeps the protected name only (spec 151 §8): the what-line says so.
+    let protecting = !!privacy && privacy.living > 0 && privacy.mode !== 'full';
+    const what = (base: string): string => (protecting ? `${base} ${t.exportPrivacyWhat}` : base);
+    const baseWhat = (all: boolean): string => (list ? t.exportListWhat(list.name, sum.items)
+        : all && f ? t.exportWhatAll[k](f.columnsAll) : t.exportWhat[k](sum.columns));
+    let all = false;
     el.innerHTML = `<div class="tv-xlab" id="tv-xf-format">${esc(t.exportFormat)}</div>`
-        + `<div class="tv-xformats" role="radiogroup" aria-labelledby="tv-xf-format">${pick('data-format', 'csv', format === 'csv', esc(t.exportCsv))}${pick('data-format', 'xlsx', format === 'xlsx', esc(t.exportXlsx))}</div>`
+        + `<div class="tv-xformats" role="radiogroup" aria-labelledby="tv-xf-format">${pick('data-format', 'csv', format === 'csv', esc(t.exportCsv))}${list ? '' : pick('data-format', 'xlsx', format === 'xlsx', esc(t.exportXlsx))}</div>`
         + '<div class="tv-xsep" role="separator"></div>'
-        + `<div class="tv-xlab" id="tv-xf-rows">${esc(t.exportRows)}</div>`
-        + `<div class="tv-xrows" role="radiogroup" aria-labelledby="tv-xf-rows">${rows}</div>`
+        + (list ? '' : `<div class="tv-xlab" id="tv-xf-rows">${esc(t.exportRows)}</div>`
+            + `<div class="tv-xrows" role="radiogroup" aria-labelledby="tv-xf-rows">${rows}</div>`
+            + (privacy ? '<div class="tv-xsep" role="separator"></div>' : ''))
+        + (privacy ? privacyTvRows({ mode: privacy.mode, origin: privacy.origin, living: privacy.living }) : '')
         + '<div class="tv-xsep" role="separator"></div>'
         + `<p class="tv-xfile">${esc(t.exportFile(sum.files[format]))}</p>`
-        + `<p class="tv-xwhat">${esc(t.exportWhat[k](sum.columns))}</p>`;
+        + `<p class="tv-xwhat">${esc(what(baseWhat(false)))}</p>`;
+    if (privacy && privacy.living > 0) {
+        bindPrivacyTvRows(el, (mode) => {
+            protecting = mode !== 'full';
+            el.querySelector('.tv-xwhat')!.textContent = what(baseWhat(all));
+            // Chosen by hand: no longer "default from Settings".
+            el.querySelector('.pv-origin')?.remove();
+            privacy.onChange(mode);
+        });
+    }
     radioGroup<ExportFormat>([...el.querySelectorAll<HTMLButtonElement>('[data-format]')], 'data-format', (v) => {
         el.querySelector('.tv-xfile')!.textContent = t.exportFile(sum.files[v]);
         if (v !== format) {
@@ -216,10 +251,9 @@ export function exportForm(
             onFormat(v);
         }
     });
-    if (f) {
-        let all = false;
+    if (f && !list) {
         radioGroup<'shown' | 'all'>([...el.querySelectorAll<HTMLButtonElement>('[data-rows]')], 'data-rows', (v) => {
-            el.querySelector('.tv-xwhat')!.textContent = v === 'all' ? t.exportWhatAll[k](f.columnsAll) : t.exportWhat[k](sum.columns);
+            el.querySelector('.tv-xwhat')!.textContent = what(baseWhat(v === 'all'));
             if ((v === 'all') !== all) {
                 all = v === 'all';
                 onRows(all);

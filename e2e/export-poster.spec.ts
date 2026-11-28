@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, createFirstPerson, card } from './helpers.js';
+import { openApp, createFirstPerson, card, choosePrivacyIn } from './helpers.js';
 
 test('export dialog: privacy select applies; JSON download hides living names with initials', async ({ page }) => {
     await openApp(page);
@@ -114,7 +114,12 @@ test('poster SVG applies the living-privacy filter', async ({ page }) => {
     await page.evaluate(() => window.Strom.UI.showPosterDialog());
     const poster = page.locator('#poster-modal');
     await expect(poster).toBeVisible();
-    await poster.locator('#poster-privacy-mode').selectOption('initials');
+    // The block of every output (spec 151 §4): the Settings' default, said so; the preview already protected.
+    const block = poster.locator('#poster-privacy-section');
+    await expect(block.locator('input[type="radio"][value="initials"]')).toBeChecked();
+    await expect(block.locator('.pv-origin')).toBeVisible();
+    await choosePrivacyIn(poster, '#poster-privacy-section', 'anonymous');
+    await expect(block.locator('.pv-origin')).toHaveCount(0);
 
     const [download] = await Promise.all([
         page.waitForEvent('download'),
@@ -122,7 +127,22 @@ test('poster SVG applies the living-privacy filter', async ({ page }) => {
     ]);
     const svg = readFileSync(await download.path(), 'utf-8');
     expect(svg).not.toContain('Alice');
-    expect(svg).toContain('A.');
+    expect(svg).toContain('Living person');
+
+    // The page keeps the choice while it is open (spec 151 §4).
+    await page.evaluate(() => window.Strom.UI.closePosterDialog());
+    await page.evaluate(() => window.Strom.UI.showPosterDialog());
+    await expect(block.locator('input[type="radio"][value="anonymous"]')).toBeChecked();
+});
+
+test('poster without living people: one sentence, no choice (spec 151 B2)', async ({ page }) => {
+    await openApp(page);
+    await createFirstPerson(page, 'Brannoc', 'Quillary', { gender: 'male', birthDate: '1801' });
+    await page.evaluate(() => window.Strom.UI.showPosterDialog());
+    const poster = page.locator('#poster-modal');
+    await expect(poster).toBeVisible();
+    await expect(poster.locator('#poster-privacy-section .pv-none')).toBeVisible();
+    await expect(poster.locator('#poster-privacy-section input[type="radio"]')).toHaveCount(0);
 });
 
 test('fan view: poster downloads an SVG containing fan sectors', async ({ page }) => {

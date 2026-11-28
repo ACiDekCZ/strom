@@ -7651,6 +7651,9 @@ const stringsEN = {
     shareDiff: {
         scopeChanges: 'Only the changes since the last share',
         changesHint: 'This sends only the additions made here. Send the file back to whoever shared the tree.',
+        // The protection of "Only the changes" (spec 151 §3): `mode` is the mode's label, already marked up.
+        samePrivacy: (mode: string) => `Changes are shared with the same protection as the original share: ${mode}.`,
+        privacyUnknown: (mode: string) => `The original protection is not known (a share from an older version); the default from Settings is used: ${mode}.`,
         packetSaved: 'Change file saved',
         noChanges: 'Nothing has changed since the last share',
         baselineMissing: 'The baseline for these changes is missing — ask for the whole file instead',
@@ -9211,7 +9214,6 @@ const stringsEN = {
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Protecting living people in outputs',
         settingDesc: 'Prefills export, sharing, the poster, the table and the house page. The book, the pages, the gift and the person page remember the choice for each tree. Backups and transfers stay complete.',
-        tooltip: 'Hide details of people who are probably still alive when the tree leaves the family. The structure stays intact.',
         stripPhotos: 'Export without photos & attachments',
         // Granular export content (R8)
         contentLabel: 'Content',
@@ -12449,6 +12451,10 @@ const stringsEN = {
         exportFilterNote: (list: string) => `(filter: ${list})`,
         exportUnfiltered: { p: (n: number) => `All people without the filter · ${numEn(n)}`, u: (n: number) => `All unions without the filter · ${numEn(n)}`, e: (n: number) => `All events without the filter · ${numEn(n)}`, s: (n: number) => `All sources without the filter · ${numEn(n)}` },
         exportWhatAll: { p: (k: number) => `${nEn(k, 'column', 'columns')} in the table's order, sort as now, without the filter, unions as continuation rows.`, u: (k: number) => `${nEn(k, 'column', 'columns')} in the table's order, sort as now, without the filter.`, e: (k: number) => `${nEn(k, 'column', 'columns')} in the table's order, sort as now, without the filter.`, s: (k: number) => `${nEn(k, 'column', 'columns')} in the table's order, sort as now, without the filter.` },
+        // The export under the protection of the living (spec 151 §8) and the list's CSV panel.
+        exportPrivacyWhat: 'Living people: name as protected, other columns empty.',
+        exportListTitle: 'List CSV',
+        exportListWhat: (name: string, n: number) => `List “${name}” · ${nEn(n, 'person', 'people')}, the list's columns.`,
         exportDownload: 'Download CSV',
         exportDownloadXlsx: 'Download XLSX',
         csvUnionCol: 'Union',
@@ -21121,6 +21127,8 @@ const stringsCZ: StringsType = {
     shareDiff: {
         scopeChanges: 'Jen změny od posledního sdílení',
         changesHint: 'Pošle jen doplnění. Soubor patří zpět tomu, kdo strom sdílel.',
+        samePrivacy: (mode: string) => `Změny se sdílejí se stejnou ochranou jako původní sdílení: ${mode}.`,
+        privacyUnknown: (mode: string) => `Původní ochrana není známá (sdílení ze starší verze), použije se výchozí z Nastavení: ${mode}.`,
         packetSaved: 'Soubor se změnami uložen',
         noChanges: 'Od posledního sdílení se nic nezměnilo',
         baselineMissing: 'Chybí baseline pro tyto změny — je lepší vyžádat si celý soubor',
@@ -22662,7 +22670,6 @@ const stringsCZ: StringsType = {
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Ochrana žijících ve výstupech',
         settingDesc: 'Předvyplní export, sdílení, plakát, tabulku a stránku domu. Kniha, stránky, dárek a stránka osoby si pamatují volbu pro každý strom. Zálohy a přenos zůstávají plné.',
-        tooltip: 'Skryje údaje o osobách, které pravděpodobně žijí, když strom opouští rodinu. Struktura zůstane zachována.',
         stripPhotos: 'Exportovat bez fotek a příloh',
         // Granular export content (R8)
         contentLabel: 'Obsah',
@@ -25821,6 +25828,9 @@ const stringsCZ: StringsType = {
         exportFilterNote: (list: string) => `(platí filtr: ${list})`,
         exportUnfiltered: { p: (n: number) => `Všechny osoby bez filtru · ${numCs(n)}`, u: (n: number) => `Všechny svazky bez filtru · ${numCs(n)}`, e: (n: number) => `Všechny události bez filtru · ${numCs(n)}`, s: (n: number) => `Všechny prameny bez filtru · ${numCs(n)}` },
         exportWhatAll: { p: (k: number) => `${nCs(k, 'sloupec', 'sloupce', 'sloupců')} v pořadí tabulky, řazení jako teď, bez filtru, svazky jako pokračovací řádky.`, u: (k: number) => `${nCs(k, 'sloupec', 'sloupce', 'sloupců')} v pořadí tabulky, řazení jako teď, bez filtru.`, e: (k: number) => `${nCs(k, 'sloupec', 'sloupce', 'sloupců')} v pořadí tabulky, řazení jako teď, bez filtru.`, s: (k: number) => `${nCs(k, 'sloupec', 'sloupce', 'sloupců')} v pořadí tabulky, řazení jako teď, bez filtru.` },
+        exportPrivacyWhat: 'Žijící: jméno podle ochrany, ostatní sloupce prázdné.',
+        exportListTitle: 'CSV seznamu',
+        exportListWhat: (name: string, n: number) => `Seznam „${name}“ · ${nCs(n, 'osoba', 'osoby', 'osob')}, sloupce seznamu.`,
         exportDownload: 'Stáhnout CSV',
         exportDownloadXlsx: 'Stáhnout XLSX',
         csvUnionCol: 'Svazek',
@@ -34345,6 +34355,8 @@ const stringsDE: StringsType = {
     shareDiff: {
         scopeChanges: 'Nur die Änderungen seit dem letzten Teilen',
         changesHint: 'Dies sendet nur die eigenen Ergänzungen. Die Datei an die Person zurückschicken, die den Stammbaum geteilt hat.',
+        samePrivacy: (mode: string) => `Änderungen werden mit demselben Schutz wie die ursprüngliche Freigabe geteilt: ${mode}.`,
+        privacyUnknown: (mode: string) => `Der ursprüngliche Schutz ist nicht bekannt (Freigabe aus einer älteren Version); es gilt der Standard aus den Einstellungen: ${mode}.`,
         packetSaved: 'Änderungsdatei gespeichert',
         noChanges: 'Seit dem letzten Teilen hat sich nichts geändert',
         baselineMissing: 'Die Ausgangsbasis für diese Änderungen fehlt — stattdessen um die ganze Datei bitten',
@@ -35875,7 +35887,6 @@ const stringsDE: StringsType = {
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Schutz lebender Personen in Ausgaben',
         settingDesc: 'Füllt Export, Teilen, Plakat, Tabelle und Hausseite vor. Buch, Seiten, Geschenk und Personenseite merken sich die Wahl für jeden Stammbaum. Sicherungen und Übertragungen bleiben vollständig.',
-        tooltip: 'Details von Personen verbergen, die wahrscheinlich noch leben, wenn der Stammbaum die Familie verlässt. Die Struktur bleibt erhalten.',
         stripPhotos: 'Ohne Fotos & Anhänge exportieren',
         contentLabel: 'Inhalt',
         contentTooltip: 'Auswählen, was mit der Datei mitgeht. Struktur und Namen des Stammbaums bleiben immer erhalten.',
@@ -39026,6 +39037,9 @@ const stringsDE: StringsType = {
         exportFilterNote: (list: string) => `(Filter: ${list})`,
         exportUnfiltered: { p: (n: number) => `Alle Personen ohne Filter · ${numDe(n)}`, u: (n: number) => `Alle Verbindungen ohne Filter · ${numDe(n)}`, e: (n: number) => `Alle Ereignisse ohne Filter · ${numDe(n)}`, s: (n: number) => `Alle Quellen ohne Filter · ${numDe(n)}` },
         exportWhatAll: { p: (k: number) => `${nDe(k, 'Spalte', 'Spalten')} in der Reihenfolge der Tabelle, Sortierung wie jetzt, ohne Filter, Verbindungen als Folgezeilen.`, u: (k: number) => `${nDe(k, 'Spalte', 'Spalten')} in der Reihenfolge der Tabelle, Sortierung wie jetzt, ohne Filter.`, e: (k: number) => `${nDe(k, 'Spalte', 'Spalten')} in der Reihenfolge der Tabelle, Sortierung wie jetzt, ohne Filter.`, s: (k: number) => `${nDe(k, 'Spalte', 'Spalten')} in der Reihenfolge der Tabelle, Sortierung wie jetzt, ohne Filter.` },
+        exportPrivacyWhat: 'Lebende Personen: Name wie geschützt, übrige Spalten leer.',
+        exportListTitle: 'CSV der Liste',
+        exportListWhat: (name: string, n: number) => `Liste „${name}“ · ${nDe(n, 'Person', 'Personen')}, die Spalten der Liste.`,
         exportDownload: 'CSV herunterladen',
         exportDownloadXlsx: 'XLSX herunterladen',
         csvUnionCol: 'Verbindung',

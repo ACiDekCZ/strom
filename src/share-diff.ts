@@ -28,6 +28,7 @@ import { moveLegacyAttachments, personMediaCount, pruneMedia } from './media.js'
 import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId, PartnershipId } from './types.js';
 import { STROM_DATA_VERSION } from './version.js';
 import { addSurnameGroup } from './surnames.js';
+import { applyLivingPrivacy, type PrivacyMode } from './privacy.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { sameImageSync, sameWithImages } from './image-equal.js';
 
@@ -165,6 +166,21 @@ export function buildChangePacket(base: StromData, current: StromData, meta: Cha
         ...(hasMedia ? { media } : {}),
         ...(hasRegistryChanges ? { places, surnameVariants } : {}),
     };
+}
+
+/**
+ * The change packet as it leaves the tree (spec 151 §3, B5): both sides of
+ * the diff under the protection of the original share (`mode`), so a living
+ * person changed here goes in the shape the share gave them and the details
+ * of the living added here stay home; the deceased go whole, sources included.
+ */
+export function buildProtectedChangePacket(
+    base: StromData, current: StromData, mode: PrivacyMode, meta: ChangePacketMeta,
+    currentYear: number = new Date().getFullYear(),
+): ChangePacket {
+    if (mode === 'full') return buildChangePacket(base, current, meta);
+    const opts = { keepDeceasedSources: true };
+    return buildChangePacket(applyLivingPrivacy(base, mode, currentYear, opts), applyLivingPrivacy(current, mode, currentYear, opts), meta);
 }
 
 function applyChanges<T extends { id: string }>(

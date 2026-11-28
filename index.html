@@ -30028,7 +30028,11 @@
         /* Settings: the row with the same block. */
         .settings-row.pv-set { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
         /* The table: the same modes as the panel's own options (tv-xopt). */
-        .tv-xform .pv-desc { margin: 4px 0 0; }
+        .tv-xform .pv-desc { margin: 4px 0 0; padding: 0 14px; }
+        .tv-xform .pv-h { padding: 0 14px; }
+        .tv-xform .pv-h .tv-xlab { padding: 0; }
+        .tv-xform .pv-none { margin: 0; padding: 2px 14px; }
+        .tv-fsheet .tv-xform .pv-h, .tv-fsheet .tv-xform .pv-desc, .tv-fsheet .tv-xform .pv-none { padding-left: 16px; padding-right: 16px; }
         /* Touch (tablet or phone): 44px rows of the modes. */
         @media (pointer: coarse) {
             .pv label.pv-radio, .modal .pv label.pv-radio { min-height: 44px; font-size: 15px; }
@@ -33345,6 +33349,8 @@
         .gift-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
         .gift-h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--text); }
         .gift-label { font-size: 12px; font-weight: 500; color: var(--text-light); }
+        /* The other living's heading (spec 151 §9): the label, "last used for this tree" and the help mark on one line. */
+        .gift-modal .gift-others .pv-h > label.gift-label { display: inline; margin: 0; }
         .gift-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-faint); }
         .gift-faint { font-size: 12px; color: var(--text-faint); }
         .gift-lead { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text); }
@@ -40603,15 +40609,8 @@
                 </div>
                 <p class="settings-desc poster-look-note" id="poster-look-note"><span data-i18n="poster.lookOnlyHere"></span><button type="button" class="link-button" id="poster-look-reset" data-i18n="poster.lookAsScreen" onclick="window.Strom.UI.resetPosterLook()" hidden></button></p>
             </div>
-            <div class="form-group">
-                <label for="poster-privacy-mode" data-i18n="privacy.label"></label>
-                <select id="poster-privacy-mode" onchange="window.Strom.UI.updatePosterSheets()">
-                    <option value="full" data-i18n="privacy.modeFull"></option>
-                    <option value="initials" data-i18n="privacy.modeInitials"></option>
-                    <option value="anonymous" data-i18n="privacy.modeAnonymous"></option>
-                    <option value="minimal" data-i18n="privacy.modeMinimal"></option>
-                </select>
-            </div>
+            <!-- Protecting living people (spec 151 §4), drawn by renderPosterPrivacyBlock -->
+            <div id="poster-privacy-section"></div>
             <div class="form-row">
                 <div class="form-group half">
                     <label for="poster-format" data-i18n="poster.format"></label>
@@ -41696,15 +41695,8 @@
                 <label for="share-message" data-i18n="share.messageLabel"></label>
                 <textarea id="share-message" rows="3" maxlength="500" data-i18n-placeholder="share.messagePlaceholder"></textarea>
             </div>
-            <div class="form-group">
-                <label for="share-privacy-mode" data-i18n="privacy.label"></label>
-                <select id="share-privacy-mode">
-                    <option value="full" data-i18n="privacy.modeFull"></option>
-                    <option value="initials" data-i18n="privacy.modeInitials"></option>
-                    <option value="anonymous" data-i18n="privacy.modeAnonymous"></option>
-                    <option value="minimal" data-i18n="privacy.modeMinimal"></option>
-                </select>
-            </div>
+            <!-- Protecting living people (spec 151 §3): the block, or for "Only the changes" the original share's line -->
+            <div id="share-privacy-section"></div>
             <div class="form-group">
                 <label for="share-password" data-i18n="share.passwordLabel"></label>
                 <input type="password" id="share-password" autocomplete="new-password">

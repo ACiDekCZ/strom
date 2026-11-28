@@ -2468,6 +2468,12 @@ export interface EmbeddedDataEnvelope {
     /** exportId of the ORIGINAL export this file replies to (lineage). */
     replyToExportId?: string;
     /**
+     * The protection of the living the file was written with (spec 151 §3):
+     * kept with the recipient's baseline, so the changes sent back are
+     * protected the same way. Absent in a file of an older version.
+     */
+    privacy?: import('./privacy.js').PrivacyMode;
+    /**
      * The card type the file opens with (a gift package's app, spec 093 K5.7),
      * taken only when the reader never chose one; `cardFields` with 'custom'.
      */
