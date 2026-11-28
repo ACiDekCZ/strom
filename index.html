@@ -29695,7 +29695,8 @@
         .osw-row { display: flex; align-items: flex-start; gap: 12px; padding: 4px 0; }
         .osw-row + .osw-row { margin-top: 8px; }
         .osw-row[hidden] { display: none; }
-        .osw { flex: none; width: 40px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; min-height: 0; min-width: 0; }
+        /* button.osw beats the dialogs' ".modal button" padding (it pushed the track over the title). */
+        button.osw, .modal button.osw { flex: none; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; min-height: 0; min-width: 0; }
         .osw-track { position: relative; display: block; width: 36px; height: 20px; margin: 2px; border-radius: 10px; background: var(--border); transition: background .15s; }
         .osw-track::after {
             content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
@@ -29710,7 +29711,7 @@
         .osw-hint { margin-top: 1px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .osw-note { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         @media (pointer: coarse) {
-            .osw { width: 44px; height: 44px; }
+            button.osw, .modal button.osw { width: 44px; height: 44px; }
         }
         .gift-house-location { margin-top: 12px; }
         /* The saved house page's dialog (spec 151 §7, spec 145 T10). */

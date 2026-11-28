@@ -125,6 +125,18 @@ async function saveHouseDownload(page: Page, location?: boolean) {
     return download;
 }
 
+/** The output switches under `scope` (spec 145 T10): the track inside its button, the title clear of it (the dialogs' button padding once pushed the track over the title). */
+async function switchesClear(scope: Locator): Promise<void> {
+    const bad = await scope.evaluate(el => [...el.querySelectorAll('.osw-row')].filter(row => (row as HTMLElement).offsetParent !== null).flatMap(row => {
+        const t = row.querySelector('.osw-track')!.getBoundingClientRect();
+        const b = row.querySelector('.osw')!.getBoundingClientRect();
+        const x = row.querySelector('.osw-text')!.getBoundingClientRect();
+        return [...(t.left < b.left - 0.5 || t.right > b.right + 0.5 ? ['track outside its button'] : []),
+            ...(x.left < t.right + 8 ? [`title at ${x.left} over the track ending at ${t.right}`] : [])];
+    }));
+    expect(bad).toEqual([]);
+}
+
 async function saveHousePage(page: Page, location?: boolean): Promise<string> {
     const download = await saveHouseDownload(page, location);
     return readFile((await download.path())!, 'utf8');
@@ -277,6 +289,7 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
         await expect(dlg.locator('[data-osw="house-location"]')).toHaveAttribute('aria-checked', 'true');
         await expect(dlg.locator('#osw-house-location')).toHaveText('House location and map');
         expect(await dlg.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await switchesClear(dlg);
         // Escape closes the dialog alone; the house page stays.
         await page.keyboard.press('Escape');
         await expect(dlg).toHaveCount(0);
@@ -328,6 +341,7 @@ test.describe('A house\'s location in outputs (spec 145 T3)', () => {
             const sw = pwd.locator('#export-house-location .osw');
             await expect(pwd.locator('#export-house-location')).toBeVisible();
             await expect(pwd.locator('#osw-export-house-location')).toHaveText('House locations and maps');
+            await switchesClear(pwd);
             await expect(sw).toHaveAttribute('aria-checked', 'false');
             if (on) await sw.click();
             await expect(sw).toHaveAttribute('aria-checked', String(on));
