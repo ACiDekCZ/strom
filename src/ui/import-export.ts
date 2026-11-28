@@ -11,7 +11,7 @@ import { holdLeave } from './busy-leave.js';
 import { openFilePicker, takePickOrigin, readPickedFile, FileUnreadableError, looksLikeGedcom, paintBeforeParse, fileReadStep } from './file-pick.js';
 import type { FollowSwitchFrom } from './research-follow-ui.js';
 import { allMedia } from '../media.js';
-import type { PrivacyMode, ContentOptions } from '../privacy.js';
+import { readPrivacyMark, type PrivacyMark, type PrivacyMode, type ContentOptions } from '../privacy.js';
 import { noteExportAll } from '../research-device.js';
 import { DataManager, auditPersonName, storedTreeForExport, storedTreeWithRefs } from '../data.js';
 import { confirmMemoryForImport } from './memory-limit-ui.js';
@@ -101,6 +101,7 @@ import { listDisplayName, listKind } from '../person-lists.js';
 import { listKindIcon } from './list-kind-icon.js';
 import { expandedData } from '../image-expand.js';
 import { jsonFileWithImages } from '../image-stream.js';
+import { protectedImportLineHtml } from './privacy-block.js';
 
 /** A list the export dialog's list scope offers (spec 084 §12): one with people. */
 /** A Strom file to add to the open tree through the merge guide (spec 139 §6.2): the tree and the file's name. */
@@ -814,7 +815,9 @@ export const importExportMethods = uiModule({
             { gedcom: true, ...(result.importId ? { importId: result.importId } : {}) },
             { kind: 'ged', ...(file?.sha ? { fingerprint: file.sha } : {}) },
             // Dropped on a tree's row (K10.3): Add to that tree; otherwise from Manage trees, New tree.
-            { gedcomLive: true, ...(target ? { target } : fromManager ? { mode: 'new' as const } : {}) });
+            // A protected file (spec 151 §13, B6): New tree first, its living never over the tree's.
+            { gedcomLive: true, ...(target ? { target } : fromManager ? { mode: 'new' as const } : {}),
+                ...(result.privacy ? { protectedImport: result.privacy } : {}) });
     },
 
     /** The import guide let the GEDCOM file go (written, saved as JSON or closed). */
@@ -968,6 +971,11 @@ export const importExportMethods = uiModule({
             }));
             detailEl.style.display = parts.length > 0 ? '' : 'none';
         }
+
+        // A protected file (spec 151 §13, B6): one quiet line under the tiles, of its mode and the living it leaves out.
+        document.getElementById('gedcom-protected')?.remove();
+        const mark = this.gedcomResult.privacy;
+        if (mark) document.querySelector('#gedcom-summary > .gedcom-stats')?.insertAdjacentHTML('afterend', protectedImportLineHtml(mark, { id: 'gedcom-protected' }));
 
         this.renderGedcomEncoding();
 
@@ -1420,9 +1428,14 @@ export const importExportMethods = uiModule({
             await this.importMultiTreeBackup(parsed);
             return;
         }
+        // A protected file (spec 151 §13, B6) says so in its `privacy` field,
+        // read here before the check drops the fields it does not know. It is
+        // never tied to a research: the living's details are missing from it.
+        this.pendingImportPrivacy = readPrivacyMark(parsed);
         // A faithful export of a research tree names its research: the tree
         // made from it is tied again (sending changes back works from here).
-        this.pendingImportResearch = sanitizeResearchField((parsed as { research?: unknown } | null)?.research);
+        this.pendingImportResearch = this.pendingImportPrivacy ? null
+            : sanitizeResearchField((parsed as { research?: unknown } | null)?.research);
 
         const result = validateJsonImport(content);
         if (!result.valid) {
@@ -1447,14 +1460,17 @@ export const importExportMethods = uiModule({
         // Dropped on a tree's row in Manage trees (K10.3): that tree the target, open or not; closing returns there.
         if (into && (into.dropped || into.treeId === DataManager.getCurrentTreeId()) && !DataManager.isViewMode()) {
             this.pendingImportResearch = null;
+            const protectedImport = this.takeImportPrivacy();
             this.closeImportDialog();
             if (into.dropped) this.closeTreeManagerDialog();
-            MergerUI.startMerge(data, into.fileName, !!into.dropped, undefined, { kind: 'json' }, into.dropped ? { target: into.treeId } : {});
+            MergerUI.startMerge(data, into.fileName, !!into.dropped, undefined, { kind: 'json' },
+                { ...(into.dropped ? { target: into.treeId } : {}), ...(protectedImport ? { protectedImport } : {}) });
             return;
         }
         // Check if importing directly to current tree (from empty state)
         if (this.importToCurrentTree) {
             this.importToCurrentTree = false;
+            this.pendingImportPrivacy = null;
             this.closeImportDialog();
             // Back up the current state before overwriting it.
             void DataManager.snapshotNow('pre-import');
@@ -1476,9 +1492,20 @@ export const importExportMethods = uiModule({
         const fileName = this.jsonImportFileName;
         this.jsonImportFileName = null;
         this.closeImportDialog();
-        this.showImportTreeDialog(data, strings.treeManager.importTreeName, fromManager);
+        // A protected file (spec 151 §13): said in the dialog, the new tree named a protected copy of the file.
+        const protectedImport = this.takeImportPrivacy();
+        const stem = fileName?.replace(/\.(json|html?)$/i, '').trim();
+        this.showImportTreeDialog(data, protectedImport ? strings.privacy.protectedCopyName(stem || strings.treeManager.importTreeName)
+            : strings.treeManager.importTreeName, fromManager, false, protectedImport);
         // The new tree's row names the file (spec 139 §7.2).
         this.importTreeFileName = fileName;
+    },
+
+    /** The mark of the JSON file being imported (spec 151 §13), taken once. */
+    takeImportPrivacy(): PrivacyMark | null {
+        const mark = this.pendingImportPrivacy;
+        this.pendingImportPrivacy = null;
+        return mark;
     },
 
     /**
@@ -1870,7 +1897,8 @@ export const importExportMethods = uiModule({
      * the people of the view (a tree from the view) — the dialog says when
      * links shown only in the view are left out.
      */
-    showImportTreeDialog(data: StromData, suggestedName: string, fromTreeManager: boolean = false, fromView = false): void {
+    showImportTreeDialog(data: StromData, suggestedName: string, fromTreeManager: boolean = false, fromView = false,
+        protectedImport: PrivacyMark | null = null): void {
         const modal = document.getElementById('import-tree-modal');
         const nameInput = document.getElementById('import-tree-name') as HTMLInputElement;
         const personsEl = document.getElementById('import-tree-persons');
@@ -1895,6 +1923,9 @@ export const importExportMethods = uiModule({
         partnershipsEl.textContent = String(Object.keys(data.partnerships).length);
         // A tree from the view: nobody seen only through a link shown in the view.
         this.renderViewLinksNote(modal.querySelector('.import-tree-stats'), fromView);
+        // A protected file (spec 151 §13, B6): one quiet line under the tiles.
+        modal.querySelector('#import-tree-protected')?.remove();
+        if (protectedImport) modal.querySelector('.import-tree-stats')?.insertAdjacentHTML('afterend', protectedImportLineHtml(protectedImport, { id: 'import-tree-protected' }));
 
         modal.classList.add('active');
         nameInput.focus();

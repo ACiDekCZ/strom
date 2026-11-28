@@ -18,7 +18,7 @@
 
 import { strings } from '../strings.js';
 import { MQ_MOBILE } from '../breakpoints.js';
-import { PRIVACY_ORDER, privacyModeDesc, privacyModeLabel, type PrivacyMode } from '../privacy.js';
+import { PRIVACY_ORDER, privacyModeDesc, privacyModeLabel, type PrivacyMark, type PrivacyMode } from '../privacy.js';
 import { HELP_TOPICS } from '../help/topics.js';
 import { helpMark } from './help-mark.js';
 import { getUI } from '../ui-ref.js';
@@ -56,6 +56,17 @@ function esc(text: string): string {
 /** The sentence under the block: what the mode does, and that the deceased stay whole. */
 export function privacyDescText(mode: PrivacyMode): string {
     return `${privacyModeDesc(mode)} ${strings.privacy.deceasedStay}`;
+}
+
+/**
+ * The quiet line of a protected file being imported (spec 151 §13, B6): its
+ * mode and how many living people it leaves without details. `merge`: the
+ * sentence of what a merge does with them instead. `id`: the line's id.
+ */
+export function protectedImportLineHtml(mark: PrivacyMark, opts: { merge?: boolean; id?: string } = {}): string {
+    const p = strings.privacy;
+    const text = opts.merge ? esc(p.importProtectedMerge) : p.importProtected(`<b>${esc(privacyModeLabel(mark.mode))}</b>`, mark.living);
+    return `<p class="pv-line"${opts.id ? ` id="${esc(opts.id)}"` : ''}>${text}</p>`;
 }
 
 /** The help mark's markup (made live by bindPrivacyBlock, which puts helpMark('privacy') in its place). */

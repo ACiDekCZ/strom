@@ -2864,7 +2864,9 @@ export const researchUiMethods = uiModule({
         }
         // Dropped on a tree's row: Manage trees gives way to what the file opens.
         if (opts.into) this.closeTreeManagerDialog();
-        if (!header.isStromResearch) {
+        // A protected file (spec 151 §13, B6), even the research's own: never a
+        // research tree to open or update, only the import guide (a new tree first).
+        if (!header.isStromResearch || header.protected) {
             // The same way as Import → GEDCOM: the import guide, the file's summary in its step 1.
             this.importFromTreeManager = false;
             this.importToCurrentTree = false;
@@ -4388,7 +4390,8 @@ export const researchUiMethods = uiModule({
             const header = held
                 ? { ...readResearchHeader(''), treeId: status.treeId, head: held.head || null, mode: held.mode }
                 : readResearchHeader(text);
-            if (header.treeId && header.treeId !== status.treeId) {
+            // A protected file (spec 151 §13, B6) is never followed: it is not the research's tree.
+            if (header.protected || (header.treeId && header.treeId !== status.treeId)) {
                 opts.progress?.settle();
                 if (auto) passive();
                 else await this.showAlert(strings.research.liveOtherTree, 'error');
@@ -4984,7 +4987,7 @@ export const researchUiMethods = uiModule({
         }
         if (s.ended || live !== s) return null;
         const header = readResearchHeader(text);
-        if (header.treeId && header.treeId !== s.researchId) {
+        if (header.protected || (header.treeId && header.treeId !== s.researchId)) {
             this.endLiveFollow(s, 'other');
             return null;
         }

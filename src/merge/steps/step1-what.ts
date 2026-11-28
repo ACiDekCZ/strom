@@ -16,6 +16,7 @@ import { notTakenLine } from '../wizard-text.js';
 import type { Step1Env, StepContext, TargetRow } from './context.js';
 import { escapeHtml, stepHeading } from './context.js';
 import type { TreeId } from '../../types.js';
+import { protectedImportLineHtml } from '../../ui/privacy-block.js';
 
 /** Puts today's GEDCOM summary back where it lives while step 1 does not show it (the result dialog of "Insert into tree"). */
 export function parkGedcomSummary(): void {
@@ -52,12 +53,15 @@ function sourceHtml(ctx: StepContext, env: Step1Env | undefined, gedcom: boolean
     const tree = env?.sourceTree() ?? null;
     const meta = tree ? treeLine(tree) : env?.sourceMeta() ?? '';
     const summary = [c.source.label, W.treeLine(c.source.persons, false, false, null)].join(' · ');
+    // A protected file (spec 151 §13): its line under the tiles (a GEDCOM's summary has it already).
+    const mark = env?.protectedImport() ?? null;
     return `<section class="merge-s1-src" aria-label="${escapeHtml(W.whatInFile)}">
             <button type="button" class="merge-s1-sumline" aria-expanded="false" title="${escapeHtml(summary)}"><span class="merge-s1-sumtext">${escapeHtml(summary)}</span><span class="merge-s1-chev" aria-hidden="true">▾</span></button>
             <div class="merge-s1-srcbody">
                 <h4 class="merge-s1-h">${escapeHtml(W.whatInFile)}</h4>
                 <div class="merge-s1-file"><b class="merge-s1-name" title="${escapeHtml(c.source.label)}">${escapeHtml(c.source.label)}</b>${meta ? `<span class="merge-s1-meta">${escapeHtml(meta)}</span>` : ''}</div>
                 ${gedcom ? '<div class="merge-s1-summary"></div>' : tilesHtml(env?.sourceTiles() ?? [[strings.gedcom.persons, c.source.persons]])}
+                ${!gedcom && mark ? protectedImportLineHtml(mark, { id: 'merge-s1-protected' }) : ''}
             </div>
         </section>`;
 }
@@ -179,7 +183,9 @@ function whatHtml(ctx: StepContext, env: Step1Env | undefined, json: boolean): s
     if (json) modes.push(['json', W.modeJson]);
     const seg = modes.map(([m, label]) =>
         `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${m === mode}" data-mode="${m}">${escapeHtml(label)}</button>`).join('');
-    const desc = mode === 'new' ? W.modeNewDesc(c.source.label.replace(/\.(ged|gedcom|json)$/i, ''), c.source.persons)
+    const mark = env?.protectedImport() ?? null;
+    const stem = c.source.label.replace(/\.(ged|gedcom|json)$/i, '');
+    const desc = mode === 'new' ? W.modeNewDesc(mark ? strings.privacy.protectedCopyName(stem) : stem, c.source.persons)
         : mode === 'json' ? W.modeJsonDesc
             : mode === 'compare' ? W.modeCompareDesc : W.modeAddDesc;
     const into = mode === 'add' || mode === 'compare';
@@ -189,6 +195,7 @@ function whatHtml(ctx: StepContext, env: Step1Env | undefined, json: boolean): s
             ${env && into ? fromToHtml(ctx, env) : ''}
             <div class="sel-seg merge-s1-modes" role="radiogroup" aria-label="${escapeHtml(W.whatToDo)}">${seg}</div>
             <p class="merge-s1-desc">${escapeHtml(desc)}</p>
+            ${into && mark ? protectedImportLineHtml(mark, { merge: true, id: 'merge-s1-protected-merge' }) : ''}
             ${env && into ? targetsHtml(ctx, env) : ''}
             ${env && mode === 'new' ? researchHtml(env, null) : ''}
             ${repeat ? `<p class="merge-s1-note">${escapeHtml(repeat)}</p>` : ''}

@@ -355,6 +355,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         dropsLivingOnly: 'Źródła, wycinki i załączniki są pomijane tylko u osób żyjących; zmarłym pozostają.',
         importProtected: (mode: string, n: number) => `Plik jest chroniony (${mode}): brakuje w nim danych ${nPl(n, 'osoby żyjącej', 'osób żyjących', 'osób żyjących')}.`,
         importProtectedMerge: 'Osoby żyjące zostaną dodane jako chronione (bez danych).',
+        protectedCopyName: (name: string) => `${name} (kopia chroniona)`,
     },
 
     personSources: {

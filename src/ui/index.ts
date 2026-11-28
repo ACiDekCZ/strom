@@ -195,6 +195,7 @@ import { waitingAsideMethods } from './waiting-aside-ui.js';
 import { waitingImportMethods } from './waiting-import-ui.js';
 import type { PlaceStateFilter } from '../place-identity.js';
 import type { PlacesSort } from '../places.js';
+import type { PrivacyMark } from '../privacy.js';
 import { splitMethods } from './split-ui.js';
 import { structureMethods } from './structure-ui.js';
 import { giftTreeMethods } from './gift-tree-ui.js';
@@ -288,6 +289,8 @@ export class UIClass {
     importTreeData: StromData | null = null;
     /** The `research` tie named by the JSON file being imported (restored on the new tree). */
     pendingImportResearch: { id: string; head?: string } | null = null;
+    /** The mark of the JSON file being imported when it is a protected one (spec 151 §13). */
+    pendingImportPrivacy: PrivacyMark | null = null;
     exportTargetTreeId: TreeId | null = null;
     defaultPersonTreeId: TreeId | null = null;
     snapshotsTreeId: TreeId | null = null;

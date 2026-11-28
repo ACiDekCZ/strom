@@ -102,7 +102,8 @@ const TREE_STATE_KEYS = ['lastFocusPersonId', 'lastFocusDepthUp', 'lastFocusDept
 /** The new tree's name: "{target} + {source}" (behaviour question 6), the source alone for a new tree. */
 export function newTreeName(plan: MergePlan): string {
     const source = plan.source.label.replace(/\.(ged|gedcom|json)$/i, '') || plan.source.label;
-    if (plan.mode === 'new') return source || strings.treeManager.newTree;
+    // A protected file (spec 151 §13): the new tree is a protected copy of it.
+    if (plan.mode === 'new') return plan.source.protectedIds ? strings.privacy.protectedCopyName(source || strings.treeManager.newTree) : source || strings.treeManager.newTree;
     const target = plan.target.name;
     if (target && source) return `${target} + ${source}`;
     return target || source || strings.treeManager.newTree;

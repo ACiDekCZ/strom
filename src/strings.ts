@@ -9229,6 +9229,8 @@ const stringsEN = {
         // A protected file read in (spec 151 §13): `mode` is the mode's label, already marked up.
         importProtected: (mode: string, n: number) => `The file is protected (${mode}): the details of ${nEn(n, 'living person', 'living people')} are missing from it.`,
         importProtectedMerge: 'The living are added as protected (without details).',
+        // The name a new tree from a protected file starts with.
+        protectedCopyName: (name: string) => `${name} (protected copy)`,
     },
 
     // Poster export (SVG / PNG / tiled PDF)
@@ -22676,6 +22678,7 @@ const stringsCZ: StringsType = {
         dropsLivingOnly: 'Prameny, výřezy a přílohy se vynechají jen u žijících osob; zemřelým zůstanou.',
         importProtected: (mode: string, n: number) => `Soubor je chráněný (${mode}): údaje ${nCs(n, 'žijící osoby', 'žijících osob', 'žijících osob')} v něm chybí.`,
         importProtectedMerge: 'Žijící se přidají jako chránění (bez údajů).',
+        protectedCopyName: (name: string) => `${name} (chráněná kopie)`,
     },
 
     // Poster export (SVG / PNG / tiled PDF)
@@ -35887,6 +35890,7 @@ const stringsDE: StringsType = {
         dropsLivingOnly: 'Quellen, Ausschnitte und Anhänge entfallen nur bei lebenden Personen; Verstorbene behalten sie.',
         importProtected: (mode: string, n: number) => `Die Datei ist geschützt (${mode}): die Angaben zu ${nDe(n, 'lebenden Person', 'lebenden Personen')} fehlen darin.`,
         importProtectedMerge: 'Lebende werden geschützt hinzugefügt (ohne Angaben).',
+        protectedCopyName: (name: string) => `${name} (geschützte Kopie)`,
     },
 
     // Poster export (SVG / PNG / tiled PDF)
