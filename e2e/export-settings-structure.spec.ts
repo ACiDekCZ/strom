@@ -298,3 +298,31 @@ test('House location in outputs (Data and privacy, spec 145 T10): Show by defaul
     await expect(row.locator('input[value="hide"]')).toBeChecked();
     await expect(row.locator('input[value="show"]')).not.toBeChecked();
 });
+
+test('the JSON export keeps "Encrypt with a password" inside the dialog body after a GEDCOM export closed by Escape (151)', async ({ page }) => {
+    await openApp(page);
+    await createFirstPerson(page, 'Jan', 'Novak');
+    const pwd = page.locator('#export-password-modal');
+    const rowInset = () => page.evaluate(() => {
+        const row = document.getElementById('export-encrypt-row')!.getBoundingClientRect();
+        const modal = document.querySelector('#export-password-modal .modal')!.getBoundingClientRect();
+        return { left: Math.round(row.left - modal.left), right: Math.round(modal.right - row.right) };
+    });
+    await page.evaluate(() => window.Strom.UI.exportTargetTreeJSON());
+    await expect(pwd.locator('#export-encrypt-row')).toBeVisible();
+    const first = await rowInset();
+    expect(first.left).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(pwd).toBeHidden();
+    // GEDCOM takes the encryption block out of the dialog; JSON puts it back.
+    await page.evaluate(() => window.Strom.UI.exportTargetTreeGedcom());
+    await expect(pwd).toBeVisible();
+    await expect(pwd.locator('#export-encrypt-row')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(pwd).toBeHidden();
+    await page.evaluate(() => window.Strom.UI.exportTargetTreeJSON());
+    await expect(pwd.locator('#export-encrypt-row')).toBeVisible();
+    expect(await rowInset()).toEqual(first);
+    // Before the images progress, as in the markup.
+    expect(await page.evaluate(() => document.getElementById('export-encrypt-block')!.nextElementSibling?.id)).toBe('export-images-progress');
+});

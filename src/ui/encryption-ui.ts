@@ -1249,8 +1249,11 @@ export const encryptionUiMethods = uiModule({
      */
     exportEncryptBlock(present: boolean): HTMLElement {
         const block = document.getElementById('export-encrypt-block') ?? detachedEncryptBlock!;
-        const buttons = document.querySelector('#export-password-modal .export-buttons');
-        if (present && !block.isConnected && buttons) buttons.before(block);
+        // Back to its place in the markup: before the images progress, inside the
+        // dialog's padded body (the buttons sit in the footer outside it).
+        const anchor = document.getElementById('export-images-progress')
+            ?? document.querySelector('#export-password-modal .export-buttons');
+        if (present && !block.isConnected && anchor) anchor.before(block);
         if (!present && block.isConnected) {
             block.remove();
             detachedEncryptBlock = block;
