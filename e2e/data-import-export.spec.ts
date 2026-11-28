@@ -2,7 +2,7 @@ import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import {
     openApp, createFirstPerson, card, cardAction, addRelation, fillPerson,
-    exportTreeJson, importJsonAsNewTree, openTreeActions, runStructure, mergeCreateNewTree } from './helpers.js';
+    exportTreeJson, importJsonAsNewTree, openTreeActions, runStructure, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
 
 /** Build a small couple-with-child tree: Jan + Marie, child Petr. */
 async function buildFamily(page: Page): Promise<void> {
@@ -90,7 +90,7 @@ test('GEDCOM export and re-import through the UI preserves names and relations',
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
     // Keep full names (persons without a birth date default to "living").
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [gedDownload] = await Promise.all([
         page.waitForEvent('download'),
         pwd.locator('#export-submit-btn').click(),
@@ -126,7 +126,7 @@ test('focus export writes only the focused branch, not other families', async ({
     await page.evaluate(() => window.Strom.UI.exportFocusedJSON());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         pwd.locator('#export-submit-btn').click(),
@@ -228,7 +228,7 @@ test('CSV export downloads a localized person table', async ({ page }) => {
     await page.evaluate(() => window.Strom.UI.exportTargetTreeCsv());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         pwd.locator('#export-submit-btn').click(),

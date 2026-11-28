@@ -6,7 +6,7 @@
  */
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, card } from './helpers.js';
+import { openApp, card, chooseExportPrivacy } from './helpers.js';
 import { rodsTree } from './rods-fixture.js';
 
 async function exportAndOpen(page: Page, testInfo: TestInfo): Promise<void> {
@@ -14,7 +14,7 @@ async function exportAndOpen(page: Page, testInfo: TestInfo): Promise<void> {
     await page.evaluate(() => window.Strom.UI.exportTargetTreeApp());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     const out = testInfo.outputPath('exported.html');
     await download.saveAs(out);

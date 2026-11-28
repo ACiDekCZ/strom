@@ -1994,6 +1994,12 @@ export interface PlanSource {
     research?: true;
     /** Persons of the source, its "?" stand-ins aside (buildPlan counts them). */
     persons: number;
+    /**
+     * A protected file (spec 151 §13): the source's people living by the rule,
+     * whose details the file leaves out. A joined one never writes its names
+     * and dates over the tree's person; an added one comes as protected.
+     */
+    protectedIds?: PersonId[];
 }
 
 export interface PlanCounts {

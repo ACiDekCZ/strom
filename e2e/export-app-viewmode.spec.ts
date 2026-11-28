@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, createFirstPerson, card, addRelation } from './helpers.js';
+import { openApp, createFirstPerson, card, addRelation, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Start the standalone-HTML app export from the export dialog. Optionally set an
@@ -12,7 +12,7 @@ async function openAppExportDialog(page: Page, password?: string): Promise<void>
     await page.evaluate(() => window.Strom.UI.exportTargetTreeApp());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     if (password) {
         await pwd.locator('#export-encrypt-toggle').check();
         await pwd.locator('#export-password-input').fill(password);

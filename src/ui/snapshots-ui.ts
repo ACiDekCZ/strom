@@ -5,7 +5,8 @@
  * + undo path). See src/ui/module.ts for the composition pattern.
  */
 
-import { DataManager } from '../data.js';
+import { DataManager, storedTreeForExport } from '../data.js';
+import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
@@ -63,7 +64,24 @@ export const snapshotsUiMethods = uiModule({
         document.getElementById('snapshots-modal')?.classList.add('active');
         void this.renderPersistenceNote();
         this.renderExportReminder();
+        void this.renderSnapshotsSelfLine();
         await this.renderSnapshotsList();
+    },
+
+    /**
+     * A backup downloads with everyone's details: one quiet sentence of an
+     * output for oneself (spec 151 §11, K3.1), none for a tree without living people.
+     */
+    async renderSnapshotsSelfLine(): Promise<void> {
+        const line = document.getElementById('snapshots-self');
+        if (!line) return;
+        line.hidden = true;
+        const treeId = this.snapshotsTreeId;
+        if (!treeId) return;
+        const data = treeId === DataManager.getCurrentTreeId() ? DataManager.getData() : await storedTreeForExport(treeId).catch(() => null);
+        if (this.snapshotsTreeId !== treeId) return;
+        line.textContent = strings.privacy.selfOnly;
+        line.hidden = !data || countLivingPersons(data) === 0;
     },
 
     /** "Last export of all trees: …" · Export all — for users with a research (O3), always in Backups. */

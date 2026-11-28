@@ -157,6 +157,12 @@ export interface MergeState {
      */
     joinedDetails?: 'none' | 'empty';
     /**
+     * The incoming people a protected file leaves without details (spec 151
+     * §13): joined with a person of the tree, they take nothing of the
+     * person's own details (names, dates), only links, files and record ids.
+     */
+    protectedIncoming?: PersonId[];
+    /**
      * What the conflicts of relations decided (spec 134 K5.5), when the
      * import guide's plan has any. Absent: every couple and parent link of
      * the import comes as before.

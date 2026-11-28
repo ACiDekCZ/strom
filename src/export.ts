@@ -11,7 +11,7 @@ import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
 import { AuditLogManager } from './audit-log.js';
-import { applyLivingPrivacy, applyContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
+import { applyOutputPrivacy, applyContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
 import { safeFileName } from './filenames.js';
 import { storedTreeWithRefs } from './data.js';
 import { expandedData, poolRefSnapshot } from './image-expand.js';
@@ -258,7 +258,7 @@ class AppExporterClass {
                 getUI().showAlert(strings.export.failed, 'error');
                 return;
             }
-            let data = applyLivingPrivacy(rawData, privacyMode);
+            let data = applyOutputPrivacy(rawData, privacyMode);
             data = applyContentOptions(data, content);
 
             // Get tree metadata
@@ -330,7 +330,7 @@ class AppExporterClass {
             for (const tree of trees) {
                 const data = await storedTreeWithRefs(tree.id);
                 if (data) {
-                    let treeExport = applyLivingPrivacy(data, privacyMode);
+                    let treeExport = applyOutputPrivacy(data, privacyMode);
                     treeExport = applyContentOptions(treeExport, content);
                     allTreesData[tree.id] = {
                         name: tree.name,
@@ -344,7 +344,7 @@ class AppExporterClass {
             // Use active tree as the primary embedded data
             const activeTreeId = TreeManager.getActiveTreeId();
             const rawActiveData = activeTreeId ? await storedTreeWithRefs(activeTreeId) : null;
-            let activeData = rawActiveData ? applyLivingPrivacy(rawActiveData, privacyMode) : null;
+            let activeData = rawActiveData ? applyOutputPrivacy(rawActiveData, privacyMode) : null;
             if (activeData) activeData = applyContentOptions(activeData, content);
             const activeTreeMeta = activeTreeId ? TreeManager.getTreeMetadata(activeTreeId) : null;
 
@@ -418,7 +418,7 @@ class AppExporterClass {
 
             // Prepare data for embedding (privacy filter, then optional encryption: sealed whole);
             // the pooled images stay references until the file is written.
-            let filteredData = applyLivingPrivacy(focusedData, privacyMode);
+            let filteredData = applyOutputPrivacy(focusedData, privacyMode);
             filteredData = applyContentOptions(filteredData, content);
             let embedDataContent: StromData | EncryptedData = filteredData;
             if (password) {

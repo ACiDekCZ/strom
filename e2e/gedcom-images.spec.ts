@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, mergeCreateNewTree } from './helpers.js';
+import { openApp, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Images through GEDCOM, the way a user does it: a tree with a portrait, a
@@ -75,7 +75,7 @@ async function exportGedcom(page: Page): Promise<string> {
     await page.evaluate(() => window.Strom.UI.exportTargetTreeGedcom());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     // Photos, attachments and sources are on by default — the user's default path.
     for (const id of ['#export-content-photos', '#export-content-attachments', '#export-content-sources']) {
         await expect(pwd.locator(id)).toBeChecked();

@@ -31,7 +31,8 @@ import { keepHouses } from '../houses.js';
 import { stampResearchTree } from '../person-lists-data.js';
 import { pressOnToast } from '../sheet-toasts.js';
 import { setResearchActionLabel, researchActionMark } from './research-open-mark.js';
-import { DataManager, migrateData } from '../data.js';
+import { DataManager, migrateData, storedTreeForExport } from '../data.js';
+import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { imageLoads, pendingFromNotes, startImageLoad, takePendingImages, windowEmit, withArrivedImages, type PendingImage } from '../image-loads.js';
@@ -3382,7 +3383,10 @@ export const researchUiMethods = uiModule({
             await this.showAlert(message, 'warning');
             return;
         }
-        const pick = await this.showConfirm(message, r.sendHowTitle, { confirmLabel: r.sendExportGedcom, cancel: r.close });
+        // The faithful file carries everyone's details: an output for oneself (spec 151 §11), said when it has living people.
+        const data = id === DataManager.getCurrentTreeId() ? DataManager.getData() : await storedTreeForExport(id).catch(() => null);
+        const selfLine = data && countLivingPersons(data) > 0 ? strings.privacy.selfOnly : undefined;
+        const pick = await this.showConfirm(message, r.sendHowTitle, { confirmLabel: r.sendExportGedcom, cancel: r.close, ...(selfLine ? { selfLine } : {}) });
         if (pick) await this.downloadResearchGedcom(id);
     },
 

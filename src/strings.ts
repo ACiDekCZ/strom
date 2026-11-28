@@ -9224,11 +9224,11 @@ const stringsEN = {
         contentAttachments: 'Attachments, documents & source excerpts',
         contentNotes: 'Notes',
         contentSources: 'Sources & citations',
-        // Any privacy mode but Full data leaves the source catalog, citations and attachments out (all persons).
-        dropsSources: (full: string) => `With any choice other than “${full}”, sources, citations and attachments are not exported, not even for deceased people.`,
-        dropsSourcesContent: 'Attachments and sources are left out by the chosen privacy of living people.',
         // GEDCOM: the deceased keep their sources, only the living lose them (spec 066 §4).
         dropsLivingOnly: 'Sources, images and attachments are left out for living people only; the deceased keep them.',
+        // A protected file read in (spec 151 §13): `mode` is the mode's label, already marked up.
+        importProtected: (mode: string, n: number) => `The file is protected (${mode}): the details of ${nEn(n, 'living person', 'living people')} are missing from it.`,
+        importProtectedMerge: 'The living are added as protected (without details).',
     },
 
     // Poster export (SVG / PNG / tiled PDF)
@@ -22673,9 +22673,9 @@ const stringsCZ: StringsType = {
         contentAttachments: 'Přílohy, dokumenty a výřezy pramenů',
         contentNotes: 'Poznámky',
         contentSources: 'Zdroje a citace',
-        dropsSources: (full: string) => `Při jiné volbě než „${full}“ se zdroje, citace a přílohy nevyexportují, ani u zemřelých osob.`,
-        dropsSourcesContent: 'Přílohy a zdroje vynechá zvolené soukromí žijících osob.',
         dropsLivingOnly: 'Prameny, výřezy a přílohy se vynechají jen u žijících osob; zemřelým zůstanou.',
+        importProtected: (mode: string, n: number) => `Soubor je chráněný (${mode}): údaje ${nCs(n, 'žijící osoby', 'žijících osob', 'žijících osob')} v něm chybí.`,
+        importProtectedMerge: 'Žijící se přidají jako chránění (bez údajů).',
     },
 
     // Poster export (SVG / PNG / tiled PDF)
@@ -35884,9 +35884,9 @@ const stringsDE: StringsType = {
         contentAttachments: 'Anhänge, Dokumente & Quellenausschnitte',
         contentNotes: 'Notizen',
         contentSources: 'Quellen & Zitate',
-        dropsSources: (full: string) => `Bei jeder Wahl außer „${full}“ werden Quellen, Zitate und Anhänge nicht exportiert, auch nicht bei Verstorbenen.`,
-        dropsSourcesContent: 'Anhänge und Quellen lässt die gewählte Privatsphäre lebender Personen weg.',
         dropsLivingOnly: 'Quellen, Ausschnitte und Anhänge entfallen nur bei lebenden Personen; Verstorbene behalten sie.',
+        importProtected: (mode: string, n: number) => `Die Datei ist geschützt (${mode}): die Angaben zu ${nDe(n, 'lebenden Person', 'lebenden Personen')} fehlen darin.`,
+        importProtectedMerge: 'Lebende werden geschützt hinzugefügt (ohne Angaben).',
     },
 
     // Poster export (SVG / PNG / tiled PDF)

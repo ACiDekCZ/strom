@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, createFirstPerson } from './helpers.js';
+import { openApp, createFirstPerson, chooseExportPrivacy } from './helpers.js';
 
 /**
  * The warnings before the app runs out of memory (spec 135, D9b). A low
@@ -22,7 +22,7 @@ async function openJsonExportDialog(page: Page) {
     await page.evaluate(() => window.Strom.UI.exportTargetTreeJSON());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     return pwd;
 }
 

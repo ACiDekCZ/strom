@@ -1,6 +1,6 @@
 /**
  * The export dialog opened from the tree manager for a tree that is not the
- * open one: the size estimate and the privacy note are the exported tree's,
+ * open one: the size estimate is the exported tree's,
  * never the open tree's. Tree A (open) has a large photo and no sources;
  * tree B (exported) is small and cites a source. Invented data.
  */
@@ -28,7 +28,7 @@ const treeB = (): StromData => ({
     sources: { s1: { id: 's1', title: 'Baptism of Orvald 1801', reference: 'fol. 3' } },
 } as unknown as StromData);
 
-/** The few dialog elements the estimate and the note use. */
+/** The few dialog elements the estimate uses; the privacy block answers with `privacy` checked. */
 function fakeDialog(privacy: string) {
     const el = (extra: Record<string, unknown> = {}) => ({
         textContent: '', hidden: true, disabled: false, checked: true, value: '', style: { display: '' },
@@ -37,15 +37,19 @@ function fakeDialog(privacy: string) {
     const els: Record<string, ReturnType<typeof el>> = {
         'export-content-section': el(),
         'export-content-size': el(),
-        'export-privacy-mode': el({ value: privacy }),
-        'export-privacy-drops': el(),
-        'export-content-privacy-note': el(),
+        'export-privacy-section': el({
+            innerHTML: '',
+            matches: () => false,
+            querySelectorAll: () => [],
+            querySelector: (sel: string) => (sel.includes(':checked') ? { value: privacy } : null),
+            toggleAttribute: () => {},
+        }),
         'export-content-photos': el(),
         'export-content-attachments': el(),
         'export-content-notes': el(),
         'export-content-sources': el(),
     };
-    vi.stubGlobal('document', { getElementById: (id: string) => els[id] ?? null });
+    vi.stubGlobal('document', { getElementById: (id: string) => els[id] ?? null, querySelector: () => null });
     return els;
 }
 
@@ -56,7 +60,7 @@ function dialogUi() {
         exportContentSizes: null,
         exportSourceImagesOption: () => undefined,
         exportSourceImagesBytes: () => null,
-    } as unknown as typeof encryptionUiMethods & { exportContentSizes: { photos: number } | null };
+    } as unknown as typeof encryptionUiMethods & { exportContentSizes: { photos: number; sources: number } | null };
 }
 
 describe('export dialog estimate for a tree that is not the open one', () => {
@@ -72,7 +76,7 @@ describe('export dialog estimate for a tree that is not the open one', () => {
     });
 
     /** What the dialog says for tree B when B itself is the open tree (as loaded: migrated, versioned). */
-    async function ownEstimate(privacy: string): Promise<{ size: string; note: boolean }> {
+    async function ownEstimate(privacy: string): Promise<{ size: string }> {
         const loaded = (await storedTreeForExport(B))!;
         vi.spyOn(DataManager, 'getCurrentTreeId').mockReturnValue(B);
         vi.spyOn(DataManager, 'getData').mockImplementation(() => loaded);
@@ -82,10 +86,10 @@ describe('export dialog estimate for a tree that is not the open one', () => {
         ui.syncExportPrivacyEffects();
         vi.spyOn(DataManager, 'getCurrentTreeId').mockReturnValue(A);
         vi.spyOn(DataManager, 'getData').mockImplementation(() => treeA());
-        return { size: els['export-content-size'].textContent, note: !els['export-privacy-drops'].hidden };
+        return { size: els['export-content-size'].textContent };
     }
 
-    it('tree B exported while tree A is open: the estimate and the note are B\'s', async () => {
+    it('tree B exported while tree A is open: the estimate is B\'s', async () => {
         for (const privacy of ['full', 'initials']) {
             const own = await ownEstimate(privacy);
             const els = fakeDialog(privacy);
@@ -97,9 +101,8 @@ describe('export dialog estimate for a tree that is not the open one', () => {
             await read;
             expect(els['export-content-size'].textContent).toBe(own.size);
             expect(ui.exportContentSizes?.photos).toBe(0);
-            // B cites a source (A does not): a privacy mode says it leaves sources out.
-            expect(!els['export-privacy-drops'].hidden).toBe(privacy !== 'full');
-            expect(own.note).toBe(privacy !== 'full');
+            // B's deceased keeps his source under every mode (spec 151 §12).
+            expect(ui.exportContentSizes?.sources).toBeGreaterThan(0);
         }
     });
 
@@ -110,6 +113,5 @@ describe('export dialog estimate for a tree that is not the open one', () => {
         ui.syncExportPrivacyEffects();
         expect(ui.exportContentSizes?.photos).toBeGreaterThan(60000);
         expect(els['export-content-size'].textContent).not.toBe('');
-        expect(els['export-privacy-drops'].hidden).toBe(true);
     });
 });

@@ -542,8 +542,10 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
         /** A merged person of the tree takes the import's details (see MergeState.joinedDetails). */
         const takeDetails = state.joinedDetails !== 'none';
         const detailOptions = { notesOnlyWhenEmpty: state.joinedDetails === 'empty' };
+        // A protected file's living (spec 151 §13): their names and dates in the file are not theirs.
+        const protectedIncoming = new Set<PersonId>(state.protectedIncoming ?? []);
         const joinDetails = (existingPerson: Person, incoming: Person, conflicts: FieldConflict[]): void => {
-            if (!takeDetails) return;
+            if (!takeDetails || protectedIncoming.has(incoming.id)) return;
             const asked = state.joinedDetails === 'empty' ? conflicts.map(c => ({ ...c, resolution: 'keep_existing' as const })) : conflicts;
             mergePersonData(existingPerson, shared(incoming), asked, mapping.persons, state.incomingData.persons, detailOptions);
         };

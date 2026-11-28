@@ -1,6 +1,6 @@
 import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, card } from './helpers.js';
+import { openApp, card, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Linked in the view only, the outputs: the poster (SVG, PNG, the sheets),
@@ -357,7 +357,7 @@ test.describe('linked in the view only: the outputs', () => {
                 await page.evaluate((m) => (window.Strom.UI as unknown as Record<string, () => void>)[m](), run);
                 const pwd = page.locator('#export-password-modal');
                 await expect(pwd).toBeVisible();
-                await pwd.locator('#export-privacy-mode').selectOption('full');
+                await chooseExportPrivacy(pwd, 'full');
                 const [download] = await Promise.all([page.waitForEvent('download'), submit ? pwd.locator('#export-submit-btn').click() : Promise.resolve()]);
                 out[kind] = readFileSync(await download.path(), 'utf-8')
                     .replace(/^1 DATE .*\n(2 TIME .*\n)?/m, '')

@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
-import { openApp, createFirstPerson, waitForPersist, mergeCompare, mergeCount, mergeDecide, mergeRow, mergeWriteAndSwitch, mergeCreateNewTree } from './helpers.js';
+import { openApp, createFirstPerson, waitForPersist, mergeCompare, mergeCount, mergeDecide, mergeRow, mergeWriteAndSwitch, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
 import { fakeBridge, openResearch, poll } from './research-bridge.js';
 import { VERIFY_FEATURES, fakeVerify, verifyGed } from './verify-bridge.js';
 
@@ -247,7 +247,7 @@ test('Strom\'s own GEDCOM (exported, then loaded again) is no import from anothe
     await page.evaluate(() => window.Strom.UI.exportTargetTreeGedcom());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     const own = testInfo.outputPath('own.ged');
     await download.saveAs(own);

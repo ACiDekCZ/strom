@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, mergeCreateNewTree } from './helpers.js';
+import { openApp, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
 
 /**
  * The source editor's place of an entry (spec 075 §1): archive and call
@@ -89,7 +89,7 @@ test.describe('source editor: where the entry stands', () => {
         await page.evaluate(() => window.Strom.UI.exportTargetTreeGedcom());
         const pwd = page.locator('#export-password-modal');
         await expect(pwd).toBeVisible();
-        await pwd.locator('#export-privacy-mode').selectOption('full');
+        await chooseExportPrivacy(pwd, 'full');
         const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
         await page.locator('#gedcom-input').setInputFiles(await download.path());
         const result = page.locator('#merge-modal');

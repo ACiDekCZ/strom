@@ -85,7 +85,8 @@ import {
 } from './ged-shares';
 import { cleanEventShares } from './shared-events';
 import { strings, getStringsForLang } from './strings';
-import { SURNAME_GROUPS_MARKER, SURNAME_REJECTIONS_MARKER, SURNAME_GROUP_SEP, formatGedcomDate } from './ged-exporter';
+import { SURNAME_GROUPS_MARKER, SURNAME_REJECTIONS_MARKER, SURNAME_GROUP_SEP, formatGedcomDate, STROM_PRIVACY_TAG, STROM_LIVING_TAG } from './ged-exporter';
+import { privacyMarkOf, type PrivacyMark } from './privacy';
 
 /** The groups of a surname marker's lines: spellings split on '|' and trimmed, two or more each. */
 function surnameNoteGroups(noteLines: readonly string[] | null): string[][] {
@@ -1911,6 +1912,8 @@ export interface ParsedGedcom {
     marriedLast?: boolean;
     /** Header `1 SOUR STROM_RESEARCH`: written by Strom Research. */
     stromResearch?: boolean;
+    /** Header `1 _STROM_PRIVACY <mode>` + `2 _LIVING <n>`: a protected file (spec 151 §13), by the app or the research. */
+    privacy?: PrivacyMark;
     /** Header `1 _STROM_ASOF`: when the research wrote it (as written). */
     researchAsOf?: string;
     /** Header `1 _STROM_DIRECTIONS`, `_STROM_DIRECTION`, `_STROM_BRANCH`: the research's lines (research files only). */
@@ -2000,6 +2003,8 @@ export interface ExternalMediaRef {
 
 export interface GedcomConversionResult {
     data: StromData;
+    /** The file is protected (header `_STROM_PRIVACY`, spec 151 §13): its mode and the living it leaves out. */
+    privacy?: PrivacyMark;
     /** The import record made for this file (a file another program wrote, with importOrigin). */
     importId?: string;
     /**
@@ -3424,6 +3429,10 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     const surnameNoteLines: { groups: string[] | null; rejections: string[] | null } = { groups: null, rejections: null };
     /** Header `1 SOUR STROM_RESEARCH` / `1 _STROM_ASOF`. */
     let stromResearch = false;
+    /** Header `1 _STROM_PRIVACY` (its mode as written) and `2 _LIVING` under it. */
+    let privacyMode: string | null = null;
+    let privacyLiving: string | null = null;
+    let inPrivacy = false;
     /** Written by the Strom app itself (HEAD > SOUR STROM). */
     let stromApp = false;
     /**
@@ -4243,6 +4252,8 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 // Strom Research's own lines: who wrote the file, and when
                 // its knowledge about people was current.
                 inStromSour = tag === 'SOUR' && value.trim() === 'STROM';
+                inPrivacy = tag === STROM_PRIVACY_TAG;
+                if (inPrivacy) privacyMode = value;
                 if (tag === 'SOUR' && value.trim() === 'STROM_RESEARCH') stromResearch = true;
                 else if (inStromSour) stromApp = true;
                 else if (tag === '_STROM_ASOF') researchAsOf = value.trim();
@@ -4256,6 +4267,8 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 }
             } else if (openHeadDirection && level >= 2) {
                 openHeadDirection.lines.push({ level, tag, value });
+            } else if (level === 2 && inPrivacy && tag === STROM_LIVING_TAG) {
+                privacyLiving = value;
             } else if (level === 2 && inStromSour && tag === 'VERS') {
                 stromAppVersion = value.trim();
             } else if (inSurnameNote && level === 2 && tag === 'CONT') {
@@ -5645,6 +5658,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 ? { researchDirections: researchDirectionsFromHead(headDirectionsComplete, headDirectionBlocks) } : {}),
         } : {}),
         ...(stromApp ? { stromApp } : {}),
+        ...(privacyMarkOf(privacyMode, privacyLiving) ? { privacy: privacyMarkOf(privacyMode, privacyLiving)! } : {}),
         head: {
             ...((headSourName || headSourValue) ? { program: headSourName || headSourValue } : {}),
             ...(head.version ? { version: head.version } : {}),
@@ -7069,7 +7083,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
             ...(gedcom.surnameGroups.length > 0 || gedcom.surnameMarkers?.groups ? { surnameVariants: gedcom.surnameGroups } : {}),
             ...(gedcom.surnameRejections?.length || gedcom.surnameMarkers?.rejections
                 ? { surnameRejections: (gedcom.surnameRejections ?? []).map(forms => ({ forms })) } : {}),
-            ...(gedcom.stromResearch && gedcom.researchAsOf && researchIsoDate(gedcom.researchAsOf)
+            ...(gedcom.stromResearch && !gedcom.privacy && gedcom.researchAsOf && researchIsoDate(gedcom.researchAsOf)
                 ? { researchAsOf: researchIsoDate(gedcom.researchAsOf) } : {}),
             ...(gedcom.stromResearch && gedcom.researchDirections ? { researchDirections: gedcom.researchDirections } : {}),
             // Like the surname markers: with the header mark the file's list
@@ -7416,6 +7430,8 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         externalMedia,
         data,
         ...(importId ? { importId } : {}),
+        // A protected file (spec 151 §13): said at the import, never a source of changes.
+        ...(gedcom.privacy ? { privacy: gedcom.privacy } : {}),
         stats: {
             otherFamilyLinks,
             joinedFamilies,

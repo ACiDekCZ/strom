@@ -193,10 +193,12 @@ export const exportGedcomMethods = uiModule({
         if (markRow) markRow.hidden = !facts?.example;
         const markSub = el('export-back-mark-sub');
         if (markSub) markSub.textContent = facts?.example ? s.markResearchSub(s.noteText(facts.example)) : '';
+        // An output for oneself (spec 151 §11, K3.1): one quiet sentence with the count, none without living people.
         const living = el('export-back-living');
-        if (living) living.hidden = !facts || facts.living === 0;
-        const livingText = el('export-back-living-text');
-        if (livingText) livingText.textContent = facts && facts.living > 0 ? s.livingNote(facts.living) : '';
+        if (living) {
+            living.hidden = !facts || facts.living === 0;
+            living.textContent = facts && facts.living > 0 ? `${strings.privacy.selfOnly} ${s.livingNote(facts.living)}` : '';
+        }
         if (size && facts) {
             this.readExportContentSizes(facts.data);
             const sizes = this.exportContentSizes;

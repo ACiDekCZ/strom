@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'url';
-import { openApp, card } from './helpers.js';
+import { openApp, card, chooseExportPrivacy } from './helpers.js';
 
 /**
  * A saved app whose images are too many for one script (1127,
@@ -32,7 +32,7 @@ test('a saved app with its images in scripts of their own opens with the tree an
     await page.evaluate(() => window.Strom.UI.exportTargetTreeApp());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     const out = testInfo.outputPath('exported.html');
     await download.saveAs(out);

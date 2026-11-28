@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, addRelation, card, focusViaSearch, cardAction, mergeCreateNewTree } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, card, focusViaSearch, cardAction, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
 
 /**
  * A child with one known parent, made either way in the app: "Add child"
@@ -102,7 +102,7 @@ test.describe('a child with one known parent', () => {
         await page.evaluate(() => window.Strom.UI.showExportDialog());
         await page.evaluate(() => window.Strom.UI.exportTargetTreeGedcom());
         const pwd = page.locator('#export-password-modal');
-        await pwd.locator('#export-privacy-mode').selectOption('full');
+        await chooseExportPrivacy(pwd, 'full');
         const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
         const fs = await import('node:fs');
         const text = fs.readFileSync(await download.path(), 'utf8');

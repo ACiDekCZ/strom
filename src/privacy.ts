@@ -1050,6 +1050,94 @@ export function countLivingPersons(data: StromData, currentYear: number = new Da
     return Object.values(data.persons).filter(p => !p.isPlaceholder && isLivingPerson(p, currentYear, bounds)).length;
 }
 
+// ==================== THE MARK OF A PROTECTED FILE (spec 151 §13, B6) ====================
+
+/**
+ * What a protected file says of itself: the mode it was written with and how
+ * many living people it protects. GEDCOM: `1 _STROM_PRIVACY <mode>` +
+ * `2 _LIVING <n>` in HEAD; JSON (and the data of an HTML app): the field
+ * `privacy: { mode, living }`. Such a file is never a source of changes for a
+ * tree (no update of a linked tree, no sync with the research).
+ */
+export interface PrivacyMark {
+    mode: Exclude<PrivacyMode, 'full'>;
+    living: number;
+}
+
+/** The field of a protected JSON file (and of an HTML app's data). */
+export const PRIVACY_MARK_FIELD = 'privacy';
+
+/** A mode as the file says it (the research's names: `surname` for minimal, `hidden` for anonymous). */
+export function privacyFileMode(mode: PrivacyMode): string {
+    return mode === 'minimal' ? 'surname' : mode === 'anonymous' ? 'hidden' : mode;
+}
+
+/** A mode the file says: the research's names and the app's own both taken (null: none, or full). */
+export function parsePrivacyFileMode(value: unknown): PrivacyMark['mode'] | null {
+    if (typeof value !== 'string') return null;
+    const v = value.trim().toLowerCase();
+    if (v === 'initials') return 'initials';
+    if (v === 'surname' || v === 'minimal') return 'minimal';
+    if (v === 'hidden' || v === 'anonymous') return 'anonymous';
+    return null;
+}
+
+/** A count the file says (a whole number, 0 when it says none or nonsense). */
+function markCount(value: unknown): number {
+    const n = typeof value === 'number' ? value : typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : NaN;
+    return Number.isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 1_000_000) : 0;
+}
+
+/** The mark from what a file says (mode and count as read); null: not a protected file. */
+export function privacyMarkOf(mode: unknown, living: unknown): PrivacyMark | null {
+    const m = parsePrivacyFileMode(mode);
+    return m ? { mode: m, living: markCount(living) } : null;
+}
+
+/** The mark of a JSON file (its `privacy` field); null: not a protected file. */
+export function readPrivacyMark(parsed: unknown): PrivacyMark | null {
+    if (!parsed || typeof parsed !== 'object') return null;
+    const field = (parsed as Record<string, unknown>)[PRIVACY_MARK_FIELD];
+    if (!field || typeof field !== 'object') return null;
+    const f = field as Record<string, unknown>;
+    return privacyMarkOf(f.mode, f.living);
+}
+
+/** The mark an output written with `mode` carries: null at full data or without living people (nothing protected). */
+export function privacyMarkFor(data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear()): PrivacyMark | null {
+    if (mode === 'full') return null;
+    const living = countLivingPersons(data, currentYear);
+    return living > 0 ? { mode, living } : null;
+}
+
+/** The mark as the JSON field holds it (the file's names of the modes, as GEDCOM). */
+export function privacyMarkJson(mark: PrivacyMark): { mode: string; living: number } {
+    return { mode: privacyFileMode(mark.mode), living: mark.living };
+}
+
+/**
+ * The filter of an output that leaves the tree (spec 151 §12, K1.4): the
+ * living as `mode` says, the deceased whole with their sources, citations
+ * and attachments; a protected result carries its mark (`privacy`, §13).
+ * Full data: a copy, no mark.
+ */
+export function applyOutputPrivacy(data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear()): StromData {
+    const out = applyLivingPrivacy(data, mode, currentYear, { keepDeceasedSources: true });
+    const mark = privacyMarkFor(data, mode, currentYear);
+    if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
+    return out;
+}
+
+/**
+ * The people of a protected file that are living by the rule (K1.1): its
+ * shortened people (spec 151 §13). A merge never writes their names or
+ * dates over the tree's (they would be the file's initials or placeholders).
+ */
+export function protectedPersonIds(data: StromData, currentYear: number = new Date().getFullYear()): PersonId[] {
+    const bounds = inferBirthUpperBounds(data);
+    return Object.values(data.persons).filter(p => !p.isPlaceholder && isLivingPerson(p, currentYear, bounds)).map(p => p.id);
+}
+
 /**
  * What a GEDCOM export leaves out of the tree's sources (spec 066 §5): the
  * sources of the catalog and the citations the tree has and the file will

@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, card } from './helpers.js';
+import { openApp, card, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Export's scope "Person's family tree…" (spec 093 §10): the person in focus
@@ -29,7 +29,7 @@ async function gedcomOf(page: Page): Promise<{ name: string; text: string }> {
     await exportModal(page).locator('#export-gedcom-btn').click();
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     return { name: download.suggestedFilename(), text: readFileSync((await download.path())!, 'utf8') };
 }

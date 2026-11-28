@@ -2,7 +2,7 @@ import { test, expect, Page, BrowserContext, TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
 import * as fs from 'fs';
 import * as path from 'path';
-import { openApp, createFirstPerson, card, waitForPersist, exportTreeJson, openTreeActions } from './helpers.js';
+import { openApp, createFirstPerson, card, waitForPersist, exportTreeJson, openTreeActions, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Strom Research in the app (3.0): the welcome-screen offer, the permanent
@@ -563,7 +563,7 @@ test.describe('hidden', () => {
         await page.evaluate(() => window.Strom.UI.exportTargetTreeApp());
         const pwd = page.locator('#export-password-modal');
         await expect(pwd).toBeVisible();
-        await pwd.locator('#export-privacy-mode').selectOption('full');
+        await chooseExportPrivacy(pwd, 'full');
         const [download] = await Promise.all([
             page.waitForEvent('download'),
             pwd.locator('#export-submit-btn').click(),

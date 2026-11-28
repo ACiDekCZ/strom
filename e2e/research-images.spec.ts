@@ -1,6 +1,6 @@
 import { test, expect, Page, Route } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { card, openApp } from './helpers.js';
+import { card, openApp, chooseExportPrivacy } from './helpers.js';
 import { BRIDGE, FakeBridge, fakeBridge, openResearch, poll, researchGed, signal } from './research-bridge.js';
 
 /**
@@ -237,7 +237,7 @@ test.describe('source images from the research', () => {
             await expect(images).toBeVisible();
             await expect(images.locator('input[value="app"]')).toBeChecked();
             await images.locator(`input[value="${choice}"]`).check();
-            await pwd.locator('#export-privacy-mode').selectOption('full');
+            await chooseExportPrivacy(pwd, 'full');
             const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
             return JSON.parse(readFileSync(await download.path(), 'utf-8'));
         };

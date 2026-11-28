@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, createFirstPerson } from './helpers.js';
+import { openApp, createFirstPerson, chooseExportPrivacy } from './helpers.js';
 
 /** Give the first (and only) person a sizeable inline photo. */
 async function giveFirstPersonAPhoto(page: Page): Promise<void> {
@@ -45,7 +45,7 @@ test('"Small file to send" produces a JSON without photos but with the persons',
     await giveFirstPersonAPhoto(page);
 
     const pwd = await openJsonExportDialog(page);
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
 
     // Apply the "small file" preset: photos + attachments off, text kept.
     await pwd.locator('.content-preset[data-preset="small"]').click();
@@ -85,14 +85,13 @@ test('size estimate shrinks when photos are unchecked', async ({ page }) => {
 });
 
 /**
- * Any privacy mode but Full data leaves out every source, citation and
- * attachment of a JSON / HTML export, the deceased's too (audit 017 c-D4).
- * The dialog says so under the privacy choice and in Content, the two
- * checkboxes stop looking included, and the estimate is sized on what the
- * file really carries. GEDCOM keeps the deceased's (spec 066 §4).
+ * Every privacy mode keeps the deceased's sources, citations and attachments
+ * (spec 151 §12, K1.4): the content's checkboxes stay as chosen and the
+ * estimate keeps the deceased's scan. The block "Protecting living people"
+ * presets an output that leaves the tree from Settings (§2).
  */
 test.describe('export with privacy of living people: sources and attachments', () => {
-    /** A deceased man with a scan attached and a cited source, as its own tree. */
+    /** A deceased man with a scan attached and a cited source, and his living grandson, as their own tree. */
     async function seedTreeWithSources(page: Page): Promise<void> {
         await page.evaluate(async () => {
             const scan = 'data:image/jpeg;base64,' + 'B'.repeat(60000);
@@ -101,6 +100,10 @@ test.describe('export with privacy of living people: sources and attachments', (
                     id: 'p1', firstName: 'Jan', lastName: 'Novak', gender: 'male', isPlaceholder: false,
                     birthDate: '1850', deathDate: '1920', partnerships: [], parentIds: [], childIds: [], sourceIds: ['src1'],
                     attachments: [{ id: 'att1', name: 'matrika.jpg', mimeType: 'image/jpeg', dataUrl: scan, sizeBytes: 45000, sourceId: 'src1' }],
+                },
+                p2: {
+                    id: 'p2', firstName: 'Vilem', lastName: 'Novak', gender: 'male', isPlaceholder: false,
+                    birthDate: '1960', partnerships: [], parentIds: [], childIds: [],
                 },
             };
             const sources = { src1: { id: 'src1', title: 'Baptism of Jan 1850', reference: 'fol. 12', transcript: 'Johann, ehelicher Sohn '.repeat(40) } };
@@ -125,76 +128,42 @@ test.describe('export with privacy of living people: sources and attachments', (
         return pwd;
     }
 
-    test('GEDCOM with the default privacy: the deceased keep sources and attachments, the note says only the living lose them', async ({ page }) => {
-        await openApp(page);
-        await seedTreeWithSources(page);
-        const pwd = await openGedcomExport(page);
-        const privacy = pwd.locator('#export-privacy-mode');
-        const size = pwd.locator('#export-content-size');
-        await expect(privacy).toHaveValue('initials');
-        await expect(pwd.locator('#export-privacy-drops')).toHaveText('Sources, images and attachments are left out for living people only; the deceased keep them.');
-        await expect(pwd.locator('#export-content-privacy-note')).toBeHidden();
-        await expect(pwd.locator('#export-content-attachments')).toBeEnabled();
-        await expect(pwd.locator('#export-content-sources')).toBeEnabled();
-        const withPrivacy = (await size.textContent())?.trim();
-        // The only person is deceased: Full data carries the same.
-        await privacy.selectOption('full');
-        await expect(pwd.locator('#export-privacy-drops')).toBeHidden();
-        await expect(size).toHaveText(withPrivacy!);
-    });
+    const bytes = (t?: string | null): number => {
+        const m = /([\d.]+)\s*(B|KB|MB)/.exec(t ?? '');
+        return m ? parseFloat(m[1]) * ({ B: 1, KB: 1024, MB: 1024 * 1024 } as Record<string, number>)[m[2]] : NaN;
+    };
 
-    test('HTML with the default privacy: the note shows, the two checkboxes are inert, the estimate leaves them out', async ({ page }) => {
-        await openApp(page);
-        await seedTreeWithSources(page);
-        const pwd = await openHtmlExport(page);
-        const privacy = pwd.locator('#export-privacy-mode');
-        const note = pwd.locator('#export-privacy-drops');
-        const contentNote = pwd.locator('#export-content-privacy-note');
-        const size = pwd.locator('#export-content-size');
+    for (const [format, open] of [['GEDCOM', openGedcomExport], ['HTML', openHtmlExport]] as const) {
+        test(`${format} with the default privacy: the deceased keep sources and attachments, the checkboxes stay`, async ({ page }) => {
+            await openApp(page);
+            await seedTreeWithSources(page);
+            const pwd = await open(page);
+            const section = pwd.locator('#export-privacy-section');
+            const size = pwd.locator('#export-content-size');
+            // An output that leaves the tree: the Settings' default, said so.
+            await expect(section.locator('input[value="initials"]')).toBeChecked();
+            await expect(section.locator('.pv-origin')).toContainText('default from');
+            await expect(section.locator('.pv-desc')).toContainText('The deceased stay complete');
+            await expect(pwd.locator('#export-content-attachments')).toBeEnabled();
+            await expect(pwd.locator('#export-content-attachments')).toBeChecked();
+            await expect(pwd.locator('#export-content-sources')).toBeEnabled();
+            await expect(pwd.locator('#export-content-sources')).toBeChecked();
+            const withPrivacy = bytes(await size.textContent());
+            // The scan stays in the estimate: Full data differs only by the living grandson's name.
+            expect(withPrivacy).toBeGreaterThan(40 * 1024);
+            await chooseExportPrivacy(pwd, 'full');
+            // Chosen by hand: no longer "default from Settings".
+            await expect(section.locator('.pv-origin')).toHaveCount(0);
+            expect(Math.abs(bytes(await size.textContent()) - withPrivacy)).toBeLessThan(1024);
+        });
+    }
 
-        // Default: initials + birth year.
-        await expect(privacy).toHaveValue('initials');
-        await expect(note).toBeVisible();
-        await expect(note).toHaveText('With any choice other than “Full details”, sources, citations and attachments are not exported, not even for deceased people.');
-        await expect(contentNote).toBeVisible();
-        await expect(contentNote).toHaveText('Attachments and sources are left out by the chosen privacy of living people.');
-        await expect(pwd.locator('#export-content-attachments')).toBeDisabled();
-        await expect(pwd.locator('#export-content-sources')).toBeDisabled();
-        // Photos and notes are not touched by the note.
-        await expect(pwd.locator('#export-content-photos')).toBeEnabled();
-        await expect(pwd.locator('#export-content-notes')).toBeEnabled();
-        const withPrivacy = (await size.textContent())?.trim();
-
-        // Full data: no note, the checkboxes take part again, the estimate grows by the scan.
-        await privacy.selectOption('full');
-        await expect(note).toBeHidden();
-        await expect(contentNote).toBeHidden();
-        await expect(pwd.locator('#export-content-attachments')).toBeEnabled();
-        await expect(pwd.locator('#export-content-attachments')).toBeChecked();
-        await expect(pwd.locator('#export-content-sources')).toBeEnabled();
-        await expect(pwd.locator('#export-content-sources')).toBeChecked();
-        const full = (await size.textContent())?.trim();
-        expect(full).not.toBe(withPrivacy);
-        const bytes = (t?: string): number => {
-            const m = /([\d.]+)\s*(B|KB|MB)/.exec(t ?? '');
-            return m ? parseFloat(m[1]) * ({ B: 1, KB: 1024, MB: 1024 * 1024 } as Record<string, number>)[m[2]] : NaN;
-        };
-        expect(bytes(full) - bytes(withPrivacy)).toBeGreaterThan(40 * 1024);
-
-        // Back to a privacy mode: the same as at the start.
-        await privacy.selectOption('anonymous');
-        await expect(note).toBeVisible();
-        await expect(size).toHaveText(withPrivacy!);
-    });
-
-    test('a tree without sources or attachments: no note under a privacy mode', async ({ page }) => {
+    test('a tree without sources or attachments: the choice and the content as they are', async ({ page }) => {
         await openApp(page);
         await createFirstPerson(page, 'Jan', 'Novak', { birthDate: '1950' });
         const pwd = await openGedcomExport(page);
-        await expect(pwd.locator('#export-privacy-mode')).toHaveValue('initials');
+        await expect(pwd.locator('#export-privacy-section input[value="initials"]')).toBeChecked();
         await expect(pwd.locator('#export-content-section')).toBeVisible();
-        await expect(pwd.locator('#export-privacy-drops')).toBeHidden();
-        await expect(pwd.locator('#export-content-privacy-note')).toBeHidden();
         await expect(pwd.locator('#export-content-attachments')).toBeEnabled();
         await expect(pwd.locator('#export-content-sources')).toBeEnabled();
     });
@@ -205,7 +174,7 @@ test.describe('export with privacy of living people: sources and attachments', (
  * open one: the estimate and the privacy note are the exported tree's, not
  * the open tree's (audit 017 follow-up). Invented data.
  */
-test('export of another tree from the tree manager: the estimate and the note are that tree\'s', async ({ page }) => {
+test('export of another tree from the tree manager: the estimate and the privacy block are that tree\'s', async ({ page }) => {
     await openApp(page);
     // Tree B: small, with a cited source. Measured first while it is open.
     const treeB = await page.evaluate(async () => {
@@ -225,7 +194,7 @@ test('export of another tree from the tree manager: the estimate and the note ar
     const size = pwd.locator('#export-content-size');
     await expect(size).not.toBeEmpty();
     const ownInitials = (await size.textContent())?.trim();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const ownFull = (await size.textContent())?.trim();
     await page.evaluate(() => window.Strom.UI.closeExportPasswordDialog());
     await expect(pwd).toBeHidden();
@@ -246,9 +215,9 @@ test('export of another tree from the tree manager: the estimate and the note ar
     await page.evaluate((id) => window.Strom.UI.showExportDialogFromManager(id as never), treeB);
     await page.evaluate(() => window.Strom.UI.exportTargetTreeGedcom());
     await expect(pwd).toBeVisible();
-    await expect(pwd.locator('#export-privacy-mode')).toHaveValue('initials');
-    await expect(pwd.locator('#export-privacy-drops')).toBeVisible();
+    // B has no living people (spec 151 B2): once B is read, one sentence instead of the choice.
+    await expect(pwd.locator('#export-privacy-section .pv-none')).toHaveText('There are no living people in this output.');
+    await expect(pwd.locator('#export-privacy-section input[type="radio"]')).toHaveCount(0);
     await expect(size).toHaveText(ownInitials!);
-    await pwd.locator('#export-privacy-mode').selectOption('full');
     await expect(size).toHaveText(ownFull!);
 });

@@ -1,7 +1,7 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'url';
-import { openApp, seedTree, createFirstPerson, card, addRelation, fillPerson, waitForPersist, focusViaSearch, openTreeActions, runStructure, type StructureRun } from './helpers.js';
+import { openApp, seedTree, createFirstPerson, card, addRelation, fillPerson, waitForPersist, focusViaSearch, openTreeActions, runStructure, type StructureRun, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Tree manager flows beyond create / rename / delete: duplicating a tree (an
@@ -485,7 +485,7 @@ test('an "Export all" HTML file switches between its trees in the tree switcher'
     await page.evaluate(() => window.Strom.UI.showExportAllDialog());
     await page.locator('#export-all-modal .menu-option', { hasText: 'Export as app' }).click();
     const pwd = page.locator('#export-password-modal');
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     const file = testInfo.outputPath('all-trees.html');
     await download.saveAs(file);

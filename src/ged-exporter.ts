@@ -40,7 +40,7 @@ import { GedcomNameParts, noName, PRIMARY_NAME_TAG, readGedcomName } from './ged
 import { gedcomAge } from './recorded-age.js';
 import { isGedcomDateFormOf } from './gedcom-date-form.js';
 import { canonicalDate } from './dates.js';
-import { applyContentOptions, ContentOptions } from './privacy.js';
+import { applyContentOptions, ContentOptions, privacyFileMode, type PrivacyMark } from './privacy.js';
 import { gedcomHouseRecords, gedcomHouseSpan } from './ged-houses.js';
 import { lineageOverridesOf } from './lineage.js';
 import { citeLines, ExtraHolder, FactHolder, factImportTags, gedcomHtmlText, importedValueOf, IMPORT_TAG, joinedEventKey, joinedNoteBack, type JoinedRecord, joinedRecords, mediaDateValue, notedBack, NotedStructure, notedStructures, withoutCiteLines, withoutJoinedNotes, withoutNotedLines, XID_TAG } from './import-origin.js';
@@ -64,6 +64,13 @@ export interface GedcomExportOptions {
      * can tell which of its versions the edits start from.
      */
     research?: ResearchHeaderInfo;
+    /**
+     * A protected file (spec 151 §13, B6): the data already shortened by this
+     * mode, `living` people protected. Written as `1 _STROM_PRIVACY <mode>` +
+     * `2 _LIVING <n>` in HEAD, and never with the research's tie
+     * (`_STROM_TREE`, `_STROM_HEAD`, `_STROM_LINKS`, `_STROM_ASOF`).
+     */
+    privacy?: PrivacyMark;
     /**
      * How the titles (Person.titleBefore / titleAfter) are written:
      * - 'line' (default): in the NAME line and as NPFX / NSFX below it;
@@ -963,6 +970,15 @@ export function countFamilies(data: StromData): number {
  */
 export const STROM_SEX_U_LINE = '1 _STROM_SEX_U Y';
 
+/** The header tag of a protected file (spec 151 §13), its count under it. */
+export const STROM_PRIVACY_TAG = '_STROM_PRIVACY';
+export const STROM_LIVING_TAG = '_LIVING';
+
+/** The header lines of a protected file: its mode as the research names it and the living it protects. */
+export function privacyHeaderLines(mark: PrivacyMark): string[] {
+    return [`1 ${STROM_PRIVACY_TAG} ${privacyFileMode(mark.mode)}`, `2 ${STROM_LIVING_TAG} ${Math.max(0, Math.floor(mark.living))}`];
+}
+
 /** Another record of a couple "Back to {prog}" writes beside the couple's own (JOINED_TAG), with what the couple has of it. */
 interface JoinedBack {
     xref: string;
@@ -1454,7 +1470,8 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     lines.push('2 VERS 5.5.1');
     lines.push('2 FORM LINEAGE-LINKED');
     lines.push('1 CHAR UTF-8');
-    lines.push(...researchHeaderLines(withDeletedSourcesMissing(options.research, data)));
+    if (options.privacy) lines.push(...privacyHeaderLines(options.privacy));
+    else lines.push(...researchHeaderLines(withDeletedSourcesMissing(options.research, data)));
     lines.push(STROM_SEX_U_LINE);
 
     // The files the tree's facts came from (spec 066): one record per loaded

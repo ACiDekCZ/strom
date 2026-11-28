@@ -1367,6 +1367,12 @@ export interface ResearchHeader {
     scheme?: string;
     /** `1 _STROM_MODE archive`: the research works without an agent (missing: with one). */
     mode: 'archive' | null;
+    /**
+     * `1 _STROM_PRIVACY <mode>` (+ `2 _LIVING <n>`): a protected file (spec 151
+     * §13, B6). It is never a source of changes: no research tree, head or
+     * links are read from it, whatever else its header says.
+     */
+    protected?: true;
 }
 
 /** Normalise a research UUID (lower case), or null when it is not one. */
@@ -1419,6 +1425,7 @@ export function readResearchHeader(text: string): ResearchHeader {
     let asOf = '';
     let noteLines: string[] | null = null;
     let inFirstNote = false;
+    let privacyRaw = '';
 
     for (i = i + 1; i < lines.length; i++) {
         const m = /^\s*(\d+)\s+(@[^@]+@\s+)?(\S+)(?: (.*))?$/.exec(lines[i]);
@@ -1435,6 +1442,7 @@ export function readResearchHeader(text: string): ResearchHeader {
             else if (tag === STROM_HEAD_TAG) headRaw = value;
             else if (tag === STROM_LINKS_TAG) linksRaw = value;
             else if (tag === '_STROM_MODE') modeRaw = value.trim().toLowerCase();
+            else if (tag === '_STROM_PRIVACY') privacyRaw = value;
             else if (tag === 'DATE') date = value.trim() || null;
             else if (tag === '_STROM_ASOF') asOf = cleanText(value, 64);
             else if (tag === 'NOTE' && noteLines === null) {
@@ -1451,6 +1459,10 @@ export function readResearchHeader(text: string): ResearchHeader {
 
     const isStromResearch = source.toUpperCase() === STROM_RESEARCH_SOURCE;
     const firstLine = noteLines?.find(l => l.trim() !== '') ?? '';
+    // A protected file ties to no research (spec 151 §13): its people's details are missing.
+    if (/^(initials|surname|hidden|minimal|anonymous)$/i.test(privacyRaw.trim())) {
+        return { ...none, isStromResearch, name: cleanText(firstLine, MAX_NAME) || null, date, protected: true };
+    }
     return {
         isStromResearch,
         treeId: isStromResearch ? normalizeResearchId(treeRaw) : null,

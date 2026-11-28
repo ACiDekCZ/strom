@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { chooseExportPrivacy } from './helpers.js';
 
 /**
  * Outputs wait for the tree's photos (spec 116 §8, K1.7): a print or a file
@@ -255,7 +256,7 @@ test.describe('outputs wait for the photos (spec 116 §8)', () => {
         await page.evaluate(() => { void window.Strom.UI.exportTargetTreeJSON(); });
         const pwd = page.locator('#export-password-modal');
         await expect(pwd).toBeVisible();
-        await pwd.locator('#export-privacy-mode').selectOption('full');
+        await chooseExportPrivacy(pwd, 'full');
         const btn = pwd.locator('#export-submit-btn');
         await btn.click();
         const toast = page.locator('.toast', { has: page.locator('.toast-title', { hasText: 'Data backup' }) });

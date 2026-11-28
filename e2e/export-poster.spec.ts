@@ -14,9 +14,9 @@ test('export dialog: privacy select applies; JSON download hides living names wi
 
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    const privacy = pwd.locator('#export-privacy-mode');
+    const privacy = pwd.locator('#export-privacy-section input[value="initials"]');
     await expect(privacy).toBeVisible();
-    await privacy.selectOption('initials');
+    await privacy.check();
 
     const [download] = await Promise.all([
         page.waitForEvent('download'),

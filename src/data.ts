@@ -83,7 +83,7 @@ import { isPortraitSourceShape } from './photo.js';
 import { cloneTreeData, cloneTreeDataAsJson } from './clone.js';
 import { sanitizeMediaRecords, moveLegacyAttachments, givePortraitsRecords, pruneMedia, findMedia, treeMedia, personMedia, mediaOf, mediaAt, placeKey as mediaPlaceKey, putMedia, dropMediaPlaces, deleteMedia, placePersonId } from './media.js';
 import { UndoManager, type UndoMark } from './undo.js';
-import { applyLivingPrivacy, applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
+import { applyOutputPrivacy, applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
 import { safeFileName } from './filenames.js';
 import { shownName } from './person-name.js';
 import { fingerprintLike } from './research-link.js';
@@ -5985,7 +5985,7 @@ class DataManagerClass {
 
     async exportJSON(privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false): Promise<void> {
         // The pooled images are read as the file is written (image-stream.ts), never the tree expanded.
-        let out = applyLivingPrivacy(this.data, privacyMode);
+        let out = applyOutputPrivacy(this.data, privacyMode);
         out = applyContentOptions(out, content);
         const { blob } = await jsonFileWithImages(out, { indent: 2 });
         const a = document.createElement('a');
@@ -6039,7 +6039,7 @@ class DataManagerClass {
         const rawTreeData = await storedTreeWithRefs(treeId);
         if (!rawTreeData) return null;
 
-        const treeData = applyContentOptions(applyLivingPrivacy(rawTreeData, privacyMode), content);
+        const treeData = applyContentOptions(applyOutputPrivacy(rawTreeData, privacyMode), content);
         // Ensure version is set
         treeData.version = STROM_DATA_VERSION;
 
@@ -6083,7 +6083,7 @@ class DataManagerClass {
         const sliced = extractSubtree(this.data, visiblePersonIds);
         // A person's family tree (spec 093 §10) opens on the person.
         if (defaultPersonId && sliced.persons[defaultPersonId]) sliced.defaultPersonId = defaultPersonId;
-        let focusedData: StromData = applyLivingPrivacy({
+        let focusedData: StromData = applyOutputPrivacy({
             version: STROM_DATA_VERSION,
             ...sliced,
         }, privacyMode);

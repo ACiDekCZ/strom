@@ -8,6 +8,7 @@ import type { MatchDecision, MergeState } from '../types.js';
 import type { MergePlan, PlanCounts, ScopeExample, WizardChoices } from '../plan.js';
 import type { MergeRecord, PartnershipId, PersonId, TreeId } from '../../types.js';
 import type { GedcomDroppedTag } from '../../ged-parser.js';
+import type { PrivacyMark } from '../../privacy.js';
 import type { WizardStep } from '../wizard-steps.js';
 import { strings } from '../../strings.js';
 
@@ -148,6 +149,8 @@ export interface TargetRow {
 export interface Step1Env {
     /** Today's GEDCOM summary (`#gedcom-summary`), drawn for the file; null when the import is not a file being read now. */
     gedcomSummary(): HTMLElement | null;
+    /** A protected file's mark (spec 151 §13): its mode and the number of its protected; null otherwise. */
+    protectedImport(): PrivacyMark | null;
     /** The file's program, date and encoding ("MyHeritage · 14 NOV 2026 · UTF-8"), '' when unknown. */
     sourceMeta(): string;
     /** What the file holds beyond people, for an import that is not a GEDCOM file being read: tiles (label, count). */

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
 import {
     openApp, createFirstPerson, card, cardAction, importJsonAsNewTree, focusViaSearch,
-    mergeCompare, mergeCreateNewTree, mergePair, mergeShowCopy, mergeTreeInto } from './helpers.js';
+    mergeCompare, mergeCreateNewTree, mergePair, mergeShowCopy, mergeTreeInto, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Security & privacy regressions (review 2026-09-22, K1–K4): markup in data
@@ -117,7 +117,7 @@ async function downloadFrom(page: Page, click: () => Promise<void>): Promise<str
 async function confirmPlainExport(page: Page, privacy: 'full' | 'initials' | 'minimal' | 'anonymous'): Promise<string> {
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption(privacy);
+    await chooseExportPrivacy(pwd, privacy);
     return downloadFrom(page, () => pwd.locator('#export-submit-btn').click());
 }
 

@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, createFirstPerson, card } from './helpers.js';
+import { openApp, createFirstPerson, card, chooseExportPrivacy } from './helpers.js';
 
 /** Group titles and row titles of the export dialog, in DOM order (visible only). */
 async function exportMenuStructure(page: Page): Promise<{ group: string; rows: string[] }[]> {
@@ -107,7 +107,7 @@ test('one Export…: whole tree by default, the view disables what cannot do it,
     await modal.locator('#export-backup-btn').click();
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         pwd.locator('#export-submit-btn').click(),

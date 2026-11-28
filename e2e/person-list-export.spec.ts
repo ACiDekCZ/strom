@@ -11,7 +11,7 @@
 
 import { readFileSync } from 'fs';
 import { test, expect, Page, Download } from '@playwright/test';
-import { openApp, seedTree } from './helpers';
+import { openApp, seedTree, chooseExportPrivacy } from './helpers';
 
 const NOW = new Date('2026-11-16T10:30:00Z');
 
@@ -51,7 +51,7 @@ async function csvOf(download: Download): Promise<string[][]> {
 async function confirmExport(page: Page): Promise<Download> {
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     return download;
 }

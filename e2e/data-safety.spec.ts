@@ -1,6 +1,6 @@
 import { test, expect, Page, Download } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, asWindowlessTab, createFirstPerson, card, addRelation, waitForPersist } from './helpers.js';
+import { openApp, asWindowlessTab, createFirstPerson, card, addRelation, waitForPersist, chooseExportPrivacy } from './helpers.js';
 
 /**
  * Data-safety paths: local encryption across reloads (unlock, cancel, wrong
@@ -291,7 +291,7 @@ test.describe('"Export all" backups restore every tree', () => {
         await menu.locator('.menu-option', { hasText: option }).click();
         const pwd = page.locator('#export-password-modal');
         await expect(pwd).toBeVisible();
-        await pwd.locator('#export-privacy-mode').selectOption('full');
+        await chooseExportPrivacy(pwd, 'full');
         const [download] = await Promise.all([
             page.waitForEvent('download'),
             pwd.locator('#export-submit-btn').click(),
@@ -362,7 +362,7 @@ test('reopening an exported HTML file offers the stored tree instead of adding a
     await page.evaluate(() => window.Strom.UI.exportTargetTreeApp());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         pwd.locator('#export-submit-btn').click(),
@@ -422,7 +422,7 @@ test('reopening an exported HTML file after editing the stored tree: Update stor
     await page.evaluate(() => window.Strom.UI.showExportDialog());
     await page.evaluate(() => window.Strom.UI.exportTargetTreeApp());
     const pwd = page.locator('#export-password-modal');
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     const file = testInfo.outputPath('family.html');
     await download.saveAs(file);

@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp } from './helpers.js';
+import { openApp, chooseExportPrivacy } from './helpers.js';
 
 /**
  * The GEDCOM export of spec 066 §4–§5: what the file is for ("Back to
@@ -105,7 +105,7 @@ test('the default GEDCOM export is "To share": privacy and content as before, th
     const purposeBox = await purpose.boundingBox();
     const privacyBox = await pwd.locator('#export-privacy-section').boundingBox();
     expect(purposeBox!.y).toBeLessThan(privacyBox!.y);
-    await expect(pwd.locator('#export-privacy-mode')).toHaveValue('initials');
+    await expect(pwd.locator('#export-privacy-section input[value="initials"]')).toBeChecked();
     await expect(pwd.locator('#export-content-section')).toBeVisible();
     await expect(pwd.locator('#export-back-section')).toBeHidden();
 
@@ -145,7 +145,9 @@ test('"Back": every source and citation of the deceased and the living, no media
     await expect(summary).toContainText('Without photos and attachments');
     await expect(pwd.locator('#export-back-mark')).toBeChecked();
     await expect(pwd.locator('#export-back-mark-sub')).toContainText('Derived by the Strom research (per: Baptisms Harrowmoor 1840-1860, p. 41)');
-    await expect(pwd.locator('#export-back-living-text')).toHaveText('The file contains data of 2 living people. It belongs only in one\'s own program.');
+    // An output for oneself (spec 151 §11, K3.1): the one sentence with the count.
+    await expect(pwd.locator('#export-back-living')).toHaveClass(/pv-self/);
+    await expect(pwd.locator('#export-back-living')).toHaveText('Contains all details of living people – for an own backup or transfer, not for sharing. The file contains data of 2 living people. It belongs only in one\'s own program.');
     await expect(pwd.locator('#export-back-size')).toContainText(/Estimated size:/);
     await expect(pwd.locator('#export-sources-warning')).toBeEmpty();
 
@@ -203,7 +205,7 @@ test('"Back" without the mark writes no note; "To share" brings the choices back
     await pwd.locator('label:has(#export-purpose-share)').click();
     await expect(pwd.locator('#export-privacy-section')).toBeVisible();
     await expect(pwd.locator('#export-content-section')).toBeVisible();
-    await expect(pwd.locator('#export-privacy-mode')).toHaveValue('initials');
+    await expect(pwd.locator('#export-privacy-section input[value="initials"]')).toBeChecked();
     await pwd.locator('label:has(#export-purpose-back)').click();
     const ged = await download(page);
     expect(ged).toContain('Tobiah');
@@ -250,9 +252,9 @@ test('a privacy mode with sources: a quiet sentence of the living\'s citations, 
     await expect(warning).toHaveClass(/is-living/);
     await expect(warning).toHaveText('For 2 living people, 3 citations are left out. The deceased keep their sources.');
     await expect(warning.getByRole('button')).toHaveCount(0);
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     await expect(warning).toBeEmpty();
-    await pwd.locator('#export-privacy-mode').selectOption('anonymous');
+    await chooseExportPrivacy(pwd, 'anonymous');
     await expect(warning).toHaveClass(/is-living/);
 });
 
@@ -329,7 +331,7 @@ test('a tree with a shared event: the lead says how the file writes it, the file
     const pwd = await openGedcomExport(page);
     await expect(pwd.locator('#export-dialog-hint')).toContainText('The format for other genealogy programs.');
     await expect(pwd.locator('#export-dialog-hint')).toContainText(SHARED_HINT);
-    await pwd.locator('#export-privacy-mode').selectOption('full');
+    await chooseExportPrivacy(pwd, 'full');
     const ged = await download(page);
     expect(ged.match(/^2 _STROM_SHARE SH7K2QX\r?$/gm)).toHaveLength(2);
     expect(ged).toMatch(/2 _STROM_SHARE SH7K2QX\r?\n3 _ROLE maid/);

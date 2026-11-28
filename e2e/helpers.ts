@@ -425,6 +425,20 @@ export async function addRelation(
  * Export the active tree as JSON (no encryption) and return the download's
  * local file path. `privacy` picks the living-person privacy mode.
  */
+/**
+ * Pick the protection of the living in the export dialog (spec 151 §2: one radio
+ * block). An output without living people has no choice (one sentence): nothing to do.
+ */
+export async function chooseExportPrivacy(
+    pwd: Locator,
+    mode: 'full' | 'initials' | 'minimal' | 'anonymous' | string
+): Promise<void> {
+    // Another tree's block is drawn again once that tree is read.
+    await expect(pwd.locator('#export-privacy-section[data-pending]')).toHaveCount(0);
+    const radio = pwd.locator(`#export-privacy-section input[type="radio"][value="${mode}"]`);
+    if (await radio.count() > 0) await radio.check();
+}
+
 export async function exportTreeJson(
     page: Page,
     privacy: 'full' | 'initials' | 'minimal' | 'anonymous' = 'full'
@@ -433,7 +447,7 @@ export async function exportTreeJson(
     await page.evaluate(() => window.Strom.UI.exportTargetTreeJSON());
     const pwd = page.locator('#export-password-modal');
     await expect(pwd).toBeVisible();
-    await pwd.locator('#export-privacy-mode').selectOption(privacy);
+    await chooseExportPrivacy(pwd, privacy);
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         pwd.locator('#export-submit-btn').click(),

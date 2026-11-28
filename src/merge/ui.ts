@@ -53,6 +53,7 @@ import { iconSvg } from '../icons.js';
 import { initialMergeTarget } from '../tree-drop.js';
 import { MergeWizard, targetBlock, targetBlockText, wizardRoute, type CompareRun, type WizardSource } from './wizard-ui.js';
 import type { WizardStep } from './wizard-steps.js';
+import { protectedPersonIds, type PrivacyMark } from '../privacy.js';
 import { importedBefore, isRepeatOf, planCounts, repeatCounts, planTakesAll, scopeExample, type MergePlan, type MergeRecord, type PlanMode, type PlanSource, type ScopeExample } from './plan.js';
 import { newTreeName, writePlan, type TargetChange, type WritePhase } from './write.js';
 import { heldLinks, unsentMerges } from './research-hold.js';
@@ -185,6 +186,8 @@ class MergerUIClass {
     private readonly backups = new Map<TreeId, string | null>();
     /** Step 1: the import is a GEDCOM file being read now; its summary (`#gedcom-summary`) is step 1's left column. */
     private gedcomLive = false;
+    /** A protected file (spec 151 §13): its mark, for step 1's sentences; null otherwise (or resumed). */
+    private protectedImport: PrivacyMark | null = null;
     /** Step 1: the scope's example, for the target and comparison it was found over. */
     private exampleCache: { key: string; value: ScopeExample | null } | null = null;
     /** K9.5: the import's people keys and, per tree linked to a research, whether it has them (null: being read). */
@@ -205,7 +208,12 @@ class MergerUIClass {
         source?: Partial<Pick<PlanSource, 'kind' | 'fingerprint'>>,
         opts: { mode?: PlanMode; gedcomLive?: boolean; exclude?: TreeId;
             /** The target asked for (a drop on its row in Manage trees, K10.3): chosen when it can take the import. */
-            target?: TreeId } = {},
+            target?: TreeId;
+            /**
+             * A protected file (spec 151 §13, B6): New tree first unless a target
+             * was asked for, its living never write their details over the tree's.
+             */
+            protectedImport?: PrivacyMark | null } = {},
     ): void {
         const existingData = DataManager.getData();
         this.gedcomImport = gedcomImport;
@@ -221,7 +229,8 @@ class MergerUIClass {
         this.mergeState.phase = 'reviewing';
         this.resumedState = false;
         this.gedcomLive = !!opts.gedcomLive;
-        this.initialMode = opts.mode;
+        this.protectedImport = opts.protectedImport ?? null;
+        this.initialMode = opts.mode ?? (this.protectedImport && !opts.target ? 'new' : undefined);
         this.exampleCache = null;
         this.backups.clear();
         // The target and its data as matched, for a resumed merge to compare (spec 134 K0.6).
@@ -291,6 +300,7 @@ class MergerUIClass {
         this.resumedState = true;
         this.gedcomImport = undefined;
         this.gedcomLive = false;
+        this.protectedImport = null;
         this.initialMode = undefined;
         this.exampleCache = null;
         this.targetLoaded = state.target?.treeId ?? null;
@@ -713,6 +723,7 @@ class MergerUIClass {
                 ...(this.sourceInfo.treeId ? { treeId: this.sourceInfo.treeId } : {}),
                 ...(this.sourceInfo.kind === 'tree' && TreeManager.canSendToResearch(this.sourceInfo.treeId) ? { research: true as const } : {}),
                 ...(this.gedcomImport?.importId ? { importId: this.gedcomImport.importId } : {}),
+                ...(this.protectedImport ? { protectedIds: protectedPersonIds(state.incomingData) } : {}),
             },
             ...(this.initialMode ? { mode: this.initialMode } : {}),
             targetTreeId,
@@ -738,6 +749,7 @@ class MergerUIClass {
     private step1Env(): Step1Env {
         return {
             gedcomSummary: () => (this.gedcomLive ? document.getElementById('gedcom-summary') : null),
+            protectedImport: () => this.protectedImport,
             sourceMeta: () => this.sourceMeta(),
             sourceTiles: () => this.sourceTiles(),
             notTaken: () => this.notTaken(),
@@ -956,7 +968,7 @@ class MergerUIClass {
         const meta = TreeManager.getTreeMetadata(id);
         if (!state || !ws || !meta || targetBlock(id)) return;
         const { targetResearch: _r, targetFingerprint: _f, ...rest } = ws.choices;
-        const { research: _sr, ...oldSource } = ws.choices.source;
+        const { research: _sr, protectedIds: _pi, ...oldSource } = ws.choices.source;
         ws.choices = { ...rest, targetTreeId: id, targetName: meta.name, ...(TreeManager.canSendToResearch(id) ? { targetResearch: true } : {}) };
         ws.compared = false;
         ws.reached = 1;
@@ -996,7 +1008,7 @@ class MergerUIClass {
         next.phase = 'reviewing';
         next.target = { treeId: sourceId, fingerprint };
         const { targetResearch: _r, targetFingerprint: _f, ...rest } = ws.choices;
-        const { research: _sr, ...oldSource } = ws.choices.source;
+        const { research: _sr, protectedIds: _pi, ...oldSource } = ws.choices.source;
         next.wizard = {
             ...ws, step: 1, reached: 1, compared: false,
             choices: {
