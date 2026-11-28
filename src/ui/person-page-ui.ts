@@ -17,7 +17,7 @@ import { buildLineages, type RodId } from '../lineage.js';
 import { windowFamilyPages } from '../family-pages.js';
 import { ensureFamilyPagesAppCss } from '../family-pages-css.js';
 import { PrivacyMode, privacyModeLabel } from '../privacy.js';
-import { bindPrivacyBlock, closePrivacyPopover, openPrivacyPopover, privacyBlockHtml, privacyCompactButton, setPrivacyCompactMode, type PrivacyOrigin } from './privacy-block.js';
+import { bindPrivacyBlock, closePrivacyPopover, openPrivacyPopover, privacyBlockHtml, privacyCompactButton, setPrivacyCompactMode, windowPrintFooterCss, type PrivacyOrigin } from './privacy-block.js';
 import { placeKey, isMapKind } from '../places.js';
 import { SettingsManager } from '../settings.js';
 import { researchPersonRef } from '../research-link.js';
@@ -1312,12 +1312,36 @@ export const personPageMethods = uiModule({
         // The whole fan on paper (§8.6), not the part zoomed into.
         fanZoom?.reset();
         document.body.classList.add('printing-person-page');
+        // Under protection the paper says so in its footer (spec 151 §5, §6): the page's title and kind, the mode.
+        const foot = this.windowPrintFooter();
         const done = (): void => {
             document.body.classList.remove('printing-person-page');
+            foot?.remove();
             window.removeEventListener('afterprint', done);
         };
         window.addEventListener('afterprint', done);
         window.print();
+    },
+
+    /**
+     * The print's footer under the window's protection (`@page` for the time of the print, removed after it):
+     * the title and the line under it as the window's header shows them, "protected: <mode>", the page number.
+     * None at Full details or without living people on the page.
+     */
+    windowPrintFooter(): HTMLStyleElement | null {
+        const overlay = overlayEl();
+        if (!overlay || !state) return null;
+        const mode = (state.current.set ? state.privacy?.pages : state.privacy?.person) ?? 'full';
+        const parts = ['#pp-title', '.pp-sub'].map(sel => overlay.querySelector(sel)?.textContent ?? '');
+        const css = windowPrintFooterCss(parts, mode, windowLiving);
+        if (!css) return null;
+        document.getElementById('pp-print-footer')?.remove();
+        const style = document.createElement('style');
+        style.id = 'pp-print-footer';
+        style.media = 'print';
+        style.textContent = css;
+        document.head.appendChild(style);
+        return style;
     },
 
     /** "Save as HTML" / "Share…" once the tree's photos came (spec 116 §8): the file is built with them. */

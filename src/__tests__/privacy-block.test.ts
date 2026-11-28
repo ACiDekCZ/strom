@@ -12,7 +12,7 @@ import { PRIVACY_ORDER, privacyModeDesc, privacyModeLabel, type PrivacyMode } fr
 import { setLanguage, strings } from '../strings.js';
 import { SettingsManager } from '../settings.js';
 import { SETTINGS_KEY } from '../model-values.js';
-import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, privacyTvRows } from '../ui/privacy-block.js';
+import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, privacyTvRows, windowPrintFooterCss } from '../ui/privacy-block.js';
 import { HELP_TOPICS } from '../help/topics.js';
 
 const base = { name: 'export-pv', origin: null, heading: 'field' as const, living: 3 };
@@ -181,5 +181,37 @@ describe('the setting "Protecting living people in outputs" (spec 151 K1.3)', ()
         store.set(SETTINGS_KEY, JSON.stringify({ outputPrivacy: 'omit' }));
         restart();
         expect(SettingsManager.getOutputPrivacy()).toBe('initials');
+    });
+});
+
+describe('windowPrintFooterCss (spec 151 §5, §6: the print footer from a window)', () => {
+    afterAll(() => { setLanguage('en'); });
+    const parts = ['Orvald Tarnweck', 'Family pages'];
+
+    it('"<title> · <kind> · protected: <mode> · page N" in the footer of every printed page, in four languages', () => {
+        const expected: Record<string, string> = {
+            en: 'Orvald Tarnweck · Family pages · protected: Initials + birth year · page ',
+            cs: 'Orvald Tarnweck · Family pages · chráněno: Iniciály + rok narození · strana ',
+            de: 'Orvald Tarnweck · Family pages · geschützt: Initialen + Geburtsjahr · Seite ',
+            pl: 'Orvald Tarnweck · Family pages · chronione: Inicjały + rok urodzenia · strona ',
+        };
+        for (const [lang, text] of Object.entries(expected)) {
+            setLanguage(lang as never);
+            const css = windowPrintFooterCss(parts, 'initials', 2);
+            expect(css, lang).toContain(`@bottom-center { content: "${text}" counter(page);`);
+            expect(css.startsWith('@page {'), lang).toBe(true);
+        }
+    });
+
+    it('the mode the window shows; empty parts left out; quotes and angle brackets escaped', () => {
+        setLanguage('en');
+        expect(windowPrintFooterCss(['A "B" </style>', '  '], 'anonymous', 1))
+            .toContain('content: "A \\"B\\" \\3c /style\\3e  · protected: Hide names · page " counter(page);');
+    });
+
+    it('nothing at Full details or without living people on the page (the print stays as it was)', () => {
+        setLanguage('en');
+        expect(windowPrintFooterCss(parts, 'full', 3)).toBe('');
+        expect(windowPrintFooterCss(parts, 'minimal', 0)).toBe('');
     });
 });

@@ -339,6 +339,8 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         selfOnly: 'Zawiera wszystkie dane osób żyjących – do własnej kopii lub przeniesienia, nie do udostępniania.',
         /** The compact choice in a window's bar: 'Ochrona: <short> ▾'. */
         compactPrefix: 'Ochrona:',
+        printProtected: (mode: string) => `chronione: ${mode}`,
+        printPage: 'strona',
         windowLine: (from: 'pages' | 'page') => `Okno i wydruk z okna według tego wyboru. Wstępnie ${from === 'pages' ? 'z księgi i stron drzewa' : 'z zapisu strony osoby'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Ochrona osób żyjących w eksportach',

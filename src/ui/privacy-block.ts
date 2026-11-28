@@ -22,6 +22,7 @@ import { PRIVACY_ORDER, privacyModeDesc, privacyModeLabel, type PrivacyMark, typ
 import { HELP_TOPICS } from '../help/topics.js';
 import { helpMark } from './help-mark.js';
 import { getUI } from '../ui-ref.js';
+import { cssString } from '../book-css.js';
 
 /** Where the preset mode came from: Settings, the last choice for this tree, or neither (no label). */
 export type PrivacyOrigin = 'settings' | 'tree' | null;
@@ -69,10 +70,10 @@ export function privacyDescText(mode: PrivacyMode): string {
  * mode and how many living people it leaves without details. `merge`: the
  * sentence of what a merge does with them instead. `id`: the line's id.
  */
-export function protectedImportLineHtml(mark: PrivacyMark, opts: { merge?: boolean; id?: string } = {}): string {
+export function protectedImportLineHtml(mark: PrivacyMark, opts: { merge?: boolean; id?: string; cls?: string } = {}): string {
     const p = strings.privacy;
     const text = opts.merge ? esc(p.importProtectedMerge) : p.importProtected(`<b>${esc(privacyModeLabel(mark.mode))}</b>`, mark.living);
-    return `<p class="pv-line"${opts.id ? ` id="${esc(opts.id)}"` : ''}>${text}</p>`;
+    return `<p class="pv-line${opts.cls ? ' ' + esc(opts.cls) : ''}"${opts.id ? ` id="${esc(opts.id)}"` : ''}>${text}</p>`;
 }
 
 /** The help mark's markup (made live by bindPrivacyBlock, which puts helpMark('privacy') in its place). */
@@ -158,6 +159,18 @@ export function bindPrivacyBlock(root: HTMLElement, onChange: (mode: PrivacyMode
 export function privacyBlockMode(root: HTMLElement): PrivacyMode | null {
     const checked = root.querySelector<HTMLInputElement>('input[type="radio"]:checked');
     return checked && PRIVACY_ORDER.includes(checked.value as PrivacyMode) ? checked.value as PrivacyMode : null;
+}
+
+/**
+ * The footer of a window's print under protection (spec 151 §5, §6, dc.html "Okno"): the page's title and
+ * kind, "protected: <mode>" and the page number, as a `@page` rule for the time of the print. '' at Full
+ * details or without living people on the page (nothing is protected, the print stays as it was).
+ */
+export function windowPrintFooterCss(parts: readonly string[], mode: PrivacyMode, living: number): string {
+    if (mode === 'full' || living <= 0) return '';
+    const P = strings.privacy;
+    const text = [...parts.map(t => t.trim()).filter(Boolean), P.printProtected(privacyModeLabel(mode)), `${P.printPage} `].join(' · ');
+    return `@page { @bottom-center { content: ${cssString(text)} counter(page); font: 8.5pt 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #5c5546; } }`;
 }
 
 // ==================== The compact form of a window's bar (§5, §6) ====================

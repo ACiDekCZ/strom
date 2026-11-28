@@ -9228,6 +9228,9 @@ const stringsEN = {
         /** The compact choice in a window's bar: 'Protection: <short> ▾'. */
         compactPrefix: 'Protection:',
         /** Under the window bar's choice (spec 151 §5, §6): the window and its print follow it; where it was prefilled from. */
+        /** The footer of a window's print under protection (spec 151 §5, §6): '… · protected: <mode> · page 1'. */
+        printProtected: (mode: string) => `protected: ${mode}`,
+        printPage: 'page',
         windowLine: (from: 'pages' | 'page') => `The window and its print follow this choice. Prefilled from ${from === 'pages' ? 'the tree\'s book and pages' : 'saving the person page'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Protecting living people in outputs',
@@ -22698,6 +22701,8 @@ const stringsCZ: StringsType = {
         selfOnly: 'Obsahuje všechny údaje žijících osob – pro vlastní zálohu nebo přenos, ne ke sdílení.',
         /** The compact choice in a window's bar: 'Ochrana: <short> ▾'. */
         compactPrefix: 'Ochrana:',
+        printProtected: (mode: string) => `chráněno: ${mode}`,
+        printPage: 'strana',
         windowLine: (from: 'pages' | 'page') => `Okno i tisk z okna podle této volby. Předvyplněno z ${from === 'pages' ? 'knihy a stránek stromu' : 'uložení stránky osoby'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Ochrana žijících ve výstupech',
@@ -35929,6 +35934,8 @@ const stringsDE: StringsType = {
         selfOnly: 'Enthält alle Angaben zu lebenden Personen – für die eigene Sicherung oder Übertragung, nicht zum Weitergeben.',
         /** The compact choice in a window's bar: 'Schutz: <short> ▾'. */
         compactPrefix: 'Schutz:',
+        printProtected: (mode: string) => `geschützt: ${mode}`,
+        printPage: 'Seite',
         windowLine: (from: 'pages' | 'page') => `Fenster und Druck aus dem Fenster folgen dieser Wahl. Vorausgefüllt aus ${from === 'pages' ? 'Buch und Seiten des Stammbaums' : 'dem Speichern der Personenseite'}.`,
         // Settings › Data and privacy (spec 151 §10)
         settingTitle: 'Schutz lebender Personen in Ausgaben',

@@ -155,3 +155,25 @@ test('a protected JSON into the open tree (the import guide): the line, New tree
     await mergeSetMode(wizard, 'add');
     await expect(wizard.locator('#merge-s1-protected-merge')).toHaveText('The living are added as protected (without details).');
 });
+
+for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    test(`on a phone (${size.width}×${size.height}) the line stands under the closed summary of step 1`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await openApp(page);
+        await seedTree(page);
+        await page.locator('#gedcom-input').setInputFiles({ name: 'quenby.ged', mimeType: 'text/plain', buffer: Buffer.from(protectedGedcom('initials')) });
+        const wizard = page.locator('#merge-modal');
+        await expect(wizard.locator('.merge-s1-sumline')).toBeVisible();
+        const line = wizard.locator('.merge-s1-protected-sum');
+        await expect(line).toBeVisible();
+        await expect(line).toHaveText('The file is protected (Initials + birth year): the details of 2 living people are missing from it.');
+        // Opened, the summary shows its own line (once).
+        await wizard.locator('.merge-s1-sumline').click();
+        await expect(line).toBeHidden();
+        await expect(wizard.locator('#gedcom-protected')).toBeVisible();
+        // A computer: the summary is a column of its own, its line only.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect(line).toBeHidden();
+        await expect(wizard.locator('#gedcom-protected')).toBeVisible();
+    });
+}

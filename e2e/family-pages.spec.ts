@@ -584,6 +584,9 @@ test.describe('family pages: the entries', () => {
         const printed = await win.evaluate((el) => (el as HTMLElement).innerText);
         expect(printed).not.toContain('Mikael');
         expect(printed).toContain('Brandvold');
+        // The footer of the protected print: the page's title and kind, the mode (spec 151 §5).
+        expect(await page.evaluate(() => document.getElementById('pp-print-footer')?.textContent ?? ''))
+            .toMatch(/content: "[^"]*Brandvold[^"]* · protected: Hide names · page " counter\(page\);/);
         await page.emulateMedia({ media: 'screen' });
         expect(await bookKeys()).toEqual(before);
         await page.keyboard.press('Escape');

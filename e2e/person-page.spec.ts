@@ -644,7 +644,12 @@ test.describe('desktop', () => {
         expect(printed).toContain('Jan Fisek');
         expect(printed).not.toContain('Evelina');
         await expect(btn).toBeHidden();
+        // The sheet's footer says it is protected (the window's title and line, the mode, the page), for the print only.
+        const footer = (): Promise<string | null> => page.evaluate(() => document.getElementById('pp-print-footer')?.textContent ?? null);
+        expect(await footer()).toMatch(/@bottom-center \{ content: "Person page · Jan Fisek[^"]* · protected: Initials \+ birth year · page " counter\(page\);/);
         await page.emulateMedia({ media: 'screen' });
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+        expect(await footer()).toBeNull();
 
         // Full data for the window: shown and printed, never remembered for the saved page.
         await windowPrivacy(page, 'full');
@@ -653,6 +658,8 @@ test.describe('desktop', () => {
         await page.emulateMedia({ media: 'print' });
         printed = await w.evaluate((el) => (el as HTMLElement).innerText);
         expect(printed).toContain('Evelina Mala');
+        // Full details: nothing protected, no footer.
+        expect(await footer()).toBeNull();
         await page.emulateMedia({ media: 'screen' });
         await w.locator('.pp-save').click();
         const dlg = page.locator('#person-page-export-modal');

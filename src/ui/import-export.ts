@@ -972,10 +972,12 @@ export const importExportMethods = uiModule({
             detailEl.style.display = parts.length > 0 ? '' : 'none';
         }
 
-        // A protected file (spec 151 §13, B6): one quiet line under the tiles, of its mode and the living it leaves out.
+        // A protected file (spec 151 §13, B6): one quiet line under the tiles and their detail line (which hugs the
+        // tiles with its negative margin), of its mode and the living it leaves out.
         document.getElementById('gedcom-protected')?.remove();
         const mark = this.gedcomResult.privacy;
-        if (mark) document.querySelector('#gedcom-summary > .gedcom-stats')?.insertAdjacentHTML('afterend', protectedImportLineHtml(mark, { id: 'gedcom-protected' }));
+        if (mark) (document.getElementById('gedcom-stat-detail') ?? document.querySelector('#gedcom-summary > .gedcom-stats'))
+            ?.insertAdjacentHTML('afterend', protectedImportLineHtml(mark, { id: 'gedcom-protected' }));
 
         this.renderGedcomEncoding();
 

@@ -19526,6 +19526,8 @@
         .merge-s1-h { font-size: 12px; font-weight: 600; color: var(--text-light); margin: 12px 0 6px; }
         .merge-s1-srcbody > .merge-s1-h:first-child { margin-top: 0; }
         .merge-s1-sumline { display: none; }
+        /* The protected file's line under the phone's closed summary (spec 151 §13); elsewhere the summary shows its own. */
+        .merge-s1-protected-sum { display: none; }
         .merge-s1-file { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; min-width: 0; }
         .merge-s1-name, .merge-s1-end b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .merge-s1-meta { font-size: 12px; color: var(--text-light); }
@@ -19596,6 +19598,7 @@
             .merge-s1-src.is-open .merge-s1-chev { transform: rotate(180deg); }
             .merge-s1-src:not(.is-open) .merge-s1-srcbody { display: none; }
             .merge-s1-src.is-open .merge-s1-srcbody { margin-top: 8px; }
+            .merge-s1-src:not(.is-open) .merge-s1-protected-sum { display: block; margin-top: 8px; font-size: 13px; }
             .merge-s1-modes.sel-seg { display: flex; width: 100%; }
             .merge-s1-modes > .sel-opt { flex: 1 1 auto; min-width: 0; padding: 5px 4px; white-space: normal; text-align: center; }
             .merge-s1-more { display: inline-block; }
@@ -30083,9 +30086,10 @@
             .pv .pv-radio input { width: 20px; height: 20px; }
             .pv-origin .link-button { min-height: 32px; }
         }
-        /* Phone, also held sideways: the origin's words may wrap under the heading (long German names). */
+        /* Phone, also held sideways: the origin's words may wrap (long German names), right-aligned beside the
+           heading or on a line of their own, the help mark always after them (never alone on a line). */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            .pv-origin { white-space: normal; }
+            .pv-origin { white-space: normal; flex: 1 1 7em; min-width: 0; text-align: right; }
         }
         /* A phone held sideways: the four modes in two columns (less height). */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
