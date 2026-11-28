@@ -19,8 +19,26 @@ import {
 import { summaryKind } from './quality-dismiss.js';
 import { yearOf } from './dates.js';
 import { shownNameOrEmpty } from './person-name.js';
+import { inferBirthUpperBounds, isLivingPerson, type PrivacyMode } from './privacy.js';
 
 /** The title of a group: the type's name; a possible duplicate without the old "(same name and birth year)". */
+/**
+ * The names a saved report leaves out (spec 091 §7, spec 151 K1.1/K1.3): of
+ * the people living by the one rule of the outputs (their latest possible
+ * birth inferred from the tree too), under the mode of Settings › Protecting
+ * living people in outputs; full data leaves none out. Longest first, so a
+ * longer name is replaced before a shorter one inside it.
+ */
+export function healthLivingNames(data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear()): string[] {
+    if (mode === 'full') return [];
+    const bounds = inferBirthUpperBounds(data);
+    return Object.values(data.persons)
+        .filter(p => !p.isPlaceholder && isLivingPerson(p, currentYear, bounds))
+        .map(p => shownNameOrEmpty(p))
+        .filter(n => n.length > 1)
+        .sort((a, b) => b.length - a.length);
+}
+
 export function validationGroupTitle(type: string): string {
     return type === 'possibleDuplicate' ? strings.treeManager.valGroupPossibleDuplicate : translateValidationType(type);
 }

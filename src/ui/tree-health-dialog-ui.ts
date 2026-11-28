@@ -13,13 +13,12 @@ import type { PersonId, StromData, TreeId } from '../types.js';
 import { healthReportDays, type HealthReport, type HealthScope } from '../tree-health.js';
 import { researchRunsHealthAi, RESEARCH_HEALTH_ROWS } from '../research-health.js';
 import { researchLinkMark } from '../research-link.js';
-import { isLivingPerson } from '../privacy.js';
-import { PERSON_PAGE_DEFAULT_PRIVACY } from '../person-page.js';
 import { shownNameOrEmpty } from '../person-name.js';
+import { SettingsManager } from '../settings.js';
 import { placeMenuVertically } from './menu-place.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { HEALTH_ERRORS_ID } from './tree-health-errors-ui.js';
-import { HEALTH_ERRORS_FILE_CSS } from '../tree-health-file.js';
+import { HEALTH_ERRORS_FILE_CSS, healthLivingNames } from '../tree-health-file.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { directionPersonIds } from './research-directions-ui.js';
 import { liveSession } from './research-ui.js';
@@ -370,16 +369,9 @@ export const treeHealthDialogMethods = uiModule({
         } catch { /* the browser refused the download */ }
     },
 
-    /** The names of living people to leave out of a saved report (the saved outputs' protection of the living). */
+    /** The names of living people to leave out of a saved report: the mode of Settings › outputs (spec 151 S11.3). */
     healthLivingNames(data: StromData): string[] {
-        // The default of the saved outputs (a person's page, family pages): the living by initials.
-        if (PERSON_PAGE_DEFAULT_PRIVACY === 'full') return [];
-        const year = new Date().getFullYear();
-        return Object.values(data.persons)
-            .filter(p => !p.isPlaceholder && isLivingPerson(p, year))
-            .map(p => shownNameOrEmpty(p))
-            .filter(n => n.length > 1)
-            .sort((a, b) => b.length - a.length);
+        return healthLivingNames(data, SettingsManager.getOutputPrivacy());
     },
 
     /** The phone's "…" of the report (§8): Older reports, Save HTML, Check again…. */

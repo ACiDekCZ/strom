@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { healthErrorsFileHtml, HEALTH_ERRORS_FILE_CSS } from '../tree-health-file.js';
+import { healthErrorsFileHtml, healthLivingNames, HEALTH_ERRORS_FILE_CSS } from '../tree-health-file.js';
 import { healthDay, healthReportDays } from '../tree-health.js';
 import { setLanguage, strings } from '../strings.js';
 import { translateValidationType, type ValidationIssue } from '../validation.js';
@@ -131,5 +131,29 @@ describe('healthReportDays ("Older reports ▾")', () => {
         vi.setSystemTime(new Date('2026-11-28T15:00:00Z'));
         const reports = [{ at: '2026-11-28T13:40:00Z' }, { at: '2026-11-20T09:15:00Z' }];
         expect(healthReportDays(reports, 'cs')).toEqual(reports.map(r => healthDay(r.at, 'cs')));
+    });
+});
+
+describe('the living left out of a saved report (spec 151 K1.1, K1.3)', () => {
+    // A grandfather with no dates of his own, a son born 1890: certainly dead by the inferred bound;
+    // a granddaughter born 1990 living; a man marked deceased by hand; a placeholder never named.
+    const data: StromData = {
+        persons: {
+            g: { ...person('g', 'Radomil', 'Kořínek', 'male'), childIds: ['s' as PersonId] },
+            s: { ...person('s', 'Hostivít', 'Kořínek', 'male', '1890'), parentIds: ['g' as PersonId] },
+            d: person('d', 'Zbyslava', 'Kořínková-Lánská', 'female', '1990'),
+            m: { ...person('m', 'Ctibor', 'Lánský', 'male', '1995'), isDeceased: true },
+            x: { ...person('x', 'Neznámý', 'Placeholder', 'male'), isPlaceholder: true },
+        } as StromData['persons'],
+        partnerships: {},
+    };
+
+    it('names the living by the one rule, the inferred births included, longest first', () => {
+        expect(healthLivingNames(data, 'initials', 2026)).toEqual(['Zbyslava Kořínková-Lánská']);
+    });
+
+    it('takes the mode of Settings: full data leaves no name out, any other mode the same people', () => {
+        expect(healthLivingNames(data, 'full', 2026)).toEqual([]);
+        for (const mode of ['minimal', 'anonymous'] as const) expect(healthLivingNames(data, mode, 2026)).toEqual(['Zbyslava Kořínková-Lánská']);
     });
 });
