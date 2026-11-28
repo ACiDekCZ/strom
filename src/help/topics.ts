@@ -28,8 +28,8 @@ export const HELP_TOPICS = {
     // place" (street and house number in the house field) until the help gets one for houses.
     houses: 'R4.2.1',
     // The block "Protecting living people" of every output and its row in Settings (src/ui/privacy-block.ts,
-    // spec 151 §1). The chapter of its own comes with the help (doc); until then "Privacy of living people".
-    privacy: 'A7.2',
+    // spec 151 §1): the chapter "Protecting living people" (A7.2 only points to it since 3.33.0).
+    privacy: 'S11',
 } as const;
 
 export type HelpTopic = keyof typeof HELP_TOPICS;

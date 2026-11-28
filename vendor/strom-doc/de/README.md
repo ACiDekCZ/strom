@@ -35,7 +35,7 @@ dauerhaft.
 - [A4 Stammlinien und Nachnamen](A4-surnames-and-families.md): Stammlinie und Stammvater, Eingeheiratete, weibliche Formen von Nachnamen, Namenssuche
 - [A5 Prüfung des Stammbaums](A5-tree-check.md): was die App im Stammbaum überwacht, mit welchen Schwellen, und Kein Fehler
 - [A6 Ansichten und Auswahl der Personen](A6-views.md): Familie, Nachkommen, Zeitleiste, Fächer, Karte, die Stammlinie in der Ansicht, Tabelle und eine Ansicht in einem eigenen Fenster
-- [A7 Buch, Seiten und Export](A7-book-pages-and-export.md): wer lebend ist, Schutz lebender Personen, Familienbuch, Seiten, gespeichertes HTML
+- [A7 Buch, Seiten und Export](A7-book-pages-and-export.md): Familienbuch, Seiten, gespeichertes HTML, Stammbaum einer Person verschenken, Exportumfang Stammbaum einer Person
 - [A8 Zusammenführen von Stammbäumen](A8-merging-trees.md): der Assistent zum Zusammenführen einer Datei, eines Stammbaums oder einer Auswahl in einen Stammbaum, Abgleich der Personen, Verlauf und Rückgängigmachen einer Zusammenführung
 - [A9 Bedienung der App](A9-using-the-app.md): wo was ist, lesbare Namen der Bedienelemente, Bearbeiten beim Verfolgen der Forschung, der Agent in der App, die untere Leiste auf Telefon und Tablet
 - [A10 Ein Ereignis mehrerer Personen](A10-shared-events.md): das gemeinsame Ereignis eines Haushalts (Gemeinsam mit), Angleichen, Zu einem Ereignis verbinden, Paten und Zeugen im Leben einer Person, Zusammenführen und ältere Stammbäume
@@ -51,8 +51,11 @@ dauerhaft.
 - [S3 Was die Forschung weiß](S3-what-the-research-knows.md): Widersprüche, Hypothesen, Durchsucht und Über der Person in der App
 - [S4 Forschung aus der App gesteuert](S4-research-from-the-app.md): Panel und Forschungsübersicht, Warteschlange, Linien, Aktionen ins Terminal
 - [S5 Telefon](S5-phone.md): Seite der Forschung auf dem Telefon, Koppeln, Fotos in Stapeln
-- [S6 Stammbaum aus einem anderen Programm](S6-tree-from-another-program.md): ein Stammbaum aus MyHeritage, Gramps, FamilySearch und Windows-Programmen: was geladen wird, Zuverlässigkeitsmarken, Angaben aus dem Stammbaum als Hinweise, die Karte Wie weiter, Sicherungen, Export zurück, wiederholter Import, die E-Mail einer Person als Kontakt
+- [S6 Stammbaum aus einem anderen Programm](S6-tree-from-another-program.md): ein Stammbaum aus MyHeritage, Gramps, FamilySearch und Windows-Programmen: was geladen wird, Zuverlässigkeitsmarken, Angaben aus dem Stammbaum als Hinweise, die Karte Wie weiter, Sicherungen, Export zurück, wiederholter Import, die E-Mail einer Person als Kontakt, Angaben aus dem Stammbaum auch in der Forschung ○○ und die Frage „Stammt das aus einem Stammbaum?“
 - [S7 Zuverlässigkeit von Angaben und Prüfung an den Originalen](S7-reliability-and-verification.md): Marken an Angaben und auf dem Kärtchen, Prüfen an einer Angabe, bei einer Person und im Baum, Prüfung in der Warteschlange der Forschung, Anhand des Scans bestätigen, was mit der Brücke geht und was ohne sie
 - [S8 Wo die Daten liegen](S8-where-the-data-are.md): was nur im Browser liegt, was in der Forschung und im Strom-Archiv liegt, Fotos und Anhänge des Stammbaums in der Forschung, die Anzeige Nur im Browser, Fotos, die nicht geladen werden konnten, Paket und Entfernen eines Stammbaums
+- [S9 Am Beispiel ausprobieren](S9-trying-the-sample.md): das Beispiel aus dem Web und aus einer Datei ohne Installation, das Etikett Beispiel, ein neueres Beispiel, das kleine Beispiel ohne Netz, die Beispielforschung `strom demo` und ihr Löschen
+- [S10 Häuser](S10-houses.md): das Haus nach Ort und Nummer, Nummern im Lauf der Zeit, das Fenster Häuser und die Hausseite, Karte und Lage, die Geschichte eines Hauses anfordern, die Einstellung Hausgeschichte, wie der Agent ein Haus erforscht, das Aussehen des Hauses und seine Bilder in Ausgaben, eigene Recherche, das Gespräch über ein Haus, Häuser im Buch und in den Seiten, die Lage des Hauses in Ausgaben, die Erzählung über das Haus, die Befehle `strom house`
+- [S11 Schutz lebender Personen](S11-protecting-living-people.md): wer lebend ist, die Schutzstufen, der Standardschutz aus den Einstellungen, Ausgaben nach außen und für sich selbst, eine geschützte Datei und ihr Import, `strom export gedcom --living`
 
 Lizenz: [CC BY 4.0](../LICENSE). Die Texte dürfen mit Quellenangabe geteilt und bearbeitet werden.

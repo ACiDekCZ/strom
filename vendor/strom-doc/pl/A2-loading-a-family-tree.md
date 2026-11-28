@@ -93,6 +93,11 @@ imporcie** i obowiązuje tylko dla tego importu. Bez obrazów zostają transkryp
   obraz rodziny staje się zdjęciem pary ([A12.7](A12-portrait-and-couple-photo.md#A12.7)), tylko obraz i tylko przy
   związku, który jeszcze nie ma zdjęcia. Wynik podłączania to policzy: „Podłączono 3 z 3 wskazanych plików:
   1 portret, 1 załącznik, 1 zdjęcie pary.”
+- **Od aplikacji 3.33.0:** plik z ochroną osób żyjących ma pod kafelkami wiersz „Plik jest chroniony ({tryb}): brakuje
+  w nim danych N osób żyjących.” Kreator importu zaczyna od wyboru **Nowe drzewo**, a drzewo nazywa się „{plik} (kopia
+  chroniona)” ([S11.6](S11-protecting-living-people.md#S11.6)).
+
+<!-- zdroj 3.33.0: app:47500acc src/ui/import-export.ts:977 gedcom-protected, :818 openGedcomGuide protectedImport, :1500 protectedCopyName, :1930 import-tree-protected · src/ui/privacy-block.ts protectedImportLineHtml · strings.ts privacy.importProtected, protectedCopyName -->
 
 <!-- zdroj: app:src/ui/import-export.ts:374 handleGedcomFile, :410 showGedcomResultDialog · app:src/ged-parser.ts:3880 statistiky convertToStrom, :3186 pohlaví · strings.ts gedcom.*, importImages.* · 3.28.0: app:80c2ffb9 strings.ts gedcom.sharedConverted · 3.30.0: app:68c232ad ExternalMediaRef.partnershipId, src/ged-media-attach.ts attachGedcomMediaFile, strings.ts gedcom.externalMediaSplit, mediaAttachedParts -->
 
@@ -153,8 +158,12 @@ Zasady są takie same jak w badaniu.
   **Zastępcze**). Grupy wariantów nazwiska i rody omawia [A4](A4-surnames-and-families.md).
 - **Obsługa:** Brak; wynik poprawia się w karcie osoby.
 - **Obowiązuje od:** aplikacja 3.10.0 (tytuły), 3.13.0 (nazwisko po ślubie), 3.18.0 (`_STROM_PRIMARY`).
+- **Od aplikacji 3.33.0:** opis w nawiasie to tylko imię, które w całości jest jedną grupą w nawiasie („(dziecko)”,
+  „[syn]”, „(martwo urodzony)”). Nawiasy między słowami są częścią imienia: „(Jan) Josef (Karel) /Horák/” zostaje tak,
+  jak jest zapisane, bez notatki, a eksport oddaje je tak samo. Tak samo czyta to badanie
+  ([R10.5](R10-people-and-hypotheses.md#R10.5)).
 
-<!-- zdroj: app:src/gedcom-names.ts:197 readGedcomName, :114 splitNameLine, :85 noName, :96 notAName, :260 stripTitles · app:src/ged-parser.ts:1404 readMarriedSurname, :2250 varianty, :2955 prohození TYPE -->
+<!-- zdroj: app:src/gedcom-names.ts:197 readGedcomName, :114 splitNameLine, :85 noName, :96 notAName, :260 stripTitles · app:src/ged-parser.ts:1404 readMarriedSurname, :2250 varianty, :2955 prohození TYPE · 3.33.0: app:810bc323 src/gedcom-names.ts noName /^[(\[{][^()\[\]{}]*[)\]}]$/u (K055) -->
 
 <a id="A2.4"></a>
 ## A2.4 Daty i ich formy

@@ -103,6 +103,11 @@ angeboten.
   angebundenes Bild einer Familie wird zum Paarfoto ([A12.7](A12-portrait-and-couple-photo.md#A12.7)), nur ein Bild
   und nur bei einer Verbindung, die noch kein Foto hat. Das Ergebnis des Anbindens zählt es: „3 von 3 referenzierten
   Dateien angehängt: 1 Porträt, 1 Anhang, 1 Paarfoto.“
+- **Ab App 3.33.0:** eine Datei mit geschützten Lebenden hat unter den Kacheln die Zeile „Die Datei ist geschützt
+  ({Stufe}): die Angaben zu N lebenden Personen fehlen darin.“ Der Assistent des Imports beginnt mit der Wahl **Neuer
+  Stammbaum**, und der Stammbaum heißt „{Datei} (geschützte Kopie)“ ([S11.6](S11-protecting-living-people.md#S11.6)).
+
+<!-- zdroj 3.33.0: app:47500acc src/ui/import-export.ts:977 gedcom-protected, :818 openGedcomGuide protectedImport, :1500 protectedCopyName, :1930 import-tree-protected · src/ui/privacy-block.ts protectedImportLineHtml · strings.ts privacy.importProtected, protectedCopyName -->
 
 <!-- zdroj: app:src/ui/import-export.ts:374 handleGedcomFile, :410 showGedcomResultDialog · app:src/ged-parser.ts:3880 statistiky convertToStrom, :3186 pohlaví · strings.ts gedcom.*, importImages.* · 3.28.0: app:80c2ffb9 strings.ts gedcom.sharedConverted · 3.30.0: app:68c232ad ExternalMediaRef.partnershipId, src/ged-media-attach.ts attachGedcomMediaFile, strings.ts gedcom.externalMediaSplit, mediaAttachedParts -->
 
@@ -165,8 +170,12 @@ kein Titel erraten. Die Regeln sind dieselben wie in der Forschung.
   **Platzhalter**). Gruppen von Varianten des Nachnamens und Stammlinien behandelt [A4](A4-surnames-and-families.md).
 - **Bedienung:** Keine; das Ergebnis wird in der Personenkarte bearbeitet.
 - **Gilt seit:** App 3.10.0 (Titel), 3.13.0 (Ehename), 3.18.0 (`_STROM_PRIMARY`).
+- **Ab App 3.33.0:** eine Beschreibung in Klammern ist nur ein Name, der ganz eine einzige Gruppe in Klammern ist
+  („(dítě)“, „[syn]“, „(mrtvě narozený)“). Klammern zwischen Wörtern gehören zum Namen: „(Jan) Josef (Karel) /Horák/“
+  bleibt, wie er geschrieben ist, ohne Notiz, und der Export gibt ihn genauso zurück. Genauso liest ihn die Forschung
+  ([R10.5](R10-people-and-hypotheses.md#R10.5)).
 
-<!-- zdroj: app:src/gedcom-names.ts:197 readGedcomName, :114 splitNameLine, :85 noName, :96 notAName, :260 stripTitles · app:src/ged-parser.ts:1404 readMarriedSurname, :2250 varianty, :2955 prohození TYPE -->
+<!-- zdroj: app:src/gedcom-names.ts:197 readGedcomName, :114 splitNameLine, :85 noName, :96 notAName, :260 stripTitles · app:src/ged-parser.ts:1404 readMarriedSurname, :2250 varianty, :2955 prohození TYPE · 3.33.0: app:810bc323 src/gedcom-names.ts noName /^[(\[{][^()\[\]{}]*[)\]}]$/u (K055) -->
 
 <a id="A2.4"></a>
 ## A2.4 Daten und ihre Formen

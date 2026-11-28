@@ -86,7 +86,7 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
     });
 
     it('the help mark leads to the chapter of the privacy of the living', () => {
-        expect(HELP_TOPICS.privacy).toBe('A7.2');
+        expect(HELP_TOPICS.privacy).toBe('S11');
     });
 
     it('the table\'s rows (§8): the same modes as tv-xopt radio buttons, the checked one the tab stop', () => {
