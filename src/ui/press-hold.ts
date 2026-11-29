@@ -4,13 +4,15 @@
  * button replaced between its pointerdown and its pointerup never gets its click, so the first click after an
  * update ("Work on the queue…") did nothing and only the second one went through. While a pointer is pressed inside
  * a part that would be drawn anew, its redraw is held; it runs once the press ends (after the click it makes) or
- * after PRESS_HOLD_MAX_MS at the latest, so a long press or a drag never stops the drawing for good.
+ * after PRESS_HOLD_MAX_MS at the latest, so a long press or a drag never stops the drawing for good. A key that
+ * activates a button (Space clicks only at its keyup; Enter at its keydown) is a press too: from its keydown on a
+ * button inside the part to its keyup, so a Space on "Work on the queue…" is not lost to a redraw either.
  */
 
 /** The longest a redraw waits for a press to end. */
 export const PRESS_HOLD_MAX_MS = 1500;
 
-let pressed: { target: Node; at: number } | null = null;
+let pressed: { target: Node; at: number; key: string | null } | null = null;
 const held = new Map<Element, () => void>();
 let expiry: ReturnType<typeof setTimeout> | null = null;
 let installed = false;
@@ -23,6 +25,11 @@ function flush(): void {
     for (const run of runs) run();
 }
 
+/** Keys whose press activates a focused button. */
+const ACTIVATING_KEYS = new Set([' ', 'Enter']);
+/** What a key activates: a button (or one drawn as such), a checkbox, a radio, a summary. */
+const KEY_PRESSABLE = 'button, [role="button"], input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"], summary';
+
 function release(): void {
     if (!pressed) return;
     pressed = null;
@@ -34,10 +41,19 @@ function install(): void {
     if (installed || typeof document === 'undefined' || typeof window === 'undefined') return;
     installed = true;
     document.addEventListener('pointerdown', (e) => {
-        pressed = e.target instanceof Node ? { target: e.target, at: Date.now() } : null;
+        pressed = e.target instanceof Node ? { target: e.target, at: Date.now(), key: null } : null;
     }, true);
-    document.addEventListener('pointerup', release, true);
-    document.addEventListener('pointercancel', release, true);
+    const releasePointer = (): void => { if (pressed && pressed.key === null) release(); };
+    document.addEventListener('pointerup', releasePointer, true);
+    document.addEventListener('pointercancel', releasePointer, true);
+    document.addEventListener('keydown', (e) => {
+        if (!ACTIVATING_KEYS.has(e.key)) return;
+        if (e.repeat && pressed?.key === e.key) return; // a key held down: the press began at its first keydown
+        const target = e.target instanceof Element ? e.target.closest(KEY_PRESSABLE) : null;
+        if (target) pressed = { target, at: Date.now(), key: e.key };
+    }, true);
+    // Wherever the focus went meanwhile (Enter opened a dialog), the key's release ends its press.
+    document.addEventListener('keyup', (e) => { if (pressed && pressed.key === e.key) release(); }, true);
     // A press that ends outside the page (the window lost the pointer) ends here too.
     window.addEventListener('blur', release);
 }

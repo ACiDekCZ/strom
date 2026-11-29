@@ -636,6 +636,33 @@ test.describe('A click across a redraw', () => {
         expect(await launchedLinks(page)).toEqual([]);
     });
 
+    // 1129-app-drobnosti-pred-prod: Space clicks a button only at its keyup, so a redraw between its keydown and
+    // keyup lost it (about every tenth Space); Enter clicks at its keydown and holds the redraw until its keyup too.
+    for (const key of ['Space', 'Enter'] as const) {
+        test(`the overview drawn anew between the keydown and keyup of ${key} on "Work on the queue…": its dialog opens`, async ({ page }) => {
+            await follow(page);
+            await workBtn(page).focus();
+            await page.keyboard.down(key);
+            await page.evaluate(() => (window.Strom.UI as unknown as Ui).renderResearchOverview());
+            await page.keyboard.up(key);
+            await expect(dialog(page)).toBeVisible();
+            await expect.poll(() => page.evaluate(() => !!document.querySelector('#research-overview .queue-work-btn'))).toBe(true);
+        });
+    }
+
+    test('a Space held long does not stop the drawing: the redraw comes within 1.5 s', async ({ page }) => {
+        await follow(page);
+        await workBtn(page).focus();
+        await page.keyboard.down('Space');
+        await page.evaluate(() => {
+            (window as unknown as { __qwBtn: Element | null }).__qwBtn = document.querySelector('#research-overview .queue-work-btn');
+            (window.Strom.UI as unknown as Ui).renderResearchOverview();
+        });
+        expect(await page.evaluate(() => (window as unknown as { __qwBtn: Element }).__qwBtn.isConnected)).toBe(true);
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __qwBtn: Element }).__qwBtn.isConnected), { timeout: 3000 }).toBe(false);
+        await page.keyboard.up('Space');
+    });
+
     test('a press held long does not stop the drawing: the redraw comes within 1.5 s', async ({ page }) => {
         await follow(page);
         await press(page, workBtn(page));
