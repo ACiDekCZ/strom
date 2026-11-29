@@ -1,6 +1,7 @@
 /**
  * An older Strom Research (1.11 and before: its bridge says nothing of what it
- * takes; or 1.12, which knows no titles, for a tree that has some): a quiet line "The research has an older version… How to update…"
+ * takes; or one that does not keep what the tree has: 1.12 no titles, 1.37 no house names or hidden locations
+ * and no order of marriages set by hand, prod 3.33.0 N3): a quiet line "The research has an older version… How to update…"
  * (the research menu's state block), in Research for this tree and by the Attachments heading, and
  * the dialog with the one command for every install (`strom update`), the npm
  * one, and the install line as the way when that fails. "Check again" asks
@@ -9,7 +10,7 @@
 
 import { strings } from '../strings.js';
 import { storedResearchBridge } from '../research-device.js';
-import { TITLES_FEATURE, hasTitles } from '../research-link.js';
+import { researchLosesOf, type ResearchLost } from '../research-link.js';
 import { DataManager } from '../data.js';
 import { researchHere } from './research-ui.js';
 import { installChannel, npmUpdateCommand } from '../research-install.js';
@@ -27,36 +28,50 @@ function esc(text: string): string {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/** What an older research does not keep, in words ("titles and house names…"); `one`: a single thing (the order). */
+function lostWords(lost: readonly ResearchLost[]): { what: string; one: boolean } {
+    const u = strings.researchOlder;
+    const words = lost.map(k => u.lostWords[k]);
+    const what = words.length > 1 ? `${words.slice(0, -1).join(', ')}${u.lostAnd}${words[words.length - 1]}` : words[0] ?? '';
+    return { what, one: lost.length === 1 && lost[0] === 'order' };
+}
+
+/** The update dialog's first sentence: what the research does not keep, when that is why. */
+function lostIntro(lost: readonly ResearchLost[] | undefined, version: string): string {
+    const u = strings.researchOlder;
+    if (!lost?.length) return u.intro(version);
+    const w = lostWords(lost);
+    return u.lostIntro(version, w.what, w.one);
+}
+
 export const researchUpdateMethods = uiModule({
     /**
      * The open tree's research is an older version: its bridge is known on
      * this computer and it never said what it takes. Its version when it
      * answered in this page ('' = not known). Null: not older (or not known).
      */
-    researchOlderVersion(): { version: string; titles?: true } | null {
+    researchOlderVersion(): { version: string; lost?: ResearchLost[] } | null {
         const ctx = this.researchSyncLink();
         if (!ctx || !researchHere()) return null;
         const id = ctx.link.id;
         if (!storedResearchBridge(id)?.base) return null;
         if (!this.researchSyncCapable(id)) return { version: this.researchBridgeVersion(id) };
-        // One that sends, but knows no titles (1.12) while this tree has some: they stay here only (B-1).
-        if (this.researchLacksTitles(id) && hasTitles(DataManager.getData())) return { version: this.researchBridgeVersion(id), titles: true };
+        // One that sends, but does not keep what this tree has — titles (1.12, B-1), house names or a hidden
+        // location, an order of marriages set by hand (1.37, prod 3.33.0 N3): they stay here only.
+        const lost = researchLosesOf(DataManager.getData(), this.researchStatusOf(id)?.features);
+        if (lost.length) return { version: this.researchBridgeVersion(id), lost };
         return null;
     },
 
-    /** The research answered in this page without `person.titles` (1.12 and before). Not asked yet: not known, false. */
-    researchLacksTitles(researchId: string): boolean {
-        const status = this.researchStatusOf(researchId);
-        return !!status && !status.features?.includes(TITLES_FEATURE);
-    },
 
     /** The quiet line with its "How to update…" link (HTML; '' when the research is not older). */
     researchOlderLineHtml(where: 'settings' | 'attachments'): string {
         const older = this.researchOlderVersion();
-        // The titles are no matter of the attachments.
-        if (!older || (older.titles && where === 'attachments')) return '';
+        // What it does not keep is no matter of the attachments.
+        if (!older || (older.lost && where === 'attachments')) return '';
         const u = strings.researchOlder;
-        const text = where === 'attachments' ? strings.media.olderResearch : older.titles ? u.titlesLine(older.version) : u.line(older.version);
+        const lost = older.lost ? lostWords(older.lost) : null;
+        const text = where === 'attachments' ? strings.media.olderResearch : lost ? u.lostLine(older.version, lost.what, lost.one) : u.line(older.version);
         return `<span class="research-older-text">${esc(text)}</span> `
             + `<button type="button" class="link-button research-older-how" data-research-update="${where}" onclick="window.Strom.UI.showResearchUpdateHelp()">${esc(u.how)}</button>`;
     },
@@ -71,8 +86,9 @@ export const researchUpdateMethods = uiModule({
         if (!older) return '';
         const u = strings.researchOlder;
         const title = u.blockTitle('');
-        const sub = older.titles ? u.blockTitlesSub : u.blockSub;
-        const note = esc(older.titles ? u.titlesLine(older.version) : u.line(older.version));
+        const lost = older.lost ? lostWords(older.lost) : null;
+        const sub = lost ? u.lostSub(lost.what, lost.one) : u.blockSub;
+        const note = esc(lost ? u.lostLine(older.version, lost.what, lost.one) : u.line(older.version));
         return `<div class="research-sync-block research-sync-block--warn research-older-block" id="research-older-block" role="group" aria-label="${esc(title)}">`
             + '<span class="research-sync-dot" aria-hidden="true"></span>'
             + `<div class="research-sync-status" id="research-older-status" title="${note}" aria-description="${note}"><div class="research-sync-title">${esc(title)}</div>`
@@ -112,7 +128,7 @@ export const researchUpdateMethods = uiModule({
                     <button type="button" class="close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
                 </div>
                 <div class="modal-content">
-                    <p class="research-update-intro">${esc(older?.titles ? u.titlesIntro(version) : u.intro(version))}</p>
+                    <p class="research-update-intro">${esc(lostIntro(older?.lost, version))}</p>
                     <p class="research-update-label">${esc(u.runInTerminal)}</p>
                     ${row(UPDATE_COMMAND)}
                     <p class="research-update-label">${esc(u.npm)}</p>
@@ -148,7 +164,7 @@ export const researchUpdateMethods = uiModule({
         const btn = document.querySelector<HTMLButtonElement>(`#${DIALOG_ID} [data-act="check"]`);
         if (btn) { btn.disabled = true; btn.textContent = u.checking; }
         const status = await this.askResearchBridge(ctx.link.id, CHECK_TIMEOUT_MS);
-        if (status && this.researchSyncCapable(ctx.link.id) && !this.researchOlderVersion()?.titles) {
+        if (status && this.researchSyncCapable(ctx.link.id) && !this.researchOlderVersion()?.lost) {
             this.closeResearchUpdateHelp();
             this.showToast(u.updated(status.version), 5000);
             this.researchAutoArm();

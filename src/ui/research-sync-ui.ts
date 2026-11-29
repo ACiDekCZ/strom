@@ -45,7 +45,7 @@ import {
     LiveStatus, contentFingerprint, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
     parseLiveBridge, researchSchemeUrl, readResearchHeader, stabilizeIds, researchPersonRef, ResearchAccepts,
     researchIdsByContent, holdsResearchIds, ResearchSendRecord, AdoptIds, ExportXrefs, applySyncIds, sourceIdOfXref, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, SyncReading,
-    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SyncPersonConflict,
+    researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SyncPersonConflict,
     SYNC_NW_CODES_FEATURE, researchLinkMark, researchUrlMark, type ResearchActionMark,
     researchMediaOut, researchSendDeclaresMedia, researchSyncUrl, researchMediaFirstSendDue, researchKeepsAppMedia,
     noteResearchDeviceActions, researchDeviceAllows,
@@ -192,6 +192,8 @@ export function researchSameVersion(was: string | undefined, now: string): boole
 
 /** A catch-up of titles the research never got is running (researchTitlesCatchUp). */
 let titlesCatchingUp = false;
+/** researchMarriageOrderCatchUp is at work (never twice at once). */
+let orderCatchingUp = false;
 
 /** Researches that said nothing of what they take, asked once in this page whether they do now. */
 const olderAsked = new Set<string>();
@@ -3268,6 +3270,7 @@ export const researchSyncMethods = uiModule({
     /** Redraw everything that shows the state (menu block, ⋯ dot, toolbar). */
     refreshResearchSyncUi(): void {
         void this.researchTitlesCatchUp();
+        void this.researchMarriageOrderCatchUp();
         this.refreshActionMenuBadges();
         this.renderResearchSyncPill();
         // "Only in browser" depends on what the research holds.
@@ -3336,6 +3339,52 @@ export const researchSyncMethods = uiModule({
         }
         this.refreshResearchSyncUi();
         this.researchAutoArm();
+    },
+
+    /**
+     * A research that does not keep an order of marriages set by hand (1.37:
+     * no `person.marriageOrder`) gives its version back in an order of its own,
+     * and the order stays here (keepMarriageOrder). Where the order (withMarriageOrderOf) is all the
+     * open tree has that the research's version lacks, it is nothing to send:
+     * the research would write nothing of it ("Send" lit for good, a send
+     * taking 0 changes; cross-version N2 of 3.33.0). The kept copy and the tie's
+     * fingerprint take this tree's order, so the tree is in step; the research
+     * menu says the order stays in the app only (researchOlderBlockHtml).
+     */
+    async researchMarriageOrderCatchUp(): Promise<void> {
+        if (orderCatchingUp) return;
+        const ctx = this.researchSyncLink();
+        if (!ctx || DataManager.isReadOnly() || DataManager.isTreeLocked()) return;
+        const features = this.researchStatusOf(ctx.link.id)?.features;
+        if (!features || features.includes(MARRIAGE_ORDER_FEATURE) || ctx.link.sent?.state === 'pending') return;
+        if (!hasManualMarriageOrder(DataManager.getData())) return;
+        orderCatchingUp = true;
+        try {
+            await this.researchChangesReady();
+            const now = this.researchSyncLink();
+            if (!now || now.treeId !== ctx.treeId || now.link.sent?.state === 'pending') return;
+            const base = this.researchChangesBase();
+            if (!base || base === 'same' || base.treeId !== now.treeId) return;
+            const { treeId, link } = now;
+            const data = DataManager.getData();
+            const fps = this.researchSyncFingerprints(treeId, link);
+            const asHere = (copyData: StromData): StromData => withMarriageOrderOf(copyData, data);
+            const standsBase = researchBaseStands(link);
+            const sentHere = link.sent?.state === 'written' && !standsBase;
+            // The fingerprint the research's version has here: the tree with the research's order is that version.
+            const target = standsBase ? link.fingerprint : sentHere ? link.sent!.fingerprint : '';
+            const back = withMarriageOrderOf(data, base.base);
+            if (!target || back === data || fingerprintLike(back, target) !== target) return;
+            await this.researchRetagCopy(treeId, [link.fingerprint, ...(link.sent?.fingerprint ? [link.sent.fingerprint] : [])].filter((f): f is string => !!f), fps.current, asHere);
+            TreeManager.patchResearchLink(treeId, {
+                ...(standsBase ? { fingerprint: fps.current } : {}),
+                ...(sentHere ? { sent: { ...link.sent!, fingerprint: fps.current } } : {}),
+            });
+            fpCache = null;
+        } finally {
+            orderCatchingUp = false;
+        }
+        this.refreshResearchSyncUi();
     },
 
     /**

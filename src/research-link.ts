@@ -2093,6 +2093,61 @@ export function keepMarriageOrder(next: StromData, previous: StromData, features
     return persons ? { ...next, persons } : next;
 }
 
+/** Someone's order of marriages is set by hand (Person.marriageOrderManual, spec 152). */
+export function hasManualMarriageOrder(data: StromData | null | undefined): boolean {
+    return Object.values(data?.persons ?? {}).some(p => p?.marriageOrderManual === true);
+}
+
+/**
+ * `research` (the research's version kept here) with `tree`'s order of
+ * marriages: each person whose only difference is that order — the same
+ * unions in another order, the mark of an order set by hand, the time of the
+ * edit — takes `tree`'s person. What a research without `person.marriageOrder`
+ * holds of a tree whose order it cannot keep. `research` itself when no
+ * person is such.
+ */
+export function withMarriageOrderOf(research: StromData, tree: StromData): StromData {
+    let persons: StromData['persons'] | null = null;
+    for (const [id, here] of Object.entries(tree.persons ?? {})) {
+        const there = research.persons?.[id as PersonId];
+        if (!here || !there || here === there) continue;
+        const a = here.partnerships ?? [], b = there.partnerships ?? [];
+        if (a.length !== b.length || a.every((u, i) => b[i] === u) && (here.marriageOrderManual === true) === (there.marriageOrderManual === true)) continue;
+        const setB = new Set(b);
+        if (!a.every(u => setB.has(u))) continue;
+        const bare = (p: Person): Person => {
+            const { partnerships: _p, marriageOrderManual: _m, changedAt: _c, ...rest } = p;
+            return rest as Person;
+        };
+        if (JSON.stringify(bare(here)) !== JSON.stringify(bare(there))) continue;
+        persons ??= { ...research.persons };
+        persons[id as PersonId] = here;
+    }
+    return persons ? { ...research, persons } : research;
+}
+
+/** Something said of a house that a research without houses does not keep: a name or a location kept hidden. */
+export function hasHouseWords(data: StromData | null | undefined): boolean {
+    return Object.values(data?.houses ?? {}).some(h => !!h?.name?.trim() || h?.hideLocation === true);
+}
+
+/** What of the tree a research does not keep: titles (`person.titles`), houses (`house`), an order of marriages set by hand. */
+export type ResearchLost = 'titles' | 'houses' | 'order';
+
+/**
+ * What the tree holds that a research with these `features` does not keep
+ * (1.12 no titles; 1.37 no houses, no order of marriages set by hand): it
+ * stays in the app only (prod 3.33.0 N3). Features not known: nothing.
+ */
+export function researchLosesOf(data: StromData | null | undefined, features: readonly string[] | null | undefined): ResearchLost[] {
+    if (!features) return [];
+    const lost: ResearchLost[] = [];
+    if (!features.includes(TITLES_FEATURE) && hasTitles(data)) lost.push('titles');
+    if (!features.includes('house') && hasHouseWords(data)) lost.push('houses');
+    if (!features.includes(MARRIAGE_ORDER_FEATURE) && hasManualMarriageOrder(data)) lost.push('order');
+    return lost;
+}
+
 /** The bridge feature of a research that keeps the name a person goes by (`2 _STROM_PRIMARY Y` under a NAME). */
 export const PRIMARY_NAME_FEATURE = 'person.primary';
 
