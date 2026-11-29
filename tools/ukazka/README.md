@@ -37,6 +37,10 @@ and drawn by these scripts (no real records, no photographs, no generated images
   sources) comes into the research as the app sends it: `family-ged.ts` writes it as a GEDCOM with the research's IDs
   (the people it already has), `strom sync … --apply` takes the rest; `build-ukazka.ts` fails when a person of the
   family or a portrait is missing from the packed tree.
+  The family's addresses are the houses of the home village as numbers (`čp. 12`, `No. 12`, `Haus Nr. 12`, `12`), so
+  the research's import makes them the mill no. 12 and no. 31 of the demo in every language, no street or number of
+  their own beside them. Test: `node --test tools/ukazka/family-data.test.ts` (with `STROM_CLI` also by the research's
+  import).
 
 ## Two modes of `build-demo.ts`
 
