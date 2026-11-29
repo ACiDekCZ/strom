@@ -53,7 +53,7 @@ export function storyLead(text: string, max = STORY_LEAD_MAX): string {
         .replace(/\s+/g, ' ')
         .trim();
     if (!plain) return '';
-    const sentences = plain.match(/[^.!?…]+(?:[.!?…]+["“”»«)\]]*|$)/gu)?.map(x => x.trim()).filter(Boolean) ?? [plain];
+    const sentences = storySentences(plain);
     let out = sentences[0];
     if (out.length > max) {
         const cut = out.slice(0, max);
@@ -61,6 +61,53 @@ export function storyLead(text: string, max = STORY_LEAD_MAX): string {
         return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:–-]+$/, '')}…`;
     }
     if (sentences.length > 1 && out.length + 1 + sentences[1].length <= max) out = `${out} ${sentences[1]}`;
+    return out;
+}
+
+/**
+ * Words written with a dot that end no sentence (lower case, without the dot),
+ * in the app's languages: house numbers ("čp. 12", "No. 12", "Nr. 16", "nr 12"),
+ * titles, "née", born and died, and the common short forms. A single letter
+ * (an initial, "č. p.") and a day or a century ("14. ledna", "am 14. Januar",
+ * "im 19. Jahrhundert") are no sentence end either.
+ */
+const NO_SENTENCE_END = new Set([
+    // cs
+    'čp', 'čís', 'čj', 'tj', 'tzv', 'atd', 'apod', 'např', 'resp', 'sv', 'roč', 'st', 'ing', 'mudr', 'judr', 'phdr', 'mgr', 'bc',
+    'dr', 'prof', 'nar', 'zem', 'zemř', 'pokř', 'odd', 'roz', 'manž', 'kat', 'ev', 'ul', 'nám', 'okr', 'pí', 'sl', 'vdp', 'kpt', 'por',
+    // en
+    'no', 'nos', 'mr', 'mrs', 'ms', 'jr', 'sr', 'rev', 'fr', 'vol', 'pp', 'ca', 'approx', 'etc', 'vs', 'bros', 'lt', 'capt', 'col', 'gen', 'sgt',
+    // de
+    'nr', 'str', 'hl', 'geb', 'gest', 'verh', 'kath', 'bzw', 'usw', 'vgl', 'hrsg', 'jh', 'jhd', 'sog', 'ggf', 'inkl', 'evtl', 'fam', 'pfr', 'hr',
+    // pl
+    'św', 'ks', 'ur', 'zm', 'zob', 'np', 'tzn', 'itd', 'itp', 'ok', 'wg', 'dz', 'pow', 'gm', 'woj', 'par', 'inż', 'im',
+]);
+
+/**
+ * A text's sentences, trimmed. A sentence ends at "!", "?" or "…", or at a
+ * dot followed by a space and a word that starts a sentence (not a lower-case
+ * word, not a number), unless the dot closes a short form (NO_SENTENCE_END),
+ * an initial or a day ("14."). Closing quotes and brackets stay with it.
+ */
+export function storySentences(text: string): string[] {
+    const out: string[] = [];
+    let start = 0;
+    const end = /[.!?…]+["“”»«)\]]*/gu;
+    for (let m = end.exec(text); m; m = end.exec(text)) {
+        const after = m.index + m[0].length;
+        if (after < text.length && !/\s/u.test(text[after])) continue;
+        if (!/[!?…]/u.test(m[0])) {
+            const next = text.slice(after).trimStart();
+            if (/^["“„»«(\[]?[\p{Ll}\p{N}]/u.test(next)) continue;
+            const word = /([\p{L}\p{N}]+)$/u.exec(text.slice(start, m.index))?.[1] ?? '';
+            if (next && (/^\p{L}$/u.test(word) || /^\p{N}{1,2}$/u.test(word) || NO_SENTENCE_END.has(word.toLocaleLowerCase()))) continue;
+        }
+        const sentence = text.slice(start, after).trim();
+        if (sentence) out.push(sentence);
+        start = after;
+    }
+    const rest = text.slice(start).trim();
+    if (rest) out.push(rest);
     return out;
 }
 

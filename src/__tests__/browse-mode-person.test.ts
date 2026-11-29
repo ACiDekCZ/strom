@@ -9,7 +9,7 @@ import { StromData, PersonId, Person, Partnership, PartnershipId } from '../type
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { contextMenuMethods, PersonMenuAction } from '../ui/context-menu.js';
-import { storyLead } from '../ui/person-read-ui.js';
+import { storyLead, storySentences } from '../ui/person-read-ui.js';
 import { resetViewSelection } from '../ui/view-selection-ui.js';
 
 describe('storyLead', () => {
@@ -45,6 +45,36 @@ describe('storyLead', () => {
 
     it('keeps a closing quote with its sentence', () => {
         expect(storyLead('He said “Enough.” Then he left. And more text follows here.', 35)).toBe('He said “Enough.” Then he left.');
+    });
+
+    // A dot of a day, a house number, a title or an initial ends no sentence ("…v domě čp. Číst dál" in a gift).
+    it('cs: a day, čp., č. p., roz. and an initial stay inside the sentence', () => {
+        expect(storySentences('Byl tu 14. ledna 1850 v domě čp. 12 ve Xenu. Vzal si Evu roz. Quoxovou. J. Zyx byl svědkem.'))
+            .toEqual(['Byl tu 14. ledna 1850 v domě čp. 12 ve Xenu.', 'Vzal si Evu roz. Quoxovou.', 'J. Zyx byl svědkem.']);
+        expect(storyLead('Žil v č. p. 4a na návsi. Pak šel do Xenu, kde byl kovářem a pak i truhlářem.', 30))
+            .toBe('Žil v č. p. 4a na návsi.');
+        expect(storyLead('Žil v Praze, tj. v Karlíně. Měl tři děti.')).toBe('Žil v Praze, tj. v Karlíně. Měl tři děti.');
+    });
+
+    it('en: No., St., Dr. and an initial stay inside the sentence; a year ends one', () => {
+        expect(storySentences('He lived at No. 12 Church Street near St. Mary. Dr. Brown baptised him in 1850. John F. Smith was his godfather.'))
+            .toEqual(['He lived at No. 12 Church Street near St. Mary.', 'Dr. Brown baptised him in 1850.', 'John F. Smith was his godfather.']);
+    });
+
+    it('de: a day before a month, Nr., geb. and z. B. stay inside the sentence', () => {
+        expect(storySentences('Er wurde am 14. Januar 1850 in Haus Nr. 16 geboren. Seine Frau Anna geb. Müller kam aus Lhota. Im 19. Jahrhundert, z. B. 1870, zogen sie fort.'))
+            .toEqual(['Er wurde am 14. Januar 1850 in Haus Nr. 16 geboren.', 'Seine Frau Anna geb. Müller kam aus Lhota.',
+                'Im 19. Jahrhundert, z. B. 1870, zogen sie fort.']);
+    });
+
+    it('pl: nr, ul., ur., św. and a day stay inside the sentence', () => {
+        expect(storySentences('Urodził się 14. stycznia przy ul. Długiej nr. 5 w parafii św. Jana. Jego żona Anna ur. Kowalska pochodziła z Lhoty.'))
+            .toEqual(['Urodził się 14. stycznia przy ul. Długiej nr. 5 w parafii św. Jana.', 'Jego żona Anna ur. Kowalska pochodziła z Lhoty.']);
+    });
+
+    it('"!", "?" and "…" end a sentence; a dot without a space after it does not', () => {
+        expect(storySentences('Version 1.2 came out. Really? Yes! And then… More.'))
+            .toEqual(['Version 1.2 came out.', 'Really?', 'Yes!', 'And then…', 'More.']);
     });
 });
 
