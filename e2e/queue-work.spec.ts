@@ -591,3 +591,60 @@ test.describe('Work on the queue starting', () => {
         expect(await launchedLinks(page)).toHaveLength(2);
     });
 });
+
+// Milan 29. 11. (1129-app-drobnosti-b11): the first click on "Work on the queue…" after an update did nothing, the
+// second went through. The overview and the panel are drawn anew with every status (about once a second, more while
+// the bridge comes back): a button replaced between its press and its release got no click. A press holds the redraw.
+test.describe('A click across a redraw', () => {
+    type Ui = { renderResearchOverview(): void; renderLivePanel(): void };
+    const press = async (page: Page, l: Locator): Promise<void> => {
+        const b = await boxOf(l);
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.mouse.down();
+    };
+
+    test('the overview drawn anew while "Work on the queue…" is pressed: the release still opens its dialog', async ({ page }) => {
+        await follow(page);
+        await press(page, workBtn(page));
+        await page.evaluate(() => (window.Strom.UI as unknown as Ui).renderResearchOverview());
+        await page.mouse.up();
+        await expect(dialog(page)).toBeVisible();
+        // The redraw held comes after the click: the button is drawn anew.
+        await expect.poll(() => page.evaluate(() => !!document.querySelector('#research-overview .queue-work-btn'))).toBe(true);
+    });
+
+    test('the panel drawn anew while its toggle is pressed: the release still folds it', async ({ page }) => {
+        await followManaged(page, { features: WORK, links: ['work'], queue: QUEUE });
+        const toggle = page.locator('#live-panel .live-panel-toggle');
+        await expect(toggle).toBeVisible();
+        const was = await toggle.getAttribute('aria-expanded');
+        await press(page, toggle);
+        await page.evaluate(() => (window.Strom.UI as unknown as Ui).renderLivePanel());
+        await page.mouse.up();
+        await expect(page.locator('#live-panel .live-panel-toggle')).toHaveAttribute('aria-expanded', was === 'true' ? 'false' : 'true');
+    });
+
+    test('the research takes its work link back while the dialog is open: Open terminal says so, no silent click', async ({ page }) => {
+        await follow(page);
+        await workBtn(page).click();
+        const open = dialog(page).locator('#queue-work-open');
+        await expect(open).toBeVisible();
+        // Its bridge restarting after an update announces no links for a moment.
+        await page.evaluate(() => localStorage.setItem('strom-research-links', JSON.stringify({ actions: [], at: new Date().toISOString() })));
+        await open.click();
+        await expect(page.locator('#queue-work-modal .busy-msg')).toContainText('Did the terminal not open?');
+        expect(await launchedLinks(page)).toEqual([]);
+    });
+
+    test('a press held long does not stop the drawing: the redraw comes within 1.5 s', async ({ page }) => {
+        await follow(page);
+        await press(page, workBtn(page));
+        await page.evaluate(() => {
+            (window as unknown as { __qwBtn: Element | null }).__qwBtn = document.querySelector('#research-overview .queue-work-btn');
+            (window.Strom.UI as unknown as Ui).renderResearchOverview();
+        });
+        expect(await page.evaluate(() => (window as unknown as { __qwBtn: Element }).__qwBtn.isConnected)).toBe(true);
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __qwBtn: Element }).__qwBtn.isConnected), { timeout: 3000 }).toBe(false);
+        await page.mouse.up();
+    });
+});

@@ -63,6 +63,7 @@ import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
 import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
 } from './research-directions-ui.js';
+import { holdRedrawWhilePressed } from './press-hold.js';
 import { conflictValueSaid, researchValueText } from './person-research-ui.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis } from '../view-links.js';
@@ -797,6 +798,8 @@ export const researchOverviewMethods = uiModule({
             directionRedrawHeld();
             return;
         }
+        // A pointer pressed on a control: drawn anew after its click (else the click is lost with the old control).
+        if (holdRedrawWhilePressed(document.getElementById('research-overview'), () => this.renderResearchOverview())) return;
         queueMicrotask(keepLineFocus());
         queueMicrotask(keepAnswerFocus());
         queueMicrotask(keepKeyFocus());

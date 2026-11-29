@@ -20,6 +20,7 @@
  * The pure logic lives in src/research-link.ts.
  */
 
+import { holdRedrawWhilePressed } from './press-hold.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { batchHeldChange } from '../batch.js';
 import { allMedia } from '../media.js';
@@ -5684,6 +5685,8 @@ export const researchUiMethods = uiModule({
 
     /** Draw the "Research now" panel. Bridge text is set as text, never HTML. */
     renderLivePanel(): void {
+        // A pointer pressed on a control of the panel: drawn anew after its click (press-hold.ts).
+        if (holdRedrawWhilePressed(document.getElementById('live-panel'), () => this.renderLivePanel())) return;
         this.readWorkingFamilies();
         queueMicrotask(keepLineFocus());
         queueMicrotask(keepSectionControlFocus());

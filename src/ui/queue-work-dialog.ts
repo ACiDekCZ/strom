@@ -30,7 +30,7 @@ import {
 } from '../research-runs.js';
 import { fetchQueuePage } from '../research-queue-pages.js';
 import { uiModule } from './module.js';
-import { runBusy, prepareBusy, BUSY_SHOW_MS, BUSY_MIN_MS } from './busy.js';
+import { runBusy, prepareBusy, showBusyMessage, BUSY_SHOW_MS, BUSY_MIN_MS } from './busy.js';
 import { el, liveSession, queueKindText, type LiveSession } from './research-ui.js';
 import { overviewMode } from './research-overview-ui.js';
 import { directionGlyph } from './research-directions-ui.js';
@@ -644,7 +644,13 @@ export const queueWorkMethods = uiModule({
             if (overlay.dataset.held === 'true') return;
             const params = queueWorkParams(mode(), count?.value, extra());
             const url = params ? this.activeResearchLink('work', params) : null;
-            if (!url) return;
+            if (!params) return;
+            if (!url) {
+                // The research took its links back meanwhile (its bridge restarting after an update): said, never a silent click.
+                showBusyMessage(open, { ok: false, kind: 'offline', neutral: true, text: strings.busy.notOpened, hint: strings.busy.notOpenedHint,
+                    retry: () => open.click() });
+                return;
+            }
             // The agent chosen is kept for the direction once it starts (spec 126 U10 §2).
             if (line && agents && agent && scope.researchId) rememberLineAgent(scope.researchId, line.id, agent);
             void runBusy(open, async () => {
