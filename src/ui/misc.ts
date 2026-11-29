@@ -424,7 +424,7 @@ export const miscMethods = uiModule({
 
         const importImagesToggle = document.getElementById('import-images-toggle') as HTMLInputElement | null;
         if (importImagesToggle) importImagesToggle.checked = SettingsManager.isImportImages();
-        const webPhotos = SettingsManager.isOutputWebPhotos() ? 'load' : 'link';
+        const webPhotos = SettingsManager.getOutputWebPhotos();
         document.querySelectorAll<HTMLInputElement>('input[name="output-web-photos"]').forEach(r => { r.checked = r.value === webPhotos; });
         const houseLocation = SettingsManager.isOutputHouseLocation() ? 'show' : 'hide';
         document.querySelectorAll<HTMLInputElement>('input[name="output-house-location"]').forEach(r => { r.checked = r.value === houseLocation; });

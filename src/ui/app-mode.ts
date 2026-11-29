@@ -743,9 +743,9 @@ export const appModeMethods = uiModule({
         SettingsManager.setImportImages(enabled);
     },
 
-    /** Settings → Data → Web photos in outputs (spec 145 T8): 'load' from the web or 'link' only. */
+    /** Settings → Data → Web photos in outputs (spec 145 T8, 1129): 'embed' in the file (default), 'load' from the web or 'link' only. */
     setOutputWebPhotos(value: string): void {
-        SettingsManager.setOutputWebPhotos(value !== 'link');
+        SettingsManager.setOutputWebPhotosMode(value === 'link' ? 'link' : value === 'load' ? 'load' : 'embed');
     },
 
     /** Settings → Data → House location in outputs (spec 145 T10): 'show' (default) or 'hide'. */

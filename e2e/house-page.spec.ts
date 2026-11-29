@@ -567,6 +567,47 @@ test.describe('The house page\'s building', () => {
         await expect(pageWin(page).locator('.pp-toc-link', { hasText: 'The building' })).toHaveCount(1);
     });
 
+    test('Save HTML, Embed in file (1129): the pictures in the file as data URLs; offline the <img> from the web; Load from web leaves them there', async ({ page }) => {
+        // Served with CORS, as Commons' upload server does; `offline` aborts them as a missing network does.
+        let offline = false;
+        await page.route(/^https:\/\/pictures\.example\.org\//, route => {
+            if (offline) return route.abort('internetdisconnected');
+            return route.fulfill({ status: 200, contentType: 'image/png', body: PNG, headers: { 'access-control-allow-origin': '*' } });
+        });
+        await setup(page, { features: [...FEATURES, 'house.look'], extra: LOOK_FULL });
+        await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+        await expect(pageWin(page).locator('#hp-sec-look img.hp-img')).toHaveCount(3);
+        const save = async (): Promise<string> => {
+            await pageWin(page).locator('.pp-save').click();
+            const dlg = page.locator('#house-save-modal');
+            await expect(dlg.locator('[data-osw="house-photos"]')).toHaveAttribute('aria-checked', 'true');
+            const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('.house-save-go').click()]);
+            await expect(dlg).toHaveCount(0);
+            return readFile((await download.path())!, 'utf8');
+        };
+        const webImgs = (html: string): string[] => [...html.matchAll(/<img class="hp-img hp-img--web" src="([^"]+)"/g)].map(m => m[1]);
+        // Not chosen yet: Embed in file, the dialog's hint says so.
+        await pageWin(page).locator('.pp-save').click();
+        await expect(page.locator('#house-save-modal')).toContainText('They go into the file when it is saved');
+        await page.keyboard.press('Escape');
+        const embedded = await save();
+        const srcs = webImgs(embedded);
+        expect(srcs).toHaveLength(3);
+        for (const s of srcs) expect(s).toMatch(/^data:image\/(png|jpeg);base64,/);
+        expect(embedded).toContain('Jan Brodský · CC BY-SA 4.0');
+        expect(embedded).toContain('href="https://pictures.example.org/naves.png"');
+        expect(embedded).not.toMatch(/<script[^>]+src=/);
+        // Offline: the save goes on, the pictures from the web as before.
+        offline = true;
+        const away = await save();
+        expect(webImgs(away)).toEqual(['https://pictures.example.org/dum16.png', 'https://pictures.example.org/naves.png', 'https://pictures.example.org/hraz.png']);
+        // Load from web (Settings): nothing downloaded, the addresses in the file.
+        offline = false;
+        await page.evaluate(() => window.Strom.SettingsManager.setOutputWebPhotosMode('load'));
+        const web = await save();
+        expect(webImgs(web)).toEqual(webImgs(away));
+    });
+
     test('not known: the one item once on the page, the step by hand, Attach material… opens its dialog', async ({ page }) => {
         await setup(page, { features: [...FEATURES, 'house.look'], extra: LOOK_NONE });
         await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);

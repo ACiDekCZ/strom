@@ -40598,11 +40598,15 @@
                             <span class="settings-desc" data-i18n="importImages.settingHint"></span>
                         </span>
                     </label>
-                    <!-- Web photos in outputs (spec 145 T8): the saved house page, the book and the family pages load the
-                         pictures of houses and towns from the web (default) or only link to them. -->
+                    <!-- Web photos in outputs (spec 145 T8, 1129): the saved house page, the book and the family pages put the
+                         pictures of houses and towns into the file (default), load them from the web or only link to them. -->
                     <div class="settings-row settings-row-stacked" id="output-web-photos-setting">
                         <span class="settings-name" id="output-web-photos-label" data-i18n="outputWebPhotos.setting"></span>
                         <div class="settings-options settings-segment sel-seg" role="radiogroup" aria-labelledby="output-web-photos-label" aria-describedby="output-web-photos-desc">
+                            <label class="settings-radio sel-opt" data-sel-form="seg">
+                                <input type="radio" name="output-web-photos" value="embed" onchange="window.Strom.UI.setOutputWebPhotos(this.value)">
+                                <span data-i18n="outputWebPhotos.embed"></span>
+                            </label>
                             <label class="settings-radio sel-opt" data-sel-form="seg">
                                 <input type="radio" name="output-web-photos" value="load" onchange="window.Strom.UI.setOutputWebPhotos(this.value)">
                                 <span data-i18n="outputWebPhotos.load"></span>

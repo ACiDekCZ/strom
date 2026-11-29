@@ -21,7 +21,9 @@
  * save's "House location and map" (spec 145 T10). The file calls the network only for the pictures of
  * the house and the town under a free licence (spec 145 T8, `webPhotos`, on by
  * default): plain http(s) <img> without the referrer, never a script, a font
- * or a frame; without the network their caption with the link stays.
+ * or a frame; without the network their caption with the link stays. With
+ * "Embed in file" (1129) the save puts them in as data URLs afterwards
+ * (src/web-pictures.ts).
  */
 
 import type { PersonId, PlaceRecord, StromData } from './types.js';

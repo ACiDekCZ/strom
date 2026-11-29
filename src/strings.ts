@@ -1840,16 +1840,19 @@ const stringsEN = {
         handHidden: 'The house location is hidden by hand; the file gives the town only.',
     },
 
-    // Web photos in outputs (spec 145 T8): the houses' and towns' pictures load from the web or are only linked.
+    // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.
     outputWebPhotos: {
         setting: 'Web photos in outputs',
+        embed: 'Embed in file',
         load: 'Load from web',
         link: 'Link only',
-        settingHint: 'The saved house page, the family book and the family pages show the pictures of houses and towns under a free licence from the web; without internet the caption with its link stays. Link only: the caption and the link.',
+        settingHint: 'The saved house page, the family book and the family pages show the pictures of houses and towns under a free licence. Embed in file: downloaded when saving (about 800 px), so they show without internet too; a picture that fails to download loads from the web. Load from web: they load when the file is opened; without internet the caption with its link stays. Link only: the caption and the link.',
         bookSwitch: 'Photos of houses from the web',
         // The saved house page's dialog (spec 151 §7): the switch's hint.
         fileHint: 'They load when the file is opened; without internet the caption with its link stays.',
-        bookSwitchHint: 'On: the pictures of houses and towns under a free licence load from the web (without internet the caption with its link stays). Off: the caption and the link only. The same setting is in Settings → Data.',
+        // The same with Embed in file (1129).
+        fileHintEmbed: 'They go into the file when it is saved; a picture that fails to download loads from the web when the file is opened.',
+        bookSwitchHint: 'On: the pictures of houses and towns under a free licence go into the saved file (with Load from web, or for a picture that fails to download, they load from the web; without internet the caption with its link stays). Off: the caption and the link only. The same setting is in Settings → Data.',
     },
 
     importImages: {
@@ -15675,16 +15678,19 @@ const stringsCZ: StringsType = {
         handHidden: 'Poloha domu je skrytá ručně; soubor uvede jen obec.',
     },
 
-    // Web photos in outputs (spec 145 T8): the houses' and towns' pictures load from the web or are only linked.
+    // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.
     outputWebPhotos: {
         setting: 'Fotky z webu ve výstupech',
+        embed: 'Vložit do souboru',
         load: 'Načíst z webu',
         link: 'Jen odkaz',
-        settingHint: 'Uložená stránka domu, rodinná kniha a rodinné stránky ukážou fotky domů a obcí s volnou licencí z webu; bez internetu zůstane popisek s odkazem. Jen odkaz: popisek a odkaz.',
+        settingHint: 'Uložená stránka domu, rodinná kniha a rodinné stránky ukážou fotky domů a obcí s volnou licencí. Vložit do souboru: stáhnou se při ukládání (asi 800 px), takže se ukážou i bez internetu; fotka, kterou se stáhnout nepodaří, se načte z webu. Načíst z webu: načtou se při otevření souboru; bez internetu zůstane popisek s odkazem. Jen odkaz: popisek a odkaz.',
         bookSwitch: 'Fotky domů z webu',
         // The saved house page's dialog (spec 151 §7): the switch's hint.
         fileHint: 'Načtou se při otevření souboru; bez internetu zůstane popisek s odkazem.',
-        bookSwitchHint: 'Zapnuto: fotky domů a obcí s volnou licencí se načtou z webu (bez internetu zůstane popisek s odkazem). Vypnuto: jen popisek a odkaz. Totéž nastavení je v Nastavení → Data.',
+        // The same with Embed in file (1129).
+        fileHintEmbed: 'Při ukládání se vloží do souboru; fotka, kterou se stáhnout nepodaří, se načte z webu při otevření souboru.',
+        bookSwitchHint: 'Zapnuto: fotky domů a obcí s volnou licencí se vloží do uloženého souboru (s volbou Načíst z webu, nebo když se fotku stáhnout nepodaří, se načtou z webu; bez internetu zůstane popisek s odkazem). Vypnuto: jen popisek a odkaz. Totéž nastavení je v Nastavení → Data.',
     },
 
     importImages: {
@@ -29176,16 +29182,19 @@ const stringsDE: StringsType = {
         handHidden: 'Die Lage des Hauses ist von Hand ausgeblendet; die Datei nennt nur den Ort.',
     },
 
-    // Web photos in outputs (spec 145 T8): the houses' and towns' pictures load from the web or are only linked.
+    // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.
     outputWebPhotos: {
         setting: 'Fotos aus dem Web in Ausgaben',
+        embed: 'In Datei einbetten',
         load: 'Aus dem Web laden',
         link: 'Nur Link',
-        settingHint: 'Die gespeicherte Hausseite, das Familienbuch und die Familienseiten zeigen die Bilder von Häusern und Orten unter freier Lizenz aus dem Web; ohne Internet bleibt die Bildunterschrift mit dem Link. Nur Link: Bildunterschrift und Link.',
+        settingHint: 'Die gespeicherte Hausseite, das Familienbuch und die Familienseiten zeigen die Bilder von Häusern und Orten unter freier Lizenz. In Datei einbetten: beim Speichern heruntergeladen (etwa 800 px), daher auch ohne Internet sichtbar; ein Bild, das sich nicht herunterladen lässt, wird aus dem Web geladen. Aus dem Web laden: beim Öffnen der Datei geladen; ohne Internet bleibt die Bildunterschrift mit dem Link. Nur Link: Bildunterschrift und Link.',
         bookSwitch: 'Fotos der Häuser aus dem Web',
         // The saved house page's dialog (spec 151 §7): the switch's hint.
         fileHint: 'Die Fotos werden beim Öffnen der Datei geladen; ohne Internet bleibt die Bildunterschrift mit dem Link.',
-        bookSwitchHint: 'Ein: Die Bilder von Häusern und Orten unter freier Lizenz werden aus dem Web geladen (ohne Internet bleibt die Bildunterschrift mit dem Link). Aus: nur Bildunterschrift und Link. Dieselbe Einstellung steht unter Einstellungen → Daten.',
+        // The same with Embed in file (1129).
+        fileHintEmbed: 'Die Fotos werden beim Speichern in die Datei eingebettet; ein Foto, das sich nicht herunterladen lässt, wird beim Öffnen der Datei aus dem Web geladen.',
+        bookSwitchHint: 'Ein: Die Bilder von Häusern und Orten unter freier Lizenz werden in die gespeicherte Datei eingebettet (mit „Aus dem Web laden“ oder wenn sich ein Bild nicht herunterladen lässt: aus dem Web geladen; ohne Internet bleibt die Bildunterschrift mit dem Link). Aus: nur Bildunterschrift und Link. Dieselbe Einstellung steht unter Einstellungen → Daten.',
     },
 
     importImages: {

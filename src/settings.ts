@@ -92,6 +92,9 @@ export interface StoredSelection {
 /** The map's scope remembered per tree (spec 098 §3, §7). */
 export type StoredMapScope = ViewScope;
 
+/** "Web photos in outputs" (spec 145 T8, 1129): put into the saved file, from the web when it is opened, or only linked. */
+export type OutputWebPhotos = 'embed' | 'load' | 'link';
+
 /**
  * The map's scope remembered per tree before spec 098 §11 (`mapScopeByTree`)
  * becomes the map's part of the scopes per tree and view (`scopeByTree`),
@@ -665,17 +668,41 @@ class SettingsManagerClass {
     }
 
     /**
-     * "Web photos in outputs" (spec 145 T8): the saved house page, the book and
-     * the family pages show the pictures of houses and towns from the web
-     * (default) or only their captions with the links.
+     * "Web photos in outputs" (spec 145 T8, 1129): the saved house page, the
+     * book and the family pages show the pictures of houses and towns — put
+     * into the file when it is saved ('embed', the default), from the web when
+     * it is opened ('load': a stored `true`, the choice made before 'embed'
+     * came, stays that), or only their captions with the links ('link').
      */
-    isOutputWebPhotos(): boolean {
-        return this.settings.outputWebPhotos !== false;
+    getOutputWebPhotos(): OutputWebPhotos {
+        const v = this.settings.outputWebPhotos;
+        return v === false ? 'link' : v === true ? 'load' : 'embed';
     }
 
-    setOutputWebPhotos(load: boolean): void {
-        this.settings.outputWebPhotos = load;
+    setOutputWebPhotosMode(mode: OutputWebPhotos): void {
+        this.settings.outputWebPhotos = mode === 'link' ? false : mode === 'load' ? true : 'embed';
         this.save();
+    }
+
+    /** The outputs show the pictures (put in or from the web), not only their links. */
+    isOutputWebPhotos(): boolean {
+        return this.getOutputWebPhotos() !== 'link';
+    }
+
+    /**
+     * An output's switch "Photos of houses from the web" (the book's, which is this setting, spec 145 T8): off =
+     * Link only; on = Embed in file, unless Settings say Load from web.
+     */
+    setOutputWebPhotos(on: boolean): void {
+        this.setOutputWebPhotosMode(!on ? 'link' : this.getOutputWebPhotos() === 'load' ? 'load' : 'embed');
+    }
+
+    /**
+     * The pictures of a saved file go into it (1129): an output's switch on (`on`, default this setting) and the
+     * setting not Load from web.
+     */
+    isOutputWebPhotosEmbed(on: boolean = this.isOutputWebPhotos()): boolean {
+        return on && this.getOutputWebPhotos() !== 'load';
     }
 
     /**

@@ -66,6 +66,7 @@ import { uiModule } from './module.js';
 import { activatedElement, BUSY_MIN_MS, BUSY_SHOW_MS, busySpinHtml, nextPaint } from './busy.js';
 import { imagesBeforeOutput } from './output-images.js';
 import { textBlobWithImages, textWithImageUrls, treeWithPoolStandIns } from '../image-standin.js';
+import { embedWebPictures } from '../web-pictures.js';
 import { spoolFor } from '../spool.js';
 import { treeImageChars } from '../memory-limit.js';
 import { showProgressToast, type ProgressToastHandle } from './toast.js';
@@ -2199,7 +2200,11 @@ export const bookUiMethods = uiModule({
         try {
             // A Blob of its pieces with each image put in (stand-ins of the pool's images, 1127); a large one a file of the page's own (spool.ts).
             const spool = await spoolFor('book', treeImageChars(data));
-            const html = await textBlobWithImages(this.familyBookHtml(options, true, data), 'text/html;charset=utf-8', spool);
+            // Embed in file (1129): the houses' web pictures downloaded and put in (one that does not come stays from the web).
+            const built = this.familyBookHtml(options, true, data);
+            const text = SettingsManager.isOutputWebPhotosEmbed() ? await embedWebPictures(built) : built;
+            if (win.closed) return;
+            const html = await textBlobWithImages(text, 'text/html;charset=utf-8', spool);
             if (win.closed) return;
             const name = bookFileName(bookTitle);
             if (act === 'save') {

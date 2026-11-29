@@ -93,16 +93,19 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         handHidden: 'Położenie domu jest ukryte ręcznie; plik poda tylko miejscowość.',
     },
 
-    // Web photos in outputs (spec 145 T8): the houses' and towns' pictures load from the web or are only linked.
+    // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.
     outputWebPhotos: {
         setting: 'Zdjęcia z internetu w wynikach',
+        embed: 'Osadź w pliku',
         load: 'Wczytaj z internetu',
         link: 'Tylko odnośnik',
-        settingHint: 'Zapisana strona domu, księga rodzinna i strony rodzinne pokazują zdjęcia domów i miejscowości na wolnej licencji z internetu; bez internetu zostaje podpis z odnośnikiem. Tylko odnośnik: podpis i odnośnik.',
+        settingHint: 'Zapisana strona domu, księga rodzinna i strony rodzinne pokazują zdjęcia domów i miejscowości na wolnej licencji. Osadź w pliku: pobierane przy zapisie (ok. 800 px), więc widać je także bez internetu; zdjęcie, którego nie udało się pobrać, wczytuje się z internetu. Wczytaj z internetu: wczytują się przy otwarciu pliku; bez internetu zostaje podpis z odnośnikiem. Tylko odnośnik: podpis i odnośnik.',
         bookSwitch: 'Zdjęcia domów z internetu',
         // The saved house page's dialog (spec 151 §7): the switch's hint.
         fileHint: 'Wczytują się przy otwarciu pliku; bez internetu zostaje podpis z odnośnikiem.',
-        bookSwitchHint: 'Włączone: zdjęcia domów i miejscowości na wolnej licencji wczytują się z internetu (bez internetu zostaje podpis z odnośnikiem). Wyłączone: tylko podpis i odnośnik. To samo ustawienie jest w Ustawieniach → Dane.',
+        // The same with Embed in file (1129).
+        fileHintEmbed: 'Przy zapisie trafiają do pliku; zdjęcie, którego nie udało się pobrać, wczytuje się z internetu przy otwarciu pliku.',
+        bookSwitchHint: 'Włączone: zdjęcia domów i miejscowości na wolnej licencji trafiają do zapisanego pliku (z opcją Wczytaj z internetu lub gdy pobranie się nie uda, wczytują się z internetu; bez internetu zostaje podpis z odnośnikiem). Wyłączone: tylko podpis i odnośnik. To samo ustawienie jest w Ustawieniach → Dane.',
     },
 
     importImages: {

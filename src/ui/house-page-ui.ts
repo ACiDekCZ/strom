@@ -30,6 +30,7 @@ import { houseStateHtml, withRevealed } from './house-state-ui.js';
 import { houseMaterialError } from './house-material-ui.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { runBusy } from './busy.js';
+import { WEB_PICTURE_PARALLEL, WEB_PICTURE_TIMEOUT_MS, embedWebPictures, webPictureSources } from '../web-pictures.js';
 import { mountHouseMap, resetHouseMapState } from './house-map-ui.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
 import { HOUSE_SHOT_TIMEOUT_MS, type HouseMapShots } from '../house-map-shot.js';
@@ -587,7 +588,9 @@ export const housePageMethods = uiModule({
                         extraHtml: named.size ? `<p class="pv-line">${esc(strings.privacy.houseLine)}</p>` : '',
                     })}</div>
                     <div class="house-save-opts">
-                        ${outputSwitchHtml('house-photos', strings.outputWebPhotos.bookSwitch, strings.outputWebPhotos.fileHint, SettingsManager.isOutputWebPhotos())}
+                        ${outputSwitchHtml('house-photos', strings.outputWebPhotos.bookSwitch,
+                            SettingsManager.getOutputWebPhotos() === 'load' ? strings.outputWebPhotos.fileHint : strings.outputWebPhotos.fileHintEmbed,
+                            SettingsManager.isOutputWebPhotos())}
                         ${location}
                     </div>
                 </div>
@@ -652,18 +655,27 @@ export const housePageMethods = uiModule({
             const shots = !reqs.length ? new Map<HouseId, HouseMapShots>()
                 : btn ? await runBusy(btn, make, { label: strings.busy.saving, timeoutMs: limit + 3000 }) ?? new Map<HouseId, HouseMapShots>()
                     : await make();
-            const html = buildHousePageDocument(data, house, research, {
+            const webPhotos = choice.webPhotos ?? SettingsManager.isOutputWebPhotos();
+            let html = buildHousePageDocument(data, house, research, {
                 lang, now, research: !!b, state: b ? this.houseResearchRow(house)?.state ?? null : null,
                 look: !!b && houseFeature(b.features, 'house.look'),
                 layers,
                 fontCss: appFontFaceCss([...POSTER_SERIF_FACES]),
                 mapShots: shots.get(house.id) ?? null,
                 // Web photos in outputs (spec 145 T8, the dialog from Settings → Data): the pictures from the web or the links only.
-                webPhotos: choice.webPhotos ?? SettingsManager.isOutputWebPhotos(),
+                webPhotos,
                 // The protection of the living (spec 151 §7) and the location (spec 145 T10), as the dialog chose.
                 privacyMode: choice.privacy ?? SettingsManager.getOutputPrivacy(),
                 location: showLocation,
             });
+            // Embed in file (1129): the web pictures downloaded and put in; one that does not come stays from the web.
+            const pictures = SettingsManager.isOutputWebPhotosEmbed(webPhotos) ? webPictureSources(html).length : 0;
+            if (pictures) {
+                const built = html;
+                const embed = (): Promise<string> => embedWebPictures(built);
+                const limit = WEB_PICTURE_TIMEOUT_MS * Math.ceil(pictures / WEB_PICTURE_PARALLEL) + 3000;
+                html = (btn ? await runBusy(btn, embed, { label: strings.busy.saving, kind: 'network', timeoutMs: limit }) : await embed()) ?? built;
+            }
             const name = housePageFileName(house);
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);

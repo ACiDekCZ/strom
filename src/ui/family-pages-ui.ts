@@ -27,6 +27,7 @@ import { PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, SetPage, buildPageSet, p
 import type { PrivacyMode } from '../privacy.js';
 import { loadBookMemory, type StorageLike } from '../book-memory.js';
 import { SettingsManager } from '../settings.js';
+import { webPictureEmbedder } from '../web-pictures.js';
 import { ZipBlobSink, ZipWriter } from '../zip.js';
 import { spoolFor, type SpoolFile } from '../spool.js';
 import { imageFileBytes, standInImage, textBlobWithImages, treeWithPoolStandIns } from '../image-standin.js';
@@ -490,6 +491,8 @@ export async function buildPagesFile(
         progress: (done: number, total: number) => onStep(done, total, done < total ? stepOf(pages[done]) : F.step.write),
     };
     const title = set.bySlug.get(set.introSlug)?.title ?? '';
+    // Embed in file (1129): the house pages' web pictures downloaded once for the whole set and put in.
+    const embed = SettingsManager.isOutputWebPhotosEmbed(opts.webPhotos !== false) ? webPictureEmbedder() : null;
     if (zip) {
         // Gathered into Blobs (a large set: a file of the spool) as it is written; each image file read from the pool by itself (1127).
         const sink = new ZipBlobSink();
@@ -503,8 +506,10 @@ export async function buildPagesFile(
                 ...build,
                 imageBytes: imageFileBytes,
                 emit: async (e) => {
-                    if (typeof e.data === 'string' && e.data.includes('STROMPOOL')) await writer.addAsync(e.path, await textBlobWithImages(e.data), 'store');
-                    else writer.add(e.path, e.data);
+                    const data = embed && typeof e.data === 'string' ? await embed(e.data) : e.data;
+                    check();
+                    if (typeof data === 'string' && data.includes('STROMPOOL')) await writer.addAsync(e.path, await textBlobWithImages(data), 'store');
+                    else writer.add(e.path, data);
                 },
             });
             check();
@@ -517,7 +522,9 @@ export async function buildPagesFile(
         }
         return { data: blob, type: 'application/zip', name: pageSetZipName(set), bytes: blob.size, title, pages: pages.length };
     }
-    const html = await buildPageSetHtmlAsync(set, build);
+    const built = await buildPageSetHtmlAsync(set, build);
+    check();
+    const html = embed ? await embed(built) : built;
     check();
     // One file with its images: a Blob of its pieces, the images put in a few at a time (1127).
     const data2: string | Blob = html.includes('STROMPOOL') ? await textBlobWithImages(html, 'text/html;charset=utf-8', spool) : html;

@@ -2614,7 +2614,7 @@ export interface AppSettings {
     whatsNew30Shown?: boolean;       // the one-time "What's new in 3.0" card was shown
     fileCopyReminders?: boolean;     // default: true - notice when edits are only in a storage the browser may clear
     importImages?: boolean;          // default: true - imports bring photos, attachments and source excerpts
-    outputWebPhotos?: boolean;       // default: true - outputs (house page file, book, family pages) load the houses' and towns' web pictures (spec 145 T8); false: link only
+    outputWebPhotos?: boolean | 'embed'; // default (undefined, 'embed'): saved outputs (house page file, book, family pages, gift) put the houses' and towns' web pictures in the file (1129); true: they load from the web when opened (spec 145 T8); false: link only
     outputHouseLocation?: boolean;   // default: true - outputs (house page file, book, family pages, gift, HTML export) show the houses' locations and maps (spec 145 T10); false: left out
     outputPrivacy?: import('./privacy.js').PrivacyMode; // default: 'initials' - the protection of the living the outputs leaving the tree start with (spec 151 K1.3)
     recentSourceIds?: Record<string, string[]>;  // per tree id: last cited sources, newest first (source picker)
