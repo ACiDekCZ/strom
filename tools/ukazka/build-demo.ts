@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { addPlaces } from "./demo-places.ts";
 import { add323, prepare323 } from "./demo-323.ts";
 import { SAMPLE, fixedMoment, sampleTreeId } from "./sample.ts";
-import { SampleClock } from "./sample-clock.ts";
+import { SAMPLE_TAIL, SampleClock } from "./sample-clock.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lang = (process.argv[2] ?? "cs") as "cs" | "en" | "de" | "pl";
@@ -508,7 +508,7 @@ const SEALED = SAMPLE || !!process.env.SHOWCASE_SEALED;
     }
   });
   // …and strom took them at that moment, as a session's start does (no bridge takes them later, at its own time)
-  if (AS_OF) { at(2); strom("media", "add", "--inbox", "--waiting"); }
+  if (AS_OF) { at(SAMPLE_TAIL.inbox); strom("media", "add", "--inbox", "--waiting"); }
   // SHOWCASE_SEALED=1 (and the sample): the demo's data kept as strom wrote it (no record edited here), so strom
   // writes into it later too (the phone's page sending photos, 47); the letters then show as sent just now
   if (!SEALED) P.sent!.split(",").forEach((t, k) => {
@@ -565,10 +565,13 @@ if (SAMPLE) {
   const tsx = path.join(here, "..", "..", "node_modules", ".bin", "tsx");
   const conv = spawnSync(tsx, [path.join(here, "family-ged.ts"), path.join(famDir, "family-photos.json"), people, TREE_ID, ged], { encoding: "utf8" });
   if (conv.status !== 0) throw new Error(`family-ged ${lang}: ${conv.stderr}`);
-  at(1.2);
+  at(SAMPLE_TAIL.sync);
   strom("sync", ged, "--apply");
 }
+if (AS_OF) at(SAMPLE_TAIL.export);
 strom("export", "gedcom");
+// nothing of a sample may be dated after its moment (check-sample.ts): say it here, with how much room was missing
+if (sampleClock?.overrun()) throw new Error(`build-demo: the last command ended ${(sampleClock.overrun() / 1000).toFixed(1)} s after the sample's moment (SAMPLE_TAIL in sample-clock.ts leaves too little room)`);
 // At a fixed moment the shared inbox's times too: strom reads them (a folder or file changed lately is still being
 // saved, waitsUntil) and its own moves of files there (…same-as-M0004) are dated by this computer's clock.
 if (AS_OF) {

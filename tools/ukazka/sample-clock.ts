@@ -36,7 +36,20 @@ export class SampleClock {
   ran(at: number, ms: number): void {
     this.last = Math.max(this.last, at + Math.max(0, ms));
   }
+
+  /** How long after the sample's "now" the last command ended (ms; 0 when it ended before it). */
+  overrun(): number {
+    return Math.max(0, this.last - this.now);
+  }
 }
+
+/**
+ * The last commands of a sample, in minutes before its "now" (build-demo.ts): the shared inbox's images taken, the
+ * family synced in, the tree exported. Each runs on strom's clock for as long as it really takes, and the export writes
+ * its own time into the file (_STROM_ASOF): an export at the moment itself ends after it (found in 1129: 2 s on a busy
+ * computer, check-sample failed), so the tail leaves room before the moment.
+ */
+export const SAMPLE_TAIL = { inbox: 4, sync: 2, export: 1 } as const;
 
 /**
  * The research packed for `strom demo` only when strom finds it whole: `strom check` first (an error ends the build),

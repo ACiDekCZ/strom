@@ -57,7 +57,10 @@ and drawn by these scripts (no real records, no photographs, no generated images
   Time never runs back in a sample (`SampleClock`, `sample-clock.ts`): a command comes at its moment of the demo, but
   never before the end of the command before it — strom checks a research by its operations in the order of their time,
   and an operation dated before one already written reads as a record "edited outside strom" (`strom demo` refuses the
-  package). A command moved later is said on stderr. Test: `node --test tools/ukazka/sample-clock.test.ts`.
+  package). A command moved later is said on stderr. The last commands (the inbox's images, the family's sync, the
+  export) leave room before the moment (`SAMPLE_TAIL`): the export writes its own time into the file, and one at the
+  moment itself ends after it; a build whose last command ends after the moment fails. Test:
+  `node --test tools/ukazka/sample-clock.test.ts`.
 
 A bridge on a sample (`strom live start` with the build's `env.json`) runs at the moment when `STROM_SAMPLE_CLOCK`
 names it too (`fixed-clock.cjs` is in its `NODE_OPTIONS`).

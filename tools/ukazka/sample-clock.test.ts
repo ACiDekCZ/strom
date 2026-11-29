@@ -1,7 +1,7 @@
 // The order of time in the sample research (sample-clock.ts). Run: node --test tools/ukazka/sample-clock.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SampleClock, checkThenPack } from "./sample-clock.ts";
+import { SAMPLE_TAIL, SampleClock, checkThenPack } from "./sample-clock.ts";
 
 const NOW = Date.parse("2026-11-01T09:00:00.000Z");
 
@@ -44,6 +44,31 @@ test("moments in order stay as the generator set them", () => {
   const moments = replay(clock, [120, "cmd", "cmd", 60, "cmd", 14, "cmd", 6, "cmd", 2, "cmd"]);
   assert.deepEqual(moments.map((m) => (NOW - m) / 60_000), [120, 118.5, 60, 14, 6, 2]);
   assert.equal(clock.moved, 0);
+});
+
+/** The sample's end as build-demo.ts runs it: the last session closed at 4.5 minutes, then the tail, each command slow. */
+function tail(minutes: { inbox: number; sync: number; export: number }): SampleClock {
+  const clock = new SampleClock(NOW);
+  const run = (m: number, ms: number) => {
+    const at = clock.next(m);
+    clock.ran(at, ms);
+  };
+  run(4.5, 2_000); // session close
+  run(minutes.inbox, 90_000); // media add --inbox: its images, on a busy computer (1129: about 90 s)
+  run(minutes.inbox - 1.5, 3_000); // person list
+  run(minutes.sync, 30_000); // sync of the family (349 changes)
+  run(minutes.export, 3_000); // export gedcom: writes its own time into the file (_STROM_ASOF)
+  return clock;
+}
+
+test("1129: the sample's tail ends before its moment even when its commands are slow; an export at the moment does not", () => {
+  assert.equal(tail(SAMPLE_TAIL).overrun(), 0);
+  // the old tail (media add at 2, sync at 1.2, the export at the moment itself): the file's time after the moment
+  assert.ok(tail({ inbox: 2, sync: 1.2, export: 0 }).overrun() > 0);
+  // and even quick commands overran with an export at the moment: it ends a moment after it
+  const quick = new SampleClock(NOW);
+  quick.ran(quick.next(0), 2_000);
+  assert.equal(quick.overrun(), 2_000);
 });
 
 test("the build packs only a research strom checks: check first, its error stops the pack", () => {
