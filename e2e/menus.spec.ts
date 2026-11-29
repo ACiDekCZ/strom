@@ -84,7 +84,9 @@ test.describe('actions menu "Tree:" submenu', () => {
         await page.locator('.actions-menu-btn').click();
         const dropdown = page.locator('#actions-menu-dropdown');
         await expect(dropdown).toHaveClass(/active/);
-        const rows = await firstLevel(page);
+        // View mode's switch heads the menu (spec 153 §1), then the rows by frequency.
+        const [browse, ...rows] = await firstLevel(page);
+        expect(browse).toMatch(/^View mode/);
         expect(rows[0]).toMatch(/^Anniversaries/);
         expect(rows[1]).toBe('Sources');
         // The tree's files (spec 102 §1): a tree without a research, with their number.
