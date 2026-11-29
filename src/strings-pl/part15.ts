@@ -204,7 +204,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         aiNone: 'Żadnej',
         aiHeavy: 'wymagające',
         aiTypes: {
-            G: ['Gdzie szukać dalej', 'Przy końcach gałęzi i zatrzymanych kierunkach proponuje księgę metrykalną, parafię, archiwum, spis lub księgę wieczystą.'],
+            G: ['Gdzie szukać dalej', 'Przy końcach gałęzi i zatrzymanych liniach proponuje księgę metrykalną, parafię, archiwum, spis lub księgę wieczystą.'],
             A: ['Opowieści i notatki', 'Opowieść bez danych, tekst sprzeczny z danymi, notatka obiecująca to, czego brakuje.'],
             B: ['Hipotezy i sprzeczności', 'Otwarta hipoteza lub sprzeczność, którą dane już rozstrzygnęły; zadanie wykonane gdzie indziej.'],
             C: ['Niedokończony import', 'Wpisy „przejęte”, nieprzetworzone części wejść, odnośniki do nieistniejących wpisów.'],
@@ -223,7 +223,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         aiEstimateWait: 'AI: szacunek poda badania.',
         aiUsd: (amount: string) => `≈ ${amount} USD`,
         estBuiltin: 'Wbudowane od razu.',
-        aiBigTree: 'Całe drzewo jest duże; jeden kierunek będzie szybszy.',
+        aiBigTree: 'Całe drzewo jest duże; jedna linia będzie szybsza.',
         startCheck: 'Rozpocznij kontrolę',
         aiAsking: 'Badania otrzymują kontrolę AI…',
         aiAskFailed: (why: string) => `Badania nie przyjęły kontroli AI: ${why}`,

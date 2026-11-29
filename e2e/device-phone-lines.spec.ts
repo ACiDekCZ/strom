@@ -224,12 +224,12 @@ async function overlapping(page: Page, sel: string): Promise<string[]> {
 
 const L = {
     en: {
-        actions: (n: string) => `Line actions · ${n}`, up: 'Move up', down: 'Move down', top: 'Move to the top', pause: 'Pause', end: 'End…',
-        show: 'Show in tree', check: 'Check the direction…', workHere: '“Work on this line” (agent) is on Pracovna.', only: 'Only on the computer with the research.',
+        actions: (n: string) => `Direction actions · ${n}`, up: 'Move up', down: 'Move down', top: 'Move to the top', pause: 'Pause', end: 'End…',
+        show: 'Show in tree', check: 'Check the direction…', workHere: '“Work on this direction” (agent) is on Pracovna.', only: 'Only on the computer with the research.',
     },
     de: {
-        actions: (n: string) => `Aktionen der Linie · ${n}`, up: 'Nach oben', down: 'Nach unten', top: 'An den Anfang', pause: 'Pausieren', end: 'Beenden…',
-        show: 'Im Stammbaum zeigen', check: 'Richtung prüfen…', workHere: '„An dieser Linie arbeiten“ (Agent) ist auf Pracovna.', only: 'Nur auf dem Computer mit der Forschung.',
+        actions: (n: string) => `Aktionen der Richtung · ${n}`, up: 'Nach oben', down: 'Nach unten', top: 'An den Anfang', pause: 'Pausieren', end: 'Beenden…',
+        show: 'Im Stammbaum zeigen', check: 'Richtung prüfen…', workHere: '„An dieser Richtung arbeiten“ (Agent) ist auf Pracovna.', only: 'Nur auf dem Computer mit der Forschung.',
     },
 } as const;
 

@@ -1404,7 +1404,7 @@ export const researchDirectionsMethods = uiModule({
     },
 
     /**
-     * "Line actions · {name}" of a device's phone (spec 094 §4, 4.7): a sheet
+     * "Direction actions · {name}" of a device's phone (spec 094 §4, 4.7): a sheet
      * from below with the moves the order allows, Pause / Restart, End… and
      * Show in tree, each through the bridge without a mark. Working on the line
      * with its agent: on a device that starts the agent (K3.15) the row as on

@@ -356,7 +356,7 @@ test.describe('Now and Lines (en)', () => {
         await lineRows(page).nth(1).click();
         await expect(sheet(page).locator('.bottom-sheet-menu-title')).toHaveText('Potomci Josefa Pýchavky');
         await expect(sheet(page).locator('.bottom-sheet-menu-sub')).toHaveText('No. 2 in the order of work · 1 task');
-        await expect(sheet(page).locator('.bottom-sheet-quiet')).toHaveText('“Work on this line” (agent) is on Pracovna.');
+        await expect(sheet(page).locator('.bottom-sheet-quiet')).toHaveText('“Work on this direction” (agent) is on Pracovna.');
         await noMarks(page);
         await sheet(page).locator('#phone-line-up').click();
         await expect.poll(() => writes('directions/order').map(r => r.b)).toEqual([{ order: ['G0002', 'G0001', 'G0003'] }]);

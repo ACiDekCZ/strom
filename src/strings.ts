@@ -8319,7 +8319,7 @@ const stringsEN = {
         dirShow: 'Show in tree',
         dirMenu: 'Direction actions',
         /** A device's phone (spec 094 §4, 4.7): the sheet of a line's actions. */
-        dirActions: (n: string) => `Line actions · ${n}`,
+        dirActions: (n: string) => `Direction actions · ${n}`,
         dirPause: 'Pause',
         dirPauseHint: 'Tasks leave the queue, nothing is deleted',
         dirEnd: 'End',
@@ -9747,7 +9747,7 @@ const stringsEN = {
         renameFailed: 'The name was not saved.',
         notHere: 'Approvals are only on the computer with the research. New tree, import, deleting a tree, a linked file and browser backups are not here: the tree belongs to the research on the computer. Exporting a file works.',
         /** Under a line's actions on a device (spec 094 §4, 4.7): its agent's work is the computer's. */
-        dirWorkOnComputer: (pc: string) => `“Work on this line” (agent) is on ${pc}.`,
+        dirWorkOnComputer: (pc: string) => `“Work on this direction” (agent) is on ${pc}.`,
         /** Progress on a device (spec 094 §4, 4.6; §9): where a row came from, under it. */
         fromDevice: (name: string) => `from ${name}`,
         fromComputer: (name: string) => `from computer ${name}`,
@@ -35440,7 +35440,7 @@ const stringsDE: StringsType = {
         dirWork: 'An dieser Richtung arbeiten',
         dirShow: 'Im Stammbaum zeigen',
         dirMenu: 'Aktionen der Richtung',
-        dirActions: (n: string) => `Aktionen der Linie · ${n}`,
+        dirActions: (n: string) => `Aktionen der Richtung · ${n}`,
         dirPause: 'Pausieren',
         dirPauseHint: 'Aufgaben verlassen die Warteschlange, nichts wird gelöscht',
         dirEnd: 'Beenden',
@@ -36829,7 +36829,7 @@ const stringsDE: StringsType = {
         othersConnected: (n: number) => `Noch ${n} ${n === 1 ? 'Gerät' : 'Geräte'} verbunden`,
         renameFailed: 'Der Name wurde nicht gespeichert.',
         notHere: 'Zustimmungen gibt es nur auf dem Computer mit der Forschung. Neuer Stammbaum, Import, Löschen, verknüpfte Datei und Browser-Sicherungen fehlen hier: der Stammbaum gehört der Forschung auf dem Computer. Datei exportieren geht.',
-        dirWorkOnComputer: (pc: string) => `„An dieser Linie arbeiten“ (Agent) ist auf ${pc}.`,
+        dirWorkOnComputer: (pc: string) => `„An dieser Richtung arbeiten“ (Agent) ist auf ${pc}.`,
         fromDevice: (name: string) => `von ${name}`,
         fromComputer: (name: string) => `vom Computer ${name}`,
         keepFrom: (name: string) => `Von ${name} behalten`,
