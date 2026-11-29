@@ -195,6 +195,39 @@ function orientedBox(s: FanSectorShape, ppu: number, curved: boolean, anchor: nu
     };
 }
 
+/** Up to this many ancestor rings the fan keeps the fixed zoom limit (FAN_ZOOM_MAX). */
+export const FAN_ZOOM_FIXED_GENERATIONS = 6;
+
+/**
+ * The scale (screen px per fan unit) at which every sector of a person, the
+ * outermost ring's narrowest too, holds one row of its name at the minimum
+ * font `min`: across its box a row (`min` × line height) and along it a short
+ * name ("Jan D.", six characters at the estimate). The fan's zoom limit grows
+ * to it where the fixed limit leaves the outer rings bare strips (8–10
+ * generations on a phone, 1129). 0 for at most FAN_ZOOM_FIXED_GENERATIONS
+ * rings (the limit stays as it was). A box's sizes are linear in the scale and
+ * its direction does not depend on it, so two scales give each sector's need.
+ */
+export function fanNameZoomPpu(sectors: ReadonlyArray<FanSectorShape & { person: unknown; generation: number }>, min: number): number {
+    if (!(min > 0)) return 0;
+    let deepest = 0;
+    for (const s of sectors) if (s.person && s.generation > deepest) deepest = s.generation;
+    if (deepest <= FAN_ZOOM_FIXED_GENERATIONS) return 0;
+    const needCross = min * LINE_HEIGHT + 0.5;
+    const needLen = Math.max(min * 2.2, estimateFanMeasure('Jan D.', min, true)) + 0.5;
+    const need = (a: number, b: number, want: number): number => {
+        const k = b - a, c = a - k;
+        return k > 0 ? (want - c) / k : 0;
+    };
+    let ppu = 0;
+    for (const s of sectors) {
+        if (!s.person || !(s.hi > s.lo) || !(s.r2 > s.r1)) continue;
+        const b1 = fanLabelBox(s, 1), b2 = fanLabelBox(s, 2);
+        ppu = Math.max(ppu, need(b1.cross, b2.cross, needCross), need(b1.len, b2.len, needLen));
+    }
+    return Number.isFinite(ppu) ? ppu : 0;
+}
+
 /**
  * The sector's box in the other direction than fanLabelBox chose (a sector
  * under 120°): a wide short sector whose radial box holds no text at all may

@@ -29,7 +29,7 @@ import {
 } from '../fan-colors.js';
 import { assignFanRodColors, FanRodAssignment, FanRodLegend, FanRodScope, fanRodLegend } from '../fan-rod-assign.js';
 import { RodId, rodLabels, rodOf, realRodMembers, realRodSpouses } from '../lineage.js';
-import { fanScreenSizes, clearFanMeasureCache, fanMeasureFor, FanContent } from '../fan-labels.js';
+import { fanScreenSizes, clearFanMeasureCache, fanMeasureFor, fanNameZoomPpu, FanContent } from '../fan-labels.js';
 import { IMAGES_STATE_EVENT } from '../image-loads.js';
 import { isPendingImageUrl } from '../research-image-refs.js';
 import { imgStateOf, imgPhaseDelay } from './image-slot.js';
@@ -431,10 +431,12 @@ export class FanViewController {
         // §1.6: a new focus, shape or depth (or a frame that grew) starts from the whole fan.
         const b = model.bounds;
         const key = [focus, model.shape, model.generations, model.descGenerations, b.x, b.y, b.w, b.h].map(String).join('|');
+        // 8–10 generations: the zoom reaches the scale where the outermost ring holds a name (1129).
+        const namePpu = fanNameZoomPpu(model.sectors, fanScreenSizes(isMobile()).min);
         if (key !== this.modelKey) {
             this.modelKey = key;
-            zoom.setBounds(b);
-        }
+            zoom.setBounds(b, namePpu);
+        } else zoom.setNamePpu(namePpu);
         this.draw();
         this.renderLegend();
         if (changed) this.playSwap();

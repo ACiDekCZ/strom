@@ -50,7 +50,7 @@ import { personRodRowValue, rodRowShown, RodRowValue } from './lineage-row.js';
 import { collectPersonPlacePoints, placesMapHtml, mapPathRowHtml, PlacePoint, PLACES_MAP_SCRIPT } from './person-page-map.js';
 import { lifeChartInput, lifeChartHtml, chartAnchorId, chartHistAnchorId, LifeChartInput } from './person-page-chart.js';
 import { buildFanModel, buildFanSvg, FanBounds, FanModel } from './fan-chart.js';
-import { fanScreenSizes } from './fan-labels.js';
+import { fanScreenSizes, fanNameZoomPpu } from './fan-labels.js';
 import { fanZoomInlineScript } from './fan-zoom.js';
 import { websiteUrl } from './about-links.js';
 import type { ImageRegistry } from './image-registry.js';
@@ -1928,7 +1928,11 @@ function ancestorsHtml(c: Ctx): string {
     const head = `<span class="pp-sum-main"><span class="pp-h2-text">${esc(P.sec.ancestors)}</span> `
         + `<span class="pp-anc-meta">${esc(P.ancestors.meta(PERSON_PAGE_FAN_GENERATIONS, a.count))}</span></span>`
         + foldState('▸', '▾');
-    const body = `<div class="pp-anc-fan${taps ? ' pp-anc-fan--links' : ''}"${print ? '' : ' data-fan-zoom'} role="group" aria-label="${esc(P.ancestors.fanLabel)}">${svg}${controls}</div>`
+    // A deep fan's zoom reaches the scale where its outer ring holds a name (fanZoomMax; the phone's minimum, 1129).
+    const model = print ? null : personPageFanModel(c.page);
+    const namePpu = model ? fanNameZoomPpu(model.sectors, fanScreenSizes(true).min) : 0;
+    const zoomAttr = print ? '' : ` data-fan-zoom${namePpu > 0 ? ` data-fan-zoom-ppu="${namePpu.toFixed(3)}"` : ''}`;
+    const body = `<div class="pp-anc-fan${taps ? ' pp-anc-fan--links' : ''}"${zoomAttr} role="group" aria-label="${esc(P.ancestors.fanLabel)}">${svg}${controls}</div>`
         + (taps && !print ? `<p class="pp-anc-tap">${esc(P.ancestors.tapHint)}</p>` : '');
     return `<section class="pp-sec pp-sec--ancestors" id="pp-sec-ancestors">`
         + fold(c, { key: 'ancestors', id: c.app ? 'pp-ancestors' : 'pp-ancestors-fold', cls: 'pp-ancestors', head, heading: true, body, defaultOpen: true })

@@ -36,6 +36,7 @@ import {
 import { selectMapPlace, placeOrderKey, PlacePoint, KEY_SEP } from '../person-page-map.js';
 import { lifeChartHtml } from '../person-page-chart.js';
 import { FanZoom, fanZoomModifier } from '../fan-zoom.js';
+import { fanNameZoomPpu, fanScreenSizes } from '../fan-labels.js';
 import { PERSON_PAGE_CSS, PERSON_PAGE_WAIT_CSS } from '../person-page-css.js';
 import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, type FieldKey } from '../image-loads.js';
 import { pageImageWait } from './image-slot.js';
@@ -543,6 +544,7 @@ export const personPageMethods = uiModule({
         const reserveEl = surface.querySelector<HTMLElement>('[data-fan-zoom-reserve]');
         const zoom = new FanZoom({
             surface, mode: 'page', bounds: model.bounds, controls: surface,
+            namePpu: fanNameZoomPpu(model.sectors, fanScreenSizes(isMobile()).min),
             reserve: reserveEl ? { el: reserveEl, floor: Number(reserveEl.dataset.fanZoomReserve) || 0 } : null,
             onTap: (target) => {
                 const sector = target?.closest?.<SVGElement>('[data-fan-person]');

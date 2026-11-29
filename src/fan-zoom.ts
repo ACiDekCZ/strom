@@ -8,7 +8,8 @@
  * visible part in fan units. With the fan's frame G and a W × H surface:
  *   ppu0 = min(W / G.w, H / G.h),  ppu = ppu0 · z,
  *   viewBox = [cx − W/2ppu, cy − H/2ppu, W/ppu, H/ppu]
- * (the viewBox has the surface's aspect ratio). z ∈ [1, 8]; the centre is
+ * (the viewBox has the surface's aspect ratio). z ∈ [1, zMax]: zMax is 8, or
+ * more where the outer rings need it for a name (`fanZoomMax`); the centre is
  * clamped so the view never leaves the frame, and a view larger than the
  * frame is centred on it. The Fan view lets a drag go past that, like the
  * family tree's pan, by a share of the view (`FAN_VIEW_OVERSCROLL`), so one
@@ -30,6 +31,7 @@ import type { FanBounds } from './fan-chart.js';
 // ---------------------------------------------------------------- constants (§1)
 
 export const FAN_ZOOM_MIN = 1;
+/** The zoom limit of a fan of at most 6 generations; deeper ones may go further (fanZoomMax). */
 export const FAN_ZOOM_MAX = 8;
 /** ＋ / − and the + / − keys. */
 export const FAN_ZOOM_STEP = 1.6;
@@ -81,6 +83,17 @@ export interface FanViewBox {
 }
 
 export type FanZoomMode = 'view' | 'page';
+
+/**
+ * The zoom limit on a W × H surface: FAN_ZOOM_MAX, or the zoom at which the
+ * scale reaches `namePpu` (fanNameZoomPpu: the outermost ring holds a name)
+ * when that is further (1129: 8–10 generations on a phone).
+ */
+export function fanZoomMax(namePpu: number, b: FanBounds, W: number, H: number): number {
+    if (!(namePpu > 0)) return FAN_ZOOM_MAX;
+    const z = namePpu / fanBasePpu(b, W, H);
+    return Number.isFinite(z) && z > FAN_ZOOM_MAX ? z : FAN_ZOOM_MAX;
+}
 
 /** The whole fan: z = 1, centred on the frame. */
 export function fanFitView(b: FanBounds): FanView {
@@ -162,12 +175,12 @@ export function fanInsetBounds(b: FanBounds, W: number, H: number, top: number, 
 }
 
 /**
- * z within [1, 8]; the centre keeps the view inside the frame (a larger view
+ * z within [1, zMax]; the centre keeps the view inside the frame (a larger view
  * is centred), widened on each side by `over` × min(view, frame) (the Fan
  * view's overscroll; 0 = strict).
  */
-export function clampFanView(v: FanView, b: FanBounds, W: number, H: number, over = 0): FanView {
-    const z = Math.max(FAN_ZOOM_MIN, Math.min(FAN_ZOOM_MAX, Number.isFinite(v.z) ? v.z : 1));
+export function clampFanView(v: FanView, b: FanBounds, W: number, H: number, over = 0, zMax = FAN_ZOOM_MAX): FanView {
+    const z = Math.max(FAN_ZOOM_MIN, Math.min(zMax, Number.isFinite(v.z) ? v.z : 1));
     const ppu = fanBasePpu(b, W, H) * z;
     const axis = (c: number, min: number, size: number, span: number): number => {
         const lo = span >= size ? min + size / 2 : min + span / 2;
@@ -180,8 +193,8 @@ export function clampFanView(v: FanView, b: FanBounds, W: number, H: number, ove
 }
 
 /** The viewBox of a (clamped) view on a W × H surface. */
-export function fanViewBox(v: FanView, b: FanBounds, W: number, H: number, over = 0): FanViewBox {
-    const c = clampFanView(v, b, W, H, over);
+export function fanViewBox(v: FanView, b: FanBounds, W: number, H: number, over = 0, zMax = FAN_ZOOM_MAX): FanViewBox {
+    const c = clampFanView(v, b, W, H, over, zMax);
     const ppu = fanBasePpu(b, W, H) * c.z;
     const w = W / ppu, h = H / ppu;
     return { x: c.cx - w / 2, y: c.cy - h / 2, w, h, ppu };
@@ -191,19 +204,19 @@ export function fanViewBox(v: FanView, b: FanBounds, W: number, H: number, over 
  * Zoom by `k` keeping the fan point under the surface point (sx, sy) where
  * it is: p = vb.x + sx/ppu, then cx' = p − (sx − W/2)/ppu'.
  */
-export function fanZoomAt(v: FanView, k: number, sx: number, sy: number, b: FanBounds, W: number, H: number, over = 0): FanView {
-    const vb = fanViewBox(v, b, W, H, over);
+export function fanZoomAt(v: FanView, k: number, sx: number, sy: number, b: FanBounds, W: number, H: number, over = 0, zMax = FAN_ZOOM_MAX): FanView {
+    const vb = fanViewBox(v, b, W, H, over, zMax);
     const px = vb.x + sx / vb.ppu, py = vb.y + sy / vb.ppu;
-    const z = Math.max(FAN_ZOOM_MIN, Math.min(FAN_ZOOM_MAX, (vb.ppu / fanBasePpu(b, W, H)) * k));
+    const z = Math.max(FAN_ZOOM_MIN, Math.min(zMax, (vb.ppu / fanBasePpu(b, W, H)) * k));
     const ppu2 = fanBasePpu(b, W, H) * z;
-    return clampFanView({ z, cx: px - (sx - W / 2) / ppu2, cy: py - (sy - H / 2) / ppu2 }, b, W, H, over);
+    return clampFanView({ z, cx: px - (sx - W / 2) / ppu2, cy: py - (sy - H / 2) / ppu2 }, b, W, H, over, zMax);
 }
 
 /** Move the content by (dx, dy) screen px (a drag to the right shows more of the left). */
-export function fanPanBy(v: FanView, dx: number, dy: number, b: FanBounds, W: number, H: number, over = 0): FanView {
-    const c = clampFanView(v, b, W, H, over);
+export function fanPanBy(v: FanView, dx: number, dy: number, b: FanBounds, W: number, H: number, over = 0, zMax = FAN_ZOOM_MAX): FanView {
+    const c = clampFanView(v, b, W, H, over, zMax);
     const ppu = fanBasePpu(b, W, H) * c.z;
-    return clampFanView({ z: c.z, cx: c.cx - dx / ppu, cy: c.cy - dy / ppu }, b, W, H, over);
+    return clampFanView({ z: c.z, cx: c.cx - dx / ppu, cy: c.cy - dy / ppu }, b, W, H, over, zMax);
 }
 
 /** Two fingers: their distance `d` and midpoint (mx, my) in surface px. */
@@ -218,9 +231,9 @@ export interface FanPinch {
  * by the change of their distance around it (the point between the fingers
  * stays between them).
  */
-export function fanPinchStep(v: FanView, prev: FanPinch, next: FanPinch, b: FanBounds, W: number, H: number, over = 0): FanView {
-    let out = fanPanBy(v, next.mx - prev.mx, next.my - prev.my, b, W, H, over);
-    if (prev.d > 0 && next.d > 0) out = fanZoomAt(out, next.d / prev.d, next.mx, next.my, b, W, H, over);
+export function fanPinchStep(v: FanView, prev: FanPinch, next: FanPinch, b: FanBounds, W: number, H: number, over = 0, zMax = FAN_ZOOM_MAX): FanView {
+    let out = fanPanBy(v, next.mx - prev.mx, next.my - prev.my, b, W, H, over, zMax);
+    if (prev.d > 0 && next.d > 0) out = fanZoomAt(out, next.d / prev.d, next.mx, next.my, b, W, H, over, zMax);
     return out;
 }
 
@@ -265,6 +278,12 @@ export interface FanZoomOptions {
     mode: FanZoomMode;
     /** The fan's frame (model.bounds); `setBounds` changes it. */
     bounds: FanBounds;
+    /**
+     * The scale the zoom may reach at least (fanNameZoomPpu: a name in the
+     * outermost ring); the limit is FAN_ZOOM_MAX or this, whichever is
+     * further. `setNamePpu` changes it.
+     */
+    namePpu?: number;
     /** A tap, decided after 250 ms (not a double tap, not a drag): the element under the pointer at press. */
     onTap?: (target: Element | null, point: FanZoomPoint) => void;
     /** A 500 ms press of a finger or a pen without moving. */
@@ -325,6 +344,7 @@ export class FanZoom {
     /** The px the surface grew by for the reserved corner (its `--fan-grow`). */
     private grow = 0;
     private view: FanView;
+    private namePpu: number;
     private W = 0;
     private H = 0;
     private readonly pointers = new Map<number, FanZoomPoint>();
@@ -349,6 +369,7 @@ export class FanZoom {
         this.over = o.mode === 'view' ? FAN_VIEW_OVERSCROLL : 0;
         this.frameBounds = o.bounds;
         this.bounds = o.bounds;
+        this.namePpu = o.namePpu ?? 0;
         const s = o.surface;
         if (!s.hasAttribute('tabindex')) s.setAttribute('tabindex', '0');
         this.measure();
@@ -397,7 +418,12 @@ export class FanZoom {
 
     /** The current view (clamped). */
     getView(): FanView {
-        return clampFanView(this.view, this.bounds, this.W || 1, this.H || 1, this.over);
+        return clampFanView(this.view, this.bounds, this.W || 1, this.H || 1, this.over, this.zMax());
+    }
+
+    /** The zoom limit now (FAN_ZOOM_MAX, or further for a deep fan: fanZoomMax). */
+    zMax(): number {
+        return fanZoomMax(this.namePpu, this.bounds, this.W || 1, this.H || 1);
     }
 
     /** z (1 = the whole fan). */
@@ -414,7 +440,7 @@ export class FanZoom {
     viewBox(): FanViewBox {
         if (!this.W || !this.H) this.measure();
         if (!this.W || !this.H) return { ...this.bounds, ppu: 1 };
-        return fanViewBox(this.view, this.bounds, this.W, this.H, this.over);
+        return fanViewBox(this.view, this.bounds, this.W, this.H, this.over, this.zMax());
     }
 
     /** Surface size in px. */
@@ -427,10 +453,18 @@ export class FanZoom {
     }
 
     /** A new frame (generations, shape or focus changed): back to the whole fan. */
-    setBounds(b: FanBounds): void {
+    setBounds(b: FanBounds, namePpu?: number): void {
         this.frameBounds = b;
         this.bounds = b;
+        if (namePpu !== undefined) this.namePpu = namePpu;
         this.reset();
+    }
+
+    /** A new zoom limit's scale (the label minimum changed with the window): the view stays, clamped. */
+    setNamePpu(namePpu: number): void {
+        if (namePpu === this.namePpu) return;
+        this.namePpu = namePpu;
+        this.apply(true);
     }
 
     /** The whole fan at once (§1.6, before printing). */
@@ -469,14 +503,14 @@ export class FanZoom {
     zoomBy(k: number, sx?: number, sy?: number): void {
         this.stopAnim();
         this.ensureSize();
-        this.view = fanZoomAt(this.view, k, sx ?? this.W / 2, sy ?? this.H / 2, this.bounds, this.W, this.H, this.over);
+        this.view = fanZoomAt(this.view, k, sx ?? this.W / 2, sy ?? this.H / 2, this.bounds, this.W, this.H, this.over, this.zMax());
         this.changed();
     }
 
     /** Move the content by screen px. */
     panBy(dx: number, dy: number): void {
         this.ensureSize();
-        this.view = fanPanBy(this.view, dx, dy, this.bounds, this.W, this.H, this.over);
+        this.view = fanPanBy(this.view, dx, dy, this.bounds, this.W, this.H, this.over, this.zMax());
         this.changed();
     }
 
@@ -484,7 +518,7 @@ export class FanZoom {
     animateTo(to: FanView, ms = FAN_ANIM_MS): void {
         this.stopAnim();
         this.ensureSize();
-        const target = clampFanView(to, this.bounds, this.W, this.H, this.over);
+        const target = clampFanView(to, this.bounds, this.W, this.H, this.over, this.zMax());
         const from = this.getView();
         if (sameFanView(from, target)) { this.view = target; this.apply(true); return; }
         if ((this.o.reducedMotion ?? systemReducedMotion)() || typeof requestAnimationFrame !== 'function') {
@@ -587,7 +621,7 @@ export class FanZoom {
 
     /** viewBox + touch-action; `now` writes at once, else once per frame. */
     private apply(now: boolean): void {
-        this.view = clampFanView(this.view, this.bounds, this.W || 1, this.H || 1, this.over);
+        this.view = clampFanView(this.view, this.bounds, this.W || 1, this.H || 1, this.over, this.zMax());
         this.applyTouchAction();
         if (now || typeof requestAnimationFrame !== 'function') { this.writeViewBox(); return; }
         if (this.frame) return;
@@ -675,7 +709,7 @@ export class FanZoom {
             const [a, b] = [...this.pointers.values()];
             const d = Math.hypot(a.x - b.x, a.y - b.y);
             const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-            this.view = fanPinchStep(this.view, this.pinch, { d, mx, my }, this.bounds, this.W, this.H, this.over);
+            this.view = fanPinchStep(this.view, this.pinch, { d, mx, my }, this.bounds, this.W, this.H, this.over, this.zMax());
             this.pinch = { d, mx, my };
             this.changed();
             return;
@@ -795,7 +829,11 @@ export class FanZoom {
  *     <div data-fan-zoom-reserve="0">…</div>          (optional: the buttons' corner, its floor; see fanReservedBounds)
  *   </div>
  *
- * Same numbers as `FanZoom` in page mode: z 1–8, ＋/− ×1.6, ⛶ animated
+ * The surface may carry `data-fan-zoom-ppu` (fanNameZoomPpu: a deep fan's
+ * outer ring holds a name at that scale): the limit is then 8 or the zoom
+ * that reaches it, whichever is further, as in `fanZoomMax`.
+ *
+ * Same numbers as `FanZoom` in page mode: z 1–zMax, ＋/− ×1.6, ⛶ animated
  * (240 ms ease-out cubic, none with reduced motion), wheel only with
  * Ctrl/⌘ (else the hint for 1.5 s), pinch, a drag only when zoomed in (a
  * drag never follows a link), touch-action `pan-x pan-y` at z = 1, a new
@@ -817,11 +855,12 @@ if(rk){H-=gd;g=q?M.max(0,M.ceil((f-G0.y)*M.min(W/G0.w,H/G0.h)+q-H-.01)):0;if(g!=
 function fr(e){var h=G0.h+e,u=M.min(W/G0.w,H/h);return(H-h*u)/2+(G0.y+h-f)*u}
 if(!q||q>=H||fr(0)>=q)return;while(fr(hi)<q)hi*=2;for(i=0;i<40;i++){m=(lo+hi)/2;if(fr(m)>=q)hi=m;else lo=m}G={x:G0.x,y:G0.y,w:G0.w,h:G0.h+hi}}
 function p0(){return M.min(W/G.w,H/G.h)}
+function zx(){return M.max(8,(+el.getAttribute('data-fan-zoom-ppu')||0)/p0())}
 function cl(c,m,S,sp){return sp>=S?m+S/2:M.max(m+sp/2,M.min(m+S-sp/2,c))}
-function cv(q){var z=M.max(1,M.min(8,q.z)),u=p0()*z;return{z:z,cx:cl(q.cx,G.x,G.w,W/u),cy:cl(q.cy,G.y,G.h,H/u)}}
+function cv(q){var z=M.max(1,M.min(zx(),q.z)),u=p0()*z;return{z:z,cx:cl(q.cx,G.x,G.w,W/u),cy:cl(q.cy,G.y,G.h,H/u)}}
 function vb(){v=cv(v);var u=p0()*v.z,w=W/u,h=H/u;return{x:v.cx-w/2,y:v.cy-h/2,w:w,h:h,u:u}}
 function ap(){var r=vb();s.setAttribute('viewBox',[r.x,r.y,r.w,r.h].map(function(t){return t.toFixed(2)}).join(' '));el.style.touchAction=v.z<=1.001?'pan-x pan-y':'none'}
-function zb(k,x,y){var r=vb();if(x==null){x=W/2;y=H/2}var px=r.x+x/r.u,py=r.y+y/r.u,z=M.max(1,M.min(8,v.z*k)),u=p0()*z;v={z:z,cx:px-(x-W/2)/u,cy:py-(y-H/2)/u};ap()}
+function zb(k,x,y){var r=vb();if(x==null){x=W/2;y=H/2}var px=r.x+x/r.u,py=r.y+y/r.u,z=M.max(1,M.min(zx(),v.z*k)),u=p0()*z;v={z:z,cx:px-(x-W/2)/u,cy:py-(y-H/2)/u};ap()}
 function pan(dx,dy){var u=vb().u;v={z:v.z,cx:v.cx-dx/u,cy:v.cy-dy/u};ap()}
 function to(t){cancelAnimationFrame(an);var f=v,t0=performance.now();t=cv(t);if(R){v=t;ap();return}
 function st(n){var k=M.min(1,(n-t0)/240),e=1-M.pow(1-k,3);v={z:f.z+(t.z-f.z)*e,cx:f.cx+(t.cx-f.cx)*e,cy:f.cy+(t.cy-f.cy)*e};ap();if(k<1)an=requestAnimationFrame(st)}an=requestAnimationFrame(st)}
