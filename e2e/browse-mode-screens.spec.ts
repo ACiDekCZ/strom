@@ -132,6 +132,26 @@ test.describe('desktop (1440)', () => {
         await expect(note).toBeHidden();
         await page.evaluate(() => window.Strom.DataManager.setLiveTree(null));
     });
+
+    test('phone 390: More says the tree follows the research under View mode', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openApp(page);
+        await seedTree(page, FAMILY, 'Wrenhallow', 'f');
+        await page.evaluate(() => window.Strom.UI.setBrowse(true));
+        await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+        await page.evaluate(() => window.Strom.DataManager.setLiveTree(window.Strom.DataManager.getCurrentTreeId()));
+        await page.locator('#bb-view-more').click();
+        const more = page.locator('.bottom-sheet-more');
+        await expect(more.locator('.bottom-sheet-items > :first-child')).toHaveAttribute('id', 'sheet-browse');
+        const note = more.locator('#sheet-browse-follow');
+        await expect(note).toHaveText('The tree follows the research.');
+        await expect(note).toHaveAttribute('role', 'note');
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.Strom.DataManager.setLiveTree(null));
+        await page.locator('#bb-view-more').click();
+        await expect(page.locator('.bottom-sheet-more #sheet-browse')).toBeVisible();
+        await expect(page.locator('#sheet-browse-follow')).toHaveCount(0);
+    });
 });
 
 for (const [label, width, height] of [['desktop (1440)', 1440, 900], ['phone (390)', 390, 844]] as const) {

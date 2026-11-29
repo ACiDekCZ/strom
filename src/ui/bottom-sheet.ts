@@ -419,7 +419,18 @@ export const bottomSheetMethods = uiModule({
         const blocks: MenuBlock[] = [];
 
         // 0) View mode: the first row while it is on.
-        if (browse && browseRow) blocks.push({ rows: [], content: browseRow });
+        if (browse && browseRow) {
+            blocks.push({ rows: [], content: browseRow });
+            // Under it, while the tree follows the research, the same quiet note as in ⋯ (§5).
+            if (DataManager.isLiveFollowing()) {
+                const note = document.createElement('p');
+                note.className = 'vw-follow';
+                note.id = 'sheet-browse-follow';
+                note.setAttribute('role', 'note');
+                note.textContent = s.viewMode.follows;
+                blocks.push({ rows: [], content: note });
+            }
+        }
 
         // 1) Undo / Redo tiles — the mobile home for these beyond the toast.
         if (!isView) {
