@@ -189,8 +189,10 @@ export const personSourcesMethods = uiModule({
         }
         const cite = document.getElementById('person-sources-cite');
         if (cite) cite.hidden = !this.canCiteOnPerson(personId);
+        // View mode (spec 153 §3): the list to read, without Find a source and the reliability tags.
+        const browse = DataManager.isBrowse();
         const find = document.getElementById('person-sources-find');
-        if (find) find.hidden = rows.length > 0 || !this.personFindSourceUrl(personId);
+        if (find) find.hidden = browse || rows.length > 0 || !this.personFindSourceUrl(personId);
 
         // Rows new or with a new label since the last draw get a short highlight.
         const before = this.personSourcesShown;
@@ -207,9 +209,9 @@ export const personSourcesMethods = uiModule({
         list.innerHTML = rows.map((r, i) => {
             // One reliability for the row, or each citation its own where they differ (spec 077).
             const whole = rowQuality(r);
-            const q = whole === null ? '' : qualityLabel(whole);
+            const q = whole === null || browse ? '' : qualityLabel(whole);
             const tag = (quality: number | undefined): string => {
-                const label = qualityLabel(quality);
+                const label = browse ? '' : qualityLabel(quality);
                 return label ? ` <span class="source-quality-tag">${esc(label)}</span>` : '';
             };
             const labels = r.cites.map(c => {
@@ -239,7 +241,7 @@ export const personSourcesMethods = uiModule({
         list.querySelectorAll<HTMLElement>('.person-source-row').forEach(btn => {
             btn.addEventListener('click', () => {
                 const r = rows[Number(btn.dataset.row)];
-                if (r) this.showSourceViewer(r.source.id, r.cites[0].ctx);
+                if (r) this.showSourceViewer(r.source.id, r.cites[0].ctx, browse ? { readOnly: true } : {});
             });
         });
         list.querySelectorAll<HTMLElement>('.person-source-reading').forEach(btn => {
@@ -265,14 +267,16 @@ export const personSourcesMethods = uiModule({
         const P = strings.personPage.story;
         const locked = DataManager.isReadOnly() || DataManager.isPersonLocked(personId);
         const editable = !!own && !locked;
+        // View mode (spec 153 §3): the story to read, without approving a draft or a new version's comparison.
+        const browse = DataManager.isBrowse();
         // A couple's story is edited in the research: said only in a tree linked to one.
         const inResearch = !locked && this.activeResearchId() !== null;
         // From two chapters: chips to move between them, the couples' chapters on a tinted surface.
         const many = (own ? 1 : 0) + couples.length >= 2;
         // A research draft can be approved there (the label changes with the next version).
-        const approveUrl = own ? this.storyApproveUrl(personId) : null;
+        const approveUrl = own && !browse ? this.storyApproveUrl(personId) : null;
         // An approved story with a new version waiting: say so and offer the comparison.
-        const waiting = own ? storyWithDraft({ personId }) : null;
+        const waiting = own && !browse ? storyWithDraft({ personId }) : null;
         const nvBanner = (story: Story, attrs: string): string =>
             `<div class="story-nv-banner"><span>${esc(s.nvReader(draftDate(story)))}</span><button type="button" class="story-nv-compare" ${attrs}>${esc(s.compare)}</button></div>`;
         // The research's bare source codes ("[S0164]") read as the sources' titles.
@@ -315,14 +319,14 @@ export const personSourcesMethods = uiModule({
             const real = partner && !partner.isPlaceholder ? partner : undefined;
             const pair = real ? s.couple(self, shownName(real)) : self;
             const label = st.title?.trim() || pair;
-            const nv = storyWithDraft({ partnershipId: u.id });
+            const nv = browse ? null : storyWithDraft({ partnershipId: u.id });
             const chId = `person-story-ch-${u.id.replace(/[^\w-]/g, '_')}`;
             const year = yearOf(u.startDate);
             // "Jan a Rozálie · 1883": both first names in the nominative; the full names when the first names match.
             const [chipA, chipB] = coupleChipNames(person, real, shownName);
             chips.push({ id: chId, label: P.chip(chipA, chipB, year !== null ? String(year) : '') });
             // Approving a couple's draft in the research (spec 027 §5.3): the research finds the family by both partners.
-            const coupleApprove = this.coupleStoryApproveUrl(u.id);
+            const coupleApprove = browse ? null : this.coupleStoryApproveUrl(u.id);
             const mono = many ? `<span class="story-ch-mono" aria-hidden="true"><span>${esc(personInitials(person.firstName, person.lastName) || '?')}</span>`
                 + (real ? `<span>${esc(personInitials(real.firstName, real.lastName) || '?')}</span>` : '') + `</span>` : '';
             return `<section class="story-reader-couple story-reader-ch${many ? ' story-reader-ch--tint' : ''}" id="${chId}" data-partnership-id="${esc(u.id)}">

@@ -54,6 +54,7 @@ import { lifeEventLabel } from '../person-sources.js';
 import { formatFlexDate } from '../dates.js';
 import { sharedEventMarkSvg } from '../icons.js';
 import { dialogScopeSource } from './search-scope-ui.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 export const mergeUiMethods = uiModule({
     // ---- PENDING MERGES ----
@@ -243,6 +244,8 @@ export const mergeUiMethods = uiModule({
      * chosen (a possible duplicate the research takes for one person).
      */
     showPersonMergeDialog(keepId: PersonId, otherId?: PersonId): void {
+        // View mode (spec 153 §0): the tree does not change.
+        if (!guardEdit('edit')) return;
         const person = DataManager.getPerson(keepId);
         if (!person) return;
 

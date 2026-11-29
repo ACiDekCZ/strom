@@ -42,6 +42,7 @@ import { pageImageWait } from './image-slot.js';
 import { uiModule } from './module.js';
 import { canEditPortrait, portraitWholePhoto } from './portrait-actions-ui.js';
 import { canGiftTree } from './gift-tree-ui.js';
+import { BROWSE_CHANGED_EVENT, isBrowseOwn } from './browse-mode-ui.js';
 import type { SetRef } from './family-pages-ui.js';
 import { openImageViewer } from './image-viewer.js';
 import { personSubtitle } from './person-sources-ui.js';
@@ -250,8 +251,8 @@ function nameOf(personId: PersonId): string {
     return p ? shownName(p) : '?';
 }
 
-/** The page's content CSS, once into the app document (index.html carries only the window chrome). */
-function ensurePageCss(): void {
+/** The page's content CSS, once into the app document (index.html carries only the window chrome); the person detail's header too. */
+export function ensurePageCss(): void {
     if (document.getElementById(CSS_ID)) return;
     const style = document.createElement('style');
     style.id = CSS_ID;
@@ -364,6 +365,8 @@ export const personPageMethods = uiModule({
         window.addEventListener(IMAGES_STATE_EVENT, imagesHandler);
         // The history layer read (or changed) after the window opened: its rows come in place.
         window.addEventListener(HISTORY_CHANGED_EVENT, userChangeHandler);
+        // View mode turned on or off (spec 153 §3): the page drawn again, with or without its edits.
+        window.addEventListener(BROWSE_CHANGED_EVENT, userChangeHandler);
         resizeHandler = () => syncShareButton();
         window.addEventListener('resize', resizeHandler);
         // The person editor closed over the page: back to reading.
@@ -398,6 +401,7 @@ export const personPageMethods = uiModule({
         if (userChangeHandler) {
             window.removeEventListener('strom:user-change', userChangeHandler);
             window.removeEventListener(HISTORY_CHANGED_EVENT, userChangeHandler);
+            window.removeEventListener(BROWSE_CHANGED_EVENT, userChangeHandler);
         }
         userChangeHandler = null;
         window.removeEventListener(IMAGES_ARRIVED_EVENT, imagesArrived);
@@ -638,6 +642,8 @@ export const personPageMethods = uiModule({
     /** What the page reads from the app around the data: history layer, waiting tasks, last change, read-only. */
     personPageContext(personId: PersonId): PersonPageContext {
         const ctx: PersonPageContext = { readOnly: DataManager.isReadOnly() };
+        // View mode (spec 153 §3): reading only, without the research's and the checks' calls to act.
+        if (DataManager.isBrowse()) ctx.browse = true;
         // The same condition as "Edit" in ⋯ (personPageMenuHtml).
         if (!DataManager.isReadOnly() && !DataManager.isPersonLocked(personId)) ctx.canEdit = true;
         const history = this.personPageHistory(personId);
@@ -655,7 +661,7 @@ export const personPageMethods = uiModule({
         }
         const treeId = DataManager.getCurrentTreeId();
         const meta = treeId ? TreeManager.getTreeMetadata(treeId) : null;
-        if (meta?.research && !DataManager.isViewMode()) {
+        if (meta?.research && !DataManager.isViewMode() && !DataManager.isBrowse()) {
             const last = (DataManager.getData().healthReports ?? []).find(r => r.scope.kind === 'person' && r.scope.id === personId);
             ctx.health = { last: last ? healthDay(last.at, getCurrentLanguage()) : null };
         }
@@ -1235,7 +1241,8 @@ export const personPageMethods = uiModule({
             + (canEdit && DataManager.getPerson(personId)?.photo ? item('crop', P.editCrop) : '')
             + item('focus', P.focus)
             // Give a family tree… (spec 093 §1 [3]): a person with family; never on an exported page.
-            + (!DataManager.isReadOnly() && canGiftTree(personId) ? item('gift', strings.giftTree.menu) : '');
+            // In view mode of the own app too (spec 153 §3): a gift is a new file, the tree does not change.
+            + ((!DataManager.isReadOnly() || isBrowseOwn()) && canGiftTree(personId) ? item('gift', strings.giftTree.menu) : '');
         menu.hidden = false;
         overlayEl()?.querySelector('.pp-more')?.setAttribute('aria-expanded', 'true');
         [...menu.querySelectorAll<HTMLElement>('.pp-menu-item')].find(el => el.getClientRects().length > 0)?.focus();

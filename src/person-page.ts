@@ -230,6 +230,8 @@ export interface PersonPageContext {
     health?: { last: string | null };
     /** Read-only mode or a locked person: no links into the research. */
     readOnly?: boolean;
+    /** View mode (spec 153 §3): no "differs from the research" badge, no "Awaiting action" link, no "Person check". */
+    browse?: boolean;
     /** The person may be edited here (not read-only, the person and the tree not locked): the window's edit links (spec 152 §2). */
     canEdit?: boolean;
     /** A tree already protected once for many pages (protectPersonPageTree; a set of pages, §8). */
@@ -277,6 +279,8 @@ export interface PersonPageData {
     storyDraft: boolean;
     changedAt?: string;
     readOnly: boolean;
+    /** View mode (PersonPageContext.browse). */
+    browse?: boolean;
     /** The window's edit links are drawn (mode 'app' and the person editable, spec 152 §2); never in a file or print. */
     canEdit: boolean;
     /** The person's marriages are in an order set by hand that goes against their dates (the window's quiet note, spec 152 §4). */
@@ -586,7 +590,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         return {
             personId: id, lang: opts.lang, privacy: opts.privacy, groups, research: opts.research, tree,
             living: new Set(), history: [], historyPending: false, waiting: [], waitingOpen: 0, health: null, storyDraft: false,
-            readOnly: !!ctx.readOnly, canEdit: false, marriageClash: false,
+            readOnly: !!ctx.readOnly, browse: !!ctx.browse, canEdit: false, marriageClash: false,
             counts: { history: 0, childEvents: 0, excerpts: 0, materials: 0, pdf: 0, sources: 0, research: 0 },
             participations: [], places: [], geo: {}, rod: null, ancestors: null,
         };
@@ -713,11 +717,12 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         personId: id, lang: opts.lang, privacy: opts.privacy, groups, research: opts.research, tree, living,
         history, historyPending: groups.research && historyPending,
         waiting: groups.research ? [...(ctx.waiting ?? [])] : [],
-        waitingOpen: groups.research ? ctx.waitingOpen ?? 0 : 0,
-        health: groups.research && opts.mode === 'app' && ctx.health ? ctx.health : null,
+        waitingOpen: groups.research && !ctx.browse ? ctx.waitingOpen ?? 0 : 0,
+        health: groups.research && opts.mode === 'app' && !ctx.browse && ctx.health ? ctx.health : null,
         storyDraft: groups.research && prot.drafts.has(id) && !!person.story?.text?.trim(),
         ...(ctx.changedAt ? { changedAt: ctx.changedAt } : {}),
         readOnly: !!ctx.readOnly,
+        browse: !!ctx.browse,
         canEdit: opts.mode === 'app' && !!ctx.canEdit,
         // On the data as it is (the page's tree may hide a living child's birth under privacy).
         marriageClash: opts.mode === 'app' && marriageOrderClash(data, id).clash,
@@ -3510,12 +3515,21 @@ export function prefixPageIds(html: string, prefix: string, keep: ReadonlySet<st
             `${open}${css.replace(/#([A-Za-z][\w-]*)/g, (m, id: string) => (ids.has(id) ? `#${prefix}--${id}` : m))}${close}`);
 }
 
+/**
+ * The page's header alone (the portrait, the name, the facts): the view
+ * mode's person detail (spec 153 §2), without the research's badges.
+ */
+export function personPageHeaderHtml(page: PersonPageData, opts: PersonPageOptions): string {
+    const c = makeCtx(page, opts);
+    return c ? headerHtml(c, null) : '';
+}
+
 function personPageBodyHtml(page: PersonPageData, opts: PersonPageOptions): string {
     const c = makeCtx(page, opts);
     if (!c) return '<article class="pp"></article>';
     const rows = personSourceRows(page.tree, page.personId, c.S, { stories: true }).filter(r => page.tree.sources?.[r.source.id]);
     const items = researchItems(page, page.lang, c);
-    const differs = page.groups.research ? { birth: items.differsBirth, death: items.differsDeath } : null;
+    const differs = page.groups.research && !page.browse ? { birth: items.differsBirth, death: items.differsDeath } : null;
     const footer = footerHtml(c);
     const cls = ['pp', opts.toggles.history ? '' : 'pp-no-history', opts.toggles.childEvents ? '' : 'pp-no-kids'].filter(Boolean).join(' ');
     const open = `<article class="${cls}" data-pp-close="${esc(c.P.close)}">`;

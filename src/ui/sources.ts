@@ -49,6 +49,10 @@ import { CitationFact, citationFact, orderedCitations, shownCitationOrder } from
 import { CitationHolder, citationMainOf } from '../citation-quality.js';
 import { citationMainShown, citationMainOffered, citationRemoveTaken } from '../citation-gates.js';
 import { CiteBarGates, citationFactWords, citeBar, citeBarHtml, citeMainToast, unciteToast } from '../citation-bar.js';
+import { BROWSE_CHANGED_EVENT } from './browse-mode-ui.js';
+
+/** The open viewer and the Sources dialog follow view mode turned on or off (spec 153 §3); installed once. */
+let browseRedrawHooked = false;
 
 /** What a citation applies to: a person, one of their events, or a partnership. */
 /** What a citation is made on: a person (as a whole, or their birth / death), one of their events, a union. */
@@ -551,6 +555,12 @@ export const sourcesMethods = uiModule({
         this.sourceViewerUncited = false;
         this.researchImagesViewerOpened(sourceId);
         this.renderSourceViewer();
+        if (!browseRedrawHooked && typeof window !== 'undefined') {
+            browseRedrawHooked = true;
+            window.addEventListener(BROWSE_CHANGED_EVENT, () => {
+                if (this.sourceViewerId && document.getElementById('source-viewer-modal')?.classList.contains('active')) this.renderSourceViewer();
+            });
+        }
         const modal = document.getElementById('source-viewer-modal');
         // Over the research overview's sheet (a phone, a tablet), which stays open under it.
         modal?.classList.toggle('is-over-sheet', !!opts.overSheet);
@@ -667,6 +677,8 @@ export const sourcesMethods = uiModule({
         if (!src || !body) return;
         const s = strings.sources;
         const editable = this.canEditSources() && !this.sourceViewerReadOnly;
+        // View mode (spec 153 §3): the entry to read, without its reliability and the fact's citation bar.
+        const browse = DataManager.isBrowse();
 
         const titleEl = document.getElementById('source-viewer-title');
         if (titleEl) titleEl.textContent = src.title;
@@ -675,7 +687,7 @@ export const sourcesMethods = uiModule({
             // The archive and the location moved to the place rows under the excerpts (spec 075 §2).
             const parts = [src.recordDate ? s.recordedOn(formatFlexDate(src.recordDate)) : ''].filter(Boolean).map(t => esc(t!));
             const q = qualityLabel(src.quality);
-            if (q) parts.push(`<span class="source-quality-tag">${esc(q)}</span>`);
+            if (q && !browse) parts.push(`<span class="source-quality-tag">${esc(q)}</span>`);
             metaEl.innerHTML = parts.join(' · ');
             // Neither date nor reliability: no empty line under the title.
             metaEl.hidden = parts.length === 0;
@@ -684,7 +696,7 @@ export const sourcesMethods = uiModule({
         const chunks: string[] = [];
         // Opened from a fact's citation: where it stands in the fact's order, Mark as main, Remove (spec 095 §2).
         const ctx = this.sourceViewerContext;
-        const bar = ctx ? citeBar(DataManager.getData(), ctx, src.id, this.citationBarGates(ctx, editable), this.sourceViewerUncited) : null;
+        const bar = ctx && !browse ? citeBar(DataManager.getData(), ctx, src.id, this.citationBarGates(ctx, editable), this.sourceViewerUncited) : null;
         if (bar) chunks.push(citeBarHtml(bar));
         // The file's excerpts, then those loaded from the research (kept with the tree).
         const { excerpts, fromResearch } = this.viewerExcerpts(src);

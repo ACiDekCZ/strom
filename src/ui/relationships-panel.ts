@@ -66,8 +66,11 @@ import {
     marriageOrderShown, marriageOrderChange, saveMarriageOrder, clashingUnions, wireMarriageOrder, arrangeMarriageRows,
     afterMarriageOrderMove, afterMarriageOrderByDates, type MarriageOrderDir, type MarriageOrderState,
 } from './marriage-order-ui.js';
+import { guardEdit } from './browse-mode-ui.js';
 export const relationshipsPanelMethods = uiModule({
     showRelationshipsPanel(personId: PersonId, returnToEdit: boolean = false, preservePending: boolean = false): void {
+        // View mode (spec 153 §0): the tree does not change.
+        if (!guardEdit('edit')) return;
         // Setup dialog stack for standalone mode (when opened directly from card, not from edit dialog)
         if (!returnToEdit && !preservePending) {
             this.clearDialogStack();

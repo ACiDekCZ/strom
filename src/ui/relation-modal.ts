@@ -49,9 +49,12 @@ import { chainLinkSvg } from '../icons.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { viewLinkChildOf } from '../view-links.js';
 import { dialogScopeSource } from './search-scope-ui.js';
+import { guardEdit } from './browse-mode-ui.js';
 export const relationModalMethods = uiModule({
     // ---- RELATION MODAL ----
     addRelation(personId: PersonId, relationType: RelationType, gender?: Gender): void {
+        // View mode (spec 153 §0): the tree does not change.
+        if (!guardEdit('edit')) return;
         const person = DataManager.getPerson(personId);
         if (!person || DataManager.isReadOnly()) return;
 

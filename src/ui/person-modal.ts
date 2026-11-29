@@ -84,6 +84,7 @@ import {
     openPhotoModel, setModelPhoto, photoModelState, photoArrived, photoFollowsData, photoSaveFields, photoSaved,
     photoChanged, canRecropPhoto, personPhotoKey,
 } from './person-photo-model.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 /**
  * Delete person sits in the footer, except on a phone (T24): there the footer
@@ -132,6 +133,8 @@ const PERSON_DETAIL_FIELDS = [
 
 export const personModalMethods = uiModule({
     showAddPersonModal(): void {
+        // View mode (spec 153 §0): the tree does not change.
+        if (!guardEdit('edit')) return;
         // Block adding persons when the tree is locked or read-only
         if (DataManager.isTreeLocked() || DataManager.isReadOnly()) return;
 
@@ -879,6 +882,12 @@ export const personModalMethods = uiModule({
     showEditPersonModal(id: PersonId): void {
         const person = DataManager.getPerson(id);
         if (!person) return;
+        // View mode (spec 153 §3): the form opens from nowhere; the person's page to read instead.
+        if (DataManager.isBrowse()) {
+            this.dialogStack = this.dialogStack.filter(d => d !== 'person-modal');
+            this.showPersonPage(id);
+            return;
+        }
         document.querySelectorAll('#person-modal .pm-window-conflict').forEach(n => n.remove());
 
         this.currentId = id;
