@@ -100,7 +100,9 @@ describe('PUT /device/media blocks by the research\'s vectors (U9c)', () => {
         expect(whole.ok).toBe(true);
         if (!whole.ok) return;
         expect(whole.headers).toEqual({ 'X-Strom-Name': expect.stringContaining('Matrika'), 'X-Strom-Person': 'P0001', Prefer: 'respond-async' });
-        expect(concat([...whole.blocks.values()])).toEqual(file);
+        // The file whole again, by its SHA-256: toEqual over a megabyte goes byte by byte through the matcher
+        // (about 3 s at rest, past the 5 s limit on a loaded machine).
+        expect(sha256Hex(concat([...whole.blocks.values()]))).toBe(V.file.sha256);
         const rest = sealMediaBody(vectorJob(1), file);
         expect(rest.length).toBe(2);
         const fromOne = openMediaBody(vKey, V.d, V.t, vBase, V.file.sha256, V.file.size, 1, concat(rest));
