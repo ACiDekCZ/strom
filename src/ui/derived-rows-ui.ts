@@ -121,7 +121,9 @@ export const derivedRowsMethods = uiModule({
      */
     openDerivedEvent(t: ParticipationTarget): void {
         const go = () => {
+            // View mode reads only: no editor of a person's or a couple's event (the wedding's panel below reads).
             if (t.ownerPersonId) {
+                if (DataManager.isReadOnly()) return;
                 this.openEventEditorFor(t.ownerPersonId, t.eventId);
                 return;
             }
@@ -132,6 +134,7 @@ export const derivedRowsMethods = uiModule({
                 if (!DataManager.isTreeLocked() && !DataManager.isReadOnly()) this.showWeddingWitnesses(union.id as PartnershipId);
                 return;
             }
+            if (DataManager.isReadOnly()) return;
             const open = document.getElementById('person-modal')?.classList.contains('active');
             if (!open || this.currentId !== union.person1Id) {
                 this.clearDialogStack();

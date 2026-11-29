@@ -170,11 +170,11 @@ export const coupleEventsMethods = uiModule({
         this.openEventEditor(strings.partnerEvents.addTitle);
     },
 
-    /** Open the event editor on one of a couple's events. */
+    /** Open the event editor on one of a couple's events (never in view mode: it reads only). */
     showEditCoupleEventModal(partnershipId: PartnershipId, eventId: string): void {
         const partnership = DataManager.getPartnership(partnershipId);
         const ev = DataManager.getCoupleEvent(partnershipId, eventId);
-        if (!partnership || !ev) return;
+        if (!partnership || !ev || DataManager.isReadOnly()) return;
         this.coupleEventPartnershipId = partnershipId;
         this.editingEventId = eventId;
         this.eventParticipants = (ev.participants ?? []).map(p => ({ ...p }));
