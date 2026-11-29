@@ -551,6 +551,31 @@ test.describe('The house page\'s building', () => {
 test.describe('The house page on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
+    test('1024 px: the numbers over time in one column as wide as its longest label, each label on one line', async ({ page }) => {
+        await page.setViewportSize({ width: 1024, height: 800 });
+        const numbers = [
+            { id: 'n1', number: '16', from: '1836', sources: [] },
+            { id: 'n2', number: '12030/1024', from: '1800', to: '1835', sources: [] },
+            { id: 'n3', number: '9', to: '1799', proposed: true, sources: [] },
+        ];
+        await setup(page, { extra: { numbers } });
+        await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+        const rows = pageWin(page).locator('#hp-sec-numbers .hp-num');
+        await expect(rows).toHaveCount(3);
+        const boxes = await rows.evaluateAll(els => els.map((el) => {
+            const n = el.querySelector<HTMLElement>('.hp-num-n')!;
+            const w = el.querySelector<HTMLElement>('.hp-num-w')!;
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            const lines = new Set([...r.getClientRects()].map(x => Math.round(x.top))).size;
+            return { lines, fits: n.scrollWidth <= n.clientWidth + 1, gap: Math.round(w.getBoundingClientRect().left - r.getBoundingClientRect().right), w: Math.round(w.getBoundingClientRect().left) };
+        }));
+        expect(boxes.map(b => b.lines)).toEqual([1, 1, 1]);
+        expect(boxes.every(b => b.fits && b.gap >= 8)).toBe(true);
+        // One column: what follows starts at one x in every row (the proposed row's own padding aside).
+        expect(boxes[0].w).toBe(boxes[1].w);
+    });
+
     test('390 px: the whole screen, nothing wider than it, Save in ⋯', async ({ page }) => {
         await setup(page);
         await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);

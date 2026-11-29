@@ -33,12 +33,12 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-otag--mar { background: transparent; }
 
 /* numbers over time */
-.hp .hp-nums { display: flex; flex-direction: column; }
-.hp .hp-num { display: grid; grid-template-columns: 110px 90px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--divider); }
+.hp .hp-nums { display: grid; grid-template-columns: 110px minmax(90px, max-content) minmax(0, 1fr); column-gap: 12px; }
+.hp .hp-num { grid-column: 1 / -1; display: grid; grid-template-columns: 110px 90px minmax(0, 1fr); grid-template-columns: subgrid; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--divider); }
 .hp .hp-num:first-child { border-top: 0; }
 .hp .hp-num--prop { padding: 8px 10px; border-radius: var(--r-md, 6px); background: var(--surface-2); border-top-color: transparent; }
 .hp .hp-num-y { font-variant-numeric: tabular-nums; color: var(--text-light); font-size: 14px; }
-.hp .hp-num-n { font-family: var(--font-serif); font-size: 16px; }
+.hp .hp-num-n { font-family: var(--font-serif); font-size: 16px; max-width: 220px; }
 .hp .hp-num-w { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13.5px; color: var(--text-light); min-width: 0; overflow-wrap: anywhere; }
 .hp .hp-num-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .hp .hp-mini { padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--r-md, 6px); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
@@ -196,10 +196,10 @@ export const HOUSE_PAGE_CSS = `
     .hp .hpt.drag { min-width: 36px; height: 36px; }
 }
 @media (min-width: 641px) and (max-width: 1024px) {
-    .hp .hp-num { grid-template-columns: 96px 80px minmax(0, 1fr); }
+    .hp .hp-nums { grid-template-columns: 96px minmax(80px, max-content) minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-    .hp .hp-num { grid-template-columns: auto minmax(0, 1fr); }
+    .hp .hp-nums { grid-template-columns: auto minmax(0, 1fr); }
     .hp .hp-story-nv > span { flex-basis: 100%; }
     .hp .hp-num-w { grid-column: 1 / -1; }
     .hp .hp-tl::before { left: 55px; }
@@ -220,7 +220,7 @@ export const HOUSE_PAGE_CSS = `
     .hp .hmap-wrap .hmap-out { order: 4; }
 }
 @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-    .hp .hp-num { grid-template-columns: 96px 80px minmax(0, 1fr); }
+    .hp .hp-nums { grid-template-columns: 96px minmax(80px, max-content) minmax(0, 1fr); }
     .hp .hp-img { height: 140px; }
     .hp .hp-img.hp-img--web { height: auto; max-height: 160px; }
     .hp .hmap { height: 200px; }
