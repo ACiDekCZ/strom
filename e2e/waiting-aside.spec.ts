@@ -278,30 +278,33 @@ test.describe('files of a book\'s inbox set aside in Awaiting action', () => {
             await item.locator('.research-overview__aside-number input').fill('7');
             for (const scheme of ['light', 'dark'] as const) {
                 await page.emulateMedia({ colorScheme: scheme });
-                await item.scrollIntoViewIfNeeded();
-                const spill = await item.evaluate((o) => [o, ...o.querySelectorAll<HTMLElement>('*')]
-                    .filter(n => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0 && !['hidden', 'clip'].includes(getComputedStyle(n).overflowX))
-                    .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`));
-                expect(spill).toEqual([]);
-                expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-                // The buttons and the field inside the item, none over another.
-                const boxes = await item.locator('.research-overview__aside-actions button, .research-overview__aside-number > *, .research-overview__book-folder')
-                    .evaluateAll(els => els.filter(e => e.getClientRects().length > 0).map(e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
-                const outer = (await item.boundingBox())!;
-                for (const b of boxes) {
-                    expect(b.l).toBeGreaterThanOrEqual(outer.x - 0.5);
-                    expect(b.r).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
-                }
-                for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-                    const p = boxes[i], q = boxes[j];
-                    const overlap = Math.min(p.r, q.r) - Math.max(p.l, q.l) > 0.5 && Math.min(p.b, q.b) - Math.max(p.t, q.t) > 0.5;
-                    expect(overlap).toBe(false);
-                }
-                if (width === 390) {
-                    const small = await item.locator('.research-overview__aside-actions button, .research-overview__aside-number button')
-                        .evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44).map(e => `${e.className} ${e.getBoundingClientRect().height}`));
-                    expect(small).toEqual([]);
-                }
+                // Found and measured in one synchronous step from the document: the overview redraws itself from
+                // timers after a poll, and a node a locator resolved a round trip earlier can be detached by then
+                // ("Element is not attached to the DOM", CI 3.33.0-beta.10 shard 8). A moment without the open item
+                // and its number field is asked again.
+                await expect.poll(() => page.evaluate(({ id, phone }) => {
+                    const o = document.querySelector<HTMLElement>(`#research-overview #ov-sec-waiting .research-overview__waiting-item[data-id="${CSS.escape(id)}"]`);
+                    if (!o || !o.classList.contains('is-open') || !o.querySelector('.research-overview__aside-number input')) return 'not drawn';
+                    o.scrollIntoView({ block: 'nearest' });
+                    const spill = [o, ...o.querySelectorAll<HTMLElement>('*')]
+                        .filter(n => n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0 && !['hidden', 'clip'].includes(getComputedStyle(n).overflowX))
+                        .map(n => `${n.className} ${n.scrollWidth}/${n.clientWidth}`);
+                    const pageFits = document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+                    // The buttons and the field inside the item, none over another.
+                    const outer = o.getBoundingClientRect();
+                    const boxes = [...o.querySelectorAll<HTMLElement>('.research-overview__aside-actions button, .research-overview__aside-number > *, .research-overview__book-folder')]
+                        .filter(e => e.getClientRects().length > 0).map(e => { const r = e.getBoundingClientRect(); return { c: e.className, l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+                    const outside = boxes.filter(b => b.l < outer.left - 0.5 || b.r > outer.right + 0.5).map(b => b.c);
+                    const overlaps: string[] = [];
+                    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+                        const p = boxes[i], q = boxes[j];
+                        if (Math.min(p.r, q.r) - Math.max(p.l, q.l) > 0.5 && Math.min(p.b, q.b) - Math.max(p.t, q.t) > 0.5) overlaps.push(`${p.c} | ${q.c}`);
+                    }
+                    const small = phone ? [...o.querySelectorAll<HTMLElement>('.research-overview__aside-actions button, .research-overview__aside-number button')]
+                        .filter(e => e.getBoundingClientRect().height < 44).map(e => `${e.className} ${e.getBoundingClientRect().height}`) : [];
+                    return { spill, pageFits, outside, overlaps, small };
+                }, { id: `aside:B0001/${LONG_FILE}`, phone: width === 390 }))
+                    .toEqual({ spill: [], pageFits: true, outside: [], overlaps: [], small: [] });
                 if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/aside-de-${width}-${scheme}.png` });
             }
         });
