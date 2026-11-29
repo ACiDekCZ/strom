@@ -361,6 +361,8 @@ describe('the marks of research actions come from the one map', () => {
             'ui/help-ui.ts': 1, // How Strom works: outLink, https only, target _blank (the web, the licence, the source)
             'ui/fan-follow-ui.ts': 1, // the eight direction arrows of the fan's edge hint (toward a sector outside the view), no link
             'ui/table-view/table-grid.ts': 1, // the Table view's web address of a source (§14.2 Online): <a target="_blank"> a line above
+            'ui/browse-mode-ui.ts': 1, // view mode's "Go to stromapp.info": the hosted app on the web (spec 153 §7)
+            'ui/bottom-sheet.ts': 1, // the same "Go to stromapp.info" in the phone's view mode sheet (spec 153 §9)
         };
         const found: Record<string, number> = {};
         for (const f of UI) {
