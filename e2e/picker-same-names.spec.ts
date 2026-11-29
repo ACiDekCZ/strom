@@ -76,8 +76,13 @@ test.describe('person search: same names told apart', () => {
             expect(byId[id].label, id).toBeNull();
         }
         // A row with the line keeps at least 46px; the line never widens the list.
-        const h = await items(page).filter({ has: page.locator('.person-picker-dist') }).first().evaluate(el => el.getBoundingClientRect().height);
-        expect(h).toBeGreaterThanOrEqual(46);
+        // Found and measured in one go, with the list shown: the list is drawn once more after the typing (the centre
+        // set by seedTree works the search scope out 150 ms later, search.ts wireSearchScope), and a row found before
+        // that redraw and measured after it is detached, height 0 (flaky on CI, 1129).
+        await expect.poll(() => page.locator('#toolbar-search-picker').evaluate(picker => {
+            const list = picker.querySelector('.person-picker-dropdown.active');
+            return list?.querySelector('.person-picker-item:has(.person-picker-dist)')?.getBoundingClientRect().height ?? 0;
+        })).toBeGreaterThanOrEqual(46);
         // Keyboard as before: ArrowDown marks the first row.
         await input.press('ArrowDown');
         await expect(items(page).first()).toHaveAttribute('aria-selected', 'true');
