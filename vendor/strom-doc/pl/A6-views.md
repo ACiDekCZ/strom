@@ -607,7 +607,18 @@ plakatu** z tymi samymi opcjami co panel **Wygląd** ([A6.4.2](#A6.4.2)) i z **P
     trybu domyślnego z Ustawień i trzyma ostatni wybór, dopóki strona jest otwarta
     ([S11.3](S11-protecting-living-people.md#S11.3)). Karty, stopka, znak † i znaki stanu pochodzą z chronionych
     danych; podgląd wachlarza po zmianie trybu rysuje się na nowo ([S11.4](S11-protecting-living-people.md#S11.4)).
-    Wcześniej plakat podawał osoby żyjące pełnymi imionami i nazwiskami.
+    Wcześniej plakat podawał osoby żyjące pełnymi imionami i nazwiskami;
+  - **plik SVG** (**Eksport plakatu** → **SVG**) i wachlarz przodków w prezencie
+    ([A7.9.3](A7-book-pages-and-export.md#A7.9.3)) podają imię każdego przodka, także w wycinku, w którym imię nie
+    mieści się najmniejszą czcionką druku (6 pt): mniejszą czcionką, aż do jednego punktu plakatu (0,26 mm), czytaną
+    po powiększeniu. Pierwszeństwo ma imię z pierwszą literą nazwiska, dopiero potem skrócone nazwisko albo inicjały.
+    To samo dotyczy wąskiego pasa partnera w kształcie **Dwustronny**. Wcześniej zewnętrzne pierścienie półkola
+    z dziesięcioma pokoleniami zostawały bez imion;
+  - **Druk / PDF**, **PNG** i **Podgląd** dają tylko imiona, które mieszczą się przy 6 pt. Wachlarz w prezencie ma też
+    plik PNG narysowany z tego pliku SVG;
+  - imiona wzdłuż łuku w pierwszych trzech pierścieniach czytają też starsze przeglądarki SVG (SVG 1.1).
+
+<!-- zdroj 3.33.0 SVG: app:a02dcb8a src/fan-chart.ts FAN_SVG_TEXT_FLOOR_PX 1, FanSvgOptions.textFloor (partner row lo), buildFanPosterSvg xlink:href · src/fan-labels.ts fanPrintSizes (min 6 pt), fitBelowMin (BELOW_MIN_STEP 0.9, level ≤ 6 = křestní a iniciála příjmení) · src/ui/export-image-ui.ts buildPosterOutput(look, file) jen u SVG · src/gift-package.ts giftFanPoster textFloor, PNG z téhož SVG (env.png(svg)) · src/__tests__/gift-package.test.ts (10 prstenců, 2046 výsečí se jménem) · CHANGELOG.cs.md 3.33.0 Opravy · dirigent:prace/1129-app-vejir-svg-jmena -->
 
 <!-- zdroj 3.33.0 ochrana: app:bda4fd2c src/ui/export-image-ui.ts posterPrivacyMode, renderPosterPrivacyBlock (origin settings), posterData applyLivingPrivacy keepDeceasedSources, posterFooterMeta, markIds (jen zemřelí podle pravidla), updatePosterSheets schedulePreview · index.html poster-privacy-section -->
 

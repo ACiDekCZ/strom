@@ -380,7 +380,7 @@ ZIP `Rodokmen – <jméno> – <rok>.zip` má uvnitř složku `Rodokmen – <jm�
 | `Rodokmen (aplikace).html` | aplikace Strom s výřezem v jednom souboru ([A7.7](#A7.7)); otevře se offline na obdarovaném v režimu prohlížení s uvítáním a vzkazem. Úpravy zapne **Upravovat**; změny zůstanou jen v tom prohlížeči ([A9.9.3](A9-using-the-app.md#A9.9.3)) |
 | `Stránky rodiny/` | stránky výřezu ([A7.5](#A7.5)) |
 | `Kniha rodu.html` | kniha výřezu k tisku ([A7.4](#A7.4)); PDF tiskem z prohlížeče |
-| `Vějíř předků.svg`, `.png` | přímí předci obdarovaného v jednom obrázku, 3 až 10 generací; u páru jeden vějíř pro každého |
+| `Vějíř předků.svg`, `.png` | přímí předci obdarovaného v jednom obrázku, 3 až 10 generací; u páru jeden vějíř pro každého. Jméno má každý předek, ve vnějších prstencích drobným písmem ke čtení po přiblížení ([A6.4.3](A6-views.md#A6.4.3)) |
 | `Pro jiné programy/Rodokmen.ged` | výřez ve formátu GEDCOM |
 
 - Každou část kromě průvodního listu jde vypnout; výchozí jsou všechny zapnuté, s fotkami. Průvodce ukazuje odhad

@@ -185,7 +185,7 @@ Zdanie pod mapą mówi, skąd jest położenie.
 
 **Zapisz HTML** na stronie domu otwiera okno **Zapisz stronę domu**. **Zapisz** zapisuje stronę jako jeden plik (np.
 `belokamen-cp-16.html`) bez kafelków mapy z sieci; położenie jest wycinkiem mapy wprost w pliku ([S10.3.4](#S10.3.4)),
-zdjęcia domu i miejscowości wczytują się z internetu albo są tylko linkiem ([S10.7.1](#S10.7.1)). Zapisana strona domu,
+zdjęcia domu i miejscowości są osadzone w pliku, wczytują się z internetu albo są tylko linkiem ([S10.7.1](#S10.7.1)). Zapisana strona domu,
 księga i strony rodu chronią żyjących i osoby z mniej więcej ostatnich 100 lat.
 
 - **Okno Zapisz stronę domu:**
@@ -193,8 +193,9 @@ księga i strony rodu chronią żyjących i osoby z mniej więcej ostatnich 100 
     [S11.3](S11-protecting-living-people.md#S11.3); tryby [S11.2](S11-protecting-living-people.md#S11.2)). Gdy dom ma
     żyjących lub osoby z mniej więcej ostatnich 100 lat, pod nim stoi „Dotyczy imion osób żyjących i osób z ostatnich
     ~100 lat; pozostałe ich dane jak dotąd (tylko imię). Historia domu nie jest przepisywana.”;
-  - przełącznik **Zdjęcia domów z internetu**: „Wczytują się przy otwarciu pliku; bez internetu zostaje podpis
-    z odnośnikiem.”;
+  - przełącznik **Zdjęcia domów z internetu**: „Przy zapisie trafiają do pliku; zdjęcie, którego nie udało się
+    pobrać, wczytuje się z internetu przy otwarciu pliku.”, z **Wczytaj z internetu** w Ustawieniach „Wczytują się przy
+    otwarciu pliku; bez internetu zostaje podpis z odnośnikiem.” ([S10.7.1](#S10.7.1));
   - przełącznik **Położenie i mapa domu**, tylko przy domu z położeniem: „Wycinki warstw mapy jako obrazy w pliku,
     punkt, współrzędne i odnośniki do innych map; wyłączone: tylko miejscowość.” Przy położeniu ukrytym ręcznie
     zamiast niego „Położenie domu jest ukryte ręcznie; plik poda tylko miejscowość.”;
@@ -541,7 +542,8 @@ budynek, albo **automatycznie nic więcej**.
 - **Materiał do gotowego domu** (z włączoną Historią domów i Wyglądem domów) zakłada zadanie wyglądu („po badaniu domu
   dodano do niego materiał”).
 - **W wynikach:** wygląd jest też na zapisanej stronie domu, w rozdziale **Domy** księgi i na stronach rodu; obrazy
-  domu z licencją i obrazy miejscowości według ustawienia **Zdjęcia z internetu w wynikach** ([S10.7.1](#S10.7.1)).
+  domu z licencją i obrazy miejscowości według ustawienia **Zdjęcia z internetu w wynikach**: osadzone w pliku,
+  wczytane z internetu albo tylko podpis z linkiem ([S10.7.1](#S10.7.1)).
 - **Granice:**
   - zadanie wyglądu po zamówionym domu jest też zamówione (nie jest odkładane), ale nie idzie na początek kolejki;
   - z wyłączonym Wyglądem domów zostaje tylko krótki wygląd;
@@ -563,28 +565,46 @@ ma podpis: co przedstawia (przy obrazie miejscowości), autor, licencja i link d
 
 - **Ustawienie Zdjęcia z internetu w wynikach** dotyczy wszystkich trzech wyników jako domyślne i zapamiętuje je ta
   przeglądarka:
-  - **Wczytaj z internetu** (domyślnie): plik po otwarciu wczytuje obraz z jego adresu w internecie, nad podpisem
+  - **Osadź w pliku** (domyślnie): obrazy pobierają się przy zapisie i trafiają do pliku, więc widać je także bez
+    sieci, na przykład w podglądzie pliku w telefonie. Osadzony obraz ma najwyżej 800 px na dłuższym boku (JPEG,
+    z przezroczystością PNG albo oryginalny plik, gdy jest mniejszy). Każdy adres pobiera się przy jednym zapisie
+    raz, najwyżej 10 s;
+  - **Wczytaj z internetu**: plik po otwarciu wczytuje obraz z jego adresu w internecie, nad podpisem
     z linkiem;
   - **Tylko odnośnik**: tylko podpis i link.
-- **Okno Księga i strony** ma przełącznik **Zdjęcia domów z internetu** (włączony = **Wczytaj z internetu**). To samo
-  ustawienie: przełączenie w oknie zmienia też Ustawienia. Pokazuje się tylko, gdy dom wyboru ma obraz:
+- **Obraz, którego nie udało się pobrać** (bez sieci, błąd, strona go nie wydaje, dłużej niż 10 s), zostaje w pliku
+  jako obraz z internetu i wczytuje się przy otwarciu pliku; zapis idzie dalej bez pytania. Podpis z autorem,
+  licencją i linkiem zostaje przy każdym obrazie.
+- **Kiedy się osadza:** przy zapisie pliku: **Zapisz** w **Zapisz stronę domu**, **Zapisz jako HTML** i udostępnianie
+  z okna księgi, plik stron rodzinnych (jeden plik i zestaw ZIP). Okno księgi i druk z niego wczytują obrazy
+  z internetu.
+- **Okno Księga i strony** ma przełącznik **Zdjęcia domów z internetu**: włączony = **Osadź w pliku** (albo **Wczytaj
+  z internetu**, gdy tak wybrano w Ustawieniach), wyłączony = **Tylko odnośnik**. To samo ustawienie: przełączenie
+  w oknie zmienia też Ustawienia. Pokazuje się tylko, gdy dom wyboru ma obraz:
   - księga: w sekcji **Części księgi** pod **Położenie i mapa domów**, tylko z częścią **Domy**;
   - strony rodu: przy opcji **Domy**, tylko z **W stronach rodzinnych, powiązane z osobami**.
-- **Okno Zapisz stronę domu** ma przełącznik **Zdjęcia domów z internetu** zawsze: „Wczytują się przy otwarciu pliku;
-  bez internetu zostaje podpis z odnośnikiem.” Każde otwarcie zaczyna od Ustawień; wybór dotyczy tylko tego pliku
-  i Ustawień nie zmienia ([S10.3.2](#S10.3.2)).
-- **Bez sieci** obraz w pliku nie zajmuje miejsca i zostaje podpis z linkiem.
+- **Okno Zapisz stronę domu** ma przełącznik **Zdjęcia domów z internetu** zawsze: „Przy zapisie trafiają do pliku;
+  zdjęcie, którego nie udało się pobrać, wczytuje się z internetu przy otwarciu pliku.” (z **Wczytaj z internetu**
+  w Ustawieniach „Wczytują się przy otwarciu pliku; bez internetu zostaje podpis z odnośnikiem.”). Każde otwarcie
+  zaczyna od Ustawień; wybór dotyczy tylko tego pliku i Ustawień nie zmienia ([S10.3.2](#S10.3.2)). Podczas
+  pobierania przycisk pokazuje **Zapisywanie…**.
+- **Bez sieci** obraz z internetu w pliku nie zajmuje miejsca i zostaje podpis z linkiem.
 - **Granice:**
+  - wybór zapisany wcześniej jako **Wczytaj z internetu** zostaje **Wczytaj z internetu**;
+  - prezent ([A7.9](A7-book-pages-and-export.md#A7.9)) nie niesie zdjęć domów z internetu: nie czyta wyników badania
+    domów ([S10.10](#S10.10));
   - obraz domu tylko z licencją; obrazy domu i miejscowości tylko z adresem `http` lub `https`;
   - księga daje każdy obraz raz: obraz miejscowości, który już stoi przy wcześniejszym domu rozdziału, się nie
     powtarza;
-  - plik nie wczytuje z zewnątrz skryptów, czcionek ani ramek; obraz wczytuje się bez informacji, skąd plik jest
-    otwierany;
+  - plik nie wczytuje z zewnątrz skryptów, czcionek ani ramek; obraz wczytuje się i pobiera bez informacji, skąd plik
+    jest otwierany, i bez danych logowania;
   - w oknie aplikacji obrazy wczytują się zawsze; ustawienie dotyczy tylko plików.
-- **Obsługa:** aplikacja: **Ustawienia → Dane i prywatność → Zdjęcia z internetu w wynikach** (**Wczytaj z internetu** /
-  **Tylko odnośnik**); okno **Księga i strony** → **Zdjęcia domów z internetu**; **Zapisz stronę domu** → **Zdjęcia
+- **Obsługa:** aplikacja: **Ustawienia → Dane i prywatność → Zdjęcia z internetu w wynikach** (**Osadź w pliku** /
+  **Wczytaj z internetu** / **Tylko odnośnik**); okno **Księga i strony** → **Zdjęcia domów z internetu**; **Zapisz stronę domu** → **Zdjęcia
   domów z internetu**.
 - **Obowiązuje od:** aplikacja 3.33.0
+
+<!-- zdroj Vložit do souboru: app:cec37037 src/web-pictures.ts (WEB_PICTURE_TIMEOUT_MS 10 s, WEB_PICTURE_EDGE_PX 800, WEB_PICTURE_PARALLEL 4, JPEG / PNG s průhledností / vlastní bajty, cache na jedno uložení, referrerPolicy no-referrer, credentials omit, nepřišlý obrázek zůstane <img> z webu; Commons přes API origin=*) · src/settings.ts getOutputWebPhotos (undefined → embed, true → load, false → link), setOutputWebPhotos (přepínač: zapnuto embed, kromě load), isOutputWebPhotosEmbed · src/ui/house-page-ui.ts (fileHintEmbed / fileHint podle Nastavení, runBusy busy.saving) · src/ui/book-ui.ts saveOrShareBook (jen soubor z okna knihy) · src/ui/family-pages-ui.ts buildPagesFile webPictureEmbedder (jeden soubor i ZIP) · src/gift-package.ts bez embed (houseResearch null) · index.html output-web-photos embed · strings.ts outputWebPhotos.embed, settingHint, fileHintEmbed, bookSwitchHint · CHANGELOG.cs.md 3.33.0 Domy · dirigent:spec/145 T8 -->
 
 <!-- zdroj: app:51223455 src/ui/house-page-ui.ts showHouseSaveDialog house-photos (outputWebPhotos.bookSwitch, fileHint, z isOutputWebPhotos, HouseSaveChoice.webPhotos) · app:45d99711 src/settings.ts isOutputWebPhotos (výchozí true), setOutputWebPhotos · index.html output-web-photos-setting (settings.groupData) · src/ui/misc.ts output-web-photos · src/house-page.ts housePicturesOf, webPictures (c.app vždy), pictureImg (alt "", referrerpolicy no-referrer, bez onerror), look.images jen s license, town.pictures safeHttpUrl · src/book-houses.ts picturesHtml (seen: obrázek jednou za kapitolu, P.lookPictures) · src/ui/book-ui.ts book-house-photos (kniha: avail.houses && parts.houses && housePicturesOf; stránky: houses === 'pages'), data-switch webPhotos → SettingsManager · strings.ts outputWebPhotos.setting, load, link, settingHint, bookSwitch, bookSwitchHint; book.dialogTitle, dlg.parts, dlg.houseMaps · dirigent:spec/145 T8, prace/1128-app-dum-export-navrh-fotky -->
 
@@ -678,7 +698,8 @@ o nie poprosi.
   - strony biorą domy z historią według progu ([S10.1](#S10.1)), księga także domy z gotową historią z badania;
   - wybór **Dom** tylko w drzewie z domem z numerem i tylko dla księgi; prezent
     ([A7.9](A7-book-pages-and-export.md#A7.9)) ani obraz go nie mają;
-  - strony i księga w prezencie biorą domy według zapamiętanego wyboru księgi i stron, bez wyników badania domów;
+  - strony i księga w prezencie biorą domy według zapamiętanego wyboru księgi i stron, bez wyników badania domów
+    (także bez zdjęć domów z internetu, [S10.7.1](#S10.7.1));
     położenie i mapę domów dają według przełącznika prezentu **Położenie i mapa domów**, nie według wyboru księgi
     ([S10.3.4](#S10.3.4)).
 - **Obsługa:** aplikacja: eksport **Księga rodu** → **Dom**, część **Domy**, **Indeks domów**, **Położenie i mapa

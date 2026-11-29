@@ -1451,7 +1451,7 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | de | Verbindung mit dem Telefon (terminal) · Telefonverbindung (app) | Ein Dienst der Forschung auf dem Computer, über den gekoppelte Telefone im selben lokalen Netz die Forschung sehen und Fotos hineinsenden. Es gibt ihn einmal für den ganzen Computer; einschalten darf ihn nur ein Mensch. |
 | pl | Połączenie z telefonem | Usługa badania na komputerze, przez którą sparowane telefony w tej samej sieci lokalnej widzą badanie i wysyłają do niego zdjęcia. Jest jedna dla całego komputera; włącza ją tylko człowiek. |
 
-- **Čísla:** [S5.1](cs/S5-phone.md#S5.1), S5.5, S5.6
+- **Čísla:** [S5.1](cs/S5-phone.md#S5.1), S5.5, S5.6, S5.9
 
 <a id="before-merge"></a>
 ### Před sloučením (záloha)
@@ -1572,6 +1572,30 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 | pl | Połącz telefon… | Pozycja menu **Badanie → Więcej** i dialog aplikacji, w którym włącza się i wyłącza połączenie, z kodem QR i listą sparowanych telefonów. |
 
 - **Čísla:** [S5.1](cs/S5-phone.md#S5.1), S5.2, S5.5, S5.6, S5.7
+
+<a id="connect-device"></a>
+### Připojit zařízení
+
+| Jazyk | Termín | Definice |
+|---|---|---|
+| cs | Připojit zařízení… · Zařízení (zapnuté propojení) | Položka menu **Výzkum → Další** a dialog aplikace na počítači s výzkumem, kde se propojení zapíná a vypíná, ukazuje QR kód pro telefon, tablet nebo další počítač a seznam spárovaných zařízení. |
+| en | Connect a device… · Devices (connection on) | An item of the menu **Research → Other actions** and a dialog of the app on the computer with the research where the connection is turned on and off, with the QR code for a phone, a tablet or another computer and the list of paired devices. |
+| de | Gerät verbinden… · Geräte (Verbindung an) | Ein Eintrag des Menüs **Forschung → Weitere Aktionen** und ein Dialog der App auf dem Computer mit der Forschung, in dem die Verbindung ein- und ausgeschaltet wird, mit dem QR-Code für ein Telefon, ein Tablet oder einen weiteren Computer und der Liste gekoppelter Geräte. |
+| pl | Połącz urządzenie… · Urządzenia (połączenie włączone) | Pozycja menu **Badanie → Więcej** i dialog aplikacji na komputerze z badaniem, w którym włącza się i wyłącza połączenie, z kodem QR dla telefonu, tabletu lub kolejnego komputera i listą sparowanych urządzeń. |
+
+- **Čísla:** [S5.10](cs/S5-phone.md#S5.10), S5.9
+
+<a id="device"></a>
+### Zařízení
+
+| Jazyk | Termín | Definice |
+|---|---|---|
+| cs | zařízení · `devices.mode` (terminál) | Telefon, tablet nebo další počítač ve stejné domácí síti, který otevře výzkum počítače v aplikaci Strom, kterou mu ten počítač pošle. Páruje se QR kódem a má vlastní klíč; souhlasy a nastavení výzkumu zůstávají na počítači. |
+| en | device · `devices.mode` (terminal) | A phone, a tablet or another computer on the same home network that opens the computer's research in the Strom app, which that computer sends to it. It is paired by a QR code and has its own key; consents and the research's settings stay on the computer. |
+| de | Gerät · `devices.mode` (Terminal) | Ein Telefon, ein Tablet oder ein weiterer Computer im selben Heimnetz; das Gerät öffnet die Forschung des Computers in der Strom-App, die ihm dieser Computer schickt. Es wird per QR-Code gekoppelt und hat einen eigenen Schlüssel; Zustimmungen und Einstellungen der Forschung bleiben auf dem Computer. |
+| pl | urządzenie · `devices.mode` (terminal) | Telefon, tablet lub kolejny komputer w tej samej sieci domowej, który otwiera badanie komputera w aplikacji Strom, przesłanej mu przez ten komputer. Paruje się kodem QR i ma własny klucz; zgody i ustawienia badania zostają na komputerze. |
+
+- **Čísla:** [S5.8](cs/S5-phone.md#S5.8), S5.9, S5.11, S5.12, S5.13, S5.14, S5.15, S5.16, S5.17
 
 <a id="view-mode"></a>
 ### Prohlížení · Režim prohlížení

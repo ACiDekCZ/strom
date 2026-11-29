@@ -567,7 +567,17 @@ plakátu** se stejnými volbami jako panel **Vzhled** ([A6.4.2](#A6.4.2)) a s **
   - dialog **Export jako plakát** (každý pohled, ne jen vějíř) má blok **Ochrana žijících osob**. Začne výchozím režimem
     z Nastavení a drží poslední volbu, dokud je stránka otevřená ([S11.3](S11-protecting-living-people.md#S11.3)).
     Karty, patička, značka † a značky stavu jdou z chráněných dat; náhled vějíře se po změně režimu překreslí
-    ([S11.4](S11-protecting-living-people.md#S11.4)). Dřív plakát jmenoval žijící celými jmény.
+    ([S11.4](S11-protecting-living-people.md#S11.4)). Dřív plakát jmenoval žijící celými jmény;
+  - **soubor SVG** (**Export plakátu** → **SVG**) a vějíř předků v dárku ([A7.9.3](A7-book-pages-and-export.md#A7.9.3))
+    pojmenují každého předka i ve výseči, kam se jméno nejmenším tiskovým písmem (6 pt) nevejde: menším písmem, až
+    do jednoho bodu plakátu (0,26 mm), které se přečte po přiblížení. Přednost má křestní jméno s počátečním písmenem
+    příjmení, až pak zkrácené příjmení nebo iniciály. Totéž platí pro úzký pás partnera v tvaru **Oboustranný**.
+    Dřív zůstaly vnější prstence desetigeneračního půlkruhu bez jmen;
+  - **Tisk / PDF**, **PNG** a **Náhled** dají jen jména, která se vejdou při 6 pt. Vějíř v dárku má i soubor PNG
+    nakreslený z toho souboru SVG;
+  - jména po oblouku v prvních třech prstencích čtou i starší prohlížeče SVG (SVG 1.1).
+
+<!-- zdroj 3.33.0 SVG: app:a02dcb8a src/fan-chart.ts FAN_SVG_TEXT_FLOOR_PX 1, FanSvgOptions.textFloor (partner row lo), buildFanPosterSvg xlink:href · src/fan-labels.ts fanPrintSizes (min 6 pt), fitBelowMin (BELOW_MIN_STEP 0.9, level ≤ 6 = křestní a iniciála příjmení) · src/ui/export-image-ui.ts buildPosterOutput(look, file) jen u SVG · src/gift-package.ts giftFanPoster textFloor, PNG z téhož SVG (env.png(svg)) · src/__tests__/gift-package.test.ts (10 prstenců, 2046 výsečí se jménem) · CHANGELOG.cs.md 3.33.0 Opravy · dirigent:prace/1129-app-vejir-svg-jmena -->
 
 <!-- zdroj 3.33.0 ochrana: app:bda4fd2c src/ui/export-image-ui.ts posterPrivacyMode, renderPosterPrivacyBlock (origin settings), posterData applyLivingPrivacy keepDeceasedSources, posterFooterMeta, markIds (jen zemřelí podle pravidla), updatePosterSheets schedulePreview · index.html poster-privacy-section -->
 

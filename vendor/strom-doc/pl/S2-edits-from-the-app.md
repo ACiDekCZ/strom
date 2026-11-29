@@ -47,7 +47,9 @@ zmian**.
   - Na odpowiedź badania aplikacja czeka najwyżej 2 minuty. Potem pokazuje „Badanie nie odpowiedziało na czas.”;
     zmiany zostają w aplikacji.
   - Po przełączeniu z **Tylko wczytywanie** pierwsze wysłanie idzie zawsze ręcznie przez **Co zostanie wysłane**.
-  - Wysyła się tylko z komputera, na którym działa badanie. Telefon zmian nie wysyła ([S5](S5-phone.md)).
+  - Wysyła się tylko z komputera, na którym działa badanie, a od badania 1.38.0 (aplikacja 3.33.0) także
+    z urządzenia z badaniem w aplikacji Strom ([S5.14](S5-phone.md#S5.14)). Aplikacja otwarta w telefonie ze strony
+    internetowej zmian nie wysyła ([S5.7](S5-phone.md#S5.7)).
 - **Obsługa:** aplikacja: **Badanie → Więcej → Badanie dla tego drzewa… → Wysyłanie zmian**; przycisk **Wyślij**
   (**Wyślij do badania**); **Wyślij teraz**; **Odtąd wysyłanie bez podglądu**
 - **Obowiązuje od:** aplikacja 3.9.0 (badanie 1.12.0); wysyłanie przy opuszczeniu strony od aplikacji 3.16.0

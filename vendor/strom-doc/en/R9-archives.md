@@ -693,9 +693,13 @@ The levels and limits are from the list of archives of the research 1.27.0, Digi
 - Archive: by hand only, only through a person's browser; robots.txt names AI tools and blocks them.
 - The task always waits for images that a person saves. Permission does not open it; neither the agent's browser nor
   a web fetch may go there.
+- **From research 1.38.0:** the agent knows the archive's limits from one IP address, the same for a person and an
+  automated system (the archive's reply of 27 Nov 2026; the measures may still change): at most 2 images a second, at
+  most one ZIP package at a time and at most 10 ZIP packages in 24 hours. It keeps to them and never suggests a way
+  past them (more packages a day, several at once, images faster).
 - **Since:** research 1.27.0
 
-<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/) · src/core/terms.ts allows (browserOnly + manual) -->
+<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/; 1.38.0: scope s limity, checked 2026-11-27; CHANGELOG.cs.md 1.38.0 „Agent se zorientuje“) · src/core/terms.ts allows (browserOnly + manual) -->
 
 <a id="R9.10.4"></a>
 ### R9.10.4 Matricula

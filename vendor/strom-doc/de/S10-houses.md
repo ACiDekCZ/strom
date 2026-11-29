@@ -204,7 +204,7 @@ Ein Satz unter der Karte sagt, woher die Lage stammt.
 
 **HTML speichern** auf der Hausseite öffnet den Dialog **Hausseite speichern**. **Speichern** speichert die Seite als
 eine Datei (z. B. `belokamen-cp-16.html`) ohne Kartenkacheln aus dem Netz; die Lage ist ein Kartenausschnitt direkt in
-der Datei ([S10.3.4](#S10.3.4)), die Bilder des Hauses und des Ortes werden aus dem Web geladen oder sind nur verlinkt
+der Datei ([S10.3.4](#S10.3.4)), die Bilder des Hauses und des Ortes werden in die Datei eingebettet, aus dem Web geladen oder sind nur verlinkt
 ([S10.7.1](#S10.7.1)). Die gespeicherte Hausseite, das Buch und die Familienseiten schützen Lebende und die Personen
 der letzten rund 100 Jahre.
 
@@ -214,8 +214,10 @@ der letzten rund 100 Jahre.
     Haus Lebende oder Personen der letzten rund 100 Jahre, steht darunter „Gilt für die Namen Lebender und der
     Menschen der letzten ~100 Jahre; ihre übrigen Angaben bleiben wie bisher (nur der Name). Die Geschichte des
     Hauses wird nicht umgeschrieben.“;
-  - der Schalter **Fotos der Häuser aus dem Web**: „Die Fotos werden beim Öffnen der Datei geladen; ohne Internet
-    bleibt die Bildunterschrift mit dem Link.“;
+  - der Schalter **Fotos der Häuser aus dem Web**: „Die Fotos werden beim Speichern in die Datei eingebettet; ein
+    Foto, das sich nicht herunterladen lässt, wird beim Öffnen der Datei aus dem Web geladen.“, mit **Aus dem Web
+    laden** in den Einstellungen „Die Fotos werden beim Öffnen der Datei geladen; ohne Internet bleibt die
+    Bildunterschrift mit dem Link.“ ([S10.7.1](#S10.7.1));
   - der Schalter **Lage und Karte des Hauses**, nur bei einem Haus mit Lage: „Ausschnitte der Kartenebenen als Bilder
     in der Datei, der Punkt, die Koordinaten und Links zu anderen Karten; aus: nur der Ort.“ Bei einer von Hand
     ausgeblendeten Lage steht statt seiner „Die Lage des Hauses ist von Hand ausgeblendet; die Datei nennt nur den
@@ -587,7 +589,8 @@ vorliegende Quelle**, die das Gebäude beschreibt, oder **automatisch nicht mehr
   legt eine Aufgabe zum Aussehen an („nach der Recherche kam Material zum Haus hinzu“).
 - **In Ausgaben:** das Aussehen steht auch in der gespeicherten Hausseite, im Kapitel **Häuser** des Buches und in den
   Familienseiten; die Bilder des Hauses mit Lizenz und die Bilder des Ortes nach der Einstellung **Fotos aus dem Web in
-  Ausgaben** ([S10.7.1](#S10.7.1)).
+  Ausgaben**: in die Datei eingebettet, aus dem Web geladen oder nur die Bildunterschrift mit dem Link
+  ([S10.7.1](#S10.7.1)).
 - **Grenzen:**
   - eine Aufgabe zum Aussehen nach einem angeforderten Haus ist ebenfalls angefordert (wird nicht zurückgestellt),
     kommt aber nicht an die Spitze der Warteschlange;
@@ -611,29 +614,47 @@ einen Link auf seine Adresse im Web.
 
 - **Die Einstellung Fotos aus dem Web in Ausgaben** gilt für alle drei Ausgaben als Voreinstellung, und dieser Browser
   merkt sie sich:
-  - **Aus dem Web laden** (Voreinstellung): die Datei lädt das Bild beim Öffnen von seiner Adresse im Web, über der
+  - **In Datei einbetten** (Voreinstellung): die Bilder werden beim Speichern heruntergeladen und in die Datei
+    eingebettet, daher erscheinen sie auch ohne Netz, etwa in der Dateivorschau eines Telefons. Ein eingebettetes
+    Bild hat auf der längeren Seite höchstens 800 px (JPEG, mit Transparenz PNG, oder die ursprüngliche Datei, wenn
+    sie kleiner ist). Jede Adresse wird pro Speichern einmal heruntergeladen, höchstens 10 s lang;
+  - **Aus dem Web laden**: die Datei lädt das Bild beim Öffnen von seiner Adresse im Web, über der
     Bildunterschrift mit dem Link;
   - **Nur Link**: nur Bildunterschrift und Link.
-- **Der Dialog Buch und Seiten** hat den Schalter **Fotos der Häuser aus dem Web** (ein = **Aus dem Web laden**). Es ist
-  dieselbe Einstellung: ein Umschalten im Dialog ändert auch die Einstellungen. Er erscheint nur, wenn ein Haus der
-  Auswahl ein Bild hat:
+- **Ein Bild, das sich nicht herunterladen lässt** (kein Netz, ein Fehler, das Web gibt es nicht heraus, länger als
+  10 s), bleibt in der Datei als Bild aus dem Web und wird beim Öffnen der Datei geladen; das Speichern geht ohne
+  Rückfrage weiter. Die Bildunterschrift mit Autor, Lizenz und Link bleibt bei jedem Bild.
+- **Wann eingebettet wird:** beim Speichern einer Datei: **Speichern** in **Hausseite speichern**, **Als HTML
+  speichern** und Teilen aus dem Fenster des Buchs, die Datei der Familienseiten (auch eine Datei und der ZIP-Satz).
+  Das Fenster des Buchs und der Druck daraus laden die Bilder aus dem Web.
+- **Der Dialog Buch und Seiten** hat den Schalter **Fotos der Häuser aus dem Web**: ein = **In Datei einbetten** (oder
+  **Aus dem Web laden**, wenn das in den Einstellungen gewählt ist), aus = **Nur Link**. Es ist dieselbe Einstellung:
+  ein Umschalten im Dialog ändert auch die Einstellungen. Er erscheint nur, wenn ein Haus der Auswahl ein Bild hat:
   - Buch: in **Teile des Buchs** unter **Lage und Karte der Häuser**, nur mit dem Teil **Häuser**;
   - Familienseiten: bei der Option **Häuser**, nur mit **In den Familienseiten, mit den Personen verknüpft**.
 - **Der Dialog Hausseite speichern** hat den Schalter **Fotos der Häuser aus dem Web** immer: „Die Fotos werden beim
-  Öffnen der Datei geladen; ohne Internet bleibt die Bildunterschrift mit dem Link.“ Jedes Öffnen beginnt mit den
-  Einstellungen; die Wahl gilt nur für diese Datei und ändert die Einstellungen nicht ([S10.3.2](#S10.3.2)).
-- **Ohne Netz** nimmt das Bild in der Datei keinen Platz ein, und die Bildunterschrift mit dem Link bleibt.
+  Speichern in die Datei eingebettet; ein Foto, das sich nicht herunterladen lässt, wird beim Öffnen der Datei aus dem
+  Web geladen.“ (mit **Aus dem Web laden** in den Einstellungen „Die Fotos werden beim Öffnen der Datei geladen; ohne
+  Internet bleibt die Bildunterschrift mit dem Link.“). Jedes Öffnen beginnt mit den Einstellungen; die Wahl gilt nur
+  für diese Datei und ändert die Einstellungen nicht ([S10.3.2](#S10.3.2)). Während des Herunterladens zeigt die
+  Schaltfläche **Wird gespeichert…**.
+- **Ohne Netz** nimmt ein Bild aus dem Web in der Datei keinen Platz ein, und die Bildunterschrift mit dem Link bleibt.
 - **Grenzen:**
+  - eine früher als **Aus dem Web laden** gespeicherte Wahl bleibt **Aus dem Web laden**;
+  - das Geschenk ([A7.9](A7-book-pages-and-export.md#A7.9)) trägt keine Fotos der Häuser aus dem Web: es liest die
+    Ergebnisse der Häuser aus der Forschung nicht ([S10.10](#S10.10));
   - ein Bild des Hauses nur mit Lizenz; Bilder des Hauses und des Ortes nur mit einer Adresse `http` oder `https`;
   - das Buch gibt jedes Bild einmal: ein Bild des Ortes, das schon bei einem früheren Haus des Kapitels steht, wird
     nicht wiederholt;
-  - die Datei lädt keine Skripte, Schriften oder Rahmen von außen; ein Bild wird geladen, ohne zu sagen, von wo es
-    geöffnet wird;
+  - die Datei lädt keine Skripte, Schriften oder Rahmen von außen; ein Bild wird geladen und heruntergeladen, ohne zu
+    sagen, von wo es geöffnet wird, und ohne Anmeldedaten;
   - im Fenster der App werden die Bilder immer geladen; die Einstellung gilt nur für Dateien.
-- **Bedienung:** App: **Einstellungen → Daten und Datenschutz → Fotos aus dem Web in Ausgaben** (**Aus dem Web laden** /
-  **Nur Link**); Dialog **Buch und Seiten** → **Fotos der Häuser aus dem Web**; **Hausseite speichern** → **Fotos der
+- **Bedienung:** App: **Einstellungen → Daten und Datenschutz → Fotos aus dem Web in Ausgaben** (**In Datei einbetten** /
+  **Aus dem Web laden** / **Nur Link**); Dialog **Buch und Seiten** → **Fotos der Häuser aus dem Web**; **Hausseite speichern** → **Fotos der
   Häuser aus dem Web**.
 - **Gilt seit:** App 3.33.0
+
+<!-- zdroj Vložit do souboru: app:cec37037 src/web-pictures.ts (WEB_PICTURE_TIMEOUT_MS 10 s, WEB_PICTURE_EDGE_PX 800, WEB_PICTURE_PARALLEL 4, JPEG / PNG s průhledností / vlastní bajty, cache na jedno uložení, referrerPolicy no-referrer, credentials omit, nepřišlý obrázek zůstane <img> z webu; Commons přes API origin=*) · src/settings.ts getOutputWebPhotos (undefined → embed, true → load, false → link), setOutputWebPhotos (přepínač: zapnuto embed, kromě load), isOutputWebPhotosEmbed · src/ui/house-page-ui.ts (fileHintEmbed / fileHint podle Nastavení, runBusy busy.saving) · src/ui/book-ui.ts saveOrShareBook (jen soubor z okna knihy) · src/ui/family-pages-ui.ts buildPagesFile webPictureEmbedder (jeden soubor i ZIP) · src/gift-package.ts bez embed (houseResearch null) · index.html output-web-photos embed · strings.ts outputWebPhotos.embed, settingHint, fileHintEmbed, bookSwitchHint · CHANGELOG.cs.md 3.33.0 Domy · dirigent:spec/145 T8 -->
 
 <!-- zdroj: app:51223455 src/ui/house-page-ui.ts showHouseSaveDialog house-photos (outputWebPhotos.bookSwitch, fileHint, z isOutputWebPhotos, HouseSaveChoice.webPhotos) · app:45d99711 src/settings.ts isOutputWebPhotos (výchozí true), setOutputWebPhotos · index.html output-web-photos-setting (settings.groupData) · src/ui/misc.ts output-web-photos · src/house-page.ts housePicturesOf, webPictures (c.app vždy), pictureImg (alt "", referrerpolicy no-referrer, bez onerror), look.images jen s license, town.pictures safeHttpUrl · src/book-houses.ts picturesHtml (seen: obrázek jednou za kapitolu, P.lookPictures) · src/ui/book-ui.ts book-house-photos (kniha: avail.houses && parts.houses && housePicturesOf; stránky: houses === 'pages'), data-switch webPhotos → SettingsManager · strings.ts outputWebPhotos.setting, load, link, settingHint, bookSwitch, bookSwitchHint; book.dialogTitle, dlg.parts, dlg.houseMaps · dirigent:spec/145 T8, prace/1128-app-dum-export-navrh-fotky -->
 
@@ -737,7 +758,7 @@ legt eine Folgeaufgabe nur an, wenn ein Mensch darum bittet.
   - die Auswahl **Haus** nur in einem Stammbaum mit einem Haus mit Nummer und nur für das Buch; das Geschenk
     ([A7.9](A7-book-pages-and-export.md#A7.9)) und das Bild haben sie nicht;
   - die Seiten und das Buch im Geschenk nehmen Häuser nach der gemerkten Wahl von Buch und Seiten, ohne die Ergebnisse
-    der Häuser aus der Forschung; Lage und Karte der Häuser geben sie nach dem Schalter des Geschenks **Lage und Karte
+    der Häuser aus der Forschung (auch ohne Fotos der Häuser aus dem Web, [S10.7.1](#S10.7.1)); Lage und Karte der Häuser geben sie nach dem Schalter des Geschenks **Lage und Karte
     der Häuser**, nicht nach der Wahl des Buchs ([S10.3.4](#S10.3.4)).
 - **Bedienung:** App: Export **Familienbuch** → **Haus**, Teil **Häuser**, **Häuserverzeichnis**, **Lage und Karte der
   Häuser**, **Fotos der Häuser aus dem Web**, **Erzählungen über Häuser mit lebenden Personen**; Familienseiten und

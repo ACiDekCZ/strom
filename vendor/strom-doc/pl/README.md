@@ -49,7 +49,7 @@ Części R (badanie), A (aplikacja) i S (aplikacja i badanie razem) są zatwierd
 - [S2 Zmiany z aplikacji w badaniu](S2-edits-from-the-app.md): kiedy i co się wysyła, co badanie zapisze (także kolejność małżeństw), a czego nie przyjmie
 - [S3 Co wie badanie](S3-what-the-research-knows.md): sprzeczności, hipotezy, przeszukano, domy, grupowanie i Nad osobą w aplikacji
 - [S4 Badanie sterowane z aplikacji](S4-research-from-the-app.md): panel i przegląd badania, kolejka, linie, akcje do terminala
-- [S5 Telefon](S5-phone.md): strona badania w telefonie, parowanie, zdjęcia partiami
+- [S5 Badanie z innego urządzenia](S5-phone.md): telefon, tablet lub kolejny komputer w sieci domowej z badaniem w aplikacji Strom; włączanie, parowanie, co działa z urządzenia, agent, bez połączenia, aktualizacja, prywatność; strona telefonu
 - [S6 Drzewo z innego programu](S6-tree-from-another-program.md): drzewo z MyHeritage, Gramps, FamilySearch i programów dla Windows: co się wczytuje, znaczniki wiarygodności, dane z drzewa jako wskazówki, karta Co dalej, kopie zapasowe, eksport z powrotem, ponowny import, e-mail osoby jako kontakt, dane z drzewa ○○ także w badaniu i pytanie „Czy to pochodzi z drzewa genealogicznego?”
 - [S7 Wiarygodność danych i weryfikacja według oryginałów](S7-reliability-and-verification.md): znaczniki przy danych i na karcie, Zweryfikuj przy danej, przy osobie i w drzewie, weryfikacja w kolejce badania, Potwierdź według skanu, co działa z mostem, a co bez niego
 - [S8 Gdzie są dane](S8-where-the-data-are.md): co jest tylko w przeglądarce, co jest w badaniu i w Archiwum Strom, zdjęcia i załączniki drzewa w badaniu, wskaźnik Tylko w przeglądarce, zdjęcia, których nie udało się wczytać, paczka i usunięcie drzewa

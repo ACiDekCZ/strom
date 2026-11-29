@@ -662,7 +662,18 @@ Der Dialog **Als Poster exportieren** (Menü **Poster exportieren**: SVG, PNG, D
     Personen**. Er beginnt mit der Standardstufe aus den Einstellungen und hält die letzte Wahl, solange die Seite
     offen ist ([S11.3](S11-protecting-living-people.md#S11.3)). Karten, Fußzeile, das Zeichen † und die Zeichen des
     Stands kommen aus den geschützten Daten; die Vorschau des Fächers wird nach einer Änderung der Stufe neu
-    gezeichnet ([S11.4](S11-protecting-living-people.md#S11.4)). Vorher nannte das Plakat Lebende vollständig.
+    gezeichnet ([S11.4](S11-protecting-living-people.md#S11.4)). Vorher nannte das Plakat Lebende vollständig;
+  - **die SVG-Datei** (**Poster exportieren** → **SVG**) und der Ahnenfächer im Geschenk
+    ([A7.9.3](A7-book-pages-and-export.md#A7.9.3)) nennen jeden Vorfahren, auch in einem Segment, in das der Name in
+    der kleinsten Druckschrift (6 pt) nicht passt: in kleinerer Schrift, bis zu einem Punkt des Plakats (0,26 mm), die
+    sich beim Vergrößern lesen lässt. Vorrang hat der Vorname mit dem Anfangsbuchstaben des Nachnamens, erst dann ein
+    gekürzter Nachname oder die Initialen. Dasselbe gilt für das schmale Band eines Partners in der Form
+    **Beidseitig**. Vorher blieben die äußeren Ringe eines Halbkreises mit zehn Generationen ohne Namen;
+  - **Druck / PDF**, **PNG** und **Vorschau** geben nur die Namen, die bei 6 pt passen. Der Fächer im Geschenk hat
+    auch eine PNG-Datei, aus dieser SVG-Datei gezeichnet;
+  - die Namen entlang des Bogens in den ersten drei Ringen lesen auch ältere SVG-Betrachter (SVG 1.1).
+
+<!-- zdroj 3.33.0 SVG: app:a02dcb8a src/fan-chart.ts FAN_SVG_TEXT_FLOOR_PX 1, FanSvgOptions.textFloor (partner row lo), buildFanPosterSvg xlink:href · src/fan-labels.ts fanPrintSizes (min 6 pt), fitBelowMin (BELOW_MIN_STEP 0.9, level ≤ 6 = křestní a iniciála příjmení) · src/ui/export-image-ui.ts buildPosterOutput(look, file) jen u SVG · src/gift-package.ts giftFanPoster textFloor, PNG z téhož SVG (env.png(svg)) · src/__tests__/gift-package.test.ts (10 prstenců, 2046 výsečí se jménem) · CHANGELOG.cs.md 3.33.0 Opravy · dirigent:prace/1129-app-vejir-svg-jmena -->
 
 <!-- zdroj 3.33.0 ochrana: app:bda4fd2c src/ui/export-image-ui.ts posterPrivacyMode, renderPosterPrivacyBlock (origin settings), posterData applyLivingPrivacy keepDeceasedSources, posterFooterMeta, markIds (jen zemřelí podle pravidla), updatePosterSheets schedulePreview · index.html poster-privacy-section -->
 

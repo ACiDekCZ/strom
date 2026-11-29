@@ -406,7 +406,7 @@ The ZIP `Family tree – <name> – <year>.zip` holds the folder `Family tree �
 | `Family tree (app).html` | the Strom app with the cut in one file ([A7.7](#A7.7)); opens offline on the recipient in view mode with a welcome and the message. **Edit** turns on editing; changes stay only in that browser ([A9.9.3](A9-using-the-app.md#A9.9.3)) |
 | `Family pages/` | the pages of the cut ([A7.5](#A7.5)) |
 | `Family book.html` | the book of the cut to print ([A7.4](#A7.4)); PDF through the browser's print |
-| `Ancestor fan.svg`, `.png` | the recipient's direct ancestors in one picture, 3 to 10 generations; for a couple one fan for each |
+| `Ancestor fan.svg`, `.png` | the recipient's direct ancestors in one picture, 3 to 10 generations; for a couple one fan for each. Every ancestor has a name, in the outer rings in small type read by zooming in ([A6.4.3](A6-views.md#A6.4.3)) |
 | `For other programs/Family tree.ged` | the cut in the GEDCOM format |
 
 - Every part except the cover letter can be turned off; by default all are on, with photos. The guide shows an

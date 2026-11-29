@@ -2,7 +2,7 @@
 # S1 Connecting the app and the research
 
 How the Strom app connects with the research on the same computer, what kinds of trees come of it and what happens
-when the connection fails. Describes the Strom app 3.21.2 (and the research 1.25.2). Changes from a later version carry its number. What happens to edits after connecting is described in [S2](S2-edits-from-the-app.md), the phone in
+when the connection fails. Describes the Strom app 3.21.2 (and the research 1.25.2). Changes from a later version carry its number. What happens to edits after connecting is described in [S2](S2-edits-from-the-app.md), the phone and other devices in
 [S5](S5-phone.md).
 
 <a id="S1.1"></a>

@@ -637,9 +637,13 @@ Kroky u úkolu, který čeká na snímky archivu, kam agent nesmí:
 
 - Archiv: jen ručně, jen přes prohlížeč člověka; robots.txt jmenovitě brání nástrojům AI.
 - Úkol vždy čeká na snímky, které uloží člověk. Svolení to neotevře, prohlížeč agenta ani stažení webu tam nesmí.
+- **Od výzkumu 1.38.0:** agent zná limity archivu z jedné adresy IP, platné pro člověka i automatizovaný systém (odpověď
+  archivu z 27. 11. 2026, opatření se ještě můžou změnit): nejvýš 2 snímky za sekundu, nejvýš jeden balík ZIP najednou
+  a nejvýš 10 balíků ZIP za 24 hodin. Drží se jich a nikdy nenavrhne cestu kolem nich (víc balíků za den, několik
+  najednou, rychlejší snímky).
 - **Platí od:** výzkum 1.27.0
 
-<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/) · src/core/terms.ts allows (browserOnly + manual) -->
+<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/; 1.38.0: scope s limity, checked 2026-11-27; CHANGELOG.cs.md 1.38.0 „Agent se zorientuje“) · src/core/terms.ts allows (browserOnly + manual) -->
 
 <a id="R9.10.4"></a>
 ### R9.10.4 Matricula

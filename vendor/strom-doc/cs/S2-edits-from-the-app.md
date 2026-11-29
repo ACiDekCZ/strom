@@ -44,7 +44,9 @@ Každý strom z výzkumu má svůj způsob posílání. Volí se v okně **Výzk
   - Na odpověď výzkumu čeká aplikace nejvýš 2 minuty. Pak ukáže **Výzkum včas neodpověděl**; úpravy zůstanou
     v aplikaci.
   - Po přepnutí z **Jen načítat** jde první poslání vždy ručně přes **Co se pošle**.
-  - Posílá se jen z počítače, na kterém výzkum běží. Telefon úpravy neposílá ([S5](S5-phone.md)).
+  - Posílá se jen z počítače, na kterém výzkum běží, a od výzkumu 1.38.0 (aplikace 3.33.0) i ze zařízení
+    s výzkumem v aplikaci Strom ([S5.14](S5-phone.md#S5.14)). Aplikace otevřená v telefonu z webu úpravy neposílá
+    ([S5.7](S5-phone.md#S5.7)).
 - **Ovládání:** aplikace: **Výzkum → Další → Výzkum u tohoto stromu… → Posílat úpravy**; tlačítko **Poslat**
   (**Poslat do výzkumu**); **Poslat teď**; **Příště posílat bez náhledu**
 - **Platí od:** aplikace 3.9.0 (výzkum 1.12.0); posílání při opuštění stránky od aplikace 3.16.0

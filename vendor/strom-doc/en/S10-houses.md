@@ -192,7 +192,7 @@ sentence under the map says where the location comes from.
 
 **Save HTML** on the house page opens the dialog **Save house page**. **Save** saves the page as one file (e.g.
 `belokamen-cp-16.html`) without map tiles from the network; the location is a cut of the map right in the file
-([S10.3.4](#S10.3.4)), the pictures of the house and the town load from the web or are only a link
+([S10.3.4](#S10.3.4)), the pictures of the house and the town are embedded in the file, load from the web or are only a link
 ([S10.7.1](#S10.7.1)). The saved house page, the book and the family pages protect the living and the people of the
 last roughly 100 years.
 
@@ -202,8 +202,9 @@ last roughly 100 years.
     house has living people or people of the last roughly 100 years, below it stands “Applies to the names of living
     people and of people from the last ~100 years; their other details stay as today (name only). The house’s story
     is not rewritten.”;
-  - the switch **Photos of houses from the web**: “They load when the file is opened; without internet the caption
-    with its link stays.”;
+  - the switch **Photos of houses from the web**: “They go into the file when it is saved; a picture that fails to
+    download loads from the web when the file is opened.”, with **Load from web** in Settings “They load when the
+    file is opened; without internet the caption with its link stays.” ([S10.7.1](#S10.7.1));
   - the switch **House location and map**, only for a house with a location: “Cuts of the map layers as pictures in
     the file, the point, the coordinates and links to other maps; off: the town only.” For a location hidden by hand,
     instead of it “The house location is hidden by hand; the file gives the town only.”;
@@ -555,8 +556,8 @@ describes the building, or **no more automatically**.
 - **Material for a finished house** (with House history and Look of the houses on) creates a look task (“material was
   given to the house after its research”).
 - **In outputs:** the look is also in the saved house page, in the book's **Houses** chapter and in the family pages;
-  the pictures of the house with licence and the pictures of the town by the setting **Web photos in outputs**
-  ([S10.7.1](#S10.7.1)).
+  the pictures of the house with licence and the pictures of the town by the setting **Web photos in outputs**:
+  embedded in the file, loaded from the web, or only the caption with the link ([S10.7.1](#S10.7.1)).
 - **Limits:**
   - a look task after a requested house is requested too (not postponed), but does not go to the top of the queue;
   - with Look of the houses off only the short look stays;
@@ -578,29 +579,47 @@ Each picture has a caption: what it shows (for a picture of the town), the autho
 address on the web.
 
 - **The setting Web photos in outputs** applies to all three outputs as the default and this browser remembers it:
-  - **Load from web** (default): when the file is opened, it loads the picture from its address on the web, above the
+  - **Embed in file** (default): the pictures are downloaded when saving and put into the file, so they show without
+    the network too, for example in a phone's file preview. A picture put in is at most 800 px on its longer side
+    (JPEG, PNG where transparent, or the original file when it is smaller). Each address is downloaded once per save,
+    for at most 10 s;
+  - **Load from web**: when the file is opened, it loads the picture from its address on the web, above the
     caption with the link;
   - **Link only**: only the caption and the link.
-- **The Book and pages dialog** has the switch **Photos of houses from the web** (on = **Load from web**). It is the
-  same setting: switching it in the dialog changes Settings too. It shows only when a house of the selection has a
-  picture:
+- **A picture that fails to download** (no network, an error, the web does not hand it over, longer than 10 s) stays
+  in the file as a picture from the web and loads when the file is opened; the save goes on without a question. The
+  caption with the author, the licence and the link stays at every picture.
+- **When it is embedded:** when a file is saved: **Save** in **Save house page**, **Save as HTML** and sharing from the
+  book window, the file of the family pages (one file and the ZIP set too). The book window and printing from it load
+  the pictures from the web.
+- **The Book and pages dialog** has the switch **Photos of houses from the web**: on = **Embed in file** (or **Load
+  from web**, when that is chosen in Settings), off = **Link only**. It is the same setting: switching it in the
+  dialog changes Settings too. It shows only when a house of the selection has a picture:
   - book: in **Parts of the book** under **House locations and maps**, only with the part **Houses**;
   - family pages: at the option **Houses**, only with **In the family pages, linked with the people**.
-- **The dialog Save house page** always has the switch **Photos of houses from the web**: “They load when the file is
-  opened; without internet the caption with its link stays.” Each opening starts from Settings; the choice holds only
-  for this file and does not change Settings ([S10.3.2](#S10.3.2)).
-- **Without the network** the picture takes no room in the file and the caption with the link stays.
+- **The dialog Save house page** always has the switch **Photos of houses from the web**: “They go into the file when
+  it is saved; a picture that fails to download loads from the web when the file is opened.” (with **Load from web**
+  in Settings “They load when the file is opened; without internet the caption with its link stays.”). Each opening
+  starts from Settings; the choice holds only for this file and does not change Settings ([S10.3.2](#S10.3.2)).
+  While downloading, the button shows **Saving…**.
+- **Without the network** a picture from the web takes no room in the file and the caption with the link stays.
 - **Limits:**
+  - a choice stored before as **Load from web** stays **Load from web**;
+  - the gift ([A7.9](A7-book-pages-and-export.md#A7.9)) carries no photos of houses from the web: it does not read the
+    research's results of the houses ([S10.10](#S10.10));
   - a picture of the house only with a licence; pictures of the house and the town only with an `http` or `https`
     address;
   - the book gives each picture once: a picture of the town already at an earlier house of the chapter is not
     repeated;
-  - the file loads no scripts, fonts or frames from outside; a picture loads without saying where it is opened from;
+  - the file loads no scripts, fonts or frames from outside; a picture loads and downloads without saying where it is
+    opened from and without credentials;
   - in the app window the pictures always load; the setting applies to files only.
-- **Controls:** app: **Settings → Data and privacy → Web photos in outputs** (**Load from web** / **Link only**);
+- **Controls:** app: **Settings → Data and privacy → Web photos in outputs** (**Embed in file** / **Load from web** / **Link only**);
   dialog **Book and pages** → **Photos of houses from the web**; **Save house page** → **Photos of houses from the
   web**.
 - **Since:** app 3.33.0
+
+<!-- zdroj Vložit do souboru: app:cec37037 src/web-pictures.ts (WEB_PICTURE_TIMEOUT_MS 10 s, WEB_PICTURE_EDGE_PX 800, WEB_PICTURE_PARALLEL 4, JPEG / PNG s průhledností / vlastní bajty, cache na jedno uložení, referrerPolicy no-referrer, credentials omit, nepřišlý obrázek zůstane <img> z webu; Commons přes API origin=*) · src/settings.ts getOutputWebPhotos (undefined → embed, true → load, false → link), setOutputWebPhotos (přepínač: zapnuto embed, kromě load), isOutputWebPhotosEmbed · src/ui/house-page-ui.ts (fileHintEmbed / fileHint podle Nastavení, runBusy busy.saving) · src/ui/book-ui.ts saveOrShareBook (jen soubor z okna knihy) · src/ui/family-pages-ui.ts buildPagesFile webPictureEmbedder (jeden soubor i ZIP) · src/gift-package.ts bez embed (houseResearch null) · index.html output-web-photos embed · strings.ts outputWebPhotos.embed, settingHint, fileHintEmbed, bookSwitchHint · CHANGELOG.cs.md 3.33.0 Domy · dirigent:spec/145 T8 -->
 
 <!-- zdroj: app:51223455 src/ui/house-page-ui.ts showHouseSaveDialog house-photos (outputWebPhotos.bookSwitch, fileHint, z isOutputWebPhotos, HouseSaveChoice.webPhotos) · app:45d99711 src/settings.ts isOutputWebPhotos (výchozí true), setOutputWebPhotos · index.html output-web-photos-setting (settings.groupData) · src/ui/misc.ts output-web-photos · src/house-page.ts housePicturesOf, webPictures (c.app vždy), pictureImg (alt "", referrerpolicy no-referrer, bez onerror), look.images jen s license, town.pictures safeHttpUrl · src/book-houses.ts picturesHtml (seen: obrázek jednou za kapitolu, P.lookPictures) · src/ui/book-ui.ts book-house-photos (kniha: avail.houses && parts.houses && housePicturesOf; stránky: houses === 'pages'), data-switch webPhotos → SettingsManager · strings.ts outputWebPhotos.setting, load, link, settingHint, bookSwitch, bookSwitchHint; book.dialogTitle, dlg.parts, dlg.houseMaps · dirigent:spec/145 T8, prace/1128-app-dum-export-navrh-fotky -->
 
@@ -700,7 +719,8 @@ follow-up task only when a person asks for one.
   - the choice **House** only in a tree with a numbered house and only for the book; the gift
     ([A7.9](A7-book-pages-and-export.md#A7.9)) and the picture do not have it;
   - the pages and the book in the gift take houses by the remembered choice of the book and pages, without the
-    research's results of the houses; they give the location and map of houses by the gift's switch **House locations
+    research's results of the houses (nor photos of houses from the web, [S10.7.1](#S10.7.1)); they give the location
+    and map of houses by the gift's switch **House locations
     and maps**, not by the book's choice ([S10.3.4](#S10.3.4)).
 - **Controls:** app: export **Family book** → **House**, the part **Houses**, **Index of houses**, **House locations
   and maps**, **Photos of houses from the web**, **Stories of houses with living people**; family pages and tree pages

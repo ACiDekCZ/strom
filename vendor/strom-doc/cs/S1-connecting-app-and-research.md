@@ -3,7 +3,7 @@
 
 Jak se aplikace Strom spojí s výzkumem na stejném počítači, jaké druhy stromů z toho vzniknou a co se děje, když
 spojení nejde. Popisuje aplikaci Strom 3.21.2 (a výzkum 1.25.2). Změny z novější verze mají u sebe její číslo. Co se
-s úpravami děje po spojení, popisuje [S2](S2-edits-from-the-app.md), telefon [S5](S5-phone.md).
+s úpravami děje po spojení, popisuje [S2](S2-edits-from-the-app.md), telefon a další zařízení [S5](S5-phone.md).
 
 <a id="S1.1"></a>
 ## S1.1 Most výzkumu běží jen na tomto počítači

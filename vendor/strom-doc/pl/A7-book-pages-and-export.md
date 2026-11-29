@@ -396,7 +396,7 @@ ZIP `Drzewo – <imię> – <rok>.zip` zawiera folder `Drzewo – <imię>`:
 | `Drzewo (aplikacja).html` | aplikacja Strom z wycinkiem w jednym pliku ([A7.7](#A7.7)); otwiera się offline na obdarowanym w trybie przeglądania z powitaniem i wiadomością. Edycję włącza **Edytuj**; zmiany zostają tylko w tej przeglądarce ([A9.9.3](A9-using-the-app.md#A9.9.3)) |
 | `Strony rodziny/` | strony wycinka ([A7.5](#A7.5)) |
 | `Księga rodu.html` | księga wycinka do druku ([A7.4](#A7.4)); PDF przez drukowanie z przeglądarki |
-| `Wachlarz przodków.svg`, `.png` | bezpośredni przodkowie obdarowanego na jednym obrazie, od 3 do 10 pokoleń; przy parze jeden wachlarz dla każdego |
+| `Wachlarz przodków.svg`, `.png` | bezpośredni przodkowie obdarowanego na jednym obrazie, od 3 do 10 pokoleń; przy parze jeden wachlarz dla każdego. Każdy przodek ma imię, w zewnętrznych pierścieniach drobną czcionką do czytania po powiększeniu ([A6.4.3](A6-views.md#A6.4.3)) |
 | `Dla innych programów/Drzewo.ged` | wycinek w formacie GEDCOM |
 
 - Każdą część poza listem przewodnim można wyłączyć; domyślnie wszystkie są włączone, ze zdjęciami. Kreator pokazuje

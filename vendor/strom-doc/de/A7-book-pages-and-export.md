@@ -423,7 +423,7 @@ Die ZIP-Datei `Stammbaum – <Name> – <Jahr>.zip` enthält den Ordner `Stammba
 | `Stammbaum (App).html` | die Strom-App mit dem Ausschnitt in einer Datei ([A7.7](#A7.7)); öffnet sich offline bei der beschenkten Person im Ansichtsmodus mit Begrüßung und Nachricht. **Bearbeiten** schaltet das Bearbeiten ein; Änderungen bleiben nur in diesem Browser ([A9.9.3](A9-using-the-app.md#A9.9.3)) |
 | `Familienseiten/` | die Seiten des Ausschnitts ([A7.5](#A7.5)) |
 | `Familienbuch.html` | das Buch des Ausschnitts zum Drucken ([A7.4](#A7.4)); PDF über den Druck im Browser |
-| `Ahnenfächer.svg`, `.png` | die direkten Vorfahren der beschenkten Person in einem Bild, 3 bis 10 Generationen; bei einem Paar ein Fächer für jeden |
+| `Ahnenfächer.svg`, `.png` | die direkten Vorfahren der beschenkten Person in einem Bild, 3 bis 10 Generationen; bei einem Paar ein Fächer für jeden. Jeder Vorfahre hat einen Namen, in den äußeren Ringen in kleiner Schrift zum Lesen beim Vergrößern ([A6.4.3](A6-views.md#A6.4.3)) |
 | `Für andere Programme/Stammbaum.ged` | der Ausschnitt im GEDCOM-Format |
 
 - Jeder Teil außer dem Begleitbrief lässt sich abschalten; standardmäßig sind alle an, mit Fotos. Der Assistent

@@ -35,6 +35,11 @@ zeigen, sendet die Forschung über die Brücke.
 - **Ab App 3.22.0:** jeder Abschnitt lässt sich aufklappen, zuklappen oder ausblenden, und die Wahl gilt für das Panel
   und die Übersicht ([S4.1.2](#S4.1.2)). **Wartet auf Bearbeitung** klappt sich auch bei einem neuen Eintrag nicht
   von selbst auf.
+- **Ab Forschung 1.38.0:** eine Änderung einer Einstellung der Forschung (aus der App, dem Menü oder dem Terminal)
+  steht in **Verlauf** und **Letzte Änderungen** mit ihrem Namen und Wert in der Sprache der Forschung („In der
+  Forschung ausgeschaltet: Rückfrage vor dem Sortieren des Materials“, „Einstellung der Forschung geändert: … – …“,
+  „Einstellung der Forschung auf den Standard zurückgesetzt: …“), nicht mehr als Schlüssel (`sort.confirm`). Ein
+  Schlüssel, den strom nicht benennt, bleibt wie bisher.
 - **Ab App 3.27.0:** mit Forschung 1.31.0 zeigt die Zeile in **Jetzt** bei einer Aufgabe, die zu keiner Richtung
   gehört, warum an ihr gearbeitet wird: bei einer Aufgabe, die einer Richtung nur hilft, welcher und wie („hilft der
   Richtung Vorfahren: Jan Horák · verbindet Personen mit dem Baum“; außerdem „eine Frage der Richtung“, „wie der
@@ -81,6 +86,7 @@ zeigen, sendet die Forschung über die Brücke.
   und nicht in den Zahlen ([R6.2.1](R6-awaiting-action.md#R6.2.1)). Mit einer älteren Forschung sind die Zeilen wie
   bisher.
 
+<!-- zdroj: 1.38.0: research:1.38.0 src/core/changelog.ts, src/core/phrases.ts · cs.json log.setting.on, log.setting.off, log.setting.to, log.setting.default, log.setting.name.* · CHANGELOG.cs.md 1.38.0 „Materiál roztříděný jednou, nastavení výzkumu slovy“ -->
 <!-- zdroj: app:v3.21.2 src/ui/research-ui.ts:223 PANEL_CHANGES, (3.28.0: app 8da3f11e MINI_OPEN_KEY strom-research-mini-open, miniPanelFolded, rememberMiniPanelFolded, ne na telefonu; otevřený Přehled panel nerozbalí), :227 AUTO_FOLD, :3326 appendQueueSection(…, 3), renderLivePanel, renderIdleResearchPanel · src/ui/research-overview-ui.ts:5 (≥1280), :51 FOLDED_BY_DEFAULT, :53 GROUP_MS, :59 MAX_STEPS, :74, :309-311 · strings.ts live.overviewTitle, research.panelLabel, research.stop, research.atWork, research.queue · 3.27.0 Teď: app 4e4f6d8c src/research-link.ts WORKING_HELPS_FEATURE (working.helps), sanitizeWorking (helps jen s linií, branch) · src/ui/research-offline-ui.ts workingWhyText (helps → qWhyHelps + qWhyHow / qWhyHowBranch; větev mimo linie → qWhyOutBranch, ve skupině qWhyHowBranch) · src/ui/research-overview-ui.ts (Teď: důvod místo názvu linie) · strings.ts live.qWhyHelps, qWhyHow.*, qWhyHowBranch, qWhyOutBranch · spec 036 K1.8 · malý panel: app 2c018779 src/ui/research-ui.ts, research-directions-ui.ts (pod nadpisem linie jen jak) · 3.27.0 spec 057: app f05fff8e src/ui/research-actions-ui.ts overviewRows (research-item-overview první; stop při sledování, jinak followLive, ne bez agenta), src/ui/tree-actions.ts researchOverview · 8d564b35 src/ui/tree-overview.ts treeOverviewResearchLinkHtml (live.researchLink v záhlaví focus) · 28bbebeb src/ui/live-section-prefs.ts TOP_DEFAULTS (month.price false), research-overview-ui.ts appendOverviewSummary, strings.ts live.spendSessions, spendAmount · 87a6ea88 live.dirWorkedOn · strings.ts live.openOverview · 3.31.0: app 7be40d24 src/ui/landscape-panel-fold.ts (MQ_PHONE_LANDSCAPE, jen rozbalený panel, images nebo toast message, nerozbalí se sám, nepamatuje se) · SPEC.md 1120-app-108-diry · spec 116 · 3.31.0 spec 127: app:f89b5166, 040e42e6 src/research-holds.ts workingHoldText, waitsText, src/ui/research-ui.ts pausedText (statePaused · waitsArchive), workingHoldEl, src/ui/research-overview-ui.ts:921, src/research-link.ts features task.holds, archive.holds · strings.ts live.holdLast, holdFreeBy, waitsArchive · research cs.json who.agent · 3.32.0: app:7a10c93f (working[].saving jen s working.saving: kniha, dvě celá čísla, saved ≤ of) strings.ts live.workingSaving · research:81de7cdb src/core/live.ts working[].saving, feature working.saving -->
 
 <a id="S4.1.1"></a>
@@ -1328,7 +1334,16 @@ in der Reihenfolge, in der sie gemacht werden. Das Ergebnis sind Dateien in eine
 - **Ab App 3.32.0 mit Forschung 1.37.0:** bei einer Aufgabe, die an den Agenten zurückgehen kann, stehen unter dem
   Block die Zeile **Jetzt** und **Erneut über den Agenten versuchen**; als Hauptaktion macht sie den Schritt **Bilder
   hinzufügen** umrandet ([S4.4.14](#S4.4.14)).
+- **Ab App 3.33.0:** eine Aufgabe, die die Anzahl der Bilder nicht kennt, hat beim Stand der Bilder den Satz „Die
+  Aufgabe kennt die Anzahl der Bilder nicht. Wenn alle da sind, bringt „Alle Bilder hinzugefügt“ sie zurück in die
+  Warteschlange.“ und neben **Bilder nicht erhältlich…** die Schaltfläche **Alle Bilder hinzugefügt**. Sie schickt der
+  Forschung die feste Antwort „Alle Bilder sind hochgeladen.“, mit **Notiz (optional)**, und die Aufgabe geht wie nach
+  jeder Antwort zurück in die Warteschlange ([R6.7](R6-awaiting-action.md#R6.7)); auf dem Telefon öffnet sie sich in
+  einem eigenen Blatt. Die Schaltfläche gibt es nur, wo die Brücke Antworten annimmt; sonst lautet der Satz nur „Die
+  Aufgabe kennt die Anzahl der Bilder nicht.“ Eine Aufgabe, die ihre Anzahl kennt, kommt wie bisher von selbst
+  zurück, sobald alle Bilder gespeichert sind.
 
+<!-- zdroj: 3.33.0: app:b274a925 src/ui/waiting-task-ui.ts, src/ui/waiting-answer-form.ts, src/research-waiting.ts · strings.ts waitingTask.unknownHint, unknownHintNoAnswer, allImages, allImagesText, allImagesNote · CHANGELOG.cs.md 3.33.0 Výzkum a materiály -->
 <!-- zdroj: app:449e6962, 429839f0 src/ui/waiting-task-ui.ts waitingTakesImages (waitingActions images přes most), waitingAnswerTexts (answerImagesLabel, answerImagesHint), waitingDeliverEl (věta deliverSentence, phone → deliverPhone bez kroků, kroky deliverSteps web → folder → images, krok ② books.folderBook přes odkaz book jen s book.folder, jinak openFolder task?do=folder se značkou, ③ haveImages waiting-action--primary → openWaitingImages, deliver-pair šipka s krokem, is-column), panel dialog (column, upload: true, title haveImages) · src/research-waiting.ts waitingForImages (images, web s inbox), waitingDeliver (chybějící čísla jen u detail full; kniha jen ze seznamu se složkou), deliverSentence, deliverWebUrl (w.url, jinak bookWebUrl), deliverSteps · src/ui/research-overview-ui.ts appendWaitingTaskActions deliver (answer → link-button cannotGet, ostatní pod ⋯, na telefonu nic pod ⋯) · strings.ts live.waitingTask.deliverLabel, deliverBook, deliverTask, deliverBookAny, deliverTaskAny, deliverPhone, stepAria, cannotGet, answerImagesLabel, answerImagesHint · e2e/waiting-images.spec.ts, overview-waiting-books.spec.ts · ZADANI_DEV_knihy-zahlavi.md §5 · dirigent:prace/1117-app-knihy-zahlavi (D12, D13) -->
 
 <a id="S4.4.8"></a>
@@ -1835,7 +1850,9 @@ immer im Terminal der Forschung bestätigt, auch wenn es mit einem Klick in der 
     der Linien und der Warteschlange. Ab Forschung 1.36.0 kann die Arbeit des Agenten ohne Preis in Geld ohne
     Bestätigung starten ([S4.5.5](#S4.5.5)); das schaltet nur der Mensch ein: im Terminal, oder ab App 3.32.0 mit
     Forschung 1.37.0 nach einer Bestätigung in der App auf dem Computer mit der Forschung ([S4.4.15](#S4.4.15)).
-  - Auf dem Telefon gibt es keine Links; geantwortet wird in der Forschung am Computer ([S5](S5-phone.md)).
+  - Auf dem Telefon gibt es keine Links; geantwortet wird in der Forschung am Computer ([S5](S5-phone.md)). Ab
+    Forschung 1.38.0 (App 3.33.0) startet ein Gerät mit der Forschung in der Strom-App den Agenten im Terminal am
+    Computer ([S5.13](S5-phone.md#S5.13)).
 - **Gilt seit:** App 3.4.0 (Forschung 1.6.0)
 - **Ab App 3.22.0:** mit der Forschung 1.26.0 gehen ohne Terminal die Linien ([S4.3.1](#S4.3.1)), die Arbeit
   außerhalb der Linien nach Zweigen

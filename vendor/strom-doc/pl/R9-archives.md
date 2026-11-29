@@ -689,9 +689,13 @@ z badania 1.35.0. Rodzina Horáków jest zmyślona.
 - Archiwum: tylko ręcznie, tylko przez przeglądarkę człowieka; robots.txt imiennie blokuje narzędzia AI.
 - Zadanie zawsze czeka na skany, które zapisuje człowiek. Zgoda tego nie otwiera; nie wolno tam wchodzić ani
   przeglądarce agenta, ani pobieraniu stron.
+- **Od badania 1.38.0:** agent zna limity archiwum z jednego adresu IP, takie same dla człowieka i systemu
+  automatycznego (odpowiedź archiwum z 27.11.2026; środki mogą się jeszcze zmienić): najwyżej 2 skany na sekundę,
+  najwyżej jedna paczka ZIP naraz i najwyżej 10 paczek ZIP w ciągu 24 godzin. Trzyma się ich i nigdy nie proponuje
+  drogi obejścia (więcej paczek dziennie, kilka naraz, szybciej skany).
 - **Obowiązuje od:** badanie 1.27.0
 
-<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/) · src/core/terms.ts allows (browserOnly + manual) -->
+<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/; 1.38.0: scope s limity, checked 2026-11-27; CHANGELOG.cs.md 1.38.0 „Agent se zorientuje“) · src/core/terms.ts allows (browserOnly + manual) -->
 
 <a id="R9.10.4"></a>
 ### R9.10.4 Matricula

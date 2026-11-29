@@ -2,7 +2,7 @@
 # S1 Połączenie aplikacji i badania
 
 Jak aplikacja Strom łączy się z badaniem na tym samym komputerze, jakie rodzaje drzew z tego powstają i co się dzieje,
-gdy połączenie nie działa. Opisuje aplikację Strom 3.21.2 (i badanie 1.25.2). Zmiany z nowszej wersji mają przy sobie jej numer. Co dzieje się ze zmianami po połączeniu, opisuje [S2](S2-edits-from-the-app.md), telefon
+gdy połączenie nie działa. Opisuje aplikację Strom 3.21.2 (i badanie 1.25.2). Zmiany z nowszej wersji mają przy sobie jej numer. Co dzieje się ze zmianami po połączeniu, opisuje [S2](S2-edits-from-the-app.md), telefon i inne urządzenia
 [S5](S5-phone.md).
 
 <a id="S1.1"></a>

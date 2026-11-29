@@ -181,7 +181,8 @@ Oddíl **Mapa** ukáže dům (přiblížení 17), nebo obec, když poloha domu n
 
 **Uložit HTML** na stránce domu otevře dialog **Uložit stránku domu**. **Uložit** uloží stránku jako jeden soubor
 (např. `belokamen-cp-16.html`) bez mapových dlaždic ze sítě; poloha je výřez mapy přímo v souboru
-([S10.3.4](#S10.3.4)), fotky domu a obce se načtou z webu, nebo jsou jen odkazem ([S10.7.1](#S10.7.1)). Uložená
+([S10.3.4](#S10.3.4)), fotky domu a obce se vloží do souboru, načtou z webu, nebo jsou jen odkazem
+([S10.7.1](#S10.7.1)). Uložená
 stránka domu, kniha a stránky rodu chrání žijící a lidi posledních zhruba 100 let.
 
 - **Dialog Uložit stránku domu:**
@@ -189,7 +190,9 @@ stránka domu, kniha a stránky rodu chrání žijící a lidi posledních zhrub
     [S11.3](S11-protecting-living-people.md#S11.3); režimy [S11.2](S11-protecting-living-people.md#S11.2)). Má-li dům
     žijící nebo lidi posledních zhruba 100 let, stojí pod ním „Platí pro jména žijících a lidí posledních ~100 let;
     jejich ostatní údaje se ukazují jako dnes (jen jméno). Vyprávění domu se nepřepisuje.“;
-  - přepínač **Fotky domů z webu**: „Načtou se při otevření souboru; bez internetu zůstane popisek s odkazem.“;
+  - přepínač **Fotky domů z webu**: „Při ukládání se vloží do souboru; fotka, kterou se stáhnout nepodaří, se načte
+    z webu při otevření souboru.“, s **Načíst z webu** v Nastavení „Načtou se při otevření souboru; bez internetu
+    zůstane popisek s odkazem.“ ([S10.7.1](#S10.7.1));
   - přepínač **Poloha a mapa domu**, jen u domu s polohou: „Výřezy vrstev mapy jako obrázky v souboru, bod,
     souřadnice a odkazy na jiné mapy; vypnuto: jen obec.“ U ručně skryté polohy místo něj „Poloha domu je skrytá
     ručně; soubor uvede jen obec.“;
@@ -514,7 +517,8 @@ obce**, na kterém dům nejspíš je, **pramen v ruce**, který stavení popisuj
 - **Materiál k hotovému domu** (se zapnutou Historií domů a Podobou domů) založí úkol podoby („k domu přibyl
   materiál po jeho rešerši“).
 - **Ve výstupech:** podoba je i v uložené stránce domu, v kapitole **Domy** knihy a ve stránkách rodu; obrázky domu
-  s licencí a obrázky obce podle nastavení **Fotky z webu ve výstupech** ([S10.7.1](#S10.7.1)).
+  s licencí a obrázky obce podle nastavení **Fotky z webu ve výstupech**: vložené do souboru, načtené z webu, nebo
+  jen popisek s odkazem ([S10.7.1](#S10.7.1)).
 - **Hranice:**
   - úkol podoby po vyžádaném domu je také vyžádaný (neodkládá se), na vršek fronty ale nejde;
   - s Podobou domů vypnutou zůstane jen krátká podoba;
@@ -534,24 +538,40 @@ Uložená stránka domu ([S10.3.2](#S10.3.2)), kapitola **Domy** v knize a strá
 popisek: co ukazuje (u obrázku obce), autor, licence a odkaz na jeho adresu na webu.
 
 - **Nastavení Fotky z webu ve výstupech** platí pro všechny tři výstupy jako výchozí a pamatuje si ho tento prohlížeč:
-  - **Načíst z webu** (výchozí): soubor obrázek při otevření načte z jeho adresy na webu, nad popiskem s odkazem;
+  - **Vložit do souboru** (výchozí): obrázky se při ukládání stáhnou a vloží do souboru, takže se ukážou i bez sítě,
+    třeba v náhledu souboru v telefonu. Vložený obrázek má nejvýš 800 px na delší straně (JPEG, s průhledností PNG,
+    nebo původní soubor, když je menší). Každá adresa se při jednom uložení stahuje jednou, nejvýš 10 s;
+  - **Načíst z webu**: soubor obrázek při otevření načte z jeho adresy na webu, nad popiskem s odkazem;
   - **Jen odkaz**: jen popisek a odkaz.
-- **Dialog Kniha a stránky** má přepínač **Fotky domů z webu** (zapnuto = **Načíst z webu**). Je to totéž
-  nastavení: přepnutí v dialogu změní i Nastavení. Ukáže se jen, když dům výběru má obrázek:
+- **Obrázek, který se stáhnout nepodaří** (bez sítě, chyba, web ho nevydá, déle než 10 s), zůstane v souboru jako
+  obrázek z webu a načte se při otevření souboru; ukládání pokračuje bez dotazu. Popisek s autorem, licencí
+  a odkazem zůstává u každého obrázku.
+- **Kdy se vkládá:** při uložení souboru: **Uložit** v **Uložit stránku domu**, **Uložit jako HTML** a sdílení
+  z okna knihy, soubor rodinných stránek (jeden soubor i sada ZIP). Okno knihy a tisk z něj načítají obrázky z webu.
+- **Dialog Kniha a stránky** má přepínač **Fotky domů z webu**: zapnuto = **Vložit do souboru** (nebo **Načíst
+  z webu**, když je to zvolené v Nastavení), vypnuto = **Jen odkaz**. Je to totéž nastavení: přepnutí v dialogu
+  změní i Nastavení. Ukáže se jen, když dům výběru má obrázek:
   - kniha: v **Části knihy** pod **Poloha a mapa domů**, jen s částí **Domy**;
   - stránky rodu: u volby **Domy**, jen s **V rodinných stránkách, propojené s osobami**.
-- **Dialog Uložit stránku domu** má přepínač **Fotky domů z webu** vždy: „Načtou se při otevření souboru; bez
-  internetu zůstane popisek s odkazem.“ Každé otevření začne z Nastavení; volba platí jen pro tento soubor
-  a Nastavení nemění ([S10.3.2](#S10.3.2)).
-- **Bez sítě** obrázek v souboru nezabere místo a zůstane popisek s odkazem.
+- **Dialog Uložit stránku domu** má přepínač **Fotky domů z webu** vždy: „Při ukládání se vloží do souboru; fotka,
+  kterou se stáhnout nepodaří, se načte z webu při otevření souboru.“ (s **Načíst z webu** v Nastavení „Načtou se
+  při otevření souboru; bez internetu zůstane popisek s odkazem.“). Každé otevření začne z Nastavení; volba platí
+  jen pro tento soubor a Nastavení nemění ([S10.3.2](#S10.3.2)). Během stahování ukazuje tlačítko **Ukládá se…**.
+- **Bez sítě** obrázek z webu v souboru nezabere místo a zůstane popisek s odkazem.
 - **Hranice:**
+  - volba uložená dřív jako **Načíst z webu** zůstane **Načíst z webu**;
+  - dar ([A7.9](A7-book-pages-and-export.md#A7.9)) fotky domů z webu nenese: výsledky domů od výzkumu nečte
+    ([S10.10](#S10.10));
   - obrázek domu jen s licencí; obrázek domu i obce jen s adresou `http` nebo `https`;
   - kniha dá každý obrázek jednou: obrázek obce, který už stojí u dřívějšího domu kapitoly, se neopakuje;
-  - soubor nenačítá skripty, písma ani rámce zvenku; obrázek se načítá bez údaje, odkud se otevírá;
+  - soubor nenačítá skripty, písma ani rámce zvenku; obrázek se načítá i stahuje bez údaje, odkud se otevírá, a bez
+    přihlašovacích údajů;
   - v okně aplikace se obrázky načítají vždy, nastavení platí jen pro soubory.
-- **Ovládání:** aplikace: **Nastavení → Data a soukromí → Fotky z webu ve výstupech** (**Načíst z webu** / **Jen
-  odkaz**); dialog **Kniha a stránky** → **Fotky domů z webu**; **Uložit stránku domu** → **Fotky domů z webu**.
+- **Ovládání:** aplikace: **Nastavení → Data a soukromí → Fotky z webu ve výstupech** (**Vložit do souboru** /
+  **Načíst z webu** / **Jen odkaz**); dialog **Kniha a stránky** → **Fotky domů z webu**; **Uložit stránku domu** → **Fotky domů z webu**.
 - **Platí od:** aplikace 3.33.0
+
+<!-- zdroj Vložit do souboru: app:cec37037 src/web-pictures.ts (WEB_PICTURE_TIMEOUT_MS 10 s, WEB_PICTURE_EDGE_PX 800, WEB_PICTURE_PARALLEL 4, JPEG / PNG s průhledností / vlastní bajty, cache na jedno uložení, referrerPolicy no-referrer, credentials omit, nepřišlý obrázek zůstane <img> z webu; Commons přes API origin=*) · src/settings.ts getOutputWebPhotos (undefined → embed, true → load, false → link), setOutputWebPhotos (přepínač: zapnuto embed, kromě load), isOutputWebPhotosEmbed · src/ui/house-page-ui.ts (fileHintEmbed / fileHint podle Nastavení, runBusy busy.saving) · src/ui/book-ui.ts saveOrShareBook (jen soubor z okna knihy) · src/ui/family-pages-ui.ts buildPagesFile webPictureEmbedder (jeden soubor i ZIP) · src/gift-package.ts bez embed (houseResearch null) · index.html output-web-photos embed · strings.ts outputWebPhotos.embed, settingHint, fileHintEmbed, bookSwitchHint · CHANGELOG.cs.md 3.33.0 Domy · dirigent:spec/145 T8 -->
 
 <!-- zdroj: app:51223455 src/ui/house-page-ui.ts showHouseSaveDialog house-photos (outputWebPhotos.bookSwitch, fileHint, z isOutputWebPhotos, HouseSaveChoice.webPhotos) · app:45d99711 src/settings.ts isOutputWebPhotos (výchozí true), setOutputWebPhotos · index.html output-web-photos-setting (settings.groupData) · src/ui/misc.ts output-web-photos · src/house-page.ts housePicturesOf, webPictures (c.app vždy), pictureImg (alt "", referrerpolicy no-referrer, bez onerror), look.images jen s license, town.pictures safeHttpUrl · src/book-houses.ts picturesHtml (seen: obrázek jednou za kapitolu, P.lookPictures) · src/ui/book-ui.ts book-house-photos (kniha: avail.houses && parts.houses && housePicturesOf; stránky: houses === 'pages'), data-switch webPhotos → SettingsManager · strings.ts outputWebPhotos.setting, load, link, settingHint, bookSwitch, bookSwitchHint; book.dialogTitle, dlg.parts, dlg.houseMaps · dirigent:spec/145 T8, prace/1128-app-dum-export-navrh-fotky -->
 
@@ -640,7 +660,8 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
   - stránky berou domy s historií podle prahu ([S10.1](#S10.1)), kniha i domy s hotovou historií z výzkumu;
   - výběr **Dům** jen ve stromu s domem s číslem a jen pro knihu; dar ([A7.9](A7-book-pages-and-export.md#A7.9))
     ani obrázek ho nemají;
-  - stránky a kniha v daru berou domy podle zapamatované volby knihy a stránek, bez výsledků výzkumu domů; polohu
+  - stránky a kniha v daru berou domy podle zapamatované volby knihy a stránek, bez výsledků výzkumu domů (ani fotek
+    domů z webu, [S10.7.1](#S10.7.1)); polohu
     a mapu domů dají podle přepínače daru **Poloha a mapa domů**, ne podle volby knihy ([S10.3.4](#S10.3.4)).
 - **Ovládání:** aplikace: export **Kniha rodu** → **Dům**, část **Domy**, **Rejstřík domů**, **Poloha a mapa
   domů**, **Fotky domů z webu**, **Vyprávění o domech se žijícími osobami**; stránky rodu a stránky stromu →

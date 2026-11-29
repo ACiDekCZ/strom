@@ -48,7 +48,9 @@ Each tree from the research has its own way of sending. It is chosen in the wind
     the edits stay in the app.
   - After switching from **Only load from the research**, the first send is always manual through **What will be
     sent**.
-  - Edits are sent only from the computer on which the research runs. A phone does not send edits ([S5](S5-phone.md)).
+  - Edits are sent only from the computer on which the research runs, and from research 1.38.0 (app 3.33.0) also
+    from a device with the research in the Strom app ([S5.14](S5-phone.md#S5.14)). The app opened on a phone from the
+    web does not send edits ([S5.7](S5-phone.md#S5.7)).
 - **Controls:** app: **Research → Other actions → Research for this tree… → Sending changes**; the button **Send**
   (**Send to research**); **Send now**; **Send without preview next time**
 - **Since:** app 3.9.0 (research 1.12.0); sending on leaving the page from app 3.16.0

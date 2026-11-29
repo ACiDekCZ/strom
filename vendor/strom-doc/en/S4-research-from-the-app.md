@@ -31,6 +31,10 @@ through the bridge.
 - **Since:** app 3.5.0
 - **From app 3.22.0:** each section can be expanded, collapsed or hidden, and the choice holds for the panel and the
   overview ([S4.1.2](#S4.1.2)). **Awaiting action** does not expand by itself, not even with a new item.
+- **From research 1.38.0:** a change of a research setting (from the app, the menu or the terminal) stands in
+  **Progress** and **Latest changes** by its name and value in the research's language ("Turned off in the research:
+  Question before the material is sorted", "Setting of the research changed: … – …", "Setting of the research back to
+  its default: …"), no longer as its key (`sort.confirm`). A key strom does not name stays as before.
 - **From app 3.27.0:** with research 1.31.0 the row in **Now** shows, at a task of no direction, why it is being
   worked on: at a task that only helps a direction, which one and how ("helps the direction Ancestors: Jan Horák ·
   connects people to the tree"; also "a question of the direction", "as the agent says", "spouse of an ancestor",
@@ -75,6 +79,7 @@ through the bridge.
   grows with the images. Such a task is not in **Awaiting action** nor in the counts
   ([R6.2.1](R6-awaiting-action.md#R6.2.1)). With an older research the rows are as before.
 
+<!-- zdroj: 1.38.0: research:1.38.0 src/core/changelog.ts, src/core/phrases.ts · cs.json log.setting.on, log.setting.off, log.setting.to, log.setting.default, log.setting.name.* · CHANGELOG.cs.md 1.38.0 „Materiál roztříděný jednou, nastavení výzkumu slovy“ -->
 <!-- zdroj: app:v3.21.2 src/ui/research-ui.ts:223 PANEL_CHANGES, (3.28.0: app 8da3f11e MINI_OPEN_KEY strom-research-mini-open, miniPanelFolded, rememberMiniPanelFolded, ne na telefonu; otevřený Přehled panel nerozbalí), :227 AUTO_FOLD, :3326 appendQueueSection(…, 3), renderLivePanel, renderIdleResearchPanel · src/ui/research-overview-ui.ts:5 (≥1280), :51 FOLDED_BY_DEFAULT, :53 GROUP_MS, :59 MAX_STEPS, :74, :309-311 · strings.ts live.overviewTitle, research.panelLabel, research.stop, research.atWork, research.queue · 3.27.0 Teď: app 4e4f6d8c src/research-link.ts WORKING_HELPS_FEATURE (working.helps), sanitizeWorking (helps jen s linií, branch) · src/ui/research-offline-ui.ts workingWhyText (helps → qWhyHelps + qWhyHow / qWhyHowBranch; větev mimo linie → qWhyOutBranch, ve skupině qWhyHowBranch) · src/ui/research-overview-ui.ts (Teď: důvod místo názvu linie) · strings.ts live.qWhyHelps, qWhyHow.*, qWhyHowBranch, qWhyOutBranch · spec 036 K1.8 · malý panel: app 2c018779 src/ui/research-ui.ts, research-directions-ui.ts (pod nadpisem linie jen jak) · 3.27.0 spec 057: app f05fff8e src/ui/research-actions-ui.ts overviewRows (research-item-overview první; stop při sledování, jinak followLive, ne bez agenta), src/ui/tree-actions.ts researchOverview · 8d564b35 src/ui/tree-overview.ts treeOverviewResearchLinkHtml (live.researchLink v záhlaví focus) · 28bbebeb src/ui/live-section-prefs.ts TOP_DEFAULTS (month.price false), research-overview-ui.ts appendOverviewSummary, strings.ts live.spendSessions, spendAmount · 87a6ea88 live.dirWorkedOn · strings.ts live.openOverview · 3.31.0: app 7be40d24 src/ui/landscape-panel-fold.ts (MQ_PHONE_LANDSCAPE, jen rozbalený panel, images nebo toast message, nerozbalí se sám, nepamatuje se) · SPEC.md 1120-app-108-diry · spec 116 · 3.31.0 spec 127: app:f89b5166, 040e42e6 src/research-holds.ts workingHoldText, waitsText, src/ui/research-ui.ts pausedText (statePaused · waitsArchive), workingHoldEl, src/ui/research-overview-ui.ts:921, src/research-link.ts features task.holds, archive.holds · strings.ts live.holdLast, holdFreeBy, waitsArchive · research cs.json who.agent · 3.32.0: app:7a10c93f (working[].saving jen s working.saving: kniha, dvě celá čísla, saved ≤ of) strings.ts live.workingSaving · research:81de7cdb src/core/live.ts working[].saving, feature working.saving -->
 
 <a id="S4.1.1"></a>
@@ -1234,7 +1239,15 @@ which they are done. The result is files in a folder, not an answer.
 - **From app 3.32.0 with research 1.37.0:** with a task that can be returned to the agent, the line **Now** and
   **Retry with the agent** stand under the block; as the main action it makes the step **Add images** outlined
   ([S4.4.14](#S4.4.14)).
+- **From app 3.33.0:** a task that does not know the number of images has, at the state of the images, the sentence
+  "The task does not know how many images there are. Once all are in, “All images added” sends it back to the queue."
+  and, beside **Images can’t be obtained…**, the button **All images added**. It sends the research the fixed answer
+  "All images are uploaded.", with **Note (optional)**, and the task goes back to the queue as after any answer
+  ([R6.7](R6-awaiting-action.md#R6.7)); on a phone it opens in a sheet of its own. The button is there only where the
+  bridge takes answers; otherwise the sentence is only "The task does not know how many images there are." A task that
+  knows its number comes back by itself as before once all images are saved.
 
+<!-- zdroj: 3.33.0: app:b274a925 src/ui/waiting-task-ui.ts, src/ui/waiting-answer-form.ts, src/research-waiting.ts · strings.ts waitingTask.unknownHint, unknownHintNoAnswer, allImages, allImagesText, allImagesNote · CHANGELOG.cs.md 3.33.0 Výzkum a materiály -->
 <!-- zdroj: app:449e6962, 429839f0 src/ui/waiting-task-ui.ts waitingTakesImages (waitingActions images přes most), waitingAnswerTexts (answerImagesLabel, answerImagesHint), waitingDeliverEl (věta deliverSentence, phone → deliverPhone bez kroků, kroky deliverSteps web → folder → images, krok ② books.folderBook přes odkaz book jen s book.folder, jinak openFolder task?do=folder se značkou, ③ haveImages waiting-action--primary → openWaitingImages, deliver-pair šipka s krokem, is-column), panel dialog (column, upload: true, title haveImages) · src/research-waiting.ts waitingForImages (images, web s inbox), waitingDeliver (chybějící čísla jen u detail full; kniha jen ze seznamu se složkou), deliverSentence, deliverWebUrl (w.url, jinak bookWebUrl), deliverSteps · src/ui/research-overview-ui.ts appendWaitingTaskActions deliver (answer → link-button cannotGet, ostatní pod ⋯, na telefonu nic pod ⋯) · strings.ts live.waitingTask.deliverLabel, deliverBook, deliverTask, deliverBookAny, deliverTaskAny, deliverPhone, stepAria, cannotGet, answerImagesLabel, answerImagesHint · e2e/waiting-images.spec.ts, overview-waiting-books.spec.ts · ZADANI_DEV_knihy-zahlavi.md §5 · dirigent:prace/1117-app-knihy-zahlavi (D12, D13) -->
 
 <a id="S4.4.8"></a>
@@ -1721,7 +1734,9 @@ research's terminal, even when it starts with a click in the app.
     actions of directions and of the queue. From research 1.36.0 the agent's work without a price in money can start
     without confirmation ([S4.5.5](#S4.5.5)); only a person turns this on: in the terminal, or from app 3.32.0 with
     research 1.37.0 after a confirmation in the app on the computer with the research ([S4.4.15](#S4.4.15)).
-  - On a phone there are no links; answers are given in the research on the computer ([S5](S5-phone.md)).
+  - On a phone there are no links; answers are given in the research on the computer ([S5](S5-phone.md)). From
+    research 1.38.0 (app 3.33.0) a device with the research in the Strom app starts the agent in the terminal on the
+    computer ([S5.13](S5-phone.md#S5.13)).
 - **Since:** app 3.4.0 (research 1.6.0)
 - **From app 3.22.0:** with research 1.26.0 directions ([S4.3.1](#S4.3.1)), work outside the directions by branches
   ([S4.3.2](#S4.3.2)) and a task's place in the queue ([S4.2](#S4.2)) go without the terminal.

@@ -51,8 +51,9 @@ Stammbaum**, Abschnitt **Änderungen senden**.
     rechtzeitig geantwortet**; die Änderungen bleiben in der App.
   - Nach dem Umschalten von **Nur aus der Forschung laden** geht das erste Senden immer von Hand über **Was
     gesendet wird**.
-  - Gesendet wird nur vom Computer, auf dem die Forschung läuft. Das Telefon sendet keine Änderungen
-    ([S5](S5-phone.md)).
+  - Gesendet wird nur vom Computer, auf dem die Forschung läuft, und ab Forschung 1.38.0 (App 3.33.0) auch von
+    einem Gerät mit der Forschung in der Strom-App ([S5.14](S5-phone.md#S5.14)). Die auf dem Telefon aus dem Web
+    geöffnete App sendet keine Änderungen ([S5.7](S5-phone.md#S5.7)).
 - **Bedienung:** App: **Forschung → Weitere Aktionen → Forschung für diesen Stammbaum… → Änderungen senden**;
   Schaltfläche **Senden** (**An Forschung senden**); **Jetzt senden**; **Nächstes Mal ohne Vorschau senden**
 - **Gilt seit:** App 3.9.0 (Forschung 1.12.0); Senden beim Verlassen der Seite seit App 3.16.0

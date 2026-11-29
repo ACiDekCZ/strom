@@ -737,9 +737,14 @@ Stufen und Grenzen stammen aus der Liste der Archive der Forschung 1.27.0, DigiA
 - Archiv: nur von Hand, nur über den Browser eines Menschen; robots.txt sperrt KI-Werkzeuge namentlich.
 - Die Aufgabe wartet immer auf Bilder, die der Mensch speichert. Eine Erlaubnis öffnet das nicht; weder der Browser
   des Agenten noch ein Webabruf darf dorthin.
+- **Ab Forschung 1.38.0:** der Agent kennt die Grenzen des Archivs von einer IP-Adresse aus, gleich für einen
+  Menschen und ein automatisiertes System (Antwort des Archivs vom 27. 11. 2026; die Maßnahmen können sich noch
+  ändern): höchstens 2 Bilder pro Sekunde, höchstens ein ZIP-Paket gleichzeitig und höchstens 10 ZIP-Pakete in
+  24 Stunden. Er hält sich daran und schlägt nie einen Weg darum herum vor (mehr Pakete am Tag, mehrere gleichzeitig,
+  schnellere Bilder).
 - **Gilt seit:** Forschung 1.27.0
 
-<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/) · src/core/terms.ts allows (browserOnly + manual) -->
+<!-- zdroj: research:assets/archives.json ebadatelna.soapraha.cz (manual, browserOnly, disallow /d/ /a/; 1.38.0: scope s limity, checked 2026-11-27; CHANGELOG.cs.md 1.38.0 „Agent se zorientuje“) · src/core/terms.ts allows (browserOnly + manual) -->
 
 <a id="R9.10.4"></a>
 ### R9.10.4 Matricula

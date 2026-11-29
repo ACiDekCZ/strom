@@ -4,7 +4,7 @@
 Wie sich die Strom-App mit der Forschung auf demselben Computer verbindet, welche Arten von Stammbäumen dabei
 entstehen und was geschieht, wenn die Verbindung nicht geht. Beschrieben werden die Strom-App 3.21.2 (und die
 Forschung 1.25.2). Änderungen aus einer neueren Version tragen deren Nummer. Was nach der Verbindung mit Änderungen
-geschieht, beschreibt [S2](S2-edits-from-the-app.md), das Telefon [S5](S5-phone.md).
+geschieht, beschreibt [S2](S2-edits-from-the-app.md), das Telefon und andere Geräte [S5](S5-phone.md).
 
 <a id="S1.1"></a>
 ## S1.1 Die Brücke der Forschung läuft nur auf diesem Computer
