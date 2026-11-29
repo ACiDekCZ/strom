@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.34.0
+
+*Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
+
+- **Vějíř**: vějíř předků s mnoha generacemi jde na telefonu přiblížit tak, aby se dala přečíst jména ve vnějším kruhu.
+- **Zpět a vpřed**: tlačítka zpět a vpřed u pohledu a tlačítko *Zpět* v oznámení *Zaměřeno na* mají vlastní ikony šipek místo znaků, které některé telefony kreslily jako barevné emoji.
+
 ## 3.33.0
 
 *Vydáno 29. listopadu 2026.*

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.34.0
+
+*Diese Version ist in Vorbereitung; dieser Abschnitt wächst mit jeder Testversion.*
+
+- **Fächer**: Ein Ahnenfächer mit vielen Generationen lässt sich auf dem Telefon so weit vergrößern, dass die Namen im äußersten Ring lesbar sind.
+- **Zurück und Vor**: Die Schaltflächen Zurück und Vor der Ansicht und die Schaltfläche *Zurück* im Hinweis *Fokussiert auf* zeigen eigene Pfeilsymbole statt Zeichen, die manche Telefone als farbige Emoji darstellten.
+
 ## 3.33.0
 
 *Veröffentlicht am 29. November 2026.*

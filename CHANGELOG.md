@@ -2,6 +2,13 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.34.0
+
+*This version is in preparation; this section grows with every test version.*
+
+- **Fan**: an ancestor fan with many generations zooms in far enough on a phone for the names in its outermost ring to be read.
+- **Back and forward**: the view's back and forward buttons and the *Back* button of the *Focused on* notice show their own arrow icons instead of characters that some phones painted as colour emoji.
+
 ## 3.33.0
 
 *Released 29 November 2026.*

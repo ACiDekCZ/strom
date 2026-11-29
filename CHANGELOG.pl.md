@@ -4,6 +4,13 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.34.0
+
+*Ta wersja jest w przygotowaniu; ta sekcja rośnie z każdą wersją testową.*
+
+- **Wachlarz**: wachlarz przodków z wieloma pokoleniami można na telefonie przybliżyć tak, by dało się odczytać imiona w zewnętrznym kręgu.
+- **Wstecz i dalej**: przyciski wstecz i dalej widoku oraz przycisk *Wróć* w powiadomieniu *W centrum* mają własne ikony strzałek zamiast znaków, które niektóre telefony rysowały jako kolorowe emoji.
+
 ## 3.33.0
 
 *Wydano 29 listopada 2026.*
