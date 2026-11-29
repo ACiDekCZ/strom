@@ -5021,6 +5021,8 @@ export const QUEUE_OWN_FEATURE = 'queue.own';
 export const QUEUE_PAGE_FEATURE = 'queue.page';
 /** `/status.features`: the queue is searched by its bridge (`GET /queue?q=`, with `q`, `match` and `elsewhere`; Strom Research 1.32). */
 export const QUEUE_SEARCH_FEATURE = 'queue.search';
+/** The research diary (`GET <token>/diary`, Strom Research 1.39, spec 142): day by day what was researched and found; only where an agent works. */
+export const DIARY_FEATURE = 'diary';
 /**
  * `/status.features`: "Do next" puts the latest one marked on top, and a write answers what the task's place
  * was (`was`), put back exactly by `{do: 'restore', was}` (Strom Research 1.32).

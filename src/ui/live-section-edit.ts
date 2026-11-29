@@ -53,6 +53,7 @@ export function sectionTitle(surface: EditSurface, key: PrefKey): string {
             case 'queue': return L.queueTitle;
             case 'directions': return L.dirTitleEmpty;
             case 'knows': return L.knowsTitle;
+            case 'diary': return L.diary.editTitle;
         }
     }
     switch (key) {
@@ -62,6 +63,7 @@ export function sectionTitle(surface: EditSurface, key: PrefKey): string {
         case 'queue': return r.queue;
         case 'directions': return L.dirTitleEmpty;
         case 'knows': return L.knowsTitle;
+        case 'diary': return L.diary.editTitle;
     }
 }
 
@@ -73,7 +75,7 @@ function sectionAlias(surface: EditSurface, key: PrefKey): string {
         return '';
     }
     if (key === 'working' || key === 'changes') return L.inOverview(sectionTitle('overview', key));
-    if (key === 'directions' || key === 'knows') return L.onlyInOverview;
+    if (key === 'directions' || key === 'knows' || key === 'diary') return L.onlyInOverview;
     return '';
 }
 
@@ -85,8 +87,8 @@ export function sectionDefaultNote(chosen: SectionPref | undefined, autoFolded: 
 }
 
 /**
- * The editor's rows, all six in the sections' order (one for every place;
- * in the panel and Settings the two the overview alone has say so in their
+ * The editor's rows, all seven in the sections' order (one for every place;
+ * in the panel and Settings the three the overview alone has say so in their
  * note), in each place's words. `now` says how a section shows at the
  * moment (not asked in Settings).
  */
@@ -154,7 +156,7 @@ export function droppedOrder(order: readonly PrefKey[], key: PrefKey, at: number
     return others;
 }
 
-/** What a screen reader hears after a section moved in the editor (all six listed there). */
+/** What a screen reader hears after a section moved in the editor (all seven listed there). */
 export function movedNote(surface: EditSurface, order: readonly PrefKey[], key: PrefKey): string {
     return strings.live.movedSr(sectionTitle(surface, key), order.indexOf(key) + 1, order.length);
 }

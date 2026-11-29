@@ -167,12 +167,12 @@ describe('record v2: the order and the top', () => {
         setSectionPref('waiting', 'collapsed');
         expect(stored()).toEqual({
             v: 2, s: { queue: 'hidden', waiting: 'collapsed' },
-            o: ['queue', 'working', 'waiting', 'directions', 'changes', 'knows'], t: { 'month.price': true },
+            o: ['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows'], t: { 'month.price': true },
         });
         setTopPref('followIn', false);
         expect(stored()).toEqual({
             v: 2, s: { queue: 'hidden', waiting: 'collapsed' },
-            o: ['queue', 'working', 'waiting', 'directions', 'changes', 'knows'], t: { 'month.price': true, followIn: false },
+            o: ['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows'], t: { 'month.price': true, followIn: false },
         });
         // A part switched back to its default is no choice.
         setTopPref('month.price', false);
@@ -200,7 +200,7 @@ describe('record v2: the order and the top', () => {
         const full = sectionPrefsSnapshot();
         const before = resetSectionPrefs();
         expect(before).toEqual(full);
-        expect(before).toEqual({ s: { queue: 'hidden' }, o: ['waiting', 'working', 'directions', 'changes', 'queue', 'knows'], t: { 'month.price': true, followIn: false } });
+        expect(before).toEqual({ s: { queue: 'hidden' }, o: ['waiting', 'working', 'directions', 'changes', 'diary', 'queue', 'knows'], t: { 'month.price': true, followIn: false } });
         expect(stored()).toEqual({ v: 2, s: {} });
         expect(topPrefs()['month.price']).toBe(false);
         expect(sectionOrder()).toEqual([...DEFAULT_ORDER]);
@@ -214,13 +214,15 @@ describe('record v2: the order and the top', () => {
     it('sectionOrder: unknown keys and repeats dropped, missing ones put in after their nearest one before', () => {
         expect(completeOrder(undefined)).toEqual([...DEFAULT_ORDER]);
         // 'knows' after 'queue', 'waiting' after 'working', 'directions' after 'waiting', 'changes' after 'directions'.
-        expect(completeOrder(['queue', 'foo', 'queue', 'working'])).toEqual(['queue', 'knows', 'working', 'waiting', 'directions', 'changes']);
+        expect(completeOrder(['queue', 'foo', 'queue', 'working'])).toEqual(['queue', 'knows', 'working', 'waiting', 'directions', 'changes', 'diary']);
         // 'changes' after 'directions' (its nearest one before in the default), 'knows' after 'queue'.
-        expect(completeOrder(['knows', 'queue', 'directions', 'waiting', 'working'])).toEqual(['knows', 'queue', 'directions', 'changes', 'waiting', 'working']);
+        expect(completeOrder(['knows', 'queue', 'directions', 'waiting', 'working'])).toEqual(['knows', 'queue', 'directions', 'changes', 'diary', 'waiting', 'working']);
         // 'working' has none before it: first.
-        expect(completeOrder(['knows', 'waiting'])).toEqual(['working', 'knows', 'waiting', 'directions', 'changes', 'queue']);
+        expect(completeOrder(['knows', 'waiting'])).toEqual(['working', 'knows', 'waiting', 'directions', 'changes', 'diary', 'queue']);
+        // An order kept before the research diary (spec 142): Diary comes in after Progress, the rest as it was.
+        expect(completeOrder(['queue', 'knows', 'changes', 'waiting', 'working', 'directions'])).toEqual(['queue', 'knows', 'changes', 'diary', 'waiting', 'working', 'directions']);
         store.set(SECTION_PREFS_KEY, JSON.stringify({ v: 2, s: {}, o: ['knows', 'nope', 'knows', 7, 'working'] }));
-        expect(sectionOrder()).toEqual(['knows', 'working', 'waiting', 'directions', 'changes', 'queue']);
+        expect(sectionOrder()).toEqual(['knows', 'working', 'waiting', 'directions', 'changes', 'diary', 'queue']);
         store.set(SECTION_PREFS_KEY, JSON.stringify({ v: 2, s: {}, o: 'queue' }));
         expect(sectionOrder()).toEqual([...DEFAULT_ORDER]);
     });
@@ -228,7 +230,7 @@ describe('record v2: the order and the top', () => {
     it('the default order is kept as no order', () => {
         announced();
         setSectionOrder(['waiting', 'working', 'directions', 'changes', 'queue', 'knows']);
-        expect((stored() as { o?: unknown }).o).toEqual(['waiting', 'working', 'directions', 'changes', 'queue', 'knows']);
+        expect((stored() as { o?: unknown }).o).toEqual(['waiting', 'working', 'directions', 'changes', 'diary', 'queue', 'knows']);
         setSectionOrder([...DEFAULT_ORDER]);
         expect((stored() as { o?: unknown }).o).toBeUndefined();
         moveSection('queue', -1, 'overview');
@@ -236,17 +238,17 @@ describe('record v2: the order and the top', () => {
         expect((stored() as { o?: unknown }).o).toBeUndefined();
     });
 
-    it('moveSection: the panel skips the two the overview alone has; the overview and Settings move among all', () => {
+    it('moveSection: the panel skips the three the overview alone has; the overview and Settings move among all', () => {
         const d = [...DEFAULT_ORDER];
         // Panel: Changes up swaps with Awaiting action (Directions stays where it is).
-        expect(movedOrder(d, 'changes', -1, 'panel')).toEqual(['working', 'changes', 'directions', 'waiting', 'queue', 'knows']);
+        expect(movedOrder(d, 'changes', -1, 'panel')).toEqual(['working', 'changes', 'directions', 'waiting', 'diary', 'queue', 'knows']);
         // Overview: Changes up swaps with Directions.
-        expect(movedOrder(d, 'changes', -1, 'overview')).toEqual(['working', 'waiting', 'changes', 'directions', 'queue', 'knows']);
-        expect(movedOrder(d, 'changes', -1, 'settings')).toEqual(['working', 'waiting', 'changes', 'directions', 'queue', 'knows']);
+        expect(movedOrder(d, 'changes', -1, 'overview')).toEqual(['working', 'waiting', 'changes', 'directions', 'diary', 'queue', 'knows']);
+        expect(movedOrder(d, 'changes', -1, 'settings')).toEqual(['working', 'waiting', 'changes', 'directions', 'diary', 'queue', 'knows']);
         // Panel: Awaiting action down swaps with Changes, over Directions.
-        expect(movedOrder(d, 'waiting', 1, 'panel')).toEqual(['working', 'changes', 'directions', 'waiting', 'queue', 'knows']);
+        expect(movedOrder(d, 'waiting', 1, 'panel')).toEqual(['working', 'changes', 'directions', 'waiting', 'diary', 'queue', 'knows']);
         // Two places in the panel.
-        expect(movedOrder(d, 'queue', -2, 'panel')).toEqual(['working', 'queue', 'directions', 'waiting', 'changes', 'knows']);
+        expect(movedOrder(d, 'queue', -2, 'panel')).toEqual(['working', 'queue', 'directions', 'waiting', 'diary', 'changes', 'knows']);
         // Past either end: unchanged; a key the panel does not have: unchanged there.
         expect(movedOrder(d, 'working', -1, 'panel')).toEqual(d);
         expect(movedOrder(d, 'queue', 1, 'panel')).toEqual(d);
@@ -254,7 +256,7 @@ describe('record v2: the order and the top', () => {
         expect(movedOrder(d, 'directions', 1, 'panel')).toEqual(d);
         announced();
         moveSection('changes', -1, 'panel');
-        expect(sectionOrder()).toEqual(['working', 'changes', 'directions', 'waiting', 'queue', 'knows']);
+        expect(sectionOrder()).toEqual(['working', 'changes', 'directions', 'waiting', 'diary', 'queue', 'knows']);
     });
 
     it('the panel\'s order and what it folds by itself: the default order folds as before (Up next, Changes, Working)', () => {

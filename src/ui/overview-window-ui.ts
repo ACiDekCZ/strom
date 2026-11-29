@@ -15,6 +15,7 @@ import { waitingFileWritable } from '../research-waiting-write.js';
 import { pendingHypothesesOf } from '../research-hypothesis-wait.js';
 import { acceptBatch } from '../research-hypothesis-waiting.js';
 import { fetchQueuePage, type QueuePageResult } from '../research-queue-pages.js';
+import { diaryOffered, fetchDiary, type DiaryResult } from '../research-diary.js';
 import { researchHypotheses } from '../view-links.js';
 import { uiModule } from './module.js';
 import { followStartOf, liveSession, overviewViewing, queuePaged, researchSession, type LiveSession } from './research-ui.js';
@@ -416,6 +417,11 @@ export const overviewWindowMethods = uiModule({
                 // A page of the queue or of its search, read from this window's bridge as the docked overview reads it.
                 if (!s || !queuePaged(s)) return Promise.resolve<QueuePageResult>({ ok: false, code: 'failed' });
                 return fetchQueuePage(s.bridge.base, a.args.filter, a.args.from, a.args.count, undefined, s.features);
+            }
+            case 'diary-read': {
+                // A read of the diary from this window's bridge, as the docked overview reads it.
+                if (!s || !diaryOffered(s, this.activeResearchAgentless())) return Promise.resolve<DiaryResult>({ ok: false, code: 'failed' });
+                return fetchDiary(s.bridge.base, a.args);
             }
         }
     },

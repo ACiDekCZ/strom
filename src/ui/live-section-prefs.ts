@@ -11,7 +11,7 @@
  * redraws the panel, the overview and Settings.
  *
  * The same record keeps the sections' order (one order for both places;
- * the panel skips the two the overview alone has) and what the top shows
+ * the panel skips the three the overview alone has) and what the top shows
  * (the parts of the summary tiles, "Follow in"; the cost is hidden until
  * switched on). Record v2: `{ v: 2, s, o?, t? }`; a v1 record (`{ v: 1, s }`)
  * reads as the same choices with the default order and top.
@@ -24,11 +24,11 @@
 import type { LiveWaiting } from '../research-link.js';
 
 export type SectionPref = 'expanded' | 'collapsed' | 'hidden';
-export type PrefKey = 'working' | 'waiting' | 'changes' | 'queue' | 'directions' | 'knows';
+export type PrefKey = 'working' | 'waiting' | 'changes' | 'queue' | 'directions' | 'knows' | 'diary';
 export type SectionPrefs = Partial<Record<PrefKey, SectionPref>>;
 
-/** In the panel's order, then the two the overview alone has. */
-export const PREF_KEYS: readonly PrefKey[] = ['working', 'waiting', 'changes', 'queue', 'directions', 'knows'];
+/** In the panel's order, then the three the overview alone has (Directions, What the research knows, the research diary). */
+export const PREF_KEYS: readonly PrefKey[] = ['working', 'waiting', 'changes', 'queue', 'directions', 'knows', 'diary'];
 /** The sections the small panel has. */
 export type PanelPrefKey = 'working' | 'waiting' | 'changes' | 'queue';
 export const PANEL_PREF_KEYS: readonly PrefKey[] = ['working', 'waiting', 'changes', 'queue'];
@@ -44,7 +44,7 @@ export const WAITING_SEEN_KEY = 'strom-live-waiting-seen';
 
 /** The overview's section keys by the choice they follow (the panel's keys are the choices' own). */
 const OVERVIEW_KEYS: Record<PrefKey, string> = {
-    working: 'now', waiting: 'waiting', changes: 'timeline', queue: 'queue', directions: 'directions', knows: 'knows',
+    working: 'now', waiting: 'waiting', changes: 'timeline', queue: 'queue', directions: 'directions', knows: 'knows', diary: 'diary',
 };
 
 /** The choice an overview section follows ('now' → working, 'timeline' → changes); null: none. */
@@ -105,8 +105,11 @@ export function migratedSectionPrefs(panel: Record<string, boolean>, overview: R
 
 // ==================== Order and the top ====================
 
-/** The default order: Now, Awaiting action, Directions, Progress, Queue, What the research knows (the panel filters it). */
-export const DEFAULT_ORDER: readonly PrefKey[] = ['working', 'waiting', 'directions', 'changes', 'queue', 'knows'];
+/**
+ * The default order: Now, Awaiting action, Directions, Progress, the research diary, Queue, What the research knows
+ * (the panel filters it). A stored order without the diary gets it right after Progress (`completeOrder`, spec 142).
+ */
+export const DEFAULT_ORDER: readonly PrefKey[] = ['working', 'waiting', 'directions', 'changes', 'diary', 'queue', 'knows'];
 
 /** The parts of the top: the 24 h tile's people and sources, this month's sessions and cost, "Follow in". */
 export type TopKey = 'day.persons' | 'day.sources' | 'month.sessions' | 'month.price' | 'followIn';
@@ -262,12 +265,12 @@ export function completeOrder(stored: readonly string[] | undefined): PrefKey[] 
     return out;
 }
 
-/** The sections' order (all six; the panel takes its four from it). */
+/** The sections' order (all seven; the panel takes its four from it). */
 export function sectionOrder(): PrefKey[] {
     return completeOrder(sectionPrefsSnapshot().o);
 }
 
-/** The panel's sections in an order (the two the overview alone has left out). */
+/** The panel's sections in an order (the three the overview alone has left out). */
 export function panelSectionOrder(order: readonly PrefKey[] = sectionOrder()): PanelPrefKey[] {
     return order.filter((k): k is PanelPrefKey => PANEL_PREF_KEYS.includes(k));
 }
@@ -295,7 +298,7 @@ export function setSectionOrder(order: readonly string[]): void {
 
 /**
  * The order after a section moves by `delta` places among those a place
- * shows (pure): the panel skips the two the overview alone has, the overview
+ * shows (pure): the panel skips the three the overview alone has, the overview
  * and Settings move among all. A move is a swap with the neighbour that
  * place shows; past the end: unchanged.
  */

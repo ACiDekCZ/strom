@@ -20,6 +20,8 @@
  * keeps every old path unchanged.
  */
 
+import { DIARY_FEATURE } from '../research-link.js';
+import { noteDiaryKnown } from '../research-diary.js';
 import { inShowcase, researchMarkNone, showcaseResearchKnown, showcaseWhy } from '../research-link.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { canvasBusy } from './canvas-busy.js';
@@ -471,6 +473,8 @@ export function knownResearchTreesRoot(researchId?: string | null): string | nul
 function tellBridgeStatus(researchId: string, status: LiveStatus): void {
     lastSaidStatus.set(researchId.toLowerCase(), status);
     if (status.treesRoot) lastTreesRoot = status.treesRoot;
+    // "… once the research is on" names the diary only for a research that had it (spec 142 §8).
+    if (status.features) noteDiaryKnown(researchId, status.features.includes(DIARY_FEATURE));
     for (const listener of bridgeStatusListeners) {
         try { listener(researchId, status); } catch (err) { console.warn('Bridge status listener failed', err); }
     }

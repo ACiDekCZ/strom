@@ -98,6 +98,8 @@ import { markShowcaseOff, sampleNoteEl, showcaseDayText, showcaseItemActions, re
 import { houseLabel } from '../houses.js';
 import { importAskWho } from '../research-import-ask.js';
 import { importAskDayText } from './waiting-import-ui.js';
+import { diaryKnown, diaryOffered, resetDiary } from '../research-diary.js';
+import { resetDiaryView } from './research-diary-ui.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
 
 /**
@@ -765,6 +767,9 @@ export const researchOverviewMethods = uiModule({
         knowsKind = 'all';
         knowsGroupsOpen.clear();
         retryConfirm = null;
+        // The diary opens on the research's today again (spec 142 §7).
+        resetDiary();
+        resetDiaryView();
         if (s !== liveSession()) this.closeOverviewViewing();
         closeAnswerForm();
         clearImagesSeen();
@@ -833,6 +838,8 @@ export const researchOverviewMethods = uiModule({
             if (!inWindow) {
                 beginQueueSlots();
                 endQueueSlots();
+                resetDiary();
+                resetDiaryView();
             }
             if (root) {
                 root.remove();
@@ -858,7 +865,7 @@ export const researchOverviewMethods = uiModule({
             // under the pointer never gets its mouseleave, and a per-row
             // handler left that card lit up for good.
             root.addEventListener('mouseover', (e) => {
-                const row = (e.target as HTMLElement).closest<HTMLElement>('.research-overview__row.has-person, .research-overview__waiting-item.has-person');
+                const row = (e.target as HTMLElement).closest<HTMLElement>('.research-overview__row.has-person, .research-overview__waiting-item.has-person, .live-person-link[data-person]');
                 hoverCard((row?.dataset.person as PersonId | undefined) ?? null);
             });
             root.addEventListener('mouseleave', () => hoverCard(null));
@@ -1008,7 +1015,9 @@ export const researchOverviewMethods = uiModule({
         };
 
         // Every section hidden: a word and the way back instead (a section shown for a while still comes).
-        if (PREF_KEYS.every(k => sectionPrefs()[k] === 'hidden')) {
+        // The diary counts only where it is offered (spec 142 K2.3).
+        const offeredKeys = PREF_KEYS.filter(k => k !== 'diary' || (source !== 'tree' && diaryOffered(s, this.activeResearchAgentless())));
+        if (offeredKeys.every(k => sectionPrefs()[k] === 'hidden')) {
             appendAllHidden(body, (anchor) => this.openLiveSectionEditor(anchor, 'overview'));
         }
         // Without the bridge only what the tree holds: the agent's work comes once the research runs.
@@ -1052,6 +1061,12 @@ export const researchOverviewMethods = uiModule({
             knows: () => {
                 if (shown('knows')) this.appendOverviewKnows(host, fold('knows'), mode, s.treeId);
             },
+            diary: () => {
+                // Only a research whose bridge reads it (spec 142 K2.3): not without the bridge, an older research, an archive.
+                if (!fromTree && shown('diary') && diaryOffered(s, this.activeResearchAgentless())) {
+                    this.appendOverviewDiary(host, s, fold('diary'), mode, source === 'live');
+                }
+            },
         };
         // In the sections' order (one for the overview and the panel); the own window notes what each drew for its columns.
         const drawnSections: { key: PrefKey; nodes: ChildNode[] }[] = [];
@@ -1064,7 +1079,7 @@ export const researchOverviewMethods = uiModule({
         // The research not running (on a computer): one line names what comes once it runs (not on a phone,
         // whose state says the agent's work is seen on the computer; none when all of it is hidden).
         if (fromTree && researchHere()) {
-            const names = afterTurnOnKeys(sectionOrder(), sectionPrefs()).map(k => sectionTitle('overview', k));
+            const names = afterTurnOnKeys(sectionOrder(), sectionPrefs(), { diary: diaryKnown(s.researchId) }).map(k => sectionTitle('overview', k));
             if (names.length > 0) body.appendChild(el('p', 'research-overview__after-on', L.afterTurnOn(joinAnd(getCurrentLanguage(), names))));
         }
         this.appendOverviewFoot(root, s, mode);

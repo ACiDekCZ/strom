@@ -1,0 +1,322 @@
+/**
+ * The research diary's data (spec 142 §5–§8): the bridge's answer checked
+ * and without ids, how a day is named in the four languages, stepping over
+ * the days with work, and the days read while the overview is open.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+    DIARY_DAYS_MAX, DIARY_REFRESH_MS, diaryDayLabel, diaryHasPrev, diaryKnown, diaryNextStep, diaryOffered, diaryPrevStep, diaryQuery,
+    diaryShown, diaryStep, diaryGo, diaryText, newDiaryNav, noteDiaryKnown, noteDiaryLive, noteDiaryNav, onDiaryChange, readDiary,
+    readDiaryQuery, readDiaryResult, resetDiary, retryDiary, setDiaryLine, shiftDay, type Diary,
+} from '../research-diary.js';
+
+const BASE = 'http://127.0.0.1:4321/tok';
+
+function day(d: string, entries: unknown[] = [], extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { day: d, sessions: entries.length, tasksDone: 0, tasksParked: 0, persons: 0, facts: 0, summary: [], about: [], entries, ...extra };
+}
+
+function entry(started: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { id: 'N1', started, state: 'closed', line: null, about: [], searches: [], persons: [], facts: [], ...extra };
+}
+
+describe('readDiary: the bridge\'s answer checked', () => {
+    it('keeps the known fields, the newest day first, and drops what is not a day or a session', () => {
+        const d = readDiary({
+            from: '2026-11-20', to: '2026-11-21',
+            days: [
+                day('2026-11-20', [entry('2026-11-20T08:00:00Z')]),
+                day('2026-11-21', [entry('2026-11-21T09:00:00Z', {
+                    line: { id: 'G2', name: 'Nováček line' },
+                    task: { id: 'T12', what: 'Find the baptism of Jan [P0001]', outcome: 'done' },
+                    searches: [{ question: 'Baptism 1850?', method: 'page-by-page', result: 'found', book: { title: 'Births 1840–1860' }, pages: '12-30' }],
+                    persons: [{ id: 'P0002', name: 'Anna Nováčková', years: '1852–1910' }],
+                    facts: [{ owner: 'P0002', name: 'Anna Nováčková', fact: { id: 'F1', kind: 'BIRT', status: 'proven', date: '3 MAR 1852', place: 'Lhota' } }],
+                    result: 'found', summary: 'Found it in T12 [S0042].', costUsd: 0.42, bogus: 1,
+                }), { started: 'not a date' }, 7]),
+                { day: '2026-02-30' },
+                'nope',
+            ],
+        });
+        expect(d).not.toBeNull();
+        const days = (d as Diary).days;
+        expect(days.map(x => x.day)).toEqual(['2026-11-21', '2026-11-20']);
+        expect(days[0].entries).toHaveLength(1);
+        const e = days[0].entries[0];
+        expect(e.line).toEqual({ id: 'G2', name: 'Nováček line' });
+        expect(e.task).toEqual({ id: 'T12', what: 'Find the baptism of Jan', outcome: 'done' });
+        expect(e.searches[0]).toEqual({ question: 'Baptism 1850?', method: 'page-by-page', result: 'found', book: 'Births 1840–1860', pages: '12-30' });
+        expect(e.persons).toEqual([{ id: 'P0002', name: 'Anna Nováčková', years: '1852–1910' }]);
+        expect(e.facts[0]).toMatchObject({ owner: 'P0002', kind: 'BIRT', status: 'proven', date: '3 MAR 1852', place: 'Lhota' });
+        expect(e.summary).toBe('Found it in.');
+        expect(e.costUsd).toBe(0.42);
+        expect('bogus' in e).toBe(false);
+    });
+
+    it('not a diary: null; an empty one says its last day with work', () => {
+        expect(readDiary(null)).toBeNull();
+        expect(readDiary({ days: 'x', from: '2026-11-01', to: '2026-11-02' })).toBeNull();
+        expect(readDiary({ days: [], from: '2026-11-03', to: '2026-11-02' })).toBeNull();
+        expect(readDiary({ days: [], from: '2026-11-21', to: '2026-11-21', last: '2026-11-15' })).toEqual({ days: [], from: '2026-11-21', to: '2026-11-21', last: '2026-11-15' });
+    });
+
+    it('caps its lists (31 days)', () => {
+        const many = Array.from({ length: 40 }, (_, i) => day(shiftDay('2026-11-30', -i)));
+        expect(readDiary({ from: '2026-10-01', to: '2026-11-30', days: many })?.days).toHaveLength(DIARY_DAYS_MAX);
+    });
+});
+
+describe('diaryText: the research\'s text without its ids', () => {
+    it('drops [X0001] and bare record numbers, keeps years and ordinary words', () => {
+        expect(diaryText('Jan Novák [P0001] was baptised (T12) in 1850; see N3.')).toBe('Jan Novák was baptised in 1850; see.');
+        expect(diaryText('Anna [I-12] and Marie in S0042 and G2 line')).toBe('Anna and Marie in and G2 line');
+        expect(diaryText('Matriky 1840–1860, snímek 12')).toBe('Matriky 1840–1860, snímek 12');
+        expect(diaryText(42)).toBe('');
+    });
+});
+
+describe('diaryDayLabel: a day as the diary names it (fixed clock)', () => {
+    const words = { today: 'Today', yesterday: 'Yesterday' };
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-11-21T10:30:00Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('Today and Yesterday by the research\'s today', () => {
+        expect(diaryDayLabel('2026-11-21', '2026-11-21', 'en', words)).toBe('Today');
+        expect(diaryDayLabel('2026-11-20', '2026-11-21', 'en', words)).toBe('Yesterday');
+        // The research's today, not this device's.
+        expect(diaryDayLabel('2026-11-21', '2026-11-22', 'en', words)).toBe('Yesterday');
+    });
+
+    it('the weekday and the date in each language; the year only when it is another year', () => {
+        expect(diaryDayLabel('2026-11-15', '2026-11-21', 'en', words)).toBe('Sun 15 Nov');
+        expect(diaryDayLabel('2026-11-15', '2026-11-21', 'cs', words)).toBe('ne 15. 11.');
+        expect(diaryDayLabel('2026-11-15', '2026-11-21', 'de', words)).toBe('So., 15.11.');
+        expect(diaryDayLabel('2026-11-15', '2026-11-21', 'pl', words)).toBe('niedz., 15.11');
+        expect(diaryDayLabel('2025-12-30', '2026-01-02', 'en', words)).toBe('Tue, 30 Dec 2025');
+        expect(diaryDayLabel('2025-12-30', '2026-01-02', 'cs', words)).toBe('út 30. 12. 2025');
+    });
+});
+
+describe('queries', () => {
+    it('diaryQuery writes only valid parts', () => {
+        expect(diaryQuery({ day: '2026-11-21', days: 31, line: 'G2', lang: 'cs' }).toString()).toBe('day=2026-11-21&days=31&line=G2&lang=cs');
+        expect(diaryQuery({ day: 'x', days: 1, line: 'P1', lang: 'czech' }).toString()).toBe('');
+        expect(diaryQuery({ days: 99 }).get('days')).toBe('31');
+    });
+
+    it('readDiaryQuery and readDiaryResult check what the own window and the main window send', () => {
+        expect(readDiaryQuery({ day: '2026-11-21', days: 31, line: 'G2', lang: 'de' })).toEqual({ day: '2026-11-21', days: 31, line: 'G2', lang: 'de' });
+        expect(readDiaryQuery({})).toEqual({});
+        expect(readDiaryQuery({ days: 32 })).toBeNull();
+        expect(readDiaryQuery({ day: '2026-13-01' })).toBeNull();
+        expect(readDiaryQuery('x')).toBeNull();
+        expect(readDiaryResult({ ok: false, code: 'busy' })).toEqual({ ok: false, code: 'busy' });
+        expect(readDiaryResult({ ok: false, code: 'weird' })).toEqual({ ok: false, code: 'failed' });
+        expect(readDiaryResult({ ok: true, diary: { days: [], from: '2026-11-21', to: '2026-11-21' } })).toMatchObject({ ok: true });
+        expect(readDiaryResult({ ok: true, diary: null })).toEqual({ ok: false, code: 'failed' });
+    });
+});
+
+describe('diaryOffered (K2.3)', () => {
+    const on = { features: ['diary'], ended: false, lostSince: null };
+    it('only a running research with the feature and an agent', () => {
+        expect(diaryOffered(on, false)).toBe(true);
+        expect(diaryOffered(on, true)).toBe(false);
+        expect(diaryOffered({ ...on, features: ['queue.search'] }, false)).toBe(false);
+        expect(diaryOffered({ ...on, features: null }, false)).toBe(false);
+        expect(diaryOffered({ ...on, ended: true }, false)).toBe(false);
+        expect(diaryOffered({ ...on, lostSince: 5 }, false)).toBe(false);
+        expect(diaryOffered(null, false)).toBe(false);
+    });
+});
+
+describe('stepping over the days with work', () => {
+    const diary = (from: string, to: string, days: string[], last?: string): Diary =>
+        ({ from, to, days: days.map(d => readDiary({ from: d, to: d, days: [day(d)] })!.days[0]), ...(last ? { last } : {}) });
+
+    it('‹ asks 31 days back once, then goes over the known days; none before the oldest', () => {
+        const nav = newDiaryNav('2026-11-21');
+        noteDiaryNav(nav, diary('2026-11-21', '2026-11-21', ['2026-11-21']));
+        expect(diaryPrevStep(nav, '2026-11-21')).toEqual({ ask: { day: '2026-11-20', days: DIARY_DAYS_MAX } });
+        noteDiaryNav(nav, diary('2026-10-21', '2026-11-20', ['2026-11-18', '2026-11-02']));
+        expect(diaryPrevStep(nav, '2026-11-21')).toEqual({ go: '2026-11-18' });
+        expect(diaryPrevStep(nav, '2026-11-18')).toEqual({ go: '2026-11-02' });
+        expect(diaryPrevStep(nav, '2026-11-02')).toEqual({ ask: { day: '2026-10-20', days: DIARY_DAYS_MAX } });
+        // Nothing older at all.
+        noteDiaryNav(nav, diary('2026-09-20', '2026-10-20', []));
+        expect(diaryPrevStep(nav, '2026-11-02')).toEqual({ none: true });
+        expect(diaryHasPrev(nav, '2026-11-02')).toBe(false);
+    });
+
+    it('an empty range with `last` jumps straight to it', () => {
+        const nav = newDiaryNav('2026-11-21');
+        noteDiaryNav(nav, diary('2026-10-21', '2026-11-20', [], '2026-08-03'));
+        expect(diaryPrevStep(nav, '2026-11-21')).toEqual({ go: '2026-08-03' });
+    });
+
+    it('› goes to the next known day, else asks ahead, else today; none on today', () => {
+        const nav = newDiaryNav('2026-11-21');
+        noteDiaryNav(nav, diary('2026-10-21', '2026-11-20', ['2026-11-18', '2026-11-02']));
+        expect(diaryNextStep(nav, '2026-11-02')).toEqual({ go: '2026-11-18' });
+        expect(diaryNextStep(nav, '2026-11-18')).toEqual({ go: '2026-11-21' });
+        expect(diaryNextStep(nav, '2026-11-21')).toEqual({ none: true });
+        expect(diaryNextStep(nav, '2026-09-01')).toEqual({ ask: { day: '2026-10-02', days: DIARY_DAYS_MAX } });
+    });
+});
+
+describe('the days read while the overview is open', () => {
+    let calls: string[];
+    let answer: (url: URL) => { status: number; body: unknown };
+    const flush = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+    beforeEach(() => {
+        resetDiary();
+        calls = [];
+        vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+            const url = new URL(u);
+            calls.push(`${url.pathname.replace('/tok', '')}?${[...url.searchParams].filter(([k]) => k !== 'app').map(([k, v]) => `${k}=${v}`).join('&')}`);
+            const a = answer(url);
+            return { status: a.status, json: async () => a.body } as Response;
+        }));
+    });
+    afterEach(() => {
+        onDiaryChange(null);
+        resetDiary();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it('today first (the research\'s today from the answer), a day without work says the last one', async () => {
+        answer = (url) => url.searchParams.get('day')
+            ? { status: 200, body: { from: '2026-11-19', to: '2026-11-19', days: [], last: '2026-11-15' } }
+            : { status: 200, body: { from: '2026-11-21', to: '2026-11-21', days: [day('2026-11-21', [entry('2026-11-21T09:00:00Z')])] } };
+        const seen = vi.fn();
+        onDiaryChange(seen);
+        let v = diaryShown(BASE, 'cs');
+        expect(v.loading).toBe(true);
+        await flush();
+        expect(seen).toHaveBeenCalled();
+        v = diaryShown(BASE, 'cs');
+        expect(calls).toEqual(['/diary?lang=cs']);
+        expect(v).toMatchObject({ today: '2026-11-21', isToday: true, loading: false, error: null, next: false, prev: true });
+        expect(v.data?.entries).toHaveLength(1);
+        diaryGo('2026-11-19');
+        await flush();
+        v = diaryShown(BASE, 'cs');
+        expect(v).toMatchObject({ day: '2026-11-19', isToday: false, data: null, last: '2026-11-15', next: true });
+    });
+
+    it('‹ asks the 31 days before, keeps the whole days of all directions and goes to the newest', async () => {
+        answer = (url) => {
+            const d = url.searchParams.get('day');
+            if (!d) return { status: 200, body: { from: '2026-11-21', to: '2026-11-21', days: [day('2026-11-21', [entry('2026-11-21T09:00:00Z')])] } };
+            return { status: 200, body: { from: shiftDay(d, -30), to: d, days: [day('2026-11-18', [entry('2026-11-18T09:00:00Z')])] } };
+        };
+        diaryShown(BASE, 'en');
+        await flush();
+        diaryStep('prev');
+        await flush();
+        const v = diaryShown(BASE, 'en');
+        expect(calls).toEqual(['/diary?lang=en', '/diary?day=2026-11-20&days=31&lang=en']);
+        expect(v).toMatchObject({ day: '2026-11-18', loading: false });
+        expect(v.data?.day).toBe('2026-11-18');
+    });
+
+    it('a direction picked: ‹ asks with line=, then reads the whole day; a direction gone says so and shows all', async () => {
+        answer = (url) => {
+            const d = url.searchParams.get('day');
+            if (url.searchParams.get('line') === 'G9') return { status: 404, body: { code: 'diary.line' } };
+            if (!d) return { status: 200, body: { from: '2026-11-21', to: '2026-11-21', days: [day('2026-11-21', [entry('2026-11-21T09:00:00Z')])] } };
+            if (url.searchParams.get('days')) return { status: 200, body: { from: shiftDay(d, -30), to: d, line: { id: 'G2', name: 'A' }, days: [day('2026-11-10', [entry('2026-11-10T09:00:00Z')])] } };
+            return { status: 200, body: { from: d, to: d, days: [day(d, [entry(`${d}T09:00:00Z`), entry(`${d}T11:00:00Z`)])] } };
+        };
+        diaryShown(BASE, 'en');
+        await flush();
+        setDiaryLine('G2');
+        diaryStep('prev');
+        await flush();
+        await flush();
+        let v = diaryShown(BASE, 'en');
+        expect(calls).toEqual(['/diary?lang=en', '/diary?day=2026-11-20&days=31&line=G2&lang=en', '/diary?day=2026-11-10&lang=en']);
+        await flush();
+        v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ day: '2026-11-10', line: 'G2' });
+        expect(v.data?.entries).toHaveLength(2);
+        setDiaryLine('G9');
+        diaryStep('prev');
+        await flush();
+        await flush();
+        v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ lineGone: true, line: null });
+    });
+
+    it('a failed read says so; Try again reads the same day; a busy research is said as busy', async () => {
+        let fail = true;
+        answer = () => (fail ? { status: 500, body: null } : { status: 200, body: { from: '2026-11-21', to: '2026-11-21', days: [] } });
+        diaryShown(BASE, 'en');
+        await flush();
+        expect(diaryShown(BASE, 'en')).toMatchObject({ error: 'failed', loading: false });
+        fail = false;
+        retryDiary();
+        await flush();
+        expect(diaryShown(BASE, 'en')).toMatchObject({ error: null, data: null, last: null, prev: false });
+        expect(calls).toHaveLength(2);
+        resetDiary();
+        answer = () => ({ status: 503, body: null });
+        diaryShown(BASE, 'en');
+        await flush();
+        expect(diaryShown(BASE, 'en').error).toBe('busy');
+    });
+
+    it('while following, a change reads today again once after a moment, keeping what is shown', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-11-21T10:30:00Z'));
+        let n = 1;
+        answer = () => ({ status: 200, body: { from: '2026-11-21', to: '2026-11-21', days: [day('2026-11-21', Array.from({ length: n }, (_, i) => entry(`2026-11-21T0${i}:00:00Z`)))] } });
+        diaryShown(BASE, 'en');
+        await flush();
+        noteDiaryLive('a');
+        n = 3;
+        noteDiaryLive('b');
+        noteDiaryLive('c');
+        expect(diaryShown(BASE, 'en').data?.entries).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(DIARY_REFRESH_MS + 10);
+        await flush();
+        const v = diaryShown(BASE, 'en');
+        expect(calls).toEqual(['/diary?lang=en', '/diary?lang=en']);
+        expect(v.loading).toBe(false);
+        expect(v.data?.entries).toHaveLength(3);
+    });
+
+    it('another language reads the days anew (the sentences are in it)', async () => {
+        answer = () => ({ status: 200, body: { from: '2026-11-21', to: '2026-11-21', days: [] } });
+        diaryShown(BASE, 'en');
+        await flush();
+        diaryShown(BASE, 'de');
+        await flush();
+        expect(calls).toEqual(['/diary?lang=en', '/diary?lang=de']);
+    });
+});
+
+describe('what this device knows of a research\'s diary', () => {
+    beforeEach(() => {
+        const store = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+            getItem: (k: string) => store.get(k) ?? null,
+            setItem: (k: string, v: string) => { store.set(k, v); },
+            removeItem: (k: string) => { store.delete(k); },
+        });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('kept by the last status, case aside', () => {
+        expect(diaryKnown('R-ABC')).toBe(false);
+        noteDiaryKnown('R-ABC', true);
+        expect(diaryKnown('r-abc')).toBe(true);
+        noteDiaryKnown('r-abc', false);
+        expect(diaryKnown('R-ABC')).toBe(false);
+    });
+});

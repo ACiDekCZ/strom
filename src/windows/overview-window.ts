@@ -29,6 +29,7 @@ import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, type QueueTaskKin
 import type { AsideDo } from '../research-aside.js';
 import { sanitizeTaskOrderWas, type TaskOrderWas } from '../research-directions-write.js';
 import { queueQuery, type QueueFilter } from '../research-queue-pages.js';
+import { readDiaryQuery, type DiaryQuery } from '../research-diary.js';
 import { calendarDay } from '../research-waiting-write.js';
 import type { KnowsHouseRow } from '../knows-houses.js';
 
@@ -454,7 +455,12 @@ export type OverviewAction =
      * A task's own place in the queue (Do next / To the end / Reset to default), written through the bridge.
      * With `queue.next`: "Do next" and `restore` (its Undo, back to `was`) answer with their outcome and the place before.
      */
-    | { action: 'queue-order'; args: { task: string; do: 'next' | 'last' | 'default' } | { task: string; do: 'restore'; was: TaskOrderWas } };
+    | { action: 'queue-order'; args: { task: string; do: 'next' | 'last' | 'default' } | { task: string; do: 'restore'; was: TaskOrderWas } }
+    /**
+     * A read of the research diary (spec 142 §6 in the window): asked by the main window of its bridge and
+     * answered (`DiaryResult`: the days, or why it failed).
+     */
+    | { action: 'diary-read'; args: DiaryQuery };
 
 export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
@@ -466,7 +472,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'waiting-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'research-link',
-    'queue-list', 'queue-order',
+    'queue-list', 'queue-order', 'diary-read',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -651,6 +657,10 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
                 return was ? { action, args: { task: a.task, do: 'restore', was } } : null;
             }
             return a.do === 'next' || a.do === 'last' || a.do === 'default' ? { action, args: { task: a.task, do: a.do } } : null;
+        }
+        case 'diary-read': {
+            const q = readDiaryQuery(a);
+            return q ? { action, args: q } : null;
         }
         case 'queue-list': {
             const filter = queueFilter(a.filter);

@@ -6,6 +6,7 @@
 
 *Diese Version ist in Vorbereitung; dieser Abschnitt wächst mit jeder Testversion.*
 
+- **Forschungstagebuch**: Die *Forschungsübersicht* hat nach *Verlauf* einen Abschnitt *Tagebuch*: was die Forschung Tag für Tag getan hat. Oben die Zahlen des Tages und ein paar Sätze (um wen es ging, was gefunden wurde, was vergeblich gesucht wurde, was offen bleibt), darunter jede Sitzung mit ihrer Aufgabe, wo gesucht wurde (Buch, Archiv, Bilder), den neuen Personen und Angaben, dem Ergebnis und dem nächsten Schritt. ‹ und › wechseln zwischen Tagen mit Arbeit, *Heute* führt zurück; ein Tag ohne Arbeit bietet den letzten Tag mit Arbeit an. Sitzungen mehrerer Linien sind nach Linie gruppiert, mit einem Filter. Ein Klick auf eine Person zeigt sie im Baum, und *Aufgabe in der Forschung öffnen* öffnet die Aufgabe im Terminal der Forschung. Die Kosten einer Sitzung erscheinen nur mit eingeschaltetem *Diesen Monat* · *Kosten* in *Panel anpassen*. Braucht eine Forschungsversion, die es anbietet; eine Forschung ohne Agent hat kein Tagebuch.
 - **Fächer**: Ein Ahnenfächer mit vielen Generationen lässt sich auf dem Telefon so weit vergrößern, dass die Namen im äußersten Ring lesbar sind.
 - **Zurück und Vor**: Die Schaltflächen Zurück und Vor der Ansicht und die Schaltfläche *Zurück* im Hinweis *Fokussiert auf* zeigen eigene Pfeilsymbole statt Zeichen, die manche Telefone als farbige Emoji darstellten.
 

@@ -37,7 +37,7 @@ describe('sectionEditRows', () => {
     it('overview: its own order and words, no line, the panel name as the alias', () => {
         const rows = sectionEditRows('overview', {}, expanded);
         expect(rows.map(r => r.key)).toEqual([...OVERVIEW_ORDER]);
-        expect(rows.map(r => r.label)).toEqual([L.now, strings.research.waiting, L.dirTitleEmpty, L.timeline, L.queueTitle, L.knowsTitle]);
+        expect(rows.map(r => r.label)).toEqual([L.now, strings.research.waiting, L.dirTitleEmpty, L.timeline, L.diary.editTitle, L.queueTitle, L.knowsTitle]);
         expect(rows[3].note).toBe(`${L.sectionDefault} · ${L.inPanel(strings.research.changes)}`);
     });
 
@@ -107,7 +107,7 @@ describe('moving a section', () => {
         expect(sectionMoves(order, 'working', 'panel')).toEqual({ up: false, down: true });
         expect(sectionMoves(order, 'changes', 'panel')).toEqual({ up: true, down: true });
         expect(sectionMoves(order, 'queue', 'panel')).toEqual({ up: true, down: false });
-        // The overview and Settings list all six.
+        // The overview and Settings list all seven.
         expect(sectionMoves(order, 'queue', 'overview')).toEqual({ up: true, down: true });
         expect(sectionMoves(order, 'knows', 'overview')).toEqual({ up: true, down: false });
         expect(sectionMoves(order, 'working', 'settings')).toEqual({ up: false, down: true });
@@ -116,10 +116,10 @@ describe('moving a section', () => {
     });
 
     it('a drop puts the section at its place among the others; past the ends it stops there', () => {
-        expect(droppedOrder(order, 'queue', 0)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'knows']);
-        expect(droppedOrder(order, 'working', 5)).toEqual(['waiting', 'directions', 'changes', 'queue', 'knows', 'working']);
-        expect(droppedOrder(order, 'working', 99)).toEqual(droppedOrder(order, 'working', 5));
-        expect(droppedOrder(order, 'changes', -3)).toEqual(['changes', 'working', 'waiting', 'directions', 'queue', 'knows']);
+        expect(droppedOrder(order, 'queue', 0)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows']);
+        expect(droppedOrder(order, 'working', 6)).toEqual(['waiting', 'directions', 'changes', 'diary', 'queue', 'knows', 'working']);
+        expect(droppedOrder(order, 'working', 99)).toEqual(droppedOrder(order, 'working', 6));
+        expect(droppedOrder(order, 'changes', -3)).toEqual(['changes', 'working', 'waiting', 'directions', 'diary', 'queue', 'knows']);
         // Back where it was: the same order.
         expect(droppedOrder(order, 'directions', 2)).toEqual([...order]);
     });

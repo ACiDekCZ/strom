@@ -1,0 +1,863 @@
+/**
+ * The research diary (spec 142 U3): day by day what the research worked on
+ * and what it found, read through its bridge (`GET <token>/diary`, feature
+ * `diary`, Strom Research 1.39) — the same JSON as `strom diary --json`.
+ * Only reading, no AI, free; the research composes it from what it keeps.
+ *
+ * The overview shows one day at a time. A day read stays while the overview
+ * is open (another bridge or closing it forgets everything); only the
+ * research's today is read again, after a change while following. One read
+ * runs at a time: another day or direction aborts the one under way.
+ *
+ * ‹ and › step over the days with work. The bridge counts back from a day
+ * (`day`, `days` ≤ 31), so ‹ asks the 31 days before the one shown and takes
+ * the newest; › takes the nearest newer day already seen, else today. What
+ * was asked is kept as covered ranges of days, so stepping back and forth
+ * over days already seen asks nothing.
+ *
+ * Days are `YYYY-MM-DD` of the computer the research runs on, never turned
+ * into this device's time zone. Its today is the `to` of the answer asked
+ * without a day; until that comes, this device's date.
+ *
+ * Text from the research is set as text (never HTML) and its record ids are
+ * taken out of it: the diary says names, never N…/T…/Q… numbers.
+ */
+
+import { BRIDGE_ANSWER_MS } from './bridge-ask.js';
+import { DIARY_FEATURE, cleanText, inShowcase, withAppVersion } from './research-link.js';
+
+/** Most days one answer holds (the bridge's own limit). */
+export const DIARY_DAYS_MAX = 31;
+/** Most sessions of one day kept. */
+export const DIARY_ENTRIES_MAX = 200;
+/** Most searches of one session kept. */
+export const DIARY_SEARCHES_MAX = 50;
+/** The pause after a change while following before today is read again (one read for a burst of changes). */
+export const DIARY_REFRESH_MS = 800;
+
+// ==================== THE SHAPE ====================
+
+/** A person the research names: its id (P…, the tree's REFN), name and years. */
+export interface DiaryWho {
+    id: string;
+    name: string;
+    years?: string;
+}
+
+export const DIARY_SEARCH_RESULTS = ['found', 'negative', 'partial', 'inconclusive'] as const;
+export type DiarySearchResult = typeof DIARY_SEARCH_RESULTS[number];
+
+/** One search of a session: what was asked, where and how, with what result. */
+export interface DiarySearch {
+    question: string;
+    /** `page-by-page`, `index`, … (an unknown one is not said). */
+    method?: string;
+    /** Absent: not said (an interrupted session's search without a result). */
+    result?: DiarySearchResult;
+    book?: string;
+    archive?: string;
+    /** "12-30" or "24". */
+    pages?: string;
+    years?: string;
+}
+
+/** A new or changed fact of a session. */
+export interface DiaryFact {
+    /** The person (P…) or family (F…) it belongs to. */
+    owner: string;
+    name: string;
+    /** GEDCOM tag (BIRT, OCCU, …). */
+    kind: string;
+    status?: string;
+    date?: string;
+    place?: string;
+    value?: string;
+    label?: string;
+}
+
+export const DIARY_STATES = ['open', 'closed', 'interrupted'] as const;
+export type DiaryState = typeof DIARY_STATES[number];
+export const DIARY_OUTCOMES = ['done', 'parked', 'waiting', 'continued', 'dropped', 'open'] as const;
+export type DiaryOutcome = typeof DIARY_OUTCOMES[number];
+export const DIARY_RESULTS = ['found', 'not-found', 'waiting-images', 'none'] as const;
+export type DiaryResultWord = typeof DIARY_RESULTS[number];
+
+export interface DiaryLine {
+    id: string;
+    name: string;
+}
+
+/** One session of a day. */
+export interface DiaryEntry {
+    /** The session's id (N…): only a key, never shown. */
+    id: string;
+    /** ISO time. */
+    started: string;
+    ended?: string;
+    state?: DiaryState;
+    /** null: an older research without directions ("No direction"). */
+    line: DiaryLine | null;
+    task?: { id: string; what: string; outcome?: DiaryOutcome };
+    about: DiaryWho[];
+    searches: DiarySearch[];
+    /** How many searches the session had (more than kept: "and N more"). */
+    searchCount: number;
+    persons: DiaryWho[];
+    facts: DiaryFact[];
+    result?: DiaryResultWord;
+    interrupted: boolean;
+    summary?: string;
+    next?: string;
+    costUsd?: number;
+    costPartial?: boolean;
+    readersUsd?: number;
+}
+
+/** One day with work. */
+export interface DiaryDay {
+    day: string;
+    sessions: number;
+    tasksDone: number;
+    tasksParked: number;
+    persons: number;
+    facts: number;
+    costUsd?: number;
+    costPartial?: boolean;
+    readersUsd?: number;
+    /** "What was found": finished sentences in the language asked, said under the day's row. */
+    summary: string[];
+    about: DiaryWho[];
+    /** By direction, then by start (drawn in this order). */
+    entries: DiaryEntry[];
+}
+
+/** One answer of the bridge. */
+export interface Diary {
+    /** Only days with a session, newest first. */
+    days: DiaryDay[];
+    from: string;
+    to: string;
+    line?: DiaryLine;
+    /** Only when `days` is empty: the last day with work. */
+    last?: string;
+}
+
+export type DiaryReadCode = 'busy' | 'failed' | 'line-gone' | 'aborted';
+export type DiaryResult = { ok: true; diary: Diary } | { ok: false; code: DiaryReadCode };
+
+/** What is asked: the newest day (none: the research's today), how many days back, one direction, the sentences' language. */
+export interface DiaryQuery {
+    day?: string;
+    days?: number;
+    line?: string;
+    lang?: string;
+}
+
+// ==================== READING IT ====================
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const LINE_ID_RE = /^G\d{1,9}$/;
+const ID_RE = /^[A-Z][A-Za-z0-9-]{0,40}$/;
+const LANG_RE = /^[a-z]{2}$/;
+
+/** A day as the bridge writes it, a real date (else null). */
+export function diaryDay(v: unknown): string | null {
+    if (typeof v !== 'string' || !DAY_RE.test(v)) return null;
+    const t = Date.parse(`${v}T00:00:00Z`);
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v ? v : null;
+}
+
+/** The day `n` days after `day` (before: negative). */
+export function shiftDay(day: string, n: number): string {
+    const t = Date.parse(`${day}T00:00:00Z`);
+    return new Date(t + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** This device's date (`YYYY-MM-DD`, its own time zone). */
+export function localDay(now: number = Date.now()): string {
+    const d = new Date(now);
+    const p = (x: number): string => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/**
+ * A text of the research without its record ids: "[P0001]", "[S0042]" and bare
+ * N…, T…, Q…, B…, R…, E… numbers (the diary says names; the ids live in the JSON only).
+ */
+export function diaryText(v: unknown, max = 2000): string {
+    const t = cleanText(v, max);
+    if (!t) return '';
+    return t
+        .replace(/\s*\[[A-Z]-?\d+\]/g, '')
+        .replace(/\b[NTQBRE]\d+\b/g, '')
+        .replace(/\b[PFGSM]\d{4,}\b/g, '')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
+const rec = (v: unknown): Record<string, unknown> | null =>
+    v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
+const count = (v: unknown): number =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 1_000_000 ? v : 0;
+const usd = (v: unknown): number | undefined =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1_000_000 ? v : undefined;
+const iso = (v: unknown): string | undefined =>
+    typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? v : undefined;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
+    (list as readonly unknown[]).includes(v) ? v as T : undefined;
+const list = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
+const opt = <K extends string>(key: K, v: string): { [P in K]?: string } => (v ? { [key]: v } as { [P in K]?: string } : {});
+
+function readWho(v: unknown): DiaryWho | null {
+    const r = rec(v);
+    if (!r || typeof r.id !== 'string' || !ID_RE.test(r.id)) return null;
+    const name = diaryText(r.name, 200);
+    if (!name) return null;
+    return { id: r.id, name, ...opt('years', cleanText(r.years, 40)) };
+}
+
+const whos = (v: unknown, max = 50): DiaryWho[] => list(v, max).map(readWho).filter((w): w is DiaryWho => !!w);
+
+function readLine(v: unknown): DiaryLine | null {
+    const r = rec(v);
+    if (!r || typeof r.id !== 'string' || !LINE_ID_RE.test(r.id)) return null;
+    return { id: r.id, name: diaryText(r.name, 200) || r.id };
+}
+
+function readSearch(v: unknown): DiarySearch | null {
+    const r = rec(v);
+    if (!r) return null;
+    const question = diaryText(r.question, 400);
+    const book = diaryText(rec(r.book)?.title, 200);
+    const archive = diaryText(rec(r.archive)?.name, 200);
+    if (!question && !book && !archive) return null;
+    const method = typeof r.method === 'string' && /^[a-z][a-z-]{0,30}$/.test(r.method) ? r.method : '';
+    const pages = typeof r.pages === 'string' && /^\d{1,6}(-\d{1,6})?$/.test(r.pages.trim()) ? r.pages.trim() : '';
+    const result = oneOf(DIARY_SEARCH_RESULTS, r.result);
+    return {
+        question, ...opt('method', method), ...(result ? { result } : {}), ...opt('book', book), ...opt('archive', archive),
+        ...opt('pages', pages), ...opt('years', cleanText(r.years, 40)),
+    };
+}
+
+function readFact(v: unknown): DiaryFact | null {
+    const r = rec(v);
+    const f = rec(r?.fact);
+    if (!r || !f || typeof r.owner !== 'string' || !ID_RE.test(r.owner)) return null;
+    const kind = typeof f.kind === 'string' && /^_?[A-Z][A-Z0-9_]{0,30}$/.test(f.kind) ? f.kind : '';
+    if (!kind) return null;
+    return {
+        owner: r.owner, name: diaryText(r.name, 200), kind,
+        ...opt('status', typeof f.status === 'string' && /^[a-z]{1,20}$/.test(f.status) ? f.status : ''),
+        ...opt('date', cleanText(f.date, 60)), ...opt('place', diaryText(f.place, 200)),
+        ...opt('value', diaryText(f.value, 200)), ...opt('label', diaryText(f.label, 100)),
+    };
+}
+
+function readEntry(v: unknown): DiaryEntry | null {
+    const r = rec(v);
+    const started = iso(r?.started);
+    if (!r || !started) return null;
+    const t = rec(r.task);
+    const what = t ? diaryText(t.what, 400) : '';
+    const task = t && typeof t.id === 'string' && /^T\d{1,9}$/.test(t.id)
+        ? { id: t.id, what, ...(oneOf(DIARY_OUTCOMES, t.outcome) ? { outcome: t.outcome as DiaryOutcome } : {}) } : undefined;
+    const searches = Array.isArray(r.searches) ? r.searches : [];
+    const state = oneOf(DIARY_STATES, r.state);
+    const result = oneOf(DIARY_RESULTS, r.result);
+    const ended = iso(r.ended);
+    const costUsd = usd(r.costUsd);
+    const readersUsd = usd(r.readersUsd);
+    return {
+        id: typeof r.id === 'string' && ID_RE.test(r.id) ? r.id : '',
+        started, ...(ended ? { ended } : {}), ...(state ? { state } : {}),
+        line: readLine(r.line),
+        ...(task ? { task } : {}),
+        about: whos(r.about),
+        searches: searches.slice(0, DIARY_SEARCHES_MAX).map(readSearch).filter((x): x is DiarySearch => !!x),
+        searchCount: Math.min(searches.length, 10_000),
+        persons: whos(r.persons, 100),
+        facts: list(r.facts, 200).map(readFact).filter((x): x is DiaryFact => !!x),
+        ...(result ? { result } : {}),
+        interrupted: r.interrupted === true,
+        ...opt('summary', diaryText(r.summary, 4000)),
+        ...opt('next', diaryText(r.next, 1000)),
+        ...(costUsd !== undefined ? { costUsd } : {}),
+        ...(r.costPartial === true ? { costPartial: true } : {}),
+        ...(readersUsd !== undefined ? { readersUsd } : {}),
+    };
+}
+
+function readDay(v: unknown): DiaryDay | null {
+    const r = rec(v);
+    const day = diaryDay(r?.day);
+    if (!r || !day) return null;
+    const costUsd = usd(r.costUsd);
+    const readersUsd = usd(r.readersUsd);
+    return {
+        day,
+        sessions: count(r.sessions), tasksDone: count(r.tasksDone), tasksParked: count(r.tasksParked),
+        persons: count(r.persons), facts: count(r.facts),
+        ...(costUsd !== undefined ? { costUsd } : {}),
+        ...(r.costPartial === true ? { costPartial: true } : {}),
+        ...(readersUsd !== undefined ? { readersUsd } : {}),
+        summary: list(r.summary, 20).map(x => diaryText(x, 2000)).filter(Boolean),
+        about: whos(r.about),
+        entries: list(r.entries, DIARY_ENTRIES_MAX).map(readEntry).filter((x): x is DiaryEntry => !!x),
+    };
+}
+
+/** An answer of the bridge, checked: known fields only, texts trimmed, the lists capped (null: not a diary). */
+export function readDiary(v: unknown): Diary | null {
+    const r = rec(v);
+    if (!r || !Array.isArray(r.days)) return null;
+    const from = diaryDay(r.from);
+    const to = diaryDay(r.to);
+    if (!from || !to || from > to) return null;
+    const seen = new Set<string>();
+    const days = r.days.slice(0, DIARY_DAYS_MAX).map(readDay).filter((d): d is DiaryDay => {
+        if (!d || seen.has(d.day)) return false;
+        seen.add(d.day);
+        return true;
+    }).sort((a, b) => (a.day < b.day ? 1 : -1));
+    const line = readLine(r.line);
+    const last = days.length === 0 ? diaryDay(r.last) : null;
+    return { days, from, to, ...(line ? { line } : {}), ...(last ? { last } : {}) };
+}
+
+/** The query of one read (`day=…&days=…&line=…&lang=…`). */
+export function diaryQuery(q: DiaryQuery): URLSearchParams {
+    const p = new URLSearchParams();
+    const day = q.day ? diaryDay(q.day) : null;
+    if (day) p.set('day', day);
+    if (q.days && q.days > 1) p.set('days', String(Math.min(DIARY_DAYS_MAX, Math.floor(q.days))));
+    if (q.line && LINE_ID_RE.test(q.line)) p.set('line', q.line);
+    if (q.lang && LANG_RE.test(q.lang)) p.set('lang', q.lang);
+    return p;
+}
+
+/** One read of the diary (`GET <token>/diary?…`). Never throws. */
+export async function fetchDiary(base: string, q: DiaryQuery, signal?: AbortSignal): Promise<DiaryResult> {
+    if (typeof fetch !== 'function' || !base) return { ok: false, code: 'failed' };
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let timedOut = false;
+    const timer = ctl ? setTimeout(() => { timedOut = true; ctl.abort(); }, BRIDGE_ANSWER_MS) : null;
+    const onAbort = (): void => ctl?.abort();
+    if (signal?.aborted) return { ok: false, code: 'aborted' };
+    signal?.addEventListener('abort', onAbort);
+    try {
+        const query = diaryQuery(q).toString();
+        const res = await fetch(withAppVersion(`${base}/diary${query ? `?${query}` : ''}`), {
+            method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store', signal: ctl?.signal,
+        });
+        if (res.status === 503) return { ok: false, code: 'busy' };
+        if (res.status === 404) {
+            const body = rec(await res.json().catch(() => null));
+            return { ok: false, code: body?.code === 'diary.line' ? 'line-gone' : 'failed' };
+        }
+        if (res.status < 200 || res.status >= 300) return { ok: false, code: 'failed' };
+        const diary = readDiary(await res.json());
+        return diary ? { ok: true, diary } : { ok: false, code: 'failed' };
+    } catch {
+        return { ok: false, code: signal?.aborted && !timedOut ? 'aborted' : 'failed' };
+    } finally {
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+    }
+}
+
+/** A read as the main window answered it to the overview's own window, checked (anything else: `failed`). */
+export function readDiaryResult(v: unknown): DiaryResult {
+    const r = rec(v);
+    if (!r) return { ok: false, code: 'failed' };
+    if (r.ok !== true) {
+        const code = r.code === 'busy' || r.code === 'line-gone' || r.code === 'aborted' ? r.code : 'failed';
+        return { ok: false, code };
+    }
+    const diary = readDiary(r.diary);
+    return diary ? { ok: true, diary } : { ok: false, code: 'failed' };
+}
+
+/** A query sent by the overview's own window, checked (null: not one). */
+export function readDiaryQuery(v: unknown): DiaryQuery | null {
+    const r = rec(v);
+    if (!r) return null;
+    const out: DiaryQuery = {};
+    if (r.day !== undefined) {
+        const d = diaryDay(r.day);
+        if (!d) return null;
+        out.day = d;
+    }
+    if (r.days !== undefined) {
+        if (typeof r.days !== 'number' || !Number.isInteger(r.days) || r.days < 1 || r.days > DIARY_DAYS_MAX) return null;
+        out.days = r.days;
+    }
+    if (r.line !== undefined) {
+        if (typeof r.line !== 'string' || !LINE_ID_RE.test(r.line)) return null;
+        out.line = r.line;
+    }
+    if (r.lang !== undefined) {
+        if (typeof r.lang !== 'string' || !LANG_RE.test(r.lang)) return null;
+        out.lang = r.lang;
+    }
+    return out;
+}
+
+// ==================== WHEN IT IS OFFERED ====================
+
+/** What decides whether the diary is offered (a followed or viewed research's session). */
+export interface DiaryOfferedOn {
+    features: readonly string[] | null;
+    ended: boolean;
+    lostSince: number | null;
+}
+
+/**
+ * The overview offers the diary (K2.3): its research has `diary` (an agent works there), answers through its
+ * bridge, and is not a research without an agent nor the showcase.
+ */
+export function diaryOffered(s: DiaryOfferedOn | null, agentless: boolean): boolean {
+    return !!s && !!s.features?.includes(DIARY_FEATURE) && !s.ended && s.lostSince === null && !agentless && !inShowcase();
+}
+
+// ==================== HOW A DAY IS NAMED ====================
+
+/**
+ * A day as the diary names it: "Today" / "Yesterday" by the research's today, else the weekday and the date
+ * ("so 15. 11.", "Sat 15 Nov", "Sa., 15. 11.", "sob. 15.11."), with the year when it is not this year's.
+ */
+export function diaryDayLabel(day: string, today: string, lang: string, words: { today: string; yesterday: string }): string {
+    if (day === today) return words.today;
+    if (day === shiftDay(today, -1)) return words.yesterday;
+    const d = new Date(`${day}T12:00:00Z`);
+    const opts: Intl.DateTimeFormatOptions = {
+        weekday: 'short', day: 'numeric', month: lang === 'en' ? 'short' : 'numeric', timeZone: 'UTC',
+        ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}),
+    };
+    try {
+        return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, opts).format(d);
+    } catch {
+        return day;
+    }
+}
+
+// ==================== STEPPING OVER THE DAYS ====================
+
+/**
+ * What is known of one direction's days (or of all): the research's today, the days with work seen, the ranges
+ * of days asked (inclusive, any order), and the day on and before which the research has no work at all.
+ */
+export interface DiaryNav {
+    today: string;
+    known: Set<string>;
+    covered: [string, string][];
+    floor: string | null;
+}
+
+export function newDiaryNav(today: string): DiaryNav {
+    return { today, known: new Set(), covered: [], floor: null };
+}
+
+/** The asked range holding `day` (null: not asked). */
+function rangeOf(nav: DiaryNav, day: string): [string, string] | null {
+    let best: [string, string] | null = null;
+    for (const r of nav.covered) {
+        if (r[0] <= day && day <= r[1] && (!best || r[0] < best[0])) best = r;
+    }
+    return best;
+}
+
+/** An answer noted: its range asked, its days with work, and how far back the research has nothing. */
+export function noteDiaryNav(nav: DiaryNav, d: Diary): void {
+    nav.covered.push([d.from, d.to]);
+    for (const day of d.days) nav.known.add(day.day);
+    if (d.days.length > 0) return;
+    if (d.last && d.last < d.from) {
+        // Nothing between the last day with work and the range asked.
+        nav.known.add(d.last);
+        nav.covered.push([d.last, d.to]);
+    } else if (!d.last) {
+        nav.floor = nav.floor && nav.floor > d.to ? nav.floor : d.to;
+    }
+}
+
+export type DiaryStep = { go: string } | { ask: DiaryQuery } | { none: true };
+
+/** ‹: the newest day with work before `shown` (known: go; not asked yet: ask the 31 days before; none: the oldest). */
+export function diaryPrevStep(nav: DiaryNav, shown: string): DiaryStep {
+    let d = shiftDay(shown, -1);
+    for (let guard = 0; guard < 10_000; guard++) {
+        if (nav.floor && d <= nav.floor) return { none: true };
+        const r = rangeOf(nav, d);
+        if (!r) return { ask: { day: d, days: DIARY_DAYS_MAX } };
+        let best: string | null = null;
+        for (const k of nav.known) if (k >= r[0] && k <= d && (!best || k > best)) best = k;
+        if (best) return { go: best };
+        d = shiftDay(r[0], -1);
+    }
+    return { none: true };
+}
+
+/** ›: the nearest newer day with work (known: go; not asked yet: ask up to 31 days on), else today; none on today. */
+export function diaryNextStep(nav: DiaryNav, shown: string): DiaryStep {
+    if (shown >= nav.today) return { none: true };
+    let d = shiftDay(shown, 1);
+    for (let guard = 0; guard < 10_000; guard++) {
+        if (d >= nav.today) return { go: nav.today };
+        const r = rangeOf(nav, d);
+        if (!r) {
+            const end = shiftDay(d, DIARY_DAYS_MAX - 1);
+            return { ask: { day: end < nav.today ? end : nav.today, days: DIARY_DAYS_MAX } };
+        }
+        let best: string | null = null;
+        for (const k of nav.known) if (k >= d && k <= r[1] && (!best || k < best)) best = k;
+        if (best) return { go: best };
+        d = shiftDay(r[1], 1);
+    }
+    return { go: nav.today };
+}
+
+/** Whether ‹ can lead anywhere (false: the research has no older day; shown greyed). */
+export function diaryHasPrev(nav: DiaryNav, shown: string): boolean {
+    return !('none' in diaryPrevStep(nav, shown));
+}
+
+// ==================== THE DAYS READ (while the overview is open) ====================
+
+/**
+ * The overview's own window (spec 079 K3): it asks no bridge; each read is asked of the main window
+ * (`diary-read`), which reads it with `fetchDiary` and answers.
+ */
+export interface DiaryRemote {
+    read(q: DiaryQuery): Promise<DiaryResult>;
+}
+let remote: DiaryRemote | null = null;
+
+export function setDiaryRemote(r: DiaryRemote | null): void {
+    resetDiary();
+    remote = r;
+}
+
+/** What the overview draws of the diary now. */
+export interface DiaryShown {
+    /** The day shown ('' = today, not known yet). */
+    day: string;
+    /** The research's today ('' = not known yet: this device's date is used). */
+    today: string;
+    isToday: boolean;
+    /** The day read: its sessions (null: no work that day; undefined: not read yet). */
+    data: DiaryDay | null | undefined;
+    /** No work that day: the last day with work (null: none at all). */
+    last: string | null;
+    /** What was shown before, kept dimmed while the day asked is being read (undefined: nothing). */
+    old: DiaryDay | null | undefined;
+    loading: boolean;
+    error: 'busy' | 'failed' | null;
+    /** The direction picked is no longer in the research (said until the next step). */
+    lineGone: boolean;
+    /** The direction picked (null: all). */
+    line: string | null;
+    prev: boolean;
+    next: boolean;
+}
+
+interface DayRead {
+    data: DiaryDay | null;
+    last: string | null;
+}
+
+let base = '';
+let lang = '';
+/** The day shown (null: today). */
+let shownDay: string | null = null;
+let shownLine: string | null = null;
+let lineGone = false;
+/** The research's today ('' = not known yet). */
+let today = '';
+/** Whole days read, by day. */
+const days = new Map<string, DayRead>();
+/** What is known of the days of all (key '') and of each direction. */
+const navs = new Map<string, DiaryNav>();
+/** What was drawn last (kept dimmed while the next day is read). */
+let lastDrawn: DiaryDay | null | undefined;
+let running: { key: string; ctl: AbortController } | null = null;
+let failed: { key: string; code: 'busy' | 'failed'; again: () => void } | null = null;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let liveSig = '';
+let listener: (() => void) | null = null;
+
+/** Called after a read came (or failed): the overview draws again. */
+export function onDiaryChange(fn: (() => void) | null): void {
+    listener = fn;
+}
+
+function changed(): void {
+    listener?.();
+}
+
+/** Forget every day read and stop the read under way (another bridge, the overview closed, a test). */
+export function resetDiary(): void {
+    running?.ctl.abort();
+    running = null;
+    failed = null;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = null;
+    days.clear();
+    navs.clear();
+    base = '';
+    lang = '';
+    shownDay = null;
+    shownLine = null;
+    lineGone = false;
+    today = '';
+    lastDrawn = undefined;
+    liveSig = '';
+}
+
+function todayNow(): string {
+    return today || localDay();
+}
+
+function navOf(line: string | null): DiaryNav {
+    const key = line ?? '';
+    let n = navs.get(key);
+    if (!n) {
+        n = newDiaryNav(todayNow());
+        navs.set(key, n);
+    }
+    n.today = todayNow();
+    return n;
+}
+
+function readOne(q: DiaryQuery, signal: AbortSignal): Promise<DiaryResult> {
+    if (!remote) return fetchDiary(base, q, signal);
+    const r = remote;
+    return new Promise<DiaryResult>((resolve) => {
+        const onAbort = (): void => resolve({ ok: false, code: 'aborted' });
+        if (signal.aborted) return onAbort();
+        signal.addEventListener('abort', onAbort, { once: true });
+        r.read(q).then(
+            (res) => resolve(signal.aborted ? { ok: false, code: 'aborted' } : res),
+            () => resolve({ ok: false, code: signal.aborted ? 'aborted' : 'failed' }),
+        ).finally(() => signal.removeEventListener('abort', onAbort));
+    });
+}
+
+/** The research's today learnt from an answer asked without a day. */
+function noteToday(to: string): void {
+    if (today === to) return;
+    today = to;
+    for (const n of navs.values()) n.today = to;
+}
+
+/** A whole-day answer kept: each of its days, and the day asked when it had no work. */
+function keepDays(d: Diary, asked: string | null): void {
+    for (const day of d.days) days.set(day.day, { data: day, last: null });
+    const day = asked ?? d.to;
+    if (!d.days.some(x => x.day === day)) days.set(day, { data: null, last: d.last ?? null });
+}
+
+/**
+ * One read: `key` names it (a step aborts the read under way). `then` gets the answer;
+ * a failed one is said in the section with Try again.
+ */
+function read(key: string, q: DiaryQuery, then: (d: Diary) => void, again: () => void, quiet = false): void {
+    running?.ctl.abort();
+    const ctl = new AbortController();
+    running = { key, ctl };
+    if (!quiet) failed = null;
+    const at = base;
+    void readOne({ ...q, ...(lang ? { lang } : {}) }, ctl.signal).then((r) => {
+        if (running?.ctl !== ctl || at !== base) return;
+        running = null;
+        if (!r.ok) {
+            if (r.code === 'aborted') return;
+            if (r.code === 'line-gone') {
+                shownLine = null;
+                lineGone = true;
+                navs.clear();
+                failed = null;
+                ensure();
+                changed();
+                return;
+            }
+            // A quiet refresh of today keeps what is shown.
+            if (!quiet) failed = { key, code: r.code, again };
+            changed();
+            return;
+        }
+        then(r.diary);
+        changed();
+    });
+}
+
+/** The whole day shown read, unless read (today: also read again when asked to). */
+function ensure(): void {
+    // A step under way decides the day first.
+    if (running?.key.startsWith('step:')) return;
+    // A failed read waits for Try again (or another day), never asks again by itself.
+    if (failed) return;
+    const day = shownDay;
+    if (day !== null && days.has(day)) return;
+    if (day === null && today && days.has(today)) return;
+    loadDay(day, false);
+}
+
+function loadDay(day: string | null, quiet: boolean): void {
+    const key = `day:${day ?? ''}`;
+    if (running?.key === key) return;
+    read(key, day ? { day } : {}, (d) => {
+        if (!day) noteToday(d.to);
+        noteDiaryNav(navOf(null), d);
+        keepDays(d, day);
+    }, () => loadDay(day, false), quiet);
+}
+
+/**
+ * The diary of the overview drawn now (`b`: its bridge, `l`: the language of its sentences): starts the read
+ * of the day shown when it is not read yet. Another bridge or language forgets the days read.
+ */
+export function diaryShown(b: string, l: string): DiaryShown {
+    if (b !== base || l !== lang) {
+        const keep = { line: shownLine };
+        resetDiary();
+        base = b;
+        lang = l;
+        shownLine = b === '' ? null : keep.line;
+    }
+    if (base || remote) ensure();
+    const t = todayNow();
+    const day = shownDay ?? (today || '');
+    const got = days.get(shownDay ?? today);
+    const key = `day:${shownDay ?? ''}`;
+    // A step under way keeps the day shown, dimmed, until its answer says where it goes.
+    const stepping = !!running && running.key.startsWith('step:');
+    const loading = stepping || (!!running && running.key === key && !got);
+    const error = failed && !loading ? failed.code : null;
+    const nav = navOf(shownLine);
+    const at = shownDay ?? t;
+    const isToday = shownDay === null || shownDay === t;
+    const data = got ? got.data : undefined;
+    const old = got ? undefined : lastDrawn;
+    if (got) lastDrawn = got.data;
+    const noDays = got?.data === null && !got.last;
+    return {
+        day, today, isToday,
+        data,
+        last: got ? got.last : null,
+        old,
+        loading,
+        error,
+        lineGone,
+        line: shownLine,
+        prev: !noDays && diaryHasPrev(nav, at),
+        next: !isToday,
+    };
+}
+
+/** Show a day (none: today); its whole day read when not read yet. */
+export function diaryGo(day: string | null): void {
+    lineGone = false;
+    failed = null;
+    shownDay = day === null || day === todayNow() ? null : day;
+    if (running?.key.startsWith('step:')) {
+        running.ctl.abort();
+        running = null;
+    }
+    ensure();
+    changed();
+}
+
+/** ‹ or ›: over the days with work (of the direction picked); asks the bridge only for days not asked yet. */
+export function diaryStep(dir: 'prev' | 'next'): void {
+    lineGone = false;
+    failed = null;
+    const line = shownLine;
+    const run = (): void => {
+        const nav = navOf(line);
+        const at = shownDay ?? todayNow();
+        const step = dir === 'prev' ? diaryPrevStep(nav, at) : diaryNextStep(nav, at);
+        if ('go' in step) {
+            diaryGo(step.go);
+            return;
+        }
+        if ('none' in step) {
+            changed();
+            return;
+        }
+        read(`step:${dir}:${step.ask.day ?? ''}:${line ?? ''}`, { ...step.ask, ...(line ? { line } : {}) }, (d) => {
+            noteDiaryNav(nav, d);
+            // An answer of all directions holds whole days: kept for showing.
+            if (!line) keepDays(d, null);
+            // The range asked is known now: the step is worked out again (it moves on or ends).
+            queueMicrotask(run);
+        }, run);
+    };
+    run();
+}
+
+/** The direction picked in the filter (null: all); ‹ › step over its days from now on. */
+export function setDiaryLine(line: string | null): void {
+    shownLine = line;
+    lineGone = false;
+    changed();
+}
+
+/** Try the failed read again (the same day and direction). */
+export function retryDiary(): void {
+    const f = failed;
+    failed = null;
+    if (f) f.again();
+    else ensure();
+    changed();
+}
+
+/**
+ * While following: what the research did last (its status's print, the newest change, the sessions at work).
+ * A new one reads today again after DIARY_REFRESH_MS when today is shown (a burst reads once; what is shown
+ * stays until the new day comes). The first one only notes it.
+ */
+export function noteDiaryLive(sig: string): void {
+    if (!sig || sig === liveSig) return;
+    const first = liveSig === '';
+    liveSig = sig;
+    if (first) return;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        if (shownDay !== null || (!base && !remote)) return;
+        loadDay(null, true);
+    }, DIARY_REFRESH_MS);
+}
+
+// ==================== WHAT THIS DEVICE KNOWS OF IT ====================
+
+/** The researches whose last status on this device had `diary` (lower-case ids; "… once the research is on" names it). */
+export const DIARY_KNOWN_KEY = 'strom-diary-known';
+const DIARY_KNOWN_MAX = 50;
+
+function readKnown(): string[] {
+    try {
+        const v = JSON.parse(localStorage.getItem(DIARY_KNOWN_KEY) ?? '[]') as unknown;
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, DIARY_KNOWN_MAX) : [];
+    } catch {
+        return [];
+    }
+}
+
+/** The research's status said its features: whether it has the diary is kept for when it is off. */
+export function noteDiaryKnown(researchId: string, has: boolean): void {
+    const id = researchId.toLowerCase();
+    if (!id) return;
+    const known = readKnown();
+    if (known.includes(id) === has) return;
+    const next = has ? [id, ...known].slice(0, DIARY_KNOWN_MAX) : known.filter(x => x !== id);
+    try { localStorage.setItem(DIARY_KNOWN_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+}
+
+/** The research's last status on this device had the diary. */
+export function diaryKnown(researchId: string): boolean {
+    return !!researchId && readKnown().includes(researchId.toLowerCase());
+}

@@ -6,6 +6,7 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 
 *This version is in preparation; this section grows with every test version.*
 
+- **Research diary**: the *Research overview* has a *Diary* section after *Progress*: what the research did day by day. At the top the day's counts and a few sentences (whom the work was about, what was found, what was searched for in vain, what stays open); below them each session with its task, where it searched (book, archive, images), the new people and details, the result and the next step. ‹ and › step between days with work and *Today* comes back; a day without work offers the last day with work. Sessions of several directions are grouped by direction, with a filter. A click on a person shows them in the tree, and *Open the task in the research* opens the task in the research's terminal. A session's cost shows only with *This month* · *cost* turned on in *Customize panel*. Needs a research version that offers it; a research without an agent has no diary.
 - **Fan**: an ancestor fan with many generations zooms in far enough on a phone for the names in its outermost ring to be read.
 - **Back and forward**: the view's back and forward buttons and the *Back* button of the *Focused on* notice show their own arrow icons instead of characters that some phones painted as colour emoji.
 

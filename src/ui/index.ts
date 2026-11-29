@@ -153,6 +153,7 @@ import { waitingTaskMethods } from './waiting-task-ui.js';
 import { researchBrowserMethods } from './research-browser-ui.js';
 import { researchRemovedMethods } from './research-removed-ui.js';
 import { researchDirectionsMethods } from './research-directions-ui.js';
+import { researchDiaryMethods } from './research-diary-ui.js';
 import { overviewWindowMethods } from './overview-window-ui.js';
 import { agentWindowMethods } from './agent-window-ui.js';
 import { directionFormMethods } from './direction-form-ui.js';
@@ -1120,6 +1121,10 @@ Object.assign(UIClass.prototype, researchRemovedMethods);
 type ResearchDirectionsMethods = typeof researchDirectionsMethods;
 export interface UIClass extends ResearchDirectionsMethods {}
 Object.assign(UIClass.prototype, researchDirectionsMethods);
+
+type ResearchDiaryMethods = typeof researchDiaryMethods;
+export interface UIClass extends ResearchDiaryMethods {}
+Object.assign(UIClass.prototype, researchDiaryMethods);
 
 type OverviewWindowMethods = typeof overviewWindowMethods;
 export interface UIClass extends OverviewWindowMethods {}

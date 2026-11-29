@@ -597,7 +597,7 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         const pop = page.locator('.live-sec-edit[role="dialog"]');
         await expect(pop).toHaveAttribute('aria-label', 'Customize panel');
         await expect(more).toHaveAttribute('aria-expanded', 'true');
-        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Latest changes', 'Up next', 'What the research knows']);
+        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Latest changes', 'Research diary', 'Up next', 'What the research knows']);
         await expect(pop.locator('.live-sec-edit__sep')).toHaveCount(0);
         const row = (key: string) => pop.locator(`.live-sec-edit__row[data-key="${key}"]`);
         await expect(row('working').locator('.live-sec-edit__note')).toHaveText('default · in the overview: Now');
@@ -757,7 +757,7 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         await panel.locator('.live-panel-expand').click();
         const ov = page.locator('#research-overview');
         await ov.locator('.research-overview__more').click();
-        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Now', 'Awaiting action', 'Directions', 'Progress', 'Queue', 'What the research knows']);
+        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Now', 'Awaiting action', 'Directions', 'Progress', 'Research diary', 'Queue', 'What the research knows']);
         await expect(pop.locator('.live-sec-edit__sep')).toHaveCount(0);
         await page.keyboard.press('Escape');
         await expect(pop).toHaveCount(0);
@@ -785,7 +785,7 @@ async function fixClock(page: Page): Promise<Date> {
     return fixed;
 }
 
-const DEFAULT_ORDER = ['working', 'waiting', 'directions', 'changes', 'queue', 'knows'];
+const DEFAULT_ORDER = ['working', 'waiting', 'directions', 'changes', 'diary', 'queue', 'knows'];
 const storedOrder = async (page: Page): Promise<string[]> => (await storedPrefs(page))?.o ?? DEFAULT_ORDER;
 const panelTitles = async (page: Page): Promise<string[]> =>
     (await page.locator('#live-panel .live-section__title').allTextContents()).map(t => t.trim().replace(/ · \d+$/, ''));
@@ -807,12 +807,12 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(move('knows', 'down')).toHaveAttribute('aria-disabled', 'true');
         await expect(move('working', 'down')).toHaveAttribute('aria-label', 'Move At work down');
         await expect(move('working', 'down')).toHaveAttribute('title', 'Move down');
-        // ↓: second of six; the focus stays on it, the panel draws the new order and marks the section a while.
+        // ↓: second of seven; the focus stays on it, the panel draws the new order and marks the section a while.
         await move('working', 'down').click();
-        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Awaiting action', 'At work', 'Directions', 'Latest changes', 'Up next', 'What the research knows']);
+        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Awaiting action', 'At work', 'Directions', 'Latest changes', 'Research diary', 'Up next', 'What the research knows']);
         await expect(move('working', 'down')).toBeFocused();
-        await expect(sr).toHaveText('At work moved to position 2 of 6.');
-        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'queue', 'knows']);
+        await expect(sr).toHaveText('At work moved to position 2 of 7.');
+        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'diary', 'queue', 'knows']);
         await expect.poll(() => panelTitles(page)).toEqual(['Awaiting action', 'At work', 'Latest changes', 'Up next']);
         await expect(panel.locator('[aria-controls="live-sec-working"]')).toHaveClass(/is-moved/);
         await expect(panel.locator('[aria-controls="live-sec-working"]')).not.toHaveClass(/is-moved/, { timeout: 4000 });
@@ -820,15 +820,15 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await move('working', 'up').click();
         await expect(move('working', 'up')).toHaveAttribute('aria-disabled', 'true');
         await expect(move('working', 'down')).toBeFocused();
-        await expect(sr).toHaveText('At work moved to position 1 of 6.');
+        await expect(sr).toHaveText('At work moved to position 1 of 7.');
         expect(await storedOrder(page)).toEqual(DEFAULT_ORDER);
         // Alt+↑ from the row's segment: the row moves, the focus stays in the segment.
         const queueRadio = row('queue').locator('[role="radio"][tabindex="0"]');
         await queueRadio.focus();
         await page.keyboard.press('Alt+ArrowUp');
         await expect(row('queue').locator('[role="radio"][tabindex="0"]')).toBeFocused();
-        await expect(sr).toHaveText('Up next moved to position 4 of 6.');
-        expect(await storedOrder(page)).toEqual(['working', 'waiting', 'directions', 'queue', 'changes', 'knows']);
+        await expect(sr).toHaveText('Up next moved to position 5 of 7.');
+        expect(await storedOrder(page)).toEqual(['working', 'waiting', 'directions', 'changes', 'queue', 'diary', 'knows']);
         await expect(row('queue').locator('[aria-checked="true"]')).toHaveCount(0);
 
         // A drag by the grip: Up next above At work.
@@ -842,8 +842,8 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(row('working')).toHaveClass(/is-drop-before/);
         await page.mouse.up();
         await expect(pop.locator('.live-sec-edit__label').first()).toHaveText('Up next');
-        await expect(sr).toHaveText('Up next moved to position 1 of 6.');
-        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'knows']);
+        await expect(sr).toHaveText('Up next moved to position 1 of 7.');
+        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows']);
         // A drag let go with Escape: nothing moves, the popover stays.
         const g2 = (await row('knows').locator('.live-sec-edit__grip').boundingBox())!;
         await page.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2);
@@ -853,7 +853,7 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await page.mouse.up();
         await expect(pop).toBeVisible();
         await expect(row('knows')).not.toHaveClass(/is-dragging/);
-        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'knows']);
+        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows']);
         await page.keyboard.press('Escape');
         await expect(pop).toHaveCount(0);
 
@@ -870,7 +870,7 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await menu.locator('.live-sec-menu__move').click();
         await expect(menu).toHaveCount(0);
         // One place in the panel's order: it takes the place of Awaiting action (Directions, not in the panel, stays).
-        expect(await storedOrder(page)).toEqual(['queue', 'working', 'changes', 'directions', 'waiting', 'knows']);
+        expect(await storedOrder(page)).toEqual(['queue', 'working', 'changes', 'directions', 'waiting', 'diary', 'knows']);
         await expect.poll(() => panelTitles(page)).toEqual(['Up next', 'At work', 'Latest changes', 'Awaiting action']);
         await expect(head(page, '#live-panel', /^Latest changes/)).toBeFocused();
 
@@ -983,7 +983,7 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(group).toBeVisible();
         await expect(group.locator('.settings-group-title')).toBeFocused();
         await expect(group.locator('.live-sec-card__title')).toHaveText(['Sections and order', 'At the top']);
-        await expect(group.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Latest changes', 'Up next', 'What the research knows']);
+        await expect(group.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Latest changes', 'Research diary', 'Up next', 'What the research knows']);
         await expect(group.locator('[data-key="top-month"] .live-sec-top__help')).toHaveText('Cost (amount and scan readers) shows only when switched on.');
         // One line: the name, the segment and ↑ ↓ side by side.
         const row = group.locator('.live-sec-edit__row[data-key="changes"]');
@@ -996,7 +996,7 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         expect(mv.x).toBeGreaterThan(seg.x + seg.width - 1);
         expect(Math.abs((seg.y + seg.height / 2) - (mv.y + mv.height / 2))).toBeLessThan(4);
         await row.locator('.live-sec-edit__move[data-value="up"]').click();
-        await expect(group.locator('.live-sec-edit__sr')).toHaveText('Latest changes moved to position 3 of 6.');
+        await expect(group.locator('.live-sec-edit__sr')).toHaveText('Latest changes moved to position 3 of 7.');
         await expect(row.locator('.live-sec-edit__move[data-value="up"]')).toBeFocused();
         await expect.poll(() => panelTitles(page)).toEqual(['At work', 'Awaiting action', 'Latest changes', 'Up next']);
         await row.locator('.live-sec-edit__move[data-value="up"]').click();
@@ -1130,11 +1130,11 @@ test.describe('Customize panel on a touch screen: the order and the top (spec 05
         await page.locator('#live-panel .live-panel-more').click();
         const pop = page.locator('.live-sec-edit');
         await expect(pop).not.toHaveClass(/live-sec-sheet/);
-        await expect(pop.locator('.live-sec-edit__grip')).toHaveCount(6);
+        await expect(pop.locator('.live-sec-edit__grip')).toHaveCount(7);
         expect(await minHeight(pop.locator('.live-sec-edit__move, .live-sec-chip, .live-sec-top__main'))).toBeGreaterThanOrEqual(44);
         await noSideways(page);
         await pop.locator('.live-sec-edit__row[data-key="working"] .live-sec-edit__move[data-value="down"]').tap();
-        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'queue', 'knows']);
+        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'diary', 'queue', 'knows']);
     });
 
     test('phone 390×844: the sheet without grips, ↑ ↓ of 44, This month greyed with why, Done closes', async ({ page }) => {
@@ -1155,7 +1155,7 @@ test.describe('Customize panel on a touch screen: the order and the top (spec 05
         expect((await storedPrefs(page))?.t ?? {}).toEqual({});
         await noSideways(page);
         await sheet.locator('.live-sec-edit__row[data-key="queue"] .live-sec-edit__move[data-value="up"]').tap();
-        await expect(sheet.locator('.live-sec-edit__sr')).toHaveText('Queue moved to position 4 of 6.');
+        await expect(sheet.locator('.live-sec-edit__sr')).toHaveText('Queue moved to position 5 of 7.');
         await sheet.locator('.live-sec-sheet__done').tap();
         await expect(sheet).toHaveCount(0);
         await expect(page.locator('#research-overview')).toBeVisible();

@@ -21,6 +21,8 @@ import { PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE } from '../places-bridge.js'
 import { sameWaitingScope, todoWaiting, type WaitingScope } from '../research-waiting.js';
 import { replacePendingHypotheses, type PendingHypothesis } from '../research-hypothesis-wait.js';
 import { setAcceptBatch, type AcceptBatch } from '../research-hypothesis-waiting.js';
+import { onDiaryChange, readDiaryResult, resetDiary, setDiaryRemote } from '../research-diary.js';
+import { keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
 import { moveQueueItemFirst, noteQueueRev, placeQueueItemInLists, onQueueListsChange, readQueuePage, resetQueueLists, setQueueRemote } from '../research-queue-pages.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { VERIFY_TIMEOUT_MS } from '../research-verify.js';
@@ -572,6 +574,7 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
         drawnNow = null;
         setOverviewWindowDrawn(null);
         resetQueueLists();
+        resetDiary();
         mirrorStatus(null, null);
     };
     /** The main window's status said locked when last drawn (its snapshot may come before or after it). */
@@ -610,6 +613,8 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
         page: async (filter, from, count) => readQueuePage(await port.ask('queue-list', { filter, from, count }, OVERVIEW_PAGE_WAIT_MS)),
         up: () => !!state && !state.locked && state.bridgeUp,
     });
+    // The diary (spec 142 §6 here): each read asked of the main window, which asks its bridge.
+    setDiaryRemote({ read: async (q) => readDiaryResult(await port.ask('diary-read', q, OVERVIEW_PAGE_WAIT_MS)) });
     /** The overview over the snapshot, or what stands in its place (the renderer draws nothing without a session). */
     const render = (): void => {
         // The status turned to locked: what is drawn goes now (the main window's locked snapshot follows).
@@ -626,6 +631,12 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
     };
     // A page came (or failed): drawn again, the focus kept on Load more or moved to the rows it brought.
     onQueueListsChange(() => ui.queueListsChanged(render));
+    // A day of the diary came (or failed): drawn again, the focus kept on the day's arrows.
+    onDiaryChange(() => {
+        const back = keepDiaryFocus();
+        render();
+        back();
+    });
     // A section's choice made here, in the main window or in Settings: drawn again (the record is shared).
     const onPrefs = (): void => { if (state) render(); };
     if (typeof document !== 'undefined') {
@@ -659,7 +670,11 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
                 setAcceptBatch(next.researchId, next.extras.hypotheses.batch as AcceptBatch | null);
             }
             // Another research: its pages are read anew; the queue's new print reads the lists shown again.
-            if (!sameResearch) resetQueueLists();
+            if (!sameResearch) {
+                resetQueueLists();
+                resetDiary();
+                resetDiaryView();
+            }
             if (s?.queueCounts?.rev) noteQueueRev('', s.queueCounts.rev);
             // New to do since the last snapshot: unfolded here as while following (unless kept collapsed or hidden).
             const freshTodo = s ? todoWaiting(d.fresh) : [];
@@ -680,6 +695,8 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             setOverviewWindowDrawn(null);
             onQueueListsChange(null);
             setQueueRemote(null);
+            onDiaryChange(null);
+            setDiaryRemote(null);
             mirrorStatus(null, null);
             drawnNow = null;
         },

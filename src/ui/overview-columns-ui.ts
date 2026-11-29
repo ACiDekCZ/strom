@@ -64,7 +64,7 @@ let observed: HTMLElement | null = null;
 
 /** The parts of a section's body that belong to its sticky head, while they lead it. */
 const HEAD_PARTS = '[role="search"], .research-overview__filters, .research-overview__order, .research-overview__timeline-bar, '
-    + '.research-overview__search-status, .research-overview__search-empty, .research-overview__queue-result';
+    + '.research-overview__search-status, .research-overview__search-empty, .research-overview__queue-result, .dv-day';
 
 /**
  * A section's rows for its guessed height (a search does not count); set

@@ -8,6 +8,7 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 
 *Ta wersja jest w przygotowaniu; ta sekcja rośnie z każdą wersją testową.*
 
+- **Dziennik badań**: *Przegląd badania* ma po *Przebiegu* sekcję *Dziennik*: co badanie robiło dzień po dniu. Na górze liczby dnia i kilka zdań (kogo dotyczyła praca, co znaleziono, czego szukano na próżno, co pozostaje otwarte), pod nimi każda sesja z zadaniem, gdzie szukano (księga, archiwum, skany), nowe osoby i dane, wynik i następny krok. ‹ i › przechodzą między dniami z pracą, a *Dzisiaj* wraca; dzień bez pracy proponuje ostatni dzień z pracą. Sesje kilku linii są pogrupowane według linii, z filtrem. Kliknięcie osoby pokazuje ją w drzewie, a *Otwórz zadanie w badaniu* otwiera zadanie w terminalu badania. Koszt sesji widać tylko z włączonym *Ten miesiąc* · *koszt* w *Dostosuj panel*. Wymaga wersji badania, która to oferuje; badanie bez agenta nie ma dziennika.
 - **Wachlarz**: wachlarz przodków z wieloma pokoleniami można na telefonie przybliżyć tak, by dało się odczytać imiona w zewnętrznym kręgu.
 - **Wstecz i dalej**: przyciski wstecz i dalej widoku oraz przycisk *Wróć* w powiadomieniu *W centrum* mają własne ikony strzałek zamiast znaków, które niektóre telefony rysowały jako kolorowe emoji.
 

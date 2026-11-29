@@ -6,6 +6,7 @@
 
 *Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
 
+- **Deník výzkumu**: *Přehled výzkumu* má za *Průběhem* oddíl *Deník*: co výzkum dělal den po dni. Nahoře počty dne a pár vět (koho se práce týkala, co se našlo, co se marně hledalo, co zůstává otevřené), pod nimi každé sezení s úkolem, kde se hledalo (kniha, archiv, snímky), nové osoby a údaje, výsledek a další krok. ‹ a › přecházejí mezi dny s prací a *Dnes* se vrací; den bez práce nabídne poslední den s prací. Sezení více linií jsou seskupená podle linie, s filtrem. Klik na osobu ji ukáže ve stromu a *Otevřít úkol ve výzkumu* otevře úkol v terminálu výzkumu. Cena sezení se ukáže jen se zapnutým *Tento měsíc* · *cena* v *Upravit panel*. Potřebuje verzi výzkumu, která to nabízí; výzkum bez agenta deník nemá.
 - **Vějíř**: vějíř předků s mnoha generacemi jde na telefonu přiblížit tak, aby se dala přečíst jména ve vnějším kruhu.
 - **Zpět a vpřed**: tlačítka zpět a vpřed u pohledu a tlačítko *Zpět* v oznámení *Zaměřeno na* mají vlastní ikony šipek místo znaků, které některé telefony kreslily jako barevné emoji.
 
