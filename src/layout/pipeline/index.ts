@@ -674,7 +674,7 @@ function selectStage(input: PipelineInput, keep?: ReadonlySet<PersonId>): Select
     const viewLayer = input.includeView === false ? null : buildViewLayer(inputData, input.viewLinks);
 
     // Several "?" families of one parent are drawn as one (T11)
-    const data = foldPlaceholderFamilies(viewLayer?.data ?? inputData, focusPersonId);
+    const data = foldPlaceholderFamilies(viewLayer?.data ?? inputData, focusPersonId, input.browse === true);
 
     // Step 1: Select subgraph
     const selection = selectSubgraph({
@@ -738,7 +738,7 @@ function selectStage(input: PipelineInput, keep?: ReadonlySet<PersonId>): Select
     }
 
     // Empty "?" stand-ins are not drawn (T11)
-    const hiddenPersonIds = hidePlaceholders(data, selection, focusPersonId);
+    const hiddenPersonIds = hidePlaceholders(data, selection, focusPersonId, input.browse === true);
 
     // "Hide others" (PipelineInput.personFilter): only the kept persons are laid out
     if (keep) {
@@ -914,7 +914,7 @@ export function runLayoutPipelineWithDebug(
     const viewLayer = input.includeView === false ? null : buildViewLayer(inputData, input.viewLinks);
 
     // Several "?" families of one parent are drawn as one (T11)
-    const data = foldPlaceholderFamilies(viewLayer?.data ?? inputData, focusPersonId);
+    const data = foldPlaceholderFamilies(viewLayer?.data ?? inputData, focusPersonId, input.browse === true);
 
     // Helper to create a snapshot
     const createSnapshot = (step: DebugStep, state: Partial<DebugSnapshot>): DebugSnapshot => {
@@ -987,7 +987,7 @@ export function runLayoutPipelineWithDebug(
     if (input.expandChildrenOf?.length && input.foldAncestorsOf?.length) {
         foldAncestorsInSelection(data, selection, input.foldAncestorsOf, focusPersonId);
     }
-    const hiddenPersonIdsDebug = hidePlaceholders(data, selection, focusPersonId);
+    const hiddenPersonIdsDebug = hidePlaceholders(data, selection, focusPersonId, input.browse === true);
 
     snapshots.push(createSnapshot(1, { selection }));
     if (targetStep === 1 || selection.persons.size === 0) {
@@ -1151,7 +1151,8 @@ export function pipelineInputFromRequest(request: LayoutRequest): PipelineInput 
         extraDepthFor: request.extraDepthFor,
         showPartnersOf: request.showPartnersOf,
         showPartnerUnions: request.showPartnerUnions,
-        ...(request.personFilter ? { personFilter: request.personFilter } : {})
+        ...(request.personFilter ? { personFilter: request.personFilter } : {}),
+        ...(request.browse ? { browse: true } : {})
     };
 }
 

@@ -23,6 +23,7 @@
  * top or bottom edge (helpers/busClearance.ts).
  *
  * Fixtures: set FIXTURES env var (comma-separated, without .json) to override.
+ * BROWSE=1 lays out as view mode does (spec 153 §2: no "?" card).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -165,6 +166,8 @@ for (const fixtureName of FIXTURES) {
                         includeParentSiblings: true,
                         includeParentSiblingDescendants: true,
                         displayPolicy: mode.displayPolicy,
+                        // BROWSE=1: the view mode's layout (spec 153 §2, no "?" card)
+                        ...(process.env.BROWSE ? { browse: true } : {}),
                     });
 
                     let result;

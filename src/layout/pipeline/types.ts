@@ -718,6 +718,12 @@ export interface PipelineInput {
      * (src/layout/pipeline/person-filter.ts).
      */
     personFilter?: ReadonlySet<PersonId>;
+    /**
+     * View mode (spec 153 §2, A2): no "?" card is drawn, a childless "?"
+     * marriage and a "?" with data of its own left out too
+     * (src/layout/pipeline/placeholders.ts).
+     */
+    browse?: boolean;
 }
 
 // ==================== ANCESTOR CLUSTER ====================
@@ -795,4 +801,6 @@ export interface LayoutRequest {
     showPartnerUnions?: readonly PartnershipId[];
     /** See PipelineInput.personFilter. */
     personFilter?: ReadonlySet<PersonId>;
+    /** See PipelineInput.browse. */
+    browse?: boolean;
 }

@@ -60,9 +60,9 @@ const MODES = [
     { name: 'expanded', displayPolicy: { mode: 'standard' as const, autoExpand: true } },
 ];
 
-function layout(data: StromData, focus: string, displayPolicy: typeof MODES[number]['displayPolicy']): LayoutResult {
+function layout(data: StromData, focus: string, displayPolicy: typeof MODES[number]['displayPolicy'], browse = false): LayoutResult {
     return runLayoutPipeline({
-        data, focusPersonId: focus as PersonId, config,
+        data, focusPersonId: focus as PersonId, config, ...(browse ? { browse: true } : {}),
         ancestorDepth: 5, descendantDepth: 5,
         includeSpouseAncestors: true, includeParentSiblings: true, includeParentSiblingDescendants: true,
         displayPolicy,
@@ -177,5 +177,68 @@ describe('an empty "?" stand-in is not drawn (T11)', () => {
         const r = layout(childless, 'M', MODES[0].displayPolicy);
         expect(r.positions.has('X' as PersonId)).toBe(true);
         expect(r.spouseLines.some(l => l.person1Id === 'X' || l.person2Id === 'X')).toBe(true);
+    });
+});
+
+/**
+ * View mode (spec 153 §2, A2): no "?" card at all, the room left by none
+ * (the layout leaves them out before the positions).
+ */
+describe('view mode draws no "?" card (spec 153)', () => {
+    const childlessX = (d: StromData): StromData => {
+        d.partnerships['ux' as PartnershipId].childIds = [];
+        d.persons['X' as PersonId].childIds = [];
+        d.persons['K1' as PersonId].parentIds = [];
+        d.persons['M' as PersonId].childIds = d.persons['M' as PersonId].childIds.filter(k => k !== 'K1');
+        return d;
+    };
+    for (const mode of MODES) {
+        describe(mode.name, () => {
+            it('a named stand-in and a childless "?" marriage leave no card, no spouse line and no gap', () => {
+                const cases: Array<[string, StromData]> = [
+                    ['named', build({ namedStandIn: true })],
+                    ['childless', childlessX(build({}))],
+                    ['childless beside a marriage', childlessX(build({ marriage: true }))],
+                    ['named beside a marriage', build({ namedStandIn: true, marriage: true })],
+                ];
+                for (const [name, data] of cases) {
+                    for (const focus of ['M', 'GF', 'S']) {
+                        const r = layout(data, focus, mode.displayPolicy, true);
+                        expectNoStandIn(r, ['X']);
+                        expectSound(r);
+                        for (const p of r.positions.keys()) expect(data.persons[p].isPlaceholder, `${name}/${focus}: ${p}`).toBe(false);
+                    }
+                }
+            });
+
+            it('a named stand-in with a child: the child hangs from the known parent\'s card', () => {
+                const r = layout(build({ namedStandIn: true }), 'M', mode.displayPolicy, true);
+                expectNoStandIn(r, ['X']);
+                expectSound(r);
+                expectLedFromM(r, 'K1');
+            });
+        });
+    }
+
+    it('the childless "?" marriage of a single person: the person stands alone where the couple stood', () => {
+        const data = childlessX(build({}));
+        const r = layout(data, 'M', MODES[0].displayPolicy, true);
+        expect(r.positions.has('M' as PersonId)).toBe(true);
+        expect(r.positions.has('X' as PersonId)).toBe(false);
+        expectSound(r);
+    });
+
+    it('the focus "?" keeps its card; outside view mode nothing changes', () => {
+        const plain = build({});
+        expect(layout(plain, 'X', MODES[0].displayPolicy, true).positions.has('X' as PersonId)).toBe(true);
+        const named = build({ namedStandIn: true });
+        expect(layout(named, 'M', MODES[0].displayPolicy).positions.has('X' as PersonId)).toBe(true);
+    });
+
+    it('the data is left as it is', () => {
+        const data = childlessX(build({ marriage: true, namedStandIn: true }));
+        const before = JSON.stringify(data);
+        for (const focus of ['M', 'GF', 'H']) layout(data, focus, MODES[1].displayPolicy, true);
+        expect(JSON.stringify(data)).toBe(before);
     });
 });
