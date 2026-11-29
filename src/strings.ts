@@ -30295,7 +30295,7 @@ const stringsDE: StringsType = {
         lostAnd: ' und ',
         lostSub: (what: string, one: boolean) => `kennt ${what} nicht: ${one ? 'sie bleibt' : 'sie bleiben'} nur in der App`,
         lostLine: (v: string, what: string, one: boolean) => `Die Forschung hat eine ältere Version${v ? ` (${v})` : ''}, die ${what} nicht kennt. Bis zur Aktualisierung der Forschung ${one ? 'bleibt sie' : 'bleiben sie'} nur in der App.`,
-        lostIntro: (v: string, what: string, one: boolean) => `Die Forschung auf diesem Computer hat eine ältere Version${v ? ` (${v})` : ''}, die ${what} nicht kennt. ${one ? 'Sie bleibt' : 'Sie bleiben'} nur in der App; die neue Version behält sie auch in der Forschung.`,
+        lostIntro: (v: string, what: string, one: boolean) => `Die Forschung auf diesem Computer hat eine ältere Version${v ? ` (${v})` : ''}, die ${what} nicht kennt. ${one ? 'Diese bleibt' : 'Diese bleiben'} nur in der App; die neue Version behält sie auch in der Forschung.`,
         runInTerminal: 'Im Terminal ausführen:',
         npm: 'Mit npm installiert:',
         restart: 'Eine laufende Forschung danach neu starten.',
