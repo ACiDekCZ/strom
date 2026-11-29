@@ -88,6 +88,7 @@ import { browseModeMethods } from './browse-mode-ui.js';
 import { kinshipUiMethods } from './kinship-ui.js';
 import { archivesUiMethods } from './archives-ui.js';
 import { personSourcesMethods } from './person-sources-ui.js';
+import { personReadMethods } from './person-read-ui.js';
 import { personPageMethods } from './person-page-ui.js';
 import { researchActionsMethods } from './research-actions-ui.js';
 import { storyCompareMethods } from './story-compare-ui.js';
@@ -827,6 +828,10 @@ Object.assign(UIClass.prototype, archivesUiMethods);
 type PersonSourcesMethods = typeof personSourcesMethods;
 export interface UIClass extends PersonSourcesMethods {}
 Object.assign(UIClass.prototype, personSourcesMethods);
+
+type PersonReadMethods = typeof personReadMethods;
+export interface UIClass extends PersonReadMethods {}
+Object.assign(UIClass.prototype, personReadMethods);
 
 type PersonPageMethods = typeof personPageMethods;
 export interface UIClass extends PersonPageMethods {}

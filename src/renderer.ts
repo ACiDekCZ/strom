@@ -1362,6 +1362,8 @@ class TreeRendererClass {
                 ? { showPartnerUnions: this.partnersShownIds.flatMap(id => this.partnersShownUnions.get(id) ?? []) } : {}),
             // "Hide others" (spec 098 §8): the screen's own layout only (the outputs draw the whole view)
             ...(debug && this.personFilterOn() ? { personFilter: this.personFilter! } : {}),
+            // View mode (spec 153 §2, A2): the screen draws no "?" card (the outputs stay as they are)
+            ...(debug && DataManager.isBrowse() ? { browse: true } : {}),
         };
 
         // The screen's own layout: a step of children and siblings at once counts with it
@@ -1385,6 +1387,7 @@ class TreeRendererClass {
                     showPartnersOf: request.showPartnersOf,
                     showPartnerUnions: request.showPartnerUnions,
                     ...(request.expandChildrenOf && this.foldedFor.size > 0 ? { foldAncestorsOf: [...this.foldedFor.keys()] } : {}),
+                    ...(request.browse ? { browse: true } : {}),
                 },
                 this.debugOptions
             );
@@ -5380,6 +5383,8 @@ class TreeRendererClass {
         this.prepareCrossTreePills(this.positions.keys(), allTrees);
 
         const normalCard = SettingsManager.getCardDensity() === 'normal';
+        // View mode (spec 153 §2): the cards keep their size (the classes as today), without their edit and research marks.
+        const browse = DataManager.isBrowse();
         for (const [id, pos] of this.positions) {
             const person = DataManager.getPerson(id);
             if (!person) continue;
@@ -5441,8 +5446,9 @@ class TreeRendererClass {
             if (signals.action || signals.showAgent || signals.doneSince !== null) classes += ' has-signal';
             if (signals.actions.length >= 2) classes += ' has-signal-stack';
             // The one mark of sources and reliability (spec 066 P4 §1), bottom right inside the card.
-            const statusHtml = signals.showStatus ? statusMarkHtml(signals.status, { mark: true }) : '';
-            if (statusHtml) classes += ' has-status';
+            const statusMark = signals.showStatus ? statusMarkHtml(signals.status, { mark: true }) : '';
+            if (statusMark) classes += ' has-status';
+            const statusHtml = browse ? '' : statusMark;
             if (statusHtml && signals.status) this.statusAriaShown.set(id, cardStatusAria(signals.status));
             else this.statusAriaShown.delete(id);
             // A narrow card (compact): the bottom-right edge's pills take their short forms (spec 066 P4 §2).
@@ -5720,6 +5726,7 @@ class TreeRendererClass {
                 badgeHtml = `<span class="card-signal card-done" style="${fade}" aria-hidden="true">✓</span>`;
                 dotHtml = `<span class="card-signal-dot card-done" style="${fade}" aria-hidden="true"></span>`;
             }
+            if (browse) { badgeHtml = ''; dotHtml = ''; }
 
             // The portrait a load of images brings: the card tells it by its hash (cardSignature, I7), its state on the avatar (spec 116).
             const imgSha = showAvatar ? imageLoads.entryOf(`person:${id}:photo`)?.sha : undefined;
@@ -5755,7 +5762,7 @@ class TreeRendererClass {
                 </div>
             `;
             // The lock, the status mark, the fold and the corner dot: on every card type, the custom one too (N34).
-            const lockHtml = isLocked
+            const lockHtml = isLocked && !browse
                 ? `<span class="lock-icon" data-mark="lock">${iconSvg('lock', { size: 10 })}</span>${markTip('lock', c.tipLockHead, [c.tipLock], '')}` : '';
             html += `${lockHtml}${statusHtml}${stateHtml}${storyTip}${dotHtml}`;
 
@@ -5763,7 +5770,7 @@ class TreeRendererClass {
             // to the LEFT of the branch tabs so those (always visible, pinned to
             // the card's right corner) never shift when the chain appears or
             // expands on hover.
-            const chainHtml = !isLocked
+            const chainHtml = !isLocked && !browse
                 ? `<button class="rel-link-icon" data-action="relationships" title="${strings.buttons.manageRelationships}" aria-label="${strings.buttons.manageRelationships}"><span class="rel-link-glyph">${chainLinkSvg({ stroke: 'currentColor', size: 11, strokeWidth: 3 })}</span><span class="rel-link-label">${strings.card.relTab}</span></button>`
                 : '';
 
@@ -5774,11 +5781,11 @@ class TreeRendererClass {
                 `<button class="add-btn ${dir}" data-action="${action}" title="${title}">`
                 + `<span class="add-btn-glyph">+</span>`
                 + `<span class="add-btn-label">${label}</span></button>`;
-            const parentAddHtml = (!isLocked && person.parentIds.length < 2)
+            const parentAddHtml = (!isLocked && !browse && person.parentIds.length < 2)
                 ? addTab('top', 'parent', strings.contextMenu.addParent, strings.card.addTabParent) : '';
-            const partnerAddHtml = !isLocked
+            const partnerAddHtml = !isLocked && !browse
                 ? addTab('right', 'partner', strings.contextMenu.addPartner, strings.card.addTabPartner) : '';
-            const childAddHtml = !isLocked
+            const childAddHtml = !isLocked && !browse
                 ? addTab('bottom', 'child', strings.contextMenu.addChild, strings.card.addTabChild) : '';
 
             // Cross-tree badge (bottom-right edge slot) if the person exists elsewhere.
@@ -7126,11 +7133,17 @@ class TreeRendererClass {
      */
     private cardAriaLabel(person: Person, s: CardSignalInfo, extra: { years?: string; crossTrees?: number; locked?: boolean } = {}): string {
         const c = strings.card;
+        // View mode (spec 153 §2): the marks it does not draw are not read either.
+        const browse = DataManager.isBrowse();
         const head = [shownNameFull(person)];
         if (extra.years) head.push(extra.years);
-        if (s.showStatus && s.status) head.push(cardStatusAria(s.status));
+        if (s.showStatus && s.status && !browse) head.push(cardStatusAria(s.status));
         const tail: string[] = [];
         if (s.showStory && s.story) tail.push(storySignalText(s.story, c.story));
+        if (browse) {
+            if (extra.crossTrees) tail.push(c.ariaCross(extra.crossTrees));
+            return [head.join(', '), ...tail].join('; ');
+        }
         if (s.action === 'waiting') tail.push(c.ariaWaiting);
         else if (s.action === 'conflict') tail.push(c.ariaConflict);
         else if (s.action === 'question') tail.push(c.ariaQuestion);
@@ -7806,7 +7819,8 @@ class TreeRendererClass {
                 keepOnly: () => this.fanKeepOnly(),
                 selectRod: id => getUI().selectRodFromFan(id),
                 previewRod: group => this.setFanRodPreview(group),
-                personDetail: id => getUI().runPersonMenuAction(id, 'edit'),
+                // View mode (spec 153 §2): the detail to read, never the edit form
+                personDetail: id => (DataManager.isBrowse() ? getUI().showPersonReadDetail(id, null) : getUI().runPersonMenuAction(id, 'edit')),
                 personPage: id => getUI().runPersonMenuAction(id, 'page'),
                 menuSheet: (menu, onClose) => getUI().presentMenuSheet(menu.title, [
                     { rows: menu.items.map(it => ({ label: it.label, run: it.run, id: `fan-menu-${it.id}` })) },

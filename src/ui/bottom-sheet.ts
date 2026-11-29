@@ -125,11 +125,16 @@ export const bottomSheetMethods = uiModule({
      * "Add" grid, then the rows; a row with a second level ("Research ›",
      * "More ›") turns the sheet into that page (‹ Back returns).
      */
-    showPersonBottomSheet(personId: PersonId, fromCard = false): void {
+    showPersonBottomSheet(personId: PersonId, fromCard = false, read?: { head: string; label: string }): void {
         // A satellite asks the main window for the research's rows first (at most RESEARCH_MENU_WAIT_MS).
         const satResearch = satelliteResearchMenu();
         if (satResearch?.needsFetch(personId)) {
-            void satResearch.fetch(personId).then(() => this.showPersonBottomSheet(personId, fromCard));
+            void satResearch.fetch(personId).then(() => this.showPersonBottomSheet(personId, fromCard, read));
+            return;
+        }
+        // View mode (spec 153 §2): the person's detail to read (as a sheet on a phone), never the edit menu.
+        if (!read && DataManager.isBrowse()) {
+            this.showPersonReadDetail(personId, null);
             return;
         }
         this.noteBottomSheetTrigger();
@@ -141,14 +146,16 @@ export const bottomSheetMethods = uiModule({
         const personName = person ? shownName(person) : '';
 
         // The tiles: in this order, each when the menu offers it.
-        const tiles = TILE_ACTIONS.map(t => actions.find(a => a.action === t)).filter((a): a is PersonMenuAction => !!a);
-        const add = actions.find(a => a.chips);
+        // The detail to read: its rows as rows, the person above them (no tiles, no Add).
+        const tiles = read ? [] : TILE_ACTIONS.map(t => actions.find(a => a.action === t)).filter((a): a is PersonMenuAction => !!a);
+        const add = read ? undefined : actions.find(a => a.chips);
         // Under the tiles: "Add" first, then the rows — those about the person
         // as one group, the last group ("Research ›", "More ›") on its own.
         // A ghost's own block above the tiles; "Show as linked" and its kin right under them (by "Focus").
         const lead = actions.map((a, index) => ({ a, index })).filter(({ a }) => a.lead);
         const top = actions.map((a, index) => ({ a, index })).filter(({ a }) => a.sheetTop);
-        const rest = actions.map((a, index) => ({ a, index })).filter(({ a }) => !TILE_ACTIONS.includes(a.action) && !a.chips && !a.lead && !a.sheetTop);
+        const rest = actions.map((a, index) => ({ a, index }))
+            .filter(({ a }) => (read ? !a.lead : !TILE_ACTIONS.includes(a.action) && !a.chips && !a.lead && !a.sheetTop));
         const lastGroup = rest.map(r => !!r.a.divider).lastIndexOf(true);
         rest.forEach((r, i) => { if (i < lastGroup || lastGroup === -1) r.a = { ...r.a, divider: i === 0 && !!add }; });
 
@@ -185,7 +192,18 @@ export const bottomSheetMethods = uiModule({
 
         const overlay = document.createElement('div');
         overlay.className = 'bottom-sheet-overlay';
-        overlay.innerHTML = `
+        overlay.innerHTML = read ? `
+            <div class="bottom-sheet bottom-sheet-person" role="dialog" aria-label="${esc(read.label)}">
+                <div class="bottom-sheet-handle"></div>
+                <div class="sheet-page sheet-page-root">
+                    <div class="vw-detail-sheet">${read.head}</div>
+                    <div class="bottom-sheet-items" role="menu" aria-label="${esc(read.label)}">
+                        ${rest.map(r => itemHtml(r.a, r.index)).join('')}
+                    </div>
+                </div>
+                <div class="sheet-page sheet-page-sub" hidden></div>
+            </div>
+        ` : `
             <div class="bottom-sheet bottom-sheet-person" role="menu"${personName && person ? ` aria-label="${esc(shownNameFull(person))}"` : ''}>
                 <div class="bottom-sheet-handle"></div>
                 <div class="sheet-page sheet-page-root">
@@ -254,7 +272,8 @@ export const bottomSheetMethods = uiModule({
             if (!item || !sheet.contains(item)) return;
             const action = item.dataset.action;
             this.hideBottomSheet();
-            if (action) this.runPersonMenuAction(personId, action);
+            // The detail's links name their own person (a parent, a spouse, a child: focus on them).
+            if (action) this.runPersonMenuAction((item.dataset.person as PersonId | undefined) ?? personId, action);
         });
         sheet.addEventListener('keydown', (e) => {
             // Esc / ← on the second page: back to the first (a second Esc closes).

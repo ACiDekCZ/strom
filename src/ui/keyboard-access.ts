@@ -43,9 +43,10 @@ let menuCard: HTMLElement | null = null;
  */
 export function openCardMenuFromKeyboard(card: HTMLElement): void {
     card.click();
+    // View mode's person detail (spec 153 §2): its first control (the portrait, a link, "Person page").
     // Floating menu on desktop, bottom sheet in the bottom-navigation regime.
-    const first = document.querySelector<HTMLElement>(
-        '.context-menu .context-menu-item, .bottom-sheet-person .bottom-sheet-item');
+    const first = document.querySelector<HTMLElement>('.vw-detail button, .vw-detail .context-menu-item, .vw-detail-sheet button')
+        ?? document.querySelector<HTMLElement>('.context-menu .context-menu-item, .bottom-sheet-person .bottom-sheet-item');
     if (first) {
         menuCard = card;
         first.focus();

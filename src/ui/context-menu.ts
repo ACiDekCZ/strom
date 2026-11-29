@@ -333,6 +333,28 @@ export const contextMenuMethods = uiModule({
         // "Select ›" (spec 098 §2): a view, so in every variant, after the person's own rows.
         const { index, labels } = rodIndex();
         const rodRows = selectionMenuRows(index, labels, personId, getSelection().ref);
+        // View mode (spec 153 §2): reading and the view only — no edits, no research or archive
+        // actions, no lists or gifts, no view links (the stricter variant), "What the research
+        // knows" only where it wrote something, without the count of open conflicts.
+        if (DataManager.isBrowse()) {
+            const materials = this.personMaterialsCount(personId);
+            const knows = this.personResearchKnows(personId);
+            return forWindow([
+                { action: 'focus', label: c.focus, kind: 'focus' },
+                ...(hasStory ? [{
+                    action: 'story', label: hasOwnStory ? c.showStory : strings.personPage.story.titleCouple,
+                    ...(storyChapters >= 2 ? { meta: String(storyChapters), ariaLabel: strings.personPage.story.menuSr(storyChapters) } : {}),
+                }] : []),
+                ...(sourceCount > 0 ? [{
+                    action: 'sources', label: c.showSources, meta: String(sourceCount),
+                    ariaLabel: strings.personSources.countSr(sourceCount),
+                }] : []),
+                ...(materials > 0 ? [{ action: 'materials', label: strings.materials.menu, meta: String(materials) }] : []),
+                { action: 'relationship', label: c.relationship },
+                ...(knows ? [{ action: 'research-knows', label: knows.label }] : []),
+                ...group([...inPlace, ...rodRows]),
+            ]);
+        }
         // Give a family tree… (spec 093): a person with family; the quiet date of the last package made.
         const giftRows: PersonMenuAction[] = !isViewMode && canGiftTree(personId)
             ? [{ action: 'gift-tree', label: strings.giftTree.menu, ...(giftMenuMeta(personId) ? { meta: giftMenuMeta(personId) } : {}) }]
@@ -807,6 +829,12 @@ export const contextMenuMethods = uiModule({
             return;
         }
 
+        // View mode (spec 153 §2): the person's detail to read, never the edit menu.
+        if (DataManager.isBrowse()) {
+            this.showPersonReadDetail(personId, event);
+            return;
+        }
+
         // Touch devices and the bottom-navigation regime (≤ 1024px): the person
         // menu opens as a bottom sheet (same action list), like the "More" menu.
         // A floating menu there collided with the bottom bar and the FAB.
@@ -819,10 +847,22 @@ export const contextMenuMethods = uiModule({
         this.hideContextMenu();
         const actions = this.getPersonMenuActions(personId, true);
         if (actions.length === 0) return;
+        const rect = (event.target as HTMLElement).closest('.person-card')?.getBoundingClientRect() ?? null;
+        this.mountPersonMenu(personId, actions, rect, event.clientX, event.clientY);
+    },
 
+    /**
+     * The floating person menu beside `rect` (the card; or at x, y): its
+     * rows, their flyouts, the place between the toolbar and the window's
+     * bottom, closing on a click outside. `read`: the view mode's person
+     * detail (spec 153 §2) — a dialog with the person to read above the rows.
+     */
+    mountPersonMenu(personId: PersonId, actions: PersonMenuAction[], rect: DOMRect | null, x: number, y: number,
+        read?: { head: string; label: string }): HTMLElement {
         const menu = document.createElement('div');
-        menu.className = 'context-menu person-menu';
-        menu.setAttribute('role', 'menu');
+        menu.className = read ? 'context-menu person-menu vw-detail' : 'context-menu person-menu';
+        menu.setAttribute('role', read ? 'dialog' : 'menu');
+        if (read) menu.setAttribute('aria-label', read.label);
         // Header names the person the menu acts on (serif, per the Letopis design).
         const person = DataManager.getPerson(personId);
         const personName = person ? shownName(person) : '';
@@ -835,15 +875,18 @@ export const contextMenuMethods = uiModule({
                 + `<span class="cmh-page" aria-hidden="true">${this.escapeHtml(strings.personPage.menu)} ›</span></button>`
             : '';
         // Items are text-only here (the mobile bottom sheet keeps the glyphs).
-        menu.innerHTML = header + this.personSignalsMenuHtml(personId, false, 'context-menu-item') + this.contextMenuItemsHtml(actions);
+        menu.innerHTML = read
+            ? `${read.head}<div class="vw-detail-items" role="menu" aria-label="${this.escapeHtml(read.label)}">${this.contextMenuItemsHtml(actions)}</div>`
+            : header + this.personSignalsMenuHtml(personId, false, 'context-menu-item') + this.contextMenuItemsHtml(actions);
 
         // Position menu near click (adjusted after DOM insert)
-        const rect = (event.target as HTMLElement).closest('.person-card')?.getBoundingClientRect();
-        menu.style.left = `${rect ? rect.right + 10 : event.clientX}px`;
-        menu.style.top = `${rect ? rect.top : event.clientY}px`;
+        menu.style.left = `${rect ? rect.right + 10 : x}px`;
+        menu.style.top = `${rect ? rect.top : y}px`;
 
         const run = (item: HTMLElement): void => {
             const action = item.dataset.action;
+            // The detail's links name their own person (a parent, a spouse, a child: focus on them).
+            const target = (item.dataset.person as PersonId | undefined) ?? personId;
             // Children and siblings at once: a big step asks in a bubble beside the row, the menu stays under it
             if (action === BULK_FAMILY_ACTION) {
                 const hide = () => this.hideContextMenu();
@@ -853,9 +896,9 @@ export const contextMenuMethods = uiModule({
                 return;
             }
             this.hideContextMenu();
-            if (action) this.runPersonMenuAction(personId, action);
+            if (action) this.runPersonMenuAction(target, action);
         };
-        menu.querySelectorAll<HTMLElement>('.context-menu-item[data-action], .context-menu-header--page').forEach(item => {
+        menu.querySelectorAll<HTMLElement>('.context-menu-item[data-action], .context-menu-header--page, .vw-detail-link[data-action]').forEach(item => {
             item.addEventListener('click', () => run(item));
         });
 
@@ -982,6 +1025,7 @@ export const contextMenuMethods = uiModule({
             document.addEventListener('mousedown', this.contextMenuCloseHandler!, true);
             document.addEventListener('touchstart', this.contextMenuCloseHandler!, true);
         }, 10);
+        return menu;
     },
 
     /** Close the person menu's open flyout (the menu stays). False when none was open. */

@@ -1187,6 +1187,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         offToast: 'Edycja włączona.',
         offToastLocal: 'Edycja włączona. Zmiany zostaną tylko w tej przeglądarce.',
         blocked: 'W trybie przeglądania drzewo się nie zmienia.',
+        readMore: 'Czytaj dalej',
+        detailFocus: (name: string) => `Ustaw w centrum: ${name}`,
         settingLabel: 'Tryb przeglądania dla tego drzewa',
         settingHint: 'Drzewo otwiera się bez edycji, kontroli i działań badawczych. Dane zostają; edycję można w każdej chwili włączyć przyciskiem Edytuj.',
         settingTree: (name: string) => `Dotyczy drzewa „${name}”.`,

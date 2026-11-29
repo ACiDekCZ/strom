@@ -10941,6 +10941,50 @@
         body.data-newer .add-person-round,
         body.data-newer .toolbar-buttons { display: none !important; }
 
+        /* View mode (153): person detail and page */
+        .context-menu.vw-detail { width: 340px; max-width: min(340px, calc(100vw - 16px)); padding: 0 0 8px; }
+        .vw-detail .pp.vw-pp, .vw-detail-sheet .pp.vw-pp { max-width: none; gap: 10px; padding: 14px 16px 12px; font-size: 14px; border-bottom: 1px solid var(--divider); }
+        .vw-pp .pp-hero { gap: 12px; }
+        .vw-pp .pp-name { font-size: 21px; line-height: 1.2; }
+        .vw-pp .pp-facts { font-size: 13px; gap: 2px 10px; margin-top: 2px; }
+        .vw-pp .pp-initials { width: 52px; height: 52px; font-size: 19px; }
+        .vw-pp .pp-portrait { width: 64px; height: 64px; }
+        .vw-pp .pp-portrait-zoom { display: none; }
+        .vw-story { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-light); }
+        .vw-story .pp-link { font-weight: 500; }
+        .vw-fam { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
+        .vw-fam dt { color: var(--text-light); }
+        .vw-fam dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+        .vw-pp button.pp-link { padding: 0; border: 0; background: none; font: inherit; color: var(--primary); cursor: pointer; text-align: left; text-decoration: none; }
+        .vw-pp button.pp-link:focus-visible, .vw-pp-open button.vw-primary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .vw-pp-open { padding: 10px 16px 6px; }
+        .vw-pp-open button.vw-primary { width: 100%; height: 36px; border: 0; border-radius: var(--r-md); background: var(--primary); color: var(--on-primary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+        .bottom-sheet .vw-detail-sheet .pp.vw-pp { padding: 4px 16px 14px; }
+        .bottom-sheet .vw-pp-open { padding: 12px 16px 6px; }
+        .bottom-sheet .vw-pp-open button.vw-primary { height: 44px; }
+        @media (hover: hover) {
+            .vw-pp button.pp-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+            .vw-pp-open button.vw-primary:hover { filter: brightness(1.08); }
+        }
+        /* Tablet (641–1024): the floating panel beside the card, never wider than the window. */
+        @media (min-width: 641px) and (max-width: 1024px) {
+            .context-menu.vw-detail { width: 340px; }
+        }
+        /* Phone (≤ 640) and a phone held sideways: the detail is the bottom sheet (the panel at the right). */
+        @media (max-width: 640px) {
+            .vw-detail-sheet .vw-pp .pp-name { font-size: 20px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .vw-detail-sheet .pp.vw-pp { padding: 4px 16px 10px; gap: 8px; }
+            .vw-detail-sheet .vw-pp .pp-name { font-size: 18px; }
+        }
+        /* Touch: the names and the button are 44px targets. */
+        @media (pointer: coarse) {
+            .vw-fam { row-gap: 0; }
+            .vw-pp button.pp-link { min-height: 44px; display: inline-flex; align-items: center; }
+            .vw-pp-open button.vw-primary { height: 44px; }
+        }
+
         /* ===== View mode (spec 153 §0): one class on the root, body.browse-mode (src/ui/browse-mode-ui.ts).
            It hides every edit, check mark and research action the page or the renderer draws; what the code
            builds (menus, sheets, dialogs) is never built in it. A card keeps its size: the marks' room
