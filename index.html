@@ -11081,6 +11081,24 @@
         .vw-follow { margin: 0; padding: 6px 16px 8px; font-size: 12.5px; line-height: 1.4; color: var(--text-light); }
         .bottom-sheet-item.vw-mode-row { align-items: flex-start; }
         .bottom-sheet-item.vw-mode-row .osw { margin-left: auto; }
+        /* A short phone (360×640 upright, held sideways): View mode is one tile of a line, beside Full screen
+           upright, in the Undo | Redo line sideways (the first level fits without scrolling, menu 1020 §7);
+           its description stays for assistive technology only. */
+        /* (by its id: over the Undo | Redo line's wrapping tiles) */
+        .bottom-sheet-more .bottom-sheet-pair > #sheet-browse.vw-mode-tile { align-items: center; flex-wrap: nowrap; }
+        .bottom-sheet-more .bottom-sheet-pair > #sheet-browse.vw-mode-tile .bottom-sheet-label { flex: 0 1 auto; min-width: 0; }
+        .bottom-sheet-more .bottom-sheet-pair > .vw-mode-tile .osw { margin-left: 0; }
+        .bottom-sheet-more .vw-mode-tile .bottom-sheet-sub {
+            position: absolute; width: 1px; height: 1px; overflow: hidden;
+            clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .bottom-sheet-more .bottom-sheet-pair:has(> .vw-mode-tile) { display: flex; gap: 4px; padding: 0; }
+            .bottom-sheet-more .bottom-sheet-pair:has(> .vw-mode-tile) > .bottom-sheet-item { flex: 1 1 0; min-width: 0; }
+            .bottom-sheet-more .bottom-sheet-pair > .vw-mode-tile .osw { margin-left: auto; }
+            /* the name and the switch need more than Undo or Redo (de "Ansichtsmodus", pl "Tryb przeglądania") */
+            .bottom-sheet-more .bottom-sheet-pair:has(> .vw-mode-tile) > .vw-mode-tile { flex: 1.4 1 0; }
+        }
 
         /* §7 The sentence under the welcome's buttons and in the gift's review: plain quiet text. */
         .vw-quiet { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }

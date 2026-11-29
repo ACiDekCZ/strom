@@ -199,7 +199,8 @@ test('the "More" sheet (menu 1020 §7): Undo|Redo tiles, content, For the family
     const rows = (await sheet.locator('.bottom-sheet-items > .bottom-sheet-item:not(.bottom-sheet-storage-row)').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
     // "Ancestor research · New" only while it is new (menu 1020 §1.1); seen here: in the tree's sheet.
     // The window's selection under the View tiles in every tree (spec 098 §10).
-    expect(rows).toEqual(['Anniversaries', 'Lists of people', 'Export…', 'For the family ›', 'Selection No selection ›', 'Full screen', 'Tree: My Family Tree ›', 'Add family…']);
+    // View mode's row with its description right under Undo | Redo (spec 153 §9).
+    expect(rows).toEqual(['View mode The tree read-only: no editing, checks or research actions.', 'Anniversaries', 'Lists of people', 'Export…', 'For the family ›', 'Selection No selection ›', 'Full screen', 'Tree: My Family Tree ›', 'Add family…']);
     await expect(pairs.nth(1)).toHaveAttribute('aria-label', 'View');
     await expect(pairs.nth(1).locator('.bottom-sheet-item')).toHaveText(['Fan', 'Map', 'Timeline', 'Statistics']);
     await expect(pairs.nth(2).locator('.bottom-sheet-item')).toHaveText(['Settings', 'How Strom works', 'About Strom']);
@@ -277,6 +278,13 @@ test.describe('More on a small phone and held sideways', () => {
         const sheet = page.locator('.bottom-sheet-menu');
         await expect(sheet).toBeVisible();
         await expect.poll(() => sheet.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+        // View mode (spec 153 §9) has no height for a row here: one 44px tile beside Full screen, its description
+        // for assistive technology only.
+        const browse = sheet.locator('.bottom-sheet-pair:has(#sheet-fullscreen) > #sheet-browse');
+        await expect(browse).toBeVisible();
+        expect(Math.round((await browse.boundingBox())!.height)).toBe(44);
+        await expect(browse.locator('.bottom-sheet-sub')).toHaveText('The tree read-only: no editing, checks or research actions.');
+        expect(await browse.locator('.bottom-sheet-sub').evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
     });
 
     test('360 × 640: no row runs past the sheet\'s right edge, the Tree row sits evenly inside', async ({ page }) => {
@@ -318,6 +326,10 @@ test.describe('More on a small phone and held sideways', () => {
         await expect(sheet.locator('.bottom-sheet-pair[aria-label="View"] .bottom-sheet-item'))
             .toHaveText(['Fan', 'Map', 'Timeline', 'Statistics', 'Full screen', /^Selection\s*No selection\s*›$/]);
         await expect(sheet.locator(':scope > .bottom-sheet-items > .more-rod-row')).toHaveCount(0);
+        // View mode (spec 153 §9) closes the Undo | Redo line.
+        const browse = (await page.locator('#sheet-browse').boundingBox())!;
+        expect(Math.abs(browse.y - undo.y)).toBeLessThan(2);
+        expect(browse.x).toBeGreaterThan(redo.x + redo.width - 1);
         await expect.poll(() => sheet.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     });
 });

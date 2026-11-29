@@ -15,7 +15,7 @@ import { TreeRenderer } from '../renderer.js';
 import { TreeManager } from '../tree-manager.js';
 import { DataManager } from '../data.js';
 import { ZoomPan, CARD_PAN_THRESHOLD_PX } from '../zoom.js';
-import { isPhoneBar, isTabletOrMobile, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
+import { isPhoneBar, isTabletOrMobile, MQ_PHONE_LANDSCAPE, MQ_SHORT_PHONE_PORTRAIT } from '../breakpoints.js';
 import { currentFullscreenOffer, toggleFullscreen } from './fullscreen.js';
 import { menuItemBody, menuItemAria, menuItemOffAttrs, PersonMenuAction } from './context-menu.js';
 import { shownName, shownNameFull, nameHtml } from '../person-name.js';
@@ -93,6 +93,8 @@ interface MenuBlock {
     lead?: { id: string; text: string; link: string; run: () => void; hidden?: boolean };
     /** What the block shows before its rows, read only (a phone's group of finds with their times). */
     content?: HTMLElement;
+    /** An element of its own at the end of the pair's line (More's View mode tile on a short phone). */
+    pairExtra?: HTMLElement;
 }
 
 /** View mode's eye (spec 153 §9): the state sheet's title, as the toolbar's tag draws it. */
@@ -415,6 +417,13 @@ export const bottomSheetMethods = uiModule({
         // ...in the own app the tree's reading rows stay (its lists, materials, Export…, the overview).
         const readTree = browse && !viewMode ? TreeManager.getActiveTreeMetadata() : null;
         const browseRow = this.browseOffered() ? this.browseSheetRow() : null;
+        const sideways = typeof matchMedia === 'function' && matchMedia(MQ_PHONE_LANDSCAPE).matches;
+        // A short phone (360×640 upright, any phone held sideways) has no height for a row more: the first
+        // level fits without scrolling (menu 1020 §7). There View mode, while off, is one tile without its
+        // description: beside Full screen upright, in the Undo | Redo line held sideways (spec 153 §9).
+        const browseTile = !browse && !isView && browseRow && typeof matchMedia === 'function'
+            && (sideways || matchMedia(MQ_SHORT_PHONE_PORTRAIT).matches) ? browseRow : null;
+        if (browseTile) browseTile.classList.add('vw-mode-tile');
 
         const blocks: MenuBlock[] = [];
 
@@ -437,10 +446,10 @@ export const bottomSheetMethods = uiModule({
             blocks.push({ rows: [], pair: [
                 { label: `↶ ${s.undo.undo}`, ariaLabel: s.undo.undo, kbd: 'undo', id: 'sheet-undo', run: () => this.performUndo() },
                 { label: `↷ ${s.undo.redo}`, ariaLabel: s.undo.redo, kbd: 'redo', id: 'sheet-redo', run: () => this.performRedo() },
-            ] });
+            ], pairExtra: browseTile && sideways ? browseTile : undefined });
         }
         // ...and right under Undo / Redo while it is off (spec 153 §9).
-        if (!browse && browseRow) blocks.push({ divider: blocks.length > 0, rows: [], content: browseRow });
+        if (!browse && browseRow && !browseTile) blocks.push({ divider: blocks.length > 0, rows: [], content: browseRow });
 
         // 2) The storage state, only when it needs action: edits only in the
         //    browser, a linked file to save into, offline.
@@ -546,7 +555,6 @@ export const bottomSheetMethods = uiModule({
                 ? () => { void this.showAlert(s.mobileMenu.fullscreenIosText, 'info', s.mobileMenu.fullscreen); }
                 : () => toggleFullscreen(),
         } : null;
-        const sideways = typeof matchMedia === 'function' && matchMedia(MQ_PHONE_LANDSCAPE).matches;
         // A phone's Research screen takes Descendants' place in the bar (spec 094 §1 point 3): here instead.
         const descendantsTile = phoneResearchReady()
             ? [{ label: s.viewModeSwitch.descendants, id: 'sheet-descendants', run: () => this.setDisplayViewMode('descendants'), active: !this.phoneResearchActive() && mode === 'descendants' }]
@@ -562,7 +570,8 @@ export const bottomSheetMethods = uiModule({
             ...(fullscreenRow && sideways ? [fullscreenRow] : []),
         ], valueRow: selectionRow, valueInPair: sideways });
         if (readTree) blocks.push({ rows: [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }] });
-        if (fullscreenRow && !sideways) blocks.push({ rows: [fullscreenRow] });
+        if (browseTile && !sideways) blocks.push({ rows: [], pair: fullscreenRow ? [fullscreenRow] : [], pairExtra: browseTile });
+        else if (fullscreenRow && !sideways) blocks.push({ rows: [fullscreenRow] });
 
         // 6) [Ancestor research · New] · "Tree: {name} ›" (every whole-tree action) · Add family.
         // ("AI ancestor research" only where the research group is not: it is this tree's research.)
@@ -1152,6 +1161,7 @@ export const bottomSheetMethods = uiModule({
                     if (btn.classList.contains('sel-opt')) btn.dataset.selForm = 'tile';
                 }
                 if (block.valueRow && block.valueInPair) pairRow.appendChild(makeValueButton(block.valueRow));
+                if (block.pairExtra) pairRow.appendChild(block.pairExtra);
                 list.appendChild(pairRow);
             }
             if (block.valueRow && !(block.valueInPair && block.pair)) list.appendChild(makeValueButton(block.valueRow));

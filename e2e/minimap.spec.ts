@@ -208,6 +208,12 @@ test.describe('Minimap switch on a phone', () => {
         await expect(page.locator('#settings-modal')).toHaveClass(/active/);
         await expect(row).toBeHidden();
         await expect(next).toBeVisible();
+        // View mode's row heads the group (spec 153 §8): the line under it, none above it.
+        await expect(page.locator('#view-mode-tree-row')).toBeVisible();
+        expect(await page.locator('#view-mode-tree-row').evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('none');
+        expect(await topLine()).toBe('solid');
+        // Without it the row after the minimap's opens the group without a line above it.
+        await page.evaluate(() => { document.getElementById('view-mode-tree-row')!.hidden = true; });
         expect(await topLine()).toBe('none');
         await page.setViewportSize({ width: 844, height: 390 });
         await expect(row).toBeHidden();

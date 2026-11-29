@@ -50,6 +50,8 @@ export function isDesktop(): boolean {
 
 /** A phone held sideways: the side bar and the one 44px header. */
 export const MQ_PHONE_LANDSCAPE = `(max-width: ${TABLET_MAX}px) and (max-height: 500px) and (orientation: landscape)`;
+/** A short phone upright (360×640, 375×667): the More sheet's rows and tiles at 44 px (index.html). */
+export const MQ_SHORT_PHONE_PORTRAIT = `(max-width: ${MOBILE_MAX}px) and (max-height: 700px) and (orientation: portrait)`;
 /** The phone top bar (icon · tree name · magnifier): a phone either way up. */
 export const MQ_PHONE_BAR = `${MQ_MOBILE}, ${MQ_PHONE_LANDSCAPE}`;
 

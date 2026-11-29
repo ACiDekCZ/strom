@@ -405,7 +405,8 @@ test.describe('the keyboard', () => {
         await page.keyboard.press('ArrowRight');
         await expect(menu(page)).toBeHidden();
         await expect(page.locator('#actions-menu-dropdown')).toHaveClass(/active/);
-        await expect(page.locator('#actions-ann-row')).toBeFocused();
+        // The first row of ⋯ is View mode's (spec 153 §1).
+        await expect(page.locator('#actions-browse-row')).toBeFocused();
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#actions-menu-dropdown')).not.toHaveClass(/active/);
         await expect(menu(page)).toBeVisible();
