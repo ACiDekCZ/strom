@@ -597,9 +597,10 @@ export const researchOverviewMethods = uiModule({
     /**
      * "Search the queue…" of the small panel: the overview's Queue shown
      * unfolded until it closes (the choice stays), its heading at the top and
-     * the caret in its search field.
+     * the caret in its search field. `text` (an accepted finding's task, "T0501") is put into the field and
+     * searched as if typed; without the research's search the Queue is shown as it is.
      */
-    openQueueSearch(): void {
+    openQueueSearch(text?: string): void {
         if (overviewInWindow()) {
             this.openResearchOverview();
             return;
@@ -612,8 +613,13 @@ export const researchOverviewMethods = uiModule({
         const heading = body?.querySelector<HTMLElement>('[aria-controls="ov-sec-queue"]');
         if (body && heading) scrollHeadingToTop(body, heading);
         const input = activeQueueSearch()?.input;
-        if (input?.isConnected) input.focus({ preventScroll: true });
-        else heading?.focus({ preventScroll: true });
+        if (input?.isConnected) {
+            input.focus({ preventScroll: true });
+            if (text && input.value !== text) {
+                input.value = text;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        } else heading?.focus({ preventScroll: true });
     },
 
     /**

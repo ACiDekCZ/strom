@@ -247,6 +247,31 @@ test.describe('tree check: AI checks', () => {
         expect(await look(sec.locator('[data-finding="H-000000b1"] .kst-fd-state .tov-chip'))).toBe(acceptedLook);
     });
 
+    // ZADANI_DEV 091 D3 (1129-app-drobnosti-pred-prod): the accepted chip's task opened the Queue with the caret in
+    // its search, but the search stayed empty; it searches that task now.
+    test('the accepted finding\'s task: the Queue searched for it', async ({ page }) => {
+        const done = runInfo('C0002', 'done', { findings: 1, counts: { new: 0, accepted: 1, dismissed: 0 } });
+        const queue = [
+            { id: 'T0500', text: 'Matriky Smrkov', state: 'next', research: 'G0001' },
+            { id: 'T0501', text: 'Fix A-000000a1', state: 'next', research: 'G0001' },
+        ];
+        const b = await followManaged(page, {
+            features: [...AI_FEATURES, 'queue.page', 'queue.search'], queue, paged: true, health: { rev: 'r1', last: done },
+        });
+        const h: HealthBridge = { posts: [], runs: [done], findings: { C0002: [finding('A-000000a1', { state: 'accepted', task: 'T0501' })] } };
+        await routeHealth(page, b, h);
+        await page.evaluate(() => window.Strom.UI.openTreeHealthDialog());
+        await dlg(page).locator('[data-kdlg="ai-none"]').click();
+        await dlg(page).locator('[data-kdlg="go"]').click();
+        const sec = findings(page);
+        await sec.locator('[data-kai="filter"][data-filter="all"]').click();
+        await sec.locator('[data-finding="A-000000a1"] .kst-fd-task').click();
+        const input = page.locator('#research-overview .research-overview__queue-search-input');
+        await expect(input).toHaveValue('T0501');
+        await expect(input).toBeFocused();
+        await expect.poll(() => b.queueReads.filter(q => q.includes('q='))).toEqual(['count=50&q=T0501']);
+    });
+
     test('an older research: the AI part greyed with the update; no findings asked', async ({ page }) => {
         const b = await followManaged(page, { features: ['health'] });
         const h: HealthBridge = { posts: [], runs: [], findings: {} };

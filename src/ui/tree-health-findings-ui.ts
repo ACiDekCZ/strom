@@ -492,10 +492,10 @@ export const treeHealthFindingsMethods = uiModule({
                 if (f) this.healthAiFindingMenu(r, f);
                 break;
             case 'task':
-                // The accepted finding's task: the research's queue (the overview, its search).
+                // The accepted finding's task: the research's queue (the overview), its search for that task.
                 this.closeTreeHealthReport(false);
                 if (this.isTreeOverviewOpen()) this.closeTreeOverview();
-                this.openQueueSearch();
+                this.openQueueSearch(f?.task || undefined);
                 break;
             case 'stop':
                 void this.healthAiStop(r);
