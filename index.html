@@ -4621,6 +4621,19 @@
             .bottom-sheet-more .bottom-sheet-items > .bottom-sheet-storage-row { min-height: 44px; margin: 2px 0; }
             .bottom-sheet-more .bottom-sheet-handle { margin-top: 2px; margin-bottom: 4px; }
         }
+        /* A short phone held sideways (568×320, MQ_SHORT_PHONE_LANDSCAPE): lines of two need one 44px line more
+           than the sheet has (37 px with the storage row), so Anniversaries · Lists of people · Export… · For the
+           family › are tiles of one line, each as wide as its name and the rest shared (a fifth, Sources or the
+           overview, wraps to a line of its own when the names need it), menu 1020 §7: no scrolling. */
+        @media (max-width: 1024px) and (max-height: 359px) and (orientation: landscape) {
+            .bottom-sheet-more .bottom-sheet-tiles { display: flex; flex-wrap: wrap; column-gap: 4px; }
+            .bottom-sheet-more .bottom-sheet-tiles > .bottom-sheet-item {
+                flex: 1 1 auto; width: auto; min-width: 0; gap: 6px; padding: 10px 8px; white-space: nowrap; justify-content: flex-start;
+            }
+            /* the chevron and the count right after the name (not at the far end, beside the next tile) */
+            .bottom-sheet-more .bottom-sheet-tiles .bottom-sheet-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+            .bottom-sheet-more .bottom-sheet-tiles .bottom-sheet-tree-chevron { margin-left: 0; }
+        }
         /* A short phone upright (360×640, 375×667): 44 px rows and tiles as held sideways, so the
            first level with the window's selection (spec 098 §10) and the storage row needs no scrolling. */
         @media (max-width: 640px) and (max-height: 700px) and (orientation: portrait) {

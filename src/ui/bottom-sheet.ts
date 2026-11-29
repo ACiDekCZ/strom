@@ -15,7 +15,7 @@ import { TreeRenderer } from '../renderer.js';
 import { TreeManager } from '../tree-manager.js';
 import { DataManager } from '../data.js';
 import { ZoomPan, CARD_PAN_THRESHOLD_PX } from '../zoom.js';
-import { isPhoneBar, isTabletOrMobile, MQ_PHONE_LANDSCAPE, MQ_SHORT_PHONE_PORTRAIT } from '../breakpoints.js';
+import { isPhoneBar, isTabletOrMobile, MQ_PHONE_LANDSCAPE, MQ_SHORT_PHONE_LANDSCAPE, MQ_SHORT_PHONE_PORTRAIT } from '../breakpoints.js';
 import { currentFullscreenOffer, toggleFullscreen } from './fullscreen.js';
 import { menuItemBody, menuItemAria, menuItemOffAttrs, PersonMenuAction } from './context-menu.js';
 import { shownName, shownNameFull, nameHtml } from '../person-name.js';
@@ -95,6 +95,8 @@ interface MenuBlock {
     content?: HTMLElement;
     /** An element of its own at the end of the pair's line (More's View mode tile on a short phone). */
     pairExtra?: HTMLElement;
+    /** The rows as tiles of one wrapping line (More's Anniversaries · Export… · For the family › on a short phone held sideways). */
+    tiles?: boolean;
 }
 
 /** View mode's eye (spec 153 §9): the state sheet's title, as the toolbar's tag draws it. */
@@ -505,15 +507,18 @@ export const bottomSheetMethods = uiModule({
             { label: s.menu.poster, id: 'sheet-poster', run: () => this.showPosterDialog() },
             slideshowRow,
         ] } };
+        // A phone held sideways and short (568×320) has no height for their lines of two: there these rows are
+        // tiles of one line, each as wide as its name (menu 1020 §7: the first level without scrolling).
+        const tiles = typeof matchMedia === 'function' && matchMedia(MQ_SHORT_PHONE_LANDSCAPE).matches;
         if (viewMode) {
             // An exported page (menu 1020 §10, D1): the overview takes the place of Tree ›.
-            blocks.push({ divider: blocks.length > 0, rows: [
+            blocks.push({ divider: blocks.length > 0, tiles, rows: [
                 annRow, listsRow, familyRow,
                 { label: s.treeOverview.menu, id: 'sheet-overview', run: () => this.showActiveTreeOverview() },
             ] });
         } else if (readTree) {
             // View mode of the own app (spec 153 §9): its first level has room, Materials stay on it.
-            blocks.push({ divider: blocks.length > 0, rows: [
+            blocks.push({ divider: blocks.length > 0, tiles, rows: [
                 annRow, listsRow,
                 ...(materialsRow ? [materialsRow] : []),
                 familyRow,
@@ -521,7 +526,7 @@ export const bottomSheetMethods = uiModule({
                 { label: s.treeOverview.menu, id: 'sheet-overview', run: () => this.showActiveTreeOverview() },
             ] });
         } else {
-            blocks.push({ divider: blocks.length > 0, rows: [
+            blocks.push({ divider: blocks.length > 0, tiles, rows: [
                 ...(active ? [annRow] : []),
                 ...(active && this.isSourcesMenuOffered() ? [{ label: s.sources.menu, run: () => this.showSourcesDialog() }] : []),
                 // Materials N (spec 102 §1) on a tablet; a phone's sheet keeps its first level without scrolling.
@@ -1140,8 +1145,13 @@ export const bottomSheetMethods = uiModule({
             }
             if (block.research) appendResearchGroup(block.research);
             if (block.content) list.appendChild(block.content);
+            const tileLine = block.tiles && block.rows.length > 0 ? document.createElement('div') : null;
+            if (tileLine) {
+                tileLine.className = 'bottom-sheet-tiles';
+                list.appendChild(tileLine);
+            }
             for (const row of block.rows) {
-                list.appendChild(makeButton(row));
+                (tileLine ?? list).appendChild(makeButton(row));
                 if (row.after) list.appendChild(makeAfter(row.after));
             }
             if (block.treeRow) list.appendChild(makeTreeButton(block.treeRow));

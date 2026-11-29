@@ -344,6 +344,62 @@ test.describe('More on a small phone and held sideways', () => {
         await moreSidewaysFits(page);
         await expect(page.locator('#sheet-help')).toHaveText('So funktioniert Strom');
     });
+
+    // The first level without scrolling held sideways in every language (menu 1020 §7, 153): at 568 × 320 it ran
+    // 37 px over with the storage row; there Anniversaries · Lists of people · Export… · For the family › are four
+    // tiles of one line. A birthday in two days puts the count beside "Anniversaries".
+    for (const [w, h] of [[568, 320], [640, 360]] as const) {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            test(`${w} × ${h} sideways in ${lang}: the first level without scrolling, every name whole on one line`, async ({ page }) => {
+                await page.setViewportSize({ width: w, height: h });
+                await openApp(page);
+                const soon = new Date(Date.now() + 2 * 86_400_000);
+                const birth = `1952-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+                await createFirstPerson(page, 'Jan', 'Novak', { birthDate: birth });
+                await page.evaluate((l) => window.Strom.UI.setLanguage(l as never), lang);
+                await page.locator('#bb-view-more').tap();
+                const sheet = page.locator('.bottom-sheet-menu');
+                await expect(sheet).toBeVisible();
+                await expect.poll(() => sheet.evaluate(el => getComputedStyle(el).transform)).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+                await expect(sheet.locator('.bottom-sheet-storage-row')).toBeVisible();
+                await expect(sheet.locator('#sheet-ann .tree-switcher-badge')).toHaveText('1');
+                await expect.poll(() => sheet.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+                const faults = await sheet.evaluate(el => {
+                    const box = el.getBoundingClientRect();
+                    const out: string[] = [];
+                    const items = [...el.querySelectorAll<HTMLElement>('.bottom-sheet-item')].filter(i => i.getClientRects().length > 0);
+                    for (const i of items) {
+                        const r = i.getBoundingClientRect();
+                        const name = i.id || (i.textContent ?? '').trim();
+                        if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.bottom > box.bottom + 0.5) out.push(`${name}: outside`);
+                        // (The selection's value ends in "…" by design: its tile is measured by the edges only.)
+                        if (i.id !== 'sheet-rod' && i.scrollWidth > i.clientWidth + 1) out.push(`${name}: runs over by ${i.scrollWidth - i.clientWidth}`);
+                        const label = i.querySelector<HTMLElement>(':scope > .bottom-sheet-label');
+                        if (!label) continue;
+                        const line = parseFloat(getComputedStyle(label).lineHeight) || 18;
+                        if (label.getBoundingClientRect().height > line * 1.5) out.push(`${name}: wraps`);
+                        if (label.scrollWidth > label.clientWidth + 1) out.push(`${name}: cut by ${label.scrollWidth - label.clientWidth}`);
+                    }
+                    const rects = items.map(i => i.getBoundingClientRect());
+                    for (let a = 0; a < rects.length; a++) {
+                        for (let b = a + 1; b < rects.length; b++) {
+                            const p = rects[a], q = rects[b];
+                            if (items[a].contains(items[b]) || items[b].contains(items[a])) continue;
+                            if (p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5) {
+                                out.push(`${items[a].id || items[a].textContent?.trim()} over ${items[b].id || items[b].textContent?.trim()}`);
+                            }
+                        }
+                    }
+                    return out;
+                });
+                expect(faults).toEqual([]);
+                // The four on one line held this short; two by two where the sheet has the height.
+                const ys = await Promise.all(['#sheet-ann', '#sheet-lists', '#sheet-export', '#sheet-family']
+                    .map(async id => Math.round((await page.locator(id).boundingBox())!.y)));
+                expect(new Set(ys).size).toBe(h < 360 ? 1 : 2);
+            });
+        }
+    }
 });
 
 /** More held sideways, slid in: no scrolling, the Settings line one 44px row with no tile past the sheet. */
