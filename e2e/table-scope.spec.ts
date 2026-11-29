@@ -149,7 +149,8 @@ test.describe('the Table\'s scope in German, a computer', () => {
             const cs = getComputedStyle(inp);
             const probe = document.createElement('span');
             probe.textContent = inp.placeholder;
-            probe.style.cssText = `position:absolute;white-space:nowrap;font:${cs.font}`;
+            // The longhands: the font shorthand reads "" beside font-variant-emoji: text (index.html).
+            probe.style.cssText = `position:absolute;white-space:nowrap;font:${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
             document.body.appendChild(probe);
             const textW = probe.offsetWidth;
             probe.remove();

@@ -56,6 +56,7 @@ import { type BranchMarker } from '../../types.js';
 import { BRANCH_MARKERS } from '../../model-values.js';
 import { isPoolRef } from '../../image-ref.js';
 import { imgSrcAttr } from '../../image-src.js';
+import { canvasFont } from '../canvas-font.js';
 
 export interface GridInput {
     model: TableModel;
@@ -1738,7 +1739,7 @@ export class TableGrid {
         const ctx = this.measureCtx;
         if (!ctx) return input.widths[i];
         const sample = this.body.querySelector<HTMLElement>(`.tv-row [aria-colindex="${i + 1}"] .tv-cell-text`);
-        ctx.font = getComputedStyle(sample ?? this.el).font;
+        ctx.font = canvasFont(getComputedStyle(sample ?? this.el));
         const from = this.drawnRange().start;
         let max = 0;
         for (let r = from; r < Math.min(this.lines.length, from + FIT_ROWS); r++) {
@@ -1747,7 +1748,7 @@ export class TableGrid {
         }
         const headText = this.headRow.querySelector<HTMLElement>(`[data-col="${col.id}"] .tv-cell-text`);
         if (headText) {
-            ctx.font = getComputedStyle(headText).font;
+            ctx.font = canvasFont(getComputedStyle(headText));
             max = Math.max(max, ctx.measureText(columnLabel(col)).width / 2 + 8);
         }
         // Padding on both sides, the sort mark and the ▾.

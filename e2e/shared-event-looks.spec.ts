@@ -224,7 +224,7 @@ test.describe('a role of its own in the event editor (A-N4)', () => {
             const pick = (x: Element) => {
                 const cs = getComputedStyle(x);
                 const r = x.getBoundingClientRect();
-                return { h: r.height, w: r.width, border: cs.border, radius: cs.borderRadius, font: cs.font, color: cs.color, bg: cs.backgroundColor, to: cs.textOverflow, sw: (x as HTMLElement).scrollWidth, cw: (x as HTMLElement).clientWidth };
+                return { h: r.height, w: r.width, border: cs.border, radius: cs.borderRadius, font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, color: cs.color, bg: cs.backgroundColor, to: cs.textOverflow, sw: (x as HTMLElement).scrollWidth, cw: (x as HTMLElement).clientWidth };
             };
             const input = el.querySelector<HTMLInputElement>('.sw-role-input')!;
             const back = el.querySelector('.sw-role-back')!.getBoundingClientRect();
