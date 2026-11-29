@@ -17,8 +17,11 @@ import {
 import { uiModule } from './module.js';
 
 import { iconSvg } from '../icons.js';
+import { guardEdit } from './browse-mode-ui.js';
 export const archivesUiMethods = uiModule({
     showArchiveSearch(personId: PersonId): void {
+        // View mode (spec 153): not offered, also not from a key or a link.
+        if (!guardEdit('research')) return;
         this.closeArchiveSearch();
         const person = DataManager.getPerson(personId);
         if (!person) return;

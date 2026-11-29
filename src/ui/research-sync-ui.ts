@@ -728,6 +728,8 @@ export const researchSyncMethods = uiModule({
      * its bridge answering in this page with `conflict.decide`, else a link into the research, else not on this device.
      */
     researchConflictDecideMode(): ConflictDecideMode {
+        // View mode (spec 153 §5): the conflict's sides only to read, no choice.
+        if (DataManager.isBrowse()) return 'none';
         // A device of the home network (spec 094 §4, 4.8): through its gateway when announced, never a link.
         if (inDeviceMode()) return researchDeviceAllows('conflict') ? 'bridge' : 'none';
         // The showcase (spec 143 K4.1): never through its bridge (only read); its links drawn greyed.

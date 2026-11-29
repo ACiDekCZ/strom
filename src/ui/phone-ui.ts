@@ -24,6 +24,7 @@ import { TreeManager } from '../tree-manager.js';
 import { runBusy } from './busy.js';
 import { tallyBridgeAsk } from '../bridge-ask.js';
 import { iconSvg } from '../icons.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 const DIALOG_ID = 'phone-modal';
 
@@ -233,6 +234,8 @@ export const phoneMethods = uiModule({
 
     /** Open the dialog (the Research menu's item). */
     showPhoneDialog(): void {
+        // View mode (spec 153): not offered, also not from a key or a link.
+        if (!guardEdit('research')) return;
         const researchId = this.activeResearchId();
         if (!researchId || !this.phoneAvailable()) return;
         this.closeActionsMenu();

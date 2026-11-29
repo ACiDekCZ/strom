@@ -23,6 +23,7 @@ import type { HouseResearchOf } from '../validation.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { uiModule } from './module.js';
 import { overviewChanged } from '../windows/overview-window.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -122,6 +123,8 @@ let listening = false;
 export const houseStateMethods = uiModule({
     /** The bridge and its features for the houses, or null (no research, bridge down, no `house`). */
     houseResearchBridge(): { researchId: string; base: string; features: readonly string[] } | null {
+        // View mode (spec 153 §5, §6): nothing of a house goes to the research (E1–E7).
+        if (DataManager.isBrowse()) return null;
         const ctx = this.placesResearchContext();
         if (!ctx.researchId || !ctx.base || !houseFeature(ctx.features, 'house')) return null;
         return { researchId: ctx.researchId, base: ctx.base, features: ctx.features };
@@ -293,6 +296,8 @@ export const houseStateMethods = uiModule({
     },
 
     renderHouseStateSlot(house: TreeHouse): string {
+        // View mode (spec 153 §6): no slot of the research's question (E6).
+        if (DataManager.isBrowse()) return '';
         this.houseStatesSync();
         return houseStateHtml(this.houseResearchRow(house), { lang: getCurrentLanguage(), answer: true });
     },
@@ -306,6 +311,8 @@ export const houseStateMethods = uiModule({
 
     /** "Answer": the question opens as an item of "Awaiting action" in the research's overview. */
     answerHouseQuestion(questionId: string): void {
+        // View mode (spec 153): not offered, also not from a key or a link.
+        if (!guardEdit('research')) return;
         this.closeHousesWindow(false);
         this.showOverviewWaitingItem(questionId);
     },

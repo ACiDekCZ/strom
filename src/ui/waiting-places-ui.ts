@@ -45,6 +45,7 @@ import { satResearchForward } from '../windows/window-sat-research.js';
 import { runBusy } from './busy.js';
 import { helpMark } from './help-mark.js';
 import type { ToastWorkEnd } from './toast.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 const MODAL_ID = 'waiting-places-modal';
 /** How long the toasts with Undo stand. */
@@ -145,6 +146,8 @@ export const waitingPlacesMethods = uiModule({
      * main window open it there and come forward.
      */
     openWaitingPlaces(place?: string): void {
+        // View mode (spec 153 §6): no confirming of locations.
+        if (!guardEdit('research')) return;
         const main = this.placesResearchContext().viaMain ? satResearchForward() : null;
         if (main?.mainOpen()) {
             main.run('waiting-places', place ? { focus: place } : {}, true);

@@ -24,6 +24,7 @@ import type { RowRefusal } from './waiting-row-notes.js';
 import { researchBridgeActionLabel, researchOpenSrText, setResearchActionLabel } from './research-open-mark.js';
 import { OVERVIEW_START_MS, commandLine } from './research-live-ui.js';
 import { DataManager } from '../data.js';
+import { guardEdit } from './browse-mode-ui.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
 import { strings, getCurrentLanguage } from '../strings.js';
@@ -529,6 +530,7 @@ export const researchOverviewMethods = uiModule({
      * screen (a phone's is a full-screen sheet; spec 057 §7.1).
      */
     canOpenResearchOverview(): boolean {
+        if (DataManager.isBrowse()) return false;
         return this.isFollowingActiveResearch() || this.activeResearchId() !== null;
     },
 
@@ -565,6 +567,8 @@ export const researchOverviewMethods = uiModule({
      * focus on its heading.
      */
     openResearchOverview(opts: { showWaiting?: boolean } = {}): void {
+        // View mode (spec 153 §5): a key or a link does not open it.
+        if (!guardEdit('research')) return;
         // The overview in its own window (spec 079 6g): that window comes to the front, none opens here.
         if (overviewInWindow()) {
             focusOverviewWindow();
@@ -808,7 +812,8 @@ export const researchOverviewMethods = uiModule({
         const inWindow = overviewInWindow();
         // Another window of the app (spec 097 K2.5): it mirrors the main window's session, the
         // overview's flag with it, but shows the research through its strip only, never the overview.
-        const s = inWindow || agentMirror() ? null : drawnSession();
+        // View mode (spec 153 §5): no overview (its actions are the research's); following goes on.
+        const s = inWindow || agentMirror() || DataManager.isBrowse() ? null : drawnSession();
         const on = !!s;
         const source: OverviewSourceKind = followed ? 'live' : viewed?.kind ?? 'tree';
         // "More actions" belongs to the open detail: gone with it.

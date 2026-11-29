@@ -356,6 +356,7 @@ describe('the marks of research actions come from the one map', () => {
         const ALLOWED: Record<string, number> = {
             'ui/research-promo-ui.ts': 1, // externalButton: the research's website in a new window
             'ui/research-install-ui.ts': 1, // the browser notice's Chrome download page (web)
+            'ui/browse-mode-ui.ts': 1, // view mode's bubble in a file: "Go to stromapp.info" clicks #view-mode-go-online (target _blank, the web)
             'ui/context-menu.ts': 1, // a jump to the person in another tree (the menu's meta, not the research)
             'ui/history-card-ui.ts': 1, // a history event's source on the web (its <a target="_blank"> a line above)
             'ui/help-ui.ts': 1, // How Strom works: outLink, https only, target _blank (the web, the licence, the source)

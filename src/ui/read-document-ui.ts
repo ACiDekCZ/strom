@@ -63,6 +63,7 @@ import { READ_READER_STATE_FEATURE, readFailureShown, readOneReaderFailed, type 
 // The scan's place outline (spec 059 P7 §7).
 import { READ_VARIANT_REGION_FEATURE } from '../research-read.js';
 import { RESEARCH_DIALOG_ACTION, satMainForward } from '../windows/window-sat-research.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 const DIALOG_ID = 'read-document-modal';
 const RECENT_KEY = 'read.recent';
@@ -878,6 +879,8 @@ export const readDocumentMethods = uiModule({
      * running reading, the one read and not opened, or a new input.
      */
     showReadDocumentDialog(opts: ReadDialogOpts = {}): void {
+        // View mode (spec 153): not offered, also not from a key or a link.
+        if (!guardEdit('research')) return;
         // A window of its own beside a research: the reading opens in the main window, whose bridge reads and
         // answers (this window has no address of it), and that window comes forward. Files dropped here stay here.
         const main = !opts.files?.length && this.researchOriginalsLink() ? satMainForward() : null;

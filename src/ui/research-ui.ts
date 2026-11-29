@@ -3410,6 +3410,8 @@ export const researchUiMethods = uiModule({
 
     /** The research on this computer handles `action` (announced, not switched off, on a computer). */
     researchLinkAvailable(action: ResearchLinkAction): boolean {
+        // View mode (spec 153 §5): no button into the research anywhere (one rule for every "in the research").
+        if (DataManager.isBrowse()) return false;
         // The showcase (spec 143 K4.1): its main actions drawn (greyed, they only say why), the rest not.
         if (inShowcase()) return researchShowcaseShown(showcaseActionOfLink(action)) !== 'hide';
         return researchHere() && researchLinksEnabled() && announcedResearchLinks().includes(action);
@@ -5697,7 +5699,8 @@ export const researchUiMethods = uiModule({
         // Following the agent in the tree reacts to every status and change (after this redraw).
         queueMicrotask(() => this.syncLiveFollow());
         const s = live;
-        if (!s && !idlePanel) {
+        // View mode (spec 153 §5): following goes on and the tree redraws, without the panel (the ⋯ menu says it).
+        if ((!s && !idlePanel) || DataManager.isBrowse()) {
             document.getElementById('live-panel')?.remove();
             publishLiveStrip();
             this.renderResearchOverview();

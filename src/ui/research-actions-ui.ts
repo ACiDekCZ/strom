@@ -365,6 +365,8 @@ export const researchActionsMethods = uiModule({
 
     /** The Research button and menu: a research tree on a computer, its data not locked. */
     researchMenuShown(): boolean {
+        // View mode (spec 153 §5): no research action is offered, the research's data stay readable.
+        if (DataManager.isBrowse()) return false;
         return researchReachable() && !DataManager.isLocked() && this.activeResearchId() !== null;
     },
 

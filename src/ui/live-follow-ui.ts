@@ -508,7 +508,7 @@ export const liveFollowMethods = uiModule({
     /** The ◎ switch (the small panel, the overview, the phone strip). */
     liveFollowButton(size: 'panel' | 'overview' | 'phone'): HTMLButtonElement | null {
         const s = liveSession();
-        if (!s || s.ended || DataManager.isViewMode()) return null;
+        if (!s || s.ended || DataManager.isViewMode() || DataManager.isBrowse()) return null;
         const L = strings.live;
         const btn = el('button', `live-follow-btn live-follow-btn--${size} sel-opt`, '◎');
         btn.dataset.selForm = 'chip';

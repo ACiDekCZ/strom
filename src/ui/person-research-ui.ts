@@ -264,6 +264,32 @@ function sourceTitle(v: ResearchConflictValue | undefined): string {
     return id ? sources[id].title : '';
 }
 
+/** Reading controls kept in view mode: a long text or a version's sources unfolded, nothing else. */
+const BROWSE_KEPT = '.prh-reason--more, .prv-title--more, .prv-sources-toggle';
+
+/**
+ * "What the research knows" in view mode (spec 153 §5): the conflicts with
+ * their values and sources, the hypotheses as text and the searched sources
+ * stay; every action goes (decide, leave to the agent, the hypotheses' offer,
+ * waiting and the queue, a view link's switch). A source is its title.
+ */
+function readOnlyResearchBody(body: HTMLElement | null): void {
+    if (!body) return;
+    body.querySelectorAll('.person-research-conflict-actions, .person-research-hypo-offer, .person-research-hypo-actions, .prh-more, .prc-note, .prc-link-note')
+        .forEach(n => n.remove());
+    for (const b of Array.from(body.querySelectorAll<HTMLButtonElement>('button'))) {
+        if (b.matches(BROWSE_KEPT)) continue;
+        if (b.matches('.person-research-source, .prv-source')) {
+            const span = document.createElement('span');
+            span.className = 'person-research-source-text';
+            span.textContent = b.textContent;
+            b.replaceWith(span);
+        } else {
+            b.remove();
+        }
+    }
+}
+
 export const personResearchMethods = uiModule({
     /** The person's open conflicts (what the edit form marks). */
     personOpenConflicts(personId: PersonId): ResearchConflict[] {
@@ -400,6 +426,8 @@ export const personResearchMethods = uiModule({
                 </div>
             </div>`;
         document.body.appendChild(overlay);
+        // View mode (spec 153 §5): only to read — no deciding, leaving to the agent, waiting or queue.
+        if (DataManager.isBrowse()) readOnlyResearchBody(overlay.querySelector<HTMLElement>('.person-research-body'));
         // The showcase (spec 143 K4.1): its quiet row first, only read (the subtitle says as of when).
         if (inShowcase()) showcaseNoteFirst(overlay.querySelector<HTMLElement>('.person-research-body'));
         this.pushDialog(DIALOG_ID);

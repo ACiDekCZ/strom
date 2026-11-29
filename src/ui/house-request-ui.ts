@@ -27,6 +27,7 @@ import { workConfirmText } from './queue-work-dialog.js';
 import { houseStateHtml, type HouseStateOf } from './house-state-ui.js';
 import { runBusy } from './busy.js';
 import { uiModule } from './module.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 export const HOUSE_REQUEST_DIALOG_ID = 'house-request-modal';
 
@@ -264,6 +265,8 @@ export const houseRequestMethods = uiModule({
 
     /** The dialog of a request (§2): what is searched, the estimate, the houses going with it, how it starts. */
     openHouseRequest(house: TreeHouse, again = false, opener?: HTMLElement | null): void {
+        // View mode (spec 153): not offered, also not from a key or a link.
+        if (!guardEdit('research')) return;
         if (!this.houseActionGate()?.request) return;
         const all = collectHouses(DataManager.getData());
         const neighbours = again ? [] : houseNeighbours(house, all, h => this.houseResearchRow(h));
