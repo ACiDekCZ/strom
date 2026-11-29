@@ -23,7 +23,7 @@ import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
 import { iconSvg } from '../icons.js';
 import { treeSampleKind } from '../tree-row.js';
-import { showToast } from './toast.js';
+import { showToast, clearMessageToasts } from './toast.js';
 import { showSampleWhy, hideSampleWhy } from './sample-tag.js';
 import { uiModule } from './module.js';
 import { updateToolbarFit } from './toolbar-fit.js';
@@ -159,6 +159,8 @@ export const browseModeMethods = uiModule({
             this.hideBottomSheet();
             hideSampleWhy();
             this.refreshUndoRedoToolbar();
+            // The research's Send button and marks go with the research menu (K1.3), now, not after a reload.
+            this.renderResearchSyncPill();
             if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(BROWSE_CHANGED_EVENT, { detail: { on } }));
         }
         return on !== was;
@@ -180,8 +182,13 @@ export const browseModeMethods = uiModule({
         }
     },
 
-    /** The state changed here: root class, toolbar, the drawing and the switcher redrawn. */
+    /**
+     * The state changed here: root class, toolbar, the drawing and the switcher redrawn. The messages before it
+     * go at once (an edit's Undo, the notice's Edit), so the switch's own message shows at once (N1, N7).
+     */
     async afterBrowseChange(): Promise<void> {
+        this.dismissUndoToast();
+        clearMessageToasts();
         this.syncBrowseState();
         this.updateTreeSwitcher();
         await TreeRenderer.renderAsync();
@@ -220,6 +227,8 @@ export const browseModeMethods = uiModule({
         if (DataManager.isBrowseFromFile()) {
             await this.stayWithFile();
             if (!DataManager.isViewMode()) {
+                this.dismissUndoToast();
+                clearMessageToasts();
                 this.syncBrowseState();
                 showToast(strings.viewMode.offToastLocal, 4000, { notice: true });
             }

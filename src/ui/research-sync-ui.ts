@@ -1844,6 +1844,8 @@ export const researchSyncMethods = uiModule({
     async researchAutoSend(treeId: TreeId, why: 'quiet' | 'switch' | 'leave' | 'bridge' | 'newer' | 'media'): Promise<void> {
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         if (!link || !TreeManager.canSendToResearch(treeId) || !this.researchAutoOn(link) || link.refused) return;
+        // A tree in view mode sends nothing (spec 153 K1.3), its changes wait until it is edited again.
+        if (TreeManager.isViewModeTree(treeId)) return;
         // A send taken back and a research that would write it again from a copy: the user decides first
         // (Send again, or the research's version), never a copy by itself (finding 43).
         if (this.researchHoldsForUndo(link)) return;
@@ -2006,6 +2008,8 @@ export const researchSyncMethods = uiModule({
         // Asked for one tree: never send another (the open tree changed meanwhile).
         if (opts.treeId && ctx.treeId !== opts.treeId) return;
         const { treeId, link } = ctx;
+        // View mode (spec 153 K1.3): nothing goes to the research, not even changes made before it was on.
+        if (DataManager.isBrowse() || TreeManager.isViewModeTree(treeId)) return;
         if (!this.researchSyncCapable(link.id)) {
             // An older research: the old way, it starts it in the terminal (?send= comes back).
             await this.sendTreeToResearch(treeId);
@@ -4015,7 +4019,8 @@ export const researchSyncMethods = uiModule({
             pill.className = 'storage-pill research-sync-pill';
             this.closeResearchSyncNote();
         };
-        if (kind === 'none' || !ctx) { hide(); return; }
+        // View mode (spec 153 K1.3): no Send button and no research mark in the toolbar.
+        if (kind === 'none' || !ctx || DataManager.isBrowse()) { hide(); return; }
         // On a device the computer's state is the tree switcher's second line (094 §3.1): no quiet mark of the
         // bridge beside it, which would stay green while the computer is away.
         const quietMarkOff = inDeviceMode();
