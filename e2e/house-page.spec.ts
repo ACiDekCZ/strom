@@ -463,6 +463,50 @@ test.describe('The house page\'s tables', () => {
     }
 });
 
+// Milan 29. 11. (1129-app-drobnosti-b11): a long address in the numbers over time ran over the words after it.
+test.describe('The house page\'s numbers over time with long addresses', () => {
+    const numbers = [
+        { id: 'n1', number: 'Hauptstraßenverlängerungsweg 12', from: '1913', to: '1937', text: 'laut Adressbuch', sources: [] },
+        { id: 'n2', number: 'ul. Świętokrzyska 117', from: '1880', to: '1912', text: 'nach dem Grundbuch', sources: [] },
+        { id: 'n3', number: 'Bühnenstraße 125a', from: '1850', to: '1879', sources: [] },
+        { id: 'n4', number: '16', from: '1836', sources: [] },
+    ];
+    for (const width of [1440, 1024, 390]) {
+        test(`${width} px, German: no label runs over its row's words, nothing wider than its box`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await setup(page, { extra: { numbers } });
+            await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+            await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+            const rows = pageWin(page).locator('#hp-sec-numbers .hp-num');
+            await expect(rows).toHaveCount(4);
+            await expect(rows.last().locator('.hp-num-n')).toHaveText('Hauptstraßenverlängerungsweg\u00a012');
+            const r = await page.evaluate(() => {
+                const out: string[] = [];
+                const textRects = (el: Element): DOMRect[] => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    return [...range.getClientRects()].filter(x => x.width > 0);
+                };
+                const meet = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+                for (const row of document.querySelectorAll('#house-page-modal #hp-sec-numbers .hp-num')) {
+                    const n = row.querySelector('.hp-num-n')!;
+                    const own = n.getBoundingClientRect();
+                    const label = textRects(n);
+                    if (label.some(x => x.right > own.right + 1)) out.push(`${n.textContent} past its box`);
+                    for (const other of row.querySelectorAll('.hp-num-y, .hp-num-w > *')) {
+                        if (label.some(a => textRects(other).some(b => meet(a, b)))) out.push(`${n.textContent} over ${other.textContent}`);
+                    }
+                }
+                const body = document.querySelector('#house-page-modal .pp-body') as HTMLElement;
+                return { out, body: body.scrollWidth <= body.clientWidth, doc: document.documentElement.scrollWidth <= window.innerWidth };
+            });
+            expect(r.out).toEqual([]);
+            expect(r.body).toBe(true);
+            expect(r.doc).toBe(true);
+        });
+    }
+});
+
 // spec 145 T1: The building with the look of the house, the town's pictures and field names, the check of the look;
 // a look not known says so once, with Attach material… and the step by hand.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
