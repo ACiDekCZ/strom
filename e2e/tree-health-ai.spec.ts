@@ -195,6 +195,9 @@ test.describe('tree check: AI checks', () => {
         await dlg(page).locator('[data-kdlg="go"]').click();
         const sec = findings(page);
         await expect(sec.locator('.kst-fd')).toHaveCount(3);
+        // A report started without AI follows the newest finished AI run of its scope: the subtitle says that run's
+        // letters, not "built-in" alone (as do its findings and its order of the steps).
+        await expect(report(page).locator('.kst-sub')).toContainText(`built-in + AI (${RECOMMENDED.join(', ')})`);
         await expect(sec.locator('.kst-grp')).toHaveCount(2);
         await expect(sec.locator('.kst-grp[data-type="A"] .kst-grp-h')).toContainText('Stories and notes');
         const a1 = sec.locator('[data-finding="A-000000a1"]');

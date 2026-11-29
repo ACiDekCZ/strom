@@ -281,6 +281,9 @@ export const treeHealthFindingsMethods = uiModule({
         if (sum) sum.textContent = this.healthAiSum(r);
         const topicN = overlay.querySelector<HTMLElement>('[data-kst-topic="findings"] .stv-topic-n');
         if (topicN) topicN.textContent = ai?.findings.length ? String(ai.findings.filter(f => f.state === 'new').length) : '–';
+        // The subtitle says the run the report follows (a run found for it later included).
+        const sub = overlay.querySelector<HTMLElement>('.kst-sub');
+        if (sub) sub.textContent = this.healthSubParts(r).join(' · ');
         if (steps) {
             const sb = overlay.querySelector<HTMLElement>('[data-kst-sec="steps"] .tov-sec-body');
             if (sb) sb.innerHTML = this.healthStepsHtml(r);
@@ -541,10 +544,18 @@ export const treeHealthFindingsMethods = uiModule({
     },
 });
 
+/**
+ * The finished AI run the report follows: its own run, or (a report without one, the newest of its scope) the
+ * newest AI run the window found for it. Its order, its day and the subtitle's letters all come from it.
+ */
+export function healthAiFollowedRun(r: HealthRun): HealthRunInfo | null {
+    const v = ai && ai.reportId === r.report.id ? ai : null;
+    return v?.run && (v.run.id === r.report.aiRun || !r.report.aiRun) && v.run.state === 'done' ? v.run : null;
+}
+
 /** The report's steps in the order of its AI run (K6.10): `i` is the step's place in the report. */
 export function healthAiOrder<T extends { kind: string; subject?: string }>(r: HealthRun, steps: readonly T[]): { step: T; i: number; why?: string }[] {
-    const v = ai && ai.reportId === r.report.id ? ai : null;
-    const run = v?.run && (v.run.id === r.report.aiRun || !r.report.aiRun) && v.run.state === 'done' ? v.run : null;
+    const run = healthAiFollowedRun(r);
     if (!run?.order?.length) return steps.map((step, i) => ({ step, i }));
     return orderedSteps(steps, run.order).map(x => ({
         step: x.step, i: steps.indexOf(x.step), ...(x.why ? { why: saidText(x.why, lang()) } : {}),
@@ -556,8 +567,7 @@ export function healthAiOrder<T extends { kind: string; subject?: string }>(r: H
  * the same run `healthAiOrder` follows, and only when its order placed at least one of the report's steps.
  */
 export function healthAiOrderDay<T extends { kind: string; subject?: string }>(r: HealthRun, steps: readonly T[]): string | null {
-    const v = ai && ai.reportId === r.report.id ? ai : null;
-    const run = v?.run && (v.run.id === r.report.aiRun || !r.report.aiRun) && v.run.state === 'done' ? v.run : null;
+    const run = healthAiFollowedRun(r);
     return run && aiOrderPlacesSteps(steps, run.order) ? healthDay(run.at, getCurrentLanguage()) : null;
 }
 

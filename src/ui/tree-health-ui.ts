@@ -41,7 +41,7 @@ import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, type ResearchActionMark, type ResearchLinkAction } from '../research-link.js';
 import { liveSession, type LiveSession } from './research-ui.js';
 import { uiModule } from './module.js';
-import { forgetHealthAi, healthAiOrder, healthAiOrderDay, healthAiSummary } from './tree-health-findings-ui.js';
+import { forgetHealthAi, healthAiFollowedRun, healthAiOrder, healthAiOrderDay, healthAiSummary } from './tree-health-findings-ui.js';
 import type { AuditType } from '../research-health-ai.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { shownCount } from './file-pick.js';
@@ -445,7 +445,9 @@ export const treeHealthMethods = uiModule({
             : rep.scope.kind === 'person' ? shownNameOrEmpty(r.data.persons[rep.scope.id as PersonId]) || h.scopeTree
             : rep.scope.kind === 'line' ? h.scopeLine(rep.scope.name ?? rep.scope.id)
             : h.scopeTree;
-        return [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), rep.ai.length ? h.withAi(rep.ai.join(', ')) : h.builtinOnly];
+        // The AI letters of the report, else of the finished run it follows (found for it later, healthAiFollowedRun).
+        const letters = rep.ai.length ? rep.ai : healthAiFollowedRun(r)?.ai ?? [];
+        return [r.treeName, scope, formatDateTime(Date.parse(rep.at), lang()), letters.length ? h.withAi(letters.join(', ')) : h.builtinOnly];
     },
 
     healthShellHtml(r: HealthRun): string {
