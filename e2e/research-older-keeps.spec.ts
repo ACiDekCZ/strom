@@ -12,7 +12,7 @@ import { fakeBridge, openResearch, openResearchMenu, poll, researchGed } from '.
 /** The research's tree with Josef married twice (Anna, then Marie). */
 function twiceMarried(): string {
     return researchGed(undefined, [
-        '0 @P0004@ INDI', '1 NAME Marie /Králová/', '1 SEX F', '1 REFN P0004', '2 TYPE strom-research', '1 FAMS @F0002@',
+        '0 @P0004@ INDI', '1 NAME Marie /Testáková/', '1 SEX F', '1 REFN P0004', '2 TYPE strom-research', '1 FAMS @F0002@',
         '0 @F0002@ FAM', '1 HUSB @P0001@', '1 WIFE @P0004@', '1 MARR', '2 DATE 1931',
     ]).replace('1 FAMS @F0001@', '1 FAMS @F0001@\n1 FAMS @F0002@');
 }
