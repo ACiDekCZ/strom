@@ -347,15 +347,14 @@ test.describe('More on a small phone and held sideways', () => {
 
     // The first level without scrolling held sideways in every language (menu 1020 §7, 153): at 568 × 320 it ran
     // 37 px over with the storage row; there Anniversaries · Lists of people · Export… · For the family › are four
-    // tiles of one line. A birthday in two days puts the count beside "Anniversaries".
+    // tiles of one line. A birthday in two days puts the count beside "Anniversaries" (fixed clock, mid-afternoon).
     for (const [w, h] of [[568, 320], [640, 360]] as const) {
         for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
             test(`${w} × ${h} sideways in ${lang}: the first level without scrolling, every name whole on one line`, async ({ page }) => {
+                await page.clock.setFixedTime(new Date(2026, 5, 15, 14, 30));
                 await page.setViewportSize({ width: w, height: h });
                 await openApp(page);
-                const soon = new Date(Date.now() + 2 * 86_400_000);
-                const birth = `1952-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
-                await createFirstPerson(page, 'Jan', 'Novak', { birthDate: birth });
+                await createFirstPerson(page, 'Jan', 'Novak', { birthDate: '1952-06-17' });
                 await page.evaluate((l) => window.Strom.UI.setLanguage(l as never), lang);
                 await page.locator('#bb-view-more').tap();
                 const sheet = page.locator('.bottom-sheet-menu');
