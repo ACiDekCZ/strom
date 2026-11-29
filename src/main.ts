@@ -548,7 +548,9 @@ function startSatelliteWindow(params: SatelliteParams, debugOptions: DebugOption
     // Whether anything may be edited here follows the connection and the main window's status (§3).
     let readOnly = client.readOnly();
     const followReadOnly = (): void => {
-        if (client.readOnly() === readOnly) return;
+        // View mode follows the main window too (spec 153 §11): the drawing without its edits and marks.
+        const flipped = UI.syncBrowseState();
+        if (client.readOnly() === readOnly && !flipped) return;
         readOnly = client.readOnly();
         UI.syncLockedState();
         if (client.hasTree) TreeRenderer.render();

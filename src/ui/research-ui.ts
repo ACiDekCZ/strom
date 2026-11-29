@@ -32,6 +32,7 @@ import { stampResearchTree } from '../person-lists-data.js';
 import { pressOnToast } from '../sheet-toasts.js';
 import { setResearchActionLabel, researchActionMark } from './research-open-mark.js';
 import { DataManager, migrateData, storedTreeForExport } from '../data.js';
+import { guardEdit } from './browse-mode-ui.js';
 import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
@@ -2431,6 +2432,8 @@ export const researchUiMethods = uiModule({
             window.addEventListener('dragenter', (e) => {
                 if (!hasFiles(e) || onFileInput(e)) return;
                 e.preventDefault();
+                // View mode (spec 153 §11): no overlay, the drop only says why nothing happens.
+                if (DataManager.isBrowse()) return;
                 if (depth === 0) {
                     dropCancelled = false;
                     readZones = !modalOpen() && this.readDropOffered(e.dataTransfer);
@@ -2454,6 +2457,7 @@ export const researchUiMethods = uiModule({
                 // Without this the browser would navigate away to the file.
                 e.preventDefault();
                 // With a dialog open the drop is taken too: a GEDCOM file then says the dialog needs finishing first (2k).
+                if (DataManager.isBrowse()) return;
                 if (e.dataTransfer) e.dataTransfer.dropEffect = dropCancelled ? 'none' : 'copy';
                 if (readZones && !dropCancelled) {
                     const at = zoneAt(e);
@@ -2479,6 +2483,8 @@ export const researchUiMethods = uiModule({
                 // A place inside a dialog took the files itself.
                 if (e.defaultPrevented) return;
                 e.preventDefault();
+                // View mode (spec 153 §11): nothing is read, imported or added (the Materials window's drop too).
+                if (DataManager.isBrowse()) { dropCancelled = false; guardEdit('drop'); return; }
                 if (dropCancelled) { dropCancelled = false; return; }
                 if (modalOpen()) {
                     const one = e.dataTransfer?.files?.[0];

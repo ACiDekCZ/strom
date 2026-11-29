@@ -185,6 +185,8 @@ export interface WindowEditSink {
     readOnly(): boolean;
     /** The lists of people may not be changed here (as readOnly, but open while the main window follows a research, N2). */
     listsReadOnly?(): boolean;
+    /** The main window's View mode (spec 153 §11); undefined until its first status (the tree's own choice counts then). */
+    browse?(): boolean | undefined;
     /** A staged dialog ended (committed or rolled back): data held back meanwhile may come in. */
     sessionEnded(): void;
 }
@@ -991,6 +993,9 @@ class DataManagerClass {
      */
     isBrowse(): boolean {
         if (this.viewMode) return this.browseFromFile;
+        // A satellite window (spec 079): the main window's state, live from its status.
+        const followed = this.windowSink?.browse?.();
+        if (followed !== undefined) return followed;
         return this.currentTreeId !== null && TreeManager.isViewModeTree(this.currentTreeId);
     }
 

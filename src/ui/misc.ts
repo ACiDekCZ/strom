@@ -74,6 +74,7 @@ import { addLender, cancelWaiting, removeLender, watchToasts, whenFree } from '.
 import { defaultFocusKey, focusDefaultPerson, isDefaultFocusContext, updateDefaultFocusButtons } from './default-focus.js';
 import { syncMergeHold } from '../merge/research-hold.js';
 import { inDeviceMode } from './device-mode-ui.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 
 
@@ -1598,8 +1599,11 @@ export const miscMethods = uiModule({
                 // Only where the focused card is on screen and editable: not in
                 // the read-only view mode or with locked data, not in the fan/map/timeline views
                 // (the focus person is not even visible there).
-                if (DataManager.isReadOnly()) return;
                 const viewMode = TreeRenderer.getViewMode();
+                const onCard = (viewMode === 'family' || viewMode === 'descendants') && !!TreeRenderer.getFocusPersonId();
+                // View mode (spec 153 §11): nothing is deleted, the notice says why.
+                if (onCard && DataManager.isBrowse()) { guardEdit(); return; }
+                if (DataManager.isReadOnly()) return;
                 if (viewMode !== 'family' && viewMode !== 'descendants') return;
                 const focusId = TreeRenderer.getFocusPersonId();
                 if (focusId && !DataManager.isPersonLocked(focusId)) {
@@ -2108,6 +2112,8 @@ export const miscMethods = uiModule({
      */
     performUndo(): void {
         this.dismissUndoToast();
+        // View mode (spec 153 §11): no step back, the notice with Edit (keys, the sheet, a satellite's forwarded step).
+        if (!guardEdit()) return;
         // A locked tree is read-only: say why nothing happens (review S21); a list's step
         // while following a research goes (N2).
         if (DataManager.undoLocked('undo') && !DataManager.isViewMode() && DataManager.canUndo()) {
@@ -2132,6 +2138,7 @@ export const miscMethods = uiModule({
     /** Replay the last undone mutation. Symmetric to performUndo(). */
     performRedo(): void {
         this.dismissUndoToast();
+        if (!guardEdit()) return;
         if (DataManager.undoLocked('redo') && !DataManager.isViewMode() && DataManager.canRedo()) {
             this.showToast(strings.storageSafety.treeLocked);
             return;

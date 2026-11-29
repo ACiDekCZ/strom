@@ -48,6 +48,8 @@ export interface MainWindowHost {
     live(): boolean;
     locked(): boolean;
     readOnly(): boolean;
+    /** View mode (spec 153): the satellites take it from the status. */
+    browse?(): boolean;
     /** The lists of people may be changed (also while readOnly because the tree follows a research, N2). */
     listsOpen?(): boolean;
     /** Undo / redo would be refused now (DataManager.undoLocked: a list's step goes while following, N2). */
@@ -90,6 +92,7 @@ export function dataManagerHost(overrides: Partial<MainWindowHost> = {}): MainWi
         live: () => DataManager.isLiveFollowing(),
         locked: () => DataManager.isLocked(),
         readOnly: () => DataManager.isReadOnly() || DataManager.isTreeLocked(),
+        browse: () => DataManager.isBrowse(),
         listsOpen: () => !DataManager.listsReadOnly(),
         undoLocked: (which) => DataManager.undoLocked(which),
         researchState: () => null,
@@ -710,6 +713,7 @@ export class WindowRegistry {
             live: this.host.live(),
             locked: this.host.locked(),
             readOnly: this.host.readOnly(),
+            ...(this.host.browse?.() ? { browse: true } : {}),
             listsOpen: this.host.listsOpen?.() ?? !this.host.readOnly(),
             researchState: this.host.researchState(),
             treeExists: !!treeId && this.host.treeExists(treeId),

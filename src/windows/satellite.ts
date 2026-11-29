@@ -247,6 +247,12 @@ export class SatelliteClient {
         return this._connection !== 'connected' || !this.hasTree || !s || s.readOnly || s.live || s.locked;
     }
 
+    /** The main window's View mode (spec 153 §11) as its status says; undefined before the first status. */
+    browse(): boolean | undefined {
+        const s = this._status;
+        return s ? s.browse === true : undefined;
+    }
+
     /** Undo / redo from here goes: the main window has a step, and the copy may be edited or the step is a list's the main window lets go (N2). */
     stepOpen(which: 'undo' | 'redo'): boolean {
         const s = this._status;
@@ -346,6 +352,7 @@ export class SatelliteClient {
             canUndo: () => this.stepOpen('undo'),
             canRedo: () => this.stepOpen('redo'),
             readOnly: () => this.readOnly(),
+            browse: () => this.browse(),
             listsReadOnly: () => this.listsReadOnly(),
             sessionEnded: () => this.takeHeld(),
         };

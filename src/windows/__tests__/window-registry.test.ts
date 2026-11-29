@@ -243,6 +243,18 @@ describe('edits from a satellite', () => {
         expect(last(sat.of('status'))).toMatchObject({ live: true, readOnly: true });
     });
 
+    it('View mode goes to the satellites in the status, and edits from them are refused (spec 153 §11)', async () => {
+        const sat = await connect();
+        expect(last(sat.of('status'))?.browse).toBeUndefined();
+        vi.spyOn(DataManager, 'isBrowse').mockReturnValue(true);
+        await settle(1500);
+        expect(last(sat.of('status'))).toMatchObject({ browse: true, readOnly: true });
+        sat.bus.post({ type: 'edit', windowId: sat.id, editId: 'e9', treeId: TREE, baseRevision: registry.revision, json: '{"persons":{},"partnerships":{}}', label: 'x' });
+        await settle();
+        expect(last(sat.of('edit-result'))).toMatchObject({ ok: false, reason: 'read-only' });
+        expect(DataManager.getAllPersons()).toHaveLength(1);
+    });
+
     it('while following a research a satellite\'s change of the lists alone is taken: only the lists, a list\'s step undone (N2)', async () => {
         const sat = await connect();
         DataManager.setLiveTree(TREE);

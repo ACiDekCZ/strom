@@ -338,6 +338,25 @@ describe('the main window\'s state', () => {
         expectNoStorage();
     });
 
+    it('View mode follows the main window\'s status, live (spec 153 §11)', async () => {
+        sat.start();
+        await settle();
+        // Before the first status the window has no word of its own: the tree's choice counts.
+        expect(sat.browse()).toBeUndefined();
+        main.post({ type: 'status', ...status({ revision: 100 }) });
+        main.post({ type: 'tree', to: SAT, treeId: TREE, name: 'Hrachovcovi', revision: 100, json: treeJson(['p1', 'Bořivoj']) });
+        await settle();
+        expect(DataManager.isBrowse()).toBe(false);
+        main.post({ type: 'status', ...status({ browse: true, readOnly: true }) });
+        await settle();
+        expect(sat.browse()).toBe(true);
+        expect(DataManager.isBrowse()).toBe(true);
+        expect(DataManager.isReadOnly()).toBe(true);
+        main.post({ type: 'status', ...status() });
+        await settle();
+        expect(DataManager.isBrowse()).toBe(false);
+    });
+
     it('a tree following a live research is read-only here', async () => {
         await connect();
         expect(DataManager.isTreeLocked()).toBe(false);
