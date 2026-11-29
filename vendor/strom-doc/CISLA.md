@@ -565,6 +565,7 @@ nenapsáno) · `neplatí od <verze>`.
 | S3.7 | S3-what-the-research-knows.md | aplikace 3.5.0 | platí | Oddíl Co ví výzkum v panelu výzkumu | The section What the research knows in the research panel | Abschnitt Was die Forschung weiß im Panel der Forschung | Sekcja Co wie badanie w panelu badania |
 | S3.7.1 | S3-what-the-research-knows.md | aplikace 3.28.0 | platí | Hledání v Co ví výzkum | Searching What the research knows | Suche in Was die Forschung weiß | Wyszukiwanie w Co wie badanie |
 | S3.7.2 | S3-what-the-research-knows.md | aplikace 3.33.0 | platí | Domy v Co ví výzkum | Houses in What the research knows | Häuser in Was die Forschung weiß | Domy w Co wie badanie |
+| S3.7.3 | S3-what-the-research-knows.md | aplikace 3.32.0 | platí | Seskupit Co ví výzkum | Grouping What the research knows | Was die Forschung weiß gruppieren | Grupowanie Co wie badanie |
 | S4 | S4-research-from-the-app.md | aplikace 3.4.0 | platí | Výzkum řízený z aplikace | Research run from the app | Forschung aus der App gesteuert | Badanie sterowane z aplikacji |
 | S4.1 | S4-research-from-the-app.md | aplikace 3.5.0 | platí | Panel a Přehled výzkumu ukazují běžící práci | The panel and the Research overview show running work | Panel und Forschungsübersicht zeigen die laufende Arbeit | Panel i Przegląd badania pokazują bieżącą pracę |
 | S4.1.1 | S4-research-from-the-app.md | aplikace 3.5.0 | platí | Sledovat agenta ve stromu | Follow the agent in the tree | Agenten im Stammbaum folgen | Śledź agenta w drzewie |

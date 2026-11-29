@@ -372,7 +372,7 @@ band **Houses**. It has a row for each house of the tree the research knows some
   the tree lead is there only once. The rows go in the order of the tree's houses (town, number).
 - **A click** on a row opens the house page ([S10.3](S10-houses.md#S10.3)). **What is not known: 3 ›** next to it
   opens the house page at the section on what is not known about the house.
-- **The band** is always last, however the section is grouped. The summary of the section counts the houses too
+- **The band** is always last, however the section is grouped ([S3.7.3](#S3.7.3)). The summary of the section counts the houses too
   (“3 conflicts · 1 hypothesis · 2 houses”). The chips ([S3.7](#S3.7)) have **Houses** too when the section has at
   least one other kind besides houses; **All** shows the houses at the end. With **Houses** the bulk acceptance of
   hypotheses is not offered.
@@ -387,3 +387,53 @@ band **Houses**. It has a row for each house of the tree the research knows some
 - **Since:** app 3.33.0 (“look known” with research 1.38.0)
 
 <!-- zdroj: app:dd498b1f src/knows-houses.ts houseKnowsSomething (look nebo počet > 0), knowsHouseRows (řádek GET /houses s id, jednou, pořadí domů stromu; words starší čísla a jméno), knowsHouseParts (0 vynechána) · src/knows-kind.ts KNOWS_ROW_KINDS con/hyp/house, knowsKindChoice (štítky od 2 druhů) · src/knows-search.ts house · src/ui/research-overview-ui.ts appendOverviewKnows (KNOWS_HOUSES_BAND poslední, knowsSum s domy, accept null u house), unknown → stránka domu · strings.ts live.knowsHouses, knowsHousesBandAria, knowsHouseHolders, knowsHouseResidents, knowsHouseLook, knowsHouseUnknown, knowsSum · app:a82334f1 src/windows/overview-window.ts extras.houses, src/ui/overview-window-view.ts, src/ui/house-state-ui.ts (open-house, unknown; nové načtení oznámí oknu) · app:385cce37 src/house-bridge.ts summary.located, summary.look (house.located, house.lookKnown; starší výzkum = neznámo) · research:3bfe7c4f src/core/houses.ts, src/core/live.ts (summary.located, summary.look; /status house.located, house.lookKnown) · spec 145 T9 §7 -->
+
+<a id="S3.7.3"></a>
+### S3.7.3 Grouping What the research knows
+
+The conflicts and hypotheses in the section **What the research knows** in the **Research overview** can be grouped
+into bands: by the research's directions, or by whether the person of the row is in the tree. The button **Group:**
+with the choice made (“Group: None ▾”) stands in the bar after the kind chips ([S3.7](#S3.7)); when it does not fit
+beside them, it wraps under them.
+
+- **Choices:** **None** (the default: one list as before), **By direction** and **In the tree and outside it**.
+  One grouping at a time. With a choice other than **None** the button is highlighted. On a phone the choices open
+  as the sheet **Group**.
+- **When the choice is there:** in an unfolded section with at least 2 rows of conflicts and hypotheses (houses do
+  not count). **By direction** only with a research that has directions. A stored **By direction** in a tree
+  without directions shows as **None**; the stored choice stays.
+- **By direction:**
+  - a band for each direction of the research in the research's order of directions, with the direction's name
+    (without a name “Unnamed direction”); an ended direction has a band with “· ended”;
+  - a row belongs to the direction of its person just as in the column **Line** of the Table: a person in the
+    direction, the partner of a person from the direction, a side branch added to the direction
+    ([A6.7.14](A6-views.md#A6.7.14)). The row of a person in more directions is in each of them;
+  - rows without a direction (side branches not added to a direction, people outside the tree and the rest) are in
+    the band **No direction** at the end;
+  - the row of a person outside the tree has the tag “outside the tree”, the first after the amber tags of a search
+    match.
+- **In the tree and outside it:** the band **In the tree** and under it **Outside the tree**. **Outside the tree**
+  holds the row of a person the research keeps as a family outside the tree
+  ([R10.4](R10-people-and-hypotheses.md#R10.4)); the tag “outside the tree” is not there, the band says it. A click
+  on a row opens the person's dialog as without grouping.
+- **Band:**
+  - the name and on the right the number of rows; a long name wraps and is shortened with **more** as a band in
+    **Awaiting action** ([S4.4](S4-research-from-the-app.md#S4.4));
+  - an empty band is not there; when there is only one (only **In the tree**, say), it stays;
+  - inside a band the section's order stays: conflicts, then hypotheses.
+- **Folding:** a click on a band folds or unfolds it. When the Overview opens, all bands are unfolded, on a phone
+  only the first. Folding by hand holds until the Overview is closed. During a search the bands are unfolded; folding
+  during a search holds only for that search.
+- **With the chips and search:** the bands are made only of the rows the kind chips and the search show
+  ([S3.7.1](#S3.7.1)), and the numbers in the bands are their numbers. The head of the bulk acceptance of proposals
+  ([S3.5.2](#S3.5.2)) stands once over the first band. The band **Houses** ([S3.7.2](#S3.7.2)) is not grouped and is
+  always last.
+- **Remembering:** the choice holds for the tree and the app remembers it in this browser, also after the Overview
+  is closed; each tree has its own, and it is forgotten when the tree is deleted. In the Overview window
+  ([S4.1.6](S4-research-from-the-app.md#S4.1.6)) and in a second tab of the app ([A6.8.3](A6-views.md#A6.8.3)) the
+  choice is not stored: it holds only there until the main window changes the settings, then the choice stored for
+  the tree holds. A choice made in the main window shows in the Overview window at once.
+- **Controls:** app: **Research overview → What the research knows → Group:**.
+- **Since:** app 3.32.0
+
+<!-- zdroj: app:bd4c02d2, 8513e1b4, d1b22789 (en/de názvy direction/Richtung) src/knows-group.ts knowsGroupOptions (line jen s liniemi), knowsGroupShown (méně než 2 řádky nebo line bez linií = none, uložené se nepřepíše), knowsGroups (linie v pořadí lines, řádek v každé linii osoby, noLine poslední; tree: in, out podle research.island; prázdné vynechány), isKnowsGroup · src/ui/research-overview-ui.ts appendOverviewKnows (offerGroups = rozbaleno a rows ≥ 2, lineModel researchLinesOf, personLineIds, firstOnly = sheet a isMobile, sectionPartOpen, accept.head jednou, štítek knowsIsland jen u groupBy line, pás Domy po skupinách), knowsGroupButton (is-set, openWaitingChoice, sheet na telefonu, SettingsManager.setKnowsGroupForTree), knowsGroupsOpen.clear při zavření · src/section-search-filter.ts sectionPartOpen, toggleSectionPart · src/ui/table-view/table-research.ts personLineIds (line, partner, branch → line) · src/ui/waiting-order-ui.ts groupTitleMoreEl · src/settings.ts getKnowsGroupForTree, setKnowsGroupForTree (readOnly → localKnowsGroups), watchOtherWindows (localKnowsGroups = null), forgetLifelineDefaults (knowsGroupByTree) · src/main.ts setReadOnly (satellite, second-tab) · strings.ts live.knowsGroup, knowsGroupBtn, knowsGroupNone, knowsGroupLine, knowsGroupTree, knowsGroupNoLine, knowsGroupLineUnnamed, knowsGroupIn, knowsGroupOut, knowsIsland, knowsLineEnded, knowsGroupBandAria · strings-pl/part6.ts · e2e/research-knows-group.spec.ts · CHANGELOG.cs.md 3.32.0 · dirigent:spec/140 K1.1–K1.6, K2.1, K2.2, D1–D5, D6 · prace/1124-app-140-u4 -->

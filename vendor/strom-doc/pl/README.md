@@ -47,7 +47,7 @@ Części R (badanie), A (aplikacja) i S (aplikacja i badanie razem) są zatwierd
 
 - [S1 Połączenie aplikacji i badania](S1-connecting-app-and-research.md): most badania, rodzaje drzew, śledzenie na żywo, wersje
 - [S2 Zmiany z aplikacji w badaniu](S2-edits-from-the-app.md): kiedy i co się wysyła, co badanie zapisze (także kolejność małżeństw), a czego nie przyjmie
-- [S3 Co wie badanie](S3-what-the-research-knows.md): sprzeczności, hipotezy, przeszukano, domy i Nad osobą w aplikacji
+- [S3 Co wie badanie](S3-what-the-research-knows.md): sprzeczności, hipotezy, przeszukano, domy, grupowanie i Nad osobą w aplikacji
 - [S4 Badanie sterowane z aplikacji](S4-research-from-the-app.md): panel i przegląd badania, kolejka, linie, akcje do terminala
 - [S5 Telefon](S5-phone.md): strona badania w telefonie, parowanie, zdjęcia partiami
 - [S6 Drzewo z innego programu](S6-tree-from-another-program.md): drzewo z MyHeritage, Gramps, FamilySearch i programów dla Windows: co się wczytuje, znaczniki wiarygodności, dane z drzewa jako wskazówki, karta Co dalej, kopie zapasowe, eksport z powrotem, ponowny import, e-mail osoby jako kontakt, dane z drzewa ○○ także w badaniu i pytanie „Czy to pochodzi z drzewa genealogicznego?”

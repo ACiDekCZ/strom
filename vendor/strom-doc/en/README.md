@@ -47,7 +47,7 @@ Parts R (the research), A (the app) and S (the app and the research together) ar
 
 - [S1 Connecting the app and the research](S1-connecting-app-and-research.md): the research's bridge, kinds of trees, following live, versions
 - [S2 Edits from the app in the research](S2-edits-from-the-app.md): when and what is sent, what the research writes (the order of marriages too) and what it does not accept
-- [S3 What the research knows](S3-what-the-research-knows.md): conflicts, hypotheses, searched records, houses and Above the person in the app
+- [S3 What the research knows](S3-what-the-research-knows.md): conflicts, hypotheses, searched records, houses, grouping and Above the person in the app
 - [S4 Research run from the app](S4-research-from-the-app.md): the research panel and overview, the queue, directions, actions in the terminal
 - [S5 Phone](S5-phone.md): the research page on a phone, pairing, photos in batches
 - [S6 A tree from another program](S6-tree-from-another-program.md): a family tree from MyHeritage, Gramps, FamilySearch and Windows programs: what loads, reliability marks, family-tree facts as leads, the What next card, backups, export back, repeated import, a person's e-mail as a contact, family-tree facts ○○ in the research too and the question “Did this come from a family tree?”

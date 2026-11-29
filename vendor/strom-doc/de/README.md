@@ -48,7 +48,7 @@ dauerhaft.
 
 - [S1 Verbindung von App und Forschung](S1-connecting-app-and-research.md): Brücke der Forschung, Arten von Stammbäumen, Live verfolgen, Versionen
 - [S2 Änderungen aus der App in der Forschung](S2-edits-from-the-app.md): wann und was gesendet wird, was die Forschung schreibt (auch die Reihenfolge der Ehen) und was sie nicht übernimmt
-- [S3 Was die Forschung weiß](S3-what-the-research-knows.md): Widersprüche, Hypothesen, Durchsucht, Häuser und Über der Person in der App
+- [S3 Was die Forschung weiß](S3-what-the-research-knows.md): Widersprüche, Hypothesen, Durchsucht, Häuser, Gruppierung und Über der Person in der App
 - [S4 Forschung aus der App gesteuert](S4-research-from-the-app.md): Panel und Forschungsübersicht, Warteschlange, Linien, Aktionen ins Terminal
 - [S5 Telefon](S5-phone.md): Seite der Forschung auf dem Telefon, Koppeln, Fotos in Stapeln
 - [S6 Stammbaum aus einem anderen Programm](S6-tree-from-another-program.md): ein Stammbaum aus MyHeritage, Gramps, FamilySearch und Windows-Programmen: was geladen wird, Zuverlässigkeitsmarken, Angaben aus dem Stammbaum als Hinweise, die Karte Wie weiter, Sicherungen, Export zurück, wiederholter Import, die E-Mail einer Person als Kontakt, Angaben aus dem Stammbaum auch in der Forschung ○○ und die Frage „Stammt das aus einem Stammbaum?“
