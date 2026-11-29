@@ -17,10 +17,14 @@ const NB = ' ';
 describe('houseLabel: the number on one line with the word before it', () => {
     it.each([
         ['čp. 16', `čp.${NB}16`],
-        ['Haus Nr. 16', `Haus Nr.${NB}16`],
-        ['House No. 3', `House No.${NB}3`],
+        // The marker whole, with the word before it (an en house page broke "House | No. 12").
+        ['Haus Nr. 16', `Haus${NB}Nr.${NB}16`],
+        ['House No. 3', `House${NB}No.${NB}3`],
+        ['House No. 12', `House${NB}No.${NB}12`],
         ['Kopřivná 12', `Kopřivná${NB}12`],
-        ['č. p.  4a', `č. p.${NB}4a`],
+        ['Dolní Lhota 12', `Dolní Lhota${NB}12`],
+        ['č. p.  4a', `č.${NB}p.${NB}4a`],
+        ['dům č. p. 7', `dům${NB}č.${NB}p.${NB}7`],
         ['13/2', '13/2'],
         ['16', '16'],
         ['mlýn', 'mlýn'],

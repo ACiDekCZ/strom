@@ -486,12 +486,17 @@ export function livedAtHouse(house: Pick<TreeHouse, 'facts'>, years?: { from?: n
 
 /**
  * The house as the tree writes it, its number kept on one line with the word
- * before it: "čp.\u00a016", "Haus Nr.\u00a016", "Kopřivná\u00a012" (a text
- * without a number, or a number alone, unchanged). For what is shown, never
- * for what is written to the data or compared.
+ * before it: "čp.\u00a016", "Kopřivná\u00a012"; a marker of abbreviations
+ * stays whole with the word before it too: "Haus\u00a0Nr.\u00a016",
+ * "House\u00a0No.\u00a012", "č.\u00a0p.\u00a04a" (a text without a number,
+ * or a number alone, unchanged). For what is shown, never for what is written
+ * to the data or compared.
  */
 export function houseLabel(text: string): string {
-    return text.replace(/^(\D*\S)\s+(?=\d)/u, '$1\u00a0');
+    const m = /^(\D*\S)\s+(?=\d)/u.exec(text);
+    if (!m) return text;
+    const head = m[1].replace(/(\S+)((?:\s+\S*\.)+)$/u, (_all, word: string, marks: string) => word + marks.replace(/\s+/gu, '\u00a0'));
+    return `${head}\u00a0${text.slice(m[0].length)}`;
 }
 
 /** "Bělokamen čp.\u00a016": the town and the house as the tree writes it, the number kept to its marker (houseLabel). */
