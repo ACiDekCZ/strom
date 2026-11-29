@@ -3,7 +3,7 @@ import { fakeBridge, openResearch, poll, UUID, HEAD, BRIDGE } from './research-b
 
 /**
  * What the research knows grouped (spec 140 §1–§3): "Group: … ▾" beside the
- * kind chips, None as before, By research line (a band per line in the
+ * kind chips, None as before, By direction (a band per line in the
  * research's order, a row in each line of its person, an ended line marked,
  * No line last, "outside the tree" on an island's person), In the tree and
  * outside it (no tag), the choice kept for the tree; the kind chips and the
@@ -177,11 +177,11 @@ test.describe('What the research knows grouped (spec 140)', () => {
         await expect(rows(page)).toHaveCount(7);
         await expect(sec(page).locator('.rok-tag--island')).toHaveCount(0);
 
-        await choose(page, 'By research line');
+        await choose(page, 'By direction');
         await expect(groupBtn(page)).toHaveClass(/is-set/);
         await expect(groupBtn(page)).toBeFocused();
         await expect(bands(page).locator('.research-overview__group-title')).toHaveText([
-            'Předci Jana Hrotka', 'Albínova rodina · ended', 'No line',
+            'Předci Jana Hrotka', 'Albínova rodina · ended', 'No direction',
         ]);
         await expect(bands(page).locator('.research-overview__group-span')).toHaveText(['3', '3', '2']);
         await expect(bands(page).nth(1)).toHaveAttribute('aria-label', 'Albínova rodina, ended, 3 findings');
@@ -232,9 +232,9 @@ test.describe('What the research knows grouped (spec 140)', () => {
         await page.evaluate(() => window.Strom.UI.renderResearchOverview());
         await expect(menu).toBeVisible();
         await expect(groupBtn(page)).toHaveAttribute('aria-expanded', 'true');
-        await menu.locator('[role="menuitemradio"]').filter({ hasText: 'By research line' }).click();
+        await menu.locator('[role="menuitemradio"]').filter({ hasText: 'By direction' }).click();
         await expect(menu).toHaveCount(0);
-        await expect(groupBtn(page)).toHaveAttribute('aria-label', 'Group, By research line');
+        await expect(groupBtn(page)).toHaveAttribute('aria-label', 'Group, By direction');
         await expect(groupBtn(page)).toHaveAttribute('aria-expanded', 'false');
         await expect(groupBtn(page)).toBeFocused();
         // Closed by Escape after a redraw: the focus back on the button drawn anew.
@@ -249,8 +249,8 @@ test.describe('What the research knows grouped (spec 140)', () => {
     test('the kind chips and the search before the groups: a group of conflicts alone goes under Hypotheses, a search unfolds a folded group and folds it again when cleared, ↓ reaches a row', async ({ page }) => {
         await setup(page, { more: true });
         await expect(field(page)).toBeVisible();
-        await choose(page, 'By research line');
-        await expect(bandTitles(page)).toHaveText(['Předci Jana Hrotka', 'Albínova rodina · ended', LONG_LINE, 'No line']);
+        await choose(page, 'By direction');
+        await expect(bandTitles(page)).toHaveText(['Předci Jana Hrotka', 'Albínova rodina · ended', LONG_LINE, 'No direction']);
         await expect(bands(page).locator('.research-overview__group-span')).toHaveText(['3', '3', '1', '4']);
         // A long line's name wraps in its band (the whole name on hover), nothing cut, no "more".
         await expect(bandTitles(page).nth(2)).toHaveAttribute('title', LONG_LINE);
@@ -258,17 +258,17 @@ test.describe('What the research knows grouped (spec 140)', () => {
 
         // Hypotheses: Kvirín's line of a conflict alone goes, the counts follow.
         await chips(page).nth(2).click();
-        await expect(bandTitles(page)).toHaveText(['Předci Jana Hrotka', 'Albínova rodina · ended', 'No line']);
+        await expect(bandTitles(page)).toHaveText(['Předci Jana Hrotka', 'Albínova rodina · ended', 'No direction']);
         await expect(bands(page).locator('.research-overview__group-span')).toHaveText(['2', '2', '4']);
         await chips(page).nth(0).click();
         await expect(bands(page)).toHaveCount(4);
 
         // No line folded by hand; a search of a row in it unfolds it, clearing the search folds it again.
-        const noLine = bands(page).filter({ hasText: 'No line' });
+        const noLine = bands(page).filter({ hasText: 'No direction' });
         await noLine.click();
         await expect(noLine).toHaveAttribute('aria-expanded', 'false');
         await field(page).fill('Cyprián');
-        await expect(bandTitles(page)).toHaveText(['No line']);
+        await expect(bandTitles(page)).toHaveText(['No direction']);
         await expect(noLine).toHaveAttribute('aria-expanded', 'true');
         await expect(rows(page)).toHaveText([/^Cyprián Pýchavka · /]);
         await field(page).fill('');
@@ -290,7 +290,7 @@ test.describe('What the research knows grouped (spec 140)', () => {
 
     test('bulk accepting grouped: the head once over the bands, the foot once under them, a hypothesis in two groups one choice', async ({ page }) => {
         await setup(page);
-        await choose(page, 'By research line');
+        await choose(page, 'By direction');
         const order = (): Promise<string[]> => sec(page).evaluate(s => [...s.children].flatMap(c =>
             c.classList.contains('hp2-head') ? ['head'] : c.classList.contains('hp2-foot') ? ['foot']
                 : c.classList.contains('research-overview__knows-grouphead') ? ['band'] : c.classList.contains('is-grouped') ? ['rows'] : []));
@@ -329,11 +329,11 @@ test.describe('What the research knows grouped (spec 140)', () => {
             expect(await groupBtn(page).evaluate(b => getComputedStyle(b, '::before').top)).toBe('-6px');
             await groupBtn(page).click();
             const sheet = page.locator('.research-overview__knows-group-sheet');
-            await expect(sheet.locator('[role="menuitemradio"]')).toHaveText(['None', 'By research line', 'In the tree and outside it'].map(t => new RegExp(t)));
+            await expect(sheet.locator('[role="menuitemradio"]')).toHaveText(['None', 'By direction', 'In the tree and outside it'].map(t => new RegExp(t)));
             await expect(sheet.locator('[role="menuitemradio"]').first()).toHaveAttribute('aria-checked', 'true');
-            await sheet.locator('[role="menuitemradio"]').filter({ hasText: 'By research line' }).click();
+            await sheet.locator('[role="menuitemradio"]').filter({ hasText: 'By direction' }).click();
             await expect(sheet).toHaveCount(0);
-            await expect(groupBtn(page)).toHaveAttribute('aria-label', 'Group, By research line');
+            await expect(groupBtn(page)).toHaveAttribute('aria-label', 'Group, By direction');
             await expect(bands(page)).toHaveCount(3);
             await expect(bands(page).nth(0)).toHaveAttribute('aria-expanded', 'true');
             await expect(bands(page).nth(1)).toHaveAttribute('aria-expanded', 'false');
@@ -353,12 +353,12 @@ test.describe('What the research knows grouped (spec 140)', () => {
             await setup(page, { more: true, width, lang: 'de', dark });
             if (width < 641) {
                 await groupBtn(page).click();
-                await page.locator('.research-overview__knows-group-sheet [role="menuitemradio"]').filter({ hasText: 'Nach Forschungslinie' }).click();
-                await expect(groupBtn(page)).toHaveAttribute('aria-label', 'Gruppieren, Nach Forschungslinie');
+                await page.locator('.research-overview__knows-group-sheet [role="menuitemradio"]').filter({ hasText: 'Nach Richtung' }).click();
+                await expect(groupBtn(page)).toHaveAttribute('aria-label', 'Gruppieren, Nach Richtung');
                 // Every group open (the long line's and Rozálie's tag in sight).
                 for (const b of await bands(page).all()) if (await b.getAttribute('aria-expanded') === 'false') await b.click();
             } else {
-                await choose(page, 'Nach Forschungslinie', 'Gruppieren');
+                await choose(page, 'Nach Richtung', 'Gruppieren');
             }
             await expect(bandTitles(page).nth(1)).toHaveText('Albínova rodina · beendet');
             await expect(bandTitles(page).nth(2)).toHaveText(LONG_LINE);
