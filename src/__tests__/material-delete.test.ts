@@ -274,7 +274,7 @@ describe('the files leave what is remembered', () => {
 
     it('the remembered list and its batches\' counts', async () => {
         const file = (n: number, batch?: string): MaterialFile => ({ id: `I${String(n).padStart(4, '0')}`, name: `s-${n}.jpg`, sha: sha(n), persons: [], ...(batch ? { batch } : {}) });
-        await saveMaterialList('t1', { files: [file(1, 'b1'), file(2, 'b1'), file(3)], batches: [{ id: 'b1', name: 'Quellmayer letters', files: 2 } as never], people: {}, fetchedAt: 1 }, { kind: 'all' });
+        await saveMaterialList('t1', { files: [file(1, 'b1'), file(2, 'b1'), file(3)], batches: [{ id: 'b1', name: 'Quellmoser letters', files: 2 } as never], people: {}, fetchedAt: 1 }, { kind: 'all' });
         await dropFromCache('t1', ['I0001', 'I0003']);
         const l = cachedMaterialList('t1')!;
         expect(l.files.map(f => f.id)).toEqual(['I0002']);

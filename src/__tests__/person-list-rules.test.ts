@@ -39,7 +39,7 @@ function person(pid: string, firstName: string, lastName: string, gender: Person
 }
 
 /**
- * Four generations, all made up. Viktor Ostrovid + Ilsa Quellmayer have
+ * Four generations, all made up. Viktor Ostrovid + Ilsa Quellmoser have
  * Konstantin (a miller of Mlýnky) and Lena; Oskar Talvanen + Mira Fennimar
  * have Brita. Konstantin + Brita have Ada, Emil and little Pavla (died at 3).
  * Ada married Nils Brodwick, their son Tomas. Lena lives in Horní Vranice.
@@ -49,7 +49,7 @@ function family(): StromData {
     const res = (place: string) => ({ id: `r-${place}`, type: 'residence', place }) as unknown as NonNullable<Person['events']>[number];
     const persons: Record<string, Person> = {
         viktor: person('viktor', 'Viktor', 'Ostrovid', 'male', { birthDate: '1800', deathDate: '1850', birthPlace: 'Vrbatín', partnerships: [uid('u1')], childIds: [id('konst'), id('lena')] }),
-        ilsa: person('ilsa', 'Ilsa', 'Quellmayer', 'female', { birthDate: '~1805', deathDate: '1870', partnerships: [uid('u1')], childIds: [id('konst'), id('lena')] }),
+        ilsa: person('ilsa', 'Ilsa', 'Quellmoser', 'female', { birthDate: '~1805', deathDate: '1870', partnerships: [uid('u1')], childIds: [id('konst'), id('lena')] }),
         oskar: person('oskar', 'Oskar', 'Talvanen', 'male', { birthDate: '1810', partnerships: [uid('u2')], childIds: [id('brita')] }),
         mira: person('mira', 'Mira', 'Fennimar', 'female', { partnerships: [uid('u2')], childIds: [id('brita')] }),
         konst: person('konst', 'Konstantin', 'Ostrovid', 'male', {

@@ -21,7 +21,7 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const MEDIA_ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true,
     media: { max: 500 * 1024 * 1024, region: true, tasks: 'open', batch: { files: 5000, bytes: 20 * 1024 * 1024 * 1024, zip: true } } };
-const PEOPLE = { P0042: 'Ilsa Talvanenová (1901–1980)', P0043: 'Aaro Quellmayer (1898–1960)' };
+const PEOPLE = { P0042: 'Ilsa Talvanenová (1901–1980)', P0043: 'Aaro Quellmoser (1898–1960)' };
 const GATED = [...MATERIAL_FEATURES, 'material.delete'];
 
 const win = (page: Page) => page.locator('#materials-modal');

@@ -14,7 +14,7 @@ import {
 
 const MEDIA_ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true,
     media: { max: 500 * 1024 * 1024, region: true, tasks: 'open', batch: { files: 5000, bytes: 20 * 1024 * 1024 * 1024, zip: true } } };
-const PEOPLE = { P0001: 'Aaro Quellmayer (1898–1960)', P0002: 'Ilsa Talvanenová (1901–1980)' };
+const PEOPLE = { P0001: 'Aaro Quellmoser (1898–1960)', P0002: 'Ilsa Talvanenová (1901–1980)' };
 const SORT = [...MATERIAL_FEATURES, 'material.edit', 'material.sort'];
 const RUN = [...SORT, 'material.sortRun', 'material.left', 'material.sourceOf'];
 const BATCH = { id: 'b-12345678', name: 'Krabice z půdy Ostrovid', at: '2026-11-10T09:00:00Z' };
@@ -24,7 +24,7 @@ const strip = (page: Page) => win(page).locator('.mw-sort--top');
 const sortDialog = (page: Page) => page.locator('.mdlg--sort');
 const proposal = (page: Page) => page.locator('#material-sort-proposal');
 const photos = (n: number): FakeMaterialFile[] => Array.from({ length: n }, (_, i) => materialFile(100 + i, {
-    batch: BATCH.id, name: `Quellmayer-Talvanen_Ostrovid_svatba-${1900 + i}.jpg`, path: `Ostrovid/${String(i).padStart(4, '0')}.jpg`,
+    batch: BATCH.id, name: `Quellmoser-Talvanen_Ostrovid_svatba-${1900 + i}.jpg`, path: `Ostrovid/${String(i).padStart(4, '0')}.jpg`,
 }));
 
 async function setup(page: Page, opts: { features?: string[]; files?: FakeMaterialFile[]; init?: Partial<FakeMaterial> } = {}): Promise<{ bridge: FakeBridge; material: FakeMaterial }> {
@@ -107,7 +107,7 @@ test.describe('Sorting with the agent at its edges (spec 102 §12)', () => {
         const files = photos(120);
         const { material } = await setup(page, {
             files,
-            init: { sortProposals: [{ id: files[0].id, title: 'Svatba Quellmayer 1924', links: [{ type: 'person', ref: 'P0001' }], why: 'A veil', sure: 'high' }] },
+            init: { sortProposals: [{ id: files[0].id, title: 'Svatba Quellmoser 1924', links: [{ type: 'person', ref: 'P0001' }], why: 'A veil', sure: 'high' }] },
         });
         await openWindow(page);
         await strip(page).locator('[data-sort="sort"]').click();
@@ -156,7 +156,7 @@ test.describe('Sorting with the agent on a tablet (spec 102 §11)', () => {
         const files = photos(3);
         await setup(page, {
             files,
-            init: { sortProposals: [{ id: files[0].id, title: 'Hochzeit von Aaro Quellmayer und Ilsa Talvanenová in Ostrovid 1924', kind: 'photo',
+            init: { sortProposals: [{ id: files[0].id, title: 'Hochzeit von Aaro Quellmoser und Ilsa Talvanenová in Ostrovid 1924', kind: 'photo',
                 links: [{ type: 'person', ref: 'P0001' }, { type: 'back', ref: files[1].id }, { type: 'portrait', ref: 'P0002' }], why: 'Ein Schleier und ein Blumenstrauß', sure: 'high' }] },
         });
         await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));

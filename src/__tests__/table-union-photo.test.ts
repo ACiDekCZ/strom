@@ -19,7 +19,7 @@ const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP8=';
 
 function tree(): StromData {
     const person = (id: string, firstName: string, gender: 'male' | 'female', partnerships: string[]) =>
-        ({ id, firstName, lastName: 'Quellmayer', gender, isPlaceholder: false, partnerships, parentIds: [], childIds: [] });
+        ({ id, firstName, lastName: 'Quellmoser', gender, isPlaceholder: false, partnerships, parentIds: [], childIds: [] });
     return {
         persons: {
             o: person('o', 'Oskar', 'male', ['u1']), i: person('i', 'Ilsa', 'female', ['u1']),

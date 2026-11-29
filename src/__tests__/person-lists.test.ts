@@ -43,14 +43,14 @@ function person(pid: string, firstName: string, lastName: string, gender: Person
 }
 
 /**
- * Two generations above two children: Viktor Ostrovid + Ilsa Quellmayer have
+ * Two generations above two children: Viktor Ostrovid + Ilsa Quellmoser have
  * Konstantin, who married Brita Talvanen; their children Ada and Emil.
  * Brita's parents: Oskar Talvanen + Mira Fennimar. Plus a "?" stand-in.
  */
 function family(): StromData {
     const persons: Record<string, Person> = {
         viktor: person('viktor', 'Viktor', 'Ostrovid', 'male', { birthDate: '1850-03-01', partnerships: [uid('u1')], childIds: [id('konst')] }),
-        ilsa: person('ilsa', 'Ilsa', 'Quellmayer', 'female', { birthDate: '1852', partnerships: [uid('u1')], childIds: [id('konst')] }),
+        ilsa: person('ilsa', 'Ilsa', 'Quellmoser', 'female', { birthDate: '1852', partnerships: [uid('u1')], childIds: [id('konst')] }),
         oskar: person('oskar', 'Oskar', 'Talvanen', 'male', { birthDate: '1849', partnerships: [uid('u2')], childIds: [id('brita')] }),
         mira: person('mira', 'Mira', 'Fennimar', 'female', { partnerships: [uid('u2')], childIds: [id('brita')] }),
         konst: person('konst', 'Konstantin', 'Ostrovid', 'male', { birthDate: '1880-05-02', parentIds: [id('viktor'), id('ilsa')], partnerships: [uid('u3')], childIds: [id('ada'), id('emil')], photo: 'data:image/jpeg;base64,AA==' }),
@@ -283,10 +283,10 @@ describe('who is in a list', () => {
 
     it('a deleted rule person: nothing found, the stored name tells who', () => {
         const ix = buildLineages(family());
-        const rule = { kind: 'ancestors' as const, personId: id('gone'), personName: 'Ilsa Quellmayer' };
+        const rule = { kind: 'ancestors' as const, personId: id('gone'), personName: 'Ilsa Quellmoser' };
         expect(listPersonIds(ix, { ...fixed(), dynamic: true, sort: 'gen', rule })).toEqual([]);
-        expect(ruleBroken(ix, rule)).toEqual({ kind: 'person', name: 'Ilsa Quellmayer' });
-        expect(ruleLabel(rule, ix)).toBe('Ancestors: Ilsa Quellmayer, all generations');
+        expect(ruleBroken(ix, rule)).toEqual({ kind: 'person', name: 'Ilsa Quellmoser' });
+        expect(ruleLabel(rule, ix)).toBe('Ancestors: Ilsa Quellmoser, all generations');
     });
 });
 

@@ -37,7 +37,7 @@ function person(pid: string, firstName: string, lastName: string, gender: Person
 const occ = (pid: string, note: string) => ({ id: `o-${pid}-${note}`, type: 'occupation', note }) as unknown as NonNullable<Person['events']>[number];
 
 /**
- * Made up: Arvid Quellmayer (a miller, born in Mlýnky) and Dorota Talvanen
+ * Made up: Arvid Quellmoser (a miller, born in Mlýnky) and Dorota Talvanen
  * (born in Vrbatín) have Benedikt (a "mlynář", born in Mlýnky), Cilka (born in
  * Horní Vranice, which has no location) and Edvin (a teacher, born in
  * Dolní Krsovec, 40 km from Mlýnky).
@@ -45,17 +45,17 @@ const occ = (pid: string, note: string) => ({ id: `o-${pid}-${note}`, type: 'occ
 function tree(opts: { occupations?: boolean; coords?: boolean } = {}): StromData {
     const withOcc = opts.occupations !== false;
     const persons: Record<string, Person> = {
-        arvid: person('arvid', 'Arvid', 'Quellmayer', 'male', {
+        arvid: person('arvid', 'Arvid', 'Quellmoser', 'male', {
             birthDate: '1820', deathDate: '1880', birthPlace: 'Mlýnky', partnerships: [uid('u1')], childIds: [id('bene'), id('cilka'), id('edvin')],
             ...(withOcc ? { events: [occ('arvid', 'Mlynář')] } : {}),
         }),
         dorota: person('dorota', 'Dorota', 'Talvanen', 'female', { birthDate: '1825', birthPlace: 'Vrbatín', partnerships: [uid('u1')], childIds: [id('bene'), id('cilka'), id('edvin')] }),
-        bene: person('bene', 'Benedikt', 'Quellmayer', 'male', {
+        bene: person('bene', 'Benedikt', 'Quellmoser', 'male', {
             birthDate: '1850', birthPlace: 'Mlýnky', parentIds: [id('arvid'), id('dorota')],
             ...(withOcc ? { events: [occ('bene', 'mlynář')] } : {}),
         }),
-        cilka: person('cilka', 'Cilka', 'Quellmayer', 'female', { birthDate: '1852', birthPlace: 'Horní Vranice', parentIds: [id('arvid'), id('dorota')] }),
-        edvin: person('edvin', 'Edvin', 'Quellmayer', 'male', {
+        cilka: person('cilka', 'Cilka', 'Quellmoser', 'female', { birthDate: '1852', birthPlace: 'Horní Vranice', parentIds: [id('arvid'), id('dorota')] }),
+        edvin: person('edvin', 'Edvin', 'Quellmoser', 'male', {
             birthDate: '1855', birthPlace: 'Dolní Krsovec', parentIds: [id('arvid'), id('dorota')],
             ...(withOcc ? { events: [occ('edvin', 'Učitel')] } : {}),
         }),
@@ -216,11 +216,11 @@ describe('§4 Family of a person: steppers and quick choices', () => {
     });
 
     it('a quick choice sets the axes and keeps the person; the chip of exactly these axes is pressed', () => {
-        const base: RuleParamsMap['family'] = { personId: id('arvid'), personName: 'Arvid Quellmayer', up: 3, via: 'father', down: 0, width: 'cousins', cousins: 2, spouses: 'families' };
+        const base: RuleParamsMap['family'] = { personId: id('arvid'), personName: 'Arvid Quellmoser', up: 3, via: 'father', down: 0, width: 'cousins', cousins: 2, spouses: 'families' };
         for (const k of Object.keys(FAMILY_PRESETS) as Array<keyof typeof FAMILY_PRESETS>) {
             const f = familyWithPreset(base, k);
             expect(f.personId).toBe('arvid');
-            expect(f.personName).toBe('Arvid Quellmayer');
+            expect(f.personName).toBe('Arvid Quellmoser');
             expect(familyPresetOf(f)).toBe(k);
             if (f.width !== 'cousins') expect('cousins' in f).toBe(false);
         }
@@ -239,7 +239,7 @@ describe('§4 Family of a person: steppers and quick choices', () => {
         const { ctx, updates } = fakeCtx(ix);
         const ed = ruleCondEditor('family')!;
         const f = newRuleCond('family', { index: ix, focusId: id('arvid') }) as Extract<RuleCond, { c: 'family' }>;
-        expect(f.p).toMatchObject({ personId: 'arvid', personName: 'Arvid Quellmayer', up: 2, down: 2, width: 'line', spouses: 'none' });
+        expect(f.p).toMatchObject({ personId: 'arvid', personName: 'Arvid Quellmoser', up: 2, down: 2, width: 'line', spouses: 'none' });
         ed.click!(f, ctl('preset', { v: 'descendants' }), ctx);
         const d = last(updates).cond as typeof f;
         expect(familyPresetOf(d.p)).toBe('descendants');

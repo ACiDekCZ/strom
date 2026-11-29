@@ -41,10 +41,10 @@ function timelineGed(): string {
  * (six persons concern its cluster), the first with a long name.
  */
 const CROWD = [
-    ['P0004', 'Bartholomäus /Quellmayer-Ostrovidský/', '1850'],
-    ['P0005', 'Jonáš /Quellmayer/', '1852'],
-    ['P0006', 'Ilsa /Quellmayerová/', '1854'],
-    ['P0007', 'Eliáš /Quellmayer/', '1856'],
+    ['P0004', 'Bartholomäus /Quellmoser-Ostrovidský/', '1850'],
+    ['P0005', 'Jonáš /Quellmoser/', '1852'],
+    ['P0006', 'Ilsa /Quellmoserová/', '1854'],
+    ['P0007', 'Eliáš /Quellmoser/', '1856'],
 ];
 function crowdGed(): string {
     const indi = CROWD.map(([id, name, born]) => [`0 @${id}@ INDI`, `1 NAME ${name}`, '1 SEX M', `1 REFN ${id}`, '2 TYPE strom-research',
@@ -202,7 +202,7 @@ test.describe('Timeline: the history row', () => {
         const pop = page.locator('.tl-pop');
         await expect(pop.locator('.tl-pop-title')).toHaveText(/^Geschichte 1866/);
         const war = pop.locator('.tl-pop-ev').filter({ hasText: 'Krieg · Böhmen' });
-        await expect(war.locator('.tl-pop-who')).toHaveText('Betrifft: Bartholomäus Quellmayer-Ostrovidský, Josef Fíšek und 4 weitere');
+        await expect(war.locator('.tl-pop-who')).toHaveText('Betrifft: Bartholomäus Quellmoser-Ostrovidský, Josef Fíšek und 4 weitere');
         const over = await page.evaluate(() => ({
             page: document.documentElement.scrollWidth - window.innerWidth,
             pop: [...document.querySelectorAll<HTMLElement>('.tl-pop, .tl-pop *')]
@@ -214,7 +214,7 @@ test.describe('Timeline: the history row', () => {
         }));
         expect(over).toEqual({ page: 0, pop: [], outside: [] });
         // The long name wraps inside the popover (two lines at most at 380 px), its box within the popover.
-        const name = war.getByRole('button', { name: 'Bartholomäus Quellmayer-Ostrovidský' });
+        const name = war.getByRole('button', { name: 'Bartholomäus Quellmoser-Ostrovidský' });
         const nb = (await name.boundingBox())!, pb = (await pop.boundingBox())!;
         expect(nb.x + nb.width).toBeLessThanOrEqual(pb.x + pb.width);
     });
@@ -277,7 +277,7 @@ test.describe('Timeline: the history row', () => {
             .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible' || el === document.documentElement && el.scrollWidth > el.clientWidth)
             .map(el => (el as HTMLElement).className || el.tagName));
         expect(over).toEqual([]);
-        const long = persons.filter({ hasText: 'Bartholomäus Quellmayer-Ostrovidský' });
+        const long = persons.filter({ hasText: 'Bartholomäus Quellmoser-Ostrovidský' });
         const lb = (await long.boundingBox())!;
         expect(lb.x + lb.width).toBeLessThanOrEqual(390);
     });

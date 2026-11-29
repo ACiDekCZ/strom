@@ -22,7 +22,7 @@ interface Seed { firstName: string; lastName: string; gender?: 'male' | 'female'
 const occ = (who: string, note: string) => ({ events: [{ id: `o-${who}`, type: 'occupation', note }] });
 
 /**
- * Arvid Quellmayer (a "Mlynář", born in Mlýnky) and Dorota Talvanen (born in
+ * Arvid Quellmoser (a "Mlynář", born in Mlýnky) and Dorota Talvanen (born in
  * Vrbatín, 6 km away) have Benedikt (a "mlynář", born in Mlýnky), Cilka (born
  * in Horní Vranice, without a location) and Edvin (a teacher, born in Dolní
  * Krsovec, 40 km away). Benedikt and Eliška Ostrovid have Gustav (a "Mlynář"). Added at
@@ -30,13 +30,13 @@ const occ = (who: string, note: string) => ({ events: [{ id: `o-${who}`, type: '
  * date added (an older tree).
  */
 const PEOPLE: Record<string, Seed> = {
-    b: { firstName: 'Benedikt', lastName: 'Quellmayer', parents: ['a', 'd'], partners: ['e'], birthDate: '1850', birthPlace: 'Mlýnky', ...occ('b', 'mlynář'), addedAt: '2026-11-12T09:00:00.000Z' },
-    a: { firstName: 'Arvid', lastName: 'Quellmayer', partners: ['d'], birthDate: '1820', deathDate: '1880', birthPlace: 'Mlýnky', ...occ('a', 'Mlynář'), addedAt: '2026-11-16T08:00:00.000Z' },
+    b: { firstName: 'Benedikt', lastName: 'Quellmoser', parents: ['a', 'd'], partners: ['e'], birthDate: '1850', birthPlace: 'Mlýnky', ...occ('b', 'mlynář'), addedAt: '2026-11-12T09:00:00.000Z' },
+    a: { firstName: 'Arvid', lastName: 'Quellmoser', partners: ['d'], birthDate: '1820', deathDate: '1880', birthPlace: 'Mlýnky', ...occ('a', 'Mlynář'), addedAt: '2026-11-16T08:00:00.000Z' },
     d: { firstName: 'Dorota', lastName: 'Talvanen', gender: 'female', partners: ['a'], birthDate: '1825', deathDate: '1890', birthPlace: 'Vrbatín', addedAt: '2026-01-05T09:00:00.000Z', changedAt: '2026-11-16T09:30:00.000Z' },
-    c: { firstName: 'Cilka', lastName: 'Quellmayer', gender: 'female', parents: ['a', 'd'], birthDate: '1852', birthPlace: 'Horní Vranice', addedAt: '2026-10-25T09:00:00.000Z' },
-    v: { firstName: 'Edvin', lastName: 'Quellmayer', parents: ['a', 'd'], birthDate: '1855', birthPlace: 'Dolní Krsovec', ...occ('v', 'Učitel'), addedAt: '2026-01-05T09:00:00.000Z' },
+    c: { firstName: 'Cilka', lastName: 'Quellmoser', gender: 'female', parents: ['a', 'd'], birthDate: '1852', birthPlace: 'Horní Vranice', addedAt: '2026-10-25T09:00:00.000Z' },
+    v: { firstName: 'Edvin', lastName: 'Quellmoser', parents: ['a', 'd'], birthDate: '1855', birthPlace: 'Dolní Krsovec', ...occ('v', 'Učitel'), addedAt: '2026-01-05T09:00:00.000Z' },
     e: { firstName: 'Eliška', lastName: 'Ostrovid', gender: 'female', partners: ['b'], birthDate: '1853', addedAt: '2026-01-05T09:00:00.000Z' },
-    g: { firstName: 'Gustav', lastName: 'Quellmayer', parents: ['b', 'e'], birthDate: '1880', ...occ('g', 'Mlynář') },
+    g: { firstName: 'Gustav', lastName: 'Quellmoser', parents: ['b', 'e'], birthDate: '1880', ...occ('g', 'Mlynář') },
 };
 
 /** Mlýnky and Vrbatín 6 km apart, Dolní Krsovec 40 km away; Horní Vranice without a location. */
@@ -66,7 +66,7 @@ async function family(page: Page, lang: 'en' | 'de' = 'en'): Promise<void> {
         }
     }
     await page.evaluate(async ({ persons, partnerships, places, lang }) => {
-        await window.Strom.DataManager.importAsNewTree({ persons, partnerships, places } as never, 'Quellmayer');
+        await window.Strom.DataManager.importAsNewTree({ persons, partnerships, places } as never, 'Quellmoser');
         await window.Strom.TreeRenderer.setFocus('b' as never);
         if (lang !== 'en') window.Strom.UI.setLanguage(lang as never);
     }, { persons, partnerships, places: PLACES, lang });
@@ -231,7 +231,7 @@ test.describe('Conditions: a computer', () => {
         await openCustom(page);
         await addCond(page, 'family');
         // Benedikt in focus: two up and two down in the line.
-        await expect(ctl(page, '0', 'person')).toContainText('Benedikt Quellmayer');
+        await expect(ctl(page, '0', 'person')).toContainText('Benedikt Quellmoser');
         await expect(count(page, '0')).toHaveText('4 people');
         await expect(row(page, '0').locator('[data-pc="preset"][aria-pressed="true"]')).toHaveCount(0);
         await ctl(page, '0', 'preset', 'closest').click();
@@ -248,7 +248,7 @@ test.describe('Conditions: a computer', () => {
         await ctl(page, '0', 'down', '1').click();
         await expect(row(page, '0').locator('[data-pc="preset"][aria-pressed="true"]')).toHaveCount(0);
         await expect(count(page, '0')).toHaveText('4 people');
-        await expect(row(page, '0').locator('> .plr-m > .plr-s')).toHaveText(/Benedikt Quellmayer/);
+        await expect(row(page, '0').locator('> .plr-m > .plr-s')).toHaveText(/Benedikt Quellmoser/);
 
         // Men of them: Arvid, Benedikt, Gustav.
         await addCond(page, 'gender');

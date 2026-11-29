@@ -15,13 +15,13 @@ describe('the remembered sorting as stored', () => {
     const old = {
         id: 'sort-20261117120000-ab12', files: ['I0001', 'I0002', 'I0003'], text: 'Talvanen box from the attic', at: '2026-11-17T12:00:00Z',
         decided: { I0001: 'accepted', I0002: 'rejected', I0009: 'accepted' },
-        reverts: { I0001: { media: 'att-1', fields: {} } }, batch: 'Quellmayer letters',
+        reverts: { I0001: { media: 'att-1', fields: {} } }, batch: 'Quellmoser letters',
     };
 
     it('reads a record stored before runs of batches as one batch (no run), as it was', () => {
         const r = sortRememberedFrom(old)!;
         expect(r).toEqual({
-            id: old.id, files: old.files, text: old.text, at: old.at, batch: 'Quellmayer letters',
+            id: old.id, files: old.files, text: old.text, at: old.at, batch: 'Quellmoser letters',
             decided: { I0001: 'accepted', I0002: 'rejected' },
             reverts: { I0001: { media: 'att-1', fields: {} } },
         });

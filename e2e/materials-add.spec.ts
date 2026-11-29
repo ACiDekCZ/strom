@@ -20,7 +20,7 @@ const TABLET = { width: 1024, height: 768 };
 const PHONE = { width: 390, height: 844 };
 const MEDIA_ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true,
     media: { max: 500 * 1024 * 1024, region: true, tasks: 'open', batch: { files: 5000, bytes: 20 * 1024 * 1024 * 1024, zip: true } } };
-const PEOPLE = { P0001: 'Ilsa Talvanen', P0002: 'Oskar Quellmayer' };
+const PEOPLE = { P0001: 'Ilsa Talvanen', P0002: 'Oskar Quellmoser' };
 const SORT_FEATURES = [...MATERIAL_FEATURES, 'material.edit', 'material.sort'];
 const BATCH = { id: 'b-12345678', name: 'Krabice z půdy Talvanen', at: '2026-11-10T09:00:00Z' };
 
@@ -216,8 +216,8 @@ test.describe('Materials window of a tree without a research', () => {
     test('no Add materials (attachments are added at a person), no drop', async ({ page }) => {
         await openApp(page);
         await seedTree(page, {
-            p1: { firstName: 'Oskar', lastName: 'Quellmayer' },
-        }, 'Quellmayer', 'p1');
+            p1: { firstName: 'Oskar', lastName: 'Quellmoser' },
+        }, 'Quellmoser', 'p1');
         await page.evaluate(() => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials({}));
         await expect(win(page)).toBeVisible();
         await expect(win(page)).toHaveAttribute('data-model', 'app');
@@ -232,7 +232,7 @@ test.describe('Materials window of a tree without a research', () => {
 
         test('the ⋯ holds Where the files are alone', async ({ page }) => {
             await openApp(page);
-            await seedTree(page, { p1: { firstName: 'Oskar', lastName: 'Quellmayer' } }, 'Quellmayer', 'p1');
+            await seedTree(page, { p1: { firstName: 'Oskar', lastName: 'Quellmoser' } }, 'Quellmoser', 'p1');
             await page.evaluate(() => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials({}));
             await more(page).click();
             await expect(page.locator('.mw-pop-headMenu').getByRole('menuitem')).toHaveText(['Where the files are']);

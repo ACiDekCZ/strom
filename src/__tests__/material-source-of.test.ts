@@ -33,7 +33,7 @@ function raw(n: number, of?: unknown[], extra: Record<string, unknown> = {}): Re
 }
 
 function list(files: MaterialFile[]): MaterialList {
-    return { files, batches: [], people: { P0003: 'Ilsa Talvanenová (1901–1980)', P0007: 'Oskar Quellmayer', P0009: 'Hedda Ostrovid' }, fetchedAt: 1 };
+    return { files, batches: [], people: { P0003: 'Ilsa Talvanenová (1901–1980)', P0007: 'Oskar Quellmoser', P0009: 'Hedda Ostrovid' }, fetchedAt: 1 };
 }
 
 const parsed = (...rows: Record<string, unknown>[]) => rows.map(r => parseMaterialFile(r)!);
@@ -103,10 +103,10 @@ describe('the file of a source in the overview (spec 102 §7)', () => {
         expect(sourceOfPersons(a)).toEqual({ persons: ['P0003', 'P0007'], more: 1 });
         expect(sourceOfPersons(b)).toEqual({ persons: ['P0009', 'P0003', 'P0007'], more: 1 });
         expect(sourceOfPersons({ persons: ['P0007'], sourceOf: a.sourceOf })).toEqual({ persons: ['P0007', 'P0003'], more: 1 });
-        const names: Record<string, string> = { P0003: 'Ilsa Talvanenová (1901–1980)', P0007: 'Oskar Quellmayer' };
+        const names: Record<string, string> = { P0003: 'Ilsa Talvanenová (1901–1980)', P0007: 'Oskar Quellmoser' };
         const { persons, more } = sourceOfPersons(a);
         expect(personsShort(persons, r => names[r] ?? null, more)).toBe('Ilsa Talvanenová +2');
-        expect(personsShort(['P0007'], r => names[r] ?? null)).toBe('Oskar Quellmayer');
+        expect(personsShort(['P0007'], r => names[r] ?? null)).toBe('Oskar Quellmoser');
     });
 
     it('without the gate (an older research): the files as before, even when the answer carries `of`', () => {

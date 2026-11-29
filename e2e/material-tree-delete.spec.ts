@@ -42,9 +42,9 @@ const bothBox = (page: Page) => both(page).locator('input[name="mdlg-delete-unde
 const part = (page: Page, which: 'source' | 'file') => both(page).locator(`.mdlg-part[data-part="${which}"]`);
 const hasSource = (page: Page, refn: string) => page.evaluate(r => Object.values(window.Strom.DataManager.getData().sources ?? {}).some(s => s.refn === r), refn);
 
-/** Delete permanently… of quellmayer.ged from its menu: the two-part dialog, both lists read. */
+/** Delete permanently… of quellmoser.ged from its menu: the two-part dialog, both lists read. */
 async function openBoth(page: Page): Promise<void> {
-    await tile(page, 'quellmayer.ged').click();
+    await tile(page, 'quellmoser.ged').click();
     await itemMenu(page).locator('[data-action="delete"]').click();
     await expect(both(page)).toBeVisible();
     await expect(part(page, 'source')).toBeVisible();
@@ -57,15 +57,15 @@ function files(): FakeMaterialFile[] {
         materialFile(2),
         materialFile(3, { name: 'talvanen.ged', mime: 'text/plain', bytes: 62_000, kind: 'tree', state: 'processed' }),
         materialFile(4, {
-            name: 'quellmayer.ged', mime: 'text/plain', bytes: 184_000, kind: 'tree', state: 'processed',
-            uses: { excerpts: 0, sources: [], tasks: 0, of: [{ source: 'S0012', title: 'Quellmayer family tree 1990', via: 'input', inTree: true }] },
+            name: 'quellmoser.ged', mime: 'text/plain', bytes: 184_000, kind: 'tree', state: 'processed',
+            uses: { excerpts: 0, sources: [], tasks: 0, of: [{ source: 'S0012', title: 'Quellmoser family tree 1990', via: 'input', inTree: true }] },
         }),
     ];
 }
 
-/** The source made of quellmayer.ged stands in the tree: its record and a citation on Jan's birth. */
-const TREE_GED = researchGed(HEAD, ['1 BIRT', '2 DATE 1865', '2 SOUR @S0012@', '0 @S0012@ SOUR', '1 TITL Quellmayer family tree 1990', '1 REFN S0012']);
-const SOURCE_TITLE = 'Quellmayer family tree 1990';
+/** The source made of quellmoser.ged stands in the tree: its record and a citation on Jan's birth. */
+const TREE_GED = researchGed(HEAD, ['1 BIRT', '2 DATE 1865', '2 SOUR @S0012@', '0 @S0012@ SOUR', '1 TITL Quellmoser family tree 1990', '1 REFN S0012']);
+const SOURCE_TITLE = 'Quellmoser family tree 1990';
 
 /** What deleting S0012 leaves behind, as the research lists it (`sourceImpacts`). */
 const SOURCE_IMPACT = {
@@ -106,11 +106,11 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         await expect(plain.locator('.mw-tile-persons.is-tree')).toHaveText('Family tree file · 61 kB');
         await expect(plain.locator('.mw-places')).toHaveCount(0);
         await expect(plain.locator('.mw-type')).toHaveText('GED');
-        const sourced = tile(page, 'quellmayer.ged');
+        const sourced = tile(page, 'quellmoser.ged');
         await expect(sourced.locator('.mw-tile-persons.is-tree .mw-srcof-tag')).toHaveText('File of a source');
         await expect(sourced.locator('.mw-tile-persons.is-tree')).toHaveText('File of a sourceFamily tree file · 180 kB');
         await expect(sourced.locator('.mw-places')).toHaveCount(0);
-        await expect(sourced).toHaveAttribute('aria-label', /Family tree file · 180 kB, the file of the source Quellmayer family tree 1990/);
+        await expect(sourced).toHaveAttribute('aria-label', /Family tree file · 180 kB, the file of the source Quellmoser family tree 1990/);
         // The file itself has no place in the tree, though the source made of it has (design 5a): no "In the tree".
         await expect(sourced.locator('.mw-intree')).toHaveCount(0);
         // The tag, the kind and the size whole, not cut to "Family…" (the row is taller for them).
@@ -130,16 +130,16 @@ test.describe('Family tree files in Materials (material.trees)', () => {
 
         // The list: its kind, its name with the size, no people, the source, used nowhere.
         await win(page).locator('[data-mw="view-list"]').click();
-        const li = win(page).locator('.mw-li', { hasText: 'quellmayer.ged' });
+        const li = win(page).locator('.mw-li', { hasText: 'quellmoser.ged' });
         await expect(li.locator('.mw-li-kind')).toHaveText('Family tree file');
-        await expect(li.locator('.mw-li-file')).toHaveText('quellmayer.ged · 180 kB');
-        await expect(li.locator('.mw-li-source')).toContainText('Quellmayer family tree 1990');
+        await expect(li.locator('.mw-li-file')).toHaveText('quellmoser.ged · 180 kB');
+        await expect(li.locator('.mw-li-source')).toContainText('Quellmoser family tree 1990');
         await expect(li.locator('.mw-li-used')).toHaveText('nowhere');
     });
 
     test('the menu: Details and Delete permanently… only; Details shows no preview and the source made of it', async ({ page }) => {
         await research(page, GATED);
-        await tile(page, 'quellmayer.ged').click();
+        await tile(page, 'quellmoser.ged').click();
         await expect(viewer(page)).not.toHaveClass(/active/);
         await expect(itemMenu(page).locator('[role="menuitem"]')).toHaveText(['Details', 'Delete permanently…']);
         await expect(itemMenu(page).locator('.materials-item-menu-divider + [data-action="delete"]')).toHaveCount(1);
@@ -148,13 +148,13 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         await page.keyboard.press('Escape');
         await expect(itemMenu(page)).toHaveCount(0);
 
-        await tile(page, 'quellmayer.ged').click();
+        await tile(page, 'quellmoser.ged').click();
         await itemMenu(page).locator('[data-action="open"]').click();
         await expect(viewer(page)).toHaveClass(/active/);
         await expect(viewer(page).locator('.mv-card-tile')).toHaveText('GED');
         await expect(viewer(page).locator('.mv-card-tile img')).toHaveCount(0);
         await expect(panel(page).locator('.mv-uses-title')).toHaveText('What refers to the file');
-        await expect(panel(page).locator('.mv-uses-treeof')).toHaveText('the file of the source Quellmayer family tree 1990');
+        await expect(panel(page).locator('.mv-uses-treeof')).toHaveText('the file of the source Quellmoser family tree 1990');
         await expect(panel(page).locator('.mv-act')).toHaveCount(1);
         await expect(panel(page).locator('.mv-act')).toHaveAttribute('data-action', 'delete');
         await expect(panel(page).locator('.mv-act')).toHaveText('Delete permanently…');
@@ -203,7 +203,7 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         const d = both(page);
         await expect(d.locator('.mdlg-title')).toHaveText('Delete the source and the file?');
         await expect(d.locator('.mdlg-head.has-thumb .mdlg-attach-type')).toHaveText('GED');
-        await expect(d.locator('.mdlg-sub .mdlg-sub-file')).toHaveText('quellmayer.ged');
+        await expect(d.locator('.mdlg-sub .mdlg-sub-file')).toHaveText('quellmoser.ged');
         await expect(d.locator('.mdlg-body > .mdlg-text').first())
             .toHaveText(`The source ${SOURCE_TITLE} was made from this file. The file is deleted after the source, both at once.`);
         await expect(d.locator('.mdlg-changed')).toBeHidden();
@@ -226,7 +226,7 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         // 2. The file: what refers to it, the sentence of the archive.
         const fil = part(page, 'file');
         await expect(fil.locator('.mdlg-part-title')).toHaveText('Then the file is deleted');
-        await expect(fil.locator('.mdlg-part-sub')).toHaveText('quellmayer.ged · 180 kB');
+        await expect(fil.locator('.mdlg-part-sub')).toHaveText('quellmoser.ged · 180 kB');
         await expect(fil.locator('.mv-uses-title')).toHaveText('What refers to the file');
         await expect(fil.locator('[data-delete-row="source"]')).toHaveText(`${SOURCE_TITLE}deleted in the first step`);
         await expect(fil.locator('.mdlg-text')).toHaveText('The family tree file is deleted from the research archive. This cannot be undone in the app.');
@@ -242,9 +242,9 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         await bothGo(page).click();
         await expect(both(page)).toHaveCount(0);
         expect((material.deletes ?? []).filter(b => b.dryRun !== true)).toEqual([{ files: ['I0004'], retractSources: ['S0012'], confirm: 'confirm-1' }]);
-        await expect(toast(page)).toContainText(`Deleted the source ${SOURCE_TITLE} and the file quellmayer.ged.`);
+        await expect(toast(page)).toContainText(`Deleted the source ${SOURCE_TITLE} and the file quellmoser.ged.`);
         await expect(toast(page).locator('.toast-action')).toHaveCount(0);
-        await expect(tile(page, 'quellmayer.ged')).toHaveCount(0);
+        await expect(tile(page, 'quellmoser.ged')).toHaveCount(0);
         await expect(tiles(page)).toHaveCount(3);
         // The research's new version loaded (a tied tree: the usual question), the source gone from the tree.
         expect(lastBridge!.treeGed).not.toContain('REFN S0012');
@@ -266,7 +266,7 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         await expect(bothBox(page)).not.toBeChecked();
         await expect(bothGo(page)).toBeDisabled();
         expect(await hasSource(page, 'S0012')).toBe(true);
-        await expect(tile(page, 'quellmayer.ged')).toHaveCount(1);
+        await expect(tile(page, 'quellmoser.ged')).toHaveCount(1);
         // Asked again: a new confirmation of the new list.
         await expect.poll(() => (material.deletes ?? []).filter(b => b.dryRun === true).length).toBe(2);
         await bothBox(page).check();
@@ -284,14 +284,14 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         const err = both(page).locator('.mdlg-error');
         await expect(err).toContainText('Writing to the research failed. Nothing was deleted.');
         // Atomic: the file and the source are both still there.
-        await expect(tile(page, 'quellmayer.ged')).toHaveCount(1);
+        await expect(tile(page, 'quellmoser.ged')).toHaveCount(1);
         expect(lastBridge!.treeGed).toContain('REFN S0012');
         expect(await hasSource(page, 'S0012')).toBe(true);
         await expect(bothBox(page)).toBeChecked();
         await err.getByRole('button', { name: 'Try again' }).click();
         await expect(both(page)).toHaveCount(0);
         expect((material.deletes ?? []).filter(b => b.dryRun !== true).map(b => b.confirm)).toEqual(['confirm-1', 'confirm-1']);
-        await expect(tile(page, 'quellmayer.ged')).toHaveCount(0);
+        await expect(tile(page, 'quellmoser.ged')).toHaveCount(0);
     });
 
     test('the source deleted elsewhere already (409 source.retracted): said, Reload, the danger button gone', async ({ page }) => {
@@ -305,7 +305,7 @@ test.describe('Family tree files in Materials (material.trees)', () => {
         await expect(both(page).locator('.mdlg-error')).toContainText('The source is already retracted in the research.');
         await expect(bothGo(page)).toBeHidden();
         await expect(both(page).locator('.mdlg-error').getByRole('button', { name: 'Reload' })).toBeVisible();
-        await expect(tile(page, 'quellmayer.ged')).toHaveCount(1);
+        await expect(tile(page, 'quellmoser.ged')).toHaveCount(1);
     });
 
     test('without the gate the research is not asked for family tree files, nor is there a Kind row', async ({ page }) => {
@@ -327,10 +327,10 @@ test.describe('Family tree files on a narrow screen', () => {
         // A phone shows no texts under a tile, a family tree file's neither (its row has no room for them).
         await expect(tile(page, 'talvanen.ged').locator('.mw-tile-persons')).toBeHidden();
         // The file a source was made of: the sheet names the source (its Delete permanently… is the two-part dialog's, below).
-        await tile(page, 'quellmayer.ged').click();
+        await tile(page, 'quellmoser.ged').click();
         const sheet = page.locator('.bottom-sheet-menu');
-        await expect(sheet.locator('.bottom-sheet-menu-title')).toHaveText('quellmayer.ged');
-        await expect(sheet.locator('.bottom-sheet-menu-sub')).toHaveText('Family tree file · 180 kB · the file of the source Quellmayer family tree 1990');
+        await expect(sheet.locator('.bottom-sheet-menu-title')).toHaveText('quellmoser.ged');
+        await expect(sheet.locator('.bottom-sheet-menu-sub')).toHaveText('Family tree file · 180 kB · the file of the source Quellmoser family tree 1990');
         await expect(sheet.locator('.bottom-sheet-item .bottom-sheet-label')).toHaveText(['Details', 'Delete permanently…']);
         await expect(sheet.locator('.bottom-sheet-item.danger')).toHaveCount(1);
         await page.keyboard.press('Escape');
@@ -362,7 +362,7 @@ test.describe('Family tree files on a narrow screen', () => {
 
     test('the two-part dialog a sheet from below: both parts one under the other with their headings, nothing too wide', async ({ page }) => {
         await research(page, GATED);
-        await tile(page, 'quellmayer.ged').click();
+        await tile(page, 'quellmoser.ged').click();
         await page.locator('.bottom-sheet-menu .bottom-sheet-item.danger').click();
         await expect(part(page, 'file')).toBeVisible();
         const sheetBox = await both(page).boundingBox();

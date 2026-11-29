@@ -234,7 +234,7 @@ describe('the card in each state (spec 116 §1.3, §2)', () => {
     });
 
     it('the aria-label ends with the state; a later state replaces it, none takes it off', () => {
-        const base = 'Otakar Quellmayer, 1899 – 1917; locked';
+        const base = 'Otakar Quellmoser, 1899 – 1917; locked';
         const loading = withImgAria(base, 'loading');
         expect(loading).toBe(`${base}, ${p.ariaLoading}`);
         expect(withImgAria(loading, 'failed')).toBe(`${base}, ${p.ariaFailed}`);
@@ -252,7 +252,7 @@ describe('the card in each state (spec 116 §1.3, §2)', () => {
 describe('a photo coming is no change of the card (I7)', () => {
     const sha = 'f'.repeat(64);
     /** A card as the renderer draws it in `state` (`photo`: the portrait the person holds then). */
-    function card(state: ImgState, photo: string | undefined, name = 'Hedvika Quellmayerová'): string {
+    function card(state: ImgState, photo: string | undefined, name = 'Hedvika Quellmoserová'): string {
         const v = cardImageView(state, !!photo);
         const shell = `<div class="person-card female has-avatar${v.photo ? ' has-photo' : ''} focused" data-id="p1" tabindex="0" role="button" `
             + `aria-label="${withImgAria(`${name}, 1872 – 1944`, v.aria)}"></div>`;
@@ -277,16 +277,16 @@ describe('a photo coming is no change of the card (I7)', () => {
     });
 
     it('a change of the text still is one', () => {
-        expect(card('loaded', NEW, 'Hedvika Quellmayerová-Talvanenová')).not.toBe(card('loading', undefined));
+        expect(card('loaded', NEW, 'Hedvika Quellmoserová-Talvanenová')).not.toBe(card('loading', undefined));
     });
 
     it('in place (classes reordered, the attribute set after the hash) reads as drawn anew', () => {
         const drawn = card('loaded', NEW);
         const sha2 = sha;
-        const shell = `<div class="person-card female has-avatar focused has-photo" data-id="p1" tabindex="0" role="button" aria-label="Hedvika Quellmayerová, 1872 – 1944"></div>`;
+        const shell = `<div class="person-card female has-avatar focused has-photo" data-id="p1" tabindex="0" role="button" aria-label="Hedvika Quellmoserová, 1872 – 1944"></div>`;
         const inner = `<div class="card-avatar-wrap"><div class="card-avatar" data-img-sha="${sha2}" style="--img-phase:-77ms" data-img-state="loaded"><img class="is-arriving" src="${NEW}" alt=""></div></div>`
-            + `<div class="card-body"><div class="name"><span class="name-text">Hedvika Quellmayerová</span></div></div>`
-            + `<div class="card-tooltip has-photo" data-img-sha="${sha2}"><img class="tt-photo" src="${NEW}" alt=""><div class="tt-body"><div class="tt-name">Hedvika Quellmayerová</div><div class="tt-foot">…</div></div></div>`;
+            + `<div class="card-body"><div class="name"><span class="name-text">Hedvika Quellmoserová</span></div></div>`
+            + `<div class="card-tooltip has-photo" data-img-sha="${sha2}"><img class="tt-photo" src="${NEW}" alt=""><div class="tt-body"><div class="tt-name">Hedvika Quellmoserová</div><div class="tt-foot">…</div></div></div>`;
         expect(imageBySha(shell, inner)).toBe(drawn);
     });
 });

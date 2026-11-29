@@ -43,8 +43,8 @@ async function setPhoto(page: Page): Promise<void> {
 async function seed(page: Page, extra: { ilsa?: Record<string, unknown>; oskar?: Record<string, unknown> } = {}): Promise<void> {
     await openApp(page);
     await seedTree(page, {
-        ilsa: { firstName: 'Ilsa', lastName: 'Quellmayer', gender: 'female', birthDate: '1901', partners: ['oskar'], ...extra.ilsa },
-        oskar: { firstName: 'Oskar', lastName: 'Quellmayer', gender: 'male', birthDate: '1898', ...extra.oskar },
+        ilsa: { firstName: 'Ilsa', lastName: 'Quellmoser', gender: 'female', birthDate: '1901', partners: ['oskar'], ...extra.ilsa },
+        oskar: { firstName: 'Oskar', lastName: 'Quellmoser', gender: 'male', birthDate: '1898', ...extra.oskar },
     });
 }
 
@@ -282,8 +282,8 @@ async function openUnionsTable(page: Page, phone = false): Promise<void> {
     await page.clock.setFixedTime(new Date('2026-06-15T10:00:00Z'));
     await openApp(page);
     await seedTree(page, {
-        ilsa: { firstName: 'Ilsa', lastName: 'Quellmayer', gender: 'female', birthDate: '1901', partners: ['oskar'] },
-        oskar: { firstName: 'Oskar', lastName: 'Quellmayer', gender: 'male', birthDate: '1898' },
+        ilsa: { firstName: 'Ilsa', lastName: 'Quellmoser', gender: 'female', birthDate: '1901', partners: ['oskar'] },
+        oskar: { firstName: 'Oskar', lastName: 'Quellmoser', gender: 'male', birthDate: '1898' },
         wolfhart: { firstName: 'Wolfhart', lastName: 'Fronwieser', gender: 'male', birthDate: '1880', partners: ['adelgunde'] },
         adelgunde: { firstName: 'Adelgunde', lastName: 'Fronwieser', gender: 'female', birthDate: '1884' },
     });

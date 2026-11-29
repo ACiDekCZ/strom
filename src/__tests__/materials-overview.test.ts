@@ -299,7 +299,7 @@ describe('groups of a tree without an archive (spec 102 §1)', () => {
         rec(att('a4'), []),
         rec(att('a5'), ['p_oskar']),
     ]);
-    const names: Record<string, string> = { p_ilsa: 'Ilsa Talvanen', p_oskar: 'Oskar Quellmayer', p_anton: 'Anton Ostrovid' };
+    const names: Record<string, string> = { p_ilsa: 'Ilsa Talvanen', p_oskar: 'Oskar Quellmoser', p_anton: 'Anton Ostrovid' };
 
     it('by the day added, newest first, with the day’s people; files without a time under Earlier', () => {
         const g = overviewGroups({ items, list: null, filters: filters(), mode: 'added', batchLoaded: () => true, now });

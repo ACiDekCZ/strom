@@ -1130,7 +1130,7 @@ test.describe('What the next sorting sends and the proposal\'s own chips (spec 1
 test.describe('Sort with the agent: the dialog\'s scope and batches (spec 102 §2)', () => {
     test.use({ viewport: DESKTOP });
     const RUN = [...SORT_FEATURES, 'material.sortRun', 'material.left', 'material.sourceOf'];
-    const OTHER = { id: 'b-87654321', name: 'Dopisy Quellmayer', at: '2026-11-12T09:00:00Z' };
+    const OTHER = { id: 'b-87654321', name: 'Dopisy Quellmoser', at: '2026-11-12T09:00:00Z' };
     /** n photos without a title or a person in the batch OTHER, from I0100. */
     const photos = (n: number) => Array.from({ length: n }, (_, i) => materialFile(100 + i, { batch: OTHER.id, path: `Talvanen/${String(i).padStart(4, '0')}.jpg` }));
     /** A copy, a text file, a source's file, one the agent left: none of them goes by itself. */
@@ -1254,7 +1254,7 @@ test.describe('Sort with the agent: the dialog\'s scope and batches (spec 102 §
         await win(page).locator('.mw-canvas .mw-group', { hasText: OTHER.name }).locator('[data-mw="batch-menu"]').click();
         await page.locator('.mw-pop-batchMenu [data-action="sort"]').click();
         await expect(d.locator('.mdlg-scope').first()).toHaveAttribute('data-scope', 'batch');
-        await expect(scope(page, 'batch').locator('.mdlg-scope-name')).toHaveText('Batch “Dopisy Quellmayer” only');
+        await expect(scope(page, 'batch').locator('.mdlg-scope-name')).toHaveText('Batch “Dopisy Quellmoser” only');
         await expect(scope(page, 'batch').locator('.mdlg-scope-n')).toHaveText('3');
         await expect(d.locator('.mdlg-title')).toHaveText('Sort with the agent · 3 files');
     });
@@ -1362,7 +1362,7 @@ test.describe('Sort with the agent: a proposal after a reload (spec 102 §3)', (
 test.describe('Sort with the agent: a run of batches as it goes (spec 102 §3)', () => {
     test.use({ viewport: DESKTOP });
     const RUN = [...SORT_FEATURES, 'material.sortRun', 'material.left', 'material.sourceOf'];
-    const OTHER = { id: 'b-87654321', name: 'Dopisy Quellmayer', at: '2026-11-12T09:00:00Z' };
+    const OTHER = { id: 'b-87654321', name: 'Dopisy Quellmoser', at: '2026-11-12T09:00:00Z' };
     /** 117 photos without a title or a person: with the 3 files of BATCH (none has a person) 120 files, 3 batches (50, 50, 20). */
     const photos = () => Array.from({ length: 117 }, (_, i) => materialFile(100 + i, { batch: OTHER.id, path: `Talvanen/${String(i).padStart(4, '0')}.jpg` }));
     const bar = (page: Page) => strip(page).locator('.mw-sort-bar.is-run');

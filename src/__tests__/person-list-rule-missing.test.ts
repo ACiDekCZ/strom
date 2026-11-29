@@ -106,10 +106,10 @@ describe('§11 another list in a list', () => {
     it('a deleted person and place are drawn the same way', () => {
         const ix = lineageIndexOf(tree([person('p1', 'Bětka')]));
         const { ctx } = fakeCtx(ix);
-        const fam = { t: 'cond', c: 'ancestors', p: { personId: id('gone'), personName: 'Bětka Ostrovidová-Quellmayerová' } } as Extract<RuleCond, { c: 'ancestors' }>;
+        const fam = { t: 'cond', c: 'ancestors', p: { personId: id('gone'), personName: 'Bětka Ostrovidová-Quellmoserová' } } as Extract<RuleCond, { c: 'ancestors' }>;
         const html = ruleCondEditor('ancestors')!.paramsHtml(fam, ctx);
         expect(html).toContain('plr-gone');
-        expect(html).toContain('>Bětka Ostrovidová-Quellmayerová<');
+        expect(html).toContain('>Bětka Ostrovidová-Quellmoserová<');
         const near = { t: 'cond', c: 'near', p: { placeKey: 'zaniklo', placeName: 'Zaniklo', events: ['birth'], km: 0 } } as Extract<RuleCond, { c: 'near' }>;
         expect(ruleCondEditor('near')!.paramsHtml(near, ctx)).toMatch(/plr-gone[^>]*>.*Zaniklo.*missing/);
         const here = { ...near, p: { ...near.p, placeKey: 'mlynky', placeName: 'Mlýnky' } } as Extract<RuleCond, { c: 'near' }>;

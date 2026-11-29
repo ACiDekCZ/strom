@@ -213,7 +213,7 @@ describe('measure', () => {
 
 describe('content of the sectors (spec 118 §5)', () => {
     const placed = (o: Partial<Person> = {}) => person({
-        firstName: 'Ilsa', lastName: 'Quellmayer', gender: 'female', birthDate: '1888-11-22', deathDate: '1960-01-25',
+        firstName: 'Ilsa', lastName: 'Quellmoser', gender: 'female', birthDate: '1888-11-22', deathDate: '1960-01-25',
         birthPlace: 'Kessenau, okres Dolní Lhota', deathPlace: 'Tálov', ...o,
     });
 
@@ -239,7 +239,7 @@ describe('content of the sectors (spec 118 §5)', () => {
         setLanguage('cs');
         const l = fit(placed(), box(400, 80), { content: 'places' })!;
         expect(l.level).toBe(0);
-        expect(texts(l)).toEqual(['Ilsa Quellmayer', '* 22. 11. 1888 Kessenau', '† 25. 1. 1960 Tálov']);
+        expect(texts(l)).toEqual(['Ilsa Quellmoser', '* 22. 11. 1888 Kessenau', '† 25. 1. 1960 Tálov']);
         // The dates' rows as the years: lighter and smaller than the name.
         expect(l.rows.slice(1).every(r => !r.bold && r.fs < l.rows[0].fs)).toBe(true);
     });
@@ -278,7 +278,7 @@ describe('no text overflows its sector (spec 118 §5, large fans)', { timeout: 6
     /** A complete pedigree of `gens` rings, everybody with dates and places. */
     function pedigree(gens: number): StromData {
         const persons: Record<string, Person> = {};
-        const names = ['Laroulek', 'Quellmayer', 'Oberwaldenburger-Kreuzfeldt', 'Ostružník', 'Kvítek'];
+        const names = ['Laroulek', 'Quellmoser', 'Oberwaldenburger-Kreuzfeldt', 'Ostružník', 'Kvítek'];
         for (let n = 1; n < 2 ** (gens + 1); n++) {
             const g = Math.floor(Math.log2(n));
             const born = 2000 - 27 * g;

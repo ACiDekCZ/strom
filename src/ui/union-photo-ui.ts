@@ -37,7 +37,7 @@ export function photoKb(dataUrl: string): string {
     return `${Math.round(dataUrlByteSize(dataUrl) / 1024)} kB`;
 }
 
-/** The partners' names for the history ("Oskar Quellmayer", "?"). */
+/** The partners' names for the history ("Oskar Quellmoser", "?"). */
 function partnerNames(pid: PartnershipId): [string, string] {
     const u = DataManager.getPartnership(pid);
     const [a, b] = u ? unionPartnersInOrder(DataManager.getData(), u) : [null, null];

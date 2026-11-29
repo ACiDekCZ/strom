@@ -51,7 +51,7 @@ describe('device list templates', () => {
         const [back] = SettingsManager.getListTemplates();
         expect(back).toEqual(tpl);
         expect(ruleNeeds(back.root).sort()).toEqual(['person', 'place']);
-        const filled = fillRuleParams(back.root, { person: { id: 'ilsa' as PersonId, name: 'Ilsa Quellmayer' }, place: { key: 'vranice', name: 'Horní Vranice' } });
+        const filled = fillRuleParams(back.root, { person: { id: 'ilsa' as PersonId, name: 'Ilsa Quellmoser' }, place: { key: 'vranice', name: 'Horní Vranice' } });
         expect(ruleNeeds(filled)).toEqual([]);
         expect(ruleIssues(filled)).toEqual([]);
     });

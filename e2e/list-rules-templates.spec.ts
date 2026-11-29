@@ -21,19 +21,19 @@ const NOW = new Date('2026-11-16T10:30:00Z');
 interface Seed { firstName: string; lastName: string; gender?: 'male' | 'female'; parents?: string[]; partners?: string[]; [k: string]: unknown }
 
 /**
- * Arvid Quellmayer (born in Mlýnky) and Dorota Talvanen (born in Vrbatín,
+ * Arvid Quellmoser (born in Mlýnky) and Dorota Talvanen (born in Vrbatín,
  * 6 km away) have a son born in Mlýnky, a daughter born in Horní Vranice (a place
  * without a location) and a son born in Dolní Krsovec, 40 km away.
  * The first son and his wife Ostrovid have a son.
  */
 const PEOPLE: Record<string, Seed> = {
-    b: { firstName: 'Benedikt', lastName: 'Quellmayer', parents: ['a', 'd'], partners: ['e'], birthDate: '1850', birthPlace: 'Mlýnky' },
-    a: { firstName: 'Arvid', lastName: 'Quellmayer', partners: ['d'], birthDate: '1820', deathDate: '1880', birthPlace: 'Mlýnky' },
+    b: { firstName: 'Benedikt', lastName: 'Quellmoser', parents: ['a', 'd'], partners: ['e'], birthDate: '1850', birthPlace: 'Mlýnky' },
+    a: { firstName: 'Arvid', lastName: 'Quellmoser', partners: ['d'], birthDate: '1820', deathDate: '1880', birthPlace: 'Mlýnky' },
     d: { firstName: 'Dorota', lastName: 'Talvanen', gender: 'female', partners: ['a'], birthDate: '1825', deathDate: '1890', birthPlace: 'Vrbatín' },
-    c: { firstName: 'Cilka', lastName: 'Quellmayer', gender: 'female', parents: ['a', 'd'], birthDate: '1852', birthPlace: 'Horní Vranice' },
-    v: { firstName: 'Edvin', lastName: 'Quellmayer', parents: ['a', 'd'], birthDate: '1855', birthPlace: 'Dolní Krsovec' },
+    c: { firstName: 'Cilka', lastName: 'Quellmoser', gender: 'female', parents: ['a', 'd'], birthDate: '1852', birthPlace: 'Horní Vranice' },
+    v: { firstName: 'Edvin', lastName: 'Quellmoser', parents: ['a', 'd'], birthDate: '1855', birthPlace: 'Dolní Krsovec' },
     e: { firstName: 'Eliška', lastName: 'Ostrovid', gender: 'female', partners: ['b'], birthDate: '1853' },
-    g: { firstName: 'Gustav', lastName: 'Quellmayer', parents: ['b', 'e'], birthDate: '1880' },
+    g: { firstName: 'Gustav', lastName: 'Quellmoser', parents: ['b', 'e'], birthDate: '1880' },
 };
 
 const PLACES = {
@@ -62,7 +62,7 @@ async function family(page: Page, lang: 'en' | 'de' = 'en'): Promise<void> {
         }
     }
     await page.evaluate(async ({ persons, partnerships, places, lang }) => {
-        await window.Strom.DataManager.importAsNewTree({ persons, partnerships, places } as never, 'Quellmayer');
+        await window.Strom.DataManager.importAsNewTree({ persons, partnerships, places } as never, 'Quellmoser');
         await window.Strom.TreeRenderer.setFocus('b' as never);
         if (lang !== 'en') window.Strom.UI.setLanguage(lang as never);
     }, { persons, partnerships, places: PLACES, lang });
@@ -137,8 +137,8 @@ test.describe('Templates: a computer', () => {
         await expect(total(page)).toHaveText('Condition 1 is incomplete');
         await expect(f.locator('[data-act="create"]')).toBeDisabled();
         await pickPerson(page, 'arvid', 'a');
-        await expect(ctl(page, '0', 'person')).toContainText('Arvid Quellmayer');
-        await expect(f.locator('#pln-name')).toHaveValue('Descendants to N generations – Arvid Quellmayer');
+        await expect(ctl(page, '0', 'person')).toContainText('Arvid Quellmoser');
+        await expect(f.locator('#pln-name')).toHaveValue('Descendants to N generations – Arvid Quellmoser');
         // Arvid, his three children and Gustav: three generations down.
         await expect(total(page)).toHaveText('5 people match');
 
@@ -155,7 +155,7 @@ test.describe('Templates: a computer', () => {
         await pickPerson(page, 'arvid', 'a');
         await f.locator('[data-act="create"]').click();
         await expect(f).toBeHidden();
-        const made = await listOf(page, 'Descendants to N generations – Arvid Quellmayer');
+        const made = await listOf(page, 'Descendants to N generations – Arvid Quellmoser');
         expect(made?.origin).toMatchObject({ by: 'template', template: 'descendantsN' });
         // One Family of a person down only is the tile's rule: Descendants, three generations.
         expect(made?.custom).toBeUndefined();
@@ -235,7 +235,7 @@ test.describe('Templates: a computer', () => {
         await pickPerson(page, 'gustav', 'g');
         await expect(f.locator('.pln-from')).toContainText('From template: Men of a family');
         await expect(f.locator('.plr-row')).toHaveCount(2);
-        await expect(ctl(page, '0', 'person')).toContainText('Gustav Quellmayer');
+        await expect(ctl(page, '0', 'person')).toContainText('Gustav Quellmoser');
         await expect(ctl(page, '0', 'preset', 'closest')).toHaveAttribute('aria-pressed', 'true');
         await expect(ctl(page, '1', 'value', 'male')).toHaveAttribute('aria-pressed', 'true');
         // Gustav, his father Benedikt and Benedikt's brother Edvin (the siblings of every ancestor in range).
@@ -339,7 +339,7 @@ test.describe('Templates: a computer', () => {
         await family(page);
         await page.evaluate(() => {
             window.Strom.DataManager.createCustomPersonList({
-                name: 'Quellmayer men',
+                name: 'Quellmoser men',
                 custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [
                     { t: 'cond', c: 'gender', p: { value: 'male' } },
                     { t: 'cond', c: 'born', p: { from: 1800, to: 1860 } },
@@ -349,7 +349,7 @@ test.describe('Templates: a computer', () => {
         });
         const d = lists(page);
         const people = d.locator('.pl-person .pl-pname');
-        await d.locator('.pl-row', { hasText: 'Quellmayer men' }).click();
+        await d.locator('.pl-row', { hasText: 'Quellmoser men' }).click();
         await expect(d.locator('.pl-person')).toHaveCount(3);
 
         // Freeze: fixed; its ⋯ has Add condition…, Tick off done and Keep by the rule.
@@ -375,7 +375,7 @@ test.describe('Templates: a computer', () => {
         await d.locator('.pl-person', { hasText: 'Edvin' }).locator('.pl-x').click();
         await page.evaluate(() => {
             const dm = window.Strom.DataManager;
-            dm.addPersonsToList(dm.getPersonLists().find(l => l.name === 'Quellmayer men')!.id, ['c' as never]);
+            dm.addPersonsToList(dm.getPersonLists().find(l => l.name === 'Quellmoser men')!.id, ['c' as never]);
         });
         await expect(d.locator('.pl-person')).toHaveCount(3);
         await d.locator('.pl-more').click();
@@ -387,7 +387,7 @@ test.describe('Templates: a computer', () => {
         await expect(confirm.locator('#confirm-ok-btn')).toHaveText('Keep by the rule');
         await confirm.locator('#confirm-ok-btn').click();
         await expect(d.locator('.pl-badge')).toHaveText('Automatic list');
-        await expect(people).toHaveText(['Arvid Quellmayer', 'Benedikt Quellmayer', 'Edvin Quellmayer']);
+        await expect(people).toHaveText(['Arvid Quellmoser', 'Benedikt Quellmoser', 'Edvin Quellmoser']);
         await page.locator('.undo-toast', { hasText: 'The list follows the rule now.' }).locator('.undo-toast-btn').click();
         await expect(d.locator('.pl-badge')).toHaveText('Fixed list');
         await expect(d.locator('.pl-person', { hasText: 'Cilka' })).toHaveCount(1);
@@ -423,13 +423,13 @@ test.describe('Templates: a computer', () => {
         await expect(f).toBeVisible();
         await expect(f.locator('.pln-bybtn')).toContainText('Custom rule');
         await expect(f.locator('.plr-row')).toHaveCount(1);
-        await expect(ctl(page, '0', 'person')).toContainText('Benedikt Quellmayer');
+        await expect(ctl(page, '0', 'person')).toContainText('Benedikt Quellmoser');
         await expect(ctl(page, '0', 'preset', 'closest')).toHaveAttribute('aria-pressed', 'true');
         // Parents, siblings, spouse and child of Benedikt, and he himself.
         await expect(total(page)).toHaveText('7 people match');
         await f.locator('[data-act="create"]').click();
         await expect(f).toBeHidden();
-        const made = await listOf(page, 'Family – Benedikt Quellmayer');
+        const made = await listOf(page, 'Family – Benedikt Quellmoser');
         expect(made?.custom?.root.items).toEqual([expect.objectContaining({ c: 'family', p: expect.objectContaining({ personId: 'b', up: 1, down: 1, width: 'siblings', spouses: 'spouses' }) })]);
     });
 });

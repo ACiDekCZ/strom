@@ -2,7 +2,7 @@
  * A made-up family with lists of custom rules for the management and the
  * responsive specs of the custom list rules (spec 136 §8, §11, §14, §15).
  *
- * Arvid Quellmayer (born in Mlýnky) and Dorota Talvanen (born in Vrbatín,
+ * Arvid Quellmoser (born in Mlýnky) and Dorota Talvanen (born in Vrbatín,
  * 6 km away) have a son born in Mlýnky, a daughter born in Horní Vranice (a place
  * without a location) and a daughter with a long double surname (born in a place
  * with a long name). The son and his wife Ostrovid have a son.
@@ -11,7 +11,7 @@
  * from a template), "To look up" (automatic, its person deleted), "Neighbours"
  * (automatic, Another list: Mlýnky branch), "Loop A" / "Loop B" (each the
  * other's list, a loop in the stored data), "From the agent" (fixed, made by
- * the agent) "Ostrovidová-Quellmayerová family…"
+ * the agent) "Ostrovidová-Quellmoserová family…"
  * (three levels, the long name and place) and "Wedding 2027" (fixed, by hand). Invented names only.
  */
 
@@ -21,19 +21,19 @@ import { openApp, card } from './helpers';
 export const NOW = new Date('2026-11-16T10:30:00Z');
 
 export const LONG_PLACE = 'Horní Vranice u Trnové Lhoty nad Mlýnským potokem';
-export const LONG_NAME = 'Bětka Ostrovidová-Quellmayerová';
+export const LONG_NAME = 'Bětka Ostrovidová-Quellmoserová';
 export const LONG_KEY = 'horni vranice u trnove lhoty nad mlynskym potokem';
 
 interface Seed { firstName: string; lastName: string; gender?: 'male' | 'female'; parents?: string[]; partners?: string[]; [k: string]: unknown }
 
 const PEOPLE: Record<string, Seed> = {
-    b: { firstName: 'Benedikt', lastName: 'Quellmayer', parents: ['a', 'd'], partners: ['e'], birthDate: '1850', birthPlace: 'Mlýnky' },
-    a: { firstName: 'Arvid', lastName: 'Quellmayer', partners: ['d'], birthDate: '1820', deathDate: '1880', birthPlace: 'Mlýnky' },
+    b: { firstName: 'Benedikt', lastName: 'Quellmoser', parents: ['a', 'd'], partners: ['e'], birthDate: '1850', birthPlace: 'Mlýnky' },
+    a: { firstName: 'Arvid', lastName: 'Quellmoser', partners: ['d'], birthDate: '1820', deathDate: '1880', birthPlace: 'Mlýnky' },
     d: { firstName: 'Dorota', lastName: 'Talvanen', gender: 'female', partners: ['a'], birthDate: '1825', deathDate: '1890', birthPlace: 'Vrbatín' },
-    c: { firstName: 'Cilka', lastName: 'Quellmayer', gender: 'female', parents: ['a', 'd'], birthDate: '1852', birthPlace: 'Horní Vranice' },
-    k: { firstName: 'Bětka', lastName: 'Ostrovidová-Quellmayerová', gender: 'female', parents: ['a', 'd'], birthDate: '1855', birthPlace: LONG_PLACE },
+    c: { firstName: 'Cilka', lastName: 'Quellmoser', gender: 'female', parents: ['a', 'd'], birthDate: '1852', birthPlace: 'Horní Vranice' },
+    k: { firstName: 'Bětka', lastName: 'Ostrovidová-Quellmoserová', gender: 'female', parents: ['a', 'd'], birthDate: '1855', birthPlace: LONG_PLACE },
     e: { firstName: 'Eliška', lastName: 'Ostrovid', gender: 'female', partners: ['b'], birthDate: '1853' },
-    g: { firstName: 'Gustav', lastName: 'Quellmayer', parents: ['b', 'e'], birthDate: '1880' },
+    g: { firstName: 'Gustav', lastName: 'Quellmoser', parents: ['b', 'e'], birthDate: '1880' },
 };
 
 const PLACES = {
@@ -48,7 +48,7 @@ const custom = (root: unknown, auto = true) => ({ v: 1, auto, root });
 
 /** The rule of "Mlýnky branch": descendants of Arvid, and (born 1800–1860 or (Mlýnky within 10 km and women)), except died young. */
 export const MILL_ROOT = group('all',
-    cond('descendants', { personId: 'a', personName: 'Arvid Quellmayer', generations: 4 }),
+    cond('descendants', { personId: 'a', personName: 'Arvid Quellmoser', generations: 4 }),
     group('any',
         cond('born', { from: 1800, to: 1860 }),
         group('all',
@@ -67,7 +67,7 @@ export const LISTS = [
     },
     {
         id: 'l-look', name: 'To look up', dynamic: false, personIds: [], sort: 'old', updated: '2026-11-10T09:00:00.000Z',
-        custom: custom(group('all', cond('ancestors', { personId: 'zz', personName: 'Ilsa Quellmayerová' }), cond('has', { have: false, what: 'source' }))),
+        custom: custom(group('all', cond('ancestors', { personId: 'zz', personName: 'Ilsa Quellmoserová' }), cond('has', { have: false, what: 'source' }))),
         origin: { by: 'template', template: 'missingSource', name: 'Ancestors without a source', at: '2026-11-10T09:00:00.000Z' },
     },
     {
@@ -88,7 +88,7 @@ export const LISTS = [
     },
     {
         // Three levels with the long name and the long place: the responsive checks.
-        id: 'l-wide', name: 'Ostrovidová-Quellmayerová family around Horní Vranice u Trnové Lhoty', dynamic: false, personIds: [], sort: 'old', updated: '2026-11-15T09:00:00.000Z',
+        id: 'l-wide', name: 'Ostrovidová-Quellmoserová family around Horní Vranice u Trnové Lhoty', dynamic: false, personIds: [], sort: 'old', updated: '2026-11-15T09:00:00.000Z',
         custom: custom(group('all',
             cond('family', { personId: 'k', personName: LONG_NAME, via: 'both', width: 'line', spouses: 'none', up: 2, down: 2 }),
             group('any',
@@ -122,7 +122,7 @@ export async function seedFamily(page: Page, lang: 'en' | 'de' = 'en'): Promise<
         }
     }
     await page.evaluate(async ({ persons, partnerships, places, personLists, lang }) => {
-        await window.Strom.DataManager.importAsNewTree({ persons, partnerships, places, personLists } as never, 'Quellmayer');
+        await window.Strom.DataManager.importAsNewTree({ persons, partnerships, places, personLists } as never, 'Quellmoser');
         await window.Strom.TreeRenderer.setFocus('b' as never);
         if (lang !== 'en') window.Strom.UI.setLanguage(lang as never);
     }, { persons, partnerships, places: PLACES, personLists: LISTS, lang });

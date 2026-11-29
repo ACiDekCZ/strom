@@ -1,7 +1,7 @@
 /**
  * The screens of custom list rules at every size (spec 136 §14): the builder
  * with three levels, Family of a person and a place with its surroundings
- * (the long name "Bětka Ostrovidová-Quellmayerová" and a long place name),
+ * (the long name "Bětka Ostrovidová-Quellmoserová" and a long place name),
  * the catalog of conditions, the template menu, the person choice, a row's ⋯
  * and the list's detail with the rule in words and its origin - at 390 × 844
  * (touch), 1024 × 768, 1440 × 900 and a phone held sideways (844 × 390), light

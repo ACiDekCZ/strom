@@ -22,7 +22,7 @@ const row = (page: Page, path: string) => form(page).locator(`.plr-row[data-path
 const menu = (page: Page) => page.locator('.plr-menu');
 const item = (page: Page, id: string) => menu(page).locator(`.pl-menu-item[data-id="${id}"]`);
 
-const MILL_WORDS = 'Descendants: Arvid Quellmayer, up to 4 generations · and (birth 1800–1860 or (place Mlýnky within 10 km and women)) · except age at death up to 5 years';
+const MILL_WORDS = 'Descendants: Arvid Quellmoser, up to 4 generations · and (birth 1800–1860 or (place Mlýnky within 10 km and women)) · except age at death up to 5 years';
 
 test.describe('Custom rules in the lists: a computer', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
@@ -63,15 +63,15 @@ test.describe('Custom rules in the lists: a computer', () => {
         await expect(meta).toHaveClass(/is-warn/);
         await expect(listRow(page, 'l-look').locator('.pl-row-count')).toHaveText('0');
         const note = d.locator('.pl-note--warn');
-        await expect(note).toContainText('The rule refers to a missing person: Ilsa Quellmayerová – the condition counts as empty.');
-        await expect(d.locator('.pl-rule-v')).toHaveText('Ancestors: Ilsa Quellmayerová – missing, all generations · and without a citation or source');
+        await expect(note).toContainText('The rule refers to a missing person: Ilsa Quellmoserová – the condition counts as empty.');
+        await expect(d.locator('.pl-rule-v')).toHaveText('Ancestors: Ilsa Quellmoserová – missing, all generations · and without a citation or source');
         await note.locator('[data-act="edit-rule"]').click();
 
         const f = form(page);
         await expect(f).toBeVisible();
         const gone = row(page, '0').locator('[data-pc="person"]');
         await expect(gone).toHaveClass(/plr-gone/);
-        await expect(gone.locator('.plr-pick-t')).toHaveText('Ilsa Quellmayerová');
+        await expect(gone.locator('.plr-pick-t')).toHaveText('Ilsa Quellmoserová');
         await expect(gone.locator('.tag')).toHaveText('missing');
         await expect(row(page, '0').locator('> .plr-k')).toHaveText('0 people');
         await row(page, '0').locator('> .plr-d').click();
@@ -81,7 +81,7 @@ test.describe('Custom rules in the lists: a computer', () => {
         await page.locator('.tov-pop .tov-pop-search').fill('Gustav');
         await page.locator('.tov-pop .tov-pop-row[data-id="g"]').click();
         await expect(gone).not.toHaveClass(/plr-gone/);
-        await expect(row(page, '0').locator('[data-pc="person"] .plr-pick-t')).toHaveText('Gustav Quellmayer · * 1880');
+        await expect(row(page, '0').locator('[data-pc="person"] .plr-pick-t')).toHaveText('Gustav Quellmoser · * 1880');
     });
 
     test('Another list: a loop is disabled in the choice; a loop in the stored data is said and cannot be saved', async ({ page }) => {

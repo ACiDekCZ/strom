@@ -18,15 +18,15 @@ async function family(page: Page): Promise<void> {
     await page.clock.setFixedTime(NOW);
     await openApp(page);
     await seedTree(page, {
-        t: { firstName: 'Tobiah', lastName: 'Quellmayer', parents: ['r', 's'], birthDate: '1945' },
-        o: { firstName: 'Oswin', lastName: 'Quellmayer', partners: ['h'], birthDate: '1880', deathDate: '1950' },
+        t: { firstName: 'Tobiah', lastName: 'Quellmoser', parents: ['r', 's'], birthDate: '1945' },
+        o: { firstName: 'Oswin', lastName: 'Quellmoser', partners: ['h'], birthDate: '1880', deathDate: '1950' },
         h: { firstName: 'Hedla', lastName: 'Ostrovid', gender: 'female', partners: ['o'], birthDate: '1885', deathDate: '1960' },
-        r: { firstName: 'Ruprecht', lastName: 'Quellmayer', parents: ['o', 'h'], partners: ['s'], birthDate: '1912', deathDate: '1990' },
+        r: { firstName: 'Ruprecht', lastName: 'Quellmoser', parents: ['o', 'h'], partners: ['s'], birthDate: '1912', deathDate: '1990' },
         s: { firstName: 'Selka', lastName: 'Talvanen', gender: 'female', partners: ['r'], birthDate: '1915', deathDate: '1995' },
-        m: { firstName: 'Mirella', lastName: 'Quellmayer', gender: 'female', parents: ['r', 's'], birthDate: '1940' },
-        v: { firstName: 'Vilma', lastName: 'Quellmayer', gender: 'female', parents: ['t'], birthDate: '2001' },
-        k: { firstName: 'Kasimir', lastName: 'Quellmayer', parents: ['t'], birthDate: '2003' },
-    }, 'Quellmayer', 't');
+        m: { firstName: 'Mirella', lastName: 'Quellmoser', gender: 'female', parents: ['r', 's'], birthDate: '1940' },
+        v: { firstName: 'Vilma', lastName: 'Quellmoser', gender: 'female', parents: ['t'], birthDate: '2001' },
+        k: { firstName: 'Kasimir', lastName: 'Quellmoser', parents: ['t'], birthDate: '2003' },
+    }, 'Quellmoser', 't');
 }
 
 const lists = (page: Page) => page.locator('#person-lists-modal');
@@ -67,7 +67,7 @@ test.describe('Custom rule: a computer', () => {
         await family(page);
         await openNew(page);
         const f = form(page);
-        await f.locator('#pln-name').fill('Chosen Quellmayers');
+        await f.locator('#pln-name').fill('Chosen Quellmosers');
         await tile(page, 'custom').locator('.pln-opt-label').click();
         await expect(f.locator('.pln-modal')).toHaveClass(/pln-modal--rule/);
         await expect(f.locator('.pln-bybtn')).toContainText('Custom rule');
@@ -111,11 +111,11 @@ test.describe('Custom rule: a computer', () => {
 
         await f.locator('[data-act="create"]').click();
         await expect(f).toHaveCount(0);
-        await expect(lists(page).locator('.pl-name')).toHaveText('Chosen Quellmayers');
+        await expect(lists(page).locator('.pl-name')).toHaveText('Chosen Quellmosers');
         const names = lists(page).locator('.pl-person .pl-pname');
         await expect(names).toHaveCount(3);
         for (const n of ['Mirella', 'Tobiah', 'Vilma']) await expect(names.filter({ hasText: n })).toHaveCount(1);
-        const saved = (await customOf(page, 'Chosen Quellmayers'))!;
+        const saved = (await customOf(page, 'Chosen Quellmosers'))!;
         expect(saved.rule).toBeNull();
         expect(saved.custom).toMatchObject({
             v: 1, auto: false, root: {
@@ -147,10 +147,10 @@ test.describe('Custom rule: a computer', () => {
         await openNew(page);
         const f = form(page);
         await tile(page, 'ancestors').locator('.pln-opt-label').click();
-        await expect(f.locator('#pln-name')).toHaveValue('Ancestors – Tobiah Quellmayer');
+        await expect(f.locator('#pln-name')).toHaveValue('Ancestors – Tobiah Quellmoser');
         await f.locator('[data-act="family-more"]').click();
         await expect(f.locator('.plr-row')).toHaveCount(1);
-        await expect(f.locator('#pln-name')).toHaveValue('Family – Tobiah Quellmayer');
+        await expect(f.locator('#pln-name')).toHaveValue('Family – Tobiah Quellmoser');
         await expect(f.locator('.pln-total')).toHaveText('5 people match');
         // Back to the tiles: the same ancestors.
         await f.locator('.pln-bybtn').click();
@@ -160,7 +160,7 @@ test.describe('Custom rule: a computer', () => {
         await f.locator('[data-act="family-more"]').click();
         await f.locator('[data-act="create"]').click();
         await expect(f).toHaveCount(0);
-        const saved = (await customOf(page, 'Family – Tobiah Quellmayer'))!;
+        const saved = (await customOf(page, 'Family – Tobiah Quellmoser'))!;
         expect(saved.custom).toBeNull();
         expect(saved.rule).toMatchObject({ kind: 'ancestors', personId: 't' });
     });

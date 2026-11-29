@@ -13,7 +13,7 @@ import { addPersonMedia } from '../media.js';
 import { StromData, Person, PersonId, PartnershipId } from '../types.js';
 
 const person = (id: string, first: string, extra: Partial<Person> = {}): Person => ({
-    id: id as PersonId, firstName: first, lastName: 'Quellmayer', gender: 'male', isPlaceholder: false,
+    id: id as PersonId, firstName: first, lastName: 'Quellmoser', gender: 'male', isPlaceholder: false,
     partnerships: [], parentIds: [], childIds: [], ...extra,
 });
 

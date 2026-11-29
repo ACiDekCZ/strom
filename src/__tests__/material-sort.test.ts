@@ -218,19 +218,19 @@ describe('what the next sorting sends and in which order (spec 102 §4, K1.13)',
         const files = [
             f('I0001', 'a1.jpg', { batch: 'b1', path: 'Talvany/a1.jpg' }),
             f('I0002', 'c1.jpg', { batch: 'b2', path: 'Ostrovid/c1.jpg' }),
-            f('I0003', 'b1.jpg', { batch: 'b1', path: 'Quellmayer/b1.jpg' }),
+            f('I0003', 'b1.jpg', { batch: 'b1', path: 'Quellmoser/b1.jpg' }),
             f('I0004', 'a2.jpg', { batch: 'b1', path: 'Talvany/a2.jpg' }),
-            f('I0005', 'b2.jpg', { batch: 'b1', path: 'Quellmayer/b2.jpg' }),
+            f('I0005', 'b2.jpg', { batch: 'b1', path: 'Quellmoser/b2.jpg' }),
         ];
         expect(ids(sortNext(files, { scope: 'all', left: none }).send)).toEqual(['I0001', 'I0004', 'I0003', 'I0005', 'I0002']);
         // 30 files of one folder, then 30 of another: the second starts a batch of its own rather than split at 50.
         const big = [
             ...Array.from({ length: 30 }, (_, i) => f(`I${1000 + i}`, `a${i}.jpg`, { batch: 'b1', path: `Talvany/a${i}.jpg` })),
-            ...Array.from({ length: 30 }, (_, i) => f(`I${2000 + i}`, `b${i}.jpg`, { batch: 'b1', path: `Quellmayer/b${i}.jpg` })),
+            ...Array.from({ length: 30 }, (_, i) => f(`I${2000 + i}`, `b${i}.jpg`, { batch: 'b1', path: `Quellmoser/b${i}.jpg` })),
         ];
         const run = sortNext(big, { scope: 'all', left: none });
         expect(run.batches.map(b => b.length)).toEqual([30, 30]);
-        expect(run.batches[1].every(i => i.path!.startsWith('Quellmayer/'))).toBe(true);
+        expect(run.batches[1].every(i => i.path!.startsWith('Quellmoser/'))).toBe(true);
         // A folder bigger than a batch is split.
         const huge = Array.from({ length: 70 }, (_, i) => f(`I${3000 + i}`, `h${i}.jpg`, { batch: 'b1', path: `Ostrovid/h${i}.jpg` }));
         expect(sortNext(huge, { scope: 'all', left: none }).batches.map(b => b.length)).toEqual([50, 20]);
@@ -338,7 +338,7 @@ describe('what "Sort the next" takes and what a closed proposal leaves (spec 102
     const job = {
         files: ['I0001', 'I0002', 'I0005', 'I0006', 'I0007', 'I0008'],
         proposals: [
-            { id: 'I0001', title: 'Quellmayer wedding', links: [], why: '', sure: 'high' as const },
+            { id: 'I0001', title: 'Quellmoser wedding', links: [], why: '', sure: 'high' as const },
             { id: 'I0002', title: 'Talvanen farm', links: [], why: '', sure: 'high' as const },
             { id: 'I0005', title: 'Ostrovid letter', links: [], why: '', sure: 'medium' as const },
             { id: 'I0006', links: [], why: 'A receipt', sure: 'low' as const, unrelated: true as const },
@@ -357,8 +357,8 @@ describe('what "Sort the next" takes and what a closed proposal leaves (spec 102
     it('a row accepted counts as accepted, never as unassigned, though the file has what was proposed now', () => {
         // After the acceptance the file has the title: its row, made anew, proposes nothing.
         const titled = (id: string) => {
-            const i = item(id, { titled: true, title: 'Quellmayer wedding' });
-            return { ...i, file: { ...i.file!, title: 'Quellmayer wedding' } } as MaterialItem;
+            const i = item(id, { titled: true, title: 'Quellmoser wedding' });
+            return { ...i, file: { ...i.file!, title: 'Quellmoser wedding' } } as MaterialItem;
         };
         const after = sortRows(job, id => id === 'I0001' ? titled(id) : item(id), chip);
         expect(sortRowProposes(after[0])).toBe(false);
