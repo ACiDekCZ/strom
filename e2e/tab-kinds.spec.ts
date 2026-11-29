@@ -65,7 +65,7 @@ test('parents and a brother out of view: one "◎ family" tab in the focus look,
     await expect(bubble.locator('.badge-tooltip-group')).toHaveText(['Parents', 'Siblings']);
     await expect(bubble.locator('.badge-tooltip-name')).toHaveText(['Arbogast Zwolbrack', 'Adelgunde Zwolbrack', 'Sigwulf Zwolbrack']);
     await expect(bubble.locator('.badge-tooltip-body')).toHaveText('Family of origin: outside this view.');
-    await expect(bubble.locator('.badge-tooltip-action')).toHaveText('A click rebuilds the tree around Wolfbrecht Zwolbrack; ↩ returns to the previous view.');
+    await expect(bubble.locator('.badge-tooltip-action')).toHaveText('A click rebuilds the tree around Wolfbrecht Zwolbrack; ↩\uFE0E returns to the previous view.');
 });
 
 test('a click on "◎ family" focuses with a toast; "↩ Back" returns to the previous focus and view', async ({ page }) => {
@@ -79,7 +79,7 @@ test('a click on "◎ family" focuses with a toast; "↩ Back" returns to the pr
     await expect(toast.locator('.focus-toast-name')).toHaveText('Wolfbrecht Zwolbrack');
     await expect(page.locator('#focus-toast')).toHaveAttribute('aria-live', 'polite');
     const back = toast.getByRole('button', { name: 'Return to the previous view' });
-    await expect(back).toHaveText('↩ Back');
+    await expect(back).toHaveText('Back');
     await back.click();
     await expect.poll(() => focusOf(page)).toBe('c');
     await expect(toast).toHaveCount(0);
@@ -513,7 +513,7 @@ test.describe('one toast at a time', () => {
         await expect(box).toBeHidden();
         await expect(message).toContainText('Saved');
         const back = message.getByRole('button', { name: 'Return to the previous view' });
-        await expect(back).toHaveText('↩ Back');
+        await expect(back).toHaveText('Back');
         await expect.poll(() => toastsOnScreen(page)).toBe(1);
         // At the focus toast's place (its bottom edge)
         await expect.poll(async () => {
@@ -531,7 +531,7 @@ test.describe('one toast at a time', () => {
         await page.evaluate(() => window.Strom.UI.showUndoToast('adding Wolfbrecht'));
         await page.clock.runFor(3000); // the focus toast stands its 3 s to be read, then the pill comes
         const pill = page.locator('body > .undo-toast');
-        await expect(pill.locator('.focus-toast-back')).toHaveText('↩ Back');
+        await expect(pill.locator('.focus-toast-back')).toHaveText('Back');
         await expect(page.locator('#focus-toast .focus-toast-box')).toBeHidden();
         await expect.poll(() => toastsOnScreen(page)).toBe(1);
     });
@@ -542,7 +542,7 @@ test.describe('one toast at a time', () => {
         await page.evaluate(() => window.Strom.UI.showToast('Saved', 10000));
         await page.clock.runFor(3000); // the focus toast stands its 3 s to be read, then the message comes
         const message = page.locator('body > .toast');
-        await expect(message.locator('.undo-toast-btn, .focus-toast-back')).toHaveText(['Undo', '↩ Back']);
+        await expect(message.locator('.undo-toast-btn, .focus-toast-back')).toHaveText(['Undo', 'Back']);
         await expect(page.locator('body > .undo-toast')).toBeHidden();
         await expect.poll(() => toastsOnScreen(page)).toBe(1);
     });
@@ -569,7 +569,7 @@ test.describe('one toast at a time', () => {
         await page.clock.runFor(1000); // the message's 800 ms
         const box = page.locator('#focus-toast .focus-toast-box');
         await expect(box).toBeVisible({ timeout: 3000 });
-        await expect(box.locator('.focus-toast-back')).toHaveText('↩ Back');
+        await expect(box.locator('.focus-toast-back')).toHaveText('Back');
         await expect.poll(() => toastsOnScreen(page)).toBe(1);
     });
 

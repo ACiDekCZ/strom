@@ -242,7 +242,7 @@ export const duplicateVerdictsMethods = uiModule({
             <button type="button" class="vq-aside-head" data-vq="aside" data-type="${esc(type)}"
                 data-focus-key="aside:${esc(type)}" aria-expanded="${open}">
                 <span class="vq-aside-label">${esc(strings.treeManager.verdictsGroup(aside.length))}</span>
-                <span class="vq-chev" aria-hidden="true">${open ? '▼' : '▶'}</span>
+                <span class="vq-chev" aria-hidden="true">${open ? '▼' : '▶\uFE0E'}</span>
             </button>`;
         if (open) {
             for (const issue of aside) {

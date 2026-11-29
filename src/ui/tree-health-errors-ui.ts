@@ -921,7 +921,7 @@ export const healthErrorsMethods = uiModule({
         let html = `<div class="vq-group vq-group--${group.severity}" data-type="${esc(group.type)}">
             <button type="button" class="vq-group-head" data-vq="group" data-type="${esc(group.type)}"
                 data-focus-key="grp:${esc(group.type)}" aria-expanded="${open}">
-                <span class="vq-chev" aria-hidden="true">${open ? '▼' : '▶'}</span>
+                <span class="vq-chev" aria-hidden="true">${open ? '▼' : '▶\uFE0E'}</span>
                 <span class="vq-dot" aria-hidden="true"></span>
                 <span class="vq-group-titles">
                     <span class="vq-group-name">${esc(validationGroupTitle(group.type))}</span>
@@ -1004,7 +1004,7 @@ export const healthErrorsMethods = uiModule({
         let html = `<div class="vq-dismissed">
             <button type="button" class="vq-dismissed-head" data-vq="dismissed" data-focus-key="dismissed" aria-expanded="${open}">
                 <span class="vq-dismissed-label">${esc(s.dismissedRow(list.length))}</span>
-                <span class="vq-chev" aria-hidden="true">${open ? '▼' : '▶'}</span>
+                <span class="vq-chev" aria-hidden="true">${open ? '▼' : '▶\uFE0E'}</span>
             </button>`;
         if (open) {
             const sends = this.qualitySendsToResearch(treeId);

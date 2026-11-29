@@ -664,6 +664,10 @@
             --diff-del-text: #e8b6ab;
         }
 
+        /* Arrows and symbols that also exist as emoji (↗ ↔ ▶ ⚙ …) stay text: iOS and Android
+           painted them as colour emoji where the font lacks them (1129); an explicit U+FE0F still wins. */
+        html { font-variant-emoji: text; }
+
         body {
             font-family: var(--font-sans);
             background: var(--bg);
@@ -18958,6 +18962,9 @@
             font-size: 20px; cursor: pointer;
             box-shadow: var(--shadow-sm);
         }
+        /* ↩ / ↪ are drawn (src/icons.ts back / forward): the characters were emoji on iOS and Android (1129). */
+        .focus-nav-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+        .focus-nav-icon { display: block; vertical-align: 0; }
         .focus-back-btn { left: 16px; }
         .focus-forward-btn { left: 68px; }
         /* The legend shares this corner (T54 H1, as on a phone since spec 082 K1.2): it keeps its
@@ -19010,6 +19017,7 @@
         }
         @media (hover: hover) { .focus-toast-back:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); } }
         .focus-toast-back:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        .focus-toast-back .ui-icon { width: 1.15em; height: 1.15em; vertical-align: -0.22em; margin-right: 4px; }
         @media (prefers-reduced-motion: reduce) { .focus-toast-box { transition: none; transform: none; } }
         body.view-mode-print .focus-toast,
         body.slideshow-mode .focus-toast,
@@ -39241,9 +39249,9 @@
     </div>
 
     <button id="focus-back-btn" class="focus-nav-btn focus-back-btn" style="display:none;"
-        onclick="window.Strom.TreeRenderer.goBack()" data-i18n-title="focus.back" data-i18n-aria-label="focus.back">↩</button>
+        onclick="window.Strom.TreeRenderer.goBack()" data-i18n-title="focus.back" data-i18n-aria-label="focus.back"><svg class="ui-icon focus-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button>
     <button id="focus-forward-btn" class="focus-nav-btn focus-forward-btn" style="display:none;"
-        onclick="window.Strom.TreeRenderer.goForward()" data-i18n-title="focus.forward" data-i18n-aria-label="focus.forward">↪</button>
+        onclick="window.Strom.TreeRenderer.goForward()" data-i18n-title="focus.forward" data-i18n-aria-label="focus.forward"><svg class="ui-icon focus-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button>
     <div id="focus-toast" class="focus-toast" role="status" aria-live="polite"></div>
     <div id="window-notice" class="window-notice"></div>
     <div id="window-notice-status" class="window-notice-status" role="status" aria-live="polite"></div>
@@ -40073,7 +40081,7 @@
                     <input type="text" id="rel-birthplace" autocomplete="off">
                 </div>
                 <button type="button" id="rel-expand-btn" class="expand-btn">
-                    <span class="expand-icon">▶</span> <span data-i18n="labels.moreInfo"></span>
+                    <span class="expand-icon">▶&#xFE0E;</span> <span data-i18n="labels.moreInfo"></span>
                 </button>
                 <div id="rel-extended-fields" class="extended-fields">
                     <div class="form-row">

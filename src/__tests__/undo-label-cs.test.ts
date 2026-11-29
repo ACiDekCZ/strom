@@ -17,7 +17,7 @@ describe('undo label', () => {
         expect(strings.auditLog.undoAction('úprava osoby Jan')).toBe('Vrátit: úprava osoby Jan');
         expect(strings.danger.undoHint).toBe('Smazání jde vrátit tlačítkem Vrátit.');
         // The return to the previous view keeps its "Zpět"
-        expect(strings.focus.focusToastBack).toBe('↩ Zpět');
+        expect(strings.focus.focusToastBack).toBe('Zpět');
     });
 
     it('keeps "Undo" / "Rückgängig" apart from "Back" / "Zurück" in en and de', () => {

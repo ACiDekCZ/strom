@@ -99,7 +99,7 @@ export type IconName =
     | 'trash' | 'pencil' | 'book' | 'file' | 'folder' | 'info' | 'check'
     | 'star' | 'pin' | 'timer' | 'play' | 'pause' | 'user' | 'lock' | 'chevron-down'
     | 'file-unsaved' | 'file-saved' | 'alert-triangle' | 'image' | 'image-off' | 'home' | 'home-filled'
-    | 'users' | 'list';
+    | 'users' | 'list' | 'back' | 'forward';
 
 /** Stroked 24×24 drawings (same stroke language as the chain/figures glyphs). */
 const ICON_PATHS: Record<IconName, string> = {
@@ -139,6 +139,9 @@ const ICON_PATHS: Record<IconName, string> = {
     // "Focus default person" (spec 111): a house; filled (the door cut out) when the default person is in focus.
     home: '<path d="M3 11 12 3.5 21 11"/><path d="M5.5 9.5V20h4.5v-5.5h4V20h4.5V9.5"/>',
     'home-filled': '<path d="M3 11 12 3.5 21 11"/><path d="M5.5 9.6 12 4.4l6.5 5.2V20h-4.5v-5.5h-4V20H5.5z" fill="currentColor" stroke="none"/>',
+    // The view's history (↩ / ↪ drawn, not the characters: iOS and Android paint those as emoji, 1129).
+    back: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
+    forward: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/>',
 };
 
 interface IconOptions {

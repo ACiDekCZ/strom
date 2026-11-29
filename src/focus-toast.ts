@@ -21,6 +21,7 @@
 
 import { strings } from './strings.js';
 import { addLender, removeLender } from './toast-slot.js';
+import { iconSvg } from './icons.js';
 
 export const FOCUS_TOAST_MS = 5000;
 const PAN_SLOP = 8;
@@ -113,7 +114,7 @@ export function showFocusToast(name: string, back: () => void, message: (name: s
     el.innerHTML = `<span class="focus-toast-glyph" aria-hidden="true">◎</span>`
         + `<span class="focus-toast-msg">${escapeHtml(before)}<strong class="focus-toast-name">${escapeHtml(name)}</strong>${escapeHtml(after)}</span>`
         + `<span class="focus-toast-sep" aria-hidden="true"></span>`
-        + `<button type="button" class="focus-toast-back" aria-label="${escapeHtml(strings.focus.focusToastAria)}">${escapeHtml(strings.focus.focusToastBack)}</button>`;
+        + `<button type="button" class="focus-toast-back" aria-label="${escapeHtml(strings.focus.focusToastAria)}">${iconSvg('back', { size: 16 })}${escapeHtml(strings.focus.focusToastBack)}</button>`;
     el.querySelector('.focus-toast-back')?.addEventListener('click', (e) => {
         e.stopPropagation();
         hideFocusToast();

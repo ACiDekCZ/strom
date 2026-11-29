@@ -2196,7 +2196,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         unlink: 'Odłącz',
         undo: 'Cofnij',
         goToFamily: 'Przejdź do rodziny',
-        goBackHint: 'Powrót przyciskiem ↩ lub Alt+←',
+        goBackHint: 'Powrót przyciskiem ↩\uFE0E lub Alt+←',
         showFromIsland: 'Pokaż połączone z drzewem',
         islandTo: (h: string, v: string, who: string, year: number | null) => `${h} ${v} · do osoby ${who}${year ? ` (${year})` : ''}`,
         people: (n: number) => `+ ${nPl(n, 'osoba', 'osoby', 'osób')}`,

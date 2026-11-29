@@ -442,7 +442,7 @@ test.describe('linked in the view only: "+ family" and the curve’s pill', () =
         await expect(items.nth(0).locator('.view-link-menu__label')).toHaveText('Show as linked');
         await expect(items.nth(0).locator('.view-link-menu__hint')).toHaveText('H0022 B · Jakub Horák and Marie Pokorná, + 5 people');
         await expect(items.nth(1).locator('.view-link-menu__label')).toHaveText('Go to the family');
-        await expect(items.nth(1).locator('.view-link-menu__hint')).toHaveText('Back with ↩ or Alt+←');
+        await expect(items.nth(1).locator('.view-link-menu__hint')).toHaveText('Back with ↩\uFE0E or Alt+←');
         // Arrows move, Esc closes and gives the keyboard back.
         await expect(items.nth(0)).toBeFocused();
         await page.keyboard.press('ArrowDown');
