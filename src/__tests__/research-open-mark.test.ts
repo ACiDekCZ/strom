@@ -73,3 +73,24 @@ describe('the "opens in the research" mark (§6)', () => {
         }
     });
 });
+
+describe('the label keeps the space before its last word (1129-snimky-333-fb)', () => {
+    it('the label text sits in no flex box: a flex container drops the space that ends its first text run', async () => {
+        const { readFileSync } = await import('node:fs');
+        const { resolve } = await import('node:path');
+        const html = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
+        // One rule a line in the stylesheet: a rule whose own subject is the label text must not make it a flex box.
+        const flexed = html.split('\n').filter(line => {
+            const rule = /^\s*([^{}]+)\{([^}]*)\}/.exec(line);
+            if (!rule || !/display:\s*(?:inline-)?flex\b/.test(rule[2])) return false;
+            return rule[1].split(',').some(sel => /\.research-open-text\s*$/.test(sel.trim()));
+        }).map(line => line.trim());
+        expect(flexed).toEqual([]);
+    });
+
+    it('the head ends with the space: "New line" is "New " + "line" with the mark', () => {
+        setLanguage('en');
+        const html = researchOpenLabel('New line');
+        expect(html).toMatch(/^<span class="research-open-text">New <span class="research-open-nowrap">line/);
+    });
+});

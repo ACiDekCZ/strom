@@ -30643,7 +30643,9 @@
         .kst-step-act .tov-disabled-hint { max-width: 220px; }
         .kst-step-act .tov-btn { display: inline-flex; align-items: center; }
         .kst-more { align-self: flex-start; margin-top: 8px; }
-        .tov-btn .research-open-text, .stv-btn .research-open-text { display: inline-flex; align-items: center; }
+        /* Inline, never flex: a flex container drops the space that ends its first text run ("Nová linie" read "Noválinie"). */
+        .tov-btn .research-open-text, .stv-btn .research-open-text { display: inline; }
+        .tov-btn .research-open-text .research-open-mark, .stv-btn .research-open-text .research-open-mark { vertical-align: -2px; }
         .kst-filter { display: flex; flex-wrap: wrap; gap: 6px; }
         .kst-filter .sel-opt { height: 30px; padding: 0 10px; font: inherit; font-size: 13px; cursor: pointer; }
         .kst-grp { display: flex; flex-direction: column; }
