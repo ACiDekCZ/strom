@@ -897,7 +897,7 @@ export const materialViewerMethods = uiModule({
         const portrait = item.origin === 'tree'
             ? (item.attachment ? this.materialPortraitOffer(item, attachmentOwner(item.attachment.id)?.id ?? null, ctx?.caps ?? null) : null)
             : this.materialPortraitOffer(item, st.ctx.personId ?? this.materialContextPerson(), ctx?.caps ?? null);
-        if (portrait && !isPortraitSource && !this.materialPortraitShown(item, portrait.personId)) {
+        if (portrait && !DataManager.isBrowse() && !isPortraitSource && !this.materialPortraitShown(item, portrait.personId)) {
             const forId = portrait.personId;
             action(m.useAsPortrait, () => {
                 closeImageViewer();

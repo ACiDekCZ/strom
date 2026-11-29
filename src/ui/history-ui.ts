@@ -51,6 +51,7 @@ import { loadHistoryCache, saveHistoryCache, loadHideQueue, saveHideQueue } from
 import { onBridgeStatus } from './research-sync-ui.js';
 import { uiModule } from './module.js';
 import { applyPend, endPend, isPend, pendStatusEl, startPend } from './switch-pend.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 /** The layer's switch in Settings while switching it on reads the history (6.1, B170). */
 const HISTORY_LAYER_PEND = 'history-layer';
@@ -585,6 +586,8 @@ export const historyMethods = uiModule({
      * a toast with "Undo". Allowed in a locked tree (not an edit of the tree).
      */
     hideHistoryItem(personId: string, item: LifelineHistoryItem, scope: HistoryHideScope): void {
+        // View mode (spec 153 §6): history is not hidden (H4).
+        if (!guardEdit('edit')) return;
         const h = strings.history;
         const op: HistoryHideOp = scope === 'tree' ? { event: item.ev.id, tree: true, at: nowIso() }
             : { event: item.ev.id, personId, ...(this.historyPersonRefn(personId) ? { personRefn: this.historyPersonRefn(personId) } : {}), at: nowIso() };

@@ -57,6 +57,7 @@ import { barHtml } from './prog-bar.js';
 import { scopePersonIds as mapScopePersonIds, type ViewScope as MapScope } from '../view-scope.js';
 import { getSelection, selectionIds, selectionText } from './view-selection-ui.js';
 import { PLACES_OPEN_ACTION, satResearchForward, type PlacesOpenArgs } from '../windows/window-sat-research.js';
+import { guardEdit } from './browse-mode-ui.js';
 /** A place that has coordinates and therefore something to draw. */
 export interface MappedPlace {
     key: string;
@@ -2199,6 +2200,8 @@ export const mapMethods = uiModule({
     },
 
     async startGeocoding(): Promise<void> {
+        // View mode (spec 153 §6): no looking up of locations.
+        if (!guardEdit('edit')) return;
         const missing = this.mapMissingPlaces();
         if (missing.length === 0 || this.mapGeocoding) return;
         if (!await this.confirmGeocoding(missing.length)) return;

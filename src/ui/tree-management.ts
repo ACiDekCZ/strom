@@ -335,7 +335,9 @@ export const treeManagementMethods = uiModule({
             `;
         }
         // The browser keeps the page from the research programs: said once, above Manage trees.
-        if (this.otherResearchEnabled()) html += this.treeSwitcherBlockedHtml();
+        // View mode (spec 153 §6): the trees only — no import, new tree or Manage trees.
+        const browse = DataManager.isBrowse();
+        if (this.otherResearchEnabled() && !browse) html += this.treeSwitcherBlockedHtml();
         dropdown.classList.toggle('with-research', this.treeSwitcherWide());
 
         // The switcher is trees only: view/tree actions live in the ⋯ actions
@@ -348,7 +350,7 @@ export const treeManagementMethods = uiModule({
             ${this.phoneResearchActive() ? `<div class="tree-switcher-quiet" id="tree-switcher-no-load">${this.escapeHtml(strings.deviceResearch.switchNoLoad)}</div>` : ''}
             <div class="tree-switcher-quiet" id="tree-switcher-not-here">${this.escapeHtml(deviceTreesNotHere())}</div>
         `;
-        else html += `
+        else if (!browse) html += `
             <div class="tree-switcher-divider"></div>
             <div class="tree-switcher-action edit-only" id="tree-switcher-import" role="menuitem" tabindex="0" onclick="window.Strom.UI.treeSwitcherImport()">
                 ${strings.treeSwitcher.import}
@@ -372,6 +374,24 @@ export const treeManagementMethods = uiModule({
         this.refreshTreeSwitcherDot();
     },
 
+    /**
+     * ⋯ in view mode (spec 153 §6): Anniversaries · Lists of people · Materials · Sources, then the outputs,
+     * the overview, help and Settings (the hiding in CSS, body.browse-mode); under the View mode row the
+     * quiet note "The tree follows the research." while it does (§5). Back in editing, today's order.
+     */
+    syncBrowseActionsMenu(): void {
+        const browse = DataManager.isBrowse();
+        const note = document.getElementById('actions-browse-follow');
+        if (note) note.hidden = !(browse && DataManager.isLiveFollowing());
+        const ann = document.getElementById('actions-ann-row');
+        const sources = document.getElementById('actions-sources-row');
+        const materials = document.getElementById('actions-materials-row');
+        const lists = document.getElementById('actions-lists-row');
+        if (!ann || !sources || !materials || !lists) return;
+        // Editing: Anniversaries · Sources · Materials · Lists; view mode: Anniversaries · Lists · Materials · Sources.
+        if (browse) { ann.after(lists); lists.after(materials); materials.after(sources); }
+        else { ann.after(sources); sources.after(materials); materials.after(lists); }
+    },
     /**
      * Refresh the anniversaries signal on whichever action trigger is visible:
      * a dot on the desktop ⋯ button and the mobile bottom-bar "More" tab, plus
@@ -432,12 +452,14 @@ export const treeManagementMethods = uiModule({
         if (materialsRow) {
             const on = this.isMaterialsMenuOffered();
             materialsRow.style.display = on ? '' : 'none';
-            const n = on ? this.materialsAppCount() : 0;
+            const n = on ? this.materialsMenuCount() : 0;
             const val = document.getElementById('actions-materials-count');
             if (val) val.textContent = on ? n.toLocaleString(getCurrentLanguage()) : '';
             if (on) materialsRow.setAttribute('aria-label', `${strings.materials.menu} ${n.toLocaleString(getCurrentLanguage())}`);
             else materialsRow.removeAttribute('aria-label');
         }
+        // View mode (spec 153 §6): its own set of rows and "The tree follows the research.".
+        this.syncBrowseActionsMenu();
         // Strom Research "New" label on its menu row.
         this.refreshResearchNewMarker();
         this.refreshUndoRedoToolbar();
@@ -724,6 +746,8 @@ export const treeManagementMethods = uiModule({
      * without a way to manage sources they already have.
      */
     isSourcesMenuOffered(): boolean {
+        // View mode (spec 153 §6): the catalog to read, when the tree has a source.
+        if (DataManager.isBrowse()) return !DataManager.isViewMode() && Object.keys(DataManager.getData().sources ?? {}).length > 0;
         if (DataManager.isReadOnly()) return false;
         const any = Object.keys(DataManager.getData().sources ?? {}).length > 0;
         // A followed tree: read-only, with deleting through its research (spec 117 §1), when that is offered.
@@ -736,7 +760,14 @@ export const treeManagementMethods = uiModule({
     },
     /** The Actions menu's Materials (a tree without a research that lists them; spec 102 §1). */
     isMaterialsMenuOffered(): boolean {
+        // View mode (spec 153 §6): here also beside a research (its menu is not offered), when there are any.
+        if (DataManager.isBrowse()) return this.materialsWindowOn() && this.materialsMenuCount() > 0;
         return this.materialsWindowOn() && !this.materialsListOn();
+    },
+    /** The number on ⋯ › Materials: the tree's files, in view mode the research's listed ones beside a research. */
+    materialsMenuCount(): number {
+        if (DataManager.isBrowse() && this.materialsListOn()) return this.materialsTotalCount() ?? 0;
+        return this.materialsAppCount();
     },
     /** ⋯ › Materials: the tree's own files (spec 102 §1). */
     treeActionMaterials(): void {
@@ -825,10 +856,11 @@ export const treeManagementMethods = uiModule({
                     run: () => { if (tree.id !== activeId) void this.switchToTree(tree.id); },
                 };
             }) },
-            { divider: true, lead: blocked, rows: [
+            // View mode (spec 153 §6): the trees only.
+            ...(DataManager.isBrowse() ? [] : [{ divider: true, lead: blocked, rows: [
                 ...(DataManager.isReadOnly() ? [] : [{ label: strings.treeSwitcher.import, id: 'tree-sheet-import', run: () => this.showImportDialog() }]),
                 { label: strings.treeManager.manageTreesTitle, value: '\u203a', run: () => this.showTreeManagerDialog() },
-            ] },
+            ] }]),
         ]);
         // The other trees' research state: asked now unless fresh.
         this.kickOtherResearch();

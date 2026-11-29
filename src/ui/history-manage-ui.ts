@@ -39,6 +39,7 @@ import { undoInToast } from './toast.js';
 import { historyOriginPendKey } from './history-kinds-ui.js';
 import { endPend, isPend, pendAttrs, pendRefusalHtml, pendStatusHtml, startPend, type PendRefusal } from './switch-pend.js';
 import { busyButtonHtml, busySpinHtml, runBusy } from './busy.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 /**
  * A row's link in text ("Search again", "Map automatically", §5, 5b): its 12 px slot drawn from the start, so
@@ -222,6 +223,8 @@ export const historyManageMethods = uiModule({
 
     /** A menu or link opening it (string arguments for inline handlers). */
     openHistoryManageFrom(from: string): void {
+        // View mode (spec 153 §6): History of places is not offered (H4, H5).
+        if (!guardEdit('edit')) return;
         if (from === 'legend') this.closeLifelineHistoryPopups();
         if (from === 'hidden') this.openHistoryManage({ tab: 'hidden' });
         else this.openHistoryManage({ tab: 'regions' });

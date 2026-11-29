@@ -851,6 +851,8 @@ export const materialsWindowMethods = uiModule({
      * Without source | In the tree, Only in the archive (beside an archive).
      */
     mwReviewChips(toggle: (act: string, label: string, on: boolean) => string, cls = 'mw-chips mw-chips-review'): string {
+        // View mode (spec 153 §4, §6): no chips of the check (F6) or the agent's sorting (F5).
+        if (DataManager.isBrowse()) return '';
         const w = win!;
         const m = strings.materials;
         const f = w.filters;
@@ -1574,7 +1576,8 @@ export const materialsWindowMethods = uiModule({
 
     mwSelectKeys(keys: string[]): void {
         const w = win;
-        if (!w) return;
+        // View mode (spec 153 §6): no selection, so no bulk actions (F4).
+        if (!w || DataManager.isBrowse()) return;
         w.selecting = true;
         for (const k of keys) if (!this.mwWaits(this.mwItem(k))) w.selected.add(k);
         this.mwSelectionChanged();
@@ -1583,7 +1586,7 @@ export const materialsWindowMethods = uiModule({
     /** Selecting is offered for an editable tree (its own files) and for a research that can assign. */
     mwCanSelect(): boolean {
         const ctx = this.materialsWindowContext();
-        return !!ctx && (ctx.caps.assign || !DataManager.isReadOnly());
+        return !!ctx && !DataManager.isBrowse() && (ctx.caps.assign || !DataManager.isReadOnly());
     },
 
     /**
@@ -2041,7 +2044,8 @@ export const materialsWindowMethods = uiModule({
         const folder = data.folder ? group?.folders.find(f => f.key === data.folder) : undefined;
         if (!group || !ctx) return;
         const m = strings.materials;
-        const actions = this.mwBatchActions(group, folder);
+        // View mode (spec 153 §6): a batch's menu offers nothing that writes or goes to the research.
+        const actions = this.mwBatchActions(group, folder).filter(a => !DataManager.isBrowse() || !(a.writes || a.id === 'sort' || a.id === 'research' || a.id === 'select'));
         pop.innerHTML = actions.map(a => {
             const divider = a.divider ? '<div class="materials-item-menu-divider" role="separator"></div>' : '';
             // A read-only tree (locked, a newer version's data, an exported page) writes nothing (spec 102 §12g).
@@ -2586,6 +2590,7 @@ export const materialsWindowMethods = uiModule({
             case 'view-grid': this.mwSetView('grid'); return;
             case 'view-list': this.mwSetView('list'); return;
             case 'select':
+                if (DataManager.isBrowse()) return;
                 if (w.selecting) this.clearMaterialsSelection();
                 else { w.selecting = true; this.mwSelectionChanged(); }
                 return;

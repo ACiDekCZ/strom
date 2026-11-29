@@ -634,6 +634,11 @@ export const housesMethods = uiModule({
      */
     openHouseRowMenu(btn: HTMLElement, h: TreeHouse): void {
         const s = strings.houses;
+        // View mode (spec 153 §6): the house page only.
+        if (DataManager.isBrowse()) {
+            this.openHousesMenu(btn, s.rowMenu(houseTitle(h)), [[{ key: 'page', label: s.pageItem, run: () => this.openHouse(h.id, MODAL_ID) }]]);
+            return;
+        }
         const go: HouseMenuItem[] = [
             { key: 'page', label: s.pageItem, run: () => this.openHouse(h.id, MODAL_ID) },
             ...(this.houseOnMapPossible(h, this.housePageResearch(h))

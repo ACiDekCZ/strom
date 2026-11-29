@@ -361,6 +361,11 @@ export const storyCompareMethods = uiModule({
      * app's dialogs cannot reach it), with the same decision footer.
      */
     wireBookStoryCompare(doc: Document): void {
+        // View mode (spec 153 §6, I1): the book to read, no comparing or taking over of a story.
+        if (DataManager.isBrowse()) {
+            doc.querySelectorAll('[data-story-compare]').forEach(b => b.remove());
+            return;
+        }
         doc.querySelectorAll<HTMLButtonElement>('[data-story-compare]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const dialog = doc.getElementById(btn.dataset.storyCompare ?? '') as HTMLDialogElement | null;

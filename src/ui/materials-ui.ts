@@ -273,6 +273,9 @@ const ACTION_LABEL: Record<MaterialActionId, () => string> = {
     makeSource: () => strings.materials.makeSource,
 };
 
+/** What an item's ⋯ menu offers in view mode (spec 153 §6): nothing that writes or goes to the research. */
+const BROWSE_ITEM_ACTIONS: readonly MaterialActionId[] = ['open', 'showInBatch', 'download'];
+
 /** Where the item's ⋯ menu draws a line above (the research's writes, then the rest). */
 const DIVIDER_BEFORE: MaterialActionId[] = ['openSystem', 'removeFromTree'];
 
@@ -932,7 +935,9 @@ export const materialsMethods = uiModule({
             .filter(a => !(a.id === 'edit' && !['on', 'off'].includes(materialDetailsEdit(item, ctx) ?? '')))
             // Use as portrait: a person who can change, and not the portrait's source already (spec 107 §4).
             .filter(a => !(a.id === 'useAsPortrait' && (!this.currentId || !canEditPortrait(this.currentId)
-                || this.materialPortraitShown(item, this.currentId))));
+                || this.materialPortraitShown(item, this.currentId))))
+            // View mode (spec 153 §6): only to read — open, show in its batch, download.
+            .filter(a => !DataManager.isBrowse() || BROWSE_ITEM_ACTIONS.includes(a.id));
         const menu = document.createElement('div');
         menu.id = MENU_ID;
         menu.className = 'materials-item-menu';

@@ -244,6 +244,8 @@ import { tourMethods, TourStepDef } from './tour.js';
 import { releaseNotesMethods } from './release-notes-ui.js';
 import { helpMethods } from './help-ui.js';
 import { showcaseOpenMethods } from './showcase-open-ui.js';
+// View mode on the screens (spec 153 §4–§6): redrawn on strom:browse-changed.
+import { browseScreensMethods } from './browse-screens-ui.js';
 import { setUIGetter } from '../ui-ref.js';
 import { setHouseResearchSource } from '../validation.js';
 
@@ -1398,6 +1400,10 @@ Object.assign(UIClass.prototype, helpMethods);
 type ShowcaseOpenMethods = typeof showcaseOpenMethods;
 export interface UIClass extends ShowcaseOpenMethods {}
 Object.assign(UIClass.prototype, showcaseOpenMethods);
+
+type BrowseScreensMethods = typeof browseScreensMethods;
+export interface UIClass extends BrowseScreensMethods {}
+Object.assign(UIClass.prototype, browseScreensMethods);
 
 export const UI = new UIClass();
 

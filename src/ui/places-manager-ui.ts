@@ -55,6 +55,7 @@ import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import type { MapScope } from './map-ui.js';
 import { helpMark } from './help-mark.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 /** From this many persons the cleanup's working state shows at once (its save runs past 120 ms, B43). */
 const CLEAN_AT_ONCE_PERSONS = 5000;
@@ -183,6 +184,8 @@ export const placesManagerMethods = uiModule({
      */
     showPlacesManager(focusKey?: string, parentDialogId?: string, scope?: MapScope,
         opts: { keepFilter?: boolean; unplaced?: boolean; focus?: PlaceFocus } = {}): void {
+        // View mode (spec 153 §6): Places is not offered.
+        if (!guardEdit('edit')) return;
         // Opened from the map (it follows the map's scope), the dialog shows that scope and changes it;
         // a redraw keeps what the open decided.
         if (!opts.keepFilter) managerFromMap = scope === undefined && !parentDialogId;

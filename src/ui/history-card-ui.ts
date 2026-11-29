@@ -33,6 +33,7 @@ import { yearRangeHtml } from '../person-page.js';
 import type { Source } from '../types.js';
 import type { PersonHistoryView, HistoryHideScope } from './history-ui.js';
 import { uiModule } from './module.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 /** A year group of the layer, ready to go between the person's rows. */
 export interface LifelineHistoryGroupHtml {
@@ -710,6 +711,8 @@ export const historyCardMethods = uiModule({
      * with "Cancel". No confirmation; a locked tree may hide too.
      */
     showLifelineHistoryMenu(index: number, anchor: HTMLElement): void {
+        // View mode (spec 153 §6): history is not hidden (H4).
+        if (!guardEdit('edit')) return;
         const item = rowItems[index];
         const personId = this.currentId;
         if (!item || !personId) return;

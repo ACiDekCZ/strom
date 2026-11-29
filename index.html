@@ -11087,6 +11087,43 @@
         .share-welcome .vw-quiet { margin-top: 10px; text-align: center; }
         .gift-zip-tot + .vw-quiet, .vw-quiet.vw-gift-app { margin-top: 8px; }
 
+        /* View mode (153): checks, research, screens */
+        /* §6 ⋯: Anniversaries · Lists · Materials · Sources (JS order, syncBrowseActionsMenu) · Export · For the family ›
+           · Tree overview · help · Settings; no Tree ›, Research or the research tree's export reminder. */
+        body.browse-mode .actions-menu-dropdown :is(#research-menu-row, #actions-tree-wrap, #actions-export-reminder) { display: none !important; }
+        body.browse-mode .actions-menu-dropdown #actions-view-overview-row { display: flex !important; }
+        body.browse-mode .actions-menu-dropdown #actions-view-overview-row + .tree-switcher-divider { display: none !important; }
+        /* The source catalog row is no edit-only row any more (it is shown to read in view mode): the frozen pages keep it hidden. */
+        body:is(.view-mode, .data-locked, .data-newer) #actions-sources-row { display: none !important; }
+        .actions-menu-dropdown .vw-follow[hidden] { display: none; }
+        /* §6 Export: no linking to a file and no unlinking. */
+        body.browse-mode .menu-option:is([onclick*="attachSaveToFile"], [onclick*="unlinkActiveTreeFile"]) { display: none !important; }
+        /* §8 Settings: no research or history of places settings, no experiments, rules of the import guide,
+           encryption, change log or duplicate suggestions; the rest (look, language, cards, fan, notices) stays. */
+        body.browse-mode #settings-modal :is(#research-edge-settings, #view-links-settings, #history-setting-status, #history-kinds, #history-manage-link,
+            #settings-group-research-live, #settings-group-research-follow, #settings-experiments, #merge-rules-row,
+            .settings-row:has(> :is(#history-setting-toggle, #encryption-toggle, #audit-log-toggle, #suggest-duplicates-toggle))) { display: none !important; }
+        /* §4 Table: no legend of the marks; §6 Materials: no selecting (F4); Map: no lookup, confirming, Places or "without a place". */
+        body.browse-mode :is(.tv-legend-btn, .mw-select, .pm-lifeline-hmore) { display: none !important; }
+        body.browse-mode #map-status > button { display: none !important; }
+        /* §6 An empty tree: the sentence and Edit only (no adding, import, sample or research). */
+        .vw-empty { display: none; }
+        body.browse-mode:not(.data-locked) #empty-state > :not(.vw-empty) { display: none !important; }
+        body.browse-mode:not(.data-locked) #empty-state > .vw-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 80px 24px; text-align: center; }
+        .vw-empty p { margin: 0; font-family: var(--font-serif); font-size: 18px; color: var(--text-light); }
+        .vw-empty button.vw-edit-plain {
+            height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: transparent;
+            color: var(--text); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+        }
+        .vw-empty .vw-edit-plain svg { width: 14px; height: 14px; flex: none; }
+        .vw-empty button.vw-edit-plain:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) { .vw-empty button.vw-edit-plain:hover { background: var(--hover-bg); } }
+        @media (max-width: 640px) { body.browse-mode:not(.data-locked) #empty-state > .vw-empty { padding: 56px 16px; } }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            body.browse-mode:not(.data-locked) #empty-state > .vw-empty { padding: 24px 16px; }
+        }
+        @media (pointer: coarse) { .vw-empty button.vw-edit-plain { height: 44px; padding: 0 18px; } }
+
         /* Lock styles */
         .person-card.locked .add-btn { display: none !important; }
         .person-card.locked .rel-link-icon { display: none !important; }
@@ -38861,6 +38898,8 @@
                     <span class="vw-mode-text"><span data-i18n="viewMode.browse"></span><span class="vw-mode-desc" data-i18n="viewMode.browseDesc"></span></span>
                     <span class="osw" aria-checked="false" aria-hidden="true"><span class="osw-track"></span></span>
                 </div>
+                <!-- View mode on a tree following a live research (spec 153 §5): the note in place of the live panel. -->
+                <p id="actions-browse-follow" class="vw-follow" role="note" data-i18n="viewMode.follows" hidden></p>
                 <div id="actions-browse-divider" class="tree-switcher-divider" hidden></div>
                 <!-- Ordered by how often each is used (menu 1020): the tree's
                      dates and sources, the outputs, the tree itself, Settings
@@ -38869,8 +38908,8 @@
                     <span data-i18n="anniversaries.menu"></span>
                     <span id="actions-ann-badge" class="tree-switcher-badge" style="display:none;"></span>
                 </div>
-                <!-- Source catalog: shown with advanced fields on, or once the tree has a source. -->
-                <div class="tree-switcher-action edit-only" id="actions-sources-row" style="display:none;" onclick="window.Strom.UI.treeActionSources()" tabindex="0" role="menuitem">
+                <!-- Source catalog: shown with advanced fields on, or once the tree has a source (in view mode only then, to read). -->
+                <div class="tree-switcher-action" id="actions-sources-row" style="display:none;" onclick="window.Strom.UI.treeActionSources()" tabindex="0" role="menuitem">
                     <span data-i18n="sources.menu"></span>
                 </div>
                 <!-- Materials (spec 102 §1): every tree without a research that lists them (with one: the Research menu); a locked or newer tree shows it too, without edits. -->
@@ -39140,6 +39179,11 @@
                     <button class="link" onclick="window.Strom.UI.tryShowcase()"><span data-i18n="sample.tryTitle"></span><span class="es-arrow" aria-hidden="true"> &rarr;</span></button>
                     <button class="link" onclick="window.Strom.UI.loadDemoTree()"><span data-i18n="demo.tryDemoSmall"></span><span class="es-arrow" aria-hidden="true"> &rarr;</span></button>
                 </div>
+            </div>
+            <!-- View mode on an empty tree (spec 153 §6, L7): the sentence and Edit only. -->
+            <div class="vw-empty" id="vw-empty">
+                <p data-i18n="viewMode.empty"></p>
+                <button type="button" class="vw-edit-plain" onclick="window.Strom.UI.leaveBrowse()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-.8L19 8.2a2 2 0 0 0-2.8-2.8L3.8 16z"/><path d="M14 7l3 3"/></svg><span data-i18n="viewMode.edit"></span></button>
             </div>
             <!-- Locked local data (body.data-locked): no add/demo offers, only Unlock. -->
             <div class="empty-state-text empty-state-locked" id="empty-state-locked">
