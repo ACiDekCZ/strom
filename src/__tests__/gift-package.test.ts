@@ -15,7 +15,7 @@ import type { PersonId, StromData } from '../types.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftLang, type GiftParts, type GiftSettings } from '../gift-tree.js';
 import { giftProtectedData } from '../gift-tree.js';
 import {
-    buildGiftBatch, buildGiftPackage, estimateGiftSize, giftFanShape, giftFileNames, giftStepsFor, GiftOutOfMemory, isOutOfMemory,
+    buildGiftBatch, buildGiftPackage, estimateGiftSize, giftFanPoster, giftFanShape, giftFileNames, giftStepsFor, GiftOutOfMemory, isOutOfMemory,
     type GiftCoverInfo, type GiftPackageEnv, type GiftProgress,
 } from '../gift-package.js';
 import { blobBytes, hasUnzip, readZipEntries, unzipTest, zipFiles } from './helpers/zip-read.js';
@@ -112,6 +112,24 @@ describe('file names (§5)', () => {
         expect(n.zip).toMatch(/\.zip$/);
         expect(n.zip.startsWith('My-gift- -2026')).toBe(true);
         expect(giftFileNames('en', odd, 2026).folder).not.toMatch(/[/\\:*?"<>|]/);
+    });
+});
+
+describe('the fan\'s SVG names every ancestor (1129)', () => {
+    it('ten rings: the outer rings, too narrow for the print minimum, carry their names (smaller)', () => {
+        const persons: Record<string, unknown> = {};
+        for (let n = 1; n < 2 ** 11; n++) {
+            persons[`a${n}`] = {
+                id: `a${n}`, firstName: n % 2 ? 'Velmira' : 'Brenhold', lastName: 'Bramwick', gender: n === 1 || n % 2 === 0 ? 'male' : 'female',
+                isPlaceholder: false, parentIds: n < 2 ** 10 ? [`a${2 * n}`, `a${2 * n + 1}`] : [], childIds: [], partnerships: [],
+            };
+        }
+        const data = { persons, partnerships: {} } as unknown as StromData;
+        const poster = giftFanPoster(data, 'a1' as PersonId, 'en', { generations: 10, shape: 'half' })!;
+        const sectors = poster.svg.split('<g class="fan-sector').slice(1).filter(g => /data-fan-ahnentafel="(\d+)"/.test(g));
+        expect(sectors).toHaveLength(2046);
+        const unnamed = sectors.filter(g => !/<text/.test(g.split('<title>')[0])).map(g => /data-fan-ahnentafel="(\d+)"/.exec(g)![1]);
+        expect(unnamed).toEqual([]);
     });
 });
 

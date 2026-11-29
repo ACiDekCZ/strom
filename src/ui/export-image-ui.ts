@@ -11,7 +11,7 @@ import { strings } from '../strings.js';
 import {
     buildTreeSvg, computeBounds, escapeXml, PosterOptions, PosterFooterMeta, posterFooterHeight, POSTER_PADDING, PNG_SCALE,
 } from '../export-image.js';
-import { buildFanModel, buildFanPosterSvg, fanPosterGeometry, fanLineages } from '../fan-chart.js';
+import { buildFanModel, buildFanPosterSvg, fanPosterGeometry, fanLineages, FAN_SVG_TEXT_FLOOR_PX } from '../fan-chart.js';
 import { svgToPngDataUrl } from './svg-png.js';
 import { fanStyleFont } from '../fan-colors.js';
 import { fanMeasureFor } from '../fan-labels.js';
@@ -382,7 +382,8 @@ async function posterBusy(work: () => void | Promise<void>, el: HTMLElement | nu
 const posterLook = new PosterLook(() => TreeRenderer.getFanLook());
 
 /** The poster of the current view; `look`: the fan's look of this output (default: the screen's). */
-function buildCurrentPoster(look?: FanLook): PosterBuild | null {
+/** `file`: the SVG file, read by zooming in — the fan names every sector, below the print minimum where needed (1129). */
+function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
     const mode = TreeRenderer.getViewMode();
     if (mode === 'map' || mode === 'table') return null; // not printable
 
@@ -461,6 +462,7 @@ function buildCurrentPoster(look?: FanLook): PosterBuild | null {
             ...(fanLook.portraits ? { portrait: (p: Person) => fanPhotoPortrait(p, false) } : {}),
             measure,
             mmPerPx: MM_PER_PX,
+            ...(file ? { textFloor: FAN_SVG_TEXT_FLOOR_PX } : {}),
             fontFaceCss: appFontFaceCss([...POSTER_SERIF_FACES, ...POSTER_LINE_FACES]),
         }, meta);
         const geom = fanPosterGeometry(model, meta, { colorMode, style, measure, ...(rodColors ? { rodColors } : {}), ...(highlight ? { highlight } : {}),
@@ -494,8 +496,8 @@ function buildCurrentPoster(look?: FanLook): PosterBuild | null {
  * whole (image-expand.ts) — an SVG in an <img> or a file reads no image from
  * the pool. Only the images the poster shows are read.
  */
-async function buildPosterOutput(look?: FanLook): Promise<PosterBuild | null> {
-    const poster = buildCurrentPoster(look);
+async function buildPosterOutput(look?: FanLook, file = false): Promise<PosterBuild | null> {
+    const poster = buildCurrentPoster(look, file);
     return poster ? { ...poster, svg: (await expandImageText(poster.svg)).data } : null;
 }
 
@@ -748,7 +750,7 @@ export const exportImageMethods = uiModule({
         if (await imagesBeforeOutput(strings.photos.out.svg, { el }) === 'cancelled') return;
         if (await posterMemory() === 'cancel') return;
         await posterBusy(async () => {
-            const poster = await buildPosterOutput(posterLook.look());
+            const poster = await buildPosterOutput(posterLook.look(), true);
             if (!poster) {
                 this.showAlert(strings.poster.empty, 'warning');
                 return;

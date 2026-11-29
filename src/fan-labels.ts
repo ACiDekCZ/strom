@@ -333,6 +333,12 @@ export interface FitFanLabelOptions {
     /** What the label writes besides the name (spec 118 §5); default years. */
     content?: FanContent;
     measure?: FanMeasure;
+    /**
+     * A drawing read by zooming in (an SVG file, 1129): where nothing fits at
+     * `min`, the sector label goes smaller, down to this size, rather than
+     * leave the sector without a name. Missing: `min` is the end (print, screen).
+     */
+    floor?: number;
 }
 
 const LINE_HEIGHT = 1.18;
@@ -567,7 +573,42 @@ export function fitFanSectorLabel(
             return { label: tlabel, box: tbox };
         }
     }
-    return label ? { label, box } : null;
+    if (label) return { label, box };
+    return opts.floor != null && opts.floor < opts.min
+        ? fitBelowMin(p, [box, ...(turned ? [adjust(turned)] : [])], opts, opts.floor)
+        : null;
+}
+
+/** Each size below a minimum is this much of the one before (≈ 20 steps from 8 px to 1 px). */
+const BELOW_MIN_STEP = 0.9;
+
+/**
+ * The label of a sector where nothing fits at the minimum, in a drawing read
+ * by zooming in (1129): the largest size down to `floor` at which the given
+ * name and the surname's initial (step 6) or better fits, in either box; where
+ * none does, the cut surname or the initials at the largest size they fit.
+ * Null only when not even the initials fit at `floor`.
+ */
+function fitBelowMin(p: Person, boxes: FanLabelBox[], opts: FitFanLabelOptions, floor: number): { label: FanLabel; box: FanLabelBox } | null {
+    let short: { label: FanLabel; box: FanLabelBox } | null = null;
+    // One row at most as tall as the box: no size above that can fit.
+    const top = Math.min(opts.min * BELOW_MIN_STEP, Math.max(...boxes.map(b => b.cross)) / LINE_HEIGHT);
+    const sizes: number[] = [];
+    for (let fs = top; fs > floor; fs *= BELOW_MIN_STEP) sizes.push(fs);
+    sizes.push(floor);
+    for (const fs of sizes) {
+        let best: { label: FanLabel; box: FanLabelBox } | null = null;
+        for (const box of boxes) {
+            const label = fitFanLabel(p, box, { ...opts, base: fs, min: fs, floor: undefined });
+            if (label && (!best || label.level < best.label.level || (label.level === best.label.level && labelChars(label) > labelChars(best.label)))) {
+                best = { label, box };
+            }
+        }
+        if (!best) continue;
+        if (best.label.level <= 6) return best;
+        short ??= best;
+    }
+    return short;
 }
 
 // ---------------------------------------------------------------- SVG

@@ -500,6 +500,12 @@ export interface FanSvgOptions {
     linkFor?: (personId: PersonId) => string | null;
     /** Font sizes (default: screen sizes, desktop minimum). */
     sizes?: FanLabelSizes;
+    /**
+     * A file read by zooming in (the SVG file, 1129): a sector where nothing
+     * fits at `sizes.min` still gets a name, smaller, down to this size (px of
+     * this drawing). Missing: no text below the minimum (screen, print, PNG).
+     */
+    textFloor?: number;
     measure?: FanMeasure;
     /** Id of the SVG (prefix of its pattern and rail ids); unique per page. */
     uid?: string;
@@ -856,7 +862,7 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
             kek = k.svg;
             const lopts = {
                 base: fanBaseSize(sizes, 'anc', s.generation) + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop,
-                protect: prot, repeat: rep, content, measure,
+                protect: prot, repeat: rep, content, measure, floor: opts.textFloor,
             };
             // The text comes first (K2.8): a portrait only where the label says beside it
             // just what it says without one; else the sector as without portraits.
@@ -915,15 +921,16 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
             const por = portraitOf(p, s);
             if (s.kind === 'partner') {
                 // A thin band: one light row along the arc, the name or the surname.
-                const row = (b: FanLabelBox): FanLabel | null => {
-                    if (!b.curved || b.cross < sizes.min) return null;
-                    const fs = Math.max(sizes.min, Math.min(10, b.cross / 1.1));
+                // A file read by zooming in (1129): a band too thin for the minimum still names the partner, smaller.
+                const row = (b: FanLabelBox, lo = sizes.min): FanLabel | null => {
+                    if (!b.curved || b.cross < lo) return null;
+                    const fs = Math.max(lo, Math.min(10, b.cross / 1.1));
                     const lab = fitFanLabel(p, { ...b, cross: fs * 1.18 }, { base: fs, min: fs, protect: prot, repeat: rep, measure });
                     return lab && lab.level >= 4
                         ? { rows: lab.rows.slice(0, 1).map(r => ({ ...r, bold: false })), level: lab.level }
                         : null;
                 };
-                const plain = row(box);
+                const plain = row(box) ?? (opts.textFloor != null && opts.textFloor < sizes.min ? row(box, opts.textFloor) : null);
                 const pbox = por && plain ? por.box(box) : null;
                 const prow = pbox ? row(pbox) : null;
                 if (por && pbox && prow && sameFanText(prow, plain!)) label = por.svg(pbox) + fanLabelSvg(prow, pbox, ppu, labelOpts);
@@ -931,7 +938,7 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
             } else {
                 const lopts = {
                     base: fanBaseSize(sizes, 'desc', s.depth) + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop,
-                    protect: prot, repeat: rep, content, measure,
+                    protect: prot, repeat: rep, content, measure, floor: opts.textFloor,
                 };
                 const fit = fitFanSectorLabel(p, s, ppu, lopts);
                 const pfit = por && fit ? fitFanSectorLabel(p, s, ppu, lopts, por.box) : null;
@@ -1074,6 +1081,16 @@ const POSTER_SUB_FS = 14;
 const POSTER_LEGEND_FS = 13;
 const POSTER_LEGEND_ROW = 22;
 const POSTER_GAP = 16;
+
+/**
+ * The smallest name in a fan poster saved as an SVG file (poster px, 1129):
+ * a file is read by zooming in, so a sector too narrow for the print minimum
+ * (6 pt) still carries its name, down to one poster pixel (0.26 mm at the
+ * poster's print scale; one screen pixel at 100 %, read at ~8× zoom) — the
+ * outer rings of a ten-ring half fan are 3.9 px across. Print, the PNG and
+ * the preview keep the minimum.
+ */
+export const FAN_SVG_TEXT_FLOOR_PX = 1;
 
 /**
  * Fan units → poster px: at least 1, more when the outer ring would leave no
@@ -1340,13 +1357,16 @@ export function buildFanPosterSvg(model: FanModel, opts: FanPosterOptions, meta:
         // A portrait at least 7 mm across on paper (spec 118 K2.8).
         portraitMinPx: opts.portraitMinPx ?? FAN_PORTRAIT_MIN_MM / (opts.mmPerPx ?? 0.26),
     });
-    // Nest the fan with an explicit viewport so its viewBox maps into poster px.
+    // Nest the fan with an explicit viewport so its viewBox maps into poster px. The arc rails
+    // also by xlink:href: a viewer of SVG 1.1 (older Inkscape, image viewers) reads no plain
+    // href and drew the names of rings 1–3 on no path at all (1129).
     const nested = fan.replace('<svg class="fan-svg"',
-        `<svg class="fan-svg" x="${fmt(L.fan.x)}" y="${fmt(L.fan.y)}" width="${fmt(L.fan.w)}" height="${fmt(L.fan.h)}"`);
+        `<svg class="fan-svg" x="${fmt(L.fan.x)}" y="${fmt(L.fan.y)}" width="${fmt(L.fan.w)}" height="${fmt(L.fan.h)}"`)
+        .replace(/<textPath href="(#[^"]+)"/g, '<textPath href="$1" xlink:href="$1"');
 
     const T = fanPalette('print', style);
     const out: string[] = [];
-    out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(L.width)}" height="${fmt(L.height)}" viewBox="0 0 ${fmt(L.width)} ${fmt(L.height)}" font-family="${POSTER_FONT}">`);
+    out.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${fmt(L.width)}" height="${fmt(L.height)}" viewBox="0 0 ${fmt(L.width)} ${fmt(L.height)}" font-family="${POSTER_FONT}">`);
     if (opts.fontFaceCss) out.push(`<defs><style><![CDATA[\n${opts.fontFaceCss}\n]]></style></defs>`);
     out.push(`<rect x="0" y="0" width="${fmt(L.width)}" height="${fmt(L.height)}" fill="${POSTER_BG}"/>`);
     const ty = L.header.y + POSTER_TITLE_FS;

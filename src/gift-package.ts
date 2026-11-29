@@ -43,7 +43,7 @@ import { buildPageSetFilesAsync, pageSetRenderedPages } from './family-pages-htm
 import { buildFamilyBookAsync, defaultBookOptions, type BookOptions } from './book.js';
 import { defaultPagesChoices, type PagesChoices } from './book-memory.js';
 import {
-    buildFanModel, buildFanPosterSvg, fanPosterGeometry, FAN_MAX_DESC_GENERATIONS, FAN_MAX_GENERATIONS, FAN_MIN_DESC_GENERATIONS, FAN_MIN_GENERATIONS,
+    buildFanModel, buildFanPosterSvg, fanPosterGeometry, FAN_SVG_TEXT_FLOOR_PX, FAN_MAX_DESC_GENERATIONS, FAN_MAX_GENERATIONS, FAN_MIN_DESC_GENERATIONS, FAN_MIN_GENERATIONS,
     type FanModel, type FanShape,
 } from './fan-chart.js';
 import type { FanPortrait } from './fan-chart.js';
@@ -397,6 +397,8 @@ export function giftFanPoster(
         content: look.content,
         measure,
         mmPerPx: 0.26,
+        // A file read by zooming in: every sector named, below the print minimum where needed (1129).
+        textFloor: FAN_SVG_TEXT_FLOOR_PX,
         ...(look.portraits && opts.portrait ? { portrait: opts.portrait } : {}),
         ...(opts.fontCss ? { fontFaceCss: opts.fontCss } : {}),
     }, meta);
