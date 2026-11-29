@@ -13,7 +13,7 @@ import {
     portraitViewMatrix, portraitOutputMatrix, invertMatrix, applyMatrix, isPortraitRegionSquare,
     isPortraitSourceShape, isDefaultPortraitCrop, portraitSourcePixels, dropDanglingPortraitSources,
     computeCoverCrop, PortraitView, stripPhotos, totalPhotoBytes, dataUrlByteSize, isPortraitRegionShape,
-    PORTRAIT_EMPTY_FILL,
+    PORTRAIT_EMPTY_FILL, fitPortraitZoom,
 } from '../photo.js';
 import { countImages } from '../attachments.js';
 import { addPersonMedia, personMedia } from '../media.js';
@@ -91,10 +91,23 @@ describe('portrait crop math', () => {
         expect(maxPortraitZoom(4000, 3000)).toBe(8);
         expect(maxPortraitZoom(300, 200)).toBeCloseTo(200 / 128, 12);
         expect(maxPortraitZoom(100, 100)).toBe(1);
-        // 150 px: max 1.17 is below √2 — at 45° the range collapses to the min.
+        // 150 px: max 1.17, the min the whole (square) photo in the frame at any angle.
         const r = portraitZoomRange(150, 150, 45);
-        expect(r.min).toBeCloseTo(Math.SQRT2, 12);
-        expect(r.max).toBe(r.min);
+        expect(r.min).toBe(1);
+        expect(r.max).toBeCloseTo(150 / 128, 12);
+        expect(portraitZoomRange(100, 100, 0)).toEqual({ min: 1, max: 1 });
+    });
+
+    it('min zoom (1129): the whole photo in the frame, its longer side the frame\'s, at any angle and turn', () => {
+        expect(fitPortraitZoom(400, 300)).toBeCloseTo(0.75, 12);
+        expect(fitPortraitZoom(300, 1200)).toBeCloseTo(0.25, 12);
+        expect(fitPortraitZoom(500, 500)).toBe(1);
+        for (const angle of [-45, 0, 12.5, 45]) expect(portraitZoomRange(4000, 3000, angle).min).toBeCloseTo(0.75, 12);
+        // At the min the frame's side is the page's longer side, also on a turned page.
+        for (const quarterTurns of [0, 1] as const) {
+            const crop = portraitCropFromView({ cx: 0, cy: 0, zoom: 0.01, quarterTurns, angle: 0, mirror: false }, 4000, 3000);
+            expect(portraitRect(crop, 4000, 3000).side).toBeCloseTo(4000, 2);
+        }
     });
 
     it('clamping keeps the frame\'s centre on the photo at any turn, angle and mirror', () => {
@@ -104,8 +117,8 @@ describe('portrait crop math', () => {
                 for (const angle of [-45, -12.5, 0, 7, 45]) {
                     for (const mirror of [false, true]) {
                         // Too far out and too wide on purpose.
-                        const view = clampPortraitView({ cx: -1000, cy: 99999, zoom: 0.2, quarterTurns, angle, mirror }, w, h);
-                        expect(view.zoom).toBeGreaterThanOrEqual(minZoomForAngle(angle) - 1e-12);
+                        const view = clampPortraitView({ cx: -1000, cy: 99999, zoom: 0.01, quarterTurns, angle, mirror }, w, h);
+                        expect(view.zoom).toBeCloseTo(fitPortraitZoom(w, h), 12);
                         expect(centreInside(view, w, h)).toBe(true);
                     }
                 }
@@ -203,6 +216,8 @@ describe('portrait crop math', () => {
         expect(s.zoom).toBeCloseTo(Math.SQRT2, 12);
         expect(straightenPortraitView({ ...s, zoom: 2 }, 0, 400, 300).zoom).toBe(2);
         expect(cornersInside(s, 400, 300)).toBe(true);
+        // Zoomed out below 100 % (empty beside the photo already): the zoom stays.
+        expect(straightenPortraitView({ ...view, zoom: 0.8 }, 30, 400, 300).zoom).toBe(0.8);
     });
 
     it('a region is square in the pixels of the turned page, within 1 %', () => {
@@ -262,6 +277,7 @@ describe('portrait source on load', () => {
     const square = { x: 0.125, y: 0, w: 0.75, h: 1 };
 
     it('keeps a valid one, from an attachment and from the union', () => {
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
         const d = tree({ attachmentId: 'att1', region: square, angle: -3 }, undefined);
         expect(cleanPortraitSources(d)).toBe(0);
         expect(d.persons[A].photoSource).toEqual({ attachmentId: 'att1', region: square, angle: -3 });
@@ -306,6 +322,7 @@ describe('portrait source on load', () => {
     });
 
     it('an image whose size cannot be read keeps its source', () => {
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
         const d = tree({ attachmentId: 'att1', region: { x: 0, y: 0, w: 0.5, h: 1 } });
         d.media!.att1.dataUrl = 'data:image/jpeg;base64,AA==';
         expect(cleanPortraitSources(d)).toBe(0);
@@ -327,6 +344,7 @@ describe('portrait source on load', () => {
     });
 
     it('migrateData drops a dangling source and keeps a valid one', () => {
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
         const d = tree({ attachmentId: 'att1', region: square }, { attachmentId: 'att1', region: square });
         const loaded = migrateData(d);
         expect(loaded.persons[A].photoSource?.attachmentId).toBe('att1');
@@ -445,6 +463,7 @@ describe('photos left out of an export', () => {
     const square = { x: 0.125, y: 0, w: 0.75, h: 1 };
 
     it('stripPhotos takes the portraits, their originals and the couples\' photos', () => {
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
         const d = tree({ attachmentId: 'att1', region: square });
         addPersonMedia(d, A, { id: 'att2', name: 'letter.png', mimeType: 'image/png', dataUrl: png(10, 10), sizeBytes: 33 });
         const out = stripPhotos(d);
@@ -480,6 +499,7 @@ describe('living people under a privacy mode', () => {
     const DEAD = { birthDate: '1890', deathDate: '1960' };
 
     it('a living person loses the portrait\'s source and its original', () => {
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
         const d = tree({ attachmentId: 'att1', region: square });
         Object.assign(d.persons[B], DEAD);
         const out = applyLivingPrivacy(d, 'anonymous', 2026, { keepDeceasedSources: true });
@@ -507,6 +527,7 @@ describe('living people under a privacy mode', () => {
     });
 
     it('without the deceased\'s sources every attachment goes, and the links to them', () => {
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
         const d = tree({ attachmentId: 'att1', region: square });
         Object.assign(d.persons[A], DEAD);
         Object.assign(d.persons[B], DEAD);
@@ -702,7 +723,8 @@ describe('a frame past the photo\'s edge', () => {
         expect(zout).toMatchObject({ cx: 20, cy: 580, zoom: 1 });
         expect(portraitCropFromView(zout, w, h).region.x).toBeLessThan(0);
         expect(zoomPortraitView(v, 99, w, h).zoom).toBe(portraitZoomRange(w, h, 0).max);
-        expect(zoomPortraitView(v, 0.1, w, h).zoom).toBe(1);
+        // Out below 100 % (1129): down to the whole photo in the frame (600 / 900), the centre kept.
+        expect(zoomPortraitView(v, 0.1, w, h)).toMatchObject({ cx: 20, cy: 580, zoom: 600 / 900 });
     });
 
     it('zooming about the pointer keeps the point under it past the edge, the centre held on the photo', () => {
@@ -743,7 +765,9 @@ describe('a frame past the photo\'s edge', () => {
         expect(isPortraitSourceShape({ partnershipId: 'u', region: { x: 0.8, y: -0.3, w: 0.4, h: 0.6 } })).toBe(true);
         expect(isPortraitSourceShape({ attachmentId: 'a', region: { x: -0.21, y: 0, w: 0.4, h: 0.6 } })).toBe(false);
         expect(isPortraitSourceShape({ attachmentId: 'a', region: { x: 0.5, y: 0.71, w: 0.4, h: 0.6 } })).toBe(false);
-        expect(isPortraitSourceShape({ attachmentId: 'a', region: { x: 0, y: 0, w: 1.01, h: 0.5 } })).toBe(false);
+        // A side over the page's longer side (both fractions over 1); the whole photo in the frame is fine.
+        expect(isPortraitSourceShape({ attachmentId: 'a', region: { x: -0.01, y: -0.01, w: 1.02, h: 1.02 } })).toBe(false);
+        expect(isPortraitSourceShape({ attachmentId: 'a', region: { x: 0, y: -0.25, w: 1, h: 1.5 } })).toBe(true);
         expect(isPortraitSourceShape({ attachmentId: 'a', region: { x: 0, y: 0, w: 0, h: 0.5 } })).toBe(false);
         expect(isPortraitSourceShape({ attachmentId: 'a', region: { x: Number.NaN, y: 0, w: 0.5, h: 0.5 } })).toBe(false);
     });
@@ -753,6 +777,7 @@ describe('a frame past the photo\'s edge', () => {
     });
 
     it('a source past the edge holds on load (attachment and couple photo), also after a JSON round trip', () => {
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
         const d = tree({ attachmentId: 'att1', region: past, angle: 3 });
         expect(cleanPortraitSources(d)).toBe(0);
         expect(d.persons[A].photoSource).toEqual({ attachmentId: 'att1', region: past, angle: 3 });
@@ -779,5 +804,30 @@ describe('a frame past the photo\'s edge', () => {
         const loaded = migrateData(JSON.parse(JSON.stringify(data)));
         expect(loaded.persons[A].photoSource).toEqual({ attachmentId: 'att1', region: past });
         expect(loaded.persons[B].photoSource).toEqual({ partnershipId: U, region: { x: 0.5, y: -0.4, w: 0.75, h: 1 } });
+    });
+
+    it('zoomed out below 100 % (1129): the whole photo in the frame, the rest the neutral fill; it holds on load', () => {
+        // 900 × 600 at the min: the frame is the photo's width, the photo a band across its middle.
+        const v = zoomPortraitView(defaultPortraitView(w, h), 0, w, h);
+        expect(v).toMatchObject({ cx: 450, cy: 300 });
+        expect(v.zoom).toBeCloseTo(600 / 900, 12);
+        const crop = portraitCropFromView(v, w, h);
+        expect(crop.region).toEqual({ x: 0, y: -0.25, w: 1, h: 1.5 });
+        expect(isPortraitRegionSquare(crop.region, w, h)).toBe(true);
+        expect(isPortraitSourceShape({ attachmentId: 'a', ...crop })).toBe(true);
+        // The baked portrait: the photo spans the full width, 1/6 of the side empty above and below it.
+        const m = portraitOutputMatrix(crop, w, h, OUT);
+        close(applyMatrix(m, 0, 0), { x: 0, y: OUT / 6 }, 6);
+        close(applyMatrix(m, w, h), { x: OUT, y: OUT * 5 / 6 }, 6);
+        // Back to the view and the crop unchanged; a JSON round trip keeps it.
+        expect(portraitViewFromCrop(crop, w, h).zoom).toBeCloseTo(600 / 900, 9);
+        expect(clampPortraitCrop(crop, w, h)).toEqual(crop);
+        // 400 × 300 (tree()) at its min: a frame of 400 px, 50 px empty above and below.
+        const d = tree({ attachmentId: 'att1', region: { x: 0, y: -0.1666665, w: 1, h: 1.333333 } });
+        expect(cleanPortraitSources(d)).toBe(0);
+        const loaded = migrateData(JSON.parse(JSON.stringify(d)));
+        expect(loaded.persons[A].photoSource).toEqual({ attachmentId: 'att1', region: { x: 0, y: -0.1666665, w: 1, h: 1.333333 } });
+        // In between, any zoom: 80 %, its frame 750 px.
+        expect(portraitRect(portraitCropFromView({ ...v, zoom: 0.8 }, w, h), w, h).side).toBeCloseTo(750, 3);
     });
 });

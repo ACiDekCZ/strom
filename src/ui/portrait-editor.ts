@@ -398,7 +398,8 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
     const syncControls = (): void => {
         const v = view();
         const range = portraitZoomRange(W, H, v.angle);
-        zoomRange.min = String(Math.round(range.min * 100));
+        // Down: the slider's lowest step reaches the whole photo in the frame (the zoom is clamped to it).
+        zoomRange.min = String(Math.floor(range.min * 100));
         zoomRange.max = String(Math.round(range.max * 100));
         zoomRange.step = '1';
         const p = Math.round(v.zoom * 100);

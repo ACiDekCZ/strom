@@ -232,7 +232,8 @@ export type QuarterTurns = 0 | 1 | 2 | 3;
  * The editor's working state of a portrait, in page pixels (the original
  * after the mirror and the quarter turns):
  * - `cx`, `cy`: the page point under the frame's centre;
- * - `zoom`: 1 = the frame covers the page's shorter side, 2 = half of it…;
+ * - `zoom`: 1 = the frame covers the page's shorter side, 2 = half of it…,
+ *   below 1 down to the whole page in the frame (fitPortraitZoom);
  * - `quarterTurns`, `angle` (degrees, clockwise), `mirror` as PortraitCrop.
  */
 export interface PortraitView {
@@ -285,9 +286,24 @@ export function maxPortraitZoom(width: number, height: number): number {
     return Math.max(1, Math.min(PORTRAIT_MAX_ZOOM, Math.min(width, height) / PORTRAIT_MIN_SOURCE_PX));
 }
 
-/** The zoom range at `angle` for an original of `width` × `height`: [min, max], min winning over a lower max. */
-export function portraitZoomRange(width: number, height: number, angle: number): { min: number; max: number } {
-    const min = Math.max(1, minZoomForAngle(angle));
+/**
+ * The lowest zoom: the whole photo in the frame, its longer side the frame's
+ * (shorter side / longer side; 1 for a square photo). Below 100 % the frame
+ * shows PORTRAIT_EMPTY_FILL beside the photo, so a large head fits in whole.
+ */
+export function fitPortraitZoom(width: number, height: number): number {
+    const long = Math.max(width, height);
+    return long > 0 ? Math.min(1, Math.min(width, height) / long) : 1;
+}
+
+/**
+ * The zoom range for an original of `width` × `height`: from the whole photo
+ * in the frame (fitPortraitZoom) to maxPortraitZoom, at any angle (`angle`
+ * kept for the callers; a straightened frame may show empty corners as one
+ * moved past the edge does).
+ */
+export function portraitZoomRange(width: number, height: number, _angle: number): { min: number; max: number } {
+    const min = fitPortraitZoom(width, height);
     return { min, max: Math.max(min, maxPortraitZoom(width, height)) };
 }
 
@@ -436,11 +452,13 @@ export function zoomPortraitView(view: PortraitView, zoom: number, width: number
 }
 
 /**
- * The view straightened to `angle` degrees: the zoom rises to
- * minZoomForAngle when it must (never drops), clamped.
+ * The view straightened to `angle` degrees: a frame the photo fills (zoom
+ * 100 % or more) keeps it filled, its zoom rising to minZoomForAngle when it
+ * must (never dropping); one zoomed out below 100 % keeps its zoom. Clamped.
  */
 export function straightenPortraitView(view: PortraitView, angle: number, width: number, height: number): PortraitView {
-    return clampPortraitView({ ...view, angle, zoom: Math.max(view.zoom, minZoomForAngle(angle)) }, width, height);
+    const zoom = view.zoom < 1 ? view.zoom : Math.max(view.zoom, minZoomForAngle(angle));
+    return clampPortraitView({ ...view, angle, zoom }, width, height);
 }
 
 /**
@@ -528,8 +546,10 @@ export function invertMatrix(m: AffineMatrix): AffineMatrix | null {
 
 /**
  * Whether a value is a portrait's region (fractions of the page): finite,
- * its sides above 0 and at most the page's (zoom ≥ 100 %), its centre on the
- * page. The frame itself may reach past the page's edge (clampPortraitView).
+ * its sides above 0, the frame's side at most the page's longer side (the
+ * whole photo in the frame: one fraction at most 1, the other up to the
+ * page's aspect ratio), its centre on the page. The frame itself may reach
+ * past the page's edge (clampPortraitView).
  */
 export function isPortraitRegionShape(v: unknown): v is PortraitCrop['region'] {
     if (!v || typeof v !== 'object') return false;
@@ -537,7 +557,7 @@ export function isPortraitRegionShape(v: unknown): v is PortraitCrop['region'] {
     if (![x, y, w, h].every(n => typeof n === 'number' && Number.isFinite(n))) return false;
     const [nx, ny, nw, nh] = [x, y, w, h] as number[];
     const eps = 1e-6;
-    if (!(nw > 0 && nh > 0 && nw <= 1.0001 && nh <= 1.0001)) return false;
+    if (!(nw > 0 && nh > 0 && Math.min(nw, nh) <= 1.0001)) return false;
     const mx = nx + nw / 2, my = ny + nh / 2;
     return mx >= -eps && mx <= 1 + eps && my >= -eps && my <= 1 + eps;
 }

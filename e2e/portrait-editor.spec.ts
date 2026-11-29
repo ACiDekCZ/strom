@@ -245,6 +245,59 @@ test.describe('portrait editor (desktop)', () => {
         expect(shown).toBe(s.photo);
     });
 
+    // Milan 27. 11. (1129-app-drobnosti-pred-prod): a large head did not fit, − and the slider stopped at 100 %.
+    test('zoomed out below 100 % down to the whole photo in the frame (−, slider, 0 back); Done and the card show it', async ({ page }) => {
+        await openForZbyhoslav(page);
+        await choose(page, await quartersPng(page, 900, 600));
+        const range = editor(page).locator('.pe-zoom-range');
+        await expect(range).toHaveAttribute('min', '66');
+        await page.keyboard.press('-');
+        await expect(pct(page)).toHaveText('91 %');
+        await page.keyboard.press('0');
+        await expect(pct(page)).toHaveText('100 %');
+        // − stops at the whole photo in the frame: 600 / 900.
+        for (let i = 0; i < 6; i++) await editor(page).locator('.pe-zoom-out').click();
+        await expect(pct(page)).toHaveText('67 %');
+        await expect(range).toHaveAttribute('aria-valuetext', '67 %');
+        await range.focus();
+        await page.keyboard.press('End');
+        await page.keyboard.press('Home');
+        await expect(pct(page)).toHaveText('67 %');
+        const pixel = (sel: string, x: number, y: number) => page.evaluate(([sel, x, y]) => {
+            const el = document.querySelector(sel as string) as HTMLCanvasElement | HTMLImageElement;
+            const c = document.createElement('canvas');
+            const w = el instanceof HTMLCanvasElement ? el.width : el.naturalWidth;
+            const h = el instanceof HTMLCanvasElement ? el.height : el.naturalHeight;
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d')!;
+            ctx.drawImage(el, 0, 0);
+            return Array.from(ctx.getImageData(Math.round((x as number) * w), Math.round((y as number) * h), 1, 1).data.slice(0, 3));
+        }, [sel, x, y] as const);
+        const NEUTRAL = [0xf0, 0xe9, 0xda];
+        const near = (got: number[], want: number[]) => got.every((v, i) => Math.abs(v - want[i]) <= 12);
+        // The card preview: the whole photo across, empty (neutral) above and below it.
+        await expect.poll(async () => near(await pixel('.pe-overlay .pe-av', 0.5, 0.05), NEUTRAL)).toBe(true);
+        await expect.poll(async () => near(await pixel('.pe-overlay .pe-av', 0.5, 0.95), NEUTRAL)).toBe(true);
+        await editor(page).getByRole('button', { name: 'Done' }).click();
+        await expect(editor(page)).toHaveCount(0);
+        await personModal(page).getByRole('button', { name: 'Save' }).click();
+        await expect(personModal(page)).toBeHidden();
+        const s = await stored(page);
+        expect(s.source!.region.x).toBeCloseTo(0, 4);
+        expect(s.source!.region.w).toBeCloseTo(1, 4);
+        expect(s.source!.region.y).toBeCloseTo(-0.25, 4);
+        expect(s.source!.region.h).toBeCloseTo(1.5, 4);
+        const sel = '#tree-canvas .person-card[aria-label^="Zbyhoslav"] .card-avatar img';
+        const img = page.locator(sel);
+        await expect(img).toHaveAttribute('src', /^(data:image\/jpeg|blob:)/);
+        await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
+        // On the card: neutral above and below, the photo's four quarters (red top left, yellow bottom right) between.
+        expect(near(await pixel(sel, 0.5, 0.05), NEUTRAL)).toBe(true);
+        expect(near(await pixel(sel, 0.5, 0.95), NEUTRAL)).toBe(true);
+        expect(near(await pixel(sel, 0.1, 0.3), [0xc0, 0x39, 0x2b])).toBe(true);
+        expect(near(await pixel(sel, 0.9, 0.7), [0xf1, 0xc4, 0x0f])).toBe(true);
+    });
+
     test('the sliders are the app\'s green in the light and the dark theme, never the system blue', async ({ page }) => {
         await openForZbyhoslav(page);
         await choose(page, await quartersPng(page, 900, 600));
