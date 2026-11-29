@@ -268,9 +268,13 @@ test.describe('Fix at a task\'s finding', () => {
         const range = p.locator('.waiting-audit__chg-text .range-whole', { hasText: '57–58' });
         await expect(range).toHaveCount(1);
         // Every width of the column: the range on one line (one box), the line's text unchanged.
-        const broken = await p.evaluate((preview) => {
-            const text = preview.querySelector<HTMLElement>('.waiting-audit__chg-text')!;
-            const span = text.querySelector<HTMLElement>('.range-whole')!;
+        // Found and measured in one synchronous step: the overview redraws itself from timers after a poll
+        // (replaceChildren), and an element handle taken a round trip earlier may be a detached copy by then
+        // (no box at any width: the flake of CI 3.33.0-beta.8, shard 8). A moment with no preview drawn is asked again.
+        await expect.poll(() => page.evaluate(() => {
+            const text = document.querySelector<HTMLElement>('#research-overview .research-overview__waiting-item[data-id="T0412"] .waiting-audit__preview .waiting-audit__chg-text');
+            const span = text?.querySelector<HTMLElement>('.range-whole');
+            if (!text || !span || span.getClientRects().length === 0) return 'not drawn';
             const out: number[] = [];
             for (let w = 120; w <= 420; w += 2) {
                 text.style.width = `${w}px`;
@@ -278,8 +282,7 @@ test.describe('Fix at a task\'s finding', () => {
             }
             text.style.width = '';
             return out;
-        });
-        expect(broken).toEqual([]);
+        })).toEqual([]);
         await expect(p.locator('.waiting-audit__chg-list').first().locator('.waiting-audit__chg-body')).toHaveText(CHANGE_412);
     });
 
