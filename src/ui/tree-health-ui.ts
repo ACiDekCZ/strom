@@ -35,14 +35,16 @@ import {
     fetchResearchHealthBuiltin, healthBuiltinScopeParam, researchRunsHealthAi, researchSendsHealth,
     type ResearchHealthRow, type ResearchStepKind,
 } from '../research-health.js';
-import { researchPersonRef } from '../research-link.js';
+import { researchPersonRef, parseLiveBridge } from '../research-link.js';
+import { storedResearchBridge } from '../research-device.js';
+import { getUI } from '../ui-ref.js';
 import { isLivingPerson } from '../privacy.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, type ResearchActionMark, type ResearchLinkAction } from '../research-link.js';
 import { liveSession, type LiveSession } from './research-ui.js';
 import { uiModule } from './module.js';
 import { forgetHealthAi, healthAiFollowedRun, healthAiOrder, healthAiOrderDay, healthAiSummary } from './tree-health-findings-ui.js';
-import type { AuditType } from '../research-health-ai.js';
+import type { AuditType, HealthStatus } from '../research-health-ai.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { shownCount } from './file-pick.js';
 import { evidenceIds } from './evidence-ui.js';
@@ -173,11 +175,36 @@ function liveOf(treeId: string): LiveSession | null {
     return s && !s.ended && s.treeId === treeId ? s : null;
 }
 
+/** The running research a tree's check talks to: its bridge's address, what it can do, its last `health`. */
+export interface HealthBridge {
+    base: string;
+    features: string[] | null;
+    health?: HealthStatus;
+}
+
+/**
+ * The research of a tree that runs now, for its check (§9): the followed tree's live session, or an editable
+ * tree tied to its research (`?send=` → Keep) whose bridge answers (prod 3.33.0 finding N2: the check said
+ * "the research is not running" there while the Research menu offered it). Null: none runs for this tree.
+ */
+export function healthBridgeOf(treeId: string): HealthBridge | null {
+    const s = liveOf(treeId);
+    if (s) return { base: s.bridge.base, features: s.features, ...(s.health ? { health: s.health } : {}) };
+    const link = TreeManager.getTreeMetadata(treeId as TreeId)?.research;
+    if (!link || !TreeManager.canSendToResearch(treeId as TreeId)) return null;
+    const ui = getUI();
+    if (!ui.researchBridgeUp(link.id)) return null;
+    const status = ui.researchStatusOf(link.id);
+    const base = parseLiveBridge(storedResearchBridge(link.id)?.base)?.base;
+    if (!status || !base) return null;
+    return { base, features: status.features, ...(status.health ? { health: status.health } : {}) };
+}
+
 /** The research's part of a tree now (§9). */
 export function healthResearchPart(treeId: string): HealthResearchPart {
     const meta = TreeManager.getTreeMetadata(treeId as TreeId);
     if (!meta?.research || DataManager.isViewMode()) return 'none';
-    const s = liveOf(treeId);
+    const s = healthBridgeOf(treeId);
     if (!s) return 'off';
     return researchSendsHealth(s.features) ? 'ok' : 'old';
 }
@@ -245,12 +272,12 @@ export const treeHealthMethods = uiModule({
         if (!meta) return;
         const scope: HealthScope = opts.scope ?? { kind: 'tree' };
         let researchPart = healthResearchPart(treeId);
-        const live = liveOf(treeId);
+        const live = healthBridgeOf(treeId);
         // The research's own rows (feature `health`), asked for while the app checks its own data.
         const personRef = scope.kind === 'person' ? researchPersonRef(DataManager.getData().persons[scope.id as PersonId]?.refn) : null;
         const param = healthBuiltinScopeParam(scope, personRef);
         const researchJob = !opts.reportId && researchPart === 'ok' && live && param
-            ? fetchResearchHealthBuiltin(live.bridge.base, param) : Promise.resolve(null);
+            ? fetchResearchHealthBuiltin(live.base, param) : Promise.resolve(null);
         // §3: one computation over the tree; the element of the click says it first
         // ("Checking 2,400 people…"), at once for a large tree (timers do not run while it computes).
         // After an import there is no button of the check (the import's own button is gone with its dialog).

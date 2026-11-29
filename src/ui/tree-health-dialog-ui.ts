@@ -27,7 +27,7 @@ import { researchActionLabel, researchBridgeActionLabel } from './research-open-
 import { directionPersonIds } from './research-directions-ui.js';
 import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
-import { HEALTH_OVERLAY_ID, healthResearchPart, type HealthRun } from './tree-health-ui.js';
+import { HEALTH_OVERLAY_ID, healthResearchPart, healthBridgeOf, type HealthRun } from './tree-health-ui.js';
 import { hasNumberedHouse } from '../houses.js';
 import { guardEdit } from './browse-mode-ui.js';
 
@@ -158,7 +158,7 @@ export const treeHealthDialogMethods = uiModule({
     healthDialogAiGate(): { ready: boolean; gated: boolean } {
         const st = dlg;
         if (!st) return { ready: false, gated: false };
-        const live = liveSession();
+        const live = healthBridgeOf(st.treeId);
         const ready = healthResearchPart(st.treeId) === 'ok' && researchRunsHealthAi(live?.features);
         // A device of the home network: the research runs the AI check only from the computer (Q9, D4).
         const gated = ready && !!researchDeviceState() && !researchDeviceAllows('health-run');
@@ -177,10 +177,10 @@ export const treeHealthDialogMethods = uiModule({
     /** The research's reports (the last AI check of the scope) and the estimate of the choice. */
     async healthDialogAiRead(): Promise<void> {
         const st = dlg;
-        const live = liveSession();
+        const live = st ? healthBridgeOf(st.treeId) : null;
         if (!st || !live || !this.healthDialogAiGate().ready) return;
         if (st.runs === null) {
-            const runs = await fetchHealthRuns(live.bridge.base);
+            const runs = await fetchHealthRuns(live.base);
             if (dlg !== st) return;
             st.runs = runs ?? [];
             this.healthDialogRedraw(true);
@@ -191,7 +191,7 @@ export const treeHealthDialogMethods = uiModule({
     /** The estimate of the choice asked again a moment after the last change (`POST /health {dry}`). */
     healthDialogEstimate(): void {
         const st = dlg;
-        const live = liveSession();
+        const live = st ? healthBridgeOf(st.treeId) : null;
         const scope = this.healthDialogRunScope();
         if (estimateTimer) clearTimeout(estimateTimer);
         estimateTimer = null;
@@ -201,7 +201,7 @@ export const treeHealthDialogMethods = uiModule({
         if (key === st.estimateKey) return;
         estimateTimer = setTimeout(() => {
             estimateTimer = null;
-            void postHealthDry(live.bridge.base, st.pick, scope, changed).then(est => {
+            void postHealthDry(live.base, st.pick, scope, changed).then(est => {
                 if (dlg !== st) return;
                 st.estimate = est;
                 st.estimateKey = key;

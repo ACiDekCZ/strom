@@ -22,9 +22,9 @@ import {
 } from '../research-health-ai.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { barHtml } from './prog-bar.js';
-import { liveSession, type LiveSession } from './research-ui.js';
+import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
-import { HEALTH_OVERLAY_ID, openHealthRun, type HealthRun } from './tree-health-ui.js';
+import { HEALTH_OVERLAY_ID, openHealthRun, healthBridgeOf, type HealthBridge, type HealthRun } from './tree-health-ui.js';
 
 /** The AI part of the open report. */
 interface AiView {
@@ -59,10 +59,9 @@ let loadSeq = 0;
 const lang = (): string => getCurrentLanguage();
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-/** The running research of a tree, or null. */
-function liveOf(treeId: string): LiveSession | null {
-    const s = liveSession();
-    return s && !s.ended && s.treeId === treeId ? s : null;
+/** The running research of a tree (followed, or an editable tree's own bridge), or null. */
+function liveOf(treeId: string): HealthBridge | null {
+    return healthBridgeOf(treeId);
 }
 
 /** A refusal of the research in the app's language (by its code, never the research's English sentence). */
@@ -302,7 +301,7 @@ export const treeHealthFindingsMethods = uiModule({
         const rev = live.health?.rev ?? null;
         let id = v.runId;
         if (!id) {
-            const runs = await fetchHealthRuns(live.bridge.base);
+            const runs = await fetchHealthRuns(live.base);
             if (seq !== loadSeq || ai !== v) return;
             if (!runs) {
                 v.loading = false; v.loaded = true; v.unreachable = true;
@@ -314,7 +313,7 @@ export const treeHealthFindingsMethods = uiModule({
             const scope = healthRunScopeOf(r.report.scope, personRef);
             id = !r.older && scope ? newestAiRun(runs, scope)?.id ?? null : null;
         }
-        const got = id ? await fetchHealthRun(live.bridge.base, id) : null;
+        const got = id ? await fetchHealthRun(live.base, id) : null;
         if (seq !== loadSeq || ai !== v) return;
         v.loading = false;
         v.loaded = true;
@@ -345,7 +344,7 @@ export const treeHealthFindingsMethods = uiModule({
         v.asking = true;
         v.error = null;
         this.healthAiRedraw();
-        const a = await postHealthRun(live.bridge.base, types, scope, changed);
+        const a = await postHealthRun(live.base, types, scope, changed);
         if (ai !== v) return;
         v.asking = false;
         const runningId = a.code === 'health.running' && typeof a.raw?.id === 'string' ? a.raw.id : null;
@@ -379,7 +378,7 @@ export const treeHealthFindingsMethods = uiModule({
         const live = liveOf(r.treeId);
         const v = viewOf(r);
         if (!live || !v.runId) return;
-        const a = await postHealthStop(live.bridge.base, v.runId);
+        const a = await postHealthStop(live.base, v.runId);
         if (ai !== v) return;
         v.error = a.ok || a.code === 'health.none' ? null : strings.health.runStopFailed(refusalSentence(a.raw, a.status));
         await this.healthAiLoad(r);
@@ -395,7 +394,7 @@ export const treeHealthFindingsMethods = uiModule({
         this.healthAiRedraw();
         // Queued behind the earlier decisions (shown busy meanwhile): asked after the previous answer, over its rev
         // (the poll of /status comes later; /status read at its turn); a moved rev or a busy research once more.
-        const a = await decideAudit(live.bridge.base, ids, what, () => (liveOf(r.treeId) ?? live).health?.rev);
+        const a = await decideAudit(live.base, ids, what, () => (liveOf(r.treeId) ?? live).health?.rev);
         ids.forEach(id => v.busy.delete(id));
         if (ai !== v) return false;
         if (a.ok && a.body) {
@@ -528,7 +527,8 @@ export const treeHealthFindingsMethods = uiModule({
         const was = before?.last;
         if (before && last && last.state === 'done' && (was?.id !== last.id || was.state !== 'done') && last.ai.length) {
             const s = liveSession();
-            const treeId = s?.treeId ?? null;
+            const active = TreeManager.getActiveTreeId();
+            const treeId = s && !s.ended ? s.treeId : active && healthBridgeOf(active) ? active : null;
             this.showToast(h.doneToast(last.findings ?? last.counts.new), 10000, {
                 kind: 'tree-health', closable: true, clearOf: '#tree-health-modal.active .stv-foot',
                 ...(treeId ? { action: { label: h.openReport, run: () => {

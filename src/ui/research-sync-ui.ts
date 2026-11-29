@@ -85,7 +85,7 @@ import { runBusy, activatedElement, busyToast, BUSY_SHOW_MS, BUSY_TIMEOUTS, type
 import { holdLeave, takeLeftPending } from './busy-leave.js';
 import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
 import { researchWrittenList } from './research-changes-ui.js';
-import { fetchWithTimeout, readStatusPart, readResearchTreeFile, postSync, readTree, researchGedcom, researchGedcomWithImages, researchReachable, researchDevice } from './research-ui.js';
+import { liveSession, fetchWithTimeout, readStatusPart, readResearchTreeFile, postSync, readTree, researchGedcom, researchGedcomWithImages, researchReachable, researchDevice } from './research-ui.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { browserMediaFingerprint, browserMediaSafe, treeHasAppMedia, archiveHoldsAppMedia } from '../browser-media.js';
 import { poolRefSnapshot } from '../image-expand.js';
@@ -1305,10 +1305,17 @@ export const researchSyncMethods = uiModule({
         if (polling && opts.timeout === undefined) return this.researchBridgeFresh(researchId);
         polling = true;
         let status: LiveStatus | null;
+        const healthBefore = runtime.get(researchId)?.status?.health;
         try {
             status = await this.askResearchBridge(researchId, opts.timeout ?? POLL_TIMEOUT_MS);
         } finally {
             polling = false;
+        }
+        // The tree check of an editable tree talks to this bridge (tree-health-ui healthBridgeOf, N2): its
+        // `health` moved, the open report reads its run again (a followed tree's live status says it itself).
+        const live = liveSession();
+        if (status && !(live && !live.ended && live.researchId === researchId) && status.health?.rev !== healthBefore?.rev) {
+            this.treeHealthStatusChanged(healthBefore, status.health);
         }
         // Followed live and now an archive or waiting for its agent: following ends (the stream may never say so).
         if (status) this.liveEndIfAgentless(researchId, status);
