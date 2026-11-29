@@ -21,6 +21,7 @@ import {
     sanitizeDirections, sanitizeOffLine, sanitizeOffLineBranch, sanitizeQueue, withAppVersion,
 } from './research-link.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
+import { noteOwnWrite } from './research-own-writes.js';
 import type { ResearchBranch, ResearchLine, ResearchPlace } from './types.js';
 
 /**
@@ -184,6 +185,8 @@ export function researchBridgeWrite<T extends object>(base: string, method: 'GET
     })();
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
+    // A write the research may commit: a change following hears meanwhile waits for its answer (research-own-writes).
+    if (method !== 'GET') noteOwnWrite(base, job);
     return job;
 }
 

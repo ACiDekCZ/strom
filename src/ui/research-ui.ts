@@ -89,6 +89,7 @@ import {
 } from './research-offline-ui.js';
 import { drawRowMoreBusy } from './row-busy.js';
 import { directionPlacesKept, type TaskOrderDo, type DirectionPlaces } from '../research-directions-write.js';
+import { ownWriteRunning, ownWritesSettled } from '../research-own-writes.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import { type WaitingScope } from '../research-waiting.js';
 import { FLAT_GROUP, OTHER_GROUP, listedBook, panelWaiting, panelWaitingGroups, textWithLinks, todoWaiting, waitingSection, waitingTodoCount, type WaitingGroupOpts } from '../research-waiting.js';
@@ -4898,6 +4899,12 @@ export const researchUiMethods = uiModule({
         if (s.ended || live !== s) return;
         // A reconnect replays the last change; the tree already has it.
         if (change.head && change.head === s.head) return;
+        // A write of this app on its way to the research: the head it commits may be heard before its answer,
+        // which takes that head as the tree's own (researchTakeOwnWriteHead). Its answer first, then looked at again.
+        if (change.head && ownWriteRunning(s.bridge.base)) {
+            await ownWritesSettled(s.bridge.base);
+            if (s.ended || live !== s || change.head === s.head) return;
+        }
         const data = await this.refreshLiveTree(s, change.head);
         if (!data) return;
         // Following live: a hypothesis asked from this page and decided in this version is said (spec 074).

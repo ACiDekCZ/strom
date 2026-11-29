@@ -74,6 +74,8 @@ interface Bridge {
     writeHead?: { head: string; parent?: string };
     /** The head the research is at after such a write. */
     committed?: string;
+    /** Such a write answered only so long after its commit (its stream and statuses tell the new head meanwhile). */
+    replyAfterMs?: number;
     /** Every /status asked (the stream's chain and the regular ask). */
     statusCalls?: number;
     /** Streams (/events) left unanswered while `events` is off. */
@@ -152,6 +154,7 @@ async function follow(page: Page, size: { width: number; height: number } = { wi
             // A write the research commits: it is at the new head from now on, each answer says it.
             const commit = req.method() !== 'GET' ? bridge.writeHead : undefined;
             if (commit) bridge.committed = commit.head;
+            if (commit && bridge.replyAfterMs) await new Promise(r => setTimeout(r, bridge.replyAfterMs));
             const reply = (status: number, body: unknown) => json(status, commit ? { ...(body as Record<string, unknown>), ...commit } : body);
             if (write[1].startsWith('media/')) return route.fulfill(reply(200, { input: 'I0042' }));
             if (write[1].endsWith('/note')) return route.fulfill(reply(200, bridge.note ?? { text: '' }));
@@ -2679,6 +2682,9 @@ test.describe('Awaiting action written through the bridge', () => {
             await openOverview(page);
             const letter = await openLetter(page);
             bridge.writeHead = c.reply;
+            // Its answer comes well after the commit: the reconnects and statuses meanwhile already say the new head.
+            // Heard before the answer, it was loaded as a change made elsewhere (gedCalls 3 on a loaded runner).
+            bridge.replyAfterMs = 1500;
             await letter.locator('.research-overview__waiting-action[data-action="sent"]').click();
             await expect.poll(() => bridge.writes.length).toBe(1);
             await expect(page.locator('.toast[data-kind="waiting-sent"]')).toBeVisible();

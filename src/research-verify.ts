@@ -22,6 +22,7 @@ import {
     VERIFY_FEATURE, VERIFY_BULK_FEATURE, VERIFY_STOP_FEATURE, VERIFY_TRY_FIRST_FEATURE, FACTS_CONFIRM_FEATURE, FACTS_CONFIRM_VALUE_FEATURE, FACT_MARK,
     researchFactRef, researchBridgeFactRef, researchPersonRef, researchFamilyRef,
 } from './verify.js';
+import { noteOwnWrite } from './research-own-writes.js';
 
 export { VERIFY_FEATURE, VERIFY_BULK_FEATURE, VERIFY_STOP_FEATURE, VERIFY_TRY_FIRST_FEATURE, FACTS_CONFIRM_FEATURE, FACTS_CONFIRM_VALUE_FEATURE, researchFactRef };
 
@@ -439,6 +440,8 @@ function bridgePost<T>(base: string, path: string, payload: object, reply: (stat
     })();
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
+    // A write the research may commit: a change following hears meanwhile waits for its answer (research-own-writes).
+    noteOwnWrite(base, job);
     return job;
 }
 

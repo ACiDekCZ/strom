@@ -22,6 +22,7 @@ import { waitingPhase, waitingTaskActions, WaitingPhase, fileExt } from './resea
 import { uploadHeaders, mediaReplyId, DEFAULT_MEDIA_MAX_BYTES } from './originals.js';
 import { sha256OfBlob } from './sha256.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
+import { noteOwnWrite } from './research-own-writes.js';
 import { sanitizeAuditPreview, type AuditPreview } from './research-audit.js';
 
 /** The bridge takes "sent" / "unsent" for an item and for a place. */
@@ -565,7 +566,7 @@ const noAnswer = (): WaitingWriteRefused => ({ ok: false, code: 'network', statu
 const inFlight = new Map<string, Promise<unknown>>();
 
 /** One request of a simple kind (no cookies, text/plain JSON body), its answer typed; never throws. */
-function bridgeRequest<R>(key: string, url: string, init: { method: 'GET' | 'POST' | 'PUT'; body?: BodyInit; headers?: Record<string, string> },
+function bridgeRequest<R>(base: string, key: string, url: string, init: { method: 'GET' | 'POST' | 'PUT'; body?: BodyInit; headers?: Record<string, string> },
     reply: (status: number, body: unknown, retryAfter: string | null) => R, timeoutMs: number): Promise<R> {
     if (typeof fetch !== 'function') return Promise.resolve(noAnswer() as unknown as R);
     const running = inFlight.get(key);
@@ -594,6 +595,8 @@ function bridgeRequest<R>(key: string, url: string, init: { method: 'GET' | 'POS
     })();
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
+    // A write the research may commit: a change following hears meanwhile waits for its answer (research-own-writes).
+    if (init.method !== 'GET') noteOwnWrite(base, job);
     return job;
 }
 
@@ -609,7 +612,7 @@ export function postWaitingSent(base: string, task: string, what: 'sent' | 'unse
     if (opts.at !== undefined && (what !== 'sent' || !calendarDay(opts.at))) return Promise.resolve(notSent());
     const reply = what === 'sent' ? waitingSentReply
         : (status: number, body: unknown, retryAfter: string | null) => waitingSentReply(status, body, retryAfter, 'either');
-    return bridgeRequest(`${base}|POST|waiting/${ref}|${what}${opts.at ? `|${opts.at}` : ''}`, `${base}/waiting/${encodeURIComponent(ref)}`,
+    return bridgeRequest(base, `${base}|POST|waiting/${ref}|${what}${opts.at ? `|${opts.at}` : ''}`, `${base}/waiting/${encodeURIComponent(ref)}`,
         { method: 'POST', headers: JSON_TEXT, body: JSON.stringify(opts.at ? { do: what, at: opts.at } : { do: what }) }, reply,
         opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
@@ -622,7 +625,7 @@ export function postGroupSent(base: string, key: string, opts: { timeoutMs?: num
     const path = waitingGroupPath(key);
     if (!path) return Promise.resolve(notSent());
     if (opts.at !== undefined && !calendarDay(opts.at)) return Promise.resolve(notSent());
-    return bridgeRequest(`${base}|POST|group/${path}|sent${opts.at ? `|${opts.at}` : ''}`, `${base}/group/${path}`,
+    return bridgeRequest(base, `${base}|POST|group/${path}|sent${opts.at ? `|${opts.at}` : ''}`, `${base}/group/${path}`,
         { method: 'POST', headers: JSON_TEXT, body: JSON.stringify(opts.at ? { do: 'sent', at: opts.at } : { do: 'sent' }) }, waitingSentReply,
         opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
@@ -637,7 +640,7 @@ export function postGroupUnsent(base: string, key: string, tasks: readonly strin
     const path = waitingGroupPath(key);
     const ids = waitingTaskIds(tasks);
     if (!path || ids.length === 0) return Promise.resolve(notSent());
-    return bridgeRequest(`${base}|POST|group/${path}|unsent|${ids.join(',')}`, `${base}/group/${path}`,
+    return bridgeRequest(base, `${base}|POST|group/${path}|unsent|${ids.join(',')}`, `${base}/group/${path}`,
         { method: 'POST', headers: JSON_TEXT, body: JSON.stringify({ do: 'unsent', tasks: ids }) },
         (status, body, retryAfter) => waitingSentReply(status, body, retryAfter, 'unsent'), opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
@@ -646,7 +649,7 @@ export function postGroupUnsent(base: string, key: string, tasks: readonly strin
 export function getGroupNote(base: string, key: string, opts: { timeoutMs?: number } = {}): Promise<GroupNoteResult> {
     const path = waitingGroupPath(key);
     if (!path) return Promise.resolve(notSent());
-    return bridgeRequest(`${base}|GET|group/${path}/note`, `${base}/group/${path}/note`,
+    return bridgeRequest(base, `${base}|GET|group/${path}/note`, `${base}/group/${path}/note`,
         { method: 'GET' }, groupNoteReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
@@ -667,7 +670,7 @@ export async function putWaitingFile(base: string, task: string, file: Blob & { 
         return notSent();
     }
     const headers = uploadHeaders({ mimeType: file.type, name: file.name || 'file' }, { task: ref });
-    return bridgeRequest(`${base}|PUT|media/${sha}|${ref}`, `${base}/media/${sha}`, { method: 'PUT', headers, body: file },
+    return bridgeRequest(base, `${base}|PUT|media/${sha}|${ref}`, `${base}/media/${sha}`, { method: 'PUT', headers, body: file },
         waitingFileReply, opts.timeoutMs ?? Math.max(FILE_MIN_TIMEOUT_MS, file.size / 2000));
 }
 
@@ -696,7 +699,7 @@ export function answerWaiting(base: string, task: string, answer: { text: string
     if (!ref || ref !== task || !text) return Promise.resolve(notSent());
     const expect = typeof answer.expect === 'string' && answer.expect ? answer.expect : undefined;
     const body = JSON.stringify({ do: 'answer', text, ...(expect ? { expect } : {}) });
-    return bridgeRequest(`${base}|POST|waiting/${ref}|answer|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
+    return bridgeRequest(base, `${base}|POST|waiting/${ref}|answer|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
         { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
@@ -714,7 +717,7 @@ export async function retryWaiting(base: string, task: string, opts: { expect?: 
     if (!ref || ref !== task) return retryNotSent();
     const expect = typeof opts.expect === 'string' && opts.expect ? opts.expect : undefined;
     const body = JSON.stringify({ do: 'retry', ...(expect ? { expect } : {}) });
-    const result = await bridgeRequest<WaitingRetryResult | WaitingWriteRefused>(`${base}|POST|waiting/${ref}|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
+    const result = await bridgeRequest<WaitingRetryResult | WaitingWriteRefused>(base, `${base}|POST|waiting/${ref}|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
         { method: 'POST', headers: JSON_TEXT, body }, (status, json) => waitingRetryReply(status, json), opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
     // No answer at all (not running, not in time) comes as the shared refusal: down.
     return result.ok || isRetryRefused(result) ? result : retryNoAnswer();
@@ -728,7 +731,7 @@ export async function retryWaiting(base: string, task: string, opts: { expect?: 
 export async function retryGroup(base: string, key: string, opts: { timeoutMs?: number } = {}): Promise<GroupRetryResult> {
     const path = waitingGroupPath(key);
     if (!path) return retryNotSent();
-    const result = await bridgeRequest<GroupRetryResult | WaitingWriteRefused>(`${base}|POST|group/${path}|retry`, `${base}/group/${path}`,
+    const result = await bridgeRequest<GroupRetryResult | WaitingWriteRefused>(base, `${base}|POST|group/${path}|retry`, `${base}/group/${path}`,
         { method: 'POST', headers: JSON_TEXT, body: JSON.stringify({ do: 'retry' }) }, (status, json) => groupRetryReply(status, json),
         opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
     return result.ok || isRetryRefused(result) ? result : retryNoAnswer();
@@ -786,7 +789,7 @@ export function postWaitingAudit(base: string, task: string, what: WaitingAuditD
     if (!ref || ref !== task || !['fix', 'unfix', 'keep', 'unkeep'].includes(what)) return Promise.resolve(notSent());
     const expect = (what === 'fix' || what === 'keep') && typeof opts.expect === 'string' && opts.expect ? opts.expect : undefined;
     const body = JSON.stringify({ do: what, ...(expect ? { expect } : {}) });
-    return bridgeRequest(`${base}|POST|waiting/${ref}|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
+    return bridgeRequest(base, `${base}|POST|waiting/${ref}|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
         { method: 'POST', headers: JSON_TEXT, body }, waitingAuditReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
@@ -810,7 +813,7 @@ export function waitingAuditPreviewReply(status: number, body: unknown, retryAft
 export function getWaitingAuditPreview(base: string, task: string, opts: { timeoutMs?: number } = {}): Promise<WaitingAuditPreviewResult> {
     const ref = researchTaskRef(task);
     if (!ref || ref !== task) return Promise.resolve(notSent());
-    return bridgeRequest(`${base}|GET|waiting/${ref}/fix`, `${base}/waiting/${encodeURIComponent(ref)}/fix`,
+    return bridgeRequest(base, `${base}|GET|waiting/${ref}/fix`, `${base}/waiting/${encodeURIComponent(ref)}/fix`,
         { method: 'GET' }, waitingAuditPreviewReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
@@ -876,6 +879,7 @@ export async function uploadTaskImage(base: string, task: string, file: Blob & {
         .then(res => res ? taskImageReply(res.status, res.body, res.retryAfter) : noAnswer());
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
+    noteOwnWrite(base, job);
     return job;
 }
 
