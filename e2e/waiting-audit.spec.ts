@@ -304,23 +304,27 @@ test.describe('a task\'s finding in Awaiting action', () => {
             await openItem(page, 'T0412');
             const row = finding(page, 'T0412');
             await expect(row.locator('.waiting-audit__text')).toHaveText(EXPLAIN_412);
-            expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-            // Nothing of the row wider than it or sticking out of it.
-            const over = await row.evaluate(r => {
+            await expect(row.locator('.waiting-audit__actions button').first()).toBeVisible();
+            // Found and measured in one synchronous step from the document: the overview redraws itself from timers
+            // after a poll, and a node a locator resolved a round trip earlier can be detached by then (a null box,
+            // CI 3.33.0-beta.11 shard 8). A moment without the finding and its buttons drawn is asked again.
+            await expect.poll(() => page.evaluate(() => {
+                const s = document.querySelector<HTMLElement>('#research-overview #ov-sec-waiting');
+                const r = s?.querySelector<HTMLElement>('.research-overview__waiting-item[data-id="T0412"] .waiting-audit');
+                const buttons = r ? [...r.querySelectorAll<HTMLElement>('.waiting-audit__actions button')] : [];
+                if (!s || !r || r.getClientRects().length === 0 || buttons.length === 0) return 'not drawn';
+                const pageFits = document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+                // Nothing of the row wider than it or sticking out of it.
                 const edge = r.getBoundingClientRect();
-                return [r, ...r.querySelectorAll<HTMLElement>('*')]
+                const over = [r, ...r.querySelectorAll<HTMLElement>('*')]
                     .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > edge.right + 1 || e.getBoundingClientRect().left < edge.left - 1)
                     .filter(e => e.getBoundingClientRect().width > 1)
                     .map(e => (e as HTMLElement).className || e.tagName);
-            });
-            expect(over).toEqual([]);
-            const box = await row.boundingBox();
-            const secBox = await sec(page).boundingBox();
-            expect(box!.x).toBeGreaterThanOrEqual(secBox!.x - 1);
-            expect(box!.x + box!.width).toBeLessThanOrEqual(secBox!.x + secBox!.width + 1);
-            const buttons = row.locator('.waiting-audit__actions button');
-            await expect(buttons.first()).toBeVisible();
-            for (const b of await buttons.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+                const box = s.getBoundingClientRect();
+                const inSection = edge.left >= box.left - 1 && edge.right <= box.right + 1;
+                const small = buttons.map(b => b.getBoundingClientRect()).filter(b => b.height < 44).map(b => b.height);
+                return { pageFits, over, inSection, small };
+            })).toEqual({ pageFits: true, over: [], inSection: true, small: [] });
         });
     }
 });

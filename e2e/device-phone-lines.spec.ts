@@ -250,9 +250,16 @@ test.describe('a line\'s actions on a phone of the home network', () => {
                 // A new line is the computer's.
                 await expect(ov.locator('.research-directions__new')).toHaveCount(0);
                 const more = rows.nth(2).locator('.research-direction__more');
-                const box = await more.boundingBox();
-                expect(box!.width).toBeGreaterThanOrEqual(44);
-                expect(box!.height).toBeGreaterThanOrEqual(44);
+                // Found and measured in one synchronous step from the document: the overview redraws itself from
+                // timers after a poll, and a node a locator resolved a round trip earlier can be detached by then
+                // (a null box, CI 3.33.0-beta.4 and beta.9 shard 1). A moment without the third row drawn is asked again.
+                await expect.poll(() => page.evaluate(() => {
+                    const row = document.querySelectorAll<HTMLElement>('#research-overview .research-direction--managed')[2];
+                    const b = row?.querySelector<HTMLElement>('.research-direction__more');
+                    if (!b || b.getClientRects().length === 0) return 'not drawn';
+                    const r = b.getBoundingClientRect();
+                    return r.width >= 44 && r.height >= 44 ? '44 px' : `${r.width} × ${r.height}`;
+                })).toBe('44 px');
                 expect(await overflowing(page, '#research-overview')).toEqual([]);
                 expect(await overlapping(page, '#research-overview .research-direction--managed')).toEqual([]);
                 await noSideways(page);
