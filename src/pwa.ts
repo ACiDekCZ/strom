@@ -78,36 +78,51 @@ export function shouldRegisterServiceWorker(mode: AppMode): boolean {
 }
 
 /**
+ * The page's service worker container, or undefined where there is none. Reading
+ * `navigator.serviceWorker` throws a SecurityError in a sandboxed document without
+ * `allow-same-origin` (prod 3.33.0 finding N5): such a page has no worker either.
+ */
+export function serviceWorkerContainer(): ServiceWorkerContainer | undefined {
+    try {
+        if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
+        return navigator.serviceWorker ?? undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * Register the SW and wire the update handshake. `onUpdateReady` fires when a new
  * version has installed and is waiting — the UI shows a "refresh" prompt, and
  * applyServiceWorkerUpdate() activates it. The page reloads once the new worker
  * takes control (controllerchange), so the user lands on the fresh build.
  */
 export function registerServiceWorker(onUpdateReady: () => void): void {
-    if (!('serviceWorker' in navigator)) return;
+    const sw = serviceWorkerContainer();
+    if (!sw) return;
 
     // The worker calls clients.claim() on activate, so on the FIRST visit
     // controllerchange fires once as it takes control — that must not reload.
     // Only an update that replaces an existing controller should reload.
-    const hadController = !!navigator.serviceWorker.controller;
+    const hadController = !!sw.controller;
     // Opened by Strom Research (?import-url= / ?live= / ?send=): an older
     // build may not know the request. Captured now — the address is cleaned
     // once the request is read — so the reload can carry it to the new build.
     researchRequest = /[?&](import-url|live|send)=/.test(location.search) ? location.href : null;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
+    sw.addEventListener('controllerchange', () => {
         if (hadController) reloadForUpdate();
     });
 
-    navigator.serviceWorker.register(swUrl()).then((reg) => {
+    sw.register(swUrl()).then((reg) => {
         registration = reg;
         // If one is already waiting (installed between visits): a research
         // request switches to it right away (the new build handles it), else
         // the user is offered the refresh.
-        if (reg.waiting && navigator.serviceWorker.controller && researchRequest) {
+        if (reg.waiting && sw.controller && researchRequest) {
             activateWaiting([reg.waiting], reloadForUpdate);
             return;
         }
-        watchForUpdate(reg, () => !!navigator.serviceWorker.controller, onUpdateReady);
+        watchForUpdate(reg, () => !!sw.controller, onUpdateReady);
         // A tab left open finds a newer build when it is looked at again (the
         // browser itself checks only on a navigation), at most every 30 minutes.
         let checkedAt = Date.now();
@@ -213,7 +228,7 @@ export async function findWaitingWorkers(
  * it; otherwise look for the update once more.
  */
 export async function applyServiceWorkerUpdate(
-    container: ServiceWorkerContainer | undefined = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined,
+    container: ServiceWorkerContainer | undefined = serviceWorkerContainer(),
     reload: () => void = reloadForUpdate,
 ): Promise<void> {
     if (!container) return;

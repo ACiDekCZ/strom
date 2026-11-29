@@ -223,3 +223,26 @@ describe('importFromFileUrl (A48: Go to stromapp.info from an exported file)', (
         expect(importFromFileUrl('T', 'stromapp.info', '3.12.0-beta.1')).toBe('https://stromapp.info/run/?import=from-file&name=T');
     });
 });
+
+describe('a sandboxed document (prod 3.33.0 finding N5)', () => {
+    afterEach(() => { vi.unstubAllGlobals(); resetServiceWorkerState(); });
+
+    /** A navigator as in a sandboxed iframe without allow-same-origin: reading serviceWorker throws. */
+    function sandboxedNavigator(): void {
+        const nav = {};
+        Object.defineProperty(nav, 'serviceWorker', {
+            enumerable: true,
+            get() { throw new DOMException('Service worker is disabled because the context is sandboxed', 'SecurityError'); },
+        });
+        vi.stubGlobal('navigator', nav);
+    }
+
+    it('reading the worker container gives none instead of throwing', async () => {
+        sandboxedNavigator();
+        const { serviceWorkerContainer, registerServiceWorker } = await import('../pwa.js');
+        expect(serviceWorkerContainer()).toBeUndefined();
+        expect(() => registerServiceWorker(() => undefined)).not.toThrow();
+        await expect(applyServiceWorkerUpdate(undefined, () => undefined)).resolves.toBeUndefined();
+        await expect(applyServiceWorkerUpdate()).resolves.toBeUndefined();
+    });
+});
