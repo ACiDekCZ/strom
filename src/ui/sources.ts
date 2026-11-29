@@ -339,7 +339,8 @@ export const sourcesMethods = uiModule({
         // A followed tree's window only reads (spec 117 §1): no adding, editing or edit filters.
         const readOnly = this.sourcesReadOnly();
         const addBtn = document.querySelector<HTMLElement>('#sources-modal .sources-footer .primary');
-        if (addBtn) addBtn.hidden = all.length === 0 || readOnly;
+        // View mode (spec 153 §6) and a read-only file: the catalog to read, nothing to add.
+        if (addBtn) addBtn.hidden = all.length === 0 || readOnly || DataManager.isReadOnly();
         const search = document.getElementById('sources-search') as HTMLInputElement | null;
         if (search) search.hidden = all.length <= 10;
         const totalEl = document.getElementById('sources-total');

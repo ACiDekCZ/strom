@@ -446,7 +446,12 @@ export const treeManagementMethods = uiModule({
             }
         }
         const sourcesRow = document.getElementById('actions-sources-row');
-        if (sourcesRow) sourcesRow.style.display = this.isSourcesMenuOffered() ? '' : 'none';
+        if (sourcesRow) {
+            const offered = this.isSourcesMenuOffered();
+            sourcesRow.style.display = offered ? '' : 'none';
+            // A file in View mode hides the ⋯ rows wholesale (body.view-mode): this one comes back to read.
+            sourcesRow.classList.toggle('vw-file-row', offered && DataManager.isBrowseFromFile());
+        }
         // Materials with their count: a tree without a research that lists them (spec 102 §1).
         const materialsRow = document.getElementById('actions-materials-row');
         if (materialsRow) {
@@ -746,8 +751,8 @@ export const treeManagementMethods = uiModule({
      * without a way to manage sources they already have.
      */
     isSourcesMenuOffered(): boolean {
-        // View mode (spec 153 §6): the catalog to read, when the tree has a source.
-        if (DataManager.isBrowse()) return !DataManager.isViewMode() && Object.keys(DataManager.getData().sources ?? {}).length > 0;
+        // View mode (spec 153 §6), of the own app or of a file: the catalog to read, when the tree has a source.
+        if (DataManager.isBrowse()) return Object.keys(DataManager.getData().sources ?? {}).length > 0;
         if (DataManager.isReadOnly()) return false;
         const any = Object.keys(DataManager.getData().sources ?? {}).length > 0;
         // A followed tree: read-only, with deleting through its research (spec 117 §1), when that is offered.

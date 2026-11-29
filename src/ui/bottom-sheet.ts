@@ -565,11 +565,11 @@ export const bottomSheetMethods = uiModule({
             { label: s.viewModeSwitch.map, run: () => this.setDisplayViewMode('map'), active: mode === 'map' },
             { label: s.viewModeSwitch.timeline, run: () => this.setDisplayViewMode('timeline'), active: mode === 'timeline' },
             // The Statistics (spec 138 §10.1): no view mode, a window over the tree; an exported page has none
-            // (in View mode a row of its own under the view tiles, spec 153 §9).
+            // (in View mode, of the own app or of a file, a row of its own under the view tiles, spec 153 §9).
             ...(viewMode || readTree ? [] : [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }]),
             ...(fullscreenRow && sideways ? [fullscreenRow] : []),
         ], valueRow: selectionRow, valueInPair: sideways });
-        if (readTree) blocks.push({ rows: [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }] });
+        if (readTree || (viewMode && browse)) blocks.push({ rows: [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }] });
         if (browseTile && !sideways) blocks.push({ rows: [], pair: fullscreenRow ? [fullscreenRow] : [], pairExtra: browseTile });
         else if (fullscreenRow && !sideways) blocks.push({ rows: [fullscreenRow] });
 

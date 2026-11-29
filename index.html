@@ -11112,7 +11112,9 @@
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row { display: flex !important; }
         body.browse-mode .actions-menu-dropdown #actions-view-overview-row + .tree-switcher-divider { display: none !important; }
         /* The source catalog row is no edit-only row any more (it is shown to read in view mode): the frozen pages keep it hidden. */
-        body:is(.view-mode, .data-locked, .data-newer) #actions-sources-row { display: none !important; }
+        body:is(.view-mode:not(.browse-file), .data-locked, .data-newer) #actions-sources-row { display: none !important; }
+        /* A file (a gift, an HTML export) in View mode: the catalog to read, when its tree has a source (§6). */
+        body.view-mode.browse-file .actions-menu-dropdown .vw-file-row { display: flex !important; }
         .actions-menu-dropdown .vw-follow[hidden] { display: none; }
         /* §6 Export: no linking to a file and no unlinking. */
         body.browse-mode .menu-option:is([onclick*="attachSaveToFile"], [onclick*="unlinkActiveTreeFile"]) { display: none !important; }

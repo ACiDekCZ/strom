@@ -208,7 +208,13 @@ test('phone 390: the eye opens the state sheet, More has View mode first and onl
     await expect(more.locator('#sheet-undo')).toHaveCount(0);
     await expect(more.locator('.bottom-sheet-tree-btn, .bottom-sheet-tree-row')).toHaveCount(0);
     await expect(more.locator('#sheet-overview')).toBeVisible();
-    await gift.keyboard.press('Escape');
+    // Statistics to read, a row of its own under the view tiles (§9), as in the own app's View mode.
+    const stats = more.locator('#sheet-stats');
+    await expect(stats).toBeVisible();
+    await expect(more.locator('.bottom-sheet-pair[aria-label="View"] #sheet-stats')).toHaveCount(0);
+    await stats.click();
+    await expect(gift.locator('#tree-stats-modal')).toBeVisible();
+    await gift.evaluate(() => window.Strom.UI.closeTreeStats());
 
     // Edit in the state sheet: saved here, View mode off.
     await eye.click();
@@ -243,4 +249,54 @@ test('phone 390: the eye opens the state sheet, More has View mode first and onl
     await ownSheet.locator('#sheet-browse-edit').click();
     await expect(page.locator('body')).not.toHaveClass(/\bbrowse-mode\b/);
     expect(own).toEqual([]);
+});
+
+test('a gift with a source: ⋯ offers Sources to read (§6), in its place after Lists of people', async ({ page, browser }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openApp(page);
+    await seedTree(page, PEOPLE, 'Novak family');
+    await page.evaluate(() => { window.Strom.DataManager.addSource({ title: 'Parish register Example' } as never); });
+    const path = testInfo.outputPath('gift-sources.html');
+    await giftApp(page, path, false);
+
+    const gift = await openFile(browser, path, { width: 1440, height: 900 });
+    const refused = watchRefusals(gift);
+    const welcome = gift.locator('#share-welcome-modal');
+    if (await welcome.evaluate(el => el.classList.contains('active'))) await welcome.locator('.share-welcome-buttons > button').nth(1).click();
+    await gift.locator('.actions-menu-btn').click();
+    const dropdown = gift.locator('#actions-menu-dropdown');
+    await expect(dropdown).toHaveClass(/active/);
+    const row = gift.locator('#actions-sources-row');
+    await expect(row).toBeVisible();
+    const order = await dropdown.evaluate(el => [...el.querySelectorAll<HTMLElement>('#actions-ann-row, #actions-lists-row, #actions-sources-row')]
+        .map(r => r.id));
+    expect(order).toEqual(['actions-ann-row', 'actions-lists-row', 'actions-sources-row']);
+    await row.click();
+    const catalog = gift.locator('#sources-modal');
+    await expect(catalog).toHaveClass(/\bactive\b/);
+    await expect(catalog).toContainText('Parish register Example');
+    // To read: no adding.
+    await expect(catalog.locator('.sources-footer .primary')).toBeHidden();
+    expect(refused).toEqual([]);
+    await gift.context().close();
+});
+
+test('an HTML file without View mode keeps ⋯ without Sources', async ({ page, browser }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openApp(page);
+    await seedTree(page, PEOPLE, 'Novak family');
+    await page.evaluate(() => { window.Strom.DataManager.addSource({ title: 'Parish register Example' } as never); });
+    const html = (await page.evaluate(async () => {
+        const blob = await window.Strom.AppExporter.buildFocusAppBlob(window.Strom.DataManager.getData(), { treeName: 'Novak family' });
+        return blob.text();
+    })).replace('"viewMode":true', '"viewMode":false');
+    const path = testInfo.outputPath('plain-file.html');
+    writeFileSync(path, html);
+    const file = await openFile(browser, path, { width: 1440, height: 900 });
+    await expect(file.locator('body')).not.toHaveClass(/\bbrowse-file\b/);
+    await file.locator('.actions-menu-btn').click();
+    await expect(file.locator('#actions-menu-dropdown')).toHaveClass(/active/);
+    await expect(file.locator('#actions-lists-row')).toBeVisible();
+    await expect(file.locator('#actions-sources-row')).toBeHidden();
+    await file.context().close();
 });
