@@ -557,10 +557,10 @@ export const importExportMethods = uiModule({
                 const treeName = TreeManager.getTreeMetadata(treeId)?.name || 'Family Tree';
                 const data = scopedExportData(DataManager.getData(), scoped);
                 const stem = scoped.kind === 'person' ? `${safeFileName(treeName, 'family-tree')}-${safeFileName(scoped.name, 'person')}` : safeFileName(treeName, 'family-tree');
-                await AppExporter.exportFocusAsApp(data, `strom-${stem}.html`, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { treeName, trackTreeId: treeId });
+                await AppExporter.exportFocusAsApp(data, `strom-${stem}.html`, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { treeName, trackTreeId: treeId, viewMode: this.readExportViewMode() });
                 return;
             }
-            await AppExporter.exportApp(treeId, password, this.readExportPrivacyMode(), this.readExportContentOptions());
+            await AppExporter.exportApp(treeId, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { viewMode: this.readExportViewMode() });
         }, false, { format: 'html', treeId, ...(scoped && scoped.kind !== 'list' ? { scopeIds: scoped.ids } : {}) });
     },
 
@@ -677,7 +677,7 @@ export const importExportMethods = uiModule({
 
         this.showExportPasswordDialog(async (password: string | null) => {
             const { AppExporter } = await import('../export.js');
-            await AppExporter.exportApp(undefined, password, this.readExportPrivacyMode(), this.readExportContentOptions());
+            await AppExporter.exportApp(undefined, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { viewMode: this.readExportViewMode() });
         }, false, { format: 'html' });
     },
 
@@ -691,7 +691,7 @@ export const importExportMethods = uiModule({
         this.showExportPasswordDialog(async (password: string | null) => {
             const includeAuditLog = (document.getElementById('export-audit-log-toggle') as HTMLInputElement)?.checked || false;
             const { AppExporter } = await import('../export.js');
-            await AppExporter.exportAllAsApp(password, includeAuditLog, this.readExportPrivacyMode(), this.readExportContentOptions());
+            await AppExporter.exportAllAsApp(password, includeAuditLog, this.readExportPrivacyMode(), this.readExportContentOptions(), this.readExportViewMode());
         // An output that leaves the tree: the Settings' protection (spec 151 §2), every tree.
         }, true, { format: 'html', allTrees: true });
     },

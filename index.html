@@ -10987,6 +10987,28 @@
         @media (pointer: coarse) {
             .toolbar button.secondary.vw-edit { min-height: 44px; }
         }
+        /* View mode (153): gift, export, phone */
+        /* §9 The phone's state sheet (a tap on the eye, ≤ 640 px and a phone sideways): the eye before the title, Edit across the sheet. */
+        .bottom-sheet-menu-title .vw-title-eye { width: 16px; height: 16px; vertical-align: -2px; margin-right: 6px; }
+        .vw-sheet-edit-wrap { padding: 4px 16px 10px; }
+        .bottom-sheet button.vw-sheet-edit {
+            width: 100%; height: 44px; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--r-md);
+            background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 600;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
+        }
+        .bottom-sheet button.vw-sheet-edit svg { width: 16px; height: 16px; flex: none; }
+        .bottom-sheet button.vw-sheet-edit:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) {
+            .bottom-sheet button.vw-sheet-edit:hover { background: var(--hover-bg); }
+        }
+        /* A phone sideways has little height: the sheet's Edit a little closer to its sentences. */
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .vw-sheet-edit-wrap { padding: 2px 16px 6px; }
+        }
+        /* §7 The welcome of a file in View mode: its sentence under the buttons, also on a phone. */
+        @media (max-width: 640px) {
+            .share-welcome .vw-quiet { margin-top: 12px; }
+        }
         /* The state's bubble: plain text, quiet rows, no boxed strip. */
         .sample-why .vw-local { font-size: 12.5px; color: var(--text-light); }
         .sample-why .vw-why-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
@@ -41931,6 +41953,11 @@
                 <button type="button" class="osw" role="switch" aria-checked="true" aria-labelledby="osw-export-house-location" onclick="window.Strom.UI.toggleExportHouseLocation()"><span class="osw-track" aria-hidden="true"></span></button>
                 <div class="osw-text"><span class="osw-t" id="osw-export-house-location" data-i18n="outputHouseLocation.housesSwitch">House locations and maps</span><span class="osw-hint" data-i18n="outputHouseLocation.dataSwitchHint"></span></div>
             </div>
+            <!-- The HTML opens in View mode (spec 153 §7): off at every opening, never remembered. -->
+            <div class="form-group osw-row export-view-mode" id="export-view-mode" hidden>
+                <button type="button" class="osw" role="switch" aria-checked="false" aria-labelledby="osw-export-view-mode" onclick="window.Strom.UI.toggleExportViewMode()"><span class="osw-track" aria-hidden="true"></span></button>
+                <div class="osw-text"><span class="osw-t" id="osw-export-view-mode" data-i18n="viewMode.exportSwitch">Open in view mode</span><span class="osw-hint" data-i18n="viewMode.exportHint"></span></div>
+            </div>
             <div id="export-encrypt-block" class="export-encrypt-block">
                 <label class="settings-checkbox export-encrypt-row" id="export-encrypt-row">
                     <input type="checkbox" role="switch" aria-checked="false" id="export-encrypt-toggle" onchange="window.Strom.UI.toggleExportEncryption(this.checked)">
@@ -42082,9 +42109,11 @@
             <div id="share-welcome-counts" class="share-welcome-counts"></div>
             <blockquote id="share-welcome-message" class="share-message share-message--plain"></blockquote>
             <div class="buttons share-welcome-buttons">
-                <button type="button" class="secondary" data-dismiss onclick="window.Strom.UI.closeShareWelcome()" data-i18n="share.welcomeView"></button>
-                <button type="button" class="primary" onclick="window.Strom.UI.shareWelcomeEdit()" data-i18n="share.welcomeEdit"></button>
+                <button type="button" class="secondary" id="share-welcome-close" data-dismiss onclick="window.Strom.UI.closeShareWelcome()" data-i18n="share.welcomeView"></button>
+                <button type="button" class="primary" id="share-welcome-edit" onclick="window.Strom.UI.shareWelcomeEdit()" data-i18n="share.welcomeEdit"></button>
             </div>
+            <!-- A file in View mode (spec 153 §7): where changes stay. -->
+            <p class="vw-quiet" id="share-welcome-local" data-i18n="viewMode.localOnly" hidden></p>
         </div>
     </div>
 

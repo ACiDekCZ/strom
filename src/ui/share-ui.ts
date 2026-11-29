@@ -273,7 +273,34 @@ export const shareUiMethods = uiModule({
             // textContent (not innerHTML) — the message comes from the file.
             msg.textContent = envelope.senderMessage ?? '';
         }
+        this.syncShareWelcomeBrowse();
         modal.classList.add('active');
+    },
+
+    /**
+     * A file in View mode (spec 153 §7): "Add what I know" first and secondary, "Browse" the primary
+     * (closing keeps View mode), and the sentence that changes stay in this browser; otherwise as before.
+     */
+    syncShareWelcomeBrowse(): void {
+        const browse = DataManager.isBrowseFromFile();
+        const close = document.getElementById('share-welcome-close');
+        const edit = document.getElementById('share-welcome-edit');
+        const local = document.getElementById('share-welcome-local');
+        if (!close || !edit) return;
+        const key = browse ? 'share.welcomeBrowse' : 'share.welcomeView';
+        close.dataset.i18n = key;
+        close.textContent = browse ? strings.share.welcomeBrowse : strings.share.welcomeView;
+        close.className = browse ? 'primary' : 'secondary';
+        edit.className = browse ? 'secondary' : 'primary';
+        const row = close.parentElement;
+        if (row) {
+            if (browse) row.insertBefore(edit, close);
+            else row.insertBefore(close, edit);
+        }
+        if (local) {
+            local.hidden = !browse;
+            local.textContent = strings.viewMode.localOnly;
+        }
     },
 
     closeShareWelcome(): void {

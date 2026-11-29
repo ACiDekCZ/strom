@@ -911,6 +911,30 @@ export const encryptionUiMethods = uiModule({
         row.querySelector('.osw')?.setAttribute('aria-checked', String(SettingsManager.isOutputHouseLocation()));
     },
 
+    /**
+     * Export → HTML's switch "Open in View mode" (spec 153 §7, K2.3): for the HTML only (not a quick save),
+     * off at every opening — a choice of this one file, never remembered.
+     */
+    setupExportViewMode(format: ExportFormat, quick: boolean): void {
+        const row = document.getElementById('export-view-mode');
+        if (!row) return;
+        row.hidden = quick || format !== 'html';
+        row.querySelector('.osw')?.setAttribute('aria-checked', 'false');
+    },
+
+    /** Flip the export's switch "Open in View mode". */
+    toggleExportViewMode(): void {
+        const b = document.querySelector<HTMLElement>('#export-view-mode .osw');
+        if (b) b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'));
+    },
+
+    /** The HTML file opens in View mode: the switch shown and on. */
+    readExportViewMode(): boolean {
+        if (exportFormat !== 'html' || exportQuick) return false;
+        const row = document.getElementById('export-view-mode');
+        return !!row && !row.hidden && row.querySelector('.osw')?.getAttribute('aria-checked') === 'true';
+    },
+
     /** UTF-8 byte length of a string (data URLs are ASCII, notes may not be). */
     byteLength(str: string): number {
         return new TextEncoder().encode(str).length;
@@ -1161,6 +1185,7 @@ export const encryptionUiMethods = uiModule({
         // What the chosen privacy leaves out, and the estimate on what remains: the exported tree's.
         void this.setExportMeasuredTree(exportAllTrees ? null : options.treeId ?? null);
         this.setupExportHouseLocation(format, options.treeId ?? null, !!quick);
+        this.setupExportViewMode(format, !!quick);
         this.renderExportPrivacyBlock();
         // GEDCOM: what the file is for (spec 066 §4); "Back" hides privacy and content.
         this.setupExportGedcomPurpose(format === 'gedcom' && !quick, options.gedcomPurpose ?? 'share');

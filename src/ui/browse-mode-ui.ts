@@ -27,6 +27,7 @@ import { showToast } from './toast.js';
 import { showSampleWhy, hideSampleWhy } from './sample-tag.js';
 import { uiModule } from './module.js';
 import { updateToolbarFit } from './toolbar-fit.js';
+import { isPhoneBar } from '../breakpoints.js';
 
 /** Fired on window whenever view mode turns on or off (open views redraw without their edits). */
 export const BROWSE_CHANGED_EVENT = 'strom:browse-changed';
@@ -241,6 +242,11 @@ export const browseModeMethods = uiModule({
 
     /** The toolbar's state tag: the bubble with what view mode is and Edit (in a gift also saving and the hosted app). */
     showBrowseStateBubble(anchor: HTMLElement): void {
+        // A phone either way up: the state sheet instead of the bubble (spec 153 §9).
+        if (isPhoneBar()) {
+            this.showBrowseStateSheet();
+            return;
+        }
         if (document.getElementById('sample-why') && anchor.getAttribute('aria-expanded') === 'true') {
             hideSampleWhy();
             anchor.setAttribute('aria-expanded', 'false');

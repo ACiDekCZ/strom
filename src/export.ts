@@ -196,6 +196,8 @@ export interface ShareOptions {
     senderMessage?: string;
     senderName?: string;
     replyToExportId?: string;
+    /** The file opens in View mode (spec 153 §7): Export → HTML's switch. */
+    viewMode?: boolean;
 }
 
 class AppExporterClass {
@@ -284,6 +286,7 @@ class AppExporterClass {
                 ...(share?.senderMessage ? { senderMessage: share.senderMessage } : {}),
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
                 ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
+                ...(share?.viewMode ? { viewMode: true as const } : {}),
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
             };
@@ -314,7 +317,7 @@ class AppExporterClass {
      * @param password Optional password to encrypt the exported data
      * @param includeAuditLog Whether to include audit logs for all trees
      */
-    async exportAllAsApp(password?: string | null, includeAuditLog = false, privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false): Promise<void> {
+    async exportAllAsApp(password?: string | null, includeAuditLog = false, privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false, viewMode = false): Promise<void> {
         // Export only works from built version (strom.html)
         if (!this.isBuiltVersion()) {
             getUI().showAlert(strings.export.devModeNotSupported, 'warning');
@@ -372,6 +375,7 @@ class AppExporterClass {
                 appVersion: APP_VERSION,
                 treeName: activeTreeMeta?.name || 'All Trees',
                 data: embedActiveDataContent!,
+                ...(viewMode ? { viewMode: true as const } : {}),
                 ...(includeAuditLog && activeTreeId ? await (async () => {
                     const log = await AuditLogManager.exportForTree(activeTreeId);
                     return log ? { auditLog: log } : {};
@@ -437,6 +441,7 @@ class AppExporterClass {
                 ...(share?.senderMessage ? { senderMessage: share.senderMessage } : {}),
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
                 ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
+                ...(share?.viewMode ? { viewMode: true as const } : {}),
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
             };
@@ -486,6 +491,8 @@ class AppExporterClass {
             ...(opts.senderMessage ? { senderMessage: opts.senderMessage } : {}),
             ...(opts.senderName ? { senderName: opts.senderName } : {}),
             ...(opts.view ? { view: opts.view } : {}),
+            // A gift's app always opens in View mode (spec 153 §7, K2.1).
+            viewMode: true,
         };
         let baseline: (() => void) | null = null;
         if (opts.trackTreeId) {

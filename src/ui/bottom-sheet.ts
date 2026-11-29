@@ -95,6 +95,9 @@ interface MenuBlock {
     content?: HTMLElement;
 }
 
+/** View mode's eye (spec 153 §9): the state sheet's title, as the toolbar's tag draws it. */
+const BROWSE_EYE_SVG = '<svg class="vw-title-eye" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
 /** Coarse pointer = touch device; used to gate touch-only behaviour. */
 export function isCoarsePointer(): boolean {
     return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -383,13 +386,21 @@ export const bottomSheetMethods = uiModule({
         this.hideWhatsNewCard();
 
         const s = strings;
-        // Read-only: an embedded file's view mode or locked local data.
+        // Read-only: an embedded file's view mode, locked local data or View mode (spec 153).
         const isView = DataManager.isReadOnly();
         const viewMode = DataManager.isViewMode();
         const mode = TreeRenderer.getViewMode();
         const active = isView ? null : TreeManager.getActiveTreeMetadata();
+        // View mode (spec 153 §9): what reads the tree, no undo, Tree ›, family guide, research or import.
+        const browse = DataManager.isBrowse();
+        // ...in the own app the tree's reading rows stay (its lists, materials, Export…, the overview).
+        const readTree = browse && !viewMode ? TreeManager.getActiveTreeMetadata() : null;
+        const browseRow = this.browseOffered() ? this.browseSheetRow() : null;
 
         const blocks: MenuBlock[] = [];
+
+        // 0) View mode: the first row while it is on.
+        if (browse && browseRow) blocks.push({ rows: [], content: browseRow });
 
         // 1) Undo / Redo tiles — the mobile home for these beyond the toast.
         if (!isView) {
@@ -398,6 +409,8 @@ export const bottomSheetMethods = uiModule({
                 { label: `↷ ${s.undo.redo}`, ariaLabel: s.undo.redo, kbd: 'redo', id: 'sheet-redo', run: () => this.performRedo() },
             ] });
         }
+        // ...and right under Undo / Redo while it is off (spec 153 §9).
+        if (!browse && browseRow) blocks.push({ divider: blocks.length > 0, rows: [], content: browseRow });
 
         // 2) The storage state, only when it needs action: edits only in the
         //    browser, a linked file to save into, offline.
@@ -408,7 +421,8 @@ export const bottomSheetMethods = uiModule({
                 run: () => { void this.showStorageStatusDialog(); },
             } });
         }
-        if (!isView && this.activeFileHandleName) {
+        // Save into the linked file: in View mode of the own app too (its data, unchanged).
+        if ((!isView || readTree) && this.activeFileHandleName) {
             blocks.push({ rows: [{ label: s.fileAccess.save, sub: s.fileAccess.linkedTo(this.activeFileHandleName), run: () => void this.saveActiveTreeToFile() }] });
         }
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -417,7 +431,7 @@ export const bottomSheetMethods = uiModule({
 
         // 3) The research group (a research tree on a computer whose window has no room for the
         //    Research button): its state, the frequent actions and the way to all of them.
-        const researchGroup = this.researchSheetGroup();
+        const researchGroup = browse ? null : this.researchSheetGroup();
         if (researchGroup) blocks.push({ divider: blocks.length > 0, rows: [], research: researchGroup });
 
         // 4) Anniversaries · Sources · Export… · For the family ›.
@@ -440,14 +454,15 @@ export const bottomSheetMethods = uiModule({
         // "For the family ›": the book and the family pages (an exported page has them too), the poster, the fly-through.
         // Materials on a phone: the desktop has them in the same block beside "For the family ›";
         // the phone's first level stays without scrolling, so they head this page instead.
-        const materialsRow: MenuRow | null = active && !viewMode && this.isMaterialsMenuOffered()
+        const materialsRow: MenuRow | null = (active || readTree) && !viewMode && this.isMaterialsMenuOffered()
             ? { label: s.materials.menu, id: 'sheet-materials', value: this.materialsAppCount().toLocaleString(getCurrentLanguage()), run: () => this.openMaterials() }
             : null;
         const familyRow: MenuRow = { label: s.menu.forFamily, id: 'sheet-family', run: () => {}, page: { title: s.menu.forFamily, rows: [
             // Give a family tree… (spec 093 §1 [7]): first, for the person in focus; not on an exported page.
-            ...(active && !viewMode ? [{ label: s.giftTree.menu, id: 'sheet-gift', run: () => this.showGiftTree() }] : []),
-            ...(materialsRow && isPhoneBar() ? [materialsRow] : []),
-            ...(active || viewMode ? [bookRow, pagesRow, treePagesRow] : []),
+            // (Giving stays in the own app's View mode: it writes a file, the tree stays as it is.)
+            ...((active || readTree) && !viewMode ? [{ label: s.giftTree.menu, id: 'sheet-gift', run: () => this.showGiftTree() }] : []),
+            ...(materialsRow && isPhoneBar() && !readTree ? [materialsRow] : []),
+            ...(active || readTree || viewMode ? [bookRow, pagesRow, treePagesRow] : []),
             { label: s.menu.poster, id: 'sheet-poster', run: () => this.showPosterDialog() },
             slideshowRow,
         ] } };
@@ -455,6 +470,15 @@ export const bottomSheetMethods = uiModule({
             // An exported page (menu 1020 §10, D1): the overview takes the place of Tree ›.
             blocks.push({ divider: blocks.length > 0, rows: [
                 annRow, listsRow, familyRow,
+                { label: s.treeOverview.menu, id: 'sheet-overview', run: () => this.showActiveTreeOverview() },
+            ] });
+        } else if (readTree) {
+            // View mode of the own app (spec 153 §9): its first level has room, Materials stay on it.
+            blocks.push({ divider: blocks.length > 0, rows: [
+                annRow, listsRow,
+                ...(materialsRow ? [materialsRow] : []),
+                familyRow,
+                { label: s.menu.exportAll, id: 'sheet-export', run: () => this.showExportDialog() },
                 { label: s.treeOverview.menu, id: 'sheet-overview', run: () => this.showActiveTreeOverview() },
             ] });
         } else {
@@ -502,15 +526,17 @@ export const bottomSheetMethods = uiModule({
             { label: s.viewModeSwitch.fan, run: () => this.setDisplayViewMode('fan'), active: mode === 'fan' },
             { label: s.viewModeSwitch.map, run: () => this.setDisplayViewMode('map'), active: mode === 'map' },
             { label: s.viewModeSwitch.timeline, run: () => this.setDisplayViewMode('timeline'), active: mode === 'timeline' },
-            // The Statistics (spec 138 §10.1): no view mode, a window over the tree; an exported page has none.
-            ...(viewMode ? [] : [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }]),
+            // The Statistics (spec 138 §10.1): no view mode, a window over the tree; an exported page has none
+            // (in View mode a row of its own under the view tiles, spec 153 §9).
+            ...(viewMode || readTree ? [] : [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }]),
             ...(fullscreenRow && sideways ? [fullscreenRow] : []),
         ], valueRow: selectionRow, valueInPair: sideways });
+        if (readTree) blocks.push({ rows: [{ label: s.treeStats.menu, id: 'sheet-stats', run: () => this.showActiveTreeStats() }] });
         if (fullscreenRow && !sideways) blocks.push({ rows: [fullscreenRow] });
 
         // 6) [Ancestor research · New] · "Tree: {name} ›" (every whole-tree action) · Add family.
         // ("AI ancestor research" only where the research group is not: it is this tree's research.)
-        const research = researchGroup ? null : this.researchMenuSheetRow();
+        const research = researchGroup || browse ? null : this.researchMenuSheetRow();
         const managed: MenuBlock = { divider: true, rows: research ? [research] : [] };
         if (active) {
             managed.treeRow = {
@@ -537,6 +563,76 @@ export const bottomSheetMethods = uiModule({
         if (reminder) this.exportReminderOpened();
     },
 
+    /** More's View mode row (spec 153 §9): the name, what it is and the switch; a tap flips it. */
+    browseSheetRow(): HTMLButtonElement {
+        const v = strings.viewMode;
+        const on = DataManager.isBrowse();
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'sheet-browse';
+        btn.className = 'bottom-sheet-item vw-mode-row';
+        btn.setAttribute('role', 'menuitemcheckbox');
+        btn.setAttribute('aria-checked', String(on));
+        const label = document.createElement('span');
+        label.className = 'bottom-sheet-label';
+        label.textContent = v.browse;
+        const sub = document.createElement('span');
+        sub.className = 'bottom-sheet-sub';
+        sub.textContent = v.browseDesc;
+        label.appendChild(sub);
+        const sw = document.createElement('span');
+        sw.className = 'osw';
+        sw.setAttribute('aria-checked', String(on));
+        sw.setAttribute('aria-hidden', 'true');
+        sw.innerHTML = '<span class="osw-track"></span>';
+        btn.append(label, sw);
+        btn.addEventListener('click', () => {
+            this.hideBottomSheet();
+            void this.toggleBrowse();
+        });
+        return btn;
+    },
+
+    /**
+     * The phone's state sheet (spec 153 §9): a tap on the top bar's eye. What View mode is,
+     * Edit across the sheet; in a gift or a file also where changes stay, saving here and the hosted app.
+     */
+    showBrowseStateSheet(): void {
+        if (!DataManager.isBrowse()) return;
+        this.noteBottomSheetTrigger();
+        this.hideBottomSheet();
+        this.closeAllMenusExcept('sheet');
+        const v = strings.viewMode;
+        const fromFile = DataManager.isBrowseFromFile();
+        const wrap = document.createElement('div');
+        wrap.className = 'vw-sheet-edit-wrap';
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.id = 'sheet-browse-edit';
+        edit.className = 'vw-sheet-edit';
+        edit.innerHTML = `${iconSvg('pencil')}<span></span>`;
+        (edit.lastElementChild as HTMLElement).textContent = v.edit;
+        edit.addEventListener('click', () => {
+            this.hideBottomSheet();
+            void this.leaveBrowse();
+        });
+        wrap.appendChild(edit);
+        const blocks: MenuBlock[] = [
+            { rows: [], quiet: v.browseDesc },
+            ...(fromFile ? [{ rows: [], quiet: v.localOnly }] : []),
+            { rows: [], content: wrap },
+        ];
+        if (fromFile) {
+            blocks.push({ divider: true, rows: [
+                { label: v.saveHere, id: 'sheet-browse-save', run: () => { void this.saveBrowseFileHere(); } },
+                { label: `${v.goOnline} ↗`, id: 'sheet-browse-online', run: () => {
+                    (document.getElementById('view-mode-go-online') as HTMLAnchorElement | null)?.click();
+                } },
+            ] });
+        }
+        this.presentMenuSheet(v.browse, blocks, { titleIconHtml: BROWSE_EYE_SVG });
+    },
+
     /** More → "Strom: {name}": the open tree's actions sheet (the shared list, tree-actions.ts). */
     showTreeActionsSheet(): void {
         const id = TreeManager.getActiveTreeId();
@@ -556,6 +652,8 @@ export const bottomSheetMethods = uiModule({
         subtitle?: string;
         /** Quiet words after the title on its line (a person's years). */
         titleAside?: string;
+        /** A drawn sign before the title (trusted SVG markup: View mode's eye). */
+        titleIconHtml?: string;
         /** Extra class of the overlay (its own scrim). */
         overlayClass?: string;
         /** Called once when the sheet closes (any way). */
@@ -576,6 +674,7 @@ export const bottomSheetMethods = uiModule({
         const title = document.createElement('div');
         title.className = 'bottom-sheet-menu-title';
         title.textContent = titleText;
+        if (opts.titleIconHtml) title.insertAdjacentHTML('afterbegin', opts.titleIconHtml);
         if (opts.titleAside) {
             const aside = document.createElement('span');
             aside.className = 'bottom-sheet-menu-aside';

@@ -1782,6 +1782,8 @@ export const giftTreeMethods = uiModule({
                     ...(sig ? [R.signed(sig)] : [])].join(' · ');
             }
             row(dt, dd, i + 2);
+            // The parts with the app: it opens in View mode (spec 153 §7, K2.1).
+            if (i === 2 && s.parts.app) dl.lastElementChild?.appendChild(el('p', 'vw-quiet vw-gift-app', R.appBrowse));
         });
         left.appendChild(dl);
 

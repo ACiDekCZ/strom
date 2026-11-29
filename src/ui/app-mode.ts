@@ -318,8 +318,11 @@ export const appModeMethods = uiModule({
             } else {
                 // A gift's app or an export with the switch (spec 153 §7):
                 // view mode instead of the file's read-only bar.
-                if (DataManager.isBrowseFromFile()) this.syncBrowseState();
-                else this.showViewModeBanner();
+                if (DataManager.isBrowseFromFile()) {
+                    this.syncBrowseState();
+                    // The state bubble's "Go to stromapp.info" carries the tree's name.
+                    this.updateViewModeGoOnlineLink();
+                } else this.showViewModeBanner();
                 // Update tree switcher to show embedded trees
                 this.updateTreeSwitcher();
                 // Reopening a file already saved locally offers that tree
