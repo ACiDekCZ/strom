@@ -59,6 +59,8 @@ Jeder Befund in **Fehler in den Daten** hat einen Schweregrad:
     ([A10.3](A10-shared-events.md#A10.3)).
   - **Ab App 3.33.0:** Fehler haben einen eigenen Unterabschnitt **Fehler**. In **Zu prüfen** bleiben die Befunde zu
     prüfen.
+  - **Ab App 3.33.0:** im Ansichtsmodus öffnet sich die **Stammbaum-Prüfung** nicht, auch nicht per Taste oder Link;
+    der **Stammbaum-Überblick** ist ohne den Abschnitt **Datenqualität** ([A9.9](A9-using-the-app.md#A9.9)).
 - **Bedienung:** **Stammbaum-Überblick → Datenqualität → Stammbaum-Prüfung** ([A5.8](#A5.8)): **Stammbaum prüfen…**
   (nur im geöffneten Stammbaum) und **Bericht ›** (der letzte Bericht des ganzen Stammbaums). Direkt zu **Fehler in
   den Daten** führen **Schnellaktionen → Fehler in den Daten ›**, die Zeile „n Hinweise ›“ in **Konsistenz** (nur
@@ -70,7 +72,7 @@ Jeder Befund in **Fehler in den Daten** hat einen Schweregrad:
   Verweis aus der Ansicht Tabelle App 3.27.0; Abschnitt **Zu prüfen** und „Nichts zu prüfen“ App 3.27.0; die
   **Stammbaum-Prüfung** mit Bericht und der Unterabschnitt **Fehler** App 3.33.0 (früher ein Dialog ohne Bericht)
 
-<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 -->
+<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 · režim prohlížení: app:ae207f3a src/ui/tree-health-dialog-ui.ts guardEdit('check'), tree-overview.ts BROWSE_HIDDEN quality -->
 
 <a id="A5.1.1"></a>
 ### A5.1.1 Behebung mit einem Klick
@@ -116,7 +118,7 @@ erstellen** startet die Prüfung und öffnet den Bericht; mit einer angekreuzten
 
 - **Grenzen:**
   - **Richtung ▾** gibt es nur bei einem Stammbaum aus der Forschung, die Richtungen hat und gerade läuft. **Person ▾** geht
-    nur im geöffneten Stammbaum, nicht im Ansichtsmodus.
+    nur im geöffneten Stammbaum, nicht im gespeicherten HTML ([A7.7](A7-book-pages-and-export.md#A7.7)).
   - Ein engerer Umfang engt **Fehler in den Daten**, **Vollständigkeit und Belege** und die Zahl der Personen ein.
     **Struktur**, **Datensicherheit**, **Zu bestimmende Orte** und **Häuser** bleiben für den ganzen Stammbaum.
     Zeilen der Forschung für den ganzen Stammbaum tragen „ganzer Stammbaum“ ([A5.1.4](#A5.1.4)).
@@ -131,9 +133,9 @@ erstellen** startet die Prüfung und öffnet den Bericht; mit einer angekreuzten
   - auf der Personenseite im Abschnitt der Forschung **Prüfung der Person ›** mit „zuletzt am 12.3.2025“, wenn die
     Person schon einen Bericht hat (Umfang **Person**);
   - im Menü **⋯** einer Richtung **Richtung prüfen…** (Umfang **Richtung**).
-  - **Person prüfen…** und **Prüfung der Person ›** gibt es nur bei einem Stammbaum aus der Forschung und nicht im
-    Ansichtsmodus. **Person prüfen…** fehlt bei einer Platzhalterperson. Die gespeicherte Personenseite hat die Zeile
-    nicht.
+  - **Person prüfen…** und **Prüfung der Person ›** gibt es nur bei einem Stammbaum aus der Forschung, nicht im
+    gespeicherten HTML und ab App 3.33.0 auch nicht im Ansichtsmodus ([A9.9](A9-using-the-app.md#A9.9)).
+    **Person prüfen…** fehlt bei einer Platzhalterperson. Die gespeicherte Personenseite hat die Zeile nicht.
 - **Gilt seit:** App 3.33.0
 
 <!-- zdroj: app:988b0f86 src/ui/tree-health-dialog-ui.ts openTreeHealthDialog, healthDialogHtml (seg tree/line/person, line jen meta.research && treeLines, person disabled !active, builtinsTitle, builtinsNote, dlgSub), healthCheckAgain · src/ui/tree-health-ui.ts scopePeople, healthFacts (people → errors, noSource, persons) · src/tree-health.ts healthSourcesFor (narrowing errors, evidence, ancestors; safety, places, houses celý strom) · app:63230199 src/ui/tree-health-dialog-ui.ts (srcHouses jen hasNumberedHouse) · app:33725830 strings.ts health.startCheck · ověřeno na app:c10e7295 · src/research-health.ts healthBuiltinScopeParam (person:P…, line:G…) · src/ui/research-directions-ui.ts directionPersonIds, directionHealthItem · src/ui/context-menu.ts menuPerson · src/ui/card-signals-ui.ts · src/ui/person-page-ui.ts health:person, pageRow, pageLast · strings.ts health.scopeLabel, segTree, segLine, segPerson, pickLine, pickPerson, menuPerson, menuLine, pageRow, createReport · commit 1b446bf4 -->
@@ -157,7 +159,7 @@ empfohlenen Schritt.
 - **Grenzen:**
   - **Datensicherheit** gibt einen Schritt ab 30 Tagen ohne Speichern in eine Datei, und nur wenn der Stammbaum
     ungespeicherte Änderungen hat. Die Tage zählen ab dem letzten Speichern in eine Datei, sonst ab dem Anlegen des
-    Stammbaums. Im Ansichtsmodus ist der Stand unbekannt.
+    Stammbaums. Im gespeicherten HTML ist der Stand unbekannt.
   - **Abdeckung der Vorfahren** sucht die erste Generation, in der Vorfahren fehlen. Im Umfang **Person** zählt sie
     ab der geprüften Person, im Umfang **Richtung** ab der Startperson der Richtung, sonst ab der Person im Fokus des
     geöffneten Stammbaums und ohne sie ab der Startperson. Der Schritt gilt nur bis zu den Urgroßeltern
@@ -858,7 +860,8 @@ In einem Stammbaum mit Hausnummern ([S10.1](S10-houses.md#S10.1)) sucht die Date
   - **Haus ›** öffnet die Hausseite über dem Bericht; nach dem Schließen ist der Bericht wieder da. Ein Haus eines
     anderen Stammbaums öffnet sich nach dem Wechsel des Stammbaums.
   - **Haus teilen…** öffnet das Fenster **Häuser** mit dem Teilen des Hauses ([S10.2](S10-houses.md#S10.2)). Nur im
-    geöffneten Stammbaum, der sich bearbeiten lässt, nicht im Ansichtsmodus und nicht bei schreibgeschützten Häusern.
+    geöffneten Stammbaum, der sich bearbeiten lässt, nicht im gespeicherten HTML und nicht bei schreibgeschützten
+    Häusern.
   - **Bearbeiten…** öffnet die Bearbeitung dieser Angabe bei der Person; nicht in einem schreibgeschützten Stammbaum.
   - Die Lage aus der Forschung kennt die Prüfung nur für den geöffneten Stammbaum, wenn die Forschung läuft und ihre
     Liste der Häuser schon geladen hat. Bis dahin meldet sie **Haus mit Geschichte ohne Lage** nicht. Ein Stammbaum

@@ -63,8 +63,11 @@ z rejstříku stromů; data stromu se kvůli nim nečtou.
 - **Ovládání:** **Akce › Strom › Správa stromů…**; přepínač stromů → **Správa stromů…**; na telefonu list stromů
   → **Správa stromů ›**.
 - **Platí od:** aplikace 3.32.0
+- **Od aplikace 3.33.0:** v režimu prohlížení se Správa stromů nenabízí: nabídka **Akce** nemá **Strom:**
+  a přepínač stromů ukáže jen stromy k přepnutí, bez **Nový strom** a **Správa stromů**
+  ([A9.9](A9-using-the-app.md#A9.9)).
 
-<!-- zdroj: app:3110125c src/ui/tree-management.ts renderTreeManagerList (stats z indexu, badges, canStructure, pendingRow, mergeFacts subPending 134 S-P2, pendingOrphans, targetGone, searchable ≥ 6) · fbd97361 src/tree-row.ts treeOriginLine (research → copy → fromTree → importedFrom → none) · src/ui/tree-actions.ts treeActionGroups (overview, research, settings, structure, manage, delete, trees; manageTrees jen mimo správu) · 7b967fd8 strings.ts treeManager.imagesShared, imagesSharedTip (134 S-P1) · bcb2a0fa (kopie s vypnutým přepínačem, ◎ Sleduje se živě, zápis stojí) · strings.ts structure.research, followed, writeStopped, fromTree, fromGedcom, fromFile, mergeHistory, pendingRow, savedAt, pendingOrphans, targetGone, treeManager.* · app:73ee4625 src/tree-drop.ts, src/ui/tree-management.ts (puštění na řádek) · strings.ts mergeWizard.dropOnTree -->
+<!-- zdroj: app:3110125c src/ui/tree-management.ts renderTreeManagerList (stats z indexu, badges, canStructure, pendingRow, mergeFacts subPending 134 S-P2, pendingOrphans, targetGone, searchable ≥ 6) · fbd97361 src/tree-row.ts treeOriginLine (research → copy → fromTree → importedFrom → none) · src/ui/tree-actions.ts treeActionGroups (overview, research, settings, structure, manage, delete, trees; manageTrees jen mimo správu) · 7b967fd8 strings.ts treeManager.imagesShared, imagesSharedTip (134 S-P1) · bcb2a0fa (kopie s vypnutým přepínačem, ◎ Sleduje se živě, zápis stojí) · strings.ts structure.research, followed, writeStopped, fromTree, fromGedcom, fromFile, mergeHistory, pendingRow, savedAt, pendingOrphans, targetGone, treeManager.* · app:73ee4625 src/tree-drop.ts, src/ui/tree-management.ts (puštění na řádek) · strings.ts mergeWizard.dropOnTree · režim prohlížení: app:9f7f3641 src/ui/tree-management.ts updateTreeSwitcher (isBrowse: jen stromy), index.html body.browse-mode #actions-tree-wrap -->
 
 <a id="A14.2"></a>
 ## A14.2 Změnit strukturu…

@@ -218,10 +218,13 @@ the places of the life on a map, a life axis with history, clippings from regist
   a protected page has "protected: {mode}" in the footer. **Save as HTML** has the block **Protecting living people**
   after the file name and the line "Applies to living people only: …"; without living people it starts with Full
   details ([S11.4](S11-protecting-living-people.md#S11.4)).
+- **From app 3.33.0:** in view mode the page opens by the button **Person page** in the reading detail of the person
+  and has no editing, research actions or person check; saving and printing stay
+  ([A9.9.1](A9-using-the-app.md#A9.9.1)).
 - **Controls:** the menu of a person's card, **Person page**; also from the fan.
 - **Since:** app 3.18.0
 
-<!-- zdroj: app:src/person-page.ts · strings.ts personPage.save, fan.personPage · CHANGELOG.cs.md 3.18.0 · 3.28.0: app:src/person-page-map.ts pp-map-path (jen mode app), src/ui/person-page-ui.ts personPageMapPath, commit 34e82d43 · mapPathRowHtml (bez oddílu Místa života), commit caea192a · 3.33.0: app:28099151 src/person-page.ts storyDraftTagged (c.app a links app), draftTag, coupleChapterHtml draftTag, coupleChapterLinkTip · app:43794e42 src/__tests__/couple-story-chapter.test.ts · app:d3e9cdfd e2e/person-page.spec.ts · ochrana: app:355a550d src/ui/person-page-ui.ts:718 (getPersonPageExport, jinak Nastavení), pv-compact, src/person-page.ts personPageExportPrivacy, strings.ts privacy.windowLine, personPage.privacyWho · 0ad8f5e9 windowPrintFooterCss -->
+<!-- zdroj: app:src/person-page.ts · strings.ts personPage.save, fan.personPage · CHANGELOG.cs.md 3.18.0 · 3.28.0: app:src/person-page-map.ts pp-map-path (jen mode app), src/ui/person-page-ui.ts personPageMapPath, commit 34e82d43 · mapPathRowHtml (bez oddílu Místa života), commit caea192a · 3.33.0: app:28099151 src/person-page.ts storyDraftTagged (c.app a links app), draftTag, coupleChapterHtml draftTag, coupleChapterLinkTip · app:43794e42 src/__tests__/couple-story-chapter.test.ts · app:d3e9cdfd e2e/person-page.spec.ts · ochrana: app:355a550d src/ui/person-page-ui.ts:718 (getPersonPageExport, jinak Nastavení), pv-compact, src/person-page.ts personPageExportPrivacy, strings.ts privacy.windowLine, personPage.privacyWho · 0ad8f5e9 windowPrintFooterCss · režim prohlížení: app:73ab67d1 src/person-page.ts ctx.browse, src/ui/person-read-ui.ts (Stránka osoby) -->
 
 <a id="A7.7"></a>
 ## A7.7 Saved HTML (a standalone file)
@@ -237,8 +240,12 @@ the places of the life on a map, a life axis with history, clippings from regist
   details). A protected file carries the mark ([S11.6](S11-protecting-living-people.md#S11.6)). A tree with a house
   with a location has the switch **House locations and maps**, prefilled from Settings
   ([S10.3.4](S10-houses.md#S10.3.4)).
+- **From app 3.33.0:** the switch **Open in view mode** (“The file opens without editing and checks; editing can be
+  turned on with Edit.”), for the tree, the view, the person and all trees. The default is off and it is not
+  remembered. On: the file opens in view mode ([A9.9.3](A9-using-the-app.md#A9.9.3)); off: as before, read-only with
+  the bar **File read-only for now**.
 
-<!-- zdroj: app:strings.ts importExport.app, importExport.appDesc, importExport.exportAllApp, importExport.fromHtml, embeddedMode.* · src/ui/import-export.ts · 3.33.0: app:11d35186 src/ui/encryption-ui.ts exportPresetPrivacy (html: Nastavení), src/export.ts exportAllAsApp · 47500acc privacy · 51223455 src/ui/encryption-ui.ts setupExportHouseLocation, index.html export-house-location -->
+<!-- zdroj: app:strings.ts importExport.app, importExport.appDesc, importExport.exportAllApp, importExport.fromHtml, embeddedMode.* · src/ui/import-export.ts · 3.33.0: app:11d35186 src/ui/encryption-ui.ts exportPresetPrivacy (html: Nastavení), src/export.ts exportAllAsApp · 47500acc privacy · 51223455 src/ui/encryption-ui.ts setupExportHouseLocation, index.html export-house-location · 539a937f src/ui/encryption-ui.ts setupExportViewMode, readExportViewMode, src/export.ts exportApp, exportFocusAsApp, exportAllAsApp viewMode, strings.ts viewMode.exportSwitch, exportHint, banner -->
 
 <a id="A7.8"></a>
 ## A7.8 Stories
@@ -282,8 +289,9 @@ family tree: the ancestors, the families around them and their own household, no
 has six steps: **For whom**, **Who is in it** ([A7.9.1](#A7.9.1)), **Living people** ([A7.9.2](#A7.9.2)), **What
 the package holds** ([A7.9.3](#A7.9.3)), **Cover letter** ([A7.9.4](#A7.9.4)) and **Preview and create**.
 
-- The default person of the cut is the recipient; the app in the package opens on them. The tree's data do not
-  change; the cut is only the scope of the output, not a new tree.
+- The default person of the cut is the recipient; the app in the package opens on them, in view mode
+  ([A9.9.3](A9-using-the-app.md#A9.9.3)). The tree's data do not change; the cut is only the scope of the output, not
+  a new tree.
 - **For whom:** **One person**, **A couple** (one package for two; the second person is suggested as a partner from
   the tree) or **A list of people or a selection** ([A7.9.5](#A7.9.5)). The action is offered only for a person who
   has at least parents, a partner or a child in the tree.
@@ -303,12 +311,14 @@ the package holds** ([A7.9.3](#A7.9.3)), **Cover letter** ([A7.9.4](#A7.9.4)) an
   **One person's view**, “Only for one person, without splitting the tree: **Give a family tree…**”
   ([A14.4](A14-trees-and-structure.md#A14.4)); the menu of a list of people and of a selection: **Give a family tree
   to each person…**; Export, scope **Person’s family tree…**, link **Whole gift package…** ([A7.9.6](#A7.9.6)).
-  The action is not offered in a read-only tree.
+  The action is not offered in saved HTML and in a gift. In view mode of one's own app it stays in **Actions › For
+  the family**, in ⋯ on the person page and on a phone in **More**, not in the reading detail of the person
+  ([A9.9.1](A9-using-the-app.md#A9.9.1)).
 - A tree with a house with a location has in the step **What the package holds** the switch **House locations and
   maps**, prefilled from Settings ([S10.3.4](S10-houses.md#S10.3.4)).
 - **Since:** app 3.33.0
 
-<!-- zdroj: app:src/ui/gift-tree-ui.ts (canGiftTree, giftMenuMeta, giftDownload jen na počítači, Sdílet/Uložit do Souborů na telefonu, confirmMemoryForOutput, GiftOutOfMemory → Zkusit bez fotek / Bez aplikace) · src/gift-guide.ts giftHasFamily, giftGuideStart, giftSuggestedPartner · src/gift-memory.ts (localStorage strom.gift.{treeId}, nikdy v datech) · src/gift-tree.ts giftCutData (defaultPersonId = obdarovaný) · src/ui/context-menu.ts gift-tree, src/ui/person-page-ui.ts, index.html Pro rodinu, src/ui/split-families-ui.ts splitfam-gift, src/ui/selection-picker-ui.ts, src/ui/person-list-hooks.ts · strings.ts giftTree.menu, title, stepNames, fast, menuList, splitLead, guide.mode, guide.lastH, restart, guide.cutChanged, make.share, make.saveFiles, make.downloadAgain, make.withoutApp, make.tryWithoutPhotos, review.local · dirigent:spec/093 K1.1, K2.4, K5.1, K5.4, K5.5 · dirigent:prace/1126-app-093-darovat-rodokmen (rozhodnutí B3) · přepínač: app:51223455, 6ec8204e src/ui/gift-tree-ui.ts:752, :1362 (outputHouseLocation.housesSwitch, dataSwitchHint) -->
+<!-- zdroj: app:src/ui/gift-tree-ui.ts (canGiftTree, giftMenuMeta, giftDownload jen na počítači, Sdílet/Uložit do Souborů na telefonu, confirmMemoryForOutput, GiftOutOfMemory → Zkusit bez fotek / Bez aplikace) · src/gift-guide.ts giftHasFamily, giftGuideStart, giftSuggestedPartner · src/gift-memory.ts (localStorage strom.gift.{treeId}, nikdy v datech) · src/gift-tree.ts giftCutData (defaultPersonId = obdarovaný) · src/ui/context-menu.ts gift-tree, src/ui/person-page-ui.ts, index.html Pro rodinu, src/ui/split-families-ui.ts splitfam-gift, src/ui/selection-picker-ui.ts, src/ui/person-list-hooks.ts · strings.ts giftTree.menu, title, stepNames, fast, menuList, splitLead, guide.mode, guide.lastH, restart, guide.cutChanged, make.share, make.saveFiles, make.downloadAgain, make.withoutApp, make.tryWithoutPhotos, review.local · dirigent:spec/093 K1.1, K2.4, K5.1, K5.4, K5.5 · dirigent:prace/1126-app-093-darovat-rodokmen (rozhodnutí B3) · přepínač: app:51223455, 6ec8204e src/ui/gift-tree-ui.ts:752, :1362 (outputHouseLocation.housesSwitch, dataSwitchHint) · režim prohlížení: app:539a937f src/export.ts buildFocusAppBlob viewMode: true, index.html body.view-mode #actions-gift-row, src/ui/person-page-ui.ts isBrowseOwn, bottom-sheet.ts sheet-gift !viewMode, context-menu.ts větev isBrowse bez gift -->
 
 <a id="A7.9.1"></a>
 ### A7.9.1 Who is in it (the cut)
@@ -393,7 +403,7 @@ The ZIP `Family tree – <name> – <year>.zip` holds the folder `Family tree �
 | File | What it is |
 |---|---|
 | `Start here.html` | the cover letter with links to the rest ([A7.9.4](#A7.9.4)); always included |
-| `Family tree (app).html` | the Strom app with the cut in one file ([A7.7](#A7.7)); opens offline on the recipient with a welcome and the message |
+| `Family tree (app).html` | the Strom app with the cut in one file ([A7.7](#A7.7)); opens offline on the recipient in view mode with a welcome and the message. **Edit** turns on editing; changes stay only in that browser ([A9.9.3](A9-using-the-app.md#A9.9.3)) |
 | `Family pages/` | the pages of the cut ([A7.5](#A7.5)) |
 | `Family book.html` | the book of the cut to print ([A7.4](#A7.4)); PDF through the browser's print |
 | `Ancestor fan.svg`, `.png` | the recipient's direct ancestors in one picture, 3 to 10 generations; for a couple one fan for each |
@@ -409,7 +419,7 @@ The ZIP `Family tree – <name> – <year>.zip` holds the folder `Family tree �
   **Without photos**), **Contents of the ZIP file**.
 - **Since:** app 3.33.0
 
-<!-- zdroj: app:src/gift-package.ts giftFileNames (složka, Začít zde, aplikace, stránky, kniha, vějíř na osobu u páru, Pro jiné programy/Rodokmen.ged), buildGiftPackage, estimateGiftSize · src/gift-tree.ts defaultGiftParts · src/filenames.ts unicodeFileName · strings.ts giftTree.files, giftTree.pkg.part, partsH, photosH, bookSettings, fanLook, zipH, zipNote, review.fileName · test/vysledek-1126-app-093.md (ZIP rozbalený ditto, macOS unzip) · dirigent:spec/093 K5.2, K5.3 -->
+<!-- zdroj: app:src/gift-package.ts giftFileNames (složka, Začít zde, aplikace, stránky, kniha, vějíř na osobu u páru, Pro jiné programy/Rodokmen.ged), buildGiftPackage, estimateGiftSize · src/gift-tree.ts defaultGiftParts · src/filenames.ts unicodeFileName · strings.ts giftTree.files, giftTree.pkg.part, partsH, photosH, bookSettings, fanLook, zipH, zipNote, review.fileName · test/vysledek-1126-app-093.md (ZIP rozbalený ditto, macOS unzip) · dirigent:spec/093 K5.2, K5.3 · režim prohlížení: app:539a937f src/export.ts buildFocusAppBlob viewMode: true, src/ui/gift-tree-ui.ts review.appBrowse, dirigent:spec/153 K2.1 -->
 
 <a id="A7.9.4"></a>
 ### A7.9.4 Cover letter (Start here)

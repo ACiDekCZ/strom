@@ -45,8 +45,9 @@ Each person has one family line by birth. The app finds it through the "parent i
   into it, has a birth, marriage, census, residence or death (real people only). The main house is the one with the
   longest span of years of these records, on a tie the one with more people of the family line, then the one with the
   earlier start. The number of houses opens **Statistics › Houses** over the family line
-  ([A13.6](A13-tree-statistics.md#A13.6)), in view mode it is only text; the main house opens the house page
-  ([S10.3](S10-houses.md#S10.3)). A family line without a house has no such fact.
+  ([A13.6](A13-tree-statistics.md#A13.6)), in saved HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) it is only
+  text; the main house opens the house page ([S10.3](S10-houses.md#S10.3)). A family line without a house has no such
+  fact.
 
 <!-- zdroj: 3.33.0: app:9398ed69 src/rods-overview.ts rodHouses (memberIds + spouses, bez zástupných, LIVED_FACT_KINDS, rozpětí, pak osoby, pak dřívější from), src/ui/tree-overview.ts rodHousesFactHtml (data-tov stats topic houses rod; viewMode text; mainHouse), treeOverviewRodHousesHtml · strings.ts treeOverview.rods.houses, housesValue, mainHouse · spec 145 T9 §6 -->
 <!-- zdroj: app:src/lineage.ts:1 hlavička modulu · :296 fatherOf · :317 surnameLooksMarried · :328 birthSurname · :393 computeLineages (kroky 1–4) · :756 rodGenerations · strings.ts treeOverview.rods.intro -->

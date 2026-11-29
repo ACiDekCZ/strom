@@ -47,8 +47,9 @@ Jede Person hat eine Herkunftslinie. Die App findet sie über den „Elternteil 
   Stammlinie oder eine eingeheiratete Person Geburt, Heirat, Volkszählung, Wohnort oder Tod hat (nur echte Personen).
   Das Stammhaus ist das mit der längsten Spanne der Jahre dieser Einträge, bei Gleichstand das mit mehr Personen der
   Stammlinie, dann das mit dem früheren Beginn. Die Zahl der Häuser öffnet **Statistik › Häuser** über der Stammlinie
-  ([A13.6](A13-tree-statistics.md#A13.6)), im Ansichtsmodus ist sie nur Text; das Stammhaus öffnet die Hausseite
-  ([S10.3](S10-houses.md#S10.3)). Eine Stammlinie ohne Haus hat die Angabe nicht.
+  ([A13.6](A13-tree-statistics.md#A13.6)), im gespeicherten HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) ist sie
+  nur Text; das Stammhaus öffnet die Hausseite ([S10.3](S10-houses.md#S10.3)). Eine Stammlinie ohne Haus hat die
+  Angabe nicht.
 
 <!-- zdroj: 3.33.0: app:9398ed69 src/rods-overview.ts rodHouses (memberIds + spouses, bez zástupných, LIVED_FACT_KINDS, rozpětí, pak osoby, pak dřívější from), src/ui/tree-overview.ts rodHousesFactHtml (data-tov stats topic houses rod; viewMode text; mainHouse), treeOverviewRodHousesHtml · strings.ts treeOverview.rods.houses, housesValue, mainHouse · spec 145 T9 §6 -->
 <!-- zdroj: app:src/lineage.ts:1 hlavička modulu · :296 fatherOf · :317 surnameLooksMarried · :328 birthSurname · :393 computeLineages (kroky 1–4) · :756 rodGenerations · strings.ts treeOverview.rods.intro -->

@@ -57,6 +57,8 @@ Each finding in **Data issues** has a severity:
     details differ, with **Make all match…** and **Separate the differing copy**
     ([A10.3](A10-shared-events.md#A10.3)).
   - **From app 3.33.0:** errors have their own subsection **Errors**. **To check** keeps the findings to check.
+  - **From app 3.33.0:** in view mode the **Tree check** does not open, not by a key or a link either;
+    the **Tree overview** has no section **Data quality** ([A9.9](A9-using-the-app.md#A9.9)).
 - **Controls:** **Tree overview → Data quality → Tree check** ([A5.8](#A5.8)): **Check the tree…** (only in the open
   tree) and **Report ›** (the last report of the whole tree). Straight to **Data issues** lead **Quick actions → Data
   issues ›**, the row "n leads ›" in **Consistency** (only **Leads**) and the card with errors in **Where to focus**.
@@ -68,7 +70,7 @@ Each finding in **Data issues** has a severity:
   Table view app 3.27.0; the section **To check** and "Nothing to check" app 3.27.0; the **Tree check** with its
   report and the subsection **Errors** app 3.33.0 (formerly the dialog **Tree validation**)
 
-<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 -->
+<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 · režim prohlížení: app:ae207f3a src/ui/tree-health-dialog-ui.ts guardEdit('check'), tree-overview.ts BROWSE_HIDDEN quality -->
 
 <a id="A5.1.1"></a>
 ### A5.1.1 One-click fix
@@ -111,7 +113,7 @@ ticked the button is called **Start check**.
 
 - **Limits:**
   - **Direction ▾** is only there for a tree from the research that has directions and is running now. **Person ▾** works only
-    in the open tree, not in view mode.
+    in the open tree, not in saved HTML ([A7.7](A7-book-pages-and-export.md#A7.7)).
   - A narrower scope narrows **Data issues**, **Completeness and evidence** and the number of people. **Structure**,
     **Data safety**, **Places to identify** and **Houses** stay for the whole tree. Research rows for the whole tree
     carry "whole tree" ([A5.1.4](#A5.1.4)).
@@ -126,7 +128,8 @@ ticked the button is called **Start check**.
   - on the person page in the research section **Person check ›** with "last check 12 Mar 2025" when the person
     already has a report (scope **Person**);
   - in a direction's **⋯** menu **Check the direction…** (scope **Direction**).
-  - **Check this person…** and **Person check ›** are only there for a tree from the research and not in view mode.
+  - **Check this person…** and **Person check ›** are only there for a tree from the research, not in saved HTML
+    and from app 3.33.0 not in view mode either ([A9.9](A9-using-the-app.md#A9.9)).
     **Check this person…** is not there for a placeholder person. The saved person page has no row.
 - **Since:** app 3.33.0
 
@@ -150,7 +153,7 @@ step.
 
 - **Limits:**
   - **Data safety** gives a step from 30 days without saving to a file, and only when the tree has unsaved changes.
-    The days count from the last save to a file, otherwise from the tree's creation. In view mode the state is
+    The days count from the last save to a file, otherwise from the tree's creation. In saved HTML the state is
     unknown.
   - **Ancestor coverage** looks for the first generation with ancestors missing. In the scope **Person** it counts
     from the person checked, in the scope **Direction** from the direction's start person, otherwise from the person
@@ -816,7 +819,7 @@ In a tree with house numbers ([S10.1](S10-houses.md#S10.1)) the data check looks
   - **House ›** opens the house page over the report; after closing it the report is back. A house of another tree
     opens after switching the tree.
   - **Split the house…** opens the **Houses** window with the split of the house ([S10.2](S10-houses.md#S10.2)). Only
-    in the open tree that can be edited, not in view mode and not with houses read-only.
+    in the open tree that can be edited, not in saved HTML and not with houses read-only.
   - **Edit…** opens the editing of that fact at the person; not in a read-only tree.
   - The check knows the research's location only for the open tree, when the research is running and has already
     loaded its list of houses. Until then it does not report **House with history without a location**. A tree

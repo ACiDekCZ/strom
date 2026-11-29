@@ -58,6 +58,8 @@ Każdy wynik w **Błędy w danych** ma wagę:
     ([A10.3](A10-shared-events.md#A10.3)).
   - **Od aplikacji 3.33.0:** błędy mają własną podsekcję **Błędy**. W **Do sprawdzenia** zostają wyniki do
     sprawdzenia.
+  - **Od aplikacji 3.33.0:** w trybie przeglądania **Kontrola drzewa** się nie otwiera, ani klawiszem, ani
+    odnośnikiem; **Przegląd drzewa** nie ma sekcji **Jakość danych** ([A9.9](A9-using-the-app.md#A9.9)).
 - **Obsługa:** **Przegląd drzewa → Jakość danych → Kontrola drzewa** ([A5.8](#A5.8)): **Sprawdź drzewo…** (tylko
   w otwartym drzewie) i **Raport ›** (ostatni raport całego drzewa). Wprost do **Błędy w danych** prowadzą **Szybkie
   działania → Błędy w danych ›**, wiersz „n wskazówek ›” w **Spójność** (tylko **Wskazówki**) i karta z błędami
@@ -69,7 +71,7 @@ Każdy wynik w **Błędy w danych** ma wagę:
   i odnośnik z widoku Tabela aplikacja 3.27.0; sekcja **Do sprawdzenia** i „Nic do sprawdzenia” aplikacja 3.27.0;
   **Kontrola drzewa** z raportem i podsekcja **Błędy** aplikacja 3.33.0 (wcześniej okno **Walidacja drzewa**)
 
-<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 -->
+<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 · režim prohlížení: app:ae207f3a src/ui/tree-health-dialog-ui.ts guardEdit('check'), tree-overview.ts BROWSE_HIDDEN quality -->
 
 <a id="A5.1.1"></a>
 ### A5.1.1 Naprawa jednym kliknięciem
@@ -113,7 +115,7 @@ przycisk nazywa się **Rozpocznij kontrolę**.
 
 - **Granice:**
   - **Linia ▾** jest tylko przy drzewie z badania, które ma linie i właśnie działa. **Osoba ▾** działa tylko
-    w otwartym drzewie, nie w trybie przeglądania.
+    w otwartym drzewie, nie w zapisanym HTML ([A7.7](A7-book-pages-and-export.md#A7.7)).
   - Węższy zakres zawęża **Błędy w danych**, **Kompletność i dowody** i liczbę osób. **Struktura**,
     **Bezpieczeństwo danych**, **Miejsca do określenia** i **Domy** zostają dla całego drzewa. Wiersze badań dla
     całego drzewa mają „całe drzewo” ([A5.1.4](#A5.1.4)).
@@ -128,7 +130,8 @@ przycisk nazywa się **Rozpocznij kontrolę**.
   - na stronie osoby w części badania **Kontrola osoby ›** z „ostatnio 12.3.2025”, gdy osoba ma już raport
     (zakres **Osoba**);
   - w menu **⋯** linii **Sprawdź linię…** (zakres **Linia**).
-  - **Sprawdź osobę…** i **Kontrola osoby ›** są tylko przy drzewie z badania i nie w trybie przeglądania.
+  - **Sprawdź osobę…** i **Kontrola osoby ›** są tylko przy drzewie z badania, nie w zapisanym HTML i od aplikacji
+    3.33.0 także nie w trybie przeglądania ([A9.9](A9-using-the-app.md#A9.9)).
     **Sprawdź osobę…** nie ma przy osobie zastępczej. Zapisana strona osoby wiersza nie ma.
 - **Obowiązuje od:** aplikacja 3.33.0
 
@@ -151,7 +154,7 @@ Wbudowane kontrole aplikacji działają zawsze. Każda ma w raporcie wiersz; gdz
 
 - **Granice:**
   - **Bezpieczeństwo danych** daje krok od 30 dni bez zapisu do pliku i tylko wtedy, gdy drzewo ma niezapisane
-    zmiany. Dni liczą się od ostatniego zapisu do pliku, inaczej od założenia drzewa. W trybie przeglądania stan jest
+    zmiany. Dni liczą się od ostatniego zapisu do pliku, inaczej od założenia drzewa. W zapisanym HTML stan jest
     nieznany.
   - **Pokrycie przodków** szuka pierwszego pokolenia, w którym brakuje przodków. W zakresie **Osoba** liczy od
     sprawdzanej osoby, w zakresie **Linia** od osoby początkowej linii, inaczej od osoby na pierwszym planie otwartego
@@ -810,7 +813,7 @@ w danych** ([A5.1](#A5.1)) je pokazuje, a wiersz **Domy** kontroli wbudowanych j
   - **Dom ›** otwiera stronę domu nad raportem; po jej zamknięciu raport jest z powrotem. Dom innego drzewa otwiera
     się po przełączeniu drzewa.
   - **Rozdziel dom…** otwiera okno **Domy** z rozdzieleniem domu ([S10.2](S10-houses.md#S10.2)). Tylko w otwartym
-    drzewie, które da się edytować, nie w trybie przeglądania i nie przy domach tylko do odczytu.
+    drzewie, które da się edytować, nie w zapisanym HTML i nie przy domach tylko do odczytu.
   - **Edytuj…** otwiera edycję tej danej przy osobie; nie w drzewie tylko do odczytu.
   - Położenie z badania kontrola zna tylko dla otwartego drzewa, gdy badanie działa i wczytało już swoją listę domów.
     Do tego czasu **Dom z historią bez położenia** nie zgłasza. Drzewo bez badania albo badanie bez domów liczy tylko

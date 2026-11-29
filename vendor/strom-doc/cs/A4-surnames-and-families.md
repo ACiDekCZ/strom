@@ -41,8 +41,8 @@ Každá osoba má jeden rodný rod. Aplikace ho najde po „rodiči v linii“:
   (1781–1923)“. Počítají se domy, kde má člen rodu nebo přivdaná či přiženěný narození, sňatek, sčítání, bydliště
   nebo úmrtí (jen skutečné osoby). Hlavní dům je ten s nejdelším rozpětím let těchto zápisů, při shodě ten s víc
   osobami rodu, pak ten s dřívějším začátkem. Počet domů otevře **Statistiky › Domy** nad rodem
-  ([A13.6](A13-tree-statistics.md#A13.6)), v režimu prohlížení je jen text; hlavní dům otevře stránku domu
-  ([S10.3](S10-houses.md#S10.3)). Rod bez domu údaj nemá.
+  ([A13.6](A13-tree-statistics.md#A13.6)), v uloženém HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) je jen text;
+  hlavní dům otevře stránku domu ([S10.3](S10-houses.md#S10.3)). Rod bez domu údaj nemá.
 
 <!-- zdroj: 3.33.0: app:9398ed69 src/rods-overview.ts rodHouses (memberIds + spouses, bez zástupných, LIVED_FACT_KINDS, rozpětí, pak osoby, pak dřívější from), src/ui/tree-overview.ts rodHousesFactHtml (data-tov stats topic houses rod; viewMode text; mainHouse), treeOverviewRodHousesHtml · strings.ts treeOverview.rods.houses, housesValue, mainHouse · spec 145 T9 §6 -->
 <!-- zdroj: app:src/lineage.ts:1 hlavička modulu · :296 fatherOf · :317 surnameLooksMarried · :328 birthSurname · :393 computeLineages (kroky 1–4) · :756 rodGenerations · strings.ts treeOverview.rods.intro -->

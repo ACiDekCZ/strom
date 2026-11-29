@@ -205,10 +205,12 @@ na mapě, osu života s dějinami, výřezy z matrik a prameny a oddíl **Pro ba
   z Nastavení; okno i tisk se řídí jí. Tisk chráněné stránky má v patičce „chráněno: {režim}“. **Uložit jako HTML**
   má blok **Ochrana žijících osob** za názvem souboru a řádek „Týká se jen žijících: …“; bez žijících začne Plnými
   daty ([S11.4](S11-protecting-living-people.md#S11.4)).
+- **Od aplikace 3.33.0:** v režimu prohlížení se stránka otevře tlačítkem **Stránka osoby** ve čtecím detailu osoby
+  a je bez úprav, akcí výzkumu a kontroly osoby; uložení a tisk zůstávají ([A9.9.1](A9-using-the-app.md#A9.9.1)).
 - **Ovládání:** nabídka karty osoby, **Stránka osoby**; také z vějíře.
 - **Platí od:** aplikace 3.18.0
 
-<!-- zdroj: app:src/person-page.ts · strings.ts personPage.save, fan.personPage · CHANGELOG.cs.md 3.18.0 · 3.28.0: app:src/person-page-map.ts pp-map-path (jen mode app), src/ui/person-page-ui.ts personPageMapPath, commit 34e82d43 · mapPathRowHtml (bez oddílu Místa života), commit caea192a · 3.33.0: app:28099151 src/person-page.ts storyDraftTagged (c.app a links app), draftTag, coupleChapterHtml draftTag, coupleChapterLinkTip · app:43794e42 src/__tests__/couple-story-chapter.test.ts · app:d3e9cdfd e2e/person-page.spec.ts · ochrana: app:355a550d src/ui/person-page-ui.ts:718 (getPersonPageExport, jinak Nastavení), pv-compact, src/person-page.ts personPageExportPrivacy, strings.ts privacy.windowLine, personPage.privacyWho · 0ad8f5e9 windowPrintFooterCss -->
+<!-- zdroj: app:src/person-page.ts · strings.ts personPage.save, fan.personPage · CHANGELOG.cs.md 3.18.0 · 3.28.0: app:src/person-page-map.ts pp-map-path (jen mode app), src/ui/person-page-ui.ts personPageMapPath, commit 34e82d43 · mapPathRowHtml (bez oddílu Místa života), commit caea192a · 3.33.0: app:28099151 src/person-page.ts storyDraftTagged (c.app a links app), draftTag, coupleChapterHtml draftTag, coupleChapterLinkTip · app:43794e42 src/__tests__/couple-story-chapter.test.ts · app:d3e9cdfd e2e/person-page.spec.ts · ochrana: app:355a550d src/ui/person-page-ui.ts:718 (getPersonPageExport, jinak Nastavení), pv-compact, src/person-page.ts personPageExportPrivacy, strings.ts privacy.windowLine, personPage.privacyWho · 0ad8f5e9 windowPrintFooterCss · režim prohlížení: app:73ab67d1 src/person-page.ts ctx.browse, src/ui/person-read-ui.ts (Stránka osoby) -->
 
 <a id="A7.7"></a>
 ## A7.7 Uložené HTML (samostatný soubor)
@@ -223,8 +225,12 @@ instalace. **Exportovat jako aplikaci** v **Exportovat všechny stromy** dá vš
 - **Od aplikace 3.33.0:** výchozí režim je z Nastavení, i u **Exportovat jako aplikaci** pro všechny stromy (dřív
   Plná data). Chráněný soubor nese značku ([S11.6](S11-protecting-living-people.md#S11.6)). Strom s domem s polohou má
   přepínač **Poloha a mapa domů**, předvyplněný z Nastavení ([S10.3.4](S10-houses.md#S10.3.4)).
+- **Od aplikace 3.33.0:** přepínač **Otevřít v režimu prohlížení** („Soubor se otevře bez úprav a kontrol; úpravy jdou
+  zapnout tlačítkem Upravovat.“), u stromu, pohledu, osoby i všech stromů. Výchozí je vypnutý a nepamatuje se.
+  Zapnutý: soubor se otevře v režimu prohlížení ([A9.9.3](A9-using-the-app.md#A9.9.3)); vypnutý: jako dřív, jen ke
+  čtení s lištou **Soubor zatím jen ke čtení**.
 
-<!-- zdroj: app:strings.ts importExport.app, importExport.appDesc, importExport.exportAllApp, importExport.fromHtml, embeddedMode.* · src/ui/import-export.ts · 3.33.0: app:11d35186 src/ui/encryption-ui.ts exportPresetPrivacy (html: Nastavení), src/export.ts exportAllAsApp · 47500acc privacy · 51223455 src/ui/encryption-ui.ts setupExportHouseLocation, index.html export-house-location -->
+<!-- zdroj: app:strings.ts importExport.app, importExport.appDesc, importExport.exportAllApp, importExport.fromHtml, embeddedMode.* · src/ui/import-export.ts · 3.33.0: app:11d35186 src/ui/encryption-ui.ts exportPresetPrivacy (html: Nastavení), src/export.ts exportAllAsApp · 47500acc privacy · 51223455 src/ui/encryption-ui.ts setupExportHouseLocation, index.html export-house-location · 539a937f src/ui/encryption-ui.ts setupExportViewMode, readExportViewMode, src/export.ts exportApp, exportFocusAsApp, exportAllAsApp viewMode, strings.ts viewMode.exportSwitch, exportHint, banner -->
 
 <a id="A7.8"></a>
 ## A7.8 Vyprávění
@@ -265,7 +271,8 @@ předci, rodiny kolem nich a vlastní domácnost, ne celý strom vlastníka. Pr�
 **Kdo v rodokmenu bude** ([A7.9.1](#A7.9.1)), **Údaje žijících** ([A7.9.2](#A7.9.2)), **Co v balíčku bude**
 ([A7.9.3](#A7.9.3)), **Průvodní list** ([A7.9.4](#A7.9.4)) a **Náhled a vytvořit**.
 
-- Výchozí osobou výřezu je obdarovaný; aplikace v balíčku se otevře na něm. Data stromu se nemění; výřez je jen
+- Výchozí osobou výřezu je obdarovaný; aplikace v balíčku se otevře na něm, v režimu prohlížení
+  ([A9.9.3](A9-using-the-app.md#A9.9.3)). Data stromu se nemění; výřez je jen
   rozsah výstupu, ne nový strom.
 - **Pro koho:** **Jedna osoba**, **Pár** (jeden balíček pro dva; druhá osoba je navržena jako partner ze stromu) nebo
   **Seznam osob nebo výběr** ([A7.9.5](#A7.9.5)). Akce se nabízí jen u osoby, která má ve stromu aspoň rodiče,
@@ -284,12 +291,14 @@ předci, rodiny kolem nich a vlastní domácnost, ne celý strom vlastníka. Pr�
   rodokmen…**; **Akce › Pro rodinu › Darovat rodokmen…**; v okně **Rozdělit na rodiny** u volby **Z pohledu osoby**
   „Jen pro jednu osobu, bez rozdělení stromu: **Darovat rodokmen…**“ ([A14.4](A14-trees-and-structure.md#A14.4));
   nabídka seznamu osob a výběru: **Darovat rodokmen každé osobě…**; Export, rozsah **Rodokmen osoby…**, odkaz
-  **Celý dárkový balíček…** ([A7.9.6](#A7.9.6)). V režimu čtení se akce nenabízí.
+  **Celý dárkový balíček…** ([A7.9.6](#A7.9.6)). V uloženém HTML a v dárku se akce nenabízí. V režimu prohlížení
+  vlastní aplikace zůstává v **Akce › Pro rodinu**, v ⋯ na stránce osoby a na telefonu ve **Více**, ne ve čtecím
+  detailu osoby ([A9.9.1](A9-using-the-app.md#A9.9.1)).
 - Strom s domem s polohou má v kroku **Co v balíčku bude** přepínač **Poloha a mapa domů**, předvyplněný
   z Nastavení ([S10.3.4](S10-houses.md#S10.3.4)).
 - **Platí od:** aplikace 3.33.0
 
-<!-- zdroj: app:src/ui/gift-tree-ui.ts (canGiftTree, giftMenuMeta, giftDownload jen na počítači, Sdílet/Uložit do Souborů na telefonu, confirmMemoryForOutput, GiftOutOfMemory → Zkusit bez fotek / Bez aplikace) · src/gift-guide.ts giftHasFamily, giftGuideStart, giftSuggestedPartner · src/gift-memory.ts (localStorage strom.gift.{treeId}, nikdy v datech) · src/gift-tree.ts giftCutData (defaultPersonId = obdarovaný) · src/ui/context-menu.ts gift-tree, src/ui/person-page-ui.ts, index.html Pro rodinu, src/ui/split-families-ui.ts splitfam-gift, src/ui/selection-picker-ui.ts, src/ui/person-list-hooks.ts · strings.ts giftTree.menu, title, stepNames, fast, menuList, splitLead, guide.mode, guide.lastH, restart, guide.cutChanged, make.share, make.saveFiles, make.downloadAgain, make.withoutApp, make.tryWithoutPhotos, review.local · dirigent:spec/093 K1.1, K2.4, K5.1, K5.4, K5.5 · dirigent:prace/1126-app-093-darovat-rodokmen (rozhodnutí B3) · přepínač: app:51223455, 6ec8204e src/ui/gift-tree-ui.ts:752, :1362 (outputHouseLocation.housesSwitch, dataSwitchHint) -->
+<!-- zdroj: app:src/ui/gift-tree-ui.ts (canGiftTree, giftMenuMeta, giftDownload jen na počítači, Sdílet/Uložit do Souborů na telefonu, confirmMemoryForOutput, GiftOutOfMemory → Zkusit bez fotek / Bez aplikace) · src/gift-guide.ts giftHasFamily, giftGuideStart, giftSuggestedPartner · src/gift-memory.ts (localStorage strom.gift.{treeId}, nikdy v datech) · src/gift-tree.ts giftCutData (defaultPersonId = obdarovaný) · src/ui/context-menu.ts gift-tree, src/ui/person-page-ui.ts, index.html Pro rodinu, src/ui/split-families-ui.ts splitfam-gift, src/ui/selection-picker-ui.ts, src/ui/person-list-hooks.ts · strings.ts giftTree.menu, title, stepNames, fast, menuList, splitLead, guide.mode, guide.lastH, restart, guide.cutChanged, make.share, make.saveFiles, make.downloadAgain, make.withoutApp, make.tryWithoutPhotos, review.local · dirigent:spec/093 K1.1, K2.4, K5.1, K5.4, K5.5 · dirigent:prace/1126-app-093-darovat-rodokmen (rozhodnutí B3) · přepínač: app:51223455, 6ec8204e src/ui/gift-tree-ui.ts:752, :1362 (outputHouseLocation.housesSwitch, dataSwitchHint) · režim prohlížení: app:539a937f src/export.ts buildFocusAppBlob viewMode: true, index.html body.view-mode #actions-gift-row, src/ui/person-page-ui.ts isBrowseOwn, bottom-sheet.ts sheet-gift !viewMode, context-menu.ts větev isBrowse bez gift -->
 
 <a id="A7.9.1"></a>
 ### A7.9.1 Kdo v rodokmenu bude (výřez)
@@ -368,7 +377,7 @@ ZIP `Rodokmen – <jméno> – <rok>.zip` má uvnitř složku `Rodokmen – <jm�
 | Soubor | Co to je |
 |---|---|
 | `Začít zde.html` | průvodní list s rozcestníkem ([A7.9.4](#A7.9.4)); je vždy |
-| `Rodokmen (aplikace).html` | aplikace Strom s výřezem v jednom souboru ([A7.7](#A7.7)); otevře se offline na obdarovaném s uvítáním a vzkazem |
+| `Rodokmen (aplikace).html` | aplikace Strom s výřezem v jednom souboru ([A7.7](#A7.7)); otevře se offline na obdarovaném v režimu prohlížení s uvítáním a vzkazem. Úpravy zapne **Upravovat**; změny zůstanou jen v tom prohlížeči ([A9.9.3](A9-using-the-app.md#A9.9.3)) |
 | `Stránky rodiny/` | stránky výřezu ([A7.5](#A7.5)) |
 | `Kniha rodu.html` | kniha výřezu k tisku ([A7.4](#A7.4)); PDF tiskem z prohlížeče |
 | `Vějíř předků.svg`, `.png` | přímí předci obdarovaného v jednom obrázku, 3 až 10 generací; u páru jeden vějíř pro každého |
@@ -383,7 +392,7 @@ ZIP `Rodokmen – <jméno> – <rok>.zip` má uvnitř složku `Rodokmen – <jm�
   souboru ZIP**.
 - **Platí od:** aplikace 3.33.0
 
-<!-- zdroj: app:src/gift-package.ts giftFileNames (složka, Začít zde, aplikace, stránky, kniha, vějíř na osobu u páru, Pro jiné programy/Rodokmen.ged), buildGiftPackage, estimateGiftSize · src/gift-tree.ts defaultGiftParts · src/filenames.ts unicodeFileName · strings.ts giftTree.files, giftTree.pkg.part, partsH, photosH, bookSettings, fanLook, zipH, zipNote, review.fileName · test/vysledek-1126-app-093.md (ZIP rozbalený ditto, macOS unzip) · dirigent:spec/093 K5.2, K5.3 -->
+<!-- zdroj: app:src/gift-package.ts giftFileNames (složka, Začít zde, aplikace, stránky, kniha, vějíř na osobu u páru, Pro jiné programy/Rodokmen.ged), buildGiftPackage, estimateGiftSize · src/gift-tree.ts defaultGiftParts · src/filenames.ts unicodeFileName · strings.ts giftTree.files, giftTree.pkg.part, partsH, photosH, bookSettings, fanLook, zipH, zipNote, review.fileName · test/vysledek-1126-app-093.md (ZIP rozbalený ditto, macOS unzip) · dirigent:spec/093 K5.2, K5.3 · režim prohlížení: app:539a937f src/export.ts buildFocusAppBlob viewMode: true, src/ui/gift-tree-ui.ts review.appBrowse, dirigent:spec/153 K2.1 -->
 
 <a id="A7.9.4"></a>
 ### A7.9.4 Průvodní list (Začít zde)

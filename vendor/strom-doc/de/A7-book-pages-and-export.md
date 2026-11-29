@@ -227,10 +227,13 @@ den Abschnitt **Für Forschende**.
   Druck einer geschützten Seite hat in der Fußzeile „geschützt: {Stufe}“. **Als HTML speichern** hat den Block
   **Schutz lebender Personen** nach dem Dateinamen und die Zeile „Betrifft nur lebende Personen: …“; ohne Lebende
   beginnt es mit Alle Angaben ([S11.4](S11-protecting-living-people.md#S11.4)).
+- **Ab App 3.33.0:** im Ansichtsmodus öffnet sich die Seite mit der Schaltfläche **Personenseite** im Lesedetail der
+  Person und ist ohne Bearbeiten, Aktionen der Forschung und Prüfung der Person; Speichern und Drucken bleiben
+  ([A9.9.1](A9-using-the-app.md#A9.9.1)).
 - **Bedienung:** Angebot der Personenkarte, **Personenseite**; auch aus dem Fächer.
 - **Gilt seit:** App 3.18.0
 
-<!-- zdroj: app:src/person-page.ts · strings.ts personPage.save, fan.personPage · CHANGELOG.cs.md 3.18.0 · 3.28.0: app:src/person-page-map.ts pp-map-path (jen mode app), src/ui/person-page-ui.ts personPageMapPath, commit 34e82d43 · mapPathRowHtml (bez oddílu Místa života), commit caea192a · 3.33.0: app:28099151 src/person-page.ts storyDraftTagged (c.app a links app), draftTag, coupleChapterHtml draftTag, coupleChapterLinkTip · app:43794e42 src/__tests__/couple-story-chapter.test.ts · app:d3e9cdfd e2e/person-page.spec.ts · ochrana: app:355a550d src/ui/person-page-ui.ts:718 (getPersonPageExport, jinak Nastavení), pv-compact, src/person-page.ts personPageExportPrivacy, strings.ts privacy.windowLine, personPage.privacyWho · 0ad8f5e9 windowPrintFooterCss -->
+<!-- zdroj: app:src/person-page.ts · strings.ts personPage.save, fan.personPage · CHANGELOG.cs.md 3.18.0 · 3.28.0: app:src/person-page-map.ts pp-map-path (jen mode app), src/ui/person-page-ui.ts personPageMapPath, commit 34e82d43 · mapPathRowHtml (bez oddílu Místa života), commit caea192a · 3.33.0: app:28099151 src/person-page.ts storyDraftTagged (c.app a links app), draftTag, coupleChapterHtml draftTag, coupleChapterLinkTip · app:43794e42 src/__tests__/couple-story-chapter.test.ts · app:d3e9cdfd e2e/person-page.spec.ts · ochrana: app:355a550d src/ui/person-page-ui.ts:718 (getPersonPageExport, jinak Nastavení), pv-compact, src/person-page.ts personPageExportPrivacy, strings.ts privacy.windowLine, personPage.privacyWho · 0ad8f5e9 windowPrintFooterCss · režim prohlížení: app:73ab67d1 src/person-page.ts ctx.browse, src/ui/person-read-ui.ts (Stránka osoby) -->
 
 <a id="A7.7"></a>
 ## A7.7 Gespeichertes HTML (eigenständige Datei)
@@ -248,8 +251,13 @@ Installation öffnet. **Als App exportieren** in **Alle Stammbäume exportieren*
   Stammbäume (vorher Alle Angaben). Eine geschützte Datei trägt die Markierung
   ([S11.6](S11-protecting-living-people.md#S11.6)). Ein Stammbaum mit einem Haus mit Lage hat den Schalter **Lage und
   Karte der Häuser**, aus den Einstellungen vorausgefüllt ([S10.3.4](S10-houses.md#S10.3.4)).
+- **Ab App 3.33.0:** der Schalter **Im Ansichtsmodus öffnen** („Die Datei öffnet sich ohne Bearbeiten und Prüfungen;
+  Bearbeiten lässt sich mit „Bearbeiten“ einschalten.“), beim Stammbaum, bei der Ansicht, der Person und allen
+  Stammbäumen. Standard ist aus, und er wird nicht gespeichert. An: die Datei öffnet sich im Ansichtsmodus
+  ([A9.9.3](A9-using-the-app.md#A9.9.3)); aus: wie bisher, nur zum Lesen mit der Leiste **Datei vorerst nur zum
+  Lesen**.
 
-<!-- zdroj: app:strings.ts importExport.app, importExport.appDesc, importExport.exportAllApp, importExport.fromHtml, embeddedMode.* · src/ui/import-export.ts · 3.33.0: app:11d35186 src/ui/encryption-ui.ts exportPresetPrivacy (html: Nastavení), src/export.ts exportAllAsApp · 47500acc privacy · 51223455 src/ui/encryption-ui.ts setupExportHouseLocation, index.html export-house-location -->
+<!-- zdroj: app:strings.ts importExport.app, importExport.appDesc, importExport.exportAllApp, importExport.fromHtml, embeddedMode.* · src/ui/import-export.ts · 3.33.0: app:11d35186 src/ui/encryption-ui.ts exportPresetPrivacy (html: Nastavení), src/export.ts exportAllAsApp · 47500acc privacy · 51223455 src/ui/encryption-ui.ts setupExportHouseLocation, index.html export-house-location · 539a937f src/ui/encryption-ui.ts setupExportViewMode, readExportViewMode, src/export.ts exportApp, exportFocusAsApp, exportAllAsApp viewMode, strings.ts viewMode.exportSwitch, exportHint, banner -->
 
 <a id="A7.8"></a>
 ## A7.8 Erzählungen
@@ -295,8 +303,9 @@ Eigentümers. Der Assistent hat sechs Schritte: **Für wen**, **Wer dazugehört*
 Personen** ([A7.9.2](#A7.9.2)), **Inhalt des Pakets** ([A7.9.3](#A7.9.3)), **Begleitbrief** ([A7.9.4](#A7.9.4)) und
 **Vorschau und erstellen**.
 
-- Die Startperson des Ausschnitts ist die beschenkte Person; die App im Paket öffnet sich bei ihr. Die Daten des
-  Stammbaums ändern sich nicht; der Ausschnitt ist nur der Umfang der Ausgabe, kein neuer Stammbaum.
+- Die Startperson des Ausschnitts ist die beschenkte Person; die App im Paket öffnet sich bei ihr, im Ansichtsmodus
+  ([A9.9.3](A9-using-the-app.md#A9.9.3)). Die Daten des Stammbaums ändern sich nicht; der Ausschnitt ist nur der
+  Umfang der Ausgabe, kein neuer Stammbaum.
 - **Für wen:** **Eine Person**, **Ein Paar** (ein Paket für zwei; die zweite Person wird als Partner aus dem
   Stammbaum vorgeschlagen) oder **Personenliste oder Auswahl** ([A7.9.5](#A7.9.5)). Die Aktion wird nur bei einer
   Person angeboten, die im Stammbaum mindestens Eltern, einen Partner oder ein Kind hat.
@@ -318,12 +327,14 @@ Personen** ([A7.9.2](#A7.9.2)), **Inhalt des Pakets** ([A7.9.3](#A7.9.3)), **Beg
   **In Familien aufteilen** bei **Sicht einer Person** „Nur für eine Person, ohne den Baum zu teilen: **Stammbaum
   verschenken…**“ ([A14.4](A14-trees-and-structure.md#A14.4)); das Menü einer Personenliste und einer Auswahl:
   **Jeder Person einen Stammbaum schenken…**; Export, Umfang **Stammbaum einer Person…**, Link **Ganzes
-  Geschenkpaket…** ([A7.9.6](#A7.9.6)). In einem schreibgeschützten Stammbaum wird die Aktion nicht angeboten.
+  Geschenkpaket…** ([A7.9.6](#A7.9.6)). Im gespeicherten HTML und im Geschenk wird die Aktion nicht angeboten. Im
+  Ansichtsmodus der eigenen App bleibt sie in **Aktionen › Für die Familie**, in ⋯ auf der Personenseite und auf dem
+  Telefon in **Mehr**, nicht im Lesedetail der Person ([A9.9.1](A9-using-the-app.md#A9.9.1)).
 - Ein Stammbaum mit einem Haus mit Lage hat im Schritt **Inhalt des Pakets** den Schalter **Lage und Karte der
   Häuser**, aus den Einstellungen vorausgefüllt ([S10.3.4](S10-houses.md#S10.3.4)).
 - **Gilt seit:** App 3.33.0
 
-<!-- zdroj: app:src/ui/gift-tree-ui.ts (canGiftTree, giftMenuMeta, giftDownload jen na počítači, Sdílet/Uložit do Souborů na telefonu, confirmMemoryForOutput, GiftOutOfMemory → Zkusit bez fotek / Bez aplikace) · src/gift-guide.ts giftHasFamily, giftGuideStart, giftSuggestedPartner · src/gift-memory.ts (localStorage strom.gift.{treeId}, nikdy v datech) · src/gift-tree.ts giftCutData (defaultPersonId = obdarovaný) · src/ui/context-menu.ts gift-tree, src/ui/person-page-ui.ts, index.html Pro rodinu, src/ui/split-families-ui.ts splitfam-gift, src/ui/selection-picker-ui.ts, src/ui/person-list-hooks.ts · strings.ts giftTree.menu, title, stepNames, fast, menuList, splitLead, guide.mode, guide.lastH, restart, guide.cutChanged, make.share, make.saveFiles, make.downloadAgain, make.withoutApp, make.tryWithoutPhotos, review.local · dirigent:spec/093 K1.1, K2.4, K5.1, K5.4, K5.5 · dirigent:prace/1126-app-093-darovat-rodokmen (rozhodnutí B3) · přepínač: app:51223455, 6ec8204e src/ui/gift-tree-ui.ts:752, :1362 (outputHouseLocation.housesSwitch, dataSwitchHint) -->
+<!-- zdroj: app:src/ui/gift-tree-ui.ts (canGiftTree, giftMenuMeta, giftDownload jen na počítači, Sdílet/Uložit do Souborů na telefonu, confirmMemoryForOutput, GiftOutOfMemory → Zkusit bez fotek / Bez aplikace) · src/gift-guide.ts giftHasFamily, giftGuideStart, giftSuggestedPartner · src/gift-memory.ts (localStorage strom.gift.{treeId}, nikdy v datech) · src/gift-tree.ts giftCutData (defaultPersonId = obdarovaný) · src/ui/context-menu.ts gift-tree, src/ui/person-page-ui.ts, index.html Pro rodinu, src/ui/split-families-ui.ts splitfam-gift, src/ui/selection-picker-ui.ts, src/ui/person-list-hooks.ts · strings.ts giftTree.menu, title, stepNames, fast, menuList, splitLead, guide.mode, guide.lastH, restart, guide.cutChanged, make.share, make.saveFiles, make.downloadAgain, make.withoutApp, make.tryWithoutPhotos, review.local · dirigent:spec/093 K1.1, K2.4, K5.1, K5.4, K5.5 · dirigent:prace/1126-app-093-darovat-rodokmen (rozhodnutí B3) · přepínač: app:51223455, 6ec8204e src/ui/gift-tree-ui.ts:752, :1362 (outputHouseLocation.housesSwitch, dataSwitchHint) · režim prohlížení: app:539a937f src/export.ts buildFocusAppBlob viewMode: true, index.html body.view-mode #actions-gift-row, src/ui/person-page-ui.ts isBrowseOwn, bottom-sheet.ts sheet-gift !viewMode, context-menu.ts větev isBrowse bez gift -->
 
 <a id="A7.9.1"></a>
 ### A7.9.1 Wer dazugehört (der Ausschnitt)
@@ -409,7 +420,7 @@ Die ZIP-Datei `Stammbaum – <Name> – <Jahr>.zip` enthält den Ordner `Stammba
 | Datei | Was es ist |
 |---|---|
 | `Hier beginnen.html` | der Begleitbrief mit Wegweiser ([A7.9.4](#A7.9.4)); immer dabei |
-| `Stammbaum (App).html` | die Strom-App mit dem Ausschnitt in einer Datei ([A7.7](#A7.7)); öffnet sich offline bei der beschenkten Person mit Begrüßung und Nachricht |
+| `Stammbaum (App).html` | die Strom-App mit dem Ausschnitt in einer Datei ([A7.7](#A7.7)); öffnet sich offline bei der beschenkten Person im Ansichtsmodus mit Begrüßung und Nachricht. **Bearbeiten** schaltet das Bearbeiten ein; Änderungen bleiben nur in diesem Browser ([A9.9.3](A9-using-the-app.md#A9.9.3)) |
 | `Familienseiten/` | die Seiten des Ausschnitts ([A7.5](#A7.5)) |
 | `Familienbuch.html` | das Buch des Ausschnitts zum Drucken ([A7.4](#A7.4)); PDF über den Druck im Browser |
 | `Ahnenfächer.svg`, `.png` | die direkten Vorfahren der beschenkten Person in einem Bild, 3 bis 10 Generationen; bei einem Paar ein Fächer für jeden |
@@ -426,7 +437,7 @@ Die ZIP-Datei `Stammbaum – <Name> – <Jahr>.zip` enthält den Ordner `Stammba
   Fotos**), **Inhalt der ZIP-Datei**.
 - **Gilt seit:** App 3.33.0
 
-<!-- zdroj: app:src/gift-package.ts giftFileNames (složka, Začít zde, aplikace, stránky, kniha, vějíř na osobu u páru, Pro jiné programy/Rodokmen.ged), buildGiftPackage, estimateGiftSize · src/gift-tree.ts defaultGiftParts · src/filenames.ts unicodeFileName · strings.ts giftTree.files, giftTree.pkg.part, partsH, photosH, bookSettings, fanLook, zipH, zipNote, review.fileName · test/vysledek-1126-app-093.md (ZIP rozbalený ditto, macOS unzip) · dirigent:spec/093 K5.2, K5.3 -->
+<!-- zdroj: app:src/gift-package.ts giftFileNames (složka, Začít zde, aplikace, stránky, kniha, vějíř na osobu u páru, Pro jiné programy/Rodokmen.ged), buildGiftPackage, estimateGiftSize · src/gift-tree.ts defaultGiftParts · src/filenames.ts unicodeFileName · strings.ts giftTree.files, giftTree.pkg.part, partsH, photosH, bookSettings, fanLook, zipH, zipNote, review.fileName · test/vysledek-1126-app-093.md (ZIP rozbalený ditto, macOS unzip) · dirigent:spec/093 K5.2, K5.3 · režim prohlížení: app:539a937f src/export.ts buildFocusAppBlob viewMode: true, src/ui/gift-tree-ui.ts review.appBrowse, dirigent:spec/153 K2.1 -->
 
 <a id="A7.9.4"></a>
 ### A7.9.4 Begleitbrief (Hier beginnen)

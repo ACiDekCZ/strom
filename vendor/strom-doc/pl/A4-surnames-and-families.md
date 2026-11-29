@@ -43,9 +43,9 @@ Każda osoba ma jeden ród z urodzenia. Aplikacja znajduje go według „rodzica
   Bělokamen čp. 16 (1781–1923)”. Liczą się domy, w których członek rodu albo osoba, która weszła do rodu przez
   małżeństwo, ma urodzenie, ślub, spis, zamieszkanie lub zgon (tylko prawdziwe osoby). Dom główny to ten
   z najdłuższą rozpiętością lat tych zapisów, przy remisie ten z większą liczbą osób rodu, potem ten z wcześniejszym
-  początkiem. Liczba domów otwiera **Statystyki › Domy** nad rodem ([A13.6](A13-tree-statistics.md#A13.6)), w trybie
-  przeglądania jest tylko tekstem; dom główny otwiera stronę domu ([S10.3](S10-houses.md#S10.3)). Ród bez domu tej
-  danej nie ma.
+  początkiem. Liczba domów otwiera **Statystyki › Domy** nad rodem ([A13.6](A13-tree-statistics.md#A13.6)), w zapisanym
+  HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) jest tylko tekstem; dom główny otwiera stronę domu
+  ([S10.3](S10-houses.md#S10.3)). Ród bez domu tej danej nie ma.
 
 <!-- zdroj: 3.33.0: app:9398ed69 src/rods-overview.ts rodHouses (memberIds + spouses, bez zástupných, LIVED_FACT_KINDS, rozpětí, pak osoby, pak dřívější from), src/ui/tree-overview.ts rodHousesFactHtml (data-tov stats topic houses rod; viewMode text; mainHouse), treeOverviewRodHousesHtml · strings.ts treeOverview.rods.houses, housesValue, mainHouse · spec 145 T9 §6 -->
 <!-- zdroj: app:src/lineage.ts:1 hlavička modulu · :296 fatherOf · :317 surnameLooksMarried · :328 birthSurname · :393 computeLineages (kroky 1–4) · :756 rodGenerations · strings.ts treeOverview.rods.intro -->

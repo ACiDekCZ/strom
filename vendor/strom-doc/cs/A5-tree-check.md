@@ -51,6 +51,8 @@ Každý nález v **Chyby v datech** má závažnost:
   - **Od aplikace 3.28.0:** v **K ověření** je skupina **Společné události**: kopie jedné společné události, jejichž
     společné údaje se liší, s **Sjednotit…** a **Oddělit rozdílnou kopii** ([A10.3](A10-shared-events.md#A10.3)).
   - **Od aplikace 3.33.0:** chyby mají vlastní pododdíl **Chyby**. V **K ověření** zůstávají nálezy k ověření.
+  - **Od aplikace 3.33.0:** v režimu prohlížení se **Kontrola stromu** neotevře, ani klávesou nebo odkazem;
+    **Přehled stromu** je bez oddílu **Kvalita dat** ([A9.9](A9-using-the-app.md#A9.9)).
 - **Ovládání:** **Přehled stromu → Kvalita dat → Kontrola stromu** ([A5.8](#A5.8)): **Zkontrolovat strom…** (jen
   v otevřeném stromu) a **Zpráva ›** (poslední zpráva celého stromu). Rovnou do **Chyby v datech** vedou **Rychlé
   akce → Chyby v datech ›**, řádek „n stop ›“ v **Konzistence** (jen **Stopy**) a karta s chybami v **Na co se
@@ -62,7 +64,7 @@ Každý nález v **Chyby v datech** má závažnost:
   Tabulka aplikace 3.27.0; oddíl **K ověření** a „Nic k ověření“ aplikace 3.27.0; **Kontrola stromu** se zprávou
   a pododdíl **Chyby** aplikace 3.33.0 (dřív dialog **Validace stromu**)
 
-<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 -->
+<!-- zdroj: app:src/validation.ts:83 validateTreeData, :1370 groupValidationIssues · strings.ts treeManager.valProblems, valLeads, leadsIntro, valReadOnly, valShowMore · 3.27.0: app:59a8eed0 strings.ts treeManager.validationWarnings „k ověření“, summaryErrors, summaryNoErrors, treeOverview.countWarnings · src/ui/table-view/table-bubble.ts (Kvalita dat ›) · table.sev.* · commit e530019b · „K ověření“: strings.ts treeManager.valProblems, commit 79764eba; „Nic k ověření“: validationPassed, summaryLeadsOnly, commit b1cbe546 (T54 G15) · 3.33.0: app:988b0f86 src/tree-health.ts buildBuiltinReport, healthSummary · src/ui/tree-health-ui.ts openTreeHealthReport (validateTreeData při každém otevření, storeHealthReport), oddíly secSummary…secCompare, holdsParts · src/ui/tree-health-errors-ui.ts (LONG_GROUP 50, GROUP_STEP, isPhone 640 px, chipy filterAll/filterErrors/filterWarnings/filterLeads, pododdíly error/warning/trace, nothingToCheck) · src/ui/tree-overview.ts health, health-report, validation, validation-leads · strings.ts health.* · CHANGELOG.cs.md 3.33.0 „Kontrola stromu“ · commity 2ecf9e43, 1b446bf4 · režim prohlížení: app:ae207f3a src/ui/tree-health-dialog-ui.ts guardEdit('check'), tree-overview.ts BROWSE_HIDDEN quality -->
 
 <a id="A5.1.1"></a>
 ### A5.1.1 Oprava jedním klikem
@@ -105,7 +107,7 @@ tlačítko jmenuje **Spustit kontrolu**.
 
 - **Hranice:**
   - **Linie ▾** je jen u stromu z výzkumu, který má linie a právě běží. **Osoba ▾** jde jen v otevřeném stromu,
-    ne v režimu prohlížení.
+    ne v uloženém HTML ([A7.7](A7-book-pages-and-export.md#A7.7)).
   - V užším rozsahu se zúží **Chyby v datech**, **Úplnost a doklady** a počet osob. **Struktura**, **Bezpečí dat**,
     **Místa k určení** a **Domy** zůstávají za celý strom. Řádky výzkumu za celý strom mají „celý strom“
     ([A5.1.4](#A5.1.4)).
@@ -120,7 +122,8 @@ tlačítko jmenuje **Spustit kontrolu**.
   - na stránce osoby v oddílu výzkumu **Kontrola osoby ›** s „naposledy 12. 3. 2025“, když osoba už zprávu má
     (rozsah **Osoba**);
   - v nabídce **⋯** linie **Zkontrolovat linii…** (rozsah **Linie**).
-  - **Zkontrolovat osobu…** a **Kontrola osoby ›** jsou jen u stromu z výzkumu a ne v režimu prohlížení.
+  - **Zkontrolovat osobu…** a **Kontrola osoby ›** jsou jen u stromu z výzkumu, ne v uloženém HTML a od aplikace
+    3.33.0 ani v režimu prohlížení ([A9.9](A9-using-the-app.md#A9.9)).
     **Zkontrolovat osobu…** není u zástupné osoby. Uložená stránka osoby řádek nemá.
 - **Platí od:** aplikace 3.33.0
 
@@ -143,7 +146,7 @@ Zabudované kontroly aplikace běží vždy. Každá má ve zprávě řádek; kd
 
 - **Hranice:**
   - **Bezpečí dat** dá krok od 30 dní bez uložení do souboru, a jen když strom má neuložené změny. Dny se počítají
-    od posledního uložení do souboru, jinak od založení stromu. V režimu prohlížení je stav neznámý.
+    od posledního uložení do souboru, jinak od založení stromu. V uloženém HTML je stav neznámý.
   - **Pokrytí předků** hledá první generaci, ve které předci chybí. V rozsahu **Osoba** počítá od kontrolované
     osoby, v rozsahu **Linie** od výchozí osoby linie, jinak od osoby v popředí otevřeného stromu, a bez ní od
     výchozí osoby. Krok je jen do praprarodičů (3. generace).
@@ -765,7 +768,7 @@ Ve stromu s čísly domů ([S10.1](S10-houses.md#S10.1)) hledá kontrola dat tř
   - **Dům ›** otevře stránku domu nad zprávou; po zavření je zpráva zpět. Dům jiného stromu se otevře po přepnutí
     stromu.
   - **Rozdělit dům…** otevře okno **Domy** s rozdělením domu ([S10.2](S10-houses.md#S10.2)). Jen v otevřeném
-    stromu, který jde upravovat, ne v režimu prohlížení a ne s domy jen ke čtení.
+    stromu, který jde upravovat, ne v uloženém HTML a ne s domy jen ke čtení.
   - **Upravit…** otevře úpravu toho údaje u osoby; ve stromu jen ke čtení není.
   - Polohu výzkumu zná kontrola jen u otevřeného stromu, když výzkum běží a seznam domů už načetl. Do té doby
     **Dům s historií bez polohy** nehlásí. Strom bez výzkumu, nebo výzkum bez domů, počítá jen ruční polohu.

@@ -1573,6 +1573,18 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 
 - **Čísla:** [S5.1](cs/S5-phone.md#S5.1), S5.2, S5.5, S5.6, S5.7
 
+<a id="view-mode"></a>
+### Prohlížení · Režim prohlížení
+
+| Jazyk | Termín | Definice |
+|---|---|---|
+| cs | Prohlížení · Režim prohlížení pro tento strom | Režim stromu jen ke čtení: bez úprav, kontrol a akcí výzkumu, s čtecím detailem osoby místo nabídky osoby. Data se nemění; ve vlastní aplikaci si ho pamatuje strom, aplikace v dárku a soubor HTML s přepínačem se v něm otevřou. Zpět vede **Upravovat**. |
+| en | View mode · View mode for this tree | A read-only mode of a tree: no editing, checks or research actions, with a reading detail of a person instead of the person menu. The data do not change; in one's own app the tree remembers it, the app in a gift and an HTML file with the switch open in it. **Edit** leads back. |
+| de | Ansichtsmodus · Ansichtsmodus für diesen Stammbaum | Ein Modus des Stammbaums nur zum Lesen: ohne Bearbeiten, Prüfungen und Forschungsaktionen, mit einem Lesedetail der Person statt des Personenmenüs. Die Daten ändern sich nicht; in der eigenen App merkt ihn sich der Stammbaum, die App im Geschenk und eine HTML-Datei mit dem Schalter öffnen sich darin. **Bearbeiten** führt zurück. |
+| pl | Tryb przeglądania · Tryb przeglądania dla tego drzewa | Tryb drzewa tylko do odczytu: bez edycji, kontroli i działań badawczych, ze szczegółem osoby do czytania zamiast menu osoby. Dane się nie zmieniają; we własnej aplikacji pamięta go drzewo, aplikacja w prezencie i plik HTML z przełącznikiem otwierają się w nim. Z powrotem prowadzi **Edytuj**. |
+
+- **Čísla:** [A9.9](cs/A9-using-the-app.md#A9.9), A9.9.1, A9.9.2, A9.9.3, A7.7, A7.9
+
 <a id="family-line"></a>
 ### Rod
 
