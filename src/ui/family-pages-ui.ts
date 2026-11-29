@@ -399,6 +399,14 @@ function idle(): Promise<void> {
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
+/**
+ * The work between two idle moments (prod 3.33.0 finding N4): an idle moment
+ * after every page made a page a frame (about 17 ms, a set of 7000 pages two
+ * minutes for 15 s of work, five times the estimate); a slice of pages keeps
+ * the window usable and the save as fast as its work.
+ */
+export const PAGES_SLICE_MS = 12;
+
 /** A test hook: ms to wait after every page, so a test sees the progress (unset in use). */
 function testDelay(): number {
     const v = (window as Window & { __stromPagesDelay?: number }).__stromPagesDelay;
@@ -449,13 +457,19 @@ export async function buildPagesFile(
 ): Promise<PagesFile> {
     const F = strings.familyPages;
     const check = (): void => { if (job.cancelled) throw new PagesCancelled(); };
+    let slice = performance.now();
     const hold = async (): Promise<void> => {
-        await idle();
         check();
         const delay = testDelay();
-        if (delay) await sleep(delay);
-        while (job.paused && !job.cancelled) await sleep(200);
-        check();
+        // The window's turn once a slice of work is done (a page is a few ms), not after every page.
+        if (delay || job.paused || performance.now() - slice >= PAGES_SLICE_MS) {
+            await idle();
+            check();
+            if (delay) await sleep(delay);
+            while (job.paused && !job.cancelled) await sleep(200);
+            check();
+            slice = performance.now();
+        }
     };
     onStep(0, 0, F.step.prepare);
     // A large file is written to the page's own files, not held as Blobs in memory (1127, spool.ts).

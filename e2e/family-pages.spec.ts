@@ -192,7 +192,7 @@ test.describe('family pages: the dialog', () => {
         await injectPhoto(page, 60_000_000);
         await openDialog(page, 'pages');
         await dialog.locator('[data-photos="full"]').click();
-        await expect(dialog.locator('.fp-big-t')).toHaveText(/^One file would have about 6\d MB; it is saved as a set of files\.$/);
+        await expect(dialog.locator('.fp-big-t')).toHaveText(/^One file would have about 6\d MB; it is saved as a set of files of at most about 6\d MB\.$/);
         await expect(dialog.locator('.fp-est-t')).toHaveText('Set of files (.zip)');
         await expect(dialog.locator('.fp-file')).toHaveText('Brandvold.zip');
         await expect(dialog.locator('.fp-est-s')).toHaveText(/^at most about 6\d MB$/);
@@ -305,10 +305,8 @@ test.describe('family pages: the dialog', () => {
         await expect(dialog.locator('#book-open')).toBeVisible();
 
         // A slow build shows its progress after ~1 s; Cancel goes back, nothing is saved.
-        await page.evaluate(() => {
-            const w = window as Window & { requestIdleCallback?: unknown };
-            w.requestIdleCallback = (cb: () => void) => window.setTimeout(cb, 400);
-        });
+        // Every page waits (family-pages-ui's test hook): the window's turn comes by slices of work, not per page (N4).
+        await page.evaluate(() => { (window as Window & { __stromPagesDelay?: number }).__stromPagesDelay = 400; });
         let downloads = 0;
         page.on('download', () => { downloads++; });
         await dialog.locator('#book-open').click();

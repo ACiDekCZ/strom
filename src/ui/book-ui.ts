@@ -223,6 +223,17 @@ interface DialogState {
 }
 
 /** Whether "Save file" makes the set of files: chosen over 15 MB, always over 50 MB (§6.3). */
+/** How much longer than the estimate a save may take: another program's load, a slower disk (prod 3.33.0 N4). */
+export const PAGE_SET_TIME_SPREAD = 2;
+
+/** The footer's time (prod 3.33.0 N4): under a minute as it is, from a minute a span of minutes, not a promise. */
+export function estimateTimeText(sec: number): string {
+    const F = strings.familyPages;
+    if (sec < 60) return F.dur(sec);
+    const from = Math.max(1, Math.round(sec / 60));
+    return F.durSpan(from, Math.max(from + 1, Math.ceil(sec * PAGE_SET_TIME_SPREAD / 60)));
+}
+
 function savesZip(s: DialogState): boolean {
     const v = s.est ? sizeVerdict(s.est.size.bytes) : 'ok';
     return v === 'set' || (v === 'big' && s.zip);
@@ -896,7 +907,7 @@ function syncFoot(s: DialogState, modal: HTMLElement): void {
     setText(foot, '.fp-file', ready && est ? (zip ? pageSetZipName(est.set) : est.name) : '');
     // The time saving takes on this device, and on a phone over 2000 pages that a computer is faster (1102 §7.1).
     const slow = !!est && est.phone && est.size.pages > PHONE_SLOW_PAGES;
-    setText(foot, '.fp-est-time', ready && est ? F.estTime(F.dur(est.size.seconds), est.phone) + (slow ? ` ${F.fasterDesktop}` : '') : '');
+    setText(foot, '.fp-est-time', ready && est ? F.estTime(estimateTimeText(est.size.seconds), est.phone) + (slow ? ` ${F.fasterDesktop}` : '') : '');
     // Pages for people with only a name and year: from 1000 pages, with the pages it saves (§7.3).
     const min = foot.querySelector<HTMLElement>('.fp-min');
     if (min) {
@@ -913,7 +924,8 @@ function syncFoot(s: DialogState, modal: HTMLElement): void {
         // The text alone over 50 MB: no single file even without images, so no offers (§7.1).
         const textOver = verdict === 'set' && est.size.textMb > TEXT_OVER_MB;
         big.querySelector<HTMLElement>('.fp-offers')!.hidden = textOver;
-        setText(big, '.fp-big-t', verdict === 'set' ? F.splitT(mb) : F.tooBig(F.estSize(mb)));
+        // The set's own size beside the single file's (prod 3.33.0 N4: the single file's read as the set's).
+        setText(big, '.fp-big-t', verdict === 'set' ? F.splitT(mb, mbText(est.size.zipBytes)) : F.tooBig(F.estSize(mb)));
         setText(big, '.fp-big-d', textOver ? F.textOver : verdict === 'set' ? F.splitD : F.bigNote);
         const offer = (key: string, bytes: number | null, text: (size: string) => string): void => {
             const b = big.querySelector<HTMLButtonElement>(`[data-offer="${key}"]`)!;

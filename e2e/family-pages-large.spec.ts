@@ -63,7 +63,7 @@ test.describe('a large set of pages: the dialog (1102 §7)', () => {
     test('the footer: the time of the save on this computer; no option for people with a name and years below 1000 pages', async ({ page }) => {
         await setup(page);
         const dialog = await openDialog(page);
-        await expect(dialog.locator('.fp-est-time')).toHaveText(/^Saving takes about \d+ (s|min) on this computer$/);
+        await expect(dialog.locator('.fp-est-time')).toHaveText(/^Saving takes about (\d+ s|\d+–\d+ min) on this computer$/);
         await expect(dialog.locator('.fp-min')).toBeHidden();
     });
 
@@ -263,7 +263,7 @@ test.describe('a large set of pages on a phone (1102 §7.2)', () => {
     test('the time on this phone; Background; the short chip in the toolbar', async ({ page }) => {
         await setup(page);
         const dialog = await openDialog(page);
-        await expect(dialog.locator('.fp-est-time')).toHaveText(/^Saving takes about \d+ (s|min) on this phone/);
+        await expect(dialog.locator('.fp-est-time')).toHaveText(/^Saving takes about (\d+ s|\d+–\d+ min) on this phone/);
         await slowPages(page, 200);
         await dialog.locator('#book-open').click();
         const prog = dialog.locator('.fp-prog');
