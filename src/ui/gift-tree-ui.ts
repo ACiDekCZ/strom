@@ -17,7 +17,9 @@ import { SettingsManager } from '../settings.js';
 import { bindOutputSwitches, outputSwitchHtml } from './output-switch.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
 import { collectHouses } from '../houses.js';
-import { houseStatus } from '../house-bridge.js';
+import { houseStatus, type HouseResearch } from '../house-bridge.js';
+import { loadBookHouseResearch } from '../book-house-research.js';
+import { webPictureEmbedder } from '../web-pictures.js';
 import type { HouseMapShots } from '../house-map-shot.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { shownName } from '../person-name.js';
@@ -307,7 +309,10 @@ function giftCardsView(cards: GiftCards): { cardDensity: CardDensity; cardFields
 
 /** What the making needs from the app: the app's file, PNG drawing, fonts, the book's and pages' remembered choices, the fan's look. */
 function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: (html: string) => void,
-    houseShots?: GiftPackageEnv['houseShots']): GiftPackageEnv {
+    houseShots?: GiftPackageEnv['houseShots'], houseResearch?: GiftPackageEnv['houseResearch']): GiftPackageEnv {
+    // Web photos in outputs and Embed in file (Settings › Data), as the family pages and the book follow them (prod 3.33.0 N6).
+    const webPhotos = SettingsManager.isOutputWebPhotos();
+    const embedWeb = SettingsManager.isOutputWebPhotosEmbed(webPhotos) ? webPictureEmbedder() : null;
     const memory = loadBookMemory(bookStorage(), treeId);
     const book = bookOptionsFromMemory(settings.letter.lang, memory, { kind: 'tree' });
     const colorMode = TreeRenderer.getFanColorMode();
@@ -334,6 +339,9 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
             return html;
         },
         ...(houseShots ? { houseShots } : {}),
+        ...(houseResearch ? { houseResearch } : {}),
+        ...(webPhotos ? {} : { webPhotos: false }),
+        ...(embedWeb ? { embedWeb } : {}),
     };
 }
 
@@ -711,10 +719,25 @@ export const giftTreeMethods = uiModule({
      * The cuts of the map of a package's houses (spec 145 T10), from its protected data: today's map and the
      * research's layers around each house whose location the package shows, made once and kept (as the pages').
      */
-    async giftHouseShots(data: StromData, lang: GiftSettings['letter']['lang']): Promise<ReadonlyMap<HouseId, HouseMapShots>> {
+    async giftHouseShots(data: StromData, lang: GiftSettings['letter']['lang'], research: ReadonlyMap<HouseId, HouseResearch> | null = null): Promise<ReadonlyMap<HouseId, HouseMapShots>> {
         const b = this.houseResearchBridge();
         const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
-        return prepareHouseShots(houseShotRequests(data, collectHouses(data), () => null, new Date(), layers), lang);
+        return prepareHouseShots(houseShotRequests(data, collectHouses(data), (h) => research?.get(h.id) ?? null, new Date(), layers), lang);
+    },
+
+    /**
+     * The research's results of a package's houses (spec 145 T6: the look, the pictures), over the bridge, for
+     * the houses of its protected data — as the saved family pages read them (prod 3.33.0 N6); null without the
+     * bridge or houses, or when the list cannot be read (the tree's alone, no error).
+     */
+    async giftHouseResearch(data: StromData): Promise<ReadonlyMap<HouseId, HouseResearch> | null> {
+        const b = this.houseResearchBridge();
+        const houses = collectHouses(data);
+        if (!b || !houses.length) return null;
+        try {
+            const got = await loadBookHouseResearch(b.base, houses);
+            return got.research.size ? got.research : null;
+        } catch { return null; }
     },
 
     /**
@@ -888,7 +911,7 @@ export const giftTreeMethods = uiModule({
                     if (p.size !== undefined) run.sizes.set(p.step, p.size);
                     this.giftRunTick(run);
                 },
-                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d) => this.giftHouseShots(d, settings.letter.lang)),
+                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d, r) => this.giftHouseShots(d, settings.letter.lang, r), (d) => this.giftHouseResearch(d)),
             });
             if (ui !== u || u.run !== run) return;
             run.phase = 'done';
@@ -977,7 +1000,7 @@ export const giftTreeMethods = uiModule({
                 onProgress: (p) => { info.progress = p; this.giftRunTick(run); },
                 onPersonDone: (row) => { info.done.push(row); this.giftRunTick(run); },
                 ...(folder ? { onPersonZip: async (name: string, blob: Blob) => { await writeToFolder(folder, name, blob); info.written.push(name); } } : {}),
-                env: giftPackageEnv(treeId, common, () => undefined, (d) => this.giftHouseShots(d, common.letter.lang)),
+                env: giftPackageEnv(treeId, common, () => undefined, (d, r) => this.giftHouseShots(d, common.letter.lang, r), (d) => this.giftHouseResearch(d)),
             });
             if (ui !== u || u.run !== run) return;
             run.ctrl = null;

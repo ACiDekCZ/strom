@@ -26,6 +26,7 @@
 
 import type { HouseId, Person, PersonId, StromData } from './types.js';
 import type { HouseMapShots } from './house-map-shot.js';
+import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
@@ -281,7 +282,16 @@ export interface GiftPackageEnv {
      * The cuts of the map of the package's houses (spec 145 T10), made from the protected data for the pages' house
      * pages (with the layer switch) and the book's Houses chapter (today's map); none: their locations in words.
      */
-    houseShots?: (data: StromData) => Promise<ReadonlyMap<HouseId, HouseMapShots>>;
+    houseShots?: (data: StromData, research: ReadonlyMap<HouseId, HouseResearch> | null) => Promise<ReadonlyMap<HouseId, HouseMapShots>>;
+    /**
+     * The research's results of the package's houses (spec 145 T6: the look of the house, the pictures), read for
+     * the protected data's houses, as a saved house page has them (prod 3.33.0 N6); none: the tree's alone.
+     */
+    houseResearch?: (data: StromData) => Promise<ReadonlyMap<HouseId, HouseResearch> | null>;
+    /** Web photos in outputs (spec 145 T8, Settings › Data): false leaves the research's web pictures out. */
+    webPhotos?: boolean;
+    /** Embed in file (Settings › Data): each page's and the book's web pictures put in (webPictureEmbedder). */
+    embedWeb?: (html: string) => Promise<string>;
 }
 
 export interface GiftPackageInput {
@@ -510,9 +520,15 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
 
         // The cuts of the map of the houses (spec 145 T10): pictures in the pages and the book, unless the package
         // leaves the locations out; none (offline, no consent to the map, an error): the locations in words.
+        // The research's results of the houses first (the look, the pictures; prod 3.33.0 N6): the map's cuts place by them too.
+        let houseResearch: ReadonlyMap<HouseId, HouseResearch> | null = null;
+        if ((parts.pages || parts.book) && env.houseResearch) {
+            try { houseResearch = await env.houseResearch(data); } catch { houseResearch = null; }
+            checkAbort(signal);
+        }
         let houseShots: ReadonlyMap<HouseId, HouseMapShots> | null = null;
         if ((parts.pages || parts.book) && settings.houseLocations !== false && env.houseShots) {
-            try { houseShots = await env.houseShots(data); } catch { houseShots = null; }
+            try { houseShots = await env.houseShots(data, houseResearch); } catch { houseShots = null; }
             checkAbort(signal);
         }
 
@@ -527,6 +543,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 map: choices.include.map, groups: { ...choices.groups }, timelines: choices.include.timelines, houses: choices.houses, now,
                 ...(settings.houseLocations === false ? { houseLocations: false } : {}),
                 ...(houseShots?.size ? { houseMapShots: houseShots } : {}),
+                ...(houseResearch?.size ? { houseResearch } : {}),
+                ...(env.webPhotos === false ? { webPhotos: false } : {}),
+                // A house's story never names the living in a gift (the protection holds for the research's words too).
+                houseStoriesLiving: false,
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
             const total = pageSetRenderedPages(set).length;
@@ -540,7 +560,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 progress: (done, n) => tick(done, n),
                 emit: async (e) => {
                     const path = `${names.pages}/${e.path}`;
-                    await put(path, e.data, e.path === 'index.html' ? 'pages' : undefined);
+                    const page = env.embedWeb && typeof e.data === 'string' ? await env.embedWeb(e.data) : e.data;
+                    await put(path, page, e.path === 'index.html' ? 'pages' : undefined);
                 },
                 imageBytes: imageFileBytes,
             });
@@ -559,6 +580,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 selection: { kind: 'tree' }, privacy: 'full', lang,
                 // The houses' locations by the package's switch (spec 145 T10), not the book's remembered one.
                 houseMaps: settings.houseLocations !== false,
+                houseStoriesLiving: false,
             };
             delete options.title;
             let since = 0;
@@ -566,11 +588,13 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 treeName: input.treeName, dateLabel, forSave: true, now,
                 ...(env.fonts?.book ? { fontCss: env.fonts.book } : {}),
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
+                ...(houseResearch?.size ? { houseResearch: (house: { id: HouseId }) => houseResearch?.get(house.id) ?? null } : {}),
+                ...(env.webPhotos === false ? { webPhotos: false } : {}),
             }, async (s) => {
                 tick(s.k, s.n);
                 if (++since >= BATCH_PAGES) { since = 0; await hold(); } else checkAbort(signal);
             });
-            await put(names.book, html, 'book');
+            await put(names.book, env.embedWeb ? await env.embedWeb(html) : html, 'book');
             end();
         }
 

@@ -303,6 +303,45 @@ describe('one package', () => {
         expect(await housePages('none')).toEqual([]);
     });
 
+    it('prod 3.33.0 N6: the house page of the package carries the research\'s results and web photos as a saved one; the setting and Embed in file are followed', async () => {
+        const { houseTree, houseResearch, HOUSE_ID, LIVING_NAME, SENSITIVE_TEXT } = await import('./helpers/house-book-fixture.js');
+        const HOUSE_IMG = 'https://example.org/dum.jpg';
+        const research = () => {
+            const r = houseResearch();
+            r.look = { text: 'Zděné přízemní stavení.', images: [{ url: HOUSE_IMG, license: 'CC BY 4.0', credit: 'Archiv Brodek' }] };
+            return new Map([[HOUSE_ID, r]]);
+        };
+        const settings = { ...settingsFor([], 'en', { app: false, book: false, fan: false, gedcom: false }), cut: { ...settingsFor([]).cut, recipients: ['hostivit' as PersonId] } };
+        const asked: string[][] = [];
+        const housePage = async (extra: Partial<GiftPackageEnv>): Promise<string> => {
+            const env: GiftPackageEnv = { ...testEnv(fresh()), ...extra };
+            const r = await buildGiftPackage({ data: houseTree(), settings, treeName: 'Prouzal', env });
+            const files = zipFiles(await blobBytes(r.blob));
+            const path = [...files.keys()].find(p => p.includes('/Family pages/houses/'))!;
+            return new TextDecoder().decode(files.get(path)!);
+        };
+        const webImgs = (html: string): string[] => [...html.matchAll(/<img[^>]+src="(https?:[^"]+)"/g)].map(m => m[1]);
+        const read = async (data: StromData) => { asked.push(Object.keys(data.houses ?? {})); return research(); };
+        // The research's results read for the package's (protected) data: the look of the house and its picture from the web.
+        const shown = await housePage({ houseResearch: read });
+        expect(asked.length).toBe(1);
+        expect(shown).toContain('Zděné přízemní stavení.');
+        expect(webImgs(shown)).toEqual([HOUSE_IMG]);
+        // The protection holds for the research's results too.
+        for (const text of [LIVING_NAME, SENSITIVE_TEXT]) expect(shown).not.toContain(text);
+        // Web photos in outputs off: the caption and the link only.
+        const linked = await housePage({ houseResearch: read, webPhotos: false });
+        expect(linked).toContain('Zděné přízemní stavení.');
+        expect(webImgs(linked)).toEqual([]);
+        expect(linked).toContain(`href="${HOUSE_IMG}"`);
+        // Embed in file: each page goes through the embedder.
+        const embedded = await housePage({ houseResearch: read, embedWeb: async (html) => html.split(HOUSE_IMG).join('data:image/jpeg;base64,AAAA') });
+        expect(webImgs(embedded)).toEqual([]);
+        expect(embedded).toContain('src="data:image/jpeg;base64,AAAA"');
+        // Without the research (no bridge): the tree's alone.
+        expect(await housePage({})).not.toContain('Zděné přízemní stavení.');
+    });
+
     it('the app gets the sender and the message with the salutation in place', async () => {
         const c = fresh();
         await buildGiftPackage({ data: sensitiveTree(), settings: settingsFor(['daniel'], 'en', { pages: false, book: false }), treeName: 'Berg', env: testEnv(c) });
