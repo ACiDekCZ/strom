@@ -1,7 +1,7 @@
 /**
  * View mode on the screens (spec 153 §4–§6): what is open when view mode goes on or off is drawn again —
  * the Research button and the live panel (§5: none in view mode, the tree goes on following), the ⋯ menu's
- * rows, the tree overview without its checks (§4), the houses and the materials (§6). The drawing itself
+ * rows, the tree overview and the Table without their checks (§4), the houses, the materials and the map (§6). The drawing itself
  * asks DataManager.isBrowse() (or hides under body.browse-mode); this only redraws on
  * `strom:browse-changed`. A print in view mode is the read-only print (body.view-mode-print, §6).
  */
@@ -30,6 +30,9 @@ export const browseScreensMethods = uiModule({
         }
         this.refreshHousesWindow();
         this.refreshMaterialsWindow();
+        // The Table without (or again with) the checks' columns and marks; the map without its lookup and Places.
+        this.redrawTableNow();
+        this.refreshMapPlaceStates();
     },
 });
 

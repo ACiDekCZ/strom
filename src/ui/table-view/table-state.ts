@@ -5,7 +5,7 @@
  * operations of §4.3–§4.6 (show, order, width, pin, collapse). No DOM here.
  */
 
-import { columnById, columnOffered, columnsOf, DEFAULT_VIEWS, phoneWidth, type ColumnDef, type ColumnGroup, type SortSpec } from './table-columns.js';
+import { columnById, columnKept, columnOffered, columnsOf, DEFAULT_VIEWS, phoneWidth, type ColumnDef, type ColumnGroup, type SortSpec } from './table-columns.js';
 import { RESEARCH_DEFAULT_COLUMNS } from './table-research.js';
 import type { RowType } from './table-model.js';
 import type { TableGroupKey, TableView } from '../../types.js';
@@ -122,13 +122,18 @@ export function catalogColumns(type: RowType): ColumnDef[] {
     return columnsOf(type).filter(c => c.phase === 1 && columnOffered(c));
 }
 
+/** The catalog's P1 columns a state keeps (with the checks' ones view mode only hides, spec 153 §4). */
+function keptColumns(type: RowType): ColumnDef[] {
+    return columnsOf(type).filter(c => c.phase === 1 && columnKept(c));
+}
+
 function catalogIndex(type: RowType): Map<string, number> {
-    return new Map(catalogColumns(type).map((c, i) => [c.id, i]));
+    return new Map(keptColumns(type).map((c, i) => [c.id, i]));
 }
 
 function groupOrder(type: RowType): Map<string, number> {
     const out = new Map<string, number>();
-    for (const c of catalogColumns(type)) if (!out.has(c.group)) out.set(c.group, out.size);
+    for (const c of keptColumns(type)) if (!out.has(c.group)) out.set(c.group, out.size);
     return out;
 }
 

@@ -11123,6 +11123,14 @@
             body.browse-mode:not(.data-locked) #empty-state > .vw-empty { padding: 24px 16px; }
         }
         @media (pointer: coarse) { .vw-empty button.vw-edit-plain { height: 44px; padding: 0 18px; } }
+        /* §6 Print in view mode (body.view-mode-print, put on at beforeprint): what the screen shows — no check's status mark
+           (today's print keeps it), no agent, research or lock mark, no control of editing or of the mode. */
+        body.browse-mode.view-mode-print #tree-canvas .person-card > .card-status-mark { display: none !important; }
+        @media print {
+            body.browse-mode :is(#vw-mode-group, #vw-edit-btn, .vw-why, .vw-follow, .vw-edit-plain, #live-panel, .card-done, .card-status-mark,
+                .card-signal, .card-signal-stack, .card-signal-dot, .card-agent, .card-agent-mark, .card-agent-dot, .add-btn, .rel-link-icon,
+                .tv-legend-btn, .edit-only) { display: none !important; }
+        }
 
         /* Lock styles */
         .person-card.locked .add-btn { display: none !important; }

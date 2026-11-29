@@ -1165,11 +1165,23 @@ function checkColumn(col: ColumnDef): boolean {
     return col.group === 'checks' || col.group === 'rel' || (col.kind === 'percent' && /^comp$|Comp$/.test(col.id));
 }
 
+function offeredWith(col: ColumnDef, checks: boolean): boolean {
+    if (col.needsHouses && !houseOffer) return false;
+    if (!checks && checkColumn(col)) return false;
+    return !col.fromResearch || offer[col.rowType].has(col.id);
+}
+
 /** Whether the tree on screen offers a column (§16.1: a research column only in a research tree that has it; a house column only with houses). */
 export function columnOffered(col: ColumnDef): boolean {
-    if (col.needsHouses && !houseOffer) return false;
-    if (!checksOffer && checkColumn(col)) return false;
-    return !col.fromResearch || offer[col.rowType].has(col.id);
+    return offeredWith(col, checksOffer);
+}
+
+/**
+ * Whether a row type's state keeps a column: one offered, or a check's column that view mode only
+ * hides (spec 153 §4: the view keeps it, back in editing it is there again).
+ */
+export function columnKept(col: ColumnDef): boolean {
+    return offeredWith(col, true);
 }
 
 export function columnsOf(type: RowType): readonly ColumnDef[] {
