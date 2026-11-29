@@ -305,3 +305,56 @@ test('an HTML file without View mode keeps ⋯ without Sources', async ({ page, 
     await expect(file.locator('#actions-sources-row')).toBeHidden();
     await file.context().close();
 });
+
+/** Six generations of couples, one child each: a tree taller than wide. */
+const TALL: Record<string, { firstName: string; lastName: string; gender: 'male' | 'female'; partners?: string[]; parents?: string[] }> = (() => {
+    const out: Record<string, { firstName: string; lastName: string; gender: 'male' | 'female'; partners?: string[]; parents?: string[] }> = {
+        jan: { firstName: 'Jan', lastName: 'Novak', gender: 'male', partners: ['eva'] },
+        eva: { firstName: 'Eva', lastName: 'Novakova', gender: 'female', partners: ['jan'] },
+    };
+    let parents = ['jan', 'eva'];
+    for (let g = 1; g <= 5; g++) {
+        out[`c${g}`] = { firstName: `Child${g}`, lastName: 'Novak', gender: 'male', parents, partners: [`w${g}`] };
+        out[`w${g}`] = { firstName: `Wife${g}`, lastName: 'Example', gender: 'female', partners: [`c${g}`] };
+        parents = [`c${g}`, `w${g}`];
+    }
+    return out;
+})();
+
+/** No card under the bars fixed over the tree (the file's banner, the focus bar), after Fit to screen. */
+async function cardsUnderBars(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+        const bars = ['#embedded-mode-banner', '#focus-controls'].map(sel => document.querySelector<HTMLElement>(sel))
+            .filter((el): el is HTMLElement => !!el && el.getBoundingClientRect().height > 0).map(el => el.getBoundingClientRect());
+        return [...document.querySelectorAll<HTMLElement>('#tree-canvas .person-card')].filter(card => {
+            const r = card.getBoundingClientRect();
+            return bars.some(b => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
+        }).map(card => (card.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30));
+    });
+}
+
+test('a gift: Fit to screen keeps the top cards out from under the file\'s banner and the focus bar', async ({ page, browser }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openApp(page);
+    await seedTree(page, TALL, 'Novak family');
+    const path = testInfo.outputPath('gift-tall.html');
+    await giftApp(page, path, false);
+    const gift = await openFile(browser, path, { width: 1440, height: 900 });
+    const welcome = gift.locator('#share-welcome-modal');
+    if (await welcome.evaluate(el => el.classList.contains('active'))) await welcome.locator('.share-welcome-buttons > button').first().click();
+    await expect(gift.locator('#embedded-mode-banner')).toBeVisible();
+    // All six generations: the fit set by the height, the top row at the band's top edge.
+    await gift.evaluate(async () => {
+        await window.Strom.TreeRenderer.setFocus('jan' as never);
+        window.Strom.TreeRenderer.setFocusDepth(0, 6);
+    });
+    await expect.poll(() => gift.locator('#tree-canvas .person-card').count()).toBe(12);
+    await gift.evaluate(() => window.Strom.ZoomPan.fitToScreen());
+    expect(await cardsUnderBars(gift)).toEqual([]);
+    // The banner closed: the focus bar alone.
+    await gift.locator('.embedded-mode-close').click();
+    await expect(gift.locator('#embedded-mode-banner')).toBeHidden();
+    await gift.evaluate(() => window.Strom.ZoomPan.fitToScreen());
+    expect(await cardsUnderBars(gift)).toEqual([]);
+    await gift.context().close();
+});

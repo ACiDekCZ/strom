@@ -21,6 +21,27 @@ function treePillRects(): ClearRect[] {
     return out;
 }
 
+/**
+ * The bars fixed over the tree's edge: a file's banner ("Standalone file")
+ * and the focus bar ("Focused on"), above the tree in a gift's or an HTML
+ * file's app. Fitting the tree keeps its cards out from under them, as from
+ * under the pills.
+ */
+const TREE_EDGE_BARS = '#embedded-mode-banner, #focus-controls';
+
+/** The pills' and the edge bars' boxes on screen (a hidden one has none). */
+function treeCoverRects(): ClearRect[] {
+    const out = treePillRects();
+    document.querySelectorAll<HTMLElement>(TREE_EDGE_BARS).forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) return;
+        out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    });
+    return out;
+}
+
 // Import dynamically to avoid circular dependency
 let getTreeRenderer: () => { getFocusPersonId: () => PersonId | null } | null = () => null;
 
@@ -712,13 +733,14 @@ class ZoomPanClass {
      * highlighted group's, the follow pill), in the container's coordinates:
      * a pill in the upper half (a computer, a tablet) moves the top edge
      * below it, one in the lower half (a phone, above the bottom bar) the
-     * bottom edge above it. The whole height when no pill is up.
+     * bottom edge above it. The bars fixed over the tree (a file's banner,
+     * the focus bar) count as pills. The whole height when none is up.
      */
     private pillFreeBand(container: HTMLElement): { top: number; bottom: number } {
         const h = container.clientHeight;
         let top = 0, bottom = h;
         const cr = container.getBoundingClientRect();
-        for (const p of treePillRects()) {
+        for (const p of treeCoverRects()) {
             const pTop = p.top - cr.top, pBottom = p.bottom - cr.top;
             if (pBottom <= 0 || pTop >= h || p.right <= cr.left || p.left >= cr.left + container.clientWidth) continue;
             if ((pTop + pBottom) / 2 < h / 2) top = Math.max(top, pBottom + PILL_CLEARANCE);
