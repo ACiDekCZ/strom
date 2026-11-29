@@ -100,7 +100,7 @@ test.describe('Connect a device (094 P3)', () => {
         const dialog = await openDialog(page);
         await expect(dialog.locator('.phone-intro li > span:not(.phone-check)')).toHaveText([
             'A phone, tablet or another computer on the same home network opens this research in the Strom app.',
-            'Everything works there as here, except approvals and starting the agent – those stay on this computer.',
+            'Everything works there as here; an agent started there works in the terminal on this computer, and approvals stay here.',
             'Nothing leaves the home network; the connection is encrypted and can be switched off at any time.',
         ]);
         await dialog.getByRole('button', { name: 'Turn connection on' }).click();

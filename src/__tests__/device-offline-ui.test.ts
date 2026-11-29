@@ -21,11 +21,28 @@ describe('a device without its computer (spec 094 §7)', () => {
     it('the quiet line says why and what is shown', () => {
         expect(deviceDownText('unreachable', 'Pracovna', '14:05', true)).toBe('The computer Pracovna is not reachable. The state shown is the last one known (14:05).');
         expect(deviceDownText('unreachable', 'Pracovna', '', false)).toBe('The computer Pracovna is not reachable. This device holds no last copy of the tree.');
-        expect(deviceDownText('moved', 'Pracovna', '', true)).toBe('The computer Pracovna is now at another address. On the computer: Research → Devices → new QR code.');
+        expect(deviceDownText('moved', 'Pracovna', '', true)).toBe('The computer Pracovna is now at another address. On the computer: Research → Other actions → Devices → new QR code.');
         expect(deviceDownText('offline', 'Pracovna', '', true)).toBe('The research is available only on the home network of Pracovna.');
         expect(deviceDownText('unpaired', 'Pracovna', '', true)).toBe('This device is no longer paired with Pracovna. To pair again: scan the QR code on the computer with the research.');
         setLanguage('cs');
-        expect(deviceDownText('moved', 'Pracovna', '', true)).toBe('Počítač Pracovna je teď na jiné adrese. Na počítači: Výzkum → Zařízení → nový QR kód.');
+        expect(deviceDownText('moved', 'Pracovna', '', true)).toBe('Počítač Pracovna je teď na jiné adrese. Na počítači: Výzkum → Další → Zařízení → nový QR kód.');
+    });
+
+    it('the way to a new code goes the Research menu as it is (1129): Other actions, then the item under its two names', () => {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const more = strings.research.more, connect = strings.phoneDevices.menuConnect, devices = strings.phoneDevices.menuItem;
+            const d = strings.device;
+            // Not yet paired: the item reads "Connect a device…", "Devices" while the connection is on.
+            for (const how of [d.codeBadHow, d.homeUnpairedHow]) {
+                expect(how, lang).toContain(` → ${more} → ${connect} (`);
+                expect(how, lang).toContain(` ${devices})`);
+            }
+            // Paired once: the item reads "Devices", on or off.
+            expect(d.moved('PC'), lang).toContain(` → ${more} → ${devices} → `);
+            // An agent started from a device works on the computer (spec 094 K3.15): no "except starting the agent".
+            expect(strings.phoneDevices.intro[1], lang).toMatch(/termin/i);
+        }
     });
 
     it('counts in each language, a zero left out', () => {

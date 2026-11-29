@@ -222,7 +222,7 @@ test.describe('en', () => {
         await page.goto(`${gw.origin}/pair?m=app#${b64(16)}.${b64(32)}`);
         const boot = page.locator('#device-boot');
         await expect(boot).toContainText('This code is no longer valid.');
-        await expect(boot).toContainText('Research → Devices → New code');
+        await expect(boot).toContainText('Research → Other actions → Connect a device… (with the connection on: Devices) → new code.');
         await expect(boot.locator('button')).toHaveCount(1);
         await expect(boot.getByRole('button', { name: 'Try again' })).toBeVisible();
         expect(new URL(page.url()).hash).toBe('');
@@ -252,7 +252,7 @@ test.describe('en', () => {
         await p2.goto(`${gw.origin}/#home.${b64(16)}.${b64(32)}`);
         const boot = p2.locator('#device-boot');
         await expect(boot).toContainText('The home-screen icon is not paired yet.');
-        await expect(boot).toContainText('Research → Devices → Connect a device');
+        await expect(boot).toContainText('Research → Other actions → Connect a device… (with the connection on: Devices).');
         await expect(boot.getByRole('button', { name: 'Try again' })).toBeVisible();
         await other.close();
     });
