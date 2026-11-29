@@ -4615,7 +4615,8 @@
             .bottom-sheet-more .bottom-sheet-pair:has(#sheet-help) .bottom-sheet-item { text-align: left; padding: 10px 16px; }
             /* Settings · How Strom works · About share one row too (room for Lists of people, spec 084 15a). */
             .bottom-sheet-more .bottom-sheet-pair:has(#sheet-help) { display: flex; gap: 4px; padding: 0; }
-            .bottom-sheet-more .bottom-sheet-pair:has(#sheet-help) > .bottom-sheet-item { flex: 1 1 0; min-width: 0; }
+            /* Each as wide as its name, the rest shared: a long name (de "So funktioniert Strom") keeps one line, 44 px. */
+            .bottom-sheet-more .bottom-sheet-pair:has(#sheet-help) > .bottom-sheet-item { flex: 1 1 auto; min-width: 0; }
             .bottom-sheet-menu.bottom-sheet-more .bottom-sheet-tree-row { margin: 0; width: 100%; min-height: 44px; }
             .bottom-sheet-more .bottom-sheet-items > .bottom-sheet-storage-row { min-height: 44px; margin: 2px 0; }
             .bottom-sheet-more .bottom-sheet-handle { margin-top: 2px; margin-bottom: 4px; }

@@ -309,6 +309,7 @@ test.describe('More on a small phone and held sideways', () => {
         await openApp(page);
         await createFirstPerson(page, 'Jan', 'Novak');
         await page.locator('#bb-view-more').tap();
+        await moreSidewaysFits(page);
         const sheet = page.locator('.bottom-sheet-menu');
         await expect(sheet).toBeVisible();
         await expect(sheet.locator(':scope > .bottom-sheet-items')).toHaveCSS('display', 'grid');
@@ -332,7 +333,34 @@ test.describe('More on a small phone and held sideways', () => {
         expect(browse.x).toBeGreaterThan(redo.x + redo.width - 1);
         await expect.poll(() => sheet.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     });
+
+    // German has the longest names (menu 1020 §7): "So funktioniert Strom" on one line, no scrolling (153).
+    test('640 × 360 sideways in German: Settings · How Strom works · About on one 44px line, no scrolling', async ({ page }) => {
+        await page.setViewportSize({ width: 640, height: 360 });
+        await openApp(page);
+        await createFirstPerson(page, 'Jan', 'Novak');
+        await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+        await page.locator('#bb-view-more').tap();
+        await moreSidewaysFits(page);
+        await expect(page.locator('#sheet-help')).toHaveText('So funktioniert Strom');
+    });
 });
+
+/** More held sideways, slid in: no scrolling, the Settings line one 44px row with no tile past the sheet. */
+async function moreSidewaysFits(page: Page): Promise<void> {
+    const sheet = page.locator('.bottom-sheet-menu');
+    await expect(sheet).toBeVisible();
+    await expect.poll(() => sheet.evaluate(el => getComputedStyle(el).transform)).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    await expect.poll(() => sheet.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    const tiles = await sheet.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return ['#sheet-settings', '#sheet-help', '#sheet-about'].map(id => {
+            const r = el.querySelector(id)!.getBoundingClientRect();
+            return { y: Math.round(r.y), h: Math.round(r.height), inside: r.right <= box.right + 0.5 };
+        });
+    });
+    for (const t of tiles) expect(t).toEqual({ y: tiles[0].y, h: 44, inside: true });
+}
 
 /** Each word of a tile's name narrower than the name's box: no word broken inside the tile. */
 async function tileWordsFit(tile: Locator): Promise<{ text: string; fits: boolean; lines: number; overflow: number }> {
