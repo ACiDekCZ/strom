@@ -407,6 +407,20 @@ class TreeManagerClass {
     /**
      * Set tree visibility
      */
+    /** The tree is in view mode (spec 153): read only until Edit. */
+    isViewModeTree(id: TreeId): boolean {
+        return this.index.trees.find(t => t.id === id)?.viewMode === true;
+    }
+
+    /** Turn view mode on or off for a tree (a metadata choice, no edit of its data). */
+    setViewModeTree(id: TreeId, on: boolean): void {
+        const tree = this.index.trees.find(t => t.id === id);
+        if (!tree || (tree.viewMode === true) === on) return;
+        if (on) tree.viewMode = true;
+        else delete tree.viewMode;
+        this.saveIndex();
+    }
+
     /** Are automatic backups on for this tree (default yes)? */
     isAutoBackupEnabled(id: TreeId): boolean {
         return this.index.trees.find(t => t.id === id)?.autoBackups !== false;

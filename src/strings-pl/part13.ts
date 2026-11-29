@@ -362,6 +362,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             openWindow: 'Otwórz w oknie',
         },
         review: {
+            appBrowse: 'Aplikacja otworzy się w trybie przeglądania; edycję można włączyć przyciskiem Edytuj.',
             zipStat: 'ZIP, szacunek',
             forRow: 'Dla',
             signed: (name: string) => `podpis ${name}`,

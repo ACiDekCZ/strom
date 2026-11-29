@@ -669,6 +669,11 @@ class DataManagerClass {
     // View mode state
     private viewMode = false;
     /**
+     * The embedded file asks for view mode (spec 153 §7, envelope `viewMode`):
+     * a gift's app or an HTML export with the switch on. Read with `viewMode`.
+     */
+    private browseFromFile = false;
+    /**
      * The tree that follows a running Strom Research (live bridge). While
      * followed it is read-only — the research is its source of truth — and
      * updates arrive through replaceWithSourceData().
@@ -767,6 +772,9 @@ class DataManagerClass {
             // UI will show warning dialog via initViewMode
             return;
         }
+
+        // A gift's app or an export with the switch on opens in view mode (spec 153 §7).
+        this.browseFromFile = this.embeddedEnvelope.viewMode === true;
 
         // Check if same export already exists in localStorage
         const existingTree = TreeManager.findTreeByExportId(this.embeddedEnvelope.exportId);
@@ -961,9 +969,34 @@ class DataManagerClass {
         return !this.viewMode && this.currentTreeId !== null && TreeManager.isTreeNewer(this.currentTreeId);
     }
 
-    /** No edits allowed: read-only view of an embedded file, locked data, or a newer app's tree. */
+    /** No edits allowed: read-only view of an embedded file, locked data, a newer app's tree, or view mode (spec 153). */
     isReadOnly(): boolean {
+        return this.isFrozen() || this.isBrowse();
+    }
+
+    /**
+     * Nothing may be stored: an embedded file, locked data or a newer app's
+     * tree. View mode is no such state: the tree it shows is still stored as
+     * it changes from its source (a followed research) and remembers its focus.
+     */
+    private isFrozen(): boolean {
         return this.viewMode || this.isLocked() || this.isNewerData();
+    }
+
+    /**
+     * View mode (spec 153): the tree for reading only, a person's choice —
+     * the open file's (`browseFromFile`) or the open tree's (its metadata).
+     * The UI hides every edit, check and research action; the data layer
+     * refuses edits (beginMutation).
+     */
+    isBrowse(): boolean {
+        if (this.viewMode) return this.browseFromFile;
+        return this.currentTreeId !== null && TreeManager.isViewModeTree(this.currentTreeId);
+    }
+
+    /** View mode of an embedded file (a gift or an export with the switch on), not of a stored tree. */
+    isBrowseFromFile(): boolean {
+        return this.viewMode && this.browseFromFile;
     }
 
     /**
@@ -1094,8 +1127,10 @@ class DataManagerClass {
      * Import all embedded trees to storage
      * @returns Number of trees imported
      */
-    async importAllEmbeddedTrees(): Promise<{ imported: number; skipped: number }> {
+    async importAllEmbeddedTrees(opts: { keepBrowse?: boolean } = {}): Promise<{ imported: number; skipped: number }> {
         if (!this.viewMode) return { imported: 0, skipped: 0 };
+        // "Save in this browser" from view mode keeps it on the saved tree (spec 153 §7); Edit saves without.
+        const keepBrowse = opts.keepBrowse === true && this.browseFromFile;
 
         let imported = 0;
         const skipped = 0;
@@ -1117,6 +1152,7 @@ class DataManagerClass {
                 if (exportId && embeddedId === this.activeEmbeddedTreeId) {
                     TreeManager.setSourceExportId(newTreeId, exportId);
                 }
+                if (keepBrowse) TreeManager.setViewModeTree(newTreeId, true);
                 existingNames.add(name.toLowerCase());
                 lastImportedId = newTreeId;
                 imported++;
@@ -1126,6 +1162,7 @@ class DataManagerClass {
             const name = this.getUniqueTreeName(this.embeddedEnvelope.treeName, existingNames);
             const newTreeId = TreeManager.createTreeFromImport(this.data, name);
             if (exportId) TreeManager.setSourceExportId(newTreeId, exportId);
+            if (keepBrowse) TreeManager.setViewModeTree(newTreeId, true);
             if (this.embeddedEnvelope.auditLog) {
                 await AuditLogManager.importForTree(newTreeId, this.embeddedEnvelope.auditLog);
             }
@@ -1140,6 +1177,7 @@ class DataManagerClass {
 
         // Exit view mode
         this.viewMode = false;
+        this.browseFromFile = false;
         this.embeddedEnvelope = null;
         this.embeddedAllTrees = null;
         this.activeEmbeddedTreeId = null;
@@ -1251,6 +1289,7 @@ class DataManagerClass {
 
         // Exit view mode
         this.viewMode = false;
+        this.browseFromFile = false;
         this.embeddedEnvelope = null;
 
         // Notify UI
@@ -1269,6 +1308,7 @@ class DataManagerClass {
         if (existingTree) {
             // Exit view mode and switch to stored tree
             this.viewMode = false;
+            this.browseFromFile = false;
             this.embeddedEnvelope = null;
             await this.switchTree(existingTree.id);
         }
@@ -1401,6 +1441,7 @@ class DataManagerClass {
     /** Collaboration: leave embedded view mode and open a local tree (reply-merge flow). */
     async leaveViewModeToTree(treeId: TreeId): Promise<boolean> {
         this.viewMode = false;
+        this.browseFromFile = false;
         return this.switchTree(treeId);
     }
 
@@ -1716,8 +1757,9 @@ class DataManagerClass {
         if (this.windowSink) return;
         // Never save in view mode (read-only), over locked data (the
         // in-memory tree is a stand-in) or over a newer app's tree
-        // (TreeManager would refuse both anyway).
-        if (this.isReadOnly()) return;
+        // (TreeManager would refuse both anyway). View mode (spec 153) saves:
+        // no edit reaches here, only its source's state and the focus.
+        if (this.isFrozen()) return;
         // A staged dialog persists on commit only; a rollback re-saves.
         if (this.editSession) return;
 
@@ -1897,6 +1939,12 @@ class DataManagerClass {
         // changed here: refuse before anything changes (defense in depth —
         // the UI hides every edit entry point).
         if (this.isLocked() || this.isNewerData()) throw new DataLockedError();
+        // View mode (spec 153) changes nothing: an edit that got here is a
+        // path the UI forgot to close — named for the e2e test, then refused.
+        if (this.isBrowse()) {
+            console.warn('[browse-mode] edit refused', new Error().stack);
+            throw new DataLockedError();
+        }
         if (this.viewMode) return;
         // A satellite keeps no undo history (the main window does); its people and unions as they were, for the
         // time of a change (spec 136 D4).
@@ -5953,7 +6001,8 @@ class DataManagerClass {
         // by now (a switch while they were fetched) is left as it is.
         if (this.currentTreeId !== treeId) return false;
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
-        if (this.isReadOnly() || !this.currentTreeId) return false;
+        // View mode (spec 153) keeps following its research: not an edit.
+        if (this.isFrozen() || !this.currentTreeId) return false;
         // The tree shown until now: the drawing goes from it to the new one (spec 055).
         const previous = this.data;
         this.imagesReplaced(treeId);

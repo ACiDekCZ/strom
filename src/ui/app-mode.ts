@@ -261,7 +261,7 @@ export const appModeMethods = uiModule({
      * Import embedded trees to storage (handles both single and multiple trees)
      * Always creates new trees, adds date suffix if name already exists
      */
-    async importAsNew(): Promise<void> {
+    async importAsNew(opts: { keepBrowse?: boolean } = {}): Promise<void> {
         this.closeImportViewModeDialog();
         this.closeExistingExportDialog();
         // New trees are written encrypted when local encryption is on — the
@@ -269,7 +269,7 @@ export const appModeMethods = uiModule({
         if (!await this.ensureLocalUnlocked()) return;
 
         // Import all embedded trees (works for single tree too); the dialog is gone: a progress toast past 120 ms (§1).
-        const result = await busyToast(strings.busy.importing, () => DataManager.importAllEmbeddedTrees());
+        const result = await busyToast(strings.busy.importing, () => DataManager.importAllEmbeddedTrees(opts));
         this.hideViewModeBanner();
 
         if (result.imported > 1) {
@@ -316,7 +316,10 @@ export const appModeMethods = uiModule({
             if (DataManager.isImportBlocked()) {
                 this.showViewModeBannerNoImport();
             } else {
-                this.showViewModeBanner();
+                // A gift's app or an export with the switch (spec 153 §7):
+                // view mode instead of the file's read-only bar.
+                if (DataManager.isBrowseFromFile()) this.syncBrowseState();
+                else this.showViewModeBanner();
                 // Update tree switcher to show embedded trees
                 this.updateTreeSwitcher();
                 // Reopening a file already saved locally offers that tree

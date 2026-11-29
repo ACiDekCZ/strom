@@ -211,6 +211,8 @@ function registerAppListeners(): void {
         // read-only gating before the render reads it.
         UI.syncLockedState();
         UI.syncNewerDataState();
+        // View mode is the open tree's (spec 153): the root class before the render reads it.
+        UI.syncBrowseState();
         // A live load from the research's source: the tree goes over without a flash (spec 055).
         const detail = (e as CustomEvent<DataChangedDetail | undefined>).detail;
         if (detail?.source === 'live') void TreeRenderer.renderLive(detail.previous);
@@ -1046,6 +1048,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         // A tree a newer app saved opens read-only, never written (also
         // after unlocking: an older build never migrates newer data, V3).
         if (!hasEmbeddedData) UI.syncNewerDataState();
+        // A tree kept in view mode opens in it (spec 153 K2.2).
+        if (!hasEmbeddedData) UI.syncBrowseState();
 
         // Initialize view mode UI if we have embedded data
         if (hasEmbeddedData) {

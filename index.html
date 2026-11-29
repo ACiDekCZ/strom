@@ -2992,10 +2992,13 @@
             padding: 11px 14px;
         }
         .settings-row + .settings-row { border-top: 1px solid var(--divider); }
+        /* View mode's row (spec 153 §8) heads the tree group where it is offered; without it the minimap's row does. */
+        #view-mode-tree-row[hidden] { display: none; }
+        #view-mode-tree-row[hidden] + .settings-row { border-top: none; }
         /* A phone (also held sideways) never shows the minimap (src/ui/minimap.ts): its switch is left out. */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             #minimap-setting-row { display: none; }
-            #minimap-setting-row + .settings-row { border-top: none; }
+            #view-mode-tree-row[hidden] + #minimap-setting-row + .settings-row { border-top: none; }
         }
         .settings-text {
             flex: 1;
@@ -10937,6 +10940,86 @@
         body.data-newer #add-person-btn,
         body.data-newer .add-person-round,
         body.data-newer .toolbar-buttons { display: none !important; }
+
+        /* ===== View mode (spec 153 §0): one class on the root, body.browse-mode (src/ui/browse-mode-ui.ts).
+           It hides every edit, check mark and research action the page or the renderer draws; what the code
+           builds (menus, sheets, dialogs) is never built in it. A card keeps its size: the marks' room
+           classes stay, only the marks go. The story's fold stays (unlike body.view-mode-print). ===== */
+        body.browse-mode :is(.edit-only, .toolbar-buttons, #toolbar-family-btn, #research-menu-wrap, #add-person-btn, .add-person-round, .bottom-bar-fab) { display: none !important; }
+        body.browse-mode .person-card :is(.add-btn, .rel-link-icon) { display: none !important; }
+        body.browse-mode #tree-canvas .person-card > :is(.lock-icon, .card-status-mark) { display: none !important; }
+        body.browse-mode :is(.card-signal, .card-signal-stack, .card-signal-dot, .card-signal-dot--back, .card-agent, .card-agent-mark, .card-agent-dot, .card-done) { display: none !important; }
+        /* A gift or a file in view mode: no "only in the browser" pill or file link (the own app keeps its ⋯ row). */
+        body.browse-mode.browse-file :is(#unsaved-copy-indicator, #file-link-indicator) { display: none !important; }
+
+        /* §1 The state and Edit in the toolbar: a wrapper, not bare .toolbar > button.secondary (the tablet hides those). */
+        .vw-mode-group { flex: none; display: flex; align-items: center; gap: 8px; }
+        .vw-mode-group[hidden] { display: none; }
+        /* The state: the "Sample" tag's look (spec 143) as a control of its own; its bubble is .sample-why. */
+        .toolbar button.vw-state {
+            flex: none; display: inline-flex; align-items: center; height: 38px; padding: 0 2px; margin-left: -2px;
+            background: transparent; color: var(--text-light); border: 0; border-radius: var(--r-md); cursor: pointer;
+        }
+        .toolbar button.vw-state:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .tree-sample-tag.vw-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px 3px 6px; }
+        .vw-tag svg { width: 12px; height: 12px; flex: none; display: block; }
+        .toolbar button.vw-state[aria-expanded="true"] .vw-tag { border-color: var(--text-light); color: var(--text); }
+        .toolbar button.secondary.vw-edit {
+            flex: none; display: inline-flex; align-items: center; height: 38px; box-sizing: border-box; padding: 0 12px; gap: 6px;
+            border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); font-size: 13px; white-space: nowrap;
+        }
+        .vw-edit svg { width: 14px; height: 14px; flex: none; }
+        @media (hover: hover) {
+            .toolbar button.vw-state:hover { background: transparent; }
+            .toolbar button.vw-state:hover .vw-tag { border-color: var(--text-light); color: var(--text); }
+            .toolbar button.secondary.vw-edit:hover { background: var(--hover-bg); }
+        }
+        /* Phone (also held sideways): the eye alone, a 44 px target; Edit is in the state's sheet (§9). */
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .toolbar button.vw-state { width: 44px; height: 44px; justify-content: center; margin: 0; padding: 0; }
+            .vw-tag { padding: 3px 5px; }
+            .vw-tag .vw-tag-text { display: none; }
+            .toolbar button.secondary.vw-edit { display: none; }
+        }
+        @media (min-width: 641px) and (max-width: 1024px) and (min-height: 501px) {
+            .vw-mode-group { gap: 6px; }
+        }
+        @media (pointer: coarse) {
+            .toolbar button.secondary.vw-edit { min-height: 44px; }
+        }
+        /* The state's bubble: plain text, quiet rows, no boxed strip. */
+        .sample-why .vw-local { font-size: 12.5px; color: var(--text-light); }
+        .sample-why .vw-why-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
+        .sample-why button.vw-why-edit {
+            display: inline-flex; align-items: center; gap: 6px;
+            height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-md);
+            background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        .sample-why button.vw-why-edit svg { width: 14px; height: 14px; }
+        .sample-why .vw-why-row {
+            display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--text-light);
+            text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left;
+        }
+        .sample-why .vw-why-sep { display: block; height: 1px; background: var(--divider); margin: 4px 0 2px; }
+        @media (pointer: coarse) {
+            .sample-why button.vw-why-edit { height: 44px; }
+            .sample-why .vw-why-row { min-height: 44px; }
+        }
+
+        /* §1 §6 The view mode row in ⋯ and in the More sheet: name, quiet description, a switch as in Settings. */
+        .tree-switcher-action.vw-mode-row { align-items: flex-start; gap: 12px; white-space: normal; }
+        .tree-switcher-action.vw-mode-row[hidden], .tree-switcher-divider[hidden] { display: none !important; }
+        .vw-mode-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+        .vw-mode-desc { font-size: 12px; line-height: 1.4; color: var(--text-light); max-width: 230px; }
+        .vw-mode-row .osw { flex: none; display: block; width: 40px; height: 24px; padding: 0; border: 0; background: none; margin-top: 0; }
+        .vw-follow { margin: 0; padding: 6px 16px 8px; font-size: 12.5px; line-height: 1.4; color: var(--text-light); }
+        .bottom-sheet-item.vw-mode-row { align-items: flex-start; }
+        .bottom-sheet-item.vw-mode-row .osw { margin-left: auto; }
+
+        /* §7 The sentence under the welcome's buttons and in the gift's review: plain quiet text. */
+        .vw-quiet { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
+        .share-welcome .vw-quiet { margin-top: 10px; text-align: center; }
+        .gift-zip-tot + .vw-quiet, .vw-quiet.vw-gift-app { margin-top: 8px; }
 
         /* Lock styles */
         .person-card.locked .add-btn { display: none !important; }
@@ -38558,6 +38641,11 @@
         </div>
         <!-- A merge not sent to the open tree's research yet (spec 134 11b; desktop: the list says it elsewhere) -->
         <span id="tree-switcher-hold" class="tree-switcher-hold" hidden></span>
+        <!-- View mode (spec 153 §1): the state and Edit, only while it is on (a wrapper: the tablet hides bare .toolbar > button.secondary) -->
+        <div id="vw-mode-group" class="vw-mode-group" hidden>
+            <button type="button" id="vw-state-btn" class="secondary vw-state" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="viewMode.browseAria" data-i18n-aria-label="viewMode.browseAria" onclick="window.Strom.UI.showBrowseStateBubble(this)"><span class="tree-sample-tag vw-tag"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="vw-tag-text" data-i18n="viewMode.browse"></span></span></button>
+            <button type="button" id="vw-edit-btn" class="secondary vw-edit" onclick="window.Strom.UI.leaveBrowse()" onmouseenter="window.Strom.UI.showBrowseEditHint(this)" onmouseleave="window.Strom.UI.hideBrowseEditHint()" onfocus="window.Strom.UI.showBrowseEditHint(this)" onblur="window.Strom.UI.hideBrowseEditHint()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-.8L19 8.2a2 2 0 0 0-2.8-2.8L3.8 16z"/><path d="M14 7l3 3"/></svg><span data-i18n="viewMode.edit"></span></button>
+        </div>
 
         <div class="search-container">
             <div class="search-row">
@@ -38702,6 +38790,12 @@
                     <kbd class="menu-kbd" data-shortcut="save"></kbd>
                 </div>
                 <div class="tree-switcher-divider actions-storage-divider"></div>
+                <!-- View mode (spec 153 §1): on and off for the open tree -->
+                <div id="actions-browse-row" class="tree-switcher-action vw-mode-row" role="menuitemcheckbox" aria-checked="false" tabindex="0" hidden onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.toggleBrowse()">
+                    <span class="vw-mode-text"><span data-i18n="viewMode.browse"></span><span class="vw-mode-desc" data-i18n="viewMode.browseDesc"></span></span>
+                    <span class="osw" aria-checked="false" aria-hidden="true"><span class="osw-track"></span></span>
+                </div>
+                <div id="actions-browse-divider" class="tree-switcher-divider" hidden></div>
                 <!-- Ordered by how often each is used (menu 1020): the tree's
                      dates and sources, the outputs, the tree itself, Settings
                      last. Undo / Redo live in the toolbar (#toolbar-undo-group). -->
@@ -39983,6 +40077,14 @@
             <section class="settings-group" aria-labelledby="settings-group-tree">
                 <h3 class="settings-group-title" id="settings-group-tree" data-i18n="settings.groupTree"></h3>
                 <div class="settings-group-body">
+                    <!-- View mode for the open tree (spec 153 §8) -->
+                    <label class="settings-checkbox settings-row" id="view-mode-tree-row" hidden>
+                        <input type="checkbox" id="view-mode-tree-toggle" onchange="window.Strom.UI.toggleBrowseSetting(this.checked)">
+                        <span class="settings-text">
+                            <span class="settings-name" data-i18n="viewMode.settingLabel"></span>
+                            <span class="settings-desc"><span data-i18n="viewMode.settingHint"></span><span id="view-mode-tree-name"></span></span>
+                        </span>
+                    </label>
                     <label class="settings-checkbox settings-row" id="minimap-setting-row">
                         <input type="checkbox" id="minimap-toggle" onchange="window.Strom.UI.toggleMinimap(this.checked)">
                         <span class="settings-text">

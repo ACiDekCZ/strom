@@ -84,6 +84,7 @@ import { treeManagementMethods } from './tree-management.js';
 import { treeActionsMethods } from './tree-actions.js';
 import { miscMethods } from './misc.js';
 import { appModeMethods } from './app-mode.js';
+import { browseModeMethods } from './browse-mode-ui.js';
 import { kinshipUiMethods } from './kinship-ui.js';
 import { archivesUiMethods } from './archives-ui.js';
 import { personSourcesMethods } from './person-sources-ui.js';
@@ -810,6 +811,10 @@ Object.assign(UIClass.prototype, miscMethods);
 type AppModeMethods = typeof appModeMethods;
 export interface UIClass extends AppModeMethods {}
 Object.assign(UIClass.prototype, appModeMethods);
+
+type BrowseModeMethods = typeof browseModeMethods;
+export interface UIClass extends BrowseModeMethods {}
+Object.assign(UIClass.prototype, browseModeMethods);
 
 type KinshipUiMethods = typeof kinshipUiMethods;
 export interface UIClass extends KinshipUiMethods {}

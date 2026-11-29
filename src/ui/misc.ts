@@ -323,6 +323,8 @@ export const miscMethods = uiModule({
         // A fresh opening (not a redraw while open, as on a language change): no
         // notice of a preset taken over as Custom is left from the last time.
         if (!modal.classList.contains('active')) forgetCardTypeCopy();
+        // View mode for the open tree (spec 153 §8): its state and the tree's name.
+        this.syncBrowseSettingRow();
 
         // Set current theme selection
         const currentTheme = SettingsManager.getTheme();

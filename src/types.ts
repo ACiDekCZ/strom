@@ -2497,6 +2497,11 @@ export interface EmbeddedDataEnvelope {
      * taken only when the reader never chose one; `cardFields` with 'custom'.
      */
     view?: { cardDensity: CardDensity; cardFields?: import('./card-fields.js').CardFieldSettings };
+    /**
+     * The file opens in view mode (spec 153 §7): always in a gift's app,
+     * by choice in an HTML export. Absent (older files): as before.
+     */
+    viewMode?: true;
 }
 
 /** Reference to encrypted data type (actual type in crypto.ts) */
@@ -2687,6 +2692,12 @@ export interface TreeMetadata {
      * `exportId` finds it again: a second opening only switches to it.
      */
     sample?: TreeSampleMark;
+    /**
+     * View mode (spec 153): the tree opens for reading only — no editing,
+     * checks or research actions — until Edit turns it off. A choice of the
+     * person's, kept per tree; never in the undo history.
+     */
+    viewMode?: true;
     /**
      * The data version of the stored record (written with every save, put
      * right at every read). Above STROM_DATA_VERSION: a newer app saved the
