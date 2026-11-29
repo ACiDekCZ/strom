@@ -167,3 +167,47 @@ test('an open Sources dialog follows view mode: the reliability tags and Cite go
     await expect(dialog.locator('.source-quality-tag')).not.toHaveCount(0);
     await expect(dialog.locator('#person-sources-cite')).toBeVisible();
 });
+
+test('the Sources catalog in view mode only reads: no edit, delete or add, the entry read-only; Edit brings them back', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await seedTree(page, PEOPLE);
+    const id = await page.evaluate(() => window.Strom.DataManager.addSource({ title: 'Parish register Example', quality: 3 } as never)!.id);
+    const sources = () => page.evaluate(() => Object.values(window.Strom.DataManager.getData().sources ?? {}).map(s => s.title));
+    const catalog = page.locator('#sources-modal');
+
+    await page.evaluate(async () => { await window.Strom.UI.setBrowse(true); });
+    await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+    await page.evaluate(() => { window.Strom.UI.showSourcesDialog(); });
+    await expect(catalog).toHaveClass(/\bactive\b/);
+    const row = catalog.locator('.source-row', { hasText: 'Parish register Example' });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('.source-edit-btn, .source-delete-btn, .source-more-btn')).toHaveCount(0);
+    await expect(catalog.locator('.sources-footer .primary')).toBeHidden();
+    // The entry opens to read: no Edit, no "Entry from the same register", no Add excerpt.
+    await row.locator('.source-row-open').click();
+    const viewer = page.locator('#source-viewer-modal');
+    await expect(viewer).toHaveClass(/\bactive\b/);
+    await expect(page.locator('#source-viewer-edit')).toBeHidden();
+    await expect(page.locator('#source-viewer-same-book')).toBeHidden();
+    await expect(viewer.locator('.viewer-add-excerpt')).toHaveCount(0);
+    await page.evaluate(() => window.Strom.UI.closeSourceViewer());
+    // Nothing gets past the hidden controls: the editor does not open, deleting asks nothing and keeps the source.
+    await page.evaluate((sid) => { window.Strom.UI.showEditSourceModal(sid); window.Strom.UI.showAddSourceModal(); }, id);
+    await expect(page.locator('#source-editor-modal')).not.toHaveClass(/\bactive\b/);
+    await page.evaluate((sid) => window.Strom.UI.deleteSource(sid), id);
+    await expect(page.locator('#confirmation-modal')).not.toHaveClass(/\bactive\b/);
+    expect(await sources()).toEqual(['Parish register Example']);
+    await page.keyboard.press('Escape');
+
+    await page.evaluate(async () => { await window.Strom.UI.setBrowse(false); });
+    await expect(page.locator('body')).not.toHaveClass(/\bbrowse-mode\b/);
+    await page.evaluate(() => { window.Strom.UI.showSourcesDialog(); });
+    await expect(row.locator('.source-edit-btn')).toBeVisible();
+    await expect(catalog.locator('.sources-footer .primary')).toBeVisible();
+    await row.locator('.source-delete-btn').click();
+    const confirm = page.locator('#confirmation-modal');
+    await expect(confirm).toHaveClass(/\bactive\b/);
+    await confirm.locator('#confirm-ok-btn').click();
+    await expect.poll(sources).toEqual([]);
+});

@@ -429,7 +429,7 @@ export const personEventsMethods = uiModule({
     showWeddingWitnesses(partnershipId: PartnershipId): void {
         const partnership = DataManager.getPartnership(partnershipId);
         const modal = document.getElementById('wedding-witnesses-modal');
-        if (!partnership || !modal || DataManager.isTreeLocked()) return;
+        if (!partnership || !modal || DataManager.isTreeLocked() || DataManager.isReadOnly()) return;
         this.weddingWitnessesPartnershipId = partnershipId;
         this.eventParticipants = (partnership.participants ?? []).map(p => ({ ...p }));
         // A new list starts with one empty witness row, ready to type.

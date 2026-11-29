@@ -129,7 +129,7 @@ export const derivedRowsMethods = uiModule({
             if (!union) return;
             if (t.eventId === MARRIAGE_EVENT_ID) {
                 this.showRelationshipsPanel(union.person1Id);
-                if (!DataManager.isTreeLocked()) this.showWeddingWitnesses(union.id as PartnershipId);
+                if (!DataManager.isTreeLocked() && !DataManager.isReadOnly()) this.showWeddingWitnesses(union.id as PartnershipId);
                 return;
             }
             const open = document.getElementById('person-modal')?.classList.contains('active');

@@ -275,8 +275,13 @@ test('a gift with a source: ⋯ offers Sources to read (§6), in its place after
     const catalog = gift.locator('#sources-modal');
     await expect(catalog).toHaveClass(/\bactive\b/);
     await expect(catalog).toContainText('Parish register Example');
-    // To read: no adding.
+    // To read: no adding, editing or deleting; the entry opens without Edit.
     await expect(catalog.locator('.sources-footer .primary')).toBeHidden();
+    await expect(catalog.locator('.source-edit-btn, .source-delete-btn, .source-more-btn')).toHaveCount(0);
+    await catalog.locator('.source-row-open').first().click();
+    await expect(gift.locator('#source-viewer-modal')).toHaveClass(/\bactive\b/);
+    await expect(gift.locator('#source-viewer-edit')).toBeHidden();
+    await expect(gift.locator('#source-viewer-same-book')).toBeHidden();
     expect(refused).toEqual([]);
     await gift.context().close();
 });

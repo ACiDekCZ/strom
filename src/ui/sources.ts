@@ -339,8 +339,7 @@ export const sourcesMethods = uiModule({
         // A followed tree's window only reads (spec 117 §1): no adding, editing or edit filters.
         const readOnly = this.sourcesReadOnly();
         const addBtn = document.querySelector<HTMLElement>('#sources-modal .sources-footer .primary');
-        // View mode (spec 153 §6) and a read-only file: the catalog to read, nothing to add.
-        if (addBtn) addBtn.hidden = all.length === 0 || readOnly || DataManager.isReadOnly();
+        if (addBtn) addBtn.hidden = all.length === 0 || readOnly;
         const search = document.getElementById('sources-search') as HTMLInputElement | null;
         if (search) search.hidden = all.length <= 10;
         const totalEl = document.getElementById('sources-total');
@@ -478,9 +477,13 @@ export const sourcesMethods = uiModule({
         return [src.title, sourceMeta(src), sourcePlaceSearchText(src), src.transcript ?? ''].some(t => t.toLowerCase().includes(query));
     },
 
-    /** The Sources window of a followed tree: only read (spec 117 §1), deleting goes through its research. */
+    /**
+     * The Sources window only reads: a followed tree (spec 117 §1; deleting goes
+     * through its research), View mode and a read-only file (spec 153 §6: no
+     * adding, editing, deleting or edit filters, the viewer to read).
+     */
     sourcesReadOnly(): boolean {
-        return DataManager.isTreeLocked();
+        return DataManager.isTreeLocked() || DataManager.isReadOnly();
     },
 
     /** A followed tree's source row on touch (⋯): its sheet with Open and Delete (at rest, with why, while the bridge is down). */
@@ -869,6 +872,8 @@ export const sourcesMethods = uiModule({
     // ==================== SOURCE EDITOR ====================
 
     showAddSourceModal(seed: Partial<Source> = {}, titlePlaceholder = ''): void {
+        // Never over a tree that only reads (View mode, a followed tree): its Save would be refused.
+        if (!this.canEditSources()) return;
         this.editingSourceId = null;
         this.fillSourceEditor(seed, titlePlaceholder);
         this.openSourceEditor(strings.sources.addTitle);
@@ -876,7 +881,7 @@ export const sourcesMethods = uiModule({
 
     showEditSourceModal(sourceId: string): void {
         const src = DataManager.getData().sources?.[sourceId];
-        if (!src) return;
+        if (!src || !this.canEditSources()) return;
         this.editingSourceId = sourceId;
         this.fillSourceEditor(src);
         this.openSourceEditor(strings.sources.editTitle);

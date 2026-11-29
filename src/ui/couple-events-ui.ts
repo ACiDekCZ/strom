@@ -157,7 +157,7 @@ export const coupleEventsMethods = uiModule({
     /** Open the event editor to add an event to a couple (Banns first: the common case). */
     showAddCoupleEventModal(partnershipId: PartnershipId): void {
         const partnership = DataManager.getPartnership(partnershipId);
-        if (!partnership || DataManager.isTreeLocked()) return;
+        if (!partnership || DataManager.isTreeLocked() || DataManager.isReadOnly()) return;
         this.coupleEventPartnershipId = partnershipId;
         this.editingEventId = null;
         this.eventParticipants = [];
