@@ -12,7 +12,7 @@
  * order never wobbles between renders. No DOM here.
  */
 
-import { cellOf, columnById, columnLabel, columnOffered, type ColumnDef, type ColumnKind, type SortSpec } from './table-columns.js';
+import { cellOf, checksOffered, columnById, columnLabel, columnOffered, type ColumnDef, type ColumnKind, type SortSpec } from './table-columns.js';
 import {
     isResearchChipId, researchChipActive, researchChipsCached, type ResearchChipId, type ResearchNewWindow,
 } from './table-research.js';
@@ -376,6 +376,8 @@ export function chipAvailable(model: TableModel, type: RowType, chip: ChipId): b
     if (type === 'persons' && isResearchChipId(chip)) return !!model.ctx.research && researchChipActive(model.ctx.research, chip);
     if ((LIST_CHIPS as readonly string[]).includes(chip)) return type === 'persons' && !!model.ctx.scope?.done;
     if (type !== 'persons' || !(CHIP_ORDER as readonly string[]).includes(chip)) return false;
+    // View mode (spec 153 §4): no chip on the findings or the facts' state.
+    if (!checksOffered() && (chip === 'finding' || chip === 'unusual' || chip === 'unconfirmed')) return false;
     if (chip === 'unconfirmed') return model.ctx.reliability.researchTree;
     if ((HOUSE_CHIPS as readonly string[]).includes(chip)) return model.ctx.houses().any();
     return true;

@@ -50,6 +50,7 @@ import {
     CHECK_SHOWN_AT_ONCE, HEALTH_ERRORS_ID, validationSummaryText,
     type HealthErrorsFilter, type HealthErrorsOptions,
 } from './tree-health-errors-ui.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 export const HEALTH_OVERLAY_ID = 'tree-health-modal';
 
@@ -235,6 +236,8 @@ export const treeHealthMethods = uiModule({
     },
 
     async openTreeHealthReport(opts: HealthReportOptions = {}): Promise<void> {
+        // View mode (spec 153 §4): the check report (and its print) is not opened.
+        if (!guardEdit('check')) return;
         this.closeCleanImportToast();
         const treeId = opts.treeId ?? TreeManager.getActiveTreeId();
         if (!treeId) return;

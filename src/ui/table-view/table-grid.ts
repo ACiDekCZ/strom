@@ -37,7 +37,7 @@
  */
 
 import { strings } from '../../strings.js';
-import { cellPlainText, columnLabel, groupLabel, type ColumnDef, type SortSpec } from './table-columns.js';
+import { cellPlainText, checksOffered, columnLabel, groupLabel, type ColumnDef, type SortSpec } from './table-columns.js';
 import { rowKey, type CellName, type CellSeverity, type CellValue, type ResearchCellDetail, type ResearchSignal, type RowType, type TableModel, type TableRow } from './table-model.js';
 import { columnRun, groupRuns, lockedColumn, MIN_COLUMN_WIDTH, type CollapsedBand } from './table-state.js';
 import { columnOffsets, columnWindow, lineOffsets, lineWindow, type ColumnWindow } from './table-window.js';
@@ -361,8 +361,8 @@ export function cellClasses(value: CellValue, col: ColumnDef, issue: CellSeverit
     if (value.subst) cls += ' tv-cell--subst';
     if (value.ghost) cls += ' tv-cell--ghost';
     if (value.word) cls += ' tv-cell--word';
-    if (issue) cls += ` tv-cell--${issue} has-issue`;
-    if (conflict) cls += ' has-conf';
+    if (issue && checksOffered()) cls += ` tv-cell--${issue} has-issue`;
+    if (conflict && checksOffered()) cls += ' has-conf';
     return cls;
 }
 
@@ -382,6 +382,8 @@ const COMP_BAR = 30;
 export function cellInner(
     value: CellValue, col: ColumnDef, issue: CellIssueMark | null = null, hit = '', conflict: CellConflictMark | null = null, links = false,
 ): string {
+    // View mode (spec 153 §4): no finding's mark and no conflict's ≠, only the value.
+    if (!checksOffered()) return cellValueHtml(value, col, hit, links);
     // A research conflict's ≠ stands before the value, a finding's mark stays after it (§16.3).
     const conf = conflict ? conflictMarkHtml(conflict) : '';
     if (issue) return conf + cellValueHtml(value, col, hit, links) + markHtml(issue.severity, issue.label);

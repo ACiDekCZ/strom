@@ -1147,9 +1147,28 @@ export function setHouseOffer(on: boolean): void {
     houseOffer = on;
 }
 
+/** Whether the checks show (spec 153 §4: not in view mode): their columns, reliability, completeness and the cells' marks. */
+let checksOffer = true;
+
+/** Set whether the checks show (the view, before it reads its state, like setHouseOffer). */
+export function setChecksOffer(on: boolean): void {
+    checksOffer = on;
+}
+
+/** The checks show: the columns of Checks and Reliability, the completeness ones and the marks in cells. */
+export function checksOffered(): boolean {
+    return checksOffer;
+}
+
+/** A column of the checks (spec 153 §4): the groups Checks and Reliability and every completeness column. */
+function checkColumn(col: ColumnDef): boolean {
+    return col.group === 'checks' || col.group === 'rel' || (col.kind === 'percent' && /^comp$|Comp$/.test(col.id));
+}
+
 /** Whether the tree on screen offers a column (§16.1: a research column only in a research tree that has it; a house column only with houses). */
 export function columnOffered(col: ColumnDef): boolean {
     if (col.needsHouses && !houseOffer) return false;
+    if (!checksOffer && checkColumn(col)) return false;
     return !col.fromResearch || offer[col.rowType].has(col.id);
 }
 

@@ -117,6 +117,14 @@ const ANNIVERSARY_SOON_DAYS = 7;
 /** A completeness bar below this share is drawn in the accent (a thin spot). */
 const LOW_SHARE = 0.5;
 const DEFAULT_OPEN: readonly SectionId[] = ['focus', 'ancestors'];
+/**
+ * View mode (spec 153 §4): no "What to focus on" and no Data quality — the checks and what is missing stay
+ * out of sight; the header and the other sections as ever.
+ */
+const BROWSE_HIDDEN: ReadonlySet<SectionId> = new Set<SectionId>(['focus', 'quality']);
+function shownSections(list: readonly SectionId[]): readonly SectionId[] {
+    return DataManager.isBrowse() ? list.filter(id => !BROWSE_HIDDEN.has(id)) : list;
+}
 const OPEN_KEY = 'overview.open';
 /** Ancestors › Ask the family: '1' when open (collapsed by default). */
 const REMEMBERERS_KEY = 'overview.rememberers';
@@ -787,7 +795,7 @@ export const treeOverviewMethods = uiModule({
         nums.innerHTML = this.treeOverviewNumsHtml(header);
         const root = overlay.querySelector<HTMLElement>('.tov-root');
         if (root) root.innerHTML = this.treeOverviewRootHtml();
-        for (const id of ALL_SECTIONS) {
+        for (const id of shownSections(ALL_SECTIONS)) {
             const sec = overlay.querySelector<HTMLElement>(`.tov-sec[data-section="${id}"]`);
             if (!sec || sec.dataset.fill === undefined) continue;
             const isOpen = sec.querySelector('.tov-sec-head')?.getAttribute('aria-expanded') === 'true';
@@ -835,7 +843,7 @@ export const treeOverviewMethods = uiModule({
                 <span class="tov-inactive-text">${esc(t.inactive)}</span>
                 <button type="button" class="secondary tov-open-tree" data-tov="open-tree" data-key="open-tree">${esc(t.openTree)}</button>
             </div>`;
-        const sections = ALL_SECTIONS.map(id => this.treeOverviewSectionHtml(id, open.has(id))).join('');
+        const sections = shownSections(ALL_SECTIONS).map(id => this.treeOverviewSectionHtml(id, open.has(id))).join('');
         return `
             <div class="modal tov" role="dialog" aria-modal="true" aria-labelledby="tov-title" data-dialog-kind="info" data-skeleton="skip">
                 <div class="tov-scroll">
@@ -920,7 +928,7 @@ export const treeOverviewMethods = uiModule({
      * that is open, then the remaining ones on idle callbacks.
      */
     fillTreeOverviewSections(open: ReadonlySet<SectionId>): void {
-        for (const id of ALL_SECTIONS) {
+        for (const id of shownSections(ALL_SECTIONS)) {
             if (EAGER_SECTIONS.includes(id) || open.has(id)) this.fillTreeOverviewSection(id);
         }
         this.startTreeOverviewIdle();
@@ -937,7 +945,7 @@ export const treeOverviewMethods = uiModule({
             if (run !== idleRun || !state) return;
             const overlay = document.getElementById(OVERLAY_ID);
             if (!overlay) return;
-            const next = IDLE_SECTIONS.find(id =>
+            const next = shownSections(IDLE_SECTIONS).find(id =>
                 overlay.querySelector<HTMLElement>(`.tov-sec[data-section="${id}"]`)?.dataset.fill === undefined);
             if (!next) return;
             this.fillTreeOverviewSection(next, true);
@@ -2549,7 +2557,7 @@ export const treeOverviewMethods = uiModule({
         this.rerenderTreeOverviewRods();
         // The rooted sections computed (or computing) are recomputed: an open
         // one at once, a closed one again on the idle callbacks.
-        for (const sid of ROOT_DEPENDENT) {
+        for (const sid of shownSections(ROOT_DEPENDENT)) {
             const sec = overlay?.querySelector<HTMLElement>(`.tov-sec[data-section="${sid}"]`);
             if (!sec || sec.dataset.fill === undefined) continue;
             if (sec.querySelector('.tov-sec-head')?.getAttribute('aria-expanded') === 'true') {

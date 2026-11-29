@@ -29,6 +29,7 @@ import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
 import { HEALTH_OVERLAY_ID, healthResearchPart, type HealthRun } from './tree-health-ui.js';
 import { hasNumberedHouse } from '../houses.js';
+import { guardEdit } from './browse-mode-ui.js';
 
 export const HEALTH_DIALOG_ID = 'tree-health-dlg';
 const POP_ID = 'tree-health-pop';
@@ -129,6 +130,8 @@ ${HEALTH_ERRORS_FILE_CSS}`;
 export const treeHealthDialogMethods = uiModule({
     /** "Check the tree…" (§2): the scope and the checks, then "Create report". */
     openTreeHealthDialog(opts: HealthDialogOptions = {}): void {
+        // View mode (spec 153 §4): the tree check is not opened, also not from a key or a link.
+        if (!guardEdit('check')) return;
         const treeId = opts.treeId ?? TreeManager.getActiveTreeId();
         if (!treeId || !TreeManager.getTreeMetadata(treeId as TreeId)) return;
         const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;

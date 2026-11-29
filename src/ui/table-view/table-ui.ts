@@ -28,7 +28,7 @@ import { runBusy, nextPaint, busyButtonHtml } from '../busy.js';
 import { isPhoneBar, isTabletOrMobile } from '../../breakpoints.js';
 import { strings, countText, getCurrentLanguage, type Language } from '../../strings.js';
 import { uiModule } from '../module.js';
-import { cellOf, columnById, columnLabel, columnNote, dateCell, eventPersons, eventTypeLabel, setHouseOffer, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
+import { cellOf, columnById, columnLabel, columnNote, dateCell, eventPersons, eventTypeLabel, setChecksOffer, setHouseOffer, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
 import {
     applyResearch, isResearchChipId, researchChipCounts, researchChipOffer, researchColumnLiveOff, researchConflictWhat, researchOffer,
     researchAgentRow, researchOpenConflicts, researchTableEnv, type ResearchChipId, type ResearchColumnId, type ResearchNewWindow, type ResearchTableEnv, type ResearchTableInput,
@@ -125,6 +125,7 @@ import type { ViewScope } from '../../view-scope.js';
 import { realSelectionIds, registerScopeHost, type ScopeSegHost } from '../scope-seg-ui.js';
 import { selectionQuickRows } from '../selection-picker-ui.js';
 import { STATS_ROW_OPEN_EVENT, type StatsRowOpen, type StatsWindowState } from '../tree-stats-ui.js';
+import { guardEdit } from '../browse-mode-ui.js';
 
 interface Mounted {
     container: HTMLElement;
@@ -929,6 +930,8 @@ export const tableMethods = uiModule({
         setResearchOffer(research ? researchOffer(research) : {});
         // spec 145 T9 §5: the Marriage house column only in a tree with houses (read once per model).
         setHouseOffer(m.ctx.houses().any());
+        // spec 153 §4: in view mode no check, reliability or completeness column and no mark (the saved view keeps them).
+        setChecksOffer(!DataManager.isBrowse());
         // §16.5: the research's views the tree offers, before its state is read (a view no longer offered falls back).
         setResearchViews(research && research.input.kind !== 'none' ? {
             overview: true,
@@ -1321,21 +1324,22 @@ export const tableMethods = uiModule({
             liveOff: research ? new Set(display.columns
                 .filter(c => c.group === 'research' && (c.id === 'rTasks' || c.id === 'rAgent') && researchColumnLiveOff(research, c.id as ResearchColumnId))
                 .map(c => c.id)) : undefined,
-            coverage: st.coverageRow ? (col) => (LEAD_COLUMNS.includes(col) ? null : coverageOf(m, rows, col, pass, display.columns.find(c => !LEAD_COLUMNS.includes(c))?.id)) : undefined,
+            coverage: st.coverageRow && !DataManager.isBrowse() ? (col) => (LEAD_COLUMNS.includes(col) ? null : coverageOf(m, rows, col, pass, display.columns.find(c => !LEAD_COLUMNS.includes(c))?.id)) : undefined,
             selected: st.selected,
             selectedShared: !!selectionShare?.active(),
             label: `${strings.viewModeSwitch.table} – ${strings.table.rows[type]}`,
-            conflictAt: research ? (line, col, value) => conflictMarkAt(research, m, line, col, value) : undefined,
+            // View mode (spec 153 §4, §5): no conflict's ≠, finding's mark or agent's row.
+            conflictAt: research && !DataManager.isBrowse() ? (line, col, value) => conflictMarkAt(research, m, line, col, value) : undefined,
             researchAt: research ? researchCellOpens : undefined,
-            agentAt: research?.input.live
+            agentAt: research?.input.live && !DataManager.isBrowse()
                 ? (line) => (line.kind === 'row' && line.row.kind === 'person' ? researchAgentRow(research, line.row.person) : null)
                 : undefined,
             agentKey,
-            issueAt: index ? (line, col): CellIssueMark | null => {
+            issueAt: index && !DataManager.isBrowse() ? (line, col): CellIssueMark | null => {
                 const f = lineFindings(index, m, line, col)[0];
                 return f ? { severity: f.severity, label: translateValidationType(f.issue.type) } : null;
             } : undefined,
-            bandCell: index ? (line, band) => {
+            bandCell: index && !DataManager.isBrowse() ? (line, band) => {
                 const row = line.row;
                 const union = lineUnion(line);
                 // A union's sub-row: only its union's cells (the person's findings stay on the person's row, §3).
@@ -1491,6 +1495,8 @@ export const tableMethods = uiModule({
 
     /** The bubble (a phone: the sheet) of these findings at a cell; `about`: each says whom or what it is about. */
     openTableFindings(line: GridLine, colPos: number, cell: HTMLElement, list: readonly CellFinding[], about: boolean): void {
+        // View mode (spec 153 §4): no findings.
+        if (!guardEdit('check')) return;
         if (!list.length || !mounted) return;
         const treeId = treeKey();
         const readOnly = this.healthReadOnly(treeId);
@@ -1822,6 +1828,8 @@ export const tableMethods = uiModule({
 
     /** A coverage cell (§6.1): only empty / only filled as the column's filter. */
     showTableCoverageMenu(colId: string, anchor: HTMLElement): void {
+        // View mode (spec 153 §4): no coverage of the checks.
+        if (!guardEdit('check')) return;
         const state = stateOf(treeKey());
         const col = columnById(state.rowType, colId);
         if (!col) return;
@@ -2022,7 +2030,8 @@ export const tableMethods = uiModule({
             ZoomPan.highlightPerson(personId);
             return;
         }
-        if (action === 'open') {
+        // View mode (spec 153 §6): the row's edit opens the person to read, never a form.
+        if (action === 'open' || (action === 'edit' && DataManager.isBrowse())) {
             this.showPersonPage(personId);
             return;
         }
@@ -3683,7 +3692,8 @@ export const tableMethods = uiModule({
         const groupedBy = groupChoices.find(c => c.current && c.id !== 'group-none')?.label ?? null;
         // Editing a Table filter rule (spec 084 §7, §9): its list takes the filter as it is now
         // (not the Statistics' people, spec 138 §8.3: they are no rule).
-        const ruleList = state.rowType === 'persons' && chipItem(st.filter, STATS_CHIP) ? null : this.tableRuleList();
+        // View mode (spec 153 §6): no rule saved, the filter only for now.
+        const ruleList = DataManager.isBrowse() || (state.rowType === 'persons' && chipItem(st.filter, STATS_CHIP)) ? null : this.tableRuleList();
         const saveRule = ruleList ? { label: strings.lists.saveRule(listDisplayName(ruleList)), run: () => this.saveTableRule() } : null;
         // On the map (spec 098 §6): only in a list's or the window selection's scope, the last row.
         const onMap = this.tableOnMap();
@@ -3769,6 +3779,8 @@ export const tableMethods = uiModule({
 
     /** A completeness cell's bubble by touch (§6.2): the share, what is missing, what it counts. */
     showTableCompleteness(line: GridLine, col: number, cell: HTMLElement): void {
+        // View mode (spec 153 §4): no completeness.
+        if (!guardEdit('check')) return;
         const def = mounted?.display?.columns[col];
         if (!def || !model || line.kind === 'more') return;
         const value = lineCell(model, line, def);
