@@ -2613,12 +2613,6 @@ class DataManagerClass {
     // ==================== HOUSES (spec 030) ====================
 
     /**
-     * Store what was said about one house (its name, houses joined or told
-     * apart, its point, events revealed): `undefined` or an empty record
-     * forgets it. `label` is the house as shown ("Bělokamen čp. 16"). One undo
-     * step and a change-log entry. False while read-only or when nothing changes.
-     */
-    /**
      * The houses' own data (names, merges, points, what outputs reveal) may not change now: read-only data, or a
      * tree locked or followed live (1127: the Houses window, the house page and the map show read-only then).
      */
@@ -2626,6 +2620,12 @@ class DataManagerClass {
         return this.isReadOnly() || this.isTreeLocked();
     }
 
+    /**
+     * Store what was said about one house (its name, houses joined or told
+     * apart, its point, events revealed): `undefined` or an empty record
+     * forgets it. `label` is the house as shown ("Bělokamen čp. 16"). One undo
+     * step and a change-log entry. False while read-only or when nothing changes.
+     */
     setHouseUserData(id: HouseId, value: HouseUserData | undefined, label: string): boolean {
         if (this.housesReadOnly() || !isHouseId(id)) return false;
         const clean = value ? sanitizeHouseUserData(id, value) : null;
