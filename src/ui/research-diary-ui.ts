@@ -62,6 +62,32 @@ export function resetDiaryView(): void {
     loadingTimer = null;
 }
 
+/** What the diary's view holds (sessions folded by hand, days shown whole, the filter), for the overview's own window. */
+export interface DiaryViewHandover {
+    toggled: string[];
+    allShown: string[];
+    lineFilter: string;
+    lineFilterName: string;
+}
+
+export function diaryViewHandover(): DiaryViewHandover {
+    return { toggled: [...toggledSessions], allShown: [...allShown], lineFilter, lineFilterName };
+}
+
+/** The overview's own window takes the view the main window had (spec 142 §7). */
+export function applyDiaryViewHandover(raw: unknown): void {
+    resetDiaryView();
+    const v = raw && typeof raw === 'object' ? raw as Partial<Record<keyof DiaryViewHandover, unknown>> : null;
+    if (!v) return;
+    const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string' && y.length <= 120).slice(0, 500) : []);
+    for (const k of strs(v.toggled)) toggledSessions.add(k);
+    for (const k of strs(v.allShown)) allShown.add(k);
+    if (typeof v.lineFilter === 'string' && (v.lineFilter === 'all' || v.lineFilter === 'none' || /^G\d{1,9}$/.test(v.lineFilter))) {
+        lineFilter = v.lineFilter;
+        lineFilterName = typeof v.lineFilterName === 'string' ? v.lineFilterName.slice(0, 200) : '';
+    }
+}
+
 /** The control of the diary's day row focused before a redraw gets the focus back after it (else the page has it). */
 export function keepDiaryFocus(): () => void {
     const a = document.activeElement as HTMLElement | null;

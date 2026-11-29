@@ -116,6 +116,12 @@ export interface OverviewExtras {
     verifyStopping?: boolean;
     /** Rows of "Awaiting action" whose own write is confirmed now ("saving") or was refused (§7); absent: none. */
     waitingWrite?: { saving: string[]; refused: { id: string; text: string; tint: boolean; retry: boolean }[] } | null;
+    /**
+     * The diary as the main window's overview showed it when the overview moved here (spec 142 §7: the day,
+     * the direction, the sessions unfolded, the reads), for its research; taken with the window's first
+     * snapshot of that research. Absent: none.
+     */
+    diary?: { researchId: string; read: unknown; view: unknown } | null;
 }
 
 /** The tree's verification as the overview's "Verifying" block draws it. */

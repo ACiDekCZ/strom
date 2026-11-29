@@ -21,8 +21,8 @@ import { PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE } from '../places-bridge.js'
 import { sameWaitingScope, todoWaiting, type WaitingScope } from '../research-waiting.js';
 import { replacePendingHypotheses, type PendingHypothesis } from '../research-hypothesis-wait.js';
 import { setAcceptBatch, type AcceptBatch } from '../research-hypothesis-waiting.js';
-import { onDiaryChange, readDiaryResult, resetDiary, setDiaryRemote } from '../research-diary.js';
-import { keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
+import { applyDiaryHandover, onDiaryChange, readDiaryResult, resetDiary, setDiaryRemote } from '../research-diary.js';
+import { applyDiaryViewHandover, keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
 import { moveQueueItemFirst, noteQueueRev, placeQueueItemInLists, onQueueListsChange, readQueuePage, resetQueueLists, setQueueRemote } from '../research-queue-pages.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { VERIFY_TIMEOUT_MS } from '../research-verify.js';
@@ -674,6 +674,9 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
                 resetQueueLists();
                 resetDiary();
                 resetDiaryView();
+                // The diary the main window showed (spec 142 §7): the same day, direction and unfolded sessions here.
+                const held = next.extras.diary;
+                if (held && held.researchId === next.researchId && applyDiaryHandover(held.read)) applyDiaryViewHandover(held.view);
             }
             if (s?.queueCounts?.rev) noteQueueRev('', s.queueCounts.rev);
             // New to do since the last snapshot: unfolded here as while following (unless kept collapsed or hidden).

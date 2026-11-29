@@ -15,7 +15,8 @@ import { waitingFileWritable } from '../research-waiting-write.js';
 import { pendingHypothesesOf } from '../research-hypothesis-wait.js';
 import { acceptBatch } from '../research-hypothesis-waiting.js';
 import { fetchQueuePage, type QueuePageResult } from '../research-queue-pages.js';
-import { diaryOffered, fetchDiary, type DiaryResult } from '../research-diary.js';
+import { diaryHandover, diaryOffered, fetchDiary, type DiaryResult } from '../research-diary.js';
+import { diaryViewHandover } from './research-diary-ui.js';
 import { researchHypotheses } from '../view-links.js';
 import { uiModule } from './module.js';
 import { followStartOf, liveSession, overviewViewing, queuePaged, researchSession, type LiveSession } from './research-ui.js';
@@ -34,6 +35,8 @@ const filesSending = new Set<string>();
 const notesReading = new Set<string>();
 /** Stop of the verification asked by the overview window and written here now. */
 let verifyStopping = false;
+/** The diary the overview here showed when it moved to its own window (spec 142 §7), sent with its snapshots. */
+let diaryHeld: { researchId: string; read: unknown; view: unknown } | null = null;
 
 /** What the overview window draws: the followed research of the open tree, else its research viewed without following. */
 function windowSession(): { s: LiveSession; source: OverviewSource } | null {
@@ -55,10 +58,15 @@ export const overviewWindowMethods = uiModule({
      */
     overviewWindowOpenChanged(open: boolean): void {
         if (open) {
+            // The diary shown here goes along to the window (its day, direction, unfolded sessions), before it is forgotten here.
+            const researchId = DataManager.getCurrentTreeId() ? this.activeResearchId() : null;
+            const read = researchId && windowSession() ? diaryHandover() : null;
+            diaryHeld = researchId && read ? { researchId, read, view: diaryViewHandover() } : null;
             this.closeResearchOverview();
             this.renderLivePanel();
             return;
         }
+        diaryHeld = null;
         const s = liveSession();
         if (s) {
             s.overview = false;
@@ -128,6 +136,7 @@ export const overviewWindowMethods = uiModule({
         const followedRun = this.followedRun();
         extras.follow = { on: this.isLiveFollowOn(), view: this.liveFollowView(), ...(followedRun ? { run: followedRun } : {}) };
         extras.lines = directionsWindowState(researchSession());
+        if (diaryHeld && diaryHeld.researchId === researchId) extras.diary = diaryHeld;
         extras.taskOrder = taskOrderWindowState();
         extras.waitingWrite = this.waitingRowsWindowState(w?.s ?? null);
         const meta = treeId ? TreeManager.getTreeMetadata(treeId as TreeId) : null;

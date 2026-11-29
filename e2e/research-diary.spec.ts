@@ -231,3 +231,37 @@ test.describe('the research diary', () => {
         expect(d.reads).toEqual([]);
     });
 });
+
+test.describe('the research diary in the overview\'s own window', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('⧉ takes the day, the direction and the sessions unfolded here; nothing asked of the bridge from the window', async ({ page }) => {
+        const d = await follow(page, { '2026-11-18': lines('2026-11-18') });
+        // An older day with work, one direction picked, one of its sessions unfolded.
+        await section(page).locator('.dv-last').click();
+        await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
+        const chips = section(page).locator('.dv-line-filters [role="radio"]');
+        await chips.nth(1).click();
+        await expect(chips.nth(1)).toHaveAttribute('aria-checked', 'true');
+        await expect(sessions(page)).toHaveCount(2);
+        await sessions(page).nth(1).click();
+        await expect(sessions(page).nth(1)).toHaveAttribute('aria-expanded', 'true');
+        const asked = d.reads.length;
+        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__window').click()]);
+        const fromWindow: string[] = [];
+        popup.on('request', (req) => { if (req.url().startsWith(BRIDGE.slice(0, 22))) fromWindow.push(req.url()); });
+        await popup.waitForLoadState('domcontentloaded');
+        await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
+        const win = popup.locator('#research-overview #ov-sec-diary');
+        await expect(win.locator('.dv-day-label')).toHaveText('Wed 18 Nov');
+        const winChips = win.locator('.dv-line-filters [role="radio"]');
+        await expect(winChips.nth(1)).toHaveAttribute('aria-checked', 'true');
+        await expect(win.locator('.dv-sess-head')).toHaveCount(2);
+        await expect(win.locator('.dv-sess-head').nth(0)).toHaveAttribute('aria-expanded', 'false');
+        await expect(win.locator('.dv-sess-head').nth(1)).toHaveAttribute('aria-expanded', 'true');
+        await expect(win.locator('.dv-day-today')).toBeVisible();
+        // The day came along with the window: not read again (and the window never asks the bridge).
+        expect(d.reads.length).toBe(asked);
+        expect(fromWindow).toEqual([]);
+    });
+});

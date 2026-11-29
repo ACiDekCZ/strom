@@ -757,6 +757,86 @@ export function diaryShown(b: string, l: string): DiaryShown {
     };
 }
 
+/**
+ * What the overview shows of the diary, handed to its own window when the overview moves there (spec 142 §7,
+ * as the lines' state): the day and direction shown, the research's today, the reads of that day and of
+ * today, and what is known of stepping over the days. Nothing of the bridge's address.
+ */
+export interface DiaryHandover {
+    lang: string;
+    today: string;
+    day: string | null;
+    line: string | null;
+    days: { day: string; data: DiaryDay | null; last: string | null }[];
+    navs: { key: string; today: string; known: string[]; covered: [string, string][]; floor: string | null }[];
+}
+
+/** The diary shown now, for the overview's own window (null: nothing read). */
+export function diaryHandover(): DiaryHandover | null {
+    if (!base && !remote) return null;
+    if (days.size === 0 && shownDay === null && shownLine === null) return null;
+    const keep = [...new Set([shownDay ?? today, today].filter(Boolean))];
+    return {
+        lang, today, day: shownDay, line: shownLine,
+        days: keep.flatMap(d => {
+            const got = days.get(d);
+            return got ? [{ day: d, data: got.data, last: got.last }] : [];
+        }),
+        navs: [...navs].map(([key, n]) => ({
+            key, today: n.today, known: [...n.known], covered: n.covered.map(r => [r[0], r[1]] as [string, string]), floor: n.floor,
+        })),
+    };
+}
+
+const dayOrNull = (v: unknown): string | null | undefined => (v === null ? null : diaryDay(v) ?? undefined);
+
+/**
+ * The overview's own window takes the diary the main window showed (`diaryHandover`): the same day,
+ * direction and reads, without asking again. Its reads still go through the main window. False: not one.
+ */
+export function applyDiaryHandover(raw: unknown): boolean {
+    const h = rec(raw);
+    if (!h || typeof h.lang !== 'string' || !(h.lang === '' || LANG_RE.test(h.lang))) return false;
+    const t = h.today === '' ? '' : diaryDay(h.today);
+    const day = dayOrNull(h.day);
+    const line = h.line === null ? null : typeof h.line === 'string' && LINE_ID_RE.test(h.line) ? h.line : undefined;
+    if (t === null || day === undefined || line === undefined || !Array.isArray(h.days) || !Array.isArray(h.navs)) return false;
+    const keepRemote = remote;
+    resetDiary();
+    remote = keepRemote;
+    lang = h.lang;
+    today = t;
+    shownDay = day;
+    shownLine = line;
+    for (const v of h.days.slice(0, 2)) {
+        const r = rec(v);
+        const d = diaryDay(r?.day);
+        const data = rec(r?.data);
+        const last = dayOrNull(r?.last);
+        if (!r || !d || last === undefined) continue;
+        if (r.data !== null && (!data || data.day !== d || !Array.isArray(data.entries) || !Array.isArray(data.summary))) continue;
+        days.set(d, { data: r.data === null ? null : data as unknown as DiaryDay, last });
+    }
+    for (const v of h.navs.slice(0, 50)) {
+        const r = rec(v);
+        if (!r || typeof r.key !== 'string' || !(r.key === '' || LINE_ID_RE.test(r.key))) continue;
+        const n = newDiaryNav(diaryDay(r.today) ?? todayNow());
+        for (const k of Array.isArray(r.known) ? r.known.slice(0, 1000) : []) {
+            const d = diaryDay(k);
+            if (d) n.known.add(d);
+        }
+        for (const c of Array.isArray(r.covered) ? r.covered.slice(0, 1000) : []) {
+            const a = Array.isArray(c) ? diaryDay(c[0]) : null;
+            const b = Array.isArray(c) ? diaryDay(c[1]) : null;
+            if (a && b) n.covered.push([a, b]);
+        }
+        n.floor = diaryDay(r.floor);
+        navs.set(r.key, n);
+    }
+    lastDrawn = days.get(shownDay ?? today)?.data;
+    return true;
+}
+
 /** Show a day (none: today); its whole day read when not read yet. */
 export function diaryGo(day: string | null): void {
     lineGone = false;
