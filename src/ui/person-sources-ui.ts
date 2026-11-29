@@ -21,9 +21,22 @@ import { storyWithDraft, draftDate } from './story-compare-ui.js';
 import { sourceCodeNamer, storyBasisDetailsHtml, storyBasisShown, storyBasisWords, storyFactText } from '../story-sources.js';
 import { CitationContext, qualityLabel, sourceThumbHtml, hydrateThumbs } from './sources.js';
 import { shownName } from '../person-name.js';
+import { BROWSE_CHANGED_EVENT } from './browse-mode-ui.js';
 
 const SOURCES_ID = 'person-sources-modal';
 const STORY_ID = 'person-story-modal';
+
+/** The open Sources dialog and story reader follow view mode turned on or off (spec 153 §3); installed once. */
+let browseRedrawHooked = false;
+function hookBrowseRedraw(ui: { personSourcesId: PersonId | null; renderPersonSourcesDialog(): void; showPersonStoryDialog(id: PersonId): void }): void {
+    if (browseRedrawHooked || typeof window === 'undefined') return;
+    browseRedrawHooked = true;
+    window.addEventListener(BROWSE_CHANGED_EVENT, () => {
+        if (ui.personSourcesId && document.getElementById(SOURCES_ID)) ui.renderPersonSourcesDialog();
+        const story = document.getElementById(STORY_ID)?.dataset.personId as PersonId | undefined;
+        if (story) ui.showPersonStoryDialog(story);
+    });
+}
 
 /** HTML-escape a user string for safe innerHTML insertion. */
 function esc(text: string): string {
@@ -159,6 +172,7 @@ export const personSourcesMethods = uiModule({
             if (url) this.launchResearchLink(url);
         };
         this.renderPersonSourcesDialog();
+        hookBrowseRedraw(this);
         // Reading, not typing: focus the dialog itself, not the first control.
         const box = overlay.querySelector('.modal') as HTMLElement;
         box.setAttribute('tabindex', '-1');
@@ -352,6 +366,7 @@ export const personSourcesMethods = uiModule({
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
         overlay.id = STORY_ID;
+        overlay.dataset.personId = personId;
         overlay.innerHTML = `
             <div class="modal modal--md story-reader${many ? ' story-reader--chapters' : ''}" role="dialog" data-dialog-kind="info" aria-modal="true" aria-labelledby="person-story-heading">
                 <div class="modal-header">
@@ -394,6 +409,7 @@ export const personSourcesMethods = uiModule({
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
         if (many) wireStoryChips(overlay);
         (overlay.querySelector('#person-story-body') as HTMLElement).focus({ preventScroll: true });
+        hookBrowseRedraw(this);
     },
 
     closePersonStoryDialog(): void {
