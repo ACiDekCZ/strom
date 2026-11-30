@@ -487,6 +487,8 @@ export async function followManaged(page: Page, opts: {
     preview?: { inside: string[]; move: number };
     /** `/status.health` (absent: none sent). */
     health?: Record<string, unknown>;
+    /** `/log`'s answer (absent: 404, no history). */
+    log?: { entries: Record<string, unknown>[] };
 } = {}): Promise<ManagedBridge> {
     const links = [...ALL_LINKS, ...(opts.links ?? [])];
     await page.setViewportSize(opts.size ?? { width: 1440, height: 900 });
@@ -571,6 +573,7 @@ export async function followManaged(page: Page, opts: {
             if (b.statusHold && b.writes.length > b.statusHold.after) await b.statusHold.until;
             return route.fulfill(json(status()));
         }
+        if (path === 'log' && opts.log) return route.fulfill(json(opts.log));
         if (path === 'tree.ged') return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' }, body: opts.ged ?? GED });
         if (path === 'events') {
             return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `event: hello\ndata: ${JSON.stringify(status())}\n\n` });
