@@ -1839,7 +1839,10 @@ export const researchDiaryMethods = uiModule({
         row.setAttribute('role', 'radiogroup');
         row.setAttribute('aria-label', D.lineFilter);
         for (const c of chips) {
-            const chip = row.appendChild(el('button', 'research-overview__filter sel-opt', `${c.name} ${c.n}`));
+            // The name shortens with "…" within the panel (the whole name in the tooltip); the count always stays in sight.
+            const chip = row.appendChild(el('button', 'research-overview__filter sel-opt'));
+            chip.append(el('span', 'dv-chip-name', c.name), ' ', el('span', 'dv-chip-n', String(c.n)));
+            chip.title = c.name;
             chip.type = 'button';
             chip.setAttribute('role', 'radio');
             chip.setAttribute('aria-checked', String(c.key === picked));

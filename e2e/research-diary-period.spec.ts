@@ -281,6 +281,38 @@ test.describe('the research diary: the filters', () => {
     test.use({ timezoneId: 'UTC' });
     test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date(`${TODAY}T14:00:00Z`)); });
 
+    // A direction with a long name (N1 of the check of 1130): its chip shortens with "…" within the section, the whole
+    // name in the tooltip, the count always in sight; at 1024 (the overview's narrow column) and at 1440.
+    for (const width of [1024, 1440]) {
+        test(`a direction with a long name: its chip within the section, the name shortened, the count in sight (${width})`, async ({ page }) => {
+            const long = 'Hrabánkovi-Wiesenthalovi z Dolního Vranova a okolních obcí Moravskoslezského kraje';
+            const days = JSON.parse(JSON.stringify(periodDiary()).replaceAll(TALVANENS.name, long)) as Record<string, Day>;
+            await followManaged(page, { features: FEATURES, log: PERIOD_LOG, size: { width, height: 800 } });
+            await fakeDiary(page, days);
+            await openOverview(page);
+            const chip = section(page).locator('.dv-line-filters [data-filter="diary:G0003"]');
+            await expect(chip).toHaveText(new RegExp(`^${long} \\d+$`));
+            // The chip within the section (before the fix: 501 px, past the section's right edge).
+            const outer = await chip.evaluate(c => ({ chip: c.getBoundingClientRect().toJSON(), sec: c.closest('#ov-sec-timeline')!.getBoundingClientRect().toJSON() }));
+            expect(outer.chip.right).toBeLessThanOrEqual(outer.sec.right + 0.5);
+            await expect(chip).toHaveAttribute('title', long);
+            const box = await chip.evaluate(c => {
+                const r = (e: Element) => e.getBoundingClientRect();
+                const sec = r(c.closest('#ov-sec-timeline')!);
+                const name = c.querySelector('.dv-chip-name') as HTMLElement;
+                const n = r(c.querySelector('.dv-chip-n')!);
+                return { chip: r(c), sec, n, shortened: name.scrollWidth > name.clientWidth };
+            });
+            expect(box.chip.left).toBeGreaterThanOrEqual(box.sec.left - 0.5);
+            expect(box.chip.right).toBeLessThanOrEqual(box.sec.right + 0.5);
+            // The count lies inside the chip and the window.
+            expect(box.n.width).toBeGreaterThan(0);
+            expect(box.n.right).toBeLessThanOrEqual(box.chip.right + 0.5);
+            expect(box.n.right).toBeLessThanOrEqual(width);
+            expect(box.shortened).toBe(true);
+        });
+    }
+
     test('kinds several at once, archive or place, the direction; the chips count what is drawn; Clear filters; Nothing for the filters', async ({ page }) => {
         await follow(page);
         await pickPeriod(page, 'week');
