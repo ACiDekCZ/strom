@@ -25,6 +25,7 @@
 
 import { BRIDGE_ANSWER_MS } from './bridge-ask.js';
 import { DIARY_FEATURE, cleanText, inShowcase, withAppVersion } from './research-link.js';
+import { onLogPeriodChange, resetLogPeriods } from './research-period-log.js';
 
 /** Most days one answer holds (the bridge's own limit). */
 export const DIARY_DAYS_MAX = 31;
@@ -1044,6 +1045,8 @@ let listener: (() => void) | null = null;
 /** Called after a read came (or failed): the overview draws again. */
 export function onDiaryChange(fn: (() => void) | null): void {
     listener = fn;
+    // The changes of a period older than /log reaches (spec 142 D4) come the same way.
+    onLogPeriodChange(fn);
 }
 
 function changed(): void {
@@ -1052,6 +1055,7 @@ function changed(): void {
 
 /** Forget every day read and stop the read under way (another bridge, the overview closed, a test). */
 export function resetDiary(): void {
+    resetLogPeriods();
     running?.ctl.abort();
     running = null;
     failed = null;

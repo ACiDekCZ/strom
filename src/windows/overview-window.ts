@@ -466,7 +466,12 @@ export type OverviewAction =
      * A read of the research diary (spec 142 §6 in the window): asked by the main window of its bridge and
      * answered (`DiaryResult`: the days, or why it failed).
      */
-    | { action: 'diary-read'; args: DiaryQuery };
+    | { action: 'diary-read'; args: DiaryQuery }
+    /**
+     * One page of the research's changes of a period (spec 142 D4 in the window, feature `log.since`): asked by
+     * the main window of its bridge's /log?since=&until= and answered (`LogPage`: the commits and `cut`, or why it failed).
+     */
+    | { action: 'log-read'; args: { since: string; until: string } };
 
 export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
@@ -478,7 +483,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'waiting-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'research-link',
-    'queue-list', 'queue-order', 'diary-read',
+    'queue-list', 'queue-order', 'diary-read', 'log-read',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -667,6 +672,12 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         case 'diary-read': {
             const q = readDiaryQuery(a);
             return q ? { action, args: q } : null;
+        }
+        case 'log-read': {
+            // Two moments as ISO times (what periodSpan says), the bridge checks the rest.
+            const iso = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(v)
+                && Number.isFinite(Date.parse(v));
+            return iso(a.since) && iso(a.until) ? { action, args: { since: a.since, until: a.until } } : null;
         }
         case 'queue-list': {
             const filter = queueFilter(a.filter);

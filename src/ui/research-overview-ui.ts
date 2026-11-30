@@ -58,7 +58,7 @@ import {
 } from './waiting-order-ui.js';
 import { browserGroupNote, browserNote } from '../research-browser.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems } from './research-ui.js';
 import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
 import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
@@ -3703,7 +3703,9 @@ export const researchOverviewMethods = uiModule({
      */
     changesViewData(s: LiveSession, day: string | null = null): ChangesViewData {
         let changes: LiveChangeItem[];
-        if (day) changes = changesInDays(s.changes, day, day);
+        // A day older than the session's own list reaches: read of the research for that day (spec 142 D4, log.since).
+        const period = day ? periodChangeItems(s, day, day) : null;
+        if (day) changes = changesInDays(period ?? s.changes, day, day);
         else {
             const recent = recentChanges(s.changes);
             changes = recent.length > 0 || s.changes.length === 0
@@ -3711,7 +3713,8 @@ export const researchOverviewMethods = uiModule({
                 : groupChanges(s.changes)[0].items;
         }
         // Older: a day's, those of the days before it; the preview's, those left out of it.
-        const older = day ? changesInDays(s.changes, '0000-01-01', shiftDay(day, -1)).length : s.changes.length - changes.length;
+        // A day read of the research: the list does not reach it, the research holds what is older.
+        const older = period ? 1 : day ? changesInDays(s.changes, '0000-01-01', shiftDay(day, -1)).length : s.changes.length - changes.length;
         const device = inDeviceMode();
         const sends = device ? deviceProgressSends(this.researchStatusOf(s.researchId)?.sends) : [];
         const seen = device ? deviceProgressSeenAt(s.treeId) : Infinity;

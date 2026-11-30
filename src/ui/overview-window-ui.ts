@@ -10,12 +10,13 @@ import { DataManager } from '../data.js';
 import { storedResearchBridge } from '../research-device.js';
 import { TreeManager } from '../tree-manager.js';
 import type { PersonId, TreeId } from '../types.js';
-import { researchTaskRef, type ResearchLinkParams } from '../research-link.js';
+import { LOG_SINCE_FEATURE, researchTaskRef, type ResearchLinkParams } from '../research-link.js';
 import { waitingFileWritable } from '../research-waiting-write.js';
 import { pendingHypothesesOf } from '../research-hypothesis-wait.js';
 import { acceptBatch } from '../research-hypothesis-waiting.js';
 import { fetchQueuePage, type QueuePageResult } from '../research-queue-pages.js';
 import { diaryHandover, diaryOffered, fetchDiary, type DiaryResult } from '../research-diary.js';
+import { fetchLogPage, type LogPage } from '../research-period-log.js';
 import { diaryViewHandover } from './research-diary-ui.js';
 import { researchHypotheses } from '../view-links.js';
 import { uiModule } from './module.js';
@@ -431,6 +432,11 @@ export const overviewWindowMethods = uiModule({
                 // A read of the diary from this window's bridge, as the docked overview reads it.
                 if (!s || !diaryOffered(s, this.activeResearchAgentless())) return Promise.resolve<DiaryResult>({ ok: false, code: 'failed' });
                 return fetchDiary(s.bridge.base, a.args);
+            }
+            case 'log-read': {
+                // A page of a period's changes from this window's bridge (log.since), as the docked overview reads it.
+                if (!s || !s.features?.includes(LOG_SINCE_FEATURE)) return Promise.resolve<LogPage>({ ok: false, code: 'failed' });
+                return fetchLogPage(s.bridge.log, a.args.since, a.args.until);
             }
         }
     },

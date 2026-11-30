@@ -74,7 +74,8 @@ import { showcaseQueueActions } from './sample-why.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
 import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js';
-import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn } from '../research-link.js';
+import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn, LOG_SINCE_FEATURE } from '../research-link.js';
+import { logPeriod, periodSpan } from '../research-period-log.js';
 import { overviewChanged, overviewInWindow } from '../windows/overview-window.js';
 import { AGENT_DONE_MS, AGENT_DONE_FADE_MS, ResearchCardInfo, setResearchCardInfoProvider } from '../card-signals.js';
 import {
@@ -398,6 +399,11 @@ export interface LiveSession {
     overview: boolean;
     /** The changes come from the research's own history (/log), not only from following. */
     logged: boolean;
+    /**
+     * The last /log held the research's whole history (fewer commits than it gives, every line kept): every
+     * day is in `changes`. Else a day older than the oldest change kept is read of the period (spec 142 D4).
+     */
+    logWhole?: boolean;
     changes: LiveChangeItem[];
     /** Every commit seen (also those with nothing to show), newest first. */
     adds: LiveAdds[];
@@ -466,6 +472,8 @@ const BACK_FIRST_MS = 500;
 const RETRY_MAX_MS = 5000;
 /** Most change lines kept while following (the overview lists them all). */
 const MAX_CHANGES = 3000;
+/** The most commits /log gives (sanitizeLiveLog's limit): fewer is the research's whole history. */
+const MAX_LOG_ENTRIES = 500;
 /** Change lines in the small panel. */
 const PANEL_CHANGES = 5;
 
@@ -758,6 +766,46 @@ function appendQueueNote(text: HTMLElement, q: LiveQueueItem, s: LiveSession): v
     }
     const note = queueNoteText(q);
     if (note) text.appendChild(el('span', 'live-queue-note', note));
+}
+
+/** The changes of the research's commits (newest first), with the people of the followed tree when it is open. */
+function logItems(s: LiveSession, entries: readonly LiveLogEntry[]): LiveChangeItem[] {
+    const data = DataManager.getCurrentTreeId() === s.treeId ? DataManager.getData() : null;
+    const nameOf = (ref: string): string | null => {
+        const [id] = data ? personsByRefs(data, [ref]) : [];
+        const p = id && data ? data.persons[id] : undefined;
+        return p ? shownNameOrEmpty(p) || null : null;
+    };
+    return entries.flatMap(e => entryItems(e, data, nameOf));
+}
+
+/** The changes of a period read of the research (by its entries), once per list read. */
+const periodItemLists = new WeakMap<readonly LiveLogEntry[], LiveChangeItem[]>();
+
+/**
+ * The research's changes of the days from–to when the session's own list does not reach them (spec 142 D4):
+ * read of the period with `log.since` (/log?since=&until=, paged), null when the list holds them, the research
+ * cannot say a period (an older one: the list as before), or the period is being read or failed (the list
+ * meanwhile; the overview draws again when it comes). The caller takes the days' changes out of it.
+ */
+export function periodChangeItems(s: LiveSession, from: string, to: string): LiveChangeItem[] | null {
+    if (!s.logged || !s.features?.includes(LOG_SINCE_FEATURE) || changesReach(s, from)) return null;
+    const entries = logPeriod(s.bridge.log, from, to, s.headAt);
+    if (!entries) return null;
+    let items = periodItemLists.get(entries);
+    if (!items) {
+        items = logItems(s, entries).slice(0, MAX_CHANGES);
+        periodItemLists.set(entries, items);
+    }
+    return items;
+}
+
+/** The session's changes hold every change of the day `from` and after (newest first: the oldest kept is older). */
+function changesReach(s: LiveSession, from: string): boolean {
+    if (s.logWhole && s.changes.length < MAX_CHANGES) return true;
+    const oldest = Date.parse(s.changes[s.changes.length - 1]?.at ?? '');
+    const start = Date.parse(periodSpan(from, from)?.since ?? '');
+    return Number.isFinite(oldest) && Number.isFinite(start) && oldest < start;
 }
 
 function entryItems(e: LiveLogEntry, data: StromData | null, nameOf: (ref: string) => string | null): LiveChangeItem[] {
@@ -4956,15 +5004,10 @@ export const researchUiMethods = uiModule({
         }
         // Followed, or the overview open without following (spec 057 §7.2).
         if (!entries || s.ended || (live !== s && viewing?.session !== s)) return;
-        const data = DataManager.getCurrentTreeId() === s.treeId ? DataManager.getData() : null;
-        const nameOf = (ref: string): string | null => {
-            const [id] = data ? personsByRefs(data, [ref]) : [];
-            const p = id && data ? data.persons[id] : undefined;
-            return p ? shownNameOrEmpty(p) || null : null;
-        };
-        const items = entries.flatMap(e => entryItems(e, data, nameOf));
+        const items = logItems(s, entries);
         const fresh = items.length - s.changes.length;
         s.changes = items.slice(0, MAX_CHANGES);
+        s.logWhole = entries.length < MAX_LOG_ENTRIES && items.length <= MAX_CHANGES;
         s.adds = entries.map(entryAdds);
         // Nothing new to announce on the first load: the history is not news.
         if (!s.logged) {

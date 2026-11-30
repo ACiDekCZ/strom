@@ -34,7 +34,7 @@ import {
 } from '../research-diary-found.js';
 import type { OverviewSourceKind } from '../research-overview-source.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, liveSection } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, liveSection, periodChangeItems } from './research-ui.js';
 import { segmentArrowTarget } from './live-section-edit.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { topPrefs } from './live-section-prefs.js';
@@ -245,17 +245,21 @@ function daysOf(day: DiaryDay): readonly DiaryDay[] {
     return list;
 }
 
-/** The research's changes of a day (by this device's date), and the same for the diary (by research ids), once per list. */
+/**
+ * The research's changes of a day (by this device's date), and the same for the diary (by research ids), once per
+ * list: the session's own, or the day read of the research when the list does not reach it (spec 142 D4).
+ */
 const dayChangeLists = new WeakMap<readonly LiveChangeItem[], Map<string, { items: LiveChangeItem[]; ins: DiaryChangeIn[] }>>();
 function dayChanges(s: LiveSession, day: string): { items: LiveChangeItem[]; ins: DiaryChangeIn[] } {
-    let byDay = dayChangeLists.get(s.changes);
+    const list = periodChangeItems(s, day, day) ?? s.changes;
+    let byDay = dayChangeLists.get(list);
     if (!byDay) {
         byDay = new Map();
-        dayChangeLists.set(s.changes, byDay);
+        dayChangeLists.set(list, byDay);
     }
     let got = byDay.get(day);
     if (!got) {
-        const items = changesInDays(s.changes, day, day);
+        const items = changesInDays(list, day, day);
         got = { items, ins: diaryChangesIn(items, DataManager.getData().persons) };
         byDay.set(day, got);
     }

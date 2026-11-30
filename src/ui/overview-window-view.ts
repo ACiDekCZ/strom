@@ -22,6 +22,7 @@ import { sameWaitingScope, todoWaiting, type WaitingScope } from '../research-wa
 import { replacePendingHypotheses, type PendingHypothesis } from '../research-hypothesis-wait.js';
 import { setAcceptBatch, type AcceptBatch } from '../research-hypothesis-waiting.js';
 import { applyDiaryHandover, onDiaryChange, readDiaryResult, resetDiary, setDiaryRemote } from '../research-diary.js';
+import { readLogPage, setLogPeriodRemote } from '../research-period-log.js';
 import { applyDiaryViewHandover, keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
 import { moveQueueItemFirst, noteQueueRev, placeQueueItemInLists, onQueueListsChange, readQueuePage, resetQueueLists, setQueueRemote } from '../research-queue-pages.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
@@ -615,6 +616,8 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
     });
     // The diary (spec 142 §6 here): each read asked of the main window, which asks its bridge.
     setDiaryRemote({ read: async (q) => readDiaryResult(await port.ask('diary-read', q, OVERVIEW_PAGE_WAIT_MS)) });
+    // The changes of a day older than the snapshot's list reaches (spec 142 D4): each page asked of the main window.
+    setLogPeriodRemote({ page: async (since, until) => readLogPage(await port.ask('log-read', { since, until }, OVERVIEW_PAGE_WAIT_MS)) });
     /** The overview over the snapshot, or what stands in its place (the renderer draws nothing without a session). */
     const render = (): void => {
         // The status turned to locked: what is drawn goes now (the main window's locked snapshot follows).
@@ -700,6 +703,7 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             setQueueRemote(null);
             onDiaryChange(null);
             setDiaryRemote(null);
+            setLogPeriodRemote(null);
             mirrorStatus(null, null);
             drawnNow = null;
         },
