@@ -111,7 +111,7 @@ test.describe('en', () => {
         await expect.poll(() => asked.glances, { timeout: 10000 }).toBeGreaterThan(0);
         const titles = screen(page).locator('.phone-sec:not([hidden]) .phone-sec__title');
         await expect(titles).toHaveText(['Now', 'Waiting · 1', 'Finds', 'Lines · in the order of work']);
-        await expect(screen(page).locator('.phone-research__more')).toHaveText('Progress and queue');
+        await expect(screen(page).locator('.phone-research__more')).toHaveText('Diary and queue');
         await expect(screen(page).locator('.phone-dock__note')).toHaveText('3 people · downloaded when opened');
         // The header names the research's tree, its Connection in the magnifier's place.
         await expect(page.locator('#current-tree-name')).toHaveText(NAME);

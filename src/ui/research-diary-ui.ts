@@ -153,6 +153,27 @@ let searchHit: ReturnType<typeof diaryHit> | undefined;
 let searchWords: string[] = [];
 /** On a phone the field stands in place of the period row, opened by the magnifier (§21). */
 let phoneSearchOpen = false;
+/**
+ * The phone's layout (§23, `dv-narrow`) on a phone, a phone held sideways and an own window narrower than
+ * `NARROW_WINDOW`: the period row with the magnifier, under it one row scrolled sideways (the views, the
+ * directions, the kinds). `narrowDrawn`: what the own window was drawn as (a resize over the width draws anew);
+ * `narrowLeft`: where that row was scrolled (null: not yet, the picked view and direction are brought in sight).
+ */
+const NARROW_WINDOW = 440;
+let narrowDrawn: boolean | null = null;
+let narrowLeft: number | null = null;
+let narrowResize = false;
+
+function scrollSep(): HTMLElement {
+    const sep = el('span', 'dv-scroll-sep');
+    sep.setAttribute('aria-hidden', 'true');
+    return sep;
+}
+
+function diaryNarrow(mode: Mode): boolean {
+    return mode === 'sheet' || (mode === 'window' && window.innerWidth < NARROW_WINDOW);
+}
+
 /** The period searched, named for "Nothing for … in {period}", and the session (the whole search's bridge). */
 let searchAt: { period: string; s: LiveSession } | null = null;
 
@@ -162,6 +183,8 @@ export function resetDiaryView(): void {
     defaultHeld = false;
     setSectionMenuExtras(null);
     phoneSearchOpen = false;
+    narrowDrawn = null;
+    narrowLeft = null;
     searchHit = undefined;
     searchWords = [];
     searchAt = null;
@@ -674,19 +697,32 @@ export const researchDiaryMethods = uiModule({
             ...fold, title: D.title, summary, ...(fold.collapsed && typed.trim() ? { summaryEl: searchSummaryEl(typed) } : {}),
         });
         host.classList.add('dv', 'research-overview__timeline');
-        host.appendChild(this.diaryViewSwitch(view, mode));
+        const narrow = diaryNarrow(mode);
+        if (mode === 'window') {
+            narrowDrawn = narrow;
+            if (!narrowResize) {
+                narrowResize = true;
+                window.addEventListener('resize', () => {
+                    if (narrowDrawn !== null && diaryNarrow('window') !== narrowDrawn) this.renderResearchOverview();
+                });
+            }
+        }
+        if (narrow) host.classList.add('dv-narrow');
+        else host.appendChild(this.diaryViewSwitch(view, mode));
         // Its field under the period row whenever the section shows something; on a phone behind the magnifier.
         const hasContent = typed !== '' || view === 'changes' || (v.days ?? v.oldDays ?? []).length > 0;
         const search = !fold.collapsed && hasContent ? this.diarySearchField() : null;
-        if (search && mode === 'sheet' && phoneSearchOpen) host.appendChild(this.diarySearchRow(search));
+        if (search && narrow && phoneSearchOpen) host.appendChild(this.diarySearchRow(search));
         else {
             const row = host.appendChild(this.diaryPeriodRow(v, label, s, today));
-            if (search && mode === 'sheet') row.appendChild(this.diaryGlass(typed));
+            if (search && narrow) row.appendChild(this.diaryGlass(typed));
             else if (search) {
                 search.mount(host);
                 bindSheetSearch(search);
             }
         }
+        // Narrow (§23): the views, the directions and the kinds in one row scrolled sideways under the period row.
+        if (narrow) this.appendDiaryScroll(host, view, mode);
         if (v.lineGone) host.appendChild(el('p', 'dv-note', D.lineGone));
         if (v.tooLong) {
             this.appendDiaryTooLong(host, v, label, mode, today);
@@ -803,14 +839,21 @@ export const researchDiaryMethods = uiModule({
         shownIds: readonly PersonId[]): void {
         const D = strings.live.diary;
         const counts = diaryFilterCounts(days, f, ins, view, searchHit);
-        this.appendDiaryLineChips(host, view, days, f, ins, counts, mode);
+        // Narrow (§23): the directions and the kinds go into the row scrolled sideways, each after a divider.
+        const scroll = host.querySelector<HTMLElement>(':scope > .dv-scroll');
+        if (scroll) {
+            const sep = scroll.appendChild(scrollSep());
+            this.appendDiaryLineChips(scroll, view, days, f, ins, counts, mode);
+            if (!sep.nextSibling) sep.remove();
+        } else this.appendDiaryLineChips(host, view, days, f, ins, counts, mode);
         const redraw = (focus: string): void => {
             this.renderResearchOverview();
             document.querySelector<HTMLElement>(`#research-overview [data-diary-focus="${focus}"]`)?.focus({ preventScroll: true });
             this.relightChangedPeople(mode);
         };
         const bar = host.appendChild(el('div', 'research-overview__timeline-bar dv-kinds-bar'));
-        const kinds = bar.appendChild(el('div', 'research-overview__filters dv-kinds'));
+        if (scroll) scroll.appendChild(scrollSep());
+        const kinds = (scroll ?? bar).appendChild(el('div', 'research-overview__filters dv-kinds'));
         kinds.setAttribute('role', 'group');
         kinds.setAttribute('aria-label', D.kindAria);
         for (const k of DIARY_KINDS) {
@@ -866,6 +909,7 @@ export const researchDiaryMethods = uiModule({
             personOn ? personOnName || personOn : ''].filter(Boolean).join(' · ');
         const lit = this.changedInTreeButton(shownIds, title, mode);
         if (lit) bar.appendChild(lit);
+        if (!bar.firstChild) bar.remove();
     },
 
     /** The menu Archive or place (§20): All, then Archives, Books and Places, each with its number; one choice. */
@@ -1142,6 +1186,28 @@ export const researchDiaryMethods = uiModule({
      * The views over the day row (spec 142 §18, §1): a segment of radios with a roving tab stop; ← → Home End
      * switch and move the focus. Switching reads nothing and keeps the day, the direction and what is unfolded.
      */
+    /**
+     * The row scrolled sideways of the narrow layout (§23), the views first; the directions and the kinds join it
+     * (`appendDiaryControls`). Drawn anew it stays where it was scrolled; at first the view and the direction picked
+     * are brought in sight.
+     */
+    appendDiaryScroll(host: HTMLElement, view: DiaryView, mode: Mode): void {
+        const scroll = host.appendChild(el('div', 'dv-scroll'));
+        scroll.appendChild(this.diaryViewSwitch(view, mode));
+        const left = narrowLeft;
+        queueMicrotask(() => {
+            if (!scroll.isConnected) return;
+            if (left !== null) scroll.scrollLeft = left;
+            else {
+                const at = (q: string): void => scroll.querySelector<HTMLElement>(q)?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+                at('.dv-views [aria-checked="true"]');
+                at('.dv-line-filters [aria-checked="true"]:not([data-filter="diary:all"])');
+            }
+            narrowLeft = scroll.scrollLeft;
+            scroll.addEventListener('scroll', () => { narrowLeft = scroll.scrollLeft; }, { passive: true });
+        });
+    },
+
     diaryViewSwitch(view: DiaryView, mode: Mode): HTMLElement {
         const D = strings.live.diary;
         const seg = el('div', 'dv-views live-sec-seg sel-seg');
@@ -1789,8 +1855,8 @@ export const researchDiaryMethods = uiModule({
                 this.relightChangedPeople(mode);
             };
         }
-        // On a phone the chips scroll sideways: the one picked in sight.
-        if (mode === 'sheet') {
+        // On a phone the chips scroll sideways: the one picked in sight (narrow: `appendDiaryScroll` sees to it).
+        if (mode === 'sheet' && !host.classList.contains('dv-scroll')) {
             queueMicrotask(() => row.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }));
         }
     },

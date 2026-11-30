@@ -878,7 +878,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         hypoByProposal: 'Zgodnie z propozycją agenta',
         agentProposal: 'propozycja agenta',
         answerFiles: (n: number) => `Załączniki · ${n}`,
-        moreOverview: 'Przebieg i kolejka',
+        moreOverview: 'Dziennik i kolejka',
         file: 'Plik',
         queueSending: (n: number, a: number, b: number) => `${nPl(n, 'zdjęcie', 'zdjęcia', 'zdjęć')} · wysyła się ${a} z ${b}`,
         queueOffline: (n: number) => `${nPl(n, 'zdjęcie', 'zdjęcia', 'zdjęć')} · czeka na połączenie`,

@@ -1,7 +1,7 @@
 /**
  * The phone's Research screen (spec 094 K3.13): on a phone in the device mode
  * the app opens on what the research does now — Now, Waiting, Finds, Lines,
- * "Progress and queue ›" and the dock for photos — read from the research's
+ * "Diary and queue ›" and the dock for photos — read from the research's
  * bridge (device-research-data.ts) before the tree is on the device. The tree
  * comes only when asked for (Family, Table, "Show in the tree"): downloaded
  * with its progress over the dock, or the copy held here at once
@@ -1411,7 +1411,7 @@ export const phoneResearchMethods = uiModule({
         this.updateViewModeUI();
     },
 
-    /** The screen's frame: the columns, each section's heading and body, "Progress and queue ›", the dock. */
+    /** The screen's frame: the columns, each section's heading and body, "Diary and queue ›", the dock. */
     buildPhoneResearch(): HTMLElement {
         const r = strings.deviceResearch;
         const screen = document.createElement('div');
@@ -2562,7 +2562,7 @@ export const phoneResearchMethods = uiModule({
         return opening;
     },
 
-    /** "Progress and queue ›": the Research overview's sheet over the screen, once the tree is here (§1 point 1). */
+    /** "Diary and queue ›": the Research overview's sheet over the screen, once the tree is here (§1 point 1). */
     async phoneOpenOverview(): Promise<void> {
         await this.phoneOpenTree({ overview: true });
     },

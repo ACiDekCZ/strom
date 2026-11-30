@@ -53,7 +53,8 @@ export function openDiaryMenu(o: DiaryMenuOptions): void {
     }
     open?.close(false);
     const doc = o.anchor.ownerDocument;
-    const sheet = isPhoneBar();
+    // A sheet on a phone and in the narrow own window (§23).
+    const sheet = isPhoneBar() || !!o.anchor.closest('.dv-narrow');
     const box = el('div', sheet ? 'live-sec-menu live-sec-menu--sheet live-sec-sheet dv-menu' : 'live-sec-menu dv-menu');
     box.setAttribute('role', 'menu');
     box.setAttribute('aria-label', o.title);
