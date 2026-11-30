@@ -501,7 +501,7 @@ export const researchDiaryMethods = uiModule({
             if (f.known.length > 0) {
                 found.appendChild(el('h5', 'dv-sub', D.knownPersons));
                 this.appendDiaryList(found, listKey('known'), f.known,
-                    (o, li) => this.fillFoundRow(li, o.family ? { family: o.name } : { id: o.owner, name: o.name }, o.facts, o.where,
+                    (o, li) => this.fillFoundRow(li, o.family ? { family: o.name, partners: o.partners } : { id: o.owner, name: o.name }, o.facts, o.where,
                         listKey(`facts:${o.owner}`), mode, live, false));
             }
         }
@@ -541,7 +541,12 @@ export const researchDiaryMethods = uiModule({
             this.appendDiaryList(found, listKey('wait'), f.waiting, (w, li) => {
                 const text = li.appendChild(el('span', 'research-overview__row-text'));
                 const q = text.appendChild(el('span', 'dv-q', w.what));
-                q.appendChild(el('span', 'dv-status', ` – ${w.images ? D.result['waiting-images'] : D.outcome.waiting}`));
+                // What it waits for (Q2): its kind, and under it the book, the images and whom it was written to.
+                const a = w.awaits;
+                const status = a ? D.awaits[a.kind] ?? D.outcome.waiting : w.images ? D.result['waiting-images'] : D.outcome.waiting;
+                q.appendChild(el('span', 'dv-status', ` – ${status}`));
+                const on = a ? [a.book, a.pages ? D.awaitsPages(a.pages) : '', a.to ? D.awaitsTo(a.to) : ''].filter(Boolean).join(' · ') : '';
+                if (on) text.appendChild(el('span', 'dv-where', on));
                 // The task in the research's terminal (not on a phone, a device of the home network, another computer).
                 const task = w.taskId;
                 const url = task && mode !== 'sheet' && live ? this.activeResearchLink('task', { task }) : null;
@@ -630,13 +635,19 @@ export const researchDiaryMethods = uiModule({
      * years, a new person without details "no details"; under it the details (kind, what, how sure). Where they were
      * found stands once at the person when all its details share it, else at each detail.
      */
-    fillFoundRow(li: HTMLLIElement, who: DiaryWho | { family: string }, facts: readonly FoundFact[], where: string, key: string,
+    fillFoundRow(li: HTMLLIElement, who: DiaryWho | { family: string; partners?: readonly DiaryWho[] }, facts: readonly FoundFact[], where: string, key: string,
         mode: Mode, live: boolean, isNew: boolean): void {
         const D = strings.live.diary;
         const text = li.appendChild(el('span', 'research-overview__row-text'));
         const name = text.appendChild(el('span', 'dv-who'));
-        if ('family' in who) name.appendChild(el('span', 'dv-family', who.family));
-        else {
+        if ('family' in who) {
+            // A family: its partners as links once the research says them (Q4), else its name "A & B" as text.
+            const family = name.appendChild(el('span', 'dv-family', who.partners && who.partners.length > 0 ? '' : who.family));
+            who.partners?.forEach((p, i) => {
+                if (i > 0) family.append(' & ');
+                family.appendChild(this.diaryWho(p, mode, live));
+            });
+        } else {
             name.appendChild(this.diaryWho(who, mode, live));
             if (who.years) name.append(' ', el('span', 'dv-status', who.years));
         }

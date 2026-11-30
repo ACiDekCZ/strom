@@ -2010,6 +2010,13 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             unclear: 'bez jasnego wyniku',
             repeated: (n: number) => `${n}×`,
             waitingHead: 'Oczekuje',
+            awaits: {
+                images: 'czeka na skany', letter: 'czeka na odpowiedź na list', family: 'czeka na odpowiedź rodziny',
+                web: 'czeka na stronę internetową', check: 'czeka na sprawdzenie', permission: 'czeka na zgodę', other: 'czeka',
+                browser: 'czeka na przeglądarkę agenta',
+            } as Record<string, string>,
+            awaitsPages: (p: string) => `skany ${p}`,
+            awaitsTo: (to: string) => `adresat: ${to}`,
             nextHead: 'Dalej',
             nothingNew: 'Nie znaleziono nic nowego.',
             listMore: (n: number) => `i ${n} więcej ▸`,

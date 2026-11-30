@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-    DIARY_DAYS_MAX, DIARY_REFRESH_MS, diaryDayLabel, diaryHasPrev, diaryKnown, diaryNextStep, diaryOffered, diaryPrevStep, diaryQuery,
+    DIARY_DAYS_MAX, DIARY_RANGE_MAX, DIARY_REFRESH_MS, diaryDayLabel, fetchDiary, diaryHasPrev, diaryKnown, diaryNextStep, diaryOffered, diaryPrevStep, diaryQuery,
     diaryShown, diaryStep, diaryGo, diaryText, newDiaryNav, noteDiaryKnown, noteDiaryLive, noteDiaryNav, onDiaryChange, readDiary,
     readDiaryQuery, readDiaryResult, resetDiary, retryDiary, setDiaryLine, shiftDay, type Diary,
 } from '../research-diary.js';
@@ -60,9 +60,91 @@ describe('readDiary: the bridge\'s answer checked', () => {
         expect(readDiary({ days: [], from: '2026-11-21', to: '2026-11-21', last: '2026-11-15' })).toEqual({ days: [], from: '2026-11-21', to: '2026-11-21', last: '2026-11-15' });
     });
 
-    it('caps its lists (31 days)', () => {
-        const many = Array.from({ length: 40 }, (_, i) => day(shiftDay('2026-11-30', -i)));
-        expect(readDiary({ from: '2026-10-01', to: '2026-11-30', days: many })?.days).toHaveLength(DIARY_DAYS_MAX);
+    it('caps its lists (92 days: a period of diary.range)', () => {
+        const many = Array.from({ length: 100 }, (_, i) => day(shiftDay('2026-11-30', -i)));
+        expect(readDiary({ from: '2026-08-01', to: '2026-11-30', days: many })?.days).toHaveLength(DIARY_RANGE_MAX);
+        expect(DIARY_DAYS_MAX).toBe(31);
+    });
+});
+
+describe('readDiary: what Strom Research 1.39 adds (Q1, Q2, Q4, D1, D2), and an older answer without it', () => {
+    const sample = (): unknown => ({
+        from: '2026-11-21', to: '2026-11-21', brief: true,
+        days: [day('2026-11-21', [entry('2026-11-21T09:00:00Z', {
+            task: { id: 'T7', what: 'Ask the archive', outcome: 'waiting', awaits: { kind: 'letter', book: 'Matriky 1840–1870', bookId: 'B3', pages: '40–45', to: 'Archiv Dolní Vranov' } },
+            searches: [{ question: 'Birth?', result: 'negative', book: { id: 'B3', title: 'Matriky 1840–1870' }, archive: { id: 'R2', name: 'Archiv Dolní Vranov' } }],
+            facts: [
+                { owner: 'P0002', name: 'Ottilie Melichárková', fact: { kind: 'BIRT', date: '1852', source: 'Křest 1852' },
+                    where: { source: 'S0042', book: 'Matriky 1840–1870', bookId: 'B3', archive: 'Archiv Dolní Vranov', archiveId: 'R2', folio: 'fol. 12', image: '24', bogus: 1 } },
+                { owner: 'F0001', name: 'Tomas Melichárek & Ottilie Melichárková', fact: { kind: 'MARR', date: '1875' },
+                    partners: [{ id: 'P0001', name: 'Tomas Melichárek' }, { id: 'P0002', name: 'Ottilie Melichárková' }] },
+                { owner: 'P0003', name: 'Kvido Zbořil', fact: { kind: 'DEAT' }, where: { source: 'not an id', bookId: 'B9' } },
+            ],
+            sources: [{ id: 'S0042', title: 'Křest 1852' }, { id: 'x', title: 'no id' }],
+            stories: [{ id: 'F0001', title: 'The wedding of 1875', status: 'final', about: [{ id: 'P0001', name: 'Tomas Melichárek' }] }, { id: 'P0003', title: '' }],
+        })], { sources: 1, stories: 1 })],
+    });
+
+    it('keeps where a detail was found with the ids of its record, book and archive, a family\'s partners, what a task waits for', () => {
+        const d = readDiary(sample()) as Diary;
+        expect(d.brief).toBe(true);
+        const e = d.days[0].entries[0];
+        expect(e.facts[0].where).toEqual({ source: 'S0042', book: 'Matriky 1840–1870', bookId: 'B3', archive: 'Archiv Dolní Vranov', archiveId: 'R2', folio: 'fol. 12', image: '24' });
+        expect(e.facts[0].source).toBe('Křest 1852');
+        expect(e.facts[1].partners).toEqual([{ id: 'P0001', name: 'Tomas Melichárek' }, { id: 'P0002', name: 'Ottilie Melichárková' }]);
+        // A book's id without its name says nothing; a bad record id is left out.
+        expect(e.facts[2].where).toBeUndefined();
+        expect(e.task?.awaits).toEqual({ kind: 'letter', book: 'Matriky 1840–1870', bookId: 'B3', pages: '40–45', to: 'Archiv Dolní Vranov' });
+        expect(e.searches[0]).toMatchObject({ book: 'Matriky 1840–1870', bookId: 'B3', archive: 'Archiv Dolní Vranov', archiveId: 'R2' });
+        expect(e.sources).toEqual([{ id: 'S0042', title: 'Křest 1852' }]);
+        expect(e.stories).toEqual([{ id: 'F0001', title: 'The wedding of 1875', status: 'final', about: [{ id: 'P0001', name: 'Tomas Melichárek' }] }]);
+        expect(d.days[0]).toMatchObject({ sources: 1, stories: 1 });
+    });
+
+    it('awaits only while the task waits, and of a known kind', () => {
+        const d = readDiary({ from: '2026-11-21', to: '2026-11-21', days: [day('2026-11-21', [
+            entry('2026-11-21T09:00:00Z', { task: { id: 'T1', what: 'a', outcome: 'done', awaits: { kind: 'images' } } }),
+            entry('2026-11-21T10:00:00Z', { task: { id: 'T2', what: 'b', outcome: 'waiting', awaits: { kind: 'answer' } } }),
+            entry('2026-11-21T11:00:00Z', { task: { id: 'T3', what: 'c', outcome: 'waiting', awaits: { kind: 'browser' } } }),
+        ])] }) as Diary;
+        expect(d.days[0].entries.map(e => e.task?.awaits)).toEqual([undefined, undefined, { kind: 'browser' }]);
+    });
+
+    it('an older research: none of the new fields (sources and stories undefined, not empty)', () => {
+        const d = readDiary({ from: '2026-11-21', to: '2026-11-21', days: [day('2026-11-21', [entry('2026-11-21T09:00:00Z', {
+            task: { id: 'T7', what: 'Ask', outcome: 'waiting' },
+            facts: [{ owner: 'F0001', name: 'A & B', fact: { kind: 'MARR' } }],
+        })])] }) as Diary;
+        const e = d.days[0].entries[0];
+        expect('sources' in e || 'stories' in e || 'brief' in d || 'sources' in d.days[0]).toBe(false);
+        expect(e.task).toEqual({ id: 'T7', what: 'Ask', outcome: 'waiting' });
+        expect('partners' in e.facts[0] || 'where' in e.facts[0]).toBe(false);
+    });
+});
+
+describe('a period in one read (D1, diary.range)', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('asks from–to (to: the day asked), brief; never days with from', () => {
+        expect(diaryQuery({ from: '2026-09-01', day: '2026-11-30', brief: true, lang: 'cs' }).toString()).toBe('from=2026-09-01&to=2026-11-30&brief=1&lang=cs');
+        expect(diaryQuery({ from: '2026-11-01', days: 7 }).toString()).toBe('from=2026-11-01');
+        expect(diaryQuery({ day: '2026-11-30', days: 7 }).toString()).toBe('day=2026-11-30&days=7');
+    });
+
+    it('the own window\'s query: from and brief checked', () => {
+        expect(readDiaryQuery({ from: '2026-09-01', day: '2026-11-30', brief: true })).toEqual({ from: '2026-09-01', day: '2026-11-30', brief: true });
+        expect(readDiaryQuery({ from: '2026-02-30' })).toBeNull();
+        expect(readDiaryQuery({ from: '2026-09-01', days: 7 })).toBeNull();
+        expect(readDiaryQuery({ brief: 'yes' })).toBeNull();
+        expect(readDiaryResult({ ok: false, code: 'range' })).toEqual({ ok: false, code: 'range' });
+    });
+
+    it('400 diary.range: said as range (read by days again); another 400: failed', async () => {
+        let code = 'diary.range';
+        vi.stubGlobal('fetch', vi.fn(async () => ({ status: 400, json: async () => ({ code }) }) as unknown as Response));
+        expect(await fetchDiary(BASE, { from: '2026-08-01', day: '2026-11-30' })).toEqual({ ok: false, code: 'range' });
+        code = 'other';
+        expect(await fetchDiary(BASE, { from: '2026-08-01', day: '2026-11-30' })).toEqual({ ok: false, code: 'failed' });
     });
 });
 

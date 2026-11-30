@@ -5023,6 +5023,10 @@ export const QUEUE_PAGE_FEATURE = 'queue.page';
 export const QUEUE_SEARCH_FEATURE = 'queue.search';
 /** The research diary (`GET <token>/diary`, Strom Research 1.39, spec 142): day by day what was researched and found; only where an agent works. */
 export const DIARY_FEATURE = 'diary';
+/** `/status.features`: the diary of a period in one read (`GET <token>/diary?from=&to=`, at most 92 days; `?brief=1`; spec 142 D1). */
+export const DIARY_RANGE_FEATURE = 'diary.range';
+/** `/status.features`: the commits of a period (`GET <token>/log?since=&until=`, at most 500 a page, `cut`; spec 142 D4). */
+export const LOG_SINCE_FEATURE = 'log.since';
 /**
  * `/status.features`: "Do next" puts the latest one marked on top, and a write answers what the task's place
  * was (`was`), put back exactly by `{do: 'restore', was}` (Strom Research 1.32).

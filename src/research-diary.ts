@@ -56,9 +56,23 @@ export interface DiarySearch {
     result?: DiarySearchResult;
     book?: string;
     archive?: string;
+    /** The book's (B…) and the archive's (R…) ids: the filter's keys (the names are shown). */
+    bookId?: string;
+    archiveId?: string;
     /** "12-30" or "24". */
     pages?: string;
     years?: string;
+}
+
+/** Where a detail was found (Q1, Strom Research 1.39): the record it rests on (S…), its book and archive (names, ids), folio, image. */
+export interface DiaryWhere {
+    source?: string;
+    book?: string;
+    bookId?: string;
+    archive?: string;
+    archiveId?: string;
+    folio?: string;
+    image?: string;
 }
 
 /** A new or changed fact of a session. */
@@ -75,8 +89,10 @@ export interface DiaryFact {
     label?: string;
     /** The record it rests on (its title, as the research names it). */
     source?: string;
-    /** Where it was found, once the research says it (book, archive, folio, image); not read yet. */
-    where?: { book?: string; archive?: string; folio?: string; image?: string };
+    /** Where it was found (Q1); an older research or a detail citing no record: none (`source` then says it). */
+    where?: DiaryWhere;
+    /** A family's detail (F…): its partners, the people as links (Q4); none: only `name` ("A & B"). */
+    partners?: DiaryWho[];
 }
 
 export const DIARY_STATES = ['open', 'closed', 'interrupted'] as const;
@@ -91,6 +107,30 @@ export interface DiaryLine {
     name: string;
 }
 
+/** What a waiting task waits for (Q2): images, a letter's answer, the family, a web site, a check, a permission, other, the agent's browser. */
+export const DIARY_AWAITS = ['images', 'letter', 'family', 'web', 'check', 'permission', 'other', 'browser'] as const;
+export type DiaryAwaitsKind = typeof DIARY_AWAITS[number];
+/** What a session's task still waits for (Q2): its kind, the book and its pages ("40–45"), whom it was written to. */
+export interface DiaryAwaits {
+    kind: DiaryAwaitsKind;
+    book?: string;
+    bookId?: string;
+    pages?: string;
+    to?: string;
+}
+/** A source a session added (D2). */
+export interface DiarySourceAdded {
+    id: string;
+    title: string;
+}
+/** A story a session wrote (D2): `id` is whose it is (P…, F…, a house); `about` the people it tells of. */
+export interface DiaryStoryAdded {
+    id: string;
+    title: string;
+    status?: 'draft' | 'final';
+    about: DiaryWho[];
+}
+
 /** One session of a day. */
 export interface DiaryEntry {
     /** The session's id (N…): only a key, never shown. */
@@ -101,13 +141,16 @@ export interface DiaryEntry {
     state?: DiaryState;
     /** null: an older research without directions ("No direction"). */
     line: DiaryLine | null;
-    task?: { id: string; what: string; outcome?: DiaryOutcome };
+    task?: { id: string; what: string; outcome?: DiaryOutcome; awaits?: DiaryAwaits };
     about: DiaryWho[];
     searches: DiarySearch[];
     /** How many searches the session had (more than kept: "and N more"). */
     searchCount: number;
     persons: DiaryWho[];
     facts: DiaryFact[];
+    /** The sources it added and the stories it wrote (D2); none: an older research (the day's changes say them). */
+    sources?: DiarySourceAdded[];
+    stories?: DiaryStoryAdded[];
     result?: DiaryResultWord;
     interrupted: boolean;
     summary?: string;
@@ -125,6 +168,9 @@ export interface DiaryDay {
     tasksParked: number;
     persons: number;
     facts: number;
+    /** Different sources added and stories written that day (D2; an older research: none). */
+    sources?: number;
+    stories?: number;
     costUsd?: number;
     costPartial?: boolean;
     readersUsd?: number;
@@ -144,15 +190,23 @@ export interface Diary {
     line?: DiaryLine;
     /** Only when `days` is empty: the last day with work. */
     last?: string;
+    /** Asked brief (D1, `?brief=1`): no sentences of the days, no session's summary or next step, no search's findings. */
+    brief?: true;
 }
 
-export type DiaryReadCode = 'busy' | 'failed' | 'line-gone' | 'aborted';
+/** `range`: the bridge refused the period (400 `diary.range`): read it again by days. */
+export type DiaryReadCode = 'busy' | 'failed' | 'line-gone' | 'aborted' | 'range';
 export type DiaryResult = { ok: true; diary: Diary } | { ok: false; code: DiaryReadCode };
 
-/** What is asked: the newest day (none: the research's today), how many days back, one direction, the sentences' language. */
+/**
+ * What is asked: the newest day (none: the research's today), how many days back, one direction, the sentences'
+ * language; or (feature `diary.range`) the first day `from` to `day` (at most 92 days), `brief` without sentences.
+ */
 export interface DiaryQuery {
     day?: string;
     days?: number;
+    from?: string;
+    brief?: boolean;
     line?: string;
     lang?: string;
 }
@@ -236,14 +290,64 @@ function readSearch(v: unknown): DiarySearch | null {
     const question = diaryText(r.question, 400);
     const book = diaryText(rec(r.book)?.title, 200);
     const archive = diaryText(rec(r.archive)?.name, 200);
+    const bookId = book ? idOf(rec(r.book)?.id, 'B') : '';
+    const archiveId = archive ? idOf(rec(r.archive)?.id, 'R') : '';
     if (!question && !book && !archive) return null;
     const method = typeof r.method === 'string' && /^[a-z][a-z-]{0,30}$/.test(r.method) ? r.method : '';
     const pages = typeof r.pages === 'string' && /^\d{1,6}(-\d{1,6})?$/.test(r.pages.trim()) ? r.pages.trim() : '';
     const result = oneOf(DIARY_SEARCH_RESULTS, r.result);
     return {
         question, ...opt('method', method), ...(result ? { result } : {}), ...opt('book', book), ...opt('archive', archive),
-        ...opt('pages', pages), ...opt('years', cleanText(r.years, 40)),
+        ...opt('bookId', bookId), ...opt('archiveId', archiveId), ...opt('pages', pages), ...opt('years', cleanText(r.years, 40)),
     };
+}
+
+/** A record's id of the research with that letter (S…, B…, R…), else ''. */
+function idOf(v: unknown, letter: 'S' | 'B' | 'R'): string {
+    return typeof v === 'string' && v.length <= 12 && v[0] === letter && /^[A-Z]\d{1,9}$/.test(v) ? v : '';
+}
+
+/** Where a detail was found (Q1); nothing said: none. */
+function readWhere(v: unknown): DiaryWhere | undefined {
+    const r = rec(v);
+    if (!r) return undefined;
+    const book = diaryText(r.book, 200);
+    const archive = diaryText(r.archive, 200);
+    const w: DiaryWhere = {
+        ...opt('source', idOf(r.source, 'S')),
+        ...opt('book', book), ...opt('bookId', book ? idOf(r.bookId, 'B') : ''),
+        ...opt('archive', archive), ...opt('archiveId', archive ? idOf(r.archiveId, 'R') : ''),
+        ...opt('folio', cleanText(r.folio, 40)), ...opt('image', cleanText(r.image, 40)),
+    };
+    return Object.keys(w).length > 0 ? w : undefined;
+}
+
+/** What a waiting task waits for (Q2); an unknown kind: none (the outcome says "waiting"). */
+function readAwaits(v: unknown): DiaryAwaits | undefined {
+    const r = rec(v);
+    const kind = r ? oneOf(DIARY_AWAITS, r.kind) : undefined;
+    if (!r || !kind) return undefined;
+    const book = diaryText(r.book, 200);
+    return {
+        kind, ...opt('book', book), ...opt('bookId', book ? idOf(r.bookId, 'B') : ''),
+        ...opt('pages', cleanText(r.pages, 40)), ...opt('to', diaryText(r.to, 200)),
+    };
+}
+
+function readSource(v: unknown): DiarySourceAdded | null {
+    const r = rec(v);
+    const id = r ? idOf(r.id, 'S') : '';
+    const title = r ? diaryText(r.title, 300) : '';
+    return id && title ? { id, title } : null;
+}
+
+function readStory(v: unknown): DiaryStoryAdded | null {
+    const r = rec(v);
+    if (!r || typeof r.id !== 'string' || !ID_RE.test(r.id)) return null;
+    const title = diaryText(r.title, 300);
+    if (!title) return null;
+    const status = r.status === 'draft' || r.status === 'final' ? r.status : undefined;
+    return { id: r.id, title, ...(status ? { status } : {}), about: whos(r.about) };
 }
 
 function readFact(v: unknown): DiaryFact | null {
@@ -258,6 +362,8 @@ function readFact(v: unknown): DiaryFact | null {
         ...opt('date', cleanText(f.date, 60)), ...opt('place', diaryText(f.place, 200)),
         ...opt('value', diaryText(f.value, 200)), ...opt('label', diaryText(f.label, 100)),
         ...opt('source', diaryText(f.source, 200)),
+        ...((w) => (w ? { where: w } : {}))(readWhere(r.where)),
+        ...(Array.isArray(r.partners) && r.owner.startsWith('F') ? { partners: whos(r.partners, 8) } : {}),
     };
 }
 
@@ -267,8 +373,11 @@ function readEntry(v: unknown): DiaryEntry | null {
     if (!r || !started) return null;
     const t = rec(r.task);
     const what = t ? diaryText(t.what, 400) : '';
+    const outcome = t ? oneOf(DIARY_OUTCOMES, t.outcome) : undefined;
+    // What it waits for, only while it waits (Q2).
+    const awaits = outcome === 'waiting' ? readAwaits(t?.awaits) : undefined;
     const task = t && typeof t.id === 'string' && /^T\d{1,9}$/.test(t.id)
-        ? { id: t.id, what, ...(oneOf(DIARY_OUTCOMES, t.outcome) ? { outcome: t.outcome as DiaryOutcome } : {}) } : undefined;
+        ? { id: t.id, what, ...(outcome ? { outcome } : {}), ...(awaits ? { awaits } : {}) } : undefined;
     const searches = Array.isArray(r.searches) ? r.searches : [];
     const state = oneOf(DIARY_STATES, r.state);
     const result = oneOf(DIARY_RESULTS, r.result);
@@ -285,6 +394,9 @@ function readEntry(v: unknown): DiaryEntry | null {
         searchCount: Math.min(searches.length, 10_000),
         persons: whos(r.persons, 100),
         facts: list(r.facts, 200).map(readFact).filter((x): x is DiaryFact => !!x),
+        // An older research says neither (its day's changes stand in).
+        ...(Array.isArray(r.sources) ? { sources: list(r.sources, 200).map(readSource).filter((x): x is DiarySourceAdded => !!x) } : {}),
+        ...(Array.isArray(r.stories) ? { stories: list(r.stories, 200).map(readStory).filter((x): x is DiaryStoryAdded => !!x) } : {}),
         ...(result ? { result } : {}),
         interrupted: r.interrupted === true,
         ...opt('summary', diaryText(r.summary, 4000)),
@@ -305,6 +417,8 @@ function readDay(v: unknown): DiaryDay | null {
         day,
         sessions: count(r.sessions), tasksDone: count(r.tasksDone), tasksParked: count(r.tasksParked),
         persons: count(r.persons), facts: count(r.facts),
+        ...(typeof r.sources === 'number' ? { sources: count(r.sources) } : {}),
+        ...(typeof r.stories === 'number' ? { stories: count(r.stories) } : {}),
         ...(costUsd !== undefined ? { costUsd } : {}),
         ...(r.costPartial === true ? { costPartial: true } : {}),
         ...(readersUsd !== undefined ? { readersUsd } : {}),
@@ -322,22 +436,31 @@ export function readDiary(v: unknown): Diary | null {
     const to = diaryDay(r.to);
     if (!from || !to || from > to) return null;
     const seen = new Set<string>();
-    const days = r.days.slice(0, DIARY_DAYS_MAX).map(readDay).filter((d): d is DiaryDay => {
+    // A period (D1) holds up to 92 days.
+    const days = r.days.slice(0, DIARY_RANGE_MAX).map(readDay).filter((d): d is DiaryDay => {
         if (!d || seen.has(d.day)) return false;
         seen.add(d.day);
         return true;
     }).sort((a, b) => (a.day < b.day ? 1 : -1));
     const line = readLine(r.line);
     const last = days.length === 0 ? diaryDay(r.last) : null;
-    return { days, from, to, ...(line ? { line } : {}), ...(last ? { last } : {}) };
+    return { days, from, to, ...(line ? { line } : {}), ...(last ? { last } : {}), ...(r.brief === true ? { brief: true as const } : {}) };
 }
 
 /** The query of one read (`day=…&days=…&line=…&lang=…`). */
 export function diaryQuery(q: DiaryQuery): URLSearchParams {
     const p = new URLSearchParams();
     const day = q.day ? diaryDay(q.day) : null;
-    if (day) p.set('day', day);
-    if (q.days && q.days > 1) p.set('days', String(Math.min(DIARY_DAYS_MAX, Math.floor(q.days))));
+    const from = q.from ? diaryDay(q.from) : null;
+    // A period (D1): from–to (to: the day asked, else the research's today); never with days.
+    if (from) {
+        p.set('from', from);
+        if (day) p.set('to', day);
+    } else {
+        if (day) p.set('day', day);
+        if (q.days && q.days > 1) p.set('days', String(Math.min(DIARY_DAYS_MAX, Math.floor(q.days))));
+    }
+    if (q.brief) p.set('brief', '1');
     if (q.line && LINE_ID_RE.test(q.line)) p.set('line', q.line);
     if (q.lang && LANG_RE.test(q.lang)) p.set('lang', q.lang);
     return p;
@@ -358,6 +481,10 @@ export async function fetchDiary(base: string, q: DiaryQuery, signal?: AbortSign
             method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store', signal: ctl?.signal,
         });
         if (res.status === 503) return { ok: false, code: 'busy' };
+        if (res.status === 400 && q.from) {
+            const body = rec(await res.json().catch(() => null));
+            return { ok: false, code: body?.code === 'diary.range' ? 'range' : 'failed' };
+        }
         if (res.status === 404) {
             const body = rec(await res.json().catch(() => null));
             return { ok: false, code: body?.code === 'diary.line' ? 'line-gone' : 'failed' };
@@ -378,7 +505,7 @@ export function readDiaryResult(v: unknown): DiaryResult {
     const r = rec(v);
     if (!r) return { ok: false, code: 'failed' };
     if (r.ok !== true) {
-        const code = r.code === 'busy' || r.code === 'line-gone' || r.code === 'aborted' ? r.code : 'failed';
+        const code = r.code === 'busy' || r.code === 'line-gone' || r.code === 'aborted' || r.code === 'range' ? r.code : 'failed';
         return { ok: false, code };
     }
     const diary = readDiary(r.diary);
@@ -398,6 +525,15 @@ export function readDiaryQuery(v: unknown): DiaryQuery | null {
     if (r.days !== undefined) {
         if (typeof r.days !== 'number' || !Number.isInteger(r.days) || r.days < 1 || r.days > DIARY_DAYS_MAX) return null;
         out.days = r.days;
+    }
+    if (r.from !== undefined) {
+        const d = diaryDay(r.from);
+        if (!d || out.days !== undefined) return null;
+        out.from = d;
+    }
+    if (r.brief !== undefined) {
+        if (typeof r.brief !== 'boolean') return null;
+        if (r.brief) out.brief = true;
     }
     if (r.line !== undefined) {
         if (typeof r.line !== 'string' || !LINE_ID_RE.test(r.line)) return null;
@@ -517,10 +653,18 @@ export function periodDays(p: DiaryPeriod, today: string): DiaryPeriodDays {
     return { from, to, n, days: Array.from({ length: n }, (_, i) => shiftDay(to, -i)) };
 }
 
-/** One read of a period: the newest day asked and how many days back (none: the day alone). */
+/** One read of a period: the newest day asked and how many days back (none: the day alone); or from–day (`diary.range`), brief. */
 export interface DiaryPeriodRead {
     day?: string;
     days?: number;
+    from?: string;
+    brief?: true;
+}
+
+/** How the bridge reads a period: `range` (feature `diary.range`) in one read; `brief` without sentences, summaries and next steps. */
+export interface DiaryPeriodWay {
+    range?: boolean;
+    brief?: boolean;
 }
 
 /** How a period is read: 1–3 reads of at most 31 days, newest first; over 92 days: too long, nothing read. */
@@ -529,16 +673,22 @@ export type DiaryPeriodPlan = { reads: DiaryPeriodRead[] } | { tooLong: number }
 /**
  * The reads of a period. A day: the day (today: no day asked, so the answer says the research's today).
  * Up to 31 days: one read `day=to&days=n`; 32–92: reads of 31 days one after another back from `to`.
- * `known(day)`: a day already read (a read whose every day is known is left out).
+ * With `way.range` (feature `diary.range`, D1) a period of more days is one read `from=…&to=…`, `brief=1`
+ * when `way.brief` (only for more than a day). `known(day)`: a day already read (a read whose every day
+ * is known is left out).
  */
-export function periodReads(p: DiaryPeriod, today: string, known?: (day: string) => boolean): DiaryPeriodPlan {
+export function periodReads(p: DiaryPeriod, today: string, known?: (day: string) => boolean, way: DiaryPeriodWay = {}): DiaryPeriodPlan {
     if (p.kind === 'day') {
         const day = p.end && p.end < today ? p.end : '';
         if (day && known?.(day)) return { reads: [] };
         return { reads: [day ? { day } : {}] };
     }
-    const { to, n } = periodDays(p, today);
+    const { from, to, n, days } = periodDays(p, today);
     if (n > DIARY_RANGE_MAX) return { tooLong: n };
+    if (way.range) {
+        if (known && days.every(known)) return { reads: [] };
+        return { reads: [{ from, day: to, ...(way.brief && n > 1 ? { brief: true as const } : {}) }] };
+    }
     const reads: DiaryPeriodRead[] = [];
     for (let done = 0; done < n; done += DIARY_DAYS_MAX) {
         const day = shiftDay(to, -done);
@@ -547,6 +697,55 @@ export function periodReads(p: DiaryPeriod, today: string, known?: (day: string)
         reads.push({ day, days });
     }
     return { reads };
+}
+
+/** A period read: its days (newest first) as one answer; `byDays`: the bridge refused the range and it was read by days. */
+export type DiaryPeriodResult = { ok: true; diary: Diary; byDays: boolean } | { ok: false; code: DiaryReadCode } | { tooLong: number };
+
+/** Answers of a period put together: every day once, newest first, from the oldest asked to the newest. */
+export function joinDiaries(parts: readonly Diary[]): Diary | null {
+    if (parts.length === 0) return null;
+    const byDay = new Map<string, DiaryDay>();
+    for (const d of parts) for (const day of d.days) if (!byDay.has(day.day)) byDay.set(day.day, day);
+    const days = [...byDay.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
+    const from = parts.map(d => d.from).sort()[0];
+    const tos = parts.map(d => d.to).sort();
+    const to = tos[tos.length - 1] ?? from;
+    // The last day with work: said by the read reaching furthest back.
+    const last = days.length === 0 ? parts.find(d => d.from === from)?.last : undefined;
+    const line = parts.find(d => d.line)?.line;
+    return {
+        days, from, to, ...(line ? { line } : {}), ...(last ? { last } : {}),
+        ...(parts.every(d => d.brief) ? { brief: true as const } : {}),
+    };
+}
+
+/**
+ * A period read through the bridge (`read`: `fetchDiary` or the own window's ask): its reads one after another
+ * (`periodReads`), put together. With `way.range` one read; the bridge refusing it (400 `diary.range`, an older
+ * or stricter bridge) reads it again by days of 31, as without the feature. `q`: the direction and language.
+ * Nothing to read (every day `known`): an empty answer of the period.
+ */
+export async function readDiaryPeriod(read: (q: DiaryQuery) => Promise<DiaryResult>, p: DiaryPeriod, today: string,
+    q: { line?: string; lang?: string } = {}, way: DiaryPeriodWay = {}, known?: (day: string) => boolean): Promise<DiaryPeriodResult> {
+    const run = async (w: DiaryPeriodWay): Promise<DiaryPeriodResult> => {
+        const plan = periodReads(p, today, known, w);
+        if ('tooLong' in plan) return plan;
+        const parts: Diary[] = [];
+        for (const r of plan.reads) {
+            const got = await read({ ...r, ...q });
+            if (!got.ok) return got;
+            parts.push(got.diary);
+        }
+        const { from, to } = periodDays(p, today);
+        return { ok: true, diary: joinDiaries(parts) ?? { days: [], from, to }, byDays: false };
+    };
+    const got = await run(way);
+    if (way.range && 'ok' in got && !got.ok && got.code === 'range') {
+        const again = await run({});
+        return 'ok' in again && again.ok ? { ...again, byDays: true } : again;
+    }
+    return got;
 }
 
 /** The period moved by ‹ (-1) or › (+1): a week by 7 days, a month by 30, a range by its length; never past today (null: it does not move). */
@@ -938,7 +1137,7 @@ function read(key: string, q: DiaryQuery, then: (d: Diary) => void, again: () =>
                 return;
             }
             // A quiet refresh of today keeps what is shown.
-            if (!quiet) failed = { key, code: r.code, again };
+            if (!quiet) failed = { key, code: r.code === 'busy' ? 'busy' : 'failed', again };
             changed();
             return;
         }

@@ -9,7 +9,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     DIARY_RANGE_MAX, changesInDays, changesSince, daysBetween, diaryDaySince, diaryDaysSince, diaryPeriodLabel, diaryRangeLabel,
-    diaryTimeLabel, periodDays, periodLast, periodReads, shiftDay, shiftPeriod, type DiaryDay, type DiaryEntry, type DiaryPeriod,
+    diaryTimeLabel, joinDiaries, periodDays, periodLast, periodReads, readDiaryPeriod, shiftDay, shiftPeriod, type Diary, type DiaryDay,
+    type DiaryEntry, type DiaryPeriod, type DiaryQuery, type DiaryResult,
 } from '../research-diary.js';
 import { LAST_FOLLOWED_KEY, LAST_FOLLOWED_MAX, lastFollowed, noteLastFollowed } from '../live-last-followed.js';
 
@@ -81,6 +82,71 @@ describe('periodReads: how a period is read', () => {
         const last = periodLast(p, TODAY);
         expect(periodDays(last, TODAY)).toMatchObject({ from: '2026-08-31', to: TODAY, n: 92 });
         expect('reads' in periodReads(last, TODAY)).toBe(true);
+    });
+});
+
+describe('a period with diary.range (D1): one read, brief when asked, by days when refused', () => {
+    const range = (n: number): DiaryPeriod => ({ kind: 'range', end: TODAY, from: shiftDay(TODAY, -(n - 1)) });
+    const dayOf = (d: string): DiaryDay => ({ day: d, sessions: 1, tasksDone: 0, tasksParked: 0, persons: 0, facts: 0, summary: [], about: [], entries: [] });
+    /** A bridge answering each read with each of its days having work. */
+    const bridge = (refuse: boolean) => {
+        const asked: DiaryQuery[] = [];
+        const read = async (q: DiaryQuery): Promise<DiaryResult> => {
+            asked.push(q);
+            if (q.from && refuse) return { ok: false, code: 'range' };
+            const to = q.day ?? TODAY;
+            const from = q.from ?? shiftDay(to, -((q.days ?? 1) - 1));
+            const days: DiaryDay[] = [];
+            for (let d = to; d >= from; d = shiftDay(d, -1)) days.push(dayOf(d));
+            return { ok: true, diary: { days, from, to, ...(q.brief ? { brief: true as const } : {}) } };
+        };
+        return { asked, read };
+    };
+
+    it('periodReads: one read from–to for 2 to 92 days, brief only when asked and for more than a day; a day as without it', () => {
+        expect(periodReads(range(92), TODAY, undefined, { range: true })).toEqual({ reads: [{ from: '2026-08-31', day: TODAY }] });
+        expect(periodReads(range(40), TODAY, undefined, { range: true, brief: true })).toEqual({ reads: [{ from: '2026-10-22', day: TODAY, brief: true }] });
+        expect(periodReads(range(1), TODAY, undefined, { range: true, brief: true })).toEqual({ reads: [{ from: TODAY, day: TODAY }] });
+        expect(periodReads({ kind: 'day', end: '2026-11-26' }, TODAY, undefined, { range: true })).toEqual({ reads: [{ day: '2026-11-26' }] });
+        expect(periodReads(range(93), TODAY, undefined, { range: true })).toEqual({ tooLong: 93 });
+        expect(periodReads(range(40), TODAY, () => true, { range: true })).toEqual({ reads: [] });
+    });
+
+    it('readDiaryPeriod: 92 days in one read with the feature, three reads of 31 days without it, the same days', async () => {
+        const on = bridge(false);
+        const a = await readDiaryPeriod(on.read, range(92), TODAY, { line: 'G2', lang: 'cs' }, { range: true });
+        expect(on.asked).toEqual([{ from: '2026-08-31', day: TODAY, line: 'G2', lang: 'cs' }]);
+        const off = bridge(false);
+        const b = await readDiaryPeriod(off.read, range(92), TODAY, { lang: 'cs' });
+        expect(off.asked.map(q => q.days)).toEqual([31, 31, 30]);
+        if (!('ok' in a && a.ok) || !('ok' in b && b.ok)) throw new Error('not read');
+        expect(a.diary.days.map(d => d.day)).toEqual(b.diary.days.map(d => d.day));
+        expect(a.diary.days).toHaveLength(92);
+        expect([a.diary.from, a.diary.to, a.byDays]).toEqual(['2026-08-31', TODAY, false]);
+        expect([b.diary.from, b.diary.to]).toEqual(['2026-08-31', TODAY]);
+    });
+
+    it('refused (400 diary.range): read again by days, as without the feature', async () => {
+        const br = bridge(true);
+        const got = await readDiaryPeriod(br.read, range(40), TODAY, {}, { range: true, brief: true });
+        expect(br.asked).toEqual([{ from: '2026-10-22', day: TODAY, brief: true }, { day: TODAY, days: 31 }, { day: '2026-10-30', days: 9 }]);
+        expect('ok' in got && got.ok && got.byDays && got.diary.days.length).toBe(40);
+    });
+
+    it('a failed read fails the period; too long reads nothing', async () => {
+        const read = async (): Promise<DiaryResult> => ({ ok: false, code: 'busy' });
+        expect(await readDiaryPeriod(read, range(40), TODAY, {}, { range: true })).toEqual({ ok: false, code: 'busy' });
+        expect(await readDiaryPeriod(read, range(100), TODAY)).toEqual({ tooLong: 100 });
+    });
+
+    it('joinDiaries: each day once, newest first, the whole span, the last day with work of the oldest read', () => {
+        const x: Diary = { days: [dayOf('2026-11-30')], from: '2026-11-01', to: TODAY };
+        const y: Diary = { days: [dayOf('2026-10-20'), dayOf('2026-11-01')], from: '2026-10-01', to: '2026-10-31' };
+        expect(joinDiaries([x, y])).toMatchObject({ from: '2026-10-01', to: TODAY });
+        expect(joinDiaries([x, y])?.days.map(d => d.day)).toEqual(['2026-11-30', '2026-11-01', '2026-10-20']);
+        expect(joinDiaries([{ days: [], from: '2026-11-01', to: TODAY }, { days: [], from: '2026-10-01', to: '2026-10-31', last: '2026-09-02' }]))
+            .toEqual({ days: [], from: '2026-10-01', to: TODAY, last: '2026-09-02' });
+        expect(joinDiaries([])).toBeNull();
     });
 });
 

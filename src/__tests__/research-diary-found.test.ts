@@ -666,3 +666,131 @@ describe('the research\'s changes for the diary', () => {
         expect(diaryChangesIn(items, persons)[0].personRefs).toEqual(['P0090']);
     });
 });
+
+// ==================== Strom Research 1.39: where, partners, awaits, sources and stories (Q1, Q2, Q4, D2) ====================
+
+/** A day as Strom Research 1.39 says it (fictional): where with ids, a family's partners, what a task waits for, sources and stories. */
+function newShapeDay(): DiaryDay {
+    const tomas = { id: 'P0001', name: 'Tomas Melichárek' };
+    const ottilie = { id: 'P0002', name: 'Ottilie Melichárková' };
+    const kvido = { id: 'P0003', name: 'Kvido Zbořil', years: '1840–1901' };
+    const vranov = { source: 'S0042', book: 'Matriky 1840–1870', bookId: 'B3', archive: 'Archiv Dolní Vranov', archiveId: 'R2', image: '24' };
+    // The same archive under another name in another record: one chip by its id.
+    const vranovToo = { source: 'S0043', book: 'Census 1890', bookId: 'B4', archive: 'State archive Dolní Vranov', archiveId: 'R2' };
+    return dayOf([
+        entry('2026-11-30T08:00:00Z', {
+            line: G1, task: { id: 'T1', what: 'Find the marriage of Tomas', outcome: 'done' }, about: [tomas], persons: [kvido],
+            facts: [
+                fact('F0001', 'Tomas Melichárek & Ottilie Melichárková', 'MARR', { date: '1875', place: 'Dolní Vranov', where: vranov, partners: [tomas, ottilie] }),
+                fact('P0003', kvido.name, 'BIRT', { date: '1840', place: 'Dolní Vranov', where: vranov }),
+                fact('P0003', kvido.name, 'RESI', { date: '1890', where: vranovToo }),
+            ],
+            searches: [search('Death of Tomas', 'negative', { book: 'Matriky 1840–1870', bookId: 'B3', archive: 'Archiv Dolní Vranov', archiveId: 'R2' })],
+            sources: [{ id: 'S0042', title: 'Marriage Melichárek – Melichárková, 1875' }, { id: 'S0043', title: 'Census 1890, house 7' }],
+            stories: [{ id: 'F0001', title: 'The wedding of 1875', status: 'draft', about: [tomas, ottilie] }],
+        }),
+        entry('2026-11-30T09:00:00Z', {
+            line: G2, task: { id: 'T2', what: 'Ask the archive for the images', outcome: 'waiting', awaits: { kind: 'images', book: 'Matriky 1840–1870', bookId: 'B3', pages: '40–45' } },
+            about: [ottilie], sources: [{ id: 'S0042', title: 'Marriage Melichárek – Melichárková, 1875' }], stories: [],
+        }),
+        entry('2026-11-30T10:00:00Z', {
+            line: G2, task: { id: 'T2', what: 'Ask the archive for the images', outcome: 'waiting', awaits: { kind: 'letter', to: 'Archiv Dolní Vranov' } },
+            about: [ottilie], sources: [],
+            stories: [{ id: 'P0003', title: 'Kvido the miller', status: 'final', about: [kvido] }, { id: 'F0001', title: 'The wedding of 1875', status: 'final', about: [tomas, ottilie] }],
+        }),
+    ], { sources: 2, stories: 2 });
+}
+
+/** The day's changes as the app keeps them: the same source again, which the sessions already say (never counted twice). */
+const NEW_CHANGES: DiaryChangeIn[] = [
+    { text: 'New source: Marriage Melichárek – Melichárková, 1875', at: '2026-11-30T08:40:00Z', kind: 'sources', personRefs: ['P0001'], line: 'G1' },
+    { text: 'A story from the changes alone', at: '2026-11-30T08:50:00Z', kind: 'stories', personRefs: [], line: 'G1' },
+];
+
+describe('Strom Research 1.39 in the diary (Q1, Q2, Q4, D2)', () => {
+    it('sources and stories as the sessions say them, each once, agreeing with the day\'s counts; the changes do not add to them', () => {
+        const day = newShapeDay();
+        const x = diaryFoundOf([day], ALL, NEW_CHANGES);
+        expect(x.sources.map(c => [c.id, c.text, c.line, c.personRefs])).toEqual([
+            ['S0042', 'Marriage Melichárek – Melichárková, 1875', 'G1', ['P0001', 'P0002', 'P0003']],
+            ['S0043', 'Census 1890, house 7', 'G1', ['P0003']],
+        ]);
+        expect(x.stories.map(c => [c.id, c.personRefs])).toEqual([['F0001', ['P0001', 'P0002']], ['P0003', ['P0003']]]);
+        expect([x.sources.length, x.stories.length]).toEqual([day.sources, day.stories]);
+        // A direction: its sessions' sources and stories (one source added in both is in both).
+        expect(diaryFoundOf([day], { line: 'G2', kinds: [] }, NEW_CHANGES).sources.map(c => c.id)).toEqual(['S0042']);
+        expect(diaryFoundOf([day], { line: 'G2', kinds: [] }, NEW_CHANGES).stories.map(c => c.id)).toEqual(['P0003', 'F0001']);
+        // An older research's day (no sources nor stories said): the changes stand in, as before.
+        const old: DiaryDay = { ...day, entries: day.entries.map(({ sources: _s, stories: _t, ...e }) => e) };
+        expect(diaryFoundOf([old], ALL, NEW_CHANGES).sources.map(c => c.text)).toEqual([NEW_CHANGES[0].text]);
+        expect(diaryFoundOf([old], ALL, NEW_CHANGES).stories.map(c => c.text)).toEqual([NEW_CHANGES[1].text]);
+    });
+
+    it('a family\'s partners: the family once in Added, its partners kept for the links; the person filter by partner', () => {
+        const day = newShapeDay();
+        const x = diaryFoundOf([day], ALL, []);
+        const family = x.known.find(o => o.owner === 'F0001');
+        expect(family?.partners?.map(w => w.id)).toEqual(['P0001', 'P0002']);
+        const p2 = diaryFoundOf([day], { line: 'all', kinds: [], person: 'P0002' }, []);
+        expect(p2.known.map(o => o.owner)).toEqual(['F0001']);
+        expect(p2.stories.map(c => c.id)).toEqual(['F0001']);
+        expect(diaryFoundOf([day], { line: 'all', kinds: [], person: 'P0003' }, []).known).toEqual([]);
+        const bp = diaryByPerson([day], ALL, []);
+        expect(bp.persons.find(r => r.who?.id === 'F0001')?.partners?.map(w => w.name)).toEqual(['Tomas Melichárek', 'Ottilie Melichárková']);
+        expect(bp.persons.find(r => r.who?.id === 'P0003')?.stories.map(c => c.id)).toEqual(['P0003']);
+    });
+
+    it('where: book · archive · image as said; the archive and the book as chips by their ids, names shown', () => {
+        const day = newShapeDay();
+        const x = diaryFoundOf([day], ALL, []);
+        const kvido = x.persons.find(p => p.who.id === 'P0003');
+        expect(kvido?.facts.map(f => f.where)).toEqual(['Matriky 1840–1870 · Archiv Dolní Vranov · image 24', 'Census 1890 · State archive Dolní Vranov']);
+        expect(kvido?.where).toBe('');
+        const fc = diaryFilterCounts([day], ALL, [], 'found');
+        expect(fc.places.filter(p => p.place.kind !== 'place').map(p => [p.place.kind, p.place.id, p.place.name, p.n])).toEqual([
+            ['archive', 'R2', 'Archiv Dolní Vranov', 4],
+            ['book', 'B3', 'Matriky 1840–1870', 3],
+            ['book', 'B4', 'Census 1890', 2],
+        ]);
+        const byId = diaryFoundOf([day], { line: 'all', kinds: [], place: { kind: 'archive', name: 'Archiv Dolní Vranov', id: 'R2' } }, []);
+        expect(factsOf(byId).map(f => f.kind)).toEqual(['BIRT', 'RESI', 'MARR']);
+        expect(byId.vain).toHaveLength(1);
+        // Without an id (an older research) by name only.
+        const byName = diaryFoundOf([day], { line: 'all', kinds: [], place: { kind: 'archive', name: 'State archive Dolní Vranov' } }, []);
+        expect(factsOf(byName).map(f => f.kind)).toEqual(['RESI']);
+    });
+
+    it('waiting says what it waits for as its latest session says it', () => {
+        const x = diaryFoundOf([newShapeDay()], ALL, []);
+        expect(x.waiting.map(w => [w.taskId, w.awaits])).toEqual([['T2', { kind: 'letter', to: 'Archiv Dolní Vranov' }]]);
+        const one = diaryFound(dayOf([newShapeDay().entries[1]]), 'all');
+        expect(one.waiting[0].awaits).toEqual({ kind: 'images', book: 'Matriky 1840–1870', bookId: 'B3', pages: '40–45' });
+    });
+
+    it('every combination counts what it draws (K5.7), with the sources and stories of the sessions', () => {
+        const days = [newShapeDay()];
+        const kinds: DiaryKind[][] = [[], ['persons'], ['sources'], ['stories'], ['vain'], ['waiting']];
+        const places: (DiaryPlace | undefined)[] = [
+            undefined, { kind: 'archive', name: 'Archiv Dolní Vranov', id: 'R2' }, { kind: 'book', name: 'Census 1890', id: 'B4' }, { kind: 'place', name: 'vranov' },
+        ];
+        for (const line of ['all', 'G1', 'G2', 'none']) {
+            for (const k of kinds) {
+                for (const person of [undefined, 'P0001', 'P0002', 'P0003']) {
+                    for (const place of places) {
+                        for (const q of ['', 'wedding', 'census', 'xyzzy']) {
+                            checkCombination(days, { line, kinds: k, ...(place ? { place } : {}), ...(person ? { person } : {}) }, NEW_CHANGES, q);
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    it('a period: a source added on two days is one', () => {
+        const a = newShapeDay();
+        const b: DiaryDay = { ...newShapeDay(), day: '2026-11-29' };
+        const x = diaryFoundOf([a, b], ALL, []);
+        expect(x.sources.map(c => c.id)).toEqual(['S0042', 'S0043']);
+        expect(x.stories.map(c => c.id)).toEqual(['F0001', 'P0003']);
+    });
+});
