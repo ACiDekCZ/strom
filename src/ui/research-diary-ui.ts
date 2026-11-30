@@ -35,10 +35,18 @@ import {
 import {
     DIARY_KINDS, DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryCounts, type DiaryFilterCounts, type DiaryFilters, type DiaryFoundOf,
     type DiaryKind, type DiaryPersonRow, type DiaryPlace, type FoundFact, type VainSearch, type WaitingTask, diaryByPerson, diaryFoundOf,
-    diaryChangesIn, diaryChangesOf, diaryFilterCounts, diaryFiltersOn, diarySessionsOf,
+    diaryChangesIn, diaryChangesOf, diaryFilterCounts, diaryFiltersOn, diarySessionsOf, diaryHit,
 } from '../research-diary-found.js';
 import type { OverviewSourceKind } from '../research-overview-source.js';
-import { DIARY_RANGE_FEATURE } from '../research-link.js';
+import { DIARY_RANGE_FEATURE, DIARY_SEARCH_FEATURE } from '../research-link.js';
+import { PEOPLE_SEARCH_FEATURE } from '../device/device-research-data.js';
+import {
+    type WholeSearchShown, type WholeWay, askWholeSearch, onWholeSearchChange, resetWholeSearch, wholeQueryOk, wholeSearchShown,
+} from '../research-diary-search.js';
+import { foldSearch2, tokenize } from '../section-search-match.js';
+import { highlightHtml } from './table-view/table-filter.js';
+import { focusFirstSectionRow, overviewSearches, type SectionSearch } from './section-search.js';
+import { bindSheetSearch, searchSummaryEl } from './section-search-view.js';
 import { lastFollowed } from '../live-last-followed.js';
 import { uiModule } from './module.js';
 import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, periodChangeItems } from './research-ui.js';
@@ -125,9 +133,24 @@ let shownView: DiaryView = startView();
 /** Since when the diary is being read (0: it is not), for "Loading…" after LOADING_SHOWN_MS. */
 let loadingSince = 0;
 let loadingTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * The search of the period (spec 142 §21) while the section draws: what its rows must hold (none: no search) and its
+ * words folded for the marks. Its text is the field's (`overviewSearches`), kept while the overview is open.
+ */
+let searchHit: ReturnType<typeof diaryHit> | undefined;
+let searchWords: string[] = [];
+/** On a phone the field stands in place of the period row, opened by the magnifier (§21). */
+let phoneSearchOpen = false;
+/** The period searched, named for "Nothing for … in {period}", and the session (the whole search's bridge). */
+let searchAt: { period: string; s: LiveSession } | null = null;
 
 /** The overview closed (or another tree): nothing of the diary's view is kept. */
 export function resetDiaryView(): void {
+    phoneSearchOpen = false;
+    searchHit = undefined;
+    searchWords = [];
+    searchAt = null;
+    resetWholeSearch();
     toggledSessions.clear();
     allShown.clear();
     expandedLists.clear();
@@ -445,10 +468,10 @@ function diaryViewLabel(view: DiaryView): string {
 function diaryShownPersonIds(days: readonly DiaryDay[], view: DiaryView, f: DiaryFilters, changes: readonly DiaryChangeIn[]): PersonId[] {
     let refs: string[];
     if (view === 'persons') {
-        refs = diaryByPerson(days, f, changes).persons
+        refs = diaryByPerson(days, f, changes, searchHit).persons
             .flatMap(r => (r.family ? (r.partners ?? []).map(w => w.id) : r.who ? [r.who.id] : []));
     } else {
-        const x = diaryFoundOf(days, f, changes);
+        const x = diaryFoundOf(days, f, changes, searchHit);
         refs = [...x.persons.map(p => p.who.id), ...x.known.filter(k => !k.family).map(k => k.owner)];
     }
     return refs.map(r => diaryPerson(r)?.id).filter((id): id is PersonId => !!id);
@@ -458,6 +481,63 @@ function diaryShownPersonIds(days: readonly DiaryDay[], view: DiaryView, f: Diar
 function filtersOf(days: readonly DiaryDay[]): DiaryFilters {
     const line = days.length === 0 ? lineFilter : pickedLine(days.length === 1 ? days[0] : periodAsDay(days));
     return { line, kinds: [...kindsOn], ...(placeOn ? { place: placeOn } : {}), ...(personOn ? { person: personOn } : {}) };
+}
+
+/** One character folded as the search folds its words (`foldSearch2`), a space kept a space. */
+function diaryFold(ch: string): string {
+    return /\s/.test(ch) ? ' ' : foldSearch2(ch);
+}
+
+/** The search's text this drawing: what its rows must hold and the words to mark (a long word also short of its last letter). */
+function noteDiarySearch(text: string): void {
+    const toks = tokenize(text);
+    searchHit = toks.length > 0 ? diaryHit(text) : undefined;
+    searchWords = toks.flatMap(t => (t.t.length >= 5 ? [t.t, t.t.slice(0, -1)] : [t.t]));
+}
+
+/**
+ * The rows a view shows at the filters (`hit`: with the search), for "Found n of m": What happened its people,
+ * details' owners, sources, stories, searches in vain, waiting tasks and next steps; By person its people and what
+ * is about nobody; Sessions its sessions; Changes its changes.
+ */
+function viewRows(view: DiaryView, days: readonly DiaryDay[], f: DiaryFilters, ins: readonly DiaryChangeIn[], hit: ReturnType<typeof diaryHit> | undefined): number {
+    if (view === 'changes') return diaryChangesOf(ins, f, hit).length;
+    if (view === 'sessions') return diarySessionsOf(days, f, hit).reduce((n, g) => n + g.entries.length, 0);
+    if (view === 'persons') {
+        const bp = diaryByPerson(days, f, ins, hit);
+        return bp.persons.length + personItems(bp.none).length;
+    }
+    const x = diaryFoundOf(days, f, ins, hit);
+    return x.persons.length + x.known.length + x.sources.length + x.stories.length + x.vain.length + x.waiting.length + x.next.length;
+}
+
+/** Where the search's matches are marked: the rows, the sessions' heads, summaries and next steps (never the controls). */
+const MARK_IN = 'li, .research-overview__group-title, .dv-sess-summary, .dv-next';
+const MARK_NOT = 'mark, .dv-not-in-tree, .research-overview__group-more, .research-overview__search-empty';
+
+/** The search's words marked in what `root` shows (`mark.tv-hit`, as the Table marks them). */
+function markDiaryHits(root: HTMLElement): void {
+    if (searchWords.length === 0) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const p = n.parentElement;
+        if (!p || !n.nodeValue?.trim() || p.closest(MARK_NOT) || !p.closest(MARK_IN)) continue;
+        texts.push(n as Text);
+    }
+    for (const t of texts) {
+        const html = highlightHtml(t.nodeValue ?? '', searchWords, diaryFold);
+        if (!html.includes('<mark')) continue;
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        t.replaceWith(tpl.content);
+    }
+}
+
+/** How the whole research is searched (§21): its diary (`diary.search`), else its people's names (`people.search`); null: neither. */
+function wholeWayOf(s: LiveSession): WholeWay | null {
+    if (s.features?.includes(DIARY_SEARCH_FEATURE)) return 'diary';
+    return s.features?.includes(PEOPLE_SEARCH_FEATURE) ? 'people' : null;
 }
 
 /** The filters on, named for "Nothing for the filters: …" (the direction, the kinds, the place, the person). */
@@ -529,10 +609,32 @@ export const researchDiaryMethods = uiModule({
         const todayOnly = v.period.kind === 'day' && v.isToday;
         const changes = this.changesViewData(s, view === 'changes' && !todayOnly && !v.tooLong ? v.from : null, v.to);
         const summary = changes.device && changes.unseen > 0 ? strings.live.newChanges(changes.unseen) : diaryHeadSummary(label, v);
-        const host = liveSection(body, { ...fold, title: D.title, summary });
+        // The search of the period (§21): its text stays while the overview is open, folded or not.
+        const typed = overviewSearches.text('diary');
+        noteDiarySearch(typed);
+        searchAt = { period: diaryRangeLabel(v.from, v.to, lang, today), s };
+        onWholeSearchChange(() => {
+            const back = keepDiaryFocus();
+            this.renderResearchOverview();
+            back();
+        });
+        const host = liveSection(body, {
+            ...fold, title: D.title, summary, ...(fold.collapsed && typed.trim() ? { summaryEl: searchSummaryEl(typed) } : {}),
+        });
         host.classList.add('dv', 'research-overview__timeline');
         host.appendChild(this.diaryViewSwitch(view, mode));
-        host.appendChild(this.diaryPeriodRow(v, label, s, today));
+        // Its field under the period row whenever the section shows something; on a phone behind the magnifier.
+        const hasContent = typed !== '' || view === 'changes' || (v.days ?? v.oldDays ?? []).length > 0;
+        const search = !fold.collapsed && hasContent ? this.diarySearchField() : null;
+        if (search && mode === 'sheet' && phoneSearchOpen) host.appendChild(this.diarySearchRow(search));
+        else {
+            const row = host.appendChild(this.diaryPeriodRow(v, label, s, today));
+            if (search && mode === 'sheet') row.appendChild(this.diaryGlass(typed));
+            else if (search) {
+                search.mount(host);
+                bindSheetSearch(search);
+            }
+        }
         if (v.lineGone) host.appendChild(el('p', 'dv-note', D.lineGone));
         if (v.tooLong) {
             this.appendDiaryTooLong(host, v, label, mode, today);
@@ -624,17 +726,20 @@ export const researchDiaryMethods = uiModule({
         const ins = diaryChangesIn(items, DataManager.getData().persons);
         const days = v.days ?? v.oldDays ?? [];
         const f = filtersOf(days);
-        const kept = diaryChangesOf(ins, f);
+        const kept = diaryChangesOf(ins, f, searchHit);
         const at = new Map(ins.map((c, i) => [c, i]));
         const keptItems = kept.map(c => items[at.get(c) ?? -1]).filter((c): c is LiveChangeItem => !!c);
         this.appendDiaryControls(host, 'changes', days, f, ins, mode, keptItems.flatMap(c => c.personIds));
         const cut = v.period.kind === 'day' && v.isToday ? null : changesHeldSince(s, v.from);
         if (cut) host.appendChild(el('p', 'dv-since', D.changesSince(diaryTimeLabel(cut, getCurrentLanguage(), today))));
+        if (this.appendDiarySearchState(host, 'changes', days, f, ins, mode)) return;
         if (diaryFiltersOn(f) && kept.length === 0) {
             this.appendDiaryFiltersNone(host, f);
             return;
         }
-        this.appendChangesView(host, s, mode, { ...d, changes: keptItems }, seenNow, { byDay: v.n > 1, opened: diaryFiltersOn(f) });
+        // A search opens every group: what it found is to be seen.
+        this.appendChangesView(host, s, mode, { ...d, changes: keptItems }, seenNow, { byDay: v.n > 1, opened: diaryFiltersOn(f) || !!searchHit });
+        markDiaryHits(host);
     },
 
     /**
@@ -645,7 +750,7 @@ export const researchDiaryMethods = uiModule({
     appendDiaryControls(host: HTMLElement, view: DiaryView, days: readonly DiaryDay[], f: DiaryFilters, ins: readonly DiaryChangeIn[], mode: Mode,
         shownIds: readonly PersonId[]): void {
         const D = strings.live.diary;
-        const counts = diaryFilterCounts(days, f, ins, view);
+        const counts = diaryFilterCounts(days, f, ins, view, searchHit);
         this.appendDiaryLineChips(host, view, days, f, ins, counts, mode);
         const redraw = (focus: string): void => {
             this.renderResearchOverview();
@@ -777,6 +882,209 @@ export const researchDiaryMethods = uiModule({
     },
 
     /**
+     * The Diary's search field (spec 142 §21, the sections' `SectionSearch`): searched here, in what the period
+     * read, at each change; reads nothing. Emptied, the whole research's search ends too.
+     */
+    diarySearchField(): SectionSearch {
+        const D = strings.live.diary;
+        const search: SectionSearch = overviewSearches.ensure({
+            section: 'diary', mode: 'local', placeholder: D.searchPlaceholder, ariaLabel: D.searchAria, maxLength: 200,
+            onInput: (text) => {
+                if (!text.trim()) resetWholeSearch();
+                this.renderResearchOverview();
+            },
+            onCleared: () => {
+                resetWholeSearch();
+                this.renderResearchOverview();
+            },
+            onArrowDown: () => focusFirstSectionRow(search),
+        });
+        search.box.classList.add('dv-search');
+        return search;
+    },
+
+    /** A phone's magnifier in the period row (§21): opens the field in its place; a dot while a text searches. */
+    diaryGlass(typed: string): HTMLElement {
+        const D = strings.live.diary;
+        const b = el('button', 'dv-glass');
+        b.type = 'button';
+        b.dataset.diaryFocus = 'glass';
+        b.setAttribute('aria-label', D.searchPlaceholder);
+        b.title = D.searchPlaceholder;
+        b.insertAdjacentHTML('afterbegin', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            + 'stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>');
+        if (typed.trim()) b.classList.add('has-new');
+        b.onclick = () => {
+            phoneSearchOpen = true;
+            this.renderResearchOverview();
+            overviewSearches.get('diary')?.input.focus({ preventScroll: true });
+        };
+        return b;
+    },
+
+    /** A phone's field in place of the period row, with Close (the text stays searching; the period row comes back). */
+    diarySearchRow(search: SectionSearch): HTMLElement {
+        const D = strings.live.diary;
+        const row = el('div', 'dv-day is-search');
+        search.mount(row);
+        bindSheetSearch(search);
+        const close = row.appendChild(el('button', 'link-button dv-search-close', D.searchClose));
+        close.type = 'button';
+        close.dataset.diaryFocus = 'search-close';
+        close.onclick = () => {
+            phoneSearchOpen = false;
+            this.renderResearchOverview();
+            document.querySelector<HTMLElement>('#research-overview [data-diary-focus="glass"]')?.focus({ preventScroll: true });
+        };
+        return row;
+    },
+
+    /**
+     * Under the filters (§21): "Found n of m" (the view's rows, told a screen reader after a pause), or the frame of
+     * nothing for the text in the period with Clear search, the whole research's search and what it found. True:
+     * the frame was drawn, the view has nothing more to draw. A filter that keeps nothing even without the search
+     * says so itself (`appendDiaryFiltersNone`).
+     */
+    appendDiarySearchState(host: HTMLElement, view: DiaryView, days: readonly DiaryDay[], f: DiaryFilters, ins: readonly DiaryChangeIn[], mode: Mode): boolean {
+        const search = overviewSearches.get('diary');
+        if (!search) return false;
+        search.mountStatus(host);
+        if (!searchHit) {
+            search.silence();
+            return false;
+        }
+        const n = viewRows(view, days, f, ins, searchHit);
+        const m = viewRows(view, days, f, ins, undefined);
+        if (n > 0) {
+            search.announce(strings.live.sectionSearchFound(n, m));
+            return false;
+        }
+        if (diaryFiltersOn(f) && m === 0) {
+            search.silence();
+            return false;
+        }
+        this.appendDiarySearchNone(host, search, mode);
+        return true;
+    },
+
+    /**
+     * Nothing for the text in the period (§21, §11): the frame "Nothing for “…” in {period}." with the whole
+     * research's search (its diary with `diary.search`, else its people's names) and Clear search; under it what
+     * the whole search found. Through the bridge, no terminal: no mark.
+     */
+    appendDiarySearchNone(host: HTMLElement, search: SectionSearch, mode: Mode): void {
+        const D = strings.live.diary;
+        const q = search.text.trim();
+        const said = D.searchNone(searchAt?.period ?? '', q);
+        search.announce(said, false);
+        const box = host.appendChild(el('div', 'research-overview__search-empty'));
+        box.appendChild(el('span', 'research-overview__search-empty-text', said));
+        const s = searchAt?.s;
+        const way = s ? wholeWayOf(s) : null;
+        const whole = wholeSearchShown();
+        const asked = !!s && !!way && whole?.way === way;
+        const ask = (now: boolean, again = false): void => {
+            if (!s || !way) return;
+            askWholeSearch({ base: s.bridge.base, lang: getCurrentLanguage(), way, q, now, again });
+        };
+        if (s && way && !asked && wholeQueryOk(q, way)) {
+            const all = box.appendChild(el('button', 'link-button research-overview__search-all', way === 'diary' ? D.searchWhole : D.searchWholeNames));
+            all.type = 'button';
+            all.dataset.diaryFocus = 'search-whole';
+            all.onclick = () => {
+                ask(true);
+                this.renderResearchOverview();
+            };
+        }
+        const cancel = box.appendChild(el('button', 'link-button research-overview__search-cancel', strings.live.queueSearchCancel));
+        cancel.type = 'button';
+        cancel.onclick = () => search.clear();
+        if (!asked || !whole) return;
+        // Asked once: a new text is asked again after a pause of typing, never at each key.
+        if (whole.q !== q) ask(false);
+        this.appendWholeSearch(host, wholeSearchShown() ?? whole, q, mode, () => {
+            ask(true, true);
+            this.renderResearchOverview();
+        });
+    },
+
+    /**
+     * What the whole research's search found (§21): with D3 its matches, newest first, each opening its day with the
+     * same search; else the names (at most 8) with the note what is not searched. Loading, a failure with Try again,
+     * nothing found, a text the bridge refuses (400 diary.q).
+     */
+    appendWholeSearch(host: HTMLElement, w: WholeSearchShown, q: string, mode: Mode, again: () => void): void {
+        const D = strings.live.diary;
+        const box = host.appendChild(el('div', 'dv-found dv-whole'));
+        if (w.loading) {
+            box.appendChild(el('p', 'live-empty', D.searchWholeLoading)).setAttribute('role', 'status');
+            return;
+        }
+        const r = w.result;
+        if (!r) return;
+        if (!r.ok) {
+            if (r.code === 'aborted') return;
+            if (r.code === 'q') {
+                if (w.way === 'diary') box.appendChild(el('p', 'dv-note', D.searchWholeBad));
+                return;
+            }
+            box.appendChild(el('p', 'live-empty', r.code === 'busy' ? D.busy : D.failed));
+            const retry = box.appendChild(el('button', 'link-button', D.retry));
+            retry.type = 'button';
+            retry.dataset.diaryFocus = 'search-retry';
+            retry.onclick = again;
+            return;
+        }
+        const head = (text: string, n: number): void => {
+            box.appendChild(el('h4', 'dv-head', text)).appendChild(el('span', 'dv-head-n', ` · ${n}`));
+        };
+        if (r.way === 'people') {
+            if (r.people.length === 0) box.appendChild(el('p', 'live-empty', D.searchWholeNone(q)));
+            else {
+                head(D.searchWholeHead, r.people.length);
+                const ul = box.appendChild(el('ul', 'research-overview__rows'));
+                for (const p of r.people) {
+                    const who = ul.appendChild(el('li', 'research-overview__row dv-find'))
+                        .appendChild(el('span', 'research-overview__row-text'))
+                        .appendChild(el('span', 'dv-who'));
+                    who.appendChild(this.diaryWho({ id: p.id, name: p.name }, mode, true));
+                    if (p.span) who.append(' ', el('span', 'dv-status', p.span));
+                }
+            }
+            box.appendChild(el('p', 'dv-note', D.searchWholeNote));
+            markDiaryHits(box);
+            return;
+        }
+        const matches = r.found.matches;
+        if (matches.length === 0) {
+            box.appendChild(el('p', 'live-empty', D.searchWholeNone(q)));
+            return;
+        }
+        head(D.searchWholeFound, matches.length);
+        const ul = box.appendChild(el('ul', 'research-overview__rows dv-matches'));
+        const lang = getCurrentLanguage();
+        const today = localDay();
+        matches.forEach((m, i) => {
+            const li = ul.appendChild(el('li', 'research-overview__row dv-find dv-match'));
+            li.appendChild(el('span', 'research-overview__row-time', D.matchKind[m.kind]));
+            const text = li.appendChild(el('span', 'research-overview__row-text'));
+            const day = diaryDayLabel(m.day, today, lang, D);
+            // The day of the match opens with the same search (the period Day; the view and the filters stay).
+            const open = text.appendChild(el('button', 'link-button dv-match-open', m.text));
+            open.type = 'button';
+            open.dataset.diaryFocus = `match:${i}`;
+            open.title = D.matchOpen(day);
+            open.onclick = () => {
+                setDiaryPeriod({ kind: 'day', end: m.day });
+                overviewSearches.get('diary')?.input.focus({ preventScroll: true });
+            };
+            li.appendChild(el('span', 'dv-where dv-at', day));
+        });
+        if (r.found.more) box.appendChild(el('p', 'dv-note', D.searchWholeMore(matches.length)));
+        markDiaryHits(box);
+    },
+
+    /**
      * The views over the day row (spec 142 §18, §1): a segment of radios with a roving tab stop; ← → Home End
      * switch and move the focus. Switching reads nothing and keeps the day, the direction and what is unfolded.
      */
@@ -825,9 +1133,11 @@ export const researchDiaryMethods = uiModule({
         const { items, ins } = periodChanges(s, draw);
         const f = filtersOf(draw.days);
         if (live) this.appendDiaryControls(host, view, draw.days, f, ins, mode, diaryShownPersonIds(draw.days, view, f, ins));
+        if (live && this.appendDiarySearchState(host, view, draw.days, f, ins, mode)) return;
         if (view === 'persons') this.appendDiaryByPerson(host, draw, f, ins, mode, live);
         else if (view === 'sessions') this.appendDiarySessions(host, draw.days, mode, live, f, draw.multi);
         else this.appendDiaryFound(host, draw, f, items, ins, mode, live, s);
+        markDiaryHits(host);
     },
 
     /**
@@ -841,7 +1151,7 @@ export const researchDiaryMethods = uiModule({
         const days = draw.days;
         const pick = filters.line;
         const groups = lineGroups(days.length === 1 ? days[0] : periodAsDay(days));
-        const f = diaryFoundOf(days, filters, ins);
+        const f = diaryFoundOf(days, filters, ins, searchHit);
         const listKey = (list: string): string => `${periodKey(days)}:${pick}:${list}`;
         if (diaryFiltersOn(filters) && f.persons.length + f.known.length + f.sources.length + f.stories.length + f.vain.length + f.waiting.length + f.next.length === 0) {
             this.appendDiaryFiltersNone(host, filters);
@@ -929,13 +1239,13 @@ export const researchDiaryMethods = uiModule({
         // A period: its days as one for the directions.
         const whole = days.length === 1 ? days[0] : periodAsDay(days);
         const groups = lineGroups(whole);
-        const byDay = diarySessionsOf(days, filters);
+        const byDay = diarySessionsOf(days, filters, searchHit);
         const total = byDay.reduce((n, g) => n + g.entries.length, 0);
         if (diaryFiltersOn(filters) && total === 0) {
             this.appendDiaryFiltersNone(host, filters);
             return;
         }
-        const c = !diaryFiltersOn(filters) ? daysCounts(days) : diaryFoundOf(days, filters, []).counts;
+        const c = !diaryFiltersOn(filters) && !searchHit ? daysCounts(days) : diaryFoundOf(days, filters, [], searchHit).counts;
         const counts = host.appendChild(el('p', 'dv-counts', diaryCountsText(c)));
         if (topPrefs()['month.price'] && mode !== 'sheet' && c.costUsd !== undefined) {
             counts.append(' · ');
@@ -993,8 +1303,8 @@ export const researchDiaryMethods = uiModule({
     appendDiaryByPerson(host: HTMLElement, draw: DiaryDraw, filters: DiaryFilters, ins: readonly DiaryChangeIn[], mode: Mode, live: boolean): void {
         const D = strings.live.diary;
         const days = draw.days;
-        const f = diaryFoundOf(days, filters, ins);
-        const bp = diaryByPerson(days, filters, ins);
+        const f = diaryFoundOf(days, filters, ins, searchHit);
+        const bp = diaryByPerson(days, filters, ins, searchHit);
         const listKey = (list: string): string => `${periodKey(days)}:${filters.line}:${list}`;
         if (diaryFiltersOn(filters) && bp.persons.length === 0 && personItems(bp.none).length === 0) {
             this.appendDiaryFiltersNone(host, filters);
@@ -1122,6 +1432,9 @@ export const researchDiaryMethods = uiModule({
     appendDiaryNothing(host: HTMLElement, f: DiaryFoundOf, days: readonly DiaryDay[], mode: Mode, live: boolean): void {
         const D = strings.live.diary;
         if (f.persons.length + f.known.length + f.sources.length + f.stories.length > 0) return;
+        // Only kinds of no find picked (In vain, Waiting), or a search: what was found is left out by choice, not missing (§11).
+        if (kindsOn.length > 0 && !kindsOn.some(k => k === 'persons' || k === 'sources' || k === 'stories')) return;
+        if (searchHit) return;
         host.appendChild(el('p', 'live-empty dv-nothing', D.nothingNew));
         if (f.vain.length + f.waiting.length === 0 && days.some(d => d.entries.length > 0)) {
             const go = host.appendChild(el('button', 'link-button dv-to-sessions', D.toSessions));
@@ -1319,9 +1632,9 @@ export const researchDiaryMethods = uiModule({
         const picked = f.line;
         if (counts.lines.length < 2 && picked === 'all') return;
         const all: DiaryFilters = { ...f, line: 'all' };
-        const allN = view === 'changes' ? diaryChangesOf(ins, all).length
-            : view === 'sessions' ? diarySessionsOf(days, all).reduce((n, g) => n + g.entries.length, 0)
-                : diaryFoundOf(days, all, ins).persons.length;
+        const allN = view === 'changes' ? diaryChangesOf(ins, all, searchHit).length
+            : view === 'sessions' ? diarySessionsOf(days, all, searchHit).reduce((n, g) => n + g.entries.length, 0)
+                : diaryFoundOf(days, all, ins, searchHit).persons.length;
         const names = new Map<string, string>();
         for (const d of days) for (const e of d.entries) if (e.line) names.set(e.line.id, e.line.name);
         const nameOf = (key: string, name: string): string => (key === 'none' ? strings.live.knowsGroupNoLine

@@ -919,34 +919,53 @@ function esc(text: string): string {
 /**
  * A text as HTML with the search's matches in `<mark class="tv-hit">`
  * (folded query; diacritics and case ignored, the original letters kept).
+ * Several words (the Research overview's Diary, spec 142 §21): each one's
+ * matches marked, overlapping ones as one mark; `fold` folds one character
+ * the way the words were folded.
  */
-export function highlightHtml(text: string, q: string): string {
-    if (!q || !text) return esc(text);
+export function highlightHtml(text: string, q: string | readonly string[], fold: (ch: string) => string = foldText): string {
+    const words = (typeof q === 'string' ? [q] : q).filter(w => w.length > 0);
+    if (words.length === 0 || !text) return esc(text);
     // The folded text and where each of its characters comes from.
     let f = '';
     const from: number[] = [];
     let i = 0;
     for (const ch of text) {
-        const part = foldText(ch);
+        const part = fold(ch);
         for (let k = 0; k < part.length; k++) from.push(i);
         f += part;
         i += ch.length;
     }
     from.push(text.length);
+    const ranges: [number, number][] = [];
+    for (const w of words) {
+        let last = 0;
+        let at = f.indexOf(w);
+        while (at >= 0) {
+            const a = from[at];
+            const endF = at + w.length;
+            // The match ends after the original character holding its last folded one.
+            let b = from[endF];
+            if (b === undefined || b <= a) b = text.length;
+            if (a >= last) {
+                ranges.push([a, b]);
+                last = b;
+            }
+            at = f.indexOf(w, endF);
+        }
+    }
+    ranges.sort((x, y) => x[0] - y[0] || y[1] - x[1]);
+    const merged: [number, number][] = [];
+    for (const r of ranges) {
+        const prev = merged[merged.length - 1];
+        if (prev && r[0] < prev[1]) prev[1] = Math.max(prev[1], r[1]);
+        else merged.push([r[0], r[1]]);
+    }
     let out = '';
     let last = 0;
-    let at = f.indexOf(q);
-    while (at >= 0) {
-        const a = from[at];
-        const endF = at + q.length;
-        // The match ends after the original character holding its last folded one.
-        let b = from[endF];
-        if (b === undefined || b <= a) b = text.length;
-        if (a >= last) {
-            out += esc(text.slice(last, a)) + `<mark class="tv-hit">${esc(text.slice(a, b))}</mark>`;
-            last = b;
-        }
-        at = f.indexOf(q, endF);
+    for (const [a, b] of merged) {
+        out += esc(text.slice(last, a)) + `<mark class="tv-hit">${esc(text.slice(a, b))}</mark>`;
+        last = b;
     }
     return out + esc(text.slice(last));
 }

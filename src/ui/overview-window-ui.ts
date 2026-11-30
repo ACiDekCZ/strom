@@ -10,7 +10,9 @@ import { DataManager } from '../data.js';
 import { storedResearchBridge } from '../research-device.js';
 import { TreeManager } from '../tree-manager.js';
 import type { PersonId, TreeId } from '../types.js';
-import { LOG_SINCE_FEATURE, researchTaskRef, type ResearchLinkParams } from '../research-link.js';
+import { DIARY_SEARCH_FEATURE, LOG_SINCE_FEATURE, researchTaskRef, type ResearchLinkParams } from '../research-link.js';
+import { PEOPLE_SEARCH_FEATURE } from '../device/device-research-data.js';
+import { fetchWholeSearch, type WholeResult } from '../research-diary-search.js';
 import { waitingFileWritable } from '../research-waiting-write.js';
 import { pendingHypothesesOf } from '../research-hypothesis-wait.js';
 import { acceptBatch } from '../research-hypothesis-waiting.js';
@@ -437,6 +439,12 @@ export const overviewWindowMethods = uiModule({
                 // A page of a period's changes from this window's bridge (log.since), as the docked overview reads it.
                 if (!s || !s.features?.includes(LOG_SINCE_FEATURE)) return Promise.resolve<LogPage>({ ok: false, code: 'failed' });
                 return fetchLogPage(s.bridge.log, a.args.since, a.args.until);
+            }
+            case 'diary-search': {
+                // The Diary's search in the whole research from this window's bridge, as the docked overview asks it.
+                const feature = a.args.way === 'diary' ? DIARY_SEARCH_FEATURE : PEOPLE_SEARCH_FEATURE;
+                if (!s || !s.features?.includes(feature)) return Promise.resolve<WholeResult>({ ok: false, code: 'failed' });
+                return fetchWholeSearch(s.bridge.base, a.args.way, a.args.q, a.args.lang);
             }
         }
     },

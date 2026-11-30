@@ -28786,6 +28786,43 @@
         .dv-clear { flex: none; padding: 0; font-size: 13px; }
         .dv-state .research-overview__older { margin: 0; }
         .dv-period-last { padding: 0; font-size: 13px; }
+        /* The Diary's search (spec 142 §21): the section's field under the period row; on a phone a magnifier in the row
+           opens it in the row's place with Close (a dot while a text searches); the whole research's matches under the frame
+           of nothing found, each opening its day. The matches marked as the Table marks them (mark.tv-hit). */
+        .dv-search.research-overview__section-search { margin: 4px 0 6px; }
+        .dv-search .research-overview__section-search-icon { color: var(--text-faint); }
+        .dv-search .research-overview__section-search-clear { width: 28px; height: 28px; }
+        .dv-glass {
+            position: relative; flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
+            width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-light); cursor: pointer;
+        }
+        .dv-glass:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-md); }
+        .dv-day > .dv-day-today + .dv-glass { margin-left: 4px; }
+        .dv-glass.has-new::after {
+            content: ''; position: absolute; top: 10px; right: 10px; width: 7px; height: 7px; border-radius: 50%;
+            background: var(--primary); box-shadow: 0 0 0 2px var(--surface);
+        }
+        @media (hover: hover) { .dv-glass:hover { color: var(--text); } }
+        .dv-search-close { flex: none; padding: 0 4px; min-height: 44px; }
+        .dv-day.is-search > .dv-search { flex: 1 1 auto; min-width: 0; margin: 0; }
+        .dv-whole { margin-top: 4px; }
+        .dv-whole > .live-empty { margin: 4px 0; }
+        .dv-found .research-overview__row.dv-match { grid-template-columns: minmax(52px, max-content) minmax(0, 1fr) auto; }
+        .dv-match > .research-overview__row-time { color: var(--text-light); }
+        .dv-match > .dv-at { text-align: right; white-space: nowrap; }
+        .dv-match-open { padding: 0; font-size: 13px; text-align: left; overflow-wrap: anywhere; }
+        .dv-whole .dv-status { color: var(--text-light); font-size: 12px; }
+        @media (pointer: coarse) {
+            .dv-match-open, .research-overview__search-empty .link-button { min-height: 44px; }
+            .dv-search .research-overview__section-search-clear { width: 44px; height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .dv-found .research-overview__row.dv-match { grid-template-columns: minmax(0, 1fr) auto; }
+            .dv-match > .research-overview__row-time { display: none; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .dv-day.is-search { margin: 2px 0 4px; }
+        }
         .live-sec-menu__item[hidden], .live-sec-menu__sub[hidden] { display: none; }
         .live-sec-menu__sub {
             padding: 8px 10px 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;

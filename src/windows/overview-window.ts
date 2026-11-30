@@ -471,7 +471,12 @@ export type OverviewAction =
      * One page of the research's changes of a period (spec 142 D4 in the window, feature `log.since`): asked by
      * the main window of its bridge's /log?since=&until= and answered (`LogPage`: the commits and `cut`, or why it failed).
      */
-    | { action: 'log-read'; args: { since: string; until: string } };
+    | { action: 'log-read'; args: { since: string; until: string } }
+    /**
+     * The Diary's search in the whole research (spec 142 §21, D3 in the window): asked by the main window of its
+     * bridge's /diary/search (`way` diary) or /people?q= (`way` people) and answered (`WholeResult`).
+     */
+    | { action: 'diary-search'; args: { way: 'diary' | 'people'; q: string; lang: string } };
 
 export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
@@ -483,7 +488,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'waiting-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'research-link',
-    'queue-list', 'queue-order', 'diary-read', 'log-read',
+    'queue-list', 'queue-order', 'diary-read', 'log-read', 'diary-search',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -678,6 +683,13 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             const iso = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(v)
                 && Number.isFinite(Date.parse(v));
             return iso(a.since) && iso(a.until) ? { action, args: { since: a.since, until: a.until } } : null;
+        }
+        case 'diary-search': {
+            // A text of at most 200 characters, the app's language; the bridge checks the rest (400 diary.q).
+            if (a.way !== 'diary' && a.way !== 'people') return null;
+            if (typeof a.q !== 'string' || !a.q.trim() || a.q.length > 200) return null;
+            const lang = typeof a.lang === 'string' && /^[a-z]{2}$/.test(a.lang) ? a.lang : '';
+            return { action, args: { way: a.way, q: a.q, lang } };
         }
         case 'queue-list': {
             const filter = queueFilter(a.filter);

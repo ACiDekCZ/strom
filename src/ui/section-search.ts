@@ -1,7 +1,8 @@
 /**
  * The search field of a section of the Research overview (spec 083 §3): the
  * Queue's (spec 052, searched by the research through its bridge: `remote`),
- * Awaiting action's and What the research knows' (searched here: `local`).
+ * Awaiting action's, What the research knows' and the Diary's (spec 142 §21;
+ * searched here: `local`).
  *
  * Each section has its own field and text, kept by the overview's registry
  * from its opening to its closing; nothing of it is stored. The overview is
@@ -11,7 +12,7 @@
 
 import { strings } from '../strings.js';
 
-export type SearchSection = 'queue' | 'waiting' | 'knows';
+export type SearchSection = 'queue' | 'waiting' | 'knows' | 'diary';
 export type SectionSearchMode = 'remote' | 'local';
 
 export interface SectionSearchOpts {
@@ -41,6 +42,7 @@ const PREFIX: Record<SearchSection, string> = {
     queue: 'research-overview__queue-search',
     waiting: 'research-overview__section-search',
     knows: 'research-overview__section-search',
+    diary: 'research-overview__section-search',
 };
 
 const GLASS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'

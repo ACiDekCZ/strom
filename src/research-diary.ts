@@ -269,7 +269,8 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined 
 const list = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
 const opt = <K extends string>(key: K, v: string): { [P in K]?: string } => (v ? { [key]: v } as { [P in K]?: string } : {});
 
-function readWho(v: unknown): DiaryWho | null {
+/** A person named by the research (`{id, name, years?}`), checked; null when not one. */
+export function readWho(v: unknown): DiaryWho | null {
     const r = rec(v);
     if (!r || typeof r.id !== 'string' || !ID_RE.test(r.id)) return null;
     const name = diaryText(r.name, 200);
