@@ -8,7 +8,8 @@
  * with the day's counts (no summary sentences in any view), ‹ ›
  * over the days with work (a day without work and its "Last day with work"),
  * several directions grouped and filtered, a day of 40 sessions, a bridge
- * that fails, and a research without `diary` (Changes alone, no views). A fake bridge with
+ * that fails, a research without `diary` (Changes alone, no views), and what Strom Research 1.39 adds (where, partners,
+ * awaits, the sessions' sources and stories, a day older than /log reaches read of the period). A fake bridge with
  * invented data; the day is the research's (`to` of the answer), not the
  * clock's.
  */
@@ -86,9 +87,10 @@ async function fakeDiary(page: Page, days: Record<string, Day>): Promise<Diary> 
         d.reads.push(q.toString());
         const json = (body: unknown, status = 200) => route.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(body) });
         if (d.fail) return json({ ok: false, code: 'diary.failed' }, 500);
-        const to = q.get('day') ?? TODAY;
+        // A period (diary.range): from–to; else back from the day.
+        const to = q.get('to') ?? q.get('day') ?? TODAY;
         const n = Number(q.get('days') ?? 1);
-        const from = new Date(Date.parse(`${to}T00:00:00Z`) - (n - 1) * 86_400_000).toISOString().slice(0, 10);
+        const from = q.get('from') ?? new Date(Date.parse(`${to}T00:00:00Z`) - (n - 1) * 86_400_000).toISOString().slice(0, 10);
         const line = q.get('line');
         const inRange = Object.keys(days).filter(k => k >= from && k <= to).sort().reverse()
             .map(k => (line ? { ...days[k], entries: (days[k].entries as { line: { id: string } | null }[]).filter(e => e.line?.id === line) } : days[k]))
@@ -532,5 +534,114 @@ test.describe('the research diary in the overview\'s own window', () => {
         // The day came along with the window: not read again (and the window never asks the bridge).
         expect(d.reads.length).toBe(asked);
         expect(fromWindow).toEqual([]);
+    });
+});
+
+/** A day as Strom Research 1.39 says it: where a detail was found, a family's partners, what a task waits for, the sources and stories of the sessions. */
+function newFieldsDay(): Day {
+    return {
+        day: TODAY, sessions: 3, tasksDone: 1, tasksParked: 0, persons: 1, facts: 2, sources: 1, stories: 1, summary: [], about: [],
+        entries: [
+            session(`${TODAY}T08:00:00Z`, {
+                id: 'N0601', line: TALVANENS, result: 'found', task: { id: 'T0601', what: 'Marriage of Josef Fíšek', outcome: 'done' },
+                persons: [{ id: 'P0601', name: 'Kaarlo Talvanen', years: '1862–' }],
+                facts: [
+                    { owner: 'P0601', name: 'Kaarlo Talvanen', fact: { id: 'E0601', kind: 'BIRT', status: 'proven', date: '2 FEB 1862', source: 'Baptism of Kaarlo Talvanen, 1862' },
+                        where: { source: 'S0602', book: 'Dolní Vranov 3', bookId: 'B0003', archive: 'Land archive', archiveId: 'R0001', image: '24' } },
+                    { owner: 'F0001', name: 'Josef Fíšek & Anna Svobodová', fact: { id: 'E0602', kind: 'MARR', status: 'proven', date: '1864', place: 'Smrkov' },
+                        partners: [{ id: 'P0001', name: 'Josef Fíšek' }, { id: 'P0002', name: 'Anna Svobodová' }] },
+                ],
+                sources: [{ id: 'S0601', title: 'Marriage Fíšek – Svobodová, 1864' }],
+                stories: [{ id: 'F0001', title: 'The wedding in Smrkov', status: 'draft', about: [{ id: 'P0001', name: 'Josef Fíšek' }, { id: 'P0002', name: 'Anna Svobodová' }] }],
+            }),
+            session(`${TODAY}T10:00:00Z`, {
+                id: 'N0602', line: TALVANENS, sources: [], stories: [],
+                task: { id: 'T0602', what: 'Births of Dolní Vranov 9', outcome: 'waiting', awaits: { kind: 'images', book: 'Dolní Vranov 9', bookId: 'B0009', pages: '40–45' } },
+            }),
+            session(`${TODAY}T11:00:00Z`, {
+                id: 'N0603', line: TALVANENS, sources: [], stories: [],
+                task: { id: 'T0603', what: 'Deaths of Dolní Vranov', outcome: 'waiting', awaits: { kind: 'letter', to: 'Land archive' } },
+            }),
+        ],
+    };
+}
+
+/** The changes of that day as the research's history says them: another source, which the sessions do not name (not drawn). */
+const NEW_FIELDS_LOG = { entries: [
+    { head: 'h1', at: `${TODAY}T09:30:00Z`, what: ['+S0031 Census 1890'], task: 'T0601', text: ['New source: Census 1890, house 7'], kinds: ['source'] },
+] };
+
+/** 500 commits back to 19 November (all /log gives: today in it whole) and three of 18 November only a period's /log has. */
+function longHistory(): { entries: Record<string, unknown>[] } {
+    const todays = Array.from({ length: 500 }, (_, i) => ({
+        head: `t${i}`, at: new Date(Date.parse(`${TODAY}T13:00:00Z`) - i * 300_000).toISOString(), what: [`note ${i}`], task: '', text: [`Note ${i}`], kinds: ['other'],
+    }));
+    const older = [
+        { head: 'o3', at: '2026-11-18T15:00:00Z', what: ['+S0041'], task: 'T0204', text: ['New source: Census 1880 Lhota'], kinds: ['source'] },
+        { head: 'o2', at: '2026-11-18T12:00:00Z', what: ['+S0042'], task: 'T0203', text: ['New source: Register Smrkov 1880'], kinds: ['source'] },
+        { head: 'o1', at: '2026-11-18T10:00:00Z', what: ['+S0043'], task: 'T0202', text: ['New source: Land register of Lhota'], kinds: ['source'] },
+    ];
+    return { entries: [...todays, ...older] };
+}
+
+test.describe('the research diary: Strom Research 1.39', () => {
+    test.use({ timezoneId: 'UTC' });
+    test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date(`${TODAY}T14:00:00Z`)); });
+
+    const found = (page: Page) => section(page).locator('.dv-found');
+
+    test('where from where, a family\'s partners as links, what waiting waits for, the sources and stories of the sessions', async ({ page }) => {
+        await followManaged(page, { features: [...FEATURES, 'diary.range', 'log.since'], log: NEW_FIELDS_LOG });
+        await fakeDiary(page, { [TODAY]: newFieldsDay() });
+        await openOverview(page);
+        await expect(found(page).locator('.dv-head')).toHaveText([/^Found · 1 new person/, 'Sources · 1', 'Stories · 1', 'Waiting · 2']);
+        const lists = found(page).locator(':scope > .research-overview__rows');
+        // Where: the book, the archive and the image the research says (not the record's title).
+        const kaarlo = lists.nth(0).locator(':scope > li').nth(0);
+        await expect(kaarlo.locator(':scope > .dv-at')).toHaveText('Dolní Vranov 3 · Land archive · image 24');
+        // The family: its partners as links into the tree.
+        const family = lists.nth(1).locator(':scope > li').nth(0).locator('.dv-family');
+        await expect(family).toHaveText('Josef Fíšek & Anna Svobodová');
+        await expect(family.locator('.live-person-link')).toHaveText(['Josef Fíšek', 'Anna Svobodová']);
+        // Sources and stories as the sessions say them; the history's other source is not drawn (each once).
+        await expect(lists.nth(2).locator('.research-overview__row-text')).toHaveText(['Marriage Fíšek – Svobodová, 1864']);
+        await expect(lists.nth(2).locator('.dv-at')).toHaveText(/^9:00/);
+        await expect(lists.nth(3).locator('.research-overview__row-text')).toHaveText(['The wedding in Smrkov']);
+        // Waiting: what for, with the book, the images and whom it was written to.
+        const wait = lists.nth(4).locator(':scope > li');
+        await expect(wait.locator('.dv-q')).toHaveText(['Births of Dolní Vranov 9 – waiting for images', 'Deaths of Dolní Vranov – waiting for a reply to a letter']);
+        await expect(wait.nth(0).locator('.dv-where')).toHaveText('Dolní Vranov 9 · images 40–45');
+        await expect(wait.nth(1).locator('.dv-where')).toHaveText('to: Land archive');
+        expect(await section(page).innerText()).not.toMatch(/\b[PTNGQFSERB]\d{3,}\b/);
+    });
+
+    test('a day older than /log reaches: its changes read of the period, page by page', async ({ page }) => {
+        const b = await followManaged(page, { features: [...FEATURES, 'log.since'], log: longHistory(), logPage: 2 });
+        await fakeDiary(page, { [TODAY]: today(), '2026-11-18': lines('2026-11-18') });
+        await openOverview(page);
+        await section(page).locator('[data-diary-focus="prev"]').click();
+        await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
+        await views(page).nth(2).click();
+        // The day's three changes (each once, folded under their tasks), counted by the filter chips.
+        await expect(section(page)).toContainText('All 3');
+        await expect(section(page)).toContainText('Sources 3');
+        await expect(section(page)).toContainText('12:00 PM – 12:00 PM · 1');
+        // Two pages: the second until the oldest of the first (its edge commit once).
+        const periods = b.logReads.filter(q => q.includes('since='));
+        expect(periods).toHaveLength(2);
+        expect(new URLSearchParams(periods[0]).get('since')).toBe('2026-11-18T00:00:00.000Z');
+        expect(new URLSearchParams(periods[0]).get('until')).toBe('2026-11-18T23:59:59.999Z');
+        expect(new URLSearchParams(periods[1]).get('until')).toBe('2026-11-18T12:00:00Z');
+    });
+
+    test('without log.since: the day shows what /log gave (nothing older), no period asked', async ({ page }) => {
+        const b = await followManaged(page, { features: FEATURES, log: longHistory() });
+        await fakeDiary(page, { [TODAY]: today(), '2026-11-18': lines('2026-11-18') });
+        await openOverview(page);
+        await section(page).locator('[data-diary-focus="prev"]').click();
+        await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
+        await views(page).nth(2).click();
+        await expect(section(page).locator('.live-empty')).toHaveText('No changes yet.');
+        expect(b.logReads.filter(q => q.includes('since='))).toEqual([]);
     });
 });
