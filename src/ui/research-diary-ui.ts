@@ -826,7 +826,7 @@ export const researchDiaryMethods = uiModule({
         const f = filtersOf(draw.days);
         if (live) this.appendDiaryControls(host, view, draw.days, f, ins, mode, diaryShownPersonIds(draw.days, view, f, ins));
         if (view === 'persons') this.appendDiaryByPerson(host, draw, f, ins, mode, live);
-        else if (view === 'sessions') this.appendDiarySessions(host, draw.days, mode, live, f);
+        else if (view === 'sessions') this.appendDiarySessions(host, draw.days, mode, live, f, draw.multi);
         else this.appendDiaryFound(host, draw, f, items, ins, mode, live, s);
     },
 
@@ -920,7 +920,8 @@ export const researchDiaryMethods = uiModule({
      * heading "Mon 30 Nov · 3 sessions", "Show N more sessions" once for the period. No summary sentences (K5.4).
      * `live`: its controls work (not the dimmed old day).
      */
-    appendDiarySessions(host: HTMLElement, days: readonly DiaryDay[], mode: Mode, live: boolean, filters: DiaryFilters = filtersOf(days)): void {
+    appendDiarySessions(host: HTMLElement, days: readonly DiaryDay[], mode: Mode, live: boolean, filters: DiaryFilters = filtersOf(days),
+        dayHeads = days.length > 1): void {
         const D = strings.live.diary;
         const L = strings.live;
         if (days.length === 0) return;
@@ -949,7 +950,8 @@ export const researchDiaryMethods = uiModule({
         for (const g of byDay) {
             if (drawn >= limit) break;
             const day = days.find(d => d.day === g.day) ?? days[0];
-            if (days.length > 1) {
+            // A period longer than a day: each day under its heading (even one day with work in it).
+            if (dayHeads) {
                 host.appendChild(el('h4', 'dv-dayhead', diaryDayLabel(g.day, today, lang, D)))
                     .appendChild(el('span', '', ` · ${D.sessions(g.entries.length)}`));
             }

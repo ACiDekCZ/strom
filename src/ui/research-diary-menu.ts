@@ -99,6 +99,8 @@ export function openDiaryMenu(o: DiaryMenuOptions): void {
         if (e.radio !== false) item.setAttribute('aria-checked', String(!!e.checked));
         item.tabIndex = -1;
         if (e.value) item.dataset.value = e.value;
+        // The search looks at the name alone (not its number).
+        item.dataset.text = e.label.toLocaleLowerCase();
         const check = item.appendChild(el('span', 'live-sec-menu__check', e.checked ? '✓' : ''));
         check.setAttribute('aria-hidden', 'true');
         const label = item.appendChild(el('span', 'live-sec-menu__label', e.label));
@@ -121,7 +123,7 @@ export function openDiaryMenu(o: DiaryMenuOptions): void {
                 subShown = false;
             } else if (c.classList.contains('live-sec-menu__item')) {
                 // "All" (no value) stays.
-                c.hidden = !!q && !!c.dataset.value && !(c.textContent ?? '').toLocaleLowerCase().includes(q);
+                c.hidden = !!q && !!c.dataset.value && !(c.dataset.text ?? '').includes(q);
                 if (!c.hidden && c.dataset.value) subShown = true;
             }
         }
