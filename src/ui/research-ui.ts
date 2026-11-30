@@ -801,6 +801,15 @@ export function periodChangeItems(s: LiveSession, from: string, to: string): Liv
 }
 
 /** The session's changes hold every change of the day `from` and after (newest first: the oldest kept is older). */
+/**
+ * Where the changes held stop short of a period (spec 142 D4): the time of the oldest change held when the
+ * list does not reach `from` and the research cannot be asked for that period (no `log.since`); else null.
+ */
+export function changesHeldSince(s: LiveSession, from: string): string | null {
+    if (changesReach(s, from) || (s.logged && s.features?.includes(LOG_SINCE_FEATURE))) return null;
+    return s.changes[s.changes.length - 1]?.at ?? null;
+}
+
 function changesReach(s: LiveSession, from: string): boolean {
     if (s.logWhole && s.changes.length < MAX_CHANGES) return true;
     const oldest = Date.parse(s.changes[s.changes.length - 1]?.at ?? '');

@@ -35,7 +35,7 @@ import {
 } from './live-section-edit.js';
 
 type Surface = 'panel' | 'overview';
-type At = { x: number; y: number } | null;
+export type At = { x: number; y: number } | null;
 
 /** A press this long on a heading (touch, pen) opens its menu. */
 const LONG_PRESS_MS = 500;
@@ -586,7 +586,7 @@ function settingsLine(key: string, name: string, desc: string | null, control: H
 }
 
 /** A sheet's handle and title row (× or Done closes); dragging either down closes it. */
-function sheetHead(box: HTMLElement, title: string, close: () => void, done?: string): HTMLElement {
+export function sheetHead(box: HTMLElement, title: string, close: () => void, done?: string): HTMLElement {
     const handle = el('span', 'live-sec-sheet__handle');
     handle.setAttribute('aria-hidden', 'true');
     const head = el('div', 'live-sec-sheet__head');
@@ -638,7 +638,7 @@ function sheetHead(box: HTMLElement, title: string, close: () => void, done?: st
 }
 
 /** A backdrop holding a bottom sheet; a tap on it closes. */
-function sheetOverlay(box: HTMLElement, close: () => void): HTMLElement {
+export function sheetOverlay(box: HTMLElement, close: () => void): HTMLElement {
     const overlay = el('div', 'live-sec-sheet-overlay');
     overlay.appendChild(box);
     overlay.addEventListener('click', (e) => {
@@ -671,7 +671,7 @@ function placePopover(box: HTMLElement, anchor: HTMLElement): void {
 }
 
 /** A section menu at the pointer, or under its heading from the keyboard; kept inside the window. */
-function placeMenu(box: HTMLElement, head: HTMLElement, at: At): void {
+export function placeMenu(box: HTMLElement, head: HTMLElement, at: At): void {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const w = box.offsetWidth;

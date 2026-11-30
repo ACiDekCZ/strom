@@ -98,7 +98,7 @@ import { markShowcaseOff, sampleNoteEl, showcaseDayText, showcaseItemActions, re
 import { houseLabel } from '../houses.js';
 import { importAskWho } from '../research-import-ask.js';
 import { importAskDayText } from './waiting-import-ui.js';
-import { changesInDays, resetDiary, shiftDay } from '../research-diary.js';
+import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
@@ -3701,11 +3701,12 @@ export const researchOverviewMethods = uiModule({
      * (by this device's date). The research has the rest (`older`). A device (spec 094 §4, 4.6): the sends
      * among the rows, and how many came since Changes was last seen here.
      */
-    changesViewData(s: LiveSession, day: string | null = null): ChangesViewData {
+    changesViewData(s: LiveSession, day: string | null = null, to: string = day ?? ''): ChangesViewData {
         let changes: LiveChangeItem[];
-        // A day older than the session's own list reaches: read of the research for that day (spec 142 D4, log.since).
-        const period = day ? periodChangeItems(s, day, day) : null;
-        if (day) changes = changesInDays(period ?? s.changes, day, day);
+        // A day (or a period from `day` to `to`) older than the session's own list reaches: read of the research
+        // for it (spec 142 D4, log.since).
+        const period = day ? periodChangeItems(s, day, to) : null;
+        if (day) changes = changesInDays(period ?? s.changes, day, to);
         else {
             const recent = recentChanges(s.changes);
             changes = recent.length > 0 || s.changes.length === 0
@@ -3761,7 +3762,8 @@ export const researchOverviewMethods = uiModule({
      * The Diary's view Changes (Progress before spec 142): the changes by task, filtered; hover and click
      * reach the tree. `d`: from `changesViewData`; `seenNow`: the view is in sight (a device notes it seen).
      */
-    appendChangesView(host: HTMLElement, s: LiveSession, mode: Mode, d: ChangesViewData, seenNow: boolean): void {
+    appendChangesView(host: HTMLElement, s: LiveSession, mode: Mode, d: ChangesViewData, seenNow: boolean,
+        diary?: { byDay: boolean; opened: boolean }): void {
         const L = strings.live;
         const { changes, older, device, sends, seen, times } = d;
         noteOverviewSectionRows('changes', changes.length);
@@ -3797,11 +3799,12 @@ export const researchOverviewMethods = uiModule({
         const changedTitle = [L.changedTitle, filter === 'all' ? '' : labels[filter]].filter(Boolean).join(' · ');
         const show = this.changedInTreeButton(pool.flatMap(c => c.personIds), changedTitle, mode);
         if (show) bar.appendChild(show);
-        host.appendChild(bar);
+        // In the Diary (spec 142 §20) its filters chose the changes already and its bar is drawn by it.
+        if (!diary) host.appendChild(bar);
 
-        const shown = filter === 'all' ? changes : changes.filter(c => c.kind === filter);
+        const shown = diary || filter === 'all' ? changes : changes.filter(c => c.kind === filter);
         if (device) {
-            this.appendDeviceTimeline(host, s, shown, sendsIn(filter) ? sends : [], seen, mode);
+            this.appendDeviceTimeline(host, s, shown, diary || sendsIn(filter) ? sends : [], seen, mode);
             this.appendOverviewOlder(host, older, mode);
             return;
         }
@@ -3810,58 +3813,77 @@ export const researchOverviewMethods = uiModule({
             this.appendOverviewOlder(host, older, mode);
             return;
         }
-        const groups = groupChanges(shown);
+        // Over a period of more days (the Diary): by day, newest first, each under its heading "Mon 30 Nov · 12 changes".
+        const parts: { day: string; items: LiveChangeItem[] }[] = [];
+        if (diary?.byDay) {
+            for (const c of shown) {
+                const t = Date.parse(c.at);
+                const day = Number.isFinite(t) ? localDay(t) : '';
+                const last = parts[parts.length - 1];
+                if (last && last.day === day) last.items.push(c);
+                else parts.push({ day, items: [c] });
+            }
+        } else parts.push({ day: '', items: shown });
+        const opened = diary ? diary.opened : filter !== 'all';
         // Open: what goes on now (a task a run works on); what is done folds.
         // A filter opens every group: what it found is to be seen. A click
         // flips that for the group.
         const running = new Set(s.working.filter(w => !w.paused && w.task).map(w => w.task));
-        groups.forEach((g, i) => {
-            const newest = Date.parse(g.items[0].at);
-            const oldest = Date.parse(g.items[g.items.length - 1].at);
-            // Stable while the group grows at its newest end.
-            const key = `${g.run}:${Number.isFinite(oldest) ? oldest : i}`;
-            const now = running.has(g.title);
-            const open = (now || filter !== 'all') !== toggledGroups.has(key);
-            const to = i === 0 && now ? L.groupNow : Number.isFinite(newest) ? hhmm(newest) : '';
-            const span = [Number.isFinite(oldest) ? hhmm(oldest) : '', to].filter(Boolean).join(' – ');
-            const gh = el('button', 'research-overview__group-head');
-            gh.type = 'button';
-            gh.setAttribute('aria-expanded', String(open));
-            const chevron = el('span', 'live-section__chevron', open ? '▾' : '▸');
-            chevron.setAttribute('aria-hidden', 'true');
-            const title = el('span', 'research-overview__group-title', g.title);
-            const dir = taskDirectionName(s, g.items.find(c => c.research)?.research);
-            if (dir) title.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
-            gh.append(chevron, title, el('span', 'research-overview__group-span', `${span} · ${g.items.length}`));
-            gh.onclick = () => {
-                if (toggledGroups.has(key)) toggledGroups.delete(key);
-                else toggledGroups.add(key);
-                this.renderResearchOverview();
-            };
-            host.appendChild(gh);
-            if (!open) return;
-            const list = el('ul', 'research-overview__rows live-changes');
-            const sources = this.liveSourceLinks(s, mode === 'sheet');
-            const gateway = this.changeSourceGateway(s.researchId);
-            for (const c of g.items.slice(0, GROUP_ROWS)) {
-                const li = el('li', 'research-overview__row');
-                const ts = Date.parse(c.at);
-                if (Number.isFinite(ts) && ts >= openedAt && Date.now() - ts < 4000) li.classList.add('is-new');
-                li.appendChild(el('span', 'research-overview__row-time', Number.isFinite(ts) ? hhmm(ts) : ''));
-                const text = el('span', 'research-overview__row-text');
-                if (appendChangeText(text, c, (id) => this.overviewShowPerson(id, mode), sources, gateway)) this.appendSourceInNewer(text, s, c, true);
-                li.appendChild(text);
-                const target = c.personIds.find(id => DataManager.getPerson(id));
-                if (target) {
-                    li.classList.add('has-person');
-                    li.dataset.person = target;
-                    li.onclick = () => this.overviewShowPerson(target, mode);
-                }
-                list.appendChild(li);
+        const lang = getCurrentLanguage();
+        const today = localDay();
+        for (const part of parts) {
+            if (part.day) {
+                host.appendChild(el('h4', 'dv-dayhead', diaryDayLabel(part.day, today, lang, strings.live.diary)))
+                    .appendChild(el('span', '', ` · ${strings.live.diary.changesHead(part.items.length)}`));
             }
-            host.appendChild(list);
-            if (g.items.length > GROUP_ROWS) host.appendChild(el('p', 'research-overview__group-more', L.groupMore(g.items.length - GROUP_ROWS)));
-        });
+            groupChanges(part.items).forEach((g, i) => {
+                const newest = Date.parse(g.items[0].at);
+                const oldest = Date.parse(g.items[g.items.length - 1].at);
+                // Stable while the group grows at its newest end.
+                const key = `${g.run}:${Number.isFinite(oldest) ? oldest : i}`;
+                const now = running.has(g.title);
+                const open = (now || opened) !== toggledGroups.has(key);
+                const to = i === 0 && now ? L.groupNow : Number.isFinite(newest) ? hhmm(newest) : '';
+                const span = [Number.isFinite(oldest) ? hhmm(oldest) : '', to].filter(Boolean).join(' – ');
+                const gh = el('button', 'research-overview__group-head');
+                gh.type = 'button';
+                gh.setAttribute('aria-expanded', String(open));
+                const chevron = el('span', 'live-section__chevron', open ? '▾' : '▸');
+                chevron.setAttribute('aria-hidden', 'true');
+                const title = el('span', 'research-overview__group-title', g.title);
+                const dir = taskDirectionName(s, g.items.find(c => c.research)?.research);
+                if (dir) title.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
+                gh.append(chevron, title, el('span', 'research-overview__group-span', `${span} · ${g.items.length}`));
+                gh.onclick = () => {
+                    if (toggledGroups.has(key)) toggledGroups.delete(key);
+                    else toggledGroups.add(key);
+                    this.renderResearchOverview();
+                };
+                host.appendChild(gh);
+                if (!open) return;
+                const list = el('ul', 'research-overview__rows live-changes');
+                const sources = this.liveSourceLinks(s, mode === 'sheet');
+                const gateway = this.changeSourceGateway(s.researchId);
+                for (const c of g.items.slice(0, GROUP_ROWS)) {
+                    const li = el('li', 'research-overview__row');
+                    const ts = Date.parse(c.at);
+                    if (Number.isFinite(ts) && ts >= openedAt && Date.now() - ts < 4000) li.classList.add('is-new');
+                    li.appendChild(el('span', 'research-overview__row-time', Number.isFinite(ts) ? hhmm(ts) : ''));
+                    const text = el('span', 'research-overview__row-text');
+                    if (appendChangeText(text, c, (id) => this.overviewShowPerson(id, mode), sources, gateway)) this.appendSourceInNewer(text, s, c, true);
+                    li.appendChild(text);
+                    const target = c.personIds.find(id => DataManager.getPerson(id));
+                    if (target) {
+                        li.classList.add('has-person');
+                        li.dataset.person = target;
+                        li.onclick = () => this.overviewShowPerson(target, mode);
+                    }
+                    list.appendChild(li);
+                }
+                host.appendChild(list);
+                if (g.items.length > GROUP_ROWS) host.appendChild(el('p', 'research-overview__group-more', L.groupMore(g.items.length - GROUP_ROWS)));
+            });
+        }
         this.appendOverviewOlder(host, older, mode);
     },
 

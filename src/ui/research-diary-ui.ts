@@ -29,15 +29,22 @@ import { researchLinkMark } from '../research-link.js';
 import { shownName } from '../person-name.js';
 import {
     DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryOffered, diaryShown, diaryStep,
-    diaryGo, changesInDays, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine,
+    diaryGo, changesInDays, changesSince, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine, type DiaryPeriod,
+    diaryPeriodLabel, diaryRangeLabel, diaryShiftPeriod, diaryTimeLabel, periodDays, periodLast, setDiaryPeriod, shiftDay,
 } from '../research-diary.js';
 import {
-    DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryCounts, type DiaryFilters, type DiaryFoundOf, type DiaryPersonRow, type FoundFact,
-    type VainSearch, type WaitingTask, diaryByPerson, diaryFound, diaryFoundOf, diaryChangesIn, diarySessionsOf,
+    DIARY_KINDS, DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryCounts, type DiaryFilterCounts, type DiaryFilters, type DiaryFoundOf,
+    type DiaryKind, type DiaryPersonRow, type DiaryPlace, type FoundFact, type VainSearch, type WaitingTask, diaryByPerson, diaryFoundOf,
+    diaryChangesIn, diaryChangesOf, diaryFilterCounts, diaryFiltersOn, diarySessionsOf,
 } from '../research-diary-found.js';
 import type { OverviewSourceKind } from '../research-overview-source.js';
+import { DIARY_RANGE_FEATURE } from '../research-link.js';
+import { lastFollowed } from '../live-last-followed.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, liveSection, periodChangeItems } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, periodChangeItems } from './research-ui.js';
+import { bindSectionMenu, sectionClickSwallowed } from './live-section-edit-ui.js';
+import { type DiaryMenuEntry, diaryMenuOpen, openDiaryMenu } from './research-diary-menu.js';
+import { openDiaryRange } from './research-diary-range.js';
 import { segmentArrowTarget } from './live-section-edit.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { topPrefs } from './live-section-prefs.js';
@@ -55,6 +62,9 @@ export const DIARY_LIST_SHOWN = 10;
 /** A person's details shown whole up to this many, else DIARY_FACTS_SHOWN + "N more ▸" (§8). */
 export const DIARY_FACTS_WHOLE = 6;
 export const DIARY_FACTS_SHOWN = 5;
+/** The place menu: at most this many archives, books or places under each heading, searched in the menu over DIARY_PLACES_SEARCH. */
+export const DIARY_PLACES_SHOWN = 30;
+export const DIARY_PLACES_SEARCH = 12;
 /** "Loading the diary…" only after this long (a quick answer does not flash it). */
 const LOADING_SHOWN_MS = 150;
 
@@ -103,6 +113,13 @@ const expandedLists = new Set<string>();
 let lineFilter: LineFilter = 'all';
 /** The picked direction's name (said in its chip on a day without it). */
 let lineFilterName = '';
+/** The other filters (spec 142 §20): the kinds picked (none: all), the archive, book or place, the person (P…) and its name. */
+let kindsOn: DiaryKind[] = [];
+let placeOn: DiaryPlace | undefined;
+let personOn: string | undefined;
+let personOnName = '';
+/** Items a part of the period menu adds (part E: the default view), after a separator. */
+let periodMenuExtras: (() => DiaryMenuEntry[]) | null = null;
 /** The view shown while the overview is open (switching changes nothing else: day, direction, unfolded sessions). */
 let shownView: DiaryView = startView();
 /** Since when the diary is being read (0: it is not), for "Loading…" after LOADING_SHOWN_MS. */
@@ -116,6 +133,10 @@ export function resetDiaryView(): void {
     expandedLists.clear();
     lineFilter = 'all';
     lineFilterName = '';
+    kindsOn = [];
+    placeOn = undefined;
+    personOn = undefined;
+    personOnName = '';
     shownView = startView();
     loadingSince = 0;
     if (loadingTimer) clearTimeout(loadingTimer);
@@ -131,10 +152,28 @@ export interface DiaryViewHandover {
     expanded: string[];
     lineFilter: string;
     lineFilterName: string;
+    /** The other filters (§20). */
+    kinds?: DiaryKind[];
+    place?: DiaryPlace;
+    person?: string;
+    personName?: string;
 }
 
 export function diaryViewHandover(): DiaryViewHandover {
-    return { view: shownView, toggled: [...toggledSessions], allShown: [...allShown], expanded: [...expandedLists], lineFilter, lineFilterName };
+    return {
+        view: shownView, toggled: [...toggledSessions], allShown: [...allShown], expanded: [...expandedLists], lineFilter, lineFilterName,
+        kinds: [...kindsOn], ...(placeOn ? { place: { ...placeOn } } : {}), ...(personOn ? { person: personOn, personName: personOnName } : {}),
+    };
+}
+
+/** The items a later part adds to the period menu (after a separator; none: no separator). */
+export function setDiaryPeriodMenuExtras(fn: (() => DiaryMenuEntry[]) | null): void {
+    periodMenuExtras = fn;
+}
+
+/** The filters on now, for the tests and the parts beside the Diary. */
+export function diaryFiltersShown(): { line: string; kinds: DiaryKind[]; place?: DiaryPlace; person?: string } {
+    return { line: lineFilter, kinds: [...kindsOn], ...(placeOn ? { place: placeOn } : {}), ...(personOn ? { person: personOn } : {}) };
 }
 
 /** The view shown (for the tests and the parts that draw beside it). */
@@ -155,6 +194,15 @@ export function applyDiaryViewHandover(raw: unknown): void {
     if (typeof v.lineFilter === 'string' && (v.lineFilter === 'all' || v.lineFilter === 'none' || /^G\d{1,9}$/.test(v.lineFilter))) {
         lineFilter = v.lineFilter;
         lineFilterName = typeof v.lineFilterName === 'string' ? v.lineFilterName.slice(0, 200) : '';
+    }
+    if (Array.isArray(v.kinds)) kindsOn = DIARY_KINDS.filter(k => (v.kinds as unknown[]).includes(k));
+    const pl = v.place && typeof v.place === 'object' ? v.place as Partial<DiaryPlace> : null;
+    if (pl && (pl.kind === 'archive' || pl.kind === 'book' || pl.kind === 'place') && typeof pl.name === 'string' && pl.name.length <= 300) {
+        placeOn = { kind: pl.kind, name: pl.name, ...(typeof pl.id === 'string' && pl.id.length <= 40 ? { id: pl.id } : {}) };
+    }
+    if (typeof v.person === 'string' && /^[A-Z]\d{1,9}$/.test(v.person)) {
+        personOn = v.person;
+        personOnName = typeof v.personName === 'string' ? v.personName.slice(0, 200) : '';
     }
 }
 
@@ -267,26 +315,39 @@ function changeWithoutPrefix(text: string): string {
     return m ? m[2] : text;
 }
 
-/** The one day as the period the data's functions take (the same list for the same day: their memo holds). */
-const dayLists = new WeakMap<DiaryDay, readonly DiaryDay[]>();
-function daysOf(day: DiaryDay): readonly DiaryDay[] {
-    let list = dayLists.get(day);
-    if (!list) {
-        list = [day];
-        dayLists.set(day, list);
-    }
-    return list;
-}
-
 /** A period's days as one (the newest's date): its sessions newest day first, for the direction chips. */
-const periodDays = new WeakMap<readonly DiaryDay[], DiaryDay>();
+const periodWhole = new WeakMap<readonly DiaryDay[], DiaryDay>();
 function periodAsDay(days: readonly DiaryDay[]): DiaryDay {
-    let d = periodDays.get(days);
+    let d = periodWhole.get(days);
     if (!d) {
         d = { ...days[0], entries: days.flatMap(x => x.entries), summary: [], about: days.flatMap(x => x.about) };
-        periodDays.set(days, d);
+        periodWhole.set(days, d);
     }
     return d;
+}
+
+/** What a view draws: the period's days with work (newest first), its first and last day, since when (since followed). */
+interface DiaryDraw {
+    days: readonly DiaryDay[];
+    from: string;
+    to: string;
+    since?: string;
+    /** More than one day: the day of a find said in its "where", the sources' and stories' day by their time. */
+    multi: boolean;
+}
+
+function drawOf(v: DiaryShown, days: readonly DiaryDay[]): DiaryDraw {
+    return { days, from: v.from, to: v.to, ...(v.period.kind === 'since' && v.period.since ? { since: v.period.since } : {}), multi: v.n > 1 };
+}
+
+/** A day named in a "where" or a heading ("Mon 30 Nov", "Yesterday"). */
+function dayName(day: string | undefined): string {
+    return day ? diaryDayLabel(day, localDay(), getCurrentLanguage(), strings.live.diary) : '';
+}
+
+/** Two places the same (by id where the research says it, else by name). */
+function samePlace(a: DiaryPlace | undefined, b: DiaryPlace | undefined): boolean {
+    return !!a && !!b && a.kind === b.kind && (a.id || b.id ? a.id === b.id : a.name === b.name);
 }
 
 /** A period's key in what is kept (shown whole, lists): the day, or its first and last day (`${from}…${to}`, §8). */
@@ -312,22 +373,25 @@ function daysCounts(days: readonly DiaryDay[]): Pick<DiaryCounts, 'sessions' | '
 }
 
 /**
- * The research's changes of a day (by this device's date), and the same for the diary (by research ids), once per
- * list: the session's own, or the day read of the research when the list does not reach it (spec 142 D4).
+ * The research's changes of a period (by this device's dates; since followed: from its time), and the same for
+ * the diary (by research ids), once per list: the session's own, or the period read of the research when the
+ * list does not reach it (spec 142 D4).
  */
-const dayChangeLists = new WeakMap<readonly LiveChangeItem[], Map<string, { items: LiveChangeItem[]; ins: DiaryChangeIn[] }>>();
-function dayChanges(s: LiveSession, day: string): { items: LiveChangeItem[]; ins: DiaryChangeIn[] } {
-    const list = periodChangeItems(s, day, day) ?? s.changes;
-    let byDay = dayChangeLists.get(list);
-    if (!byDay) {
-        byDay = new Map();
-        dayChangeLists.set(list, byDay);
+const periodChangeLists = new WeakMap<readonly LiveChangeItem[], Map<string, { items: LiveChangeItem[]; ins: DiaryChangeIn[] }>>();
+function periodChanges(s: LiveSession, d: Pick<DiaryDraw, 'from' | 'to' | 'since'>): { items: LiveChangeItem[]; ins: DiaryChangeIn[] } {
+    const list = periodChangeItems(s, d.from, d.to) ?? s.changes;
+    let byKey = periodChangeLists.get(list);
+    if (!byKey) {
+        byKey = new Map();
+        periodChangeLists.set(list, byKey);
     }
-    let got = byDay.get(day);
+    const key = `${d.from}…${d.to}…${d.since ?? ''}`;
+    let got = byKey.get(key);
     if (!got) {
-        const items = changesInDays(list, day, day);
+        const inDays = changesInDays(list, d.from, d.to);
+        const items = d.since ? changesSince(inDays, d.since) : inDays;
         got = { items, ins: diaryChangesIn(items, DataManager.getData().persons) };
-        byDay.set(day, got);
+        byKey.set(key, got);
     }
     return got;
 }
@@ -349,9 +413,15 @@ export function diaryCountsText(d: Pick<DiaryCounts, 'sessions' | 'tasksDone' | 
     ].filter(Boolean).join(' · ');
 }
 
-/** The heading's summary: the day shown · sessions · new people ("Today · no work" on a day without it). */
-export function diaryHeadSummary(label: string, v: Pick<DiaryShown, 'data'>): string {
+/** The heading's summary: the day (or period) shown · sessions · new people ("Today · no work" on a day without it). */
+export function diaryHeadSummary(label: string, v: Pick<DiaryShown, 'data'> & Partial<Pick<DiaryShown, 'days' | 'period'>>): string {
     const D = strings.live.diary;
+    if (v.period && v.period.kind !== 'day') {
+        if (!v.days) return label;
+        if (v.days.length === 0) return `${label} · ${D.noWork}`;
+        const c = daysCounts(v.days);
+        return [label, D.sessions(c.sessions), c.persons ? D.persons(c.persons) : ''].filter(Boolean).join(' · ');
+    }
     if (v.data === null) return `${label} · ${D.noWork}`;
     if (!v.data) return label;
     return [label, D.sessions(v.data.sessions), v.data.persons ? D.persons(v.data.persons) : ''].filter(Boolean).join(' · ');
@@ -369,25 +439,47 @@ function diaryViewLabel(view: DiaryView): string {
 }
 
 /**
- * The tree's people the day's view shows for the direction picked: new people and owners of details; By person
- * also the people its rows are about (searched in vain, waiting, sources, stories) and a family's partners.
+ * The tree's people the view shows at the filters: new people and owners of details; By person also the people
+ * its rows are about (searched in vain, waiting, sources, stories) and a family's partners.
  */
-function diaryShownPersonIds(day: DiaryDay, view: DiaryView, changes: readonly DiaryChangeIn[]): PersonId[] {
-    const pick = pickedLine(day);
+function diaryShownPersonIds(days: readonly DiaryDay[], view: DiaryView, f: DiaryFilters, changes: readonly DiaryChangeIn[]): PersonId[] {
     let refs: string[];
     if (view === 'persons') {
-        refs = diaryByPerson(daysOf(day), { line: pick, kinds: [] }, changes).persons
+        refs = diaryByPerson(days, f, changes).persons
             .flatMap(r => (r.family ? (r.partners ?? []).map(w => w.id) : r.who ? [r.who.id] : []));
     } else {
-        const f = diaryFound(day, pick);
-        refs = [...f.persons.map(p => p.who.id), ...f.known.filter(k => !k.family).map(k => k.owner)];
+        const x = diaryFoundOf(days, f, changes);
+        refs = [...x.persons.map(p => p.who.id), ...x.known.filter(k => !k.family).map(k => k.owner)];
     }
     return refs.map(r => diaryPerson(r)?.id).filter((id): id is PersonId => !!id);
 }
 
-/** The filters of a day's views (the direction picked; the other filters come with §20). */
-function dayFilters(day: DiaryDay, groups = lineGroups(day)): DiaryFilters {
-    return { line: pickedLine(day, groups), kinds: [] };
+/** The filters of a period's views (§20): the direction picked as its days have it, the kinds, the place, the person. */
+function filtersOf(days: readonly DiaryDay[]): DiaryFilters {
+    const line = days.length === 0 ? lineFilter : pickedLine(days.length === 1 ? days[0] : periodAsDay(days));
+    return { line, kinds: [...kindsOn], ...(placeOn ? { place: placeOn } : {}), ...(personOn ? { person: personOn } : {}) };
+}
+
+/** The filters on, named for "Nothing for the filters: …" (the direction, the kinds, the place, the person). */
+function filtersNamed(f: DiaryFilters): string {
+    const D = strings.live.diary;
+    return [
+        f.line === 'all' ? '' : f.line === 'none' ? strings.live.knowsGroupNoLine : lineFilterName || f.line,
+        ...f.kinds.map(k => D.kind[k]),
+        f.place?.name ?? '',
+        f.person ? personOnName || f.person : '',
+    ].filter(Boolean).join(' · ');
+}
+
+/** No filter any more (the direction too; the search stays). */
+function clearDiaryFilters(): void {
+    kindsOn = [];
+    placeOn = undefined;
+    personOn = undefined;
+    personOnName = '';
+    lineFilter = 'all';
+    lineFilterName = '';
+    setDiaryLine(null);
 }
 
 /** Whether a session opens by itself: the running ones; on a day of 1–3 sessions also the first finished one that found something. */
@@ -421,7 +513,7 @@ export const researchDiaryMethods = uiModule({
                 back();
             });
         }
-        const v = diaryShown(s.bridge.base, lang);
+        const v = diaryShown(s.bridge.base, lang, { range: !!s.features?.includes(DIARY_RANGE_FEATURE) });
         // The direction picked is gone from the research (or the days were read anew): all directions again.
         if (lineFilter !== 'all' && lineFilter !== 'none' && v.line !== lineFilter) {
             lineFilter = 'all';
@@ -429,22 +521,29 @@ export const researchDiaryMethods = uiModule({
         }
         if (source === 'live') noteDiaryLive([s.headAt, s.changes[0]?.at ?? '', s.working.length, s.queueCounts?.rev ?? ''].join('|'));
         const today = v.today || localDay();
-        const label = v.day ? diaryDayLabel(v.day, today, lang, D) : D.today;
+        const label = v.period.kind === 'day'
+            ? (v.day ? diaryDayLabel(v.day, today, lang, D) : D.today)
+            : diaryPeriodLabel(v.period, today, lang, { today: D.today, yesterday: D.yesterday, since: D.periodSince });
         const view = diaryViewShown();
-        // Changes of the day shown: today's are the last 24 hours, as Progress had them.
-        const changes = this.changesViewData(s, view === 'changes' && v.day && !v.isToday ? v.day : null);
+        // Changes of the period shown: today alone is the last 24 hours, as Progress had them.
+        const todayOnly = v.period.kind === 'day' && v.isToday;
+        const changes = this.changesViewData(s, view === 'changes' && !todayOnly && !v.tooLong ? v.from : null, v.to);
         const summary = changes.device && changes.unseen > 0 ? strings.live.newChanges(changes.unseen) : diaryHeadSummary(label, v);
         const host = liveSection(body, { ...fold, title: D.title, summary });
         host.classList.add('dv', 'research-overview__timeline');
         host.appendChild(this.diaryViewSwitch(view, mode));
-        host.appendChild(this.diaryDayRow(v, label));
+        host.appendChild(this.diaryPeriodRow(v, label, s, today));
         if (v.lineGone) host.appendChild(el('p', 'dv-note', D.lineGone));
-        if (view === 'changes') {
-            this.appendChangesView(host, s, mode, changes, !fold.collapsed);
+        if (v.tooLong) {
+            this.appendDiaryTooLong(host, v, label, mode, today);
             return;
         }
-        const shownDay = v.data !== undefined ? v.data : v.old;
-        noteOverviewSectionRows('changes', (shownDay?.entries.length ?? 0) + (shownDay?.summary.length ?? 0) + 2);
+        if (view === 'changes') {
+            this.appendDiaryChanges(host, s, v, changes, mode, !fold.collapsed, today);
+            return;
+        }
+        const shownDays = v.days ?? v.oldDays;
+        noteOverviewSectionRows('changes', (shownDays ?? []).reduce((n, d) => n + d.entries.length + d.summary.length, 0) + 2);
         // "Loading the diary…" only after a moment; meanwhile nothing new (no flash).
         if (v.loading) {
             if (!loadingSince) loadingSince = Date.now();
@@ -462,11 +561,11 @@ export const researchDiaryMethods = uiModule({
                 p.setAttribute('role', 'status');
             }
             // What was shown stays, dimmed, until the answer comes: the section keeps its height.
-            if (shownDay) {
+            if (shownDays && shownDays.length > 0) {
                 const old = host.appendChild(el('div', 'dv-loading-old'));
                 old.setAttribute('aria-hidden', 'true');
                 old.inert = true;
-                this.appendDiaryView(old, view, shownDay, mode, false, s);
+                this.appendDiaryView(old, view, drawOf(v, shownDays), mode, false, s);
             }
             return;
         }
@@ -479,28 +578,202 @@ export const researchDiaryMethods = uiModule({
             retry.onclick = () => retryDiary();
             return;
         }
-        if (v.data === undefined) return;
-        if (v.data === null) {
+        if (!v.days) return;
+        if (v.days.length === 0) {
             const st = host.appendChild(el('div', 'dv-state'));
             if (!v.last) {
-                st.appendChild(el('p', 'live-empty', D.noDays));
+                st.appendChild(el('p', 'live-empty', v.period.kind === 'day' ? D.noDays : D.periodEmpty(label)));
                 return;
             }
-            st.appendChild(el('p', 'live-empty', D.emptyDay));
+            st.appendChild(el('p', 'live-empty', v.period.kind === 'day' ? D.emptyDay : D.periodEmpty(label)));
             const last = v.last;
             const go = st.appendChild(el('button', 'link-button dv-last', D.lastDay(diaryDayLabel(last, today, lang, D))));
             go.type = 'button';
+            go.dataset.diaryFocus = 'last';
             go.onclick = () => diaryGo(last);
             return;
         }
-        // "Show changed in the tree" for what the view shows (the kinds of §20 join it in this row).
-        const shownIds = diaryShownPersonIds(v.data, view, view === 'persons' ? dayChanges(s, v.data.day).ins : []);
-        const lit = this.changedInTreeButton(shownIds, [strings.live.changedTitle, diaryViewLabel(view)].join(' · '), mode);
-        if (lit) {
-            const bar = host.appendChild(el('div', 'research-overview__timeline-bar dv-kinds-bar'));
-            bar.appendChild(lit);
+        this.appendDiaryView(host, view, drawOf(v, v.days), mode, true, s);
+    },
+
+    /**
+     * More than 92 days (spec 142 §19): nothing is read; the sentence, "Show {the last 92 days}" and Older in the
+     * research (its terminal).
+     */
+    appendDiaryTooLong(host: HTMLElement, v: DiaryShown, label: string, mode: Mode, today: string): void {
+        const D = strings.live.diary;
+        const st = host.appendChild(el('div', 'dv-state'));
+        st.appendChild(el('p', 'live-empty', D.periodTooLong(label, v.tooLong)));
+        const last = periodLast(v.period, today);
+        const pd = periodDays(last, today);
+        const go = st.appendChild(el('button', 'link-button dv-period-last', D.periodLast(diaryRangeLabel(pd.from, pd.to, getCurrentLanguage(), today))));
+        go.type = 'button';
+        go.dataset.diaryFocus = 'period-last';
+        go.onclick = () => setDiaryPeriod(last);
+        this.appendOverviewOlder(st, 1, mode);
+    },
+
+    /**
+     * The view Changes in the Diary (spec 142 §18–§20): the period's changes the filters keep, by day over more
+     * days; the filters over them; where the changes held stop short of the period, since when they are.
+     */
+    appendDiaryChanges(host: HTMLElement, s: LiveSession, v: DiaryShown, d: ReturnType<typeof this.changesViewData>, mode: Mode, seenNow: boolean, today: string): void {
+        const D = strings.live.diary;
+        const since = v.period.kind === 'since' ? v.period.since : undefined;
+        const items = since ? changesSince(d.changes, since) : d.changes;
+        const ins = diaryChangesIn(items, DataManager.getData().persons);
+        const days = v.days ?? v.oldDays ?? [];
+        const f = filtersOf(days);
+        const kept = diaryChangesOf(ins, f);
+        const at = new Map(ins.map((c, i) => [c, i]));
+        const keptItems = kept.map(c => items[at.get(c) ?? -1]).filter((c): c is LiveChangeItem => !!c);
+        this.appendDiaryControls(host, 'changes', days, f, ins, mode, keptItems.flatMap(c => c.personIds));
+        const cut = v.period.kind === 'day' && v.isToday ? null : changesHeldSince(s, v.from);
+        if (cut) host.appendChild(el('p', 'dv-since', D.changesSince(diaryTimeLabel(cut, getCurrentLanguage(), today))));
+        if (diaryFiltersOn(f) && kept.length === 0) {
+            this.appendDiaryFiltersNone(host, f);
+            return;
         }
-        this.appendDiaryView(host, view, v.data, mode, true, s);
+        this.appendChangesView(host, s, mode, { ...d, changes: keptItems }, seenNow, { byDay: v.n > 1, opened: diaryFiltersOn(f) });
+    },
+
+    /**
+     * The filters over a view (spec 142 §20): the directions (§10), then the kinds, the archive or place, the
+     * person picked, "Clear filters" and "Show changed in the tree" for what the view shows. The numbers are
+     * counted at the other filters (`diaryFilterCounts`).
+     */
+    appendDiaryControls(host: HTMLElement, view: DiaryView, days: readonly DiaryDay[], f: DiaryFilters, ins: readonly DiaryChangeIn[], mode: Mode,
+        shownIds: readonly PersonId[]): void {
+        const D = strings.live.diary;
+        const counts = diaryFilterCounts(days, f, ins, view);
+        this.appendDiaryLineChips(host, view, days, f, ins, counts, mode);
+        const redraw = (focus: string): void => {
+            this.renderResearchOverview();
+            document.querySelector<HTMLElement>(`#research-overview [data-diary-focus="${focus}"]`)?.focus({ preventScroll: true });
+            this.relightChangedPeople(mode);
+        };
+        const bar = host.appendChild(el('div', 'research-overview__timeline-bar dv-kinds-bar'));
+        const kinds = bar.appendChild(el('div', 'research-overview__filters dv-kinds'));
+        kinds.setAttribute('role', 'group');
+        kinds.setAttribute('aria-label', D.kindAria);
+        for (const k of DIARY_KINDS) {
+            const n = counts.kinds[k];
+            const chip = kinds.appendChild(el('button', 'research-overview__filter sel-opt', `${D.kind[k]} ${n}`));
+            chip.type = 'button';
+            chip.dataset.selForm = 'chip';
+            chip.dataset.kind = k;
+            chip.dataset.diaryFocus = `kind:${k}`;
+            chip.setAttribute('aria-pressed', String(kindsOn.includes(k)));
+            if (n === 0) chip.classList.add('research-overview__filter--empty');
+            chip.onclick = () => {
+                kindsOn = kindsOn.includes(k) ? kindsOn.filter(x => x !== k) : DIARY_KINDS.filter(x => x === k || kindsOn.includes(x));
+                redraw(`kind:${k}`);
+            };
+        }
+        if (counts.places.length > 0 || placeOn) {
+            const place = kinds.appendChild(el('button', 'research-overview__filter sel-opt dv-place', `${placeOn?.name ?? D.placeFilter} ▾`));
+            place.type = 'button';
+            place.dataset.selForm = 'chip';
+            place.dataset.diaryFocus = 'place';
+            place.setAttribute('aria-haspopup', 'menu');
+            place.setAttribute('aria-expanded', String(diaryMenuOpen() === 'place'));
+            place.setAttribute('aria-pressed', String(!!placeOn));
+            place.onclick = () => this.openDiaryPlaceMenu(place, counts, redraw);
+        }
+        if (personOn) {
+            const name = personOnName || personOn;
+            const chip = kinds.appendChild(el('button', 'research-overview__filter sel-opt dv-filter-x', `${name} `));
+            chip.appendChild(el('span', 'dv-x', '×')).setAttribute('aria-hidden', 'true');
+            chip.type = 'button';
+            chip.dataset.selForm = 'chip';
+            chip.dataset.diaryFocus = 'person';
+            chip.setAttribute('aria-pressed', 'true');
+            chip.setAttribute('aria-label', D.personClear(name));
+            chip.onclick = () => {
+                personOn = undefined;
+                personOnName = '';
+                redraw(counts.places.length > 0 ? 'place' : 'kind:persons');
+            };
+        }
+        if (diaryFiltersOn(f)) {
+            const clear = bar.appendChild(el('button', 'link-button dv-clear', D.clearFilters));
+            clear.type = 'button';
+            clear.dataset.diaryFocus = 'clear';
+            clear.onclick = () => {
+                clearDiaryFilters();
+                redraw('kind:persons');
+            };
+        }
+        // The lights' title: the view and the filters on (DEV §18).
+        const title = [strings.live.changedTitle, diaryViewLabel(view), ...kindsOn.map(k => D.kind[k]), placeOn?.name ?? '',
+            personOn ? personOnName || personOn : ''].filter(Boolean).join(' · ');
+        const lit = this.changedInTreeButton(shownIds, title, mode);
+        if (lit) bar.appendChild(lit);
+    },
+
+    /** The menu Archive or place (§20): All, then Archives, Books and Places, each with its number; one choice. */
+    openDiaryPlaceMenu(anchor: HTMLElement, counts: DiaryFilterCounts, redraw: (focus: string) => void): void {
+        const D = strings.live.diary;
+        const entries: DiaryMenuEntry[] = [{
+            label: D.all, checked: !placeOn, pick: () => {
+                placeOn = undefined;
+                redraw('place');
+            },
+        }];
+        const subs: [DiaryPlace['kind'], string][] = [['archive', D.placeArchives], ['book', D.placeBooks], ['place', D.placePlaces]];
+        let n = 0;
+        for (const [kind, title] of subs) {
+            const of = counts.places.filter(p => p.place.kind === kind).slice(0, DIARY_PLACES_SHOWN);
+            if (of.length === 0) continue;
+            entries.push({ sub: title });
+            for (const { place, n: count } of of) {
+                n++;
+                entries.push({
+                    label: place.name, note: String(count), value: `${kind}:${place.id ?? place.name}`, checked: samePlace(place, placeOn),
+                    pick: () => {
+                        placeOn = place;
+                        redraw('place');
+                    },
+                });
+            }
+        }
+        openDiaryMenu({
+            anchor, title: D.placeFilter, name: 'place', focusKey: 'place', entries,
+            ...(n > DIARY_PLACES_SEARCH ? { search: D.placeSearch } : {}),
+        });
+    },
+
+    /** A name's menu (§13, §20): Show in the tree (as a click), Only this person (the person filter, the focus on its chip). */
+    openDiaryNameMenu(anchor: HTMLElement, at: { x: number; y: number } | null, refn: string, name: string, id: PersonId, mode: Mode): void {
+        const D = strings.live.diary;
+        openDiaryMenu({
+            anchor, at, title: name, name: 'person', entries: [
+                { label: D.personShow, radio: false, pick: () => this.overviewShowPerson(id, mode) },
+                {
+                    label: D.personOnly, radio: false, pick: () => {
+                        personOn = refn;
+                        personOnName = name;
+                        this.renderResearchOverview();
+                        document.querySelector<HTMLElement>('#research-overview [data-diary-focus="person"]')?.focus({ preventScroll: true });
+                        this.relightChangedPeople(mode);
+                    },
+                },
+            ],
+        });
+    },
+
+    /** "Nothing for the filters: …." and Clear filters (§20): a filter that keeps nothing of the period. */
+    appendDiaryFiltersNone(host: HTMLElement, f: DiaryFilters): void {
+        const D = strings.live.diary;
+        const st = host.appendChild(el('div', 'dv-state dv-filters-none'));
+        st.appendChild(el('p', 'live-empty', D.filtersNone(filtersNamed(f))));
+        const clear = st.appendChild(el('button', 'link-button dv-clear', D.clearFilters));
+        clear.type = 'button';
+        clear.onclick = () => {
+            clearDiaryFilters();
+            this.renderResearchOverview();
+            document.querySelector<HTMLElement>('#research-overview [data-diary-focus="kind:persons"]')?.focus({ preventScroll: true });
+        };
     },
 
     /**
@@ -544,11 +817,17 @@ export const researchDiaryMethods = uiModule({
         return seg;
     },
 
-    /** The view of a day: What happened, By person or Sessions (Changes is drawn from the changes, `appendChangesView`). */
-    appendDiaryView(host: HTMLElement, view: DiaryView, day: DiaryDay, mode: Mode, live: boolean, s: LiveSession): void {
-        if (view === 'persons') this.appendDiaryByPerson(host, day, mode, live, s);
-        else if (view === 'sessions') this.appendDiarySessions(host, daysOf(day), mode, live);
-        else this.appendDiaryFound(host, day, mode, live, s);
+    /**
+     * The view of a period: What happened, By person or Sessions (Changes: `appendDiaryChanges`), under the
+     * filters (`live`: drawn and working; the dimmed old content has none).
+     */
+    appendDiaryView(host: HTMLElement, view: DiaryView, draw: DiaryDraw, mode: Mode, live: boolean, s: LiveSession): void {
+        const { items, ins } = periodChanges(s, draw);
+        const f = filtersOf(draw.days);
+        if (live) this.appendDiaryControls(host, view, draw.days, f, ins, mode, diaryShownPersonIds(draw.days, view, f, ins));
+        if (view === 'persons') this.appendDiaryByPerson(host, draw, f, ins, mode, live);
+        else if (view === 'sessions') this.appendDiarySessions(host, draw.days, mode, live, f);
+        else this.appendDiaryFound(host, draw, f, items, ins, mode, live, s);
     },
 
     /**
@@ -556,15 +835,22 @@ export const researchDiaryMethods = uiModule({
      * and families), Sources, Stories, Searched in vain, Waiting and Next, then the counts. The headings count
      * the rows drawn (K5.7); an empty part is not drawn, nor its heading; a long list shows 10 and "N more ▸".
      */
-    appendDiaryFound(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, s: LiveSession): void {
+    appendDiaryFound(host: HTMLElement, draw: DiaryDraw, filters: DiaryFilters, items: readonly LiveChangeItem[], ins: readonly DiaryChangeIn[],
+        mode: Mode, live: boolean, s: LiveSession): void {
         const D = strings.live.diary;
-        const groups = lineGroups(day);
-        const pick = pickedLine(day, groups);
-        this.appendDiaryLineChips(host, day, mode, live, groups);
-        const { items, ins } = dayChanges(s, day.day);
-        const f = diaryFoundOf(daysOf(day), { line: pick, kinds: [] }, ins);
-        const listKey = (list: string): string => `${day.day}:${pick}:${list}`;
-        this.appendDiaryNothing(host, f, day, mode, live);
+        const days = draw.days;
+        const pick = filters.line;
+        const groups = lineGroups(days.length === 1 ? days[0] : periodAsDay(days));
+        const f = diaryFoundOf(days, filters, ins);
+        const listKey = (list: string): string => `${periodKey(days)}:${pick}:${list}`;
+        if (diaryFiltersOn(filters) && f.persons.length + f.known.length + f.sources.length + f.stories.length + f.vain.length + f.waiting.length + f.next.length === 0) {
+            this.appendDiaryFiltersNone(host, filters);
+            return;
+        }
+        this.appendDiaryNothing(host, f, days, mode, live);
+        const multi = draw.multi;
+        const lang = getCurrentLanguage();
+        const today = localDay();
         const found = el('div', 'dv-found');
         const head = (text: string, n: string): void => {
             found.appendChild(el('h4', 'dv-head', text)).appendChild(el('span', 'dv-head-n', n));
@@ -574,13 +860,14 @@ export const researchDiaryMethods = uiModule({
             if (f.persons.length > 0) {
                 found.appendChild(el('h5', 'dv-sub', D.newPersons));
                 this.appendDiaryList(found, listKey('new'), f.persons,
-                    (p, li) => this.fillFoundRow(li, p.who, p.facts, p.where, listKey(`facts:${p.who.id}`), mode, live, true));
+                    (p, li) => this.fillFoundRow(li, p.who, p.facts, p.where, listKey(`facts:${p.who.id}`), mode, live, true,
+                        multi ? { first: f.firstDay.get(p.who.id) } : undefined));
             }
             if (f.known.length > 0) {
                 found.appendChild(el('h5', 'dv-sub', D.knownPersons));
                 this.appendDiaryList(found, listKey('known'), f.known,
                     (o, li) => this.fillFoundRow(li, o.family ? { family: o.name, partners: o.partners } : { id: o.owner, name: o.name }, o.facts, o.where,
-                        listKey(`facts:${o.owner}`), mode, live, false));
+                        listKey(`facts:${o.owner}`), mode, live, false, multi ? { first: f.firstDay.get(o.owner) } : undefined));
             }
         }
         // Sources and stories: the day's changes of that kind (until the diary says them, D2), the time on the right.
@@ -598,7 +885,8 @@ export const researchDiaryMethods = uiModule({
                     const show = (id: PersonId): void => { if (live) this.overviewShowPerson(id, mode); };
                     if (appendChangeText(text, said, show, sources, gateway) && live) this.appendSourceInNewer(text, s, item, true);
                 } else text.textContent = changeWithoutPrefix(c.text);
-                li.appendChild(el('span', 'dv-where dv-at', hhmm(c.at)));
+                // Over more days: its day and time ("27 Nov 15:40").
+                li.appendChild(el('span', 'dv-where dv-at', multi ? diaryTimeLabel(c.at, lang, today) : hhmm(c.at)));
             });
         };
         changeRows('sources', D.sources, f.sources);
@@ -632,16 +920,21 @@ export const researchDiaryMethods = uiModule({
      * heading "Mon 30 Nov · 3 sessions", "Show N more sessions" once for the period. No summary sentences (K5.4).
      * `live`: its controls work (not the dimmed old day).
      */
-    appendDiarySessions(host: HTMLElement, days: readonly DiaryDay[], mode: Mode, live: boolean): void {
+    appendDiarySessions(host: HTMLElement, days: readonly DiaryDay[], mode: Mode, live: boolean, filters: DiaryFilters = filtersOf(days)): void {
         const D = strings.live.diary;
         const L = strings.live;
         if (days.length === 0) return;
         const lang = getCurrentLanguage();
-        // A period: its days as one for the direction chips (until the chips of §20 count the period).
+        // A period: its days as one for the directions.
         const whole = days.length === 1 ? days[0] : periodAsDay(days);
         const groups = lineGroups(whole);
-        const filters = dayFilters(whole, groups);
-        const c = filters.line === 'all' ? daysCounts(days) : diaryFoundOf(days, filters, []).counts;
+        const byDay = diarySessionsOf(days, filters);
+        const total = byDay.reduce((n, g) => n + g.entries.length, 0);
+        if (diaryFiltersOn(filters) && total === 0) {
+            this.appendDiaryFiltersNone(host, filters);
+            return;
+        }
+        const c = !diaryFiltersOn(filters) ? daysCounts(days) : diaryFoundOf(days, filters, []).counts;
         const counts = host.appendChild(el('p', 'dv-counts', diaryCountsText(c)));
         if (topPrefs()['month.price'] && mode !== 'sheet' && c.costUsd !== undefined) {
             counts.append(' · ');
@@ -649,10 +942,7 @@ export const researchDiaryMethods = uiModule({
             if (c.costPartial) cost.title = D.costPartial;
             if (c.readersUsd) counts.append(` · ${L.scanReaders(money(c.readersUsd))}`);
         }
-        this.appendDiaryLineChips(host, whole, mode, live, groups);
-        const byDay = diarySessionsOf(days, filters);
         const key = periodKey(days);
-        const total = byDay.reduce((n, g) => n + g.entries.length, 0);
         const limit = allShown.has(key) ? Infinity : DIARY_SESSIONS_SHOWN;
         const today = localDay();
         let drawn = 0;
@@ -698,16 +988,17 @@ export const researchDiaryMethods = uiModule({
      * vain and waiting tasks; "No person · N" with what is about nobody; the counts at the end. Each item once
      * per person it is about (nothing lost); a long list 10 people and 5 items of a person, then "N more ▸".
      */
-    appendDiaryByPerson(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, s: LiveSession): void {
+    appendDiaryByPerson(host: HTMLElement, draw: DiaryDraw, filters: DiaryFilters, ins: readonly DiaryChangeIn[], mode: Mode, live: boolean): void {
         const D = strings.live.diary;
-        const groups = lineGroups(day);
-        const filters = dayFilters(day, groups);
-        this.appendDiaryLineChips(host, day, mode, live, groups);
-        const { ins } = dayChanges(s, day.day);
-        const f = diaryFoundOf(daysOf(day), filters, ins);
-        const bp = diaryByPerson(daysOf(day), filters, ins);
-        const listKey = (list: string): string => `${day.day}:${filters.line}:${list}`;
-        this.appendDiaryNothing(host, f, day, mode, live);
+        const days = draw.days;
+        const f = diaryFoundOf(days, filters, ins);
+        const bp = diaryByPerson(days, filters, ins);
+        const listKey = (list: string): string => `${periodKey(days)}:${filters.line}:${list}`;
+        if (diaryFiltersOn(filters) && bp.persons.length === 0 && personItems(bp.none).length === 0) {
+            this.appendDiaryFiltersNone(host, filters);
+            return;
+        }
+        this.appendDiaryNothing(host, f, days, mode, live);
         const box = el('div', 'dv-found dv-persons');
         const head = (text: string, n: number): void => {
             box.appendChild(el('h4', 'dv-head', text)).appendChild(el('span', 'dv-head-n', ` · ${n}`));
@@ -771,8 +1062,11 @@ export const researchDiaryMethods = uiModule({
         else said.textContent = changeWithoutPrefix(it.c.text);
     },
 
-    /** A detail of a row (§3, §7): its kind, when and where and what, how sure; where it was found unless said at the person. */
-    fillFactItem(item: HTMLLIElement, ff: FoundFact, whereAtPerson: boolean): void {
+    /**
+     * A detail of a row (§3, §7): its kind, when and where and what, how sure; where it was found unless said at
+     * the person (`multi`: over more days, the day it was found before it).
+     */
+    fillFactItem(item: HTMLLIElement, ff: FoundFact, whereAtPerson: boolean, multi = false): void {
         const lang = getCurrentLanguage();
         const kinds = strings.research.changeWords.facts as Record<string, string>;
         const fa = ff.fact;
@@ -781,9 +1075,10 @@ export const researchDiaryMethods = uiModule({
         const said = item.appendChild(el('span', '', [fa.date, fa.place ?? '', fa.value ?? ''].filter(Boolean).join(' ')));
         const status = fa.status ? (strings.factStatus as Record<string, unknown>)[fa.status] : undefined;
         if (typeof status === 'string') said.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(lang)}`));
-        if (!whereAtPerson && ff.where) {
+        const where = whereAtPerson ? '' : multi ? [dayName(ff.day), ff.where].filter(Boolean).join(' · ') : ff.where;
+        if (where) {
             item.classList.add('has-at');
-            item.appendChild(el('span', 'dv-where dv-at', ff.where));
+            item.appendChild(el('span', 'dv-where dv-at', where));
         }
     },
 
@@ -822,11 +1117,11 @@ export const researchDiaryMethods = uiModule({
      * Nothing new found (§11): "Nothing new was found." on top (what there is under it); a day whose sessions
      * neither searched in vain nor wait also "Sessions ›", which shows what they were.
      */
-    appendDiaryNothing(host: HTMLElement, f: DiaryFoundOf, day: DiaryDay, mode: Mode, live: boolean): void {
+    appendDiaryNothing(host: HTMLElement, f: DiaryFoundOf, days: readonly DiaryDay[], mode: Mode, live: boolean): void {
         const D = strings.live.diary;
         if (f.persons.length + f.known.length + f.sources.length + f.stories.length > 0) return;
         host.appendChild(el('p', 'live-empty dv-nothing', D.nothingNew));
-        if (f.vain.length + f.waiting.length === 0 && day.entries.length > 0) {
+        if (f.vain.length + f.waiting.length === 0 && days.some(d => d.entries.length > 0)) {
             const go = host.appendChild(el('button', 'link-button dv-to-sessions', D.toSessions));
             go.type = 'button';
             if (live) go.onclick = () => this.diaryShowView('sessions', mode);
@@ -890,7 +1185,7 @@ export const researchDiaryMethods = uiModule({
      * found stands once at the person when all its details share it, else at each detail.
      */
     fillFoundRow(li: HTMLLIElement, who: DiaryWho | { family: string; partners?: readonly DiaryWho[] }, facts: readonly FoundFact[], where: string, key: string,
-        mode: Mode, live: boolean, isNew: boolean): void {
+        mode: Mode, live: boolean, isNew: boolean, period?: { first?: string }): void {
         const D = strings.live.diary;
         const text = li.appendChild(el('span', 'research-overview__row-text'));
         const name = text.appendChild(el('span', 'dv-who'));
@@ -900,10 +1195,11 @@ export const researchDiaryMethods = uiModule({
             if (isNew) name.appendChild(el('span', 'dv-status', ` · ${D.noFacts}`));
             return;
         }
-        this.appendDiaryList(text, key, facts, (ff, item) => this.fillFactItem(item, ff, !!where), { facts: true });
+        this.appendDiaryList(text, key, facts, (ff, item) => this.fillFactItem(item, ff, !!where, !!period), { facts: true });
         if (where) {
             li.classList.add('has-at');
-            li.appendChild(el('span', 'dv-where dv-at', where));
+            // Over more days: the day it was first found on before it.
+            li.appendChild(el('span', 'dv-where dv-at', period ? [dayName(period.first), where].filter(Boolean).join(' · ') : where));
         }
     },
 
@@ -922,70 +1218,144 @@ export const researchDiaryMethods = uiModule({
         return counts;
     },
 
-    /** ‹ the day › and Today (when another day is shown). */
-    diaryDayRow(v: DiaryShown, label: string): HTMLElement {
+    /**
+     * The period row (spec 142 §19): ‹ the day or period ›, the period's kind "Week ▾" (its menu), and Today when
+     * the period does not end today. A day steps over the days with work, a week by 7 days, a month by 30, from–to
+     * by its length; since followed has no ‹ ›.
+     */
+    diaryPeriodRow(v: DiaryShown, label: string, s: LiveSession, today: string): HTMLElement {
         const D = strings.live.diary;
+        const day = v.period.kind === 'day';
         const row = el('div', 'dv-day');
         row.setAttribute('role', 'group');
-        row.setAttribute('aria-label', D.dayGroup);
+        row.setAttribute('aria-label', D.period);
         const step = (dir: 'prev' | 'next', on: boolean): HTMLButtonElement => {
             const b = el('button', 'dv-day-step', dir === 'prev' ? '‹' : '›');
             b.type = 'button';
             b.dataset.diaryFocus = dir;
-            b.setAttribute('aria-label', dir === 'prev' ? D.prevDay : D.nextDay);
-            b.title = dir === 'prev' ? D.prevDay : D.nextDay;
+            const name = day ? (dir === 'prev' ? D.prevDay : D.nextDay) : dir === 'prev' ? D.prevPeriod : D.nextPeriod;
+            b.setAttribute('aria-label', name);
+            b.title = name;
             // aria-disabled, not disabled: it stays in the Tab order and is read.
             if (!on) b.setAttribute('aria-disabled', 'true');
-            b.onclick = () => { if (on) diaryStep(dir); };
+            b.onclick = () => {
+                if (!on) return;
+                if (day) diaryStep(dir);
+                else diaryShiftPeriod(dir);
+            };
             return b;
         };
         const name = el('span', 'dv-day-label', label);
         name.setAttribute('aria-live', 'polite');
-        row.append(step('prev', v.prev), name, step('next', v.next));
+        const kind = el('button', 'dv-period', `${D.periodKind[v.period.kind]} ▾`);
+        kind.type = 'button';
+        kind.dataset.diaryFocus = 'period';
+        kind.setAttribute('aria-haspopup', 'menu');
+        kind.setAttribute('aria-expanded', String(diaryMenuOpen() === 'period'));
+        kind.onclick = () => this.openDiaryPeriodMenu(kind, v, s, today);
+        if (v.period.kind === 'since') row.append(name, kind);
+        else row.append(step('prev', v.prev), name, step('next', v.next), kind);
         if (!v.isToday) {
             const t = row.appendChild(el('button', 'link-button dv-day-today', D.backToday));
             t.type = 'button';
             t.dataset.diaryFocus = 'today';
-            t.onclick = () => diaryGo(null);
+            t.onclick = () => {
+                // The same kind of period, ending today (from–to keeps its length).
+                if (day) diaryGo(null);
+                else if (v.period.kind === 'range') setDiaryPeriod({ kind: 'range', end: '', from: shiftDay(today, -(v.n - 1)) });
+                else setDiaryPeriod({ kind: v.period.kind, end: '' });
+            };
         }
         return row;
     },
 
-    /** The direction chips of a day with more than one direction (or one picked): All, each direction, No direction. */
-    appendDiaryLineChips(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, groups = lineGroups(day)): void {
+    /**
+     * The period menu (§19): Day, Since last followed (when the tree was followed on this device, with its time),
+     * Week and Month (with their days, ending where the period shown ends), From–to… (its dialog); then what a
+     * later part adds (the default view).
+     */
+    openDiaryPeriodMenu(anchor: HTMLElement, v: DiaryShown, s: LiveSession, today: string): void {
         const D = strings.live.diary;
-        const picked = pickedLine(day, groups);
-        if (groups.length >= 2 || picked !== 'all') {
-            const filters = host.appendChild(el('div', 'research-overview__filters dv-line-filters'));
-            filters.setAttribute('role', 'radiogroup');
-            filters.setAttribute('aria-label', D.lineFilter);
-            const chips: { key: LineFilter; name: string; n: number }[] = [
-                { key: 'all', name: D.all, n: day.entries.length },
-                ...groups.map(g => ({ key: g.key || 'none', name: g.name, n: g.entries.length })),
-            ];
-            if (picked !== 'all' && !chips.some(c => c.key === picked)) {
-                const none = chips.findIndex(c => c.key === 'none');
-                chips.splice(none >= 0 ? none : chips.length, 0, { key: picked, name: lineFilterName || picked, n: 0 });
-            }
-            for (const c of chips) {
-                const chip = filters.appendChild(el('button', 'research-overview__filter sel-opt', `${c.name} ${c.n}`));
-                chip.type = 'button';
-                chip.setAttribute('role', 'radio');
-                chip.setAttribute('aria-checked', String(c.key === picked));
-                chip.dataset.selForm = 'chip';
-                chip.dataset.filter = `diary:${c.key}`;
-                if (!live) continue;
-                chip.onclick = () => {
-                    lineFilter = c.key;
-                    lineFilterName = c.key === 'all' || c.key === 'none' ? '' : c.name;
-                    // ‹ › step over the days of the direction picked (the sessions without one: over all days).
-                    setDiaryLine(c.key === 'all' || c.key === 'none' ? null : c.key);
-                };
-            }
-            // On a phone the chips scroll sideways: the one picked in sight.
-            if (mode === 'sheet' && live) {
-                queueMicrotask(() => filters.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }));
-            }
+        const lang = getCurrentLanguage();
+        const end = v.to >= today ? '' : v.to;
+        const kind = v.period.kind;
+        const entries: DiaryMenuEntry[] = [
+            { label: D.periodItem.day, value: 'day', checked: kind === 'day', pick: () => setDiaryPeriod({ kind: 'day', end }) },
+        ];
+        const since = lastFollowed(s.treeId);
+        if (since) {
+            entries.push({
+                label: D.periodItem.since, value: 'since', note: D.periodSince(diaryTimeLabel(since, lang, today)), checked: kind === 'since',
+                pick: () => setDiaryPeriod({ kind: 'since', end: '', since }),
+            });
+        }
+        for (const k of ['week', 'month'] as const) {
+            const p: DiaryPeriod = { kind: k, end };
+            const pd = periodDays(p, today);
+            entries.push({ label: D.periodItem[k], value: k, note: diaryRangeLabel(pd.from, pd.to, lang, today), checked: kind === k, pick: () => setDiaryPeriod(p) });
+        }
+        entries.push({
+            label: D.periodItem.range, value: 'range', checked: kind === 'range',
+            pick: () => openDiaryRange({
+                anchor, from: v.from, to: v.to, today,
+                onShow: (from, to) => setDiaryPeriod({ kind: 'range', from, end: to }),
+            }),
+        });
+        const extras = periodMenuExtras?.() ?? [];
+        if (extras.length > 0) entries.push({ sep: true }, ...extras);
+        openDiaryMenu({ anchor, title: D.period, name: 'period', focusKey: 'period', entries });
+    },
+
+    /**
+     * The direction chips (§10, §20) of a period with more than one direction (or one picked): All, each
+     * direction, No direction; the number as the view counts (What happened and By person: new people;
+     * Sessions: sessions; Changes: changes), at the other filters. ‹ › step over the days of the direction picked.
+     */
+    appendDiaryLineChips(host: HTMLElement, view: DiaryView, days: readonly DiaryDay[], f: DiaryFilters, ins: readonly DiaryChangeIn[],
+        counts: DiaryFilterCounts, mode: Mode): void {
+        const D = strings.live.diary;
+        const picked = f.line;
+        if (counts.lines.length < 2 && picked === 'all') return;
+        const all: DiaryFilters = { ...f, line: 'all' };
+        const allN = view === 'changes' ? diaryChangesOf(ins, all).length
+            : view === 'sessions' ? diarySessionsOf(days, all).reduce((n, g) => n + g.entries.length, 0)
+                : diaryFoundOf(days, all, ins).persons.length;
+        const names = new Map<string, string>();
+        for (const d of days) for (const e of d.entries) if (e.line) names.set(e.line.id, e.line.name);
+        const nameOf = (key: string, name: string): string => (key === 'none' ? strings.live.knowsGroupNoLine
+            : name && name !== key ? name : names.get(key) ?? (key === lineFilter && lineFilterName ? lineFilterName : key));
+        const chips: { key: LineFilter; name: string; n: number }[] = [
+            { key: 'all', name: D.all, n: allN },
+            ...counts.lines.map(l => ({ key: l.key, name: nameOf(l.key, l.name), n: l.n })),
+        ];
+        if (picked !== 'all' && !chips.some(c => c.key === picked)) {
+            const none = chips.findIndex(c => c.key === 'none');
+            chips.splice(none >= 0 ? none : chips.length, 0, { key: picked, name: lineFilterName || picked, n: 0 });
+        }
+        const aria = view === 'sessions' ? D.chipSessions : view === 'changes' ? D.chipChanges : D.chipFound;
+        const row = host.appendChild(el('div', 'research-overview__filters dv-line-filters'));
+        row.setAttribute('role', 'radiogroup');
+        row.setAttribute('aria-label', D.lineFilter);
+        for (const c of chips) {
+            const chip = row.appendChild(el('button', 'research-overview__filter sel-opt', `${c.name} ${c.n}`));
+            chip.type = 'button';
+            chip.setAttribute('role', 'radio');
+            chip.setAttribute('aria-checked', String(c.key === picked));
+            chip.setAttribute('aria-label', aria(c.name, c.n));
+            chip.dataset.selForm = 'chip';
+            chip.dataset.filter = `diary:${c.key}`;
+            chip.dataset.diaryFocus = `line:${c.key}`;
+            chip.onclick = () => {
+                lineFilter = c.key;
+                lineFilterName = c.key === 'all' || c.key === 'none' ? '' : c.name;
+                // ‹ › step over the days of the direction picked (the sessions without one: over all days).
+                setDiaryLine(c.key === 'all' || c.key === 'none' ? null : c.key);
+                this.relightChangedPeople(mode);
+            };
+        }
+        // On a phone the chips scroll sideways: the one picked in sight.
+        if (mode === 'sheet') {
+            queueMicrotask(() => row.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }));
         }
     },
 
@@ -1111,10 +1481,19 @@ export const researchDiaryMethods = uiModule({
     diaryWho(w: DiaryWho, mode: Mode, live: boolean): HTMLElement {
         const person = diaryPerson(w.id);
         if (person) {
-            const b = el('button', 'live-person-link', shownName(person) || w.name);
+            const name = shownName(person) || w.name;
+            const b = el('button', 'live-person-link', name);
             b.type = 'button';
             b.dataset.person = person.id;
-            if (live) b.onclick = () => this.overviewShowPerson(person.id as PersonId, mode);
+            if (live) {
+                b.onclick = () => {
+                    // The release of a long press opened its menu, no click.
+                    if (sectionClickSwallowed()) return;
+                    this.overviewShowPerson(person.id as PersonId, mode);
+                };
+                // Its menu (§13, §20): right click, long press, Shift+F10, the Menu key.
+                bindSectionMenu(b, (_h, at) => this.openDiaryNameMenu(b, at, w.id, name, person.id as PersonId, mode));
+            }
             return b;
         }
         const span = el('span', 'live-person-unknown', w.name || '');

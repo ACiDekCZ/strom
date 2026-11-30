@@ -1846,9 +1846,11 @@ test.describe('Research overview', () => {
         await expect(views.nth(3)).toHaveAttribute('aria-checked', 'true');
         await expect(diary.locator('.research-overview__group-title')).toHaveText('Sčítání 1921');
         await expect(diary.locator('.research-overview__row')).toHaveCount(6);
-        await expect(diary.locator('.research-overview__filter')).toHaveText(['All 6', 'People 4', 'Sources 1', 'Stories 1']);
+        // One kind filter for all views (§20): no All, several at once; a kind with nothing dashed.
+        await expect(diary.locator('.dv-kinds .research-overview__filter')).toHaveText(['People 4', 'Sources 1', 'Stories 1', 'In vain 0', 'Waiting 0']);
+        await expect(diary.locator('.dv-kinds .research-overview__filter--empty')).toHaveCount(2);
         await diary.locator('.research-overview__show-changed').click();
-        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · 4');
+        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · Changes · 4');
         // What happened without days changed nobody: the lights go out.
         await views.nth(0).click();
         await expect(views.nth(0)).toHaveAttribute('aria-checked', 'true');
