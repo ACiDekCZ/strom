@@ -28848,12 +28848,13 @@
         .live-sec-sheet .live-sec-menu__search { width: calc(100% - 36px); height: 44px; margin: 4px 18px 8px; font-size: 16px; }
         @media (pointer: coarse) {
             .dv-period { position: relative; height: 36px; }
-            .dv-period::before { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
+            /* 36 px with its border: the target reaches 44 from the padding box. */
+            .dv-period::before { content: ''; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
             .dv-kinds, .dv-line-filters { row-gap: 12px; }
             .dv-kinds .research-overview__filter, .dv-line-filters .research-overview__filter { position: relative; height: 32px; }
             .dv-kinds .research-overview__filter::before,
             .dv-line-filters .research-overview__filter::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
-            .dv-clear, .dv-period-last { min-height: 44px; }
+            .dv-clear, .dv-period-last, .dv-kinds-bar .research-overview__show-changed { min-height: 44px; }
             .live-sec-menu__search { height: 44px; font-size: 16px; }
         }
         @media (max-width: 640px) {
