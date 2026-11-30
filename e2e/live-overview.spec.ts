@@ -1839,11 +1839,11 @@ test.describe('Research overview', () => {
         const ov = page.locator('#research-overview');
         const diary = ov.locator('#ov-sec-timeline');
         const views = diary.locator('.dv-views [role="radio"]');
-        await expect(views).toHaveText(['What happened', 'Sessions', 'Changes']);
+        await expect(views).toHaveText(['What happened', 'By person', 'Sessions', 'Changes']);
         await expect(diary.locator('.dv-state')).toContainText('The diary has no days yet.');
         await expect(diary.locator('.research-overview__row')).toHaveCount(0);
-        await views.nth(2).click();
-        await expect(views.nth(2)).toHaveAttribute('aria-checked', 'true');
+        await views.nth(3).click();
+        await expect(views.nth(3)).toHaveAttribute('aria-checked', 'true');
         await expect(diary.locator('.research-overview__group-title')).toHaveText('Sčítání 1921');
         await expect(diary.locator('.research-overview__row')).toHaveCount(6);
         await expect(diary.locator('.research-overview__filter')).toHaveText(['All 6', 'People 4', 'Sources 1', 'Stories 1']);

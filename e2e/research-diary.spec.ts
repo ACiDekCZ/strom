@@ -1,6 +1,6 @@
 /**
  * The research diary in the overview (spec 142, K2.1–K2.3, K3.3, §17, §18):
- * one section Diary where Progress was, its views (What happened, Sessions,
+ * one section Diary where Progress was, its views (What happened, By person, Sessions,
  * Changes) over the day row; What happened (found people, families and
  * details with where, sources and stories from the day's changes, searched in
  * vain, waiting, next per direction, the counts; a day that found nothing; a
@@ -9,7 +9,9 @@
  * over the days with work (a day without work and its "Last day with work"),
  * several directions grouped and filtered, a day of 40 sessions, a bridge
  * that fails, a research without `diary` (Changes alone, no views), and what Strom Research 1.39 adds (where, partners,
- * awaits, the sessions' sources and stories, a day older than /log reaches read of the period). A fake bridge with
+ * awaits, the sessions' sources and stories, a day older than /log reaches read of the period); By person (each item
+ * once at the people it is about, a family one row, the order, No person, a big day) and a session's searches shown
+ * in place. A fake bridge with
  * invented data; the day is the research's (`to` of the answer), not the
  * clock's.
  */
@@ -124,7 +126,7 @@ test.describe('the research diary', () => {
         expect(order).not.toContain('ov-sec-diary');
         expect(order.indexOf('ov-sec-queue')).toBe(order.indexOf('ov-sec-timeline') + 1);
         await expect(head(page).locator('.live-section__title')).toHaveText('Diary');
-        await expect(views(page)).toHaveText(['What happened', 'Sessions', 'Changes']);
+        await expect(views(page)).toHaveText(['What happened', 'By person', 'Sessions', 'Changes']);
         await expect(views(page).nth(0)).toHaveAttribute('aria-checked', 'true');
         // What happened (spec 142 §2–§6): what was found, the counts at the end; no summary sentences in any view (K5.4).
         await expect(section(page).locator('.dv-found .dv-head')).toHaveText(['Found · 2 new people · 1 detail']);
@@ -137,7 +139,7 @@ test.describe('the research diary', () => {
         await expect(sessions(page)).toHaveCount(0);
         expect(await section(page).innerText()).not.toMatch(/\b[PTNGQFS]\d{3,}\b/);
         // The Sessions view: the day's counts and its sessions.
-        await views(page).nth(1).click();
+        await views(page).nth(2).click();
         await expect(section(page).locator('.dv-counts')).toHaveText('3 sessions · 1 task done · 2 new people · 1 new detail');
         await expect(section(page).locator('.dv-summary')).toHaveCount(0);
         // Today has no next day; Today is not offered on today.
@@ -207,7 +209,7 @@ test.describe('the research diary', () => {
 
     test('several directions: grouped under their names, "No direction" last; a chip narrows and ‹ steps over its days', async ({ page }) => {
         const d = await follow(page, { [TODAY]: lines(TODAY), '2026-11-10': lines('2026-11-10'), '2026-11-12': many('2026-11-12', 2) });
-        await views(page).nth(1).click();
+        await views(page).nth(2).click();
         const heads = section(page).locator('.dv-line-head .dv-line-name');
         await expect(heads).toHaveText(['Svobodovi z Lhoty', 'Fíškovi ze Smrkova', 'No direction']);
         const chips = section(page).locator('.dv-line-filters [role="radio"]');
@@ -216,8 +218,8 @@ test.describe('the research diary', () => {
         await expect(chips.nth(1)).toHaveAttribute('aria-checked', 'true');
         await expect(sessions(page)).toHaveCount(2);
         await expect(section(page).locator('.dv-line-head')).toHaveCount(0);
-        // The day's counts stay the whole day's.
-        await expect(section(page).locator('.dv-counts')).toHaveText('4 sessions');
+        // The counts are the direction's sessions (spec 142 §9).
+        await expect(section(page).locator('.dv-counts')).toHaveText('2 sessions');
         await section(page).locator('[data-diary-focus="prev"]').click();
         // 12 Nov had no session of the direction: skipped.
         await expect(dayLabel(page)).toHaveText('Tue 10 Nov');
@@ -227,7 +229,7 @@ test.describe('the research diary', () => {
 
     test('40 sessions: the first 10, then all of them', async ({ page }) => {
         await follow(page, { [TODAY]: many(TODAY, 40) });
-        await views(page).nth(1).click();
+        await views(page).nth(2).click();
         await expect(sessions(page)).toHaveCount(10);
         // ≥ 4 sessions: none unfolded but the open ones.
         await expect(section(page).locator('.dv-sess-head[aria-expanded="true"]')).toHaveCount(0);
@@ -272,7 +274,11 @@ test.describe('the research diary', () => {
         await page.keyboard.press('ArrowRight');
         await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
         await expect(views(page).nth(1)).toBeFocused();
-        await expect(views(page).nth(1)).toHaveAttribute('tabindex', '0');
+        await expect(section(page).locator('.dv-persons')).toBeVisible();
+        await page.keyboard.press('ArrowRight');
+        await expect(views(page).nth(2)).toHaveAttribute('aria-checked', 'true');
+        await expect(views(page).nth(2)).toBeFocused();
+        await expect(views(page).nth(2)).toHaveAttribute('tabindex', '0');
         // Sessions: the day's counts and sessions, without its summary sentences.
         await expect(dayLabel(page)).toHaveText('Today');
         await expect(section(page).locator('.dv-counts')).toHaveText('3 sessions · 1 task done · 2 new people · 1 new detail');
@@ -282,13 +288,13 @@ test.describe('the research diary', () => {
         // Another day keeps the view.
         await section(page).locator('[data-diary-focus="prev"]').click();
         await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
-        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+        await expect(views(page).nth(2)).toHaveAttribute('aria-checked', 'true');
         await expect(sessions(page)).toHaveCount(4);
         const asked2 = d.reads.length;
-        await views(page).nth(1).focus();
+        await views(page).nth(2).focus();
         await page.keyboard.press('End');
-        await expect(views(page).nth(2)).toHaveAttribute('aria-checked', 'true');
-        await expect(views(page).nth(2)).toBeFocused();
+        await expect(views(page).nth(3)).toHaveAttribute('aria-checked', 'true');
+        await expect(views(page).nth(3)).toBeFocused();
         // Changes: the changes of the day shown (none here), the day row stays, no sessions.
         await expect(section(page).locator('.live-empty')).toHaveText('No changes yet.');
         await expect(sessions(page)).toHaveCount(0);
@@ -297,7 +303,7 @@ test.describe('the research diary', () => {
         await expect(views(page).nth(0)).toHaveAttribute('aria-checked', 'true');
         await expect(views(page).nth(0)).toBeFocused();
         await page.keyboard.press('ArrowLeft');
-        await expect(views(page).nth(2)).toBeFocused();
+        await expect(views(page).nth(3)).toBeFocused();
         await page.keyboard.press('Home');
         await expect(views(page).nth(0)).toBeFocused();
         await expect(views(page).nth(0)).toHaveAttribute('aria-checked', 'true');
@@ -305,8 +311,8 @@ test.describe('the research diary', () => {
         await expect(section(page).locator('.dv-nothing')).toHaveText('Nothing new was found.');
         await expect(sessions(page)).toHaveCount(0);
         // A click switches too.
-        await views(page).nth(1).click();
-        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+        await views(page).nth(2).click();
+        await expect(views(page).nth(2)).toHaveAttribute('aria-checked', 'true');
         expect(d.reads.length).toBe(asked2);
     });
 });
@@ -457,8 +463,8 @@ test.describe('the research diary: What happened', () => {
         await expect(found(page)).toHaveCount(0);
         await expect(section(page).locator('.dv-counts--end')).toHaveText('4 sessions');
         await section(page).locator('.dv-to-sessions').click();
-        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
-        await expect(views(page).nth(1)).toBeFocused();
+        await expect(views(page).nth(2)).toHaveAttribute('aria-checked', 'true');
+        await expect(views(page).nth(2)).toBeFocused();
         await expect(sessions(page)).toHaveCount(4);
     });
 
@@ -485,7 +491,7 @@ test.describe('the research diary: What happened', () => {
         await expect(more).toHaveText('fewer ▴');
         await expect(more).toHaveAttribute('aria-expanded', 'true');
         // Another view and back: still shown whole.
-        await views(page).nth(1).click();
+        await views(page).nth(2).click();
         await expect(sessions(page)).toHaveCount(10);
         await views(page).nth(0).click();
         await expect(people).toHaveCount(42);
@@ -508,8 +514,8 @@ test.describe('the research diary in the overview\'s own window', () => {
         await section(page).locator('.dv-last').click();
         await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
         // The view Sessions goes along too.
-        await views(page).nth(1).click();
-        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+        await views(page).nth(2).click();
+        await expect(views(page).nth(2)).toHaveAttribute('aria-checked', 'true');
         const chips = section(page).locator('.dv-line-filters [role="radio"]');
         await chips.nth(1).click();
         await expect(chips.nth(1)).toHaveAttribute('aria-checked', 'true');
@@ -524,7 +530,7 @@ test.describe('the research diary in the overview\'s own window', () => {
         await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
         const win = popup.locator('#research-overview #ov-sec-timeline');
         await expect(win.locator('.dv-day-label')).toHaveText('Wed 18 Nov');
-        await expect(win.locator('.dv-views [role="radio"]').nth(1)).toHaveAttribute('aria-checked', 'true');
+        await expect(win.locator('.dv-views [role="radio"]').nth(2)).toHaveAttribute('aria-checked', 'true');
         const winChips = win.locator('.dv-line-filters [role="radio"]');
         await expect(winChips.nth(1)).toHaveAttribute('aria-checked', 'true');
         await expect(win.locator('.dv-sess-head')).toHaveCount(2);
@@ -621,7 +627,7 @@ test.describe('the research diary: Strom Research 1.39', () => {
         await openOverview(page);
         await section(page).locator('[data-diary-focus="prev"]').click();
         await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
-        await views(page).nth(2).click();
+        await views(page).nth(3).click();
         // The day's three changes (each once, folded under their tasks), counted by the filter chips.
         await expect(section(page)).toContainText('All 3');
         await expect(section(page)).toContainText('Sources 3');
@@ -640,8 +646,161 @@ test.describe('the research diary: Strom Research 1.39', () => {
         await openOverview(page);
         await section(page).locator('[data-diary-focus="prev"]').click();
         await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
-        await views(page).nth(2).click();
+        await views(page).nth(3).click();
         await expect(section(page).locator('.live-empty')).toHaveText('No changes yet.');
         expect(b.logReads.filter(q => q.includes('since='))).toEqual([]);
+    });
+});
+
+/**
+ * A day for By person: a new person (Kaarlo) with a detail and a waiting task, a detail of a person of the tree (Jan),
+ * a family (Josef & Anna, its partners) and the story about them, a search in vain twice and a waiting task about Marie;
+ * a source, a search in vain and a waiting task about nobody.
+ */
+function personsDay(): Day {
+    const marie = { id: 'P0050', name: 'Marie Fíšková' };
+    const kaarlo = { id: 'P0701', name: 'Kaarlo Talvanen', years: '1862–' };
+    return {
+        day: TODAY, sessions: 4, tasksDone: 1, tasksParked: 0, persons: 1, facts: 3, sources: 1, stories: 1,
+        summary: ['Kaarlo Talvanen found in Dolní Vranov.'], about: [],
+        entries: [
+            session(`${TODAY}T08:00:00Z`, {
+                id: 'N0701', line: TALVANENS, result: 'found', task: { id: 'T0701', what: 'Baptisms of Dolní Vranov', outcome: 'done' },
+                persons: [kaarlo],
+                facts: [
+                    { owner: 'P0701', name: 'Kaarlo Talvanen', fact: { id: 'E0701', kind: 'BIRT', status: 'proven', date: '2 FEB 1862' },
+                        where: { book: 'Dolní Vranov 3', archive: 'Land archive', image: '24' } },
+                    { owner: 'P0012', name: 'Jan Fíšek', fact: { id: 'E0702', kind: 'OCCU', status: 'probable', value: 'miller' } },
+                    { owner: 'F0001', name: 'Josef Fíšek & Anna Svobodová', fact: { id: 'E0703', kind: 'MARR', status: 'proven', date: '1864', place: 'Smrkov' },
+                        partners: [{ id: 'P0001', name: 'Josef Fíšek' }, { id: 'P0002', name: 'Anna Svobodová' }] },
+                ],
+                sources: [{ id: 'S0701', title: 'Marriage Fíšek – Svobodová, 1864' }],
+                stories: [{ id: 'F0001', title: 'The wedding in Smrkov', status: 'draft', about: [{ id: 'P0001', name: 'Josef Fíšek' }, { id: 'P0002', name: 'Anna Svobodová' }] }],
+            }),
+            session(`${TODAY}T10:00:00Z`, {
+                id: 'N0702', line: OTTILIE, result: 'not-found', about: [marie], task: { id: 'T0702', what: 'Baptism of Marie', outcome: 'open' },
+                searches: [
+                    { question: 'When was Marie baptised?', method: 'page-by-page', result: 'negative', book: { title: 'Smrkov 4' }, pages: '1-10' },
+                    { question: 'When was Marie baptised?', method: 'page-by-page', result: 'negative', book: { title: 'Smrkov 4' }, pages: '20-30' },
+                ],
+            }),
+            session(`${TODAY}T11:00:00Z`, {
+                id: 'N0703', line: OTTILIE, about: [marie, kaarlo],
+                task: { id: 'T0703', what: 'Census of Smrkov', outcome: 'waiting', awaits: { kind: 'images', book: 'Smrkov census 1890' } },
+            }),
+            session(`${TODAY}T12:00:00Z`, {
+                id: 'N0704', line: null, result: 'not-found', task: { id: 'T0704', what: 'Houses of Smrkov', outcome: 'waiting' },
+                searches: [{ question: 'Where is house 9?', method: 'index', result: 'negative', book: { title: 'Smrkov land book' } }],
+            }),
+        ],
+    };
+}
+
+/** A day of one session that searched 53 times (the answer holds 50 of them). */
+function searchesDay(): Day {
+    const searches = Array.from({ length: 53 }, (_, i) => ({ question: `Page ${i + 1} of Smrkov 4?`, method: 'page-by-page', result: 'negative', book: { title: 'Smrkov 4' } }));
+    return {
+        day: TODAY, sessions: 1, tasksDone: 0, tasksParked: 0, persons: 0, facts: 0, summary: ['Nothing in Smrkov 4.'], about: [],
+        entries: [session(`${TODAY}T08:00:00Z`, { id: 'N0801', result: 'not-found', task: { id: 'T0801', what: 'Smrkov 4', outcome: 'open' }, searches })],
+    };
+}
+
+test.describe('the research diary: By person and Sessions', () => {
+    test.use({ timezoneId: 'UTC' });
+    test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date(`${TODAY}T14:00:00Z`)); });
+
+    const persons = (page: Page) => section(page).locator('.dv-persons');
+
+    test('By person: each person once with its items, a family one row, the order, No person, the counts; a direction picked', async ({ page }) => {
+        await followManaged(page, { features: FEATURES });
+        await fakeDiary(page, { [TODAY]: personsDay() });
+        await openOverview(page);
+        await views(page).nth(1).click();
+        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+        await expect(persons(page).locator('.dv-head')).toHaveText(['People · 6', 'No person · 3']);
+        const rows = persons(page).locator(':scope > .research-overview__rows').nth(0).locator(':scope > li');
+        // Most details first, then most items, then by name; the family by its first partner (Josef after Jan).
+        await expect(rows.locator('.dv-who')).toHaveText([
+            'Kaarlo Talvanen · not in the tree yet 1862– · new person', 'Jan Fíšek', 'Josef Fíšek & Anna Svobodová',
+            'Marie Fíšková', 'Anna Svobodová', 'Josef Fíšek',
+        ]);
+        await expect(rows.nth(2).locator('.dv-family .live-person-link')).toHaveText(['Josef Fíšek', 'Anna Svobodová']);
+        await expect(rows.nth(1).locator('.live-person-link')).toHaveText('Jan Fíšek');
+        // Each row's items, its kind first; where at the detail when the row has other items.
+        await expect(rows.nth(0).locator('.dv-fact-kind')).toHaveText(['birth', 'waiting']);
+        await expect(rows.nth(0).locator('.dv-facts .dv-at')).toHaveText('Dolní Vranov 3 · Land archive · image 24');
+        await expect(rows.nth(2).locator('.dv-fact-kind')).toHaveText(['marriage']);
+        await expect(rows.nth(3).locator('.dv-fact-kind')).toHaveText(['in vain', 'waiting']);
+        await expect(rows.nth(3).locator('.dv-q')).toHaveText(['When was Marie baptised? 2×', 'Census of Smrkov – waiting for images']);
+        await expect(rows.nth(3).locator('.dv-task .research-open-mark')).toHaveCount(1);
+        await expect(rows.nth(3).locator('.research-ai-badge')).toHaveCount(0);
+        await expect(rows.nth(4).locator('.dv-facts > li')).toHaveText(['storyThe wedding in Smrkov']);
+        // Each detail once (the family's marriage not at both partners).
+        await expect(persons(page).locator('.dv-fact-kind').filter({ hasText: /^(birth|occupation|marriage)$/ })).toHaveCount(3);
+        // No person: what is about nobody.
+        const none = persons(page).locator('.dv-no-person');
+        await expect(none.locator('.dv-fact-kind')).toHaveText(['source', 'in vain', 'waiting']);
+        await expect(none).toContainText('Marriage Fíšek – Svobodová, 1864');
+        await expect(section(page).locator('.dv-counts--end')).toHaveText('4 sessions · 1 task done');
+        await expect(section(page).locator('.dv-nothing')).toHaveCount(0);
+        await expect(section(page)).not.toContainText('Kaarlo Talvanen found');
+        expect(await section(page).innerText()).not.toMatch(/\b[PTNGQFSERB]\d{3,}\b/);
+        // Show changed in the tree: the tree's people the view shows.
+        await section(page).locator('.research-overview__show-changed').click();
+        await expect(page.locator('#evidence-pill')).toContainText('By person');
+        // A direction picked: its rows alone, nothing new said on top, no No person.
+        await section(page).locator('.dv-line-filters [role="radio"]', { hasText: 'Ancestors of Ottilie' }).click();
+        await expect(section(page).locator('.dv-nothing')).toHaveText('Nothing new was found.');
+        await expect(persons(page).locator('.dv-head')).toHaveText(['People · 2']);
+        await expect(persons(page).locator('.dv-who')).toHaveText(['Marie Fíšková', 'Kaarlo Talvanen · not in the tree yet 1862–']);
+        await expect(section(page).locator('.dv-counts--end')).toHaveText('2 sessions');
+        // The direction stays over a switch of the view: Sessions of that direction, counted.
+        await views(page).nth(2).click();
+        await expect(sessions(page)).toHaveCount(2);
+        await expect(section(page).locator('.dv-counts')).toHaveText('2 sessions');
+    });
+
+    test('By person on a big day: ten people and five items of a person, then "N more ▸"', async ({ page }) => {
+        await follow(page, { [TODAY]: bigDay() });
+        await views(page).nth(1).click();
+        await expect(persons(page).locator('.dv-head')).toHaveText(['People · 52']);
+        const list = persons(page).locator(':scope > .research-overview__rows');
+        await expect(list.locator(':scope > li')).toHaveCount(10);
+        const first = list.locator(':scope > li').nth(0);
+        await expect(first.locator('.dv-facts > li')).toHaveCount(5);
+        await expect(first.locator('.research-overview__group-more')).toHaveText('3 more ▸');
+        await first.locator('.research-overview__group-more').click();
+        await expect(list.locator(':scope > li').nth(0).locator('.dv-facts > li')).toHaveCount(8);
+        await expect(list.locator(':scope > li').nth(0).locator('.dv-facts > li').nth(5)).toBeFocused();
+        const more = persons(page).locator(':scope > .research-overview__group-more');
+        await expect(more).toHaveText('42 more ▸');
+        await more.click();
+        await expect(list.locator(':scope > li')).toHaveCount(52);
+        await expect(list.locator(':scope > li').nth(10)).toBeFocused();
+        await expect(more).toHaveText('fewer ▴');
+    });
+
+    test('Sessions: no summary sentences; a session\'s searches beyond five shown in place, those beyond the answer said', async ({ page }) => {
+        await follow(page, { [TODAY]: searchesDay() });
+        await views(page).nth(2).click();
+        await expect(sessions(page)).toHaveCount(1);
+        await sessions(page).nth(0).click();
+        await expect(section(page)).not.toContainText('Nothing in Smrkov 4.');
+        const box = section(page).locator('.dv-sess');
+        const rows = box.locator('.research-overview__rows > li');
+        await expect(rows).toHaveCount(5);
+        const more = box.locator('button.research-overview__group-more');
+        await expect(more).toHaveText('and 45 more searches ▸');
+        await expect(more).toHaveAttribute('aria-expanded', 'false');
+        await expect(box.locator('.dv-more-said')).toHaveCount(0);
+        await more.click();
+        await expect(rows).toHaveCount(50);
+        await expect(rows.nth(5)).toBeFocused();
+        await expect(more).toHaveText('fewer ▴');
+        await expect(more).toHaveAttribute('aria-expanded', 'true');
+        await expect(box.locator('.dv-more-said')).toHaveText('and 3 more searches');
+        await more.click();
+        await expect(rows).toHaveCount(5);
+        await expect(more).toBeFocused();
     });
 });
