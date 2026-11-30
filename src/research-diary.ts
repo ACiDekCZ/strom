@@ -73,6 +73,10 @@ export interface DiaryFact {
     place?: string;
     value?: string;
     label?: string;
+    /** The record it rests on (its title, as the research names it). */
+    source?: string;
+    /** Where it was found, once the research says it (book, archive, folio, image); not read yet. */
+    where?: { book?: string; archive?: string; folio?: string; image?: string };
 }
 
 export const DIARY_STATES = ['open', 'closed', 'interrupted'] as const;
@@ -253,6 +257,7 @@ function readFact(v: unknown): DiaryFact | null {
         ...opt('status', typeof f.status === 'string' && /^[a-z]{1,20}$/.test(f.status) ? f.status : ''),
         ...opt('date', cleanText(f.date, 60)), ...opt('place', diaryText(f.place, 200)),
         ...opt('value', diaryText(f.value, 200)), ...opt('label', diaryText(f.label, 100)),
+        ...opt('source', diaryText(f.source, 200)),
     };
 }
 
