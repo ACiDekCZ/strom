@@ -3,19 +3,21 @@
  * §17, §18): one section for the research's diary and its changes (Progress
  * before it). Over its content the views (What happened, Sessions, Changes;
  * By person once it has its content), then one day at a time — its row with
- * ‹ › and Today — and the view: the day's counts and summary sentences with
- * its sessions (folded rows that unfold into where it was searched, the new
- * people and details, the next step and the task in the research), grouped
- * and filtered by direction when the day had more than one; or the changes
- * by step. Without the diary (an older research, none with an agent, an
+ * ‹ › and Today — and the view: What happened (what was found, the
+ * sources and stories, what was searched for in vain, what waits, the next
+ * steps, the counts; long lists ten at a time and "N more ▸"); the day's
+ * sessions under its counts (folded rows that unfold into where it was
+ * searched, the new people and details, the next step and the task in the
+ * research), grouped and filtered by direction when the day had more than
+ * one; or the changes by step. No view has the day's summary sentences (K5.4). Without the diary (an older research, none with an agent, an
  * archive) only Changes, without the views. Read through the bridge
  * (`src/research-diary.ts`), no AI, no terminal: nothing here has a mark but
  * "Open the task in the research" and "Older in the research" (the
  * research's terminal).
  *
  * The research's text is set as text, never HTML, and without its ids. The
- * view shown, the sessions unfolded by hand, the direction picked and "Show
- * more" last while the overview is open (`resetDiaryView`).
+ * view shown, the sessions unfolded by hand, the direction picked, "Show
+ * more" and the lists shown whole last while the overview is open (`resetDiaryView`).
  */
 
 import { DataManager } from '../data.js';
@@ -25,12 +27,14 @@ import { researchLinkMark } from '../research-link.js';
 import { shownName } from '../person-name.js';
 import {
     DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryOffered, diaryShown, diaryStep, diaryGo,
-    localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine,
+    changesInDays, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine,
 } from '../research-diary.js';
-import { DIARY_VIEWS, type DiaryView, diaryFound } from '../research-diary-found.js';
+import {
+    DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryFoundOf, type FoundFact, type VainSearch, diaryFound, diaryFoundOf, diaryChangesIn,
+} from '../research-diary-found.js';
 import type { OverviewSourceKind } from '../research-overview-source.js';
 import { uiModule } from './module.js';
-import { LiveFold, LiveSession, el, liveSection } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, liveSection } from './research-ui.js';
 import { segmentArrowTarget } from './live-section-edit.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { topPrefs } from './live-section-prefs.js';
@@ -42,6 +46,12 @@ type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
 export const DIARY_SESSIONS_SHOWN = 10;
 /** Searches of a session shown before "and N more searches". */
 export const DIARY_SEARCHES_SHOWN = 5;
+/** A list of What happened (and the views after it) shown whole up to this many items, else DIARY_LIST_SHOWN + "N more ▸" (§8). */
+export const DIARY_LIST_WHOLE = 12;
+export const DIARY_LIST_SHOWN = 10;
+/** A person's details shown whole up to this many, else DIARY_FACTS_SHOWN + "N more ▸" (§8). */
+export const DIARY_FACTS_WHOLE = 6;
+export const DIARY_FACTS_SHOWN = 5;
 /** "Loading the diary…" only after this long (a quick answer does not flash it). */
 const LOADING_SHOWN_MS = 150;
 
@@ -60,6 +70,8 @@ function startView(): DiaryView {
 const toggledSessions = new Set<string>();
 /** Days whose every session is shown ("Show N more sessions"). */
 const allShown = new Set<string>();
+/** Lists shown whole by hand ("N more ▸", §8): `${day}:${direction}:${list}`; kept while the overview is open. */
+const expandedLists = new Set<string>();
 let lineFilter: LineFilter = 'all';
 /** The picked direction's name (said in its chip on a day without it). */
 let lineFilterName = '';
@@ -73,6 +85,7 @@ let loadingTimer: ReturnType<typeof setTimeout> | null = null;
 export function resetDiaryView(): void {
     toggledSessions.clear();
     allShown.clear();
+    expandedLists.clear();
     lineFilter = 'all';
     lineFilterName = '';
     shownView = startView();
@@ -86,12 +99,14 @@ export interface DiaryViewHandover {
     view: DiaryView;
     toggled: string[];
     allShown: string[];
+    /** Lists shown whole ("N more ▸"). */
+    expanded: string[];
     lineFilter: string;
     lineFilterName: string;
 }
 
 export function diaryViewHandover(): DiaryViewHandover {
-    return { view: shownView, toggled: [...toggledSessions], allShown: [...allShown], lineFilter, lineFilterName };
+    return { view: shownView, toggled: [...toggledSessions], allShown: [...allShown], expanded: [...expandedLists], lineFilter, lineFilterName };
 }
 
 /** The view shown (for the tests and the parts that draw beside it). */
@@ -108,6 +123,7 @@ export function applyDiaryViewHandover(raw: unknown): void {
     if (typeof v.view === 'string' && (DIARY_VIEWS_OFFERED as readonly string[]).includes(v.view)) shownView = v.view as DiaryView;
     for (const k of strs(v.toggled)) toggledSessions.add(k);
     for (const k of strs(v.allShown)) allShown.add(k);
+    for (const k of strs(v.expanded)) expandedLists.add(k);
     if (typeof v.lineFilter === 'string' && (v.lineFilter === 'all' || v.lineFilter === 'none' || /^G\d{1,9}$/.test(v.lineFilter))) {
         lineFilter = v.lineFilter;
         lineFilterName = typeof v.lineFilterName === 'string' ? v.lineFilterName.slice(0, 200) : '';
@@ -199,6 +215,56 @@ function searchWhere(q: DiarySearch): string {
     // years as written ("1883-1887") read as a range: 1883–1887
     const years = q.years ? q.years.replace(/(\d)-(\d)/g, '$1–$2') : '';
     return [q.book, q.archive, images, years, method].filter(Boolean).join(' · ');
+}
+
+/** Where a question was searched in vain, its searches merged: book · archive · images 1–22, 40–58 · years · how (§4). */
+function vainWhere(v: VainSearch): string {
+    const D = strings.live.diary;
+    const pages = v.pages.map(p => p.replace(/(\d)-(\d)/, '$1–$2')).join(', ');
+    const dash = pages.indexOf('–');
+    const images = !pages ? '' : dash >= 0 ? D.images(pages.slice(0, dash), pages.slice(dash + 1)) : D.image(pages);
+    const method = v.first.method ? D.method[v.first.method] ?? '' : '';
+    const years = v.years.map(y => y.replace(/(\d)-(\d)/g, '$1–$2')).join(', ');
+    return [v.first.book, v.first.archive, images, years, method].filter(Boolean).join(' · ');
+}
+
+/** A change of a source or story said without its lead ("New source: "): the heading says it (§2). */
+function changeWithoutPrefix(text: string): string {
+    const m = /^([^:·\d]{2,32}):\s+(\S.*)$/su.exec(text);
+    return m ? m[2] : text;
+}
+
+/** The one day as the period the data's functions take (the same list for the same day: their memo holds). */
+const dayLists = new WeakMap<DiaryDay, readonly DiaryDay[]>();
+function daysOf(day: DiaryDay): readonly DiaryDay[] {
+    let list = dayLists.get(day);
+    if (!list) {
+        list = [day];
+        dayLists.set(day, list);
+    }
+    return list;
+}
+
+/** The research's changes of a day (by this device's date), and the same for the diary (by research ids), once per list. */
+const dayChangeLists = new WeakMap<readonly LiveChangeItem[], Map<string, { items: LiveChangeItem[]; ins: DiaryChangeIn[] }>>();
+function dayChanges(s: LiveSession, day: string): { items: LiveChangeItem[]; ins: DiaryChangeIn[] } {
+    let byDay = dayChangeLists.get(s.changes);
+    if (!byDay) {
+        byDay = new Map();
+        dayChangeLists.set(s.changes, byDay);
+    }
+    let got = byDay.get(day);
+    if (!got) {
+        const items = changesInDays(s.changes, day, day);
+        got = { items, ins: diaryChangesIn(items, DataManager.getData().persons) };
+        byDay.set(day, got);
+    }
+    return got;
+}
+
+/** A list's element id (for "N more ▸" aria-controls). */
+function listDomId(key: string): string {
+    return `dv-list-${key.replace(/[^A-Za-z0-9_-]/g, '-')}`;
 }
 
 /** The counts of a day: "3 sessions · 1 task done · 2 new people" (the zero ones left out). */
@@ -315,7 +381,7 @@ export const researchDiaryMethods = uiModule({
                 const old = host.appendChild(el('div', 'dv-loading-old'));
                 old.setAttribute('aria-hidden', 'true');
                 old.inert = true;
-                this.appendDiaryView(old, view, shownDay, mode, false);
+                this.appendDiaryView(old, view, shownDay, mode, false, s);
             }
             return;
         }
@@ -348,7 +414,7 @@ export const researchDiaryMethods = uiModule({
             const bar = host.appendChild(el('div', 'research-overview__timeline-bar dv-kinds-bar'));
             bar.appendChild(lit);
         }
-        this.appendDiaryView(host, view, v.data, mode, true);
+        this.appendDiaryView(host, view, v.data, mode, true, s);
     },
 
     /**
@@ -393,25 +459,224 @@ export const researchDiaryMethods = uiModule({
     },
 
     /** The view of a day: What happened, By person or Sessions (Changes is drawn from the changes, `appendChangesView`). */
-    appendDiaryView(host: HTMLElement, view: DiaryView, day: DiaryDay, mode: Mode, live: boolean): void {
-        if (view === 'persons') this.appendDiaryByPerson(host, day, mode, live);
+    appendDiaryView(host: HTMLElement, view: DiaryView, day: DiaryDay, mode: Mode, live: boolean, s: LiveSession): void {
+        if (view === 'persons') this.appendDiaryByPerson(host, day, mode, live, s);
         else if (view === 'sessions') this.appendDiarySessions(host, day, mode, live);
-        else this.appendDiaryFound(host, day, mode, live);
+        else this.appendDiaryFound(host, day, mode, live, s);
     },
 
-    /** What happened (spec 142 §2–§8): for now the day as the diary had it, its counts and sentences over its sessions. */
-    appendDiaryFound(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
-        this.appendDiaryDay(host, day, mode, live, true);
+    /**
+     * What happened (spec 142 §2–§8, §11): Found (new people with their details, details added to known people
+     * and families), Sources, Stories, Searched in vain, Waiting and Next, then the counts. The headings count
+     * the rows drawn (K5.7); an empty part is not drawn, nor its heading; a long list shows 10 and "N more ▸".
+     */
+    appendDiaryFound(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, s: LiveSession): void {
+        const D = strings.live.diary;
+        const groups = lineGroups(day);
+        const pick = pickedLine(day, groups);
+        this.appendDiaryLineChips(host, day, mode, live, groups);
+        const { items, ins } = dayChanges(s, day.day);
+        const f = diaryFoundOf(daysOf(day), { line: pick, kinds: [] }, ins);
+        const listKey = (list: string): string => `${day.day}:${pick}:${list}`;
+        if (f.persons.length + f.known.length + f.sources.length + f.stories.length === 0) {
+            host.appendChild(el('p', 'live-empty dv-nothing', D.nothingNew));
+            // Sessions that searched for nothing and found nothing (interrupted ones): their view says what they were.
+            if (f.vain.length + f.waiting.length === 0 && day.entries.length > 0) {
+                const go = host.appendChild(el('button', 'link-button dv-to-sessions', D.toSessions));
+                go.type = 'button';
+                if (live) go.onclick = () => this.diaryShowView('sessions', mode);
+            }
+        }
+        const found = el('div', 'dv-found');
+        const head = (text: string, n: string): void => {
+            found.appendChild(el('h4', 'dv-head', text)).appendChild(el('span', 'dv-head-n', n));
+        };
+        if (f.persons.length + f.known.length > 0) {
+            head(D.found, D.foundHead(f.counts.persons, f.counts.facts));
+            if (f.persons.length > 0) {
+                found.appendChild(el('h5', 'dv-sub', D.newPersons));
+                this.appendDiaryList(found, listKey('new'), f.persons,
+                    (p, li) => this.fillFoundRow(li, p.who, p.facts, p.where, listKey(`facts:${p.who.id}`), mode, live, true));
+            }
+            if (f.known.length > 0) {
+                found.appendChild(el('h5', 'dv-sub', D.knownPersons));
+                this.appendDiaryList(found, listKey('known'), f.known,
+                    (o, li) => this.fillFoundRow(li, o.family ? { family: o.name } : { id: o.owner, name: o.name }, o.facts, o.where,
+                        listKey(`facts:${o.owner}`), mode, live, false));
+            }
+        }
+        // Sources and stories: the day's changes of that kind (until the diary says them, D2), the time on the right.
+        const sources = live ? this.liveSourceLinks(s, mode === 'sheet') : undefined;
+        const gateway = this.changeSourceGateway(s.researchId);
+        const changeRows = (list: 'sources' | 'stories', title: string, rows: DiaryChangeIn[]): void => {
+            if (rows.length === 0) return;
+            head(title, ` · ${rows.length}`);
+            this.appendDiaryList(found, listKey(list), rows, (c, li) => {
+                li.classList.add('dv-trow');
+                const text = li.appendChild(el('span', 'research-overview__row-text'));
+                const item = items[ins.indexOf(c)];
+                if (item) {
+                    const said = { ...item, text: changeWithoutPrefix(item.text) };
+                    const show = (id: PersonId): void => { if (live) this.overviewShowPerson(id, mode); };
+                    if (appendChangeText(text, said, show, sources, gateway) && live) this.appendSourceInNewer(text, s, item, true);
+                } else text.textContent = changeWithoutPrefix(c.text);
+                li.appendChild(el('span', 'dv-where dv-at', hhmm(c.at)));
+            });
+        };
+        changeRows('sources', D.sources, f.sources);
+        changeRows('stories', D.stories, f.stories);
+        if (f.vain.length > 0) {
+            head(D.vainHead, ` · ${f.vain.length}`);
+            this.appendDiaryList(found, listKey('vain'), f.vain, (v, li) => {
+                const text = li.appendChild(el('span', 'research-overview__row-text'));
+                const q = text.appendChild(el('span', 'dv-q', v.first.question));
+                if (v.times > 1) q.append(' ', el('span', 'dv-times', D.repeated(v.times)));
+                if (v.unclear) q.appendChild(el('span', 'dv-status', ` · ${D.unclear}`));
+                const where = vainWhere(v);
+                if (where) text.appendChild(el('span', 'dv-where', where));
+            });
+        }
+        if (f.waiting.length > 0) {
+            head(D.waitingHead, ` · ${f.waiting.length}`);
+            this.appendDiaryList(found, listKey('wait'), f.waiting, (w, li) => {
+                const text = li.appendChild(el('span', 'research-overview__row-text'));
+                const q = text.appendChild(el('span', 'dv-q', w.what));
+                q.appendChild(el('span', 'dv-status', ` – ${w.images ? D.result['waiting-images'] : D.outcome.waiting}`));
+                // The task in the research's terminal (not on a phone, a device of the home network, another computer).
+                const task = w.taskId;
+                const url = task && mode !== 'sheet' && live ? this.activeResearchLink('task', { task }) : null;
+                if (url) {
+                    const link = setResearchActionLabel(el('button', 'link-button dv-task'), D.openTask, researchLinkMark('task'));
+                    link.type = 'button';
+                    link.onclick = () => this.launchResearchLink(url);
+                    text.appendChild(link);
+                }
+            });
+        }
+        if (f.next.length > 0) {
+            found.appendChild(el('h5', 'dv-sub', D.nextHead));
+            const ul = found.appendChild(el('ul', 'dv-nexts'));
+            const named = pick === 'all' && groups.length >= 2;
+            for (const n of f.next) {
+                const li = ul.appendChild(el('li'));
+                if (named) li.append(el('b', '', `${n.line?.name ?? strings.live.knowsGroupNoLine}:`), ' ');
+                li.append(n.next);
+            }
+        }
+        if (found.childElementCount > 0) host.appendChild(found);
+        host.appendChild(this.diaryCountsLine(f.counts, mode, 'dv-counts dv-counts--end'));
     },
 
     /** Sessions (spec 142 §9): the day's sessions under its counts, without the summary sentences (K5.4). */
     appendDiarySessions(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
-        this.appendDiaryDay(host, day, mode, live, false);
+        this.appendDiaryDay(host, day, mode, live);
     },
 
     /** By person (spec 142 §18): not offered in the switch until it has its content; meanwhile the sessions. */
-    appendDiaryByPerson(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
+    appendDiaryByPerson(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, _s: LiveSession): void {
         this.appendDiarySessions(host, day, mode, live);
+    },
+
+    /** Another view shown (the link "Sessions ›" of an empty What happened), the focus on its place in the switch. */
+    diaryShowView(to: DiaryView, mode: Mode): void {
+        if (!DIARY_VIEWS_OFFERED.includes(to) || to === shownView) return;
+        shownView = to;
+        this.renderResearchOverview();
+        document.querySelector<HTMLElement>(`#research-overview [data-diary-focus="view:${to}"]`)?.focus();
+        this.relightChangedPeople(mode);
+    },
+
+    /**
+     * A list of the diary (§8): whole up to 12 items (a person's details: 6), else 10 (5) and "N more ▸" under it,
+     * which shows the rest in place (nothing is read) and, shown, "fewer ▴" at its end. `key`: `${day}:${direction}:${list}`.
+     */
+    appendDiaryList<T>(host: HTMLElement, key: string, items: readonly T[], fill: (item: T, li: HTMLLIElement) => void,
+        opts: { facts?: boolean } = {}): void {
+        const whole = opts.facts ? DIARY_FACTS_WHOLE : DIARY_LIST_WHOLE;
+        const cut = opts.facts ? DIARY_FACTS_SHOWN : DIARY_LIST_SHOWN;
+        const long = items.length > whole;
+        const open = long && expandedLists.has(key);
+        const shown = long && !open ? cut : items.length;
+        const ul = host.appendChild(el('ul', opts.facts ? 'dv-facts' : 'research-overview__rows'));
+        ul.id = listDomId(key);
+        for (let i = 0; i < shown; i++) {
+            const li = ul.appendChild(el('li', opts.facts ? '' : 'research-overview__row dv-find'));
+            if (long) {
+                li.tabIndex = -1;
+                li.dataset.diaryFocus = `row:${key}:${i}`;
+            }
+            fill(items[i], li);
+        }
+        if (!long) return;
+        const D = strings.live.diary;
+        const more = host.appendChild(el('button', 'link-button research-overview__group-more', open ? D.listFewer : D.listMore(items.length - cut)));
+        more.type = 'button';
+        more.dataset.diaryFocus = `more:${key}`;
+        more.setAttribute('aria-expanded', String(open));
+        more.setAttribute('aria-controls', ul.id);
+        more.onclick = () => {
+            if (open) expandedLists.delete(key);
+            else expandedLists.add(key);
+            this.renderResearchOverview();
+            // Shown: on the first row shown anew; folded back: on "N more ▸", in sight (the page does not jump up).
+            const t = document.querySelector<HTMLElement>(`#research-overview [data-diary-focus="${open ? `more:${key}` : `row:${key}:${cut}`}"]`);
+            t?.focus({ preventScroll: true });
+            t?.scrollIntoView?.({ block: 'nearest' });
+        };
+    },
+
+    /**
+     * A row of Found (§3, §7): the name (a link to the card, else "not in the tree yet"; a family "A & B"), its
+     * years, a new person without details "no details"; under it the details (kind, what, how sure). Where they were
+     * found stands once at the person when all its details share it, else at each detail.
+     */
+    fillFoundRow(li: HTMLLIElement, who: DiaryWho | { family: string }, facts: readonly FoundFact[], where: string, key: string,
+        mode: Mode, live: boolean, isNew: boolean): void {
+        const D = strings.live.diary;
+        const text = li.appendChild(el('span', 'research-overview__row-text'));
+        const name = text.appendChild(el('span', 'dv-who'));
+        if ('family' in who) name.appendChild(el('span', 'dv-family', who.family));
+        else {
+            name.appendChild(this.diaryWho(who, mode, live));
+            if (who.years) name.append(' ', el('span', 'dv-status', who.years));
+        }
+        if (facts.length === 0) {
+            if (isNew) name.appendChild(el('span', 'dv-status', ` · ${D.noFacts}`));
+            return;
+        }
+        const lang = getCurrentLanguage();
+        const kinds = strings.research.changeWords.facts as Record<string, string>;
+        this.appendDiaryList(text, key, facts, (ff, item) => {
+            const fa = ff.fact;
+            // As the language writes it (a German noun keeps its capital), an unknown tag in small letters.
+            item.appendChild(el('span', 'dv-fact-kind', fa.label || kinds[fa.kind] || fa.kind.toLocaleLowerCase(lang)));
+            const said = item.appendChild(el('span', '', [fa.date, fa.place ?? '', fa.value ?? ''].filter(Boolean).join(' ')));
+            const status = fa.status ? (strings.factStatus as Record<string, unknown>)[fa.status] : undefined;
+            if (typeof status === 'string') said.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(lang)}`));
+            if (!where && ff.where) {
+                item.classList.add('has-at');
+                item.appendChild(el('span', 'dv-where dv-at', ff.where));
+            }
+        }, { facts: true });
+        if (where) {
+            li.classList.add('has-at');
+            li.appendChild(el('span', 'dv-where dv-at', where));
+        }
+    },
+
+    /** The counts at the end (§6): sessions · tasks done · set aside (zeros left out), and the cost (not on a phone). */
+    diaryCountsLine(c: DiaryFoundOf['counts'], mode: Mode, cls: string): HTMLElement {
+        const D = strings.live.diary;
+        const counts = el('p', cls, [
+            D.sessions(c.sessions), c.tasksDone ? D.tasksDone(c.tasksDone) : '', c.tasksParked ? D.tasksParked(c.tasksParked) : '',
+        ].filter(Boolean).join(' · '));
+        if (topPrefs()['month.price'] && mode !== 'sheet' && c.costUsd !== undefined) {
+            counts.append(' · ');
+            const cost = counts.appendChild(el('span', 'dv-cost-day', `${c.costPartial ? '≥ ' : ''}${money(c.costUsd)}`));
+            if (c.costPartial) cost.title = D.costPartial;
+            if (c.readersUsd) counts.append(` · ${strings.live.scanReaders(money(c.readersUsd))}`);
+        }
+        return counts;
     },
 
     /** ‹ the day › and Today (when another day is shown). */
@@ -444,10 +709,10 @@ export const researchDiaryMethods = uiModule({
     },
 
     /**
-     * A day: its counts, its summary sentences (`sentences`; not in Sessions, K5.4), the direction filter, the sessions.
+     * A day: its counts, the direction filter, the sessions (its summary sentences in no view, K5.4).
      * `live`: its controls work (not the dimmed old day).
      */
-    appendDiaryDay(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, sentences = true): void {
+    appendDiaryDay(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
         const D = strings.live.diary;
         const L = strings.live;
         const price = !!topPrefs()['month.price'] && mode !== 'sheet';
@@ -458,11 +723,43 @@ export const researchDiaryMethods = uiModule({
             if (day.costPartial) cost.title = D.costPartial;
             if (day.readersUsd) counts.append(` · ${L.scanReaders(money(day.readersUsd))}`);
         }
-        if (sentences && day.summary.length > 0) {
-            const sum = host.appendChild(el('div', 'dv-summary'));
-            for (const line of day.summary) sum.appendChild(el('p', '', line));
-        }
         const groups = lineGroups(day);
+        const picked = pickedLine(day, groups);
+        this.appendDiaryLineChips(host, day, mode, live, groups);
+        const shown = picked === 'all' ? groups : groups.filter(g => (g.key || 'none') === picked);
+        const total = shown.reduce((n, g) => n + g.entries.length, 0);
+        const limit = allShown.has(day.day) ? Infinity : DIARY_SESSIONS_SHOWN;
+        const heads = picked === 'all' && groups.length >= 2;
+        let drawn = 0;
+        for (const g of shown) {
+            if (drawn >= limit) break;
+            if (heads) {
+                const h = host.appendChild(el('div', 'dv-line-head'));
+                h.setAttribute('role', 'heading');
+                h.setAttribute('aria-level', '4');
+                h.append(el('span', 'dv-line-name', g.name), el('span', 'dv-line-count', ` · ${D.sessions(g.entries.length)}`));
+            }
+            for (const e of g.entries) {
+                if (drawn >= limit) break;
+                this.appendDiarySession(host, day, e, mode, live, groups.length < 2);
+                drawn++;
+            }
+        }
+        if (total > drawn) {
+            const more = host.appendChild(el('div', 'dv-more'));
+            const btn = more.appendChild(el('button', 'link-button', D.showMore(total - drawn)));
+            btn.type = 'button';
+            if (live) btn.onclick = () => {
+                allShown.add(day.day);
+                this.renderResearchOverview();
+            };
+            more.appendChild(el('span', 'dv-more-shown', L.queueShown(drawn, total)));
+        }
+    },
+
+    /** The direction chips of a day with more than one direction (or one picked): All, each direction, No direction. */
+    appendDiaryLineChips(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, groups = lineGroups(day)): void {
+        const D = strings.live.diary;
         const picked = pickedLine(day, groups);
         if (groups.length >= 2 || picked !== 'all') {
             const filters = host.appendChild(el('div', 'research-overview__filters dv-line-filters'));
@@ -495,35 +792,6 @@ export const researchDiaryMethods = uiModule({
             if (mode === 'sheet' && live) {
                 queueMicrotask(() => filters.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }));
             }
-        }
-        const shown = picked === 'all' ? groups : groups.filter(g => (g.key || 'none') === picked);
-        const total = shown.reduce((n, g) => n + g.entries.length, 0);
-        const limit = allShown.has(day.day) ? Infinity : DIARY_SESSIONS_SHOWN;
-        const heads = picked === 'all' && groups.length >= 2;
-        let drawn = 0;
-        for (const g of shown) {
-            if (drawn >= limit) break;
-            if (heads) {
-                const h = host.appendChild(el('div', 'dv-line-head'));
-                h.setAttribute('role', 'heading');
-                h.setAttribute('aria-level', '4');
-                h.append(el('span', 'dv-line-name', g.name), el('span', 'dv-line-count', ` · ${D.sessions(g.entries.length)}`));
-            }
-            for (const e of g.entries) {
-                if (drawn >= limit) break;
-                this.appendDiarySession(host, day, e, mode, live, groups.length < 2);
-                drawn++;
-            }
-        }
-        if (total > drawn) {
-            const more = host.appendChild(el('div', 'dv-more'));
-            const btn = more.appendChild(el('button', 'link-button', D.showMore(total - drawn)));
-            btn.type = 'button';
-            if (live) btn.onclick = () => {
-                allShown.add(day.day);
-                this.renderResearchOverview();
-            };
-            more.appendChild(el('span', 'dv-more-shown', L.queueShown(drawn, total)));
         }
     },
 
@@ -631,5 +899,19 @@ export const researchDiaryMethods = uiModule({
 /** The tree's person of a research id (its REFN, P…). */
 function diaryPerson(refn: string): Person | null {
     if (!refn) return null;
-    return Object.values(DataManager.getData().persons).find(p => p.refn === refn) ?? null;
+    const persons = DataManager.getData().persons;
+    // A big day names a hundred people: the tree's REFNs indexed once per persons' object, each hit checked
+    // (the object may change in place), a miss looked for anew.
+    let index = refnIndex.get(persons);
+    if (!index) {
+        index = new Map();
+        for (const p of Object.values(persons)) if (p?.refn) index.set(p.refn, p);
+        refnIndex.set(persons, index);
+    }
+    const hit = index.get(refn);
+    if (hit && hit.refn === refn && persons[hit.id] === hit) return hit;
+    const found = Object.values(persons).find(p => p.refn === refn) ?? null;
+    if (found) index.set(refn, found);
+    return found;
 }
+const refnIndex = new WeakMap<object, Map<string, Person>>();

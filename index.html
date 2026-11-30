@@ -28694,6 +28694,51 @@
         .dv-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0; }
         .dv-state .live-empty { margin: 0; }
         .dv-loading-old { opacity: .5; }
+        /* What happened (spec 142 §2–§8, §11): a part = its heading (with counts) + rows .research-overview__rows;
+           "where" quietly, on the right in the docked panel and the own window (it wraps in its column), else under
+           the text; a person's details under the name; "N more ▸" / "fewer ▴"; the counts at the end. */
+        .dv-found { display: flex; flex-direction: column; min-width: 0; }
+        .dv-head { margin: 14px 0 4px; font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+        .dv-head:first-child { margin-top: 6px; }
+        .dv-head-n { font-weight: 400; font-size: 12.5px; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .dv-found .dv-sub { margin: 8px 0 0; }
+        .dv-found .research-overview__rows + .dv-sub, .dv-found .research-overview__group-more + .dv-sub { margin-top: 12px; }
+        .dv-found .research-overview__row.dv-find { grid-template-columns: minmax(0, 1fr); gap: 2px 12px; cursor: default; }
+        .dv-found .research-overview__row.dv-find.dv-trow { grid-template-columns: minmax(0, 1fr) auto; }
+        .dv-find .research-overview__row-text { min-width: 0; overflow-wrap: anywhere; }
+        .dv-who { display: block; }
+        .dv-at { font-size: 12px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; }
+        .dv-trow > .dv-at { padding-top: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .research-overview--docked .dv-find.has-at, .research-overview--window .dv-find.has-at { grid-template-columns: minmax(0, 1fr) auto; }
+        .research-overview--docked .dv-find > .dv-at, .research-overview--window .dv-find > .dv-at,
+        .research-overview--docked .dv-facts .dv-at, .research-overview--window .dv-facts .dv-at { max-width: 200px; text-align: right; padding-top: 1px; }
+        .dv-facts { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+        .dv-facts > li { display: grid; grid-template-columns: minmax(64px, max-content) minmax(0, 1fr); gap: 0 8px; font-size: 13px; line-height: 1.45; }
+        .research-overview--docked .dv-facts > li.has-at, .research-overview--window .dv-facts > li.has-at { grid-template-columns: minmax(64px, max-content) minmax(0, 1fr) auto; }
+        .dv-facts > li > .dv-at { grid-column: 2; }
+        .research-overview--docked .dv-facts > li > .dv-at, .research-overview--window .dv-facts > li > .dv-at { grid-column: 3; }
+        .dv-fact-kind { color: var(--text-light); }
+        .dv-family { font-family: var(--font-serif); }
+        .dv-times { font-size: 12px; color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .dv-nexts { list-style: none; margin: 2px 0 0; padding: 0 4px; display: flex; flex-direction: column; gap: 4px; }
+        .dv-nexts > li { font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .dv-nexts b { font-weight: 600; }
+        .dv-find .dv-task { display: inline-flex; margin-top: 2px; }
+        .dv-found .link-button.research-overview__group-more, .dv-sess .link-button.research-overview__group-more { margin: 4px 0 0 4px; align-self: flex-start; }
+        .dv-facts + .link-button.research-overview__group-more { margin: 2px 0 0; }
+        .dv-found + .dv-counts, .dv-counts.dv-counts--end { margin: 14px 0 2px; }
+        .dv-nothing { margin: 6px 0 2px; font-size: 13px; color: var(--text-light); }
+        .dv-to-sessions { align-self: flex-start; padding: 0; font-size: 13px; }
+        .dv-state + .dv-found .dv-head:first-child { margin-top: 10px; }
+        .dv-find[tabindex="-1"]:focus-visible, .dv-facts > li[tabindex="-1"]:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+        @media (pointer: coarse) { .dv-to-sessions { min-height: 44px; } }
+        @media (max-width: 640px) {
+            .dv-facts > li { grid-template-columns: minmax(52px, max-content) minmax(0, 1fr); }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .dv-head { margin-top: 10px; }
+            .dv-found + .dv-counts, .dv-counts.dv-counts--end { margin-top: 10px; }
+        }
         /* One section Diary (spec 142 §17, §18): the views across the whole width over the day row (a longer
            German name wraps, nothing is cut); the kinds' row; a day's heading and since when the changes are;
            the small panel's link to the whole diary. */
