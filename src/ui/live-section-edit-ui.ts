@@ -35,6 +35,18 @@ import {
 } from './live-section-edit.js';
 
 type Surface = 'panel' | 'overview';
+
+/** What a section's menu adds after Move up / Move down: a quiet head and its items (spec 142 §22, the Diary's default view). */
+export interface SectionMenuExtra {
+    head?: string;
+    items: { label: string; value: string; run: () => void }[];
+}
+let sectionMenuExtras: ((key: PrefKey, surface: Surface) => SectionMenuExtra | null) | null = null;
+
+/** The items a part adds to a section's menu (none: nothing added). */
+export function setSectionMenuExtras(fn: ((key: PrefKey, surface: Surface) => SectionMenuExtra | null) | null): void {
+    sectionMenuExtras = fn;
+}
 export type At = { x: number; y: number } | null;
 
 /** A press this long on a heading (touch, pen) opens its menu. */
@@ -982,6 +994,27 @@ export const liveSectionEditMethods = uiModule({
                 item.onclick = () => {
                     this.closeLiveSectionMenu(false);
                     moveSectionTo(movedOrder(sectionOrder(), key, dir, surface), key, surface, null);
+                    back();
+                };
+                items.appendChild(item);
+            }
+        }
+        // What a part adds (the Diary: its default view), under a quiet head.
+        const extra = sectionMenuExtras?.(key, surface) ?? null;
+        if (extra && (extra.head || extra.items.length > 0)) {
+            separator();
+            if (extra.head) items.appendChild(el('div', 'live-sec-menu__sub live-sec-menu__extra-head', extra.head)).setAttribute('role', 'presentation');
+            for (const x of extra.items) {
+                const item = el('div', 'live-sec-menu__item live-sec-menu__extra');
+                item.setAttribute('role', 'menuitem');
+                item.tabIndex = -1;
+                item.dataset.extra = x.value;
+                const pad = el('span', 'live-sec-menu__check');
+                pad.setAttribute('aria-hidden', 'true');
+                item.append(pad, el('span', 'live-sec-menu__label', x.label));
+                item.onclick = () => {
+                    this.closeLiveSectionMenu(false);
+                    x.run();
                     back();
                 };
                 items.appendChild(item);

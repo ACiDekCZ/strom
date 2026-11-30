@@ -2076,6 +2076,13 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             itemStory: 'opowieść',
             itemVain: 'bez skutku',
             itemWaiting: 'czeka',
+            // Widok domyślny (spec 142 §22): w menu okresu i w menu sekcji; Od–do zapisane jako ostatnie N dni.
+            setDefault: 'Ustaw jako domyślne',
+            restoreDefault: 'Przywróć domyślne',
+            defaultIs: (t: string) => `Domyślnie: ${t}`,
+            defaultShown: (t: string) => `Wyświetlany widok jest domyślny: ${t}`,
+            defaultSaved: 'Zapisano domyślny widok dziennika',
+            periodLastDays: (n: number) => (n === 1 ? 'ostatni dzień' : `${plPl(n, 'ostatni', 'ostatnie', 'ostatnich')} ${n} dni`),
         },
         knowsGroupLineUnnamed: 'Linia bez nazwy',
         knowsGroupIn: 'W drzewie',

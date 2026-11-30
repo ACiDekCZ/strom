@@ -12,7 +12,7 @@ import { type At, placeMenu, sheetHead, sheetOverlay } from './live-section-edit
 
 export type DiaryMenuEntry =
     | { label: string; note?: string; checked?: boolean; radio?: boolean; value?: string; pick: () => void }
-    | { sub: string }
+    | { sub: string; cls?: string }
     | { sep: true };
 
 export interface DiaryMenuOptions {
@@ -90,7 +90,7 @@ export function openDiaryMenu(o: DiaryMenuOptions): void {
             continue;
         }
         if ('sub' in e) {
-            const sub = items.appendChild(el('div', 'live-sec-menu__sub', e.sub));
+            const sub = items.appendChild(el('div', `live-sec-menu__sub${e.cls ? ` ${e.cls}` : ''}`, e.sub));
             sub.setAttribute('role', 'presentation');
             continue;
         }

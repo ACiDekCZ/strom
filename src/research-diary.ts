@@ -1496,6 +1496,27 @@ export function diaryGo(day: string | null): void {
     changed();
 }
 
+/**
+ * The period and direction a Diary opened anew starts with (its default view, spec 142 §22), set before it is
+ * drawn: nothing is read and nothing drawn here, the next `diaryShown` reads it.
+ */
+export function presetDiary(p: DiaryPeriod, line: string | null): void {
+    lineGone = false;
+    failed = null;
+    if (running) {
+        running.ctl.abort();
+        running = null;
+    }
+    shownLine = line;
+    if (p.kind === 'day') {
+        shownPeriod = null;
+        shownDay = p.end && p.end !== todayNow() ? p.end : null;
+        return;
+    }
+    shownDay = null;
+    shownPeriod = { kind: p.kind, end: '', ...(p.from ? { from: p.from } : {}), ...(p.since ? { since: p.since } : {}) };
+}
+
 /** ‹ or ›: over the days with work (of the direction picked); asks the bridge only for days not asked yet. */
 export function diaryStep(dir: 'prev' | 'next'): void {
     lineGone = false;

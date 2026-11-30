@@ -17,6 +17,29 @@ import { sameSelectionRef, sanitizeSelectionRef, type SelectionRef } from './vie
 import { isViewScope, scopeDefault, type ScopedView, type ViewScope } from './view-scope.js';
 import { isKnowsGroup, type KnowsGroup } from './knows-group.js';
 
+/** The filters of the research diary's default view bound to a tree (spec 142 §22). */
+export interface DiaryDefaultFilters {
+    /** A direction (G…) or 'none' (no direction). */
+    line?: string;
+    /** A person (P…, the research's id). */
+    person?: string;
+    place?: { kind: 'archive' | 'book' | 'place'; name: string; id?: string };
+}
+
+/** Known fields of a known shape only; nothing left: null. */
+export function cleanDiaryDefaultFilters(raw: unknown): DiaryDefaultFilters | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const r = raw as { line?: unknown; person?: unknown; place?: unknown };
+    const out: DiaryDefaultFilters = {};
+    if (typeof r.line === 'string' && (r.line === 'none' || /^G\d{1,9}$/.test(r.line))) out.line = r.line;
+    if (typeof r.person === 'string' && /^[A-Z]\d{1,9}$/.test(r.person)) out.person = r.person;
+    const pl = r.place && typeof r.place === 'object' ? r.place as { kind?: unknown; name?: unknown; id?: unknown } : null;
+    if (pl && (pl.kind === 'archive' || pl.kind === 'book' || pl.kind === 'place') && typeof pl.name === 'string' && pl.name && pl.name.length <= 300) {
+        out.place = { kind: pl.kind, name: pl.name, ...(typeof pl.id === 'string' && pl.id.length <= 40 ? { id: pl.id } : {}) };
+    }
+    return Object.keys(out).length > 0 ? out : null;
+}
+
 /** How many recently cited sources the picker remembers per tree. */
 export const RECENT_SOURCES_MAX = 5;
 
@@ -203,6 +226,9 @@ class SettingsManagerClass {
     /** The grouping of "What the research knows" chosen in a read-only window, per tree: kept here, never stored. */
     private localKnowsGroups: Map<string, KnowsGroup> | null = null;
 
+    /** The diary's default filters chosen in a read-only window, per tree (null: none): kept here, never stored. */
+    private localDiaryDefaults: Map<string, DiaryDefaultFilters | null> | null = null;
+
     init(): void {
         this.load();
         this.applyTheme();
@@ -215,7 +241,10 @@ class SettingsManagerClass {
     /** Settings only read in this window (spec 079 §0); set before init. */
     setReadOnly(on: boolean): void {
         this.readOnly = on;
-        if (!on) { this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localKnowsGroups = null; }
+        if (!on) {
+            this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localKnowsGroups = null;
+            this.localDiaryDefaults = null;
+        }
     }
 
     isReadOnly(): boolean {
@@ -237,6 +266,7 @@ class SettingsManagerClass {
             this.localMapKinds = null;
             this.localMapHouses = null;
             this.localKnowsGroups = null;
+            this.localDiaryDefaults = null;
             this.load();
             this.applyTheme();
             onChange({ languageBefore });
@@ -432,7 +462,8 @@ class SettingsManagerClass {
         // The tree's selection and map scope go with it (spec 039 §3.5, 098 §7).
         let changed = false;
         // And the grouping of "What the research knows" (spec 140 K1.4).
-        for (const all of [this.settings.selectionByTree, this.settings.scopeByTree, this.settings.knowsGroupByTree]) {
+        // And the research diary's default filters (spec 142 §22).
+        for (const all of [this.settings.selectionByTree, this.settings.scopeByTree, this.settings.knowsGroupByTree, this.settings.diaryDefaultByTree]) {
             if (all?.[treeId]) { delete all[treeId]; changed = true; }
         }
         if (!this.settings.lifelineByTree?.[treeId]) { if (changed) this.save(); return; }
@@ -510,6 +541,32 @@ class SettingsManagerClass {
         if (group === 'none') delete all[treeId];
         else all[treeId] = group;
         if (Object.keys(all).length === 0) delete this.settings.knowsGroupByTree;
+        this.save();
+    }
+
+    /** The research diary's default filters for a tree (spec 142 §22), checked; null: none. */
+    getDiaryDefaultForTree(treeId: string | null): DiaryDefaultFilters | null {
+        if (!treeId) return null;
+        if (this.localDiaryDefaults?.has(treeId)) return this.localDiaryDefaults.get(treeId) ?? null;
+        return cleanDiaryDefaultFilters(this.settings.diaryDefaultByTree?.[treeId]);
+    }
+
+    /**
+     * Keep (or, with null or no filter, forget) a tree's diary default filters. Stored by the main window only;
+     * a read-only window keeps them here until the main window's settings change.
+     */
+    setDiaryDefaultForTree(treeId: string, f: DiaryDefaultFilters | null): void {
+        const next = cleanDiaryDefaultFilters(f);
+        const now = this.getDiaryDefaultForTree(treeId);
+        if (JSON.stringify(now) === JSON.stringify(next)) return;
+        if (this.readOnly) {
+            (this.localDiaryDefaults ??= new Map()).set(treeId, next);
+            return;
+        }
+        const all = (this.settings.diaryDefaultByTree ??= {});
+        if (next) all[treeId] = next;
+        else delete all[treeId];
+        if (Object.keys(all).length === 0) delete this.settings.diaryDefaultByTree;
         this.save();
     }
 

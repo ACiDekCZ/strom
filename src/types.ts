@@ -2581,6 +2581,12 @@ export interface AppSettings {
      * 'none' (the default) is not stored. A view setting of this device, never tree data.
      */
     knowsGroupByTree?: Record<string, string>;
+    /**
+     * Per tree (spec 142 §22): the filters of the research diary's default view, the direction (G… or 'none'),
+     * the person (P…), the archive, book or place. The view, period and kinds are in the live section choices.
+     * A view setting of this device, never tree data.
+     */
+    diaryDefaultByTree?: Record<string, { line?: string; person?: string; place?: { kind: string; name: string; id?: string } }>;
     historyKindRegion?: boolean;  // default: true - the card's timeline shows regional history (spec 1028 §6)
     historyKindPlace?: boolean;   // default: true - the card's timeline shows the history of a place (with history.place)
     historyKindLocal?: boolean;   // default: true - the card's timeline shows findings from the research's sources

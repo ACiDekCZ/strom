@@ -31,7 +31,12 @@ import {
     DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryOffered, diaryShown, diaryStep,
     diaryGo, changesInDays, changesSince, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine, type DiaryPeriod,
     diaryPeriodLabel, diaryRangeLabel, diaryShiftPeriod, diaryTimeLabel, periodDays, periodLast, setDiaryPeriod, shiftDay,
+    diaryPeriod, presetDiary,
 } from '../research-diary.js';
+import {
+    type DiaryDefaultView, diaryDefault, diaryDefaultPeriodOf, diaryPeriodOfDefault, isAppDiaryDefault, resetDiaryDefault,
+    restoreDiaryDefault, sameDiaryDefault, setDiaryDefault,
+} from './diary-default.js';
 import {
     DIARY_KINDS, DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryCounts, type DiaryFilterCounts, type DiaryFilters, type DiaryFoundOf,
     type DiaryKind, type DiaryPersonRow, type DiaryPlace, type FoundFact, type VainSearch, type WaitingTask, diaryByPerson, diaryFoundOf,
@@ -50,7 +55,7 @@ import { bindSheetSearch, searchSummaryEl } from './section-search-view.js';
 import { lastFollowed } from '../live-last-followed.js';
 import { uiModule } from './module.js';
 import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, periodChangeItems } from './research-ui.js';
-import { bindSectionMenu, sectionClickSwallowed } from './live-section-edit-ui.js';
+import { type SectionMenuExtra, bindSectionMenu, sectionClickSwallowed, setSectionMenuExtras } from './live-section-edit-ui.js';
 import { type DiaryMenuEntry, diaryMenuOpen, openDiaryMenu } from './research-diary-menu.js';
 import { openDiaryRange } from './research-diary-range.js';
 import { segmentArrowTarget } from './live-section-edit.js';
@@ -107,10 +112,17 @@ function rowWhere(facts: readonly FoundFact[], others: number): string {
     return w && facts.every(f => f.where === w) ? w : '';
 }
 
-/** The view a Diary opened anew starts with: What happened (the default saved by the user once there is one, §22). */
+/** The app's view a Diary starts with: What happened (the default view saved by the user is put over it when drawn, §22). */
 function startView(): DiaryView {
     return 'found';
 }
+
+/** The tree whose default view (§22) the Diary was opened with (null: not yet, the next draw puts it). */
+let defaultFor: string | null = null;
+/** The own window took the main window's view (its handover): the default is not put over it. */
+let defaultHeld = false;
+/** The research's today the Diary was drawn with last (the default view's From–to counts its days to it). */
+let drawnToday = '';
 
 /** Sessions unfolded or folded by hand (`${day}:${started}:${line}`), while the overview is open. */
 const toggledSessions = new Set<string>();
@@ -146,6 +158,9 @@ let searchAt: { period: string; s: LiveSession } | null = null;
 
 /** The overview closed (or another tree): nothing of the diary's view is kept. */
 export function resetDiaryView(): void {
+    defaultFor = null;
+    defaultHeld = false;
+    setSectionMenuExtras(null);
     phoneSearchOpen = false;
     searchHit = undefined;
     searchWords = [];
@@ -209,6 +224,7 @@ export function applyDiaryViewHandover(raw: unknown): void {
     resetDiaryView();
     const v = raw && typeof raw === 'object' ? raw as Partial<Record<keyof DiaryViewHandover, unknown>> : null;
     if (!v) return;
+    defaultHeld = true;
     const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string' && y.length <= 120).slice(0, 500) : []);
     if (typeof v.view === 'string' && (DIARY_VIEWS_OFFERED as readonly string[]).includes(v.view)) shownView = v.view as DiaryView;
     for (const k of strs(v.toggled)) toggledSessions.add(k);
@@ -562,6 +578,30 @@ function clearDiaryFilters(): void {
     setDiaryLine(null);
 }
 
+/** The view shown as a default would keep it (§22): the view, the kind of period, the filters (the search not). */
+function shownAsDefault(today: string): DiaryDefaultView {
+    return {
+        view: diaryViewShown(), period: diaryDefaultPeriodOf(diaryPeriod(), today), kinds: [...kindsOn],
+        ...(lineFilter !== 'all' ? { line: lineFilter } : {}), ...(personOn ? { person: personOn } : {}), ...(placeOn ? { place: { ...placeOn } } : {}),
+    };
+}
+
+/** The checks of a tree's default filters: a direction the research has, a person the tree has. */
+function defaultCheck(s: LiveSession): { line: (id: string) => boolean; person: (refn: string) => boolean } {
+    return { line: id => s.researches.some(r => r.id === id), person: refn => !!diaryPerson(refn) };
+}
+
+/** A default view named: "{view} · {period}{ · filters}". */
+function defaultLabel(d: DiaryDefaultView, s: LiveSession): string {
+    const D = strings.live.diary;
+    const period = typeof d.period === 'object' ? D.periodLastDays(d.period.days) : d.period === 'since' ? D.periodItem.since : D.periodKind[d.period];
+    const line = !d.line ? '' : d.line === 'none' ? strings.live.knowsGroupNoLine
+        : s.researches.find(r => r.id === d.line)?.name || (d.line === lineFilter && lineFilterName) || d.line;
+    const p = d.person ? diaryPerson(d.person) : null;
+    const person = !d.person ? '' : p ? shownName(p) : d.person === personOn && personOnName ? personOnName : d.person;
+    return [diaryViewLabel(d.view), period, line, ...d.kinds.map(k => D.kind[k]), d.place?.name ?? '', person].filter(Boolean).join(' · ');
+}
+
 /** Whether a session opens by itself: the running ones; on a day of 1–3 sessions also the first finished one that found something. */
 function openByDefault(day: DiaryDay, e: DiaryEntry): boolean {
     if (e.state === 'open') return true;
@@ -578,6 +618,7 @@ export const researchDiaryMethods = uiModule({
     appendOverviewDiarySection(body: HTMLElement, s: LiveSession, fold: LiveFold, mode: Mode, source: OverviewSourceKind): void {
         const D = strings.live.diary;
         if (source === 'tree' || !diaryOffered(s, this.activeResearchAgentless())) {
+            setSectionMenuExtras(null);
             const d = this.changesViewData(s);
             const host = liveSection(body, { ...fold, title: D.title, summary: this.timelineSummary(d) });
             host.classList.add('research-overview__timeline');
@@ -593,6 +634,16 @@ export const researchDiaryMethods = uiModule({
                 back();
             });
         }
+        // A Diary opened anew (or of another tree) starts with its default view (§22): the view, the period and the
+        // filters put before the period is read; the own window keeps the view the main window handed over.
+        if (defaultHeld) {
+            defaultHeld = false;
+            defaultFor = s.treeId;
+        } else if (defaultFor !== s.treeId) {
+            defaultFor = s.treeId;
+            this.applyDiaryDefault(s);
+        }
+        setSectionMenuExtras((key, surface) => (key === 'changes' && surface === 'overview' ? this.diaryDefaultMenu(s, 'section') : null));
         const v = diaryShown(s.bridge.base, lang, { range: !!s.features?.includes(DIARY_RANGE_FEATURE) });
         // The direction picked is gone from the research (or the days were read anew): all directions again.
         if (lineFilter !== 'all' && lineFilter !== 'none' && v.line !== lineFilter) {
@@ -601,6 +652,7 @@ export const researchDiaryMethods = uiModule({
         }
         if (source === 'live') noteDiaryLive([s.headAt, s.changes[0]?.at ?? '', s.working.length, s.queueCounts?.rev ?? ''].join('|'));
         const today = v.today || localDay();
+        drawnToday = today;
         const label = v.period.kind === 'day'
             ? (v.day ? diaryDayLabel(v.day, today, lang, D) : D.today)
             : diaryPeriodLabel(v.period, today, lang, { today: D.today, yesterday: D.yesterday, since: D.periodSince });
@@ -1618,9 +1670,76 @@ export const researchDiaryMethods = uiModule({
                 onShow: (from, to) => setDiaryPeriod({ kind: 'range', from, end: to }),
             }),
         });
-        const extras = periodMenuExtras?.() ?? [];
+        const def = this.diaryDefaultMenu(s, 'period');
+        const extras: DiaryMenuEntry[] = [
+            ...(def.head ? [{ sub: def.head, cls: 'live-sec-menu__extra-head' }] : []),
+            ...def.items.map(x => ({ label: x.label, value: x.value, radio: false, pick: x.run })),
+            ...(periodMenuExtras?.() ?? []),
+        ];
         if (extras.length > 0) entries.push({ sep: true }, ...extras);
         openDiaryMenu({ anchor, title: D.period, name: 'period', focusKey: 'period', entries });
+    },
+
+    /**
+     * The default view (§22) put on the Diary opened anew: its view, the period ending today (Since last
+     * followed without a follow on this device: the day) and the filters; a direction gone from the research or
+     * a person not in the tree is left out quietly. Nothing is read here: the draw reads the period.
+     */
+    applyDiaryDefault(s: LiveSession): void {
+        const def = diaryDefault(s.treeId, defaultCheck(s));
+        shownView = DIARY_VIEWS_OFFERED.includes(def.view) ? def.view : startView();
+        kindsOn = [...def.kinds];
+        placeOn = def.place ? { ...def.place } : undefined;
+        const p = def.person ? diaryPerson(def.person) : null;
+        personOn = p ? def.person : undefined;
+        personOnName = p ? shownName(p) : '';
+        lineFilter = def.line ?? 'all';
+        lineFilterName = def.line && def.line !== 'none' ? s.researches.find(r => r.id === def.line)?.name ?? '' : '';
+        presetDiary(diaryPeriodOfDefault(def.period, localDay(), lastFollowed(s.treeId)), def.line && def.line !== 'none' ? def.line : null);
+    },
+
+    /**
+     * The default view's head and items (§22), for the period menu and the section's menu ⋯: "Default: …" (or
+     * "The view shown is the default: …"), Set as default when the view shown differs from it, Restore default
+     * when it differs from the app's (What happened · Day · no filters). Saving says so with Undo; restoring
+     * shows the app's default.
+     */
+    diaryDefaultMenu(s: LiveSession, from: 'period' | 'section'): SectionMenuExtra {
+        const D = strings.live.diary;
+        const treeId = s.treeId;
+        const today = drawnToday || localDay();
+        const saved = diaryDefault(treeId, defaultCheck(s));
+        const shown = shownAsDefault(today);
+        const same = sameDiaryDefault(shown, saved);
+        const items: SectionMenuExtra['items'] = [];
+        const back = (): void => {
+            if (from !== 'period') return;
+            setTimeout(() => document.querySelector<HTMLElement>('#research-overview [data-diary-focus="period"]')?.focus({ preventScroll: true }), 0);
+        };
+        if (!same) {
+            items.push({
+                label: D.setDefault, value: 'set-default', run: () => {
+                    const before = setDiaryDefault(treeId, shownAsDefault(drawnToday || localDay()));
+                    this.showToast(D.defaultSaved, 6000, {
+                        kind: 'diary-default',
+                        action: { label: strings.undo.undo, run: () => restoreDiaryDefault(treeId, before) },
+                    });
+                    back();
+                },
+            });
+        }
+        if (!isAppDiaryDefault(saved)) {
+            items.push({
+                label: D.restoreDefault, value: 'restore-default', run: () => {
+                    resetDiaryDefault(treeId);
+                    shownView = startView();
+                    clearDiaryFilters();
+                    diaryGo(null);
+                    back();
+                },
+            });
+        }
+        return { head: same ? D.defaultShown(defaultLabel(saved, s)) : D.defaultIs(defaultLabel(saved, s)), items };
     },
 
     /**
