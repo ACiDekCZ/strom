@@ -11,10 +11,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readDiary, type DiaryDay, type DiaryEntry, type DiaryFact, type DiarySearch } from '../research-diary.js';
 import {
-    DIARY_KINDS, diaryByPerson, diaryChangeOf, diaryChangesIn, diaryChangesOf, diaryEntriesOf, diaryFilterCounts, diaryFiltersOn, diaryFound,
+    DIARY_KINDS, diaryByPerson, diaryChangeOf, diaryFactDate, diaryChangesIn, diaryChangesOf, diaryEntriesOf, diaryFilterCounts, diaryFiltersOn, diaryFound,
     diaryFoundOf, diaryHit, diarySessionsOf, foundWhere, type DiaryChangeIn, type DiaryFilters, type DiaryFound, type DiaryFoundOf, type DiaryKind,
     type DiaryLinePick, type DiaryPlace,
 } from '../research-diary-found.js';
+import { setLanguage } from '../strings.js';
 
 const G1 = { id: 'G1', name: 'Ancestors of Ottilie Melichárková' };
 const G2 = { id: 'G2', name: 'The Talvanens of Dolní Vranov' };
@@ -808,5 +809,29 @@ describe('Strom Research 1.39 in the diary (Q1, Q2, Q4, D2)', () => {
         const x = diaryFoundOf([a, b], ALL, []);
         expect(x.sources.map(c => c.id)).toEqual(['S0042', 'S0043']);
         expect(x.stories.map(c => c.id)).toEqual(['F0001', 'P0003']);
+    });
+});
+
+describe('diaryFactDate: the research\'s dates as the language writes them', () => {
+    afterEach(() => setLanguage('en'));
+
+    it('a whole GEDCOM date in the UI language; a phrase or a date read in part as written', () => {
+        setLanguage('cs');
+        expect(diaryFactDate('14 MAR 1868')).toBe('14. 3. 1868');
+        expect(diaryFactDate('1864')).toBe('1864');
+        setLanguage('de');
+        expect(diaryFactDate('14 MAR 1868')).toBe('14.3.1868');
+        setLanguage('en');
+        expect(diaryFactDate('14 MAR 1868')).not.toContain('MAR');
+        expect(diaryFactDate('(about Easter 1900)')).toBe('(about Easter 1900)');
+        expect(diaryFactDate(undefined)).toBe('');
+    });
+
+    it('found by the date as the research wrote it and as shown', () => {
+        setLanguage('en');
+        const day = dayOf([entry('2026-11-30T08:00:00Z', { line: G1, facts: [fact('P1', 'Ottilie Melichárková', 'BIRT', { date: '14 MAR 1868' })] })]);
+        const shown = diaryFactDate('14 MAR 1868');
+        expect(shown).not.toBe('14 MAR 1868');
+        for (const q of ['MAR', shown]) expect(diaryFoundOf([day], ALL, [], diaryHit(q)).known.length, q).toBe(1);
     });
 });

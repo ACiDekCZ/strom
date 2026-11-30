@@ -20,6 +20,8 @@ import { getCurrentLanguage, strings } from './strings.js';
 import type { DiaryAwaits, DiaryDay, DiaryEntry, DiaryFact, DiaryLine, DiarySearch, DiaryWho } from './research-diary.js';
 import { foldSearch2, matchDoc, tokenize, type SearchToken } from './section-search-match.js';
 import { researchPersonRef } from './verify.js';
+import { gedcomDateWhole } from './gedcom-date-read.js';
+import { formatFlexDate } from './dates.js';
 
 /** The filter's choice: all directions, the sessions without one, or one (G…). */
 export type DiaryLinePick = 'all' | 'none' | string;
@@ -200,9 +202,20 @@ const searching = (hit: Hit | undefined): hit is Hit => !!hit && hit !== ALWAYS;
 
 const join = (parts: (string | undefined)[]): string => parts.filter(Boolean).join(' ');
 
+/**
+ * A detail's date as the language writes it ("14 MAR 1868" → "14. 3. 1868" in Czech): the research gives the date of its
+ * tree (GEDCOM); a date read only in part or a phrase stays as the research wrote it.
+ */
+export function diaryFactDate(date: string | undefined): string {
+    if (!date) return '';
+    const whole = gedcomDateWhole(date);
+    return (whole && formatFlexDate(whole)) || date;
+}
+
 function factWords(f: DiaryFact): string {
     const facts = strings.research.changeWords.facts as Record<string, string>;
-    return join([f.label, facts[f.kind], f.kind, f.date, f.place, f.value, foundWhere(f)]);
+    const shown = diaryFactDate(f.date);
+    return join([f.label, facts[f.kind], f.kind, f.date, shown !== f.date ? shown : undefined, f.place, f.value, foundWhere(f)]);
 }
 
 function searchWords(q: DiarySearch): string {

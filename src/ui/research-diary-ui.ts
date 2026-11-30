@@ -40,7 +40,7 @@ import {
 import {
     DIARY_KINDS, DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryCounts, type DiaryFilterCounts, type DiaryFilters, type DiaryFoundOf,
     type DiaryKind, type DiaryPersonRow, type DiaryPlace, type FoundFact, type VainSearch, type WaitingTask, diaryByPerson, diaryFoundOf,
-    diaryChangesIn, diaryChangesOf, diaryFilterCounts, diaryFiltersOn, diarySessionsOf, diaryHit,
+    diaryChangesIn, diaryChangesOf, diaryFactDate, diaryFilterCounts, diaryFiltersOn, diarySessionsOf, diaryHit,
 } from '../research-diary-found.js';
 import type { OverviewSourceKind } from '../research-overview-source.js';
 import { DIARY_RANGE_FEATURE, DIARY_SEARCH_FEATURE } from '../research-link.js';
@@ -1504,7 +1504,7 @@ export const researchDiaryMethods = uiModule({
         const fa = ff.fact;
         // As the language writes it (a German noun keeps its capital), an unknown tag in small letters.
         item.appendChild(el('span', 'dv-fact-kind', fa.label || kinds[fa.kind] || fa.kind.toLocaleLowerCase(lang)));
-        const said = item.appendChild(el('span', '', [fa.date, fa.place ?? '', fa.value ?? ''].filter(Boolean).join(' ')));
+        const said = item.appendChild(el('span', '', [diaryFactDate(fa.date), fa.place ?? '', fa.value ?? ''].filter(Boolean).join(' ')));
         const status = fa.status ? (strings.factStatus as Record<string, unknown>)[fa.status] : undefined;
         if (typeof status === 'string') said.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(lang)}`));
         const where = whereAtPerson ? '' : multi ? [dayName(ff.day), ff.where].filter(Boolean).join(' · ') : ff.where;
@@ -1959,7 +1959,7 @@ export const researchDiaryMethods = uiModule({
         li.appendChild(el('span', 'research-overview__row-time', f.label || facts[f.kind] || f.kind.toLowerCase()));
         const text = li.appendChild(el('span', 'research-overview__row-text'));
         text.appendChild(this.diaryWho({ id: f.owner, name: f.name }, mode, live));
-        const said = [f.date, f.place ?? '', f.value ?? ''].filter(Boolean).join(' ');
+        const said = [diaryFactDate(f.date), f.place ?? '', f.value ?? ''].filter(Boolean).join(' ');
         if (said) text.append(` · ${said}`);
         const status = f.status ? (strings.factStatus as Record<string, unknown>)[f.status] : undefined;
         if (typeof status === 'string') text.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(getCurrentLanguage())}`));

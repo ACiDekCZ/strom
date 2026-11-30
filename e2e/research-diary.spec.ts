@@ -132,7 +132,7 @@ test.describe('the research diary', () => {
         await expect(section(page).locator('.dv-found .dv-head')).toHaveText(['Found · 2 new people · 1 detail']);
         await expect(section(page).locator('.dv-found .dv-sub')).toHaveText(['New people', 'Added to known people']);
         await expect(section(page).locator('.dv-find')).toHaveText([
-            'Marie Fíšková 1871– · no details', 'Bohumil Kvapil · not in the tree yet 1838– · no details', 'Jan Fíšekbaptism4 MAR 1865 Smrkov · proven',
+            'Marie Fíšková 1871– · no details', 'Bohumil Kvapil · not in the tree yet 1838– · no details', 'Jan Fíšekbaptism4 Mar 1865 Smrkov · proven',
         ]);
         await expect(section(page).locator('.dv-counts')).toHaveText('3 sessions · 1 task done');
         await expect(section(page).locator('.dv-summary')).toHaveCount(0);
