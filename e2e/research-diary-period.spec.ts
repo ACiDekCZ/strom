@@ -215,7 +215,8 @@ test.describe('the research diary: the period', () => {
         await expect(label(page)).toHaveText('13 Oct – 21 Nov');
         await expect(periodButton(page)).toHaveText('From–to ▾');
         await expect(periodButton(page)).toBeFocused();
-        expect(d.reads.slice(-2)).toEqual([`day=${TODAY}&days=31`, 'day=2026-10-21&days=9']);
+        // The second part is read after the first one's answer.
+        await expect.poll(() => d.reads.slice(-2)).toEqual([`day=${TODAY}&days=31`, 'day=2026-10-21&days=9']);
         await views(page).nth(2).click();
         await expect(dayHeads(page)).toHaveCount(4);
         // ‹ by its length (40 days).
