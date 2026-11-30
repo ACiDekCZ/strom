@@ -1,11 +1,13 @@
 /**
  * The section Diary of the Research overview (spec 142 U3, K2.1–K2.3, K3.3,
  * §17, §18): one section for the research's diary and its changes (Progress
- * before it). Over its content the views (What happened, Sessions, Changes;
- * By person once it has its content), then one day at a time — its row with
+ * before it). Over its content the views (What happened, By person, Sessions,
+ * Changes), then one day at a time — its row with
  * ‹ › and Today — and the view: What happened (what was found, the
  * sources and stories, what was searched for in vain, what waits, the next
- * steps, the counts; long lists ten at a time and "N more ▸"); the day's
+ * steps, the counts; long lists ten at a time and "N more ▸"); by person (each
+ * person or family with its details, sources, stories, searches in vain and
+ * waiting tasks, what is about nobody under No person); the day's
  * sessions under its counts (folded rows that unfold into where it was
  * searched, the new people and details, the next step and the task in the
  * research), grouped and filtered by direction when the day had more than
@@ -26,11 +28,12 @@ import type { Person, PersonId } from '../types.js';
 import { researchLinkMark } from '../research-link.js';
 import { shownName } from '../person-name.js';
 import {
-    DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryOffered, diaryShown, diaryStep, diaryGo,
-    changesInDays, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine,
+    DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryOffered, diaryShown, diaryStep,
+    diaryGo, changesInDays, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine,
 } from '../research-diary.js';
 import {
-    DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryFoundOf, type FoundFact, type VainSearch, diaryFound, diaryFoundOf, diaryChangesIn,
+    DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryCounts, type DiaryFilters, type DiaryFoundOf, type DiaryPersonRow, type FoundFact,
+    type VainSearch, type WaitingTask, diaryByPerson, diaryFound, diaryFoundOf, diaryChangesIn, diarySessionsOf,
 } from '../research-diary-found.js';
 import type { OverviewSourceKind } from '../research-overview-source.js';
 import { uiModule } from './module.js';
@@ -58,8 +61,33 @@ const LOADING_SHOWN_MS = 150;
 /** The filter's choice: all directions, one (G…), or the sessions without one. */
 type LineFilter = 'all' | 'none' | string;
 
-/** The views the switch offers (spec 142 §18): By person comes with its content (`appendDiaryByPerson`). */
-export const DIARY_VIEWS_OFFERED: readonly DiaryView[] = DIARY_VIEWS.filter(v => v !== 'persons');
+/** The views the switch offers (spec 142 §18): What happened, By person, Sessions, Changes. */
+export const DIARY_VIEWS_OFFERED: readonly DiaryView[] = DIARY_VIEWS;
+
+/** An item of a person's row in By person (§18): a detail, a source, a story, a search in vain, a waiting task. */
+type PersonItem =
+    | { kind: 'fact'; ff: FoundFact }
+    | { kind: 'source' | 'story'; c: DiaryChangeIn }
+    | { kind: 'vain'; v: VainSearch }
+    | { kind: 'wait'; w: WaitingTask };
+
+/** A row's items in the order drawn: details, sources, stories, searched in vain, waiting. */
+function personItems(r: Pick<DiaryPersonRow, 'sources' | 'stories' | 'vain' | 'waiting'> & { facts?: readonly FoundFact[] }): PersonItem[] {
+    return [
+        ...(r.facts ?? []).map((ff): PersonItem => ({ kind: 'fact', ff })),
+        ...r.sources.map((c): PersonItem => ({ kind: 'source', c })),
+        ...r.stories.map((c): PersonItem => ({ kind: 'story', c })),
+        ...r.vain.map((v): PersonItem => ({ kind: 'vain', v })),
+        ...r.waiting.map((w): PersonItem => ({ kind: 'wait', w })),
+    ];
+}
+
+/** Where all of a row's details were found, said once at the person ('' = at each detail, or the row has other items too). */
+function rowWhere(facts: readonly FoundFact[], others: number): string {
+    if (others > 0 || facts.length === 0) return '';
+    const w = facts[0].where;
+    return w && facts.every(f => f.where === w) ? w : '';
+}
 
 /** The view a Diary opened anew starts with: What happened (the default saved by the user once there is one, §22). */
 function startView(): DiaryView {
@@ -162,9 +190,14 @@ function money(usd: number): string {
 
 /** The groups of a day by direction, in the data's order; "No direction" last. */
 function lineGroups(day: DiaryDay): { key: string; name: string; entries: DiaryEntry[] }[] {
+    return lineGroupsOf(day.entries);
+}
+
+/** Sessions grouped by direction, in their order; "No direction" last. */
+function lineGroupsOf(entries: readonly DiaryEntry[]): { key: string; name: string; entries: DiaryEntry[] }[] {
     const L = strings.live;
     const groups: { key: string; name: string; entries: DiaryEntry[] }[] = [];
-    for (const e of day.entries) {
+    for (const e of entries) {
         const key = e.line?.id ?? '';
         let g = groups.find(x => x.key === key);
         if (!g) {
@@ -245,6 +278,39 @@ function daysOf(day: DiaryDay): readonly DiaryDay[] {
     return list;
 }
 
+/** A period's days as one (the newest's date): its sessions newest day first, for the direction chips. */
+const periodDays = new WeakMap<readonly DiaryDay[], DiaryDay>();
+function periodAsDay(days: readonly DiaryDay[]): DiaryDay {
+    let d = periodDays.get(days);
+    if (!d) {
+        d = { ...days[0], entries: days.flatMap(x => x.entries), summary: [], about: days.flatMap(x => x.about) };
+        periodDays.set(days, d);
+    }
+    return d;
+}
+
+/** A period's key in what is kept (shown whole, lists): the day, or its first and last day (`${from}…${to}`, §8). */
+function periodKey(days: readonly DiaryDay[]): string {
+    return days.length === 1 ? days[0].day : `${days[days.length - 1].day}…${days[0].day}`;
+}
+
+/** The days' own counts summed (Sessions with All: as the research says them). */
+function daysCounts(days: readonly DiaryDay[]): Pick<DiaryCounts, 'sessions' | 'tasksDone' | 'tasksParked' | 'persons' | 'facts' | 'costUsd' | 'costPartial' | 'readersUsd'> {
+    if (days.length === 1) {
+        const d = days[0];
+        return { ...d, costPartial: !!d.costPartial };
+    }
+    const sum = (k: 'sessions' | 'tasksDone' | 'tasksParked' | 'persons' | 'facts'): number => days.reduce((n, d) => n + d[k], 0);
+    const costs = days.filter(d => d.costUsd !== undefined);
+    const readers = days.filter(d => d.readersUsd !== undefined);
+    return {
+        sessions: sum('sessions'), tasksDone: sum('tasksDone'), tasksParked: sum('tasksParked'), persons: sum('persons'), facts: sum('facts'),
+        ...(costs.length > 0 ? { costUsd: costs.reduce((n, d) => n + (d.costUsd ?? 0), 0) } : {}),
+        costPartial: costs.length > 0 && days.some(d => d.costPartial || d.costUsd === undefined),
+        ...(readers.length > 0 ? { readersUsd: readers.reduce((n, d) => n + (d.readersUsd ?? 0), 0) } : {}),
+    };
+}
+
 /**
  * The research's changes of a day (by this device's date), and the same for the diary (by research ids), once per
  * list: the session's own, or the day read of the research when the list does not reach it (spec 142 D4).
@@ -271,8 +337,8 @@ function listDomId(key: string): string {
     return `dv-list-${key.replace(/[^A-Za-z0-9_-]/g, '-')}`;
 }
 
-/** The counts of a day: "3 sessions · 1 task done · 2 new people" (the zero ones left out). */
-export function diaryCountsText(d: DiaryDay): string {
+/** The counts of a day (or of the sessions a filter keeps): "3 sessions · 1 task done · 2 new people" (the zero ones left out). */
+export function diaryCountsText(d: Pick<DiaryCounts, 'sessions' | 'tasksDone' | 'tasksParked' | 'persons' | 'facts'>): string {
     const D = strings.live.diary;
     return [
         D.sessions(d.sessions),
@@ -302,11 +368,26 @@ function diaryViewLabel(view: DiaryView): string {
     return view === 'found' ? D.viewFound : view === 'persons' ? D.viewPersons : view === 'sessions' ? D.viewSessions : D.viewChanges;
 }
 
-/** The tree's people the day's view shows (new people, owners of details) for the direction picked. */
-function diaryShownPersonIds(day: DiaryDay): PersonId[] {
-    const f = diaryFound(day, pickedLine(day));
-    const refs = [...f.persons.map(p => p.who.id), ...f.known.filter(k => !k.family).map(k => k.owner)];
+/**
+ * The tree's people the day's view shows for the direction picked: new people and owners of details; By person
+ * also the people its rows are about (searched in vain, waiting, sources, stories) and a family's partners.
+ */
+function diaryShownPersonIds(day: DiaryDay, view: DiaryView, changes: readonly DiaryChangeIn[]): PersonId[] {
+    const pick = pickedLine(day);
+    let refs: string[];
+    if (view === 'persons') {
+        refs = diaryByPerson(daysOf(day), { line: pick, kinds: [] }, changes).persons
+            .flatMap(r => (r.family ? (r.partners ?? []).map(w => w.id) : r.who ? [r.who.id] : []));
+    } else {
+        const f = diaryFound(day, pick);
+        refs = [...f.persons.map(p => p.who.id), ...f.known.filter(k => !k.family).map(k => k.owner)];
+    }
     return refs.map(r => diaryPerson(r)?.id).filter((id): id is PersonId => !!id);
+}
+
+/** The filters of a day's views (the direction picked; the other filters come with §20). */
+function dayFilters(day: DiaryDay, groups = lineGroups(day)): DiaryFilters {
+    return { line: pickedLine(day, groups), kinds: [] };
 }
 
 /** Whether a session opens by itself: the running ones; on a day of 1–3 sessions also the first finished one that found something. */
@@ -413,7 +494,8 @@ export const researchDiaryMethods = uiModule({
             return;
         }
         // "Show changed in the tree" for what the view shows (the kinds of §20 join it in this row).
-        const lit = this.changedInTreeButton(diaryShownPersonIds(v.data), [strings.live.changedTitle, diaryViewLabel(view)].join(' · '), mode);
+        const shownIds = diaryShownPersonIds(v.data, view, view === 'persons' ? dayChanges(s, v.data.day).ins : []);
+        const lit = this.changedInTreeButton(shownIds, [strings.live.changedTitle, diaryViewLabel(view)].join(' · '), mode);
         if (lit) {
             const bar = host.appendChild(el('div', 'research-overview__timeline-bar dv-kinds-bar'));
             bar.appendChild(lit);
@@ -465,7 +547,7 @@ export const researchDiaryMethods = uiModule({
     /** The view of a day: What happened, By person or Sessions (Changes is drawn from the changes, `appendChangesView`). */
     appendDiaryView(host: HTMLElement, view: DiaryView, day: DiaryDay, mode: Mode, live: boolean, s: LiveSession): void {
         if (view === 'persons') this.appendDiaryByPerson(host, day, mode, live, s);
-        else if (view === 'sessions') this.appendDiarySessions(host, day, mode, live);
+        else if (view === 'sessions') this.appendDiarySessions(host, daysOf(day), mode, live);
         else this.appendDiaryFound(host, day, mode, live, s);
     },
 
@@ -482,15 +564,7 @@ export const researchDiaryMethods = uiModule({
         const { items, ins } = dayChanges(s, day.day);
         const f = diaryFoundOf(daysOf(day), { line: pick, kinds: [] }, ins);
         const listKey = (list: string): string => `${day.day}:${pick}:${list}`;
-        if (f.persons.length + f.known.length + f.sources.length + f.stories.length === 0) {
-            host.appendChild(el('p', 'live-empty dv-nothing', D.nothingNew));
-            // Sessions that searched for nothing and found nothing (interrupted ones): their view says what they were.
-            if (f.vain.length + f.waiting.length === 0 && day.entries.length > 0) {
-                const go = host.appendChild(el('button', 'link-button dv-to-sessions', D.toSessions));
-                go.type = 'button';
-                if (live) go.onclick = () => this.diaryShowView('sessions', mode);
-            }
-        }
+        this.appendDiaryNothing(host, f, day, mode, live);
         const found = el('div', 'dv-found');
         const head = (text: string, n: string): void => {
             found.appendChild(el('h4', 'dv-head', text)).appendChild(el('span', 'dv-head-n', n));
@@ -531,36 +605,12 @@ export const researchDiaryMethods = uiModule({
         changeRows('stories', D.stories, f.stories);
         if (f.vain.length > 0) {
             head(D.vainHead, ` · ${f.vain.length}`);
-            this.appendDiaryList(found, listKey('vain'), f.vain, (v, li) => {
-                const text = li.appendChild(el('span', 'research-overview__row-text'));
-                const q = text.appendChild(el('span', 'dv-q', v.first.question));
-                if (v.times > 1) q.append(' ', el('span', 'dv-times', D.repeated(v.times)));
-                if (v.unclear) q.appendChild(el('span', 'dv-status', ` · ${D.unclear}`));
-                const where = vainWhere(v);
-                if (where) text.appendChild(el('span', 'dv-where', where));
-            });
+            this.appendDiaryList(found, listKey('vain'), f.vain, (v, li) => this.fillVain(li.appendChild(el('span', 'research-overview__row-text')), v));
         }
         if (f.waiting.length > 0) {
             head(D.waitingHead, ` · ${f.waiting.length}`);
-            this.appendDiaryList(found, listKey('wait'), f.waiting, (w, li) => {
-                const text = li.appendChild(el('span', 'research-overview__row-text'));
-                const q = text.appendChild(el('span', 'dv-q', w.what));
-                // What it waits for (Q2): its kind, and under it the book, the images and whom it was written to.
-                const a = w.awaits;
-                const status = a ? D.awaits[a.kind] ?? D.outcome.waiting : w.images ? D.result['waiting-images'] : D.outcome.waiting;
-                q.appendChild(el('span', 'dv-status', ` – ${status}`));
-                const on = a ? [a.book, a.pages ? D.awaitsPages(a.pages) : '', a.to ? D.awaitsTo(a.to) : ''].filter(Boolean).join(' · ') : '';
-                if (on) text.appendChild(el('span', 'dv-where', on));
-                // The task in the research's terminal (not on a phone, a device of the home network, another computer).
-                const task = w.taskId;
-                const url = task && mode !== 'sheet' && live ? this.activeResearchLink('task', { task }) : null;
-                if (url) {
-                    const link = setResearchActionLabel(el('button', 'link-button dv-task'), D.openTask, researchLinkMark('task'));
-                    link.type = 'button';
-                    link.onclick = () => this.launchResearchLink(url);
-                    text.appendChild(link);
-                }
-            });
+            this.appendDiaryList(found, listKey('wait'), f.waiting,
+                (w, li) => this.fillWaiting(li.appendChild(el('span', 'research-overview__row-text')), w, mode, live));
         }
         if (f.next.length > 0) {
             found.appendChild(el('h5', 'dv-sub', D.nextHead));
@@ -576,14 +626,211 @@ export const researchDiaryMethods = uiModule({
         host.appendChild(this.diaryCountsLine(f.counts, mode, 'dv-counts dv-counts--end'));
     },
 
-    /** Sessions (spec 142 §9): the day's sessions under its counts, without the summary sentences (K5.4). */
-    appendDiarySessions(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
-        this.appendDiaryDay(host, day, mode, live);
+    /**
+     * Sessions (spec 142 §9, §19): the counts of the sessions shown (with All the days' own), the direction filter
+     * and the sessions grouped by direction as before; over more days by day, newest first, each under its
+     * heading "Mon 30 Nov · 3 sessions", "Show N more sessions" once for the period. No summary sentences (K5.4).
+     * `live`: its controls work (not the dimmed old day).
+     */
+    appendDiarySessions(host: HTMLElement, days: readonly DiaryDay[], mode: Mode, live: boolean): void {
+        const D = strings.live.diary;
+        const L = strings.live;
+        if (days.length === 0) return;
+        const lang = getCurrentLanguage();
+        // A period: its days as one for the direction chips (until the chips of §20 count the period).
+        const whole = days.length === 1 ? days[0] : periodAsDay(days);
+        const groups = lineGroups(whole);
+        const filters = dayFilters(whole, groups);
+        const c = filters.line === 'all' ? daysCounts(days) : diaryFoundOf(days, filters, []).counts;
+        const counts = host.appendChild(el('p', 'dv-counts', diaryCountsText(c)));
+        if (topPrefs()['month.price'] && mode !== 'sheet' && c.costUsd !== undefined) {
+            counts.append(' · ');
+            const cost = counts.appendChild(el('span', 'dv-cost-day', `${c.costPartial ? '≥ ' : ''}${money(c.costUsd)}`));
+            if (c.costPartial) cost.title = D.costPartial;
+            if (c.readersUsd) counts.append(` · ${L.scanReaders(money(c.readersUsd))}`);
+        }
+        this.appendDiaryLineChips(host, whole, mode, live, groups);
+        const byDay = diarySessionsOf(days, filters);
+        const key = periodKey(days);
+        const total = byDay.reduce((n, g) => n + g.entries.length, 0);
+        const limit = allShown.has(key) ? Infinity : DIARY_SESSIONS_SHOWN;
+        const today = localDay();
+        let drawn = 0;
+        for (const g of byDay) {
+            if (drawn >= limit) break;
+            const day = days.find(d => d.day === g.day) ?? days[0];
+            if (days.length > 1) {
+                host.appendChild(el('h4', 'dv-dayhead', diaryDayLabel(g.day, today, lang, D)))
+                    .appendChild(el('span', '', ` · ${D.sessions(g.entries.length)}`));
+            }
+            const dayGroups = lineGroupsOf(g.entries);
+            const heads = filters.line === 'all' && dayGroups.length >= 2;
+            for (const lg of dayGroups) {
+                if (drawn >= limit) break;
+                if (heads) {
+                    const h = host.appendChild(el('div', 'dv-line-head'));
+                    h.setAttribute('role', 'heading');
+                    h.setAttribute('aria-level', days.length > 1 ? '5' : '4');
+                    h.append(el('span', 'dv-line-name', lg.name), el('span', 'dv-line-count', ` · ${D.sessions(lg.entries.length)}`));
+                }
+                for (const e of lg.entries) {
+                    if (drawn >= limit) break;
+                    this.appendDiarySession(host, day, e, mode, live, groups.length < 2, filters.line);
+                    drawn++;
+                }
+            }
+        }
+        if (total > drawn) {
+            const more = host.appendChild(el('div', 'dv-more'));
+            const btn = more.appendChild(el('button', 'link-button', D.showMore(total - drawn)));
+            btn.type = 'button';
+            if (live) btn.onclick = () => {
+                allShown.add(key);
+                this.renderResearchOverview();
+            };
+            more.appendChild(el('span', 'dv-more-shown', L.queueShown(drawn, total)));
+        }
     },
 
-    /** By person (spec 142 §18): not offered in the switch until it has its content; meanwhile the sessions. */
-    appendDiaryByPerson(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, _s: LiveSession): void {
-        this.appendDiarySessions(host, day, mode, live);
+    /**
+     * By person (spec 142 §18): "People · N", a row per person or family (most details first, then most items,
+     * then by name; a family "A & B" once, by its first partner) with its details, sources, stories, searches in
+     * vain and waiting tasks; "No person · N" with what is about nobody; the counts at the end. Each item once
+     * per person it is about (nothing lost); a long list 10 people and 5 items of a person, then "N more ▸".
+     */
+    appendDiaryByPerson(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, s: LiveSession): void {
+        const D = strings.live.diary;
+        const groups = lineGroups(day);
+        const filters = dayFilters(day, groups);
+        this.appendDiaryLineChips(host, day, mode, live, groups);
+        const { ins } = dayChanges(s, day.day);
+        const f = diaryFoundOf(daysOf(day), filters, ins);
+        const bp = diaryByPerson(daysOf(day), filters, ins);
+        const listKey = (list: string): string => `${day.day}:${filters.line}:${list}`;
+        this.appendDiaryNothing(host, f, day, mode, live);
+        const box = el('div', 'dv-found dv-persons');
+        const head = (text: string, n: number): void => {
+            box.appendChild(el('h4', 'dv-head', text)).appendChild(el('span', 'dv-head-n', ` · ${n}`));
+        };
+        if (bp.persons.length > 0) {
+            head(D.personsHead, bp.persons.length);
+            this.appendDiaryList(box, listKey('persons'), bp.persons,
+                (r, li) => this.fillPersonRow(li, r, listKey(`items:${r.who?.id ?? ''}`), mode, live));
+        }
+        const none = personItems(bp.none);
+        if (none.length > 0) {
+            head(D.noPerson, none.length);
+            const ul = box.appendChild(el('ul', 'research-overview__rows'));
+            const text = ul.appendChild(el('li', 'research-overview__row dv-find dv-no-person'))
+                .appendChild(el('span', 'research-overview__row-text'));
+            this.appendDiaryList(text, listKey('none'), none, (it, item) => this.fillPersonItem(item, it, false, mode, live), { facts: true });
+        }
+        if (box.childElementCount > 0) host.appendChild(box);
+        host.appendChild(this.diaryCountsLine(f.counts, mode, 'dv-counts dv-counts--end'));
+    },
+
+    /**
+     * A row of By person (§18): the name (a link to the card, else "not in the tree yet"; a family its partners),
+     * its years and "new person", then its items; where all its details were found once at the person.
+     */
+    fillPersonRow(li: HTMLLIElement, r: DiaryPersonRow, key: string, mode: Mode, live: boolean): void {
+        const D = strings.live.diary;
+        const text = li.appendChild(el('span', 'research-overview__row-text'));
+        const name = text.appendChild(el('span', 'dv-who'));
+        if (r.family) this.appendDiaryName(name, { family: r.who?.name ?? '', partners: r.partners }, mode, live);
+        else if (r.who) {
+            this.appendDiaryName(name, r.who, mode, live);
+            const status = [r.who.years ?? '', r.isNew ? D.personNew : ''].filter(Boolean).join(' · ');
+            if (status) name.append(' ', el('span', 'dv-status', r.who.years ? status : `· ${status}`));
+        }
+        const items = personItems(r);
+        if (items.length === 0) {
+            if (r.isNew) name.appendChild(el('span', 'dv-status', ` · ${D.noFacts}`));
+            return;
+        }
+        const where = rowWhere(r.facts, items.length - r.facts.length);
+        this.appendDiaryList(text, key, items, (it, item) => this.fillPersonItem(item, it, !!where, mode, live), { facts: true });
+        if (where) {
+            li.classList.add('has-at');
+            li.appendChild(el('span', 'dv-where dv-at', where));
+        }
+    },
+
+    /** An item of By person: its kind first (a detail's kind, "source", "story", "in vain", "waiting"), then what it is. */
+    fillPersonItem(item: HTMLLIElement, it: PersonItem, whereAtPerson: boolean, mode: Mode, live: boolean): void {
+        const D = strings.live.diary;
+        if (it.kind === 'fact') {
+            this.fillFactItem(item, it.ff, whereAtPerson);
+            return;
+        }
+        const kind = it.kind === 'source' ? D.itemSource : it.kind === 'story' ? D.itemStory : it.kind === 'vain' ? D.itemVain : D.itemWaiting;
+        item.appendChild(el('span', 'dv-fact-kind', kind));
+        const said = item.appendChild(el('span'));
+        if (it.kind === 'vain') this.fillVain(said, it.v);
+        else if (it.kind === 'wait') this.fillWaiting(said, it.w, mode, live);
+        else said.textContent = changeWithoutPrefix(it.c.text);
+    },
+
+    /** A detail of a row (§3, §7): its kind, when and where and what, how sure; where it was found unless said at the person. */
+    fillFactItem(item: HTMLLIElement, ff: FoundFact, whereAtPerson: boolean): void {
+        const lang = getCurrentLanguage();
+        const kinds = strings.research.changeWords.facts as Record<string, string>;
+        const fa = ff.fact;
+        // As the language writes it (a German noun keeps its capital), an unknown tag in small letters.
+        item.appendChild(el('span', 'dv-fact-kind', fa.label || kinds[fa.kind] || fa.kind.toLocaleLowerCase(lang)));
+        const said = item.appendChild(el('span', '', [fa.date, fa.place ?? '', fa.value ?? ''].filter(Boolean).join(' ')));
+        const status = fa.status ? (strings.factStatus as Record<string, unknown>)[fa.status] : undefined;
+        if (typeof status === 'string') said.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(lang)}`));
+        if (!whereAtPerson && ff.where) {
+            item.classList.add('has-at');
+            item.appendChild(el('span', 'dv-where dv-at', ff.where));
+        }
+    },
+
+    /** A question searched in vain (§4): the question, "2×", "no clear result", under it where it was searched. */
+    fillVain(text: HTMLElement, v: VainSearch): void {
+        const D = strings.live.diary;
+        const q = text.appendChild(el('span', 'dv-q', v.first.question));
+        if (v.times > 1) q.append(' ', el('span', 'dv-times', D.repeated(v.times)));
+        if (v.unclear) q.appendChild(el('span', 'dv-status', ` · ${D.unclear}`));
+        const where = vainWhere(v);
+        if (where) text.appendChild(el('span', 'dv-where', where));
+    },
+
+    /** A waiting task (§5): what, what it waits for (its book, images, addressee under it) and its task in the research. */
+    fillWaiting(text: HTMLElement, w: WaitingTask, mode: Mode, live: boolean): void {
+        const D = strings.live.diary;
+        const q = text.appendChild(el('span', 'dv-q', w.what));
+        // What it waits for (Q2): its kind, and under it the book, the images and whom it was written to.
+        const a = w.awaits;
+        const status = a ? D.awaits[a.kind] ?? D.outcome.waiting : w.images ? D.result['waiting-images'] : D.outcome.waiting;
+        q.appendChild(el('span', 'dv-status', ` – ${status}`));
+        const on = a ? [a.book, a.pages ? D.awaitsPages(a.pages) : '', a.to ? D.awaitsTo(a.to) : ''].filter(Boolean).join(' · ') : '';
+        if (on) text.appendChild(el('span', 'dv-where', on));
+        // The task in the research's terminal (not on a phone, a device of the home network, another computer).
+        const task = w.taskId;
+        const url = task && mode !== 'sheet' && live ? this.activeResearchLink('task', { task }) : null;
+        if (url) {
+            const link = setResearchActionLabel(el('button', 'link-button dv-task'), D.openTask, researchLinkMark('task'));
+            link.type = 'button';
+            link.onclick = () => this.launchResearchLink(url);
+            text.appendChild(link);
+        }
+    },
+
+    /**
+     * Nothing new found (§11): "Nothing new was found." on top (what there is under it); a day whose sessions
+     * neither searched in vain nor wait also "Sessions ›", which shows what they were.
+     */
+    appendDiaryNothing(host: HTMLElement, f: DiaryFoundOf, day: DiaryDay, mode: Mode, live: boolean): void {
+        const D = strings.live.diary;
+        if (f.persons.length + f.known.length + f.sources.length + f.stories.length > 0) return;
+        host.appendChild(el('p', 'live-empty dv-nothing', D.nothingNew));
+        if (f.vain.length + f.waiting.length === 0 && day.entries.length > 0) {
+            const go = host.appendChild(el('button', 'link-button dv-to-sessions', D.toSessions));
+            go.type = 'button';
+            if (live) go.onclick = () => this.diaryShowView('sessions', mode);
+        }
     },
 
     /** Another view shown (the link "Sessions ›" of an empty What happened), the focus on its place in the switch. */
@@ -623,15 +870,18 @@ export const researchDiaryMethods = uiModule({
         more.dataset.diaryFocus = `more:${key}`;
         more.setAttribute('aria-expanded', String(open));
         more.setAttribute('aria-controls', ul.id);
-        more.onclick = () => {
-            if (open) expandedLists.delete(key);
-            else expandedLists.add(key);
-            this.renderResearchOverview();
-            // Shown: on the first row shown anew; folded back: on "N more ▸", in sight (the page does not jump up).
-            const t = document.querySelector<HTMLElement>(`#research-overview [data-diary-focus="${open ? `more:${key}` : `row:${key}:${cut}`}"]`);
-            t?.focus({ preventScroll: true });
-            t?.scrollIntoView?.({ block: 'nearest' });
-        };
+        more.onclick = () => this.toggleDiaryList(key, open, cut);
+    },
+
+    /** "N more ▸" / "fewer ▴" of a list clicked: drawn again (nothing is read), the focus moved (§8). */
+    toggleDiaryList(key: string, open: boolean, cut: number): void {
+        if (open) expandedLists.delete(key);
+        else expandedLists.add(key);
+        this.renderResearchOverview();
+        // Shown: on the first row shown anew; folded back: on "N more ▸", in sight (the page does not jump up).
+        const t = document.querySelector<HTMLElement>(`#research-overview [data-diary-focus="${open ? `more:${key}` : `row:${key}:${cut}`}"]`);
+        t?.focus({ preventScroll: true });
+        t?.scrollIntoView?.({ block: 'nearest' });
     },
 
     /**
@@ -644,35 +894,13 @@ export const researchDiaryMethods = uiModule({
         const D = strings.live.diary;
         const text = li.appendChild(el('span', 'research-overview__row-text'));
         const name = text.appendChild(el('span', 'dv-who'));
-        if ('family' in who) {
-            // A family: its partners as links once the research says them (Q4), else its name "A & B" as text.
-            const family = name.appendChild(el('span', 'dv-family', who.partners && who.partners.length > 0 ? '' : who.family));
-            who.partners?.forEach((p, i) => {
-                if (i > 0) family.append(' & ');
-                family.appendChild(this.diaryWho(p, mode, live));
-            });
-        } else {
-            name.appendChild(this.diaryWho(who, mode, live));
-            if (who.years) name.append(' ', el('span', 'dv-status', who.years));
-        }
+        this.appendDiaryName(name, who, mode, live);
+        if (!('family' in who) && who.years) name.append(' ', el('span', 'dv-status', who.years));
         if (facts.length === 0) {
             if (isNew) name.appendChild(el('span', 'dv-status', ` · ${D.noFacts}`));
             return;
         }
-        const lang = getCurrentLanguage();
-        const kinds = strings.research.changeWords.facts as Record<string, string>;
-        this.appendDiaryList(text, key, facts, (ff, item) => {
-            const fa = ff.fact;
-            // As the language writes it (a German noun keeps its capital), an unknown tag in small letters.
-            item.appendChild(el('span', 'dv-fact-kind', fa.label || kinds[fa.kind] || fa.kind.toLocaleLowerCase(lang)));
-            const said = item.appendChild(el('span', '', [fa.date, fa.place ?? '', fa.value ?? ''].filter(Boolean).join(' ')));
-            const status = fa.status ? (strings.factStatus as Record<string, unknown>)[fa.status] : undefined;
-            if (typeof status === 'string') said.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(lang)}`));
-            if (!where && ff.where) {
-                item.classList.add('has-at');
-                item.appendChild(el('span', 'dv-where dv-at', ff.where));
-            }
-        }, { facts: true });
+        this.appendDiaryList(text, key, facts, (ff, item) => this.fillFactItem(item, ff, !!where), { facts: true });
         if (where) {
             li.classList.add('has-at');
             li.appendChild(el('span', 'dv-where dv-at', where));
@@ -723,55 +951,6 @@ export const researchDiaryMethods = uiModule({
         return row;
     },
 
-    /**
-     * A day: its counts, the direction filter, the sessions (its summary sentences in no view, K5.4).
-     * `live`: its controls work (not the dimmed old day).
-     */
-    appendDiaryDay(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
-        const D = strings.live.diary;
-        const L = strings.live;
-        const price = !!topPrefs()['month.price'] && mode !== 'sheet';
-        const counts = host.appendChild(el('p', 'dv-counts', diaryCountsText(day)));
-        if (price && day.costUsd !== undefined) {
-            counts.append(' · ');
-            const cost = counts.appendChild(el('span', 'dv-cost-day', `${day.costPartial ? '≥ ' : ''}${money(day.costUsd)}`));
-            if (day.costPartial) cost.title = D.costPartial;
-            if (day.readersUsd) counts.append(` · ${L.scanReaders(money(day.readersUsd))}`);
-        }
-        const groups = lineGroups(day);
-        const picked = pickedLine(day, groups);
-        this.appendDiaryLineChips(host, day, mode, live, groups);
-        const shown = picked === 'all' ? groups : groups.filter(g => (g.key || 'none') === picked);
-        const total = shown.reduce((n, g) => n + g.entries.length, 0);
-        const limit = allShown.has(day.day) ? Infinity : DIARY_SESSIONS_SHOWN;
-        const heads = picked === 'all' && groups.length >= 2;
-        let drawn = 0;
-        for (const g of shown) {
-            if (drawn >= limit) break;
-            if (heads) {
-                const h = host.appendChild(el('div', 'dv-line-head'));
-                h.setAttribute('role', 'heading');
-                h.setAttribute('aria-level', '4');
-                h.append(el('span', 'dv-line-name', g.name), el('span', 'dv-line-count', ` · ${D.sessions(g.entries.length)}`));
-            }
-            for (const e of g.entries) {
-                if (drawn >= limit) break;
-                this.appendDiarySession(host, day, e, mode, live, groups.length < 2);
-                drawn++;
-            }
-        }
-        if (total > drawn) {
-            const more = host.appendChild(el('div', 'dv-more'));
-            const btn = more.appendChild(el('button', 'link-button', D.showMore(total - drawn)));
-            btn.type = 'button';
-            if (live) btn.onclick = () => {
-                allShown.add(day.day);
-                this.renderResearchOverview();
-            };
-            more.appendChild(el('span', 'dv-more-shown', L.queueShown(drawn, total)));
-        }
-    },
-
     /** The direction chips of a day with more than one direction (or one picked): All, each direction, No direction. */
     appendDiaryLineChips(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, groups = lineGroups(day)): void {
         const D = strings.live.diary;
@@ -811,7 +990,7 @@ export const researchDiaryMethods = uiModule({
     },
 
     /** One session: its row (unfolds) and, unfolded, its detail. `oneLine`: the day had one direction (named in the row). */
-    appendDiarySession(host: HTMLElement, day: DiaryDay, e: DiaryEntry, mode: Mode, live: boolean, oneLine: boolean): void {
+    appendDiarySession(host: HTMLElement, day: DiaryDay, e: DiaryEntry, mode: Mode, live: boolean, oneLine: boolean, line: LineFilter = 'all'): void {
         const D = strings.live.diary;
         const key = SESSION_KEY(day.day, e);
         const open = openByDefault(day, e) !== toggledSessions.has(key);
@@ -836,17 +1015,37 @@ export const researchDiaryMethods = uiModule({
         if (e.summary) box.appendChild(el('p', 'dv-sess-summary', e.summary));
         if (e.searches.length > 0) {
             box.appendChild(el('h4', 'dv-sub', D.searched));
+            // The answer's searches (up to DIARY_SEARCHES_MAX) shown in place with "and N more searches ▸" (§9, §8).
+            const listKey = `${day.day}:${line}:searches:${key}`;
+            const long = e.searches.length > DIARY_SEARCHES_SHOWN;
+            const whole = long && expandedLists.has(listKey);
             const ul = box.appendChild(el('ul', 'research-overview__rows'));
-            for (const q of e.searches.slice(0, DIARY_SEARCHES_SHOWN)) {
+            ul.id = listDomId(listKey);
+            const shown = long && !whole ? DIARY_SEARCHES_SHOWN : e.searches.length;
+            e.searches.slice(0, shown).forEach((q, i) => {
                 const li = ul.appendChild(el('li', 'research-overview__row'));
+                if (long) {
+                    li.tabIndex = -1;
+                    li.dataset.diaryFocus = `row:${listKey}:${i}`;
+                }
                 li.appendChild(el('span', 'research-overview__row-time', q.result ? D.search[q.result] ?? '' : '…'));
                 const text = li.appendChild(el('span', 'research-overview__row-text'));
                 if (q.question) text.appendChild(el('span', 'dv-q', q.question));
                 const where = searchWhere(q);
                 if (where) text.appendChild(el('span', 'dv-where', where));
+            });
+            if (long) {
+                const more = box.appendChild(el('button', 'link-button research-overview__group-more',
+                    whole ? D.listFewer : `${D.moreSearches(e.searches.length - DIARY_SEARCHES_SHOWN)} ▸`));
+                more.type = 'button';
+                more.dataset.diaryFocus = `more:${listKey}`;
+                more.setAttribute('aria-expanded', String(whole));
+                more.setAttribute('aria-controls', ul.id);
+                if (live) more.onclick = () => this.toggleDiaryList(listKey, whole, DIARY_SEARCHES_SHOWN);
             }
-            const more = Math.max(e.searchCount, e.searches.length) - DIARY_SEARCHES_SHOWN;
-            if (more > 0) box.appendChild(el('p', 'research-overview__group-more', D.moreSearches(more)));
+            // Searches the answer does not hold: said, not shown.
+            const rest = e.searchCount - e.searches.length;
+            if (rest > 0 && (!long || whole)) box.appendChild(el('p', 'research-overview__group-more dv-more-said', D.moreSearches(rest)));
         }
         if (e.persons.length > 0) {
             box.appendChild(el('h4', 'dv-sub', D.newPersons));
@@ -893,6 +1092,19 @@ export const researchDiaryMethods = uiModule({
         const status = f.status ? (strings.factStatus as Record<string, unknown>)[f.status] : undefined;
         if (typeof status === 'string') text.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(getCurrentLanguage())}`));
         return li;
+    },
+
+    /** A row's name: a person (`diaryWho`), or a family: its partners as links once the research says them (Q4), else "A & B" as text. */
+    appendDiaryName(name: HTMLElement, who: DiaryWho | { family: string; partners?: readonly DiaryWho[] }, mode: Mode, live: boolean): void {
+        if (!('family' in who)) {
+            name.appendChild(this.diaryWho(who, mode, live));
+            return;
+        }
+        const family = name.appendChild(el('span', 'dv-family', who.partners && who.partners.length > 0 ? '' : who.family));
+        who.partners?.forEach((p, i) => {
+            if (i > 0) family.append(' & ');
+            family.appendChild(this.diaryWho(p, mode, live));
+        });
     },
 
     /** A person named by the research: a link to the card in the tree, else the name and "not in the tree yet". */

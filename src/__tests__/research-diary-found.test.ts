@@ -622,6 +622,22 @@ describe('diaryByPerson', () => {
         expect(diaryByPerson([day], ALL, []).persons.map(r => r.who?.name)).toEqual(['Eetu Talvanen', 'Žofie Zbořilová', 'Иван Зборил']);
     });
 
+    it('a family is one row placed by its first partner; a person only a source names keeps its id', () => {
+        const partners = [{ id: 'P0092', name: 'Eetu Talvanen' }, { id: 'P0101', name: 'Žofie Zbořilová' }];
+        const day = dayOf([entry('2026-11-30T08:00:00Z', {
+            facts: [
+                fact('F0001', 'Žofie Zbořilová & Eetu Talvanen', 'MARR', { partners }),
+                fact('P0200', 'Kvido Zbořil', 'OCCU'),
+            ],
+        })]);
+        const changes: DiaryChangeIn[] = [{ text: 'New source: Census 1890, house 7', at: '2026-11-30T08:30:00Z', kind: 'sources', personRefs: ['P0077'], line: null }];
+        const bp = diaryByPerson([day], ALL, changes);
+        // One detail each: the family by its first partner (Eetu), not by its name (Žofie…), before Kvido.
+        expect(bp.persons.map(r => r.who?.id)).toEqual(['F0001', 'P0200', 'P0077']);
+        expect(bp.persons.filter(r => r.family)).toHaveLength(1);
+        expect(bp.persons[2].who).toEqual({ id: 'P0077', name: '' });
+    });
+
     it('the big day: every detail, search in vain and waiting task is somewhere, the rows by their details', () => {
         const day = bigDay();
         const bp = diaryByPerson([day], ALL, []);

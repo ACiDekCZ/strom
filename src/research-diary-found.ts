@@ -685,7 +685,8 @@ function byPerson(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly 
             const name = who?.name || named.names.get(id) || '';
             const years = who?.years ?? named.years.get(id);
             r = {
-                who: name ? { id, name, ...(years ? { years } : {}) } : null,
+                // Unnamed in the period (a source naming a person of the tree): its id kept, the tree says its name.
+                who: { id, name, ...(years ? { years } : {}) },
                 family, isNew: false, facts: [], sources: [], stories: [], vain: [], waiting: [], vainIndex: new Map(),
             };
             rows.set(id, r);
@@ -728,6 +729,8 @@ function byPerson(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly 
     }
     const lang = getCurrentLanguage();
     const size = (r: DiaryPersonRow): number => r.facts.length + r.sources.length + r.stories.length + r.vain.length + r.waiting.length;
+    // A family (one row "A & B", never one per partner: each item once) is placed by its first partner.
+    const sortName = (r: DiaryPersonRow): string => r.partners?.[0]?.name ?? r.who?.name ?? '';
     const persons: DiaryPersonRow[] = [...rows.values()]
         .filter(r => r.isNew || size(r) > 0)
         .map(r => ({
@@ -735,7 +738,7 @@ function byPerson(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly 
             facts: r.facts, sources: r.sources, stories: r.stories, vain: r.vain, waiting: r.waiting,
         }))
         .sort((a, b) => b.facts.length - a.facts.length || size(b) - size(a)
-            || (a.who?.name ?? '').localeCompare(b.who?.name ?? '', lang) || (a.who?.id ?? '').localeCompare(b.who?.id ?? ''));
+            || sortName(a).localeCompare(sortName(b), lang) || (a.who?.id ?? '').localeCompare(b.who?.id ?? ''));
     return { persons, none };
 }
 
