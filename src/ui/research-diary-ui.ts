@@ -40,7 +40,7 @@ import {
 import {
     DIARY_KINDS, DIARY_VIEWS, type DiaryView, type DiaryChangeIn, type DiaryCounts, type DiaryFilterCounts, type DiaryFilters, type DiaryFoundOf,
     type DiaryKind, type DiaryPersonRow, type DiaryPlace, type FoundFact, type VainSearch, type WaitingTask, diaryByPerson, diaryFoundOf,
-    diaryChangesIn, diaryChangesOf, diaryFactDate, diaryFilterCounts, diaryFiltersOn, diarySessionsOf, diaryHit,
+    diaryChangesIn, diaryChangesOf, diaryFactDate, diaryFactKind, diaryFilterCounts, diaryFiltersOn, diarySessionsOf, diaryHit,
 } from '../research-diary-found.js';
 import type { OverviewSourceKind } from '../research-overview-source.js';
 import { DIARY_RANGE_FEATURE, DIARY_SEARCH_FEATURE } from '../research-link.js';
@@ -1500,10 +1500,9 @@ export const researchDiaryMethods = uiModule({
      */
     fillFactItem(item: HTMLLIElement, ff: FoundFact, whereAtPerson: boolean, multi = false): void {
         const lang = getCurrentLanguage();
-        const kinds = strings.research.changeWords.facts as Record<string, string>;
         const fa = ff.fact;
         // As the language writes it (a German noun keeps its capital), an unknown tag in small letters.
-        item.appendChild(el('span', 'dv-fact-kind', fa.label || kinds[fa.kind] || fa.kind.toLocaleLowerCase(lang)));
+        item.appendChild(el('span', 'dv-fact-kind', diaryFactKind(fa)));
         const said = item.appendChild(el('span', '', [diaryFactDate(fa.date), fa.place ?? '', fa.value ?? ''].filter(Boolean).join(' ')));
         const status = fa.status ? (strings.factStatus as Record<string, unknown>)[fa.status] : undefined;
         if (typeof status === 'string') said.appendChild(el('span', 'dv-status', ` · ${status.toLocaleLowerCase(lang)}`));
@@ -1957,9 +1956,8 @@ export const researchDiaryMethods = uiModule({
 
     /** A new or changed detail: what (birth, occupation…), whose · when and where · how sure. */
     diaryFactRow(f: DiaryFact, mode: Mode, live: boolean): HTMLElement {
-        const facts = strings.research.changeWords.facts as Record<string, string>;
         const li = el('li', 'research-overview__row');
-        li.appendChild(el('span', 'research-overview__row-time', f.label || facts[f.kind] || f.kind.toLowerCase()));
+        li.appendChild(el('span', 'research-overview__row-time', diaryFactKind(f)));
         const text = li.appendChild(el('span', 'research-overview__row-text'));
         text.appendChild(this.diaryWho({ id: f.owner, name: f.name }, mode, live));
         const said = [diaryFactDate(f.date), f.place ?? '', f.value ?? ''].filter(Boolean).join(' ');

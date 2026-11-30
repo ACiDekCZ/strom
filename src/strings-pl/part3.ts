@@ -1414,7 +1414,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
             newPerson: 'Nowa osoba',
             newChild: 'Nowe dziecko',
             newFamily: 'Nowa rodzina',
-            facts: { BIRT: 'urodzenie', CHR: 'chrzest', BAPM: 'chrzest', DEAT: 'zgon', BURI: 'pochówek', MARR: 'ślub', OCCU: 'zawód', RESI: 'miejsce zamieszkania', CENS: 'spis ludności', NAME: 'imię i nazwisko', NPFX: 'tytuł przed imieniem', NSFX: 'tytuł za nazwiskiem', SEX: 'płeć' } as Record<string, string>,
+            facts: { BIRT: 'urodzenie', CHR: 'chrzest', BAPM: 'chrzest', DEAT: 'zgon', BURI: 'pochówek', MARR: 'ślub', OCCU: 'zawód', RESI: 'miejsce zamieszkania', CENS: 'spis ludności', NAME: 'imię i nazwisko', NPFX: 'tytuł przed imieniem', NSFX: 'tytuł za nazwiskiem', SEX: 'płeć', EVEN: 'zdarzenie' } as Record<string, string>,
         },
         copyName: (name: string, date: string) => `${name} (${date})`,
         notLocal: 'Link wskazywał na plik, którego nie ma na tym komputerze, dlatego został zignorowany.',

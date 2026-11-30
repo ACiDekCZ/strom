@@ -1388,7 +1388,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         now: 'Teraz',
         timeline: 'Przebieg',
         showChanged: 'Pokaż zmienione w drzewie',
-        changedTitle: 'Zmienione osoby z Przebiegu',
+        changedTitle: 'Zmienione osoby z Dziennika',
         filterAll: 'Wszystko',
         filterPersons: 'Osoby',
         filterSources: 'Źródła',

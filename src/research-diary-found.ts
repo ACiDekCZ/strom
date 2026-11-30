@@ -212,6 +212,15 @@ export function diaryFactDate(date: string | undefined): string {
     return (whole && formatFlexDate(whole)) || date;
 }
 
+/**
+ * What a detail is (birth, occupation…) as the language writes it: the research's own label (an event with its TYPE),
+ * else the kind's word (an event without a label is "event", never the tag), else an unknown tag in small letters.
+ */
+export function diaryFactKind(f: { kind: string; label?: string }): string {
+    const kinds = strings.research.changeWords.facts as Record<string, string>;
+    return f.label || kinds[f.kind] || f.kind.toLocaleLowerCase(getCurrentLanguage());
+}
+
 function factWords(f: DiaryFact): string {
     const facts = strings.research.changeWords.facts as Record<string, string>;
     const shown = diaryFactDate(f.date);

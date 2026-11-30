@@ -1240,7 +1240,7 @@ test.describe('the research history (/log)', () => {
         await expect(ov.locator('.research-overview__older')).toContainText('Older changes are in the research');
         // From the research's history the highlight says its window, not "while watching".
         await ov.locator('.research-overview__show-changed').click();
-        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · 1');
+        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the diary · 1');
     });
 
     // A busy research makes more commits in 24 hours than /log gives (500): the bridge counts them itself.
@@ -1808,15 +1808,15 @@ test.describe('Research overview', () => {
         await expect(head(page, '#research-overview', 'What the research knows').locator('.live-section__sum')).toHaveText('1 conflict');
 
         await ov.locator('.research-overview__show-changed').click();
-        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · 4');
+        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the diary · 4');
         await expect(card(page, 'Ludmila')).toHaveClass(/evidence-hit/);
         await expect(card(page, 'Josef')).toHaveClass(/evidence-dim/);
         // A filter narrows the people shown in the tree (Stories: whose story changed).
         await ov.locator('.research-overview__filter[data-filter="stories"]').click();
-        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · Stories · 1');
+        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the diary · Stories · 1');
         await expect(card(page, 'Ludmila')).toHaveClass(/evidence-dim/);
         await ov.locator('.research-overview__filter[data-filter="all"]').click();
-        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · 4');
+        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the diary · 4');
         await expect(ov).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(page.locator('#evidence-pill')).toHaveCount(0);
@@ -1850,7 +1850,7 @@ test.describe('Research overview', () => {
         await expect(diary.locator('.dv-kinds .research-overview__filter')).toHaveText(['People 4', 'Sources 1', 'Stories 1', 'In vain 0', 'Waiting 0']);
         await expect(diary.locator('.dv-kinds .research-overview__filter--empty')).toHaveCount(2);
         await diary.locator('.research-overview__show-changed').click();
-        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · Changes · 4');
+        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the diary · Changes · 4');
         // What happened without days changed nobody: the lights go out.
         await views.nth(0).click();
         await expect(views.nth(0)).toHaveAttribute('aria-checked', 'true');
