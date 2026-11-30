@@ -7922,7 +7922,6 @@ const stringsEN = {
         sinceFor: (t: string, d: string) => `since ${t} · ${d}`,
         newChanges: (n: number) => `${n} new`,
         queueCount: (n: number) => nEn(n, 'task', 'tasks'),
-        allInOverview: 'All changes in the overview ›',
         stateWorking: 'Working',
         stateLost: 'Connection lost',
         stateWaiting: 'Awaiting action',
@@ -8539,7 +8538,6 @@ const stringsEN = {
         /** The research diary in the overview (spec 142 U3): day by day what was researched and found; data from the bridge (`GET diary`). */
         diary: {
             title: 'Diary',
-            editTitle: 'Research diary',
             today: 'Today',
             yesterday: 'Yesterday',
             dayGroup: 'Day',
@@ -8584,6 +8582,14 @@ const stringsEN = {
             showMore: (n: number) => `Show ${nEn(n, 'more session', 'more sessions')}`,
             // A period's name (spec 142 §19): since the tree was last followed on this device.
             periodSince: (d: string) => `since ${d}`,
+            // One section "Diary" for Progress and the diary (spec 142 §17, §18): its views, the panel's link, the editor's note.
+            viewAria: 'Diary view',
+            viewFound: 'What happened',
+            viewPersons: 'By person',
+            viewSessions: 'Sessions',
+            viewChanges: 'Changes',
+            panelNote: 'in the panel: Diary (latest changes)',
+            allDiary: 'Whole diary in the overview ›',
         },
         knowsGroupLineUnnamed: 'Unnamed direction',
         knowsGroupIn: 'In the tree',
@@ -21673,7 +21679,6 @@ const stringsCZ: StringsType = {
         sinceFor: (t: string, d: string) => `od ${t} · ${d}`,
         newChanges: (n: number) => nCs(n, 'nová', 'nové', 'nových'),
         queueCount: (n: number) => nCs(n, 'úkol', 'úkoly', 'úkolů'),
-        allInOverview: 'Všechny změny v přehledu ›',
         stateWorking: 'Pracuje',
         stateLost: 'Spojení přerušeno',
         stateWaiting: 'Čeká na vyřízení',
@@ -22273,7 +22278,6 @@ const stringsCZ: StringsType = {
         /** Deník výzkumu v přehledu (spec 142 U3). */
         diary: {
             title: 'Deník',
-            editTitle: 'Deník výzkumu',
             today: 'Dnes',
             yesterday: 'Včera',
             dayGroup: 'Den',
@@ -22317,6 +22321,14 @@ const stringsCZ: StringsType = {
             lineFilter: 'Deník podle linie',
             showMore: (n: number) => (n === 1 ? 'Ukázat ještě 1 sezení' : `Ukázat ${plural('cs', n, 'další', 'další', 'dalších')} ${n} sezení`),
             periodSince: (d: string) => `od ${d}`,
+            // Jeden oddíl „Deník“ pro Průběh a deník (spec 142 §17, §18): pohledy, odkaz panelu, poznámka editoru.
+            viewAria: 'Pohled deníku',
+            viewFound: 'Co se stalo',
+            viewPersons: 'Podle osob',
+            viewSessions: 'Sezení',
+            viewChanges: 'Změny',
+            panelNote: 'v panelu: Deník (poslední změny)',
+            allDiary: 'Celý deník v přehledu ›',
         },
         knowsGroupLineUnnamed: 'Linie bez názvu',
         knowsGroupIn: 'Ve stromu',
@@ -35166,7 +35178,6 @@ const stringsDE: StringsType = {
         sinceFor: (t: string, d: string) => `seit ${t} · ${d}`,
         newChanges: (n: number) => `${n} neu`,
         queueCount: (n: number) => nDe(n, 'Aufgabe', 'Aufgaben'),
-        allInOverview: 'Alle Änderungen in der Übersicht ›',
         stateWorking: 'Arbeitet',
         stateLost: 'Verbindung unterbrochen',
         stateWaiting: 'Wartet auf Bearbeitung',
@@ -35766,7 +35777,6 @@ const stringsDE: StringsType = {
         /** Forschungstagebuch in der Übersicht (spec 142 U3). */
         diary: {
             title: 'Tagebuch',
-            editTitle: 'Forschungstagebuch',
             today: 'Heute',
             yesterday: 'Gestern',
             dayGroup: 'Tag',
@@ -35810,6 +35820,14 @@ const stringsDE: StringsType = {
             lineFilter: 'Tagebuch nach Richtung',
             showMore: (n: number) => `${nDe(n, 'weitere Sitzung', 'weitere Sitzungen')} zeigen`,
             periodSince: (d: string) => `seit ${d}`,
+            // Ein Abschnitt „Tagebuch“ für den Verlauf und das Tagebuch (spec 142 §17, §18).
+            viewAria: 'Ansicht des Tagebuchs',
+            viewFound: 'Was geschah',
+            viewPersons: 'Nach Personen',
+            viewSessions: 'Sitzungen',
+            viewChanges: 'Änderungen',
+            panelNote: 'im Panel: Tagebuch (letzte Änderungen)',
+            allDiary: 'Ganzes Tagebuch in der Übersicht ›',
         },
         knowsGroupLineUnnamed: 'Richtung ohne Namen',
         knowsGroupIn: 'Im Baum',

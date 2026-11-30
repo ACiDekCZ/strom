@@ -1,9 +1,10 @@
 /**
- * The research diary in the overview (spec 142, K2.1–K2.3, K3.3): the section
- * after Progress, today's sessions with the day's counts and sentences, ‹ ›
+ * The research diary in the overview (spec 142, K2.1–K2.3, K3.3, §17, §18):
+ * one section Diary where Progress was, its views (What happened, Sessions,
+ * Changes) over the day row, today's sessions with the day's counts and sentences, ‹ ›
  * over the days with work (a day without work and its "Last day with work"),
  * several directions grouped and filtered, a day of 40 sessions, a bridge
- * that fails, and a research without `diary` (no section). A fake bridge with
+ * that fails, and a research without `diary` (Changes alone, no views). A fake bridge with
  * invented data; the day is the research's (`to` of the answer), not the
  * clock's.
  */
@@ -94,10 +95,11 @@ async function fakeDiary(page: Page, days: Record<string, Day>): Promise<Diary> 
     return d;
 }
 
-const section = (page: Page) => overview(page).locator('#ov-sec-diary');
-const head = (page: Page) => overview(page).locator('.live-section__head[aria-controls="ov-sec-diary"]');
+const section = (page: Page) => overview(page).locator('#ov-sec-timeline');
+const head = (page: Page) => overview(page).locator('.live-section__head[aria-controls="ov-sec-timeline"]');
 const dayLabel = (page: Page) => section(page).locator('.dv-day-label');
 const sessions = (page: Page) => section(page).locator('.dv-sess-head');
+const views = (page: Page) => section(page).locator('.dv-views [role="radio"]');
 
 async function follow(page: Page, days: Record<string, Day>, features = FEATURES): Promise<Diary> {
     await followManaged(page, { features });
@@ -107,13 +109,17 @@ async function follow(page: Page, days: Record<string, Day>, features = FEATURES
 }
 
 test.describe('the research diary', () => {
-    test('today after Progress: the counts, the sentences, the sessions; people as links; the task with the terminal mark; no ids', async ({ page }) => {
+    test('today in the Diary, where Progress was: the views, the counts, the sentences, the sessions; people as links; the task with the terminal mark; no ids', async ({ page }) => {
         const d = await follow(page, { [TODAY]: today(), '2026-11-18': lines('2026-11-18') });
         await expect(dayLabel(page)).toHaveText('Today');
         expect(d.reads[0]).toBe('lang=en');
-        // After Progress, in the default order.
+        // One section Diary where Progress was (spec 142 §17): before the Queue, no section of its own; the views over the day.
         const order = await overview(page).locator('.research-overview__body > [id^="ov-sec-"]').evaluateAll(n => n.map(x => x.id));
-        expect(order.indexOf('ov-sec-diary')).toBe(order.indexOf('ov-sec-timeline') + 1);
+        expect(order).not.toContain('ov-sec-diary');
+        expect(order.indexOf('ov-sec-queue')).toBe(order.indexOf('ov-sec-timeline') + 1);
+        await expect(head(page).locator('.live-section__title')).toHaveText('Diary');
+        await expect(views(page)).toHaveText(['What happened', 'Sessions', 'Changes']);
+        await expect(views(page).nth(0)).toHaveAttribute('aria-checked', 'true');
         await expect(section(page).locator('.dv-counts')).toHaveText('3 sessions · 1 task done · 2 new people · 1 new detail');
         await expect(section(page).locator('.dv-summary p')).toHaveCount(2);
         // Today has no next day; Today is not offered on today.
@@ -224,11 +230,62 @@ test.describe('the research diary', () => {
         await expect(sessions(page)).toHaveCount(3);
     });
 
-    test('a research without diary: no section, no read', async ({ page }) => {
+    test('a research without diary: Diary with its changes alone, no views, no day row, no read', async ({ page }) => {
         const d = await follow(page, { [TODAY]: today() }, ['directions.edit', 'directions.order', 'queue.page']);
-        await expect(overview(page).locator('#ov-sec-timeline')).toBeAttached();
-        await expect(section(page)).toHaveCount(0);
+        await expect(section(page)).toBeAttached();
+        await expect(head(page).locator('.live-section__title')).toHaveText('Diary');
+        await expect(section(page).locator('.live-empty')).toHaveText('No changes yet.');
+        await expect(section(page).locator('.dv-views')).toHaveCount(0);
+        await expect(section(page).locator('.dv-day')).toHaveCount(0);
+        await expect(overview(page).locator('#ov-sec-diary')).toHaveCount(0);
         expect(d.reads).toEqual([]);
+    });
+
+    test('the views: ← → Home End switch and move the focus, the day stays; switching reads nothing; Sessions without the sentences; Changes', async ({ page }) => {
+        const d = await follow(page, { [TODAY]: today(), '2026-11-18': lines('2026-11-18') });
+        await expect(section(page).locator('.dv-summary p')).toHaveCount(2);
+        const asked = d.reads.length;
+        // One tab stop: the view shown.
+        await expect(views(page).nth(0)).toHaveAttribute('tabindex', '0');
+        await expect(views(page).nth(1)).toHaveAttribute('tabindex', '-1');
+        await views(page).nth(0).focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+        await expect(views(page).nth(1)).toBeFocused();
+        await expect(views(page).nth(1)).toHaveAttribute('tabindex', '0');
+        // Sessions: the day's counts and sessions, without its summary sentences.
+        await expect(dayLabel(page)).toHaveText('Today');
+        await expect(section(page).locator('.dv-counts')).toHaveText('3 sessions · 1 task done · 2 new people · 1 new detail');
+        await expect(sessions(page)).toHaveCount(3);
+        await expect(section(page).locator('.dv-summary')).toHaveCount(0);
+        expect(d.reads.length).toBe(asked);
+        // Another day keeps the view.
+        await section(page).locator('[data-diary-focus="prev"]').click();
+        await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
+        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+        await expect(sessions(page)).toHaveCount(4);
+        const asked2 = d.reads.length;
+        await views(page).nth(1).focus();
+        await page.keyboard.press('End');
+        await expect(views(page).nth(2)).toHaveAttribute('aria-checked', 'true');
+        await expect(views(page).nth(2)).toBeFocused();
+        // Changes: the changes of the day shown (none here), the day row stays, no sessions.
+        await expect(section(page).locator('.live-empty')).toHaveText('No changes yet.');
+        await expect(sessions(page)).toHaveCount(0);
+        await expect(dayLabel(page)).toHaveText('Wed 18 Nov');
+        await page.keyboard.press('ArrowRight');
+        await expect(views(page).nth(0)).toHaveAttribute('aria-checked', 'true');
+        await expect(views(page).nth(0)).toBeFocused();
+        await page.keyboard.press('ArrowLeft');
+        await expect(views(page).nth(2)).toBeFocused();
+        await page.keyboard.press('Home');
+        await expect(views(page).nth(0)).toBeFocused();
+        await expect(views(page).nth(0)).toHaveAttribute('aria-checked', 'true');
+        await expect(sessions(page)).toHaveCount(4);
+        // A click switches too.
+        await views(page).nth(1).click();
+        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+        expect(d.reads.length).toBe(asked2);
     });
 });
 
@@ -246,14 +303,18 @@ test.describe('the research diary in the overview\'s own window', () => {
         await expect(sessions(page)).toHaveCount(2);
         await sessions(page).nth(1).click();
         await expect(sessions(page).nth(1)).toHaveAttribute('aria-expanded', 'true');
+        // The view Sessions goes along too.
+        await views(page).nth(1).click();
+        await expect(views(page).nth(1)).toHaveAttribute('aria-checked', 'true');
         const asked = d.reads.length;
         const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__window').click()]);
         const fromWindow: string[] = [];
         popup.on('request', (req) => { if (req.url().startsWith(BRIDGE.slice(0, 22))) fromWindow.push(req.url()); });
         await popup.waitForLoadState('domcontentloaded');
         await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
-        const win = popup.locator('#research-overview #ov-sec-diary');
+        const win = popup.locator('#research-overview #ov-sec-timeline');
         await expect(win.locator('.dv-day-label')).toHaveText('Wed 18 Nov');
+        await expect(win.locator('.dv-views [role="radio"]').nth(1)).toHaveAttribute('aria-checked', 'true');
         const winChips = win.locator('.dv-line-filters [role="radio"]');
         await expect(winChips.nth(1)).toHaveAttribute('aria-checked', 'true');
         await expect(win.locator('.dv-sess-head')).toHaveCount(2);

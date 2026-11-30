@@ -242,7 +242,7 @@ test.describe('live panel: up next, update, spend', () => {
         await expect(panel.locator('.live-queue-rest')).toHaveText('and 9 more in the research, opens in the research');
         // Order: at work → latest changes → up next (nobody waits here).
         const headings = await panel.locator('.live-section__title').allTextContents();
-        expect(headings.map(h => h.trim())).toEqual(['At work', 'Latest changes', 'Up next']);
+        expect(headings.map(h => h.trim())).toEqual(['At work', 'Diary', 'Up next']);
         await expect(panel.locator('.live-panel-update')).toContainText('New Strom Research 1.7.0');
         // The cost hidden by default (spec 057): the sessions alone; switched on, both.
         await expect(panel.locator('.live-panel-spend-text')).toHaveText('Agent this month: 4 sessions');

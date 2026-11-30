@@ -49,33 +49,33 @@ export function sectionTitle(surface: EditSurface, key: PrefKey): string {
         switch (key) {
             case 'working': return L.now;
             case 'waiting': return r.waiting;
-            case 'changes': return L.timeline;
+            case 'changes': return L.diary.title;
             case 'queue': return L.queueTitle;
             case 'directions': return L.dirTitleEmpty;
             case 'knows': return L.knowsTitle;
-            case 'diary': return L.diary.editTitle;
         }
     }
     switch (key) {
         case 'working': return r.atWork;
         case 'waiting': return r.waiting;
-        case 'changes': return r.changes;
+        case 'changes': return L.diary.title;
         case 'queue': return r.queue;
         case 'directions': return L.dirTitleEmpty;
         case 'knows': return L.knowsTitle;
-        case 'diary': return L.diary.editTitle;
     }
 }
 
 /** The other place's name of a section, or that only the overview has it ('' = the same name). */
 function sectionAlias(surface: EditSurface, key: PrefKey): string {
     const L = strings.live;
+    // The Diary is named alike in both places; the panel has only its latest changes (spec 142 §17).
+    if (key === 'changes') return surface === 'panel' ? '' : L.diary.panelNote;
     if (surface === 'overview') {
-        if (key === 'working' || key === 'changes') return L.inPanel(sectionTitle('panel', key));
+        if (key === 'working') return L.inPanel(sectionTitle('panel', key));
         return '';
     }
-    if (key === 'working' || key === 'changes') return L.inOverview(sectionTitle('overview', key));
-    if (key === 'directions' || key === 'knows' || key === 'diary') return L.onlyInOverview;
+    if (key === 'working') return L.inOverview(sectionTitle('overview', key));
+    if (key === 'directions' || key === 'knows') return L.onlyInOverview;
     return '';
 }
 
@@ -87,8 +87,8 @@ export function sectionDefaultNote(chosen: SectionPref | undefined, autoFolded: 
 }
 
 /**
- * The editor's rows, all seven in the sections' order (one for every place;
- * in the panel and Settings the three the overview alone has say so in their
+ * The editor's rows, all six in the sections' order (one for every place;
+ * in the panel and Settings the two the overview alone has say so in their
  * note), in each place's words. `now` says how a section shows at the
  * moment (not asked in Settings).
  */
@@ -156,7 +156,7 @@ export function droppedOrder(order: readonly PrefKey[], key: PrefKey, at: number
     return others;
 }
 
-/** What a screen reader hears after a section moved in the editor (all seven listed there). */
+/** What a screen reader hears after a section moved in the editor (all six listed there). */
 export function movedNote(surface: EditSurface, order: readonly PrefKey[], key: PrefKey): string {
     return strings.live.movedSr(sectionTitle(surface, key), order.indexOf(key) + 1, order.length);
 }

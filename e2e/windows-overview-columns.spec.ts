@@ -113,7 +113,7 @@ test.describe('the overview window by its width', () => {
         await popup.setViewportSize({ width: 1024, height: 600 });
         await expect(ov(popup)).not.toHaveClass(/\bis-cols\b/);
         await expect(cols(popup)).toHaveCount(0);
-        expect(await titlesByColumn(popup)).toEqual([['Now', 'Awaiting action', 'Progress', 'Queue']]);
+        expect(await titlesByColumn(popup)).toEqual([['Now', 'Awaiting action', 'Diary', 'Queue']]);
         // One scrollbar: the body's.
         expect(await ov(popup).locator('.research-overview__body').evaluate(b => getComputedStyle(b).overflowY)).toBe('auto');
 
@@ -121,11 +121,11 @@ test.describe('the overview window by its width', () => {
         await expect(ov(popup)).toHaveClass(/\bis-cols\b/);
         await expect(cols(popup)).toHaveCount(2);
         // Contiguous in the reading order: Now and Awaiting action, then the long Queue.
-        expect(await titlesByColumn(popup)).toEqual([['Now', 'Awaiting action', 'Progress'], ['Queue']]);
+        expect(await titlesByColumn(popup)).toEqual([['Now', 'Awaiting action', 'Diary'], ['Queue']]);
 
         await popup.setViewportSize({ width: 1700, height: 600 });
         await expect(cols(popup)).toHaveCount(3);
-        expect(await titlesByColumn(popup)).toEqual([['Now'], ['Awaiting action', 'Progress'], ['Queue']]);
+        expect(await titlesByColumn(popup)).toEqual([['Now'], ['Awaiting action', 'Diary'], ['Queue']]);
         // The window's whole width shared evenly (no empty margins, Milan 25 Nov), a divider from the second on,
         // each focusable by a click into it.
         const geoAt = () => cols(popup).evaluateAll(cs => cs.map(c => {
@@ -176,7 +176,7 @@ test.describe('the overview window by its width', () => {
         // Drawn anew (as for new live data): the same split, each column scrolled where it was.
         const scrolled = await queueCol.evaluate(c => c.scrollTop);
         await popup.evaluate(() => document.dispatchEvent(new Event('strom:live-section-prefs')));
-        expect(await titlesByColumn(popup)).toEqual([['Now'], ['Awaiting action', 'Progress'], ['Queue']]);
+        expect(await titlesByColumn(popup)).toEqual([['Now'], ['Awaiting action', 'Diary'], ['Queue']]);
         expect(await cols(popup).nth(2).evaluate(c => c.scrollTop)).toBe(scrolled);
 
         // Back under 1100: one column again, the field back in its section, nothing sticky.
@@ -213,7 +213,7 @@ test.describe('the overview window by its width', () => {
         await popup.keyboard.type(' Hrotek');
         await expect(field(popup)).toHaveValue('Olšinky Hrotek');
         await expect(ov(popup).locator('.research-overview__waiting-item')).toHaveCount(1);
-        expect(await titlesByColumn(popup)).toEqual([['Now', 'Awaiting action', 'Progress'], ['Queue']]);
+        expect(await titlesByColumn(popup)).toEqual([['Now', 'Awaiting action', 'Diary'], ['Queue']]);
         await popup.close();
     });
 

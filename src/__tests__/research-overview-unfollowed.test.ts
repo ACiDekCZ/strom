@@ -115,12 +115,10 @@ describe('afterTurnOnKeys: what comes once the research runs (§7.2)', () => {
         expect(afterTurnOnKeys([...PREF_KEYS], { working: 'hidden', changes: 'hidden', queue: 'hidden' })).toEqual([]);
     });
 
-    it('the diary only for a research whose last status had it (spec 142 §8)', () => {
-        const order: PrefKey[] = ['working', 'waiting', 'directions', 'changes', 'diary', 'queue', 'knows'];
+    it('the Diary is one section (changes) for any research (spec 142 §17)', () => {
+        const order: PrefKey[] = ['working', 'waiting', 'directions', 'changes', 'queue', 'knows'];
         expect(afterTurnOnKeys(order, {})).toEqual(['working', 'changes', 'queue']);
-        expect(afterTurnOnKeys(order, {}, { diary: false })).toEqual(['working', 'changes', 'queue']);
-        expect(afterTurnOnKeys(order, {}, { diary: true })).toEqual(['working', 'changes', 'diary', 'queue']);
-        expect(afterTurnOnKeys(order, { diary: 'hidden' }, { diary: true })).toEqual(['working', 'changes', 'queue']);
+        expect(afterTurnOnKeys(order, { changes: 'collapsed' })).toEqual(['working', 'changes', 'queue']);
     });
 });
 

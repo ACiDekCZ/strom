@@ -1,16 +1,21 @@
 /**
- * The research diary in the Research overview (spec 142 U3, K2.1–K2.3, K3.3):
- * one day at a time — its row with ‹ › and Today, the day's counts and its
- * summary sentences on top, then the day's sessions (folded rows that unfold
- * into where it was searched, the new people and details, the next step and
- * the task in the research), grouped and filtered by direction when the day
- * had more than one. Read through the bridge (`src/research-diary.ts`), no
- * AI, no terminal: nothing here has a mark but "Open the task in the
- * research" (the research's terminal).
+ * The section Diary of the Research overview (spec 142 U3, K2.1–K2.3, K3.3,
+ * §17, §18): one section for the research's diary and its changes (Progress
+ * before it). Over its content the views (What happened, Sessions, Changes;
+ * By person once it has its content), then one day at a time — its row with
+ * ‹ › and Today — and the view: the day's counts and summary sentences with
+ * its sessions (folded rows that unfold into where it was searched, the new
+ * people and details, the next step and the task in the research), grouped
+ * and filtered by direction when the day had more than one; or the changes
+ * by step. Without the diary (an older research, none with an agent, an
+ * archive) only Changes, without the views. Read through the bridge
+ * (`src/research-diary.ts`), no AI, no terminal: nothing here has a mark but
+ * "Open the task in the research" and "Older in the research" (the
+ * research's terminal).
  *
  * The research's text is set as text, never HTML, and without its ids. The
- * sessions unfolded by hand, the direction picked and "Show more" last while
- * the overview is open (`resetDiaryView`).
+ * view shown, the sessions unfolded by hand, the direction picked and "Show
+ * more" last while the overview is open (`resetDiaryView`).
  */
 
 import { DataManager } from '../data.js';
@@ -19,11 +24,14 @@ import type { Person, PersonId } from '../types.js';
 import { researchLinkMark } from '../research-link.js';
 import { shownName } from '../person-name.js';
 import {
-    DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryShown, diaryStep, diaryGo, localDay,
-    noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine,
+    DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryOffered, diaryShown, diaryStep, diaryGo,
+    localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine,
 } from '../research-diary.js';
+import { DIARY_VIEWS, type DiaryView, diaryFound } from '../research-diary-found.js';
+import type { OverviewSourceKind } from '../research-overview-source.js';
 import { uiModule } from './module.js';
 import { LiveFold, LiveSession, el, liveSection } from './research-ui.js';
+import { segmentArrowTarget } from './live-section-edit.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { topPrefs } from './live-section-prefs.js';
 import { noteOverviewSectionRows } from './overview-columns-ui.js';
@@ -40,6 +48,14 @@ const LOADING_SHOWN_MS = 150;
 /** The filter's choice: all directions, one (G…), or the sessions without one. */
 type LineFilter = 'all' | 'none' | string;
 
+/** The views the switch offers (spec 142 §18): By person comes with its content (`appendDiaryByPerson`). */
+export const DIARY_VIEWS_OFFERED: readonly DiaryView[] = DIARY_VIEWS.filter(v => v !== 'persons');
+
+/** The view a Diary opened anew starts with: What happened (the default saved by the user once there is one, §22). */
+function startView(): DiaryView {
+    return 'found';
+}
+
 /** Sessions unfolded or folded by hand (`${day}:${started}:${line}`), while the overview is open. */
 const toggledSessions = new Set<string>();
 /** Days whose every session is shown ("Show N more sessions"). */
@@ -47,6 +63,8 @@ const allShown = new Set<string>();
 let lineFilter: LineFilter = 'all';
 /** The picked direction's name (said in its chip on a day without it). */
 let lineFilterName = '';
+/** The view shown while the overview is open (switching changes nothing else: day, direction, unfolded sessions). */
+let shownView: DiaryView = startView();
 /** Since when the diary is being read (0: it is not), for "Loading…" after LOADING_SHOWN_MS. */
 let loadingSince = 0;
 let loadingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -57,13 +75,15 @@ export function resetDiaryView(): void {
     allShown.clear();
     lineFilter = 'all';
     lineFilterName = '';
+    shownView = startView();
     loadingSince = 0;
     if (loadingTimer) clearTimeout(loadingTimer);
     loadingTimer = null;
 }
 
-/** What the diary's view holds (sessions folded by hand, days shown whole, the filter), for the overview's own window. */
+/** What the diary's view holds (the view, sessions folded by hand, days shown whole, the filter), for the overview's own window. */
 export interface DiaryViewHandover {
+    view: DiaryView;
     toggled: string[];
     allShown: string[];
     lineFilter: string;
@@ -71,7 +91,12 @@ export interface DiaryViewHandover {
 }
 
 export function diaryViewHandover(): DiaryViewHandover {
-    return { toggled: [...toggledSessions], allShown: [...allShown], lineFilter, lineFilterName };
+    return { view: shownView, toggled: [...toggledSessions], allShown: [...allShown], lineFilter, lineFilterName };
+}
+
+/** The view shown (for the tests and the parts that draw beside it). */
+export function diaryViewShown(): DiaryView {
+    return DIARY_VIEWS_OFFERED.includes(shownView) ? shownView : startView();
 }
 
 /** The overview's own window takes the view the main window had (spec 142 §7). */
@@ -80,6 +105,7 @@ export function applyDiaryViewHandover(raw: unknown): void {
     const v = raw && typeof raw === 'object' ? raw as Partial<Record<keyof DiaryViewHandover, unknown>> : null;
     if (!v) return;
     const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string' && y.length <= 120).slice(0, 500) : []);
+    if (typeof v.view === 'string' && (DIARY_VIEWS_OFFERED as readonly string[]).includes(v.view)) shownView = v.view as DiaryView;
     for (const k of strs(v.toggled)) toggledSessions.add(k);
     for (const k of strs(v.allShown)) allShown.add(k);
     if (typeof v.lineFilter === 'string' && (v.lineFilter === 'all' || v.lineFilter === 'none' || /^G\d{1,9}$/.test(v.lineFilter))) {
@@ -88,7 +114,7 @@ export function applyDiaryViewHandover(raw: unknown): void {
     }
 }
 
-/** The control of the diary's day row focused before a redraw gets the focus back after it (else the page has it). */
+/** The control of the Diary's views or day row focused before a redraw gets the focus back after it (else the page has it). */
 export function keepDiaryFocus(): () => void {
     const a = document.activeElement as HTMLElement | null;
     const key = a?.closest?.('#research-overview') ? a.dataset?.diaryFocus : undefined;
@@ -195,6 +221,24 @@ export function diaryHeadSummary(label: string, v: Pick<DiaryShown, 'data'>): st
     return [label, D.sessions(v.data.sessions), v.data.persons ? D.persons(v.data.persons) : ''].filter(Boolean).join(' · ');
 }
 
+/** The direction picked as the day has it: 'none' only on a day with sessions without a direction. */
+function pickedLine(day: DiaryDay, groups = lineGroups(day)): LineFilter {
+    return lineFilter !== 'all' && (groups.some(g => (g.key || 'none') === lineFilter) || lineFilter !== 'none') ? lineFilter : 'all';
+}
+
+/** A view's name in the switch. */
+function diaryViewLabel(view: DiaryView): string {
+    const D = strings.live.diary;
+    return view === 'found' ? D.viewFound : view === 'persons' ? D.viewPersons : view === 'sessions' ? D.viewSessions : D.viewChanges;
+}
+
+/** The tree's people the day's view shows (new people, owners of details) for the direction picked. */
+function diaryShownPersonIds(day: DiaryDay): PersonId[] {
+    const f = diaryFound(day, pickedLine(day));
+    const refs = [...f.persons.map(p => p.who.id), ...f.known.filter(k => !k.family).map(k => k.owner)];
+    return refs.map(r => diaryPerson(r)?.id).filter((id): id is PersonId => !!id);
+}
+
 /** Whether a session opens by itself: the running ones; on a day of 1–3 sessions also the first finished one that found something. */
 function openByDefault(day: DiaryDay, e: DiaryEntry): boolean {
     if (e.state === 'open') return true;
@@ -204,11 +248,19 @@ function openByDefault(day: DiaryDay, e: DiaryEntry): boolean {
 
 export const researchDiaryMethods = uiModule({
     /**
-     * The overview's section "Diary" (spec 142 §1–§9): drawn only for a research that offers it (the caller
-     * checks `diaryOffered`). `live`: following (today is read again after a change).
+     * The overview's section Diary (spec 142 §17, §18; Progress and the diary before it). Where the research
+     * offers the diary (`diaryOffered`): the views, the day row and the view shown; else Changes alone, as
+     * Progress was (no views). `source` 'live': following (today is read again after a change).
      */
-    appendOverviewDiary(body: HTMLElement, s: LiveSession, fold: LiveFold, mode: Mode, live: boolean): void {
+    appendOverviewDiarySection(body: HTMLElement, s: LiveSession, fold: LiveFold, mode: Mode, source: OverviewSourceKind): void {
         const D = strings.live.diary;
+        if (source === 'tree' || !diaryOffered(s, this.activeResearchAgentless())) {
+            const d = this.changesViewData(s);
+            const host = liveSection(body, { ...fold, title: D.title, summary: this.timelineSummary(d) });
+            host.classList.add('research-overview__timeline');
+            this.appendChangesView(host, s, mode, d, !fold.collapsed);
+            return;
+        }
         const lang = getCurrentLanguage();
         // The own window hears its reads itself (its states drawn over the overview).
         if (mode !== 'window') {
@@ -224,14 +276,24 @@ export const researchDiaryMethods = uiModule({
             lineFilter = 'all';
             lineFilterName = '';
         }
-        if (live) noteDiaryLive([s.headAt, s.changes[0]?.at ?? '', s.working.length, s.queueCounts?.rev ?? ''].join('|'));
+        if (source === 'live') noteDiaryLive([s.headAt, s.changes[0]?.at ?? '', s.working.length, s.queueCounts?.rev ?? ''].join('|'));
         const today = v.today || localDay();
         const label = v.day ? diaryDayLabel(v.day, today, lang, D) : D.today;
-        const shownDay = v.data !== undefined ? v.data : v.old;
-        noteOverviewSectionRows('diary', (shownDay?.entries.length ?? 0) + (shownDay?.summary.length ?? 0) + 2);
-        const host = liveSection(body, { ...fold, title: D.title, summary: diaryHeadSummary(label, v) });
-        host.classList.add('dv');
+        const view = diaryViewShown();
+        // Changes of the day shown: today's are the last 24 hours, as Progress had them.
+        const changes = this.changesViewData(s, view === 'changes' && v.day && !v.isToday ? v.day : null);
+        const summary = changes.device && changes.unseen > 0 ? strings.live.newChanges(changes.unseen) : diaryHeadSummary(label, v);
+        const host = liveSection(body, { ...fold, title: D.title, summary });
+        host.classList.add('dv', 'research-overview__timeline');
+        host.appendChild(this.diaryViewSwitch(view, mode));
         host.appendChild(this.diaryDayRow(v, label));
+        if (v.lineGone) host.appendChild(el('p', 'dv-note', D.lineGone));
+        if (view === 'changes') {
+            this.appendChangesView(host, s, mode, changes, !fold.collapsed);
+            return;
+        }
+        const shownDay = v.data !== undefined ? v.data : v.old;
+        noteOverviewSectionRows('changes', (shownDay?.entries.length ?? 0) + (shownDay?.summary.length ?? 0) + 2);
         // "Loading the diary…" only after a moment; meanwhile nothing new (no flash).
         if (v.loading) {
             if (!loadingSince) loadingSince = Date.now();
@@ -243,7 +305,6 @@ export const researchDiaryMethods = uiModule({
                 if (loadingSince) this.renderResearchOverview();
             }, LOADING_SHOWN_MS - (Date.now() - loadingSince) + 10);
         }
-        if (v.lineGone) host.appendChild(el('p', 'dv-note', D.lineGone));
         if (v.loading) {
             if (loadingShown) {
                 const p = host.appendChild(el('p', 'live-empty', D.loading));
@@ -254,7 +315,7 @@ export const researchDiaryMethods = uiModule({
                 const old = host.appendChild(el('div', 'dv-loading-old'));
                 old.setAttribute('aria-hidden', 'true');
                 old.inert = true;
-                this.appendDiaryDay(old, shownDay, mode, false);
+                this.appendDiaryView(old, view, shownDay, mode, false);
             }
             return;
         }
@@ -281,7 +342,76 @@ export const researchDiaryMethods = uiModule({
             go.onclick = () => diaryGo(last);
             return;
         }
-        this.appendDiaryDay(host, v.data, mode, true);
+        // "Show changed in the tree" for what the view shows (the kinds of §20 join it in this row).
+        const lit = this.changedInTreeButton(diaryShownPersonIds(v.data), [strings.live.changedTitle, diaryViewLabel(view)].join(' · '), mode);
+        if (lit) {
+            const bar = host.appendChild(el('div', 'research-overview__timeline-bar dv-kinds-bar'));
+            bar.appendChild(lit);
+        }
+        this.appendDiaryView(host, view, v.data, mode, true);
+    },
+
+    /**
+     * The views over the day row (spec 142 §18, §1): a segment of radios with a roving tab stop; ← → Home End
+     * switch and move the focus. Switching reads nothing and keeps the day, the direction and what is unfolded.
+     */
+    diaryViewSwitch(view: DiaryView, mode: Mode): HTMLElement {
+        const D = strings.live.diary;
+        const seg = el('div', 'dv-views live-sec-seg sel-seg');
+        seg.setAttribute('role', 'radiogroup');
+        seg.setAttribute('aria-label', D.viewAria);
+        const pick = (to: DiaryView): void => {
+            if (to === shownView) return;
+            const back = keepDiaryFocus();
+            shownView = to;
+            this.renderResearchOverview();
+            back();
+            // The changed people lit in the tree follow the view.
+            this.relightChangedPeople(mode);
+        };
+        DIARY_VIEWS_OFFERED.forEach((to, i) => {
+            const b = el('button', 'live-sec-seg__opt sel-opt', diaryViewLabel(to));
+            b.type = 'button';
+            b.dataset.selForm = 'seg';
+            b.dataset.diaryFocus = `view:${to}`;
+            b.dataset.view = to;
+            b.setAttribute('role', 'radio');
+            b.setAttribute('aria-checked', String(to === view));
+            b.tabIndex = to === view ? 0 : -1;
+            b.onclick = () => pick(to);
+            b.onkeydown = (e) => {
+                const t = segmentArrowTarget(e.key, i, DIARY_VIEWS_OFFERED.length);
+                if (t === null) return;
+                e.preventDefault();
+                // Focus first: the redraw keeps it on the view picked.
+                (seg.children[t] as HTMLElement).focus();
+                pick(DIARY_VIEWS_OFFERED[t]);
+            };
+            seg.appendChild(b);
+        });
+        return seg;
+    },
+
+    /** The view of a day: What happened, By person or Sessions (Changes is drawn from the changes, `appendChangesView`). */
+    appendDiaryView(host: HTMLElement, view: DiaryView, day: DiaryDay, mode: Mode, live: boolean): void {
+        if (view === 'persons') this.appendDiaryByPerson(host, day, mode, live);
+        else if (view === 'sessions') this.appendDiarySessions(host, day, mode, live);
+        else this.appendDiaryFound(host, day, mode, live);
+    },
+
+    /** What happened (spec 142 §2–§8): for now the day as the diary had it, its counts and sentences over its sessions. */
+    appendDiaryFound(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
+        this.appendDiaryDay(host, day, mode, live, true);
+    },
+
+    /** Sessions (spec 142 §9): the day's sessions under its counts, without the summary sentences (K5.4). */
+    appendDiarySessions(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
+        this.appendDiaryDay(host, day, mode, live, false);
+    },
+
+    /** By person (spec 142 §18): not offered in the switch until it has its content; meanwhile the sessions. */
+    appendDiaryByPerson(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
+        this.appendDiarySessions(host, day, mode, live);
     },
 
     /** ‹ the day › and Today (when another day is shown). */
@@ -313,8 +443,11 @@ export const researchDiaryMethods = uiModule({
         return row;
     },
 
-    /** A day: its counts and summary, the direction filter, the sessions. `live`: its controls work (not the dimmed old day). */
-    appendDiaryDay(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean): void {
+    /**
+     * A day: its counts, its summary sentences (`sentences`; not in Sessions, K5.4), the direction filter, the sessions.
+     * `live`: its controls work (not the dimmed old day).
+     */
+    appendDiaryDay(host: HTMLElement, day: DiaryDay, mode: Mode, live: boolean, sentences = true): void {
         const D = strings.live.diary;
         const L = strings.live;
         const price = !!topPrefs()['month.price'] && mode !== 'sheet';
@@ -325,12 +458,12 @@ export const researchDiaryMethods = uiModule({
             if (day.costPartial) cost.title = D.costPartial;
             if (day.readersUsd) counts.append(` · ${L.scanReaders(money(day.readersUsd))}`);
         }
-        if (day.summary.length > 0) {
+        if (sentences && day.summary.length > 0) {
             const sum = host.appendChild(el('div', 'dv-summary'));
             for (const line of day.summary) sum.appendChild(el('p', '', line));
         }
         const groups = lineGroups(day);
-        const picked = lineFilter !== 'all' && (groups.some(g => (g.key || 'none') === lineFilter) || lineFilter !== 'none') ? lineFilter : 'all';
+        const picked = pickedLine(day, groups);
         if (groups.length >= 2 || picked !== 'all') {
             const filters = host.appendChild(el('div', 'research-overview__filters dv-line-filters'));
             filters.setAttribute('role', 'radiogroup');

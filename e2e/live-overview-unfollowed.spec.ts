@@ -109,7 +109,7 @@ test.describe('the Research overview without following', () => {
         // The sections as when following: Awaiting action with its tasks, the directions, the queue.
         await expect(ov(page)).toContainText('Confirm the baptism of Jan Fíšek');
         await expect(ov(page).locator('.research-direction[data-direction="G0001"]')).toBeVisible();
-        expect(await sectionTitles(page)).toEqual(['Now', 'Awaiting action · 2', 'Directions · 2 active', 'Progress', 'Queue']);
+        expect(await sectionTitles(page)).toEqual(['Now', 'Awaiting action · 2', 'Directions · 2 active', 'Diary', 'Queue']);
         // No line about turning it on (the research runs).
         await expect(ov(page).locator('.research-overview__after-on')).toHaveCount(0);
         // The tree can be edited meanwhile.
@@ -348,12 +348,13 @@ test.describe('the Research overview without following', () => {
         const line = ov(page).locator('.research-overview__line[data-direction="G0001"]');
         await expect(line.locator('.research-overview__line-name')).toHaveText('Předci Josefa Fíška');
         await expect(line.locator('.research-overview__line-meta')).toHaveText('2 people');
-        // No Now, Progress or Queue: one line names them.
+        // No Now, Diary or Queue: one line names them.
         const titles = await sectionTitles(page);
         expect(titles).not.toContain('Queue');
         expect(titles).not.toContain('Now');
         await expect(ov(page).locator('.research-overview__after-on')).toHaveText(/^.+: once the research is on\.$/);
         await expect(ov(page).locator('.research-overview__after-on')).toContainText('Queue');
+        await expect(ov(page).locator('.research-overview__after-on')).toContainText('Diary');
         // It answers again: the overview takes it in by itself.
         bridge.down = false;
         await poll(page);

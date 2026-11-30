@@ -5928,7 +5928,7 @@ export const researchUiMethods = uiModule({
             }
         };
 
-        // What changed: the last few here, all of them in the overview; a selected line: only its own.
+        // The Diary (spec 142 §17): the last few changes here, the whole diary in the overview; a selected line: only its own.
         const drawChanges = (): void => {
             const changesHidden = panelSectionHidden('changes');
             const changesFold = fold('changes');
@@ -5937,17 +5937,18 @@ export const researchUiMethods = uiModule({
             const shownChanges = sel ? s.changes.filter(c => c.research === sel.id) : s.changes;
             if (!changesHidden) {
                 const changesHost = liveSection(body, {
-                    ...changesFold, title: r.changes,
+                    ...changesFold, title: L.diary.title,
                     ...(sel ? { summary: strings.otherResearch.lineOnly(directionGlyph(sel), sel.name) }
                         : { summary: freshInSection > 0 ? L.newChanges(freshInSection) : undefined, summaryCls: 'live-section__sum--new' }),
                 });
                 const changes = el('ul', 'live-panel-list live-changes');
                 changesHost.appendChild(changes);
                 this.appendChangeRows(changes, shownChanges.slice(0, PANEL_CHANGES), multi ? (c) => lineGlyphFor(s, c.research) : undefined);
-                if (shownChanges.length > PANEL_CHANGES && this.canExpandLivePanel()) {
-                    const all = el('button', 'link-button live-all-changes', L.allInOverview);
+                // Always (not only past the few shown): views, periods and filters are the overview's.
+                if (this.canExpandLivePanel()) {
+                    const all = el('button', 'link-button live-all-changes dv-all', L.diary.allDiary);
                     all.type = 'button';
-                    all.onclick = () => this.openResearchOverview();
+                    all.onclick = () => this.showOverviewDiary();
                     changesHost.appendChild(all);
                 }
             }

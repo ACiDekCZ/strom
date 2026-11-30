@@ -11,10 +11,12 @@
  * redraws the panel, the overview and Settings.
  *
  * The same record keeps the sections' order (one order for both places;
- * the panel skips the three the overview alone has) and what the top shows
+ * the panel skips the two the overview alone has) and what the top shows
  * (the parts of the summary tiles, "Follow in"; the cost is hidden until
- * switched on). Record v2: `{ v: 2, s, o?, t? }`; a v1 record (`{ v: 1, s }`)
- * reads as the same choices with the default order and top.
+ * switched on). Record v3: `{ v: 3, s, o?, t? }`; a v1 or v2 record is taken
+ * over once when read (`migratedRecord`: the research diary of spec 142 became
+ * part of Progress, one section "Diary" under the key `changes`) and written
+ * as v3; a v1 record (`{ v: 1, s }`) has the default order and top.
  *
  * Also here: which items of "Awaiting action" were seen expanded, per tree
  * (for "N new" in the heading of a collapsed or hidden section), and which
@@ -24,11 +26,14 @@
 import type { LiveWaiting } from '../research-link.js';
 
 export type SectionPref = 'expanded' | 'collapsed' | 'hidden';
-export type PrefKey = 'working' | 'waiting' | 'changes' | 'queue' | 'directions' | 'knows' | 'diary';
+export type PrefKey = 'working' | 'waiting' | 'changes' | 'queue' | 'directions' | 'knows';
 export type SectionPrefs = Partial<Record<PrefKey, SectionPref>>;
 
-/** In the panel's order, then the three the overview alone has (Directions, What the research knows, the research diary). */
-export const PREF_KEYS: readonly PrefKey[] = ['working', 'waiting', 'changes', 'queue', 'directions', 'knows', 'diary'];
+/**
+ * In the panel's order, then the two the overview alone has (Directions, What the research knows). `changes` is
+ * the Diary (the overview's whole diary with its view Changes; the panel's latest changes, spec 142 §17).
+ */
+export const PREF_KEYS: readonly PrefKey[] = ['working', 'waiting', 'changes', 'queue', 'directions', 'knows'];
 /** The sections the small panel has. */
 export type PanelPrefKey = 'working' | 'waiting' | 'changes' | 'queue';
 export const PANEL_PREF_KEYS: readonly PrefKey[] = ['working', 'waiting', 'changes', 'queue'];
@@ -44,11 +49,12 @@ export const WAITING_SEEN_KEY = 'strom-live-waiting-seen';
 
 /** The overview's section keys by the choice they follow (the panel's keys are the choices' own). */
 const OVERVIEW_KEYS: Record<PrefKey, string> = {
-    working: 'now', waiting: 'waiting', changes: 'timeline', queue: 'queue', directions: 'directions', knows: 'knows', diary: 'diary',
+    working: 'now', waiting: 'waiting', changes: 'timeline', queue: 'queue', directions: 'directions', knows: 'knows',
 };
 
-/** The choice an overview section follows ('now' → working, 'timeline' → changes); null: none. */
+/** The choice an overview section follows ('now' → working, 'timeline' and the old 'diary' → changes); null: none. */
 export function prefKeyOfOverview(key: string): PrefKey | null {
+    if (key === 'diary') return 'changes';
     return PREF_KEYS.find(k => OVERVIEW_KEYS[k] === key) ?? null;
 }
 
@@ -105,11 +111,8 @@ export function migratedSectionPrefs(panel: Record<string, boolean>, overview: R
 
 // ==================== Order and the top ====================
 
-/**
- * The default order: Now, Awaiting action, Directions, Progress, the research diary, Queue, What the research knows
- * (the panel filters it). A stored order without the diary gets it right after Progress (`completeOrder`, spec 142).
- */
-export const DEFAULT_ORDER: readonly PrefKey[] = ['working', 'waiting', 'directions', 'changes', 'diary', 'queue', 'knows'];
+/** The default order: Now, Awaiting action, Directions, Diary, Queue, What the research knows (the panel filters it). */
+export const DEFAULT_ORDER: readonly PrefKey[] = ['working', 'waiting', 'directions', 'changes', 'queue', 'knows'];
 
 /** The parts of the top: the 24 h tile's people and sources, this month's sessions and cost, "Follow in". */
 export type TopKey = 'day.persons' | 'day.sources' | 'month.sessions' | 'month.price' | 'followIn';
@@ -165,7 +168,7 @@ function pruneTop(t: TopPrefs | undefined): TopPrefs | undefined {
 }
 
 function writeRecord(rec: SectionPrefsSnapshot): void {
-    const out: { v: 2; s: SectionPrefs; o?: PrefKey[]; t?: TopPrefs } = { v: 2, s: rec.s };
+    const out: { v: 3; s: SectionPrefs; o?: PrefKey[]; t?: TopPrefs } = { v: 3, s: rec.s };
     if (rec.o && rec.o.length > 0) out.o = rec.o;
     const t = pruneTop(rec.t);
     if (t) out.t = t;
@@ -187,11 +190,35 @@ export function sectionPrefsSnapshot(): SectionPrefsSnapshot {
         writeRecord({ s: prefs });
         return { s: prefs };
     }
+    let parsed: unknown;
     try {
-        return cleanSnapshot(JSON.parse(raw));
+        parsed = JSON.parse(raw);
     } catch {
         return { s: {} };
     }
+    const v = parsed && typeof parsed === 'object' ? (parsed as { v?: unknown }).v : undefined;
+    if (v === 1 || v === 2) {
+        // Once: an older record is taken over and written as v3.
+        const rec = migratedRecord(parsed);
+        writeRecord(rec);
+        return rec;
+    }
+    return cleanSnapshot(parsed);
+}
+
+/**
+ * A v1 or v2 record as v3 (pure; exported for the tests): Progress (`changes`) and the research diary (`diary`)
+ * are one section, Diary, under `changes` (spec 142 §17). It is hidden only when both were; Progress hidden
+ * and the diary not: no choice (expanded by default); otherwise Progress's choice stays (collapsed when it
+ * was, whatever the diary was). The order loses `diary` (the default order left is no order); the top stays.
+ */
+export function migratedRecord(raw: unknown): SectionPrefsSnapshot {
+    const r = (raw && typeof raw === 'object' ? raw : {}) as { s?: unknown; o?: unknown; t?: unknown };
+    const old = (r.s && typeof r.s === 'object' ? r.s : {}) as Record<string, unknown>;
+    const rec = cleanSnapshot(r);
+    if (rec.s.changes === 'hidden' && old.diary !== 'hidden') delete rec.s.changes;
+    if (rec.o && sameOrder(completeOrder(rec.o), DEFAULT_ORDER)) delete rec.o;
+    return rec;
 }
 
 /** Read, change, write: the fields a change does not touch stay as they were. */
@@ -265,12 +292,12 @@ export function completeOrder(stored: readonly string[] | undefined): PrefKey[] 
     return out;
 }
 
-/** The sections' order (all seven; the panel takes its four from it). */
+/** The sections' order (all six; the panel takes its four from it). */
 export function sectionOrder(): PrefKey[] {
     return completeOrder(sectionPrefsSnapshot().o);
 }
 
-/** The panel's sections in an order (the three the overview alone has left out). */
+/** The panel's sections in an order (the two the overview alone has left out). */
 export function panelSectionOrder(order: readonly PrefKey[] = sectionOrder()): PanelPrefKey[] {
     return order.filter((k): k is PanelPrefKey => PANEL_PREF_KEYS.includes(k));
 }
@@ -298,7 +325,7 @@ export function setSectionOrder(order: readonly string[]): void {
 
 /**
  * The order after a section moves by `delta` places among those a place
- * shows (pure): the panel skips the three the overview alone has, the overview
+ * shows (pure): the panel skips the two the overview alone has, the overview
  * and Settings move among all. A move is a swap with the neighbour that
  * place shows; past the end: unchanged.
  */

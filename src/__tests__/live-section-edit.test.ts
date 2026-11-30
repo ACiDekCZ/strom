@@ -37,8 +37,9 @@ describe('sectionEditRows', () => {
     it('overview: its own order and words, no line, the panel name as the alias', () => {
         const rows = sectionEditRows('overview', {}, expanded);
         expect(rows.map(r => r.key)).toEqual([...OVERVIEW_ORDER]);
-        expect(rows.map(r => r.label)).toEqual([L.now, strings.research.waiting, L.dirTitleEmpty, L.timeline, L.diary.editTitle, L.queueTitle, L.knowsTitle]);
-        expect(rows[3].note).toBe(`${L.sectionDefault} · ${L.inPanel(strings.research.changes)}`);
+        // Six rows: Progress and the research diary are one, Diary (spec 142 §17), whose panel has its latest changes.
+        expect(rows.map(r => r.label)).toEqual([L.now, strings.research.waiting, L.dirTitleEmpty, L.diary.title, L.queueTitle, L.knowsTitle]);
+        expect(rows[3].note).toBe(`${L.sectionDefault} · ${L.diary.panelNote}`);
     });
 
     it('a choice is checked and drops "default"; without one the state now is shown, folded to fit said', () => {
@@ -63,6 +64,8 @@ describe('sectionEditRows', () => {
         expect(rows.every(r => r.current === null)).toBe(true);
         expect(rows.find(r => r.key === 'knows')!.note).toBe(L.onlyInOverview);
         expect(rows.find(r => r.key === 'queue')!.note).toBe(L.sectionDefault);
+        expect(rows.find(r => r.key === 'changes')!.label).toBe(L.diary.title);
+        expect(rows.find(r => r.key === 'changes')!.note).toBe(`${L.sectionDefault} · ${L.diary.panelNote}`);
     });
 });
 
@@ -74,9 +77,11 @@ describe('section menu and labels', () => {
         expect(sectionDefaultNote('expanded', true)).toBe('');
     });
 
-    it('titles differ by place for the two sections named twice', () => {
-        expect(sectionTitle('panel', 'changes')).toBe(strings.research.changes);
-        expect(sectionTitle('overview', 'changes')).toBe(L.timeline);
+    it('titles differ by place for Now; the Diary is named alike in both', () => {
+        expect(sectionTitle('panel', 'changes')).toBe(L.diary.title);
+        expect(sectionTitle('overview', 'changes')).toBe(L.diary.title);
+        expect(sectionTitle('panel', 'working')).toBe(strings.research.atWork);
+        expect(sectionTitle('overview', 'working')).toBe(L.now);
         expect(sectionTitle('settings', 'working')).toBe(strings.research.atWork);
     });
 
@@ -107,7 +112,7 @@ describe('moving a section', () => {
         expect(sectionMoves(order, 'working', 'panel')).toEqual({ up: false, down: true });
         expect(sectionMoves(order, 'changes', 'panel')).toEqual({ up: true, down: true });
         expect(sectionMoves(order, 'queue', 'panel')).toEqual({ up: true, down: false });
-        // The overview and Settings list all seven.
+        // The overview and Settings list all six.
         expect(sectionMoves(order, 'queue', 'overview')).toEqual({ up: true, down: true });
         expect(sectionMoves(order, 'knows', 'overview')).toEqual({ up: true, down: false });
         expect(sectionMoves(order, 'working', 'settings')).toEqual({ up: false, down: true });
@@ -116,10 +121,10 @@ describe('moving a section', () => {
     });
 
     it('a drop puts the section at its place among the others; past the ends it stops there', () => {
-        expect(droppedOrder(order, 'queue', 0)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows']);
-        expect(droppedOrder(order, 'working', 6)).toEqual(['waiting', 'directions', 'changes', 'diary', 'queue', 'knows', 'working']);
-        expect(droppedOrder(order, 'working', 99)).toEqual(droppedOrder(order, 'working', 6));
-        expect(droppedOrder(order, 'changes', -3)).toEqual(['changes', 'working', 'waiting', 'directions', 'diary', 'queue', 'knows']);
+        expect(droppedOrder(order, 'queue', 0)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'knows']);
+        expect(droppedOrder(order, 'working', 5)).toEqual(['waiting', 'directions', 'changes', 'queue', 'knows', 'working']);
+        expect(droppedOrder(order, 'working', 99)).toEqual(droppedOrder(order, 'working', 5));
+        expect(droppedOrder(order, 'changes', -3)).toEqual(['changes', 'working', 'waiting', 'directions', 'queue', 'knows']);
         // Back where it was: the same order.
         expect(droppedOrder(order, 'directions', 2)).toEqual([...order]);
     });

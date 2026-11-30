@@ -238,6 +238,9 @@ for (const [width, dark] of SIZES) {
                     await expect(live).toBeVisible();
                     const rows = live.locator('.live-changes > li');
                     await expect(rows).toHaveCount(3);
+                    // Folded by the panel itself for lack of room (its link to the whole diary takes a line): unfolded by a click.
+                    const diary = live.locator('.live-section__head[aria-controls="live-sec-changes"]');
+                    if (await diary.getAttribute('aria-expanded') === 'false') await diary.click();
                     await expect(rows.locator('.research-change-via')).toHaveText([...t.from]);
                     await expect(rows.first()).toBeVisible();
                     await expect(live.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);

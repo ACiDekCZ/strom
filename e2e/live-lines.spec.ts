@@ -4,7 +4,7 @@ import { card } from './helpers.js';
 /**
  * Working lines in the live panel (spec 011): with two or more directions at
  * work "At work" has a row per direction (glyph, name, task, person · since),
- * a click selects one (pressed, its people lit up in the tree, Latest changes
+ * a click selects one (pressed, its people lit up in the tree, the Diary
  * and Up next narrowed to it, Awaiting action never), "All directions" or a
  * second click drops it, the overview's queue filter is the same choice, a
  * selected line that stops stays last, and one line keeps the panel as it
@@ -162,7 +162,7 @@ test.describe('working lines in the live panel', () => {
         await expect(page.locator('#evidence-pill')).toContainText('Předci Jana Nováka');
         await expect(card(page, 'Josef')).toHaveClass(/evidence-hit/);
         await expect(card(page, 'Karel')).toHaveClass(/evidence-dim/);
-        // Latest changes: only the line's, without glyphs.
+        // The Diary: only the line's, without glyphs.
         await expect(sectionSum(page, 'live-sec-changes')).toHaveText('only ↑ Předci Jana Nováka');
         await expect(panel(page).locator('.live-changes li')).toHaveCount(2);
         await expect(panel(page).locator('.live-changes')).not.toContainText('oddací matrika');

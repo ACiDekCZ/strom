@@ -1349,7 +1349,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         sinceFor: (t: string, d: string) => `od ${t} · ${d}`,
         newChanges: (n: number) => nPl(n, 'nowa', 'nowe', 'nowych'),
         queueCount: (n: number) => nPl(n, 'zadanie', 'zadania', 'zadań'),
-        allInOverview: 'Wszystkie zmiany w przeglądzie ›',
         stateWorking: 'Pracuje',
         stateLost: 'Połączenie przerwane',
         stateWaiting: 'Czeka na załatwienie',
@@ -1949,7 +1948,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         /** Dziennik badań w przeglądzie (spec 142 U3). */
         diary: {
             title: 'Dziennik',
-            editTitle: 'Dziennik badań',
             today: 'Dzisiaj',
             yesterday: 'Wczoraj',
             dayGroup: 'Dzień',
@@ -1993,6 +1991,14 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             lineFilter: 'Dziennik według linii',
             showMore: (n: number) => `Pokaż ${nPl(n, 'kolejną sesję', 'kolejne sesje', 'kolejnych sesji')}`,
             periodSince: (d: string) => `od ${d}`,
+            // Jedna sekcja „Dziennik” dla przebiegu i dziennika (spec 142 §17, §18).
+            viewAria: 'Widok dziennika',
+            viewFound: 'Co się stało',
+            viewPersons: 'Według osób',
+            viewSessions: 'Sesje',
+            viewChanges: 'Zmiany',
+            panelNote: 'w panelu: Dziennik (ostatnie zmiany)',
+            allDiary: 'Cały dziennik w przeglądzie ›',
         },
         knowsGroupLineUnnamed: 'Linia bez nazwy',
         knowsGroupIn: 'W drzewie',

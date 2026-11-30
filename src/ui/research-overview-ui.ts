@@ -98,7 +98,7 @@ import { markShowcaseOff, sampleNoteEl, showcaseDayText, showcaseItemActions, re
 import { houseLabel } from '../houses.js';
 import { importAskWho } from '../research-import-ask.js';
 import { importAskDayText } from './waiting-import-ui.js';
-import { diaryKnown, diaryOffered, resetDiary } from '../research-diary.js';
+import { changesInDays, resetDiary, shiftDay } from '../research-diary.js';
 import { resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
@@ -150,6 +150,18 @@ function focusOverviewKey(key: string): void {
 }
 
 type Filter = 'all' | Exclude<LiveChangeKind, 'other'>;
+
+/** What the Diary's view Changes shows (`changesViewData`). */
+export interface ChangesViewData {
+    changes: LiveChangeItem[];
+    /** Changes the research has besides (Older in the research). */
+    older: number;
+    device: boolean;
+    sends: ReturnType<typeof deviceProgressSends>;
+    seen: number;
+    times: number[];
+    unseen: number;
+}
 type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
 
 let filter: Filter = 'all';
@@ -626,6 +638,26 @@ export const researchOverviewMethods = uiModule({
     },
 
     /**
+     * "Whole diary in the overview ›" of the small panel (spec 142 §17): the overview with its Diary unfolded
+     * (until it closes when it was folded or hidden; the choice stays), its heading at the top and focused.
+     */
+    showOverviewDiary(): void {
+        if (overviewInWindow()) {
+            this.openResearchOverview();
+            return;
+        }
+        if (!this.isResearchOverviewOpen()) this.openResearchOverview();
+        if (!drawnSession()) return;
+        this.unfoldOverviewSection('timeline');
+        this.renderLivePanel();
+        const body = document.querySelector<HTMLElement>('#research-overview .research-overview__body');
+        const heading = body?.querySelector<HTMLElement>('[aria-controls="ov-sec-timeline"]');
+        if (!body || !heading) return;
+        scrollHeadingToTop(body, heading);
+        heading.focus({ preventScroll: true });
+    },
+
+    /**
      * "Research overview ›" under the queue's tasks in "Work on the queue": the overview (open
      * already when the dialog came from it) with its Queue unfolded, its heading at the top and focused.
      */
@@ -1018,9 +1050,7 @@ export const researchOverviewMethods = uiModule({
         };
 
         // Every section hidden: a word and the way back instead (a section shown for a while still comes).
-        // The diary counts only where it is offered (spec 142 K2.3).
-        const offeredKeys = PREF_KEYS.filter(k => k !== 'diary' || (source !== 'tree' && diaryOffered(s, this.activeResearchAgentless())));
-        if (offeredKeys.every(k => sectionPrefs()[k] === 'hidden')) {
+        if (PREF_KEYS.every(k => sectionPrefs()[k] === 'hidden')) {
             appendAllHidden(body, (anchor) => this.openLiveSectionEditor(anchor, 'overview'));
         }
         // Without the bridge only what the tree holds: the agent's work comes once the research runs.
@@ -1056,19 +1086,14 @@ export const researchOverviewMethods = uiModule({
                 else this.appendOverviewDirections(host, s, fold('directions'), mode, shown('now'));
             },
             changes: () => {
-                if (!fromTree && shown('timeline')) this.appendOverviewTimeline(host, s, fold('timeline'), mode);
+                // The Diary (spec 142 §17): its views where the research offers the diary, else Changes alone.
+                if (!fromTree && shown('timeline')) this.appendOverviewDiarySection(host, s, fold('timeline'), mode, source);
             },
             queue: () => {
                 if (!fromTree && !s.ended && shown('queue')) this.appendQueueSection(host, s, fold('queue'), 20, L.queueTitle, true);
             },
             knows: () => {
                 if (shown('knows')) this.appendOverviewKnows(host, fold('knows'), mode, s.treeId);
-            },
-            diary: () => {
-                // Only a research whose bridge reads it (spec 142 K2.3): not without the bridge, an older research, an archive.
-                if (!fromTree && shown('diary') && diaryOffered(s, this.activeResearchAgentless())) {
-                    this.appendOverviewDiary(host, s, fold('diary'), mode, source === 'live');
-                }
             },
         };
         // In the sections' order (one for the overview and the panel); the own window notes what each drew for its columns.
@@ -1082,7 +1107,7 @@ export const researchOverviewMethods = uiModule({
         // The research not running (on a computer): one line names what comes once it runs (not on a phone,
         // whose state says the agent's work is seen on the computer; none when all of it is hidden).
         if (fromTree && researchHere()) {
-            const names = afterTurnOnKeys(sectionOrder(), sectionPrefs(), { diary: diaryKnown(s.researchId) }).map(k => sectionTitle('overview', k));
+            const names = afterTurnOnKeys(sectionOrder(), sectionPrefs()).map(k => sectionTitle('overview', k));
             if (names.length > 0) body.appendChild(el('p', 'research-overview__after-on', L.afterTurnOn(joinAnd(getCurrentLanguage(), names))));
         }
         this.appendOverviewFoot(root, s, mode);
@@ -3670,27 +3695,74 @@ export const researchOverviewMethods = uiModule({
         };
     },
 
-    /** Progress: the changes while watching, by task, filtered; hover and click reach the tree. */
-    appendOverviewTimeline(body: HTMLElement, s: LiveSession, fold: LiveFold, mode: Mode): void {
-        const L = strings.live;
-        // A preview: the last 24 hours, at most 20 steps; a quiet day still
-        // shows the last step. The research has the rest.
-        const recent = recentChanges(s.changes);
-        const changes = recent.length > 0 || s.changes.length === 0
-            ? groupChanges(recent).slice(0, MAX_STEPS).flatMap(g => g.items)
-            : groupChanges(s.changes)[0].items;
-        const older = s.changes.length - changes.length;
-        noteOverviewSectionRows('changes', changes.length);
-        // A device (spec 094 §4, 4.6): the sends among the rows, and what came since Progress was last seen here.
+    /**
+     * What the Diary's view Changes shows (spec 142 §17, §18; Progress before it): `day` null, a preview of
+     * the last 24 hours (at most 20 steps; a quiet day still shows the last step); a day, that day's changes
+     * (by this device's date). The research has the rest (`older`). A device (spec 094 §4, 4.6): the sends
+     * among the rows, and how many came since Changes was last seen here.
+     */
+    changesViewData(s: LiveSession, day: string | null = null): ChangesViewData {
+        let changes: LiveChangeItem[];
+        if (day) changes = changesInDays(s.changes, day, day);
+        else {
+            const recent = recentChanges(s.changes);
+            changes = recent.length > 0 || s.changes.length === 0
+                ? groupChanges(recent).slice(0, MAX_STEPS).flatMap(g => g.items)
+                : groupChanges(s.changes)[0].items;
+        }
+        // Older: a day's, those of the days before it; the preview's, those left out of it.
+        const older = day ? changesInDays(s.changes, '0000-01-01', shiftDay(day, -1)).length : s.changes.length - changes.length;
         const device = inDeviceMode();
         const sends = device ? deviceProgressSends(this.researchStatusOf(s.researchId)?.sends) : [];
         const seen = device ? deviceProgressSeenAt(s.treeId) : Infinity;
         const times = [...changes.map(c => Date.parse(c.at)), ...sends.map(x => Date.parse(x.at))].filter(Number.isFinite);
         const unseen = times.filter(t => t > seen).length;
-        if (device && !fold.collapsed && times.length > 0) noteDeviceProgressSeen(s.treeId, Math.max(...times));
-        const summary = unseen > 0 ? L.newChanges(unseen) : changes.length + sends.length > 0 ? String(changes.length + sends.length) : undefined;
-        const host = liveSection(body, { ...fold, title: L.timeline, summary });
-        host.classList.add('research-overview__timeline');
+        return { changes, older, device, sends, seen, times, unseen };
+    },
+
+    /** The Diary's folded summary without the diary (Progress's): "N new" on a device, else how many changes the view shows. */
+    timelineSummary(d: ChangesViewData): string | undefined {
+        const L = strings.live;
+        return d.unseen > 0 ? L.newChanges(d.unseen) : d.changes.length + d.sends.length > 0 ? String(d.changes.length + d.sends.length) : undefined;
+    },
+
+    /**
+     * The changed people lit in the tree follow what the Diary shows now (a filter, a view): its "Show changed
+     * in the tree" clicked again, quietly; none there, the lights go out. Not on a phone (the tree is under the sheet).
+     */
+    relightChangedPeople(mode: Mode): void {
+        if (mode === 'sheet' || this.evidenceHighlightKind() !== 'changed') return;
+        const show = document.querySelector<HTMLButtonElement>('#research-overview .research-overview__show-changed');
+        if (show) {
+            relighting = true;
+            try { show.click(); } finally { relighting = false; }
+        } else this.endEvidenceHighlight();
+    },
+
+    /** "Show changed in the tree" for these people (none in the tree: no button); `title` names the highlight. */
+    changedInTreeButton(ids: readonly PersonId[], title: string, mode: Mode): HTMLButtonElement | null {
+        const inTree = [...new Set(ids)].filter(id => DataManager.getPerson(id));
+        if (inTree.length === 0) return null;
+        const show = el('button', 'link-button research-overview__show-changed', strings.live.showChanged);
+        show.type = 'button';
+        show.onclick = () => {
+            if (mode === 'sheet') this.closeResearchOverview();
+            // Followed a filter: nobody asked anew, so the own window does not bring the main window forward.
+            this.startPersonHighlight('changed', title, inTree, null, relighting ? { quiet: true } : undefined);
+        };
+        lightsGroup(show, 'changed', title);
+        return show;
+    },
+
+    /**
+     * The Diary's view Changes (Progress before spec 142): the changes by task, filtered; hover and click
+     * reach the tree. `d`: from `changesViewData`; `seenNow`: the view is in sight (a device notes it seen).
+     */
+    appendChangesView(host: HTMLElement, s: LiveSession, mode: Mode, d: ChangesViewData, seenNow: boolean): void {
+        const L = strings.live;
+        const { changes, older, device, sends, seen, times } = d;
+        noteOverviewSectionRows('changes', changes.length);
+        if (device && seenNow && times.length > 0) noteDeviceProgressSeen(s.treeId, Math.max(...times));
 
         const bar = el('div', 'research-overview__timeline-bar');
         const filters = el('div', 'research-overview__filters');
@@ -3711,33 +3783,17 @@ export const researchOverviewMethods = uiModule({
                 toggledGroups.clear();
                 this.renderResearchOverview();
                 // The changed people shown in the tree follow the filter.
-                if (mode !== 'sheet' && this.evidenceHighlightKind() === 'changed') {
-                    const show = document.querySelector<HTMLButtonElement>('#research-overview .research-overview__show-changed');
-                    if (show) {
-                        relighting = true;
-                        try { show.click(); } finally { relighting = false; }
-                    } else this.endEvidenceHighlight();
-                }
+                this.relightChangedPeople(mode);
             };
             filters.appendChild(chip);
         }
         bar.appendChild(filters);
-        // The people of the changes the progress shows (the same 24 hours and
+        // The people of the changes the view shows (the same 24 hours and
         // steps, the chosen filter), so the tree and the list agree.
         const pool = changes.filter(c => filter === 'all' || c.kind === filter);
-        const changedIds = [...new Set(pool.flatMap(c => c.personIds))].filter(id => DataManager.getPerson(id));
         const changedTitle = [L.changedTitle, filter === 'all' ? '' : labels[filter]].filter(Boolean).join(' · ');
-        if (changedIds.length > 0) {
-            const show = el('button', 'link-button research-overview__show-changed', L.showChanged);
-            show.type = 'button';
-            show.onclick = () => {
-                if (mode === 'sheet') this.closeResearchOverview();
-                // Followed a filter: nobody asked anew, so the own window does not bring the main window forward.
-                this.startPersonHighlight('changed', changedTitle, changedIds, null, relighting ? { quiet: true } : undefined);
-            };
-            lightsGroup(show, 'changed', changedTitle);
-            bar.appendChild(show);
-        }
+        const show = this.changedInTreeButton(pool.flatMap(c => c.personIds), changedTitle, mode);
+        if (show) bar.appendChild(show);
         host.appendChild(bar);
 
         const shown = filter === 'all' ? changes : changes.filter(c => c.kind === filter);

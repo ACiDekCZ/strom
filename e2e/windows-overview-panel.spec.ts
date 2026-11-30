@@ -5,7 +5,7 @@ import { test, expect, Page } from '@playwright/test';
  * while the Research overview is in a window of its own, the main window's
  * panel on a computer keeps its head and "Working" only (expanded, whatever
  * Customize panel says; nobody at work: "Nothing is being worked on now");
- * Awaiting action, Latest changes and Up next are in that window. Closed,
+ * Awaiting action, Diary and Up next are in that window. Closed,
  * the panel is whole again. ⤢ brings the window forward, no other window
  * opens. At a tablet's width the panel stays whole. Invented data only.
  */

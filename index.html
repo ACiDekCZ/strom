@@ -28694,17 +28694,32 @@
         .dv-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0; }
         .dv-state .live-empty { margin: 0; }
         .dv-loading-old { opacity: .5; }
+        /* One section Diary (spec 142 §17, §18): the views across the whole width over the day row (a longer
+           German name wraps, nothing is cut); the kinds' row; a day's heading and since when the changes are;
+           the small panel's link to the whole diary. */
+        .dv-views.live-sec-seg { width: 100%; margin: 6px 0 2px; }
+        .dv-views.live-sec-seg > .live-sec-seg__opt { flex: 1 1 auto; height: auto; min-height: 32px; padding: 3px 8px; white-space: normal; line-height: 1.15; text-align: center; }
+        .dv-kinds-bar.research-overview__timeline-bar { margin: 0 0 6px; }
+        .dv-kinds-bar .research-overview__show-changed { flex: none; padding: 0; font-size: 13px; }
+        .dv-dayhead { margin: 14px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--divider); font-size: 13px; font-weight: 600; color: var(--text); }
+        .dv-dayhead span { font-weight: 400; color: var(--text-light); font-size: 12.5px; }
+        .dv-since { margin: 2px 0 6px; font-size: 12px; color: var(--text-light); }
+        .live-panel .dv-all { margin-top: 4px; padding: 0; font-size: 13px; }
+        .research-overview--sheet .dv-views.live-sec-seg > .live-sec-seg__opt { min-height: 44px; }
         .research-overview--sheet .dv-sess-head { min-height: 44px; }
         @media (pointer: coarse) {
             .dv-day { min-height: 44px; }
             .dv-day-step { width: 44px; height: 44px; }
             .dv-sess-head, .dv-task, .dv-more .link-button, .dv-day-today, .dv-last { min-height: 44px; }
+            .dv-views.live-sec-seg > .live-sec-seg__opt, .live-panel .dv-all { min-height: 44px; }
         }
         @media (max-width: 640px) {
             .dv-sess { padding-left: 12px; }
             .dv-sess .research-overview__row { grid-template-columns: minmax(52px, max-content) minmax(0, 1fr); }
+            .dv-views.live-sec-seg > .live-sec-seg__opt { padding: 3px 4px; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .dv-views.live-sec-seg { margin: 2px 0 0; }
             .dv-day { margin: 2px 0 4px; }
             .dv-sess { padding-top: 4px; gap: 6px; }
         }

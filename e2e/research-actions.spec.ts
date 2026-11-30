@@ -285,7 +285,7 @@ test.describe('live research: Awaiting action', () => {
         await recordLaunches(page);
         // Order of the sections: at work → waiting → changes.
         const headings = await panel.locator('.live-section__title').allTextContents();
-        expect(headings).toEqual(['At work', 'Awaiting action · 2', 'Latest changes']);
+        expect(headings).toEqual(['At work', 'Awaiting action · 2', 'Diary']);
         await expect(panel.locator('.live-waiting .live-time').first()).toHaveText(/just now|min/);
         await expect(panel).toContainText('Answer in the research.');
         const answers = panel.locator('.live-waiting-answer');

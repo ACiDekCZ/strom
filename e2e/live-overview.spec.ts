@@ -6,7 +6,7 @@ import { card, openApp } from './helpers.js';
  * own (remembered, folded by itself when short of room, "Awaiting action"
  * never, and a new task unfolds it), the panel lists the last five changes;
  * the Research overview (⤢) beside the tree: the tree narrows, a summary,
- * Waiting cards with the person, Progress with filters, hover and "Show
+ * Waiting cards with the person, Diary (Progress) with filters, hover and "Show
  * changed in tree", Escape back to the panel. Tablet: over the tree; phone:
  * a strip that opens a sheet. Invented data only.
  */
@@ -211,23 +211,28 @@ const head = (page: Page, root: string, title: string | RegExp) =>
     page.locator(`${root} .live-section__head`).filter({ has: page.locator('.live-section__title', { hasText: title }) });
 
 test.describe('small live panel', () => {
-    test('each section folds, the choice survives a reload; five changes and a way to all', async ({ page }) => {
+    test('each section folds, the choice survives a reload; five changes and a way to the whole diary', async ({ page }) => {
         await follow(page);
         const panel = page.locator('#live-panel');
         await expect(panel.locator('.live-changes li')).toHaveCount(5);
         // Newest first; the people in a change are links.
         await expect(panel.locator('.live-change-text .live-person-link').first()).toHaveText('Karel Fíšek');
-        await expect(panel.locator('.live-section__title')).toHaveText(['At work', 'Awaiting action · 2', 'Latest changes', 'Up next']);
+        await expect(panel.locator('.live-section__title')).toHaveText(['At work', 'Awaiting action · 2', 'Diary', 'Up next']);
         await expect(head(page, '#live-panel', 'At work').locator('.live-section__sum')).toHaveText(/agent-matriky · 1[67] min/);
         await expect(panel.locator('.live-working .live-time')).toHaveText(/^since (?:\S+ )?\d{1,2}:\d{2}.* · 1[67] min$/);   // a date before the time across midnight
         await expect(head(page, '#live-panel', 'Up next').locator('.live-section__sum')).toHaveText('5 tasks');
 
-        // Folded for lack of room or not, Changes unfolds on a click; all changes are in the overview.
-        const changes = head(page, '#live-panel', 'Latest changes');
+        // Folded for lack of room or not, the Diary unfolds on a click; the whole diary is in the overview (spec 142 §17):
+        // its section unfolded, its heading focused.
+        const changes = head(page, '#live-panel', 'Diary');
         if (await changes.getAttribute('aria-expanded') === 'false') await changes.click();
         await expect(changes).toHaveAttribute('aria-expanded', 'true');
+        await expect(panel.locator('.live-all-changes')).toHaveText('Whole diary in the overview ›');
         await panel.locator('.live-all-changes').click();
         await expect(page.locator('#research-overview')).toBeVisible();
+        const diary = page.locator('#research-overview [aria-controls="ov-sec-timeline"]');
+        await expect(diary).toBeFocused();
+        await expect(diary).toHaveAttribute('aria-expanded', 'true');
         await page.keyboard.press('Escape');
         await expect(panel).toBeVisible();
 
@@ -318,15 +323,16 @@ test.describe('small live panel', () => {
 /** Choose how sections show (spec 044) as Customize panel does: the record, then its event. */
 async function setPrefs(page: Page, prefs: Record<string, string>): Promise<void> {
     await page.evaluate((p) => {
-        localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 1, s: p }));
+        // The record as it is written now (v3, spec 142 §17): an older one would be taken over first.
+        localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 3, s: p }));
         document.dispatchEvent(new CustomEvent('strom:live-section-prefs'));
     }, prefs);
 }
 
-/** The whole record v2 (spec 057: the order and the top), then its event. */
+/** The whole record (spec 057: the order and the top; v3 since spec 142 §17), then its event. */
 async function setRecord(page: Page, rec: { s?: Record<string, string>; o?: string[]; t?: Record<string, boolean> }): Promise<void> {
     await page.evaluate((r) => {
-        localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 2, s: {}, ...r }));
+        localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 3, s: {}, ...r }));
         document.dispatchEvent(new CustomEvent('strom:live-section-prefs'));
     }, rec);
 }
@@ -346,13 +352,13 @@ test.describe('section choices: expanded, collapsed, hidden (spec 044)', () => {
         await expect(head(page, '#live-panel', 'At work')).toHaveAttribute('aria-expanded', 'false');
         await expect(head(page, '#live-panel', 'Awaiting action · 2')).toHaveAttribute('aria-expanded', 'true');
         await expect(head(page, '#live-panel', 'Up next')).toHaveAttribute('aria-expanded', 'true');
-        expect(await storedPrefs(page)).toEqual({ v: 2, s: { working: 'collapsed', queue: 'expanded', changes: 'collapsed' } });
+        expect(await storedPrefs(page)).toEqual({ v: 3, s: { working: 'collapsed', queue: 'expanded', changes: 'collapsed' } });
         // The old records stay as they were (an older version still reads them).
         expect(await page.evaluate(() => localStorage.getItem('strom-live-sections'))).toBe(JSON.stringify({ working: true, waiting: false, queue: false }));
         // One choice for both places: the panel's Up next expanded is the overview's Queue too.
         await panel.locator('.live-panel-expand').click();
         await expect(head(page, '#research-overview', 'Queue')).toHaveAttribute('aria-expanded', 'true');
-        await expect(head(page, '#research-overview', 'Progress')).toHaveAttribute('aria-expanded', 'false');
+        await expect(head(page, '#research-overview', 'Diary')).toHaveAttribute('aria-expanded', 'false');
         await expect(head(page, '#research-overview', /^Now/)).toHaveAttribute('aria-expanded', 'false');
     });
 
@@ -525,13 +531,13 @@ test.describe('section choices: expanded, collapsed, hidden (spec 044)', () => {
         const panel = page.locator('#live-panel');
         await expect(panel.locator('.live-changes li').first()).toBeAttached();
         await expect(head(page, '#live-panel', 'Up next')).toHaveAttribute('aria-expanded', 'true');
-        await expect(head(page, '#live-panel', 'Latest changes')).toHaveAttribute('aria-expanded', 'false');
+        await expect(head(page, '#live-panel', 'Diary')).toHaveAttribute('aria-expanded', 'false');
         await expect(head(page, '#live-panel', 'Awaiting action · 2')).toHaveAttribute('aria-expanded', 'true');
         // Folded by the panel itself: not remembered; the choice made stays the only one.
         expect((await storedPrefs(page)).s).toEqual({ queue: 'expanded' });
         // A click on a section the panel folded expands it for good.
-        await head(page, '#live-panel', 'Latest changes').click();
-        await expect(head(page, '#live-panel', 'Latest changes')).toHaveAttribute('aria-expanded', 'true');
+        await head(page, '#live-panel', 'Diary').click();
+        await expect(head(page, '#live-panel', 'Diary')).toHaveAttribute('aria-expanded', 'true');
         expect((await storedPrefs(page)).s).toEqual({ queue: 'expanded', changes: 'expanded' });
     });
 });
@@ -597,7 +603,7 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         const pop = page.locator('.live-sec-edit[role="dialog"]');
         await expect(pop).toHaveAttribute('aria-label', 'Customize panel');
         await expect(more).toHaveAttribute('aria-expanded', 'true');
-        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Latest changes', 'Research diary', 'Up next', 'What the research knows']);
+        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Diary', 'Up next', 'What the research knows']);
         await expect(pop.locator('.live-sec-edit__sep')).toHaveCount(0);
         const row = (key: string) => pop.locator(`.live-sec-edit__row[data-key="${key}"]`);
         await expect(row('working').locator('.live-sec-edit__note')).toHaveText('default · in the overview: Now');
@@ -625,11 +631,11 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         await expect(more).toHaveAttribute('aria-expanded', 'false');
 
         // 2. A section's menu (right click): ✓ on the choice only, then Customize panel….
-        const changes = head(page, '#live-panel', 'Latest changes');
+        const changes = head(page, '#live-panel', 'Diary');
         await changes.click({ button: 'right' });
         const menu = page.locator('.live-sec-menu[role="menu"]');
-        await expect(menu).toHaveAttribute('aria-label', 'Options for Latest changes');
-        await expect(menu.locator('.live-sec-menu__head')).toHaveText(/^Latest changes · default/);
+        await expect(menu).toHaveAttribute('aria-label', 'Options for Diary');
+        await expect(menu.locator('.live-sec-menu__head')).toHaveText(/^Diary · default/);
         await expect(changes).toHaveClass(/is-menu-open/);
         await expect(menu.locator('[role="menuitemradio"]')).toHaveText(['Expanded', 'Collapsed', 'Hidden']);
         await expect(menu.locator('[role="menuitemradio"][aria-checked="true"]')).toHaveCount(0);
@@ -641,7 +647,7 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         await expect(toast).toContainText('Section hidden');
         expect((await storedPrefs(page)).s).toEqual({ waiting: 'collapsed', changes: 'hidden' });
         await toast.getByRole('button', { name: 'Undo' }).click();
-        await expect(head(page, '#live-panel', 'Latest changes')).toBeVisible();
+        await expect(head(page, '#live-panel', 'Diary')).toBeVisible();
         expect((await storedPrefs(page)).s).toEqual({ waiting: 'collapsed' });
         // A section's menu shows the stored choice; Customize panel… opens the popover.
         await waiting().click({ button: 'right' });
@@ -682,18 +688,18 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         await follow(page);
         const panel = page.locator('#live-panel');
         await setPrefs(page, { queue: 'collapsed', changes: 'hidden', knows: 'hidden' });
-        await expect(head(page, '#live-panel', 'Latest changes')).toHaveCount(0);
+        await expect(head(page, '#live-panel', 'Diary')).toHaveCount(0);
         await panel.locator('.live-panel-more').click();
         const pop = page.locator('.live-sec-edit');
         await pop.locator('.live-sec-reset').click();
         await expect(pop).toHaveCount(0);
         await expect(panel.locator('.live-panel-more')).toBeFocused();
-        await expect(head(page, '#live-panel', 'Latest changes')).toBeVisible();
+        await expect(head(page, '#live-panel', 'Diary')).toBeVisible();
         expect((await storedPrefs(page))?.s ?? {}).toEqual({});
         const toast = page.locator('.toast[data-kind="live-sections"]');
         await expect(toast).toContainText('Defaults restored');
         await toast.getByRole('button', { name: 'Undo' }).click();
-        await expect(head(page, '#live-panel', 'Latest changes')).toHaveCount(0);
+        await expect(head(page, '#live-panel', 'Diary')).toHaveCount(0);
         expect((await storedPrefs(page)).s).toEqual({ queue: 'collapsed', changes: 'hidden', knows: 'hidden' });
     });
 
@@ -757,7 +763,7 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         await panel.locator('.live-panel-expand').click();
         const ov = page.locator('#research-overview');
         await ov.locator('.research-overview__more').click();
-        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Now', 'Awaiting action', 'Directions', 'Progress', 'Research diary', 'Queue', 'What the research knows']);
+        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Now', 'Awaiting action', 'Directions', 'Diary', 'Queue', 'What the research knows']);
         await expect(pop.locator('.live-sec-edit__sep')).toHaveCount(0);
         await page.keyboard.press('Escape');
         await expect(pop).toHaveCount(0);
@@ -785,7 +791,7 @@ async function fixClock(page: Page): Promise<Date> {
     return fixed;
 }
 
-const DEFAULT_ORDER = ['working', 'waiting', 'directions', 'changes', 'diary', 'queue', 'knows'];
+const DEFAULT_ORDER = ['working', 'waiting', 'directions', 'changes', 'queue', 'knows'];
 const storedOrder = async (page: Page): Promise<string[]> => (await storedPrefs(page))?.o ?? DEFAULT_ORDER;
 const panelTitles = async (page: Page): Promise<string[]> =>
     (await page.locator('#live-panel .live-section__title').allTextContents()).map(t => t.trim().replace(/ · \d+$/, ''));
@@ -807,28 +813,28 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(move('knows', 'down')).toHaveAttribute('aria-disabled', 'true');
         await expect(move('working', 'down')).toHaveAttribute('aria-label', 'Move At work down');
         await expect(move('working', 'down')).toHaveAttribute('title', 'Move down');
-        // ↓: second of seven; the focus stays on it, the panel draws the new order and marks the section a while.
+        // ↓: second of six; the focus stays on it, the panel draws the new order and marks the section a while.
         await move('working', 'down').click();
-        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Awaiting action', 'At work', 'Directions', 'Latest changes', 'Research diary', 'Up next', 'What the research knows']);
+        await expect(pop.locator('.live-sec-edit__label')).toHaveText(['Awaiting action', 'At work', 'Directions', 'Diary', 'Up next', 'What the research knows']);
         await expect(move('working', 'down')).toBeFocused();
-        await expect(sr).toHaveText('At work moved to position 2 of 7.');
-        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'diary', 'queue', 'knows']);
-        await expect.poll(() => panelTitles(page)).toEqual(['Awaiting action', 'At work', 'Latest changes', 'Up next']);
+        await expect(sr).toHaveText('At work moved to position 2 of 6.');
+        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'queue', 'knows']);
+        await expect.poll(() => panelTitles(page)).toEqual(['Awaiting action', 'At work', 'Diary', 'Up next']);
         await expect(panel.locator('[aria-controls="live-sec-working"]')).toHaveClass(/is-moved/);
         await expect(panel.locator('[aria-controls="live-sec-working"]')).not.toHaveClass(/is-moved/, { timeout: 4000 });
         // ↑ back to the top: that button can no longer be used, the focus goes to ↓.
         await move('working', 'up').click();
         await expect(move('working', 'up')).toHaveAttribute('aria-disabled', 'true');
         await expect(move('working', 'down')).toBeFocused();
-        await expect(sr).toHaveText('At work moved to position 1 of 7.');
+        await expect(sr).toHaveText('At work moved to position 1 of 6.');
         expect(await storedOrder(page)).toEqual(DEFAULT_ORDER);
         // Alt+↑ from the row's segment: the row moves, the focus stays in the segment.
         const queueRadio = row('queue').locator('[role="radio"][tabindex="0"]');
         await queueRadio.focus();
         await page.keyboard.press('Alt+ArrowUp');
         await expect(row('queue').locator('[role="radio"][tabindex="0"]')).toBeFocused();
-        await expect(sr).toHaveText('Up next moved to position 5 of 7.');
-        expect(await storedOrder(page)).toEqual(['working', 'waiting', 'directions', 'changes', 'queue', 'diary', 'knows']);
+        await expect(sr).toHaveText('Up next moved to position 4 of 6.');
+        expect(await storedOrder(page)).toEqual(['working', 'waiting', 'directions', 'queue', 'changes', 'knows']);
         await expect(row('queue').locator('[aria-checked="true"]')).toHaveCount(0);
 
         // A drag by the grip: Up next above At work.
@@ -842,8 +848,8 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(row('working')).toHaveClass(/is-drop-before/);
         await page.mouse.up();
         await expect(pop.locator('.live-sec-edit__label').first()).toHaveText('Up next');
-        await expect(sr).toHaveText('Up next moved to position 1 of 7.');
-        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows']);
+        await expect(sr).toHaveText('Up next moved to position 1 of 6.');
+        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'knows']);
         // A drag let go with Escape: nothing moves, the popover stays.
         const g2 = (await row('knows').locator('.live-sec-edit__grip').boundingBox())!;
         await page.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2);
@@ -853,31 +859,31 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await page.mouse.up();
         await expect(pop).toBeVisible();
         await expect(row('knows')).not.toHaveClass(/is-dragging/);
-        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'diary', 'knows']);
+        expect(await storedOrder(page)).toEqual(['queue', 'working', 'waiting', 'directions', 'changes', 'knows']);
         await page.keyboard.press('Escape');
         await expect(pop).toHaveCount(0);
 
         // A section's menu: the first in the panel offers Move down only; the panel's order skips Directions.
-        await expect.poll(() => panelTitles(page)).toEqual(['Up next', 'At work', 'Awaiting action', 'Latest changes']);
+        await expect.poll(() => panelTitles(page)).toEqual(['Up next', 'At work', 'Awaiting action', 'Diary']);
         await head(page, '#live-panel', 'Up next').click({ button: 'right' });
         const menu = page.locator('.live-sec-menu[role="menu"]');
         await expect(menu.locator('.live-sec-menu__move')).toHaveText(['Move down']);
         await page.keyboard.press('Escape');
         await expect(menu).toHaveCount(0);
-        await head(page, '#live-panel', /^Latest changes/).click({ button: 'right' });
+        await head(page, '#live-panel', /^Diary/).click({ button: 'right' });
         await expect(menu.locator('.live-sec-menu__move')).toHaveText(['Move up']);
         await expect(menu.locator('.live-sec-menu__edit')).toHaveText('Customize panel…');
         await menu.locator('.live-sec-menu__move').click();
         await expect(menu).toHaveCount(0);
         // One place in the panel's order: it takes the place of Awaiting action (Directions, not in the panel, stays).
-        expect(await storedOrder(page)).toEqual(['queue', 'working', 'changes', 'directions', 'waiting', 'diary', 'knows']);
-        await expect.poll(() => panelTitles(page)).toEqual(['Up next', 'At work', 'Latest changes', 'Awaiting action']);
-        await expect(head(page, '#live-panel', /^Latest changes/)).toBeFocused();
+        expect(await storedOrder(page)).toEqual(['queue', 'working', 'changes', 'directions', 'waiting', 'knows']);
+        await expect.poll(() => panelTitles(page)).toEqual(['Up next', 'At work', 'Diary', 'Awaiting action']);
+        await expect(head(page, '#live-panel', /^Diary/)).toBeFocused();
 
         // Kept over a reload.
         await page.reload();
         await expect(page.locator('#live-panel')).toBeVisible();
-        await expect.poll(() => panelTitles(page)).toEqual(['Up next', 'At work', 'Latest changes', 'Awaiting action']);
+        await expect.poll(() => panelTitles(page)).toEqual(['Up next', 'At work', 'Diary', 'Awaiting action']);
     });
 
     test('hiding from the popover: the row says hidden, the section goes, no toast', async ({ page }) => {
@@ -889,12 +895,12 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await row.locator('[role="radio"]', { hasText: 'Hidden' }).click();
         await expect(row).toHaveClass(/is-hidden/);
         await expect(row.locator('.live-sec-edit__tag')).toHaveText('hidden');
-        await expect(head(page, '#live-panel', /^Latest changes/)).toHaveCount(0);
+        await expect(head(page, '#live-panel', /^Diary/)).toHaveCount(0);
         await expect(page.locator('.toast[data-kind="live-sections"]')).toHaveCount(0);
         await row.locator('[role="radio"]', { hasText: 'Expanded' }).click();
         await expect(row).not.toHaveClass(/is-hidden/);
         await expect(row.locator('.live-sec-edit__tag')).toHaveCount(0);
-        await expect(head(page, '#live-panel', /^Latest changes/)).toBeVisible();
+        await expect(head(page, '#live-panel', /^Diary/)).toBeVisible();
     });
 
     test('At the top: switches and parts; both parts off is the tile off, on again its default parts; the cost off until switched on', async ({ page }) => {
@@ -962,7 +968,7 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await page.locator('#live-panel .live-panel-more').click();
         await page.locator('.live-sec-edit .live-sec-reset').click();
         await expect(page.locator('.live-sec-edit')).toHaveCount(0);
-        await expect.poll(() => panelTitles(page)).toEqual(['At work', 'Awaiting action', 'Latest changes', 'Up next']);
+        await expect.poll(() => panelTitles(page)).toEqual(['At work', 'Awaiting action', 'Diary', 'Up next']);
         const after = await storedPrefs(page);
         expect([after?.s ?? {}, after?.o, after?.t]).toEqual([{}, undefined, undefined]);
         const toast = page.locator('.toast[data-kind="live-sections"]');
@@ -983,7 +989,7 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(group).toBeVisible();
         await expect(group.locator('.settings-group-title')).toBeFocused();
         await expect(group.locator('.live-sec-card__title')).toHaveText(['Sections and order', 'At the top']);
-        await expect(group.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Latest changes', 'Research diary', 'Up next', 'What the research knows']);
+        await expect(group.locator('.live-sec-edit__label')).toHaveText(['At work', 'Awaiting action', 'Directions', 'Diary', 'Up next', 'What the research knows']);
         await expect(group.locator('[data-key="top-month"] .live-sec-top__help')).toHaveText('Cost (amount and scan readers) shows only when switched on.');
         // One line: the name, the segment and ↑ ↓ side by side.
         const row = group.locator('.live-sec-edit__row[data-key="changes"]');
@@ -996,11 +1002,11 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         expect(mv.x).toBeGreaterThan(seg.x + seg.width - 1);
         expect(Math.abs((seg.y + seg.height / 2) - (mv.y + mv.height / 2))).toBeLessThan(4);
         await row.locator('.live-sec-edit__move[data-value="up"]').click();
-        await expect(group.locator('.live-sec-edit__sr')).toHaveText('Latest changes moved to position 3 of 7.');
+        await expect(group.locator('.live-sec-edit__sr')).toHaveText('Diary moved to position 3 of 6.');
         await expect(row.locator('.live-sec-edit__move[data-value="up"]')).toBeFocused();
-        await expect.poll(() => panelTitles(page)).toEqual(['At work', 'Awaiting action', 'Latest changes', 'Up next']);
+        await expect.poll(() => panelTitles(page)).toEqual(['At work', 'Awaiting action', 'Diary', 'Up next']);
         await row.locator('.live-sec-edit__move[data-value="up"]').click();
-        await expect.poll(() => panelTitles(page)).toEqual(['At work', 'Latest changes', 'Awaiting action', 'Up next']);
+        await expect.poll(() => panelTitles(page)).toEqual(['At work', 'Diary', 'Awaiting action', 'Up next']);
         // The top's parts from Settings.
         await group.locator('[data-key="top-month"] .live-sec-chip[data-value="month.sessions"]').click();
         expect((await storedPrefs(page)).t).toEqual({ 'month.sessions': false });
@@ -1130,11 +1136,11 @@ test.describe('Customize panel on a touch screen: the order and the top (spec 05
         await page.locator('#live-panel .live-panel-more').click();
         const pop = page.locator('.live-sec-edit');
         await expect(pop).not.toHaveClass(/live-sec-sheet/);
-        await expect(pop.locator('.live-sec-edit__grip')).toHaveCount(7);
+        await expect(pop.locator('.live-sec-edit__grip')).toHaveCount(6);
         expect(await minHeight(pop.locator('.live-sec-edit__move, .live-sec-chip, .live-sec-top__main'))).toBeGreaterThanOrEqual(44);
         await noSideways(page);
         await pop.locator('.live-sec-edit__row[data-key="working"] .live-sec-edit__move[data-value="down"]').tap();
-        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'diary', 'queue', 'knows']);
+        expect(await storedOrder(page)).toEqual(['waiting', 'working', 'directions', 'changes', 'queue', 'knows']);
     });
 
     test('phone 390×844: the sheet without grips, ↑ ↓ of 44, This month greyed with why, Done closes', async ({ page }) => {
@@ -1155,7 +1161,7 @@ test.describe('Customize panel on a touch screen: the order and the top (spec 05
         expect((await storedPrefs(page))?.t ?? {}).toEqual({});
         await noSideways(page);
         await sheet.locator('.live-sec-edit__row[data-key="queue"] .live-sec-edit__move[data-value="up"]').tap();
-        await expect(sheet.locator('.live-sec-edit__sr')).toHaveText('Queue moved to position 5 of 7.');
+        await expect(sheet.locator('.live-sec-edit__sr')).toHaveText('Queue moved to position 4 of 6.');
         await sheet.locator('.live-sec-sheet__done').tap();
         await expect(sheet).toHaveCount(0);
         await expect(page.locator('#research-overview')).toBeVisible();
@@ -1363,12 +1369,12 @@ test.describe('the research history (/log)', () => {
         const titles = async (root: string): Promise<string[]> =>
             (await page.locator(`${root} .live-section__title`).allTextContents()).map(t => t.trim());
         // The default order first.
-        await expect.poll(() => titles('#live-panel')).toEqual(['At work', 'Awaiting action · 2', 'Latest changes', 'Up next']);
+        await expect.poll(() => titles('#live-panel')).toEqual(['At work', 'Awaiting action · 2', 'Diary', 'Up next']);
         await setRecord(page, { o: ['queue', 'knows', 'changes', 'waiting', 'directions', 'working'] });
-        await expect.poll(() => titles('#live-panel')).toEqual(['Up next', 'Latest changes', 'Awaiting action · 2', 'At work']);
+        await expect.poll(() => titles('#live-panel')).toEqual(['Up next', 'Diary', 'Awaiting action · 2', 'At work']);
         await panel.locator('.live-panel-expand').click();
         // The overview: the same order (the sections it draws here, in that order).
-        const order = ['Queue', 'What the research knows', 'Progress', 'Awaiting action', 'Directions', 'Now'];
+        const order = ['Queue', 'What the research knows', 'Diary', 'Awaiting action', 'Directions', 'Now'];
         const drawn = (await titles('#research-overview')).map(t => order.findIndex(o => t.startsWith(o))).filter(i => i >= 0);
         expect(drawn.length).toBeGreaterThanOrEqual(4);
         expect(drawn).toEqual([...drawn].sort((a, b) => a - b));
@@ -1820,6 +1826,33 @@ test.describe('Research overview', () => {
         await expect(panel).toBeVisible();
         await expect(panel).not.toHaveClass(/ended/);
         expect(await page.locator('#tree-container').evaluate(el => el.getBoundingClientRect().width)).toBeCloseTo(before, 0);
+    });
+
+    test('with the research\'s diary (spec 142 §17, §18): the Diary\'s views over the day; Changes is Progress as it was; the lights follow the view', async ({ page }) => {
+        await follow(page, undefined, (b) => { b.features = ['diary']; });
+        // A diary without days yet (its today is the research's).
+        await page.route(`${BRIDGE}/diary*`, (route) => {
+            const to = new Date().toISOString().slice(0, 10);
+            return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ from: to, to, days: [] }) });
+        });
+        await page.locator('#live-panel .live-panel-expand').click();
+        const ov = page.locator('#research-overview');
+        const diary = ov.locator('#ov-sec-timeline');
+        const views = diary.locator('.dv-views [role="radio"]');
+        await expect(views).toHaveText(['What happened', 'Sessions', 'Changes']);
+        await expect(diary.locator('.dv-state')).toContainText('The diary has no days yet.');
+        await expect(diary.locator('.research-overview__row')).toHaveCount(0);
+        await views.nth(2).click();
+        await expect(views.nth(2)).toHaveAttribute('aria-checked', 'true');
+        await expect(diary.locator('.research-overview__group-title')).toHaveText('Sčítání 1921');
+        await expect(diary.locator('.research-overview__row')).toHaveCount(6);
+        await expect(diary.locator('.research-overview__filter')).toHaveText(['All 6', 'People 4', 'Sources 1', 'Stories 1']);
+        await diary.locator('.research-overview__show-changed').click();
+        await expect(page.locator('#evidence-pill')).toContainText('Changed people in the progress · 4');
+        // What happened without days changed nobody: the lights go out.
+        await views.nth(0).click();
+        await expect(views.nth(0)).toHaveAttribute('aria-checked', 'true');
+        await expect(page.locator('#evidence-pill')).toHaveCount(0);
     });
 
     test('the overview opens again with the next following; the Research menu has it', async ({ page }) => {
