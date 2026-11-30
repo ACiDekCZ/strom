@@ -338,9 +338,14 @@ test.describe('the Research overview without following', () => {
         // Turn on stands under the state at the cell's left, not centred in its own line.
         const turnOn = summary.locator('.research-overview__cell.is-off .link-button');
         await expect(turnOn).toHaveCSS('text-align', 'left');
-        const [cBox, tBox] = await Promise.all([summary.locator('.research-overview__cell').boundingBox(), turnOn.boundingBox()]);
-        const pad = await summary.locator('.research-overview__cell').evaluate(e => parseFloat(getComputedStyle(e).paddingLeft));
-        expect(Math.abs(tBox!.x - (cBox!.x + pad))).toBeLessThanOrEqual(2);
+        // The overview draws itself anew from its timers: measure until both boxes are there (a redraw between two reads
+        // gives a null box, CI of 1 Dec 2026).
+        const cell = summary.locator('.research-overview__cell');
+        const pad = await cell.evaluate(e => parseFloat(getComputedStyle(e).paddingLeft));
+        await expect.poll(async () => {
+            const [cBox, tBox] = await Promise.all([cell.boundingBox(), turnOn.boundingBox()]);
+            return cBox && tBox ? Math.abs(tBox.x - (cBox.x + pad)) : Infinity;
+        }).toBeLessThanOrEqual(2);
         // Awaiting action from memory, with when it was said.
         await expect(ov(page)).toContainText('Confirm the baptism of Jan Fíšek');
         await expect(ov(page).locator('.research-overview__as-of').first()).toContainText('as of');
