@@ -1015,6 +1015,21 @@ export interface DiaryShown {
     line: string | null;
     prev: boolean;
     next: boolean;
+    /** The period shown (spec 142 §19): a day is `{ kind: 'day', end: day }` ('' = today). */
+    period: DiaryPeriod;
+    /** Its first and last day and how many days it has (a day: from = to = the day). */
+    from: string;
+    to: string;
+    n: number;
+    /**
+     * The period's days with work, newest first (undefined: not read yet); "since followed" without the sessions
+     * before its time. A day: that day alone, or none.
+     */
+    days: DiaryDay[] | undefined;
+    /** What was shown before, kept dimmed while the period asked is being read (undefined: nothing). */
+    oldDays: readonly DiaryDay[] | undefined;
+    /** More days than the diary reads at once (DIARY_RANGE_MAX): how many (0: not too long; nothing is read). */
+    tooLong: number;
 }
 
 interface DayRead {
@@ -1036,6 +1051,16 @@ const days = new Map<string, DayRead>();
 const navs = new Map<string, DiaryNav>();
 /** What was drawn last (kept dimmed while the next day is read). */
 let lastDrawn: DiaryDay | null | undefined;
+/** The period shown when longer than a day (null: a day, `shownDay`). */
+let shownPeriod: DiaryPeriod | null = null;
+/** Days a period's read found without work (known, so not read again; a day shown alone still reads its own). */
+const noWork = new Set<string>();
+/** The last day with work before a period read without any (`${from}…${to}`). */
+const periodLasts = new Map<string, string | null>();
+/** The days a period drew last (kept dimmed while the next period is read). */
+let lastDrawnDays: readonly DiaryDay[] | undefined;
+/** The bridge reads a period in one read (feature `diary.range`). */
+let rangeOn = false;
 let running: { key: string; ctl: AbortController } | null = null;
 let failed: { key: string; code: 'busy' | 'failed'; again: () => void } | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1063,6 +1088,10 @@ export function resetDiary(): void {
     refreshTimer = null;
     days.clear();
     navs.clear();
+    noWork.clear();
+    periodLasts.clear();
+    shownPeriod = null;
+    lastDrawnDays = undefined;
     base = '';
     lang = '';
     shownDay = null;
@@ -1150,12 +1179,22 @@ function read(key: string, q: DiaryQuery, then: (d: Diary) => void, again: () =>
     });
 }
 
-/** The whole day shown read, unless read (today: also read again when asked to). */
+/** A day read: with its work, or (a period's read) known to have none. */
+function knownDay(day: string): boolean {
+    return days.has(day) || noWork.has(day);
+}
+
+/** The whole day shown read, unless read (today: also read again when asked to); a period: its days not read yet. */
 function ensure(): void {
     // A step under way decides the day first.
     if (running?.key.startsWith('step:')) return;
     // A failed read waits for Try again (or another day), never asks again by itself.
     if (failed) return;
+    if (shownPeriod) {
+        const pd = periodDays(shownPeriod, todayNow());
+        if (pd.n <= DIARY_RANGE_MAX && !pd.days.every(knownDay)) loadPeriod(shownPeriod);
+        return;
+    }
     const day = shownDay;
     if (day !== null && days.has(day)) return;
     if (day === null && today && days.has(today)) return;
@@ -1172,19 +1211,107 @@ function loadDay(day: string | null, quiet: boolean): void {
     }, () => loadDay(day, false), quiet);
 }
 
+const periodKeyOf = (pd: { from: string; to: string }): string => `${pd.from}…${pd.to}`;
+
+/**
+ * A period longer than a day read (spec 142 §19): its days not read yet, through `readDiaryPeriod` (1–3 reads
+ * of 31 days, or one with `diary.range`; never brief: Sessions and Next need the summaries). Each day kept by
+ * itself, the days without work noted, so an overlapping period reads nothing again.
+ */
+function loadPeriod(p: DiaryPeriod): void {
+    const t = todayNow();
+    const pd = periodDays(p, t);
+    const key = `period:${periodKeyOf(pd)}`;
+    if (running?.key === key) return;
+    running?.ctl.abort();
+    const ctl = new AbortController();
+    running = { key, ctl };
+    failed = null;
+    const at = base;
+    void readDiaryPeriod(q => readOne(q, ctl.signal), p, t, lang ? { lang } : {}, { range: rangeOn }, knownDay).then((r) => {
+        if (running?.ctl !== ctl || at !== base) return;
+        running = null;
+        if ('tooLong' in r) {
+            changed();
+            return;
+        }
+        if (!r.ok) {
+            if (r.code === 'aborted') return;
+            failed = { key, code: r.code === 'busy' ? 'busy' : 'failed', again: () => loadPeriod(p) };
+            changed();
+            return;
+        }
+        const d = r.diary;
+        for (const day of d.days) days.set(day.day, { data: day, last: null });
+        for (const day of pd.days) if (!days.has(day)) noWork.add(day);
+        if (d.days.length === 0) periodLasts.set(periodKeyOf(pd), d.last ?? null);
+        noteDiaryNav(navOf(null), d);
+        changed();
+    }, () => {
+        if (running?.ctl !== ctl) return;
+        running = null;
+        failed = { key, code: 'failed', again: () => loadPeriod(p) };
+        changed();
+    });
+}
+
+/** The last day with work before a period without any: as its read said, else the newest one known before it. */
+function lastBefore(pd: { from: string; to: string }): string | null {
+    const said = periodLasts.get(periodKeyOf(pd));
+    if (said !== undefined) return said;
+    let best: string | null = null;
+    for (const k of navOf(null).known) if (k < pd.from && (!best || k > best)) best = k;
+    for (const [k, v] of days) if (v.data && k < pd.from && (!best || k > best)) best = k;
+    return best;
+}
+
+/** What the overview draws of a period longer than a day. */
+function periodShown(p: DiaryPeriod): DiaryShown {
+    const t = todayNow();
+    const pd = periodDays(p, t);
+    const key = `period:${periodKeyOf(pd)}`;
+    const tooLong = pd.n > DIARY_RANGE_MAX ? pd.n : 0;
+    const read = !tooLong && pd.days.every(knownDay);
+    let list: DiaryDay[] | undefined;
+    if (read) {
+        list = pd.days.map(d => days.get(d)?.data).filter((x): x is DiaryDay => !!x);
+        if (p.kind === 'since' && p.since) list = diaryDaysSince(list, p.since);
+    }
+    const loading = !!running && running.key === key && !read;
+    const error = failed && !loading && !read ? failed.code : null;
+    const oldDays = read ? undefined : lastDrawnDays;
+    if (read) lastDrawnDays = list;
+    const floor = navOf(null).floor;
+    return {
+        day: pd.to, today, isToday: pd.to === t,
+        data: list ? list[0] ?? null : undefined,
+        last: list && list.length === 0 ? lastBefore(pd) : null,
+        old: undefined,
+        loading, error, lineGone, line: shownLine,
+        prev: p.kind !== 'since' && !(floor && pd.from <= floor),
+        next: p.kind !== 'since' && pd.to < t,
+        period: { ...p }, from: pd.from, to: pd.to, n: pd.n,
+        days: list, oldDays, tooLong,
+    };
+}
+
 /**
  * The diary of the overview drawn now (`b`: its bridge, `l`: the language of its sentences): starts the read
- * of the day shown when it is not read yet. Another bridge or language forgets the days read.
+ * of the day (or period) shown when it is not read yet. Another bridge or language forgets the days read.
+ * `way.range`: the research reads a period in one read (feature `diary.range`).
  */
-export function diaryShown(b: string, l: string): DiaryShown {
+export function diaryShown(b: string, l: string, way: { range?: boolean } = {}): DiaryShown {
     if (b !== base || l !== lang) {
-        const keep = { line: shownLine };
+        const keep = { line: shownLine, period: shownPeriod };
         resetDiary();
         base = b;
         lang = l;
         shownLine = b === '' ? null : keep.line;
+        shownPeriod = b === '' ? null : keep.period;
     }
+    rangeOn = !!way.range;
     if (base || remote) ensure();
+    if (shownPeriod) return periodShown(shownPeriod);
     const t = todayNow();
     const day = shownDay ?? (today || '');
     const got = days.get(shownDay ?? today);
@@ -1198,7 +1325,11 @@ export function diaryShown(b: string, l: string): DiaryShown {
     const isToday = shownDay === null || shownDay === t;
     const data = got ? got.data : undefined;
     const old = got ? undefined : lastDrawn;
-    if (got) lastDrawn = got.data;
+    const oldDays = got ? undefined : lastDrawnDays;
+    if (got) {
+        lastDrawn = got.data;
+        lastDrawnDays = got.data ? [got.data] : [];
+    }
     const noDays = got?.data === null && !got.last;
     return {
         day, today, isToday,
@@ -1211,7 +1342,45 @@ export function diaryShown(b: string, l: string): DiaryShown {
         line: shownLine,
         prev: !noDays && diaryHasPrev(nav, at),
         next: !isToday,
+        period: { kind: 'day', end: shownDay ?? '' },
+        from: at, to: at, n: 1,
+        days: got ? (got.data ? [got.data] : []) : undefined,
+        oldDays,
+        tooLong: 0,
     };
+}
+
+/** The period shown (a day: `{ kind: 'day', end }`, '' = today). */
+export function diaryPeriod(): DiaryPeriod {
+    return shownPeriod ? { ...shownPeriod } : { kind: 'day', end: shownDay ?? '' };
+}
+
+/**
+ * Show a period (spec 142 §19): a day goes as `diaryGo`; a week, a month, from–to or since followed reads the days
+ * of it not read yet (a period of more than 92 days reads nothing: the overview says so).
+ */
+export function setDiaryPeriod(p: DiaryPeriod): void {
+    if (p.kind === 'day') {
+        diaryGo(p.end || null);
+        return;
+    }
+    lineGone = false;
+    failed = null;
+    if (running && !running.key.startsWith('period:')) {
+        running.ctl.abort();
+        running = null;
+    }
+    const end = p.end && p.end < todayNow() ? p.end : '';
+    shownPeriod = { kind: p.kind, end, ...(p.from ? { from: p.from } : {}), ...(p.since ? { since: p.since } : {}) };
+    ensure();
+    changed();
+}
+
+/** ‹ or › of a period longer than a day: a week by 7 days, a month by 30, from–to by its length (never past today). */
+export function diaryShiftPeriod(dir: 'prev' | 'next'): void {
+    if (!shownPeriod) return;
+    const p = shiftPeriod(shownPeriod, dir === 'prev' ? -1 : 1, todayNow());
+    if (p) setDiaryPeriod(p);
 }
 
 /**
@@ -1223,6 +1392,10 @@ export interface DiaryHandover {
     lang: string;
     today: string;
     day: string | null;
+    /** A period longer than a day shown (none: the day). */
+    period?: DiaryPeriod;
+    /** Days a period's read found without work. */
+    noWork?: string[];
     line: string | null;
     days: { day: string; data: DiaryDay | null; last: string | null }[];
     navs: { key: string; today: string; known: string[]; covered: [string, string][]; floor: string | null }[];
@@ -1231,10 +1404,12 @@ export interface DiaryHandover {
 /** The diary shown now, for the overview's own window (null: nothing read). */
 export function diaryHandover(): DiaryHandover | null {
     if (!base && !remote) return null;
-    if (days.size === 0 && shownDay === null && shownLine === null) return null;
-    const keep = [...new Set([shownDay ?? today, today].filter(Boolean))];
+    if (days.size === 0 && shownDay === null && shownLine === null && !shownPeriod) return null;
+    const inPeriod = shownPeriod ? periodDays(shownPeriod, todayNow()) : null;
+    const keep = [...new Set([shownDay ?? today, today, ...(inPeriod && inPeriod.n <= DIARY_RANGE_MAX ? inPeriod.days : [])].filter(Boolean))];
     return {
         lang, today, day: shownDay, line: shownLine,
+        ...(shownPeriod ? { period: { ...shownPeriod }, noWork: keep.filter(d => noWork.has(d)) } : {}),
         days: keep.flatMap(d => {
             const got = days.get(d);
             return got ? [{ day: d, data: got.data, last: got.last }] : [];
@@ -1265,7 +1440,19 @@ export function applyDiaryHandover(raw: unknown): boolean {
     today = t;
     shownDay = day;
     shownLine = line;
-    for (const v of h.days.slice(0, 2)) {
+    const p = rec(h.period);
+    const kind = typeof p?.kind === 'string' && (DIARY_PERIOD_KINDS as readonly string[]).includes(p.kind) && p.kind !== 'day' ? p.kind as DiaryPeriodKind : null;
+    if (p && kind) {
+        const end = p.end === '' ? '' : diaryDay(p.end);
+        const from = p.from === undefined ? undefined : diaryDay(p.from);
+        const since = typeof p.since === 'string' && p.since.length <= 40 && Number.isFinite(Date.parse(p.since)) ? p.since : undefined;
+        if (end !== null && from !== null) shownPeriod = { kind, end, ...(from ? { from } : {}), ...(since ? { since } : {}) };
+    }
+    for (const v of Array.isArray(h.noWork) ? h.noWork.slice(0, DIARY_RANGE_MAX + 2) : []) {
+        const d = diaryDay(v);
+        if (d) noWork.add(d);
+    }
+    for (const v of h.days.slice(0, DIARY_RANGE_MAX + 2)) {
         const r = rec(v);
         const d = diaryDay(r?.day);
         const data = rec(r?.data);
@@ -1298,8 +1485,9 @@ export function applyDiaryHandover(raw: unknown): boolean {
 export function diaryGo(day: string | null): void {
     lineGone = false;
     failed = null;
+    shownPeriod = null;
     shownDay = day === null || day === todayNow() ? null : day;
-    if (running?.key.startsWith('step:')) {
+    if (running?.key.startsWith('step:') || running?.key.startsWith('period:')) {
         running.ctl.abort();
         running = null;
     }
@@ -1365,6 +1553,8 @@ export function noteDiaryLive(sig: string): void {
     refreshTimer = setTimeout(() => {
         refreshTimer = null;
         if (shownDay !== null || (!base && !remote)) return;
+        // A period ending today reads today again too (its other days stay as read).
+        if (shownPeriod && periodDays(shownPeriod, todayNow()).to !== todayNow()) return;
         loadDay(null, true);
     }, DIARY_REFRESH_MS);
 }

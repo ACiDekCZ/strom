@@ -8,6 +8,7 @@ import {
     DIARY_DAYS_MAX, DIARY_RANGE_MAX, DIARY_REFRESH_MS, diaryDayLabel, fetchDiary, diaryHasPrev, diaryKnown, diaryNextStep, diaryOffered, diaryPrevStep, diaryQuery,
     diaryShown, diaryStep, diaryGo, diaryText, newDiaryNav, noteDiaryKnown, noteDiaryLive, noteDiaryNav, onDiaryChange, readDiary,
     readDiaryQuery, readDiaryResult, resetDiary, retryDiary, setDiaryLine, shiftDay, type Diary,
+    setDiaryPeriod, diaryShiftPeriod, diaryPeriod, diaryHandover, applyDiaryHandover, setDiaryRemote,
 } from '../research-diary.js';
 
 const BASE = 'http://127.0.0.1:4321/tok';
@@ -380,6 +381,140 @@ describe('the days read while the overview is open', () => {
         diaryShown(BASE, 'de');
         await flush();
         expect(calls).toEqual(['/diary?lang=en', '/diary?lang=de']);
+    });
+
+    /** A bridge answering back from `day` (or from–to): the days of `work` in that range, `last` when none. */
+    const periodAnswer = (work: string[]) => (url: URL) => {
+        const q = url.searchParams;
+        const to = q.get('to') ?? q.get('day') ?? '2026-11-21';
+        const from = q.get('from') ?? shiftDay(to, -(Number(q.get('days') ?? 1) - 1));
+        const inside = work.filter(d => d >= from && d <= to).sort().reverse();
+        const last = work.filter(d => d < from).sort().reverse()[0];
+        return { status: 200, body: { from, to, days: inside.map(d => day(d, [entry(`${d}T09:00:00Z`), entry(`${d}T14:00:00Z`)])), ...(inside.length ? {} : last ? { last } : {}) } };
+    };
+
+    it('a week reads its 7 days at once, a month 30; days read are not read again; ‹ › move the period (spec 142 §19)', async () => {
+        answer = periodAnswer(['2026-11-21', '2026-11-18', '2026-11-02', '2026-10-01']);
+        diaryShown(BASE, 'en');
+        await flush();
+        setDiaryPeriod({ kind: 'week', end: '' });
+        let v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ loading: true, from: '2026-11-15', to: '2026-11-21', n: 7, tooLong: 0 });
+        await flush();
+        v = diaryShown(BASE, 'en');
+        expect(calls).toEqual(['/diary?lang=en', '/diary?day=2026-11-21&days=7&lang=en']);
+        expect(v.days?.map(d => d.day)).toEqual(['2026-11-21', '2026-11-18']);
+        expect(v).toMatchObject({ loading: false, isToday: true, next: false, prev: true, period: { kind: 'week', end: '' } });
+        setDiaryPeriod({ kind: 'month', end: '' });
+        await flush();
+        v = diaryShown(BASE, 'en');
+        expect(calls[2]).toBe('/diary?day=2026-11-21&days=30&lang=en');
+        expect(v.days?.map(d => d.day)).toEqual(['2026-11-21', '2026-11-18', '2026-11-02']);
+        // Back to the week: every day known, nothing read.
+        setDiaryPeriod({ kind: 'week', end: '' });
+        diaryShown(BASE, 'en');
+        await flush();
+        expect(calls).toHaveLength(3);
+        diaryShiftPeriod('prev');
+        v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ from: '2026-11-08', to: '2026-11-14', isToday: false, next: true });
+        expect(v.days).toEqual([]);
+        expect(calls).toHaveLength(3);
+        diaryShiftPeriod('next');
+        expect(diaryPeriod()).toEqual({ kind: 'week', end: '' });
+        // A day goes back to days.
+        setDiaryPeriod({ kind: 'day', end: '2026-11-18' });
+        v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ day: '2026-11-18', n: 1, period: { kind: 'day', end: '2026-11-18' } });
+        expect(v.days?.map(d => d.day)).toEqual(['2026-11-18']);
+    });
+
+    it('from–to of 40 days reads 31 and 9 one after another; with diary.range in one read; over 92 days nothing', async () => {
+        answer = periodAnswer(['2026-11-21', '2026-10-20']);
+        diaryShown(BASE, 'en');
+        await flush();
+        setDiaryPeriod({ kind: 'range', end: '2026-11-20', from: '2026-10-12' });
+        diaryShown(BASE, 'en');
+        await flush();
+        await flush();
+        let v = diaryShown(BASE, 'en');
+        expect(calls.slice(1)).toEqual(['/diary?day=2026-11-20&days=31&lang=en', '/diary?day=2026-10-20&days=9&lang=en']);
+        expect(v).toMatchObject({ n: 40, loading: false });
+        expect(v.days?.map(d => d.day)).toEqual(['2026-10-20']);
+        resetDiary();
+        calls.length = 0;
+        diaryShown(BASE, 'en', { range: true });
+        await flush();
+        setDiaryPeriod({ kind: 'range', end: '2026-11-20', from: '2026-10-12' });
+        diaryShown(BASE, 'en', { range: true });
+        await flush();
+        expect(calls.slice(1)).toEqual(['/diary?from=2026-10-12&to=2026-11-20&lang=en']);
+        calls.length = 0;
+        setDiaryPeriod({ kind: 'range', end: '', from: '2026-08-01' });
+        v = diaryShown(BASE, 'en', { range: true });
+        await flush();
+        expect(calls).toEqual([]);
+        expect(v).toMatchObject({ tooLong: 113, loading: false, days: undefined });
+    });
+
+    it('a period without work says the last day with work before it; a failed read waits for Try again', async () => {
+        answer = periodAnswer(['2026-11-21', '2026-10-01']);
+        diaryShown(BASE, 'en');
+        await flush();
+        setDiaryPeriod({ kind: 'range', end: '2026-11-10', from: '2026-11-05' });
+        diaryShown(BASE, 'en');
+        await flush();
+        let v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ days: [], last: '2026-10-01' });
+        answer = () => ({ status: 500, body: { ok: false } });
+        setDiaryPeriod({ kind: 'week', end: '2026-11-04' });
+        diaryShown(BASE, 'en');
+        await flush();
+        v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ error: 'failed', loading: false, days: undefined });
+        const n = calls.length;
+        diaryShown(BASE, 'en');
+        await flush();
+        expect(calls).toHaveLength(n);
+        answer = periodAnswer(['2026-11-21', '2026-10-01']);
+        retryDiary();
+        await flush();
+        expect(diaryShown(BASE, 'en')).toMatchObject({ error: null, days: [] });
+    });
+
+    it('since followed: from its day to today, without the sessions before its time; ‹ › none', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-11-21T15:00:00Z'));
+        answer = periodAnswer(['2026-11-21', '2026-11-20', '2026-11-19']);
+        diaryShown(BASE, 'en');
+        await flush();
+        const since = new Date(2026, 10, 20, 12, 0).toISOString();
+        setDiaryPeriod({ kind: 'since', end: '', since });
+        diaryShown(BASE, 'en');
+        await flush();
+        const v = diaryShown(BASE, 'en');
+        expect(v).toMatchObject({ from: '2026-11-20', to: '2026-11-21', n: 2, prev: false, next: false });
+        expect(v.days?.map(d => [d.day, d.entries.length])).toEqual([['2026-11-21', 2], ['2026-11-20', 1]]);
+    });
+
+    it('the period goes to the own window with its days and the days without work: nothing read there', async () => {
+        answer = periodAnswer(['2026-11-21', '2026-11-18']);
+        diaryShown(BASE, 'en');
+        await flush();
+        setDiaryPeriod({ kind: 'week', end: '' });
+        diaryShown(BASE, 'en');
+        await flush();
+        const h = JSON.parse(JSON.stringify(diaryHandover()));
+        expect(h.period).toEqual({ kind: 'week', end: '' });
+        expect(h.noWork).toHaveLength(5);
+        resetDiary();
+        const read = vi.fn(async () => ({ ok: false as const, code: 'failed' as const }));
+        setDiaryRemote({ read });
+        expect(applyDiaryHandover(h)).toBe(true);
+        const v = diaryShown('', 'en');
+        expect(read).not.toHaveBeenCalled();
+        expect(v.days?.map(d => d.day)).toEqual(['2026-11-21', '2026-11-18']);
+        setDiaryRemote(null);
     });
 });
 
