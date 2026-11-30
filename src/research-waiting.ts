@@ -572,11 +572,13 @@ export function waitingForImages(w: LiveWaiting): boolean {
  * the answer by the task link as before; the terminal's actions only where
  * the task links open (never on a phone); a check is answered in the
  * terminal. An older research that names no actions: the answer by the task
- * link and the website. Null for any other kind (its actions stay as they are).
+ * link and the website. Another kind the same, once the research offers
+ * "Retry with the agent" at it (waitingRetryOtherKind); null for any other
+ * kind (its actions stay as they are).
  */
 export function waitingActions(w: LiveWaiting, ctx: WaitActionsContext): WaitActionView[] | null {
     const images = waitingForImages(w);
-    if (!images && w.kind !== 'web' && w.kind !== 'check') return null;
+    if (!images && w.kind !== 'web' && w.kind !== 'check' && !waitingRetryOtherKind(w, ctx)) return null;
     const task = researchTaskRef(w.id);
     const said = w.actions;
     const offers = (a: 'answer' | 'images' | 'chat' | 'folder'): boolean => !!task && (said ? said.includes(a) : a === 'answer');
@@ -604,6 +606,25 @@ export function waitingActions(w: LiveWaiting, ctx: WaitActionsContext): WaitAct
         out.splice(waitingRetryMain(w.retry) ? 0 : Math.min(1, out.length), 0, { key: 'retry', via: 'bridge', ai: false });
     }
     return out;
+}
+
+/**
+ * Kinds that take the actions of a website when the research offers
+ * "Retry with the agent" at them (spec 089 K1.6): another item ('other'),
+ * a letter, a family's question —
+ * never the decisions (a takeover, a story, a place…), which keep their own.
+ */
+const RETRY_OTHER_KINDS: ReadonlySet<string | undefined> = new Set(['other', 'letter', 'family']);
+
+/**
+ * An item of another kind stands with the actions of a website, "Retry with
+ * the agent" first (spec 089 K1.6, ANSWER_ORDER): only where the caller asks
+ * for it, the bridge takes it and the research offers it at the item (`retry`),
+ * never on a phone (its actions there stay as they are). An older bridge
+ * without `retry`: its actions as before.
+ */
+function waitingRetryOtherKind(w: LiveWaiting, ctx: WaitActionsContext): boolean {
+    return !!ctx.retry && !ctx.phone && !!ctx.writes.retry && !!w.retry && RETRY_OTHER_KINDS.has(w.kind);
 }
 
 /**

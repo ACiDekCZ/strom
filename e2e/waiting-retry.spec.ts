@@ -236,6 +236,57 @@ test.describe('Retry with the agent at an item (spec 089)', () => {
         await expect(actions.locator('[data-action="answer"]')).toHaveClass(/waiting-action--secondary/);
     });
 
+    // Spec 089 K1.6 (30 Nov 2026): "Other" and a check of a website at an archive with `retry` stand with the
+    // actions of a website, Retry first; "Other" without `retry` keeps its actions and the answer's hint.
+    test('"Other" and a check of a website with retry: Retry first, written and gone; without retry as before', async ({ page }) => {
+        const OPAVA = { key: 'repo:R0500', kind: 'archive', url: 'https://www.zao.cz', name: 'Zemský archiv v Opavě' };
+        const bridge = await follow(page, { width: 1440, height: 900 }, (b) => {
+            b.waiting.push(
+                {
+                    id: 'T0440', what: 'Přečíst zápis v pozemkové knize Lipník, fol. 33–34', kind: 'other', section: 'other', at, order: 7,
+                    person: 'P0001', group: OPAVA, url: 'https://www.mza.cz/aron/apu/1234', actions: ['answer', 'chat', 'file', 'sent'],
+                    retry: { why: 'screen', screen: true, can: true },
+                },
+                {
+                    id: 'T0441', what: 'Ověřit, co je online: Křty Lipník 1820–1840', kind: 'check', section: 'web', at, order: 8,
+                    person: 'P0001', group: OPAVA, url: 'https://www.mza.cz/actapublica/matrika/detail/6781', actions: ['answer', 'chat'],
+                    retry: { why: 'ready', can: true },
+                },
+                {
+                    id: 'T0442', what: 'Zjistit, kde je uložena kronika fary Lipník', kind: 'other', section: 'other', at, order: 9,
+                    person: 'P0001', group: OPAVA, url: 'https://www.mza.cz/', actions: ['answer', 'chat'],
+                },
+            );
+        });
+        await openOverview(page);
+        // The place's "Retry all" counts the new kinds too (K2.1, K1.7).
+        await expect(page.locator('#research-overview button[data-action="group-retry"][aria-label*="Zemský archiv v Opavě"]')).toContainText('(2 tasks');
+
+        const other = await openItem(page, 'T0440');
+        await expect(other.locator('.research-overview__waiting-retry .research-overview__waiting-now')).toContainText('the agent only reads them on screen');
+        await expect(other.locator('.research-overview__waiting-retry button')).toHaveCount(0);
+        const actions = other.locator('.research-overview__waiting-actions.waiting-actions').last();
+        const first = actions.locator('.waiting-action').first();
+        await expect(first).toHaveAttribute('data-action', 'retry');
+        await expect(first).toHaveClass(/waiting-action--primary/);
+        await expect(first).toHaveText('Retry with the agent · read only');
+        await expect(first.locator('.research-open-mark, .ai-badge')).toHaveCount(0);
+        await expect(other.locator('[data-action="retry"]')).toHaveCount(1);
+
+        const check = await openItem(page, 'T0441');
+        const checkFirst = check.locator('.research-overview__waiting-actions.waiting-actions').last().locator('.waiting-action').first();
+        await expect(checkFirst).toHaveAttribute('data-action', 'retry');
+        await expect(checkFirst).toHaveText('Retry with the agent');
+
+        const before = await openItem(page, 'T0442');
+        await expect(before.locator('[data-action="retry"], .research-overview__waiting-now, .research-overview__waiting-retry')).toHaveCount(0);
+        await expect(before.locator('.research-overview__waiting-hint')).toHaveText('The answer is saved with the task; the agent takes it up in its next work.');
+
+        await (await openItem(page, 'T0440')).locator('[data-action="retry"]').click();
+        await expect.poll(() => bridge.writes).toEqual([{ path: 'T0440', body: { do: 'retry', expect: at } }]);
+        await expect(page.locator('#research-overview .research-overview__waiting-item[data-id="T0440"]')).toHaveCount(0);
+    });
+
     test('the limit: no button, when it can go back again in its place; "Add images" filled', async ({ page }) => {
         await follow(page, { width: 1440, height: 900 });
         await openOverview(page);
