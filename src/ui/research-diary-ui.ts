@@ -994,6 +994,8 @@ export const researchDiaryMethods = uiModule({
             all.onclick = () => {
                 ask(true);
                 this.renderResearchOverview();
+                // The button is gone with the search asked: the text goes on being typed (a new text asked after a pause).
+                overviewSearches.get('diary')?.input.focus({ preventScroll: true });
             };
         }
         const cancel = box.appendChild(el('button', 'link-button research-overview__search-cancel', strings.live.queueSearchCancel));
