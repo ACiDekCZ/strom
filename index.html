@@ -28677,8 +28677,10 @@
         .dv-sess > p { margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
         .dv-sub { margin: 4px 0 0; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-light); }
         .dv-sess .research-overview__rows { margin-top: -4px; }
-        .dv-sess .research-overview__row { grid-template-columns: minmax(64px, max-content) minmax(0, 1fr); cursor: default; }
-        .dv-sess .research-overview__row-time { color: var(--text-light); white-space: normal; }
+        /* A session's rows: the first column (a search's result, a person's years, a detail's kind, which may be its own
+           long description) takes at most a third and wraps by words; the text keeps 9em (spec 142 K6.8). */
+        .dv-sess .research-overview__row { grid-template-columns: fit-content(clamp(64px, 34%, 13em)) minmax(min(9em, 50%), 1fr); cursor: default; }
+        .dv-sess .research-overview__row-time { color: var(--text-light); white-space: normal; min-width: min(64px, 100%); overflow-wrap: break-word; }
         .dv-q { display: block; overflow-wrap: anywhere; }
         .dv-where { display: block; font-size: 12px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; }
         .dv-status, .dv-not-in-tree { font-size: 12px; color: var(--text-light); }
@@ -28717,15 +28719,18 @@
         .research-overview--docked .dv-find.has-at { grid-template-columns: minmax(0, 1fr) auto; }
         .research-overview--docked .dv-find > .dv-at, .research-overview--docked .dv-facts .dv-at { max-width: 200px; text-align: right; padding-top: 1px; }
         .dv-facts { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
-        .dv-facts > li { display: grid; grid-template-columns: minmax(64px, max-content) minmax(0, 1fr); gap: 0 8px; font-size: 13px; line-height: 1.45; }
-        .research-overview--docked .dv-facts > li.has-at { grid-template-columns: minmax(64px, max-content) minmax(0, 1fr) auto; }
+        /* A detail's kind (its own description may be long, an event without a kind) takes at most 45 % of the row (a third
+           beside a "where" on the right) and wraps by words; what it says keeps 9em: never a letter per line (spec 142 K6.8). */
+        .dv-facts > li { display: grid; grid-template-columns: fit-content(clamp(64px, 45%, 13em)) minmax(min(9em, 50%), 1fr); gap: 0 8px; font-size: 13px; line-height: 1.45; }
+        .dv-facts .dv-fact-kind { min-width: min(64px, 100%); overflow-wrap: break-word; }
+        .research-overview--docked .dv-facts > li.has-at { grid-template-columns: fit-content(clamp(64px, 34%, 13em)) minmax(min(9em, 50%), 1fr) auto; }
         .dv-facts > li > .dv-at { grid-column: 2; }
         .research-overview--docked .dv-facts > li > .dv-at { grid-column: 3; }
         /* The own window: "where" on the right only in a column at least 480 px wide (spec 142 §14); its columns start at 1100 px. */
         @media (min-width: 480px) {
             .research-overview--window .dv-find.has-at { grid-template-columns: minmax(0, 1fr) auto; }
             .research-overview--window .dv-find > .dv-at, .research-overview--window .dv-facts .dv-at { max-width: 200px; text-align: right; padding-top: 1px; }
-            .research-overview--window .dv-facts > li.has-at { grid-template-columns: minmax(64px, max-content) minmax(0, 1fr) auto; }
+            .research-overview--window .dv-facts > li.has-at { grid-template-columns: fit-content(clamp(64px, 34%, 13em)) minmax(min(9em, 50%), 1fr) auto; }
             .research-overview--window .dv-facts > li > .dv-at { grid-column: 3; }
         }
         .dv-fact-kind { color: var(--text-light); }
@@ -28744,7 +28749,8 @@
         .dv-find[tabindex="-1"]:focus-visible, .dv-facts > li[tabindex="-1"]:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
         @media (pointer: coarse) { .dv-to-sessions { min-height: 44px; } }
         @media (max-width: 640px) {
-            .dv-facts > li { grid-template-columns: minmax(52px, max-content) minmax(0, 1fr); }
+            .dv-facts > li { grid-template-columns: fit-content(clamp(52px, 45%, 11em)) minmax(min(9em, 50%), 1fr); }
+            .dv-facts .dv-fact-kind { min-width: min(52px, 100%); }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .dv-head { margin-top: 10px; }
@@ -28771,7 +28777,8 @@
         }
         @media (max-width: 640px) {
             .dv-sess { padding-left: 12px; }
-            .dv-sess .research-overview__row { grid-template-columns: minmax(52px, max-content) minmax(0, 1fr); }
+            .dv-sess .research-overview__row { grid-template-columns: fit-content(clamp(52px, 34%, 11em)) minmax(min(9em, 50%), 1fr); }
+            .dv-sess .research-overview__row-time { min-width: min(52px, 100%); }
             .dv-views.live-sec-seg > .live-sec-seg__opt { padding: 3px 4px; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
