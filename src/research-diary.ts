@@ -448,6 +448,255 @@ export function diaryDayLabel(day: string, today: string, lang: string, words: {
     }
 }
 
+// ==================== PERIODS (spec 142 §19) ====================
+
+/** What the diary shows at once: a day, since the tree was last followed here, a week, a month (30 days), from–to. */
+export type DiaryPeriodKind = 'day' | 'since' | 'week' | 'month' | 'range';
+export const DIARY_PERIOD_KINDS: readonly DiaryPeriodKind[] = ['day', 'since', 'week', 'month', 'range'];
+/**
+ * A period: it ends on `end` ('' = the research's today); a range starts on `from`;
+ * "since followed" starts at `since` (ISO, this device's note) and ends today.
+ */
+export interface DiaryPeriod {
+    kind: DiaryPeriodKind;
+    end: string;
+    from?: string;
+    since?: string;
+}
+/** Most days a period reads (3 reads of 31 days). */
+export const DIARY_RANGE_MAX = 92;
+/** The days of a week and of a month (the last 30 days, not a calendar month). */
+export const DIARY_WEEK_DAYS = 7;
+export const DIARY_MONTH_DAYS = 30;
+
+/** The days from `from` to `to`, both included (0: `to` before `from`). */
+export function daysBetween(from: string, to: string): number {
+    const n = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** The day of a time on this device (`since` is noted here, in its own time zone). */
+function dayOfTime(isoTime: string): string {
+    const t = Date.parse(isoTime);
+    return Number.isFinite(t) ? localDay(t) : '';
+}
+
+/** The days a period covers: from–to (never after today), how many, and each of them, newest first. */
+export interface DiaryPeriodDays {
+    from: string;
+    to: string;
+    n: number;
+    days: string[];
+}
+
+/** The days of a period, `today` the research's (a range given back to front is turned round). */
+export function periodDays(p: DiaryPeriod, today: string): DiaryPeriodDays {
+    let to = p.end && p.end < today ? p.end : today;
+    let from = to;
+    switch (p.kind) {
+        case 'week':
+            from = shiftDay(to, -(DIARY_WEEK_DAYS - 1));
+            break;
+        case 'month':
+            from = shiftDay(to, -(DIARY_MONTH_DAYS - 1));
+            break;
+        case 'range':
+            from = p.from && diaryDay(p.from) ? p.from : to;
+            if (from > to) [from, to] = [to, from];
+            break;
+        case 'since': {
+            to = today;
+            const d = p.since ? dayOfTime(p.since) : '';
+            from = d && d <= today ? d : today;
+            break;
+        }
+        default:
+            break;
+    }
+    const n = daysBetween(from, to);
+    return { from, to, n, days: Array.from({ length: n }, (_, i) => shiftDay(to, -i)) };
+}
+
+/** One read of a period: the newest day asked and how many days back (none: the day alone). */
+export interface DiaryPeriodRead {
+    day?: string;
+    days?: number;
+}
+
+/** How a period is read: 1–3 reads of at most 31 days, newest first; over 92 days: too long, nothing read. */
+export type DiaryPeriodPlan = { reads: DiaryPeriodRead[] } | { tooLong: number };
+
+/**
+ * The reads of a period. A day: the day (today: no day asked, so the answer says the research's today).
+ * Up to 31 days: one read `day=to&days=n`; 32–92: reads of 31 days one after another back from `to`.
+ * `known(day)`: a day already read (a read whose every day is known is left out).
+ */
+export function periodReads(p: DiaryPeriod, today: string, known?: (day: string) => boolean): DiaryPeriodPlan {
+    if (p.kind === 'day') {
+        const day = p.end && p.end < today ? p.end : '';
+        if (day && known?.(day)) return { reads: [] };
+        return { reads: [day ? { day } : {}] };
+    }
+    const { to, n } = periodDays(p, today);
+    if (n > DIARY_RANGE_MAX) return { tooLong: n };
+    const reads: DiaryPeriodRead[] = [];
+    for (let done = 0; done < n; done += DIARY_DAYS_MAX) {
+        const day = shiftDay(to, -done);
+        const days = Math.min(DIARY_DAYS_MAX, n - done);
+        if (known && Array.from({ length: days }, (_, i) => shiftDay(day, -i)).every(known)) continue;
+        reads.push({ day, days });
+    }
+    return { reads };
+}
+
+/** The period moved by ‹ (-1) or › (+1): a week by 7 days, a month by 30, a range by its length; never past today (null: it does not move). */
+export function shiftPeriod(p: DiaryPeriod, dir: -1 | 1, today: string): DiaryPeriod | null {
+    if (p.kind === 'day' || p.kind === 'since') return null;
+    const { to, n } = periodDays(p, today);
+    if (dir > 0 && to >= today) return null;
+    const by = p.kind === 'week' ? DIARY_WEEK_DAYS : p.kind === 'month' ? DIARY_MONTH_DAYS : n;
+    let end = shiftDay(to, dir * by);
+    if (end > today) end = today;
+    const out: DiaryPeriod = { kind: p.kind, end: end === today ? '' : end };
+    if (p.kind === 'range') out.from = shiftDay(end, -(n - 1));
+    return out;
+}
+
+/** The last 92 days up to the period's end (a period too long to read, shown as far as it can be). */
+export function periodLast(p: DiaryPeriod, today: string): DiaryPeriod {
+    const { to } = periodDays(p, today);
+    return { kind: 'range', end: to === today ? '' : to, from: shiftDay(to, -(DIARY_RANGE_MAX - 1)) };
+}
+
+const pad2 = (x: number): string => String(x).padStart(2, '0');
+
+/** One date of a range the way each language writes it short: cs "24. 11.", en "24 Nov", de "24.11.", pl "24.11". */
+function shortDate(day: string, lang: string, withMonth: boolean, withYear: boolean): string {
+    const [y, m, d] = day.split('-').map(Number);
+    const year = withYear ? String(y) : '';
+    switch (lang) {
+        case 'en': {
+            let mon = '';
+            try {
+                mon = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+            } catch {
+                mon = String(m);
+            }
+            return [String(d), withMonth ? mon : '', year].filter(Boolean).join(' ');
+        }
+        case 'de':
+            return withMonth ? `${d}.${m}.${year}` : `${d}.`;
+        case 'pl':
+            return withMonth ? `${d}.${pad2(m)}${year ? `.${year}` : ''}` : String(d);
+        default:
+            return withMonth ? `${d}. ${m}.${year ? ` ${year}` : ''}` : `${d}.`;
+    }
+}
+
+/**
+ * A range of days named short: one month "24.–30. 11." (en "24–30 Nov"), two months "31. 10.–30. 11."
+ * (en "31 Oct – 30 Nov"), with the years when it crosses a year or is not of `today`'s year (default: `to`'s).
+ */
+export function diaryRangeLabel(from: string, to: string, lang: string, today: string = to): string {
+    if (from === to) return shortDate(from, lang, true, from.slice(0, 4) !== today.slice(0, 4));
+    const crossYear = from.slice(0, 4) !== to.slice(0, 4);
+    const withYear = crossYear || to.slice(0, 4) !== today.slice(0, 4);
+    const sameMonth = !crossYear && from.slice(0, 7) === to.slice(0, 7);
+    const dash = lang === 'en' && !sameMonth ? ' – ' : '–';
+    const a = shortDate(from, lang, !sameMonth, crossYear);
+    const b = shortDate(to, lang, true, withYear);
+    return `${a}${dash}${b}`;
+}
+
+/** A time noted on this device, named short: "27. 11. 15:40" (en "27 Nov 15:40"), with the year when not `today`'s. */
+export function diaryTimeLabel(isoTime: string, lang: string, today: string): string {
+    const t = Date.parse(isoTime);
+    if (!Number.isFinite(t)) return '';
+    const d = new Date(t);
+    const day = localDay(t);
+    return `${shortDate(day, lang, true, day.slice(0, 4) !== today.slice(0, 4))} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** How a period is named in its row and the heading: the day's name, the range, or "since 27. 11. 15:40". */
+export function diaryPeriodLabel(p: DiaryPeriod, today: string, lang: string,
+    words: { today: string; yesterday: string; since: (d: string) => string }): string {
+    if (p.kind === 'day') return diaryDayLabel(p.end || today, today, lang, words);
+    if (p.kind === 'since') return words.since(p.since ? diaryTimeLabel(p.since, lang, today) : '');
+    const { from, to } = periodDays(p, today);
+    return diaryRangeLabel(from, to, lang, today);
+}
+
+// ==================== SINCE LAST FOLLOWED (spec 142 §19) ====================
+
+const sinceMemo = new WeakMap<DiaryDay, Map<string, DiaryDay>>();
+
+/**
+ * A day without the sessions started before `since` (ISO): its counts worked out from the sessions kept
+ * (the day itself when none is left out; the same day object for the same `since`).
+ */
+export function diaryDaySince(day: DiaryDay, since: string): DiaryDay {
+    const at = Date.parse(since);
+    if (!Number.isFinite(at)) return day;
+    const keep = day.entries.filter(e => Date.parse(e.started) >= at);
+    if (keep.length === day.entries.length) return day;
+    let bySince = sinceMemo.get(day);
+    if (!bySince) {
+        bySince = new Map();
+        sinceMemo.set(day, bySince);
+    }
+    const was = bySince.get(since);
+    if (was) return was;
+    const done = new Set<string>();
+    const parked = new Set<string>();
+    let cost: number | undefined;
+    let partial = false;
+    let readers: number | undefined;
+    for (const e of keep) {
+        if (e.task?.outcome === 'done') done.add(e.task.id);
+        if (e.task?.outcome === 'parked') parked.add(e.task.id);
+        if (e.costUsd !== undefined) cost = (cost ?? 0) + e.costUsd;
+        if (e.costPartial || e.costUsd === undefined) partial = true;
+        if (e.readersUsd !== undefined) readers = (readers ?? 0) + e.readersUsd;
+    }
+    const out: DiaryDay = {
+        day: day.day, sessions: keep.length, tasksDone: done.size, tasksParked: parked.size,
+        persons: new Set(keep.flatMap(e => e.persons.map(p => p.id))).size,
+        facts: keep.reduce((n, e) => n + e.facts.length, 0),
+        ...(cost !== undefined ? { costUsd: cost } : {}),
+        ...(cost !== undefined && partial ? { costPartial: true } : {}),
+        ...(readers !== undefined ? { readersUsd: readers } : {}),
+        // The day's sentences speak of the whole day: not said for a part of it.
+        summary: [],
+        about: day.about,
+        entries: keep,
+    };
+    bySince.set(since, out);
+    return out;
+}
+
+/** The days of "since followed": each without the sessions before `since`, a day left empty out. */
+export function diaryDaysSince(days: readonly DiaryDay[], since: string): DiaryDay[] {
+    return days.map(d => diaryDaySince(d, since)).filter(d => d.entries.length > 0);
+}
+
+/** Changes (with their ISO `at`) not before `since`. */
+export function changesSince<T extends { at: string }>(changes: readonly T[], since: string): T[] {
+    const at = Date.parse(since);
+    if (!Number.isFinite(at)) return [...changes];
+    return changes.filter(c => {
+        const t = Date.parse(c.at);
+        return !Number.isFinite(t) || t >= at;
+    });
+}
+
+/** Changes (with their ISO `at`) on the days from–to, by this device's date of each. */
+export function changesInDays<T extends { at: string }>(changes: readonly T[], from: string, to: string): T[] {
+    return changes.filter(c => {
+        const d = dayOfTime(c.at);
+        return !!d && d >= from && d <= to;
+    });
+}
+
 // ==================== STEPPING OVER THE DAYS ====================
 
 /**

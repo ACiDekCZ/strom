@@ -100,6 +100,7 @@ import { importAskWho } from '../research-import-ask.js';
 import { importAskDayText } from './waiting-import-ui.js';
 import { diaryKnown, diaryOffered, resetDiary } from '../research-diary.js';
 import { resetDiaryView } from './research-diary-ui.js';
+import { noteLastFollowed } from '../live-last-followed.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
 
 /**
@@ -756,6 +757,8 @@ export const researchOverviewMethods = uiModule({
         if (ownWindow) return;
         const s = drawnSession();
         if (!s) return;
+        // Closed while following: the diary's "Since last followed" starts here (spec 142 §19).
+        if (s === liveSession() && !s.ended) noteLastFollowed(s.treeId);
         s.overview = false;
         // What was unfolded, opened and new in "Awaiting action" lasts while the overview is open;
         // so do the sections shown whatever their choice.

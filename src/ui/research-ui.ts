@@ -154,6 +154,7 @@ import { localIsoDay } from '../import-origin.js';
 import { deviceClient, type DeviceClient } from '../device-client.js';
 import { otherDeviceWords, sendSourceWords } from '../conflict-devices.js';
 import { importAskWho } from '../research-import-ask.js';
+import { noteLastFollowed } from '../live-last-followed.js';
 
 /** What a research open needs to know from the file (or the bridge). */
 export interface ResearchSource {
@@ -5178,6 +5179,8 @@ export const researchUiMethods = uiModule({
     stopLiveFollow(silent = false): void {
         const s = live;
         if (!s) return;
+        // The diary's "Since last followed" starts here (spec 142 §19).
+        if (!s.ended) noteLastFollowed(s.treeId);
         // "Stop following" asked with the overview open: it stays (an end the app makes closes it).
         const keepOverview = !silent && !s.ended && s.overview
             && DataManager.getCurrentTreeId() === s.treeId && this.isResearchOverviewOpen();

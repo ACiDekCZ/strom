@@ -1992,6 +1992,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             openTask: 'Otwórz zadanie w badaniu',
             lineFilter: 'Dziennik według linii',
             showMore: (n: number) => `Pokaż ${nPl(n, 'kolejną sesję', 'kolejne sesje', 'kolejnych sesji')}`,
+            periodSince: (d: string) => `od ${d}`,
         },
         knowsGroupLineUnnamed: 'Linia bez nazwy',
         knowsGroupIn: 'W drzewie',

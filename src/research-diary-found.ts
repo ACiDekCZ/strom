@@ -8,16 +8,24 @@
  *
  * The headings count the rows drawn (K5.7): a merged or retracted person the
  * tree does not know still counts with its details; nothing is made up.
+ *
+ * Story 6 (§15, §18, §20, §21): the same over a period of days, narrowed by
+ * the filters (direction, kind, archive or place, person) and the search;
+ * the sources and stories come from the research's changes until the diary
+ * says them (D2); "By person" folds the same into one row per person; the
+ * chips' numbers are worked out at the other filters.
  */
 
-import { strings } from './strings.js';
+import { getCurrentLanguage, strings } from './strings.js';
 import type { DiaryDay, DiaryEntry, DiaryFact, DiaryLine, DiarySearch, DiaryWho } from './research-diary.js';
+import { foldSearch2, matchDoc, tokenize, type SearchToken } from './section-search-match.js';
+import { researchPersonRef } from './verify.js';
 
 /** The filter's choice: all directions, the sessions without one, or one (G…). */
 export type DiaryLinePick = 'all' | 'none' | string;
 
-/** A detail with where it was found ('' = not said). */
-export interface FoundFact { fact: DiaryFact; where: string }
+/** A detail with where it was found ('' = not said) and the day of its session. */
+export interface FoundFact { fact: DiaryFact; where: string; day?: string }
 /** A new person of the day with its details; `where`: said once for all of them ('' = at each detail, or none). */
 export interface FoundPerson { who: DiaryWho; facts: FoundFact[]; where: string }
 /** A known person (or a family, F…) with the details added that day. */
@@ -68,10 +76,10 @@ function firstSentence(text: string | undefined): string {
     return text.match(/^.+?[.!?](\s|$)/)?.[0]?.trim() ?? text;
 }
 
-/** How each task of the day ended: its last session's outcome (by start). */
-function lastOutcomes(day: DiaryDay): Map<string, string | undefined> {
+/** How each task ended: its last session's outcome (by start) among `entries` (all of the day or period). */
+function lastOutcomes(entries: readonly DiaryEntry[]): Map<string, string | undefined> {
     const last = new Map<string, DiaryEntry>();
-    for (const e of day.entries) {
+    for (const e of entries) {
         const id = e.task?.id;
         if (!id) continue;
         const was = last.get(id);
@@ -83,7 +91,7 @@ function lastOutcomes(day: DiaryDay): Map<string, string | undefined> {
 const finished = (o: string | undefined): boolean => o === 'done' || o === 'dropped';
 
 /** The directions of the sessions in the data's order, "no direction" last. */
-function lineOrder(entries: DiaryEntry[]): { line: DiaryLine | null; entries: DiaryEntry[] }[] {
+function lineOrder(entries: readonly DiaryEntry[]): { line: DiaryLine | null; entries: DiaryEntry[] }[] {
     const groups: { key: string; line: DiaryLine | null; entries: DiaryEntry[] }[] = [];
     for (const e of entries) {
         const key = e.line?.id ?? '';
@@ -99,15 +107,256 @@ function lineOrder(entries: DiaryEntry[]): { line: DiaryLine | null; entries: Di
     return groups;
 }
 
-function countsOf(day: DiaryDay, pick: DiaryLinePick, entries: DiaryEntry[], persons: number, facts: number): DiaryCounts {
-    if (pick === 'all') {
-        return {
-            sessions: day.sessions, tasksDone: day.tasksDone, tasksParked: day.tasksParked, persons, facts,
-            ...(day.costUsd !== undefined ? { costUsd: day.costUsd } : {}),
-            costPartial: !!day.costPartial,
-            ...(day.readersUsd !== undefined ? { readersUsd: day.readersUsd } : {}),
-        };
+// ==================== VIEWS, FILTERS, SEARCH (story 6) ====================
+
+/** The diary's four views (§18). */
+export type DiaryView = 'found' | 'persons' | 'sessions' | 'changes';
+export const DIARY_VIEWS: readonly DiaryView[] = ['found', 'persons', 'sessions', 'changes'];
+/** What a kind chip picks (§20): people (new people and details), sources, stories, searched in vain, waiting (with Next). */
+export type DiaryKind = 'persons' | 'sources' | 'stories' | 'vain' | 'waiting';
+export const DIARY_KINDS: readonly DiaryKind[] = ['persons', 'sources', 'stories', 'vain', 'waiting'];
+/** An archive (of a search), a book (of a search) or a place (in a detail). */
+export type DiaryPlace = { kind: 'archive' | 'book' | 'place'; name: string };
+/** The filters of the diary: direction, kinds (none: all), archive or place, person (P…). */
+export interface DiaryFilters { line: DiaryLinePick; kinds: DiaryKind[]; place?: DiaryPlace; person?: string }
+/** A change of the research as the diary takes it (its people by their research ids, its direction G… or null). */
+export interface DiaryChangeIn { text: string; at: string; kind: 'persons' | 'sources' | 'stories' | 'other'; personRefs: string[]; line: string | null }
+
+/** No filter: all directions, every kind. */
+export const NO_DIARY_FILTERS: Readonly<DiaryFilters> = Object.freeze({ line: 'all', kinds: [] });
+
+/** Some filter is on (a direction other than All counts; the search does not). */
+export function diaryFiltersOn(f: DiaryFilters): boolean {
+    return f.line !== 'all' || f.kinds.length > 0 || !!f.place || !!f.person;
+}
+
+/** "What happened" over a period: also the sources and stories, and the day each person or family was first found on. */
+export type DiaryFoundOf = DiaryFound & {
+    sources: DiaryChangeIn[];
+    stories: DiaryChangeIn[];
+    /** P…/F… → the day of its first detail (a new person without details: the day it was named). */
+    firstDay: Map<string, string>;
+};
+
+/** A row of "By person": a person (or a family, F…) with all its items of the period. */
+export interface DiaryPersonRow {
+    who: DiaryWho | null;
+    family: boolean;
+    isNew: boolean;
+    facts: FoundFact[];
+    sources: DiaryChangeIn[];
+    /** The stories naming the person (they have no row of their own). */
+    stories: DiaryChangeIn[];
+    vain: VainSearch[];
+    waiting: WaitingTask[];
+}
+export interface DiaryByPerson {
+    persons: DiaryPersonRow[];
+    none: { sources: DiaryChangeIn[]; stories: DiaryChangeIn[]; vain: VainSearch[]; waiting: WaitingTask[] };
+}
+
+export interface DiaryFilterCounts {
+    kinds: Record<DiaryKind, number>;
+    /** Each direction of the period ('none': the sessions or changes without one, name ''), at the other filters. */
+    lines: { key: string; name: string; n: number }[];
+    /** Archives, books and places of the period, at the other filters. */
+    places: { place: DiaryPlace; n: number }[];
+}
+
+// ---------- the search ----------
+
+type Hit = (text: string) => boolean;
+const ALWAYS: Hit = () => true;
+const hits = new Map<string, Hit>();
+
+/**
+ * The diary's search (§21): every word typed must be in the item's text (any order), without regard to case
+ * and diacritics (`tokenize`, as the sections' searches); a long word forgives its last letter. Numbers are
+ * plain text here (the diary says no ids). The same function for the same text (the views' memo keeps).
+ */
+export function diaryHit(query: string): Hit {
+    const was = hits.get(query);
+    if (was) return was;
+    const toks: SearchToken[] = tokenize(query).map(t => (t.k === 'n' || t.k === 's' ? t : { k: 's', t: t.t }));
+    const hit: Hit = toks.length === 0 ? ALWAYS : (text: string) => matchDoc({ hay: foldSearch2(text) }, toks) !== null;
+    if (hits.size >= 20) hits.delete(hits.keys().next().value as string);
+    hits.set(query, hit);
+    return hit;
+}
+
+/** The search is on (a text with words). */
+const searching = (hit: Hit | undefined): hit is Hit => !!hit && hit !== ALWAYS;
+
+// ---------- what is searched ----------
+
+const join = (parts: (string | undefined)[]): string => parts.filter(Boolean).join(' ');
+
+function factWords(f: DiaryFact): string {
+    const facts = strings.research.changeWords.facts as Record<string, string>;
+    return join([f.label, facts[f.kind], f.kind, f.date, f.place, f.value, foundWhere(f)]);
+}
+
+function searchWords(q: DiarySearch): string {
+    const method = q.method ? (strings.live.diary.method as Record<string, string>)[q.method] : '';
+    return join([q.question, q.book, q.archive, method, q.years, q.pages]);
+}
+
+// ---------- the period's people ----------
+
+/** Names and years of everyone the period names (new people, about, owners of details). */
+interface Named { names: Map<string, string>; years: Map<string, string> }
+
+function namedIn(entries: readonly DiaryEntry[]): Named {
+    const names = new Map<string, string>();
+    const years = new Map<string, string>();
+    const note = (w: DiaryWho): void => {
+        if (!names.has(w.id)) names.set(w.id, w.name);
+        if (w.years && !years.has(w.id)) years.set(w.id, w.years);
+    };
+    for (const e of entries) {
+        e.persons.forEach(note);
+        e.about.forEach(note);
     }
+    for (const e of entries) {
+        for (const f of e.facts) if (f.name && !names.has(f.owner)) names.set(f.owner, f.name);
+    }
+    return { names, years };
+}
+
+// ---------- one filter context ----------
+
+interface Ctx {
+    pick: DiaryLinePick;
+    kinds: Set<DiaryKind> | null;
+    place: DiaryPlace | null;
+    placeFold: string;
+    person: string | null;
+    personFold: string;
+    hit: Hit | undefined;
+    named: Named;
+    /** Only the direction is chosen (the counts are the days' or the direction's own). */
+    plain: boolean;
+}
+
+function ctxOf(f: DiaryFilters, entries: readonly DiaryEntry[], hit: Hit | undefined): Ctx {
+    const named = namedIn(entries);
+    const person = f.person || null;
+    const kinds = f.kinds.length > 0 ? new Set(f.kinds) : null;
+    const h = searching(hit) ? hit : undefined;
+    return {
+        pick: f.line, kinds, place: f.place ?? null, placeFold: f.place ? foldSearch2(f.place.name) : '',
+        person, personFold: person ? foldSearch2(named.names.get(person) ?? '') : '',
+        hit: h, named, plain: !kinds && !f.place && !person && !h,
+    };
+}
+
+const kindOn = (c: Ctx, k: DiaryKind): boolean => !c.kinds || c.kinds.has(k);
+const hitOn = (c: Ctx, text: string): boolean => !c.hit || c.hit(text);
+const lineOn = (pick: DiaryLinePick, line: string | null): boolean =>
+    pick === 'all' || (pick === 'none' ? line === null : line === pick);
+
+/** A family's name "A & B" holds the person (by name, until the research says the partners: Q4). */
+function familyHolds(c: Ctx, name: string): boolean {
+    return !!c.personFold && name.split('&').some(part => foldSearch2(part) === c.personFold);
+}
+
+function factPersonOn(c: Ctx, f: DiaryFact): boolean {
+    if (!c.person) return true;
+    return f.owner === c.person || (f.owner.startsWith('F') && familyHolds(c, f.name));
+}
+
+function factPlaceOn(c: Ctx, f: DiaryFact): boolean {
+    if (!c.place) return true;
+    switch (c.place.kind) {
+        case 'archive': return f.where?.archive === c.place.name;
+        case 'book': return f.where?.book === c.place.name;
+        default: return !!f.place && foldSearch2(f.place).includes(c.placeFold);
+    }
+}
+
+/** The text a detail is searched by: its owner's name and years, then the detail. */
+function factText(c: Ctx, f: DiaryFact): string {
+    return join([c.named.names.get(f.owner), f.name, c.named.years.get(f.owner), factWords(f)]);
+}
+
+function factOn(c: Ctx, f: DiaryFact): boolean {
+    return kindOn(c, 'persons') && factPersonOn(c, f) && factPlaceOn(c, f) && hitOn(c, factText(c, f));
+}
+
+/** A new person kept: by a detail of it kept, else (no place chosen) by its own name and years. */
+function personOn(c: Ctx, w: DiaryWho, facts: readonly FoundFact[]): boolean {
+    if (!kindOn(c, 'persons')) return false;
+    if (c.person && w.id !== c.person) return false;
+    if (facts.length > 0) return true;
+    if (c.place) return false;
+    return hitOn(c, join([w.name, w.years]));
+}
+
+const aboutOn = (c: Ctx, e: DiaryEntry): boolean => !c.person || e.about.some(w => w.id === c.person);
+
+function searchPlaceOn(c: Ctx, q: DiarySearch): boolean {
+    if (!c.place) return true;
+    if (c.place.kind === 'archive') return q.archive === c.place.name;
+    if (c.place.kind === 'book') return q.book === c.place.name;
+    return false;
+}
+
+const isVain = (q: DiarySearch): boolean => q.result === 'negative' || q.result === 'inconclusive';
+
+/** A search kept: one in vain under "in vain"; any other only without a kind chosen (a session's search, §9). */
+function searchOn(c: Ctx, e: DiaryEntry, q: DiarySearch, vainOnly: boolean): boolean {
+    const vain = isVain(q);
+    if (vainOnly && !vain) return false;
+    if (vain ? !kindOn(c, 'vain') : !!c.kinds) return false;
+    return aboutOn(c, e) && searchPlaceOn(c, q) && hitOn(c, searchWords(q));
+}
+
+/** Waiting and Next go with the session's people; neither has an archive or a place. */
+const waitOn = (c: Ctx, e: DiaryEntry, text: string): boolean =>
+    kindOn(c, 'waiting') && aboutOn(c, e) && !c.place && hitOn(c, text);
+
+const isWaiting = (e: DiaryEntry): boolean => e.result === 'waiting-images' || e.task?.outcome === 'waiting';
+
+function changeOn(c: Ctx, ch: DiaryChangeIn): boolean {
+    if (!lineOn(c.pick, ch.line)) return false;
+    if (c.kinds && (ch.kind === 'other' || !c.kinds.has(ch.kind))) return false;
+    if (c.person && !ch.personRefs.includes(c.person)) return false;
+    if (c.place && !foldSearch2(ch.text).includes(c.placeFold)) return false;
+    return hitOn(c, ch.text);
+}
+
+/**
+ * A session that has something the filters keep (§9): a new person or detail, a search, or (unless its
+ * task was finished) waiting or its next step.
+ */
+function entryOn(c: Ctx, e: DiaryEntry, factsOf: ReadonlyMap<string, readonly FoundFact[]>, outcomes: Map<string, string | undefined>): boolean {
+    if (c.plain) return true;
+    if (e.facts.some(f => factOn(c, f))) return true;
+    if (e.persons.some(w => personOn(c, w, factsOf.get(w.id) ?? []))) return true;
+    if (e.searches.some(q => searchOn(c, e, q, false))) return true;
+    const open = !(e.task?.id && finished(outcomes.get(e.task.id)));
+    if (open && isWaiting(e) && waitOn(c, e, e.task?.what || firstSentence(e.summary))) return true;
+    return open && !!e.next && waitOn(c, e, e.next);
+}
+
+// ---------- the period's sessions ----------
+
+interface Dated { day: string; e: DiaryEntry }
+
+/** The sessions of the period oldest day first (all, and of the direction chosen), each in the data's order. */
+function datedOf(days: readonly DiaryDay[], pick: DiaryLinePick): { all: Dated[]; picked: Dated[]; chrono: DiaryDay[] } {
+    const chrono = [...days].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    const all: Dated[] = [];
+    const picked: Dated[] = [];
+    for (const d of chrono) {
+        for (const e of d.entries) all.push({ day: d.day, e });
+        for (const e of diaryEntriesOf(d, pick)) picked.push({ day: d.day, e });
+    }
+    return { all, picked, chrono };
+}
+
+/** The counts of the sessions kept (a direction or any other filter, §6). */
+function countsOfEntries(entries: readonly DiaryEntry[], persons: number, facts: number): DiaryCounts {
     const done = new Set<string>();
     const parked = new Set<string>();
     let cost: number | undefined;
@@ -128,105 +377,424 @@ function countsOf(day: DiaryDay, pick: DiaryLinePick, entries: DiaryEntry[], per
     };
 }
 
-function compose(day: DiaryDay, pick: DiaryLinePick): DiaryFound {
-    const entries = diaryEntriesOf(day, pick);
-    // New people: each once, in the order first named.
-    const persons: FoundPerson[] = [];
+/** All directions, no other filter: the days' own numbers, summed over the period. */
+function countsOfDays(days: readonly DiaryDay[], persons: number, facts: number): DiaryCounts {
+    let cost: number | undefined;
+    let partial = false;
+    let readers: number | undefined;
+    let sessions = 0;
+    let done = 0;
+    let parked = 0;
+    for (const d of days) {
+        sessions += d.sessions;
+        done += d.tasksDone;
+        parked += d.tasksParked;
+        if (d.costUsd !== undefined) cost = (cost ?? 0) + d.costUsd;
+        if (d.costPartial || d.costUsd === undefined) partial = true;
+        if (d.readersUsd !== undefined) readers = (readers ?? 0) + d.readersUsd;
+    }
+    return {
+        sessions, tasksDone: done, tasksParked: parked, persons, facts,
+        ...(cost !== undefined ? { costUsd: cost } : {}),
+        // One day: as it says; more: also when one of them said no cost.
+        costPartial: days.length === 1 ? !!days[0].costPartial : cost !== undefined && partial,
+        ...(readers !== undefined ? { readersUsd: readers } : {}),
+    };
+}
+
+function mergeVain(list: VainSearch[], index: Map<string, VainSearch>, q: DiarySearch): void {
+    const key = vainKey(q);
+    let v = index.get(key);
+    if (!v) {
+        v = { first: q, times: 0, pages: [], years: [], unclear: true };
+        index.set(key, v);
+        list.push(v);
+    }
+    v.times++;
+    if (q.pages && !v.pages.includes(q.pages)) v.pages.push(q.pages);
+    if (q.years && !v.years.includes(q.years)) v.years.push(q.years);
+    if (q.result === 'negative') v.unclear = false;
+}
+
+interface WaitingAt { task: WaitingTask; about: DiaryWho[] }
+
+/** Waiting: one row per task (a session without one: its own), unless the task was finished later; with its sessions' people. */
+function waitingOf(c: Ctx, picked: readonly Dated[], outcomes: Map<string, string | undefined>): WaitingAt[] {
+    const out: WaitingAt[] = [];
+    const of = new Map<string, WaitingAt>();
+    for (const { e } of picked) {
+        if (!isWaiting(e)) continue;
+        const taskId = e.task?.id;
+        if (taskId && finished(outcomes.get(taskId))) continue;
+        const what = e.task?.what || firstSentence(e.summary);
+        if (!waitOn(c, e, what)) continue;
+        const key = taskId ?? `session:${e.id || e.started}`;
+        const images = e.result === 'waiting-images';
+        const was = of.get(key);
+        if (was) {
+            was.task.images = images;
+            for (const w of e.about) if (!was.about.some(x => x.id === w.id)) was.about.push(w);
+            continue;
+        }
+        const row: WaitingAt = { task: { key, ...(taskId ? { taskId } : {}), what, images }, about: [...e.about] };
+        of.set(key, row);
+        out.push(row);
+    }
+    return out;
+}
+
+interface Composed extends DiaryFoundOf {
+    waitingAbout: DiaryWho[][];
+    /** Each search in vain kept, with its session's people. */
+    vainAt: { q: DiarySearch; about: DiaryWho[] }[];
+    /** The sessions the filters keep (all of the direction when only it is chosen). */
+    entriesKept: Dated[];
+}
+
+function compose(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], hit: Hit | undefined): Composed {
+    const { all, picked, chrono } = datedOf(days, f.line);
+    const c = ctxOf(f, all.map(x => x.e), hit);
+    // New people: each once, in the order first named (the oldest day first).
     const personOf = new Map<string, FoundPerson>();
-    for (const e of entries) {
+    const namedOn = new Map<string, string>();
+    for (const { day, e } of picked) {
         for (const w of e.persons) {
             if (personOf.has(w.id)) continue;
-            const p: FoundPerson = { who: w, facts: [], where: '' };
-            personOf.set(w.id, p);
-            persons.push(p);
+            personOf.set(w.id, { who: w, facts: [], where: '' });
+            namedOn.set(w.id, day);
         }
     }
-    // Details: to their new person, else to the known owner (in the order of its first detail).
+    // Details kept: to their new person, else to the known owner (in the order of its first detail).
     const known: FoundOwner[] = [];
     const ownerOf = new Map<string, FoundOwner>();
-    for (const e of entries) {
-        for (const f of e.facts) {
-            const ff: FoundFact = { fact: f, where: foundWhere(f) };
-            const p = personOf.get(f.owner);
+    const factDay = new Map<string, string>();
+    for (const { day, e } of picked) {
+        for (const fa of e.facts) {
+            if (!factOn(c, fa)) continue;
+            const ff: FoundFact = { fact: fa, where: foundWhere(fa), day };
+            if (!factDay.has(fa.owner)) factDay.set(fa.owner, day);
+            const p = personOf.get(fa.owner);
             if (p) {
                 p.facts.push(ff);
                 continue;
             }
-            let o = ownerOf.get(f.owner);
+            let o = ownerOf.get(fa.owner);
             if (!o) {
-                o = { owner: f.owner, name: f.name, family: f.owner.startsWith('F'), facts: [], where: '' };
-                ownerOf.set(f.owner, o);
+                o = { owner: fa.owner, name: fa.name, family: fa.owner.startsWith('F'), facts: [], where: '' };
+                ownerOf.set(fa.owner, o);
                 known.push(o);
             }
-            if (!o.name && f.name) o.name = f.name;
+            if (!o.name && fa.name) o.name = fa.name;
             o.facts.push(ff);
         }
     }
-    for (const p of persons) p.where = sharedWhere(p.facts);
-    for (const o of known) o.where = sharedWhere(o.facts);
+    const persons = [...personOf.values()].filter(p => personOn(c, p.who, p.facts));
+    const firstDay = new Map<string, string>();
+    for (const p of persons) {
+        p.where = sharedWhere(p.facts);
+        firstDay.set(p.who.id, factDay.get(p.who.id) ?? namedOn.get(p.who.id) ?? '');
+    }
+    for (const o of known) {
+        o.where = sharedWhere(o.facts);
+        firstDay.set(o.owner, factDay.get(o.owner) ?? '');
+    }
     // Searched in vain: nothing found or unclear; the same question in the same book once.
     const vain: VainSearch[] = [];
-    const vainOf = new Map<string, VainSearch>();
-    for (const e of entries) {
+    const vainIndex = new Map<string, VainSearch>();
+    const vainAt: { q: DiarySearch; about: DiaryWho[] }[] = [];
+    for (const { e } of picked) {
         for (const q of e.searches) {
-            if (q.result !== 'negative' && q.result !== 'inconclusive') continue;
-            const key = vainKey(q);
-            let v = vainOf.get(key);
-            if (!v) {
-                v = { first: q, times: 0, pages: [], years: [], unclear: true };
-                vainOf.set(key, v);
-                vain.push(v);
-            }
-            v.times++;
-            if (q.pages && !v.pages.includes(q.pages)) v.pages.push(q.pages);
-            if (q.years && !v.years.includes(q.years)) v.years.push(q.years);
-            if (q.result === 'negative') v.unclear = false;
+            if (!searchOn(c, e, q, true)) continue;
+            mergeVain(vain, vainIndex, q);
+            vainAt.push({ q, about: e.about });
         }
     }
-    // Waiting: one row per task (a session without one: its own), unless the task was finished later that day.
-    const outcomes = lastOutcomes(day);
-    const waiting: WaitingTask[] = [];
-    const waitOf = new Map<string, WaitingTask>();
-    for (const e of entries) {
-        if (e.result !== 'waiting-images' && e.task?.outcome !== 'waiting') continue;
-        const taskId = e.task?.id;
-        if (taskId && finished(outcomes.get(taskId))) continue;
-        const key = taskId ?? `session:${e.id || e.started}`;
-        const images = e.result === 'waiting-images';
-        const was = waitOf.get(key);
-        if (was) {
-            was.images = images;
-            continue;
-        }
-        const w: WaitingTask = { key, ...(taskId ? { taskId } : {}), what: e.task?.what || firstSentence(e.summary), images };
-        waitOf.set(key, w);
-        waiting.push(w);
-    }
-    // Next: each direction's last step said, unless its task was finished that day.
+    // How a task ended is told by all its sessions, whatever the filters.
+    const outcomes = lastOutcomes(all.map(x => x.e));
+    const waits = waitingOf(c, picked, outcomes);
+    // Next: each direction's last step said (and kept), unless its task was finished.
     const next: NextStep[] = [];
-    for (const g of lineOrder(entries)) {
-        const last = [...g.entries].reverse().find(e => e.next);
+    for (const g of lineOrder(picked.map(x => x.e))) {
+        const last = [...g.entries].reverse().find(e => !!e.next && waitOn(c, e, e.next));
         if (!last?.next) continue;
         if (last.task?.id && finished(outcomes.get(last.task.id))) continue;
         next.push({ line: g.line, next: last.next });
     }
+    const kept = changes.filter(ch => changeOn(c, ch));
     const facts = persons.reduce((n, p) => n + p.facts.length, 0) + known.reduce((n, o) => n + o.facts.length, 0);
-    return { persons, known, vain, waiting, next, counts: countsOf(day, pick, entries, persons.length, facts) };
+    const factsOf = new Map([...personOf].map(([id, p]) => [id, p.facts]));
+    const entriesKept = c.plain ? picked : picked.filter(x => entryOn(c, x.e, factsOf, outcomes));
+    const counts = c.plain && f.line === 'all'
+        ? countsOfDays(chrono, persons.length, facts)
+        : countsOfEntries(entriesKept.map(x => x.e), persons.length, facts);
+    return {
+        persons, known, vain, waiting: waits.map(w => w.task), next, counts,
+        sources: kept.filter(ch => ch.kind === 'sources'), stories: kept.filter(ch => ch.kind === 'stories'), firstDay,
+        waitingAbout: waits.map(w => w.about), vainAt, entriesKept,
+    };
 }
 
-const memo = new WeakMap<DiaryDay, Map<string, DiaryFound>>();
+// ---------- the memo ----------
+
+interface MemoSlot { days: readonly DiaryDay[]; changes: readonly DiaryChangeIn[]; key: string; hit: Hit | undefined; value: unknown }
+const memoSlots: MemoSlot[] = [];
+/** Enough for the chips of a big period (each kind, direction and place is one) and switching back and forth. */
+const MEMO_MAX = 160;
+
+const filtersKey = (f: DiaryFilters): string =>
+    JSON.stringify([f.line, [...f.kinds].sort(), f.place?.kind ?? '', f.place?.name ?? '', f.person ?? '']);
+
+const sameList = <T>(a: readonly T[], b: readonly T[]): boolean => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
+
+/** Worked out once for the same days, changes, filters, search and language (switching back and forth computes nothing). */
+function memo<T>(op: string, days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], hit: Hit | undefined, compute: () => T): T {
+    const h = searching(hit) ? hit : undefined;
+    const key = `${op}\n${getCurrentLanguage()}\n${filtersKey(f)}`;
+    const i = memoSlots.findIndex(s => s.key === key && s.hit === h && s.changes === changes && sameList(s.days, days));
+    if (i >= 0) {
+        const slot = memoSlots[i];
+        if (i > 0) {
+            memoSlots.splice(i, 1);
+            memoSlots.unshift(slot);
+        }
+        return slot.value as T;
+    }
+    const value = compute();
+    memoSlots.unshift({ days: [...days], changes, key, hit: h, value });
+    if (memoSlots.length > MEMO_MAX) memoSlots.length = MEMO_MAX;
+    return value;
+}
+
+const NO_CHANGES: readonly DiaryChangeIn[] = Object.freeze([]);
+
+const composed = (days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], hit: Hit | undefined): Composed =>
+    memo('compose', days, f, changes, hit, () => compose(days, f, changes, hit));
+
+// ---------- what the views draw ----------
+
+/**
+ * "What happened" over a period (days newest first, as read): the days' sessions folded as for one day (a
+ * person new on one day and given details on another is one new person with all of them). With only All,
+ * the counts are the days' own summed; a direction or any other filter counts the sessions it keeps (§6).
+ * The sources and stories are the changes of that kind the filters keep (`changes`: the period's already).
+ */
+export function diaryFoundOf(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], hit?: Hit): DiaryFoundOf {
+    const x = composed(days, f, changes, hit);
+    return {
+        persons: x.persons, known: x.known, vain: x.vain, waiting: x.waiting, next: x.next, counts: x.counts,
+        sources: x.sources, stories: x.stories, firstDay: x.firstDay,
+    };
+}
+
+/** The sessions the filters keep, by day newest first (a day without one left out): the Sessions view's rows (§9). */
+export function diarySessionsOf(days: readonly DiaryDay[], f: DiaryFilters, hit?: Hit): { day: string; entries: DiaryEntry[] }[] {
+    const kept = composed(days, f, NO_CHANGES, hit).entriesKept;
+    const out: { day: string; entries: DiaryEntry[] }[] = [];
+    for (const { day, e } of kept) {
+        let g = out.find(x => x.day === day);
+        if (!g) {
+            g = { day, entries: [] };
+            out.unshift(g);
+        }
+        g.entries.push(e);
+    }
+    return out;
+}
+
+/** The changes the filters keep (the Changes view, §18), in their order. */
+export function diaryChangesOf(changes: readonly DiaryChangeIn[], f: DiaryFilters, hit?: Hit): DiaryChangeIn[] {
+    const c = ctxOf(f, [], hit);
+    return changes.filter(ch => changeOn(c, ch));
+}
+
+type Row = DiaryPersonRow & { vainIndex: Map<string, VainSearch> };
+
+function byPerson(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], hit: Hit | undefined): DiaryByPerson {
+    const x = composed(days, f, changes, hit);
+    const named = namedIn(days.flatMap(d => d.entries));
+    const rows = new Map<string, Row>();
+    const rowOf = (id: string, who: DiaryWho | null, family = id.startsWith('F')): Row => {
+        let r = rows.get(id);
+        if (!r) {
+            const name = who?.name || named.names.get(id) || '';
+            const years = who?.years ?? named.years.get(id);
+            r = {
+                who: name ? { id, name, ...(years ? { years } : {}) } : null,
+                family, isNew: false, facts: [], sources: [], stories: [], vain: [], waiting: [], vainIndex: new Map(),
+            };
+            rows.set(id, r);
+        }
+        return r;
+    };
+    for (const p of x.persons) {
+        const r = rowOf(p.who.id, p.who, false);
+        r.isNew = true;
+        r.facts.push(...p.facts);
+    }
+    for (const o of x.known) rowOf(o.owner, { id: o.owner, name: o.name }, o.family).facts.push(...o.facts);
+    const only = f.person || null;
+    const targets = (ids: readonly string[]): string[] => [...new Set(ids)].filter(id => !only || id === only);
+    const none: DiaryByPerson['none'] = { sources: [], stories: [], vain: [], waiting: [] };
+    const noneVain = new Map<string, VainSearch>();
+    for (const { q, about } of x.vainAt) {
+        if (about.length === 0) mergeVain(none.vain, noneVain, q);
+        for (const id of targets(about.map(w => w.id))) {
+            const r = rowOf(id, about.find(w => w.id === id) ?? null);
+            mergeVain(r.vain, r.vainIndex, q);
+        }
+    }
+    x.waiting.forEach((w, i) => {
+        const about = x.waitingAbout[i];
+        if (about.length === 0) none.waiting.push(w);
+        for (const id of targets(about.map(a => a.id))) rowOf(id, about.find(a => a.id === id) ?? null).waiting.push(w);
+    });
+    for (const ch of x.sources) {
+        if (ch.personRefs.length === 0) none.sources.push(ch);
+        for (const id of targets(ch.personRefs)) rowOf(id, null).sources.push(ch);
+    }
+    for (const ch of x.stories) {
+        if (ch.personRefs.length === 0) none.stories.push(ch);
+        for (const id of targets(ch.personRefs)) rowOf(id, null).stories.push(ch);
+    }
+    const lang = getCurrentLanguage();
+    const size = (r: DiaryPersonRow): number => r.facts.length + r.sources.length + r.stories.length + r.vain.length + r.waiting.length;
+    const persons: DiaryPersonRow[] = [...rows.values()]
+        .filter(r => r.isNew || size(r) > 0)
+        .map(r => ({ who: r.who, family: r.family, isNew: r.isNew, facts: r.facts, sources: r.sources, stories: r.stories, vain: r.vain, waiting: r.waiting }))
+        .sort((a, b) => b.facts.length - a.facts.length || size(b) - size(a)
+            || (a.who?.name ?? '').localeCompare(b.who?.name ?? '', lang) || (a.who?.id ?? '').localeCompare(b.who?.id ?? ''));
+    return { persons, none };
+}
+
+/**
+ * "By person" (§18): one row per person or family with its details, sources, stories, searches in vain and
+ * waiting tasks of the period. A search in vain and a waiting task go to each person its session was about,
+ * a source or a story to each person it names (with a person chosen: only to that one); what is about no
+ * person is in `none`, so nothing is lost. Rows: most details first, then most items, then by name.
+ */
+export function diaryByPerson(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], hit?: Hit): DiaryByPerson {
+    return memo('byPerson', days, f, changes, hit, () => byPerson(days, f, changes, hit));
+}
+
+// ---------- the chips' numbers ----------
+
+/** The rows a kind chip stands for in a view (that kind alone chosen, the other filters kept). */
+function kindCount(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], view: DiaryView, hit: Hit | undefined, k: DiaryKind): number {
+    const g: DiaryFilters = { ...f, kinds: [k] };
+    if (view === 'changes') return k === 'vain' || k === 'waiting' ? 0 : diaryChangesOf(changes, g, hit).length;
+    if (view === 'sessions') return k === 'sources' || k === 'stories' ? 0 : composed(days, g, NO_CHANGES, hit).entriesKept.length;
+    const x = composed(days, g, changes, hit);
+    switch (k) {
+        case 'persons': return x.persons.length + x.known.length;
+        case 'sources': return x.sources.length;
+        case 'stories': return x.stories.length;
+        case 'vain': return x.vain.length;
+        default: return x.waiting.length;
+    }
+}
+
+/** A direction's or a place's number in a view: new people (direction) or what is kept (place), sessions, changes. */
+function viewCount(days: readonly DiaryDay[], g: DiaryFilters, changes: readonly DiaryChangeIn[], view: DiaryView, hit: Hit | undefined, unit: 'line' | 'place'): number {
+    if (view === 'changes') return diaryChangesOf(changes, g, hit).length;
+    if (view === 'sessions') return composed(days, g, NO_CHANGES, hit).entriesKept.length;
+    const x = composed(days, g, changes, hit);
+    if (unit === 'line') return x.persons.length;
+    return x.vain.length + x.counts.facts + x.sources.length + x.stories.length;
+}
+
+const PLACE_ORDER: Record<DiaryPlace['kind'], number> = { archive: 0, book: 1, place: 2 };
+
+/**
+ * The chips' numbers (§20, §10): each kind with that kind alone at the other filters; each direction of the
+ * period at the other filters (What happened and By person: its new people; Sessions: sessions; Changes:
+ * changes); each archive, book and place of the period's sessions (by kind, the most first).
+ */
+export function diaryFilterCounts(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], view: DiaryView, hit?: Hit): DiaryFilterCounts {
+    return memo(`counts:${view}`, days, f, changes, hit, () => {
+        const kinds = Object.fromEntries(DIARY_KINDS.map(k => [k, kindCount(days, f, changes, view, hit, k)])) as Record<DiaryKind, number>;
+        const { all, picked } = datedOf(days, f.line);
+        const lines: { key: string; name: string; n: number }[] = [];
+        const seen = new Set<string>();
+        const addLine = (key: string, name: string): void => {
+            if (seen.has(key)) return;
+            seen.add(key);
+            lines.push({ key, name, n: viewCount(days, { ...f, line: key }, changes, view, hit, 'line') });
+        };
+        for (const g of lineOrder(all.map(x => x.e))) if (g.line) addLine(g.line.id, g.line.name);
+        if (view === 'changes') for (const ch of changes) if (ch.line) addLine(ch.line, ch.line);
+        if (all.some(x => x.e.line === null) || (view === 'changes' && changes.some(ch => ch.line === null))) addLine('none', '');
+        const found = new Map<string, DiaryPlace>();
+        const note = (kind: DiaryPlace['kind'], name: string | undefined): void => {
+            if (name && !found.has(`${kind}\n${name}`)) found.set(`${kind}\n${name}`, { kind, name });
+        };
+        for (const { e } of picked) {
+            for (const q of e.searches) {
+                note('archive', q.archive);
+                note('book', q.book);
+            }
+            for (const fa of e.facts) {
+                note('archive', fa.where?.archive);
+                note('book', fa.where?.book);
+                note('place', fa.place);
+            }
+        }
+        const lang = getCurrentLanguage();
+        const places = [...found.values()]
+            .map(place => ({ place, n: viewCount(days, { ...f, place }, changes, view, hit, 'place') }))
+            .sort((a, b) => PLACE_ORDER[a.place.kind] - PLACE_ORDER[b.place.kind] || b.n - a.n || a.place.name.localeCompare(b.place.name, lang));
+        return { kinds, lines, places };
+    });
+}
+
+// ---------- one day (story 5) ----------
+
+const dayMemo = new WeakMap<DiaryDay, Map<string, DiaryFound>>();
 
 /** What happened on a day for the filter's choice (worked out once per day and choice). */
 export function diaryFound(day: DiaryDay, pick: DiaryLinePick): DiaryFound {
-    let byPick = memo.get(day);
+    let byPick = dayMemo.get(day);
     if (!byPick) {
         byPick = new Map();
-        memo.set(day, byPick);
+        dayMemo.set(day, byPick);
     }
     let found = byPick.get(pick);
     if (!found) {
-        found = compose(day, pick);
+        const x = compose([day], { line: pick, kinds: [] }, NO_CHANGES, undefined);
+        found = { persons: x.persons, known: x.known, vain: x.vain, waiting: x.waiting, next: x.next, counts: x.counts };
         byPick.set(pick, found);
     }
     return found;
+}
+
+// ---------- the research's changes ----------
+
+/** A change of the overview's list as the app keeps it (`LiveChangeItem`): its people by the tree's ids. */
+export interface DiaryChangeSource {
+    text: string;
+    at: string;
+    kind: DiaryChangeIn['kind'];
+    personIds: readonly string[];
+    /** The direction it was for (G…). */
+    research?: string;
+}
+
+/** A change for the diary: its people by their research ids (the tree's REFN, P…; a person made here has none). */
+export function diaryChangeOf(c: DiaryChangeSource, refOf: (personId: string) => string | null | undefined): DiaryChangeIn {
+    const refs: string[] = [];
+    for (const id of c.personIds) {
+        const ref = researchPersonRef(refOf(id));
+        if (ref && !refs.includes(ref)) refs.push(ref);
+    }
+    return { text: c.text, at: c.at, kind: c.kind, personRefs: refs, line: c.research && /^G\d{1,9}$/.test(c.research) ? c.research : null };
+}
+
+const changesMemo = new WeakMap<readonly DiaryChangeSource[], { persons: unknown; out: DiaryChangeIn[] }>();
+
+/** The overview's changes for the diary by the tree's persons (the same list back for the same changes and persons). */
+export function diaryChangesIn(items: readonly DiaryChangeSource[], persons: Readonly<Record<string, { refn?: string } | undefined>>): DiaryChangeIn[] {
+    const was = changesMemo.get(items);
+    if (was && was.persons === persons) return was.out;
+    const out = items.map(c => diaryChangeOf(c, id => persons[id]?.refn));
+    changesMemo.set(items, { persons, out });
+    return out;
 }
