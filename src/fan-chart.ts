@@ -32,7 +32,7 @@ import {
 } from './fan-colors.js';
 import { assignFanRodColors, fanRodLegend, fanRodSides, FanRodAssignment } from './fan-rod-assign.js';
 import {
-    FanLabelSizes, FanMeasure, fanScreenSizes, fanPrintSizes, fanBaseSize, defaultFanMeasure, fanLabelBox, fitFanLabel, fitFanSectorLabel,
+    FanLabelSizes, FanMeasure, fanScreenSizes, fanPrintSizes, fanBaseSize, defaultFanMeasure, fanLabelBox, fanBandLabelBoxes, fitFanLabel, fitFanSectorLabel,
     fanLabelSvg, fanCenteredRowsSvg, fanFocusFallbackRows, fanRadialRotation, fanYears, FanLabelBox, FanContent,
     FanLabel, sameFanText,
 } from './fan-labels.js';
@@ -892,10 +892,12 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
         if (s.kind === 'partner' && !p) {
             let label = '';
             if (withLabels && inView(s)) {
-                const box = fanLabelBox(s, ppu);
-                const fs = Math.max(sizes.min, Math.min(10, box.cross / 1.1));
-                if (box.curved && box.cross >= sizes.min && measure(strings.fan.unknownPartner, fs, false) <= box.len) {
-                    label = fanLabelSvg({ rows: [{ text: strings.fan.unknownPartner, fs, bold: false }], level: 4 }, box, ppu, labelOpts);
+                for (const box of fanBandLabelBoxes(s, ppu)) {
+                    const fs = Math.max(sizes.min, Math.min(10, box.cross / 1.1));
+                    if (box.cross >= sizes.min && measure(strings.fan.unknownPartner, fs, false) <= box.len) {
+                        label = fanLabelSvg({ rows: [{ text: strings.fan.unknownPartner, fs, bold: false }], level: 4 }, box, ppu, labelOpts);
+                        break;
+                    }
                 }
             }
             body.push(`<g class="fan-sector unknown fan-partner fan-unknown-partner${hl ? ' fan-hl-dim' : ''}" data-fan-key="${s.key}" data-fan-kind="partner">`
@@ -915,26 +917,36 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
         if (rep) extra.push(strings.fan.repeatsShownBefore);
         let label = '';
         if (withLabels && inView(s)) {
-            const box = fanLabelBox(s, ppu);
             // The text comes first (K2.7, K2.8): a portrait only where the label says beside it
             // just what it says without one; else the sector as without portraits.
             const por = portraitOf(p, s);
             if (s.kind === 'partner') {
-                // A thin band: one light row along the arc, the name or the surname.
+                // A thin band: one light row, the name or the surname, along the arc, or along the
+                // radius where that says more (a narrow band zoomed in, 1201).
                 // A file read by zooming in (1129): a band too thin for the minimum still names the partner, smaller.
                 const row = (b: FanLabelBox, lo = sizes.min): FanLabel | null => {
-                    if (!b.curved || b.cross < lo) return null;
+                    if (b.cross < lo) return null;
                     const fs = Math.max(lo, Math.min(10, b.cross / 1.1));
                     const lab = fitFanLabel(p, { ...b, cross: fs * 1.18 }, { base: fs, min: fs, protect: prot, repeat: rep, measure });
                     return lab && lab.level >= 4
                         ? { rows: lab.rows.slice(0, 1).map(r => ({ ...r, bold: false })), level: lab.level }
                         : null;
                 };
-                const plain = row(box) ?? (opts.textFloor != null && opts.textFloor < sizes.min ? row(box, opts.textFloor) : null);
-                const pbox = por && plain ? por.box(box) : null;
+                const best = (lo?: number): { label: FanLabel; box: FanLabelBox } | null => {
+                    let out: { label: FanLabel; box: FanLabelBox } | null = null;
+                    for (const b of fanBandLabelBoxes(s, ppu)) {
+                        const l = row(b, lo);
+                        if (l && (!out || l.level < out.label.level)) out = { label: l, box: b };
+                    }
+                    return out;
+                };
+                const found = best() ?? (opts.textFloor != null && opts.textFloor < sizes.min ? best(opts.textFloor) : null);
+                const plain = found?.label ?? null;
+                const box = found?.box;
+                const pbox = por && plain && box ? por.box(box) : null;
                 const prow = pbox ? row(pbox) : null;
                 if (por && pbox && prow && sameFanText(prow, plain!)) label = por.svg(pbox) + fanLabelSvg(prow, pbox, ppu, labelOpts);
-                else if (plain) label = fanLabelSvg(plain, box, ppu, labelOpts);
+                else if (plain && box) label = fanLabelSvg(plain, box, ppu, labelOpts);
             } else {
                 const lopts = {
                     base: fanBaseSize(sizes, 'desc', s.depth) + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop,

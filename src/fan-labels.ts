@@ -243,6 +243,21 @@ export function fanLabelBoxTurned(s: FanSectorShape, ppu: number): FanLabelBox |
     return orientedBox(s, ppu, !chosen.curved, chosen.anchor, chosen.aspan);
 }
 
+/**
+ * The boxes a partner band of the two-way fan may write its one row in: along
+ * its arc first (whatever fanLabelBox chose: across a band of a few px no
+ * text goes), then along its radius (a sector under 120°). A narrow band, or
+ * one beside the horizontal, where fanLabelBox gives neither, still names the
+ * partner where a row fits: upright along the arc, or along the radius once
+ * zoomed in (1201: such a band beside a column of children stayed bare while
+ * the rings around it had their names).
+ */
+export function fanBandLabelBoxes(s: FanSectorShape, ppu: number): FanLabelBox[] {
+    const chosen = fanLabelBox(s, ppu);
+    const arc = chosen.curved ? chosen : orientedBox(s, ppu, true, chosen.anchor, chosen.aspan);
+    return s.hi - s.lo >= 120 ? [arc] : [arc, orientedBox(s, ppu, false, chosen.anchor, chosen.aspan)];
+}
+
 /** The rotation of a radial label: along the radius, never upside down — §4.3. */
 export function fanRadialRotation(mid: number): number {
     const m = normAngle(mid);
