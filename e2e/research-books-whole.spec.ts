@@ -178,6 +178,35 @@ test.describe('The whole book of an archive', () => {
         expect(b.books!.whole!.fixPosts.at(-1)).toEqual({ archive: HOST, do: 'undo' });
     });
 
+    test('Fix and Undo wait while the word is being written: disabled with the saving note, then the preview opens (1201 N3)', async ({ page }) => {
+        const b = await setup(page, { archives: [archive({ fix: 2, undoable: 1 })] });
+        await openBooks(page);
+        let release = (): void => {};
+        b.books!.whole!.hold = new Promise<void>(r => { release = r; });
+        await opt(page, 'no').click();
+        const fix = row(page).locator('[data-whole-act="fix"]');
+        const undo = row(page).locator('[data-whole-act="undo"]');
+        const note = row(page).locator('.research-stories-note');
+        await expect(note).toHaveText('Saving to the research…');
+        await expect(fix).toBeDisabled();
+        await expect(undo).toBeDisabled();
+        // The reason in view and said to a screen reader: the saving note.
+        const busyId = await note.getAttribute('id');
+        expect(busyId).toBeTruthy();
+        await expect(fix).toHaveAttribute('aria-describedby', busyId!);
+        await expect(undo).toHaveAttribute('aria-describedby', busyId!);
+        // A press meanwhile reads no preview (it would be lost to the answer).
+        await fix.click({ force: true });
+        expect(b.books!.whole!.fixPosts).toEqual([]);
+        release();
+        await expect(note).toHaveText(/The research confirmed\./);
+        await expect(fix).toBeEnabled();
+        await expect(fix).not.toHaveAttribute('aria-describedby', /./);
+        await fix.click();
+        await expect(row(page).locator('.research-books-whole-preview .waiting-audit__chg--fix')).toHaveCount(2);
+        expect(b.books!.whole!.fixPosts).toEqual([{ archive: HOST, do: 'preview' }]);
+    });
+
     test('changed since the preview: read again and said; then fixed with the new stamp', async ({ page }) => {
         const b = await setup(page, { archives: [archive({ fix: 2 })] });
         await openBooks(page);

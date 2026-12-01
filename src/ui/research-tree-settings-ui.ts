@@ -1726,7 +1726,8 @@ export const researchTreeSettingsMethods = uiModule({
         const rid = whole.rid;
         const ctx = this.historyManageContext();
         const base = ctx?.researchId === rid ? ctx.base : null;
-        if (!base || whole.fix.has(h)) return;
+        // Not while the archive's word is being written: its answer would take the preview's place (1201 N3).
+        if (!base || whole.fix.has(h) || whole.busy.has(h)) return;
         whole.note.delete(h);
         whole.fix.set(h, { phase: 'loading' });
         this.renderResearchBooksRow(true);

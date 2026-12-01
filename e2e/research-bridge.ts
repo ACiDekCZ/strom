@@ -141,6 +141,8 @@ export interface FakeBridge {
             reply?: { status: number; body: unknown }; fixReply?: { status: number; body: unknown };
             /** The status lags behind a switch (as the research's does for a few seconds): the answer says it, the status not yet. */
             lag?: boolean;
+            /** The answer to `POST /books/whole` held until this settles (a slow write; the row says it is saving). */
+            hold?: Promise<void>;
         };
     };
     /**
@@ -2552,6 +2554,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             let body: Record<string, unknown> = {};
             try { body = JSON.parse(route.request().postData() ?? '{}'); } catch { /* keep empty */ }
             w.posts.push(body);
+            if (w.hold) await w.hold;
             if (w.reply) return json(w.reply.status, w.reply.body);
             const archives = (b.books.books.archives ?? []) as Record<string, unknown>[];
             const a = archives.find(x => x.host === body.archive);

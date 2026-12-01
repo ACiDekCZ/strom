@@ -119,15 +119,19 @@ function wholeArchiveHtml(r: WholeArchiveRow, up: boolean): string {
         + ` aria-checked="${c === choice}" tabindex="${c === choice ? 0 : -1}"${off}>${esc(label)}</button>`).join('');
     const facts = [W.terms(a.how, a.zip, a.login), a.own ? W.own(r.ownDate, a.own.by) : ''].filter(Boolean).join(' ');
     const n = r.note;
+    // While the word is being written, Fix and Undo wait for the research's answer (their counts are of the state
+    // before it; a preview read meanwhile would be lost to the answer, 1201 N3): disabled, the note saying why.
+    const busyId = `research-books-whole-busy-${hostKey(a.host)}`;
+    const act = !up ? ' disabled' : r.busy ? ` disabled aria-describedby="${busyId}"` : '';
     const note = r.busy
-        ? `<p class="research-stories-note research-readtask-note" role="status"><i class="busy-spin" aria-hidden="true"></i><span>${esc(strings.treeSettings.rtBusy)}</span></p>`
+        ? `<p class="research-stories-note research-readtask-note" id="${busyId}" role="status"><i class="busy-spin" aria-hidden="true"></i><span>${esc(strings.treeSettings.rtBusy)}</span></p>`
         : !n ? '' : `<p class="research-stories-note research-readtask-note${n.ok ? ' is-ok' : ''}" role="status">${n.ok ? '<span class="research-readtask-ok" aria-hidden="true">✓</span>' : ''}`
             + `<span>${esc(n.text)}</span>${n.retry ? ` <button type="button" class="link-button" data-whole-act="retry">${esc(strings.treeSettings.booksRetry)}</button>` : ''}</p>`;
     const fixOpen = !!r.fix;
     const fixBtn = r.fixAllowed && a.fix > 0 && !fixOpen
-        ? `<button type="button" class="research-books-whole-fix" data-whole-act="fix"${!up ? ' disabled' : ''}>${esc(W.fix(a.fix))}</button>` : '';
+        ? `<button type="button" class="research-books-whole-fix" data-whole-act="fix"${act}>${esc(W.fix(a.fix))}</button>` : '';
     const undoBtn = r.fixAllowed && a.undoable > 0 && !fixOpen
-        ? `<button type="button" class="link-button research-books-whole-undo" data-whole-act="undo"${!up ? ' disabled' : ''}>${esc(W.undo(a.undoable))}</button>` : '';
+        ? `<button type="button" class="link-button research-books-whole-undo" data-whole-act="undo"${act}>${esc(W.undo(a.undoable))}</button>` : '';
     const hint = a.fix > 0 && r.fixAllowed && !fixOpen ? `<p class="settings-desc research-books-whole-hint">${esc(W.fixHint(a.fix))}</p>` : '';
     return `<div class="research-books-archive" data-archive="${esc(a.host)}">
                 <span class="settings-name research-books-archive-name">${esc(name)}</span>
