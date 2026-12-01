@@ -671,6 +671,8 @@ describe('a shared event on the family timeline (spec 085 §2e)', () => {
         expect(svg.match(/class="tl-shared-label"/g)).toHaveLength(1);
         // On screen the hover card names the mark (spec 128 §5); the poster keeps the system title.
         expect(svg).not.toContain('<title>');
+        // A screen reader still hears the whole label and the persons.
+        expect(svg).toContain('<g class="tl-shared-tip" role="img" aria-label="Census 1921: Sudivoj X, Radegunda X, Bohuchval X">');
         const poster = buildTimelineSvg(model, { esc, width: 1440, rowH: 30, labelW: 160, mode: 'poster' });
         expect(poster).toContain('<title>Census 1921: Sudivoj X, Radegunda X, Bohuchval X</title>');
         expect(svg).toMatch(/class="tl-shared-label"[^>]*>Census 1921<\/text>/);

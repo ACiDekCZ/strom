@@ -269,7 +269,7 @@ test.describe('Census records: a household from the research', () => {
         await expect(page.locator('#timeline-container .timeline-bar').first()).toBeVisible();
         const mark = page.locator('#timeline-container g.tl-shared[data-share="k7Qm2Rx9"]');
         await expect(mark).toHaveCount(1);
-        await expect(mark.locator('title')).toHaveText('Census 1857: Josef Fíšek, Anna Svobodová');
+        await expect(mark.locator('.tl-shared-tip')).toHaveAttribute('aria-label', 'Census 1857: Josef Fíšek, Anna Svobodová');
         await expect(page.locator('#timeline-container .tl-hist-row')).toHaveCount(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     });

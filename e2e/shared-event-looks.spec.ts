@@ -115,7 +115,7 @@ test.describe('the family timeline: labels of shared events beside each other (A
                 if (width !== 390) expect(t).toBe(whole);
                 else expect(t === whole || (t!.endsWith('…') && whole.startsWith(t!.slice(0, -1)))).toBe(true);
             }
-            await expect(tl.locator('.tl-shared-tip title').first()).toHaveText(/^Census 1921: /);
+            await expect(tl.locator('.tl-shared-tip').first()).toHaveAttribute('aria-label', /^Census 1921: /);
             expect(await labelClashes(page)).toEqual([]);
             // Each label stays beside its own mark.
             const apart = await tl.evaluate(root => [...root.querySelectorAll('.tl-shared')].map(g => {

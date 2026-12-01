@@ -524,9 +524,12 @@ function sharedMarkSvg(g: SharedMarkGeom, spot: SharedLabelSpot | null, rows: re
         ? `<text class="tl-shared-label" x="${spot.x1.toFixed(1)}" y="${spot.baseline.toFixed(1)}" text-anchor="start">${esc(spot.text)}</text>`
         : '';
     // On screen the hover card names the persons (spec 128 §5); the poster keeps its title.
-    const tip = opts.mode === 'screen' ? '' : `<title>${esc(`${g.label}: ${who}`)}</title>`;
+    // A screen reader still hears the whole label and the persons.
+    const whole = esc(`${g.label}: ${who}`);
+    const tip = opts.mode === 'screen' ? '' : `<title>${whole}</title>`;
+    const named = opts.mode === 'screen' ? ` role="img" aria-label="${whole}"` : '';
     return `<g class="tl-shared" data-share="${esc(m.shareId)}"><g class="tl-shared-bars" pointer-events="none">${links}${bars}</g>`
-        + `<g class="tl-shared-tip">${tip}${text}</g></g>`;
+        + `<g class="tl-shared-tip"${named}>${tip}${text}</g></g>`;
 }
 
 /**
