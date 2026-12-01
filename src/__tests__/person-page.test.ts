@@ -1964,8 +1964,8 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         expect(html).toContain('data-fan-zoom ');
         for (const act of ['in', 'out', 'fit']) expect(html).toContain(`data-fan-zoom-act="${act}"`);
         expect(html).toMatch(/<div class="pp-anc-hint" data-fan-zoom-hint hidden aria-live="polite" data-mac="[^"]*⌘[^"]*">[^<]*Ctrl/);
-        expect(html).toContain('<p class="pp-anc-tap">Klepnutím na osobu ve vějíři se otevře její stránka.</p>');
-        expect(anc(body(fiskTree(), { fan: { shape: 'half' } }))).toContain('<p class="pp-anc-tap">Klepnutím na předka se otevře jeho stránka.</p>');
+        expect(html).toContain('<p class="pp-anc-tap">Klepnutí na osobu ve vějíři ukáže nabídku s její stránkou.</p>');
+        expect(anc(body(fiskTree(), { fan: { shape: 'half' } }))).toContain('<p class="pp-anc-tap">Klepnutí na předka ukáže nabídku s jeho stránkou.</p>');
         expect(html).not.toContain('<a href=');
         expect(html).toContain('[data-theme="dark"]');
     });

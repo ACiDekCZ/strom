@@ -1769,7 +1769,7 @@ test.describe('a phone', () => {
         await expect(fan.locator('[data-fan-zoom-act="fit"]')).toBeVisible();
         await expect(fan.locator('[data-fan-zoom-act="in"]')).toBeHidden();
         await expect(fan.locator('[data-fan-zoom-act="out"]')).toBeHidden();
-        await expect(w.locator('#pp-sec-ancestors .pp-anc-tap')).toHaveText('Tapping an ancestor opens their page.');
+        await expect(w.locator('#pp-sec-ancestors .pp-anc-tap')).toHaveText('Tapping an ancestor shows a menu with their page.');
         expect(await w.locator('.pp-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
         const mother = fan.locator('.fan-sector[data-fan-ahnentafel="3"] text').first();
         const mb = (await mother.boundingBox())!;
@@ -1792,7 +1792,7 @@ test.describe('a phone', () => {
         const w = win(page);
         const sec = w.locator('#pp-sec-ancestors');
         await expect(sec.locator('svg.fan-svg')).toHaveAttribute('data-fan-shape', 'two');
-        await expect(sec.locator('.pp-anc-tap')).toHaveText('Tapping a person in the fan opens their page.');
+        await expect(sec.locator('.pp-anc-tap')).toHaveText('Tapping a person in the fan shows a menu with their page.');
         const fan = sec.locator('.pp-anc-fan');
         await fan.scrollIntoViewIfNeeded();
         await fan.locator('[data-fan-zoom-act="fit"]').tap();

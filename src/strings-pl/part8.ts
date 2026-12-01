@@ -615,11 +615,11 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         },
         ancestors: {
             meta: (gens: number, people: number) => `${nPl(gens, 'pokolenie', 'pokolenia', 'pokoleń')} · ${nPl(people, 'osoba', 'osoby', 'osób')}`,
-            tapHint: 'Stuknięcie przodka otwiera jego stronę.',
+            tapHint: 'Stuknięcie przodka pokazuje menu z jego stroną.',
             fanLabel: 'Wachlarz przodków',
             metaTwo: (up: number, down: number, people: number) =>
                 `${nPl(up, 'pokolenie', 'pokolenia', 'pokoleń')} przodków · ${nPl(down, 'pokolenie', 'pokolenia', 'pokoleń')} potomków · ${nPl(people, 'osoba', 'osoby', 'osób')}`,
-            tapHintTwo: 'Stuknięcie osoby w wachlarzu otwiera jej stronę.',
+            tapHintTwo: 'Stuknięcie osoby w wachlarzu pokazuje menu z jej stroną.',
             fanLabelTwo: 'Wachlarz przodków i potomków',
             titleTwo: 'Przodkowie i potomkowie',
             shapeLabel: 'Kształt wachlarza',

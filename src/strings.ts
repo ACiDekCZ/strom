@@ -11397,12 +11397,12 @@ const stringsEN = {
         /** The Ancestors section (spec 029 §8): a half-circle fan of four generations. */
         ancestors: {
             meta: (gens: number, people: number) => `${nEn(gens, 'generation', 'generations')} · ${nEn(people, 'person', 'people')}`,
-            tapHint: 'Tapping an ancestor opens their page.',
+            tapHint: 'Tapping an ancestor shows a menu with their page.',
             fanLabel: 'Fan chart of the ancestors',
             /** The two-way fan (1. 12. 2026): generations of ancestors, of descendants, all people in it. */
             metaTwo: (up: number, down: number, people: number) =>
                 `${nEn(up, 'generation', 'generations')} of ancestors · ${nEn(down, 'generation', 'generations')} of descendants · ${nEn(people, 'person', 'people')}`,
-            tapHintTwo: 'Tapping a person in the fan opens their page.',
+            tapHintTwo: 'Tapping a person in the fan shows a menu with their page.',
             fanLabelTwo: 'Fan chart of the ancestors and descendants',
             /** The section's heading with the two-way fan (the one-sided fan keeps sec.ancestors). */
             titleTwo: 'Ancestors and descendants',
@@ -25278,11 +25278,11 @@ const stringsCZ: StringsType = {
         },
         ancestors: {
             meta: (gens: number, people: number) => `${nCs(gens, 'generace', 'generace', 'generací')} · ${nCs(people, 'osoba', 'osoby', 'osob')}`,
-            tapHint: 'Klepnutím na předka se otevře jeho stránka.',
+            tapHint: 'Klepnutí na předka ukáže nabídku s jeho stránkou.',
             fanLabel: 'Vějíř předků',
             metaTwo: (up: number, down: number, people: number) =>
                 `${nCs(up, 'generace', 'generace', 'generací')} předků · ${nCs(down, 'generace', 'generace', 'generací')} potomků · ${nCs(people, 'osoba', 'osoby', 'osob')}`,
-            tapHintTwo: 'Klepnutím na osobu ve vějíři se otevře její stránka.',
+            tapHintTwo: 'Klepnutí na osobu ve vějíři ukáže nabídku s její stránkou.',
             fanLabelTwo: 'Vějíř předků a potomků',
             titleTwo: 'Předci a potomci',
             shapeLabel: 'Tvar vějíře',
@@ -38955,11 +38955,11 @@ const stringsDE: StringsType = {
         },
         ancestors: {
             meta: (gens: number, people: number) => `${nDe(gens, 'Generation', 'Generationen')} · ${nDe(people, 'Person', 'Personen')}`,
-            tapHint: 'Ein Tippen auf einen Vorfahren öffnet seine Seite.',
+            tapHint: 'Ein Tippen auf einen Vorfahren zeigt ein Menü mit seiner Seite.',
             fanLabel: 'Fächer der Vorfahren',
             metaTwo: (up: number, down: number, people: number) =>
                 `${nDe(up, 'Generation', 'Generationen')} Vorfahren · ${nDe(down, 'Generation', 'Generationen')} Nachkommen · ${nDe(people, 'Person', 'Personen')}`,
-            tapHintTwo: 'Ein Tippen auf eine Person im Fächer öffnet ihre Seite.',
+            tapHintTwo: 'Ein Tippen auf eine Person im Fächer zeigt ein Menü mit ihrer Seite.',
             fanLabelTwo: 'Fächer der Vorfahren und Nachkommen',
             titleTwo: 'Vorfahren und Nachkommen',
             shapeLabel: 'Form des Fächers',
