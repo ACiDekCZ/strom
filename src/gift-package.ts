@@ -42,6 +42,7 @@ import type { Spool } from './spool.js';
 import { buildPageSet, type PageSetOptions } from './family-pages.js';
 import { buildPageSetFilesAsync, pageSetRenderedPages } from './family-pages-html.js';
 import { buildFamilyBookAsync, defaultBookOptions, type BookOptions } from './book.js';
+import { bookHouseDefaults, defaultBookParts, type BookParts } from './book-options.js';
 import { defaultPagesChoices, type PagesChoices } from './book-memory.js';
 import {
     buildFanModel, buildFanPosterSvg, fanPosterGeometry, FAN_SVG_TEXT_FLOOR_PX, FAN_MAX_DESC_GENERATIONS, FAN_MAX_GENERATIONS, FAN_MIN_DESC_GENERATIONS, FAN_MIN_GENERATIONS,
@@ -262,8 +263,12 @@ export interface GiftPackageEnv {
     cover?: GiftCoverBuilder;
     /** The embedded @font-face rules of the pages, the book and the fan. */
     fonts?: { pages?: string; book?: string; fan?: string };
-    /** The book's remembered choices (loadBookMemory → bookOptionsFromMemory); selection, privacy and language are the package's. */
-    book?: Partial<BookOptions>;
+    /**
+     * The book's remembered choices (loadBookMemory → bookOptionsFromMemory); selection, privacy and language are the package's.
+     * A part left out of `parts` takes the package's default: the Houses chapter and the index of houses on when the
+     * research has done the history of a house of the package (bookHouseDefaults, as the book's dialog, spec 030 K7.3).
+     */
+    book?: Partial<Omit<BookOptions, 'parts'>> & { parts?: Partial<BookParts> };
     /** The pages' remembered choices (pagesChoicesFromMemory). */
     pages?: PagesChoices;
     fan?: GiftFanOptions;
@@ -526,8 +531,12 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             try { houseResearch = await env.houseResearch(data); } catch { houseResearch = null; }
             checkAbort(signal);
         }
+        // Without photos (spec 145 T8, "Without photos – smaller") no picture of a house or a town either: neither the
+        // research's web pictures nor the cuts of the map (the locations in words, as the switch of the locations says).
+        const webPhotos = settings.photos && env.webPhotos !== false;
+        const embedWeb = webPhotos ? env.embedWeb : undefined;
         let houseShots: ReadonlyMap<HouseId, HouseMapShots> | null = null;
-        if ((parts.pages || parts.book) && settings.houseLocations !== false && env.houseShots) {
+        if ((parts.pages || parts.book) && settings.houseLocations !== false && settings.photos && env.houseShots) {
             try { houseShots = await env.houseShots(data, houseResearch); } catch { houseShots = null; }
             checkAbort(signal);
         }
@@ -544,9 +553,9 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(settings.houseLocations === false ? { houseLocations: false } : {}),
                 ...(houseShots?.size ? { houseMapShots: houseShots } : {}),
                 ...(houseResearch?.size ? { houseResearch } : {}),
-                ...(env.webPhotos === false ? { webPhotos: false } : {}),
-                // A house's story never names the living in a gift (the protection holds for the research's words too).
-                houseStoriesLiving: false,
+                ...(webPhotos ? {} : { webPhotos: false }),
+                // A house's story naming a living person only when the package says so (spec 145 T8; off by default).
+                houseStoriesLiving: settings.houseStoriesLiving === true,
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
             const total = pageSetRenderedPages(set).length;
@@ -560,7 +569,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 progress: (done, n) => tick(done, n),
                 emit: async (e) => {
                     const path = `${names.pages}/${e.path}`;
-                    const page = env.embedWeb && typeof e.data === 'string' ? await env.embedWeb(e.data) : e.data;
+                    const page = embedWeb && typeof e.data === 'string' ? await embedWeb(e.data) : e.data;
                     await put(path, page, e.path === 'index.html' ? 'pages' : undefined);
                 },
                 imageBytes: imageFileBytes,
@@ -572,7 +581,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         if (parts.book) {
             begin('book');
             await hold();
-            const base = defaultBookOptions(lang);
+            // The Houses chapter and the index of houses by default when the research has done a house's history (K7.3).
+            const finishedHouses = new Set([...(houseResearch ?? new Map<HouseId, HouseResearch>())]
+                .filter(([, r]) => r.state === 'done').map(([id]) => id));
+            const base = { ...defaultBookOptions(lang), parts: defaultBookParts(bookHouseDefaults({ finishedHouses })) };
             const remembered = env.book ?? {};
             const options: BookOptions = {
                 ...base, ...remembered,
@@ -580,7 +592,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 selection: { kind: 'tree' }, privacy: 'full', lang,
                 // The houses' locations by the package's switch (spec 145 T10), not the book's remembered one.
                 houseMaps: settings.houseLocations !== false,
-                houseStoriesLiving: false,
+                houseStoriesLiving: settings.houseStoriesLiving === true,
             };
             delete options.title;
             let since = 0;
@@ -589,12 +601,12 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(env.fonts?.book ? { fontCss: env.fonts.book } : {}),
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
                 ...(houseResearch?.size ? { houseResearch: (house: { id: HouseId }) => houseResearch?.get(house.id) ?? null } : {}),
-                ...(env.webPhotos === false ? { webPhotos: false } : {}),
+                ...(webPhotos ? {} : { webPhotos: false }),
             }, async (s) => {
                 tick(s.k, s.n);
                 if (++since >= BATCH_PAGES) { since = 0; await hold(); } else checkAbort(signal);
             });
-            await put(names.book, env.embedWeb ? await env.embedWeb(html) : html, 'book');
+            await put(names.book, embedWeb ? await embedWeb(html) : html, 'book');
             end();
         }
 

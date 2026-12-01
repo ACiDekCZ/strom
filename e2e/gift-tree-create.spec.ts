@@ -281,6 +281,66 @@ test('step 4: the parts with their sizes, photos, the ZIP as a tree; Book settin
     await expect(dialog.locator('[data-gk="cards"]')).toHaveValue('register');
 });
 
+test('step 4 of a tree with houses: "Stories of houses with living people" off, on with the pages or the book, remembered; Pages settings… opens the pages\' dialog and comes back', async ({ page }) => {
+    await sampleOnDaniel(page);
+    // A numbered house in the sample tree (an invented village): Daniel born at čp. 16.
+    await page.evaluate(() => {
+        const daniel = window.Strom.DataManager.getData().persons['demo_daniel' as never] as unknown as Record<string, unknown>;
+        daniel.birthPlace = 'Bělokamen';
+        daniel.birthAddress = 'čp. 16';
+    });
+    const dialog = page.locator('#gift-modal');
+    const toStep4 = async (): Promise<void> => {
+        await page.evaluate(() => window.Strom.UI.showGiftTree({ personId: 'demo_daniel' as never }));
+        await expect(dialog).toHaveClass(/active/);
+        const nav = dialog.locator('#gift-nav');
+        if (await nav.isVisible()) await nav.locator('[data-step="4"]').click();
+        else {
+            await dialog.locator('#gift-sub-btn').click();
+            await page.locator('.gift-steps-sheet #gift-sheet-step-4').click();
+        }
+    };
+    const stories = dialog.locator('[data-osw="gift-house-stories"]');
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await toStep4();
+    await expect(stories).toHaveAttribute('aria-checked', 'false');
+    await expect(dialog.locator('#osw-gift-house-stories')).toHaveText('Stories of houses with living people');
+    await stories.click();
+    await expect(stories).toHaveAttribute('aria-checked', 'true');
+    // Neither the pages nor the book: no story goes anywhere, no switch.
+    await dialog.locator('[data-part="pages"]').uncheck();
+    await dialog.locator('[data-part="book"]').uncheck();
+    await expect(stories).toHaveCount(0);
+    await dialog.locator('[data-part="book"]').check();
+    await expect(stories).toHaveAttribute('aria-checked', 'true');
+    await dialog.locator('[data-part="pages"]').check();
+
+    // Pages settings…: the dialog on the pages output over the app; closed, the guide is back at step 4.
+    await dialog.locator('[data-gk="part-link-pages"]').click();
+    await expect(page.locator('#book-modal')).toHaveClass(/active/);
+    await expect(page.locator('#book-modal .book-out [data-output="pages"]')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#book-modal')).not.toHaveClass(/active/);
+    await expect(dialog.locator('#gift-sub')).toHaveText('step 4 of 6: What the package holds');
+
+    // Closed and opened again: remembered; on a phone and a tablet the switch fits.
+    await dialog.locator('.modal-header .close-btn').click();
+    await expect(dialog).not.toHaveClass(/active/);
+    for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+        await page.setViewportSize({ width: w, height: h });
+        await toStep4();
+        await expect(stories, `${w}`).toHaveAttribute('aria-checked', 'true');
+        await stories.scrollIntoViewIfNeeded();
+        await expect(stories, `${w}`).toBeInViewport();
+        const wide = await dialog.locator('.modal').evaluate(m => [m, ...m.querySelectorAll('.gift-pane, .gift-house-stories, .osw-row')]
+            .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className));
+        expect(wide, `${w}`).toEqual([]);
+        await dialog.locator('.modal-header .close-btn').click();
+        await expect(dialog).not.toHaveClass(/active/);
+    }
+});
+
 test('step 4 on a phone upright and sideways, a tablet, in German, light and dark: the fan\'s and the cards\' rows fit', async ({ page }) => {
     await sampleOnDaniel(page);
     await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));

@@ -144,6 +144,11 @@ export interface GiftSettings {
      * every part; absent: the app's Settings → Data (the guide fills it in). A house hidden by hand never has them.
      */
     houseLocations?: boolean;
+    /**
+     * The stories of houses in which a living person appears (spec 145 T8, "Stories of houses with living people"):
+     * true puts every story of a house in the pages and the book; absent or false leaves such a story out.
+     */
+    houseStoriesLiving?: boolean;
 }
 
 /** What the tree remembers for one person or couple (spec 093 §9). */

@@ -317,6 +317,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
                 fan: { t: 'Wachlarz przodków', d: 'Przodkowie obdarowanego na jednym obrazie, z potomkami, jeśli są; SVG i PNG.' },
                 gedcom: { t: 'GEDCOM', d: 'Plik dla innych programów genealogicznych.' },
             },
+            pagesSettings: 'Ustawienia stron…',
             bookSettings: 'Ustawienia księgi…',
             fanLook: 'Wygląd wachlarza…',
             fanModeH: 'Warianty wachlarza',

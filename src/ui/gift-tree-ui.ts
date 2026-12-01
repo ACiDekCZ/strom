@@ -16,7 +16,8 @@ import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
 import { bindOutputSwitches, outputSwitchHtml } from './output-switch.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
-import { collectHouses } from '../houses.js';
+import { collectHouses, hasNumberedHouse } from '../houses.js';
+import { BOOK_HOUSE_PARTS, type BookParts } from '../book-options.js';
 import { houseStatus, type HouseResearch } from '../house-bridge.js';
 import { loadBookHouseResearch } from '../book-house-research.js';
 import { webPictureEmbedder } from '../web-pictures.js';
@@ -300,6 +301,14 @@ function bookStorage(): Storage | null {
     try { return window.localStorage; } catch { return null; }
 }
 
+/** Whether the tree has a numbered house (the guide's switch of the houses' stories); one look per tree as it is. */
+const housesOfTree = new WeakMap<StromData, boolean>();
+function treeHasHouses(data: StromData): boolean {
+    let has = housesOfTree.get(data);
+    if (has === undefined) housesOfTree.set(data, has = hasNumberedHouse(data));
+    return has;
+}
+
 /** The card type the package's app opens with (K5.7): 'tree' is the app's own now, a custom set with its fields. */
 function giftCardsView(cards: GiftCards): { cardDensity: CardDensity; cardFields?: CardFieldSettings } {
     if (cards !== 'tree') return { cardDensity: cards };
@@ -314,7 +323,12 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
     const webPhotos = SettingsManager.isOutputWebPhotos();
     const embedWeb = SettingsManager.isOutputWebPhotosEmbed(webPhotos) ? webPictureEmbedder() : null;
     const memory = loadBookMemory(bookStorage(), treeId);
-    const book = bookOptionsFromMemory(settings.letter.lang, memory, { kind: 'tree' });
+    const remembered = bookOptionsFromMemory(settings.letter.lang, memory, { kind: 'tree' });
+    // The Houses chapter and the index of houses as remembered, else the package's default (on when the research has
+    // done a house's history, bookHouseDefaults in buildGiftPackage, as the book's dialog, spec 030 K7.3).
+    const bookParts: Partial<BookParts> = { ...remembered.parts };
+    for (const k of BOOK_HOUSE_PARTS) if (memory?.parts?.[k] === undefined) delete bookParts[k];
+    const book = { ...remembered, parts: bookParts };
     const colorMode = TreeRenderer.getFanColorMode();
     const lineFonts = appFontFaceCss([...POSTER_SERIF_FACES, ...POSTER_LINE_FACES]);
     return {
@@ -1361,8 +1375,8 @@ export const giftTreeMethods = uiModule({
         part('cover', true);
         part('app', s.parts.app);
         list.appendChild(this.giftCardsSub());
-        part('pages', s.parts.pages);
-        part('book', s.parts.book, { text: K.bookSettings, run: () => this.giftBookSettings() });
+        part('pages', s.parts.pages, { text: K.pagesSettings, run: () => this.giftBookSettings('pages') });
+        part('book', s.parts.book, { text: K.bookSettings, run: () => this.giftBookSettings('book') });
         part('fan', s.parts.fan, s.fan.asTree ? { text: K.fanLook, run: () => { void this.giftFanLook(); } } : undefined);
         list.appendChild(this.giftFanSub(est.shapes));
         part('gedcom', s.parts.gedcom);
@@ -1385,6 +1399,14 @@ export const giftTreeMethods = uiModule({
             const box = el('div', 'gift-house-location');
             box.innerHTML = outputSwitchHtml('gift-house-location', L.housesSwitch, L.dataSwitchHint, s.houseLocations !== false);
             bindOutputSwitches(box, (_key, on) => { s.houseLocations = on; this.giftRender(); });
+            left.appendChild(box);
+        }
+        // The stories of houses with living people (spec 145 T8): for a tree with houses, with the pages or the book; off by default.
+        if ((s.parts.pages || s.parts.book) && treeHasHouses(u.data)) {
+            const D = strings.book.dlg;
+            const box = el('div', 'gift-house-stories');
+            box.innerHTML = outputSwitchHtml('gift-house-stories', D.houseStoriesLiving, D.houseStoriesLivingHint, s.houseStoriesLiving === true);
+            bindOutputSwitches(box, (_key, on) => { s.houseStoriesLiving = on; this.giftRender(); });
             left.appendChild(box);
         }
 
@@ -1550,11 +1572,15 @@ export const giftTreeMethods = uiModule({
         obs.observe(target, { attributes: true, attributeFilter: ['class', 'hidden'] });
     },
 
-    giftBookSettings(): void {
+    /**
+     * "Book settings…" / "Family pages settings…": the dialog of the book and the pages on that output, over the guide;
+     * its choices are remembered for the tree (book-memory.ts) and the package is made with them (giftPackageEnv).
+     */
+    giftBookSettings(output: 'book' | 'pages' = 'book'): void {
         const modal = document.getElementById('book-modal');
         if (!ui || !modal) return;
         this.giftAside(modal, () => !modal.classList.contains('active'));
-        this.showBookDialog('book');
+        this.showBookDialog(output);
     },
 
     async giftFanLook(): Promise<void> {

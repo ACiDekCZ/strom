@@ -13586,6 +13586,7 @@ const stringsEN = {
                 fan: { t: 'Ancestor fan', d: 'The recipient’s ancestors in one picture, with descendants if there are any; SVG and PNG.' },
                 gedcom: { t: 'GEDCOM', d: 'A file for other genealogy programs.' },
             },
+            pagesSettings: 'Pages settings…',
             bookSettings: 'Book settings…',
             fanLook: 'Fan look…',
             /** The fan's variants (K5.6) and the app's cards (K5.7), under their parts. */
@@ -27270,6 +27271,7 @@ const stringsCZ: StringsType = {
                 fan: { t: 'Vějíř předků', d: 'Předci obdarovaného v jednom obrázku, s potomky, pokud nějací jsou; SVG a PNG.' },
                 gedcom: { t: 'GEDCOM', d: 'Soubor pro jiné genealogické programy.' },
             },
+            pagesSettings: 'Nastavení stránek…',
             bookSettings: 'Nastavení knihy…',
             fanLook: 'Vzhled vějíře…',
             fanModeH: 'Varianty vějíře',
@@ -40844,6 +40846,7 @@ const stringsDE: StringsType = {
                 fan: { t: 'Ahnenfächer', d: 'Die Vorfahren der beschenkten Person in einem Bild, mit Nachkommen, wenn es welche gibt; SVG und PNG.' },
                 gedcom: { t: 'GEDCOM', d: 'Eine Datei für andere Genealogieprogramme.' },
             },
+            pagesSettings: 'Seiteneinstellungen…',
             bookSettings: 'Bucheinstellungen…',
             fanLook: 'Aussehen des Fächers…',
             fanModeH: 'Varianten des Fächers',
