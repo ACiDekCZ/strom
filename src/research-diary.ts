@@ -98,7 +98,7 @@ export interface DiaryFact {
     partners?: DiaryWho[];
 }
 
-/** A house the research names (spec 145 T11): its record (A…) and its name as the list of houses says it ("Česká Kamenice Pivovarská 2"). */
+/** A house the research names (spec 145 T11): its record (A…) and its name as the list of houses says it ("Bělokamen Jalovcová 2"). */
 export interface DiaryHouse {
     id: string;
     name: string;

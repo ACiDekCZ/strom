@@ -187,7 +187,7 @@ export function houseFormerNumbers(house: Pick<TreeHouse, 'text'>, numbers: read
         const key = houseKey(n.house);
         if (seen.has(key)) continue;
         seen.add(key);
-        // Today's number written without its street ("2" of "Pivovarská 2") is no former one (145 T11).
+        // Today's number written without its street ("2" of "Jalovcová 2") is no former one (145 T11).
         if (sameHouseNumber(n.house, house.text)) continue;
         out.push(houseIsStreet(n.house) ? n.house.trim() : key);
     }

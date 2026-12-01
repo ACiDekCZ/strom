@@ -584,7 +584,7 @@ export function withResearchNumbers(house: Pick<TreeHouse, 'id' | 'numbers'>, re
         if (!text || n.proposed) continue;
         const key = houseKey(text);
         if (have.has(key) || user?.split?.includes(`${town}|${key}`)) continue;
-        // The tree's number written without its street ("2" of "Pivovarská 2"): the same number, not another.
+        // The tree's number written without its street ("2" of "Jalovcová 2"): the same number, not another.
         if (house.numbers.some(m => sameHouseNumber(m.house, text))) continue;
         have.add(key);
         const from = yearOf(n.from) ?? undefined;

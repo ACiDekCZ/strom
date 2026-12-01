@@ -517,7 +517,7 @@ export function houseKey(text: string): string {
 
 /**
  * Two house texts naming the same number: the same `houseKey`, or one written without its street ("2", "čp. 2")
- * and the other with it ("Pivovarská 2"), the number alike. Two streets ("Pivovarská 2", "Nádražní 2") differ.
+ * and the other with it ("Jalovcová 2"), the number alike. Two streets ("Jalovcová 2", "Zvonková 2") differ.
  */
 export function sameHouseNumber(a: string, b: string): boolean {
     if (houseKey(a) === houseKey(b)) return true;
