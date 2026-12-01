@@ -324,7 +324,7 @@ test.describe('Now and Lines (en)', () => {
         await shot(page, 'vyzkum-ted-390');
     });
 
-    test('Stop run: asked first, then runs/stop with the run, the row "stopping…"', async ({ page }) => {
+    test('Stop run: asked first, then runs/stop with the run, the row names the task it stops after', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await seeds(page);
         atWork(gw, req => (req.p === 'runs/stop' ? { s: 200, body: { head: '4d8b0f2a16c3', run: null } } : undefined));
@@ -339,7 +339,8 @@ test.describe('Now and Lines (en)', () => {
         await sheet(page).locator('#phone-now-stop').click();
         await page.locator('.dialog-confirm.active #confirm-ok-btn').click();
         await expect.poll(() => writes('runs/stop').map(r => r.b)).toEqual([{ run: 'run-b2' }]);
-        await expect(nowRows(page).nth(1).locator('.phone-line__meta')).toHaveText('stopping…');
+        // The run asked to stop names the task it ends after (spec 157 K3.3).
+        await expect(nowRows(page).nth(1).locator('.phone-line__meta')).toHaveText('Stops after finishing task T0009 (Sňatek Josefa Pýchavky)');
         await expect(nowRows(page).nth(0).locator('.phone-line__meta')).toHaveText(/^working since/);
     });
 

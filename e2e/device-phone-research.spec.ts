@@ -284,7 +284,7 @@ test.describe('the research on a phone of the home network', () => {
         await shot(page, 'computer-only-390-dark');
     });
 
-    test('an answer in its own sheet through the bridge; a 409 says the task changed; Take photo / From gallery to a task', async ({ page }) => {
+    test('an answer in its own sheet through the bridge; a 409 says the task changed; no images or file to a task (the computer\'s)', async ({ page }) => {
         await paired(page, { lang: 'en', width: 390, dark: false });
         await openOverview(page);
         const ov = page.locator('#research-overview');
@@ -304,35 +304,25 @@ test.describe('the research on a phone of the home network', () => {
         const answers = scene.writes.filter(w => w.p === 'waiting/T0001').map(w => (typeof w.b === 'string' ? JSON.parse(w.b) : w.b).do);
         expect(answers).toEqual(['answer', 'answer']);
 
-        // Images to a task: Take photo (the camera) and From gallery, the file through the tunnel with its task.
+        // A task's images or file go by `PUT media` with the task, which the gateway keeps for the computer
+        // (spec 157 K2.2; through `PUT device/media` in its P2): neither offered here, nothing sent.
         const img = await openItem(page, 'T0002');
-        await img.locator('[data-action="images"]').tap();
-        const pair = img.locator('.waiting-upload__capture');
-        await expect(pair.getByRole('button')).toHaveText([L.en.photo, L.en.gallery]);
-        const boxes = await pair.getByRole('button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().height));
-        for (const h of boxes) expect(h).toBeGreaterThanOrEqual(44);
-        const chooser = page.waitForEvent('filechooser');
-        await pair.getByRole('button', { name: L.en.photo }).tap();
-        const fc = await chooser;
-        expect(await fc.element().getAttribute('capture')).toBe('environment');
-        expect(await fc.element().getAttribute('accept')).toContain('image/');
-        await fc.setFiles({ name: 'matrika-mlynky-1852.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]) });
-        await img.locator('.waiting-upload__send').tap();
-        await expect.poll(() => scene.writes.filter(w => w.m === 'PUT' && w.p.startsWith('media/')).length).toBe(1);
-        const put = scene.writes.find(w => w.m === 'PUT')!;
-        expect(Object.entries(put.h ?? {}).find(([k]) => k.toLowerCase() === 'x-strom-task')?.[1]).toBe('T0002');
+        await expect(img.locator('[data-action="images"]')).toHaveCount(0);
+        await expect(img.locator('[data-action="file"]')).toHaveCount(0);
+        await expect(img.locator('.waiting-upload__capture')).toHaveCount(0);
+        expect(scene.writes.filter(w => w.m === 'PUT')).toEqual([]);
         expect(gw.requests.filter(r => r.includes('/__device/'))).toEqual([]);
     });
 
-    test('the answer\'s sheet of an item that takes images offers the photos too', async ({ page }) => {
+    test('the answer\'s sheet of an item that takes images: the answer alone, no photos (the computer\'s)', async ({ page }) => {
         await paired(page, { lang: 'de', width: 360, dark: false });
         await openOverview(page);
         const img = await openItem(page, 'T0002');
         await img.locator('[data-action="answer"]').tap();
         const sheet = page.locator('#waiting-answer-sheet');
-        await expect(sheet.locator('.waiting-upload__capture').getByRole('button')).toHaveText([L.de.photo, L.de.gallery]);
-        // Nothing to cancel before a photo is chosen (the sheet has its own Cancel).
-        await expect(sheet.locator('.waiting-upload__cancel')).toHaveCount(0);
+        await expect(sheet.locator('textarea')).toBeVisible();
+        // A task's images go by `PUT media` with the task, the computer's (spec 157 K2.2): no photos beside the answer.
+        await expect(sheet.locator('.waiting-upload__capture')).toHaveCount(0);
         expect(await overflowing(page, '#waiting-answer-sheet')).toEqual([]);
         await noSideways(page);
         await shot(page, 'answer-photos-360');
