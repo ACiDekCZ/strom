@@ -10,7 +10,7 @@ import {
     RESEARCH_LINK_ACTIONS, RESEARCH_LINK_MARKS, RESEARCH_ACTION_MARKS, researchLinkMark, researchUrlMark, researchSchemeUrl,
     RESEARCH_BRIDGE_ACTIONS, RESEARCH_BRIDGE_MARKS, researchBridgeMark, setResearchDeviceState, researchDeviceAllows,
     researchDeviceMark, deviceAllows, deviceActionOfBridgeWrite, noteResearchDeviceRefused, researchDeviceLinkAllows,
-    researchDeviceAgentLink, DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, houseImportLink, houseSearchLink, houseChatLink,
+    researchDeviceAgentLink, DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, houseImportLink, houseSearchLink, houseChatLink, noteResearchDeviceActions,
 } from '../research-link.js';
 import { researchActionLabel, researchBridgeActionLabel, researchBridgeAgentLabel, researchLinkFlags } from '../ui/research-open-mark.js';
 import { syncActionMark } from '../ui/research-sync-ui.js';
@@ -223,8 +223,9 @@ describe('on a device of the home network (spec 094 §6)', () => {
     it('hides an action the gateway refused as the computer\'s only (403 device.computer-only), until the mode is left', () => {
         expect(deviceActionOfBridgeWrite('POST', 'runs/stop')).toBe('run-stop');
         expect(deviceActionOfBridgeWrite('POST', 'waiting/T0001')).toBe('waiting-answer');
-        expect(deviceActionOfBridgeWrite('PUT', 'media/ab12', true)).toBe('waiting-answer');
-        expect(deviceActionOfBridgeWrite('PUT', 'media/ab12')).toBe('media');
+        expect(deviceActionOfBridgeWrite('PUT', 'media/ab12', true)).toBe('waiting-file');
+        expect(deviceActionOfBridgeWrite('PUT', 'media/ab12')).toBe('media-send');
+        expect(deviceActionOfBridgeWrite('POST', 'media/known')).toBe('media');
         expect(deviceActionOfBridgeWrite('POST', 'directions/G0001/state')).toBe('direction');
         // The gateway's own decisions (spec 094 §2.7).
         expect(deviceActionOfBridgeWrite('POST', 'device/conflict/X0003')).toBe('conflict');
@@ -245,6 +246,75 @@ describe('on a device of the home network (spec 094 §6)', () => {
         setResearchDeviceState(null);
         noteResearchDeviceRefused('waiting-answer');
         expect(researchDeviceAllows('waiting-answer')).toBe(true);
+    });
+
+    it('a refusal names the one write it was, by what the write asked (spec 157 K2.3)', () => {
+        const w = (path: string, body?: unknown, method = 'POST', task = false) => deviceActionOfBridgeWrite(method, path, task, body);
+        // What waits: a taken file and a fixed finding are not the answering of the whole list.
+        expect(w('waiting/W-1', '{"do":"import"}')).toBe('waiting-import');
+        expect(w('waiting/W-1', { do: 'own' })).toBe('waiting-import');
+        expect(w('waiting/W-1', '{"do":"fix"}')).toBe('waiting-fix');
+        expect(w('waiting/W-1', '{"do":"unfix"}')).toBe('waiting-fix');
+        expect(w('waiting/T0001', '{"do":"answer","text":"x"}')).toBe('waiting-answer');
+        expect(w('waiting/T0001', 'not json')).toBe('waiting-answer');
+        // A run stopped after its task, or ended now.
+        expect(w('runs/stop', '{"run":"run-1"}')).toBe('run-stop');
+        expect(w('runs/stop', '{"run":"run-1","finish":true}')).toBe('run-finish');
+        // The queue: a task parked, dropped, woken; its place changed is no action of its own.
+        for (const d of ['park', 'drop', 'wake']) expect(w('queue/T0007', JSON.stringify({ do: d }))).toBe('queue-state');
+        expect(w('queue/T0007', '{"do":"next"}')).toBeNull();
+        // The houses, each write its own; the history by itself a setting.
+        expect(w('houses', '{"on":true}')).toBe('houses-auto');
+        expect(w('houses/request', '{"house":"h"}')).toBe('house-request');
+        expect(w('houses/confirm', '{"house":"h","what":"renumber"}')).toBe('house-confirm');
+        expect(w('houses/material', '{"house":"h"}')).toBe('house-material');
+        expect(w('houses/story', '{"house":"h"}')).toBe('house-story');
+        // The rest the app converted to a general error before.
+        expect(w('books/aside', '{"do":"take"}')).toBe('book-aside');
+        expect(w('offline', '{}')).toBe('offline-tree');
+        expect(w('offline/P0001', '{"mode":"line"}')).toBe('branch-mode');
+        expect(w('history/place', '{"place":"L0001"}')).toBe('history-place');
+        expect(w('history/kinds', '{}')).toBe('history-kinds');
+        expect(w('experiments', '{"history":false}')).toBe('experiment');
+        expect(w('houses', undefined, 'GET')).toBeNull();
+        // One refusal hides that one: answering what waits stays.
+        device(['agent.start']);
+        noteResearchDeviceRefused('waiting-import');
+        expect(researchDeviceAllows('waiting-import')).toBe(false);
+        expect(researchDeviceAllows('waiting-answer')).toBe(true);
+        noteResearchDeviceRefused('house-request');
+        expect(researchDeviceAllows('house-request')).toBe(false);
+        expect(researchDeviceAllows('run-stop')).toBe(true);
+    });
+
+    it('draws the houses on a device only when the research says the gateway carries them (device.houses, spec 157 K1.1–K1.3)', () => {
+        device(['agent.start']);
+        for (const a of ['houses-read', 'house-request', 'house-confirm', 'house-material', 'house-story', 'house'] as const) {
+            expect(researchDeviceAllows(a)).toBe(false);
+        }
+        expect(researchDeviceLinkAllows('house', { houseDo: 'search' })).toBe(false);
+        // The features of a status (`/status.features`) beside the device's actions.
+        noteResearchDeviceActions(['agent.start'], 0, ['house', 'device.houses']);
+        for (const a of ['houses-read', 'house-request', 'house-confirm', 'house-material', 'house-story'] as const) {
+            expect(researchDeviceAllows(a)).toBe(true);
+        }
+        // The agent's: searching a house's history and talking it over; taking one's own over from files never.
+        expect(researchDeviceLinkAllows('house', { houseDo: 'search' })).toBe(true);
+        expect(researchDeviceLinkAllows('house', { houseDo: 'chat' })).toBe(true);
+        expect(researchDeviceLinkAllows('house', { houseDo: 'import' })).toBe(false);
+        expect(researchDeviceAgentLink(`strom-research://house?tree=${TREE}&do=search&house=h1`)).toBe(true);
+        expect(researchDeviceAgentLink(`strom-research://house?tree=${TREE}&do=import&house=h1`)).toBe(false);
+        // The history of the houses by itself is a setting: never on a device.
+        expect(researchDeviceAllows('houses-auto')).toBe(false);
+        // Without agent.start the houses' own writes stay, the agent's links go.
+        noteResearchDeviceActions([], 0, ['device.houses']);
+        expect(researchDeviceAllows('house-request')).toBe(true);
+        expect(researchDeviceLinkAllows('house', { houseDo: 'search' })).toBe(false);
+        // A status without features keeps those read before.
+        noteResearchDeviceActions(['agent.start'], 0);
+        expect(researchDeviceAllows('house-confirm')).toBe(true);
+        expect(deviceAllows('house-story', [], ['device.houses'])).toBe(true);
+        expect(deviceAllows('house-story', [])).toBe(false);
     });
 
     it('with agent.start draws the agent\'s work with the same mark as the computer, and nothing else of the terminal (K3.15)', () => {

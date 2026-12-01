@@ -1266,7 +1266,7 @@ export const researchSyncMethods = uiModule({
             if (status && showcaseResearchKnown(researchId)) tellBridgeStatus(researchId, status);
             else if (status) {
                 // A device (spec 094): the actions the gateway announced for it; it hands over no links.
-                if (researchDevice()) noteResearchDeviceActions(deviceActions, deviceOthers);
+                if (researchDevice()) noteResearchDeviceActions(deviceActions, deviceOthers, status.features);
                 else noteResearchLinks(status.links, status.linkScheme);
                 noteResearchWaiting(researchId, status.waiting, status);
                 noteResearchBridgeStatus(researchId, status.accepts, status.head, researchTreeOfStatus(status));

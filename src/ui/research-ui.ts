@@ -1808,7 +1808,7 @@ export async function fetchStatus(url: string, ms = BRIDGE_ANSWER_MS): Promise<L
     // the gateway announced for it (status.device.actions); the gateway hands over no links.
     if (status && researchDevice()) {
         const device = (json as { device?: { actions?: unknown; others?: unknown } } | null)?.device;
-        noteResearchDeviceActions(device?.actions, device?.others);
+        noteResearchDeviceActions(device?.actions, device?.others, status.features);
     }
     else if (status) noteResearchLinks(status.links, status.linkScheme);
     if (status?.treeId) {

@@ -1,0 +1,187 @@
+/**
+ * Every route of the research's bridge the app calls has a decision for a device (spec 157 K2.1): carried to the
+ * bridge from a device, only on the computer (the gateway answers 403 device.computer-only), or the gateway's own.
+ * The decisions are the research's (fixtures/bridge-route-decisions.json, copied from strom-research's
+ * test/fixtures/app-routes.json and test/unit/app-routes.test.ts at the commit its `source` names). The app's
+ * routes are read from its sources here: a route (or a `do` of a route whose bodies decide differently) without a
+ * decision fails — it goes to the research first (docs/ZADANI_VYZKUM_157-zarizeni.md: method, path, body, where
+ * called), which decides it and adds it to its list; then it is copied here.
+ *
+ * DEVICE_ALLOWS follows the same decisions: a write the gateway refuses on a device names one action of the page
+ * (`deviceActionOfBridgeWrite`, K2.3), and that action is not drawn on a device (K2.2); a write it carries is.
+ */
+
+import { describe, it, expect, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import ts from 'typescript';
+import { deviceActionOfBridgeWrite, deviceAllows, setResearchDeviceState, DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE } from '../research-link.js';
+import decisionsJson from './fixtures/bridge-route-decisions.json';
+
+type Decision = 'device' | 'computer' | 'gateway';
+interface Decided { method: string; route: string; body?: Record<string, unknown>; device: Decision }
+const decisions = (decisionsJson as { routes: Decided[] }).routes;
+
+const SRC = path.resolve(__dirname, '..');
+
+/** A route's segments; a placeholder (`<sha>` in the decisions, `<x>` read from an interpolation) takes any one. */
+const segments = (route: string): string[] => route.replace(/^\/+/, '').split('?')[0].split('/');
+const placeholder = (s: string): boolean => /^<[^>]*>$/.test(s);
+function sameRoute(a: string, b: string): boolean {
+    const x = segments(a);
+    const y = segments(b);
+    return x.length === y.length && x.every((s, i) => s === y[i] || placeholder(s) || placeholder(y[i]));
+}
+
+/** A call of the bridge read from the sources: its route, method and `do` when the call says them. */
+interface Called { route: string; method?: string; what?: string; where: string }
+
+function sourceFiles(dir: string, out: string[] = []): string[] {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === '__tests__' || e.name === 'node_modules') continue;
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) sourceFiles(p, out);
+        else if (/\.ts$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(p);
+    }
+    return out;
+}
+
+/** An interpolation that stands for a bridge's base: `base`, or `<anything>.base`. */
+function isBase(e: ts.Expression): boolean {
+    return (ts.isIdentifier(e) && e.text === 'base') || (ts.isPropertyAccessExpression(e) && e.name.text === 'base');
+}
+
+/** A literal's text with each interpolation `<x>` (a base `\0`), or null (not a literal). */
+function literalText(n: ts.Node): string | null {
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return n.text;
+    if (ts.isTemplateExpression(n)) {
+        return n.head.text + n.templateSpans.map(s => (isBase(s.expression) ? '\0' : '<x>') + s.literal.text).join('');
+    }
+    return null;
+}
+
+/** The route of a path read from a literal: from its start (a base before it), up to its query. */
+function routeOf(text: string): string | null {
+    const r = text.replace(/^\/+/, '').split(/[?#]/)[0].replace(/\/+$/, '');
+    // An interpolation inside a segment (`media/<x>?thumb`, `T<x>`) is that segment's placeholder.
+    const route = r.split('/').map(s => (s.includes('<x>') ? '<x>' : s)).join('/');
+    return /^[a-z<][a-zA-Z0-9_.<>/-]*$/.test(route) ? route : null;
+}
+
+const BRIDGE_CALLS: Record<string, { method?: number; path: number; body?: number }> = {
+    researchBridgeWrite: { method: 1, path: 2, body: 3 },
+    postWrite: { path: 1 }, postWriteTimed: { path: 1 },
+    deviceFetch: { path: 0 }, readJson: { path: 0 },
+};
+
+function scan(): Called[] {
+    const out: Called[] = [];
+    for (const file of sourceFiles(SRC)) {
+        const text = fs.readFileSync(file, 'utf8');
+        const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+        const at = (n: ts.Node): string => `${path.relative(SRC, file)}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+        const visit = (n: ts.Node): void => {
+            // `${base}/houses/request`, `${bridge.base}/media/${sha}?thumb=1`
+            const lit = ts.isTemplateExpression(n) ? literalText(n) : null;
+            if (lit && lit.includes('\0/')) {
+                for (const part of lit.split('\0').slice(1)) {
+                    if (!part.startsWith('/')) continue;
+                    const route = routeOf(part);
+                    if (route) out.push({ route, where: at(n) });
+                }
+            }
+            if (ts.isCallExpression(n)) {
+                const callee = ts.isIdentifier(n.expression) ? n.expression.text
+                    : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : '';
+                const shape = BRIDGE_CALLS[callee];
+                const p = shape ? n.arguments[shape.path] : undefined;
+                const pText = p ? literalText(p) : null;
+                const route = pText !== null && !pText.includes('\0') ? routeOf(pText) : null;
+                if (shape && route) {
+                    const m = shape.method !== undefined ? n.arguments[shape.method] : undefined;
+                    const method = m && ts.isStringLiteral(m) ? m.text : undefined;
+                    const b = shape.body !== undefined ? n.arguments[shape.body] : undefined;
+                    let what: string | undefined;
+                    if (b && ts.isObjectLiteralExpression(b)) {
+                        for (const prop of b.properties) {
+                            if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === 'do'
+                                && ts.isStringLiteral(prop.initializer)) what = prop.initializer.text;
+                        }
+                    }
+                    out.push({ route, ...(method ? { method } : {}), ...(what ? { what } : {}), where: at(n) });
+                }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(sf);
+    }
+    return out;
+}
+
+const called = scan();
+
+describe('the bridge\'s routes the app calls have a decision for a device (spec 157 K2.1)', () => {
+    it('reads the calls of the bridge from the sources (the scan itself works)', () => {
+        const routes = new Set(called.map(c => c.route));
+        expect(routes.size).toBeGreaterThan(60);
+        for (const r of ['status', 'houses/request', 'runs/stop', 'queue/<x>', 'waiting/<x>', 'books/aside', 'history/kinds', 'experiments']) {
+            expect([...routes].some(x => sameRoute(x, r)), r).toBe(true);
+        }
+    });
+
+    it('every route the app calls is decided', () => {
+        const none = called.filter(c => !decisions.some(d => sameRoute(d.route, c.route) && (!c.method || c.method === d.method)));
+        expect(none.map(c => `${c.method ?? '?'} ${c.route} (${c.where})`),
+            'a route of the bridge without a decision for a device: to the research (ZADANI_VYZKUM_157), then into fixtures/bridge-route-decisions.json').toEqual([]);
+    });
+
+    it('every `do` of a route whose bodies decide differently is decided', () => {
+        const none = called.filter(c => c.what !== undefined).filter(c => {
+            const of = decisions.filter(d => sameRoute(d.route, c.route) && (!c.method || c.method === d.method));
+            const byDo = of.filter(d => d.body && 'do' in d.body);
+            return byDo.length > 0 && !byDo.some(d => d.body!.do === c.what);
+        });
+        expect(none.map(c => `${c.method ?? '?'} ${c.route} {do: ${c.what}} (${c.where})`)).toEqual([]);
+    });
+
+    it('the decisions are the research\'s, each route and body once', () => {
+        const keys = decisions.map(d => `${d.method} ${d.route} ${JSON.stringify(d.body ?? null)}`);
+        expect(new Set(keys).size).toBe(keys.length);
+        expect(decisions.length).toBeGreaterThan(190);
+    });
+});
+
+describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', () => {
+    afterEach(() => setResearchDeviceState(null));
+
+    /** Everything a gateway may announce: then only what the app itself keeps on the computer is false. */
+    const ACTIONS = [DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, 'conflict.decide', 'hypothesis.decide', 'sync.undo'];
+    const FEATURES = ['device.houses'];
+    /** The writes whose refusal the app turned into a general error, or into hiding a whole part (K2.3). */
+    const ONE_ACTION = /^(?:houses|offline|books\/aside|history\/place|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/)/;
+    const example = (route: string): string => route.replace(/<[^>]*>/g, 'X1');
+
+    it('a write the gateway refuses names one action, never drawn on a device; one it carries is drawn', () => {
+        const wrong: string[] = [];
+        for (const d of decisions) {
+            if (d.method === 'GET' || d.device === 'gateway' || !ONE_ACTION.test(d.route)) continue;
+            // A file of a task goes with X-Strom-Task; the app sends no such file to `PUT media` but a task's.
+            const task = false;
+            const action = deviceActionOfBridgeWrite(d.method, example(d.route), task, d.body ? JSON.stringify(d.body) : '{}');
+            // A task's place changed (next, last, default, restore) is no action of its own: never refused.
+            if (!action) {
+                if (!(d.route === 'queue/<task>' && d.device === 'device')) wrong.push(`${d.method} ${d.route} ${JSON.stringify(d.body)}: no action`);
+                continue;
+            }
+            const drawn = deviceAllows(action, ACTIONS, FEATURES);
+            if (drawn !== (d.device === 'device')) wrong.push(`${d.method} ${d.route} ${JSON.stringify(d.body)} → ${action}: drawn ${drawn}, decided ${d.device}`);
+        }
+        expect(wrong).toEqual([]);
+    });
+
+    it('a task\'s file through `PUT media` is its own action, apart from answering what waits', () => {
+        expect(deviceActionOfBridgeWrite('PUT', 'media/X1', true)).toBe('waiting-file');
+        expect(deviceAllows('waiting-file', ACTIONS, FEATURES)).toBe(false);
+        expect(deviceAllows('waiting-answer', ACTIONS, FEATURES)).toBe(true);
+    });
+});

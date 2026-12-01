@@ -72,7 +72,7 @@ export function deviceBridgeRequest(input: RequestInfo | URL, init?: RequestInit
     const asked = body.then(b => deviceFetch(target.path, { method, headers, body: b ?? null, tree: target.treeId, signal }))
         .then(async res => {
             // Noted before the caller reads its answer: the refused action is then already not drawn.
-            if (res.status === 403) await noteComputerOnly(res.clone(), method, target.path, headers);
+            if (res.status === 403) await noteComputerOnly(res.clone(), method, target.path, headers, init?.body);
             return res;
         }, (e: unknown) => {
             // A write the gateway took already (its answer lost on the way): never sent again; to the caller an
@@ -88,8 +88,11 @@ export function deviceBridgeRequest(input: RequestInfo | URL, init?: RequestInit
     });
 }
 
-/** A `403 device.computer-only` of a write: its action is not drawn here any more, and the page is told. */
-async function noteComputerOnly(res: Response, method: string, path: string, headers: HeadersInit | undefined): Promise<void> {
+/**
+ * A `403 device.computer-only` of a write: its action (by what the write asked, `body`) is not drawn here any more,
+ * and the page is told (spec 157 K2.3: that one action, never a whole part of the page).
+ */
+async function noteComputerOnly(res: Response, method: string, path: string, headers: HeadersInit | undefined, body?: unknown): Promise<void> {
     let code = '';
     try {
         const body = await res.json() as { code?: unknown } | null;
@@ -98,7 +101,7 @@ async function noteComputerOnly(res: Response, method: string, path: string, hea
     if (code !== 'device.computer-only') return;
     let task = false;
     try { task = new Headers(headers).has('X-Strom-Task'); } catch { /* none */ }
-    const action = deviceActionOfBridgeWrite(method.toUpperCase(), path, task);
+    const action = deviceActionOfBridgeWrite(method.toUpperCase(), path, task, typeof body === 'string' ? body : undefined);
     if (!action) return;
     noteResearchDeviceRefused(action);
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DEVICE_COMPUTER_ONLY_EVENT, { detail: { action } }));
