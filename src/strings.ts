@@ -36300,7 +36300,7 @@ const stringsDE: StringsType = {
         taskStateToast: { park: 'Zurückgestellt', drop: 'Aus der Warteschlange genommen', wake: 'Wieder in der Warteschlange' },
         taskStateDoing: 'Der Agent arbeitet gerade an dieser Aufgabe; zurückstellen oder herausnehmen geht erst, wenn er fertig ist.',
         taskStateWas: 'Die Aufgabe steht nicht mehr, wo sie war; die Warteschlange zeigt den jetzigen Stand.',
-        taskStatePermission: 'Zurückgestellt wegen einer Entscheidung über ein Archiv: Sie kommt mit dieser Entscheidung zurück, am Computer mit der Recherche.',
+        taskStatePermission: 'Zurückgestellt wegen einer Entscheidung über ein Archiv: die Aufgabe kommt mit dieser Entscheidung zurück, am Computer mit der Recherche.',
         qWhyLine: (n: string) => `in der Richtung ${n}`,
         qWhyHelps: (n: string, how: string) => `hilft der Richtung ${n} · ${how}`,
         qWhyHow: {
