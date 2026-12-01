@@ -41390,7 +41390,8 @@ const stringsDE: StringsType = {
             title: (house: string, town: string) => `Geschichte von ${house}, ${town}`,
             what: 'Gesucht wird in Matriken, Ortschroniken, Karten und weiteren freigegebenen Quellen.',
             againWhat: 'Bereits durchsuchte Quellen werden nicht erneut durchsucht; gesucht wird nur in neuen und noch nicht durchsuchten Quellen.',
-            cost: (dur: string, usd: string | null) => `Eine Forschungssitzung, etwa ${dur}${usd ? ` (≈\u00a0${usd}\u00a0USD)` : ''}. Verbraucht das KI-Abo der Forschung.`,
+            // "etwa 50 Min." ends the sentence with its own period (no "Min..").
+            cost: (dur: string, usd: string | null) => `Eine Forschungssitzung, etwa ${`${dur}${usd ? ` (≈\u00a0${usd}\u00a0USD)` : ''}`.replace(/\.$/, '')}. Verbraucht das KI-Abo der Forschung.`,
             neighbours: 'Benachbarte Häuser der Familie im Ort werden mitbearbeitet',
             max: 'höchstens\u00a03',
             attach: 'Material anhängen… (optional)',

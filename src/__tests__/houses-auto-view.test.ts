@@ -4,7 +4,7 @@
  * and the summary while on, from `/status.houses`.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { setLanguage } from '../strings.js';
+import { setLanguage, strings } from '../strings.js';
 import { sanitizeLiveHouses } from '../research-link.js';
 import { houseUsd, houseWorkDuration, housesAutoConfirmOn, housesAutoEstimate, housesAutoSummary } from '../ui/houses-auto-view.js';
 
@@ -72,5 +72,17 @@ describe('House history setting texts', () => {
         expect(houseUsd(undefined)).toBeNull();
         setLanguage('cs');
         expect(houseUsd(2.45)).toBe('2,5');
+    });
+
+    it('the cost of a house\'s history ends with one period after an abbreviated duration (de "Min.")', () => {
+        for (const lang of ['de', 'cs', 'en'] as const) {
+            setLanguage(lang);
+            for (const usd of [null, houseUsd(2.4)]) {
+                const text = strings.houses.req.cost(houseWorkDuration(50), usd);
+                expect(text, `${lang} ${usd}`).not.toMatch(/\.\./);
+            }
+        }
+        setLanguage('de');
+        expect(strings.houses.req.cost(houseWorkDuration(50), null)).toBe('Eine Forschungssitzung, etwa 50\u00a0Min. Verbraucht das KI-Abo der Forschung.');
     });
 });
