@@ -967,9 +967,10 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
                 if (por && pbox && prow && sameFanText(prow, plain!)) label = por.svg(pbox) + fanLabelSvg(prow, pbox, ppu, labelOpts);
                 else if (plain && box) label = fanLabelSvg(plain, box, ppu, labelOpts);
             } else {
+                // A thinner ring than the ancestors': its whole width before nothing (157 P1).
                 const lopts = {
                     base: fanBaseSize(sizes, 'desc', s.depth) + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop,
-                    protect: prot, repeat: rep, content, measure, floor: opts.textFloor,
+                    protect: prot, repeat: rep, content, measure, floor: opts.textFloor, wholeRing: true,
                 };
                 const fit = fitFanSectorLabel(p, s, ppu, lopts);
                 const pfit = por && fit ? fitFanSectorLabel(p, s, ppu, lopts, por.box) : null;

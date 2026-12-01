@@ -11322,6 +11322,8 @@ const stringsEN = {
                 `${nEn(up, 'generation', 'generations')} of ancestors · ${nEn(down, 'generation', 'generations')} of descendants · ${nEn(people, 'person', 'people')}`,
             tapHintTwo: 'Tapping a person in the fan opens their page.',
             fanLabelTwo: 'Fan chart of the ancestors and descendants',
+            /** The section's heading with the two-way fan (the one-sided fan keeps sec.ancestors). */
+            titleTwo: 'Ancestors and descendants',
             /** The switch of the fan's shape: Ancestors · Two-way. */
             shapeLabel: 'Fan shape',
         },
@@ -25126,6 +25128,7 @@ const stringsCZ: StringsType = {
                 `${nCs(up, 'generace', 'generace', 'generací')} předků · ${nCs(down, 'generace', 'generace', 'generací')} potomků · ${nCs(people, 'osoba', 'osoby', 'osob')}`,
             tapHintTwo: 'Klepnutím na osobu ve vějíři se otevře její stránka.',
             fanLabelTwo: 'Vějíř předků a potomků',
+            titleTwo: 'Předci a potomci',
             shapeLabel: 'Tvar vějíře',
         },
         story: {
@@ -38729,6 +38732,7 @@ const stringsDE: StringsType = {
                 `${nDe(up, 'Generation', 'Generationen')} Vorfahren · ${nDe(down, 'Generation', 'Generationen')} Nachkommen · ${nDe(people, 'Person', 'Personen')}`,
             tapHintTwo: 'Ein Tippen auf eine Person im Fächer öffnet ihre Seite.',
             fanLabelTwo: 'Fächer der Vorfahren und Nachkommen',
+            titleTwo: 'Vorfahren und Nachkommen',
             shapeLabel: 'Form des Fächers',
         },
         story: {

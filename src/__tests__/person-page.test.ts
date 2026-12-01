@@ -1934,9 +1934,11 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
     it('sits right under the family, with an entry in the contents and the count of known ancestors', () => {
         const html = body(deepTree());
         expect(sectionIds(html).slice(0, 2)).toEqual(['pp-sec-family', 'pp-sec-ancestors']);
-        expect(personPageSections(html, 'cs').find(s => s.key === 'ancestors')).toEqual({ key: 'ancestors', id: 'pp-sec-ancestors', label: 'Předci' });
+        // Jan has children: the two-way fan, its section named for both (157 P1); the ancestors' fan "Předci".
+        expect(personPageSections(html, 'cs').find(s => s.key === 'ancestors')).toEqual({ key: 'ancestors', id: 'pp-sec-ancestors', label: 'Předci a potomci' });
         // Father, mother and the father's parents; the placeholder counts as unknown.
         const half = { fan: { shape: 'half' as const } };
+        expect(personPageSections(body(deepTree(), half), 'cs').find(s => s.key === 'ancestors')?.label).toBe('Předci');
         expect(anc(body(deepTree(), half))).toContain('<span class="pp-anc-meta">4 generace · 4 osoby</span>');
         expect(anc(body(fiskTree(), { lang: 'en', ...half }))).toContain('<span class="pp-anc-meta">4 generations · 2 people</span>');
         expect(anc(body(fiskTree(), { lang: 'de', ...half }))).toContain('<span class="pp-anc-meta">4 Generationen · 2 Personen</span>');
@@ -2108,6 +2110,19 @@ describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12.
         const karel = look(fiskTree(), { personId: 'karel' as PersonId, fan: { shape: 'two' } });
         expect(karel.model.shape).toBe('half');
         expect(anc(body(fiskTree(), { personId: 'karel' as PersonId }))).not.toContain('data-pp-fan-shape');
+    });
+
+    it('the section\'s heading says what the fan shows: the ancestors, or the ancestors and descendants (157 P1)', () => {
+        const heading = (html: string) => anc(html).match(/<span class="pp-h2-text">([^<]*)<\/span>/)?.[1];
+        const two: Record<string, string> = { cs: 'Předci a potomci', en: 'Ancestors and descendants', de: 'Vorfahren und Nachkommen', pl: 'Przodkowie i potomkowie' };
+        const half: Record<string, string> = { cs: 'Předci', en: 'Ancestors', de: 'Vorfahren', pl: 'Przodkowie' };
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            expect(heading(body(fiskTree(), { lang }))).toBe(two[lang]);
+            expect(heading(doc(fiskTree(), { lang }))).toBe(two[lang]);
+            expect(heading(body(fiskTree(), { lang, fan: { shape: 'half' } }))).toBe(half[lang]);
+            // No child: ancestors only.
+            expect(heading(body(fiskTree(), { lang, personId: 'karel' as PersonId }))).toBe(half[lang]);
+        }
     });
 
     it('the saved page and print draw the choice, without the switch', () => {

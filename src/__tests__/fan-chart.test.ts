@@ -455,6 +455,37 @@ describe('labels of wide short sectors on a phone (1101)', () => {
         }
     });
 
+    it('the outer descendants on a phone carry a name beside the horizontal too, as the ancestors\' outer ring (157 P1)', () => {
+        // One line down to six great-grandchildren: 30° each in the third descendant ring (56 units, the ancestors' fourth is 68).
+        const kids = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'];
+        const d = withUnions([
+            person('me', 'male', [], { lastName: 'Berg' }), person('w', 'female'),
+            person('c', 'male', [], { firstName: 'Thomas', lastName: 'Berg' }), person('cw', 'female'),
+            person('gc', 'male', [], { firstName: 'Thomas', lastName: 'Berg' }), person('gw', 'female'),
+            ...kids.map((id, i) => person(id, i % 2 ? 'female' : 'male', [], { firstName: 'Thomas', lastName: 'Berg', birthDate: String(1950 + i) })),
+        ], [union('u1', 'me', 'w', ['c']), union('u2', 'c', 'cw', ['gc']), union('u3', 'gc', 'gw', kids)]);
+        const m = buildFanModel(d, 'me' as PersonId, { generations: 4, shape: 'two', descGenerations: 3 })!;
+        const outer = m.desc.filter(s => s.kind === 'desc' && s.depth === 3);
+        expect(outer.length).toBe(6);
+        // The phone at 390 px: the two-way fan's whole width on the screen.
+        const ppu = 0.48;
+        const svg = buildFanSvg(m, { ...svgOpts, editable: false, ppu, measure: estimate, sizes: fanScreenSizes(true) });
+        for (const s of outer) {
+            const g = svg.match(new RegExp(`<g class="fan-sector [^"]*fan-desc"[^>]*data-fan-key="${s.key}"[^]*?</g>`))![0];
+            expect(g, s.key).toContain('class="fan-name"');
+        }
+        // Beside the horizontal (180–210°, 330–360°) the text runs along the radius, within the ring's whole width.
+        for (const s of [outer[0], outer[5]]) {
+            const g = svg.match(new RegExp(`data-fan-key="${s.key}"[^]*?</g>`))![0];
+            const rows = [...g.matchAll(/<text[^>]*class="fan-name"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
+            expect(rows.length, s.key).toBeGreaterThan(0);
+            for (const r of rows) expect(estimate(r[2], Number(r[1]) * ppu, true)).toBeLessThanOrEqual((s.r2 - s.r1) * ppu - 2 + 0.01);
+        }
+        // The ancestors' rings keep their own boxes (4 px off each end): unchanged.
+        const anc = buildFanSvg(buildFanModel(d, 'g1' as PersonId, { generations: 4, shape: 'half' })!, { ...svgOpts, editable: false, ppu, measure: estimate, sizes: fanScreenSizes(true) });
+        expect(anc).toContain('data-fan-person="me"');
+    });
+
     it('a sector whose own box holds the name keeps that direction', () => {
         const m = buildFanModel(fam(), 'me' as PersonId, { generations: 3, shape: 'two', descGenerations: 2 })!;
         const before = buildFanSvg(m, { ...svgOpts, editable: false, ppu: 3, measure: estimate });

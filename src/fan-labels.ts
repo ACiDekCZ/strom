@@ -195,6 +195,12 @@ function orientedBox(s: FanSectorShape, ppu: number, curved: boolean, anchor: nu
     };
 }
 
+/** The box along the radius over the ring's whole width, 1 px off each end (FitFanLabelOptions.wholeRing). */
+export function fanLabelBoxWholeRing(s: FanSectorShape, ppu: number): FanLabelBox {
+    const box = orientedBox(s, ppu, false, (s.lo + s.hi) / 2, s.hi - s.lo);
+    return { ...box, len: (s.r2 - s.r1) * ppu - 2 };
+}
+
 /** Up to this many ancestor rings the fan keeps the fixed zoom limit (FAN_ZOOM_MAX). */
 export const FAN_ZOOM_FIXED_GENERATIONS = 6;
 
@@ -387,6 +393,15 @@ export interface FitFanLabelOptions {
      * leave the sector without a name. Missing: `min` is the end (print, screen).
      */
     floor?: number;
+    /**
+     * A descendant's sector (the two-way fan): its ring is narrower than an
+     * ancestor ring (DESC_W against RING_W), so where neither of its boxes
+     * holds anything, the box along the radius over the ring's whole width
+     * (1 px off each end, not 4) still takes the short forms — the surname or
+     * the initials, as the ancestors' outer ring writes them at the same scale
+     * (157 P1: on a phone the outer descendants were colour only).
+     */
+    wholeRing?: boolean;
 }
 
 const LINE_HEIGHT = 1.18;
@@ -622,6 +637,11 @@ export function fitFanSectorLabel(
         }
     }
     if (label) return { label, box };
+    if (opts.wholeRing) {
+        const wbox = adjust(fanLabelBoxWholeRing(s, ppu));
+        const wlabel = fitFanLabel(p, wbox, opts);
+        if (wlabel) return { label: wlabel, box: wbox };
+    }
     return opts.floor != null && opts.floor < opts.min
         ? fitBelowMin(p, [box, ...(turned ? [adjust(turned)] : [])], opts, opts.floor)
         : null;

@@ -621,6 +621,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
                 `${nPl(up, 'pokolenie', 'pokolenia', 'pokoleń')} przodków · ${nPl(down, 'pokolenie', 'pokolenia', 'pokoleń')} potomków · ${nPl(people, 'osoba', 'osoby', 'osób')}`,
             tapHintTwo: 'Stuknięcie osoby w wachlarzu otwiera jej stronę.',
             fanLabelTwo: 'Wachlarz przodków i potomków',
+            titleTwo: 'Przodkowie i potomkowie',
             shapeLabel: 'Kształt wachlarza',
         },
         story: {

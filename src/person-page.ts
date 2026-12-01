@@ -2127,7 +2127,8 @@ function ancestorsHtml(c: Ctx): string {
     const taps = c.app || svg.includes('<a href=');
     const meta = two ? P.ancestors.metaTwo(PERSON_PAGE_FAN_GENERATIONS, a.descGens, a.count + a.descCount)
         : P.ancestors.meta(PERSON_PAGE_FAN_GENERATIONS, a.count);
-    const head = `<span class="pp-sum-main"><span class="pp-h2-text">${esc(P.sec.ancestors)}</span> `
+    // The heading says what the fan shows: the ancestors, or with the two-way fan the descendants too (157 P1).
+    const head = `<span class="pp-sum-main"><span class="pp-h2-text">${esc(two ? P.ancestors.titleTwo : P.sec.ancestors)}</span> `
         + `<span class="pp-anc-meta">${esc(meta)}</span></span>`
         + foldState('▸', '▾');
     // A deep fan's zoom reaches the scale where its outer ring holds a name (fanZoomMax; the phone's minimum, 1129).
@@ -3825,8 +3826,13 @@ export function personPageSections(body: string, lang: Language): PersonPageSect
     const P = getStringsForLang(lang).personPage;
     // The open question is part of the story's reading, not an entry of its own.
     const keys = ['family', 'ancestors', 'story', 'places', 'timeline', 'materials', 'people', 'notes', 'sources', 'research'] as const;
+    // The fan's section named as its heading: with the two-way fan the descendants too.
+    const twoWay = body.includes('class="pp-anc-fan pp-anc-fan--two');
     return keys.filter(k => body.includes(`id="pp-sec-${k}"`))
-        .map(k => ({ key: k, id: `pp-sec-${k}`, label: k === 'people' ? P.people.title : k === 'places' ? P.map.title : P.sec[k] }));
+        .map(k => ({
+            key: k, id: `pp-sec-${k}`,
+            label: k === 'people' ? P.people.title : k === 'places' ? P.map.title : k === 'ancestors' && twoWay ? P.ancestors.titleTwo : P.sec[k],
+        }));
 }
 
 /**
