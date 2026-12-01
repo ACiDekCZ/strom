@@ -363,6 +363,7 @@ describe('the marks of research actions come from the one map', () => {
             'ui/fan-follow-ui.ts': 1, // the eight direction arrows of the fan's edge hint (toward a sector outside the view), no link
             'ui/table-view/table-grid.ts': 1, // the Table view's web address of a source (§14.2 Online): <a target="_blank"> a line above
             'ui/bottom-sheet.ts': 1, // the same "Go to stromapp.info" in the phone's view mode sheet (spec 153 §9)
+            'ui/research-diary-ui.ts': 1, // a house item's web address in the diary (spec 145 T11): <a target _blank>, http/https only
         };
         const found: Record<string, number> = {};
         for (const f of UI) {
