@@ -89,7 +89,8 @@ describe('GEDCOM 7 bookkeeping (UID, CREA, EXID)', () => {
         const { data } = convert(GED7);
         const tomasz = Object.values(data.persons).find(p => p.firstName === 'Tomasz')!;
         expect(tomasz.birthDate).toBe('1901-03-04');
-        expect(JSON.stringify(data)).not.toContain('2022');
+        // The year as a date, not digits inside a generated id (p_1796099202258_…: \w on both sides, no word boundary).
+        expect(JSON.stringify(data)).not.toMatch(/\b2022\b/);
         expect(unionOf(data, 'Halina').startDate).toBe('1925');
     });
 });
