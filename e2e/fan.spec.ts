@@ -4,7 +4,7 @@ import { openApp, card, createFirstPerson } from './helpers.js';
 /**
  * Fan chart view: semicircular ancestor diagram as the fourth display mode.
  */
-test('fan view shows ancestor sectors and clicking one refocuses', { tag: '@smoke' }, async ({ page }) => {
+test('fan view shows ancestor sectors and re-centring from a click\'s menu refocuses', { tag: '@smoke' }, async ({ page }) => {
     await openApp(page);
     await page.getByRole('button', { name: 'Try the small sample' }).click();
     await expect(card(page, 'Johan')).toBeVisible();
@@ -20,7 +20,9 @@ test('fan view shows ancestor sectors and clicking one refocuses', { tag: '@smok
     await expect(container.locator('.fan-focus')).toContainText('Johan');
     const father = container.locator('[data-fan-person]', { hasText: 'Peter' }).first();
     await expect(father).toBeVisible();
+    // A click opens his menu (spec 158); Re-centre there refocuses.
     await father.click();
+    await page.locator('.fan-menu [data-fan-menu="recenter"]').click();
     await expect(container.locator('.fan-focus')).toContainText('Peter');
 
     // Back to the family view: cards return, fan hidden.
@@ -233,7 +235,7 @@ test('fan view: ＋ − ⛶ and the wheel zoom the fan, the toolbar stands still
     await expect(page.locator('#fan-chart [data-fan-ahnentafel="3"]')).toHaveClass(/evidence-dim/);
 });
 
-test('fan view: a tap after zooming in re-centres the person under it; a drag moves the fan (K1.2, 1031)', async ({ page }) => {
+test('fan view: a click after zooming in offers re-centring on the person under it; a drag moves the fan (K1.2, 1031, 158)', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openFan(page);
     const whole = await viewBox(page);
@@ -258,9 +260,10 @@ test('fan view: a tap after zooming in re-centres the person under it; a drag mo
     await page.waitForTimeout(400);
     await expect(page.locator('.fan-focus')).toContainText('Johan');
 
-    // A tap on Peter re-centres the fan on him (and starts from the whole fan).
+    // A click on Peter offers re-centring (spec 158): the fan on him starts from the whole fan.
     const peter = await sectorPoint(page, 'Peter');
     await page.mouse.click(peter.x, peter.y);
+    await page.locator('.fan-menu [data-fan-menu="recenter"]').click();
     await expect(page.locator('.fan-focus')).toContainText('Peter');
     await expect.poll(async () => (await viewBox(page))[2]).toBeGreaterThan(whole[2] * 0.9);
 });
@@ -287,12 +290,14 @@ test('fan view: family-line colours stay when the fan re-centres (spec 114 §3)'
     expect(Object.keys(before).length).toBeGreaterThan(5);
     const peter = await sectorPoint(page, 'Peter');
     await page.mouse.click(peter.x, peter.y);
+    await page.locator('.fan-menu [data-fan-menu="recenter"]').click();
     await expect(page.locator('.fan-focus')).toContainText('Peter');
     await expect.poll(async () => Object.keys(await fills()).length).toBeGreaterThan(0);
     const onPeter = await fills();
     // Back on Johan: every person in both fans keeps the colour.
     const johan = await sectorPoint(page, 'Johan');
     await page.mouse.click(johan.x, johan.y);
+    await page.locator('.fan-menu [data-fan-menu="recenter"]').click();
     await expect(page.locator('.fan-focus')).toContainText('Johan');
     await expect.poll(async () => Object.keys(await fills()).length).toBe(Object.keys(before).length);
     const after = await fills();
@@ -444,6 +449,8 @@ test.describe('fan view on a phone', () => {
         await expect.poll(async () => (await viewBox(page))[2]).toBeLessThan(whole[2] / 2);
         await page.waitForTimeout(400);
         await expect(page.locator('.fan-focus')).toContainText('Johan');
+        // The double tap opens no menu (spec 158: a single tap does).
+        await expect(page.locator('.fan-menu-sheet .bottom-sheet')).toHaveCount(0);
         await page.touchscreen.tap(x, y);
         await page.waitForTimeout(80);
         await page.touchscreen.tap(x, y);

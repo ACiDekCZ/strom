@@ -23,7 +23,7 @@ import { SettingsManager } from '../settings.js';
 import { researchPersonRef } from '../research-link.js';
 import { scopedWaiting, waitingNames } from '../research-waiting.js';
 import { personSourceRows } from '../person-sources.js';
-import { shownName } from '../person-name.js';
+import { shownName, shownNameFull } from '../person-name.js';
 import { isDesktop, isTablet, isMobile, MQ_PHONE_BAR } from '../breakpoints.js';
 import { appFontFaceCss, POSTER_SERIF_FACES, POSTER_LINE_FACES } from '../poster-fonts.js';
 import {
@@ -36,6 +36,9 @@ import {
 import { selectMapPlace, placeOrderKey, PlacePoint, KEY_SEP } from '../person-page-map.js';
 import { lifeChartHtml } from '../person-page-chart.js';
 import { FanZoom, fanZoomModifier } from '../fan-zoom.js';
+import { openFanContextMenu, coarsePointer, type FanContextMenu } from './fan-menu.js';
+import { findRelationship } from '../kinship.js';
+import { fanYears } from '../fan-labels.js';
 import { fanNameZoomPpu, fanScreenSizes } from '../fan-labels.js';
 import { PERSON_PAGE_CSS, PERSON_PAGE_WAIT_CSS } from '../person-page-css.js';
 import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, type FieldKey } from '../image-loads.js';
@@ -215,6 +218,14 @@ let chartObserver: ResizeObserver | null = null;
 let chartWidth = 0;
 /** The Ancestors fan's zoom (spec 029 §8.5), the current page's. */
 let fanZoom: FanZoom | null = null;
+/** The open menu of a sector of the page's fan (spec 158), and until when a press that closed it is no tap. */
+let fanMenu: FanContextMenu | null = null;
+let fanMenuIgnoreTapUntil = 0;
+
+function closePersonPageFanMenu(): void {
+    fanMenu?.close();
+    fanMenu = null;
+}
 /** The current page's places map points (the place clicked in the text, Open in map). */
 let pagePlaces: readonly PlacePoint[] = [];
 /** How long a timeline row stays highlighted after a jump from the chart or the places list (ms). */
@@ -398,6 +409,7 @@ export const personPageMethods = uiModule({
         chartObserver = null;
         fanZoom?.destroy();
         fanZoom = null;
+        closePersonPageFanMenu();
         pagePlaces = [];
         if (userChangeHandler) {
             window.removeEventListener('strom:user-change', userChangeHandler);
@@ -530,12 +542,14 @@ export const personPageMethods = uiModule({
     /**
      * The Ancestors fan (spec 029 §8.4–§8.5): the zoom in page mode (the wheel
      * only with Ctrl/⌘, else the hint; one finger scrolls the page until the
-     * fan is zoomed in), labels fitted again for each scale, and a tap on an
-     * ancestor opens that ancestor's page in this window (Back returns).
+     * fan is zoomed in), labels fitted again for each scale, and a click or a
+     * tap on an ancestor opens their menu (spec 158), whose item opens their
+     * page in this window (Back returns).
      */
     watchPersonPageFan(page: PersonPageData, opts: PersonPageOptions): void {
         fanZoom?.destroy();
         fanZoom = null;
+        closePersonPageFanMenu();
         const surface = bodyEl()?.querySelector<HTMLElement>('.pp-anc-fan[data-fan-zoom]');
         const model = surface ? personPageFanModel(page, opts) : null;
         if (!surface || !model) return;
@@ -546,13 +560,13 @@ export const personPageMethods = uiModule({
             surface, mode: 'page', bounds: model.bounds, controls: surface,
             namePpu: fanNameZoomPpu(model.sectors, fanScreenSizes(isMobile()).min),
             reserve: reserveEl ? { el: reserveEl, floor: Number(reserveEl.dataset.fanZoomReserve) || 0 } : null,
-            onTap: (target) => {
-                const sector = target?.closest?.<SVGElement>('[data-fan-person]');
-                // The centre is the page itself: nothing. An ancestor, a descendant or a partner below: their page.
-                const pid = sector?.dataset.fanPerson;
-                if (!sector || !pid || pid === page.personId || !['anc', 'desc', 'partner'].includes(sector.dataset.fanKind ?? '')) return;
-                this.navigatePersonPage(pid as PersonId);
+            // A click, a tap, a long press or a right click (spec 158): the sector's menu, its first item their page.
+            onTap: (target, point) => {
+                if (performance.now() < fanMenuIgnoreTapUntil) return;
+                this.personPageFanMenu(page, surface, target, point, coarsePointer() || isMobile() ? 'sheet' : 'context');
             },
+            onLongPress: (target, point) => this.personPageFanMenu(page, surface, target, point, 'sheet'),
+            onContextMenu: (target, point, e) => this.personPageFanMenu(page, surface, target, point, 'context', { x: e.clientX, y: e.clientY }),
             onHint: (visible) => { if (hint) hint.hidden = !visible; },
             onViewChange: () => redraw(),
         });
@@ -570,6 +584,47 @@ export const personPageMethods = uiModule({
             zoom.applyNow();
         };
         redraw();
+    },
+
+    /**
+     * The menu of a sector of the page's fan (spec 158): who it is (the
+     * relation to the page's person, the years, the number) and their page.
+     * The centre is the page itself: nothing. A living person the page
+     * protects keeps the fan's own label, without years.
+     */
+    personPageFanMenu(page: PersonPageData, surface: HTMLElement, target: Element | null, point: { x: number; y: number }, style: 'sheet' | 'context', client?: { x: number; y: number }): void {
+        const sector = target?.closest?.<SVGElement>('[data-fan-person]');
+        const pid = sector?.dataset.fanPerson as PersonId | undefined;
+        if (!sector || !pid || pid === page.personId || !['anc', 'desc', 'partner'].includes(sector.dataset.fanKind ?? '')) return;
+        const tree = page.ancestors?.tree;
+        const person = tree?.persons[pid];
+        if (!tree || !person) return;
+        closePersonPageFanMenu();
+        const S = strings.fan;
+        const hidden = page.privacy !== 'full' && page.living.has(pid);
+        const num = Number(sector.dataset.fanAhnentafel) || null;
+        const rel = findRelationship(tree, page.personId, pid)?.term[getCurrentLanguage()] ?? '';
+        const title = hidden ? S.living : shownNameFull(person);
+        const sub = [rel, hidden ? '' : fanYears(person), num ? S.number(num) : ''].filter(Boolean).join(' · ');
+        const go = () => this.navigatePersonPage(pid);
+        if (style === 'sheet') {
+            this.presentMenuSheet(title, [
+                { rows: [{ label: S.personPage, run: go, id: 'fan-menu-page' }] },
+                { divider: true, rows: [{ label: S.menuCancel, run: () => { /* closes */ }, id: 'fan-menu-cancel' }] },
+            ], { subtitle: sub, overlayClass: 'fan-menu-sheet' });
+            return;
+        }
+        const r = surface.getBoundingClientRect();
+        const at = client ?? { x: r.left + point.x, y: r.top + point.y };
+        fanMenu = openFanContextMenu({ title, sub, items: [{ id: 'page', label: S.personPage }] }, at, {
+            esc,
+            run: () => { closePersonPageFanMenu(); go(); },
+            dismiss: (refocus, outside) => {
+                if (outside && surface.contains(outside)) fanMenuIgnoreTapUntil = performance.now() + 700;
+                closePersonPageFanMenu();
+                if (refocus) (sector.closest<SVGElement>('[tabindex]') ?? surface).focus({ preventScroll: true });
+            },
+        });
     },
 
     /** The life chart follows the column's width (§2.2): one set of labels for the width it has. */

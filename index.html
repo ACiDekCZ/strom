@@ -15623,7 +15623,8 @@
         .fan-menu-name { overflow-wrap: anywhere; }
         .fan-menu-sub { font-family: var(--font-sans); font-size: 12px; font-weight: 400; color: var(--text-light); }
         .fan-menu .context-menu-item { min-height: 36px; padding: 0 14px; justify-content: space-between; box-sizing: border-box; outline: none; }
-        .fan-menu .context-menu-item:focus-visible { background: var(--hover-bg); }
+        /* The item with the focus is marked after a click too (spec 158: Re-centre preselected, Enter runs it); the pointer moves the focus. */
+        .fan-menu .context-menu-item:focus { background: var(--hover-bg); }
         /* Keys: one sector in the tab order; its outline instead of the browser's ring. */
         #fan-chart [data-fan-key]:focus { outline: none; }
         #fan-chart .fan-key-ring { stroke: var(--primary); stroke-width: 2.5px; }

@@ -26,12 +26,14 @@ async function twoTrees(page: Page): Promise<void> {
     }, 'Hollerbachovi', 'ho_c');
 }
 
-/** Fan view of the open tree, its centre re-set to `name` by a tap on the sector. */
+/** Fan view of the open tree, its centre re-set to `name` from the sector's menu. */
 async function fanOn(page: Page, name: string): Promise<void> {
     await page.locator('#view-mode-fan').click();
     const fan = page.locator('#fan-container');
     await expect(fan.locator('.fan-svg')).toBeVisible();
     await fan.locator('[data-fan-person]', { hasText: name }).first().click();
+    // A click opens the menu (spec 158): re-centre from it.
+    await page.locator('.fan-menu [data-fan-menu="recenter"], #fan-menu-recenter').click();
     await expect(fan.locator('.fan-focus')).toContainText(name);
 }
 

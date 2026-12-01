@@ -651,6 +651,8 @@ test.describe('follow the agent in the tree', () => {
         await expect(page.locator('#fan-chart .fan-svg')).toBeVisible();
         // Re-centred on the father: the original person pill comes; following goes on in the fan (spec 043).
         await page.locator('#fan-chart .fan-sector[data-fan-ahnentafel="2"]').click();
+        // A click opens the menu (spec 158): re-centre from it (a context menu or a sheet).
+        await page.locator('.fan-menu [data-fan-menu="recenter"], #fan-menu-recenter').click();
         await expect(page.locator('#fan-origin-pill')).toBeVisible();
         await expect(page.locator('#live-follow-pill')).toHaveCount(0);
         // Paused (as from the family view): the paused pill too.
@@ -714,6 +716,8 @@ test.describe('follow the agent in the tree', () => {
         await expect.poll(() => focusRefn(page)).toBe('P0012');
         await page.evaluate(() => window.Strom.UI.setDisplayViewMode('fan'));
         await page.locator('#fan-chart .fan-sector[data-fan-ahnentafel="2"]').click();
+        // A click opens the menu (spec 158): re-centre from it (a context menu or a sheet).
+        await page.locator('.fan-menu [data-fan-menu="recenter"], #fan-menu-recenter').click();
         // A tap in the fan does not pause following (spec 043): paused as from the family view.
         await expect(page.locator('#live-follow-pill')).toHaveCount(0);
         await page.evaluate(() => window.Strom.UI.pauseLiveFollow());
@@ -827,6 +831,8 @@ test.describe('follow the agent in the tree', () => {
             await expect.poll(() => focusRefn(page)).toBe('P0012');
             await page.evaluate(() => window.Strom.UI.setDisplayViewMode('fan'));
             await page.locator('#fan-chart .fan-sector[data-fan-ahnentafel="2"]').click();
+            // A click opens the menu (spec 158): re-centre from it (a context menu or a sheet).
+            await page.locator('.fan-menu [data-fan-menu="recenter"], #fan-menu-recenter').click();
             await expect(page.locator('#fan-origin-pill')).toBeVisible();
             // A tap in the fan does not pause following (spec 043): paused as from the family view.
             await page.evaluate(() => window.Strom.UI.pauseLiveFollow());
@@ -1038,6 +1044,8 @@ test.describe('follow the agent in the fan (spec 043)', () => {
         await page.evaluate(() => window.Strom.UI.setLiveFollowView('fan'));
         await expect(page.locator('#fan-chart .fan-svg')).toBeVisible();
         await page.locator('#fan-chart .fan-sector[data-fan-ahnentafel="2"]').click();
+        // A click opens the menu (spec 158): re-centre from it (a context menu or a sheet).
+        await page.locator('.fan-menu [data-fan-menu="recenter"], #fan-menu-recenter').click();
         await expect(page.locator('#live-follow-pill')).toHaveCount(0);
         expect(await followView(page)).toBe('fan');
         await page.evaluate(() => window.Strom.UI.setDisplayViewMode('descendants'));
@@ -1212,6 +1220,8 @@ test.describe('follow the agent in the fan (spec 043)', () => {
         await expect(page.locator('#fan-center-pin')).toBeHidden();
         // A tap on Josef: a while there, the original person pill leads back to Eva.
         await page.locator('#fan-chart .fan-sector[data-fan-ahnentafel="2"]').click();
+        // A click opens the menu (spec 158): re-centre from it (a context menu or a sheet).
+        await page.locator('.fan-menu [data-fan-menu="recenter"], #fan-menu-recenter').click();
         await expect(page.locator('#fan-origin-pill')).toHaveAttribute('aria-label', 'Original person: Eva Fíšková');
         // Pin again, then following off: the pin is gone.
         await page.evaluate((id) => window.Strom.UI.pinFanCenter(id as never), anna);

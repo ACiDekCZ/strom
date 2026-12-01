@@ -9,12 +9,13 @@
  * is drawn. A change of focus, shape or generations starts from the whole fan;
  * colours and the legend keep the zoom.
  *
- * Interaction (§5, §1.7, §7.2): a tap re-centres on the person (the old fan
- * grows away from the tap, the new one comes in from its centre), the focus
- * disc steps back, the "↺ Original person" pill returns to the person the
- * view opened with; leaving the view forgets that way back (`deactivate`).
- * A long press, a right click or Shift+F10 opens the sector's menu (a sheet
- * on touch, a context menu at the cursor with a mouse). Keys move between
+ * Interaction (§5, §1.7, §7.2, spec 158): a click, a tap, a long press, a
+ * right click or Shift+F10 opens the sector's menu (a sheet on touch, a
+ * context menu at the cursor with a mouse); its first item re-centres on the
+ * person (the old fan grows away from the tap, the new one comes in from its
+ * centre), the centre's menu steps back. Enter on a sector re-centres at once.
+ * The "↺ Original person" pill returns to the person the view opened with;
+ * leaving the view forgets that way back (`deactivate`). Keys move between
  * the sectors with one tab stop (roving tabindex); a repeated person shows
  * where it first appears.
  */
@@ -38,8 +39,10 @@ import { FanZoom, FanView as FanZoomView, FanZoomPoint } from '../fan-zoom.js';
 import { fanNavNodes, fanNavMove, FanNavDir } from '../fan-nav.js';
 import { fanYears } from '../fan-labels.js';
 import { shownNameFull, shownNameParts } from '../person-name.js';
-import { strings } from '../strings.js';
+import { strings, getCurrentLanguage } from '../strings.js';
+import { findRelationship } from '../kinship.js';
 import { syncDepthStepper } from './depth-stepper.js';
+import { openFanContextMenu, coarsePointer } from './fan-menu.js';
 import { syncFanLegendLift } from './legend-lift.js';
 import { isMobile } from '../breakpoints.js';
 import { FAN_STORAGE_KEYS } from '../storage-keys.js';
@@ -173,7 +176,7 @@ export interface FanMenuSpec {
     items: Array<{ id: FanMenuItemId; label: string; kbd?: string; run: () => void }>;
 }
 
-export type FanMenuItemId = 'recenter' | 'pin' | 'unpin' | 'detail' | 'page' | 'rod' | 'first' | 'add';
+export type FanMenuItemId = 'recenter' | 'back' | 'pin' | 'unpin' | 'detail' | 'page' | 'rod' | 'first' | 'add';
 
 /**
  * The re-centring swap: a short cross-fade without any change of size, the
@@ -187,9 +190,6 @@ function reducedMotion(): boolean {
     return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function coarsePointer(): boolean {
-    return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-}
 
 /** The pending swap: the old drawing (a copy over the stage) waits for the new focus. */
 interface Swap {
@@ -587,27 +587,18 @@ export class FanViewController {
 
     // ------------------------------------------------------------ taps
 
+    /**
+     * A click or a tap (spec 158): a person's sector, the centre or an empty
+     * slot (editing, §5.1: add the father or the mother) opens its menu — a
+     * context menu at the cursor with a mouse, a bottom sheet on touch or a
+     * phone. Re-centring and the step back are the menu's items (and Enter
+     * from the keyboard), never the click itself.
+     */
     private tap(target: Element | null, point: FanZoomPoint): void {
         if (this.busy() || performance.now() < this.ignoreTapUntil) return;
         const el = target?.closest?.('[data-fan-person], [data-fan-add]') ?? null;
         if (!el) return;
-        const person = el.getAttribute('data-fan-person');
-        if (el.getAttribute('data-fan-kind') === 'focus') { this.onFocusTap(point); return; }
-        if (person) { this.onSectorTap(person as PersonId, el, point); return; }
-        // §5.1: an empty slot (editing) offers adding the father or the mother.
-        if (el.getAttribute('data-fan-add') && this.host.editable()) {
-            this.openMenu(el, point, coarsePointer() || isMobile() ? 'sheet' : 'context');
-        }
-    }
-
-    /** A sector of a person: re-centre on them. */
-    protected onSectorTap(person: PersonId, _sector: Element, _point: FanZoomPoint): void {
-        this.recenter(person);
-    }
-
-    /** The focus disc: a step back when there is one. */
-    protected onFocusTap(_point: FanZoomPoint): void {
-        this.goBack();
+        this.openMenu(el, point, coarsePointer() || isMobile() ? 'sheet' : 'context');
     }
 
     // ------------------------------------------------------------ re-centring (§5.2, §5.5)
@@ -1030,6 +1021,12 @@ export class FanViewController {
             if (!p) return null;
             const items: FanMenuSpec['items'] = [];
             if (kind !== 'focus') items.push({ id: 'recenter', label: S.recenter, kbd: 'Enter', run: () => this.recenter(pid) });
+            else {
+                // The centre (spec 158): the step back the click used to take, first, when there is one.
+                const back = this.backTarget();
+                const bp = back ? this.host.data().persons[back] : null;
+                if (bp) items.push({ id: 'back', label: S.backTo(shownNameFull(bp)), kbd: 'Enter', run: () => this.goBack() });
+            }
             items.push(...(this.host.menuExtra?.(pid, kind === 'focus') ?? []));
             items.push({ id: 'detail', label: S.personDetail, run: () => this.host.personDetail(pid) });
             items.push({ id: 'page', label: S.personPage, run: () => this.host.personPage(pid) });
@@ -1040,7 +1037,10 @@ export class FanViewController {
                 const n = /^a(\d+)$/.exec(first);
                 items.push({ id: 'first', label: S.showFirst(n ? Number(n[1]) : null), run: () => this.showFirst(first) });
             }
-            return { title: shownNameFull(p), sub: [fanYears(p), num ? S.number(num) : ''].filter(Boolean).join(' · '), items };
+            // Who was clicked (spec 158 P2): the relation to the centre, the years, the number.
+            const focus = this.host.focusId();
+            const rel = kind !== 'focus' && focus && focus !== pid ? findRelationship(this.host.data(), focus, pid)?.term[getCurrentLanguage()] ?? '' : '';
+            return { title: shownNameFull(p), sub: [rel, fanYears(p), num ? S.number(num) : ''].filter(Boolean).join(' · '), items };
         }
         const child = el.getAttribute('data-fan-add') as PersonId | null;
         if (!child || !this.host.editable()) return null;
@@ -1104,65 +1104,21 @@ export class FanViewController {
     }
 
     private showContextMenu(spec: FanMenuSpec, at: { x: number; y: number }): void {
-        const esc = this.host.esc;
-        const menu = document.createElement('div');
-        menu.className = 'context-menu fan-menu';
-        menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', spec.title);
-        menu.innerHTML = `<div class="context-menu-header fan-menu-head" role="presentation"><span class="fan-menu-name">${esc(spec.title)}</span>`
-            + (spec.sub ? `<span class="fan-menu-sub">${esc(spec.sub)}</span>` : '') + '</div>'
-            + spec.items.map((it, i) => `<div class="context-menu-item" role="menuitem" tabindex="-1" data-fan-menu="${it.id}" data-i="${i}">`
-                + `<span>${esc(it.label)}</span>${it.kbd ? `<kbd class="menu-kbd">${esc(it.kbd)}</kbd>` : ''}</div>`).join('');
-        document.body.appendChild(menu);
-        // Right of and below the cursor (+10 px), flipped at the window's edges.
-        const M = 8, w = menu.offsetWidth, h = menu.offsetHeight;
-        let x = at.x + 10, y = at.y + 10;
-        if (x + w > window.innerWidth - M) x = Math.max(M, at.x - w - 10);
-        if (y + h > window.innerHeight - M) y = Math.max(M, at.y - h - 10);
-        menu.style.left = `${Math.round(x)}px`;
-        menu.style.top = `${Math.round(y)}px`;
-        this.menuEl = menu;
-
-        const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-        const run = (item: HTMLElement) => {
-            const it = spec.items[Number(item.dataset.i)];
-            this.closeMenu(it.id !== 'detail' && it.id !== 'page' && it.id !== 'add');
-            it.run();
-        };
-        menu.addEventListener('click', (e) => {
-            const item = (e.target as Element).closest<HTMLElement>('[role="menuitem"]');
-            if (item) run(item);
+        const menu = openFanContextMenu(spec, at, {
+            esc: this.host.esc,
+            run: (i) => {
+                const it = spec.items[i];
+                this.closeMenu(it.id !== 'detail' && it.id !== 'page' && it.id !== 'add');
+                it.run();
+            },
+            dismiss: (refocus, target) => {
+                // A press on the fan closes the menu, and is no tap of its own (spec 158 K1.4).
+                if (!refocus && target && this.chart?.contains(target)) this.ignoreTapUntil = performance.now() + 700;
+                this.closeMenu(refocus);
+            },
         });
-        const onKey = (e: KeyboardEvent) => {
-            const i = items.indexOf(document.activeElement as HTMLElement);
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeMenu(true); return; }
-            if (e.key === 'Tab') { e.preventDefault(); this.closeMenu(true); return; }
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
-                e.preventDefault(); e.stopPropagation();
-                const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
-                    : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-                items[n]?.focus();
-                return;
-            }
-            if ((e.key === 'Enter' || e.key === ' ') && i >= 0) { e.preventDefault(); e.stopPropagation(); run(items[i]); }
-        };
-        const onDown = (e: PointerEvent) => {
-            if (menu.contains(e.target as Node)) return;
-            if (this.chart?.contains(e.target as Node)) this.ignoreTapUntil = performance.now() + 700;
-            this.closeMenu(false);
-        };
-        const onScroll = () => this.closeMenu(false);
-        window.addEventListener('keydown', onKey, true);
-        document.addEventListener('pointerdown', onDown, true);
-        window.addEventListener('resize', onScroll);
-        window.addEventListener('blur', onScroll);
-        this.menuCleanup = () => {
-            window.removeEventListener('keydown', onKey, true);
-            document.removeEventListener('pointerdown', onDown, true);
-            window.removeEventListener('resize', onScroll);
-            window.removeEventListener('blur', onScroll);
-        };
-        items[0]?.focus({ preventScroll: true });
+        this.menuEl = menu.el;
+        this.menuCleanup = menu.close;
     }
 
     /** Close the open menu; `refocus`: the focus goes back to its sector. */
@@ -1174,7 +1130,6 @@ export class FanViewController {
         if (this.menuEl) {
             this.menuCleanup?.();
             this.menuCleanup = null;
-            this.menuEl.remove();
             this.menuEl = null;
         } else if (document.querySelector('.fan-menu-sheet')) {
             // The sheet: the app's own close (its onClose sees the menu already closed).

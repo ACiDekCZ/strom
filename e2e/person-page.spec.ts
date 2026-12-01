@@ -866,7 +866,21 @@ test.describe('desktop', () => {
             return b !== null;
         }).toBe(true);
         const fb = boxes[boxes.length - 1];
+        // The click opens the sector's menu (spec 158): who it is, their page first (Enter runs it).
         await page.mouse.click(fb.x + fb.width / 2, fb.y + fb.height / 2);
+        const menu = page.locator('.fan-menu');
+        await expect(menu.locator('.fan-menu-name')).toHaveText('Vaclav Fisek');
+        await expect(menu.locator('.fan-menu-sub')).toContainText('father');
+        await expect(menu.locator('[role="menuitem"]')).toHaveText(['Person page']);
+        await expect(menu.locator('[data-fan-menu="page"]')).toBeFocused();
+        // Esc closes it, the page stays.
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+        await expect(w.locator('h1')).toContainText('Jan Fisek');
+        await page.mouse.click(fb.x + fb.width / 2, fb.y + fb.height / 2);
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('Enter');
+        await expect(menu).toHaveCount(0);
         await expect(w.locator('h1')).toContainText('Vaclav Fisek');
         // The father has no known parent: no Ancestors section.
         await expect(w.locator('#pp-sec-ancestors')).toHaveCount(0);
@@ -877,6 +891,7 @@ test.describe('desktop', () => {
         const cb = (await focus.boundingBox())!;
         await page.mouse.click(cb.x + cb.width / 2, cb.y + cb.height * 0.75);
         await page.waitForTimeout(400);
+        await expect(page.locator('.fan-menu')).toHaveCount(0);
         await expect(w.locator('h1')).toContainText('Jan Fisek');
         await expect(w.locator('.pp-back')).toBeHidden();
 
@@ -932,6 +947,8 @@ test.describe('desktop', () => {
         const rosa = fan.locator('.fan-sector[data-fan-person="rosa"] text').first();
         const rb = (await rosa.boundingBox())!;
         await page.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2);
+        // The click's menu (spec 158): her page.
+        await page.locator('.fan-menu [data-fan-menu="page"]').click();
         await expect(w.locator('h1')).toContainText('Rosa Fiskova');
         await w.locator('.pp-back').click();
         await expect(w.locator('h1')).toContainText('Jan Fisek');
@@ -1757,6 +1774,11 @@ test.describe('a phone', () => {
         const mother = fan.locator('.fan-sector[data-fan-ahnentafel="3"] text').first();
         const mb = (await mother.boundingBox())!;
         await page.touchscreen.tap(mb.x + mb.width / 2, mb.y + mb.height / 2);
+        // The tap's sheet (spec 158): who it is and their page.
+        const sheet = page.locator('.fan-menu-sheet .bottom-sheet');
+        await expect(sheet.locator('.bottom-sheet-menu-title')).toContainText('Anna Nova');
+        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Person page', 'Cancel']);
+        await page.locator('#fan-menu-page').click();
         await expect(w.locator('h1')).toContainText('Anna Nova');
         await w.locator('.pp-back').click();
         await expect(w.locator('h1')).toContainText('Jan Fisek');
@@ -1790,6 +1812,7 @@ test.describe('a phone', () => {
         const petr = fan.locator('.fan-sector[data-fan-person="petr"] text').first();
         const pb = (await petr.boundingBox())!;
         await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+        await page.locator('#fan-menu-page').click();
         await expect(w.locator('h1')).toContainText('Petr Fisek');
     });
 

@@ -2,10 +2,11 @@ import { test, expect, Page } from '@playwright/test';
 import { openApp, card, seedTree } from './helpers.js';
 
 /**
- * The Fan view's interaction (spec 029 §5, §1.7, §7.2): re-centring with a
- * way back and to the original person, the sector menu (a context menu with
- * a mouse, a bottom sheet after a long press), the first occurrence of a
- * repeated ancestor and the keys.
+ * The Fan view's interaction (spec 029 §5, §1.7, §7.2, spec 158): a click
+ * opens the sector's menu (a context menu with a mouse, a bottom sheet on
+ * touch, also after a long press), re-centring from its first item with a
+ * way back and to the original person, the first occurrence of a repeated
+ * ancestor and the keys.
  */
 
 /**
@@ -74,13 +75,22 @@ async function settled(page: Page): Promise<void> {
         + (document.getElementById('fan-chart')?.getAnimations().length ?? 0))).toBe(0);
 }
 
+/**
+ * Re-centre by a click (spec 158): the click opens the menu, Enter runs its
+ * preselected first item (Re-centre; at the centre the step back).
+ */
 async function tapKey(page: Page, key: string): Promise<void> {
     await settled(page);
     const p = await keyPoint(page, key);
     await page.mouse.click(p.x, p.y);
+    const first = page.locator('.fan-menu [role="menuitem"]').first();
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAttribute('data-fan-menu', key === 'f' ? 'back' : 'recenter');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.fan-menu')).toHaveCount(0);
 }
 
-test('fan: a tap re-centres with an animation, the focus disc steps back (1031)', async ({ page }) => {
+test('fan: re-centring from the click menu animates, the centre menu steps back (1031, 158)', async ({ page }) => {
     // The suite runs with reduced motion: this test wants the swap.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -230,6 +240,65 @@ test('fan: the right click menu re-centres, opens the detail and the page; Esc p
     await expect(focusDisc(page)).toContainText('Rosa');
 });
 
+test('fan: a left click opens the menu at the cursor with Re-centre preselected; Esc, a click beside and a double click take no step (158)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openImplexFan(page);
+    const menu = page.locator('.fan-menu');
+
+    // The click: the same menu as the right click, at the cursor, who was clicked in its head.
+    let p = await keyPoint(page, 'a3');
+    await page.mouse.click(p.x, p.y);
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('.fan-menu-name')).toHaveText('Rosa Brakel');
+    await expect(menu.locator('.fan-menu-sub')).toHaveText('mother · no. 3');
+    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Re-centreEnter', 'Person details', 'Person page']);
+    await expect(menu.locator('[data-fan-menu="recenter"]')).toBeFocused();
+    // Preselected is seen too (not only after a key).
+    expect(await menu.locator('[data-fan-menu="recenter"]').evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    const left = await menu.evaluate(el => parseFloat(el.style.left));
+    expect(Math.abs(left - (p.x + 10))).toBeLessThan(2);
+    // Esc closes it, nothing else happens.
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await expect(focusDisc(page)).toContainText('Oskar');
+
+    // A click beside the menu closes it without a menu or a step of its own.
+    await page.mouse.click(p.x, p.y);
+    await expect(menu).toBeVisible();
+    const a2 = await keyPoint(page, 'a2');
+    await page.mouse.click(a2.x, a2.y);
+    await expect(menu).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await expect(menu).toHaveCount(0);
+    await expect(focusDisc(page)).toContainText('Oskar');
+
+    // A double click is no re-centring (and no menu).
+    await page.mouse.dblclick(a2.x, a2.y);
+    await page.waitForTimeout(500);
+    await expect(menu).toHaveCount(0);
+    await expect(focusDisc(page)).toContainText('Oskar');
+    await page.locator('#fan-zoom-controls [data-fan-zoom-act="fit"]').click();
+    await settled(page);
+
+    // Re-centre from the menu by the mouse.
+    p = await keyPoint(page, 'a3');
+    await page.mouse.click(p.x, p.y);
+    await menu.locator('[data-fan-menu="recenter"]').click();
+    await expect(focusDisc(page)).toContainText('Rosa');
+
+    // The centre: its own menu with the step back first (no Re-centre).
+    await settled(page);
+    p = await keyPoint(page, 'f');
+    await page.mouse.click(p.x, p.y);
+    await expect(menu.locator('.fan-menu-name')).toHaveText('Rosa Brakel');
+    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Back: Oskar VeldenEnter', 'Person details', 'Person page']);
+    await expect(menu.locator('[data-fan-menu="back"]')).toBeFocused();
+    await menu.locator('[data-fan-menu="back"]').click();
+    await expect(focusDisc(page)).toContainText('Oskar');
+    await expect(page.locator('#fan-chart .fan-back')).toHaveCount(0);
+});
+
 test('fan: a long name in the menu header wraps instead of being cut (1031)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
@@ -334,8 +403,7 @@ test('fan: with reduced motion the fans swap at once (1031)', async ({ page }) =
         new MutationObserver(() => { if (document.querySelector('.fan-swap-old')) w.__swapSeen = true; })
             .observe(document.getElementById('fan-stage')!, { childList: true });
     });
-    const p = await keyPoint(page, 'a2');
-    await page.mouse.click(p.x, p.y);
+    await tapKey(page, 'a2');
     await expect(focusDisc(page)).toContainText('Peter');
     expect(await page.evaluate(() => (window as unknown as { __swapSeen: boolean }).__swapSeen)).toBe(false);
     expect(await page.evaluate(() => document.getElementById('fan-chart')!.getAnimations().length)).toBe(0);
@@ -358,6 +426,36 @@ test.describe('phone', () => {
         await expect(page.locator('.fan-menu-sheet .bottom-sheet')).toBeVisible();
         await fire('pointerup');
     }
+
+    test('fan: a tap opens the sector sheet, a tap on the centre its sheet with the step back (158)', async ({ page }) => {
+        await openImplexFan(page);
+        const sheet = page.locator('.fan-menu-sheet .bottom-sheet');
+        let p = await keyPoint(page, 'a2');
+        await page.touchscreen.tap(p.x, p.y);
+        await expect(sheet).toBeVisible();
+        await expect(page.locator('.fan-menu')).toHaveCount(0);
+        await expect(sheet.locator('.bottom-sheet-menu-title')).toHaveText('Emil Velden');
+        await expect(sheet.locator('.bottom-sheet-menu-sub')).toContainText('father');
+        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Re-centre', 'Person details', 'Person page', 'Cancel']);
+        await sheet.locator('#fan-menu-cancel').click();
+        await expect(sheet).toHaveCount(0);
+        await page.waitForTimeout(400);
+        await expect(focusDisc(page)).toContainText('Oskar');
+
+        p = await keyPoint(page, 'a2');
+        await page.touchscreen.tap(p.x, p.y);
+        await page.locator('#fan-menu-recenter').click();
+        await expect(focusDisc(page)).toContainText('Emil');
+
+        await settled(page);
+        // A tap just after a sheet closed belongs to the sheet (ignored for 400 ms).
+        await page.waitForTimeout(500);
+        p = await keyPoint(page, 'f');
+        await page.touchscreen.tap(p.x, p.y);
+        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Back: Oskar Velden', 'Person details', 'Person page', 'Cancel']);
+        await page.locator('#fan-menu-back').click();
+        await expect(focusDisc(page)).toContainText('Oskar');
+    });
 
     test('fan: a long press opens the sector sheet; Details and Page open the person (1031)', async ({ page }) => {
         await openImplexFan(page);
@@ -393,7 +491,7 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
     test.describe(`touch ${w}×${h}`, () => {
         test.use({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
 
-        test(`fan: one finger pans the zoomed fan smoothly; a tap still re-centres, a long press opens the sheet at ${w}×${h} (1101)`, async ({ page }) => {
+        test(`fan: one finger pans the zoomed fan smoothly; a tap opens the sheet to re-centre from, a long press too at ${w}×${h} (1101, 158)`, async ({ page }) => {
             await openImplexFan(page);
             const cdp = await page.context().newCDPSession(page);
             const touch = (type: string, points: Array<{ x: number; y: number }>) =>
@@ -429,11 +527,14 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
             await page.waitForTimeout(350);
             await expect(focusDisc(page)).toContainText('Oskar');
 
-            // A tap on a sector still re-centres.
+            // A tap on a sector opens its sheet (spec 158); Re-centre there re-centres.
             await settled(page);
             const p = await keyPoint(page, 'a2');
             await touch('touchStart', [p]);
             await touch('touchEnd', []);
+            await expect(page.locator('.fan-menu-sheet .bottom-sheet')).toBeVisible();
+            await expect(focusDisc(page)).toContainText('Oskar');
+            await page.locator('#fan-menu-recenter').click();
             await expect(focusDisc(page)).toContainText('Emil');
 
             // A long press still opens the sheet.
@@ -444,7 +545,7 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
             await touch('touchEnd', []);
         });
 
-        test(`fan: one finger pans the whole fan without a zoom too, never off the screen; a tap still re-centres at ${w}×${h} (1101)`, async ({ page }) => {
+        test(`fan: one finger pans the whole fan without a zoom too, never off the screen; a tap opens the sheet to re-centre from at ${w}×${h} (1101, 158)`, async ({ page }) => {
             await openImplexFan(page);
             const cdp = await page.context().newCDPSession(page);
             const touch = (type: string, points: Array<{ x: number; y: number }>) =>
@@ -503,6 +604,8 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
             const p = await keyPoint(page, 'a2');
             await touch('touchStart', [p]);
             await touch('touchEnd', []);
+            await expect(page.locator('.fan-menu-sheet .bottom-sheet')).toBeVisible();
+            await page.locator('#fan-menu-recenter').click();
             await expect(focusDisc(page)).toContainText('Emil');
         });
     });
@@ -525,8 +628,9 @@ test('fan: a mouse drag moves the whole fan without a zoom, like the family tree
     expect(moved[0]).toBeLessThan(whole[0] - 20);
     expect(moved[1]).toBeLessThan(whole[1] - 5);
     expect(moved[2]).toBeCloseTo(whole[2], 1);
-    // The drag was no tap.
+    // The drag was no tap: no menu, no re-centring.
     await page.waitForTimeout(350);
+    await expect(page.locator('.fan-menu')).toHaveCount(0);
     await expect(focusDisc(page)).toContainText('Oskar');
 });
 
