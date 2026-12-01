@@ -179,6 +179,11 @@ test('on a phone: the whole screen, the list of steps as a sheet, step 3 in one 
     const sarah = livingRow(dialog, 'Sarah Walsh');
     await sarah.locator('input').check();
     await expect.poll(async () => (await livingStats(dialog, true)).slice(0, 3)).toEqual([living, full + 1, short - 1]);
+    // "Leave out the living": the phone's tile names it so, not "shortened".
+    const phoneShort = dialog.locator('.gift-stats .structure-stat.gift-stat-phone').nth(1);
+    await expect(phoneShort).toContainText('shortened');
+    await dialog.locator('[data-gk="others"]').selectOption('omit');
+    await expect(phoneShort).toContainText('left out');
     // K6.5: the table of both sets fits the phone's width.
     await dialog.locator('[data-gk="others"]').selectOption('full');
     await expect(dialog.locator('[data-gk="osens-sources"]')).toBeEnabled();

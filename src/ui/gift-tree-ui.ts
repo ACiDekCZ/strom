@@ -2760,7 +2760,7 @@ export const giftTreeMethods = uiModule({
             stat(full.size, G.statFull);
             if (others !== 'full') {
                 stat(living - full.size, G.statShort[others], ' gift-stat-wide');
-                stat(living - full.size, G.statShortPhone, ' gift-stat-phone');
+                stat(living - full.size, others === 'omit' ? G.statShort.omit : G.statShortPhone, ' gift-stat-phone');
             } else {
                 // Under 'full' the others are named, with the set of the other living (K6.5).
                 stat(living - full.size, G.statOthers);
