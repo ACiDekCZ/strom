@@ -20,6 +20,7 @@ import { getCurrentLanguage, strings } from './strings.js';
 import type {
     DiaryAwaits, DiaryDay, DiaryEntry, DiaryFact, DiaryHouse, DiaryHouseFact, DiaryLine, DiarySearch, DiaryWho,
 } from './research-diary.js';
+import { DIARY_HOUSE_NOT_FOUND } from './research-diary.js';
 import { foldSearch2, matchDoc, tokenize, type SearchToken } from './section-search-match.js';
 import { researchPersonRef } from './verify.js';
 import { gedcomDateWhole } from './gedcom-date-read.js';
@@ -294,6 +295,11 @@ function namedIn(entries: readonly DiaryEntry[]): Named {
 }
 
 /** The houses' names the period says (A… → name; the list's name a session gives first, else an item's). */
+/** The records of whole towns (their frames) the sessions name, never a house's page. */
+function townsIn(entries: readonly DiaryEntry[]): Set<string> {
+    return new Set(entries.flatMap(e => (e.houses ?? []).filter(h => h.town).map(h => h.id)));
+}
+
 function houseNamesIn(entries: readonly DiaryEntry[]): Map<string, string> {
     const names = new Map<string, string>();
     for (const e of entries) for (const h of e.houses ?? []) if (!names.has(h.id)) names.set(h.id, h.name);
@@ -315,6 +321,7 @@ interface Ctx {
     /** Houses are shown (spec 145 T11, feature `diary.houses`) and their names. */
     houses: boolean;
     houseNames: Map<string, string>;
+    towns: Set<string>;
     /** Only the direction is chosen (the counts are the days' or the direction's own). */
     plain: boolean;
 }
@@ -328,7 +335,7 @@ function ctxOf(f: DiaryFilters, entries: readonly DiaryEntry[], hit: Hit | undef
     return {
         pick: f.line, kinds, place: f.place ?? null, placeFold: f.place ? foldSearch2(f.place.name) : '',
         person, personFold: person && !isDiaryHouseId(person) ? foldSearch2(named.names.get(person) ?? '') : '',
-        hit: h, named, houses, houseNames: houses ? houseNamesIn(entries) : new Map(), plain: !kinds && !f.place && !person && !h,
+        hit: h, named, houses, houseNames: houses ? houseNamesIn(entries) : new Map(), towns: houses ? townsIn(entries) : new Set(), plain: !kinds && !f.place && !person && !h,
     };
 }
 
@@ -675,10 +682,12 @@ function compose(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly D
         const houseOf = new Map<string, FoundHouse>();
         for (const { day, e } of picked) {
             for (const hf of e.houseFacts ?? []) {
-                if (!houseFactOn(c, hf)) continue;
+                // Only what was found: a page searched, an item not known or written by hand is not (as the research says).
+                if (DIARY_HOUSE_NOT_FOUND.has(hf.kind) || !houseFactOn(c, hf)) continue;
                 let h = houseOf.get(hf.house);
                 if (!h) {
-                    h = { house: { id: hf.house, name: houseNameOf(c, hf.house, hf.name) }, facts: [], where: '' };
+                    const town = c.towns.has(hf.house) ? { town: true as const } : {};
+                    h = { house: { id: hf.house, name: houseNameOf(c, hf.house, hf.name), ...town }, facts: [], where: '' };
                     houseOf.set(hf.house, h);
                     houses.push(h);
                 }
@@ -883,7 +892,7 @@ function byPerson(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly 
     });
     for (const ch of x.stories) {
         if (!f.houses || ch.personRefs.length > 0 || !ch.houseRefs) continue;
-        for (const id of ch.houseRefs) if (!only || id === only) houseRowOf({ id, name: houseNameIn(days, id) }).stories.push(ch);
+        for (const id of ch.houseRefs) if (!only || id === only) houseRowOf(houseIn(days, id)).stories.push(ch);
     }
     const lang = getCurrentLanguage();
     const size = (r: DiaryPersonRow): number => r.facts.length + r.sources.length + r.stories.length + r.vain.length + r.waiting.length;
@@ -906,9 +915,10 @@ function byPerson(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly 
     return { persons, houses, none };
 }
 
-/** A house's name as the period's sessions say it (else its record). */
-function houseNameIn(days: readonly DiaryDay[], id: string): string {
-    return houseNamesIn(days.flatMap(d => d.entries)).get(id) || id;
+/** A house as the period's sessions name it (else its record). */
+function houseIn(days: readonly DiaryDay[], id: string): DiaryHouse {
+    const entries = days.flatMap(d => d.entries);
+    return { id, name: houseNamesIn(entries).get(id) || id, ...(townsIn(entries).has(id) ? { town: true as const } : {}) };
 }
 
 /**

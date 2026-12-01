@@ -28713,6 +28713,8 @@
         .dv-found .research-overview__row.dv-find { grid-template-columns: minmax(0, 1fr); gap: 2px 12px; cursor: default; }
         /* A session's houses (spec 145 T11): the house and its items over the whole row, no time column. */
         .dv-sess-houses > .research-overview__row.dv-find { grid-template-columns: minmax(0, 1fr); gap: 2px 12px; cursor: default; }
+        .dv-house-url { margin-left: 4px; text-decoration: none; color: var(--primary); }
+        @media (hover: hover) { .dv-house-url:hover { text-decoration: underline; } }
         .dv-found .research-overview__row.dv-find.dv-trow { grid-template-columns: minmax(0, 1fr) auto; }
         .dv-find .research-overview__row-text { min-width: 0; overflow-wrap: anywhere; }
         .dv-who { display: block; }

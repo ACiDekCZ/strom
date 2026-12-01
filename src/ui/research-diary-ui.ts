@@ -2046,7 +2046,16 @@ export const researchDiaryMethods = uiModule({
     /** A house's item: its kind ("holder", "house number"…), what; where it was found unless said at the house. */
     fillHouseFactItem(item: HTMLLIElement, ff: Pick<FoundHouseFact, 'fact' | 'where' | 'day'>, whereAtHouse: boolean, multi = false): void {
         item.appendChild(el('span', 'dv-fact-kind', diaryHouseFactKind(ff.fact)));
-        item.appendChild(el('span', '', ff.fact.text));
+        const said = item.appendChild(el('span', '', [diaryFactDate(ff.fact.date), ff.fact.text].filter(Boolean).join(' ')));
+        // The web address the item cites or is: the web in a new window (↗).
+        if (ff.fact.url) {
+            const a = said.appendChild(el('a', 'dv-house-url', '↗'));
+            a.setAttribute('href', ff.fact.url);
+            a.setAttribute('target', '_blank');
+            a.setAttribute('rel', 'noopener noreferrer');
+            a.title = ff.fact.url;
+            a.setAttribute('aria-label', ff.fact.url);
+        }
         const where = whereAtHouse ? '' : multi ? [dayName(ff.day), ff.where].filter(Boolean).join(' · ') : ff.where;
         if (where) {
             item.classList.add('has-at');
@@ -2059,7 +2068,8 @@ export const researchDiaryMethods = uiModule({
      * gives the tree's house; read when not yet), else its name alone; a house the tree does not have is said so.
      */
     diaryHouse(h: DiaryHouse, mode: Mode, live: boolean): HTMLElement {
-        if (!live) return el('span', 'dv-house', h.name);
+        // A town's frame is no house: its name alone.
+        if (!live || h.town) return el('span', 'dv-house', h.name);
         const D = strings.live.diary;
         const b = el('button', 'live-person-link dv-house', h.name);
         b.type = 'button';

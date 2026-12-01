@@ -102,21 +102,33 @@ export interface DiaryFact {
 export interface DiaryHouse {
     id: string;
     name: string;
+    /** The research's record of a whole town (its frame), not a house: named, never a link to a house's page. */
+    town?: true;
 }
 
 /** What a house's item is (spec 145 T11; an unknown kind is read as `unknown`). */
 export const DIARY_HOUSE_FACT_KINDS = [
-    'number', 'location', 'holder', 'resident', 'event', 'look', 'map', 'archive-only', 'unknown', 'passed', 'manual',
+    'number', 'location', 'holder', 'resident', 'event', 'look', 'map', 'archive-only', 'picture', 'field-name', 'unknown', 'passed',
+    'manual',
 ] as const;
 export type DiaryHouseFactKind = typeof DIARY_HOUSE_FACT_KINDS[number];
+
+/** Kinds of a house's item that are not something found (the research's day sentences leave them out too). */
+export const DIARY_HOUSE_NOT_FOUND: ReadonlySet<DiaryHouseFactKind> = new Set(['passed', 'unknown', 'manual']);
 
 /** An item a session wrote to a house (spec 145 T11): the house (A…) and its name, what kind, the text, where it was found. */
 export interface DiaryHouseFact {
     house: string;
     name: string;
     kind: DiaryHouseFactKind;
+    /** The item's id in the house ("h1", "e2"); none for the look and the location (one per house). */
+    item?: string;
     text: string;
+    /** An event's date as written ("1868-05"). */
+    date?: string;
     where?: DiaryWhere;
+    /** The web address the item cites or is (a map, a picture, a page searched). */
+    url?: string;
 }
 
 export const DIARY_STATES = ['open', 'closed', 'interrupted'] as const;
@@ -407,7 +419,7 @@ const HOUSE_ID_RE = /^A\d{1,9}$/;
 export function readDiaryHouse(v: unknown): DiaryHouse | null {
     const r = rec(v);
     if (!r || typeof r.id !== 'string' || !HOUSE_ID_RE.test(r.id)) return null;
-    return { id: r.id, name: diaryText(r.name, 200) || r.id };
+    return { id: r.id, name: diaryText(r.name, 200) || r.id, ...(r.town === true ? { town: true as const } : {}) };
 }
 
 function readHouseFact(v: unknown): DiaryHouseFact | null {
@@ -416,9 +428,12 @@ function readHouseFact(v: unknown): DiaryHouseFact | null {
     const text = diaryText(r.text, 1000);
     if (!text) return null;
     const where = readWhere(r.where);
+    const item = diaryText(r.item, 40);
+    const date = diaryText(r.date, 40);
+    const url = typeof r.url === 'string' && /^https?:\/\/\S+$/i.test(r.url) && r.url.length <= 2000 ? r.url : '';
     return {
-        house: r.house, name: diaryText(r.name, 200), kind: oneOf(DIARY_HOUSE_FACT_KINDS, r.kind) ?? 'unknown', text,
-        ...(where ? { where } : {}),
+        house: r.house, name: diaryText(r.name, 200), kind: oneOf(DIARY_HOUSE_FACT_KINDS, r.kind) ?? 'unknown',
+        ...(item ? { item } : {}), text, ...(date ? { date } : {}), ...(where ? { where } : {}), ...(url ? { url } : {}),
     };
 }
 
@@ -489,7 +504,8 @@ function readDay(v: unknown): DiaryDay | null {
         ...(r.costPartial === true ? { costPartial: true } : {}),
         ...(readersUsd !== undefined ? { readersUsd } : {}),
         summary: list(r.summary, 20).map(x => diaryText(x, 2000)).filter(Boolean),
-        about: whos(r.about),
+        // The day's people; the houses the research names after them (A…, spec 145 T11) are the entries' houses.
+        about: whos(r.about).filter(w => !HOUSE_ID_RE.test(w.id)),
         entries: list(r.entries, DIARY_ENTRIES_MAX).map(readEntry).filter((x): x is DiaryEntry => !!x),
     };
 }

@@ -887,6 +887,39 @@ describe('houses in the diary (spec 145 T11)', () => {
         ]);
     });
 
+    it('the research\'s shape (T11 – shape of the diary): picture and field-name kinds, item, date, url, a town\'s frame, houses in the day\'s about left out of its people', () => {
+        const d = readDiary({
+            from: '2026-11-30', to: '2026-11-30',
+            days: [{
+                day: '2026-11-30', sessions: 1, tasksDone: 0, tasksParked: 0, persons: 0, facts: 0, houses: 2, houseFacts: 4, summary: [],
+                about: [{ id: 'P0001', name: 'Anselm Brambůrek' }, { id: 'A0007', name: LIPOVA.name, years: '' }],
+                entries: [{
+                    id: 'N1', started: '2026-11-30T08:00:00Z', state: 'closed', line: null, about: [], searches: [], persons: [], facts: [],
+                    houses: [{ id: 'A0090', name: 'Dolní Vranov', town: true }, LIPOVA],
+                    houseFacts: [
+                        { house: 'A0090', name: 'Dolní Vranov', kind: 'picture', item: 'p1', text: 'The square 1910', url: 'https://example.org/sq.jpg' },
+                        { house: 'A0090', name: 'Dolní Vranov', kind: 'field-name', item: 'f1', text: 'Na Brambůrkách (field)' },
+                        { house: 'A0007', name: LIPOVA.name, kind: 'event', item: 'e2', date: '1868-05', text: 'Fire', url: 'javascript:alert(1)' },
+                        { house: 'A0007', name: LIPOVA.name, kind: 'passed', text: 'Land register online', url: 'https://example.org/lr' },
+                    ],
+                }],
+            }],
+        });
+        const day = d!.days[0];
+        expect(day.about.map(w => w.id)).toEqual(['P0001']);
+        expect(day.entries[0].houses).toEqual([{ id: 'A0090', name: 'Dolní Vranov', town: true }, LIPOVA]);
+        expect(day.entries[0].houseFacts?.map(f => [f.kind, f.item ?? '', f.date ?? '', f.url ?? ''])).toEqual([
+            ['picture', 'p1', '', 'https://example.org/sq.jpg'], ['field-name', 'f1', '', ''], ['event', 'e2', '1868-05', ''],
+            ['passed', '', '', 'https://example.org/lr'],
+        ]);
+        // What happened: what was found alone (a page searched is not), the town's frame a town.
+        const x = diaryFoundOf([day], ON, []);
+        expect(x.houses.map(h => [h.house.name, h.house.town ?? false, h.facts.map(f => f.fact.kind)])).toEqual([
+            ['Dolní Vranov', true, ['picture', 'field-name']], ['Dolní Vranov Lipová 7', false, ['event']],
+        ]);
+        expect(diaryFilterCounts([day], ON, [], 'found').kinds.houses).toBe(2);
+    });
+
     it('without the research saying houses (no `diary.houses`): no house anywhere, as before', () => {
         const day = houseDay();
         const x = diaryFoundOf([day], { line: 'all', kinds: [] }, []);

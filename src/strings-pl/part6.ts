@@ -2079,7 +2079,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             housesHead: 'Domy',
             houseKind: {
                 number: 'numer domu', location: 'położenie', holder: 'właściciel', resident: 'mieszkaniec', event: 'wydarzenie', look: 'budynek',
-                map: 'mapa', 'archive-only': 'tylko w czytelni', unknown: 'nie wiadomo', passed: 'przeszukano', manual: 'ręcznie',
+                map: 'mapa', 'archive-only': 'tylko w czytelni',
+                picture: 'obraz', 'field-name': 'nazwa terenowa', unknown: 'nie wiadomo', passed: 'przeszukano', manual: 'ręcznie',
             } as Record<string, string>,
             houseOpen: (name: string) => `Otwórz dom: ${name}`,
             houseMissing: (name: string) => `${name} nie ma na liście domów drzewa.`,

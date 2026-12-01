@@ -8675,7 +8675,8 @@ const stringsEN = {
             housesHead: 'Houses',
             houseKind: {
                 number: 'house number', location: 'location', holder: 'holder', resident: 'resident', event: 'event', look: 'building',
-                map: 'map', 'archive-only': 'reading room only', unknown: 'not known', passed: 'searched', manual: 'by hand',
+                map: 'map', 'archive-only': 'reading room only',
+                picture: 'picture', 'field-name': 'field name', unknown: 'not known', passed: 'searched', manual: 'by hand',
             } as Record<string, string>,
             houseOpen: (name: string) => `Open the house: ${name}`,
             houseMissing: (name: string) => `${name} is not in the houses list of the tree.`,
@@ -22506,7 +22507,8 @@ const stringsCZ: StringsType = {
             housesHead: 'Domy',
             houseKind: {
                 number: 'číslo domu', location: 'poloha', holder: 'držitel', resident: 'obyvatel', event: 'událost', look: 'stavba',
-                map: 'mapa', 'archive-only': 'jen v badatelně', unknown: 'nevíme', passed: 'prošlo se', manual: 'ručně',
+                map: 'mapa', 'archive-only': 'jen v badatelně',
+                picture: 'obrázek', 'field-name': 'pomístní jméno', unknown: 'nevíme', passed: 'prošlo se', manual: 'ručně',
             } as Record<string, string>,
             houseOpen: (name: string) => `Otevřít dům: ${name}`,
             houseMissing: (name: string) => `${name} není v seznamu domů stromu.`,
@@ -36097,7 +36099,8 @@ const stringsDE: StringsType = {
             housesHead: 'Häuser',
             houseKind: {
                 number: 'Hausnummer', location: 'Lage', holder: 'Besitzer', resident: 'Bewohner', event: 'Ereignis', look: 'Gebäude',
-                map: 'Karte', 'archive-only': 'nur im Lesesaal', unknown: 'nicht bekannt', passed: 'durchsucht', manual: 'von Hand',
+                map: 'Karte', 'archive-only': 'nur im Lesesaal',
+                picture: 'Bild', 'field-name': 'Flurname', unknown: 'nicht bekannt', passed: 'durchsucht', manual: 'von Hand',
             } as Record<string, string>,
             houseOpen: (name: string) => `Haus öffnen: ${name}`,
             houseMissing: (name: string) => `${name} ist nicht in der Häuserliste des Stammbaums.`,
