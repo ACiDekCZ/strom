@@ -15826,7 +15826,9 @@
         /* A long name wraps (the header names the person: never cut). */
         .fan-menu-name { overflow-wrap: anywhere; }
         .fan-menu-sub { font-family: var(--font-sans); font-size: 12px; font-weight: 400; color: var(--text-light); }
-        .fan-menu .context-menu-item { min-height: 36px; padding: 0 14px; justify-content: space-between; box-sizing: border-box; outline: none; }
+        .fan-menu .context-menu-item { min-height: 36px; padding: 7px 14px; justify-content: space-between; box-sizing: border-box; outline: none; }
+        /* A long name in "Back: …" wraps inside the row's padding, the key beside it whole. */
+        .fan-menu .context-menu-item > span { min-width: 0; overflow-wrap: anywhere; }
         /* The item with the focus is marked after a click too (spec 158: Re-centre preselected, Enter runs it); the pointer moves the focus. */
         .fan-menu .context-menu-item:focus { background: var(--hover-bg); }
         /* Keys: one sector in the tab order; its outline instead of the browser's ring. */

@@ -315,6 +315,35 @@ test('fan: a long name in the menu header wraps instead of being cut (1031)', as
     expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= el.closest('.fan-menu')!.getBoundingClientRect().right)).toBe(true);
 });
 
+test('fan: a long "Back: …" in the centre menu wraps inside its row\'s padding (158)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await seedTree(page, { ...IMPLEX, oskar: { ...IMPLEX.oskar, firstName: 'Oskar Valentin Leopold', lastName: 'Velden-Quellbach' } }, 'Velden', 'oskar');
+    await page.evaluate(() => {
+        window.Strom.TreeRenderer.setFanGenerations(4);
+        window.Strom.UI.setDisplayViewMode('fan');
+    });
+    await expect(focusDisc(page)).toContainText('Oskar');
+    await tapKey(page, 'a2');
+    await expect(focusDisc(page)).toContainText('Emil');
+    await settled(page);
+    const p = await keyPoint(page, 'f');
+    await page.mouse.click(p.x, p.y);
+    const back = page.locator('.fan-menu [data-fan-menu="back"]');
+    await expect(back).toContainText('Oskar Valentin Leopold Velden-Quellbach');
+    const box = await back.evaluate((el) => {
+        const r = el.getBoundingClientRect(), t = el.querySelector('span')!.getBoundingClientRect();
+        const k = el.querySelector('.menu-kbd')?.getBoundingClientRect();
+        return { h: r.height, top: t.top - r.top, bottom: r.bottom - t.bottom, right: r.right - t.right, kbd: k ? k.left - t.right : null };
+    });
+    // Two lines or more, the text clear of the row's edges, the key beside it.
+    expect(box.h).toBeGreaterThan(40);
+    expect(box.top).toBeGreaterThanOrEqual(4);
+    expect(box.bottom).toBeGreaterThanOrEqual(4);
+    expect(box.kbd).not.toBeNull();
+    expect(box.kbd!).toBeGreaterThanOrEqual(4);
+});
+
 test('fan: a repeated ancestor shows its first occurrence, outlined and panned into view (1031)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openImplexFan(page);
