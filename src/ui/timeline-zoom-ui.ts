@@ -95,7 +95,7 @@ export const timelineZoomMethods = uiModule({
             const out = bar.querySelector<HTMLButtonElement>('.tl-zoom-out');
             if (out && !view) out.disabled = true;
         }
-        // The phone's floating column (§11): ＋ − always, Whole axis once zoomed; hidden under an open sheet.
+        // The phone's floating column (§11): ＋ − always, Whole axis once zoomed; hidden with the detail open.
         let fz = document.querySelector<HTMLElement>('#tree-container > .tl-fzoom');
         if (!onTimeline) { if (fz) fz.hidden = true; return; }
         if (!fz || fz.dataset.lang !== getCurrentLanguage()) {
@@ -111,8 +111,10 @@ export const timelineZoomMethods = uiModule({
             document.getElementById('tree-container')?.appendChild(fz);
             this.wireTimelineZoomButtons(fz);
         }
-        const sheetOpen = !!TreeRenderer.getTimelineDetail() && phoneBar() && !(typeof matchMedia === 'function' && matchMedia(MQ_PHONE_LANDSCAPE).matches);
-        fz.hidden = sheetOpen || rows === 0;
+        // Hidden while the detail is open on a phone: under the sheet, and held sideways beside the panel, where the
+        // narrow axis left of it has no room the column would not lay over the open row's chart (pinch and the keys stay).
+        const detailOpen = !!TreeRenderer.getTimelineDetail() && phoneBar();
+        fz.hidden = detailOpen || rows === 0;
         const fw = fz.querySelector<HTMLButtonElement>('.tl-zoom-whole');
         if (fw) fw.hidden = !view;
         const fo = fz.querySelector<HTMLButtonElement>('.tl-zoom-out');

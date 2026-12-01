@@ -457,4 +457,17 @@ test.describe('a phone held sideways (844 × 390, touch)', () => {
         await panel.locator('.tld-x').tap();
         await expect(panel).toHaveCount(0);
     });
+
+    test('the floating zoom column hides while the panel is open (not over the open row\'s chart) and comes back on close', async ({ page }) => {
+        await openTimeline(page);
+        const fz = page.locator('#tree-container > .tl-fzoom');
+        await expect(fz).toBeVisible();
+        await row(page, 'Hanna').locator('.tl-bar-rect').tap();
+        const panel = panelOf(page);
+        await expect(panel).toBeVisible();
+        await expect(fz).toBeHidden();
+        await panel.locator('.tld-x').tap();
+        await expect(panel).toHaveCount(0);
+        await expect(fz).toBeVisible();
+    });
 });
