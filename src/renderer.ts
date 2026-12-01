@@ -8354,6 +8354,27 @@ class TreeRendererClass {
         });
     }
 
+    /** A slice being dragged on the ruler (spec 128 §9): its whole years, null without. */
+    private timelineDrag: { from: number; to: number } | null = null;
+
+    /** The slice dragged on the ruler (null: none, or the drag ended): drawn in the next frame. */
+    setTimelineDrag(drag: { from: number; to: number } | null): void {
+        const next = drag ? { from: Math.round(Math.min(drag.from, drag.to)), to: Math.round(Math.max(drag.from, drag.to)) } : null;
+        const prev = this.timelineDrag;
+        if ((!prev && !next) || (prev && next && prev.from === next.from && prev.to === next.to)) return;
+        this.timelineDrag = next;
+        if (this.timelineOverlayFrame) return;
+        this.timelineOverlayFrame = requestAnimationFrame(() => {
+            this.timelineOverlayFrame = 0;
+            this.drawTimelineOverlay();
+        });
+    }
+
+    /** The slice being dragged (null: none). */
+    getTimelineDrag(): { from: number; to: number } | null {
+        return this.timelineDrag ? { ...this.timelineDrag } : null;
+    }
+
     /** A year brought into the years shown (a pinned year off them was clicked): the same span around it. */
     showTimelineYear(year: number): void {
         const v = this.getTimelineView();
@@ -8372,8 +8393,9 @@ class TreeRendererClass {
         const svg = d.body.querySelector<SVGSVGElement>(':scope > svg.timeline-svg');
         const pins = this.getTimelinePins();
         const cursor = this.timelineCursor;
+        const drag = this.timelineDrag;
         let over = '', under = '', top = 0;
-        if (svg && !this.timelinePrinting && (pins.length || cursor !== null)) {
+        if (svg && !this.timelinePrinting && (pins.length || cursor !== null || drag)) {
             top = svg.getBoundingClientRect().top - d.body.getBoundingClientRect().top;
             const H = Number(svg.getAttribute('height')) || svg.getBoundingClientRect().height;
             const rowsTop = timelineRowsTop(d.model, d.opts);
@@ -8393,7 +8415,7 @@ class TreeRendererClass {
             ({ over, under } = buildTimelineOverlaySvg({
                 esc: (t) => this.escapeHtml(t), width: d.opts.width, height: H, labelW: d.opts.labelW, rowH: d.opts.rowH,
                 rowsTop, view: d.opts.view ?? d.model.axis, rows, cursor, pins,
-                about: T.about, unpinLabel: T.unpin, showYearLabel: T.showYear,
+                about: T.about, unpinLabel: T.unpin, showYearLabel: T.showYear, drag,
             }));
         }
         // Over the rows: the lines, the tags, the ages; under them: the band between two years.

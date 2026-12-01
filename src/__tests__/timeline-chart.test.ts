@@ -334,3 +334,48 @@ describe('the line of time (spec 128 §8)', () => {
         expect((zoomed.over.match(/class="tl-pin"/g) ?? []).length).toBe(1);
     });
 });
+
+describe('a slice of the years (spec 128 §9)', () => {
+    it('the drag on the ruler: the band over the axis\' height under the rows, its years on the ruler', () => {
+        const base = {
+            esc, width: 1000, height: 400, labelW: 160, rowH: 30, rowsTop: 40, view: { minYear: 1800, maxYear: 2000 },
+            about: (n: number) => `about ${n}`, unpinLabel: (y: number) => `Clear ${y}`, showYearLabel: (y: number) => `Show ${y}`,
+            rows: [], cursor: null, pins: [],
+        };
+        // Dragged from right to left: the same band.
+        const { over, under } = buildTimelineOverlaySvg({ ...base, drag: { from: 1900, to: 1850 } });
+        const band = under.match(/<rect class="tl-drag" x="([\d.]+)" y="0" width="([\d.]+)" height="400"\/>/);
+        expect(band).not.toBeNull();
+        // The plot: 160 … 984 (16 px right padding), 200 years.
+        expect(Number(band![1])).toBeCloseTo(160 + 0.25 * 824, 0);
+        expect(Number(band![2])).toBeCloseTo(0.25 * 824, 0);
+        expect(over).toMatch(/<g class="tl-drag-tag"><rect [^>]*y="2"[^>]*\/><text [^>]*>1850–1900<\/text><\/g>/);
+        expect(buildTimelineOverlaySvg({ ...base, drag: null })).toEqual({ over: '', under: '' });
+    });
+
+    it('the poster of the slice: the axis of its years, every row, the lines clipped with a chevron where they go on', () => {
+        const d = fam();
+        const whole = computeTimelineModel(d, ids(d), TODAY);
+        const model = computeTimelineModel(d, ids(d), TODAY, { axis: { minYear: 1900, maxYear: 1950 } });
+        expect(model.axis).toEqual({ minYear: 1900, maxYear: 1950 });
+        expect(model.rows.map(r => r.personId)).toEqual(whole.rows.map(r => r.personId));
+        const svg = buildTimelinePosterSvg(model, { esc, slice: true }, {});
+        const ticks = [...svg.matchAll(/class="tl-tick">(\d+)</g)].map(m => Number(m[1]));
+        expect(ticks.length).toBeGreaterThan(0);
+        expect(Math.min(...ticks)).toBeGreaterThanOrEqual(1900);
+        expect(Math.max(...ticks)).toBeLessThanOrEqual(1950);
+        // The rows all there, the lines clipped at the plot.
+        expect((svg.match(/class="timeline-bar/g) ?? []).length).toBe(3);
+        expect(svg).toContain('<clipPath id="tl-clip">');
+        expect(svg).toContain('clip-path="url(#tl-clip)"');
+        // Old (1883–1947) goes on to the left, Young (1902–1975) to the right: a chevron each; Alive (1990) not in the years.
+        expect((svg.match(/class="tl-cut"/g) ?? []).length).toBe(2);
+        expect(svg).toContain('.tl-cut{fill:none');
+        // The poster is as wide as the slice's years ask (600 px of plot at least), not the whole axis.
+        expect(timelinePosterGeometry(model, {}).width).toBeLessThan(timelinePosterGeometry(whole, {}).width);
+        // Without the slice: no clip, no chevron.
+        const full = buildTimelinePosterSvg(whole, { esc }, {});
+        expect(full).not.toContain('tl-clip');
+        expect(full).not.toContain('class="tl-cut"');
+    });
+});

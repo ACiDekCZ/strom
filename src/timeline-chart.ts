@@ -70,6 +70,8 @@ const FALLBACK_UNKNOWN = '#857d6c';
  */
 const TIMELINE_LIGHT_STYLE =
     '.tl-grid{stroke:#e2e2e2;stroke-width:1}'
+    + '.tl-grid--minor{stroke:#efefef}'
+    + '.tl-cut{fill:none;stroke:#999;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}'
     + '.tl-tick{fill:#666;font-size:11px}'
     + '.tl-dot{fill:#444}'
     + '.tl-dot-wedding{fill:#fff;stroke:#d4a017;stroke-width:2}'
@@ -760,6 +762,8 @@ export interface TimelineOverlayOptions {
     /** The × of a pinned year, and a year off the years shown (a click brings it in). */
     unpinLabel: (y: number) => string;
     showYearLabel: (y: number) => string;
+    /** A slice dragged on the ruler (spec 128 §9): its years, whole; null without. */
+    drag?: { from: number; to: number } | null;
 }
 
 /**
@@ -829,6 +833,18 @@ export function buildTimelineOverlaySvg(o: TimelineOverlayOptions): { over: stri
             + ageAt(o.cursor);
     } else if (o.cursor !== null && pins.includes(o.cursor)) {
         out += ageAt(o.cursor);
+    }
+    // A slice dragged on the ruler (spec 128 §9): the band over the axis' height, under the rows; its years on the ruler.
+    if (o.drag) {
+        const a = Math.min(o.drag.from, o.drag.to), b = Math.max(o.drag.from, o.drag.to);
+        const x1 = Math.max(plotX0, Math.min(plotX1, xOf(a)));
+        const x2 = Math.max(plotX0, Math.min(plotX1, xOf(b)));
+        band += `<rect class="tl-drag" x="${x1.toFixed(1)}" y="0" width="${Math.max(1, x2 - x1).toFixed(1)}" height="${o.height}"/>`;
+        const text = `${a}–${b}`;
+        const tagW = Math.max(76, text.length * 7 + 12);
+        const cx = Math.max(plotX0 + tagW / 2, Math.min(plotX1 - tagW / 2, (x1 + x2) / 2));
+        out += `<g class="tl-drag-tag"><rect x="${(cx - tagW / 2).toFixed(1)}" y="2" width="${tagW}" height="18" rx="4"/>`
+            + `<text x="${cx.toFixed(1)}" y="14.5" text-anchor="middle">${o.esc(text)}</text></g>`;
     }
     const clip = `<clipPath id="tl-ov-clip"><rect x="${plotX0 - 26}" y="0" width="${plotW + 52}" height="${o.height}"/></clipPath>`;
     const head = `xmlns="http://www.w3.org/2000/svg" width="${o.width}" height="${o.height}" viewBox="0 0 ${o.width} ${o.height}" aria-hidden="true"`;
@@ -1015,7 +1031,13 @@ export function timelinePosterGeometry(model: TimelineModel, meta: PosterFooterM
  */
 export function buildTimelinePosterSvg(
     model: TimelineModel,
-    opts: Pick<TimelineSvgOptions, 'esc' | 'focusId' | 'maleColor' | 'femaleColor' | 'unknownColor' | 'branches'>,
+    opts: Pick<TimelineSvgOptions, 'esc' | 'focusId' | 'maleColor' | 'femaleColor' | 'unknownColor' | 'branches'> & {
+        /**
+         * Only the model's axis (spec 128 §9: a slice of the zoomed years, `computeTimelineModel` with `axis`):
+         * the lines clipped at the plot's edges, a chevron where one goes on; the rows all of the scope's.
+         */
+        slice?: boolean;
+    },
     meta: PosterFooterMeta
 ): string {
     const g = timelinePosterGeometry(model, meta);
@@ -1035,6 +1057,7 @@ export function buildTimelinePosterSvg(
         femaleColor: opts.femaleColor,
         unknownColor: opts.unknownColor,
         branches: opts.branches ?? null,
+        ...(opts.slice ? { view: model.axis } : {}),
     });
     // Embed the timeline as a nested SVG offset by the padding. buildTimelineSvg
     // already emits width="innerW" height="innerH" (== g.innerW/g.innerH), so we

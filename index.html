@@ -3289,16 +3289,20 @@
         .poster-spacing .poster-sheets[hidden] { display: none; }
         .poster-spacing .tree-spacing-options .settings-radio { min-height: 42px; }
         .poster-spacing .poster-spacing-desc { margin: 6px 0 0; }
+        /* The timeline's span (spec 128 §9): the same segment, the description muted under it. */
+        .poster-range .settings-radio { min-height: 42px; min-width: 0; }
+        .poster-range .spacing-opt-label { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+        .poster-range #poster-range-desc { margin: 6px 0 0; }
         @media (max-width: 640px) {
-            .poster-spacing .tree-spacing-options .settings-radio { min-height: 48px; }
+            .poster-spacing .tree-spacing-options .settings-radio, .poster-range .settings-radio { min-height: 48px; }
             #poster-modal select { min-height: 44px; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-            .poster-spacing .tree-spacing-options .settings-radio { min-height: 48px; }
+            .poster-spacing .tree-spacing-options .settings-radio, .poster-range .settings-radio { min-height: 48px; }
             #poster-modal select { min-height: 44px; }
         }
         @media (pointer: coarse) {
-            .poster-spacing .tree-spacing-options .settings-radio { min-height: 48px; }
+            .poster-spacing .tree-spacing-options .settings-radio, .poster-range .settings-radio { min-height: 48px; }
             #poster-modal select { min-height: 44px; }
         }
         @media (max-width: 640px) {
@@ -12232,6 +12236,7 @@
         .tl-age { font-size: 10.5px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
         .tl-age--dead { fill: var(--text-faint); font-weight: 400; }
         .timeline-container.is-panning, .timeline-container.is-panning * { cursor: grabbing !important; user-select: none; }
+        .timeline-container.is-slicing, .timeline-container.is-slicing * { cursor: col-resize !important; user-select: none; }
         .tl-grid--minor { stroke: var(--divider); }
         .tl-dot-lbl, .tl-hist-lbl { font-size: 10.5px; fill: var(--text-light); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
         .tl-hist-lbl { fill: var(--hist-meta); stroke: var(--hist-bg); }
@@ -41481,6 +41486,22 @@
             </div>
             <p class="modal-description" data-i18n="poster.description"></p>
             <p class="poster-view-line" id="poster-view-label"></p>
+            <!-- The timeline's span (spec 128 §9): the whole axis or only the years shown, offered only while the axis
+                 is zoomed; the whole axis at each opening, never kept (src/ui/export-image-ui.ts). -->
+            <div class="form-group poster-range" id="poster-range" hidden>
+                <label id="poster-range-label" data-i18n="poster.range.label"></label>
+                <div class="settings-options settings-segment sel-seg" role="radiogroup" aria-labelledby="poster-range-label" aria-describedby="poster-range-desc">
+                    <label class="settings-radio sel-opt" data-sel-form="seg">
+                        <input type="radio" name="poster-range" value="all" checked onchange="window.Strom.UI.setPosterRange('all')">
+                        <span class="spacing-opt-text"><span class="spacing-opt-label" data-i18n="poster.range.all"></span></span>
+                    </label>
+                    <label class="settings-radio sel-opt" data-sel-form="seg">
+                        <input type="radio" name="poster-range" value="slice" onchange="window.Strom.UI.setPosterRange('slice')">
+                        <span class="spacing-opt-text"><span class="spacing-opt-label" id="poster-range-slice"></span></span>
+                    </label>
+                </div>
+                <p class="settings-desc" id="poster-range-desc"></p>
+            </div>
             <!-- The fan's poster (spec 118 §10): its own look for this output only, prefilled from the screen; the preview
                  is the output itself made small (src/ui/export-image-ui.ts). Only in the fan view; folded to one row on a phone. -->
             <div class="form-group poster-look" id="poster-look" hidden>

@@ -7,6 +7,10 @@
  * two fingers spread sideways zoom, a double tap on a line zooms to the life,
  * the keys + − 0 ← →, the years said in a live region.
  *
+ * A slice of the years (spec 128 §9): a drag on the years' ruler (a mouse
+ * or one finger) marks the years and shows them on release (at least 10);
+ * Escape during the drag drops it, a move under 6 px is a click (a pin).
+ *
  * The line of time (spec 128 §8): the mouse's year over the plot, the
  * bar's note in three states (the year under the pointer, one year pinned,
  * two years), a pinned year said in the live region.
@@ -18,6 +22,7 @@
 
 import { TreeRenderer } from '../renderer.js';
 import { timelineAliveAt } from '../timeline.js';
+import { TIMELINE_RULER_H } from '../timeline-chart.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { fanWheelFactor, fanZoomModifier } from '../fan-zoom.js';
 import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
@@ -270,8 +275,10 @@ export const timelineZoomMethods = uiModule({
 
         // ── A drag, a finger, two fingers ──
         const pts = new Map<number, { x: number; y: number; type: string }>();
+        // On the ruler a drag marks a slice (§9), on the plot it moves the years (§7); 'cancelled': Escape dropped the slice.
         let drag: {
-            id: number; type: string; x0: number; y0: number; lx: number; mode: 'pending' | 'pan';
+            id: number; type: string; x0: number; y0: number; lx: number; mode: 'pending' | 'pan' | 'slice' | 'cancelled';
+            ruler: boolean; plot: { left: number; width: number };
             v0: { from: number; to: number }; ypp: number; shown: number; timer: ReturnType<typeof setTimeout> | null;
         } | null = null;
         let pinch: { d0: number; v0: { from: number; to: number }; anchor: number; left: number; width: number } | null = null;
@@ -301,15 +308,34 @@ export const timelineZoomMethods = uiModule({
             // The drawing is new (no shift); a further move shifts it from here.
             shiftDrawn(0);
         };
+        // The year at a client x on the ruler, kept on the plot (the years as the drag started).
+        const sliceYear = (x: number): number => {
+            if (!drag) return 0;
+            const f = Math.max(0, Math.min(1, (x - drag.plot.left) / drag.plot.width));
+            return drag.v0.from + f * (drag.v0.to - drag.v0.from);
+        };
+        const swallowNextClick = (): void => {
+            swallowClick = true;
+            setTimeout(() => { swallowClick = false; }, 0);
+        };
         const endDrag = (commit: boolean): void => {
             if (!drag) return;
             if (drag.timer) clearTimeout(drag.timer);
             const was = drag.mode;
+            if (was === 'slice' || was === 'cancelled') {
+                const slice = TreeRenderer.getTimelineDrag();
+                TreeRenderer.setTimelineDrag(null);
+                container.classList.remove('is-slicing');
+                swallowNextClick();
+                // Whole years, at least 10 (setTimelineView widens a shorter slice around its middle).
+                if (commit && was === 'slice' && slice) TreeRenderer.setTimelineView({ from: slice.from, to: slice.to });
+                drag = null;
+                return;
+            }
             if (was === 'pan') {
                 if (commit) commitPan();
                 container.classList.remove('is-panning');
-                swallowClick = true;
-                setTimeout(() => { swallowClick = false; }, 0);
+                swallowNextClick();
                 this.announceTimelineView();
             }
             drag = null;
@@ -342,8 +368,11 @@ export const timelineZoomMethods = uiModule({
             if (e.pointerType === 'mouse' && t.closest('.tl-bar-hit, .tl-bar-rect, .tl-dot, .tl-arrow, .tl-loc, .tl-name')) return;
             const v = TreeRenderer.getTimelineView() ?? TreeRenderer.getTimelineAxis();
             if (!v) return;
+            // The years' ruler (spec 128 §9): a drag there marks a slice, also on a whole axis.
+            const ruler = e.clientY >= plot.svgTop && e.clientY < plot.svgTop + TIMELINE_RULER_H && e.clientX <= plot.left + plot.width;
             drag = {
                 id: e.pointerId, type: e.pointerType, x0: e.clientX, y0: e.clientY, lx: e.clientX, mode: 'pending',
+                ruler, plot: { left: plot.left, width: plot.width },
                 v0: v, ypp: (v.to - v.from) / plot.width, shown: 0, timer: null,
             };
         });
@@ -369,9 +398,26 @@ export const timelineZoomMethods = uiModule({
             if (!drag || drag.id !== e.pointerId) return;
             drag.lx = e.clientX;
             const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+            if (drag.mode === 'cancelled') return;
+            if (drag.mode === 'slice') {
+                e.preventDefault();
+                TreeRenderer.setTimelineDrag({ from: sliceYear(drag.x0), to: sliceYear(e.clientX) });
+                return;
+            }
             if (drag.mode === 'pending') {
                 const limit = drag.type === 'mouse' ? DRAG_PX_MOUSE : DRAG_PX_TOUCH;
                 if (Math.abs(dx) < limit && Math.abs(dy) < limit) return;
+                if (drag.ruler) {
+                    // Along the ruler a slice; a finger moving up or down scrolls the rows.
+                    if (drag.type !== 'mouse' && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+                    drag.mode = 'slice';
+                    container.classList.add('is-slicing');
+                    try { container.setPointerCapture(e.pointerId); } catch { /* the pointer is gone */ }
+                    e.preventDefault();
+                    TreeRenderer.setTimelineCursor(null);
+                    TreeRenderer.setTimelineDrag({ from: sliceYear(drag.x0), to: sliceYear(e.clientX) });
+                    return;
+                }
                 // Sideways on a zoomed axis moves the years; else the rows scroll (a finger) or nothing (a mouse).
                 if (!TreeRenderer.getTimelineView() || Math.abs(dy) >= Math.abs(dx)) { drag = null; return; }
                 drag.mode = 'pan';
@@ -395,7 +441,7 @@ export const timelineZoomMethods = uiModule({
                 return;
             }
             if (drag && drag.id === e.pointerId) {
-                const wasPan = drag.mode === 'pan';
+                const wasPan = drag.mode !== 'pending';
                 endDrag(e.type === 'pointerup');
                 if (wasPan) return;
             }
@@ -414,6 +460,15 @@ export const timelineZoomMethods = uiModule({
         };
         container.addEventListener('pointerup', up);
         container.addEventListener('pointercancel', up);
+        // Escape during a slice's drag drops it (nothing else on the axis hears that Escape); the release is no click.
+        window.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || drag?.mode !== 'slice') return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            drag.mode = 'cancelled';
+            container.classList.remove('is-slicing');
+            TreeRenderer.setTimelineDrag(null);
+        }, true);
     },
 
     /**

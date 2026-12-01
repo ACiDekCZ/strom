@@ -21,11 +21,19 @@ const view = (page: Page) => page.evaluate(() => window.Strom.TreeRenderer.getTi
 const axis = (page: Page) => page.evaluate(() => window.Strom.TreeRenderer.getTimelineAxis()!);
 const span = (v: { from: number; to: number } | null) => (v ? v.to - v.from : Infinity);
 const row = (page: Page, name: string) => page.locator('#timeline-container .timeline-bar:not(.is-pinned)', { hasText: name }).first();
-/** The middle of the plot's empty area under the ruler (no line there: past every line's end or before its start). */
+/**
+ * A point of the plot's empty area under the ruler at `fx` of its width (no line there: past every line's end or
+ * before its start). The ruler itself is no such place: a drag there marks a slice (spec 128 §9).
+ */
 async function plotPoint(page: Page, fx: number): Promise<{ x: number; y: number }> {
     return page.evaluate((f) => {
         const p = window.Strom.TreeRenderer.getTimelinePlot()!;
-        return { x: p.left + p.width * f, y: p.rowsTop - 14 };
+        const x = p.left + p.width * f;
+        for (let y = p.rowsTop + 4; y < window.innerHeight - 4; y += 3) {
+            const t = document.elementFromPoint(x, y);
+            if (t?.closest('.tl-body') && !t.closest('.tl-bar-hit, .tl-bar-rect, .tl-dot, .tl-arrow, .tl-loc, .tl-name, .tl-chart, .tl-shared-mark')) return { x, y };
+        }
+        throw new Error('no empty place on the plot');
     }, fx);
 }
 
@@ -263,4 +271,94 @@ test('a click on a dot opens the detail and pins its year; a pinned year off the
     expect(v.from).toBeLessThanOrEqual(year);
     expect(v.to).toBeGreaterThanOrEqual(year);
     await expect(page.locator(`#timeline-container .tl-pin-tag[data-pin="${year}"]`)).toHaveCount(1);
+});
+
+test('a drag on the ruler marks a slice and shows its years; Escape drops it; a short move pins a year', async ({ page }) => {
+    await openTimeline(page);
+    const a = await xOfYear(page, 1880);
+    const b = await xOfYear(page, 1920);
+    // Escape during the drag: nothing changes, the release pins nothing.
+    await page.mouse.move(a.x, a.ruler);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 20, a.ruler, { steps: 3 });
+    await page.mouse.move(b.x, a.ruler, { steps: 5 });
+    await expect(page.locator('#timeline-container .tl-underlay .tl-drag')).toHaveCount(1);
+    await expect(page.locator('#timeline-container .tl-overlay .tl-drag-tag')).toHaveText('1880–1920');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#timeline-container .tl-drag')).toHaveCount(0);
+    await page.mouse.up();
+    expect(await view(page)).toBeNull();
+    expect(await pins(page)).toEqual([]);
+    expect(await page.evaluate(() => window.Strom.TreeRenderer.getTimelineDetail())).toBeNull();
+
+    // A move under 6 px is a click: the year pinned.
+    await page.mouse.move(a.x, a.ruler);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 3, a.ruler);
+    await page.mouse.up();
+    const pinned = await pins(page);
+    expect(pinned.length).toBe(1);
+    expect(Math.abs(pinned[0] - 1880)).toBeLessThanOrEqual(1);
+    expect(await view(page)).toBeNull();
+    await page.evaluate(() => window.Strom.TreeRenderer.clearTimelinePins());
+
+    // Released: the slice's years shown (whole years), said in the live region; the release pins nothing.
+    await page.mouse.move(a.x, a.ruler);
+    await page.mouse.down();
+    await page.mouse.move(b.x, a.ruler, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(() => view(page)).toEqual({ from: 1880, to: 1920 });
+    await expect(page.locator('#timeline-container .tl-drag')).toHaveCount(0);
+    await expect(page.locator('#timeline-toolbar .tl-zoom-span')).toHaveText('1880–1920');
+    await expect(page.locator('#timeline-toolbar .tl-live')).toContainText('1880');
+    expect(await pins(page)).toEqual([]);
+
+    // A slice under 10 years is widened to 10 around its middle; a drag on the plot still moves the years.
+    const c = await xOfYear(page, 1900);
+    const d = await xOfYear(page, 1904);
+    await page.mouse.move(c.x, c.ruler);
+    await page.mouse.down();
+    await page.mouse.move(d.x, c.ruler, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => span(await view(page))).toBe(10);
+    const v = (await view(page))!;
+    expect(v.from).toBeLessThanOrEqual(1900);
+    expect(v.to).toBeGreaterThanOrEqual(1904);
+});
+
+test('the poster offers Only the slice while the axis is zoomed: the whole axis by default, not kept', async ({ page }) => {
+    await openTimeline(page);
+    await page.evaluate(() => window.Strom.UI.showPosterDialog());
+    const range = page.locator('#poster-range');
+    await expect(range).toBeHidden();
+    await page.evaluate(() => window.Strom.UI.closePosterDialog());
+
+    await page.evaluate(() => window.Strom.TreeRenderer.setTimelineView({ from: 1900, to: 1950 }));
+    await page.evaluate(() => window.Strom.UI.showPosterDialog());
+    await expect(range).toBeVisible();
+    await expect(range.locator('#poster-range-label')).toHaveText('Span of the axis');
+    await expect(range.locator('input[value="all"]')).toBeChecked();
+    await expect(range).toContainText('Only the slice 1900–1950');
+    await expect(range.locator('#poster-range-desc')).toHaveText('The whole axis of all years; the zoom on the screen stays.');
+    await range.locator('label', { hasText: 'Only the slice' }).click();
+    await expect(range.locator('input[value="slice"]')).toBeChecked();
+    await expect(range.locator('#poster-range-desc')).toHaveText('Only the years 1900–1950, all rows of the scope.');
+    // No overflow in the dialog.
+    expect(await page.evaluate(() => { const m = document.querySelector('#poster-modal .modal-content') ?? document.querySelector('#poster-modal'); return m!.scrollWidth <= m!.clientWidth + 1; })).toBe(true);
+
+    const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('#poster-modal .menu-option', { hasText: 'SVG' }).click(),
+    ]);
+    const { readFileSync } = await import('fs');
+    const svg = readFileSync(await download.path(), 'utf-8');
+    const ticks = [...svg.matchAll(/class="tl-tick">(\d+)</g)].map(m => Number(m[1]));
+    expect(Math.min(...ticks)).toBeGreaterThanOrEqual(1900);
+    expect(Math.max(...ticks)).toBeLessThanOrEqual(1950);
+    expect(svg).toContain('clip-path="url(#tl-clip)"');
+
+    // Opened again: the whole axis (the choice is not kept); the screen's zoom stayed.
+    await page.evaluate(() => window.Strom.UI.showPosterDialog());
+    await expect(range.locator('input[value="all"]')).toBeChecked();
+    expect(await view(page)).toEqual({ from: 1900, to: 1950 });
 });

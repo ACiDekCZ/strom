@@ -399,6 +399,36 @@ async function posterBusy(work: () => void | Promise<void>, el: HTMLElement | nu
  */
 const posterLook = new PosterLook(() => TreeRenderer.getFanLook());
 
+/**
+ * The timeline poster's span (spec 128 §9): the whole axis or only the years
+ * the zoomed axis shows. The whole axis at each opening of the dialog, never kept.
+ */
+let posterRange: 'all' | 'slice' = 'all';
+
+/** The zoomed axis' years in whole years (null: the axis is not zoomed, or not the timeline). */
+function posterSliceYears(): { from: number; to: number } | null {
+    if (TreeRenderer.getViewMode() !== 'timeline') return null;
+    const v = TreeRenderer.getTimelineView();
+    return v ? { from: Math.round(v.from), to: Math.round(v.to) } : null;
+}
+
+/** The span's row of the dialog: shown only for a zoomed timeline, its slice's years and the chosen option's description. */
+function renderPosterRange(): void {
+    const box = document.getElementById('poster-range');
+    if (!box) return;
+    const slice = posterSliceYears();
+    box.hidden = !slice;
+    if (!slice) { posterRange = 'all'; return; }
+    const R = strings.poster.range;
+    const sliceLabel = document.getElementById('poster-range-slice');
+    if (sliceLabel) sliceLabel.textContent = R.slice(slice.from, slice.to);
+    box.querySelectorAll<HTMLInputElement>('input[name="poster-range"]').forEach(radio => {
+        radio.checked = radio.value === posterRange;
+    });
+    const desc = document.getElementById('poster-range-desc');
+    if (desc) desc.textContent = posterRange === 'slice' ? R.sliceDesc(slice.from, slice.to) : R.allDesc;
+}
+
 /** The poster of the current view; `look`: the fan's look of this output (default: the screen's). */
 /** `file`: the SVG file, read by zooming in — the fan names every sector, below the print minimum where needed (1129). */
 function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
@@ -418,7 +448,10 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
         const shownIds = TreeRenderer.getTimelinePersonIds({ output: true });
         // "Leave out the living" (spec 151 P2): their rows are not drawn at all.
         const ids = omit ? [...shownIds].filter(id => !living.has(id)) : shownIds;
-        const model = computeTimelineModel(data, ids, new Date().getFullYear());
+        // Only the slice (spec 128 §9): the zoomed years as the model's axis, the rows all of the scope's.
+        const slice = posterRange === 'slice' ? posterSliceYears() : null;
+        const model = computeTimelineModel(data, ids, new Date().getFullYear(),
+            slice ? { axis: { minYear: slice.from, maxYear: slice.to } } : {});
         if (model.rows.length === 0) return null;
         // Poster rasterises to PNG without a CSS context, so var(--male/--female)
         // cannot resolve — read the concrete token values now (light fallback).
@@ -434,6 +467,7 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
             femaleColor: rootStyle.getPropertyValue('--female').trim() || '#a1706e',
             unknownColor: rootStyle.getPropertyValue('--unknown').trim() || '#857d6c',
             branches: signs ? { marker, numbered: signs.numbered, lines: signs.map as ReadonlyMap<string, BranchSet> } : null,
+            slice: !!slice,
         }, meta);
         const geom = timelinePosterGeometry(model, meta);
         return { svg, widthPx: geom.width, heightPx: geom.height, hasContent: geom.hasContent };
@@ -668,6 +702,9 @@ export const exportImageMethods = uiModule({
         // Spacing: only for the tree of cards (the fan and the timeline have their own layout).
         const spacingRow = document.getElementById('poster-spacing');
         if (spacingRow) spacingRow.hidden = !isTreePosterView(TreeRenderer.getViewMode());
+        // The timeline's span (spec 128 §9): only while the axis is zoomed; the whole axis at each opening.
+        posterRange = 'all';
+        renderPosterRange();
         // The fan poster's own look (spec 118 §10): from the screen at each opening, only in the fan view.
         posterLook.reset();
         dropPreview();
@@ -730,6 +767,12 @@ export const exportImageMethods = uiModule({
     /** The phone's folded "Poster appearance" row: a tap unfolds the preview and the choices. */
     togglePosterLook(): void {
         foldPosterLook(!document.getElementById('poster-look')?.classList.contains('is-open'));
+    },
+
+    /** The timeline poster's span (spec 128 §9): for this output only, never kept. */
+    setPosterRange(range: string): void {
+        posterRange = range === 'slice' ? 'slice' : 'all';
+        renderPosterRange();
     },
 
     /** The export's spacing (spec 069 §4): remembered on this device at once; the screen stays as it is. */
