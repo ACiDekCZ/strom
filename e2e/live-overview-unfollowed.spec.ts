@@ -338,14 +338,16 @@ test.describe('the Research overview without following', () => {
         // Turn on stands under the state at the cell's left, not centred in its own line.
         const turnOn = summary.locator('.research-overview__cell.is-off .link-button');
         await expect(turnOn).toHaveCSS('text-align', 'left');
-        // The overview draws itself anew from its timers: measure until both boxes are there (a redraw between two reads
-        // gives a null box, CI of 1 Dec 2026).
-        const cell = summary.locator('.research-overview__cell');
-        const pad = await cell.evaluate(e => parseFloat(getComputedStyle(e).paddingLeft));
-        await expect.poll(async () => {
-            const [cBox, tBox] = await Promise.all([cell.boundingBox(), turnOn.boundingBox()]);
-            return cBox && tBox ? Math.abs(tBox.x - (cBox.x + pad)) : Infinity;
-        }).toBeLessThanOrEqual(2);
+        // The overview draws itself anew from its timers: the button, its cell and the cell's padding are read in one
+        // script run, so a redraw cannot come between them (separate reads gave a null box, CI of 30 Nov 2026, and a
+        // detached cell's empty padding gave NaN, CI of 1 Dec 2026); a detached button is measured again.
+        await expect.poll(() => turnOn.evaluate(btn => {
+            const cell = btn.closest('.research-overview__cell');
+            if (!btn.isConnected || !cell) return Infinity;
+            const pad = parseFloat(getComputedStyle(cell).paddingLeft);
+            const d = Math.abs(btn.getBoundingClientRect().left - (cell.getBoundingClientRect().left + pad));
+            return Number.isFinite(d) ? d : Infinity;
+        })).toBeLessThanOrEqual(2);
         // Awaiting action from memory, with when it was said.
         await expect(ov(page)).toContainText('Confirm the baptism of Jan Fíšek');
         await expect(ov(page).locator('.research-overview__as-of').first()).toContainText('as of');
