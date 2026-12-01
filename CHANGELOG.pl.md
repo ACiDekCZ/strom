@@ -4,6 +4,12 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.34.1
+
+*Wydano 1 grudnia 2026.*
+
+- **Urządzenia**: ze Strom Research 1.39 *Badanie › Więcej* znów oferuje *Połącz urządzenie…* (przy włączonym połączeniu *Urządzenia*) zamiast starszego *Połącz telefon…*, ze sparowanymi urządzeniami, zmianą ich nazw, zdarzeniami i uruchamianiem agenta z urządzenia; aplikacja odczytywała tylko część listy tego, co oferuje badanie, i te funkcje jej umykały.
+
 ## 3.34.0
 
 *Wydano 1 grudnia 2026.*
