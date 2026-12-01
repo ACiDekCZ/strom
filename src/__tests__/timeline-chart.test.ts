@@ -224,3 +224,60 @@ describe('timelinePosterGeometry (tile skipping)', () => {
         expect(g.hasContent(g.width - 10, 2, 8, 8)).toBe(false);
     });
 });
+
+describe('the zoomed axis (spec 128 §7)', () => {
+    const zoomFam = () => data([
+        person('a', 'Old', 'male', {
+            birthDate: '1850', deathDate: '1930',
+            events: [
+                { id: 'e1', type: 'residence', date: '1890' },
+                { id: 'e2', type: 'occupation', date: '1891' },
+                { id: 'e3', type: 'military', date: '1892' },
+                { id: 'e4', type: 'census', date: '1900' },
+            ] as LifeEvent[],
+        }),
+        person('b', 'Young', 'female', { birthDate: '1895', deathDate: '1975' }),
+    ]);
+    const base = { esc, width: 1000, rowH: 30, labelW: 160, mode: 'screen' as const, measureEvent: (t: string) => t.length * 6 };
+
+    it('the whole axis has no clip; a view clips the plot, cuts the lines it leaves and labels the years it shows', () => {
+        const d = zoomFam();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const whole = buildTimelineSvg(model, base);
+        expect(whole).not.toContain('clipPath');
+        expect(whole).not.toContain('tl-cut');
+        const svg = buildTimelineSvg(model, { ...base, view: { minYear: 1880, maxYear: 1910 } });
+        expect(svg).toContain('<clipPath id="tl-clip"');
+        expect(svg).toContain('clip-path="url(#tl-clip)"');
+        // Old's line runs on both sides of 1880–1910: a chevron each side; Young's starts inside (one, right).
+        const rowA = svg.slice(svg.indexOf('data-person-id="a"'), svg.indexOf('data-person-id="b"'));
+        expect((rowA.match(/class="tl-cut"/g) ?? []).length).toBe(2);
+        // ~28 px per year: the labels every 2 or 5 years, years outside the view not labelled.
+        const ticks = [...svg.matchAll(/class="tl-tick">(\d+)</g)].map(m => Number(m[1]));
+        expect(ticks.length).toBeGreaterThan(3);
+        expect(Math.min(...ticks)).toBeGreaterThanOrEqual(1880);
+        expect(Math.max(...ticks)).toBeLessThanOrEqual(1910);
+        expect(ticks.some(y => y % 10 !== 0)).toBe(true);
+    });
+
+    it('event labels: none at the dots level, none overlapping each other or a dot at full', () => {
+        const d = zoomFam();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const dots = buildTimelineSvg(model, { ...base, view: { minYear: 1880, maxYear: 1910 }, detail: 'dots' });
+        expect(dots).not.toContain('tl-dot-lbl');
+        const full = buildTimelineSvg(model, { ...base, view: { minYear: 1885, maxYear: 1905 } });
+        const labels = [...full.matchAll(/<text class="tl-dot-lbl" x="([\d.]+)" y="[\d.]+" aria-hidden="true">([^<]+)</g)]
+            .map(m => ({ x1: Number(m[1]), x2: Number(m[1]) + m[2].length * 6 }))
+            .sort((p, q) => p.x1 - q.x1);
+        expect(labels.length).toBeGreaterThan(0);
+        for (let i = 1; i < labels.length; i++) expect(labels[i].x1).toBeGreaterThanOrEqual(labels[i - 1].x2);
+        const plotX1 = 1000 - 16;
+        for (const l of labels) { expect(l.x1).toBeGreaterThanOrEqual(160); expect(l.x2).toBeLessThanOrEqual(plotX1); }
+    });
+
+    it('the whole axis at its own scale: the same drawing as without a view', () => {
+        const d = zoomFam();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        expect(buildTimelineSvg(model, { ...base, view: null })).toBe(buildTimelineSvg(model, base));
+    });
+});

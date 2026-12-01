@@ -895,6 +895,33 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             clearFocus: (name: string) => `Usuń z centrum: ${name}`,
             clearFamily: (name: string) => `Usuń rodzinę na osi: ${name}`,
         },
+        /** The axis' zoom (spec 128 §7). */
+        zoom: {
+            group: 'Powiększenie osi',
+            in: 'Powiększenie (+)',
+            out: 'Pomniejszenie (−)',
+            inAria: 'Powiększenie',
+            outAria: 'Pomniejszenie',
+            whole: 'Cała oś',
+            wholeTitle: 'Cała oś (0)',
+            announce: (a: number, b: number) => `Oś ${a}–${b}`,
+            hint: (mod: string) => `Powiększenie: ${mod} + kółko`,
+        },
+        /** The line of time (spec 128 §8): the year under the pointer, the years pinned. */
+        time: {
+            aliveAt: (y: number, n: number, of: number) => `W roku ${y} ${plPl(n, 'żyła', 'żyły', 'żyło')} ${n} z ${nPl(of, 'osoby', 'osób', 'osób')}`,
+            pinned: (y: number, n: number, of: number) => `${y} · ${plPl(n, 'żyła', 'żyły', 'żyło')} ${n} z ${nPl(of, 'osoby', 'osób', 'osób')}`,
+            span: (a: number, b: number) => `${a} → ${b} · ${nPl(b - a, 'rok', 'lata', 'lat')}`,
+            about: (n: number) => `ok. ${n}`,
+            pinAnnounce: (y: number, n: number) => `Rok ${y}, ${plPl(n, 'żyła', 'żyły', 'żyło')} ${nPl(n, 'osoba', 'osoby', 'osób')}`,
+            unpin: (y: number) => `Usunięcie roku ${y}`,
+            showYear: (y: number) => `Pokazanie roku ${y}`,
+        },
+        /** An event's short word beside its dot (spec 128 §7); a kind not here: its name. */
+        evShort: {
+            wedding: '⚭', death: '†', burial: 'Pogrzeb', baptism: 'Chrzest', census: 'Spis', residence: 'Zamieszkanie',
+            occupation: 'Zawód', military: 'Wojsko', emigration: 'Emigracja', immigration: 'Imigracja', education: 'Szkoła',
+        } as Record<string, string>,
     },
 
     // Evidence highlight on the tree (the pill of "Show in tree")

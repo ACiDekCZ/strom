@@ -822,3 +822,84 @@ describe('timeline history: where the popover goes', () => {
         expect(placeTimelinePop({ x: 600, top: 600, bottom: 628 }, tall, view)).toEqual({ left: 560, top: 8, above: true, maxHeight: 600 - 6 - 8 });
     });
 });
+
+import {
+    viewFraction, clampTimelineView, isWholeTimelineView, zoomTimelineView, panTimelineView, lifeTimelineView,
+    timelineDetailLevel, placeTimelineLabels, axisLabelStep as labelStep,
+} from '../timeline.js';
+
+describe('the zoomed axis (spec 128 §7)', () => {
+    const axis = { minYear: 1800, maxYear: 2000 };
+
+    it('viewFraction is not clamped: years outside the view fall outside 0…1', () => {
+        const v = { minYear: 1900, maxYear: 1950 };
+        expect(viewFraction(1925, v)).toBeCloseTo(0.5);
+        expect(viewFraction(1850, v)).toBeCloseTo(-1);
+        expect(viewFraction(2000, v)).toBeCloseTo(2);
+    });
+
+    it('clampTimelineView: at least 10 years, never wider than the axis, shifted inside it', () => {
+        expect(clampTimelineView({ minYear: 1900, maxYear: 1902 }, axis)).toEqual({ minYear: 1896, maxYear: 1906 });
+        expect(clampTimelineView({ minYear: 1700, maxYear: 2100 }, axis)).toEqual(axis);
+        expect(clampTimelineView({ minYear: 1780, maxYear: 1830 }, axis)).toEqual({ minYear: 1800, maxYear: 1850 });
+        expect(clampTimelineView({ minYear: 1990, maxYear: 2020 }, axis)).toEqual({ minYear: 1970, maxYear: 2000 });
+        expect(isWholeTimelineView(clampTimelineView({ minYear: 1700, maxYear: 2100 }, axis), axis)).toBe(true);
+        // An axis under 10 years: the view is the axis.
+        expect(clampTimelineView({ minYear: 1901, maxYear: 1902 }, { minYear: 1900, maxYear: 1905 })).toEqual({ minYear: 1900, maxYear: 1905 });
+    });
+
+    it('zoom keeps the anchor year where it was; pan keeps the span inside the axis', () => {
+        const v = zoomTimelineView(axis, 2, 1850, axis);
+        expect(v.maxYear - v.minYear).toBeCloseTo(100);
+        expect(viewFraction(1850, v)).toBeCloseTo(viewFraction(1850, axis));
+        const out = zoomTimelineView(v, 0.25, 1850, axis);
+        expect(out).toEqual(axis);
+        expect(panTimelineView({ minYear: 1900, maxYear: 1950 }, 30, axis)).toEqual({ minYear: 1930, maxYear: 1980 });
+        expect(panTimelineView({ minYear: 1900, maxYear: 1950 }, 300, axis)).toEqual({ minYear: 1950, maxYear: 2000 });
+        expect(panTimelineView({ minYear: 1900, maxYear: 1950 }, -300, axis)).toEqual({ minYear: 1800, maxYear: 1850 });
+    });
+
+    it('lifeTimelineView: the life with 5 % each side; a short life at least 10 years', () => {
+        const v = lifeTimelineView(1850, 1930, axis);
+        expect(v.minYear).toBeCloseTo(1846);
+        expect(v.maxYear).toBeCloseTo(1934);
+        const child = lifeTimelineView(1900, 1901, axis);
+        expect(child.maxYear - child.minYear).toBeCloseTo(10);
+        expect(child.minYear).toBeLessThanOrEqual(1900);
+        expect(child.maxYear).toBeGreaterThanOrEqual(1901);
+    });
+
+    it('the detail level by px per year: dots under 3, short to 12, full above', () => {
+        expect(timelineDetailLevel(2)).toBe('dots');
+        expect(timelineDetailLevel(5)).toBe('short');
+        expect(timelineDetailLevel(13)).toBe('full');
+    });
+
+    it('axisLabelStep: steps of 1, 2 and 5 years only when zoomed in to whole labels; the whole axis keeps decades', () => {
+        const plot = 900;
+        expect(labelStep({ minYear: 1880, maxYear: 1890 }, plot)).toBe(1);   // 90 px / year
+        expect(labelStep({ minYear: 1880, maxYear: 1910 }, plot)).toBe(2);   // 30 px / year
+        expect(labelStep({ minYear: 1880, maxYear: 1940 }, plot)).toBe(5);   // 15 px / year
+        expect(labelStep({ minYear: 1880, maxYear: 1980 }, plot)).toBe(10);  // 9 px / year: short, decades
+        expect(labelStep({ minYear: 1800, maxYear: 2000 }, plot)).toBe(10);
+    });
+
+    it('placeTimelineLabels: a label that collides is placed left of its dot or left out whole, never overlapping', () => {
+        const items = [
+            { x1: 100, w: 60, alt: 30 },
+            { x1: 140, w: 60, alt: 70 },   // overlaps the first on the right, its left side too
+            { x1: 300, w: 60, alt: 230 },
+            { x1: 380, w: 60, alt: 290 },  // its right side runs past the plot: left of the dot instead
+        ];
+        const at = placeTimelineLabels(items, [{ x1: 290, x2: 296 }], { x0: 20, x1: 420 }, 2);
+        expect(at[0]).toBe(100);
+        expect(at[1]).toBeNull();
+        expect(at[2]).toBe(300);
+        expect(at[3]).toBeNull();
+        const placed = items.map((it, i) => (at[i] === null ? null : { x1: at[i]!, x2: at[i]! + it.w })).filter(Boolean) as { x1: number; x2: number }[];
+        placed.sort((p, q) => p.x1 - q.x1);
+        for (let i = 1; i < placed.length; i++) expect(placed[i].x1).toBeGreaterThanOrEqual(placed[i - 1].x2);
+        // Room on the left only: the alternative is taken.
+        expect(placeTimelineLabels([{ x1: 380, w: 60, alt: 200 }], [], { x0: 20, x1: 420 })).toEqual([200]);
+    });
+});

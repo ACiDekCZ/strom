@@ -1612,6 +1612,12 @@ export const miscMethods = uiModule({
                 return;
             }
 
+            // The Timeline's own zoom (spec 128 §10): + − 0 and ← → move its years.
+            if (this.timelineZoomKey(e)) {
+                e.preventDefault();
+                return;
+            }
+
             // +/= : Zoom in
             if (e.key === '+' || e.key === '=') {
                 ZoomPan.zoomIn();

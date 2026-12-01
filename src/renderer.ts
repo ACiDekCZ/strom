@@ -62,9 +62,9 @@ import {
 import { renderDebugOverlay, clearDebugOverlay } from './debug-overlay.js';
 import { debugPanel } from './debug-panel.js';
 import { yearOf, displayYear, formatFlexDate, shortYearRanges } from './dates.js';
-import { computeTimelineModel } from './timeline.js';
+import { computeTimelineModel, clampTimelineView, isWholeTimelineView, zoomTimelineView, panTimelineView, lifeTimelineView } from './timeline.js';
 import { buildTimelineSvg, timelineRowsTop, timelineRowTops, timelineRowAt, TimelineBranchSigns, TimelineSvgOptions } from './timeline-chart.js';
-import type { TimelineModel } from './timeline.js';
+import type { TimelineModel, TimelineAxis } from './timeline.js';
 import { HISTORY_CHANGED_EVENT } from './ui/history-ui.js';
 import { TIMELINE_HISTORY_OPTIONS_EVENT } from './ui/timeline-history-ui.js';
 import { sortLifeEvents } from './events.js';
@@ -283,6 +283,8 @@ interface LiveRender {
 /** The Timeline as it stands (spec 128 §3): the open detail, the rows' and the panel's scroll. */
 export interface TimelineState {
     detail: { personId: PersonId; ev?: { year: number; type?: string } } | null;
+    /** The years shown (spec 128 §7); null: the whole axis. */
+    view?: { from: number; to: number } | null;
     scrollTop: number;
     scrollLeft: number;
     panelScroll: number;
@@ -340,6 +342,8 @@ const IMAGE_VIEW_REDRAW_MS = 600;
 const TIMELINE_WINDOW_MIN_ROWS = 150;
 const TIMELINE_WINDOW_MARGIN = 20;
 const TIMELINE_WINDOW_SLACK = 5;
+/** A zoom or pan gesture settles this long after its last step: then the labels are drawn (spec 128 §7). */
+const TIMELINE_SETTLE_MS = 120;
 /** How often a pan or a zoom orders the queue of images anew (ms). */
 const IMAGE_PRIORITY_MS = 250;
 
@@ -1076,6 +1080,8 @@ class TreeRendererClass {
         if (this.viewMode !== 'fan') this.fanView?.deactivate();
         // The Timeline's history popover (spec 121 §2) belongs to that view only.
         if (this.viewMode !== 'timeline') getUI().closeTimelinePopover?.();
+        // The zoom stays (spec 128 §7); its floating column and the wheel's hint do not.
+        if (this.viewMode !== 'timeline') { getUI().resetTimelineZoomVisit?.(); getUI().syncTimelineZoom?.(); }
         // So does the person's detail on the axis (spec 128 §1).
         if (this.viewMode !== 'timeline' && this.timelineDetail) {
             this.timelineDetail = null;
@@ -7860,6 +7866,17 @@ class TreeRendererClass {
     private timelineHtml = '';
     private timelineMeasureCtx: CanvasRenderingContext2D | null | undefined;
 
+    private timelineEventCtx: CanvasRenderingContext2D | null | undefined;
+
+    /** An event label's width in the timeline's font (10.5 px, spec 128 §7), for laying the labels of a row. */
+    private timelineEventMeasure(container: HTMLElement): ((text: string) => number) | undefined {
+        if (this.timelineEventCtx === undefined) this.timelineEventCtx = document.createElement('canvas').getContext('2d');
+        const ctx = this.timelineEventCtx;
+        if (!ctx) return undefined;
+        ctx.font = `400 10.5px ${getComputedStyle(container).fontFamily || 'sans-serif'}`;
+        return (text) => Math.ceil(ctx.measureText(text).width) + 1;
+    }
+
     /** A shared mark's label width in the timeline's own font (semibold 11.5 px), for placing it beside other marks. */
     private timelineLabelMeasure(container: HTMLElement): ((text: string) => number) | undefined {
         if (this.timelineMeasureCtx === undefined) this.timelineMeasureCtx = document.createElement('canvas').getContext('2d');
@@ -7898,9 +7915,13 @@ class TreeRendererClass {
                 getUI().openTimelineHistoryRow(ids, this.focusPersonId, c);
                 return true;
             };
+            // Zoom and pan (spec 128 §7, §11): the wheel, a drag, two fingers, a double tap.
+            getUI().wireTimelineZoom(container);
             container.addEventListener('click', (e) => {
                 // The view's bar and the choice of a selection under it handle their own clicks.
                 if ((e.target as Element).closest('#timeline-toolbar, .scope-pick')) return;
+                // The click that ends a drag of the years is no click on the axis.
+                if (getUI().timelineClickSwallowed()) return;
                 if (histCluster(e)) return;
                 // The row's label opens its options (spec 121 §5); "Clear filter" of an empty filter (§10).
                 const histBtn = (e.target as Element).closest<HTMLElement>('.tl-hist-btn');
@@ -7928,6 +7949,7 @@ class TreeRendererClass {
                 const id = g?.dataset.personId as PersonId | undefined;
                 if (!id) return;
                 const dot = target.closest<SVGElement>('.tl-dot[data-ev]');
+                if (dot || target.closest('.tl-bar-hit, .tl-bar-rect, .tl-name, .tl-arrow')) lastLineClick = { id, t: performance.now() };
                 if (dot) {
                     this.openTimelineDetail(id, { ev: { year: Number(dot.dataset.ev), type: dot.dataset.evType } });
                 } else if (target.closest('.tl-bar-hit, .tl-bar-rect, .tl-name, .tl-arrow')) {
@@ -7935,10 +7957,15 @@ class TreeRendererClass {
                 }
             });
             // A double click on a line: zoom to that life (spec 128 §7).
+            // The first click opened the detail and drew the rows anew: the second may land on the new drawing
+            // (the open row's chart), so the line of the first click counts.
+            let lastLineClick: { id: PersonId; t: number } | null = null;
             container.addEventListener('dblclick', (e) => {
                 const target = e.target as Element;
                 const id = target.closest<SVGGElement>('.timeline-bar[data-person-id]')?.dataset.personId as PersonId | undefined;
                 if (id && target.closest('.tl-bar-hit, .tl-bar-rect, .tl-dot, .tl-name')) this.zoomTimelineToLife(id);
+                else if (lastLineClick && performance.now() - lastLineClick.t < 800) this.zoomTimelineToLife(lastLineClick.id);
+                lastLineClick = null;
             });
             container.addEventListener('keydown', (e) => {
                 if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -7963,13 +7990,19 @@ class TreeRendererClass {
                 });
             }, { passive: true });
             // Paper gets every row (index.html prints the whole timeline), the screen its window again after.
+            // The browser's print is the whole axis (spec 128 §9): no zoom, no open row; drawn as it was afterwards.
+            const printRedraw = (): void => {
+                if (this.viewMode !== 'timeline') return;
+                if (this.timelineViewState || this.timelineDetail) this.redrawTimeline();
+                else if (this.timelineDraw?.windowed) this.drawTimelineRows();
+            };
             window.addEventListener('beforeprint', () => {
                 this.timelinePrinting = true;
-                if (this.viewMode === 'timeline' && this.timelineDraw?.windowed) this.drawTimelineRows();
+                printRedraw();
             });
             window.addEventListener('afterprint', () => {
                 this.timelinePrinting = false;
-                if (this.viewMode === 'timeline' && this.timelineDraw?.windowed) this.drawTimelineRows();
+                printRedraw();
             });
         }
 
@@ -7994,14 +8027,19 @@ class TreeRendererClass {
         const ROW_H = isMobile ? 28 : 30;
         const LABEL_W = isMobile ? 96 : 160;
         // The detail's panel takes its width on the right before the axis is measured (spec 128 §1).
-        getUI().applyTimelineDetailWidth(!!this.timelineDetail);
+        // The browser's print (spec 128 §9): the whole axis without the detail (its panel hidden by @media print).
+        const printing = this.timelinePrinting;
+        getUI().applyTimelineDetailWidth(!!this.timelineDetail && !printing);
         const W = Math.max(320, container.clientWidth || 800);
         // The open row (its life chart in the axis' scale) and the focused person's row pinned on top (spec 128 §1, §6).
-        const openId = this.timelineDetail?.personId;
+        const openId = printing ? undefined : this.timelineDetail?.personId;
         const openIndex = openId ? model.rows.findIndex(r => r.personId === openId) : -1;
+        // The years shown (spec 128 §7): the zoom kept across view switches, clamped to this model's axis.
+        const view = printing ? null : this.timelineViewFor(model.axis);
+        const shown = view ?? model.axis;
         const openRow = openIndex >= 0
             ? getUI().timelineOpenRow(model.rows[openIndex], {
-                plotW: Math.max(40, W - LABEL_W - 16), axis: { from: model.axis.minYear, to: model.axis.maxYear }, rowH: ROW_H, narrow: isMobile,
+                plotW: Math.max(40, W - LABEL_W - 16), axis: { from: shown.minYear, to: shown.maxYear }, rowH: ROW_H, narrow: isMobile,
             })
             : null;
         const focusId = this.focusPersonId;
@@ -8029,6 +8067,9 @@ class TreeRendererClass {
             selection,
             openRow,
             pinnedIds,
+            view,
+            ...(this.timelineGesture ? { detail: 'dots' as const } : {}),
+            measureEvent: this.timelineEventMeasure(container),
         };
         this.timelineDraw = {
             model, opts, container, body,
@@ -8037,8 +8078,9 @@ class TreeRendererClass {
             tops: timelineRowTops(model.rows.length, ROW_H, openRow ? { index: openIndex, height: openRow.height } : null, pinnedIds.length),
         };
         this.drawTimelineRows();
-        // The panel and the chips on the bar follow the state just drawn.
+        // The panel and the chips on the bar follow the state just drawn; the zoom's controls the years.
         getUI().syncTimelineDetail();
+        getUI().syncTimelineZoom();
     }
 
     // ── The person's detail on the axis (spec 128 §1–§3, §6) ──
@@ -8116,8 +8158,156 @@ class TreeRendererClass {
         if (container?.isConnected) this.renderTimeline(container);
     }
 
-    /** Zoom to a life (spec 128 §7): the axis has no zoom yet. */
-    private zoomTimelineToLife(_id: PersonId): void { /* the axis' zoom (spec 128 §7) */ }
+    // ── The axis' zoom and pan (spec 128 §7) ──
+
+    /** The years shown (null: the whole axis) and the tree they belong to; kept across view switches, not across trees. */
+    private timelineViewState: { view: TimelineAxis; treeId: string | null } | null = null;
+    /** A gesture is on (a pinch, Ctrl + wheel, a drag): the rows drawn without their labels until it settles. */
+    private timelineGesture = false;
+    private timelineSettleTimer: ReturnType<typeof setTimeout> | null = null;
+    private timelineFrame = 0;
+
+    /** The view as it stands for the model's axis: clamped into it, null when it shows it all or belongs to another tree. */
+    private timelineViewFor(axis: TimelineAxis): TimelineAxis | null {
+        const st = this.timelineViewState;
+        if (!st) return null;
+        if (st.treeId !== (DataManager.getCurrentTreeId() ?? null)) { this.timelineViewState = null; return null; }
+        const v = clampTimelineView(st.view, axis);
+        return isWholeTimelineView(v, axis) ? null : v;
+    }
+
+    /** The years the Timeline shows now (spec 128 §7): null for the whole axis. */
+    getTimelineView(): { from: number; to: number } | null {
+        const axis = this.timelineDraw?.model.axis;
+        const v = axis ? this.timelineViewFor(axis) : this.timelineViewState?.view ?? null;
+        return v ? { from: v.minYear, to: v.maxYear } : null;
+    }
+
+    /** The years of the model's whole axis (null: not drawn). */
+    getTimelineAxis(): { from: number; to: number } | null {
+        const a = this.timelineDraw?.model.axis;
+        return a ? { from: a.minYear, to: a.maxYear } : null;
+    }
+
+    /**
+     * Show the years `view` (spec 128 §7): clamped to the axis (at least 10
+     * years), null or the whole axis is no zoom. `gesture`: drawn in the next
+     * frame without labels, the whole 120 ms after the last call.
+     */
+    setTimelineView(view: { from: number; to: number } | null, o: { gesture?: boolean; announce?: boolean } = {}): void {
+        const axis = this.timelineDraw?.model.axis;
+        let next: TimelineAxis | null = null;
+        if (view && axis) {
+            const v = clampTimelineView({ minYear: view.from, maxYear: view.to }, axis);
+            next = isWholeTimelineView(v, axis) ? null : v;
+        }
+        const before = this.getTimelineView();
+        this.timelineViewState = next ? { view: next, treeId: DataManager.getCurrentTreeId() ?? null } : null;
+        const after = this.getTimelineView();
+        const same = (!before && !after) || (!!before && !!after
+            && Math.abs(before.from - after.from) < 1e-6 && Math.abs(before.to - after.to) < 1e-6);
+        if (o.gesture) {
+            this.timelineGesture = true;
+            if (this.timelineSettleTimer) clearTimeout(this.timelineSettleTimer);
+            this.timelineSettleTimer = setTimeout(() => this.settleTimelineGesture(), TIMELINE_SETTLE_MS);
+            if (!same && !this.timelineFrame) {
+                this.timelineFrame = requestAnimationFrame(() => {
+                    this.timelineFrame = 0;
+                    this.drawTimelineGestureFrame();
+                });
+            }
+            return;
+        }
+        if (same && !this.timelineGesture) return;
+        this.timelineGesture = false;
+        if (this.timelineSettleTimer) { clearTimeout(this.timelineSettleTimer); this.timelineSettleTimer = null; }
+        this.redrawTimeline();
+        if (o.announce !== false) getUI().announceTimelineView();
+    }
+
+    /** A gesture's frame: the rows in view drawn anew from the last computation, the new years, no labels. */
+    private drawTimelineGestureFrame(): void {
+        const d = this.timelineDraw;
+        if (!d || this.viewMode !== 'timeline') return;
+        d.opts = { ...d.opts, view: this.timelineViewFor(d.model.axis), detail: 'dots' };
+        this.drawTimelineRows();
+        getUI().syncTimelineZoom();
+    }
+
+    /** The gesture settled: everything drawn again (labels, the open row's chart in the new years). */
+    private settleTimelineGesture(): void {
+        this.timelineSettleTimer = null;
+        if (!this.timelineGesture) return;
+        this.timelineGesture = false;
+        if (this.timelineFrame) { cancelAnimationFrame(this.timelineFrame); this.timelineFrame = 0; }
+        this.redrawTimeline();
+        getUI().announceTimelineView();
+    }
+
+    /** Whether a zoom or a pan gesture is on (its frames carry no labels). */
+    isTimelineGesture(): boolean {
+        return this.timelineGesture;
+    }
+
+    /** Zoom by `factor` (above 1 in) around `anchorYear` (default: the middle of the years shown). */
+    zoomTimeline(factor: number, anchorYear?: number, o: { gesture?: boolean } = {}): void {
+        const axis = this.timelineDraw?.model.axis;
+        if (!axis || !this.timelineDraw?.model.rows.length) return;
+        const cur = this.timelineViewFor(axis) ?? axis;
+        const anchor = anchorYear ?? (cur.minYear + cur.maxYear) / 2;
+        const v = zoomTimelineView(cur, factor, anchor, axis);
+        this.setTimelineView({ from: v.minYear, to: v.maxYear }, o);
+    }
+
+    /** Move the years shown by `years` (a drag, Shift + wheel, ← / →); nothing on the whole axis. */
+    panTimeline(years: number, o: { gesture?: boolean } = {}): void {
+        const axis = this.timelineDraw?.model.axis;
+        if (!axis) return;
+        const cur = this.timelineViewFor(axis);
+        if (!cur) return;
+        const v = panTimelineView(cur, years, axis);
+        this.setTimelineView({ from: v.minYear, to: v.maxYear }, o);
+    }
+
+    /** "Zoom to the life" (spec 128 §7): the person's years with 5 % on each side (a double click, the detail's action). */
+    zoomTimelineToLife(id: PersonId): void {
+        const d = this.timelineDraw;
+        const row = d?.model.rows.find(r => r.personId === id);
+        if (!d || !row) return;
+        const v = lifeTimelineView(row.startYear, row.endYear, d.model.axis);
+        this.setTimelineView({ from: v.minYear, to: v.maxYear });
+    }
+
+    /** The whole axis again (Whole axis, the key 0). */
+    resetTimelineView(): void {
+        this.setTimelineView(null);
+    }
+
+    /**
+     * The plot of the drawn axis on the screen (spec 128 §7–§9): its left edge
+     * and width in client px, the years across it, where the rows start.
+     */
+    getTimelinePlot(): { left: number; width: number; from: number; to: number; svgTop: number; rowsTop: number } | null {
+        const d = this.timelineDraw;
+        const svg = d?.body.querySelector<SVGSVGElement>('svg.timeline-svg');
+        if (!d || !svg) return null;
+        const box = svg.getBoundingClientRect();
+        const view = d.opts.view ?? d.model.axis;
+        const plotW = Math.max(40, d.opts.width - d.opts.labelW - 16);
+        return {
+            left: box.left + d.opts.labelW, width: plotW, from: view.minYear, to: view.maxYear,
+            svgTop: box.top, rowsTop: box.top + timelineRowsTop(d.model, d.opts),
+        };
+    }
+
+    /** The year under a client x on the plot (fractional), null off it. */
+    timelineYearAt(clientX: number): number | null {
+        const p = this.getTimelinePlot();
+        if (!p) return null;
+        const f = (clientX - p.left) / p.width;
+        if (f < 0 || f > 1) return null;
+        return p.from + f * (p.to - p.from);
+    }
 
     /**
      * The axis as it stands (spec 128 §3): the open detail and the point it
@@ -8128,6 +8318,7 @@ class TreeRendererClass {
         const c = this.timelineDraw?.container;
         return {
             detail: this.timelineDetail ? { personId: this.timelineDetail.personId, ...(this.timelineDetail.ev ? { ev: this.timelineDetail.ev } : {}) } : null,
+            view: this.getTimelineView(),
             scrollTop: c?.scrollTop ?? 0,
             scrollLeft: c?.scrollLeft ?? 0,
             panelScroll: getUI().timelineDetailPanelScroll(),
@@ -8138,6 +8329,10 @@ class TreeRendererClass {
         if (this.viewMode !== 'timeline') return;
         this.timelineDetail = st.detail && DataManager.getData().persons[st.detail.personId]
             ? { personId: st.detail.personId, ...(st.detail.ev ? { ev: st.detail.ev } : {}), panelScroll: st.panelScroll } : null;
+        if (st.view !== undefined) {
+            this.timelineViewState = st.view
+                ? { view: { minYear: st.view.from, maxYear: st.view.to }, treeId: DataManager.getCurrentTreeId() ?? null } : null;
+        }
         this.redrawTimeline();
         const c = this.timelineDraw?.container;
         if (c) {

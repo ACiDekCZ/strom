@@ -76,6 +76,17 @@ function panelEl(): HTMLElement | null {
     return document.querySelector<HTMLElement>('#tree-container > aside.tld');
 }
 
+/** "Zoom to the life" leaves the row of actions for ⋯ when they do not fit (the panel at 320 px, a long German label). */
+function fitDetailActs(root: HTMLElement): void {
+    const acts = root.querySelector<HTMLElement>('.tld-acts');
+    const life = acts?.querySelector<HTMLElement>('.tld-act-life');
+    if (!acts || !life || !acts.clientWidth) return;
+    life.hidden = false;
+    // The row wraps (flex-wrap): a button below the first one means no room.
+    const top = (acts.firstElementChild as HTMLElement | null)?.offsetTop ?? 0;
+    if ([...acts.children].some(b => (b as HTMLElement).offsetTop > top + 2)) life.hidden = true;
+}
+
 /** The element the detail is drawn in now: the panel or the sheet's. */
 function detailRoot(): HTMLElement | null {
     return panelEl() ?? (sheet?.isConnected ? sheet.querySelector<HTMLElement>('.tld') : null);
@@ -281,6 +292,7 @@ export const timelineDetailMethods = uiModule({
         drawnKey = key;
         root.setAttribute('aria-label', strings.timeline.detail.region(personName(det.personId)));
         root.innerHTML = this.timelineDetailHtml(det.personId, det.ev);
+        fitDetailActs(root);
         this.setTimelineDetailPanelScroll(scroll);
         const on = root.querySelector<HTMLElement>('.tld-ev.is-on');
         if (on) {
@@ -308,6 +320,8 @@ export const timelineDetailMethods = uiModule({
             + (years ? `<p class="tld-years">${esc(years)}</p>` : '') + notes + '</div>'
             + `<button type="button" class="tl-pop-x tld-x" aria-label="${esc(D.close)}" title="${esc(D.closeTitle)}">×</button></div>`
             + `<div class="tld-acts"><button type="button" class="primary tld-act-main" data-tld-act="page">${esc(A.page)}</button>`
+            // Zoom to the life (spec 128 §7): beside the page; into ⋯ where the panel is too narrow for it.
+            + `<button type="button" class="secondary tld-act tld-act-life" data-tld-act="life">${esc(A.life)}</button>`
             + `<button type="button" class="secondary tld-act tld-more" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(A.more)}" title="${esc(A.more)}">⋯</button>`
             + '</div></div>';
         const mem = SettingsManager.getTimelineDetailOpen();
@@ -363,7 +377,10 @@ export const timelineDetailMethods = uiModule({
         const A = strings.timeline.actions;
         const focused = TreeRenderer.getFocusPersonId() === personId && TreeRenderer.isTimelineFocusShown();
         const map = this.showOnMapState();
+        // "Zoom to the life" waits here when the panel had no room for it beside the page (spec 128 §7).
+        const lifeHidden = !!document.querySelector('.tld .tld-act-life[hidden]');
         return [
+            ...(lifeHidden ? [{ action: 'life', label: A.life }] : []),
             { action: 'family', label: A.family },
             focused ? { action: 'focus', label: A.focused, disabled: true } : { action: 'focus', label: A.focus },
             { action: 'tree', label: A.tree },
@@ -433,6 +450,7 @@ export const timelineDetailMethods = uiModule({
         switch (action) {
             case 'page': this.openTimelinePersonPage(personId); return;
             case 'family': this.showTimelineFamily(personId); return;
+            case 'life': TreeRenderer.zoomTimelineToLife(personId); return;
             case 'focus': void TreeRenderer.setFocus(personId); return;
             case 'tree':
                 // As the Table's "In the tree": the family diagram with the person in the middle.

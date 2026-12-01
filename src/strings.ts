@@ -5373,6 +5373,33 @@ const stringsEN = {
             clearFocus: (name: string) => `Clear the focus: ${name}`,
             clearFamily: (name: string) => `Clear the family on the axis: ${name}`,
         },
+        /** The axis' zoom (spec 128 §7). */
+        zoom: {
+            group: 'Zoom of the axis',
+            in: 'Zoom in (+)',
+            out: 'Zoom out (−)',
+            inAria: 'Zoom in',
+            outAria: 'Zoom out',
+            whole: 'Whole axis',
+            wholeTitle: 'Whole axis (0)',
+            announce: (a: number, b: number) => `Axis ${a}–${b}`,
+            hint: (mod: string) => `Zoom: ${mod} + wheel`,
+        },
+        /** The line of time (spec 128 §8): the year under the pointer, the years pinned. */
+        time: {
+            aliveAt: (y: number, n: number, of: number) => `In ${y}, ${n} of ${nEn(of, 'person', 'people')} alive`,
+            pinned: (y: number, n: number, of: number) => `${y} · ${n} of ${nEn(of, 'person', 'people')} alive`,
+            span: (a: number, b: number) => `${a} → ${b} · ${nEn(b - a, 'year', 'years')}`,
+            about: (n: number) => `about ${n}`,
+            pinAnnounce: (y: number, n: number) => `Year ${y}, ${nEn(n, 'person', 'people')} alive`,
+            unpin: (y: number) => `Clear the year ${y}`,
+            showYear: (y: number) => `Show the year ${y}`,
+        },
+        /** An event's short word beside its dot (spec 128 §7); a kind not here: its name. */
+        evShort: {
+            wedding: '⚭', death: '†', burial: 'Burial', baptism: 'Baptism', census: 'Census', residence: 'Residence',
+            occupation: 'Occupation', military: 'Military', emigration: 'Emigration', immigration: 'Immigration', education: 'School',
+        } as Record<string, string>,
     },
 
     // Evidence highlight on the tree (the pill of "Show in tree")
@@ -9706,7 +9733,15 @@ const stringsEN = {
             `${nEn(pages, 'sheet', 'sheets')} (${rows} × ${cols}), ${overlap} mm overlap — glue by the grid below.`,
         /** The sheets a spacing prints on (under its option in the dialog, spec 069 §4): "26 A4 sheets". */
         sheetsCount: (n: number, format: string) => `${n} ${format} ${plural('en', n, 'sheet', 'sheets')}`,
-        emptySheet: 'empty — not printed'
+        emptySheet: 'empty — not printed',
+        /** The timeline's span on a poster (spec 128 §9): offered only while the axis is zoomed. */
+        range: {
+            label: 'Span of the axis',
+            all: 'Whole axis',
+            slice: (a: number, b: number) => `Only the slice ${a}–${b}`,
+            allDesc: 'The whole axis of all years; the zoom on the screen stays.',
+            sliceDesc: (a: number, b: number) => `Only the years ${a}–${b}, all rows of the scope.`,
+        }
     },
 
     /** Other research trees' state (switcher marks, "Elsewhere" in the panel, a bridge not answering; spec 011). */
@@ -19410,6 +19445,33 @@ const stringsCZ: StringsType = {
             clearFocus: (name: string) => `Zrušit zaměření: ${name}`,
             clearFamily: (name: string) => `Zrušit rodinu na ose: ${name}`,
         },
+        /** The axis' zoom (spec 128 §7). */
+        zoom: {
+            group: 'Přiblížení osy',
+            in: 'Přiblížit (+)',
+            out: 'Oddálit (−)',
+            inAria: 'Přiblížit',
+            outAria: 'Oddálit',
+            whole: 'Celá osa',
+            wholeTitle: 'Celá osa (0)',
+            announce: (a: number, b: number) => `Osa ${a}–${b}`,
+            hint: (mod: string) => `Přiblížení: ${mod} + kolečko`,
+        },
+        /** The line of time (spec 128 §8): the year under the pointer, the years pinned. */
+        time: {
+            aliveAt: (y: number, n: number, of: number) => `V roce ${y} ${plural('cs', n, 'žila', 'žily', 'žilo')} ${n} ${of === 1 ? 'z 1 osoby' : `ze ${of} osob`}`,
+            pinned: (y: number, n: number, of: number) => `${y} · ${plural('cs', n, 'žila', 'žily', 'žilo')} ${n} ${of === 1 ? 'z 1 osoby' : `ze ${of} osob`}`,
+            span: (a: number, b: number) => `${a} → ${b} · ${nCs(b - a, 'rok', 'roky', 'let')}`,
+            about: (n: number) => `asi ${n}`,
+            pinAnnounce: (y: number, n: number) => `Rok ${y}, ${plural('cs', n, 'žila', 'žily', 'žilo')} ${nCs(n, 'osoba', 'osoby', 'osob')}`,
+            unpin: (y: number) => `Zrušit rok ${y}`,
+            showYear: (y: number) => `Ukázat rok ${y}`,
+        },
+        /** An event's short word beside its dot (spec 128 §7); a kind not here: its name. */
+        evShort: {
+            wedding: '⚭', death: '†', burial: 'Pohřeb', baptism: 'Křest', census: 'Sčítání', residence: 'Bydliště',
+            occupation: 'Povolání', military: 'Vojsko', emigration: 'Vystěhování', immigration: 'Přistěhování', education: 'Škola',
+        } as Record<string, string>,
     },
 
     // Evidence highlight on the tree (the pill of "Show in tree")
@@ -23629,7 +23691,15 @@ const stringsCZ: StringsType = {
         guideInfo: (pages: number, rows: number, cols: number, overlap: number) =>
             `${nCs(pages, 'list', 'listy', 'listů')} (${rows} × ${cols}), přesah ${overlap} mm — lepí se podle mřížky níže.`,
         sheetsCount: (n: number, format: string) => `${nCs(n, 'list', 'listy', 'listů')} ${format}`,
-        emptySheet: 'prázdný — netiskne se'
+        emptySheet: 'prázdný — netiskne se',
+        /** The timeline's span on a poster (spec 128 §9): offered only while the axis is zoomed. */
+        range: {
+            label: 'Úsek osy',
+            all: 'Celá osa',
+            slice: (a: number, b: number) => `Jen výřez ${a}–${b}`,
+            allDesc: 'Celá osa všech let; přiblížení na obrazovce zůstává.',
+            sliceDesc: (a: number, b: number) => `Jen roky ${a}–${b}, všechny řádky rozsahu.`,
+        }
     },
 
     otherResearch: {
@@ -33156,6 +33226,33 @@ const stringsDE: StringsType = {
             clearFocus: (name: string) => `Fokus aufheben: ${name}`,
             clearFamily: (name: string) => `Familie auf der Achse aufheben: ${name}`,
         },
+        /** The axis' zoom (spec 128 §7). */
+        zoom: {
+            group: 'Zoom der Zeitleiste',
+            in: 'Vergrößern (+)',
+            out: 'Verkleinern (−)',
+            inAria: 'Vergrößern',
+            outAria: 'Verkleinern',
+            whole: 'Ganze Zeitleiste',
+            wholeTitle: 'Ganze Zeitleiste (0)',
+            announce: (a: number, b: number) => `Zeitleiste ${a}–${b}`,
+            hint: (mod: string) => `Zoom: ${mod} + Mausrad`,
+        },
+        /** The line of time (spec 128 §8): the year under the pointer, the years pinned. */
+        time: {
+            aliveAt: (y: number, n: number, of: number) => `${y} ${n === 1 ? 'lebte' : 'lebten'} ${n} von ${nDe(of, 'Person', 'Personen')}`,
+            pinned: (y: number, n: number, of: number) => `${y} · ${n} von ${nDe(of, 'Person', 'Personen')} am Leben`,
+            span: (a: number, b: number) => `${a} → ${b} · ${nDe(b - a, 'Jahr', 'Jahre')}`,
+            about: (n: number) => `etwa ${n}`,
+            pinAnnounce: (y: number, n: number) => `Jahr ${y}, ${nDe(n, 'Person', 'Personen')} am Leben`,
+            unpin: (y: number) => `Jahr ${y} entfernen`,
+            showYear: (y: number) => `Jahr ${y} zeigen`,
+        },
+        /** An event's short word beside its dot (spec 128 §7); a kind not here: its name. */
+        evShort: {
+            wedding: '⚭', death: '†', burial: 'Begräbnis', baptism: 'Taufe', census: 'Zählung', residence: 'Wohnort',
+            occupation: 'Beruf', military: 'Militär', emigration: 'Auswanderung', immigration: 'Einwanderung', education: 'Schule',
+        } as Record<string, string>,
     },
 
     // Evidence highlight on the tree (the pill of "Show in tree")
@@ -37311,7 +37408,15 @@ const stringsDE: StringsType = {
         guideInfo: (pages: number, rows: number, cols: number, overlap: number) =>
             `${nDe(pages, 'Blatt', 'Blätter')} (${rows} × ${cols}), ${overlap} mm Überlappung — nach dem Raster unten zusammenkleben.`,
         sheetsCount: (n: number, format: string) => `${nDe(n, 'Blatt', 'Blätter')} ${format}`,
-        emptySheet: 'leer — nicht gedruckt'
+        emptySheet: 'leer — nicht gedruckt',
+        /** The timeline's span on a poster (spec 128 §9): offered only while the axis is zoomed. */
+        range: {
+            label: 'Zeitraum der Zeitleiste',
+            all: 'Ganze Zeitleiste',
+            slice: (a: number, b: number) => `Nur Ausschnitt ${a}–${b}`,
+            allDesc: 'Die ganze Zeitleiste aller Jahre; der Zoom am Bildschirm bleibt.',
+            sliceDesc: (a: number, b: number) => `Nur die Jahre ${a}–${b}, alle Zeilen des Umfangs.`,
+        }
     },
 
     otherResearch: {

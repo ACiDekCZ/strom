@@ -478,7 +478,15 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         guideInfo: (pages: number, rows: number, cols: number, overlap: number) =>
             `${nPl(pages, 'arkusz', 'arkusze', 'arkuszy')} (${rows} × ${cols}), zakładka ${overlap} mm – skleja się według siatki poniżej.`,
         sheetsCount: (n: number, format: string) => `${nPl(n, 'arkusz', 'arkusze', 'arkuszy')} ${format}`,
-        emptySheet: 'pusty – nie jest drukowany'
+        emptySheet: 'pusty – nie jest drukowany',
+        /** The timeline's span on a poster (spec 128 §9): offered only while the axis is zoomed. */
+        range: {
+            label: 'Zakres osi',
+            all: 'Cała oś',
+            slice: (a: number, b: number) => `Tylko wycinek ${a}–${b}`,
+            allDesc: 'Cała oś wszystkich lat; powiększenie na ekranie zostaje.',
+            sliceDesc: (a: number, b: number) => `Tylko lata ${a}–${b}, wszystkie wiersze zakresu.`,
+        }
     },
 
     /** Other research trees' state (switcher marks, "Elsewhere" in the panel, a bridge not answering; spec 011). */

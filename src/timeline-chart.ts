@@ -15,9 +15,10 @@
 
 import {
     TimelineModel, TimelineRow, TimelineEvent, TimelineHistory, TimelineHistoryItem, TimelineSharedMark, TimelineLocalItem,
-    yearToFraction, axisTicks, axisLabelStep, clusterTimelineHistory, timelineHistoryYears,
+    TimelineAxis, TimelineDetailLevel,
+    yearToFraction, viewFraction, axisTicks, axisLabelStep, clusterTimelineHistory, timelineHistoryYears,
     timelineClusterKind, timelineClusterKinds, timelinePeriodTracks, timelineHistoryRowState, timelineFilterKindCount,
-    layoutTimelineLocal,
+    layoutTimelineLocal, timelineDetailLevel, placeTimelineLabels,
 } from './timeline.js';
 import { strings } from './strings.js';
 import { historyKindSvg } from './history-symbols.js';
@@ -126,6 +127,49 @@ export interface TimelineSvgOptions {
      * spec 128 §6; screen only): drawn whatever the window, a row height each.
      */
     pinnedIds?: readonly string[];
+    /**
+     * The years shown (spec 128 §7 zoom, §9 a poster of the slice): the rows'
+     * lines past it are clipped at the plot's edges with a chevron; absent:
+     * the model's whole axis.
+     */
+    view?: TimelineAxis | null;
+    /**
+     * How much the rows say (spec 128 §7): absent, from the pixels per year
+     * (timelineDetailLevel); 'dots' while a gesture is on. The poster never
+     * labels its dots.
+     */
+    detail?: TimelineDetailLevel;
+    /** An event label's width in px as drawn (10.5 px); default an estimate. */
+    measureEvent?: (text: string) => number;
+}
+
+/** The plot's clip of a zoomed axis (spec 128 §7): the lines end at its edges. */
+const CLIP_ID = 'tl-clip';
+const CLIP_AXIS_ID = 'tl-clip-axis';
+
+/** Wrap a zoomed axis' plot content: clipped at the plot, moved as one by a drag (`.tl-pan`). */
+function panGroup(inner: string, zoomed: boolean, clip = CLIP_ID): string {
+    if (!zoomed || !inner) return inner;
+    return `<g clip-path="url(#${clip})"><g class="tl-pan">${inner}</g></g>`;
+}
+
+/** An event's short word beside its dot (spec 128 §7, "short"): "⚭", "Census"; else the type's name. */
+function eventShortLabel(ev: TimelineEvent): string {
+    const S = strings.timeline.evShort as Record<string, string>;
+    if (ev.type === 'custom' && ev.customLabel) return ev.customLabel;
+    return S[ev.type] ?? eventLabelFor(ev);
+}
+
+/** An event's whole label (spec 128 §7, "full"): "Marriage 1867 · 23 years"; no age at birth or before it. */
+function eventFullLabel(ev: TimelineEvent, r: TimelineRow): string {
+    const age = ev.year - r.startYear;
+    const ageText = age > 0 ? ` · ${r.birthApprox ? '~' : ''}${strings.timeline.detail.age(age)}` : '';
+    return `${eventLabelFor(ev)} ${ev.year}${ageText}`;
+}
+
+/** An event label's width without a measure: the app's sans at 10.5 px. */
+function estimateEventWidth(text: string): number {
+    return graphemes(text).length * 10.5 * 0.56;
 }
 
 /** The open row of the Timeline's detail (spec 128 §1). */
@@ -229,6 +273,7 @@ export function historyFilterText(h: TimelineHistory): string {
  */
 function historyRowSvg(
     h: TimelineHistory, rows: readonly TimelineRow[], opts: TimelineSvgOptions, xOf: (y: number) => number, rowH: number, plotX0: number,
+    z: { view: TimelineAxis | null; detail: TimelineDetailLevel; plotX1: number } = { view: null, detail: 'dots', plotX1: Infinity },
 ): string {
     const { esc, labelW, width: W } = opts;
     const narrow = !!opts.narrow;
@@ -248,12 +293,30 @@ function historyRowSvg(
         ? `<rect class="tl-hist-life" x="${xOf(h.focus.startYear).toFixed(1)}" y="${TOP + rowH - 5}"`
             + ` width="${Math.max(2, xOf(h.focus.endYear) - xOf(h.focus.startYear)).toFixed(1)}" height="2" rx="1"/>`
         : '';
-    const spans = h.events.filter(e => e.year2 !== undefined).map(e => ({ e, x1: xOf(e.year), x2: xOf(e.year2!) }));
+    // A zoomed axis (spec 128 §7): only the events of the years shown.
+    const v = z.view;
+    const events = v ? h.events.filter(e => (e.year2 ?? e.year) >= v.minYear - 1 && e.year <= v.maxYear + 1) : h.events;
+    const spans = events.filter(e => e.year2 !== undefined).map(e => ({ e, x1: xOf(e.year), x2: xOf(e.year2!) }));
     const tracks = timelinePeriodTracks(spans);
     const periods = spans.map(({ e, x1, x2 }, i) =>
         `<rect class="tl-hist-period is-${e.scope}" x="${x1.toFixed(1)}" y="${(cy + 7 + tracks[i] * 3.5).toFixed(1)}"`
         + ` width="${Math.max(2, x2 - x1).toFixed(1)}" height="2.5" rx="1.25"/>`).join('');
-    const clusters = clusterTimelineHistory(h.events, xOf, historyClusterGap(narrow), historyClusterClearance).map(c => {
+    const clustered = clusterTimelineHistory(events, xOf, historyClusterGap(narrow), historyClusterClearance);
+    // Zoomed in to whole labels (spec 128 §7): each cluster's name right of it ("War +1") where it fits.
+    let names = '';
+    if (z.detail === 'full' && opts.mode === 'screen') {
+        const measure = opts.measureEvent ?? estimateEventWidth;
+        const items = clustered.map(c => {
+            const text = c.items.length > 1 ? `${c.items[0].text} ${S.clusterMore(c.items.length - 1)}` : c.items[0].text;
+            const off = c.items.length > 1 ? 3 + historyBadgeWidth(c.items.length) + 3 : 10;
+            return { x1: c.x + off, w: measure(text), text };
+        });
+        const busy = clustered.map(c => ({ x1: c.x - 7, x2: c.x + 7 + (c.items.length > 1 ? 3 + historyBadgeWidth(c.items.length) : 0) }));
+        const fits = placeTimelineLabels(items, busy, { x0: plotX0, x1: z.plotX1 }, 4);
+        names = items.map((it, i) => fits[i] !== null
+            ? `<text class="tl-hist-lbl" x="${fits[i]!.toFixed(1)}" y="${(TOP + rowH / 2 + 4).toFixed(1)}" aria-hidden="true">${esc(it.text)}</text>` : '').join('');
+    }
+    const clusters = clustered.map(c => {
         const main = timelineClusterKind(c.items);
         const x = c.x;
         const { kinds, more } = timelineClusterKinds(c.items);
@@ -290,8 +353,9 @@ function historyRowSvg(
             + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-hist-empty">${text}`
             + `<button type="button" class="link-button tl-hist-clear">${esc(S.timelineClearFilter)}</button></div></foreignObject>`;
     }
-    return `<g class="tl-hist-row">${label}${band}${life}`
-        + `<g aria-hidden="true">${periods}</g>${clusters}${empty}</g>`;
+    return `<g class="tl-hist-row">${label}${band}`
+        + panGroup(`${life}<g aria-hidden="true">${periods}</g>${names}${clusters}`, !!v)
+        + `${empty}</g>`;
 }
 
 /** Localized label for an event dot's tooltip (mirror of the renderer). */
@@ -449,8 +513,8 @@ function sharedMarkSvg(g: SharedMarkGeom, spot: SharedLabelSpot | null, rows: re
 /** SVG for one timeline row (name label + life-bar + event dots). */
 function rowSvg(
     r: TimelineRow, y: number, opts: TimelineSvgOptions, xOf: (y: number) => number, marked: ReadonlySet<string> = new Set(),
-    plot: { x0: number; pxPerYear: number } = { x0: opts.labelW, pxPerYear: Infinity },
-    state: { open?: TimelineOpenRow; pinned?: boolean } = {},
+    plot: { x0: number; pxPerYear: number; x1?: number; zoomed?: boolean; detail?: TimelineDetailLevel } = { x0: opts.labelW, pxPerYear: Infinity },
+    state: { open?: TimelineOpenRow; pinned?: boolean; taken?: readonly { x1: number; x2: number }[] } = {},
 ): string {
     const { esc, rowH, labelW, width: rowWidth, mode } = opts;
     const barY = y + (rowH - 14) / 2;
@@ -547,13 +611,59 @@ function rowSvg(
         ? `<foreignObject class="tl-chart-fo" x="${plot.x0}" y="${y + rowH}" width="${Math.max(0, rowWidth - plot.x0 - PAD_R)}" height="${Math.max(0, h - rowH - 4)}">`
             + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-chart">${open.chartHtml}</div></foreignObject>`
         : '';
+    // A zoomed axis (spec 128 §7): the line clipped at the plot's edges, a chevron where it goes on.
+    const zoomed = !!plot.zoomed;
+    const px1 = plot.x1 ?? rowWidth - PAD_R;
+    let cuts = '';
+    if (zoomed) {
+        const end = r.isLiving ? x2 + 7 : x2;
+        if (x1 < plot.x0 - 0.5 && end > plot.x0) cuts += `<path class="tl-cut" d="M${(plot.x0 + 1).toFixed(1)} ${barY} l-4 5 4 5"/>`;
+        if (end > px1 + 0.5 && x1 < px1) cuts += `<path class="tl-cut" d="M${(px1 - 1).toFixed(1)} ${barY} l4 5 -4 5"/>`;
+    }
+    // The events' words beside their dots (spec 128 §7): where they fit, none on a dimmed row.
+    const level = mode === 'screen' ? plot.detail ?? 'dots' : 'dots';
+    const dimmed = highlight === ' search-dim' || selected === ' evidence-dim';
+    const lblTexts = level === 'dots' || dimmed ? '' : rowLabelsSvg(r, opts, xOf, level, marked, barY, { x0: plot.x0, x1: px1 }, state.taken ?? []);
+    const plotPart = hit
+        + `<rect x="${x1.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="14" rx="3" fill="${color}" class="tl-bar-rect"/>`
+        + `${fade}${arrow}${dots}${localSvg(r, opts, xOf, y, barY, x1, x1 + w, plot)}${lblTexts}${chart}`;
     return `<g class="timeline-bar${focused}${stateCls}${highlight}${selected}" data-person-id="${esc(r.personId)}">`
         + band
         + `<rect x="0" y="${y}" width="${rowWidth}" height="${rowH}" class="tl-rowhit" fill="transparent"/>`
         + label
-        + hit
-        + `<rect x="${x1.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="14" rx="3" fill="${color}" class="tl-bar-rect"/>`
-        + `${fade}${arrow}${dots}${localSvg(r, opts, xOf, y, barY, x1, x1 + w, plot)}${chart}</g>`;
+        + panGroup(plotPart, zoomed)
+        + `${cuts}</g>`;
+}
+
+/**
+ * The words of a row's events (spec 128 §7): "short" the kind ("⚭",
+ * "Census"), "full" with the year and the age; each right of its dot, laid
+ * left to right where it covers nothing (the dots, the local symbols, the
+ * shared marks and their labels), else left out whole.
+ */
+function rowLabelsSvg(
+    r: TimelineRow, opts: TimelineSvgOptions, xOf: (y: number) => number, level: TimelineDetailLevel, marked: ReadonlySet<string>,
+    barY: number, bounds: { x0: number; x1: number }, taken: readonly { x1: number; x2: number }[],
+): string {
+    const measure = opts.measureEvent ?? estimateEventWidth;
+    const evs = r.events.filter(ev => !ev.shareId || !marked.has(ev.shareId));
+    const dots = evs.map(ev => ({ x: xOf(ev.year), r: ev.type === 'wedding' ? 4.5 : 3 }));
+    const local = (r.local ?? []).map(e => ({ x1: xOf(e.year) - 7, x2: xOf(e.year) + 7 }));
+    // One label per year (two events of a year: the first speaks).
+    const seen = new Set<number>();
+    const items: { x1: number; alt: number; w: number; text: string }[] = [];
+    evs.forEach((ev, i) => {
+        if (seen.has(ev.year)) return;
+        seen.add(ev.year);
+        const text = level === 'full' ? eventFullLabel(ev, r) : eventShortLabel(ev);
+        const w = measure(text);
+        items.push({ x1: dots[i].x + dots[i].r + 3, alt: dots[i].x - dots[i].r - 3 - w, w, text });
+    });
+    const busy = [...taken, ...local, ...dots.map(d => ({ x1: d.x - d.r, x2: d.x + d.r }))];
+    const fits = placeTimelineLabels(items, busy, bounds, 2);
+    const ty = (barY + 11).toFixed(1);
+    return items.map((it, i) => fits[i] !== null
+        ? `<text class="tl-dot-lbl" x="${fits[i]!.toFixed(1)}" y="${ty}" aria-hidden="true">${opts.esc(it.text)}</text>` : '').join('');
 }
 
 /** A local event's year text: "1891", a period "1845–1847". */
@@ -647,20 +757,29 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
         .filter((r): r is TimelineRow => !!r && r.personId !== opts.openRow?.personId) : [];
     const tops = timelineRowTops(model.rows.length, ROW_H, openIdx >= 0 ? { index: openIdx, height: opts.openRow!.height } : null, pinned.length);
     const H = TOP + histH + tops[model.rows.length] + 12;
-    const xOf = (year: number) => plotX0 + yearToFraction(year, model.axis) * plotW;
+    // A zoomed axis (spec 128 §7): its years across the plot, not clamped; the lines clipped at the plot.
+    const view = opts.view && opts.view.maxYear > opts.view.minYear ? opts.view : null;
+    const zoomed = !!view;
+    const shown = view ?? model.axis;
+    const xOf = view
+        ? (year: number) => plotX0 + viewFraction(year, view) * plotW
+        : (year: number) => plotX0 + yearToFraction(year, model.axis) * plotW;
+    const pxPerYear = plotW / Math.max(1e-6, shown.maxYear - shown.minYear);
+    const detail = mode === 'screen' ? opts.detail ?? timelineDetailLevel(pxPerYear) : 'dots';
 
     // Labels only as dense as they fit; decade lines unless they would merge
-    // into a solid band, then only at the labels.
-    const labelStep = axisLabelStep(model.axis, plotW);
-    const decadePx = 10 * plotW / Math.max(1, model.axis.maxYear - model.axis.minYear);
-    const gridStep = decadePx >= 8 ? 10 : labelStep;
+    // into a solid band, then only at the labels; zoomed in, fives and single years (minor lines).
+    const labelStep = axisLabelStep(shown, plotW);
+    const decadePx = 10 * pxPerYear;
+    // A line at every label (a step of 2 years draws its lines every 2 years, not every 5).
+    const gridStep = Math.min(labelStep, pxPerYear >= 40 ? 1 : pxPerYear >= 12 ? 5 : decadePx >= 8 ? 10 : labelStep);
     // Round years (1900, 1950), not steps from the first decade (860, 910).
-    const grid = axisTicks(model.axis).filter(yr => yr % gridStep === 0).map(yr => {
+    const grid = panGroup(axisTicks(shown, Math.min(10, gridStep)).filter(yr => yr % gridStep === 0).map(yr => {
         const x = xOf(yr).toFixed(1);
-        return `<line x1="${x}" y1="${TOP - 6}" x2="${x}" y2="${H}" class="tl-grid"/>`
+        return `<line x1="${x}" y1="${TOP - 6}" x2="${x}" y2="${H}" class="tl-grid${yr % 10 === 0 ? '' : ' tl-grid--minor'}"/>`
             + (yr % labelStep === 0
                 ? `<text x="${x}" y="${TOP - 14}" text-anchor="middle" class="tl-tick">${yr}</text>` : '');
-    }).join('');
+    }).join(''), zoomed, CLIP_AXIS_ID);
 
     // A shared event of two rows or more: one mark instead of the rows' dots, drawn over them (spec 085 §2e).
     // A window of rows (a long timeline): the rows in it, the marks over them.
@@ -668,25 +787,46 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     const inWindow = (i: number): boolean => !win || (i >= win.from && i < win.to);
     const allShared = model.shared ?? [];
     const marked = new Set(allShared.map(m => m.shareId));
-    const shared = win ? allShared.filter(m => m.rows[0] < win.to && m.rows[m.rows.length - 1] >= win.from) : allShared;
+    const shared = (win ? allShared.filter(m => m.rows[0] < win.to && m.rows[m.rows.length - 1] >= win.from) : allShared)
+        .filter(m => !view || (m.year >= view.minYear - 1 && m.year <= view.maxYear + 1));
     const geoms = shared.map(m => sharedMarkGeom(m, ROW_H, xOf, tops));
     const spots = placeSharedLabels(geoms.map(g => ({ ...g, rows: g.mark.rows })), {
         rowH: ROW_H, rowCount: model.rows.length, plotX0, plotX1: plotX0 + plotW, measure: opts.measureLabel ?? estimateLabelWidth,
         topTaken: !!hist || pinned.length > 0, tops,
     });
-    const marks = geoms.map((g, i) => sharedMarkSvg(g, spots[i], model.rows, opts)).join('');
+    const marks = panGroup(geoms.map((g, i) => sharedMarkSvg(g, spots[i], model.rows, opts)).join(''), zoomed);
+    // What a row's event labels must leave free (spec 128 §7): the shared marks on it, their labels in its band.
+    const taken = new Map<number, { x1: number; x2: number }[]>();
+    if (detail !== 'dots') {
+        const measure = opts.measureLabel ?? estimateLabelWidth;
+        const add = (i: number, b: { x1: number; x2: number }): void => { const a = taken.get(i); if (a) a.push(b); else taken.set(i, [b]); };
+        geoms.forEach((g, k) => {
+            for (const i of g.mark.rows) add(i, { x1: g.x - 7, x2: g.x + 7 });
+            const spot = spots[k];
+            if (!spot) return;
+            const w = measure(spot.text);
+            for (let i = 0; i < model.rows.length; i++) {
+                if (!inWindow(i)) continue;
+                const cy = TOP + tops[i] + ROW_H / 2;
+                if (spot.baseline - SHARED_LABEL_ASC < cy + 6 && cy - 6 < spot.baseline + SHARED_LABEL_DESC) add(i, { x1: spot.x1, x2: spot.x1 + w });
+            }
+        });
+    }
     // Local history on the lines (spec 121 §8): below 1.5 px per year one symbol per line.
-    const plot = { x0: plotX0, pxPerYear: plotW / Math.max(1, model.axis.maxYear - model.axis.minYear) };
+    const plot = { x0: plotX0, x1: plotX0 + plotW, pxPerYear: zoomed ? pxPerYear : plotW / Math.max(1, model.axis.maxYear - model.axis.minYear), zoomed, detail };
     let rowsSvg = '';
     pinned.forEach((r, j) => { rowsSvg += rowSvg(r, TOP + j * ROW_H, opts, xOf, new Set(), plot, { pinned: true }); });
     model.rows.forEach((r, i) => {
-        if (inWindow(i)) rowsSvg += rowSvg(r, TOP + tops[i], opts, xOf, marked, plot, i === openIdx ? { open: opts.openRow! } : {});
+        if (inWindow(i)) {
+            rowsSvg += rowSvg(r, TOP + tops[i], opts, xOf, marked, plot,
+                { ...(i === openIdx ? { open: opts.openRow! } : {}), ...(taken.has(i) ? { taken: taken.get(i)! } : {}) });
+        }
     });
     rowsSvg += marks;
     // Shifted by the history row; print drops the row and the shift (index.html @media print).
     const rows = hist ? `<g class="tl-rows" transform="translate(0 ${histH})">${rowsSvg}</g>` : rowsSvg;
     // Drawn after the rows: a cluster's touch target may reach into the first row.
-    const histRow = hist ? historyRowSvg(hist, model.rows, opts, xOf, histH, plotX0) : '';
+    const histRow = hist ? historyRowSvg(hist, model.rows, opts, xOf, histH, plotX0, { view, detail, plotX1: plotX0 + plotW }) : '';
 
     // Fade-out gradients for bars with an unknown end (deceased, no death date).
     const maleColor = opts.maleColor ?? FALLBACK_MALE;
@@ -703,6 +843,11 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
         + `<linearGradient id="tl-fade-male" x1="0" y1="0" x2="1" y2="0">${fadeStops(maleColor)}</linearGradient>`
         + `<linearGradient id="tl-fade-female" x1="0" y1="0" x2="1" y2="0">${fadeStops(femaleColor)}</linearGradient>`
         + `<linearGradient id="tl-fade-unknown" x1="0" y1="0" x2="1" y2="0">${fadeStops(unknownColor)}</linearGradient>`
+        // A zoomed axis' clips: the plot for the rows, a little wider for the years over it.
+        + (zoomed
+            ? `<clipPath id="${CLIP_ID}"><rect x="${plotX0}" y="0" width="${plotW}" height="${H}"/></clipPath>`
+                + `<clipPath id="${CLIP_AXIS_ID}"><rect x="${plotX0 - 20}" y="0" width="${plotW + 20 + PAD_R}" height="${H}"/></clipPath>`
+            : '')
         + `</defs>`;
 
     const style = mode === 'poster' ? `<style>${TIMELINE_LIGHT_STYLE}</style>` : '';

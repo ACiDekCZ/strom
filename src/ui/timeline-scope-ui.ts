@@ -58,7 +58,9 @@ export const timelineScopeMethods = uiModule({
                 + this.scopeSegHtml('timeline')
                 // The chips (spec 128 §6, §3): the focused person, the family on the axis.
                 + '<span class="tl-chips"></span>'
-                + `<span class="tl-toolbar-note" aria-live="polite"></span>`;
+                + `<span class="tl-toolbar-note" aria-live="polite"></span>`
+                // The zoom (spec 128 §7): − ＋, the years, Whole axis.
+                + this.timelineZoomHtml();
             body = document.createElement('div');
             body.className = 'tl-body';
             container.append(bar, body);
@@ -71,6 +73,9 @@ export const timelineScopeMethods = uiModule({
             const label = bar.querySelector('.tl-toolbar-label');
             if (label) label.textContent = strings.scope.label;
             this.retranslateScopeSeg('timeline');
+            bar.querySelector('.tl-zoom')?.remove();
+            bar.querySelector('.tl-live')?.remove();
+            bar.insertAdjacentHTML('beforeend', this.timelineZoomHtml());
         }
         this.syncViewScopeTree('timeline');
         this.renderScopeSeg('timeline');

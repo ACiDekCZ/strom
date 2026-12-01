@@ -54,6 +54,8 @@ export interface TimelineRow {
     isLiving: boolean;
     /** False for a deceased person without a recorded death date. */
     endKnown: boolean;
+    /** The birth only estimated ("about 1782"): an age read on the axis is "about 23" (spec 128 §8). */
+    birthApprox?: true;
     events: TimelineEvent[];
     /** Local history on the line (spec 121 §6), only with the option on; sorted by year. */
     local?: TimelineLocalItem[];
@@ -164,6 +166,11 @@ export interface TimelineModelOptions {
     history?: TimelineHistoryInput;
     /** The events' houses (spec 030 §12: the app's Timeline names an event's house; the poster does not). */
     houses?: boolean;
+    /**
+     * The years the model spans instead of its rows' decades (spec 128 §9: a
+     * poster of the zoomed slice only); the rows stay all of the scope's.
+     */
+    axis?: TimelineAxis;
 }
 
 /** Round down / up to the enclosing decade so the axis has tidy gridlines. */
@@ -243,6 +250,7 @@ export function computeTimelineModel(
             endYear: Math.max(endYear, startYear),
             isLiving: living,
             endKnown: living || deathYear !== null,
+            ...((parseFlexDate(p.birthDate)?.qualifier ?? '') !== '' ? { birthApprox: true as const } : {}),
             events,
         });
     }
@@ -266,7 +274,9 @@ export function computeTimelineModel(
     const history = opts.history ? timelineHistoryRow(opts.history, rows) : undefined;
 
     return {
-        axis: { minYear: floorDecade(minYear), maxYear: ceilDecade(maxYear) },
+        axis: opts.axis && opts.axis.maxYear > opts.axis.minYear
+            ? { minYear: opts.axis.minYear, maxYear: opts.axis.maxYear }
+            : { minYear: floorDecade(minYear), maxYear: ceilDecade(maxYear) },
         rows,
         omittedCount,
         ...(history ? { history } : {}),
@@ -1031,9 +1041,132 @@ export function yearToFraction(year: number, axis: TimelineAxis): number {
     return Math.max(0, Math.min(1, (year - axis.minYear) / span));
 }
 
-/** Decade tick years across the axis (inclusive of both ends). */
-/** Year steps for axis labels, finest first (all multiples of the decade grid). */
-const LABEL_STEPS = [10, 20, 50, 100, 200, 500, 1000];
+/**
+ * Fraction of a year across a view of the axis, NOT clamped (spec 128 §7):
+ * a year before the view is below 0, after it above 1 — a zoomed axis draws
+ * its lines past the plot and clips them there.
+ */
+export function viewFraction(year: number, view: TimelineAxis): number {
+    const span = view.maxYear - view.minYear;
+    if (span <= 0) return 0;
+    return (year - view.minYear) / span;
+}
+
+/** The fewest years a zoomed axis shows (spec 128 §7). */
+export const TIMELINE_MIN_SPAN = 10;
+
+/**
+ * A view of the axis kept sensible (spec 128 §7): at least `minSpan` years
+ * (or the whole axis when it is shorter), at most the whole axis, shifted
+ * back inside it when it ran past an end.
+ */
+export function clampTimelineView(view: TimelineAxis, axis: TimelineAxis, minSpan = TIMELINE_MIN_SPAN): TimelineAxis {
+    const full = axis.maxYear - axis.minYear;
+    if (full <= 0) return { ...axis };
+    let from = Math.min(view.minYear, view.maxYear), to = Math.max(view.minYear, view.maxYear);
+    let span = Math.min(full, Math.max(Math.min(minSpan, full), to - from));
+    // Too narrow (widened around its middle) or wider than the axis (cut to it around its middle).
+    if (to - from !== span) {
+        const mid = (from + to) / 2;
+        from = mid - span / 2;
+        to = mid + span / 2;
+    }
+    if (from < axis.minYear) { from = axis.minYear; to = from + span; }
+    if (to > axis.maxYear) { to = axis.maxYear; from = to - span; }
+    return { minYear: from, maxYear: to };
+}
+
+/** Whether a view shows (to a hair) the whole axis: then it is no zoom at all. */
+export function isWholeTimelineView(view: TimelineAxis, axis: TimelineAxis): boolean {
+    return view.minYear <= axis.minYear + 1e-6 && view.maxYear >= axis.maxYear - 1e-6;
+}
+
+/**
+ * The view zoomed by `factor` (above 1 in, below 1 out) around `anchor`, the
+ * year that stays where it is on the screen; clamped to the axis.
+ */
+export function zoomTimelineView(view: TimelineAxis, factor: number, anchor: number, axis: TimelineAxis): TimelineAxis {
+    const f = factor > 0 && isFinite(factor) ? factor : 1;
+    const a = Math.min(Math.max(anchor, view.minYear), view.maxYear);
+    const next = { minYear: a - (a - view.minYear) / f, maxYear: a + (view.maxYear - a) / f };
+    const span = next.maxYear - next.minYear;
+    const clamped = clampTimelineView(next, axis);
+    // The minimum span reached: the anchor stays put as far as the clamp lets it.
+    if (clamped.maxYear - clamped.minYear > span + 1e-9) {
+        const k = (a - view.minYear) / Math.max(1e-9, view.maxYear - view.minYear);
+        const w = clamped.maxYear - clamped.minYear;
+        return clampTimelineView({ minYear: a - k * w, maxYear: a - k * w + w }, axis);
+    }
+    return clamped;
+}
+
+/** The view moved by `years` (a drag, Shift + wheel, ← / →), kept inside the axis. */
+export function panTimelineView(view: TimelineAxis, years: number, axis: TimelineAxis): TimelineAxis {
+    return clampTimelineView({ minYear: view.minYear + years, maxYear: view.maxYear + years }, axis);
+}
+
+/**
+ * The view of a life (spec 128 §7, "Zoom to the life"): its years with 5 % of
+ * the span on each side, at least the minimum span.
+ */
+export function lifeTimelineView(startYear: number, endYear: number, axis: TimelineAxis): TimelineAxis {
+    const span = Math.max(1, endYear - startYear);
+    const pad = span * 0.05;
+    return clampTimelineView({ minYear: startYear - pad, maxYear: endYear + pad }, axis);
+}
+
+/**
+ * How much the rows say at a scale (spec 128 §7): below 3 px per year only
+ * the dots, up to 12 px a short word beside a dot, above it the whole label
+ * with the year and the age.
+ */
+export type TimelineDetailLevel = 'dots' | 'short' | 'full';
+
+export function timelineDetailLevel(pxPerYear: number): TimelineDetailLevel {
+    return pxPerYear < 3 ? 'dots' : pxPerYear <= 12 ? 'short' : 'full';
+}
+
+/**
+ * How many of the rows lived in a year (spec 128 §8): born by then and not
+ * yet dead — the living to this year, an unknown end only to the last record
+ * (the row's end).
+ */
+export function timelineAliveAt(rows: readonly Pick<TimelineRow, 'startYear' | 'endYear'>[], year: number): number {
+    let n = 0;
+    for (const r of rows) if (r.startYear <= year && year <= r.endYear) n++;
+    return n;
+}
+
+/**
+ * The labels a row has room for (spec 128 §7): laid left to right, each
+ * where it wants to start (`x1`, `w` wide), kept off what the row already
+ * holds (`taken`: the name's column ends at `x0`, local symbols, shared
+ * marks, other dots) and off the labels placed before it, within `x0`…`x1`
+ * of the plot; where it does not fit, at `alt` (left of its dot) if given.
+ * Returns where each label starts, null for one left out whole (never cut).
+ */
+export function placeTimelineLabels(
+    items: readonly { x1: number; w: number; alt?: number }[], taken: readonly { x1: number; x2: number }[], bounds: { x0: number; x1: number }, pad = 3,
+): (number | null)[] {
+    const busy = taken.map(t => ({ x1: t.x1, x2: t.x2 }));
+    const order = items.map((_, i) => i).sort((a, b) => items[a].x1 - items[b].x1 || a - b);
+    const out: (number | null)[] = items.map(() => null);
+    const free = (x1: number, w: number): boolean => {
+        const x2 = x1 + w;
+        return x1 >= bounds.x0 && x2 <= bounds.x1 && !busy.some(b => x1 < b.x2 + pad && b.x1 - pad < x2);
+    };
+    for (const i of order) {
+        const { x1, w, alt } = items[i];
+        const at = free(x1, w) ? x1 : alt !== undefined && free(alt, w) ? alt : null;
+        if (at === null) continue;
+        out[i] = at;
+        busy.push({ x1: at, x2: at + w });
+    }
+    return out;
+}
+
+/** Year steps for axis labels, finest first: single years when zoomed in (spec 128 §7), then decades. */
+const LABEL_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 
 /**
  * The finest label step whose labels stay `minPx` apart on a plot `plotW`
@@ -1043,12 +1176,17 @@ const LABEL_STEPS = [10, 20, 50, 100, 200, 500, 1000];
 export function axisLabelStep(axis: TimelineAxis, plotW: number, minPx = 40): number {
     const span = Math.max(1, axis.maxYear - axis.minYear);
     const pxPerYear = plotW / span;
-    return LABEL_STEPS.find(step => step * pxPerYear >= minPx) ?? LABEL_STEPS[LABEL_STEPS.length - 1];
+    // Steps under a decade only where the rows say it all (above 12 px per year, spec 128 §7):
+    // the whole axis keeps its decades.
+    const steps = timelineDetailLevel(pxPerYear) === 'full' ? LABEL_STEPS : LABEL_STEPS.filter(s => s >= 10);
+    return steps.find(step => step * pxPerYear >= minPx) ?? steps[steps.length - 1];
 }
 
 export function axisTicks(axis: TimelineAxis, step = 10): number[] {
     const ticks: number[] = [];
-    for (let y = axis.minYear; y <= axis.maxYear; y += step) ticks.push(y);
+    // A zoomed view starts anywhere: the ticks stay on whole multiples of the step.
+    const first = Math.ceil(axis.minYear / step - 1e-9) * step;
+    for (let y = first; y <= axis.maxYear + 1e-9; y += step) ticks.push(y);
     return ticks;
 }
 
