@@ -54,15 +54,42 @@ describe('buildTimelineSvg (screen mode)', () => {
         expect(svg).not.toContain('<style>');
     });
 
-    it('marks the focused row and dims non-matching search rows', () => {
+    it('no focus stroke on screen (spec 128 §6: the chip and the pinned row instead); dims non-matching search rows', () => {
         const d = fam();
         const model = computeTimelineModel(d, ids(d), TODAY);
         const svg = buildTimelineSvg(model, {
             esc, width: 800, rowH: 30, labelW: 160, mode: 'screen',
             focusId: 'b' as PersonId, highlightIds: new Set(['c']),
         });
-        expect(svg).toContain('class="timeline-bar focused search-dim" data-person-id="b"');
+        expect(svg).toContain('class="timeline-bar search-dim" data-person-id="b"');
+        expect(svg).not.toContain('focused');
         expect(svg).toContain('class="timeline-bar search-hit" data-person-id="c"');
+    });
+
+    it('draws the open row taller with its chart, the pinned copy on top, the rows below shifted (spec 128 §1, §6)', () => {
+        const d = fam();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const base = { esc, width: 800, rowH: 30, labelW: 160, mode: 'screen' as const };
+        const plain = buildTimelineSvg(model, base);
+        const svg = buildTimelineSvg(model, {
+            ...base, openRow: { personId: 'a', height: 130, chartHtml: '<div class="pp-chart">C</div>', meta: '64 years · 3 events' },
+            pinnedIds: ['b'],
+        });
+        expect(svg).toContain('class="timeline-bar is-open" data-person-id="a"');
+        expect(svg).toContain('class="tl-chart-fo"');
+        expect(svg).toContain('<span class="tl-open-meta">64 years · 3 events</span>');
+        expect(svg).toContain('class="timeline-bar is-pinned" data-person-id="b"');
+        // The pinned copy and the row itself: b twice; the svg 30 (pin) + 100 (open) px taller.
+        expect(svg.match(/data-person-id="b"/g)).toHaveLength(2);
+        const h = (s: string): number => Number(/height="(\d+)"/.exec(s)![1]);
+        expect(h(svg) - h(plain)).toBe(130);
+        // The line's own target and the dots' chronology keys.
+        expect(svg).toContain('class="tl-bar-hit"');
+        // The poster keeps neither.
+        const poster = buildTimelineSvg(model, { ...base, mode: 'poster', openRow: { personId: 'a', height: 130, chartHtml: 'C', meta: 'm' }, pinnedIds: ['b'] });
+        expect(poster).not.toContain('is-open');
+        expect(poster).not.toContain('is-pinned');
+        expect(poster).not.toContain('tl-bar-hit');
     });
 
     it('fills life-bars from the supplied gender tokens (theme-following on screen)', () => {

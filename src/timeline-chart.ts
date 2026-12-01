@@ -116,6 +116,53 @@ export interface TimelineSvgOptions {
      * whole timeline's. Absent: every row.
      */
     rowWindow?: { from: number; to: number } | null;
+    /**
+     * The row whose detail is open (spec 128 §1, screen only): `height` px tall,
+     * its name with `meta` under it, the life chart (`chartHtml`) below its line.
+     */
+    openRow?: TimelineOpenRow | null;
+    /**
+     * Copies of rows pinned on top, under the history row (the focused person,
+     * spec 128 §6; screen only): drawn whatever the window, a row height each.
+     */
+    pinnedIds?: readonly string[];
+}
+
+/** The open row of the Timeline's detail (spec 128 §1). */
+export interface TimelineOpenRow {
+    personId: string;
+    /** The row's whole height in px (its line and the chart below). */
+    height: number;
+    /** The chart's HTML (lifeChartHtml with the axis), or a sentence. */
+    chartHtml: string;
+    /** "58 years · 7 events" under the name. */
+    meta: string;
+}
+
+/**
+ * Where each row starts below the rows' top (px), and after the last the rows'
+ * whole height: the open row `open.height` tall, `pinned` copies on top.
+ */
+export function timelineRowTops(n: number, rowH: number, open?: { index: number; height: number } | null, pinned = 0): number[] {
+    const tops: number[] = new Array(n + 1);
+    let y = pinned * rowH;
+    for (let i = 0; i <= n; i++) {
+        tops[i] = y;
+        y += open && open.index === i ? Math.max(rowH, open.height) : rowH;
+    }
+    return tops;
+}
+
+/** The row at a height below the rows' top (binary search over `tops`): 0 above the first, n below the last. */
+export function timelineRowAt(tops: readonly number[], y: number): number {
+    const n = tops.length - 1;
+    if (n <= 0 || y < tops[0]) return 0;
+    let lo = 0, hi = n;
+    while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (tops[mid] <= y) lo = mid; else hi = mid - 1;
+    }
+    return lo;
 }
 
 /** Whether the rows carry a lineage sign slot (the markers on). */
@@ -292,9 +339,9 @@ interface SharedMarkGeom {
     label: string;
 }
 
-function sharedMarkGeom(m: TimelineSharedMark, rowH: number, xOf: (y: number) => number): SharedMarkGeom {
+function sharedMarkGeom(m: TimelineSharedMark, rowH: number, xOf: (y: number) => number, tops?: readonly number[]): SharedMarkGeom {
     const x = xOf(m.year);
-    const barTop = (i: number): number => TOP + i * rowH + (rowH - 14) / 2;
+    const barTop = (i: number): number => TOP + (tops ? tops[i] : i * rowH) + (rowH - 14) / 2;
     const runs: [number, number][] = [];
     for (const i of m.rows) {
         const last = runs[runs.length - 1];
@@ -321,12 +368,12 @@ interface SharedLabelSpot { text: string; x1: number; baseline: number }
  */
 export function placeSharedLabels(
     geoms: readonly { x: number; bars: readonly Box[]; links: readonly Box[]; label: string; rows: readonly number[] }[],
-    o: { rowH: number; rowCount: number; plotX0: number; plotX1: number; measure: (text: string) => number; topTaken?: boolean },
+    o: { rowH: number; rowCount: number; plotX0: number; plotX1: number; measure: (text: string) => number; topTaken?: boolean; tops?: readonly number[] },
 ): (SharedLabelSpot | null)[] {
     const obstacles: Box[] = geoms.flatMap(g => [...g.bars, ...g.links]);
     const placed: Box[] = [];
     const out: (SharedLabelSpot | null)[] = geoms.map(() => null);
-    const baselineOf = (gap: number): number => TOP + gap * o.rowH + (o.rowH - 14) / 2 - 6.5;
+    const baselineOf = (gap: number): number => TOP + (o.tops ? o.tops[gap] : gap * o.rowH) + (o.rowH - 14) / 2 - 6.5;
     const order = geoms.map((g, i) => i).sort((a, b) => (geoms[a].rows[0] - geoms[b].rows[0]) || (geoms[a].x - geoms[b].x));
     for (const i of order) {
         const g = geoms[i];
@@ -401,11 +448,11 @@ function sharedMarkSvg(g: SharedMarkGeom, spot: SharedLabelSpot | null, rows: re
 
 /** SVG for one timeline row (name label + life-bar + event dots). */
 function rowSvg(
-    r: TimelineRow, i: number, opts: TimelineSvgOptions, xOf: (y: number) => number, marked: ReadonlySet<string> = new Set(),
+    r: TimelineRow, y: number, opts: TimelineSvgOptions, xOf: (y: number) => number, marked: ReadonlySet<string> = new Set(),
     plot: { x0: number; pxPerYear: number } = { x0: opts.labelW, pxPerYear: Infinity },
+    state: { open?: TimelineOpenRow; pinned?: boolean } = {},
 ): string {
     const { esc, rowH, labelW, width: rowWidth, mode } = opts;
-    const y = TOP + i * rowH;
     const barY = y + (rowH - 14) / 2;
     const x1 = xOf(r.startYear), x2 = xOf(r.endYear);
     const w = Math.max(2, x2 - x1);
@@ -413,10 +460,13 @@ function rowSvg(
         ? (opts.femaleColor ?? FALLBACK_FEMALE)
         : r.gender === 'unknown' ? (opts.unknownColor ?? FALLBACK_UNKNOWN)
         : (opts.maleColor ?? FALLBACK_MALE);
-    const focused = r.personId === opts.focusId ? ' focused' : '';
+    // The focus stroke only on the poster: on screen the focused person is the chip and the pinned row (spec 128 §6).
+    const focused = mode === 'poster' && r.personId === opts.focusId ? ' focused' : '';
+    const open = state.open;
+    const stateCls = open ? ' is-open' : state.pinned ? ' is-pinned' : '';
     const highlight = opts.highlightIds
         ? (opts.highlightIds.has(r.personId) ? ' search-hit' : ' search-dim') : '';
-    const selected = opts.selection && mode === 'screen'
+    const selected = opts.selection && mode === 'screen' && !(open && !opts.selection.has(r.personId))
         ? (opts.selection.has(r.personId) ? ' evidence-hit' : ' evidence-dim') : '';
 
     const nameEsc = esc(r.name);
@@ -430,7 +480,9 @@ function rowSvg(
         const label = esc(`${eventLabelFor(ev)} (${ev.year})${house}`);
         const cls = ev.type === 'wedding' ? 'tl-dot tl-dot-wedding' : 'tl-dot';
         const rad = ev.type === 'wedding' ? 4.5 : 3;
-        return `<circle cx="${ex}" cy="${cy}" r="${rad}" class="${cls}"><title>${label}</title></circle>`;
+        // The point the dot opens in the detail's chronology (spec 128 §1).
+        const evAttr = mode === 'screen' ? ` data-ev="${ev.year}" data-ev-type="${esc(ev.type)}"` : '';
+        return `<circle cx="${ex}" cy="${cy}" r="${rad}" class="${cls}"${evAttr}><title>${label}</title></circle>`;
     }).join('');
     const arrow = r.isLiving
         ? `<polygon points="${x2.toFixed(1)},${barY} ${(x2 + 7).toFixed(1)},${(barY + 7).toFixed(1)} ${x2.toFixed(1)},${(barY + 14)}" class="tl-arrow"/>`
@@ -461,6 +513,16 @@ function rowSvg(
         label = signSvg + `<text x="${4 + slot}" y="${ty}" dominant-baseline="middle">`
             + `<tspan class="tl-name-txt">${nameFit}</tspan>`
             + ` <tspan class="tl-yr-txt">${yearsEsc}</tspan></text>`;
+    } else if (open) {
+        // The open row's name wraps, the length of the life and the events under it.
+        const lineText = signs ? branchLineText(set, signs.numbered) : '';
+        const slot = signs
+            ? `<span class="branch-sign-slot"${lineText ? ` title="${esc(lineText)}"` : ''}>${branchSignsHtml(lines, signs.marker, signs.numbered)}</span>`
+            : '';
+        label = `<foreignObject x="2" y="${y}" width="${labelW - 6}" height="${open.height}">`
+            + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name" title="${r.fullName ? esc(r.fullName) : nameEsc}">`
+            + `${slot}<span class="tl-open-name"><span class="tl-nm">${nameEsc}</span>`
+            + `<span class="tl-open-meta">${esc(open.meta)}</span></span></div></foreignObject>`;
     } else {
         const lineText = signs ? branchLineText(set, signs.numbered) : '';
         const slot = signs
@@ -471,11 +533,27 @@ function rowSvg(
             + `${slot}<span class="tl-nm">${nameEsc}</span> <span class="tl-yr">${yearsEsc}</span></div></foreignObject>`;
     }
 
-    return `<g class="timeline-bar${focused}${highlight}${selected}" data-person-id="${esc(r.personId)}">`
+    const h = open ? open.height : rowH;
+    // The open and the pinned row: the selection's band, its line under the name (spec 128 §1, §6).
+    const band = open || state.pinned
+        ? `<rect class="tl-open-band" x="0" y="${y}" width="${rowWidth}" height="${h}"/>`
+            + `<rect class="tl-open-line" x="0" y="${y + h - 2}" width="${labelW - 4}" height="2"/>`
+        : '';
+    // The line's own target (spec 128 §1): its row high, 4 px past both ends; the rest of the row is no click.
+    const hit = mode === 'screen'
+        ? `<rect class="tl-bar-hit" x="${(x1 - 4).toFixed(1)}" y="${y}" width="${(w + 8).toFixed(1)}" height="${rowH}" fill="transparent"/>`
+        : '';
+    const chart = open
+        ? `<foreignObject class="tl-chart-fo" x="${plot.x0}" y="${y + rowH}" width="${Math.max(0, rowWidth - plot.x0 - PAD_R)}" height="${Math.max(0, h - rowH - 4)}">`
+            + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-chart">${open.chartHtml}</div></foreignObject>`
+        : '';
+    return `<g class="timeline-bar${focused}${stateCls}${highlight}${selected}" data-person-id="${esc(r.personId)}">`
+        + band
         + `<rect x="0" y="${y}" width="${rowWidth}" height="${rowH}" class="tl-rowhit" fill="transparent"/>`
         + label
+        + hit
         + `<rect x="${x1.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="14" rx="3" fill="${color}" class="tl-bar-rect"/>`
-        + `${fade}${arrow}${dots}${localSvg(r, opts, xOf, y, barY, x1, x1 + w, plot)}</g>`;
+        + `${fade}${arrow}${dots}${localSvg(r, opts, xOf, y, barY, x1, x1 + w, plot)}${chart}</g>`;
 }
 
 /** A local event's year text: "1891", a period "1845–1847". */
@@ -563,7 +641,12 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     // The history row of the whole timeline (screen only): under the axis band, the rows below it.
     const hist = mode === 'screen' ? model.history : undefined;
     const histH = hist ? historyRowHeight(!!opts.narrow) : 0;
-    const H = TOP + histH + model.rows.length * ROW_H + 12;
+    // The open row and the pinned ones (spec 128 §1, §6), on screen only.
+    const openIdx = mode === 'screen' && opts.openRow ? model.rows.findIndex(r => r.personId === opts.openRow!.personId) : -1;
+    const pinned = mode === 'screen' ? (opts.pinnedIds ?? []).map(id => model.rows.find(r => r.personId === id))
+        .filter((r): r is TimelineRow => !!r && r.personId !== opts.openRow?.personId) : [];
+    const tops = timelineRowTops(model.rows.length, ROW_H, openIdx >= 0 ? { index: openIdx, height: opts.openRow!.height } : null, pinned.length);
+    const H = TOP + histH + tops[model.rows.length] + 12;
     const xOf = (year: number) => plotX0 + yearToFraction(year, model.axis) * plotW;
 
     // Labels only as dense as they fit; decade lines unless they would merge
@@ -586,16 +669,19 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     const allShared = model.shared ?? [];
     const marked = new Set(allShared.map(m => m.shareId));
     const shared = win ? allShared.filter(m => m.rows[0] < win.to && m.rows[m.rows.length - 1] >= win.from) : allShared;
-    const geoms = shared.map(m => sharedMarkGeom(m, ROW_H, xOf));
+    const geoms = shared.map(m => sharedMarkGeom(m, ROW_H, xOf, tops));
     const spots = placeSharedLabels(geoms.map(g => ({ ...g, rows: g.mark.rows })), {
         rowH: ROW_H, rowCount: model.rows.length, plotX0, plotX1: plotX0 + plotW, measure: opts.measureLabel ?? estimateLabelWidth,
-        topTaken: !!hist,
+        topTaken: !!hist || pinned.length > 0, tops,
     });
     const marks = geoms.map((g, i) => sharedMarkSvg(g, spots[i], model.rows, opts)).join('');
     // Local history on the lines (spec 121 §8): below 1.5 px per year one symbol per line.
     const plot = { x0: plotX0, pxPerYear: plotW / Math.max(1, model.axis.maxYear - model.axis.minYear) };
     let rowsSvg = '';
-    model.rows.forEach((r, i) => { if (inWindow(i)) rowsSvg += rowSvg(r, i, opts, xOf, marked, plot); });
+    pinned.forEach((r, j) => { rowsSvg += rowSvg(r, TOP + j * ROW_H, opts, xOf, new Set(), plot, { pinned: true }); });
+    model.rows.forEach((r, i) => {
+        if (inWindow(i)) rowsSvg += rowSvg(r, TOP + tops[i], opts, xOf, marked, plot, i === openIdx ? { open: opts.openRow! } : {});
+    });
     rowsSvg += marks;
     // Shifted by the history row; print drops the row and the shift (index.html @media print).
     const rows = hist ? `<g class="tl-rows" transform="translate(0 ${histH})">${rowsSvg}</g>` : rowsSvg;

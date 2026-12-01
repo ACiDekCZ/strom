@@ -120,6 +120,16 @@ describe('lifeChartInput', () => {
         expect(died.deathYear).toBe(2012);
     });
 
+    it('in the Timeline\'s axis (spec 128 §1): the axis\' scale without a margin, no axis of years, no legend', () => {
+        const input = lifeChartInput(tree(), JAN, { now: NOW })!;
+        const html = lifeChartHtml(input, { lang: 'cs', mode: 'app', width: 1000, axis: { from: input.start - 100, to: input.start + 100 } });
+        expect(html).not.toContain('pp-ch-axis');
+        expect(html).not.toContain('pp-chart-legend');
+        // The life starts in the middle of the axis.
+        expect(html).toMatch(/pp-ch-barin[^"]*" style="left:50%/);
+        expect(lifeChartHtml(input, { lang: 'cs', mode: 'app', width: 1000 })).toContain('pp-ch-axis');
+    });
+
     it('no marriage: one bar of the whole life', () => {
         const t = tree();
         t.persons[JAN].partnerships = [];

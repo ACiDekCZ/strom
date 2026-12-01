@@ -381,6 +381,11 @@ export interface LifeChartCtx {
     mode: 'app' | 'file' | 'print' | 'book';
     /** The chart's width in px (app; from a ResizeObserver; the book's column). Default 680. */
     width?: number;
+    /**
+     * The years at the chart's two edges (the Timeline's open row, spec 128 §1):
+     * the chart drawn in the axis' scale, no margin, no axis of years, no legend.
+     */
+    axis?: { from: number; to: number };
 }
 
 /** Widths of the saved file's two sets: desktop column and a phone (100vw − 32 at 375). */
@@ -413,7 +418,7 @@ export function lifeChartHtml(input: LifeChartInput | null, ctx: LifeChartCtx): 
     if (!input) return '';
     const S = getStringsForLang(ctx.lang);
     const C = S.personPage.chart;
-    const legend = legendHtml(input, S);
+    const legend = ctx.axis ? '' : legendHtml(input, S);
     if (ctx.mode === 'app' || ctx.mode === 'print') {
         const w = Math.max(240, ctx.width ?? CHART_WIDE);
         return `<div class="pp-chart" role="group" aria-label="${esc(C.aria)}">`
@@ -431,7 +436,10 @@ const P = (n: number): string => `${(Math.round(n * 100) / 100).toString()}%`;
 export function chartSet(input: LifeChartInput, S: CS, ctx: LifeChartCtx, W: number, narrow: boolean): string {
     const C = S.personPage.chart;
     const span = input.end - input.start;
-    const xpx = (y: number): number => 8 + ((Math.min(Math.max(y, input.start), input.end) - input.start) / span) * (W - 16);
+    const axis = ctx.axis && ctx.axis.to > ctx.axis.from ? ctx.axis : null;
+    const xpx = axis
+        ? (y: number): number => ((Math.min(Math.max(y, input.start), input.end) - axis.from) / (axis.to - axis.from)) * W
+        : (y: number): number => 8 + ((Math.min(Math.max(y, input.start), input.end) - input.start) / span) * (W - 16);
     const x = (y: number): string => P((xpx(y) / W) * 100);
     const wpx = (a: number, b: number): number => Math.max(0, xpx(b) - xpx(a));
     const wpc = (a: number, b: number): string => P((wpx(a, b) / W) * 100);
@@ -508,7 +516,8 @@ export function chartSet(input: LifeChartInput, S: CS, ctx: LifeChartCtx, W: num
     // Partners and children alongside.
     for (const l of input.lines) rows.push(lineRow(l, input, S, xpx, x, wpc, W, narrow));
 
-    // Axis of years.
+    // Axis of years (on the Timeline its own axis is above).
+    if (axis) return rows.join('');
     const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => wpx(input.start, input.start + s) >= (narrow ? 44 : 40)) ?? 100;
     const ticks: number[] = [];
     for (let y = Math.ceil(input.start / step) * step; y <= input.end; y += step) ticks.push(y);
