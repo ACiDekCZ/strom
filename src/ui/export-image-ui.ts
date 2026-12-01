@@ -9,7 +9,7 @@ import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
 import {
-    buildTreeSvg, computeBounds, escapeXml, PosterOptions, PosterFooterMeta, posterFooterHeight, POSTER_PADDING, PNG_SCALE,
+    buildTreeSvg, computeBounds, escapeXml, PosterOptions, PosterFooterMeta, posterFooterHeight, posterViewLabel, POSTER_PADDING, PNG_SCALE,
 } from '../export-image.js';
 import { buildFanModel, buildFanPosterSvg, fanPosterGeometry, fanLineages, FAN_SVG_TEXT_FLOOR_PX } from '../fan-chart.js';
 import { svgToPngDataUrl } from './svg-png.js';
@@ -138,23 +138,29 @@ function focusNameFrom(source: StromData): string {
     return p ? shownNameOrEmpty(p) : '';
 }
 
-/** The view label (no "Prints…" prefix), given the focus name to embed. */
-function viewLabelFor(mode: ViewMode, name: string): string {
+/** The view label (no "Prints…" prefix), given the focus name to embed (null: none, the focus left out). */
+function viewLabelFor(mode: ViewMode, name: string | null): string {
     switch (mode) {
         case 'fan':
-            return TreeRenderer.getFanShape() === 'two'
-                ? strings.poster.viewFanTwoWay(name, TreeRenderer.getFanGenerations(), TreeRenderer.getFanDescGenerations())
-                : strings.poster.viewFan(name, TreeRenderer.getFanGenerations());
+            return posterViewLabel({
+                mode, fanTwoWay: TreeRenderer.getFanShape() === 'two',
+                fanGenerations: TreeRenderer.getFanGenerations(), fanDescGenerations: TreeRenderer.getFanDescGenerations(),
+            }, name);
         case 'timeline':
-            return strings.poster.viewTimeline(name);
         case 'descendants':
-            return strings.poster.viewDescendants(name);
+            return posterViewLabel({ mode }, name);
         default: {
             // The depth the poster lays out with (a shown family's generations count on screen only).
             const depth = TreeRenderer.getOutputFocusDepth();
-            return strings.poster.viewFamily(name, depth.up, depth.down);
+            return posterViewLabel({ mode: 'family', depthUp: depth.up, depthDown: depth.down }, name);
         }
     }
+}
+
+/** A living focus under "Leave out the living" (spec 151 P2): the poster names nobody in its place. */
+function focusLeftOut(living: ReadonlySet<string>, omit: boolean): boolean {
+    const id = TreeRenderer.getFocusPersonId();
+    return omit && !!id && living.has(id);
 }
 
 /**
@@ -281,13 +287,14 @@ export function treeCardDrawing(data: StromData, layout: ReturnType<typeof TreeR
  * like in the book/GEDCOM exports (audit K2: it used to export raw full names
  * of living people with no option at all).
  */
-function posterFooterMeta(mode: ViewMode, data: StromData): PosterFooterMeta {
+function posterFooterMeta(mode: ViewMode, data: StromData, focusOut = false): PosterFooterMeta {
     return {
         treeName: TreeManager.getActiveTreeMetadata()?.name,
         // Footer leaves the house — build the label from the SAME privacy-
         // filtered data as the cards, so a living focus person is not named in
-        // full in the footer while their card shows only initials (audit K2).
-        viewLabel: viewLabelFor(mode, focusNameFrom(data)),
+        // full in the footer while their card shows only initials (audit K2);
+        // a focus left out ("Leave out the living") not named at all.
+        viewLabel: viewLabelFor(mode, focusOut ? null : focusNameFrom(data)),
         dateLabel: new Date().toLocaleDateString(),
         // Wrapped within the image's width by the texts' widths in its fonts.
         measureFooterTexts: measureCardTexts,
@@ -399,7 +406,8 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
     if (mode === 'map' || mode === 'table') return null; // not printable
 
     const { data, living, omit } = posterData();
-    const meta = posterFooterMeta(mode, data);
+    const focusOut = focusLeftOut(living, omit);
+    const meta = posterFooterMeta(mode, data, focusOut);
 
     if (mode === 'timeline') {
         // Persons = the SAME rows the on-screen timeline draws (its scope,
@@ -459,14 +467,15 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
         const highlight = view?.getPrintHighlight() ?? null;
         const measure = fanMeasureFor(fanStyleFont(style));
         // "Hide others" of a selection (spec 098 §11b): the sectors outside it as empty outlines, as on screen.
-        // "Leave out the living" (spec 151 P2): their sectors the same empty outlines (the focus keeps its
-        // centre, named as "Hide names" names it).
+        // "Leave out the living" (spec 151 P2): their sectors the same empty outlines, a living focus's
+        // centre too, and the title without its name.
         const viewKeep = TreeRenderer.getFanKeepOnly();
         const keepOnly = omit ? fanKeepWithoutLiving(data, viewKeep, living) : viewKeep;
         const svg = buildFanPosterSvg(model, {
             ...(rodColors ? { rodColors } : {}),
             ...(highlight ? { highlight } : {}),
             ...(keepOnly ? { keepOnly } : {}),
+            ...(focusOut ? { blankFocus: true } : {}),
             esc: escapeXml,
             editable: false,
             addParentLabel: '',
@@ -482,7 +491,7 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
             fontFaceCss: appFontFaceCss([...POSTER_SERIF_FACES, ...POSTER_LINE_FACES]),
         }, meta);
         const geom = fanPosterGeometry(model, meta, { colorMode, style, measure, ...(rodColors ? { rodColors } : {}), ...(highlight ? { highlight } : {}),
-            ...(keepOnly ? { keepOnly } : {}) });
+            ...(keepOnly ? { keepOnly } : {}), ...(focusOut ? { blankFocus: true } : {}) });
         return { svg, widthPx: geom.width, heightPx: geom.height, hasContent: geom.hasContent };
     }
 
@@ -739,7 +748,8 @@ export const exportImageMethods = uiModule({
         const mode = TreeRenderer.getViewMode();
         const counts = new Map<TreeSpacing, number>();
         if (isTreePosterView(mode)) {
-            const meta = posterFooterMeta(mode, posterData().data);
+            const { data, living, omit } = posterData();
+            const meta = posterFooterMeta(mode, data, focusLeftOut(living, omit));
             const { format, orientation } = posterPaper();
             for (const spacing of ['normal', 'dense'] as const) {
                 const geom = treePosterGeometry(spacing, meta);

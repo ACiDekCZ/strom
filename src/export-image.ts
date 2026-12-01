@@ -661,6 +661,40 @@ function customCardSvg(
     return out.join('');
 }
 
+/** The view a poster prints, as its footer names it. */
+export interface PosterView {
+    mode: 'family' | 'descendants' | 'fan' | 'timeline';
+    /** The fan: ancestors and descendants (else ancestors only), its generations up and down. */
+    fanTwoWay?: boolean;
+    fanGenerations?: number;
+    fanDescGenerations?: number;
+    /** The tree of cards: the depth laid out up and down. */
+    depthUp?: number;
+    depthDown?: number;
+}
+
+/**
+ * The footer's label of the view ("Fan — ancestors of Jan Novák, 4
+ * generations"), naming the focus as `name` gives it; null: a focus left out
+ * ("Leave out the living", spec 151 P2) — the view without a name.
+ */
+export function posterViewLabel(view: PosterView, name: string | null): string {
+    const P = strings.poster;
+    const up = view.depthUp ?? 0, down = view.depthDown ?? 0;
+    const gens = view.fanGenerations ?? 0, desc = view.fanDescGenerations ?? 0;
+    switch (view.mode) {
+        case 'fan':
+            if (view.fanTwoWay) return name === null ? P.viewFanTwoWayNoName(gens, desc) : P.viewFanTwoWay(name, gens, desc);
+            return name === null ? P.viewFanNoName(gens) : P.viewFan(name, gens);
+        case 'timeline':
+            return name === null ? P.viewTimelineNoName : P.viewTimeline(name);
+        case 'descendants':
+            return name === null ? P.viewDescendantsNoName : P.viewDescendants(name);
+        default:
+            return name === null ? P.viewFamilyNoName(up, down) : P.viewFamily(name, up, down);
+    }
+}
+
 /** Fields the shared poster footer needs (a subset of PosterOptions). */
 export interface PosterFooterMeta {
     treeName?: string;

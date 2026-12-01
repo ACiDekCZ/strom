@@ -537,6 +537,13 @@ export interface FanSvgOptions {
      * assistive technology); the geometry and the focus disc as always.
      */
     keepOnly?: ReadonlySet<PersonId>;
+    /**
+     * "Leave out the living" (spec 151 P2, story 4) of a living focus: the
+     * focus disc an empty dashed outline as well (no name, years, photo or
+     * tooltip, hidden from assistive technology), and a poster's title
+     * without a name ("Ancestors").
+     */
+    blankFocus?: boolean;
 }
 
 /** A family line highlighted in a printed fan: its id and its people (the faint spouses print as the others). */
@@ -983,7 +990,12 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
     const f = model.focus;
     const fprot = protect(f);
     let flabel = '';
-    if (withLabels) {
+    if (opts.blankFocus) {
+        // "Leave out the living" (spec 151 P2): the centre's place kept, nothing of the person drawn.
+        offCount++;
+        body.push('<g class="fan-focus fan-focus--off" data-fan-key="f" data-fan-kind="focus" aria-hidden="true" pointer-events="none">'
+            + `<circle class="fan-empty-edge" cx="0" cy="0" r="${FOCUS_R}" fill="none" stroke-dasharray="4 3" ${STROKE}/></g>`);
+    } else if (withLabels) {
         const back = opts.focusBack;
         const fbox = (len: number, cross: number): FanLabelBox => ({
             curved: false, anchor: 0, aspan: 0, upper: false, mid: 0, rc: 0,
@@ -1017,13 +1029,15 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
         const text = fanCenteredRowsSvg(rows, ppu, esc);
         flabel = photo ? `${photo}<g transform="translate(0 ${fmt(FOCUS_TEXT_Y * FOCUS_R)})">${text}</g>` : text;
     }
-    const ftitle = `#1 · ${sectorTitle(f, { protect: fprot, extra: [] })}${opts.focusBack ? ` · ${opts.focusBack.title}` : ''}`;
-    const fdim = dimmed(f);
-    if (hl && !fdim) hlEdges.push(`<circle class="fan-hl-edge" cx="0" cy="0" r="${FOCUS_R}"/>`);
-    body.push(wrap(null, `<g class="fan-focus ${f.gender}${fdim ? ' fan-hl-dim' : ''}" data-fan-key="f" data-fan-kind="focus" data-fan-person="${esc(f.id)}">`
-        + `<circle class="fan-focus-disc" cx="0" cy="0" r="${FOCUS_R}" stroke-width="2" vector-effect="non-scaling-stroke"/>`
-        + flabel
-        + `<title>${esc(ftitle)}</title></g>`));
+    if (!opts.blankFocus) {
+        const ftitle = `#1 · ${sectorTitle(f, { protect: fprot, extra: [] })}${opts.focusBack ? ` · ${opts.focusBack.title}` : ''}`;
+        const fdim = dimmed(f);
+        if (hl && !fdim) hlEdges.push(`<circle class="fan-hl-edge" cx="0" cy="0" r="${FOCUS_R}"/>`);
+        body.push(wrap(null, `<g class="fan-focus ${f.gender}${fdim ? ' fan-hl-dim' : ''}" data-fan-key="f" data-fan-kind="focus" data-fan-person="${esc(f.id)}">`
+            + `<circle class="fan-focus-disc" cx="0" cy="0" r="${FOCUS_R}" stroke-width="2" vector-effect="non-scaling-stroke"/>`
+            + flabel
+            + `<title>${esc(ftitle)}</title></g>`));
+    }
 
     for (const p of patsUsed) defs.push(fanPatternDef(patId(p), p, ppu));
     // The photos in the antique style sepia, in black and white grey (spec 118 §6).
@@ -1279,7 +1293,7 @@ function keptRodAssignment(a: FanRodAssignment, kept: FanModel): FanRodAssignmen
 }
 
 function posterLayout(full: FanModel, mode: FanColorMode, meta: PosterFooterMeta, measure: FanMeasure,
-    rods: PosterRodOptions, protect?: (p: Person) => boolean, keepOnly?: ReadonlySet<PersonId> | null): PosterLayout {
+    rods: PosterRodOptions, protect?: (p: Person) => boolean, keepOnly?: ReadonlySet<PersonId> | null, blankFocus = false): PosterLayout {
     const s = posterScale(full);
     const b = full.bounds;
     const fanW = b.w * s, fanH = b.h * s;
@@ -1289,7 +1303,9 @@ function posterLayout(full: FanModel, mode: FanColorMode, meta: PosterFooterMeta
     // The text around the fan names and counts only the people it draws (spec 098 §11b).
     const model = keptFanModel(full, keepOnly);
     if (model !== full && rods.rodColors) rods = { ...rods, rodColors: keptRodAssignment(rods.rodColors, model) };
-    const title = S.posterTitle(protect?.(model.focus) ? S.living : shownName(model.focus), model.shape === 'two');
+    // A focus left out (spec 151 P2): the title names what is shown, not whose fan it is.
+    const title = blankFocus ? S.posterTitleNoName(model.shape === 'two')
+        : S.posterTitle(protect?.(model.focus) ? S.living : shownName(model.focus), model.shape === 'two');
     const subtitleParts = [
         S.posterGenerations(model.generations, model.shape === 'two' ? model.descGenerations : null),
         S.posterShape[model.shape],
@@ -1363,8 +1379,8 @@ function posterOccupancy(model: FanModel, L: PosterLayout): FanOccupancy {
  * for tile skipping.
  */
 export function fanPosterGeometry(model: FanModel, meta: PosterFooterMeta,
-    opts?: Pick<FanSvgOptions, 'colorMode' | 'measure' | 'rodIndex' | 'rodColors' | 'protect' | 'highlight' | 'style' | 'keepOnly'>): FanPosterGeometry {
-    const L = posterLayout(model, opts?.colorMode ?? 'gender', meta, opts?.measure ?? defaultFanMeasure, opts ?? {}, opts?.protect, opts?.keepOnly);
+    opts?: Pick<FanSvgOptions, 'colorMode' | 'measure' | 'rodIndex' | 'rodColors' | 'protect' | 'highlight' | 'style' | 'keepOnly' | 'blankFocus'>): FanPosterGeometry {
+    const L = posterLayout(model, opts?.colorMode ?? 'gender', meta, opts?.measure ?? defaultFanMeasure, opts ?? {}, opts?.protect, opts?.keepOnly, !!opts?.blankFocus);
     return { width: L.width, height: L.height, hasContent: posterOccupancy(model, L) };
 }
 
@@ -1380,7 +1396,7 @@ export function buildFanPosterSvg(model: FanModel, opts: FanPosterOptions, meta:
     const measure = opts.measure ?? defaultFanMeasure;
     // The family lines' colours once for the drawing, the subtitle and the legend.
     if (mode === 'rod' && !opts.rodColors) opts = { ...opts, rodColors: fanRodColorsOf(model, opts) };
-    const L = posterLayout(model, mode, meta, measure, opts, opts.protect, opts.keepOnly);
+    const L = posterLayout(model, mode, meta, measure, opts, opts.protect, opts.keepOnly, !!opts.blankFocus);
     const { esc } = opts;
 
     // Never editable (no "+" slots), always self-contained print colours.

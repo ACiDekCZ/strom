@@ -772,6 +772,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         emptyMother: 'Matka nie podana',
         number: (n: number) => `nr ${n}`,
         posterTitle: (name: string, withDescendants: boolean) => `${name} · ${withDescendants ? 'przodkowie i potomkowie' : 'przodkowie'}`,
+        posterTitleNoName: (withDescendants: boolean) => (withDescendants ? 'Przodkowie i potomkowie' : 'Przodkowie'),
         posterShape: { half: 'półkole', full: 'pełne koło', two: 'dwustronny' } as Record<'half' | 'full' | 'two', string>,
         posterColors: { gender: 'kolory według płci', line: 'kolory według linii', rod: 'kolory według rodów' } as Record<'gender' | 'line' | 'rod', string>,
         posterColorsMain: 'kolory głównych rodów',
