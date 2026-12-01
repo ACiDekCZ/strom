@@ -127,7 +127,22 @@ export interface FakeBridge {
      * The books of the tasks (spec 105, `books` in `features`): `/status.books` (`books`; the part `books` of the light
      * status), every `POST /books` body (`posts`), written into `books.settings` and said back; `reply` answers instead.
      */
-    books?: { books: Record<string, unknown>; posts: Record<string, unknown>[]; reply?: { status: number; body: unknown } };
+    books?: {
+        books: Record<string, unknown>; posts: Record<string, unknown>[]; reply?: { status: number; body: unknown };
+        /**
+         * The whole book of an archive (spec 105 K6.2, K6.4; `books.whole`, `books.fix` in `features`): every `POST
+         * /books/whole` body (`posts`) sets `own` of `books.archives[]`; every `POST /books/fix` body (`fixPosts`):
+         * preview answers `preview`, apply with its stamp sets the archive's `fix` to 0 and `undoable` to the changes
+         * (another stamp: 409 books.fix.changed), undo puts them back; `reply`/`fixReply` answer instead.
+         */
+        whole?: {
+            posts: Record<string, unknown>[]; fixPosts: Record<string, unknown>[];
+            preview?: { stamp: string; changes: Record<string, unknown>[]; left: Record<string, unknown>[] };
+            reply?: { status: number; body: unknown }; fixReply?: { status: number; body: unknown };
+            /** The status lags behind a switch (as the research's does for a few seconds): the answer says it, the status not yet. */
+            lag?: boolean;
+        };
+    };
     /**
      * Who decides hypotheses (spec 060, `hypotheses.decide`): `/status.hypotheses.decide` (`decide`, not said
      * when unset); `POST /hypotheses` bodies (`writes`); `person` written at once, `agent` 403
@@ -2530,6 +2545,55 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             else return json(400, { error: 'Not a body /books takes.', code: 'books.body' });
             b.books.books = { ...b.books.books, settings: set };
             return json(200, { books: { settings: set }, head: b.head, parent: b.head });
+        }
+        // The whole book of an archive (spec 105 K6.2): the person's word, its archive said back.
+        if (b.books?.whole && method === 'POST' && /\/books\/whole$/.test(url.pathname) && b.features?.includes('books.whole')) {
+            const w = b.books.whole;
+            let body: Record<string, unknown> = {};
+            try { body = JSON.parse(route.request().postData() ?? '{}'); } catch { /* keep empty */ }
+            w.posts.push(body);
+            if (w.reply) return json(w.reply.status, w.reply.body);
+            const archives = (b.books.books.archives ?? []) as Record<string, unknown>[];
+            const a = archives.find(x => x.host === body.archive);
+            if (!a) return json(404, { error: 'No such archive.', code: 'books.whole.archive' });
+            if (!(body.have === true || body.have === false || body.have === 'default')) return json(400, { error: 'Not a body.', code: 'books.whole.body' });
+            const next = { ...a, own: body.have === 'default' ? null : { have: body.have, at: '2026-12-01T10:00:00Z', by: 'app' } };
+            const have = body.have === 'default' ? a.how === 'allowed' : body.have;
+            Object.assign(next, { have });
+            if (!w.lag) b.books.books = { ...b.books.books, archives: archives.map(x => x === a ? next : x) };
+            // As the research says it: the archive without its counts, `fix` beside it.
+            const { fix: nFix, undoable: _u, ...said } = next as Record<string, unknown>;
+            return json(200, { archive: said, changed: true, fix: nFix ?? 0, head: b.head, parent: b.head });
+        }
+        // The archive's tasks set right (spec 105 K6.4): preview, apply with the preview's stamp, undo.
+        if (b.books?.whole && method === 'POST' && /\/books\/fix$/.test(url.pathname) && b.features?.includes('books.fix')) {
+            const w = b.books.whole;
+            let body: Record<string, unknown> = {};
+            try { body = JSON.parse(route.request().postData() ?? '{}'); } catch { /* keep empty */ }
+            w.fixPosts.push(body);
+            if (w.fixReply) return json(w.fixReply.status, w.fixReply.body);
+            const archives = (b.books.books.archives ?? []) as Record<string, unknown>[];
+            const a = archives.find(x => x.host === body.archive);
+            if (!a) return json(404, { error: 'No such archive.', code: 'books.whole.archive' });
+            const set = (over: Record<string, unknown>): void => {
+                b.books!.books = { ...b.books!.books, archives: archives.map(x => x === a ? { ...a, ...over } : x) };
+            };
+            const p = w.preview;
+            if (body.do === 'preview') {
+                return json(200, { archive: a.host, have: a.have, stamp: p?.stamp ?? 'S0', changes: p?.changes ?? [], left: p?.left ?? [], undoable: [] });
+            }
+            if (body.do === 'apply') {
+                if (!p || p.changes.length === 0) return json(409, { error: 'Nothing to set right.', code: 'books.fix.none' });
+                if (body.stamp !== p.stamp) return json(409, { error: 'Changed.', code: 'books.fix.changed', stamp: p.stamp });
+                set({ fix: 0, undoable: p.changes.length });
+                return json(200, { done: p.changes.map(c => c.task), changes: p.changes, head: b.head, parent: b.head });
+            }
+            if (body.do === 'undo') {
+                const n = Number(a.undoable ?? 0);
+                set({ fix: Number(a.fix ?? 0) + n, undoable: 0 });
+                return json(200, { undone: (p?.changes ?? []).slice(0, n).map(c => c.task), changed: [], head: b.head, parent: b.head });
+            }
+            return json(400, { error: 'Not a body.', code: 'books.fix.body' });
         }
         // Census records (spec 106 §2.2): `{"on": bool}` exactly, written for this tree; the same value again writes nothing.
         if (b.census && method === 'POST' && /\/census$/.test(url.pathname) && b.features?.includes('census')) {

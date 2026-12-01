@@ -27242,6 +27242,9 @@
         .research-overview__book-pending { color: var(--text); }
         .research-overview__book-login { color: var(--text-faint); }
         .research-overview__book-offer { flex: 0 1 auto; min-width: 0; font-size: 12.5px; color: var(--text); }
+        /* How to download it by hand (spec 105 K6.1): quieter than the offer, wraps whole on a narrow row. */
+        .research-overview__book-get { flex: 0 1 auto; min-width: 0; font-size: 12.5px; color: var(--text-light); overflow-wrap: anywhere; }
+        .research-overview__book-whole-settings { font-size: inherit; }
         /* "No book": the places after the books. */
         .research-overview__nobook {
             margin-top: 16px; padding-bottom: 2px; font-size: 11px; font-weight: 600; letter-spacing: .5px;
@@ -35355,6 +35358,41 @@
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .modal .research-books-field input.research-books-min { height: 40px; }
             .research-books-reset, .research-books-retry { min-height: 40px; }
+        }
+        /* Whole book to download (spec 105 K6.2, K6.4, books-setting-view.ts): a row per archive with its segment
+           Yes | No | As the archive's terms say, what the terms say and the person's word, Fix and Undo, and the fix's
+           preview in the look of the task finding's (spec 109). */
+        .research-books-whole { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider, var(--border)); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .research-books-whole-title { font-weight: 500; color: var(--text); }
+        .research-books-archive { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 0 4px; min-width: 0; }
+        .research-books-archive + .research-books-archive { border-top: 1px dashed var(--divider, var(--border)); }
+        .research-books-archive-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; max-width: 100%; }
+        .research-books-whole-seg { max-width: 100%; flex-wrap: wrap; }
+        .research-books-whole-seg > .sel-opt { padding: 5px 12px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; text-align: center; }
+        .research-books-whole-facts, .research-books-whole-hint { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+        .research-books-whole-hint { color: var(--text); }
+        .research-books-whole-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 100%; }
+        .research-books-whole-fix {
+            padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-md, 6px); background: var(--surface, transparent);
+            color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left;
+        }
+        .research-books-whole-fix:disabled { opacity: 0.55; cursor: default; }
+        .research-books-whole-undo { font-size: 13px; font-weight: 600; color: var(--primary); }
+        @media (hover: hover) { .research-books-whole-fix:not(:disabled):hover { background: var(--hover-bg); } }
+        .research-books-archive > .research-stories-note { margin: 0; }
+        .research-books-whole-preview { align-self: stretch; margin-top: 2px; }
+        .research-books-whole-loading { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-light); }
+        .research-books-whole-label { font-weight: 600; color: var(--text-light); }
+        .research-books-whole-text { color: var(--text); }
+        @media (pointer: coarse) {
+            .research-books-whole-seg > .sel-opt, .research-books-whole-fix, .research-books-whole-undo { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .research-books-whole-seg { align-self: stretch; }
+            .research-books-whole-seg > .sel-opt { flex: 1 1 auto; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .research-books-whole-seg > .sel-opt, .research-books-whole-fix, .research-books-whole-undo { min-height: 40px; }
         }
         /* Work outside the directions (spec 038 §9.5, research-offline-ui.ts): the tree's choice as cards, the growing
            branches' question, branches with their own choice and tasks with a manual place; a refusal under its card. */

@@ -14,7 +14,7 @@
 
 import {
     cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, type ResearchExperiment, type ResearchHypothesesDecide,
-    sanitizeBooksSettings, sanitizeCensus, sanitizeIntakeSetting, sanitizeSortSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
+    sanitizeBooksSettings, sanitizeWholeArchive, researchTaskRef, researchBookRef, type LiveWholeArchive, sanitizeCensus, sanitizeIntakeSetting, sanitizeSortSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
     type LiveSortSetting, type SortConfirm,
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
@@ -702,6 +702,182 @@ export function booksSettingReply(status: number, body: unknown, features: reado
 export async function postBridgeBooks(base: string, body: BooksSettingBody, features: readonly string[] | null | undefined): Promise<BooksSettingResult> {
     const res = await postWrite(base, '/books', body);
     return res ? booksSettingReply(res.status, res.body, features) : { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+}
+
+// ==================== THE WHOLE BOOK OF AN ARCHIVE (spec 105 K6.2, K6.4) ====================
+
+/** The person's word on an archive's whole book: it is there for them, it is not, or as the archive's terms say. */
+export type WholeHave = boolean | 'default';
+
+/**
+ * Why `POST /books/whole` or `/books/fix` did not go: `gone` 404 books.whole.archive (no such archive any more) or
+ * 409 books.whole.none (strom's list says no whole book of it); `archive` 409 directions.archive (the tree became an
+ * archive); `changed` 409 books.fix.changed (the tasks changed since the preview: preview again, `stamp` the new
+ * one); `none` 409 books.fix.none (nothing to set right); `invalid` 400; `busy` 503 research.busy; `locked` 423;
+ * `held` sealed elsewhere / not downloaded / disk full; `full` 507; `network` no answer; `unknown` anything else.
+ */
+export type WholeWriteError = 'gone' | 'archive' | 'changed' | 'none' | 'invalid' | 'busy' | 'locked' | 'held' | 'full' | 'network' | 'unknown';
+
+export type WholeWriteRefusal = { ok: false; code: WholeWriteError; status: number; reason: string; bridgeCode: string; held?: ResearchWriteHeld; stamp?: string };
+
+export type WholeSetResult =
+    | { ok: true; archive: LiveWholeArchive | null; changed: boolean; fix: number; head: string; parent: string }
+    | WholeWriteRefusal;
+
+/** One task the fix sets right (the research's words now and after, in the research's language). */
+export interface WholeFixChange {
+    task: string;
+    book: string;
+    to: 'whole' | 'images';
+    by: 'words' | 'undo';
+    images?: string;
+    was: string;
+    text: string;
+}
+
+/** A task the fix leaves as it is (its words want the whole book, it waits for no images: strom does not know which). */
+export interface WholeFixLeft { task: string; book: string; why: string }
+
+export interface WholeFixPreview {
+    archive: string;
+    have: boolean;
+    stamp: string;
+    changes: WholeFixChange[];
+    left: WholeFixLeft[];
+    undoable: string[];
+}
+
+export type WholeFixPreviewResult = { ok: true; preview: WholeFixPreview } | WholeWriteRefusal;
+export type WholeFixApplyResult = { ok: true; done: string[]; changes: WholeFixChange[]; head: string; parent: string } | WholeWriteRefusal;
+export type WholeFixUndoResult = { ok: true; undone: string[]; changed: string[]; head: string; parent: string } | WholeWriteRefusal;
+
+/** Most tasks of a preview kept (the rest is not shown; the research sets them right all the same). */
+const MAX_FIX_TASKS = 500;
+
+function wholeRefusal(status: number, body: unknown, features: readonly string[] | null | undefined): WholeWriteRefusal {
+    const r = asRecord(body) ?? {};
+    const reason = bridgeSentence(body);
+    const code = typeof r.code === 'string' && /^[A-Za-z0-9.-]{1,40}$/.test(r.code) ? r.code : '';
+    const out = (c: WholeWriteError, extra: { held?: ResearchWriteHeld; stamp?: string } = {}): WholeWriteRefusal =>
+        ({ ok: false, code: c, status, reason, bridgeCode: code, ...extra });
+    const held = writeHeldOfRefusal(code, r.error, features, r.params);
+    if (held) return out('held', { held });
+    if (code === 'books.whole.archive' || code === 'books.whole.none' || status === 404) return out('gone');
+    if (code === 'directions.archive') return out('archive');
+    if (code === 'books.fix.changed') {
+        const stamp = cleanText(r.stamp, 200);
+        return out('changed', stamp ? { stamp } : {});
+    }
+    if (code === 'books.fix.none') return out('none');
+    if (status === 400) return out('invalid');
+    if (status === 503 || code === 'research.busy' || code === 'busy') return out('busy');
+    if (status === 423 || code === 'locked') return out('locked');
+    if (status === 507 || code === 'disk.full') return out('full');
+    return out('unknown');
+}
+
+const NO_ANSWER: WholeWriteRefusal = { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+
+const headOf = (v: unknown): string => isResearchHead(v) ? v as string : '';
+
+/** The reply to `POST /books/whole`, typed. */
+export function wholeSetReply(status: number, body: unknown, features: readonly string[] | null | undefined): WholeSetResult {
+    if (status < 200 || status >= 300) return wholeRefusal(status, body, features);
+    const r = asRecord(body) ?? {};
+    return {
+        ok: true, archive: sanitizeWholeArchive(r.archive), changed: r.changed === true,
+        fix: typeof r.fix === 'number' && Number.isFinite(r.fix) && r.fix > 0 ? Math.floor(r.fix) : 0, head: headOf(r.head), parent: headOf(r.parent),
+    };
+}
+
+/**
+ * The person's word on an archive's whole book (`POST <token>/books/whole {archive, have}`, exactly these keys):
+ * for every book of the archive on this computer. Only from the app's own control, the person's click.
+ */
+export async function postBridgeBooksWhole(base: string, archive: string, have: WholeHave, features: readonly string[] | null | undefined): Promise<WholeSetResult> {
+    const res = await postWrite(base, '/books/whole', { archive, have });
+    return res ? wholeSetReply(res.status, res.body, features) : NO_ANSWER;
+}
+
+function fixChange(value: unknown): WholeFixChange | null {
+    const r = asRecord(value);
+    const task = researchTaskRef(r?.task);
+    const book = researchBookRef(r?.book);
+    if (!r || !task || !book || (r.to !== 'whole' && r.to !== 'images')) return null;
+    const images = cleanText(r.images, 200);
+    return {
+        task, book, to: r.to, by: r.by === 'undo' ? 'undo' : 'words', ...(images ? { images } : {}),
+        was: cleanText(r.was, 2000), text: cleanText(r.text, 2000),
+    };
+}
+
+function fixLeft(value: unknown): WholeFixLeft | null {
+    const r = asRecord(value);
+    const task = researchTaskRef(r?.task);
+    const book = researchBookRef(r?.book);
+    if (!r || !task || !book) return null;
+    return { task, book, why: cleanText(r.why, 40) || 'images-unknown' };
+}
+
+function listOf<T>(value: unknown, one: (v: unknown) => T | null): T[] {
+    const out: T[] = [];
+    for (const raw of Array.isArray(value) ? value : []) {
+        if (out.length >= MAX_FIX_TASKS) break;
+        const x = one(raw);
+        if (x) out.push(x);
+    }
+    return out;
+}
+
+const tasksOf = (value: unknown): string[] => [...new Set(listOf(value, researchTaskRef))];
+
+/** The reply to `POST /books/fix {do: preview}`, typed (nothing written). */
+export function wholeFixPreviewReply(status: number, body: unknown, features: readonly string[] | null | undefined): WholeFixPreviewResult {
+    if (status < 200 || status >= 300) return wholeRefusal(status, body, features);
+    const r = asRecord(body) ?? {};
+    const stamp = cleanText(r.stamp, 200);
+    if (!stamp) return { ...NO_ANSWER, code: 'unknown', status };
+    return {
+        ok: true,
+        preview: {
+            archive: cleanText(r.archive, 253), have: r.have === true, stamp,
+            changes: listOf(r.changes, fixChange), left: listOf(r.left, fixLeft), undoable: tasksOf(r.undoable),
+        },
+    };
+}
+
+/** The reply to `POST /books/fix {do: apply}`, typed. */
+export function wholeFixApplyReply(status: number, body: unknown, features: readonly string[] | null | undefined): WholeFixApplyResult {
+    if (status < 200 || status >= 300) return wholeRefusal(status, body, features);
+    const r = asRecord(body) ?? {};
+    // `done` are the tasks set right (their ids; a change object counts by its task), `changes` what changed.
+    const done = tasksOf(Array.isArray(r.done) ? r.done.map(d => typeof d === 'string' ? d : asRecord(d)?.task) : []);
+    return { ok: true, done, changes: listOf(r.changes, fixChange), head: headOf(r.head), parent: headOf(r.parent) };
+}
+
+/** The reply to `POST /books/fix {do: undo}`, typed. */
+export function wholeFixUndoReply(status: number, body: unknown, features: readonly string[] | null | undefined): WholeFixUndoResult {
+    if (status < 200 || status >= 300) return wholeRefusal(status, body, features);
+    const r = asRecord(body) ?? {};
+    return { ok: true, undone: tasksOf(r.undone), changed: tasksOf(r.changed), head: headOf(r.head), parent: headOf(r.parent) };
+}
+
+/** What setting the archive's tasks right would change (`POST /books/fix {archive, do: preview}`); nothing is written. */
+export async function postBridgeBooksFixPreview(base: string, archive: string, features: readonly string[] | null | undefined): Promise<WholeFixPreviewResult> {
+    const res = await postWrite(base, '/books/fix', { archive, do: 'preview' });
+    return res ? wholeFixPreviewReply(res.status, res.body, features) : NO_ANSWER;
+}
+
+/** The archive's tasks set right as the preview showed them (`{do: apply, stamp}`); only the person's confirmation sends it. */
+export async function postBridgeBooksFixApply(base: string, archive: string, stamp: string, features: readonly string[] | null | undefined): Promise<WholeFixApplyResult> {
+    const res = await postWrite(base, '/books/fix', { archive, do: 'apply', stamp });
+    return res ? wholeFixApplyReply(res.status, res.body, features) : NO_ANSWER;
+}
+
+/** The archive's tasks set right before put back as they were (`{do: undo}`); those changed since stay. */
+export async function postBridgeBooksFixUndo(base: string, archive: string, features: readonly string[] | null | undefined): Promise<WholeFixUndoResult> {
+    const res = await postWrite(base, '/books/fix', { archive, do: 'undo' });
+    return res ? wholeFixUndoReply(res.status, res.body, features) : NO_ANSWER;
 }
 
 // ==================== CENSUS RECORDS (spec 106) ====================

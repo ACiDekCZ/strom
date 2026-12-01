@@ -4952,6 +4952,19 @@ export interface LiveBook {
     folder?: string;
     /** Files in the folder not taken in yet (only > 0). */
     pending?: number;
+    /** The whole book its archive's terms offer or allow (only with `books.whole`, spec 105 K6.1): its host and whether the person has it. */
+    whole?: LiveBookWhole;
+    /** How to download it by hand (only with `books.whole`): the whole book at once, or image by image; absent: not online. */
+    get?: 'whole' | 'images';
+}
+
+/** A book's whole download (`/status.books.list[].whole`): as one ZIP, after logging in; `own`: the person's word, not the terms'. */
+export interface LiveBookWhole {
+    host: string;
+    have: boolean;
+    own: boolean;
+    zip?: true;
+    login?: true;
 }
 
 /** The research's settings of the books (`books.minTasks`, `queue.sameBook`), as `/status.books.settings` says them. */
@@ -4972,6 +4985,39 @@ export interface LiveBooks {
     more: number;
     /** Files of the books' inbox folders set aside, newest first (only with `inbox.aside`; absent: none). */
     aside?: LiveBookAside[];
+    /** The archives of the books whose terms offer or allow the whole book (only with `books.whole`; absent: none). */
+    archives?: LiveWholeArchive[];
+}
+
+/** `/status.features`: the whole book at once (`/status.books.archives`, a book's `whole` and `get`, `POST /books/whole`; spec 105 K6.1–K6.2). */
+export const BOOKS_WHOLE_FEATURE = 'books.whole';
+/** `/status.features`: an archive's waiting tasks set right after the switch (`POST /books/fix`: preview, apply, undo; spec 105 K6.4). */
+export const BOOKS_FIX_FEATURE = 'books.fix';
+/** `/status.features`: a ZIP of a whole book saved to a book's inbox folder is unpacked when it is taken in (spec 105 K6.3). */
+export const INBOX_ZIP_FEATURE = 'inbox.zip';
+
+/** The person's word on an archive's whole book: when and where it was given. */
+export interface LiveWholeOwn {
+    have: boolean;
+    at: string;
+    by: 'terminal' | 'app';
+}
+
+/**
+ * An archive of `/status.books.archives` (spec 105 K6.1–K6.2): its terms offer or allow the whole book at once
+ * (`how`), as one ZIP, after logging in; whether the person has it (`have`: their word `own`, else the terms);
+ * its waiting tasks whose words say the other way (`fix`) and those set right before that can be undone (`undoable`).
+ */
+export interface LiveWholeArchive {
+    host: string;
+    name?: string;
+    how: 'offered' | 'allowed';
+    zip: boolean;
+    login: boolean;
+    have: boolean;
+    own: LiveWholeOwn | null;
+    fix: number;
+    undoable: number;
 }
 
 /** `/status.features`: files of a book's inbox set aside (`/status.books.aside`, `POST /books/aside`; Strom Research 1.36). */
@@ -5086,7 +5132,7 @@ export function sanitizeBooksSettings(value: unknown): LiveBooksSettings | null 
 }
 
 /** One book of `/status.books.list`, or null when its id is wrong. Untrusted input: every field is checked. */
-export function sanitizeBook(value: unknown): LiveBook | null {
+export function sanitizeBook(value: unknown, whole = false): LiveBook | null {
     const r = asRecord(value);
     const id = researchBookRef(r?.id);
     if (!r || !id) return null;
@@ -5104,6 +5150,8 @@ export function sanitizeBook(value: unknown): LiveBook | null {
     const download: LiveBookDownload = r.download === 'whole' || r.download === 'range' || r.download === 'selected' ? r.download : 'none';
     const folder = cleanText(r.folder, 200);
     const pending = asCount(r.pending);
+    const wholeOf = whole ? sanitizeBookWhole(r.whole) : null;
+    const get = whole && (r.get === 'whole' || r.get === 'images') ? r.get : null;
     return {
         id, title: cleanText(r.title, 200) || id,
         ...(years ? { years } : {}),
@@ -5120,11 +5168,57 @@ export function sanitizeBook(value: unknown): LiveBook | null {
         ...(r.offer === true && download !== 'none' ? { offer: true as const } : {}),
         ...(folder ? { folder } : {}),
         ...(pending ? { pending } : {}),
+        ...(wholeOf ? { whole: wholeOf } : {}),
+        ...(get ? { get } : {}),
     };
 }
 
-/** `/status.books`, or null when it is not one (no valid settings); `aside` only with `inbox.aside`. */
-export function sanitizeBooks(value: unknown, aside = false): LiveBooks | null {
+/** A book's `whole`, or null when it is not one (no host, no `have`). */
+export function sanitizeBookWhole(value: unknown): LiveBookWhole | null {
+    const r = asRecord(value);
+    const host = researchArchiveHost(r?.host);
+    if (!r || !host || typeof r.have !== 'boolean') return null;
+    // `own` is a yes/no on a book (the research's word or the terms'); an object there counts as given.
+    return { host, have: r.have, own: r.own === true || !!asRecord(r.own), ...(r.zip === true ? { zip: true as const } : {}), ...(r.login === true ? { login: true as const } : {}) };
+}
+
+/** The person's word on an archive's whole book, or null (none, or not one). */
+export function sanitizeWholeOwn(value: unknown): LiveWholeOwn | null {
+    const r = asRecord(value);
+    if (!r || typeof r.have !== 'boolean') return null;
+    const at = cleanText(r.at, 40);
+    return { have: r.have, at: Number.isFinite(Date.parse(at)) ? at : '', by: r.by === 'app' ? 'app' : 'terminal' };
+}
+
+/** An archive of `/status.books.archives` (and the `archive` of a `POST /books/whole` answer), or null when it is not one. */
+export function sanitizeWholeArchive(value: unknown): LiveWholeArchive | null {
+    const r = asRecord(value);
+    const host = researchArchiveHost(r?.host);
+    const how = r?.how === 'offered' || r?.how === 'allowed' ? r.how : null;
+    if (!r || !host || !how || typeof r.have !== 'boolean') return null;
+    const name = cleanText(r.name, 160);
+    return {
+        host, ...(name ? { name } : {}), how, zip: r.zip === true, login: r.login === true, have: r.have,
+        own: sanitizeWholeOwn(r.own), fix: asCount(r.fix) ?? 0, undoable: asCount(r.undoable) ?? 0,
+    };
+}
+
+/** Most archives taken from `/status.books.archives`. */
+const MAX_WHOLE_ARCHIVES = 50;
+
+/** `/status.books.archives`: each host once (the first said), at most MAX_WHOLE_ARCHIVES. */
+export function sanitizeWholeArchives(value: unknown): LiveWholeArchive[] {
+    const out: LiveWholeArchive[] = [];
+    for (const raw of Array.isArray(value) ? value : []) {
+        if (out.length >= MAX_WHOLE_ARCHIVES) break;
+        const a = sanitizeWholeArchive(raw);
+        if (a && !out.some(x => x.host === a.host)) out.push(a);
+    }
+    return out;
+}
+
+/** `/status.books`, or null when it is not one (no valid settings); `aside` only with `inbox.aside`, the whole book only with `books.whole`. */
+export function sanitizeBooks(value: unknown, aside = false, whole = false): LiveBooks | null {
     const r = asRecord(value);
     const settings = sanitizeBooksSettings(r?.settings);
     if (!r || !settings) return null;
@@ -5132,11 +5226,15 @@ export function sanitizeBooks(value: unknown, aside = false): LiveBooks | null {
     const seen = new Set<string>();
     for (const raw of Array.isArray(r.list) ? r.list : []) {
         if (list.length >= MAX_BOOKS) break;
-        const b = sanitizeBook(raw);
+        const b = sanitizeBook(raw, whole);
         if (b && !seen.has(b.id)) { seen.add(b.id); list.push(b); }
     }
     const asideList = aside ? sanitizeBooksAside(r.aside) : [];
-    return { settings, list, more: asCount(r.more) ?? 0, ...(asideList.length > 0 ? { aside: asideList } : {}) };
+    const archives = whole ? sanitizeWholeArchives(r.archives) : [];
+    return {
+        settings, list, more: asCount(r.more) ?? 0, ...(asideList.length > 0 ? { aside: asideList } : {}),
+        ...(archives.length > 0 ? { archives } : {}),
+    };
 }
 
 /** The books are shown: a research that announces them and said its part `books` (else everything stays as before). */
@@ -6283,7 +6381,8 @@ export function sanitizeHandoffs(value: unknown): string[] {
 
 /** `/status.books` as a research with `books` says it (its files set aside only with `inbox.aside`). */
 function statusBooks(value: unknown, features: readonly string[] | null): LiveBooks | null {
-    return features?.includes(BOOKS_FEATURE) ? sanitizeBooks(value, features.includes(INBOX_ASIDE_FEATURE)) : null;
+    return features?.includes(BOOKS_FEATURE)
+        ? sanitizeBooks(value, features.includes(INBOX_ASIDE_FEATURE), features.includes(BOOKS_WHOLE_FEATURE)) : null;
 }
 
 /**

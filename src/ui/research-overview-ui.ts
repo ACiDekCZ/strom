@@ -32,7 +32,7 @@ import { Person, PersonId, ResearchHypothesis } from '../types.js';
 import { acceptBatch, acceptBatchRowResult } from '../research-hypothesis-waiting.js';
 import { computeEvidenceGaps } from '../stats.js';
 import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, WAITING_SECTIONS, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow } from '../research-link.js';
-import { bookById, bookHeadTitle, bookImagesText, bookMetaParts, bookOfferText, bookTitle, bookWebUrl, urgentBooks, urgentBooksShown } from '../research-books.js';
+import { bookById, bookGetText, bookHeadTitle, bookImagesText, bookMetaParts, bookOfferText, bookTitle, bookWebUrl, bookWholeText, urgentBooks, urgentBooksShown } from '../research-books.js';
 import {
     waitingGroupSendable, waitingGroupHasNote, waitingSendable, waitingUnsendable, waitingFileWritable, waitingSentDayOf, waitingDayShown, waitingDayAgo,
 } from '../research-waiting-write.js';
@@ -1760,11 +1760,25 @@ export const researchOverviewMethods = uiModule({
             add(B.detailTasks, `${b.tasks}${b.parked > 0 ? ` · ${B.parked(b.parked)}` : ''}`);
             if (b.folder) add(B.detailFolder, b.folder);
             if (b.access === 'online-login' || b.access === 'online-free') add(B.detailAccess, b.access === 'online-login' ? B.login : B.accessFree);
+            // The whole book of its archive (spec 105 K6.2): there or not, and Settings… where it is switched.
+            const whole = bookWholeText(b);
+            if (whole) {
+                const dd = el('dd', '', `${whole} `);
+                const settings = el('button', 'link-button research-overview__book-whole-settings', B.urgentSettings);
+                settings.type = 'button';
+                settings.dataset.archive = b.whole!.host;
+                settings.onclick = () => this.openBooksSettings();
+                dd.appendChild(settings);
+                dl.append(el('dt', '', B.detailWhole), dd);
+            }
             row.appendChild(dl);
         }
         const actions = el('div', 'research-overview__urgent-actions');
         const offer = bookOfferText(b);
         if (offer) actions.appendChild(el('span', 'research-overview__book-offer', offer));
+        // How to download it by hand (spec 105 K6.1): the whole book at once, or image by image.
+        const get = bookGetText(b);
+        if (get) actions.appendChild(el('span', 'research-overview__book-get', get));
         const url = bookWebUrl(b);
         if (url) {
             const web = el('a', 'waiting-action waiting-action--link research-overview__waiting-archiveweb', L.waitingTask.archiveWeb);
@@ -2226,6 +2240,8 @@ export const researchOverviewMethods = uiModule({
         const box = el('div', 'research-overview__waiting-groupactions research-overview__book-actions');
         const offer = bookOfferText(b);
         if (offer) box.appendChild(el('span', 'research-overview__book-offer', offer));
+        const get = bookGetText(b);
+        if (get) box.appendChild(el('span', 'research-overview__book-get', get));
         const url = bookWebUrl(b);
         if (url) {
             const web = el('a', 'waiting-action waiting-action--link research-overview__waiting-archiveweb', L.waitingTask.archiveWeb);

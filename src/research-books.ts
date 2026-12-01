@@ -153,3 +153,17 @@ export function urgentBooksShown(books: LiveBooks | null | undefined, filter: st
     if (toks.length === 0) return list;
     return list.filter(b => matchDoc({ hay: foldSearch2([bookTitle(b), b.archive?.name ?? ''].join(' ')) }, toks) !== null);
 }
+
+/**
+ * How to download the book by hand (spec 105 K6.1, `books.whole`): "Download: whole book at once · ZIP · after
+ * signing in" or "Download: image by image"; '' when the research does not say it (an older one, not online).
+ */
+export function bookGetText(b: Pick<LiveBook, 'get' | 'whole'>, L: BooksTexts = strings.live.books): string {
+    if (!b.get) return '';
+    return L.get({ get: b.get, zip: b.get === 'whole' && !!b.whole?.zip, login: b.get === 'whole' && !!b.whole?.login });
+}
+
+/** "can be downloaded (as the archive's terms say)": the whole book of the book's archive, '' without `whole`. */
+export function bookWholeText(b: Pick<LiveBook, 'whole'>, L: BooksTexts = strings.live.books): string {
+    return b.whole ? L.wholeHave(b.whole.have, b.whole.own) : '';
+}

@@ -13,16 +13,20 @@
 import { researchActionLabel, type ResearchNoteLink } from './research-open-mark.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
-import { strings } from '../strings.js';
+import { strings, getCurrentLanguage } from '../strings.js';
 import { TreeId, ResearchTranscripts, ResearchSendMode, StromData } from '../types.js';
 import {
     researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE,
     confirmSwitchLocked, researchDeviceAllows, researchLinkMark, researchUrlMark,
-    booksOn, BOOKS_MIN_TASKS_DEFAULT, BOOKS_SAME_BOOK_DEFAULT, type ResearchHypothesesDecide, type LiveBooksSettings, type SortConfirm,
+    booksOn, BOOKS_MIN_TASKS_DEFAULT, BOOKS_SAME_BOOK_DEFAULT, BOOKS_FIX_FEATURE, type ResearchHypothesesDecide, type LiveBooksSettings, type SortConfirm,
+    type LiveBooks, type LiveWholeArchive,
 } from '../research-link.js';
 import { postBridgeStories, postBridgeHypotheses, postBridgeReadTask, postBridgeBooks, postBridgeCensus, postBridgeIntake, postBridgeSortConfirm, postBridgeRunConfirm,
-    type BooksSettingBody, type ConfirmRaiseReason } from '../history-bridge.js';
-import { booksSettingHtml, booksMinTasksInput, type BooksSettingNote } from './books-setting-view.js';
+    type BooksSettingBody, type ConfirmRaiseReason, postBridgeBooksWhole, postBridgeBooksFixPreview, postBridgeBooksFixApply, postBridgeBooksFixUndo,
+    type WholeHave, type WholeWriteRefusal } from '../history-bridge.js';
+import { booksSettingHtml, booksMinTasksInput, type BooksSettingNote, type WholeArchiveRow, type WholeChoice, type WholeFixView } from './books-setting-view.js';
+import { bookTitle } from '../research-books.js';
+import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { READ_SOURCE_TASK_FEATURE, type ReadTaskSetting } from '../research-read-task.js';
 import { readTaskSettingHtml, type ReadTaskSettingNote } from './read-task-setting-view.js';
 import { startPend, endPend, dropPend, pendAttrs, pendStatusHtml } from './switch-pend.js';
@@ -156,6 +160,51 @@ const books: {
     rid: string; note?: BooksSettingNote; want?: LiveBooksSettings; last?: BooksSettingBody; busy?: boolean; open?: boolean;
     invalid?: string; gone?: boolean; stale?: boolean; focusId?: string;
 } = { rid: '' };
+
+/**
+ * "Whole book to download" in Books (spec 105 K6.2, K6.4), by archive host: the archive as a switch's answer said
+ * it until the research's status says the same or WHOLE_WANT_MS passed (`want`: the research's status lags a few seconds
+ * behind a write that changes no commit — the word lives in the settings folder), the switch's write on its
+ * way (`busy`), its sentence (`note`), its last word (`last`, for Try again), the fix's preview (`fix`) and the
+ * control to focus after a redraw (`focus`).
+ */
+const whole: {
+    rid: string; want: Map<string, { a: LiveWholeArchive; at: number }>; busy: Set<string>;
+    note: Map<string, { text: string; ok?: boolean; retry?: boolean }>; last: Map<string, WholeHave>; fix: Map<string, WholeFixView>;
+    focus?: { host: string; sel: string };
+} = { rid: '', want: new Map(), busy: new Set(), note: new Map(), last: new Map(), fix: new Map() };
+
+/** How long a write's answer stands for the archive when the research's status still says the old state. */
+const WHOLE_WANT_MS = 20_000;
+
+/** The research's status says what the write's answer said (the person's word, the counts). */
+function wholeAgrees(a: LiveWholeArchive, b: LiveWholeArchive): boolean {
+    return a.have === b.have && (a.own === null) === (b.own === null) && (a.own?.have ?? null) === (b.own?.have ?? null)
+        && a.fix === b.fix && a.undoable === b.undoable;
+}
+
+function wantWhole(h: string, a: LiveWholeArchive): void {
+    whole.want.set(h, { a, at: Date.now() });
+}
+
+function resetWhole(rid: string): void {
+    whole.rid = rid;
+    whole.want.clear(); whole.busy.clear(); whole.note.clear(); whole.last.clear(); whole.fix.clear();
+    delete whole.focus;
+}
+
+/** The segment's choice as the bridge's `have`. */
+function wholeHaveOf(c: WholeChoice): WholeHave {
+    return c === 'default' ? 'default' : c === 'yes';
+}
+
+/** The day of a word given ("1. 12. 2026"), '' when not a date. */
+function wholeOwnDate(at: string): string {
+    const t = Date.parse(at);
+    if (!Number.isFinite(t)) return '';
+    try { return new Intl.DateTimeFormat(getCurrentLanguage(), { day: 'numeric', month: 'numeric', year: 'numeric' }).format(new Date(t)); } catch { return ''; }
+}
+
 const BOOKS_FOCUSABLE = ['research-books-min', 'research-books-same', 'research-books-min-reset', 'research-books-same-reset', 'research-books-retry'];
 
 /** The same four values (what the research keeps; its defaults aside). */
@@ -522,6 +571,7 @@ export const researchTreeSettingsMethods = uiModule({
         books.rid = link.id;
         delete books.note; delete books.want; delete books.last; delete books.busy; delete books.open;
         delete books.invalid; delete books.gone; delete books.stale; delete books.focusId;
+        resetWhole(link.id);
         this.renderResearchBooksRow();
         // Work outside the directions (§9.5): the same condition as the transcripts, with the research's branches.
         this.startOffLineSettings(link.id);
@@ -1476,7 +1526,10 @@ export const researchTreeSettingsMethods = uiModule({
         const note: BooksSettingNote | undefined = books.busy ? { kind: 'busy' }
             : !up ? { kind: 'text', text: strings.history.storiesBridgeDown } : books.note;
         const focusId = books.focusId ?? (active && host.contains(active) && BOOKS_FOCUSABLE.includes(active.id) ? active.id : '');
-        host.innerHTML = booksSettingHtml({ settings, open: !!books.open, up, note, invalid: books.invalid ?? null });
+        const wholeFocus = whole.focus ?? this.wholeFocusOf(active, host);
+        delete whole.focus;
+        host.innerHTML = booksSettingHtml({ settings, open: !!books.open, up, note, invalid: books.invalid ?? null, archives: this.wholeArchiveRows(last!.books!, features ?? []) });
+        this.bindWholeArchives(host);
         host.querySelector<HTMLDetailsElement>('#research-books-group')?.addEventListener('toggle', (e) => {
             books.open = (e.currentTarget as HTMLDetailsElement).open;
         });
@@ -1525,6 +1578,261 @@ export const researchTreeSettingsMethods = uiModule({
             const el = host.querySelector<HTMLElement>(`#${focusId}`) ?? (focusId.endsWith('-reset') ? host.querySelector<HTMLElement>(`#${focusId.replace('-reset', '')}`) : null);
             if (el && !(el as HTMLInputElement).disabled) el.focus({ preventScroll: true });
         }
+        if (wholeFocus) {
+            const row = host.querySelector<HTMLElement>(`.research-books-archive[data-archive="${CSS.escape(wholeFocus.host)}"]`);
+            const target = row?.querySelector<HTMLElement>(wholeFocus.sel)
+                ?? row?.querySelector<HTMLElement>('[data-whole][aria-checked="true"]');
+            if (target && !(target as HTMLButtonElement).disabled) target.focus({ preventScroll: true });
+            else if (target) row?.querySelector<HTMLElement>('[data-whole][aria-checked="true"]')?.focus({ preventScroll: true });
+        }
+    },
+
+    /** The control of an archive's row that has the focus, as a selector found again after a redraw. */
+    wholeFocusOf(active: HTMLElement | null, host: HTMLElement): { host: string; sel: string } | undefined {
+        const row = active && host.contains(active) ? active.closest<HTMLElement>('.research-books-archive') : null;
+        const h = row?.dataset.archive;
+        if (!h || !active) return undefined;
+        if (active.dataset.whole) return { host: h, sel: `[data-whole="${active.dataset.whole}"]` };
+        if (active.dataset.wholeAct) return { host: h, sel: `[data-whole-act="${active.dataset.wholeAct}"]` };
+        if (active.classList.contains('waiting-audit__preview-title')) return { host: h, sel: '.waiting-audit__preview-title' };
+        return undefined;
+    },
+
+    /** The rows of "Whole book to download": each archive as the research said it (or a switch's answer until the next status). */
+    wholeArchiveRows(books: LiveBooks, features: readonly string[]): WholeArchiveRow[] {
+        for (const [h, w] of whole.want) {
+            const said = books.archives?.find(x => x.host === h);
+            if (!said || wholeAgrees(said, w.a) || Date.now() - w.at > WHOLE_WANT_MS) whole.want.delete(h);
+        }
+        const fixAllowed = features.includes(BOOKS_FIX_FEATURE) && researchDeviceAllows('waiting-fix');
+        const title = (id: string): string => {
+            const b = books.list.find(x => x.id === id);
+            return b ? bookTitle(b) : '';
+        };
+        return (books.archives ?? []).map(said => {
+            const a = whole.want.get(said.host)?.a ?? said;
+            return {
+                archive: a, busy: whole.busy.has(a.host), note: whole.note.get(a.host) ?? null, fixAllowed,
+                fix: fixAllowed ? whole.fix.get(a.host) ?? null : null, ownDate: a.own ? wholeOwnDate(a.own.at) : '', bookTitle: title,
+            };
+        });
+    },
+
+    /** The archives' controls: the segment (a click or the arrows), Try again, Fix, Cancel, Fix in the preview, Undo; Escape in a preview is Cancel. */
+    bindWholeArchives(host: HTMLElement): void {
+        const box = host.querySelector<HTMLElement>('#research-books-whole');
+        if (!box) return;
+        const rowOf = (t: HTMLElement): string => t.closest<HTMLElement>('.research-books-archive')?.dataset.archive ?? '';
+        box.addEventListener('click', (e) => {
+            const t = (e.target as HTMLElement).closest<HTMLElement>('[data-whole], [data-whole-act]');
+            const h = t ? rowOf(t) : '';
+            if (!t || !h || (t as HTMLButtonElement).disabled) return;
+            if (t.dataset.whole) {
+                if (t.getAttribute('aria-checked') !== 'true') void this.setWholeArchive(h, wholeHaveOf(t.dataset.whole as WholeChoice));
+                return;
+            }
+            switch (t.dataset.wholeAct) {
+                case 'retry': { const w = whole.last.get(h); if (w !== undefined) void this.setWholeArchive(h, w); break; }
+                case 'fix': void this.openWholeFix(h); break;
+                case 'cancel': this.cancelWholeFix(h); break;
+                case 'apply': void this.applyWholeFix(h); break;
+                case 'undo': void this.undoWholeFix(h); break;
+            }
+        });
+        box.addEventListener('keydown', (e) => {
+            const t = e.target as HTMLElement;
+            const h = rowOf(t);
+            if (!h) return;
+            if (e.key === 'Escape' && t.closest('.research-books-whole-preview') && whole.fix.get(h)?.phase !== 'busy') {
+                // The preview closes, not the dialog.
+                e.preventDefault();
+                e.stopPropagation();
+                this.cancelWholeFix(h);
+                return;
+            }
+            if (!t.dataset.whole) return;
+            const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+            if (!step) return;
+            e.preventDefault();
+            const opts = [...t.parentElement!.querySelectorAll<HTMLButtonElement>('[data-whole]')];
+            const next = opts[(opts.indexOf(t as HTMLButtonElement) + step + opts.length) % opts.length];
+            if (!next || next.disabled) return;
+            whole.focus = { host: h, sel: `[data-whole="${next.dataset.whole}"]` };
+            void this.setWholeArchive(h, wholeHaveOf(next.dataset.whole as WholeChoice));
+        });
+    },
+
+    /** Why a write of an archive's whole book did not go, said (an archive tree: the group goes). */
+    wholeRefusalText(res: WholeWriteRefusal): string {
+        const W = strings.live.waitingWrite;
+        const T = strings.treeSettings;
+        switch (res.code) {
+            case 'gone': return T.whole.gone;
+            case 'none': return T.whole.none;
+            case 'changed': return T.whole.changed;
+            case 'busy': return T.booksBusyErr;
+            case 'locked': return W.locked;
+            case 'held': return res.reason || this.researchWriteHeldText(res.held!, false).toast;
+            case 'full': return res.reason || W.fileFull;
+            case 'network': return strings.history.storiesBridgeDown;
+            default: return res.reason || W.writeFailed;
+        }
+    },
+
+    /** The research's status asked again after a write (the dialog redraws from it). */
+    wholeStatusSoon(base: string): void {
+        void this.askResearchBridge(whole.rid, BRIDGE_ANSWER_MS, base);
+    },
+
+    /**
+     * The person's word on an archive's whole book (spec 105 K6.2, `POST /books/whole`): only from this segment,
+     * the person's click; it applies to every book of the archive on this computer. The answer's archive is shown
+     * until the next status, and "N tasks say the other way" with Fix comes with it.
+     */
+    async setWholeArchive(h: string, have: WholeHave): Promise<void> {
+        const rid = whole.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        if (!base || whole.busy.has(h)) return;
+        whole.busy.add(h);
+        whole.last.set(h, have);
+        whole.note.delete(h);
+        whole.fix.delete(h);
+        whole.focus ??= { host: h, sel: `[data-whole="${have === 'default' ? 'default' : have ? 'yes' : 'no'}"]` };
+        const focus = whole.focus;
+        this.renderResearchBooksRow(true);
+        const res = await postBridgeBooksWhole(base, h, have, ctx!.features);
+        if (whole.rid !== rid) return;
+        whole.busy.delete(h);
+        if (res.ok) {
+            if (res.archive) {
+                // The answer's archive carries no counts (the research says `fix` beside it): its fix, the undoable as known.
+                const known = whole.want.get(h)?.a ?? this.historyManageContext()?.lastStatus?.books?.archives?.find(x => x.host === h);
+                wantWhole(h, { ...res.archive, fix: res.fix, undoable: known?.undoable ?? res.archive.undoable });
+            }
+            whole.note.set(h, { text: strings.treeSettings.whole.ok, ok: true });
+            this.wholeStatusSoon(base);
+        } else if (res.code === 'archive') {
+            books.gone = true;
+        } else {
+            whole.note.set(h, { text: this.wholeRefusalText(res), retry: res.code === 'busy' || res.code === 'network' });
+        }
+        whole.focus = focus;
+        this.renderResearchBooksRow(true);
+    },
+
+    /** Fix the archive's tasks (spec 105 K6.4): the research's preview read (nothing written), shown in the row. */
+    async openWholeFix(h: string): Promise<void> {
+        const rid = whole.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        if (!base || whole.fix.has(h)) return;
+        whole.note.delete(h);
+        whole.fix.set(h, { phase: 'loading' });
+        this.renderResearchBooksRow(true);
+        await this.readWholeFix(h, base, ctx!.features);
+    },
+
+    /** The preview read (again): shown and its title focused; nothing to fix: said; refused: said under the row. */
+    async readWholeFix(h: string, base: string, features: readonly string[] | null | undefined, error?: string): Promise<void> {
+        const rid = whole.rid;
+        const res = await postBridgeBooksFixPreview(base, h, features);
+        if (whole.rid !== rid || !whole.fix.has(h)) return;
+        if (res.ok && (res.preview.changes.length > 0 || res.preview.left.length > 0)) {
+            whole.fix.set(h, { phase: 'preview', preview: res.preview, ...(error ? { error } : {}) });
+            whole.focus = { host: h, sel: '.waiting-audit__preview-title' };
+        } else {
+            whole.fix.delete(h);
+            whole.note.set(h, { text: res.ok ? strings.treeSettings.whole.none : this.wholeRefusalText(res) });
+            whole.focus = { host: h, sel: '[data-whole-act="fix"]' };
+            if (res.ok || res.code === 'none' || res.code === 'gone') this.wholeStatusSoon(base);
+            if (!res.ok && res.code === 'archive') books.gone = true;
+        }
+        this.renderResearchBooksRow(true);
+    },
+
+    /** Cancel (or Escape): the preview closes, the focus back on Fix. */
+    cancelWholeFix(h: string): void {
+        const st = whole.fix.get(h);
+        if (!st || st.phase === 'busy') return;
+        whole.fix.delete(h);
+        whole.focus = { host: h, sel: '[data-whole-act="fix"]' };
+        this.renderResearchBooksRow(true);
+    },
+
+    /**
+     * Fix in the preview (the person's confirmation, one operation): `{do: apply, stamp}` as the preview gave it.
+     * Written: the row says how many, Undo stands beside it; changed meanwhile: the preview read again and said so.
+     */
+    async applyWholeFix(h: string): Promise<void> {
+        const rid = whole.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        const st = whole.fix.get(h);
+        if (!base || !st || st.phase !== 'preview' || st.preview.changes.length === 0) return;
+        whole.fix.set(h, { phase: 'busy', preview: st.preview });
+        whole.focus = { host: h, sel: '[data-whole-act="apply"]' };
+        this.renderResearchBooksRow(true);
+        const res = await postBridgeBooksFixApply(base, h, st.preview.stamp, ctx!.features);
+        if (whole.rid !== rid) return;
+        if (res.ok) {
+            whole.fix.delete(h);
+            const a = whole.want.get(h)?.a ?? this.historyManageContext()?.lastStatus?.books?.archives?.find(x => x.host === h);
+            const n = res.done.length || st.preview.changes.length;
+            if (a) {
+                wantWhole(h, { ...a, fix: Math.max(0, a.fix - n), undoable: a.undoable + n });
+            }
+            whole.note.set(h, { text: strings.treeSettings.whole.fixed(n), ok: true });
+            whole.focus = { host: h, sel: '[data-whole-act="undo"]' };
+            this.wholeStatusSoon(base);
+            this.renderResearchBooksRow(true);
+            return;
+        }
+        if (res.code === 'changed') {
+            // The tasks changed since the preview: it is read again, and the row says why.
+            whole.fix.set(h, { phase: 'loading' });
+            this.renderResearchBooksRow(true);
+            await this.readWholeFix(h, base, ctx!.features, strings.treeSettings.whole.changed);
+            return;
+        }
+        if (res.code === 'none' || res.code === 'gone' || res.code === 'archive') {
+            whole.fix.delete(h);
+            whole.note.set(h, { text: this.wholeRefusalText(res) });
+            if (res.code === 'archive') books.gone = true;
+            this.wholeStatusSoon(base);
+        } else {
+            whole.fix.set(h, { phase: 'preview', preview: st.preview, error: this.wholeRefusalText(res) });
+        }
+        this.renderResearchBooksRow(true);
+    },
+
+    /** Undo the fix (`{do: undo}`): the tasks set right before as they were; those changed since stay, said so. */
+    async undoWholeFix(h: string): Promise<void> {
+        const rid = whole.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        if (!base || whole.busy.has(h)) return;
+        whole.busy.add(h);
+        whole.note.delete(h);
+        this.renderResearchBooksRow(true);
+        const res = await postBridgeBooksFixUndo(base, h, ctx!.features);
+        if (whole.rid !== rid) return;
+        whole.busy.delete(h);
+        const W = strings.treeSettings.whole;
+        if (res.ok) {
+            const a = whole.want.get(h)?.a ?? this.historyManageContext()?.lastStatus?.books?.archives?.find(x => x.host === h);
+            if (a) {
+                wantWhole(h, { ...a, fix: a.fix + res.undone.length, undoable: Math.max(0, a.undoable - res.undone.length - res.changed.length) });
+            }
+            whole.note.set(h, { text: res.changed.length > 0 ? `${W.undone} ${W.undoChanged(res.changed.length)}` : W.undone, ok: true });
+            whole.focus = { host: h, sel: '[data-whole-act="fix"]' };
+            this.wholeStatusSoon(base);
+        } else {
+            if (res.code === 'archive') books.gone = true;
+            whole.note.set(h, { text: this.wholeRefusalText(res), retry: false });
+            whole.focus = { host: h, sel: '[data-whole-act="undo"]' };
+        }
+        this.renderResearchBooksRow(true);
     },
 
     /** Spec 105 §4: `POST /books` — written at once; the values stay as the research says. */
