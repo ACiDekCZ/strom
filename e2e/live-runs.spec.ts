@@ -455,6 +455,38 @@ test.describe('the runs in Now', () => {
         await expect(block(page, 'run-8f2c').locator('.research-overview__run-stop')).toHaveCount(1);
     });
 
+    test('a general run alone (spec 157 K3.3): End now in its Now row through the bridge, asked first, then on which task it ends', async ({ page }) => {
+        await page.clock.install({ time: T });
+        const b = await followRuns(page, {
+            runs: [{ ...runsAt()[0], taskText: 'Křest Vojtěcha Kubíčka' }], working: [workingAt()[0]], features: [...RUN_FEATURES, 'run.finish'],
+        });
+        await openOverview(page);
+        await expect(now(page).locator('.research-overview__run')).toHaveCount(0);
+        const row = now(page).locator('.research-overview__now-row[data-run="run-8f2c"]');
+        const endNow = row.locator('.research-overview__run-finish');
+        await expect(endNow).toHaveText('End now');
+        await expect(endNow).toHaveAttribute('title', 'The agent writes up what it found for the task, and the run ends');
+        await expect(endNow.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
+        // It stands in for the terminal's Finish and stop.
+        await expect(row.locator('.research-overview__finish')).toHaveCount(0);
+        await endNow.click();
+        await expect(page.locator('#confirmation-modal')).toHaveClass(/active/);
+        await expect(page.locator('#confirmation-modal')).toContainText('End the run now?');
+        await page.locator('#confirm-ok-btn').click();
+        await expect.poll(() => b.writes.filter(w => w.method === 'POST').map(w => [w.path, w.body])).toEqual([['runs/stop', { run: 'run-8f2c', finish: true }]]);
+        await expect(row.locator('.research-overview__run-note')).toHaveText('Ending now; task T0388 (Křest Vojtěcha Kubíčka) stays in the queue');
+        await expect(row.locator('.research-overview__run-finish')).toHaveCount(0);
+    });
+
+    test('a general run alone without run.finish: Finish and stop in the terminal, no End now', async ({ page }) => {
+        await page.clock.install({ time: T });
+        await followRuns(page, { runs: [runsAt()[0]], working: [workingAt()[0]] });
+        await openOverview(page);
+        const row = now(page).locator('.research-overview__now-row[data-run="run-8f2c"]');
+        await expect(row.locator('.research-overview__finish')).toHaveCount(1);
+        await expect(row.locator('.research-overview__run-finish')).toHaveCount(0);
+    });
+
     test('without run.stop no Stop, Finish and stop stays', async ({ page }) => {
         await page.clock.install({ time: T });
         await followRuns(page, { runs: runsAt(), working: workingAt(), features: RUN_FEATURES.filter(f => f !== 'run.stop') });

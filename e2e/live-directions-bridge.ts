@@ -317,6 +317,9 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         const run = b.runs?.find(r => r.id === body.run);
         if (!run) return { status: 404, body: { error: 'runs.unknown' } };
         run.state = 'finishing';
+        // How it ends (`run.finish`, spec 157 K3.3): once "finish", always "finish".
+        if (body.finish === true) run.stop = 'finish';
+        else if (run.stop !== 'finish') run.stop = 'stop';
         return { status: 200, body: { ok: true, run } };
     }
     if (path === 'settings/runs' && b.limits) {

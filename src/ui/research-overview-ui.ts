@@ -3285,10 +3285,14 @@ export const researchOverviewMethods = uiModule({
             const since = timeEl(w.since, 'sincefor');
             if (since) text.appendChild(since);
             appendWorkingHold(text, w);
+            // Its run asked to end (`run.finish`, spec 157 K3.3): on which task, after it or at once.
+            const run = w.run ? liveRuns(s).find(r => r.id === w.run) : undefined;
+            const endsOn = run?.state === 'finishing' ? runEndsOnText(run) : '';
+            if (endsOn) text.appendChild(el('div', 'research-overview__run-note', endsOn));
             li.appendChild(text);
             // Its actions in a row of links under the text (the text keeps the whole width).
             const person = personByRefn(w.person);
-            const actions = this.overviewNowActions(w, mode, person ? () => this.overviewShowPerson(person.id, mode) : null, s.features);
+            const actions = this.overviewNowActions(w, mode, person ? () => this.overviewShowPerson(person.id, mode) : null, s.features, run);
             if (actions) li.appendChild(actions);
             list.appendChild(li);
         }
@@ -3373,7 +3377,7 @@ export const researchOverviewMethods = uiModule({
      * what it found and closes the session; not on the phone's sheet).
      * Nothing to offer: no row.
      */
-    overviewNowActions(w: LiveWorker, mode: Mode, show: (() => void) | null, features: readonly string[] | null = null): HTMLElement | null {
+    overviewNowActions(w: LiveWorker, mode: Mode, show: (() => void) | null, features: readonly string[] | null = null, run?: LiveRun): HTMLElement | null {
         const L = strings.live;
         const row = el('div', 'research-overview__now-actions');
         if (show) {
@@ -3399,7 +3403,10 @@ export const researchOverviewMethods = uiModule({
             }
             row.appendChild(btn);
         }
-        const finish = mode !== 'sheet' && w.session && !w.paused ? this.activeResearchLink('finish', { session: w.session }) : null;
+        // A general run alone (no block of runs): its "End now" here, in place of the terminal's Finish (spec 157 K3.3).
+        const endNow = run && !w.paused ? this.overviewEndNowButton(run, features, mode) : null;
+        if (endNow) row.appendChild(endNow);
+        const finish = mode !== 'sheet' && w.session && !w.paused && !endNow ? this.activeResearchLink('finish', { session: w.session }) : null;
         if (finish) {
             const btn = setResearchActionLabel(el('button', 'link-button research-overview__finish'), L.finishSession, researchLinkMark('finish'));
             btn.type = 'button';
@@ -3617,6 +3624,31 @@ export const researchOverviewMethods = uiModule({
      * id). Waiting for the limit, an archive or a reason of its own: no Finish and stop, as a paused session today.
      * Finishing: Show in tree only. On the phone's sheet: Show in tree only. Nothing to offer: no row.
      */
+    /**
+     * "End now" through the bridge (`run.finish`, spec 157 K3.3): no terminal, a device too; also for a run asked to
+     * stop after its task. It stands in for the terminal's Finish and stop. Null: not offered for this run.
+     */
+    overviewEndNowButton(run: LiveRun, features: readonly string[] | null | undefined, mode: Mode): HTMLElement | null {
+        const L = strings.live;
+        const finishable = run.state === 'working' || (run.state === 'waiting' && (run.wait?.for === 'browser' || run.wait?.for === 'download'));
+        const endNow = runFinishOn(features) && researchDeviceAllows('run-finish') && (mode !== 'sheet' || inDeviceMode())
+            && (finishable || (run.state === 'finishing' && run.stop === 'stop'));
+        if (!endNow) return null;
+        const btn = el('button', 'link-button research-overview__run-finish');
+        btn.type = 'button';
+        btn.title = L.runEndNowHint;
+        if (runStopNote(run)?.state === 'stopping') {
+            btn.setAttribute('aria-disabled', 'true');
+            btn.setAttribute('aria-busy', 'true');
+            btn.classList.add('is-busy');
+            btn.innerHTML = `${busySpinHtml(12)}${researchBridgeActionLabel(L.runEndNow, 'run-finish')}`;
+        } else {
+            btn.innerHTML = researchBridgeActionLabel(L.runEndNow, 'run-finish');
+            btn.onclick = () => void this.finishRunNow(run.id);
+        }
+        return btn;
+    },
+
     overviewRunActions(run: LiveRun, s: LiveSession, mode: Mode, d: LiveDirection | undefined): HTMLElement | null {
         const L = strings.live;
         const row = el('div', 'research-overview__now-actions research-overview__run-actions');
@@ -3664,23 +3696,8 @@ export const researchOverviewMethods = uiModule({
         const finishable = run.state === 'working' || (run.state === 'waiting' && (run.wait?.for === 'browser' || run.wait?.for === 'download'));
         // "End now" through the bridge (`run.finish`, spec 157 K3.3): no terminal, a device too; also for a run asked
         // to stop after its task. It stands in for the terminal's Finish and stop.
-        const endNow = runFinishOn(s.features) && researchDeviceAllows('run-finish') && (mode !== 'sheet' || inDeviceMode())
-            && (finishable || (run.state === 'finishing' && run.stop === 'stop'));
-        if (endNow) {
-            const btn = el('button', 'link-button research-overview__run-finish');
-            btn.type = 'button';
-            btn.title = L.runEndNowHint;
-            if (runStopNote(run)?.state === 'stopping') {
-                btn.setAttribute('aria-disabled', 'true');
-                btn.setAttribute('aria-busy', 'true');
-                btn.classList.add('is-busy');
-                btn.innerHTML = `${busySpinHtml(12)}${researchBridgeActionLabel(L.runEndNow, 'run-finish')}`;
-            } else {
-                btn.innerHTML = researchBridgeActionLabel(L.runEndNow, 'run-finish');
-                btn.onclick = () => void this.finishRunNow(run.id);
-            }
-            row.appendChild(btn);
-        }
+        const endNow = this.overviewEndNowButton(run, s.features, mode);
+        if (endNow) row.appendChild(endNow);
         const finish = mode !== 'sheet' && finishable && !runFinishOn(s.features) ? this.activeResearchLink('finish', { run: run.id }) : null;
         if (finish) {
             const btn = setResearchActionLabel(el('button', 'link-button research-overview__finish'), L.finishSession, researchLinkMark('finish'));
