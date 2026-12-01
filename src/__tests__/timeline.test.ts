@@ -381,7 +381,7 @@ describe('axis labels fit the width', () => {
 
     it('labels sit on round years and never closer than 40 px', () => {
         const model = { axis, rows: [] } as unknown as Parameters<typeof buildTimelineSvg>[0];
-        const svg = buildTimelineSvg(model, { width: 460, rowH: 30, labelW: 190, mode: 'screen' } as Parameters<typeof buildTimelineSvg>[1]);
+        const svg = buildTimelineSvg(model, { esc: (t: string) => t, width: 460, rowH: 30, labelW: 190, mode: 'screen' } as Parameters<typeof buildTimelineSvg>[1]);
         const labels = [...svg.matchAll(/<text x="([\d.]+)"[^>]*class="tl-tick">(\d+)</g)].map(m => ({ x: +m[1], year: +m[2] }));
         expect(labels.length).toBeGreaterThan(2);
         expect(labels.every(l => l.year % 50 === 0 || l.year % 100 === 0)).toBe(true);
@@ -625,7 +625,7 @@ describe('timeline history row', () => {
         expect(svg).toContain('class="tl-hist is-place"');
         expect(svg).toContain('class="tl-hist-period is-place"');
         expect((svg.match(/class="hist-kind-svg"/g) ?? []).length).toBe(2);
-        expect((svg.match(/role="button" tabindex="0"/g) ?? []).length).toBe(2);
+        expect((svg.match(/class="tl-hist[^"]*" role="button" tabindex="0"/g) ?? []).length).toBe(2);
         // 44 × 44 touch target.
         expect(svg).toContain('width="44" height="44"');
         // No focused person: no line.
@@ -669,10 +669,14 @@ describe('a shared event on the family timeline (spec 085 §2e)', () => {
         expect(svg.match(/class="tl-shared-mark"/g)).toHaveLength(2);
         expect(svg.match(/class="tl-shared-link"/g)).toHaveLength(1);
         expect(svg.match(/class="tl-shared-label"/g)).toHaveLength(1);
-        expect(svg).toContain('<title>Census 1921: Sudivoj X, Radegunda X, Bohuchval X</title>');
+        // On screen the hover card names the mark (spec 128 §5); the poster keeps the system title.
+        expect(svg).not.toContain('<title>');
+        const poster = buildTimelineSvg(model, { esc, width: 1440, rowH: 30, labelW: 160, mode: 'poster' });
+        expect(poster).toContain('<title>Census 1921: Sudivoj X, Radegunda X, Bohuchval X</title>');
         expect(svg).toMatch(/class="tl-shared-label"[^>]*>Census 1921<\/text>/);
         // No dot of the census left in the rows; the military service keeps its dot.
-        expect(svg).not.toContain('<title>Census (1921)</title>');
+        expect(svg).not.toContain('data-ev="1921"');
+        expect(poster).not.toContain('<title>Census (1921)</title>');
         expect(svg.match(/class="tl-dot"/g)).toHaveLength(1);
         expect(svg).toMatch(/class="tl-shared-mark" x="[\d.]+" y="[\d.]+" width="14"/);
     });
@@ -682,7 +686,8 @@ describe('a shared event on the family timeline (spec 085 §2e)', () => {
         expect(model.shared).toEqual([]);
         const svg = buildTimelineSvg(model, { esc, width: 1440, rowH: 30, labelW: 160, mode: 'screen' });
         expect(svg).not.toContain('tl-shared');
-        expect(svg).toContain('<title>Census (1921)</title>');
+        expect(svg).toContain('data-ev="1921" data-ev-type="census"');
+        expect(buildTimelineSvg(model, { esc, width: 1440, rowH: 30, labelW: 160, mode: 'poster' })).toContain('<title>Census (1921)</title>');
     });
 
     it('with the history row (spec 121): a mark from the first row keeps its label below that row, never in the history row', () => {

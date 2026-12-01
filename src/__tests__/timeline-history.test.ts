@@ -490,7 +490,9 @@ describe('local history on the life lines (§4, §6–§8)', () => {
         expect(anna).toContain('width="14" height="14" rx="3" aria-hidden="true"');
         // Bar, dots, then the local symbols.
         expect(anna.indexOf('tl-bar-rect')).toBeLessThan(anna.indexOf('tl-dot'));
-        expect(anna.lastIndexOf('tl-dot')).toBeLessThan(anna.indexOf('tl-loc'));
+        // (The dots' words, spec 128 §7, come after the symbols: only the dots themselves count.)
+        const lastDot = Math.max(...[...anna.matchAll(/class="tl-dot( tl-dot-wedding)?"/g)].map(mm => mm.index ?? -1));
+        expect(lastDot).toBeLessThan(anna.indexOf('tl-loc'));
         // The move of 1870 is a dot: L-1870 and P-1870 step 11 px aside of it and share one symbol with a badge of 2.
         const x = xOf(m.axis, 900, 160);
         expect(anna).toContain(`<rect class="tl-loc-box" x="${(x(1870) + 11 - 7).toFixed(1)}"`);
