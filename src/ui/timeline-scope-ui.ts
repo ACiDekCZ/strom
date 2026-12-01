@@ -128,8 +128,9 @@ export const timelineScopeMethods = uiModule({
         const parts = [highlighted ? S.rowsHighlighted(rows) : S.rows(rows)];
         if (omitted > 0) parts.push(S.omitted(omitted));
         const text = parts.join(' · ');
-        if (note.textContent !== text) note.textContent = text;
-        note.title = text;
+        // The line of time's states (spec 128 §8) stand in for it while a year is under the pointer or pinned.
+        note.dataset.base = text;
+        this.syncTimelineTimeNote();
     },
 
     /** A scope chosen for the Timeline (setViewScope): remembered, the rows drawn anew from the top. */

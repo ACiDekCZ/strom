@@ -903,3 +903,30 @@ describe('the zoomed axis (spec 128 §7)', () => {
         expect(placeTimelineLabels([{ x1: 380, w: 60, alt: 200 }], [], { x0: 20, x1: 420 })).toEqual([200]);
     });
 });
+
+import { timelineAliveAt } from '../timeline.js';
+
+describe('the people alive in a year (spec 128 §8)', () => {
+    const rows = [
+        { startYear: 1820, endYear: 1866 }, { startYear: 1840, endYear: 1900 }, { startYear: 1866, endYear: 1950 }, { startYear: 1870, endYear: 1950 },
+    ];
+    it('counts the rows whose life spans the year, both ends included', () => {
+        expect(timelineAliveAt(rows, 1866)).toBe(3);
+        expect(timelineAliveAt(rows, 1819)).toBe(0);
+        expect(timelineAliveAt(rows, 1900)).toBe(3);
+        expect(timelineAliveAt(rows, 1901)).toBe(2);
+    });
+    it('the note in Czech: žila / žily / žilo, z 1 osoby / ze N osob', () => {
+        setLanguage('cs');
+        try {
+            const T = strings.timeline.time;
+            expect(T.aliveAt(1866, 1, 1)).toBe('V roce 1866 žila 1 z 1 osoby');
+            expect(T.aliveAt(1866, 3, 14)).toBe('V roce 1866 žily 3 ze 14 osob');
+            expect(T.aliveAt(1866, 7, 14)).toBe('V roce 1866 žilo 7 ze 14 osob');
+            expect(T.pinned(1866, 7, 14)).toBe('1866 · žilo 7 ze 14 osob');
+            expect(T.span(1866, 1880)).toBe('1866 → 1880 · 14 let');
+        } finally {
+            setLanguage('en');
+        }
+    });
+});

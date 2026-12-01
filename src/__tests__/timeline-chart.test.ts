@@ -281,3 +281,56 @@ describe('the zoomed axis (spec 128 §7)', () => {
         expect(buildTimelineSvg(model, { ...base, view: null })).toBe(buildTimelineSvg(model, base));
     });
 });
+
+import { buildTimelineOverlaySvg } from '../timeline-chart.js';
+
+describe('the line of time (spec 128 §8)', () => {
+    const row = (startYear: number, endYear: number, o: { living?: boolean; endKnown?: boolean; approx?: boolean } = {}) => ({
+        personId: `p${startYear}`, name: 'X', gender: 'male' as Gender, startYear, endYear,
+        isLiving: o.living ?? false, endKnown: o.endKnown ?? true, events: [], ...(o.approx ? { birthApprox: true as const } : {}),
+    });
+    const base = {
+        esc, width: 1000, height: 400, labelW: 160, rowH: 30, rowsTop: 40, view: { minYear: 1800, maxYear: 2000 },
+        about: (n: number) => `about ${n}`, unpinLabel: (y: number) => `Clear ${y}`, showYearLabel: (y: number) => `Show ${y}`,
+    };
+    const rows = [
+        { row: row(1820, 1850), top: 0 },                       // dead before 1866
+        { row: row(1840, 1900), top: 30 },                      // 26 in 1866
+        { row: row(1845, 1910, { approx: true }), top: 60 },    // about 21
+        { row: row(1870, 1950), top: 90 },                      // not born yet
+        { row: row(1830, 1880, { endKnown: false }), top: 120 }, // unknown end: nothing after it
+    ];
+
+    it('nothing without a pointer or a pin', () => {
+        expect(buildTimelineOverlaySvg({ ...base, rows, cursor: null, pins: [] })).toEqual({ over: '', under: '' });
+    });
+
+    it('the pointer: a dashed line with its year, the ages at it (†, about, nothing before the birth)', () => {
+        const { over, under } = buildTimelineOverlaySvg({ ...base, rows, cursor: 1866, pins: [] });
+        expect(under).toBe('');
+        expect(over).toContain('class="tl-cursor"');
+        expect(over).toMatch(/class="tl-cursor-tag">.*>1866</);
+        const ages = [...over.matchAll(/<text class="(tl-age[^"]*)" x="[\d.]+" y="([\d.]+)">([^<]+)</g)].map(m => [m[1], Number(m[2]), m[3]]);
+        expect(ages).toEqual([
+            ['tl-age tl-age--dead', 59, '†'],
+            ['tl-age', 89, '26'],
+            ['tl-age', 119, 'about 21'],
+            ['tl-age', 179, '36'],
+        ]);
+    });
+
+    it('two pinned years: two lines with the year and ×, the band between them under the rows; a third year off the view at the edge', () => {
+        const { over, under } = buildTimelineOverlaySvg({ ...base, rows, cursor: null, pins: [1866, 1880] });
+        expect((over.match(/class="tl-pin"/g) ?? []).length).toBe(2);
+        expect(over).toContain('<g class="tl-pin-tag" data-pin="1866"><title>Clear 1866</title>');
+        expect(over).toContain('class="tl-pin-x"');
+        expect(under).toContain('class="tl-span"');
+        // Both lines carry their ages.
+        expect(over).toContain('>26<');
+        expect(over).toContain('>40<');
+        const zoomed = buildTimelineOverlaySvg({ ...base, view: { minYear: 1870, maxYear: 1900 }, rows, cursor: null, pins: [1866, 1880] });
+        expect(zoomed.over).toContain('<g class="tl-pin-off" data-pin-off="1866"><title>Show 1866</title>');
+        expect(zoomed.over).toContain('‹ 1866');
+        expect((zoomed.over.match(/class="tl-pin"/g) ?? []).length).toBe(1);
+    });
+});

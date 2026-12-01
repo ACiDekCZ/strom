@@ -198,3 +198,69 @@ test.describe('phone', () => {
         expect(await view(page)).toBeNull();
     });
 });
+
+/** The client x of a year on the drawn plot. */
+async function xOfYear(page: Page, year: number): Promise<{ x: number; ruler: number; rowsTop: number }> {
+    return page.evaluate((y) => {
+        const p = window.Strom.TreeRenderer.getTimelinePlot()!;
+        return { x: p.left + ((y - p.from) / (p.to - p.from)) * p.width, ruler: p.svgTop + 20, rowsTop: p.rowsTop };
+    }, year);
+}
+const pins = (page: Page) => page.evaluate(() => window.Strom.TreeRenderer.getTimelinePins());
+
+test('the line of time: the pointer year in the note, a click on the ruler pins a year, a third replaces the older, × clears it', async ({ page }) => {
+    await openTimeline(page);
+    const note = page.locator('#timeline-toolbar .tl-toolbar-note');
+    const base = await note.textContent();
+    const a = await xOfYear(page, 1900);
+    // The pointer over the rows: a dashed line, the ages, "In 1900, N of M people alive".
+    await page.mouse.move(a.x, a.rowsTop + 120);
+    await expect(page.locator('#timeline-container .tl-overlay .tl-cursor')).toHaveCount(1);
+    await expect(note).toHaveText(/^In 1900, \d+ of \d+ people alive$/);
+    expect(await page.locator('#timeline-container .tl-overlay .tl-age').count()).toBeGreaterThan(0);
+    await page.mouse.move(2, a.rowsTop + 120);
+    await expect(note).toHaveText(base!);
+
+    await page.mouse.click(a.x, a.ruler);
+    expect(await pins(page)).toEqual([1900]);
+    await expect(page.locator('#timeline-container .tl-pin-tag[data-pin="1900"]')).toHaveCount(1);
+    await page.mouse.move(2, a.rowsTop + 120);
+    await expect(note).toHaveText(/^1900 · \d+ of \d+ people alive$/);
+    await expect(page.locator('#timeline-toolbar .tl-live')).toContainText('Year 1900');
+
+    const b = await xOfYear(page, 1930);
+    await page.mouse.click(b.x, b.ruler);
+    await page.mouse.move(2, a.rowsTop + 120);
+    expect(await pins(page)).toEqual([1900, 1930]);
+    await expect(note).toHaveText('1900 → 1930 · 30 years');
+    await expect(page.locator('#timeline-container .tl-underlay .tl-span')).toHaveCount(1);
+    // A third year replaces the older.
+    const c = await xOfYear(page, 1950);
+    await page.mouse.click(c.x, c.ruler);
+    expect(await pins(page)).toEqual([1930, 1950]);
+    // × clears its year.
+    await page.locator('#timeline-container .tl-pin-tag[data-pin="1930"] .tl-pin-hit').click();
+    expect(await pins(page)).toEqual([1950]);
+    // Nothing of the line of time opened the detail.
+    expect(await page.evaluate(() => window.Strom.TreeRenderer.getTimelineDetail())).toBeNull();
+});
+
+test('a click on a dot opens the detail and pins its year; a pinned year off the years shown sits at the edge and brings itself in', async ({ page }) => {
+    await openTimeline(page);
+    const dot = page.locator('#timeline-container .timeline-bar:not(.is-pinned) .tl-dot[data-ev]').first();
+    const year = Number(await dot.getAttribute('data-ev'));
+    await dot.click();
+    await expect(page.locator('#tree-container > aside.tld')).toBeVisible();
+    expect(await pins(page)).toEqual([year]);
+    // Zoomed away from the year: "‹ 1866" or "1866 ›" at the ruler's edge.
+    const a = await axis(page);
+    const away = year - a.from > a.to - year ? { from: a.from, to: a.from + 20 } : { from: a.to - 20, to: a.to };
+    await page.evaluate((v) => window.Strom.TreeRenderer.setTimelineView(v), away);
+    const off = page.locator(`#timeline-container .tl-pin-off[data-pin-off="${year}"]`);
+    await expect(off).toHaveCount(1);
+    await off.click();
+    const v = (await view(page))!;
+    expect(v.from).toBeLessThanOrEqual(year);
+    expect(v.to).toBeGreaterThanOrEqual(year);
+    await expect(page.locator(`#timeline-container .tl-pin-tag[data-pin="${year}"]`)).toHaveCount(1);
+});

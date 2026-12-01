@@ -7,12 +7,17 @@
  * two fingers spread sideways zoom, a double tap on a line zooms to the life,
  * the keys + − 0 ← →, the years said in a live region.
  *
+ * The line of time (spec 128 §8): the mouse's year over the plot, the
+ * bar's note in three states (the year under the pointer, one year pinned,
+ * two years), a pinned year said in the live region.
+ *
  * The renderer keeps the years shown (setTimelineView, zoomTimeline,
- * panTimeline in src/renderer.ts) and draws them; this module turns the
- * gestures into those calls.
+ * panTimeline in src/renderer.ts), the pinned years and the pointer's year
+ * and draws them; this module turns the gestures into those calls.
  */
 
 import { TreeRenderer } from '../renderer.js';
+import { timelineAliveAt } from '../timeline.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { fanWheelFactor, fanZoomModifier } from '../fan-zoom.js';
 import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
@@ -152,6 +157,37 @@ export const timelineZoomMethods = uiModule({
         live.textContent = v ? strings.timeline.zoom.announce(Math.round(v.from), Math.round(v.to)) : strings.timeline.zoom.whole;
     },
 
+    /** A year pinned, said: "Year 1866, 7 people alive". */
+    announceTimelinePin(year: number): void {
+        const live = document.querySelector<HTMLElement>('#timeline-toolbar .tl-live');
+        const rows = TreeRenderer.getTimelineModel()?.rows ?? [];
+        if (live) live.textContent = strings.timeline.time.pinAnnounce(year, timelineAliveAt(rows, year));
+    },
+
+    /**
+     * The bar's note (spec 128 §8): with the pointer's year "In 1866, 7 of 14
+     * people alive", with one pinned year "1866 · 7 of 14 people alive", with
+     * two "1866 → 1880 · 14 years"; else how many people the axis shows. The
+     * pointer's text is not read out (the note is quiet while it follows the
+     * mouse); a pin is said in the live region.
+     */
+    syncTimelineTimeNote(): void {
+        const note = document.querySelector<HTMLElement>('#timeline-toolbar .tl-toolbar-note');
+        if (!note) return;
+        const T = strings.timeline.time;
+        const rows = TreeRenderer.getTimelineModel()?.rows ?? [];
+        const cursor = TreeRenderer.getViewMode() === 'timeline' ? TreeRenderer.getTimelineCursor() : null;
+        const pins = [...TreeRenderer.getTimelinePins()].sort((a, b) => a - b);
+        let text = note.dataset.base ?? '';
+        if (rows.length && cursor !== null) text = T.aliveAt(cursor, timelineAliveAt(rows, cursor), rows.length);
+        else if (rows.length && pins.length === 1) text = T.pinned(pins[0], timelineAliveAt(rows, pins[0]), rows.length);
+        else if (rows.length && pins.length === 2) text = T.span(pins[0], pins[1]);
+        note.setAttribute('aria-live', cursor !== null ? 'off' : 'polite');
+        note.classList.toggle('is-time', text !== note.dataset.base);
+        if (note.textContent !== text) note.textContent = text;
+        note.title = text;
+    },
+
     /** The wheel's hint: "Zoom: ⌘ + wheel" for 1.5 s (as the fan's page mode). */
     showTimelineZoomHint(): void {
         let el = document.querySelector<HTMLElement>('#tree-container > .tl-zoom-hint');
@@ -220,6 +256,18 @@ export const timelineZoomMethods = uiModule({
             }
         }, { passive: false });
 
+        // ── The line of time under the mouse (spec 128 §8) ──
+        container.addEventListener('pointermove', (e) => {
+            if (e.pointerType !== 'mouse' || TreeRenderer.getViewMode() !== 'timeline') return;
+            if (container.classList.contains('is-panning') || e.buttons) { TreeRenderer.setTimelineCursor(null); return; }
+            const t = e.target as Element;
+            const plot = TreeRenderer.getTimelinePlot();
+            const onAxis = !!plot && !!t.closest?.('.tl-body') && !t.closest('.tl-chart, .tl-hist-row, .tl-pin-tag, .tl-pin-off')
+                && e.clientY >= plot.svgTop;
+            TreeRenderer.setTimelineCursor(onAxis ? TreeRenderer.timelineYearAt(e.clientX) : null);
+        });
+        container.addEventListener('pointerleave', () => TreeRenderer.setTimelineCursor(null));
+
         // ── A drag, a finger, two fingers ──
         const pts = new Map<number, { x: number; y: number; type: string }>();
         let drag: {
@@ -228,7 +276,7 @@ export const timelineZoomMethods = uiModule({
         } | null = null;
         let pinch: { d0: number; v0: { from: number; to: number }; anchor: number; left: number; width: number } | null = null;
 
-        const panEls = (): SVGGElement[] => [...container.querySelectorAll<SVGGElement>('.tl-body svg.timeline-svg .tl-pan')];
+        const panEls = (): SVGGElement[] => [...container.querySelectorAll<SVGGElement>('.tl-body .tl-pan')];
         const shiftDrawn = (px: number): void => {
             for (const g of panEls()) {
                 if (Math.abs(px) < 0.01) g.removeAttribute('transform');

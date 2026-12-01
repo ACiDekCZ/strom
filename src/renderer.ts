@@ -63,7 +63,7 @@ import { renderDebugOverlay, clearDebugOverlay } from './debug-overlay.js';
 import { debugPanel } from './debug-panel.js';
 import { yearOf, displayYear, formatFlexDate, shortYearRanges } from './dates.js';
 import { computeTimelineModel, clampTimelineView, isWholeTimelineView, zoomTimelineView, panTimelineView, lifeTimelineView } from './timeline.js';
-import { buildTimelineSvg, timelineRowsTop, timelineRowTops, timelineRowAt, TimelineBranchSigns, TimelineSvgOptions } from './timeline-chart.js';
+import { buildTimelineSvg, buildTimelineOverlaySvg, TIMELINE_RULER_H, timelineRowsTop, timelineRowTops, timelineRowAt, TimelineBranchSigns, TimelineSvgOptions } from './timeline-chart.js';
 import type { TimelineModel, TimelineAxis } from './timeline.js';
 import { HISTORY_CHANGED_EVENT } from './ui/history-ui.js';
 import { TIMELINE_HISTORY_OPTIONS_EVENT } from './ui/timeline-history-ui.js';
@@ -1081,7 +1081,7 @@ class TreeRendererClass {
         // The Timeline's history popover (spec 121 §2) belongs to that view only.
         if (this.viewMode !== 'timeline') getUI().closeTimelinePopover?.();
         // The zoom stays (spec 128 §7); its floating column and the wheel's hint do not.
-        if (this.viewMode !== 'timeline') { getUI().resetTimelineZoomVisit?.(); getUI().syncTimelineZoom?.(); }
+        if (this.viewMode !== 'timeline') { this.timelineCursor = null; getUI().resetTimelineZoomVisit?.(); getUI().syncTimelineZoom?.(); }
         // So does the person's detail on the axis (spec 128 §1).
         if (this.viewMode !== 'timeline' && this.timelineDetail) {
             this.timelineDetail = null;
@@ -7922,6 +7922,11 @@ class TreeRendererClass {
                 if ((e.target as Element).closest('#timeline-toolbar, .scope-pick')) return;
                 // The click that ends a drag of the years is no click on the axis.
                 if (getUI().timelineClickSwallowed()) return;
+                // The line of time (spec 128 §8): a pinned year's ×, a pinned year off the years shown.
+                const pinTag = (e.target as Element).closest<SVGGElement>('.tl-pin-tag[data-pin]');
+                if (pinTag) { this.unpinTimelineYear(Number(pinTag.dataset.pin)); return; }
+                const pinOff = (e.target as Element).closest<SVGGElement>('.tl-pin-off[data-pin-off]');
+                if (pinOff) { this.showTimelineYear(Number(pinOff.dataset.pinOff)); return; }
                 if (histCluster(e)) return;
                 // The row's label opens its options (spec 121 §5); "Clear filter" of an empty filter (§10).
                 const histBtn = (e.target as Element).closest<HTMLElement>('.tl-hist-btn');
@@ -7947,13 +7952,23 @@ class TreeRendererClass {
                 // the selection and the span stay. The rest of the row, after the line's end, is no click.
                 const g = target.closest<SVGGElement>('.timeline-bar[data-person-id]');
                 const id = g?.dataset.personId as PersonId | undefined;
-                if (!id) return;
                 const dot = target.closest<SVGElement>('.tl-dot[data-ev]');
-                if (dot || target.closest('.tl-bar-hit, .tl-bar-rect, .tl-name, .tl-arrow')) lastLineClick = { id, t: performance.now() };
-                if (dot) {
+                const onLine = !!dot || !!target.closest('.tl-bar-hit, .tl-bar-rect, .tl-name, .tl-arrow');
+                if (id && onLine) lastLineClick = { id, t: performance.now() };
+                if (id && dot) {
+                    // A dot: the detail at its event, and its year pinned (spec 128 §8).
                     this.openTimelineDetail(id, { ev: { year: Number(dot.dataset.ev), type: dot.dataset.evType } });
-                } else if (target.closest('.tl-bar-hit, .tl-bar-rect, .tl-name, .tl-arrow')) {
+                    this.pinTimelineYear(Number(dot.dataset.ev));
+                } else if (id && onLine) {
                     this.openTimelineDetail(id);
+                } else {
+                    // The ruler, or the empty plot past a line's end (a mouse; a finger only on the ruler): the year pinned.
+                    const p = this.getTimelinePlot();
+                    const year = this.timelineYearAt(e.clientX);
+                    if (!p || year === null || e.clientY < p.svgTop) return;
+                    const onRuler = e.clientY < p.svgTop + TIMELINE_RULER_H;
+                    const touch = (e as PointerEvent).pointerType === 'touch' || (e as PointerEvent).pointerType === 'pen';
+                    if (onRuler || !touch) this.pinTimelineYear(year);
                 }
             });
             // A double click on a line: zoom to that life (spec 128 §7).
@@ -8283,6 +8298,121 @@ class TreeRendererClass {
         this.setTimelineView(null);
     }
 
+    // ── The line of time (spec 128 §8) ──
+
+    /** The years pinned (at most two, the older first) and the tree they belong to. */
+    private timelinePinState: { pins: number[]; treeId: string | null } = { pins: [], treeId: null };
+    /** The year under the mouse over the plot, null off it. */
+    private timelineCursor: number | null = null;
+    private timelineOverlayFrame = 0;
+
+    /** The years pinned now (another tree's are forgotten). */
+    getTimelinePins(): number[] {
+        const tree = DataManager.getCurrentTreeId() ?? null;
+        if (this.timelinePinState.treeId !== tree) this.timelinePinState = { pins: [], treeId: tree };
+        return [...this.timelinePinState.pins];
+    }
+
+    /** The year under the mouse (null: none). */
+    getTimelineCursor(): number | null {
+        return this.timelineCursor;
+    }
+
+    /** Pin a year (a click on the ruler, on the empty plot, on a dot): a third replaces the older of two. */
+    pinTimelineYear(year: number, o: { announce?: boolean } = {}): void {
+        const y = Math.round(year);
+        const pins = this.getTimelinePins();
+        if (pins.includes(y)) return;
+        const next = pins.length >= 2 ? [pins[1], y] : [...pins, y];
+        this.timelinePinState = { pins: next, treeId: DataManager.getCurrentTreeId() ?? null };
+        this.drawTimelineOverlay();
+        if (o.announce !== false) getUI().announceTimelinePin(y);
+    }
+
+    unpinTimelineYear(year: number): void {
+        const pins = this.getTimelinePins();
+        if (!pins.includes(year)) return;
+        this.timelinePinState = { pins: pins.filter(p => p !== year), treeId: DataManager.getCurrentTreeId() ?? null };
+        this.drawTimelineOverlay();
+    }
+
+    clearTimelinePins(): void {
+        if (!this.getTimelinePins().length) return;
+        this.timelinePinState = { pins: [], treeId: DataManager.getCurrentTreeId() ?? null };
+        this.drawTimelineOverlay();
+    }
+
+    /** The mouse's year over the plot (null when it left): the overlay in the next frame. */
+    setTimelineCursor(year: number | null): void {
+        const y = year === null ? null : Math.round(year);
+        if (y === this.timelineCursor) return;
+        this.timelineCursor = y;
+        if (this.timelineOverlayFrame) return;
+        this.timelineOverlayFrame = requestAnimationFrame(() => {
+            this.timelineOverlayFrame = 0;
+            this.drawTimelineOverlay();
+        });
+    }
+
+    /** A year brought into the years shown (a pinned year off them was clicked): the same span around it. */
+    showTimelineYear(year: number): void {
+        const v = this.getTimelineView();
+        if (!v) return;
+        const half = (v.to - v.from) / 2;
+        this.setTimelineView({ from: year - half, to: year + half });
+    }
+
+    /**
+     * The line of time drawn over the axis (spec 128 §8): its own SVG in the
+     * body, the rows untouched; the bar's note follows. Not on paper.
+     */
+    private drawTimelineOverlay(): void {
+        const d = this.timelineDraw;
+        if (!d || this.viewMode !== 'timeline') return;
+        const svg = d.body.querySelector<SVGSVGElement>(':scope > svg.timeline-svg');
+        const pins = this.getTimelinePins();
+        const cursor = this.timelineCursor;
+        let over = '', under = '', top = 0;
+        if (svg && !this.timelinePrinting && (pins.length || cursor !== null)) {
+            top = svg.getBoundingClientRect().top - d.body.getBoundingClientRect().top;
+            const H = Number(svg.getAttribute('height')) || svg.getBoundingClientRect().height;
+            const rowsTop = timelineRowsTop(d.model, d.opts);
+            // The ages at the rows drawn (a long timeline: its window), the pinned copies on top; not the open row.
+            const rows: { row: TimelineModel['rows'][number]; top: number }[] = [];
+            (d.opts.pinnedIds ?? []).forEach((id, k) => {
+                const row = d.model.rows.find(r => r.personId === id);
+                if (row) rows.push({ row, top: k * d.opts.rowH });
+            });
+            const openId = d.opts.openRow ? this.timelineDetail?.personId : undefined;
+            const from = d.drawn?.from ?? 0, to = d.drawn?.to ?? d.model.rows.length;
+            for (let i = from; i < to; i++) {
+                const row = d.model.rows[i];
+                if (row && row.personId !== openId) rows.push({ row, top: d.tops[i] });
+            }
+            const T = strings.timeline.time;
+            ({ over, under } = buildTimelineOverlaySvg({
+                esc: (t) => this.escapeHtml(t), width: d.opts.width, height: H, labelW: d.opts.labelW, rowH: d.opts.rowH,
+                rowsTop, view: d.opts.view ?? d.model.axis, rows, cursor, pins,
+                about: T.about, unpinLabel: T.unpin, showYearLabel: T.showYear,
+            }));
+        }
+        // Over the rows: the lines, the tags, the ages; under them: the band between two years.
+        const layer = (cls: string, html: string): void => {
+            let el = d.body.querySelector<HTMLElement>(`:scope > .${cls}`);
+            if (!html) { el?.remove(); return; }
+            if (!el) {
+                el = document.createElement('div');
+                el.className = cls;
+                d.body.appendChild(el);
+            }
+            el.style.top = `${top}px`;
+            if (el.innerHTML !== html) el.innerHTML = html;
+        };
+        layer('tl-overlay-box', over);
+        layer('tl-underlay-box', under);
+        getUI().syncTimelineTimeNote();
+    }
+
     /**
      * The plot of the drawn axis on the screen (spec 128 §7–§9): its left edge
      * and width in client px, the years across it, where the rows start.
@@ -8423,6 +8553,8 @@ class TreeRendererClass {
         const focusedCluster = (document.activeElement as Element | null)?.closest?.('#timeline-container .tl-hist')?.getAttribute('data-hist-ids');
         body.innerHTML = html;
         container.dataset.rowsDrawn = win ? `${win.from}-${win.to}` : 'all';
+        // The line of time over the rows just drawn (spec 128 §8).
+        this.drawTimelineOverlay();
         this.markTimelineWindowSelected();
         // The row's label drawn anew: open while its options are.
         getUI().syncTimelineHistoryButton();

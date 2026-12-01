@@ -49,6 +49,8 @@ const SIGN_NAME_GAP = 6;
 
 /** Axis-label band above the rows, and the right-hand plot padding. */
 const TOP = 40;
+/** The ruler's height over the rows (the years' labels): a click on it pins a year, a drag on it cuts a slice (spec 128 §8, §9). */
+export const TIMELINE_RULER_H = TOP;
 const PAD_R = 16;
 /**
  * Fallback life-bar colours — the light-theme `--male` / `--female` token
@@ -735,6 +737,107 @@ function localSvg(
  * Where the first row starts in the timeline's SVG (px): under the axis band
  * and, on screen, the history row. Row i starts `i * rowH` below it.
  */
+/** The line of time over the drawn axis (spec 128 §8): what it shows and where the rows stand. */
+export interface TimelineOverlayOptions {
+    esc: (t: string) => string;
+    /** The axis' SVG width and height (the overlay lies over it 1:1). */
+    width: number;
+    height: number;
+    labelW: number;
+    rowH: number;
+    /** Where the rows start in the SVG (under the ruler and the history row). */
+    rowsTop: number;
+    /** The years shown (the model's axis when not zoomed). */
+    view: TimelineAxis;
+    /** The rows that carry an age: each with its top below `rowsTop` (the open row is left out: it has its chart). */
+    rows: readonly { row: TimelineRow; top: number }[];
+    /** The year under the pointer (a mouse), null without. */
+    cursor: number | null;
+    /** The years pinned (at most two). */
+    pins: readonly number[];
+    /** "about 23" for an estimated birth. */
+    about: (n: number) => string;
+    /** The × of a pinned year, and a year off the years shown (a click brings it in). */
+    unpinLabel: (y: number) => string;
+    showYearLabel: (y: number) => string;
+}
+
+/**
+ * The line of time (spec 128 §8): an SVG of its own over the axis, drawn
+ * anew as the pointer moves (the rows stay). A dashed line with its year on
+ * the ruler at the pointer; a solid line with the year and × per pinned
+ * year, the band between two; the age at each line (an estimated birth
+ * "about 23", "†" after a known death, nothing before the birth); a pinned
+ * year off the years shown as "‹ 1866" / "1900 ›" at the ruler's edge.
+ */
+export function buildTimelineOverlaySvg(o: TimelineOverlayOptions): { over: string; under: string } {
+    const plotX0 = o.labelW;
+    const plotW = Math.max(40, o.width - o.labelW - PAD_R);
+    const plotX1 = plotX0 + plotW;
+    const span = Math.max(1e-6, o.view.maxYear - o.view.minYear);
+    const xOf = (y: number): number => plotX0 + ((y - o.view.minYear) / span) * plotW;
+    const inView = (y: number): boolean => y >= o.view.minYear - 1e-6 && y <= o.view.maxYear + 1e-6;
+    const lineTop = TOP - 4;
+    const ageAt = (year: number): string => o.rows.map(({ row: r, top }) => {
+        if (year < r.startYear) return '';
+        const y = (o.rowsTop + top + o.rowH / 2 + 4).toFixed(1);
+        const x = (xOf(year) + 4).toFixed(1);
+        if (year > r.endYear) {
+            return !r.isLiving && r.endKnown ? `<text class="tl-age tl-age--dead" x="${x}" y="${y}">†</text>` : '';
+        }
+        const n = Math.max(0, Math.floor(year - r.startYear));
+        return `<text class="tl-age" x="${x}" y="${y}">${o.esc(r.birthApprox ? o.about(n) : String(n))}</text>`;
+    }).join('');
+    const pins = [...o.pins].sort((a, b) => a - b);
+    let out = '';
+    // Two years: the band between them (cut to the years shown), under the rows.
+    let band = '';
+    if (pins.length === 2) {
+        const x1 = Math.max(plotX0, Math.min(plotX1, xOf(pins[0])));
+        const x2 = Math.max(plotX0, Math.min(plotX1, xOf(pins[1])));
+        if (x2 - x1 > 0.5) band = `<rect class="tl-span" x="${x1.toFixed(1)}" y="${lineTop}" width="${(x2 - x1).toFixed(1)}" height="${Math.max(0, o.height - lineTop).toFixed(1)}"/>`;
+    }
+    const off: { y: number; left: boolean }[] = [];
+    for (const y of pins) {
+        if (!inView(y)) { off.push({ y, left: y < o.view.minYear }); continue; }
+        const x = xOf(y);
+        out += `<line class="tl-pin" x1="${x.toFixed(1)}" y1="${lineTop}" x2="${x.toFixed(1)}" y2="${o.height}"/>`
+            + `<g class="tl-pin-tag" data-pin="${y}"><title>${o.esc(o.unpinLabel(y))}</title>`
+            + `<rect x="${(x - 25).toFixed(1)}" y="13" width="50" height="18" rx="4"/>`
+            + `<text x="${(x - 6).toFixed(1)}" y="25.5" text-anchor="middle">${y}</text>`
+            + `<text class="tl-pin-x" x="${(x + 15).toFixed(1)}" y="25.5" text-anchor="middle">×</text>`
+            // The ×'s target: 24 px.
+            + `<rect class="tl-pin-hit" x="${(x + 3).toFixed(1)}" y="10" width="24" height="24" fill="transparent"/></g>`
+            + (o.cursor === null ? ageAt(y) : '');
+    }
+    // A pinned year off the years shown: at the ruler's edge, a click brings it in.
+    let leftX = plotX0 + 2, rightX = plotX1 - 2;
+    for (const p of off) {
+        const text = p.left ? `‹ ${p.y}` : `${p.y} ›`;
+        const x = p.left ? leftX : rightX;
+        out += `<g class="tl-pin-off" data-pin-off="${p.y}"><title>${o.esc(o.showYearLabel(p.y))}</title>`
+            + `<rect x="${(p.left ? x - 2 : x - 50).toFixed(1)}" y="2" width="52" height="18" fill="transparent"/>`
+            + `<text x="${x.toFixed(1)}" y="14" text-anchor="${p.left ? 'start' : 'end'}">${o.esc(text)}</text></g>`;
+        if (p.left) leftX += 52; else rightX -= 52;
+    }
+    // The pointer's year (not over a pinned one): the dashed line, its year, the ages at it.
+    if (o.cursor !== null && inView(o.cursor) && !pins.includes(o.cursor)) {
+        const x = xOf(o.cursor);
+        out += `<line class="tl-cursor" x1="${x.toFixed(1)}" y1="${lineTop}" x2="${x.toFixed(1)}" y2="${o.height}"/>`
+            + `<g class="tl-cursor-tag"><rect x="${(x - 17).toFixed(1)}" y="13" width="34" height="18" rx="4"/>`
+            + `<text x="${x.toFixed(1)}" y="25.5" text-anchor="middle">${o.cursor}</text></g>`
+            + ageAt(o.cursor);
+    } else if (o.cursor !== null && pins.includes(o.cursor)) {
+        out += ageAt(o.cursor);
+    }
+    const clip = `<clipPath id="tl-ov-clip"><rect x="${plotX0 - 26}" y="0" width="${plotW + 52}" height="${o.height}"/></clipPath>`;
+    const head = `xmlns="http://www.w3.org/2000/svg" width="${o.width}" height="${o.height}" viewBox="0 0 ${o.width} ${o.height}" aria-hidden="true"`;
+    return {
+        over: out ? `<svg class="tl-overlay" ${head}><defs>${clip}</defs><g clip-path="url(#tl-ov-clip)"><g class="tl-pan">${out}</g></g></svg>` : '',
+        under: band ? `<svg class="tl-overlay tl-underlay" ${head}><g class="tl-pan">${band}</g></svg>` : '',
+    };
+}
+
 export function timelineRowsTop(model: TimelineModel, opts: Pick<TimelineSvgOptions, 'mode' | 'narrow'>): number {
     return TOP + (opts.mode === 'screen' && model.history ? historyRowHeight(!!opts.narrow) : 0);
 }

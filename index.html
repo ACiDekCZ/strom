@@ -12210,7 +12210,27 @@
             .tl-fzoom .tl-zoom-whole { width: auto; }
             .tl-fzoom .fan-zoom-btn[hidden] { display: none; }
         }
-        .tl-body { touch-action: pan-y; }
+        .tl-body { position: relative; touch-action: pan-y; }
+        /* The line of time (spec 128 §8): its own layer over the axis; only a year's tag takes a click. */
+        .tl-overlay-box, .tl-underlay-box { position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
+        /* The band between two years lies under the rows (the axis' SVG over it). */
+        .tl-underlay-box { z-index: 0; }
+        .tl-body > svg.timeline-svg { position: relative; z-index: 1; }
+        .tl-overlay { display: block; pointer-events: none; overflow: visible; }
+        .tl-cursor { stroke: var(--text-light); stroke-width: 1; stroke-dasharray: 3 3; }
+        .tl-cursor-tag rect { fill: var(--surface); stroke: var(--border); }
+        .tl-cursor-tag text { fill: var(--text); }
+        .tl-cursor-tag text, .tl-pin-tag text, .tl-drag-tag text, .tl-pin-off text { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .tl-pin { stroke: var(--text); stroke-width: 1.5; }
+        .tl-pin-tag, .tl-pin-off { pointer-events: auto; cursor: pointer; }
+        .tl-pin-tag rect:not(.tl-pin-hit), .tl-drag-tag rect { fill: var(--text); }
+        .tl-pin-tag text, .tl-drag-tag text { fill: var(--surface); }
+        .tl-pin-tag .tl-pin-x { font-weight: 400; font-size: 13px; }
+        .tl-pin-off text { fill: var(--text); }
+        @media (hover: hover) { .tl-pin-off:hover text { text-decoration: underline; } }
+        .tl-span, .tl-drag { fill: var(--sel-fill); opacity: 0.75; }
+        .tl-age { font-size: 10.5px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+        .tl-age--dead { fill: var(--text-faint); font-weight: 400; }
         .timeline-container.is-panning, .timeline-container.is-panning * { cursor: grabbing !important; user-select: none; }
         .tl-grid--minor { stroke: var(--divider); }
         .tl-dot-lbl, .tl-hist-lbl { font-size: 10.5px; fill: var(--text-light); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
@@ -12223,7 +12243,7 @@
         }
         #tree-container > .tl-zoom-hint[hidden] { display: none; }
         @media print {
-            .tl-zoom, .tl-fzoom, #tree-container > .tl-zoom-hint, .tl-cut { display: none !important; }
+            .tl-zoom, .tl-fzoom, #tree-container > .tl-zoom-hint, .tl-cut, .tl-overlay-box, .tl-underlay-box, .tl-chips { display: none !important; }
         }
         .tl-dot { fill: var(--text-color, #444); }
         .tl-dot-wedding { fill: var(--surface); stroke: var(--warning); stroke-width: 2; }
