@@ -19,7 +19,7 @@ import { strings, getCurrentLanguage, joinAnd } from '../strings.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import {
-    researchSchemeUrl, researchLinkMark, HISTORY_KINDS_FEATURE, HISTORY_ALIGN_FEATURE, EXPERIMENTS_SPLIT_FEATURE, type LiveStatus,
+    researchSchemeUrl, researchLinkMark, HISTORY_KINDS_FEATURE, HISTORY_ALIGN_FEATURE, EXPERIMENTS_SPLIT_FEATURE, researchDeviceAllows, type LiveStatus,
 } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
 import {
@@ -189,7 +189,8 @@ export const historyKindsMethods = uiModule({
     historyKindsSearched(rid: string): { kinds: HistoryKind[]; own?: boolean; def?: HistoryKind[] } | null {
         const status = this.historyKindsStatusOf(rid);
         const ex = status?.experiments;
-        if (!status || !(status.features ?? []).includes(HISTORY_KINDS_FEATURE) || !ex?.kinds) return null;
+        // The kinds searched are a research's setting: on a device not offered, as with an older research (spec 157 K2.2).
+        if (!status || !(status.features ?? []).includes(HISTORY_KINDS_FEATURE) || !ex?.kinds || !researchDeviceAllows('history-kinds')) return null;
         const w = pages.get(rid)?.written;
         const own = w?.own ?? ex.kindsOwn;
         return {

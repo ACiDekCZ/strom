@@ -9,7 +9,7 @@ import {
     sanitizeLiveStatus, sanitizeOffLine, sanitizeQueue, sanitizeQueueWhy, sanitizeWaiting,
 } from '../research-link.js';
 import {
-    setBranchMode, setOffLineTree, setTaskOrder, answerBranchWaiting, fetchBranchTasks, restoreTaskOrder, sanitizeTaskOrderWas,
+    setBranchMode, setOffLineTree, setTaskOrder, setTaskState, answerBranchWaiting, fetchBranchTasks, restoreTaskOrder, sanitizeTaskOrderWas,
 } from '../research-directions-write.js';
 import { setLanguage, strings } from '../strings.js';
 
@@ -143,6 +143,28 @@ describe('writes outside the directions', () => {
         expect(sent()).toEqual({ do: 'next' });
         expect(r.ok && r.task?.own).toBe('next');
         expect((await setTaskOrder(BASE, 'T0412', 'first' as 'next')).ok).toBe(false);
+    });
+
+    it('queue.state: a task set aside, dropped or woken through the bridge; the refusals by their code (spec 157 K1.4)', async () => {
+        reply(200, { task: { id: 'T0412', text: 'Sňatek', state: 'parked' }, state: 'parked', head: 'abcdef5' });
+        const r = await setTaskState(BASE, 'T0412', 'park');
+        expect(calls[0].url).toContain('/tok/queue/T0412');
+        expect(sent()).toEqual({ do: 'park' });
+        expect(r.ok && r.state).toBe('parked');
+        expect(r.ok && r.task?.state).toBe('parked');
+        reply(200, { task: null, state: 'dropped', head: 'abcdef6' });
+        const d = await setTaskState(BASE, 'T0412', 'drop');
+        expect(sent(1)).toEqual({ do: 'drop' });
+        expect(d.ok && d.task).toBeNull();
+        expect(d.ok && d.state).toBe('dropped');
+        // Never an answer or a check (a person's consent in the terminal), never another task's ref.
+        expect((await setTaskState(BASE, 'T0412', 'answer' as 'wake')).ok).toBe(false);
+        expect((await setTaskState(BASE, '../x', 'wake')).ok).toBe(false);
+        expect(calls).toHaveLength(2);
+        for (const code of ['queue.doing', 'queue.state', 'queue.permission']) {
+            reply(409, { error: code });
+            expect(await setTaskState(BASE, 'T0412', 'wake')).toMatchObject({ ok: false, errorCode: code });
+        }
     });
 
     it('queue.next: the place before (`was`) read from the answer, sent back by restore as it came', async () => {

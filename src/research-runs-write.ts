@@ -24,6 +24,16 @@ export function postRunStop(base: string, runId: string): Promise<BridgeWriteRes
 }
 
 /**
+ * End one run at once (`run.finish`, spec 157 K3.3): the agent writes what it found for the task and the run ends;
+ * a download under way finishes only its image; the task stays queued. Asked once, it stays so after a plain stop.
+ */
+export function postRunFinish(base: string, runId: string): Promise<BridgeWriteResult<{ run: LiveRunWire | null }>> {
+    const run = researchRunRef(runId);
+    if (!run || run !== runId) return Promise.resolve(bridgeWriteNotSent());
+    return researchBridgeWrite(base, 'POST', 'runs/stop', { run, finish: true }, r => ({ run: sanitizeRuns([r.run])?.[0] ?? null }));
+}
+
+/**
  * Write the most runs at once (`run.parallel`, a whole number 1–99; the research takes 1 to its `cap`).
  * The app may only lower it: the research answers its new `limits` (null: not said or not valid), and
  * lowering it below the runs working stops none of them. Raising it is the person's in the terminal

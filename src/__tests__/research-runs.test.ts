@@ -14,7 +14,9 @@ import {
     LINE_RUN_AGENT_KEY,
 } from '../research-runs.js';
 import { LiveDirection, LiveQueueCounts, LiveQueueItem, sanitizeLiveStatus } from '../research-link.js';
-import { postRunLimit, postRunStop, runLimitRaise } from '../research-runs-write.js';
+import { postRunFinish, postRunLimit, postRunStop, runLimitRaise } from '../research-runs-write.js';
+import { runEndsOnText } from '../ui/research-overview-ui.js';
+import { sanitizeRuns } from '../research-link.js';
 import { createDirection, previewDirection, undoGather } from '../research-directions-write.js';
 import { setLanguage, strings } from '../strings.js';
 import { pausedReasonText } from '../ui/research-ui.js';
@@ -342,6 +344,33 @@ describe('writes of the runs through the bridge', () => {
         calls = [];
         expect((await postRunStop(BASE, 'run 1a07')).ok).toBe(false);
         expect(calls).toHaveLength(0);
+    });
+
+    it('end a run now: POST runs/stop {run, finish: true} (run.finish, spec 157 K3.3)', async () => {
+        reply(200, { ok: true, run: { id: 'run-1a07', agent: 'claude', state: 'finishing', stop: 'finish', task: 'T0388', taskText: 'Sňatek Aloise Fíška' } });
+        const r = await postRunFinish(BASE, 'run-1a07');
+        expect(calls[0].url).toContain('/tok/runs/stop');
+        expect(sent()).toEqual({ run: 'run-1a07', finish: true });
+        expect(r.ok && r.run).toMatchObject({ state: 'finishing', stop: 'finish', task: 'T0388', taskText: 'Sňatek Aloise Fíška' });
+        calls = [];
+        expect((await postRunFinish(BASE, '../x')).ok).toBe(false);
+        expect(calls).toHaveLength(0);
+    });
+
+    it('what a finishing run ends on: after its task, or at once; nothing when not said (spec 157 K3.3)', () => {
+        setLanguage('cs');
+        const [stop, finish, older, odd] = sanitizeRuns([
+            { id: 'run-1', agent: 'claude', state: 'finishing', stop: 'stop', session: 'N0141', task: 'T0388', taskText: 'Sňatek Aloise Fíška' },
+            { id: 'run-2', agent: 'claude', state: 'finishing', stop: 'finish', session: 'N0142', task: 'T0389' },
+            { id: 'run-3', agent: 'claude', state: 'finishing', task: 'T0390' },
+            { id: 'run-4', agent: 'claude', state: 'finishing', stop: 'now', task: 'T0391', taskText: 7 },
+        ])!;
+        expect(runEndsOnText(runOfWire(stop))).toBe('Zastaví se po dokončení úkolu T0388 (Sňatek Aloise Fíška)');
+        expect(runEndsOnText(runOfWire(finish))).toBe('Končí hned; úkol T0389 zůstane ve frontě');
+        expect(runEndsOnText(runOfWire(older))).toBe('');
+        expect(odd.stop).toBeUndefined();
+        expect(odd.taskText).toBeUndefined();
+        setLanguage('en');
     });
 
     it('the most runs at once: POST settings/runs {max}; the new limits; out of range not sent', async () => {

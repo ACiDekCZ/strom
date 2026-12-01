@@ -15,8 +15,8 @@
 
 import { noteQueueStartStatus, QUEUE_SCOPE, QUEUE_START_MS, type QueueStartView } from './queue-start.js';
 import { NOW_LIMIT_NOTE, runsSideBySide } from './queue-work-dialog.js';
-import { RUN_ENDED_MS, linesWithRun, liveRuns, orderRuns, runCount, runLinesOn, runStopOn, runsShown, type LiveRun } from '../research-runs.js';
-import { postRunStop } from '../research-runs-write.js';
+import { RUN_ENDED_MS, linesWithRun, liveRuns, orderRuns, runCount, runFinishOn, runLinesOn, runStopOn, runsShown, type LiveRun } from '../research-runs.js';
+import { postRunFinish, postRunStop } from '../research-runs-write.js';
 import { runEndedText, runName, runWaitText, runsWaitingText } from '../research-runs-text.js';
 import { busySpinHtml, busyStatusEl } from './busy.js';
 import { canvasBusy } from './canvas-busy.js';
@@ -513,8 +513,18 @@ function drawnSession(): LiveSession | null {
 
 
 /** Stop of a run asked here: while the bridge writes it, done (the run finishing until the bridge says so), refused (its sentence). */
-type RunStopNote = { state: 'stopping' } | { state: 'stopped' } | { state: 'failed'; text: string };
+type RunStopNote = { state: 'stopping' } | { state: 'stopped'; finish?: true } | { state: 'failed'; text: string };
 const runStopNotes = new Map<string, RunStopNote>();
+
+/**
+ * What a finishing run ends on (`run.finish`, spec 157 K3.3): after its task, or at once (its task kept); the task as
+ * "T0388 (its text)". '' : not asked (an older research), or no task said.
+ */
+export function runEndsOnText(run: Pick<LiveRun, 'stop' | 'task' | 'taskText'>): string {
+    if (!run.stop || !run.task) return '';
+    const task = run.taskText ? `${run.task} (${run.taskText})` : run.task;
+    return run.stop === 'finish' ? strings.live.runEndsNow(task) : strings.live.runStopsAfter(task);
+}
 
 /** What Now knows of a stop asked for the run (forgotten once the bridge says it finishes or it ended). */
 function runStopNote(run: Pick<LiveRun, 'id'> & Partial<Pick<LiveRun, 'state'>>): RunStopNote | null {
@@ -3498,8 +3508,9 @@ export const researchOverviewMethods = uiModule({
     overviewNowRun(run: LiveRun, s: LiveSession, runs: readonly LiveRun[], mode: Mode): HTMLElement {
         const L = strings.live;
         const local = runStopNote(run);
-        const shown: LiveRun = local?.state === 'stopped' && (run.state === 'working' || run.state === 'waiting')
-            ? { ...run, state: 'finishing' } : run;
+        // Asked here a moment ago: finishing at once, as asked (after its task, or at once), until the bridge says so.
+        const shown: LiveRun = local?.state === 'stopped' && (run.state === 'working' || run.state === 'waiting' || run.state === 'finishing')
+            ? { ...run, state: 'finishing', stop: local.finish || run.stop === 'finish' ? 'finish' : 'stop' } : run;
         const d = run.research ? s.researches.find(x => x.id === run.research) : undefined;
         const li = el('li', `research-overview__run${shown.state === 'ended' ? ' is-ended' : ''}`);
         li.dataset.run = run.id;
@@ -3545,6 +3556,9 @@ export const researchOverviewMethods = uiModule({
             }
             if (skipped.length > 0) note(L.runSkips(skipped.map(x => x.name).join(', ')));
         }
+        // What it ends on (`run.finish`, spec 157 K3.3): "Stops after finishing task T… (text)", or at once.
+        const endsOn = shown.state === 'finishing' ? runEndsOnText(shown) : '';
+        if (endsOn) note(endsOn);
         if (shown.state === 'waiting' && shown.wait?.for === 'browser') note(L.runBrowserNote);
         if (shown.state === 'waiting' && shown.wait?.reason) note(shown.wait.reason);
         // An ended run: why it ended (the limit, an error) first, then a direction's run gives it back to the whole queue.
@@ -3648,7 +3662,26 @@ export const researchOverviewMethods = uiModule({
             row.appendChild(btn);
         }
         const finishable = run.state === 'working' || (run.state === 'waiting' && (run.wait?.for === 'browser' || run.wait?.for === 'download'));
-        const finish = mode !== 'sheet' && finishable ? this.activeResearchLink('finish', { run: run.id }) : null;
+        // "End now" through the bridge (`run.finish`, spec 157 K3.3): no terminal, a device too; also for a run asked
+        // to stop after its task. It stands in for the terminal's Finish and stop.
+        const endNow = runFinishOn(s.features) && researchDeviceAllows('run-finish') && (mode !== 'sheet' || inDeviceMode())
+            && (finishable || (run.state === 'finishing' && run.stop === 'stop'));
+        if (endNow) {
+            const btn = el('button', 'link-button research-overview__run-finish');
+            btn.type = 'button';
+            btn.title = L.runEndNowHint;
+            if (runStopNote(run)?.state === 'stopping') {
+                btn.setAttribute('aria-disabled', 'true');
+                btn.setAttribute('aria-busy', 'true');
+                btn.classList.add('is-busy');
+                btn.innerHTML = `${busySpinHtml(12)}${researchBridgeActionLabel(L.runEndNow, 'run-finish')}`;
+            } else {
+                btn.innerHTML = researchBridgeActionLabel(L.runEndNow, 'run-finish');
+                btn.onclick = () => void this.finishRunNow(run.id);
+            }
+            row.appendChild(btn);
+        }
+        const finish = mode !== 'sheet' && finishable && !runFinishOn(s.features) ? this.activeResearchLink('finish', { run: run.id }) : null;
         if (finish) {
             const btn = setResearchActionLabel(el('button', 'link-button research-overview__finish'), L.finishSession, researchLinkMark('finish'));
             btn.type = 'button';
@@ -3675,14 +3708,31 @@ export const researchOverviewMethods = uiModule({
     },
 
     /**
+     * "End now" of one run (`run.finish`, spec 157 K3.3): asked once ("The task in progress stays waiting"), then
+     * through the bridge; the run finishing at once, its task kept in the queue. A refusal said under the run.
+     */
+    async finishRunNow(runId: string): Promise<void> {
+        const L = strings.live;
+        if (runStopNote({ id: runId })?.state === 'stopping') return;
+        const ok = await this.showConfirm(L.runEndNowText, L.runEndNowAsk, { confirmLabel: L.runEndNow, cancel: L.runEndNowKeep, variant: 'danger' });
+        if (!ok) return;
+        runStopNotes.set(runId, { state: 'stopping' });
+        this.renderResearchOverview();
+        const r = await this.writeRunStop(runId, true);
+        if (!r.ok && !researchDeviceAllows('run-finish')) runStopNotes.delete(runId);
+        else runStopNotes.set(runId, r.ok ? { state: 'stopped', finish: true } : { state: 'failed', text: r.text });
+        this.renderResearchOverview();
+    },
+
+    /**
      * Stop of one run written through the bridge, the status read again after it; the refusal's sentence.
      * The overview's own window asks its main window.
      */
-    async writeRunStop(runId: string): Promise<{ ok: true } | { ok: false; text: string }> {
+    async writeRunStop(runId: string, finish = false): Promise<{ ok: true } | { ok: false; text: string }> {
         const L = strings.live;
         const s = researchSession();
         if (!s || s.ended) return { ok: false, text: L.dirBridgeDown };
-        const r = await postRunStop(s.bridge.base, runId);
+        const r = await (finish ? postRunFinish(s.bridge.base, runId) : postRunStop(s.bridge.base, runId));
         // 404 runs.unknown: the run is gone, nothing more to stop.
         if (r.ok || r.status === 404) {
             this.researchStatusAfterWrite(s);

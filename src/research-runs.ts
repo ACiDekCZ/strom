@@ -11,7 +11,7 @@
 
 import {
     LiveAgent, LiveDirection, LiveQueueCounts, LiveQueueItem, LiveRunEnded, LiveRunLimits, LiveRunWire, LiveWorker, RunEndedWhy,
-    DIRECTIONS_MOVE_FEATURE, RUN_AGENTS_FEATURE, RUN_LIMIT_FEATURE, RUN_LINES_FEATURE, RUN_STOP_FEATURE,
+    DIRECTIONS_MOVE_FEATURE, RUN_AGENTS_FEATURE, RUN_LIMIT_FEATURE, RUN_LINES_FEATURE, RUN_STOP_FEATURE, RUN_FINISH_FEATURE,
     researchAgentRef, researchDirectionRef,
 } from './research-link.js';
 import { directionUnstarted } from './research-directions.js';
@@ -43,6 +43,9 @@ export interface LiveRun {
     task?: string;
     lastStep?: string;
     sessions?: number;
+    /** Asked to end (`run.finish`): after its task (`stop`) or at once (`finish`); the task in words. */
+    stop?: 'stop' | 'finish';
+    taskText?: string;
     /** Since when it runs (ISO; '' = not said). */
     since: string;
     state: RunState;
@@ -82,6 +85,8 @@ export const runLinesOn = (features: readonly string[] | null | undefined): bool
 export const runAgentsOn = (features: readonly string[] | null | undefined): boolean => has(features, RUN_AGENTS_FEATURE);
 /** It stops one run through the bridge (`run.stop`). */
 export const runStopOn = (features: readonly string[] | null | undefined): boolean => has(features, RUN_STOP_FEATURE);
+/** It ends one run at once (`runs/stop {finish}`) and says what a run ends on (`run.finish`, spec 157 K3.3). */
+export const runFinishOn = (features: readonly string[] | null | undefined): boolean => has(features, RUN_FINISH_FEATURE);
 /** It takes the most runs at once from the app (`run.limit`). */
 export const runLimitOn = (features: readonly string[] | null | undefined): boolean => has(features, RUN_LIMIT_FEATURE);
 /** It previews and moves tasks into a narrower direction (`directions.move`). */
@@ -105,6 +110,7 @@ export function runOfWire(w: LiveRunWire, workers: LiveWorker[] = []): LiveRun {
         agent: w.agent, agentName: w.agentName, ...(w.model ? { model: w.model } : {}),
         ...(w.session ? { session: w.session } : {}), ...(w.task ? { task: w.task } : {}), ...(w.lastStep ? { lastStep: w.lastStep } : {}),
         ...(w.sessions !== undefined ? { sessions: w.sessions } : {}),
+        ...(w.stop ? { stop: w.stop } : {}), ...(w.taskText ? { taskText: w.taskText } : {}),
         since: w.since, state, ...(wait ? { wait } : {}), workers,
     };
 }

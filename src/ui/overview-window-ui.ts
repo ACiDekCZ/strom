@@ -264,7 +264,7 @@ export const overviewWindowMethods = uiModule({
                 });
             case 'run-stop':
                 // Written here (its bridge); the outcome goes back to the window's Stop.
-                return this.writeRunStop(a.args.run);
+                return this.writeRunStop(a.args.run, a.args.finish === true);
             case 'highlight-end':
                 // Only the highlight the window saw: another one begun here since stays.
                 if (this.evidenceHighlightKind() !== a.args.kind) return false;

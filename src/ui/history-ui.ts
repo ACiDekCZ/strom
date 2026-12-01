@@ -28,7 +28,7 @@ import { shownName } from '../person-name.js';
 import {
     parseLiveBridge, researchSchemeUrl, researchLinkMark, researchUrlMark, cleanText, type LiveStatus, type ResearchActionMark,
     HISTORY_EVENTS_FEATURE, HISTORY_HIDE_FEATURE, HISTORY_FIRST_FEATURE, HISTORY_PLACE_FEATURE, EXPERIMENTS_OFF_FEATURE, EXPERIMENTS_LINK_FEATURE,
-    EXPERIMENTS_SPLIT_FEATURE,
+    EXPERIMENTS_SPLIT_FEATURE, researchDeviceAllows,
 } from '../research-link.js';
 import { storedResearchBridge, announcedResearchScheme } from '../research-device.js';
 import {
@@ -646,7 +646,8 @@ export const historyMethods = uiModule({
             offDone: offDone.has(rid),
             canLinkOn: this.historyCanLinkOn(rid),
             split: this.historySplitNow(rid),
-            canOff: !!status && (status.features ?? []).includes(EXPERIMENTS_OFF_FEATURE),
+            // A search switched off is a research's setting: the computer's (spec 157 K2.2: `experiment`).
+            canOff: !!status && (status.features ?? []).includes(EXPERIMENTS_OFF_FEATURE) && researchDeviceAllows('experiment'),
         };
     },
 
@@ -1028,7 +1029,7 @@ export const historyMethods = uiModule({
         const base = bridgeBase(rid);
         // A satellite writes it through the main window's bridge.
         const main = base ? null : satMainForward();
-        if (!status || !base && !main || !(status.features ?? []).includes(EXPERIMENTS_OFF_FEATURE)) {
+        if (!status || !base && !main || !(status.features ?? []).includes(EXPERIMENTS_OFF_FEATURE) || !researchDeviceAllows('experiment')) {
             if (this.historyCanLinkOn(rid)) this.historyLaunchExperiment('off', which);
             return false;
         }

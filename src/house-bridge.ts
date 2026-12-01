@@ -12,7 +12,7 @@
 
 import type { HouseId } from './types.js';
 import {
-    cleanText, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
+    cleanText, houseDeviceAllows, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
     type HouseFeature, type LiveHouseEstimate, type LiveHouses,
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
@@ -32,9 +32,12 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
 
 // ==================== STATE ====================
 
-/** Whether the research can do this part of house histories (`/status.features`). */
+/**
+ * Whether the research can do this part of house histories (`/status.features`) and it is drawn here: on a device
+ * only what the gateway carries (spec 157, `houseDeviceAllows`).
+ */
 export function houseFeature(features: readonly string[] | null | undefined, name: HouseFeature): boolean {
-    return !!features?.includes(name);
+    return !!features?.includes(name) && houseDeviceAllows(name);
 }
 
 /** `/status.houses` of a status: null without the feature `house` or without a valid state. */

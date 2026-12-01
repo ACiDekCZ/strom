@@ -85,7 +85,7 @@ import {
 import { iconSvg } from '../icons.js';
 import { queueHoldText, waitsText, workingHoldText } from '../research-holds.js';
 import {
-    branchName, focusQueueMoved, personByRefn, queueBranchFilter, queueNextFor, queueNextOffered, queueRowFlash, queueWhyText, setQueueBranchFilter, taskMenuOrders, taskOrderOffered,
+    branchName, focusQueueMoved, personByRefn, queueBranchFilter, queueNextFor, queueNextOffered, queueRowFlash, queueWhyText, setQueueBranchFilter, taskMenuOrders, taskOrderOffered, taskStateOffered,
     taskProblemBox, waitBranchText, workingWhyText,
 } from './research-offline-ui.js';
 import { drawRowMoreBusy } from './row-busy.js';
@@ -6212,7 +6212,9 @@ export const researchUiMethods = uiModule({
             });
             return;
         }
-        const canTask = this.researchLinkAvailable('task');
+        // Set aside / drop / wake through the bridge where the research can (`queue.state`): no mark, a device too.
+        const stateOn = taskStateOffered(s);
+        const canTask = stateOn || this.researchLinkAvailable('task');
         // A task's own place (Do next / To the end) is set through the bridge, no mark.
         const canOrder = taskOrderOffered(s);
         // Narrowed to a branch: each task keeps its place in the whole queue,
@@ -6279,9 +6281,12 @@ export const researchUiMethods = uiModule({
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
             appendQueueNote(text, q, s);
+            const problem = this.taskOrderProblem(q.id);
+            if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
+            if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
             li.appendChild(text);
             if (canTask) {
-                const wake = setResearchActionLabel(el('button', 'link-button live-queue-wake'), r.wake, researchLinkMark('task', { taskDo: 'wake' }));
+                const wake = setResearchActionLabel(el('button', 'link-button live-queue-wake'), r.wake, stateOn ? 'none' : researchLinkMark('task', { taskDo: 'wake' }));
                 wake.type = 'button';
                 wake.onclick = () => this.runLiveTask(q.id, 'wake');
                 li.appendChild(wake);
@@ -6541,7 +6546,9 @@ export const researchUiMethods = uiModule({
     appendQueueSearchRows(ul: HTMLElement, s: LiveSession, list: QueueList, multi: boolean): void {
         const r = strings.research;
         const L = strings.live;
-        const canTask = this.researchLinkAvailable('task');
+        // Set aside / drop / wake through the bridge where the research can (`queue.state`): no mark, a device too.
+        const stateOn = taskStateOffered(s);
+        const canTask = stateOn || this.researchLinkAvailable('task');
         const canOrder = taskOrderOffered(s);
         // Set-aside ones last (the research's order), without a place.
         const items = [...list.items.filter(q => q.state === 'next'), ...list.items.filter(q => q.state === 'parked')];
@@ -6595,7 +6602,7 @@ export const researchUiMethods = uiModule({
                 }
                 li.appendChild(more);
             } else if (parked && canTask) {
-                const wake = setResearchActionLabel(el('button', 'link-button live-queue-wake'), r.wake, researchLinkMark('task', { taskDo: 'wake' }));
+                const wake = setResearchActionLabel(el('button', 'link-button live-queue-wake'), r.wake, stateOn ? 'none' : researchLinkMark('task', { taskDo: 'wake' }));
                 wake.type = 'button';
                 wake.onclick = () => this.runLiveTask(q.id, 'wake');
                 li.appendChild(wake);
@@ -6668,6 +6675,8 @@ export const researchUiMethods = uiModule({
     /** Park / drop / wake a queued task in the research. */
     runLiveTask(task: string, what: 'park' | 'drop' | 'wake'): void {
         this.closeLiveTaskMenu();
+        // Through the bridge where the research can (`queue.state`, spec 157 K1.4): no terminal, a device too.
+        if (taskStateOffered(researchSession())) { void this.changeTaskState(task, what); return; }
         const url = this.activeResearchLink('task', { task, taskDo: what });
         if (url) this.launchResearchLink(url);
     },
@@ -6726,14 +6735,15 @@ export const researchUiMethods = uiModule({
                 };
                 menu.appendChild(item);
             }
-            if (own.length && this.researchLinkAvailable('task')) {
+            if (own.length && (taskStateOffered(s) || this.researchLinkAvailable('task'))) {
                 const sep = el('div', 'context-menu-divider');
                 sep.setAttribute('role', 'separator');
                 menu.appendChild(sep);
             }
         }
-        for (const [what, label] of (this.researchLinkAvailable('task') ? [['park', r.park], ['drop', r.drop]] as const : [])) {
-            const item = setResearchActionLabel(el('div', 'context-menu-item'), label, researchLinkMark('task', { taskDo: what }));
+        const viaBridge = taskStateOffered(s);
+        for (const [what, label] of (viaBridge || this.researchLinkAvailable('task') ? [['park', r.park], ['drop', r.drop]] as const : [])) {
+            const item = setResearchActionLabel(el('div', 'context-menu-item'), label, viaBridge ? 'none' : researchLinkMark('task', { taskDo: what }));
             item.setAttribute('role', 'menuitem');
             item.tabIndex = -1;
             item.dataset.action = what;

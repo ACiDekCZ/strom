@@ -17,7 +17,7 @@ import { strings } from '../strings.js';
 import { TreeId, ResearchTranscripts, ResearchSendMode, StromData } from '../types.js';
 import {
     researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE,
-    confirmSwitchLocked, researchLinkMark, researchUrlMark,
+    confirmSwitchLocked, researchDeviceAllows, researchLinkMark, researchUrlMark,
     booksOn, BOOKS_MIN_TASKS_DEFAULT, BOOKS_SAME_BOOK_DEFAULT, type ResearchHypothesesDecide, type LiveBooksSettings, type SortConfirm,
 } from '../research-link.js';
 import { postBridgeStories, postBridgeHypotheses, postBridgeReadTask, postBridgeBooks, postBridgeCensus, postBridgeIntake, postBridgeSortConfirm, postBridgeRunConfirm,
@@ -251,7 +251,8 @@ export const researchTreeSettingsMethods = uiModule({
      */
     offLineSettingsOffered(treeId: string | null): boolean {
         const link = treeId ? TreeManager.getTreeMetadata(treeId as TreeId)?.research : undefined;
-        if (!link) return false;
+        // The tree's mode outside the lines is a setting: the computer's (spec 157 K2.2: `offline-tree`).
+        if (!link || !researchDeviceAllows('offline-tree')) return false;
         return this.researchModeOf(link.id, link) !== 'archive' && !this.researchAgentAway(link.id, link);
     },
 

@@ -11,7 +11,7 @@ import { inDeviceMode } from './device-mode-ui.js';
 import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
 import { strings } from '../strings.js';
-import { LiveWaiting, inShowcase, researchLinkMark, researchTaskRef } from '../research-link.js';
+import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchTaskRef } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
 import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingDeliver } from '../research-waiting.js';
 import { bookById } from '../research-books.js';
@@ -884,7 +884,8 @@ export const waitingTaskMethods = uiModule({
         const unavailable = auditResearchUnavailable(s);
         const keeping = waitingAuditState(itemKey(s, w.id))?.phase === 'keeping';
         const actions = el('div', 'waiting-audit__actions');
-        if (audit.fix !== 'none') {
+        // A fix (its preview, its undo) is the computer's (spec 157 K2.2: `waiting-fix`); Leave as is stays.
+        if (audit.fix !== 'none' && researchDeviceAllows('waiting-fix')) {
             const fix = el('button', 'waiting-audit__btn', A.auditFix);
             fix.type = 'button';
             fix.dataset.action = 'audit-fix';
@@ -1411,11 +1412,11 @@ export const waitingTaskMethods = uiModule({
         this.researchStatusAfterWrite(s);
         if (result.ok) {
             const A = strings.live.waitingAudit;
-            this.showToast(A.auditKept, 8000, {
+            // Undo works in the toast (§4): "Undoing…", then its end there; on a device (`unkeep` the computer's) no Undo.
+            this.showToast(A.auditKept, 8000, researchDeviceAllows('waiting-fix') ? {
                 kind: 'waiting-audit-kept',
-                // Undo works in the toast (§4): "Undoing…", then its end there.
                 action: { label: strings.live.waitingWrite.undo, work: { label: strings.busy.reverting }, run: () => this.unkeepWaitingAudit(s, w.id) },
-            });
+            } : { kind: 'waiting-audit-kept' });
         } else if (!ok) {
             this.showWaitingAuditRefused(result);
         }

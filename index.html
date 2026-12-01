@@ -7711,6 +7711,8 @@
             font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--research); text-decoration: none; cursor: pointer; min-height: 0;
         }
         button.house-req:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        /* On a device a request the gateway cannot carry (spec 157 K2.2): a sentence, no button. */
+        .house-req-elsewhere { font-size: 12.5px; color: var(--text-light); line-height: 1.4; }
         /* The request's dialog (§2): the houses going with it, at most two more. */
         .house-req-modal fieldset.hrq-with { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
         .house-req-modal .hrq-with legend { padding: 0 0 4px; font-size: 13.5px; font-weight: 600; color: var(--text); }

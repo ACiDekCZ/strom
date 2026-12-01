@@ -14,7 +14,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { manageCan, manageSwitchOn } from '../history-manage.js';
 import { historyPlaceOfferable, historyWaiting, pickHistoryText } from '../history.js';
 import { postBridgePlace, HISTORY_WRITE_TIMEOUT_MS, type HistoryWriteRefusal } from '../history-bridge.js';
-import { HISTORY_PLACE_DIRECT_FEATURE, researchLinkMark, researchUrlMark } from '../research-link.js';
+import { HISTORY_PLACE_DIRECT_FEATURE, researchDeviceAllows, researchLinkMark, researchUrlMark } from '../research-link.js';
 import { uiModule } from './module.js';
 import { runBusy } from './busy.js';
 
@@ -83,7 +83,8 @@ export const historyPlaceMethods = uiModule({
     historyPlaceCanFind(key: string): boolean {
         const d = this.historyManageDrawn();
         const place = d?.payload?.places[key];
-        if (!d?.payload || !historyPlaceOfferable(place)) return false;
+        // A place's history looked up is the computer's for now (spec 157 K2.2: `history-place`).
+        if (!d?.payload || !historyPlaceOfferable(place) || !researchDeviceAllows('history-place')) return false;
         return manageCan(d.env, 'place') && manageSwitchOn(d.payload, d.env, 'places') && !historyWaiting(d.payload, d.env.treeState);
     },
 

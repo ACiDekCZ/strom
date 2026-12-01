@@ -49,7 +49,7 @@ import {
 import { openSentDayPopover } from './waiting-sent-day.js';
 import { WaitingAnswerForm, type WaitingAnswerOutcome } from './waiting-answer-form.js';
 import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-ui.js';
-import { postRunStop } from '../research-runs-write.js';
+import { postRunFinish, postRunStop } from '../research-runs-write.js';
 import { formatLiveClock, formatWaitingSince } from '../live-time.js';
 import { deviceDrafts } from '../device/device-photos.js';
 import type { ViewMode } from '../types.js';
@@ -236,8 +236,14 @@ export function phoneNowTitle(now: readonly DeviceGlanceNow[]): string {
 }
 
 /** What a row of Now says under its task: stopping, paused until a time, or working since a time. */
-export function phoneNowMeta(n: DeviceGlanceNow, o: { stopping: boolean; lang: string; now?: number }): string {
+export function phoneNowMeta(n: DeviceGlanceNow, o: { stopping: boolean; asked?: 'stop' | 'finish'; lang: string; now?: number }): string {
     const r = strings.deviceResearch;
+    // What it ends on, as asked here (spec 157 K3.3): after its task, or at once (its task kept). Asked elsewhere (the
+    // glance does not say how) or without a task: "stopping…".
+    if (o.stopping && o.asked && n.task?.id) {
+        const task = n.task.text ? `${n.task.id} (${n.task.text})` : n.task.id;
+        return o.asked === 'finish' ? strings.live.runEndsNow(task) : strings.live.runStopsAfter(task);
+    }
     if (o.stopping) return r.nowStopping;
     const at = o.now ?? Date.now();
     const clock = (iso: string): string => formatLiveClock(Date.parse(iso), at, o.lang);
@@ -718,6 +724,8 @@ function branchRefusedText(r: DirectionWriteRefused): string {
 
 /** A stop asked here for a run, until the research says it finishes (or it is gone). */
 const stopsAsked = new Set<string>();
+/** How a run was asked here to end (Stop run, End now; spec 157 K3.3): kept while it is at work. */
+const endAsked = new Map<string, 'stop' | 'finish'>();
 /** A move of the order of work on its way (the list shown in it at once); null: none. */
 let orderMoving: string[] | null = null;
 /** The research refused the last write of the lines as being written just now: "linesBusy" until a write goes. */
@@ -1370,6 +1378,7 @@ export const phoneResearchMethods = uiModule({
         readFailed = false;
         treesOpened.clear();
         stopsAsked.clear();
+        endAsked.clear();
         orderMoving = null;
         linesBusy = false;
         waitingHere.clear();
@@ -1563,6 +1572,7 @@ export const phoneResearchMethods = uiModule({
             const atWork = now.some(n => n.run === run);
             if (!atWork || known?.state === 'finishing') stopsAsked.delete(run);
         }
+        for (const run of [...endAsked.keys()]) if (!now.some(n => n.run === run)) endAsked.delete(run);
         const rows: KeyedRow[] = now.map((n, i) => {
             const line = n.line ? g?.lines.find(l => l.id === n.line) : undefined;
             // The queue's own run (10.4): "Queue · agent", the task under it.
@@ -1576,7 +1586,7 @@ export const phoneResearchMethods = uiModule({
                 make: () => makeLineRow('now-menu', false),
                 fill: (row: HTMLElement) => {
                     row.dataset.index = String(i);
-                    fillLineRow(row, { way: n.way, name, task, meta: phoneNowMeta(n, { stopping, lang }), menu: strings.deviceResearch.lineActions, locked: away });
+                    fillLineRow(row, { way: n.way, name, task, meta: phoneNowMeta(n, { stopping, asked: n.run ? endAsked.get(n.run) : undefined, lang }), menu: strings.deviceResearch.lineActions, locked: away });
                     row.classList.toggle('is-stopping', stopping);
                 },
             };
@@ -2148,9 +2158,38 @@ export const phoneResearchMethods = uiModule({
             const run = n.run;
             rows.push({ label: L.stopRun, sub: r.stopSub(computerName()), danger: true, id: 'phone-now-stop', run: () => { void this.phoneStopRun(run, name); } });
         }
+        // "End now" (`run.finish`, spec 157 K3.3): also for a run asked to stop after its task.
+        if (n.run && endAsked.get(n.run) !== 'finish' && features?.runFinish && researchDeviceAllows('run-finish')) {
+            const run = n.run;
+            rows.push({ label: L.runEndNow, sub: L.runEndNowHint, danger: true, id: 'phone-now-finish', run: () => { void this.phoneFinishRun(run); } });
+        }
         if (!rows.length) return;
-        const sub = [name === n.task?.text ? '' : n.task?.text ?? '', phoneNowMeta(n, { stopping, lang: getCurrentLanguage() })].filter(Boolean).join(' · ');
+        const sub = [name === n.task?.text ? '' : n.task?.text ?? '', phoneNowMeta(n, { stopping, asked: n.run ? endAsked.get(n.run) : undefined, lang: getCurrentLanguage() })].filter(Boolean).join(' · ');
         this.presentMenuSheet(name, [{ rows }], { subtitle: sub, overlayClass: 'phone-sheet-overlay' });
+    },
+
+    /** End now (spec 157 K3.3): asked once ("The task in progress stays waiting"), then through the bridge. */
+    async phoneFinishRun(runId: string): Promise<void> {
+        const L = strings.live;
+        const treeId = phoneResearchTreeId();
+        if (!treeId || endAsked.get(runId) === 'finish' || !researchDeviceAllows('run-finish')) return;
+        const ok = await this.showConfirm(L.runEndNowText, L.runEndNowAsk, { confirmLabel: L.runEndNow, cancel: L.runEndNowKeep, variant: 'danger' });
+        if (!ok) return;
+        const was = endAsked.get(runId);
+        endAsked.set(runId, 'finish');
+        stopsAsked.add(runId);
+        this.renderPhoneResearch();
+        const res = await postRunFinish(deviceBridgeBase(treeId), runId);
+        if (!res.ok && res.status !== 404) {
+            if (was) endAsked.set(runId, was);
+            else {
+                endAsked.delete(runId);
+                stopsAsked.delete(runId);
+            }
+            if (res.reason) this.showToast(res.reason, 6000);
+        }
+        this.renderPhoneResearch();
+        void this.refreshPhoneResearch();
     },
 
     /** Stop run (§2 point 3): asked first (as on the computer), then through the bridge; "stopping…" until it finishes. */
@@ -2162,11 +2201,13 @@ export const phoneResearchMethods = uiModule({
         const ok = await this.showConfirm(r.stopText(pc), r.stopAsk(lineName), { confirmLabel: strings.live.stopRun, cancel: r.stopKeep, variant: 'danger' });
         if (!ok) return;
         stopsAsked.add(runId);
+        endAsked.set(runId, 'stop');
         this.renderPhoneResearch();
         const res = await postRunStop(deviceBridgeBase(treeId), runId);
         // 404: the run is gone already, nothing more to stop.
         if (!res.ok && res.status !== 404) {
             stopsAsked.delete(runId);
+            endAsked.delete(runId);
             if (res.reason) this.showToast(res.reason, 6000);
         }
         this.renderPhoneResearch();

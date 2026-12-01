@@ -19,7 +19,7 @@ import {
     confirmHouse, fetchHouse, houseCache, houseFeature, houseStatus, requestHouseStory, type HouseResearch, type HouseStoryWriteResult,
     type HouseWriteResult,
 } from '../house-bridge.js';
-import { houseImportLink, researchDeviceAllows, researchLinkMark, type ResearchStoryDo } from '../research-link.js';
+import { houseImportLink, researchLinkMark, type ResearchStoryDo } from '../research-link.js';
 import { houseStoryTarget } from './story-compare-ui.js';
 import { announcedResearchScheme } from '../research-device.js';
 import { buildHousePage, buildHousePageDocument, housePageFileName, housePageSectionId, housePageSections, type HousePageSectionKey } from '../house-page.js';
@@ -264,7 +264,7 @@ export const housePageMethods = uiModule({
         const materialActions = b ? [
             houseFeature(b.features, 'house.material')
                 ? `<button type="button" class="hp-mini house-attach">${esc(H.attach)}</button>` : '',
-            houseFeature(b.features, 'house.import') && researchDeviceAllows('house')
+            houseFeature(b.features, 'house.import')
                 ? `<button type="button" class="hp-mini house-import">${researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' }))}</button>` : '',
         ].join('') : '';
         const stateHtml = b ? houseStateHtml(row, { lang, answer: true }) + this.houseActionHtml(house) : '';
@@ -700,7 +700,7 @@ export const housePageMethods = uiModule({
     /** "Write the story of the house": only with `house.story` (a research with its agent; never an archive or the demo). */
     houseStoryPossible(): boolean {
         const b = this.houseResearchBridge();
-        return !!b && houseFeature(b.features, 'house.story') && researchDeviceAllows('house-story');
+        return !!b && houseFeature(b.features, 'house.story');
     },
 
     /** Its label with its mark (the AI badge alone): a new version once the house has a story. */
@@ -767,7 +767,7 @@ export const housePageMethods = uiModule({
                 // spec 145 T4: the agent writes the house's story, through the bridge (the AI badge alone).
                 this.houseStoryPossible() ? item('story', this.houseStoryLabel(this.housePageResearch(house)), false, true) : '',
                 houseFeature(b.features, 'house.material') ? item('attach', H.attach) : '',
-                houseFeature(b.features, 'house.import') && researchDeviceAllows('house')
+                houseFeature(b.features, 'house.import')
                     ? item('import', researchActionLabel(H.import, researchLinkMark('house', { houseDo: 'import' })), false, true) : '',
             ].join('') : '',
             canEdit ? [

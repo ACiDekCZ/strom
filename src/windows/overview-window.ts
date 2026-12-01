@@ -386,7 +386,7 @@ export type OverviewAction =
     /** Stop of the tree's "Verifying": the research drops what it has not begun to verify. */
     | { action: 'verify-stop'; args?: Record<string, never> }
     /** Stop of one run (spec 126 U10 §4): it finishes its task and takes no next one. Answers `{ ok }` or `{ ok: false, text }`. */
-    | { action: 'run-stop'; args: { run: string } }
+    | { action: 'run-stop'; args: { run: string; finish?: boolean } }
     /** The main window's highlight of `kind` ends (the changes' filter left none of its people to show). */
     | { action: 'highlight-end'; args: { kind: string } }
     /** Follow live from the overview (it stays open, followed). */
@@ -588,6 +588,8 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             return { action, args: { itemId: a.itemId, ...(a.files ? { files: a.files as File[] } : {}) } };
         }
         case 'run-stop':
+            // "End now" (`finish`, spec 157 K3.3) beside the plain stop.
+            return str(a.run) ? { action, args: { run: a.run, ...(a.finish === true ? { finish: true } : {}) } } : null;
         case 'follow-run':
             return str(a.run) ? { action, args: { run: a.run } } as OverviewAction : null;
         case 'highlight-end':

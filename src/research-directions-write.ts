@@ -431,6 +431,30 @@ export function restoreTaskOrder(base: string, task: string, was: TaskOrderWas):
 }
 
 /** The answer to a growing branch in Awaiting action: add it to a direction, leave it as it is, or do not research it. */
+/** A queued task set aside, dropped or woken (spec 157 K1.4, feature `queue.state`). */
+export type TaskStateDo = 'park' | 'drop' | 'wake';
+/** `/status.features`: a task's state through `POST queue/<T…> {do: park|drop|wake}` (computer and device alike). */
+export const QUEUE_STATE_FEATURE = 'queue.state';
+
+/** The state a task is in after it was written (`task` null when dropped). */
+export type TaskStateWritten = BridgeWriteResult<{ task: LiveQueueItem | null; state: 'parked' | 'dropped' | 'open' | null }>;
+
+const taskStateAnswer = (r: Record<string, unknown>): { task: LiveQueueItem | null; state: 'parked' | 'dropped' | 'open' | null } => {
+    const state = r.state === 'parked' || r.state === 'dropped' || r.state === 'open' ? r.state : null;
+    return { task: sanitizeQueue([r.task], true, true)[0] ?? null, state };
+};
+
+/**
+ * Set a task aside, drop it, or wake it (parked or dropped back into the queue): 409 `queue.doing` (at work),
+ * `queue.state` (not from that state), `queue.permission` (set aside for a decision about an archive: only that
+ * decision on the computer wakes it). Never an answer or a check: those are a person's consent in the terminal.
+ */
+export function setTaskState(base: string, task: string, what: TaskStateDo): Promise<TaskStateWritten> {
+    const ref = researchTaskRef(task);
+    if (!ref || ref !== task || !['park', 'drop', 'wake'].includes(what)) return Promise.resolve(notSent());
+    return researchBridgeWrite(base, 'POST', `queue/${ref}`, { do: what }, taskStateAnswer);
+}
+
 export type BranchWaitingDo = 'line' | 'keep' | 'never';
 
 /** Answer a growing branch (`POST /waiting/W-B-…`); `line` adds it to `line` (or the nearest direction). 404 `waiting.none`: answered already. */

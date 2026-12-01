@@ -240,8 +240,8 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         },
         showVerifyBulkDialog(): void { run('verify-bulk'); },
         // Stop of one run (spec 126 U10 §4): written by the main window (its bridge), its outcome said here.
-        async writeRunStop(runId: string): Promise<{ ok: true } | { ok: false; text: string }> {
-            const a = await port.ask('run-stop', { run: runId }, OVERVIEW_ANSWER_WAIT_MS);
+        async writeRunStop(runId: string, finish = false): Promise<{ ok: true } | { ok: false; text: string }> {
+            const a = await port.ask('run-stop', { run: runId, ...(finish ? { finish: true } : {}) }, OVERVIEW_ANSWER_WAIT_MS);
             if (a && typeof a === 'object' && 'ok' in a) return a as { ok: true } | { ok: false; text: string };
             return { ok: false, text: a === null ? strings.busy.mainWindowSilent : strings.live.runStopFailed };
         },

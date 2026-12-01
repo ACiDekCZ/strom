@@ -11,7 +11,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { houseTitle, type TreeHouse } from '../houses.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { fetchHouse, houseFeature, sendHouseMaterial, type HouseMaterial, type HouseMaterialBody, type HouseResearch, type HouseWriteResult } from '../house-bridge.js';
-import { houseChatLink, houseImportLink, researchDeviceAllows, researchLinkMark } from '../research-link.js';
+import { houseChatLink, houseImportLink, researchLinkMark } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { showToast } from './toast.js';
@@ -146,7 +146,7 @@ export const houseMaterialMethods = uiModule({
             + `<div class="house-mats">${mats.map(m => houseMaterialRowHtml(m, getCurrentLanguage())).join('')}</div>` : '';
         const attach = houseFeature(b.features, 'house.material')
             ? `<button type="button" class="house-research-act house-attach">${esc(s.attach)}</button>` : '';
-        const canImport = houseFeature(b.features, 'house.import') && researchDeviceAllows('house');
+        const canImport = houseFeature(b.features, 'house.import');
         const imp = canImport
             ? `<button type="button" class="house-research-act house-import">${researchActionLabel(s.import, researchLinkMark('house', { houseDo: 'import' }))}</button>` : '';
         const acts = attach || imp ? `<div class="house-research-acts">${attach}${imp}</div>` : '';
@@ -160,7 +160,7 @@ export const houseMaterialMethods = uiModule({
      */
     houseChatPossible(): boolean {
         const b = this.houseResearchBridge();
-        return !!b && houseFeature(b.features, 'house.chat') && researchDeviceAllows('house');
+        return !!b && houseFeature(b.features, 'house.chat');
     },
 
     /** The label of "Discuss with the agent" with its mark (AI + terminal). */

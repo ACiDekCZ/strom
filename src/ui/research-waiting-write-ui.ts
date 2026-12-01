@@ -170,7 +170,9 @@ export const researchWaitingWriteMethods = uiModule({
         if (!s || s.ended || !researchDeviceAllows('waiting-answer')) return NO_WAITING_WRITES;
         // The showcase (spec 143 K4.1): only "Answer" is drawn (greyed, it writes nothing); no other write.
         if (inShowcase()) return { ...NO_WAITING_WRITES, answer: waitingWrites({ features: s.features, accepts: s.accepts }).answer };
-        return waitingWrites({ features: s.features, accepts: s.accepts });
+        const can = waitingWrites({ features: s.features, accepts: s.accepts });
+        // A task's file or a book's images (`PUT media` with the task) stay the computer's (spec 157 K2.2): the rest is drawn.
+        return researchDeviceAllows('waiting-file') ? can : { ...can, file: false, images: false };
     },
 
     /** A new status: its list, with the rows a write moved and the research has not reported yet. */

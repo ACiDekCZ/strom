@@ -18,7 +18,7 @@ import { RowBusy, drawRowMoreBusy, rowBusyStatusEl, type RowBusyMirror, type Row
 import { Person } from '../types.js';
 import {
     LiveDirection, LiveOffLine, LiveQueueItem, LiveWaiting, LiveWorker, OFF_LINE_BRANCHES_FEATURE, OFF_LINE_MODES, OffLineBranch, OffLineMode, QUEUE_NEXT_FEATURE,
-    QUEUE_OWN_FEATURE, sanitizeQueue,
+    QUEUE_OWN_FEATURE, researchDeviceAllows, sanitizeQueue,
 } from '../research-link.js';
 import { uiModule } from './module.js';
 import { LiveSession, el, liveQueueItem, liveSession, overviewViewing, queueHoldNote, queueKindTag, queuePaged, queueNoteText, researchSession } from './research-ui.js';
@@ -27,7 +27,7 @@ import { bookYears } from '../book-blocks.js';
 import { withBusyRetry } from '../research-directions.js';
 import {
     BranchModeWrite, BranchWaitingDo, DirectionWriteRefused, TaskOrderDo, TaskOrderWas, answerBranchWaiting, directionPeopleKept, directionRetryHelps, restoreTaskOrder,
-    sanitizeTaskOrderWas, setBranchMode, setOffLineTree, setTaskOrder,
+    QUEUE_STATE_FEATURE, sanitizeTaskOrderWas, setBranchMode, setOffLineTree, setTaskOrder, setTaskState, type TaskStateDo,
 } from '../research-directions-write.js';
 import { bridgeBase } from './history-ui.js';
 import { QueueList, moveQueueItemFirst, placeQueueItem, placeQueueItemInLists, requestQueueList, retryQueueList } from '../research-queue-pages.js';
@@ -276,6 +276,23 @@ export function growingBranchLine(s: LiveSession, w: LiveWaiting, b: OffLineBran
 /** A task's own place is set here: a research that takes it, its bridge answering, not an archive. */
 export function taskOrderOffered(s: LiveSession | null): boolean {
     return !!s && !s.ended && s.lostSince === null && !!s.features?.includes(QUEUE_OWN_FEATURE) && !!s.caps?.offLineBranches;
+}
+
+/**
+ * Set aside / drop / wake through the bridge (`queue.state`, spec 157 K1.4): no terminal, the same on a device, the
+ * bridge answering. Without it these go through the research's terminal (the link `task`).
+ */
+export function taskStateOffered(s: LiveSession | null): boolean {
+    return !!s && !s.ended && s.lostSince === null && !!s.features?.includes(QUEUE_STATE_FEATURE) && researchDeviceAllows('queue-state');
+}
+
+/** What a refused set aside / drop / wake says at its task. */
+function taskStateRefusedText(r: DirectionWriteRefused): string {
+    const L = strings.live;
+    if (r.errorCode === 'queue.doing') return L.taskStateDoing;
+    if (r.errorCode === 'queue.permission') return L.taskStatePermission;
+    if (r.errorCode === 'queue.state' || r.errorCode === 'queue.none') return L.taskStateWas;
+    return directionRefusedText(r);
 }
 
 /** "Do next" with its exact Undo (`queue.next`): with or without branches, the bridge answering, not an archive. */
@@ -647,6 +664,8 @@ export const researchOffLineMethods = uiModule({
         // Read only: a phone without the bridge, an archive, a bridge not answering (a narrow window with it acts).
         // Read only still unfolds a branch to its tasks, without their ⋯ and the branch's choices.
         const phone = !canWrite;
+        // A branch's mode is the computer's (spec 157 K2.2: `branch-mode`); its tasks keep their ⋯ on a device.
+        const modeWrite = canWrite && researchDeviceAllows('branch-mode');
         const never = b.mode === 'never';
         const open = !never && branchOpen === b.id;
         const row = el('div', `research-offline__branch${never ? ' is-never' : ''}${open ? ' is-open' : ''}`);
@@ -720,9 +739,9 @@ export const researchOffLineMethods = uiModule({
         if (problem) main.appendChild(problemBox(problem));
         if (open) {
             main.appendChild(this.branchTaskList(s, b, canWrite, 'section'));
-            if (canWrite) main.appendChild(this.offLineBranchChoices(s, b, off.mode, canWrite));
+            if (modeWrite) main.appendChild(this.offLineBranchChoices(s, b, off.mode, modeWrite));
         }
-        if (never && !phone && canWrite) {
+        if (never && !phone && modeWrite) {
             const reset = el('button', 'link-button research-offline__reset', L.branchReset);
             reset.type = 'button';
             reset.dataset.do = 'default';
@@ -731,7 +750,7 @@ export const researchOffLineMethods = uiModule({
             main.appendChild(reset);
         }
         row.appendChild(main);
-        if (!phone && !never && canWrite) {
+        if (!phone && !never && modeWrite) {
             const more = el('button', 'live-queue-more research-offline__more', '⋯');
             more.type = 'button';
             more.dataset.branch = b.id;
@@ -1083,7 +1102,7 @@ export const researchOffLineMethods = uiModule({
     async changeBranchMode(b: OffLineBranch, to: BranchModeWrite, opts: { undo?: boolean } = {}): Promise<boolean> {
         this.closeBranchPopups();
         const s = liveSession();
-        if (!s || s.ended || !s.offLine || branchRows.has(b.id) || !this.directionsView(s).canWrite) return false;
+        if (!s || s.ended || !s.offLine || branchRows.has(b.id) || !this.directionsView(s).canWrite || !researchDeviceAllows('branch-mode')) return false;
         const L = strings.live;
         const before = s.offLine.branches.find(x => x.id === b.id) ?? b;
         branchRows.start(b.id, strings.busy.saving, () => { this.redrawDirections(); refocusBranch(b.id); });
@@ -1167,7 +1186,7 @@ export const researchOffLineMethods = uiModule({
                     ?.focus({ preventScroll: true });
             };
             line.appendChild(part(toggle));
-            if (canWrite) {
+            if (canWrite && researchDeviceAllows('branch-mode')) {
                 const remove = el('button', 'link-button research-offline__remove', L.dirBranchRemove);
                 remove.type = 'button';
                 remove.dataset.do = 'remove-branch';
@@ -1275,6 +1294,56 @@ export const researchOffLineMethods = uiModule({
                             if (!ok && taskProblems.get(task)) said(taskProblems.get(task)!);
                             return ok;
                         }),
+                },
+            });
+        }
+        this.researchStatusAfterWrite(s);
+        return true;
+    },
+
+    /**
+     * Set a task aside, drop it or wake it through the bridge (`queue.state`): a toast with Undo (a task set aside or
+     * dropped woken again, a woken one set aside again); a refusal said at the task in plain words, the archive's
+     * decision as the computer's (`queue.permission`).
+     */
+    async changeTaskState(task: string, what: TaskStateDo, opts: { undo?: boolean } = {}): Promise<boolean> {
+        this.closeLiveTaskMenu();
+        const s = researchSession();
+        if (!s || !taskStateOffered(s) || taskRows.has(task)) return false;
+        taskRows.start(task, strings.busy.saving, () => this.renderLivePanel());
+        taskProblems.delete(task);
+        taskRetries.delete(task);
+        this.renderLivePanel();
+        const head = await this.waitingHeadBeforeWrite(s);
+        const r = await withBusyRetry(() => setTaskState(s.bridge.base, task, what));
+        await taskRows.end(task);
+        if (researchSession() !== s || s.ended) return false;
+        if (!r.ok) {
+            taskProblems.set(task, taskStateRefusedText(r));
+            const final = r.errorCode === 'queue.doing' || r.errorCode === 'queue.state' || r.errorCode === 'queue.none'
+                || r.errorCode === 'queue.permission';
+            if (!opts.undo && !final && directionRetryHelps(r)) taskRetries.set(task, () => void this.changeTaskState(task, what));
+            this.renderLivePanel();
+            // Not where it was: the queue as the research has it now.
+            if (r.errorCode === 'queue.state' || r.errorCode === 'queue.none') this.researchStatusAfterWrite(s);
+            return false;
+        }
+        if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);
+        // At once as the bridge said: dropped out of the lists, set aside among the parked, woken among the next.
+        s.queue = r.state === 'dropped' || !r.task ? s.queue.filter(q => q.id !== task)
+            : s.queue.map(q => (q.id === task ? r.task! : q));
+        this.renderLivePanel();
+        if (!opts.undo) {
+            const back: TaskStateDo = what === 'wake' ? 'park' : 'wake';
+            this.showToast(strings.live.taskStateToast[what], 6000, {
+                kind: 'direction',
+                action: {
+                    label: strings.live.dirUndo, work: { label: strings.busy.reverting, sub: task },
+                    run: () => undoInToast(async said => {
+                        const ok = await this.changeTaskState(task, back, { undo: true });
+                        if (!ok && taskProblems.get(task)) said(taskProblems.get(task)!);
+                        return ok;
+                    }),
                 },
             });
         }

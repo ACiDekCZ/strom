@@ -18,7 +18,7 @@ import { houseGroupIds } from '../houses-view.js';
 import {
     HOUSE_WRITE_TIMEOUT_MS, houseFeature, houseStatus, requestHouse, type HouseRequestResult,
 } from '../house-bridge.js';
-import { HOUSE_REQUEST_WITH_MAX, researchDeviceAllows, researchLinkMark, type LiveHouseEstimate, type ResearchActionMark } from '../research-link.js';
+import { HOUSE_REQUEST_WITH_MAX, researchDeviceLinkAllows, researchDeviceState, researchLinkMark, type LiveHouseEstimate, type ResearchActionMark } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
 import type { HouseId } from '../types.js';
 import { researchActionLabel } from './research-open-mark.js';
@@ -186,7 +186,7 @@ export const houseRequestMethods = uiModule({
         return {
             on: !!houseStatus(status)?.on,
             request: houseFeature(b.features, 'house.request'),
-            terminal: researchDeviceAllows('house'),
+            terminal: researchDeviceLinkAllows('house', { houseDo: 'search' }),
         };
     },
 
@@ -203,7 +203,13 @@ export const houseRequestMethods = uiModule({
     /** The action of a house as a link ('' none): `data-house-act` and the tree's house id. */
     houseActionHtml(house: TreeHouse): string {
         const now = this.houseActionNow(house);
-        if (!now) return '';
+        if (!now) {
+            // A device whose gateway cannot start the agent's terminal (spec 157 K2.2): a request that goes through it
+            // is said to be the computer's, no button that ends in an error.
+            const gate = researchDeviceState() ? this.houseActionGate() : null;
+            const there = gate && !gate.terminal ? houseActionOf(this.houseResearchRow(house), { ...gate, terminal: true }) : null;
+            return there ? `<span class="house-req-elsewhere">${esc(strings.device.onlyComputer)}</span>` : '';
+        }
         return `<button type="button" class="house-req" data-house-act="${now.action}" data-house="${esc(house.id)}">${now.html}</button>`;
     },
 

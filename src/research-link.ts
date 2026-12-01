@@ -3379,6 +3379,8 @@ export const RUN_LINES_FEATURE = 'run.lines';
 export const RUN_AGENTS_FEATURE = 'run.agents';
 /** `POST <token>/runs/stop {run}`: stop one run without its terminal. */
 export const RUN_STOP_FEATURE = 'run.stop';
+/** `POST <token>/runs/stop {run, finish: true}` (end at once) and `runs[].stop`/`taskText` (spec 157 K3.3). */
+export const RUN_FINISH_FEATURE = 'run.finish';
 /** `POST <token>/settings/runs {max}`: the most runs at once, written from the app. */
 export const RUN_LIMIT_FEATURE = 'run.limit';
 /** `POST <token>/directions/preview` and `moveTasks` of `POST <token>/directions`: tasks moved into a narrower direction. */
@@ -3424,6 +3426,13 @@ export interface LiveRunWire {
     lastStep?: string;
     /** How many sessions it has had. */
     sessions?: number;
+    /**
+     * Asked to end (`run.finish`, spec 157 K3.3; state `finishing`): `stop` after the task it works on, `finish` at
+     * once (the agent writes what it found and the run ends; the task stays queued). Absent: not asked.
+     */
+    stop?: 'stop' | 'finish';
+    /** The task it works on in words (at most 200 characters), beside `task`. */
+    taskText?: string;
 }
 
 /** `/status.limits`: the most runs at once (`run.parallel`), how many run now, the highest value the research takes. */
@@ -4153,6 +4162,26 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     // in each row of `GET /houses`; an older research sends neither (= not known, not "no").
     'house.located', 'house.lookKnown'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
+
+/**
+ * Whether a part of the houses is drawn here besides the research saying it can (spec 157 K1.1–K1.3, K2.2):
+ * always outside the device mode; on a device what the gateway carries (`device.houses`): the reads, a house
+ * asked for, confirmed, given a memory or files, its story; searching and talking a house over the agent's
+ * (K3.15); the history by itself (a setting) and a research of one's own taken over from files never.
+ */
+export function houseDeviceAllows(name: HouseFeature): boolean {
+    if (!deviceState) return true;
+    switch (name) {
+        case 'house.request': return researchDeviceAllows('house-request');
+        case 'house.confirm': return researchDeviceAllows('house-confirm');
+        case 'house.material': return researchDeviceAllows('house-material');
+        case 'house.story': return researchDeviceAllows('house-story');
+        case 'house.auto': return researchDeviceAllows('houses-auto');
+        case 'house.import': return researchDeviceLinkAllows('house', { houseDo: 'import' });
+        case 'house.chat': return researchDeviceLinkAllows('house', { houseDo: 'chat' });
+        default: return researchDeviceAllows('houses-read');
+    }
+}
 /** `/status.features`: the houses' reads, `/status.houses` and the task kind `house` (`kind=house`, `known=house`). */
 export const HOUSE_FEATURE: HouseFeature = 'house';
 
@@ -5359,6 +5388,8 @@ export function sanitizeRuns(value: unknown): LiveRunWire[] | null {
         const task = researchTaskRef(r.task);
         const lastStep = cleanText(r.lastStep, 200);
         const sessions = asCount(r.sessions);
+        const stop = r.stop === 'stop' || r.stop === 'finish' ? r.stop : null;
+        const taskText = cleanText(r.taskText, 200);
         out.push({
             id, research, agent, agentName: cleanText(r.agentName, 80) || agent, ...(model ? { model } : {}),
             since: Number.isFinite(Date.parse(since)) ? since : '', state,
@@ -5367,7 +5398,7 @@ export function sanitizeRuns(value: unknown): LiveRunWire[] | null {
                 ...(Number.isFinite(Date.parse(pausedSince)) ? { since: pausedSince } : {}),
             } } : {}),
             ...(session ? { session } : {}), ...(task ? { task } : {}), ...(lastStep ? { lastStep } : {}),
-            ...(sessions !== null ? { sessions } : {}),
+            ...(sessions !== null ? { sessions } : {}), ...(stop ? { stop } : {}), ...(taskText ? { taskText } : {}),
         });
     }
     return out;

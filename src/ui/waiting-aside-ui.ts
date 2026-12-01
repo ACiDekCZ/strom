@@ -10,7 +10,7 @@
  */
 
 import { strings } from '../strings.js';
-import { LiveWaiting, MAX_IMAGE_NUMBER, asideFileName, asideWaiting, imageNumber, researchLinkMark, type LiveBookAside } from '../research-link.js';
+import { LiveWaiting, MAX_IMAGE_NUMBER, asideFileName, asideWaiting, imageNumber, researchDeviceAllows, researchLinkMark, type LiveBookAside } from '../research-link.js';
 import { bookById, bookTitle } from '../research-books.js';
 import { withBusyRetry } from '../research-directions.js';
 import { answerBookAside, asideAnswers, asideOutcomeOf, asideWaitingText, type AsideDo, type AsideOutcome } from '../research-aside.js';
@@ -93,6 +93,11 @@ export const waitingAsideMethods = {
             where.appendChild(btn);
         }
         host.appendChild(where);
+        // A book's file set aside is answered on the computer (spec 157 K2.2: `book-aside`): a sentence, no buttons.
+        if (!researchDeviceAllows('book-aside')) {
+            host.appendChild(el('p', 'research-overview__muted research-offline__elsewhere', L.waitBranchElsewhere));
+            return;
+        }
         const down = s.ended || s.lostSince !== null;
         const box = el('div', 'research-offline__wait-actions research-overview__aside-actions');
         const busy = answering.get(w.id);

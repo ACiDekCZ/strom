@@ -179,6 +179,22 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
         expect(wrong).toEqual([]);
     });
 
+    it('each action a refused write names has its gate in the page (K2.2: hidden on a device, not an error)', () => {
+        const ui = sourceFiles(path.join(SRC, 'ui')).map(f => fs.readFileSync(f, 'utf8')).join('\n')
+            + fs.readFileSync(path.join(SRC, 'house-bridge.ts'), 'utf8') + fs.readFileSync(path.join(SRC, 'research-link.ts'), 'utf8');
+        const named = new Set<string>();
+        for (const d of decisions) {
+            if (d.method === 'GET' || d.device !== 'computer' || !ONE_ACTION.test(d.route)) continue;
+            const action = deviceActionOfBridgeWrite(d.method, example(d.route), false, d.body ? JSON.stringify(d.body) : '{}');
+            if (action) named.add(action);
+        }
+        named.add('waiting-file');
+        // `PUT media` from a device goes by `PUT device/media` (the gateway's own); its refusal hides nothing drawn.
+        named.delete('media-send');
+        const ungated = [...named].filter(a => !ui.includes(`researchDeviceAllows('${a}')`));
+        expect(ungated).toEqual([]);
+    });
+
     it('a task\'s file through `PUT media` is its own action, apart from answering what waits', () => {
         expect(deviceActionOfBridgeWrite('PUT', 'media/X1', true)).toBe('waiting-file');
         expect(deviceAllows('waiting-file', ACTIONS, FEATURES)).toBe(false);

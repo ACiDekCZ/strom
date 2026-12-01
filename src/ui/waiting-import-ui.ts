@@ -93,7 +93,8 @@ export const waitingImportMethods = {
         meaning.appendChild(help);
         box.appendChild(meaning);
         host.appendChild(box);
-        if (!researchDeviceAllows('waiting-answer')) {
+        // Taking a branch's files in, or as one's own, is the computer's (spec 157 K2.2: `waiting-import`).
+        if (!researchDeviceAllows('waiting-import')) {
             host.appendChild(el('p', 'research-overview__muted research-offline__elsewhere', L.waitBranchElsewhere));
             return;
         }

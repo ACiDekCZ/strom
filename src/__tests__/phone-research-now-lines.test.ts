@@ -81,6 +81,11 @@ describe('what Now says', () => {
         const paused = phoneNowMeta(at({ paused: { until: '2026-11-25T15:00:00Z' } }), { stopping: false, lang, now: NOW });
         expect(paused).toMatch(/^paused · goes on at \d/);
         expect(phoneNowMeta(at({ paused: { until: '2026-11-25T15:00:00Z' } }), { stopping: true, lang, now: NOW })).toBe(strings.deviceResearch.nowStopping);
+        // As asked here (spec 157 K3.3): after its task, or at once; asked elsewhere: "stopping…".
+        const busy = at({ task: { id: 'T0388', text: 'Sňatek' } });
+        expect(phoneNowMeta(busy, { stopping: true, asked: 'stop', lang, now: NOW })).toBe(strings.live.runStopsAfter('T0388 (Sňatek)'));
+        expect(phoneNowMeta(busy, { stopping: true, asked: 'finish', lang, now: NOW })).toBe(strings.live.runEndsNow('T0388 (Sňatek)'));
+        expect(phoneNowMeta(busy, { stopping: true, lang, now: NOW })).toBe(strings.deviceResearch.nowStopping);
     });
 
     it('nobody at work: never worked on, or when it was last', () => {

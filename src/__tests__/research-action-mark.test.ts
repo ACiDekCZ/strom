@@ -15,6 +15,7 @@ import {
 import { researchActionLabel, researchBridgeActionLabel, researchBridgeAgentLabel, researchLinkFlags } from '../ui/research-open-mark.js';
 import { syncActionMark } from '../ui/research-sync-ui.js';
 import { strings, setLanguage, type Language } from '../strings.js';
+import { houseFeature } from '../house-bridge.js';
 
 const TREE = '0b9e1c2a-4f3d-4c5e-8a7b-1d2e3f4a5b6c';
 
@@ -315,6 +316,22 @@ describe('on a device of the home network (spec 094 §6)', () => {
         expect(researchDeviceAllows('house-confirm')).toBe(true);
         expect(deviceAllows('house-story', [], ['device.houses'])).toBe(true);
         expect(deviceAllows('house-story', [])).toBe(false);
+    });
+
+    it('a house\'s part the research can do is drawn on a device only where the gateway carries it (houseFeature, spec 157 K2.2)', () => {
+        const all = ['house', 'house.request', 'house.confirm', 'house.material', 'house.story', 'house.auto', 'house.import', 'house.chat'] as const;
+        // On the computer the research's features alone.
+        for (const f of all) expect(houseFeature([...all], f)).toBe(true);
+        device([DEVICE_AGENT_START]);
+        for (const f of all) expect(houseFeature([...all], f), f).toBe(false);
+        noteResearchDeviceActions([DEVICE_AGENT_START], 0, [...all, 'device.houses']);
+        for (const f of ['house', 'house.request', 'house.confirm', 'house.material', 'house.story', 'house.chat'] as const) {
+            expect(houseFeature([...all], f), f).toBe(true);
+        }
+        // The setting and one's own research taken over stay the computer's; the research's word still counts.
+        expect(houseFeature([...all], 'house.auto')).toBe(false);
+        expect(houseFeature([...all], 'house.import')).toBe(false);
+        expect(houseFeature(['house'], 'house.request')).toBe(false);
     });
 
     it('with agent.start draws the agent\'s work with the same mark as the computer, and nothing else of the terminal (K3.15)', () => {
