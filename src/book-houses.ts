@@ -163,7 +163,7 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
     for (const e of entries) {
         const h = e.house;
         const out = e.out;
-        if (out.hidden.events || out.hidden.facts || out.hidden.location || out.persons.some(p => p.recent || p.living)) shielded = true;
+        if (out.hidden.events || out.hidden.facts || out.hidden.location || out.persons.some(p => p.recent || p.living) || out.livingLeft) shielded = true;
         const parts: string[] = [`<h3>${esc(houseTitle(h))}</h3>`];
         if (e.name) parts.push(`<div class="book-house-alias"><em>${esc(e.name)}</em></div>`);
         // Its story first (spec 145 T4): the approved text, or a draft printed as the story (T8); its sources among the chapter's notes.

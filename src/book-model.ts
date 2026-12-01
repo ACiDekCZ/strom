@@ -126,7 +126,28 @@ export function chapterRods(index: LineageIndex): Rod[] {
     return big.length ? big : all.filter(r => r.familyIds.length > 0);
 }
 
-export function buildBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex): BookModel {
+/**
+ * A book's text under "Leave out the living" (spec 151 P2, story 4): the tree
+ * without the living (omitLivingForText) and its lineages.
+ */
+export interface BookTextTree {
+    data: StromData;
+    index: LineageIndex;
+}
+
+/**
+ * The book's model. `text` (under "Leave out the living"): the book of the
+ * whole tree or of lineages is the book of `text.data`; any other choice is
+ * made on the whole tree (a living person's ancestors are reached through
+ * the person) and keeps only what `text.data` has (withoutLeftOut).
+ */
+export function buildBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex, text?: BookTextTree): BookModel {
+    if (text && (spec.kind === 'tree' || spec.kind === 'rods')) return buildBookModel(text.data, spec, text.index);
+    const model = buildWholeBookModel(data, spec, prebuilt);
+    return text ? withoutLeftOut(model, text) : model;
+}
+
+function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex): BookModel {
     const index = prebuilt && prebuilt.data === data ? prebuilt : buildLineages(data);
     const labels = rodLabels(index);
     const sel = selection(index, lineageSpec(spec, index));
@@ -226,6 +247,17 @@ export function buildBookModel(data: StromData, spec: BookSelectionSpec, prebuil
         }
     }
 
+    const refs = chapterRefs(data, chapters);
+    for (const g of groups) for (const id of g.rod.memberIds) if (data.persons[id]) refs.personIds.add(id);
+    if (spec.kind !== 'tree' && spec.kind !== 'rods') for (const id of sel.memberIds) refs.personIds.add(id);
+
+    return {
+        index, labels, spec, selection: sel, groups, chapters, chapterOf, ...refs, smallRods, rodGeneration,
+    };
+}
+
+/** Who is in which chapter: as one of the couple, as a child; the people the chapters name. */
+function chapterRefs(data: StromData, chapters: readonly BookChapter[]): Pick<BookModel, 'ownChapter' | 'ownChapters' | 'birthChapter' | 'personIds'> {
     const ownChapters = new Map<PersonId, number[]>();
     const birthChapter = new Map<PersonId, number>();
     const personIds = new Set<PersonId>();
@@ -244,12 +276,39 @@ export function buildBookModel(data: StromData, spec: BookSelectionSpec, prebuil
             if (!birthChapter.has(cid)) birthChapter.set(cid, ch.no);
         }
     }
-    for (const g of groups) for (const id of g.rod.memberIds) if (data.persons[id]) personIds.add(id);
-    if (spec.kind !== 'tree' && spec.kind !== 'rods') for (const id of sel.memberIds) personIds.add(id);
     const ownChapter = new Map<PersonId, number>([...ownChapters].map(([id, list]) => [id, list[0]]));
+    return { ownChapter, ownChapters, birthChapter, personIds };
+}
 
+/**
+ * The model of a choice made on the whole tree, kept to `text` (spec 151 P2,
+ * story 4): only the chapters whose family `text` still has, in the same
+ * order, numbered again, their generations counted from the first one left
+ * (a book of a living person's ancestors starts with the deceased ones), a
+ * chapter without a child left a subchapter, the people and the selection of
+ * `text` only, its lineages.
+ */
+function withoutLeftOut(model: BookModel, text: BookTextTree): BookModel {
+    const t = text.data;
+    const real = (id: PersonId | null | undefined): id is PersonId => !!id && !!t.persons[id] && !t.persons[id].isPlaceholder;
+    const kept = model.chapters.filter(ch => !!t.partnerships[ch.unionId]);
+    const shift = kept.length ? Math.min(...kept.map(ch => ch.gen)) - 1 : 0;
+    const chapters: BookChapter[] = kept.map((ch, i) => {
+        const u = t.partnerships[ch.unionId];
+        const memberId = real(ch.memberId) ? ch.memberId : [u.person1Id, u.person2Id].find(real) ?? null;
+        return { ...ch, no: i + 1, gen: ch.gen - shift, sub: u.childIds.length === 0, memberId };
+    });
+    const chapterOf = new Map<PartnershipId, BookChapter>(chapters.map(ch => [ch.unionId, ch]));
+    const refs = chapterRefs(t, chapters);
+    const sel = model.selection;
+    const inText = (id: PersonId): boolean => !!t.persons[id];
+    const memberIds = sel.memberIds.filter(inText);
+    for (const id of memberIds) refs.personIds.add(id);
+    const selection: Selection = {
+        memberIds, spouseIds: sel.spouseIds.filter(inText), personIds: sel.personIds.filter(inText),
+        familyIds: sel.familyIds.filter(uid => !!t.partnerships[uid]),
+    };
     return {
-        index, labels, spec, selection: sel, groups, chapters, chapterOf, ownChapter, ownChapters,
-        birthChapter, smallRods, personIds, rodGeneration,
+        ...model, index: text.index, labels: rodLabels(text.index), selection, groups: [], chapters, chapterOf, ...refs, smallRods: [],
     };
 }

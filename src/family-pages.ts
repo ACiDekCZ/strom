@@ -172,6 +172,12 @@ export interface PageSet {
     /** The research's history for the timelines (null: none). */
     history: { payload: HistoryPayload; env?: PersonHistoryEnv } | null;
     selection: Selection;
+    /**
+     * "Leave out the living" (spec 151 P2, story 4), a choice reached through a person (a branch, ancestors,
+     * chosen people): the selection made on the whole tree, living people with it; `selection` is its part
+     * the set tells. Its members' links count a branch's generations.
+     */
+    wholeSelection?: Selection;
     protectedTree: ProtectedPersonPageTree;
     /** The lineages with a page, in reading order. */
     rodIds: RodId[];
@@ -409,6 +415,15 @@ export function windowFamilyPages(data: StromData, index: LineageIndex, personId
     return out;
 }
 
+/** A selection made on the whole tree, kept to the people and families of `tree` (the tree without the living). */
+function keptSelection(sel: Selection, tree: StromData): Selection {
+    const kept = (id: PersonId): boolean => !!realPerson(tree, id);
+    return {
+        memberIds: sel.memberIds.filter(kept), spouseIds: sel.spouseIds.filter(kept), personIds: sel.personIds.filter(kept),
+        familyIds: sel.familyIds.filter(uid => !!tree.partnerships[uid]),
+    };
+}
+
 function nameOf(tree: StromData, id: PersonId): string {
     const p = tree.persons[id];
     return p ? shownNameOrEmpty(p) || '?' : '?';
@@ -545,7 +560,13 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     }
     const tree = prot.tree;
     const index = prot.lineages;
-    const sel = selection(index, lineageSpec(spec, index));
+    // "Leave out the living": the whole tree or lineages told from the tree without them; a choice reached
+    // through a person made on the whole tree (a living person's ancestors), then kept to what is left.
+    const throughPerson = !!prot.omit && spec.kind !== 'tree' && spec.kind !== 'rods';
+    const wholeSel = throughPerson ? selection(prot.omit!.whole, lineageSpec(spec, prot.omit!.whole)) : undefined;
+    const sel = wholeSel ? keptSelection(wholeSel, tree) : selection(index, lineageSpec(spec, index));
+    // A choice of a person left out is named without the person (spec 151 P2, story 4).
+    const startLeft = (id: PersonId): boolean => !!prot.omit && prot.living.has(id);
     const rods = setRods(prot, spec, lang);
     const rodIds = rods.map(r => r.id);
     const whole = spec.kind === 'tree';
@@ -568,15 +589,15 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         rodSlug.set(rod.id, intro.slug);
     } else if (spec.kind === 'ancestors') {
         // The ancestors' page (1102 §4.3): the generations of a pedigree.
-        const name = nameOf(tree, spec.person);
-        intro = { slug: uniqueSlug(`predci-${asciiSlug(name)}`, used), kind: 'ancestors', id: spec.person, title: F.ancTitle(name), crumbs: [] };
+        const name = startLeft(spec.person) ? '' : nameOf(tree, spec.person);
+        intro = { slug: uniqueSlug(`predci-${asciiSlug(name)}`, used), kind: 'ancestors', id: spec.person, title: name ? F.ancTitle(name) : S.book.titleAncestorsOnly, crumbs: [] };
     } else if (spec.kind === 'descendants') {
-        const name = nameOf(tree, spec.person);
-        intro = { slug: uniqueSlug(`potomci-${asciiSlug(name)}`, used), kind: 'branch', id: spec.person, title: S.book.titleDescendants(name), crumbs: [] };
+        const name = startLeft(spec.person) ? '' : nameOf(tree, spec.person);
+        intro = { slug: uniqueSlug(`potomci-${asciiSlug(name)}`, used), kind: 'branch', id: spec.person, title: name ? S.book.titleDescendants(name) : S.book.titleDescendantsOnly, crumbs: [] };
     } else if (spec.kind === 'persons' || spec.kind === 'gift' || spec.kind === 'house') {
         // Chosen people (1102 §4.2): their introduction groups them by line; a person's family tree (spec 093 §10) the same, named after the person;
         // a house's family (spec 030 §8, the book's pages) after the house.
-        const title = spec.kind === 'gift' ? S.book.titleGift(nameOf(tree, spec.personId))
+        const title = spec.kind === 'gift' ? (startLeft(spec.personId) ? S.book.titleGiftOnly : S.book.titleGift(nameOf(tree, spec.personId)))
             : spec.kind === 'house' ? autoHouseTitle(tree, spec) : F.selPersons;
         intro = { slug: uniqueSlug(PAGE_SET_HUB_SLUG, used), kind: 'persons', title, crumbs: [] };
     } else if (whole) {
@@ -779,7 +800,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     });
 
     const out: PageSet = {
-        spec, options, history: opts.history ?? null, selection: sel, protectedTree: prot, rodIds, rodLabels: labels,
+        spec, options, history: opts.history ?? null, selection: sel, ...(wholeSel ? { wholeSelection: wholeSel } : {}), protectedTree: prot, rodIds, rodLabels: labels,
         pages, bySlug: new Map(pages.map(p => [p.slug, p])), personSlug, familySlug, rodSlug, rodTimelineSlug, houseSlug, houseIds,
         ...(opts.houseResearch ? { houseResearch: opts.houseResearch } : {}),
         ...(opts.houseMapShots ? { houseMapShots: opts.houseMapShots } : {}),

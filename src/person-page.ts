@@ -15,7 +15,7 @@
 import { mediaSourceId, personMedia, personMediaById, placePersonId } from './media.js';
 import { unionPhotoCaption } from './union-photo.js';
 import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo, FactStatus } from './types.js';
-import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, textPrivacyMode } from './privacy.js';
+import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForText, textPrivacyMode } from './privacy.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
 import {
     computePersonHistory, HistoryPayload, PersonHistoryEnv, LifelineHistoryItem, historySourceLabel, interleaveHistory, residencePoints, HISTORY_KINDS,
@@ -250,8 +250,16 @@ export interface ProtectedPersonPageTree {
     living: ReadonlySet<PersonId>;
     /** People whose approved story has a new version waiting (dropped from the tree). */
     drafts: ReadonlySet<PersonId>;
-    /** The lineages, computed on the data before protection (names stay whole; §3.4 decides per row). */
+    /**
+     * The lineages, computed on the data before protection (names stay whole; §3.4 decides per row); under
+     * "Leave out the living" on the data without them (`omit`).
+     */
     lineages: LineageIndex;
+    /**
+     * "Leave out the living" (spec 151 P2, story 4): `tree` and `lineages` are without the living, who were
+     * judged on the whole tree; `whole` its lineages (a choice reached through a living person starts there).
+     */
+    omit?: { whole: LineageIndex };
     rodLabels: ReadonlyMap<RodId, string>;
     /** The protected tree's houses (spec 030 §12), worked out at the first page that asks (treeHouseIndex). */
     houseIndex?: TreeHouseIndex;
@@ -271,6 +279,11 @@ export interface PersonPageData {
     tree: StromData;
     /** Living people on the page (judged before protection). */
     living: ReadonlySet<PersonId>;
+    /**
+     * The person is living and "Leave out the living" leaves them out (spec 151 P2, story 4): the page has
+     * nothing to show (a sentence says so) and no file of it is saved.
+     */
+    omitted?: true;
     /** Visible history items of the person (empty without the history group). */
     history: readonly LifelineHistoryItem[];
     /** The research is still looking for a place's history. */
@@ -548,7 +561,8 @@ function sortByBirth(ids: readonly PersonId[], tree: StromData): PersonId[] {
 
 /** Protect the whole tree once: privacy of living people, then no research workshop. */
 export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: Date): ProtectedPersonPageTree {
-    // Pages are text: "Leave out the living" names them as "Hide names" does (spec 151 P2).
+    // Pages are text: "Leave out the living" leaves them out (spec 151 P2, story 4), named as "Hide names"
+    // names the living, should anything still name one.
     const privacy = textPrivacyMode(mode);
     const year = now.getFullYear();
     const bounds = inferBirthUpperBounds(data);
@@ -557,12 +571,15 @@ export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: D
         if (!p.isPlaceholder && isLivingPerson(p, year, bounds)) living.add(p.id);
     }
     // Only the living lose sources, excerpts and attachments (K2.7), as in the family book.
-    const tree = applyLivingPrivacy(data, privacy, year, { keepDeceasedSources: true });
+    const protectedTree = applyLivingPrivacy(data, privacy, year, { keepDeceasedSources: true });
+    const omit = mode === 'omit';
+    const tree = omit ? omitLivingForText(protectedTree, living) : protectedTree;
     const drafts = new Set<PersonId>();
     for (const p of Object.values(tree.persons)) if (p.story?.draft) drafts.add(p.id);
     stripResearchWork(tree);
-    const lineages = buildLineages(data);
-    return { tree, privacy, living, drafts, lineages, rodLabels: rodLabels(lineages) };
+    const whole = buildLineages(data);
+    const lineages = omit ? buildLineages(omitLivingForText(data, living)) : whole;
+    return { tree, privacy, living, drafts, lineages, rodLabels: rodLabels(lineages), ...(omit ? { omit: { whole } } : {}) };
 }
 
 /** The page's family: parents, partners, children, siblings (ids in the tree). */
@@ -606,7 +623,7 @@ function participantIds(list: readonly EventParticipant[] | undefined): PersonId
  * (no research) or the caller left out are dropped with their data.
  */
 export function preparePersonPageData(data: StromData, opts: PersonPageOptions, ctx: PersonPageContext = {}): PersonPageData {
-    const prot = ctx.protected && ctx.protected.privacy === opts.privacy
+    const prot = ctx.protected && (ctx.protected.omit ? 'omit' : ctx.protected.privacy) === opts.privacy
         ? ctx.protected : protectPersonPageTree(data, opts.privacy, opts.now);
     const full = prot.tree;
     const id = opts.personId;
@@ -626,6 +643,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
             readOnly: !!ctx.readOnly, browse: !!ctx.browse, canEdit: false, marriageClash: false,
             counts: { history: 0, childEvents: 0, excerpts: 0, materials: 0, pdf: 0, sources: 0, research: 0 },
             participations: [], places: [], geo: {}, rod: null, ancestors: null,
+            ...(prot.omit && prot.living.has(id) ? { omitted: true as const } : {}),
         };
     }
     const person: Person = structuredClone(src);
@@ -3733,6 +3751,7 @@ export function personPageHeaderHtml(page: PersonPageData, opts: PersonPageOptio
 }
 
 function personPageBodyHtml(page: PersonPageData, opts: PersonPageOptions): string {
+    if (page.omitted) return `<article class="pp"><p class="pp-living-note">${esc(getStringsForLang(page.lang).personPage.omitLeft)}</p></article>`;
     const c = makeCtx(page, opts);
     if (!c) return '<article class="pp"></article>';
     const rows = personSourceRows(page.tree, page.personId, c.S, { stories: true }).filter(r => page.tree.sources?.[r.source.id]);

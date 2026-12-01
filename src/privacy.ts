@@ -25,8 +25,8 @@ import { LAST_FOCUSED, oppositeGender } from './model-values.js';
 /**
  * How an output shows the living. 'omit' (spec 151 P2, story 4): the living
  * are not in the output at all — a file leaves them out with their links, a
- * drawing keeps an empty card in their place (`omitAsBlank`), a text names
- * them as 'anonymous' does.
+ * drawing keeps an empty card in their place (`omitAsBlank`), a text is
+ * written from the tree without them (`omitLivingForText`).
  */
 export type PrivacyMode = 'full' | 'initials' | 'anonymous' | 'minimal' | 'omit';
 
@@ -44,7 +44,9 @@ export function isPrivacyMode(value: unknown): value is PrivacyMode {
 /**
  * The mode a text in an output names the living by (spec 151 P2): under
  * 'omit' the strictest of the text modes ('anonymous', "Living person"),
- * which leaves nothing of them; otherwise the mode itself.
+ * which leaves nothing of them; otherwise the mode itself. Under 'omit' a
+ * text leaves the living out first (`omitLivingForText`): the mode is only
+ * the safeguard for what would still name one.
  */
 export function textPrivacyMode(mode: PrivacyMode): Exclude<PrivacyMode, 'omit'> {
     return mode === 'omit' ? 'anonymous' : mode;
@@ -1114,10 +1116,11 @@ export function applyLivingPrivacy(
  * to stand beside goes too. Takes the protected copy (`applyLivingPrivacy`,
  * whose details of the omitted are gone already); returns a new tree.
  */
-export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>): StromData {
+export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>, opts: { dropParticipants?: boolean } = {}): StromData {
     if (omitted.size === 0) return data;
     const src = structuredClone(data);
     const gone = (id: string): boolean => omitted.has(id);
+    if (opts.dropParticipants) dropParticipantsOf(src, gone);
     for (const union of Object.values(src.partnerships)) {
         const out1 = gone(union.person1Id), out2 = gone(union.person2Id);
         if (out1 === out2) continue;
@@ -1162,6 +1165,38 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>)
         if (src.lastFocusDepthDown !== undefined) out.lastFocusDepthDown = src.lastFocusDepthDown;
     }
     return out;
+}
+
+/**
+ * A text output under 'omit' (spec 151 P2, story 4: the living are not in it
+ * at all): `tree` — the data, or its copy protected as 'anonymous' — without
+ * the people of `living` and without any link to them, as a file leaves them
+ * out (omitLivingPersons: a deceased parent of children left keeps them with
+ * a "?" in the place of the partner left out, the app's own form of one known
+ * parent, which a text never names), and the godparents and witnesses who
+ * are left out gone from the events, not written there by name. `living` is
+ * judged on the whole tree before anything is left out (`protectedPersonIds`
+ * of the data): judged again on a tree without them, a parent dated only by
+ * a living child's birth would count as living. Returns a new tree.
+ */
+export function omitLivingForText(tree: StromData, living: ReadonlySet<string>): StromData {
+    if (living.size === 0) return structuredClone(tree);
+    return omitLivingPersons(tree, living, { dropParticipants: true });
+}
+
+/** The participants of every event and wedding who are `gone`, left out (not kept by name). Mutates. */
+function dropParticipantsOf(data: StromData, gone: (id: string) => boolean): void {
+    const keep = <T extends { participants?: { personId?: PersonId }[] }>(holder: T): void => {
+        if (!holder.participants) return;
+        const left = holder.participants.filter(part => !part.personId || !gone(part.personId));
+        if (left.length === holder.participants.length) return;
+        if (left.length) holder.participants = left; else delete holder.participants;
+    };
+    for (const p of Object.values(data.persons)) for (const ev of p.events ?? []) keep(ev);
+    for (const u of Object.values(data.partnerships)) {
+        keep(u);
+        for (const ev of u.events ?? []) keep(ev);
+    }
 }
 
 /**

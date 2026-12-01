@@ -266,6 +266,10 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         titleAncestors: (name: string) => `Przodkowie: ${name}`,
         titleGift: (name: string) => `Rodowód: ${name}`,
         titleDescendants: (name: string) => `Potomkowie: ${name}`,
+        titleAncestorsOnly: 'Przodkowie',
+        titleDescendantsOnly: 'Potomkowie',
+        titleGiftOnly: 'Rodowód',
+        omitNothing: 'W tym wyborze są tylko osoby żyjące, a opcja „Pomiń żyjących” je pomija: nie zostaje nic do pokazania.',
         outlineRod: (label: string, range: string) => `Ród ${label} · rozdz. ${range}`,
         outlineFamilies: (range: string) => `Rodziny · rozdz. ${range}`,
         estimate: (pages: number, persons: number, chapters: number) =>

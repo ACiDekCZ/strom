@@ -128,6 +128,11 @@ export interface HouseOutput {
      * output's choice (`location: false`).
      */
     hidden: { events: number; facts: number; location: boolean; locationBy: HouseLocationHiddenBy | null };
+    /**
+     * "Leave out the living" (`omitLiving`): living people of the tree lived at the house and are left out of
+     * `persons` (the house still counts as one of people of the last ~100 years). Absent otherwise.
+     */
+    livingLeft?: true;
 }
 
 /** Why an output leaves out a house's location (spec 145 T10): by hand at the house, or the output's choice. */
@@ -137,6 +142,11 @@ export type HouseLocationHiddenBy = 'manual' | 'output';
 export interface HouseOutputChoice {
     /** "House location and map": shown (default) or left out for every house of the output. */
     location?: boolean;
+    /**
+     * "Leave out the living" (spec 151 P2, story 4): the living are not among the house's people, holders and
+     * residents at all (not named, not counted).
+     */
+    omitLiving?: boolean;
 }
 
 const yearsOf = (...dates: (string | undefined)[]): number[] =>
@@ -154,10 +164,11 @@ export function houseOutputFilter(house: TreeHouse, research: HouseResearch | nu
     const revealed = new Set(user?.revealInOutputs ?? []);
     const from = ctx.from;
 
-    const persons: HouseOutputPerson[] = house.personIds
+    const all: HouseOutputPerson[] = house.personIds
         .filter(id => data.persons[id] && !data.persons[id].isPlaceholder)
         .map(id => ({ personId: id, living: ctx.living(id), recent: ctx.recent(id) }));
-    const shielded = new Set(persons.filter(p => p.recent || p.living).map(p => p.personId));
+    const persons = choice.omitLiving ? all.filter(p => !p.living) : all;
+    const shielded = new Set(all.filter(p => p.recent || p.living).map(p => p.personId));
     const facts = house.facts.filter(f => !shielded.has(f.personId) && !(f.year !== undefined && f.year >= from));
     const hiddenFacts = house.facts.length - facts.length;
 
@@ -183,8 +194,9 @@ export function houseOutputFilter(house: TreeHouse, research: HouseResearch | nu
         if (inRecent) return null;
         return { item, personId: null, living: false, noYears: false, owned: 'how' in item && item.sources.length > 0 };
     };
-    const holders = (research?.holders ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseHolder> => !!h);
-    const residents = (research?.residents ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseResident> => !!h);
+    const left = (h: HouseOutputHolder<HouseHolder | HouseResident> | null): boolean => !!h && !(choice.omitLiving && h.living);
+    const holders = (research?.holders ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseHolder> => left(h));
+    const residents = (research?.residents ?? []).map(holderOf).filter((h): h is HouseOutputHolder<HouseResident> => left(h));
 
     const loc = user?.location
         ? { lat: user.location.lat, lng: user.location.lng }
@@ -198,6 +210,7 @@ export function houseOutputFilter(house: TreeHouse, research: HouseResearch | nu
     return {
         persons, facts, timeline, holders, residents, location, locationSure, sensitiveHidden,
         hidden: { events: hiddenEvents, facts: hiddenFacts, location: !!loc && !location, locationBy },
+        ...(persons.length < all.length ? { livingLeft: true as const } : {}),
     };
 }
 

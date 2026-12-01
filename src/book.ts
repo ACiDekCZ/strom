@@ -11,7 +11,7 @@
  */
 
 import { HouseId, Partnership, Person, PersonId, PartnershipId, StromData, Story, StoryDraft } from './types.js';
-import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, isRecentPerson, stripResearchWork, textPrivacyMode } from './privacy.js';
+import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, isRecentPerson, omitLivingForText, stripResearchWork, textPrivacyMode } from './privacy.js';
 import { stripMedia } from './attachments.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { getStringsForLang } from './strings.js';
@@ -23,7 +23,7 @@ import { storyCompareHtml } from './story-compare.js';
 import { shownName } from './person-name.js';
 import { buildLineages, type LineageIndex } from './lineage.js';
 import { PersonPageContext } from './person-page.js';
-import { BookChapter, BookModel, buildBookModel } from './book-model.js';
+import { BookChapter, BookModel, BookTextTree, buildBookModel } from './book-model.js';
 import { BookLang, BookOptions, BookParts, autoBookTitle, bookChapterHouses, bookHouseMaps, bookHouseRecent, bookHouses, defaultBookOptions, effectiveBookParts, estimateBook } from './book-options.js';
 import { collectHouses, houseLabel, withResearchNumbers, type TreeHouse } from './houses.js';
 import type { HouseResearch } from './house-bridge.js';
@@ -184,20 +184,44 @@ function bookLiving(data: StromData, year: number): Set<PersonId> {
 
 /**
  * The tree a book is drawn from: the privacy mode, people of the last ~100 years by name only in a book of a
- * house (spec 030 K1.4a), "Living person" in the book's language, not the app's.
+ * house (spec 030 K1.4a), "Living person" in the book's language, not the app's. `omit` ("Leave out the living",
+ * spec 151 P2, story 4): then the living left out of it altogether (omitLivingForText, judged on `data`).
  */
-function protectedBookTree(data: StromData, opts: BookOptions, year: number, living: ReadonlySet<PersonId>): StromData {
+function protectedBookTree(data: StromData, opts: BookOptions, year: number, living: ReadonlySet<PersonId>, omit = false): StromData {
     const tree = applyLivingPrivacy(data, opts.privacy, year, { keepDeceasedSources: true, ...(bookHouseRecent(opts) ? { recentByName: true } : {}) });
     if (opts.privacy === 'anonymous' || opts.privacy === 'minimal') {
         const S = getStringsForLang(opts.lang);
         for (const id of living) { const p = tree.persons[id]; if (p) p.firstName = S.privacy.livingPerson; }
     }
-    return tree;
+    return omit ? omitLivingForText(tree, living) : tree;
 }
 
-/** The title page's automatic title and period, from the protected tree (one rule for the book and its dialog). */
+/** The tree without the living a book under "Leave out the living" tells (its families, lineages, people). */
+function bookTextTree(data: StromData, living: ReadonlySet<PersonId>): BookTextTree {
+    const text = omitLivingForText(data, living);
+    return { data: text, index: buildLineages(text) };
+}
+
+/** The person a book of one person starts from (ancestors, descendants, a person's family tree), or null. */
+function startPerson(spec: BookOptions['selection']): PersonId | null {
+    if (spec.kind === 'ancestors' || spec.kind === 'descendants') return spec.person;
+    if (spec.kind === 'gift') return spec.personId;
+    return null;
+}
+
+/**
+ * The title page's automatic title and period, from the protected tree (one rule for the book and its dialog).
+ * A book of a living person under "Leave out the living" (`omit`) is named without the person: "Ancestors".
+ */
 function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model: BookModel, living: ReadonlySet<PersonId>,
-    index: LineageIndex, treeName: string | undefined): { title: string; period: string } {
+    index: LineageIndex, treeName: string | undefined, omit = false): { title: string; period: string } {
+    const start = startPerson(opts.selection);
+    if (omit && start && living.has(start)) {
+        const B = getStringsForLang(opts.lang).book;
+        const kind = opts.selection.kind;
+        const title = kind === 'ancestors' ? B.titleAncestorsOnly : kind === 'descendants' ? B.titleDescendantsOnly : B.titleGiftOnly;
+        return { title, period: protectedPeriod(tree, model) };
+    }
     // A house's name after the farm stays out under privacy where people of the last ~100 years lived (spec 030 §10).
     const titleData = ((opts.selection.kind === 'ancestors' || opts.selection.kind === 'descendants')
         && living.has(opts.selection.person) || opts.selection.kind === 'house') && opts.privacy !== 'full' ? tree : data;
@@ -210,12 +234,13 @@ function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model:
  * cover): the same protected tree as the book, so the dialog never shows a name or a year the book leaves out.
  */
 export function bookTitlePage(data: StromData, bookOptions: BookOptions, env: Pick<BookBuildEnv, 'index' | 'treeName' | 'now'> = {}): { title: string; period: string } {
+    const omit = bookOptions.privacy === 'omit';
     const options: BookOptions = { ...bookOptions, privacy: textPrivacyMode(bookOptions.privacy) };
     const year = (env.now ?? new Date()).getFullYear();
     const index = env.index && env.index.data === data ? env.index : buildLineages(data);
-    const model = buildBookModel(data, options.selection, index);
     const living = bookLiving(data, year);
-    return titlePageOf(data, protectedBookTree(data, options, year, living), options, model, living, index, env.treeName);
+    const model = buildBookModel(data, options.selection, index, omit ? bookTextTree(data, living) : undefined);
+    return titlePageOf(data, protectedBookTree(data, options, year, living, omit), options, model, living, index, env.treeName, omit);
 }
 
 /**
@@ -283,8 +308,10 @@ export async function buildFamilyBookAsync(
 }
 
 export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions, env: BookBuildEnv = {}): Generator<BookStep, string, void> {
-    // A book is text: "Leave out the living" names them as "Hide names" does (spec 151 P2).
+    // A book is text: "Leave out the living" tells the tree without them (spec 151 P2, story 4), named as
+    // "Hide names" names the living, should anything still name one.
     const resolved = resolveBookOptions(options);
+    const omit = resolved.privacy === 'omit';
     const opts: BookOptions = { ...resolved, privacy: textPrivacyMode(resolved.privacy) };
     const lang = opts.lang;
     const S = getStringsForLang(lang);
@@ -299,12 +326,16 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         ...(env.hasHistory !== undefined ? { hasHistory: env.hasHistory } : {}),
         ...(env.finishedHouses ? { finishedHouses: env.finishedHouses } : {}),
     };
-    const parts = effectiveBookParts(data, opts, partsEnv);
-    const model = buildBookModel(data, opts.selection, index);
+    const asked = effectiveBookParts(data, opts, partsEnv);
 
-    // Who is living is judged on the data before protection (the protection strips the very dates it reads).
+    // Who is living is judged on the data before protection (the protection strips the very dates it reads),
+    // and on the whole tree: never again on the tree without the living.
     const bounds = inferBirthUpperBounds(data);
     const living = bookLiving(data, year);
+    const model = buildBookModel(data, opts.selection, index, omit ? bookTextTree(data, living) : undefined);
+    // Nothing left once the living are left out (spec 151 P2, story 4): a sentence instead of the chapters, no indexes.
+    const nothingLeft = omit && ![...model.personIds].some(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
+    const parts: BookParts = nothingLeft ? { ...asked, index: false, houseIndex: false } : asked;
 
     // A book of a house: people of the last ~100 years by name and role only, in the whole book (spec 030 K1.4a).
     const byName = bookHouseRecent(opts);
@@ -312,7 +343,7 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
     if (byName) for (const p of Object.values(data.persons)) if (isRecentPerson(data, p, year, bounds)) recent.add(p.id);
 
     // Privacy before anything is rendered; only the living lose their sources (as on the person page).
-    let tree = protectedBookTree(data, opts, year, living);
+    let tree = protectedBookTree(data, opts, year, living, omit);
     // New versions of stories wait in the research's workshop: kept aside for the screen, gone from the tree.
     const personDrafts = new Map<PersonId, StoryDraft>();
     const coupleDrafts = new Map<PartnershipId, StoryDraft>();
@@ -366,7 +397,7 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
     const hctx = parts.houses || parts.houseIndex ? housePrivacyContext(data, now) : null;
     const houseEntry = (house: TreeHouse): BookHouseChapterEntry => {
         const research = env.houseResearch?.(house) ?? null;
-        const out = houseOutputFilter(house, research, data, now, hctx ?? undefined);
+        const out = houseOutputFilter(house, research, data, now, hctx ?? undefined, omit ? { omitLiving: true } : {});
         return {
             house, research,
             name: tree.houses?.[house.id]?.name?.trim() ?? '',
@@ -430,6 +461,8 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
             chapters.push(familyChapterHtml(ch, ctx));
         }
         body.push(`<section class="book-sheet book-families"><h2>${esc(B.families)}</h2>${chapters.join('')}</section>`);
+    } else if (nothingLeft) {
+        body.push(`<section class="book-sheet book-families"><p class="book-omit-empty">${esc(B.omitNothing)}</p></section>`);
     }
     // Named pages need a name for every index, even of a group without chapters.
     const rodCss = rodPagesCss(model.groups.map((g, i) => heads[i] ?? B.rodName(g.label)));
@@ -456,11 +489,11 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
 
     // ── The front: the title page and the contents ──
     // The title page's title and period from the protected tree, as the dialog shows them (bookTitlePage).
-    const titlePage = titlePageOf(data, tree, opts, model, living, index, env.treeName);
+    const titlePage = titlePageOf(data, tree, opts, model, living, index, env.treeName, omit);
     const title = opts.title?.trim() || titlePage.title;
     const period = titlePage.period;
     const persons = [...model.personIds].filter(id => tree.persons[id] && !tree.persons[id].isPlaceholder).length;
-    const meta = [B.persons(persons)];
+    const meta = nothingLeft ? [] : [B.persons(persons)];
     const front = `<section class="book-sheet book-front book-title-page" id="book-title-page"><div class="book-kicker">${esc(B.subtitle)}</div>`
         + `<h1>${esc(title)}</h1>${period ? `<div class="book-title-sub">${esc(period)}</div>` : ''}<hr class="book-rule">`
         + `<div class="book-title-meta">${esc(meta.join(' · '))}${env.dateLabel ? `<br>${esc(env.dateLabel)}` : ''}</div></section>`;

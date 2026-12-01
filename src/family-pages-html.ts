@@ -173,7 +173,9 @@ const housePrivacyOfSet = new WeakMap<PageSet, HousePrivacyContext>();
 
 function setHousePrivacy(set: PageSet): HousePrivacyContext {
     let privacy = housePrivacyOfSet.get(set);
-    if (!privacy) housePrivacyOfSet.set(set, privacy = housePrivacyContext(set.protectedTree.lineages.data, set.options.now));
+    // Who is living judged on the whole tree, also when the set leaves them out.
+    const data = (set.protectedTree.omit?.whole ?? set.protectedTree.lineages).data;
+    if (!privacy) housePrivacyOfSet.set(set, privacy = housePrivacyContext(data, set.options.now));
     return privacy;
 }
 
@@ -211,6 +213,7 @@ function housePageHtml(r: Render, page: SetPage): string {
     const privacy = setHousePrivacy(set);
     const body = buildHousePage(prot.tree, shown.house, set.houseResearch?.get(shown.house.id) ?? null, 'file', {
         lang: set.options.lang, now: set.options.now, names: prot.tree, privacy,
+        ...(set.options.privacy === 'omit' ? { privacyMode: 'omit' as const } : {}),
         mapShots: set.houseMapShots?.get(shown.house.id) ?? null,
         webPhotos: set.webPhotos !== false,
         ...(set.houseStoriesLiving === false ? { storyLiving: false } : {}),
@@ -275,7 +278,10 @@ function makeRender(set: PageSet, mode: 'file' | 'app', opts: PageSetHtmlOptions
     const prot = set.protectedTree;
     const lang = set.options.lang;
     const S = getStringsForLang(lang);
-    const model = buildBookModel(prot.lineages.data, set.spec, prot.lineages);
+    // "Leave out the living": the model of the tree without them (a choice through a person made on the whole tree, kept to it).
+    const model = prot.omit
+        ? buildBookModel(prot.omit.whole.data, set.spec, prot.omit.whole, { data: prot.lineages.data, index: prot.lineages })
+        : buildBookModel(prot.lineages.data, set.spec, prot.lineages);
     const parts = Object.fromEntries(BOOK_PART_KEYS.map(k => [k, true])) as BookParts;
     const linkTo = (target: BookLinkTarget): string | null => {
         const slug = targetSlug(set, target);
@@ -354,8 +360,8 @@ function rodPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
 }
 
 function branchPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
-    const sel = r.set.selection;
-    const line = branchPageLine(ctx, page.id as PersonId, sel.memberIds, sel.spouseIds, page.title);
+    const sel = r.set.wholeSelection ?? r.set.selection;
+    const line = branchPageLine(ctx, page.id as PersonId, sel.memberIds, sel.spouseIds, page.title, r.set.protectedTree.omit?.whole.data);
     return `${pageLineHeadHtml(line, ctx)}${pageLineGenerationsHtml(line, ctx)}${teaserHtml(r, true)}`;
 }
 
@@ -481,7 +487,11 @@ function ancestorsPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     const rootId = page.id as PersonId;
     const spec = set.spec;
     const depth = spec.kind === 'ancestors' && typeof spec.generations === 'number' ? spec.generations : undefined;
-    const gens = ancestorSlots(tree, rootId, depth);
+    // "Leave out the living" (spec 151 P2, story 4): the pedigree of the whole tree, its ancestors the page's tree
+    // keeps; a place is "unknown" only where the whole tree has nobody, a generation without anyone kept left out.
+    const whole = prot.omit ? ancestorSlots(prot.omit.whole.data, rootId, depth) : null;
+    const gens = whole ? whole.map(g => g.filter(a => !!tree.persons[a.id] && !tree.persons[a.id].isPlaceholder)) : ancestorSlots(tree, rootId, depth);
+    const wholeK = whole ? new Set(whole.flat().map(a => a.k)) : null;
     const n = depth ?? Math.max(0, gens.length - 1);
     let last = 0;
     gens.forEach((g, i) => { if (g.length) last = i; });
@@ -511,7 +521,7 @@ function ancestorsPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
             const rel = g === 0 ? '' : esc(F.ancRel(kekulePath(k)));
             if (!id) {
                 // A missing ancestor only where the child is known (§4.3).
-                if (!prevK.has(k >> 1)) continue;
+                if (!prevK.has(k >> 1) || wholeK?.has(k)) continue;
                 const gk: 'm' | 'f' = k % 2 === 0 ? 'm' : 'f';
                 rows.push(`<div class="sp-anc-row sp-anc-row--none"><span class="sp-anc-rel">${rel}</span>`
                     + `<span class="sp-anc-main"><span class="sp-anc-unk">${esc(F.ancUnknown[gk])}</span></span></div>`);
@@ -527,6 +537,7 @@ function ancestorsPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
                 + `<span class="sp-anc-rod">${esc(rodOfAnc(id))}</span></span></div>`);
         }
         const places = first;
+        if (whole && !rows.length) continue;
         const head = `<h2 class="sp-gen-h sp-anc-h"><span class="sp-roman">${roman(g + 1)}</span><span class="sp-anc-gt">${esc(F.ancGen(g + 1))}</span>`
             + `${g > 0 ? `<span class="sp-gen-meta">${esc(F.ancOf(slots.length, places))}</span>` : ''}</h2>`;
         const list = `<div class="sp-anc-list">${rows.join('')}</div>`;
@@ -1920,6 +1931,18 @@ function personPageOpts(r: Render, page: SetPage): PersonPageOptions {
     };
 }
 
+/** "Leave out the living" left nobody of the set's choice (spec 151 P2, story 4). */
+function nothingLeft(set: PageSet): boolean {
+    if (!set.protectedTree.omit) return false;
+    const tree = set.protectedTree.tree;
+    return !set.selection.personIds.some(id => tree.persons[id] && !tree.persons[id].isPlaceholder);
+}
+
+/** The introduction of a set with nobody left: its title and a sentence, not empty counts. */
+function nothingLeftHtml(r: Render, page: SetPage): string {
+    return `<header class="sp-head"><h1 class="sp-h1">${esc(page.title)}</h1><p class="sp-sub">${esc(r.S.book.omitNothing)}</p></header>`;
+}
+
 /** One page's content inside its section (the breadcrumbs, the blocks, the footer). */
 function pageInnerHtml(r: Render, page: SetPage): string {
     const crumbs = crumbsHtml(r, page);
@@ -1932,7 +1955,8 @@ function pageInnerHtml(r: Render, page: SetPage): string {
     }
     const ctx: BookCtx = { ...r.base, idPrefix: page.slug };
     let body = '';
-    if (page.kind === 'rod') body = rodPageHtml(r, page, ctx);
+    if (nothingLeft(r.set) && page.slug === r.set.pages[0]?.slug) body = nothingLeftHtml(r, page);
+    else if (page.kind === 'rod') body = rodPageHtml(r, page, ctx);
     else if (page.kind === 'branch') body = branchPageHtml(r, page, ctx);
     else if (page.kind === 'hub') body = hubPageHtml(r, page, ctx);
     else if (page.kind === 'persons') body = personsHubHtml(r, page, ctx);

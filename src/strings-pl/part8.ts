@@ -825,6 +825,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             foster: { m: 'ojciec zastępczy', f: 'matka zastępcza', u: 'rodzic zastępczy' },
         },
         livingNote: 'Osoba żyjąca. Dalsze dane nie są podawane w pliku.',
+        omitLeft: 'Opcja „Pomiń żyjących” pomija tę osobę: strona nie ma nic do pokazania i plik nie jest zapisywany.',
         media: {
             title: 'Obrazy i dokumenty',
             images: (n: number) => `Dołącz obrazy (${n})`,

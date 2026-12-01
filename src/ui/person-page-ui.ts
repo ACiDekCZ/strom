@@ -1499,6 +1499,7 @@ export const personPageMethods = uiModule({
                     <span class="ppx-size-hint">${esc(X.sizeHint)}</span>
                     <span class="ppx-size-large" id="ppx-size-large" hidden>${esc(M.big)}</span>
                 </div>
+                <p class="ppx-note ppx-omit" id="ppx-omit" hidden>${esc(P.omitLeft)}</p>
                 <div class="buttons">
                     <span class="ppx-remember">${esc(X.remember)}</span>
                     ${footer}
@@ -1521,6 +1522,10 @@ export const personPageMethods = uiModule({
             const size = estimatePersonPageSize(page, opts);
             (overlay.querySelector('#ppx-size-mb') as HTMLElement).textContent = X.size(personPageSizeMb(size.bytes, getCurrentLanguage()), size.images);
             (overlay.querySelector('#ppx-size-large') as HTMLElement).hidden = size.bytes <= LARGE_BYTES;
+            // A living person under "Leave out the living" (spec 151 P2, story 4): no page to save, a sentence says why.
+            const off = !!page.omitted;
+            (overlay.querySelector('#ppx-omit') as HTMLElement).hidden = !off;
+            overlay.querySelectorAll<HTMLButtonElement>('[data-ppx="save"], [data-ppx="share"]').forEach(b => { b.disabled = off; });
         };
         const remember = (): void => {
             // A page without living people offers no choice: keep the one remembered before.
@@ -1529,7 +1534,7 @@ export const personPageMethods = uiModule({
             });
         };
         const build = (): { html: string; name: string; title: string } | null => {
-            if (!current) return null;
+            if (!current || current.page.omitted) return null;
             const html = buildPersonPageDocument(current.page, current.opts);
             const p = current.page.tree.persons[current.page.personId];
             return { html, name: personPageFileName(current.page), title: p ? shownName(p) : P.title };

@@ -34,7 +34,7 @@ import type {
 import type { HouseStoryText } from './house-bridge.js';
 import { storyProseHtml } from './story-text.js';
 import type { LiveHouseLayer } from './research-link.js';
-import { houseFacts, houseLabel, houseTitle, type HouseFact, type TreeHouse } from './houses.js';
+import { generationsOf, houseFacts, houseLabel, houseTitle, type HouseFact, type TreeHouse } from './houses.js';
 import { houseKey } from './places.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext } from './house-privacy.js';
 import { applyLivingPrivacy, namedAsLiving, textPrivacyMode, type PrivacyMode } from './privacy.js';
@@ -101,7 +101,8 @@ export interface HousePageOptions {
     /**
      * The saved page of one house (spec 151 §7, K2.4): the mode of the protection of the living, which names the
      * living and the people of the last ~100 years alike (their other details stay out, K1.4a). None: the living
-     * by initials, the others of those years by their name.
+     * by initials, the others of those years by their name. 'omit' (also a set of family pages, beside `names`):
+     * the living are not on the page at all, nor counted (spec 151 P2, story 4).
      */
     privacyMode?: PrivacyMode;
     /**
@@ -384,8 +385,10 @@ function makeCtx(data: StromData, house: TreeHouse, research: HouseResearch | nu
     const S = getStringsForLang(opts.lang);
     const app = mode === 'app';
     const pctx = opts.privacy ?? housePrivacyContext(data, opts.now);
-    const out = app ? null : houseOutputFilter(house, research, data, opts.now, pctx, opts.location === false ? { location: false } : {});
-    const recentHouse = !!out && (out.persons.some(p => p.recent || p.living)
+    // "Leave out the living" (spec 151 P2, story 4): the living are not among the house's people at all.
+    const choice = { ...(opts.location === false ? { location: false } : {}), ...(opts.privacyMode === 'omit' ? { omitLiving: true } : {}) };
+    const out = app ? null : houseOutputFilter(house, research, data, opts.now, pctx, choice);
+    const recentHouse = !!out && (out.persons.some(p => p.recent || p.living) || !!out.livingLeft
         || house.facts.some(f => f.year !== undefined && f.year >= pctx.from));
     return {
         mode, app, lang: opts.lang, H: S.houses, P: S.houses.page,
@@ -476,7 +479,9 @@ function heroHtml(c: Ctx): string {
     const facts: [string, string][] = [[P.factTown, esc(district ? `${house.ref.town} (${district})` : house.ref.town)]];
     if (parish) facts.push([P.factParish, esc(parish)]);
     const persons = c.out ? c.out.persons.length : house.persons;
-    const tree = P.treeLine(periodText(c), house.generations, persons);
+    // The living left out (spec 151 P2, story 4): neither counted nor their generation.
+    const generations = c.out?.livingLeft ? generationsOf(c.data, new Set(c.out.persons.map(p => p.personId))) : house.generations;
+    const tree = P.treeLine(periodText(c), generations, persons);
     if (tree) facts.push([P.factTree, esc(tree)]);
     const state = c.app ? c.opts.app?.stateHtml ?? '' : '';
     if (state) facts.push([P.factResearch, `<span class="hp-state">${state}</span>`]);

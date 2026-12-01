@@ -1047,6 +1047,8 @@ export interface PageLine {
     memberIds: PersonId[];
     spouseIds: PersonId[];
     generation: ReadonlyMap<PersonId, number>;
+    /** The root is left out ("Leave out the living", spec 151 P2): the members are its descendants only. */
+    rootLeft?: true;
 }
 
 function realIn(ctx: BookCtx, id: PersonId | undefined | null): boolean {
@@ -1073,24 +1075,35 @@ export function rodPageLine(rod: Rod, ctx: BookCtx, title?: string): PageLine {
  * A branch (§1.6) as its page lays it out: the generations counted from the
  * root through the members' parent and child links (descendants: I = the
  * ancestor; the children of daughters included, as the selection has them).
+ * `whole` ("Leave out the living", spec 151 P2): the links counted on the
+ * whole tree, `memberIds` the whole selection's; the line keeps those the
+ * page's tree has, its generations from I again when the root is left out.
  */
-export function branchPageLine(ctx: BookCtx, rootId: PersonId, memberIds: readonly PersonId[], spouseIds: readonly PersonId[], title: string): PageLine {
+export function branchPageLine(ctx: BookCtx, rootId: PersonId, memberIds: readonly PersonId[], spouseIds: readonly PersonId[], title: string,
+    whole?: StromData): PageLine {
     const members = new Set(memberIds);
-    const generation = new Map<PersonId, number>([[rootId, 1]]);
+    let generation = new Map<PersonId, number>([[rootId, 1]]);
     const queue: PersonId[] = [rootId];
     for (let i = 0; i < queue.length; i++) {
         const id = queue[i];
-        const p = person(ctx, id);
+        const p = whole ? whole.persons[id] : person(ctx, id);
         if (!p) continue;
         for (const n of [...p.childIds, ...p.parentIds]) {
             if (members.has(n) && !generation.has(n)) { generation.set(n, generation.get(id)! + 1); queue.push(n); }
         }
     }
+    const kept = memberIds.filter(id => realIn(ctx, id) && generation.has(id));
+    const rootLeft = !!whole && !realIn(ctx, rootId);
+    if (rootLeft && kept.length) {
+        const shift = Math.min(...kept.map(id => generation.get(id)!)) - 1;
+        generation = new Map(kept.map(id => [id, generation.get(id)! - shift]));
+    }
     return {
         kind: 'branch', rootId, title,
-        memberIds: memberIds.filter(id => realIn(ctx, id) && generation.has(id)),
+        memberIds: kept,
         spouseIds: spouseIds.filter(id => realIn(ctx, id)),
         generation,
+        ...(rootLeft ? { rootLeft: true as const } : {}),
     };
 }
 
@@ -1216,7 +1229,7 @@ export function pageLineHeadHtml(line: PageLine, ctx: BookCtx): string {
     const gens = new Set(line.memberIds.map(id => line.generation.get(id) ?? 1)).size;
     const stats = [
         period ? `<span class="sp-stat"><strong>${period.from}–${period.to}</strong></span>` : '',
-        line.rod ? statHtml(F.nMembers(line.rod.realMemberCount)) : statHtml(F.nDesc(Math.max(0, line.memberIds.length - 1))),
+        line.rod ? statHtml(F.nMembers(line.rod.realMemberCount)) : statHtml(F.nDesc(Math.max(0, line.memberIds.length - (line.rootLeft ? 0 : 1)))),
         statHtml(F.nSpouses(line.rod ? line.rod.realSpouseCount : line.spouseIds.length)),
         statHtml(F.nGens(gens)),
         statHtml(F.nFams(lineFamilyCount(line, ctx))),

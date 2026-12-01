@@ -539,6 +539,10 @@ const stringsEN = {
         titleAncestors: (name: string) => `Ancestors of ${name}`,
         titleGift: (name: string) => `Family tree of ${name}`,
         titleDescendants: (name: string) => `Descendants of ${name}`,
+        titleAncestorsOnly: 'Ancestors',
+        titleDescendantsOnly: 'Descendants',
+        titleGiftOnly: 'Family tree',
+        omitNothing: 'Only living people are in this choice, and "Leave out the living" leaves them out: nothing is left to show.',
         outlineRod: (label: string, range: string) => `${label} family line · ch. ${range}`,
         outlineFamilies: (range: string) => `Families · ch. ${range}`,
         estimate: (pages: number, persons: number, chapters: number) =>
@@ -11534,6 +11538,7 @@ const stringsEN = {
             foster: { m: 'foster father', f: 'foster mother', u: 'foster parent' },
         },
         livingNote: 'Living person. No further details are given in the file.',
+        omitLeft: '"Leave out the living" leaves this person out: the page has nothing to show and no file is saved.',
         media: {
             title: 'Images and documents',
             images: (n: number) => `Attach images (${n})`,
@@ -14627,6 +14632,10 @@ const stringsCZ: StringsType = {
         titleAncestors: (name: string) => `Předci: ${name}`,
         titleGift: (name: string) => `Rodokmen: ${name}`,
         titleDescendants: (name: string) => `Potomci: ${name}`,
+        titleAncestorsOnly: 'Předci',
+        titleDescendantsOnly: 'Potomci',
+        titleGiftOnly: 'Rodokmen',
+        omitNothing: 'Ve výběru jsou jen žijící osoby a volba „Vynechat žijící“ je vynechává: nezbývá nic k zobrazení.',
         outlineRod: (label: string, range: string) => `Rod ${label} · kap. ${range}`,
         outlineFamilies: (range: string) => `Rodiny · kap. ${range}`,
         estimate: (pages: number, persons: number, chapters: number) =>
@@ -25332,6 +25341,7 @@ const stringsCZ: StringsType = {
             foster: { m: 'pěstoun', f: 'pěstounka', u: 'pěstoun' },
         },
         livingNote: 'Žijící osoba. Další údaje se v souboru neuvádějí.',
+        omitLeft: 'Volba „Vynechat žijící“ tuto osobu vynechává: stránka nemá co ukázat a soubor se neukládá.',
         media: {
             title: 'Obrázky a dokumenty',
             images: (n: number) => `Přiložit obrázky (${n})`,
@@ -28320,6 +28330,10 @@ const stringsDE: StringsType = {
         titleAncestors: (name: string) => `Vorfahren von ${name}`,
         titleGift: (name: string) => `Stammbaum von ${name}`,
         titleDescendants: (name: string) => `Nachkommen von ${name}`,
+        titleAncestorsOnly: 'Vorfahren',
+        titleDescendantsOnly: 'Nachkommen',
+        titleGiftOnly: 'Stammbaum',
+        omitNothing: 'In dieser Auswahl sind nur lebende Personen, und „Lebende weglassen“ lässt sie weg: Es bleibt nichts zu zeigen.',
         outlineRod: (label: string, range: string) => `Stammlinie ${label} · Kap. ${range}`,
         outlineFamilies: (range: string) => `Familien · Kap. ${range}`,
         estimate: (pages: number, persons: number, chapters: number) =>
@@ -38935,6 +38949,7 @@ const stringsDE: StringsType = {
             foster: { m: 'Pflegevater', f: 'Pflegemutter', u: 'Pflegeelternteil' },
         },
         livingNote: 'Lebende Person. Weitere Angaben stehen nicht in der Datei.',
+        omitLeft: '„Lebende weglassen“ lässt diese Person weg: Die Seite hat nichts zu zeigen, und es wird keine Datei gespeichert.',
         media: {
             title: 'Bilder und Dokumente',
             images: (n: number) => `Bilder beifügen (${n})`,
