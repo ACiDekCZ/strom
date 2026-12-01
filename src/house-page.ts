@@ -464,6 +464,14 @@ function periodText(c: Ctx): string {
     return a === b ? String(a) : `${a}–${b}`;
 }
 
+/**
+ * The house's generations as the page counts them, in its header and its summary alike: the living left out
+ * (spec 151 P2, story 4) neither counted nor their generation (1201 N2).
+ */
+function generationsShown(c: Ctx): number {
+    return c.out?.livingLeft ? generationsOf(c.data, new Set(c.out.persons.map(p => p.personId))) : c.house.generations;
+}
+
 function heroHtml(c: Ctx): string {
     const { P, house } = c;
     const name = shownHouseName(c);
@@ -479,9 +487,7 @@ function heroHtml(c: Ctx): string {
     const facts: [string, string][] = [[P.factTown, esc(district ? `${house.ref.town} (${district})` : house.ref.town)]];
     if (parish) facts.push([P.factParish, esc(parish)]);
     const persons = c.out ? c.out.persons.length : house.persons;
-    // The living left out (spec 151 P2, story 4): neither counted nor their generation.
-    const generations = c.out?.livingLeft ? generationsOf(c.data, new Set(c.out.persons.map(p => p.personId))) : house.generations;
-    const tree = P.treeLine(periodText(c), generations, persons);
+    const tree = P.treeLine(periodText(c), generationsShown(c), persons);
     if (tree) facts.push([P.factTree, esc(tree)]);
     const state = c.app ? c.opts.app?.stateHtml ?? '' : '';
     if (state) facts.push([P.factResearch, `<span class="hp-state">${state}</span>`]);
@@ -511,7 +517,8 @@ function summaryHtml(c: Ctx): string {
     if (family > 0) cells.push([P.sumYears(family), P.sumFamily]);
     const numbers = new Set(numberRows(c).map(r => houseKey(r.text))).size;
     if (numbers > 0) cells.push([String(numbers), P.sumNumbers(numbers)]);
-    if (house.generations > 0) cells.push([String(house.generations), P.sumGenerations(house.generations)]);
+    const generations = generationsShown(c);
+    if (generations > 0) cells.push([String(generations), P.sumGenerations(generations)]);
     const years = factsOf(c).map(f => f.year).filter((y): y is number => y !== undefined);
     if (years.length) cells.push([String(Math.min(...years)), P.sumOldest]);
     if (!cells.length) return '';

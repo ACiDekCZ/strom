@@ -135,6 +135,27 @@ export interface HouseOutput {
     livingLeft?: true;
 }
 
+/**
+ * The people of the tree whose names an output's mode of the protection of the living decides on (`named`: the
+ * living and those of the last ~100 years, the tree's and the research's), and of them the living (`living`): the
+ * count the dialog says ("N living people left out" / "The output includes N living people", 1201 N1), as the
+ * page leaves out under "Leave out the living" only the living.
+ */
+export function houseOutputPeople(out: HouseOutput): { named: Set<PersonId>; living: Set<PersonId> } {
+    const named = new Set<PersonId>();
+    const living = new Set<PersonId>();
+    for (const p of out.persons) {
+        if (p.living || p.recent) named.add(p.personId);
+        if (p.living) living.add(p.personId);
+    }
+    for (const h of [...out.holders, ...out.residents]) {
+        if (!h.personId) continue;
+        if (h.living || h.noYears) named.add(h.personId);
+        if (h.living) living.add(h.personId);
+    }
+    return { named, living };
+}
+
 /** Why an output leaves out a house's location (spec 145 T10): by hand at the house, or the output's choice. */
 export type HouseLocationHiddenBy = 'manual' | 'output';
 

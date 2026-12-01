@@ -38,7 +38,7 @@ import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
 import { bindOutputSwitches, outputSwitchHtml, outputSwitchOn } from './output-switch.js';
-import { houseOutputFilter, housePrivacyContext } from '../house-privacy.js';
+import { houseOutputFilter, houseOutputPeople, housePrivacyContext } from '../house-privacy.js';
 import type { PrivacyMode } from '../privacy.js';
 
 export const HOUSE_PAGE_ID = 'house-page-modal';
@@ -561,10 +561,10 @@ export const housePageMethods = uiModule({
         const research = this.housePageResearch(house);
         const now = new Date();
         const out = houseOutputFilter(house, research, data, now, housePrivacyContext(data, now));
-        // The people whose names the mode gives: the living and those of the last ~100 years, the tree's and the research's.
-        const named = new Set<string>();
-        for (const p of out.persons) if (p.living || p.recent) named.add(p.personId);
-        for (const h of [...out.holders, ...out.residents]) if (h.personId && (h.living || h.noYears)) named.add(h.personId);
+        // The people whose names the mode gives (the living and those of the last ~100 years); counted only the
+        // living, whom "Leave out the living" leaves out (1201 N1). A house with none living but people of those
+        // years keeps the choice, without a count line.
+        const { named, living } = houseOutputPeople(out);
         const user = data.houses?.[house.id];
         const hasLocation = !!(user?.location || research?.location);
         const byHand = hasLocation && !!user?.hideLocation;
@@ -584,7 +584,8 @@ export const housePageMethods = uiModule({
                 <div class="modal-content">
                     <p class="house-save-sub">${esc(titleLine)}</p>
                     <div class="house-save-pv">${privacyBlockHtml({
-                        name: 'house-save-privacy', mode: SettingsManager.getOutputPrivacy(), origin: 'settings', heading: 'field', living: named.size,
+                        name: 'house-save-privacy', mode: SettingsManager.getOutputPrivacy(), origin: 'settings', heading: 'field',
+                        living: living.size || named.size, ...(living.size ? {} : { noCount: true }),
                         extraHtml: named.size ? `<p class="pv-line">${esc(strings.privacy.houseLine)}</p>` : '',
                     })}</div>
                     <div class="house-save-opts">
