@@ -1,6 +1,7 @@
 /**
  * Relationship calculator UI: pick a second person, show the kinship term
- * (Czech/English) and highlight the connecting path in the tree. Only the
+ * both ways (src/kinship-sentence.ts) and highlight the connecting path in
+ * the tree. Only the
  * tree's real links count; a path that only the links "linked in the view
  * only" make is said apart (src/view-link-kinship.ts).
  */
@@ -10,21 +11,16 @@ import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { PersonId } from '../types.js';
 import { PersonPicker } from '../person-picker.js';
-import { findRelationship } from '../kinship.js';
+import { kinshipBothWays, kinshipNames, kinshipFromName } from '../kinship-sentence.js';
+import { shownName } from '../person-name.js';
 import { viewOnlyRelationship } from '../view-link-kinship.js';
 import { uiModule } from './module.js';
-import { shownName } from '../person-name.js';
 import { dialogScopeSource } from './search-scope-ui.js';
-
-function personName(id: PersonId): string {
-    const p = DataManager.getPerson(id);
-    if (!p) return '?';
-    return shownName(p);
-}
 
 export const kinshipUiMethods = uiModule({
     showRelationshipCalculator(fromId: PersonId): void {
         this.closeRelationshipCalculator();
+        const treeData = DataManager.getData();
 
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
@@ -35,7 +31,7 @@ export const kinshipUiMethods = uiModule({
                     <h2>${strings.kinship.title}</h2>
                     <button class="close-btn" id="kinship-close-x" aria-label="${strings.buttons.close}">&times;</button>
                 </div>
-                <p class="kinship-from">${strings.kinship.fromLabel}: <strong>${this.escapeHtml(personName(fromId))}</strong></p>
+                <p class="kinship-from">${strings.kinship.fromLabel}: <strong>${this.escapeHtml(treeData ? kinshipFromName(treeData, fromId) : '?')}</strong></p>
                 <div id="kinship-picker-container">
                     <label>${strings.kinship.pickLabel}</label>
                     <div id="kinship-picker"></div>
@@ -65,7 +61,6 @@ export const kinshipUiMethods = uiModule({
             close();
         };
 
-        const treeData = DataManager.getData();
         // Placeholders ("unknown parent") are not people one asks about.
         const persons = Object.values(treeData?.persons ?? {}).filter(p => p.id !== fromId && !p.isPlaceholder);
 
@@ -77,12 +72,12 @@ export const kinshipUiMethods = uiModule({
             scope: dialogScopeSource(() => fromId),
             onSelect: (toId: PersonId) => {
                 const resultEl = overlay.querySelector('#kinship-result') as HTMLElement;
-                const relation = findRelationship(treeData!, fromId, toId);
+                const both = kinshipBothWays(treeData!, fromId, toId);
                 resultEl.style.display = 'block';
 
                 const cur = getCurrentLanguage();
                 const lang = cur;
-                if (!relation) {
+                if (!both) {
                     const viewOnly = viewOnlyRelationship(treeData!, TreeRenderer.getViewLayer()?.links ?? [], fromId, toId);
                     if (viewOnly) {
                         const v = strings.viewLinks;
@@ -99,11 +94,24 @@ export const kinshipUiMethods = uiModule({
                     return;
                 }
 
-                const pathNames = relation.path.map(id => this.escapeHtml(personName(id))).join(' → ');
+                // Both ways: B relative to A, then A relative to B (a removed
+                // cousin reads differently from each side). The path keeps
+                // the names as the tree shows them, the sentences tell two
+                // persons of the same name apart by their years.
+                const relation = both.forward;
+                const names = kinshipNames(treeData!, fromId, toId);
+                const pathNames = relation.path.map(id => {
+                    const p = treeData!.persons[id];
+                    return this.escapeHtml(p ? shownName(p) : '?');
+                }).join(' → ');
+                const back = both.back ? `
+                    <p class="kinship-sentence kinship-sentence--back"><strong>${this.escapeHtml(names.a)}</strong>
+                        ${strings.kinship.isOf} <strong>${this.escapeHtml(names.b)}</strong>:
+                        <span class="kinship-term-back">${this.escapeHtml(both.back.term[lang])}</span></p>` : '';
                 resultEl.innerHTML = `
-                    <p class="kinship-sentence"><strong>${this.escapeHtml(personName(toId))}</strong>
-                        ${strings.kinship.isOf} <strong>${this.escapeHtml(personName(fromId))}</strong>:
-                        <span class="kinship-term">${this.escapeHtml(relation.term[lang])}</span></p>
+                    <p class="kinship-sentence"><strong>${this.escapeHtml(names.b)}</strong>
+                        ${strings.kinship.isOf} <strong>${this.escapeHtml(names.a)}</strong>:
+                        <span class="kinship-term">${this.escapeHtml(relation.term[lang])}</span></p>${back}
                     <p class="kinship-path">${pathNames}</p>
                 `;
                 currentPath = relation.path;

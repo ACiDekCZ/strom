@@ -73,8 +73,12 @@ function ur(k: number, base: string): string {
 /** A localized kinship term. */
 export interface KinshipTerm { cs: string; en: string; de: string; pl: string }
 
-/** Blood term for (up m, down n) with B's gender. Returns null when uncovered. */
-function bloodTerm(m: number, n: number, bGender: Gender | undefined): KinshipTerm {
+/**
+ * Blood term for (up m, down n) with B's gender. `linkGender` is the sex of
+ * the person a removed cousin is described through (cousinLink): the cousin
+ * of A whose child or grandchild B is, or the ancestor of A whose cousin B is.
+ */
+function bloodTerm(m: number, n: number, bGender: Gender | undefined, linkGender?: Gender): KinshipTerm {
     const t = (male: KinshipTerm, female: KinshipTerm, unknown: KinshipTerm) => bySex(bGender, male, female, unknown);
 
     // Direct ancestor of A (B is m=0? no: B is the one n steps under CA...)
@@ -140,12 +144,55 @@ function bloodTerm(m: number, n: number, bGender: Gender | undefined): KinshipTe
     if (removal === 0) {
         return { cs: csDegree, en: enDegree, de: deDegree, pl: plDegree };
     }
-    return {
-        cs: `${csDegree} (posunutí o ${removal} ${removal === 1 ? 'generaci' : removal <= 4 ? 'generace' : 'generací'})`,
-        en: `${enDegree} ${removal === 1 ? 'once' : removal === 2 ? 'twice' : `${removal} times`} removed`,
-        de: `${deDegree} (um ${removal} ${removal === 1 ? 'Generation' : 'Generationen'} versetzt)`,
-        pl: `${plDegree} (przesunięcie o ${removal} ${removal === 1 ? 'pokolenie' : (removal % 10 >= 2 && removal % 10 <= 4 && !(removal % 100 >= 12 && removal % 100 <= 14)) ? 'pokolenia' : 'pokoleń'})`,
-    };
+    // English keeps its settled "once removed"; Czech, German and Polish say
+    // who is older through the person in between.
+    const en = `${enDegree} ${removal === 1 ? 'once' : removal === 2 ? 'twice' : `${removal} times`} removed`;
+    if (n > m) {
+        // B is younger: a child / grandchild … of A's cousin (that cousin's sex).
+        const descendant = bloodTerm(0, removal, bGender);
+        const cousin = cousinGenitive(degree, linkGender);
+        return { cs: `${descendant.cs} ${cousin.cs}`, en, de: `${descendant.de} ${cousin.de}`, pl: `${descendant.pl} ${cousin.pl}` };
+    }
+    // B is older: the cousin of A's parent / grandparent … (that ancestor's sex).
+    const ancestor = ancestorGenitive(removal, linkGender);
+    return { cs: `${csDegree} ${ancestor.cs}`, en, de: `${deDegree} ${ancestor.de}`, pl: `${plDegree} ${ancestor.pl}` };
+}
+
+/** "bratrance (2. stupně)" — A's cousin of a degree in the genitive, by that cousin's sex (en unused). */
+function cousinGenitive(degree: number, gender: Gender | undefined): KinshipTerm {
+    const base = bySex(gender,
+        { cs: 'bratrance', en: '', de: 'des Cousins', pl: 'kuzyna' },
+        { cs: 'sestřenice', en: '', de: 'der Cousine', pl: 'kuzynki' },
+        { cs: 'bratrance / sestřenice', en: '', de: 'des Cousins / der Cousine', pl: 'kuzyna / kuzynki' });
+    if (degree === 1) return base;
+    return { cs: `${base.cs} ${degree}. stupně`, en: '', de: `${base.de} ${degree}. Grades`, pl: `${base.pl} ${degree}. stopnia` };
+}
+
+/** "otce", "babičky", "pradědečka" — A's ancestor k generations up in the genitive, by its sex (en unused). */
+function ancestorGenitive(k: number, gender: Gender | undefined): KinshipTerm {
+    if (k === 1) return bySex(gender,
+        { cs: 'otce', en: '', de: 'des Vaters', pl: 'ojca' },
+        { cs: 'matky', en: '', de: 'der Mutter', pl: 'matki' },
+        { cs: 'rodiče', en: '', de: 'des Elternteils', pl: 'rodzica' });
+    const p = pra(k - 2);
+    const male = { cs: `${p}dědečka`, en: '', de: `des ${ur(k - 2, 'großvaters')}`, pl: `${p}dziadka` };
+    const female = { cs: `${p}babičky`, en: '', de: `der ${ur(k - 2, 'großmutter')}`, pl: `${p}babci` };
+    return bySex(gender, male, female,
+        { cs: `${p}prarodiče`, en: '', de: `des ${ur(k - 2, 'großelternteils')}`, pl: `${male.pl} / ${female.pl}` });
+}
+
+/**
+ * The sex of the person a removed cousin is described through: for B
+ * younger than A, A's cousin on B's line (as many generations below the
+ * common ancestor as A); for B older, A's ancestor as many generations below
+ * it as B. Undefined for any other relation.
+ */
+function cousinLinkGender(data: StromData, rel: BloodRelation): Gender | undefined {
+    const { m, n, path } = rel;
+    if (m < 2 || n < 2 || m === n) return undefined;
+    // path: A (0) … common ancestor (m) … B (m + n); path[m + k] is k below it on B's line.
+    const id = n > m ? path[2 * m] : path[m - n];
+    return data.persons[id]?.gender;
 }
 
 /** "uncle / aunt" — both words, for a person of unknown sex where a language has no neutral one. */
@@ -297,7 +344,7 @@ function findRelationshipCore(data: StromData, aId: PersonId, bId: PersonId): Ki
     // 2. Blood relation
     const blood = findBloodRelation(data, aId, bId);
     if (blood) {
-        let term = bloodTerm(blood.m, blood.n, b.gender);
+        let term = bloodTerm(blood.m, blood.n, b.gender, cousinLinkGender(data, blood));
         // Half siblings: one shared parent, and BOTH have two known parents
         // that differ. With a parent missing on either side we cannot tell,
         // so they stay plain siblings.
@@ -335,7 +382,7 @@ function findRelationshipCore(data: StromData, aId: PersonId, bId: PersonId): Ki
                 { cs: 'manžela', en: "husband's", de: 'des Ehemanns', pl: 'męża' },
                 { cs: 'manželky', en: "wife's", de: 'der Ehefrau', pl: 'żony' },
                 { cs: 'chotě', en: "spouse's", de: 'des Ehepartners', pl: 'małżonka' });
-            const bloodDesc = bloodTerm(rel.m, rel.n, b.gender);
+            const bloodDesc = bloodTerm(rel.m, rel.n, b.gender, cousinLinkGender(data, rel));
             const term = special ?? {
                 cs: `${bloodDesc.cs} ${partnerLabel.cs}`,
                 en: `${partnerLabel.en} ${bloodDesc.en}`,
@@ -353,7 +400,7 @@ function findRelationshipCore(data: StromData, aId: PersonId, bId: PersonId): Ki
         if (rel && rel.m + rel.n <= 6) {
             const special = affinityTerm(false, rel.m, rel.n, b.gender);
             const relative = data.persons[partnerId];
-            const relDesc = bloodTerm(rel.m, rel.n, relative?.gender);
+            const relDesc = bloodTerm(rel.m, rel.n, relative?.gender, cousinLinkGender(data, rel));
             // The term follows "B is, relative to A:", so the relative goes
             // without a possessive ("husband of a first cousin").
             const ofRel = `of ${indefiniteEn(relDesc.en)}`;
