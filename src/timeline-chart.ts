@@ -145,6 +145,19 @@ export interface TimelineSvgOptions {
     detail?: TimelineDetailLevel;
     /** An event label's width in px as drawn (10.5 px); default an estimate. */
     measureEvent?: (text: string) => number;
+    /**
+     * The row the keyboard stops at (spec 128 §10, screen only): `tabindex="0"`,
+     * the others -1 (one stop for the rows, ↑ / ↓ between them). Absent: the first row.
+     */
+    kbdId?: string | null;
+    /** The detail's panel (the open row's `aria-controls`, spec 128 §10). */
+    detailPanelId?: string;
+    /**
+     * The years' ruler and the pinned rows again in a layer of their own
+     * (`g.tl-sticky`, spec 128 §6, screen only): hidden until the renderer
+     * moves it under the view's bar while the rows scroll.
+     */
+    sticky?: boolean;
 }
 
 /** The plot's clip of a zoomed axis (spec 128 §7): the lines end at its edges. */
@@ -362,8 +375,8 @@ function historyRowSvg(
         + `${empty}</g>`;
 }
 
-/** Localized label for an event dot's tooltip (mirror of the renderer). */
-function eventLabelFor(ev: TimelineEvent): string {
+/** Localized label for an event dot's tooltip (mirror of the renderer); the hover card's title (spec 128 §5). */
+export function eventLabelFor(ev: TimelineEvent): string {
     if (ev.type === 'wedding') return strings.timeline.wedding;
     if (ev.type === 'custom' && ev.customLabel) return ev.customLabel;
     return strings.events.types[ev.type as keyof typeof strings.events.types] ?? String(ev.type);
@@ -375,12 +388,12 @@ function truncate(text: string, max: number): string {
 }
 
 /** The "start–end" year label for a row (living / open-ended / closed). */
-function rowYears(r: TimelineRow): string {
+export function rowYears(r: TimelineRow): string {
     return r.isLiving ? `${r.startYear}–` : r.endKnown ? `${r.startYear}–${r.endYear}` : `${r.startYear}–?`;
 }
 
 /** The mark's label: "Census 1921". */
-function sharedMarkLabel(m: TimelineSharedMark): string {
+export function sharedMarkLabel(m: TimelineSharedMark): string {
     return `${eventLabelFor({ year: m.year, type: m.type, ...(m.customLabel ? { customLabel: m.customLabel } : {}) })} ${m.year}`;
 }
 
@@ -510,15 +523,28 @@ function sharedMarkSvg(g: SharedMarkGeom, spot: SharedLabelSpot | null, rows: re
     const text = spot
         ? `<text class="tl-shared-label" x="${spot.x1.toFixed(1)}" y="${spot.baseline.toFixed(1)}" text-anchor="start">${esc(spot.text)}</text>`
         : '';
+    // On screen the hover card names the persons (spec 128 §5); the poster keeps its title.
+    const tip = opts.mode === 'screen' ? '' : `<title>${esc(`${g.label}: ${who}`)}</title>`;
     return `<g class="tl-shared" data-share="${esc(m.shareId)}"><g class="tl-shared-bars" pointer-events="none">${links}${bars}</g>`
-        + `<g class="tl-shared-tip"><title>${esc(`${g.label}: ${who}`)}</title>${text}</g></g>`;
+        + `<g class="tl-shared-tip">${tip}${text}</g></g>`;
+}
+
+/**
+ * What a reader says of a row (spec 128 §10): "Matěj Lísek, 1843–1901,
+ * 58 years, 7 events"; an estimated birth "born about 1782", the living "living".
+ */
+export function timelineRowAria(r: TimelineRow): string {
+    const T = strings.timeline.detail;
+    const life = r.birthApprox ? T.rowBornAbout(r.startYear) : r.isLiving ? `${r.startYear}–` : r.endKnown ? `${r.startYear}–${r.endYear}` : `${r.startYear}–?`;
+    const age = r.isLiving || r.endKnown ? T.age(Math.max(0, r.endYear - r.startYear)) : '';
+    return [r.name, life, r.isLiving ? T.rowLiving : '', age, T.events(r.events.length)].filter(Boolean).join(', ');
 }
 
 /** SVG for one timeline row (name label + life-bar + event dots). */
 function rowSvg(
     r: TimelineRow, y: number, opts: TimelineSvgOptions, xOf: (y: number) => number, marked: ReadonlySet<string> = new Set(),
     plot: { x0: number; pxPerYear: number; x1?: number; zoomed?: boolean; detail?: TimelineDetailLevel } = { x0: opts.labelW, pxPerYear: Infinity },
-    state: { open?: TimelineOpenRow; pinned?: boolean; taken?: readonly { x1: number; x2: number }[] } = {},
+    state: { open?: TimelineOpenRow; pinned?: boolean; kbd?: boolean; taken?: readonly { x1: number; x2: number }[] } = {},
 ): string {
     const { esc, rowH, labelW, width: rowWidth, mode } = opts;
     const barY = y + (rowH - 14) / 2;
@@ -549,8 +575,9 @@ function rowSvg(
         const cls = ev.type === 'wedding' ? 'tl-dot tl-dot-wedding' : 'tl-dot';
         const rad = ev.type === 'wedding' ? 4.5 : 3;
         // The point the dot opens in the detail's chronology (spec 128 §1).
-        const evAttr = mode === 'screen' ? ` data-ev="${ev.year}" data-ev-type="${esc(ev.type)}"` : '';
-        return `<circle cx="${ex}" cy="${cy}" r="${rad}" class="${cls}"${evAttr}><title>${label}</title></circle>`;
+        // On screen the hover card names it (spec 128 §5), no system tooltip.
+        if (mode === 'screen') return `<circle cx="${ex}" cy="${cy}" r="${rad}" class="${cls}" data-ev="${ev.year}" data-ev-type="${esc(ev.type)}"/>`;
+        return `<circle cx="${ex}" cy="${cy}" r="${rad}" class="${cls}"><title>${label}</title></circle>`;
     }).join('');
     const arrow = r.isLiving
         ? `<polygon points="${x2.toFixed(1)},${barY} ${(x2 + 7).toFixed(1)},${(barY + 7).toFixed(1)} ${x2.toFixed(1)},${(barY + 14)}" class="tl-arrow"/>`
@@ -588,7 +615,7 @@ function rowSvg(
             ? `<span class="branch-sign-slot"${lineText ? ` title="${esc(lineText)}"` : ''}>${branchSignsHtml(lines, signs.marker, signs.numbered)}</span>`
             : '';
         label = `<foreignObject x="2" y="${y}" width="${labelW - 6}" height="${open.height}">`
-            + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name" title="${r.fullName ? esc(r.fullName) : nameEsc}">`
+            + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name">`
             + `${slot}<span class="tl-open-name"><span class="tl-nm">${nameEsc}</span>`
             + `<span class="tl-open-meta">${esc(open.meta)}</span></span></div></foreignObject>`;
     } else {
@@ -597,7 +624,7 @@ function rowSvg(
             ? `<span class="branch-sign-slot"${lineText ? ` title="${esc(lineText)}"` : ''}>${branchSignsHtml(lines, signs.marker, signs.numbered)}</span>`
             : '';
         label = `<foreignObject x="2" y="${y}" width="${labelW - 6}" height="${rowH}">`
-            + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name" title="${r.fullName ? esc(r.fullName) : nameEsc}">`
+            + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name">`
             + `${slot}<span class="tl-nm">${nameEsc}</span> <span class="tl-yr">${yearsEsc}</span></div></foreignObject>`;
     }
 
@@ -631,8 +658,17 @@ function rowSvg(
     const plotPart = hit
         + `<rect x="${x1.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="14" rx="3" fill="${color}" class="tl-bar-rect"/>`
         + `${fade}${arrow}${dots}${localSvg(r, opts, xOf, y, barY, x1, x1 + w, plot)}${lblTexts}${chart}`;
-    return `<g class="timeline-bar${focused}${stateCls}${highlight}${selected}" data-person-id="${esc(r.personId)}">`
-        + band
+    // The keyboard (spec 128 §10): a row a stop of its own with its name, life and events said; the pinned copies none.
+    let kbd = '';
+    if (mode === 'screen' && !state.pinned) {
+        const tab = state.kbd ? '0' : '-1';
+        const expanded = open ? ` aria-expanded="true"${opts.detailPanelId ? ` aria-controls="${esc(opts.detailPanelId)}"` : ''}` : ' aria-expanded="false"';
+        kbd = ` role="button" tabindex="${tab}" aria-label="${esc(timelineRowAria(r))}"${expanded}`;
+    }
+    const ring = mode === 'screen' && !state.pinned
+        ? `<rect class="tl-kbd-ring" x="1" y="${y + 1}" width="${Math.max(0, rowWidth - 2)}" height="${Math.max(0, h - 2)}" rx="4"/>` : '';
+    return `<g class="timeline-bar${focused}${stateCls}${highlight}${selected}" data-person-id="${esc(r.personId)}"${kbd}>`
+        + band + ring
         + `<rect x="0" y="${y}" width="${rowWidth}" height="${rowH}" class="tl-rowhit" fill="transparent"/>`
         + label
         + panGroup(plotPart, zoomed)
@@ -947,10 +983,15 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     const plot = { x0: plotX0, x1: plotX0 + plotW, pxPerYear: zoomed ? pxPerYear : plotW / Math.max(1, model.axis.maxYear - model.axis.minYear), zoomed, detail };
     let rowsSvg = '';
     pinned.forEach((r, j) => { rowsSvg += rowSvg(r, TOP + j * ROW_H, opts, xOf, new Set(), plot, { pinned: true }); });
+    // The keyboard's stop (spec 128 §10): the row asked for while it is drawn, else the first drawn.
+    const kbdIdx = mode !== 'screen' ? -1 : (() => {
+        const k = opts.kbdId ? model.rows.findIndex(r => r.personId === opts.kbdId) : -1;
+        return k >= 0 && inWindow(k) ? k : model.rows.findIndex((_, i) => inWindow(i));
+    })();
     model.rows.forEach((r, i) => {
         if (inWindow(i)) {
             rowsSvg += rowSvg(r, TOP + tops[i], opts, xOf, marked, plot,
-                { ...(i === openIdx ? { open: opts.openRow! } : {}), ...(taken.has(i) ? { taken: taken.get(i)! } : {}) });
+                { ...(i === openIdx ? { open: opts.openRow! } : {}), ...(taken.has(i) ? { taken: taken.get(i)! } : {}), ...(i === kbdIdx ? { kbd: true } : {}) });
         }
     });
     rowsSvg += marks;
@@ -981,9 +1022,22 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
             : '')
         + `</defs>`;
 
+    // The ruler and the pinned rows under the view's bar while the rows scroll (spec 128 §6): a copy the renderer moves.
+    let sticky = '';
+    if (mode === 'screen' && opts.sticky) {
+        const ticks = panGroup(axisTicks(shown, Math.min(10, gridStep)).filter(yr => yr % labelStep === 0).map(yr =>
+            `<text x="${xOf(yr).toFixed(1)}" y="${TOP - 14}" text-anchor="middle" class="tl-tick">${yr}</text>`).join(''), zoomed, CLIP_AXIS_ID);
+        const stH = TOP - 4 + pinned.length * ROW_H;
+        let pins = '';
+        pinned.forEach((r, j) => { pins += rowSvg(r, TOP - 4 + j * ROW_H, opts, xOf, new Set(), plot, { pinned: true }); });
+        sticky = `<g class="tl-sticky" visibility="hidden" aria-hidden="true"><rect class="tl-sticky-bg" x="0" y="0" width="${W}" height="${stH + 2}"/>`
+            + `${ticks}${pins}<rect class="tl-sticky-line" x="0" y="${stH + 1}" width="${W}" height="1"/></g>`;
+    }
     const style = mode === 'poster' ? `<style>${TIMELINE_LIGHT_STYLE}</style>` : '';
-    return `<svg class="timeline-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`
-        + `${style}${defs}${grid}${rows}${histRow}</svg>`;
+    // On screen the rows and the history clusters are the reader's to reach (spec 128 §10); the poster is a picture.
+    const role = mode === 'screen' ? `role="group" aria-label="${opts.esc(strings.timeline.segment)}"` : 'role="img"';
+    return `<svg class="timeline-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ${role}>`
+        + `${style}${defs}${grid}${rows}${histRow}${sticky}</svg>`;
 }
 
 // ==================== TIMELINE POSTER ====================

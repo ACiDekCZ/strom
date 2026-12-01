@@ -482,6 +482,11 @@ export const timelineZoomMethods = uiModule({
         if (TreeRenderer.getViewMode() !== 'timeline' || !TreeRenderer.getTimelineModel()?.rows.length) return false;
         const t = e.target as Element | null;
         if (t?.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="radiogroup"], .bottom-sheet, .tl-pop')) return false;
+        // The larger detail over the axis (spec 128 §4): ← goes back to it, the zoom's keys wait.
+        if (TreeRenderer.getTimelineDetail()?.big) {
+            if (e.key === 'ArrowLeft') { this.closeTimelineBigDetail(); return true; }
+            return e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_' || e.key === '0';
+        }
         switch (e.key) {
             case '+': case '=': TreeRenderer.zoomTimeline(ZOOM_STEP, this.timelineZoomAnchor()); return true;
             case '-': case '_': TreeRenderer.zoomTimeline(1 / ZOOM_STEP, this.timelineZoomAnchor()); return true;

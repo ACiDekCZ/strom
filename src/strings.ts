@@ -5321,6 +5321,18 @@ const stringsEN = {
             proven: 'documented',
             unproven: 'not documented',
             onMap: 'On the map',
+            /** A row as a reader says it (spec 128 §10): its events, an estimated birth, the living. */
+            events: (n: number) => nEn(n, 'event', 'events'),
+            rowBornAbout: (y: number) => `born about ${y}`,
+            rowLiving: 'living',
+            /** The larger detail (spec 128 §4). */
+            bigRegion: (name: string) => `Larger detail: ${name}`,
+            backTitle: 'Back to the axis (Esc)',
+            /** The hover card (spec 128 §5). */
+            hoverIn: (y: number, age: string) => `in ${y}: ${age}`,
+            ageAbout: (n: number) => `about ${nEn(n, 'year', 'years')}`,
+            hoverProtected: 'living person',
+            hoverShared: 'a joint record',
             /** A family point seen from the person ("Brother Anna born"); `who` is the name. */
             famBirth: {
                 brother: (who: string) => `brother ${who} born`,
@@ -19397,6 +19409,15 @@ const stringsCZ: StringsType = {
             proven: 'doloženo',
             unproven: 'nedoloženo',
             onMap: 'Na mapě',
+            events: (n: number) => nCs(n, 'událost', 'události', 'událostí'),
+            rowBornAbout: (y: number) => `narozen asi ${y}`,
+            rowLiving: 'žije',
+            bigRegion: (name: string) => `Větší detail: ${name}`,
+            backTitle: 'Zpět na osu (Esc)',
+            hoverIn: (y: number, age: string) => `v roce ${y}: ${age}`,
+            ageAbout: (n: number) => `asi ${nCs(n, 'rok', 'roky', 'let')}`,
+            hoverProtected: 'žijící osoba',
+            hoverShared: 'společný záznam',
             famBirth: {
                 brother: (who: string) => `narodil se bratr ${who}`,
                 sister: (who: string) => `narodila se sestra ${who}`,
@@ -33179,6 +33200,15 @@ const stringsDE: StringsType = {
             proven: 'belegt',
             unproven: 'nicht belegt',
             onMap: 'Auf der Karte',
+            events: (n: number) => nDe(n, 'Ereignis', 'Ereignisse'),
+            rowBornAbout: (y: number) => `geboren ca. ${y}`,
+            rowLiving: 'lebt',
+            bigRegion: (name: string) => `Größere Detailansicht: ${name}`,
+            backTitle: 'Zurück zur Zeitleiste (Esc)',
+            hoverIn: (y: number, age: string) => `im Jahr ${y}: ${age}`,
+            ageAbout: (n: number) => `ca. ${nDe(n, 'Jahr', 'Jahre')}`,
+            hoverProtected: 'lebende Person',
+            hoverShared: 'gemeinsamer Eintrag',
             famBirth: {
                 brother: (who: string) => `Bruder ${who} geboren`,
                 sister: (who: string) => `Schwester ${who} geboren`,

@@ -12190,6 +12190,61 @@
         .bottom-sheet.tld-sheet .tld { flex: 1 1 auto; min-height: 0; box-shadow: none; background: none; }
         @media (max-width: 1180px) { #tree-container > .tld { width: var(--tl-detail-w, 320px); } }
         @media print { #tree-container > .tld { display: none !important; } .timeline-container { right: 0 !important; } }
+        /* The head (part B): the portrait's photo, the lineage sign before the name (spec 112). */
+        .tld-av { overflow: hidden; }
+        .tld-av img { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .tld-name .tld-sign { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; vertical-align: middle; }
+        .tld-place { min-width: 0; overflow-wrap: anywhere; }
+        .tld-ev:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-sm); }
+        .tld-ev { outline: none; }
+        /* The larger detail (spec 128 §4): over the axis under the view's bar, the axis kept under it.
+           Two columns on a wide screen (the chart and the places | the chronology, the kin, the history);
+           narrower the chart over the whole width and the text in two columns under it. */
+        #tree-container > .tld.tld-big { left: 0; right: 0; width: auto; box-shadow: none; z-index: 4; }
+        body.tl-big-on #timeline-container > .tl-body { visibility: hidden; }
+        body.tl-big-on .timeline-container { right: 0; }
+        body.tl-big-on #tree-container > .tl-fzoom, body.tl-big-on .tl-toolbar .tl-zoom { display: none !important; }
+        .tld-big-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 24px; box-shadow: 0 1px 0 var(--divider); }
+        .tld-big-head .tld-head { flex: 1 1 240px; align-items: center; min-width: 0; }
+        .tld-big-head .tld-acts { margin: 0 0 0 auto; }
+        .tld-back { flex: none; min-height: 32px; padding: 0 12px; font-size: 13px; }
+        .tld-big-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); gap: 28px; align-content: start; padding: 18px 24px; overflow: auto; }
+        .tld-big-body > div { min-width: 0; }
+        .tld-big-body--one { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 16px; }
+        .tld-big-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+        .tld-big-cols > div { min-width: 0; }
+        .tld-big-chart { min-width: 0; margin-bottom: 8px; }
+        .tld-big-chart .pp-chart { margin: 0; }
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .tld-big-head { padding: 8px 12px; }
+            .tld-big-body, .tld-big-body--one { padding: 12px; }
+            .tld-big-cols { grid-template-columns: minmax(0, 1fr); gap: 0; }
+        }
+        @media print { #tree-container > .tld-big, .tl-hover { display: none !important; } body.tl-big-on #timeline-container > .tl-body { visibility: visible; } }
+        /* The keyboard on a row (spec 128 §10): a ring around the whole row; the rows' own outline none. */
+        .timeline-bar { outline: none; }
+        .tl-kbd-ring { fill: none; stroke: none; pointer-events: none; }
+        .timeline-bar:focus-visible .tl-kbd-ring { stroke: var(--primary); stroke-width: 2; }
+        /* The ruler and the focused person's pinned row under the bar while the rows scroll (spec 128 §6). */
+        .tl-sticky-bg { fill: var(--bg-color, var(--surface)); }
+        .tl-sticky-line { fill: var(--divider); }
+        @media print { .tl-sticky { display: none; } }
+        /* The hover card (spec 128 §5): a mouse resting on a line, a dot or a shared mark; never in the pointer's way. */
+        .tl-hover { position: fixed; z-index: 300; box-sizing: border-box; max-width: min(300px, calc(100vw - 16px)); padding: 8px 12px;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
+            font-size: 13px; line-height: 1.4; color: var(--text); pointer-events: none; overflow-wrap: anywhere; }
+        /* The phone's sheet of the detail (spec 128 §11): no veil, the axis above stays usable; half or whole height. */
+        .tld-sheet-overlay, .tld-sheet-overlay.active { background: transparent; pointer-events: none; }
+        .tld-sheet-overlay > .tld-sheet { pointer-events: auto; transition: transform 0.22s ease, max-height 0.22s ease; }
+        .bottom-sheet.tld-sheet.is-half { max-height: 50dvh; }
+        .bottom-sheet.tld-sheet.is-full { max-height: calc(100dvh - 16px); }
+        .tld-sheet .tld-acts-list { display: flex; flex-direction: column; margin: 4px 0 8px; }
+        .tld-sheet .tld-acts-list .bottom-sheet-item { justify-content: space-between; }
+        .tld-item-note { font-size: 12px; color: var(--text-light); }
+        /* An event label under an age at the line of time waits while the age stands there (spec 128 §8). */
+        .tl-dot-lbl.is-under-age, .tl-shared-label.is-under-age { visibility: hidden; }
+        .tl-hover-t { display: block; font-family: var(--font-serif); font-weight: 600; }
+        .tl-hover-m { display: block; font-size: 12.5px; color: var(--text-light); font-variant-numeric: tabular-nums; }
         /* The axis' zoom (spec 128 §7, §11): − ＋, the years and Whole axis at the end of the bar;
            on a phone a column bottom right; the event labels and the grid of a closer look; the chevrons
            where a line goes on past the years shown; the wheel's hint. */
