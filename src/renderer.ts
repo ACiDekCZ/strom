@@ -63,7 +63,7 @@ import { renderDebugOverlay, clearDebugOverlay } from './debug-overlay.js';
 import { debugPanel } from './debug-panel.js';
 import { yearOf, displayYear, formatFlexDate, shortYearRanges } from './dates.js';
 import { computeTimelineModel, clampTimelineView, isWholeTimelineView, zoomTimelineView, panTimelineView, lifeTimelineView } from './timeline.js';
-import { buildTimelineSvg, buildTimelineOverlaySvg, TIMELINE_RULER_H, timelineRowsTop, timelineRowTops, timelineRowAt, TimelineBranchSigns, TimelineSvgOptions } from './timeline-chart.js';
+import { buildTimelineSvg, buildTimelineOverlaySvg, timelinePinnedIds, TIMELINE_RULER_H, timelineRowsTop, timelineRowTops, timelineRowAt, TimelineBranchSigns, TimelineSvgOptions } from './timeline-chart.js';
 import type { TimelineModel, TimelineAxis } from './timeline.js';
 import { HISTORY_CHANGED_EVENT } from './ui/history-ui.js';
 import { TIMELINE_HISTORY_OPTIONS_EVENT } from './ui/timeline-history-ui.js';
@@ -8094,11 +8094,7 @@ class TreeRendererClass {
                 plotW: Math.max(40, W - LABEL_W - 16), axis: { from: shown.minYear, to: shown.maxYear }, rowH: ROW_H, narrow: isMobile,
             })
             : null;
-        const focusId = this.focusPersonId;
-        // Not pinned when the focused person's row is itself the first (a small tree would show it twice).
-        const pinnedIds = this.timelineFocusShown && focusId && focusId !== openId && model.rows.some(r => r.personId === focusId)
-            && model.rows[0]?.personId !== focusId
-            ? [focusId] : [];
+        const pinnedIds = this.timelineFocusShown ? timelinePinnedIds(model.rows, this.focusPersonId, openId) : [];
 
         // The on-screen SVG is built by the shared pure builder (screen mode:
         // CSS classes + foreignObject labels). The poster reuses the same

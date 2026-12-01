@@ -533,6 +533,17 @@ function sharedMarkSvg(g: SharedMarkGeom, spot: SharedLabelSpot | null, rows: re
  * What a reader says of a row (spec 128 §10): "Matěj Lísek, 1843–1901,
  * 58 years, 7 events"; an estimated birth "born about 1782", the living "living".
  */
+/**
+ * The rows pinned on top of the axis (spec 128 §6): the focused person's, not
+ * while it is the open row, not when it is absent, and not when it is itself
+ * the first row (a small tree would show it twice).
+ */
+export function timelinePinnedIds(rows: readonly { personId: string }[], focusId: string | null | undefined, openId?: string | null): string[] {
+    if (!focusId || focusId === openId) return [];
+    if (!rows.some(r => r.personId === focusId) || rows[0]?.personId === focusId) return [];
+    return [focusId];
+}
+
 export function timelineRowAria(r: TimelineRow): string {
     const T = strings.timeline.detail;
     const life = r.birthApprox ? T.rowBornAbout(r.startYear) : r.isLiving ? `${r.startYear}–` : r.endKnown ? `${r.startYear}–${r.endYear}` : `${r.startYear}–?`;

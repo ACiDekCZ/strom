@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { computeTimelineModel } from '../timeline.js';
-import { buildTimelineSvg, buildTimelinePosterSvg, timelinePosterGeometry } from '../timeline-chart.js';
+import { buildTimelineSvg, buildTimelinePosterSvg, timelinePosterGeometry, timelinePinnedIds, timelineRowAria } from '../timeline-chart.js';
 import { StromData, PersonId, PartnershipId, Person, Partnership, Gender, LifeEvent } from '../types.js';
 
 interface POpts {
@@ -395,5 +395,98 @@ describe('two pinned years close together (spec 128 §8)', () => {
         const xOf = (y: number) => 96 + ((y - 1780) / 250) * (390 - 96 - 16);
         expect(lines[0]).toBeCloseTo(xOf(1880), 0);
         expect(lines[1]).toBeCloseTo(xOf(1920), 0);
+    });
+});
+
+describe('the hover card, the keyboard and the pinned layer (spec 128 §5, §6, §10)', () => {
+    const withEvents = () => data([
+        person('a', 'Old', 'male', { birthDate: '1883', deathDate: '1947', events: [{ id: 'e1', type: 'census', date: '1900' }, { id: 'e2', type: 'residence', date: '1921' }] }),
+        person('b', 'Young', 'female', { birthDate: '1902', deathDate: '1975' }),
+        person('c', 'Alive', 'male', { birthDate: '1990' }),
+    ]);
+    const base = { esc, width: 800, rowH: 30, labelW: 160 };
+    const rowTag = (svg: string, id: string): string => {
+        const m = new RegExp(`<g class="timeline-bar[^"]*" data-person-id="${id}"[^>]*>`).exec(svg);
+        return m ? m[0] : '';
+    };
+
+    it('no system <title> on screen (the hover card says it); the poster keeps its dots\' titles', () => {
+        const d = withEvents();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const screen = buildTimelineSvg(model, { ...base, mode: 'screen' });
+        expect(screen).toContain('class="tl-dot"');
+        expect(screen).not.toMatch(/<title>/);
+        // The name has no title attribute either.
+        expect(screen).not.toMatch(/class="tl-name"[^>]*title=/);
+        // A dot carries the point it opens in the chronology.
+        expect(screen).toMatch(/class="tl-dot" data-ev="1900" data-ev-type="census"/);
+        const poster = buildTimelineSvg(model, { ...base, mode: 'poster' });
+        expect(poster).toMatch(/<circle [^>]*class="tl-dot"><title>[^<]*\(1900\)<\/title><\/circle>/);
+        expect(poster).not.toContain('data-ev=');
+    });
+
+    it('every row a button with its label; one tab stop (the first, or kbdId); the open row expanded with aria-controls', () => {
+        const d = withEvents();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const svg = buildTimelineSvg(model, { ...base, mode: 'screen' });
+        const first = model.rows[0];
+        for (const r of model.rows) {
+            const tag = rowTag(svg, r.personId);
+            expect(tag).toContain('role="button"');
+            expect(tag).toContain(`aria-label="${esc(timelineRowAria(r))}"`);
+            expect(tag).toContain('aria-expanded="false"');
+            expect(tag).toContain(`tabindex="${r === first ? '0' : '-1'}"`);
+        }
+        expect(svg.match(/<g class="timeline-bar[^>]*tabindex="0"/g)).toHaveLength(1);
+        const moved = buildTimelineSvg(model, {
+            ...base, mode: 'screen', kbdId: 'b', detailPanelId: 'tl-detail',
+            openRow: { personId: 'b', height: 130, chartHtml: 'C', meta: 'm' },
+        });
+        expect(rowTag(moved, 'b')).toContain('tabindex="0"');
+        expect(rowTag(moved, 'b')).toContain('aria-expanded="true" aria-controls="tl-detail"');
+        for (const r of model.rows.filter(rr => rr.personId !== 'b')) expect(rowTag(moved, r.personId)).toContain('tabindex="-1"');
+        // The label says the name, the life, the age and the events.
+        const a = model.rows.find(r => r.personId === 'a')!;
+        expect(timelineRowAria(a)).toMatch(/^Old X, 1883–1947, .*64.*, .*2/);
+    });
+
+    it('a focus ring per row on screen; none in the poster, none and no stop on the pinned copy', () => {
+        const d = withEvents();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const screen = buildTimelineSvg(model, { ...base, mode: 'screen', pinnedIds: ['b'] });
+        expect(screen.match(/class="tl-kbd-ring"/g)).toHaveLength(model.rows.length);
+        const pinned = /<g class="timeline-bar[^"]*is-pinned[^"]*"[^>]*>/.exec(screen)![0];
+        expect(pinned).not.toContain('role=');
+        expect(pinned).not.toContain('tabindex');
+        const poster = buildTimelineSvg(model, { ...base, mode: 'poster' });
+        expect(poster).not.toContain('tl-kbd-ring');
+        expect(poster).not.toContain('role="button"');
+        expect(poster).not.toContain('tabindex');
+    });
+
+    it('the sticky layer: the ruler and the pinned copy, hidden and unheard until scrolled; none without the option or in the poster', () => {
+        const d = withEvents();
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const svg = buildTimelineSvg(model, { ...base, mode: 'screen', pinnedIds: ['c'], sticky: true });
+        const layer = /<g class="tl-sticky" visibility="hidden" aria-hidden="true">([\s\S]*?)<rect class="tl-sticky-line"/.exec(svg);
+        expect(layer).not.toBeNull();
+        expect(layer![1]).toContain('class="tl-tick"');
+        expect(layer![1]).toContain('data-person-id="c"');
+        expect(layer![1]).not.toContain('tabindex');
+        // c three times: the row, the pinned copy on top, the copy in the layer.
+        expect(svg.match(/data-person-id="c"/g)).toHaveLength(3);
+        expect(buildTimelineSvg(model, { ...base, mode: 'screen', pinnedIds: ['c'] })).not.toContain('tl-sticky');
+        expect(buildTimelineSvg(model, { ...base, mode: 'poster', pinnedIds: ['c'], sticky: true })).not.toContain('tl-sticky');
+    });
+
+    it('the focused person pinned on top, not when it is the first row, the open row or not on the axis', () => {
+        const rows = [{ personId: 'a' }, { personId: 'b' }, { personId: 'c' }];
+        expect(timelinePinnedIds(rows, 'b')).toEqual(['b']);
+        expect(timelinePinnedIds(rows, 'c', 'a')).toEqual(['c']);
+        expect(timelinePinnedIds(rows, 'a')).toEqual([]);
+        expect(timelinePinnedIds(rows, 'b', 'b')).toEqual([]);
+        expect(timelinePinnedIds(rows, 'z')).toEqual([]);
+        expect(timelinePinnedIds(rows, null)).toEqual([]);
+        expect(timelinePinnedIds([], 'a')).toEqual([]);
     });
 });
