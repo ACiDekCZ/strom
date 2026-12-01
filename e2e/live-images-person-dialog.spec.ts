@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 
 /**
@@ -107,6 +107,14 @@ async function follow(page: Page, imgs: Img[]): Promise<{ release(): void }> {
 
 /** The id of the person by first name, and the person's portrait now. */
 const idOf = (page: Page, firstName: string) => page.evaluate(n => window.Strom.DataManager.getAllPersons().find(p => p.firstName === n)!.id as string, firstName);
+/** The bytes an <img> shows are those of `url` (a pooled photo shows by an object URL, not its data URL). */
+const showsBytesOf = (img: Locator, url: string) => img.evaluate(async (el, u) => {
+    const i = el as HTMLImageElement;
+    if (!i.complete || !i.naturalWidth) return false;
+    const [a, b] = await Promise.all([fetch(i.src), fetch(u)].map(r => r.then(x => x.arrayBuffer())));
+    const x = new Uint8Array(a), y = new Uint8Array(b);
+    return x.length === y.length && x.every((v, k) => v === y[k]);
+}, url);
 const photoOf = (page: Page, id: string) => page.evaluate(i => window.Strom.Images.expandedData(window.Strom.DataManager.getPerson(i as never)?.photo ?? null), id);
 
 test.describe('the person dialog while photos come after the tree (spec 116 §4)', () => {
@@ -124,7 +132,7 @@ test.describe('the person dialog while photos come after the tree (spec 116 §4)
         await page.locator('#input-firstname').fill('Hostivít Jan');
 
         bridge.release();
-        await expect(preview.locator('img')).toHaveAttribute('src', imgs[0].url);
+        await expect.poll(() => showsBytesOf(preview.locator('img'), imgs[0].url)).toBe(true);
         await expect(preview).not.toHaveAttribute('data-img-state', /loading|refresh|failed/);
         await expect(page.locator('#person-modal .photo-actions .photo-state')).toHaveCount(0);
         await expect(page.locator('#photo-remove-btn')).toBeVisible();
@@ -168,7 +176,7 @@ test.describe('the person dialog while photos come after the tree (spec 116 §4)
         bridge.release();
         await expect(row.locator('.pg-photo-make')).toBeVisible();
         await expect(row.locator('.pg-photo-remove')).toBeVisible();
-        await expect(row.locator('.pg-photo-thumb img')).toHaveAttribute('src', imgs[1].url);
+        await expect.poll(() => showsBytesOf(row.locator('.pg-photo-thumb img'), imgs[1].url)).toBe(true);
         await expect(row.locator('.pg-photo-state')).toHaveCount(0);
     });
 });
