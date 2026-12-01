@@ -1,6 +1,7 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { readFileSync } from 'node:fs';
 import {
     fakeBridge, fakePhone, fakeDevice, openResearch, openResearchMenu, poll, DEVICE_FEATURES,
     FakeBridge, FakeDevice, FakePhone, FakePhoneEntry,
@@ -186,6 +187,19 @@ test.describe('Connect a device (094 P3)', () => {
         await expect(row(dialog, 'Pracovna u okna')).toHaveCount(1);
         expect(b.phone!.deviceAsks).toEqual([`rename ${NOTEBOOK} {"name":"Pracovna u okna"}`]);
         await expect(row(dialog, 'Pracovna u okna').getByRole('button', { name: 'Rename Pracovna u okna' })).toBeFocused();
+    });
+
+    test('a real research\'s full list of features (205, device.* last): Devices with the connected ones, renaming on', async ({ page }) => {
+        // The features of a real bridge's /status, the devices' after the 200th (a limit of 200 hid them, 1201 strop priznaku).
+        const real = (JSON.parse(readFileSync('src/__tests__/fixtures/research-status-features.json', 'utf8')) as { features: string[] }).features;
+        expect(real.length).toBeGreaterThan(200);
+        expect(real.indexOf('device.gateway')).toBeGreaterThanOrEqual(200);
+        await setup(page, onPhone(), real);
+        await openResearchMenu(page, { expandMore: true });
+        await expect(page.locator('#research-item-phone .research-item-pill')).toHaveText('on · 1 connected');
+        const dialog = await openDialog(page);
+        await expect(dialog.locator('#phone-list-title')).toHaveText('Paired devices · 3');
+        await expect(row(dialog, 'iPhone').getByRole('button', { name: 'Rename iPhone · Safari' })).toBeVisible();
     });
 
     test('without device.rename no pencil; without device.phonePage no "Open only the phone page"', async ({ page }) => {
