@@ -5,7 +5,7 @@
  *
  * - With the feature `diary.search`: `GET <token>/diary/search?q=&lang=` →
  *   `{q, matches: [{day, entry, at, kind, id, text, who?, partners?}], more?}`
- *   (at most 50, the newest first); a match opens its day with the same search.
+ *   (at most 50, the newest first; `kind` also `house`, spec 145 T11); a match opens its day with the same search.
  *   400 `{code: "diary.q"}`: an empty text or one over 200 characters; an
  *   archive answers no matches.
  * - Without it, the research's names alone (`GET <token>/people?q=`, feature
@@ -29,7 +29,7 @@ export const WHOLE_SEARCH_LONGEST = 200;
 /** The pause of typing before a whole search asked already is asked again for the new text. */
 export const WHOLE_SEARCH_PAUSE_MS = 600;
 
-export const DIARY_MATCH_KINDS = ['person', 'fact', 'search', 'task'] as const;
+export const DIARY_MATCH_KINDS = ['person', 'fact', 'search', 'task', 'house'] as const;
 export type DiaryMatchKind = typeof DIARY_MATCH_KINDS[number];
 
 /** A match of the whole research (D3): the day of the diary that holds it and what matched, as a person reads it. */

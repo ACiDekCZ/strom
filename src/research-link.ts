@@ -5025,6 +5025,12 @@ export const QUEUE_SEARCH_FEATURE = 'queue.search';
 export const DIARY_FEATURE = 'diary';
 /** `/status.features`: the diary of a period in one read (`GET <token>/diary?from=&to=`, at most 92 days; `?brief=1`; spec 142 D1). */
 export const DIARY_RANGE_FEATURE = 'diary.range';
+/**
+ * `/status.features`: the diary says houses (spec 145 T11): a session's houses (`entries[].houses`, A…), the house items
+ * it wrote (`entries[].houseFacts`), a day's `houses` count; the search finds a house (`kind: "house"`). Without it the
+ * diary shows no house.
+ */
+export const DIARY_HOUSES_FEATURE = 'diary.houses';
 /** `/status.features`: the whole research's diary searched (`GET <token>/diary/search?q=&lang=`, at most 50 matches, `more`; spec 142 D3). */
 export const DIARY_SEARCH_FEATURE = 'diary.search';
 /** `/status.features`: the commits of a period (`GET <token>/log?since=&until=`, at most 500 a page, `cut`; spec 142 D4). */

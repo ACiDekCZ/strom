@@ -98,6 +98,27 @@ export interface DiaryFact {
     partners?: DiaryWho[];
 }
 
+/** A house the research names (spec 145 T11): its record (A…) and its name as the list of houses says it ("Česká Kamenice Pivovarská 2"). */
+export interface DiaryHouse {
+    id: string;
+    name: string;
+}
+
+/** What a house's item is (spec 145 T11; an unknown kind is read as `unknown`). */
+export const DIARY_HOUSE_FACT_KINDS = [
+    'number', 'location', 'holder', 'resident', 'event', 'look', 'map', 'archive-only', 'unknown', 'passed', 'manual',
+] as const;
+export type DiaryHouseFactKind = typeof DIARY_HOUSE_FACT_KINDS[number];
+
+/** An item a session wrote to a house (spec 145 T11): the house (A…) and its name, what kind, the text, where it was found. */
+export interface DiaryHouseFact {
+    house: string;
+    name: string;
+    kind: DiaryHouseFactKind;
+    text: string;
+    where?: DiaryWhere;
+}
+
 export const DIARY_STATES = ['open', 'closed', 'interrupted'] as const;
 export type DiaryState = typeof DIARY_STATES[number];
 export const DIARY_OUTCOMES = ['done', 'parked', 'waiting', 'continued', 'dropped', 'open'] as const;
@@ -151,6 +172,13 @@ export interface DiaryEntry {
     searchCount: number;
     persons: DiaryWho[];
     facts: DiaryFact[];
+    /**
+     * The houses it was about (its task's house) and those it wrote to (spec 145 T11, feature `diary.houses`);
+     * none: a research that does not say houses.
+     */
+    houses?: DiaryHouse[];
+    /** The house items it wrote (spec 145 T11). */
+    houseFacts?: DiaryHouseFact[];
     /** The sources it added and the stories it wrote (D2); none: an older research (the day's changes say them). */
     sources?: DiarySourceAdded[];
     stories?: DiaryStoryAdded[];
@@ -171,6 +199,8 @@ export interface DiaryDay {
     tasksParked: number;
     persons: number;
     facts: number;
+    /** Different houses of the day (spec 145 T11; a research that does not say houses: none). */
+    houses?: number;
     /** Different sources added and stories written that day (D2; an older research: none). */
     sources?: number;
     stories?: number;
@@ -371,6 +401,34 @@ function readFact(v: unknown): DiaryFact | null {
     };
 }
 
+const HOUSE_ID_RE = /^A\d{1,9}$/;
+
+/** A house the research names (A…, a name); anything else: none. */
+export function readDiaryHouse(v: unknown): DiaryHouse | null {
+    const r = rec(v);
+    if (!r || typeof r.id !== 'string' || !HOUSE_ID_RE.test(r.id)) return null;
+    return { id: r.id, name: diaryText(r.name, 200) || r.id };
+}
+
+function readHouseFact(v: unknown): DiaryHouseFact | null {
+    const r = rec(v);
+    if (!r || typeof r.house !== 'string' || !HOUSE_ID_RE.test(r.house)) return null;
+    const text = diaryText(r.text, 1000);
+    if (!text) return null;
+    const where = readWhere(r.where);
+    return {
+        house: r.house, name: diaryText(r.name, 200), kind: oneOf(DIARY_HOUSE_FACT_KINDS, r.kind) ?? 'unknown', text,
+        ...(where ? { where } : {}),
+    };
+}
+
+/** A session's houses, each once (the first name said kept). */
+function readHouses(v: unknown): DiaryHouse[] {
+    const out: DiaryHouse[] = [];
+    for (const h of list(v, 50).map(readDiaryHouse)) if (h && !out.some(x => x.id === h.id)) out.push(h);
+    return out;
+}
+
 function readEntry(v: unknown): DiaryEntry | null {
     const r = rec(v);
     const started = iso(r?.started);
@@ -398,6 +456,9 @@ function readEntry(v: unknown): DiaryEntry | null {
         searchCount: Math.min(searches.length, 10_000),
         persons: whos(r.persons, 100),
         facts: list(r.facts, 200).map(readFact).filter((x): x is DiaryFact => !!x),
+        // Houses (spec 145 T11): only where the research says them.
+        ...(Array.isArray(r.houses) ? { houses: readHouses(r.houses) } : {}),
+        ...(Array.isArray(r.houseFacts) ? { houseFacts: list(r.houseFacts, 200).map(readHouseFact).filter((x): x is DiaryHouseFact => !!x) } : {}),
         // An older research says neither (its day's changes stand in).
         ...(Array.isArray(r.sources) ? { sources: list(r.sources, 200).map(readSource).filter((x): x is DiarySourceAdded => !!x) } : {}),
         ...(Array.isArray(r.stories) ? { stories: list(r.stories, 200).map(readStory).filter((x): x is DiaryStoryAdded => !!x) } : {}),
@@ -421,6 +482,7 @@ function readDay(v: unknown): DiaryDay | null {
         day,
         sessions: count(r.sessions), tasksDone: count(r.tasksDone), tasksParked: count(r.tasksParked),
         persons: count(r.persons), facts: count(r.facts),
+        ...(typeof r.houses === 'number' ? { houses: count(r.houses) } : {}),
         ...(typeof r.sources === 'number' ? { sources: count(r.sources) } : {}),
         ...(typeof r.stories === 'number' ? { stories: count(r.stories) } : {}),
         ...(costUsd !== undefined ? { costUsd } : {}),

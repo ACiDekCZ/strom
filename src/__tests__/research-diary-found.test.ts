@@ -321,6 +321,7 @@ const ALL: DiaryFilters = { line: 'all', kinds: [] };
 function kindRows(x: DiaryFoundOf, k: DiaryKind): number {
     switch (k) {
         case 'persons': return x.persons.length + x.known.length;
+        case 'houses': return x.houses.length;
         case 'sources': return x.sources.length;
         case 'stories': return x.stories.length;
         case 'vain': return x.vain.length;
@@ -441,7 +442,7 @@ describe('diaryFoundOf: every combination counts what it draws (K5.7)', () => {
         expect(bp.persons).toEqual([]);
         expect(bp.none).toEqual({ sources: [], stories: [], vain: [], waiting: [] });
         expect(diarySessionsOf(days, f)).toEqual([]);
-        expect(Object.values(diaryFilterCounts(days, f, CHANGES, 'found').kinds)).toEqual([0, 0, 0, 0, 0]);
+        expect(Object.values(diaryFilterCounts(days, f, CHANGES, 'found').kinds)).toEqual([0, 0, 0, 0, 0, 0]);
         expect(diaryFoundOf(days, ALL, CHANGES, diaryHit('xyzzy')).counts).toMatchObject({ sessions: 0, persons: 0, facts: 0 });
     });
 });
@@ -654,7 +655,7 @@ describe('diaryByPerson', () => {
 describe('diaryFilterCounts', () => {
     it('What happened: people rows, sources, stories, in vain, waiting; the directions\' new people; archives, books, places', () => {
         const fc = diaryFilterCounts([sampleDay()], ALL, CHANGES, 'found');
-        expect(fc.kinds).toEqual({ persons: 7, sources: 2, stories: 2, vain: 2, waiting: 2 });
+        expect(fc.kinds).toEqual({ persons: 7, houses: 0, sources: 2, stories: 2, vain: 2, waiting: 2 });
         expect(fc.lines).toEqual([{ key: 'G1', name: G1.name, n: 2 }, { key: 'G2', name: G2.name, n: 1 }, { key: 'none', name: '', n: 0 }]);
         expect(fc.places.map(p => [p.place.kind, p.place.name, p.n])).toEqual([
             ['book', 'Dolní Vranov 7', 2], ['book', 'Dolní Vranov 9', 1], ['place', 'Dolní Vranov', 3],
@@ -663,10 +664,10 @@ describe('diaryFilterCounts', () => {
 
     it('Sessions counts sessions, Changes counts changes (in vain and waiting have none)', () => {
         const s = diaryFilterCounts([sampleDay()], ALL, CHANGES, 'sessions');
-        expect(s.kinds).toEqual({ persons: 5, sources: 0, stories: 0, vain: 3, waiting: 2 });
+        expect(s.kinds).toEqual({ persons: 5, houses: 0, sources: 0, stories: 0, vain: 3, waiting: 2 });
         expect(s.lines.map(l => [l.key, l.n])).toEqual([['G1', 3], ['G2', 2], ['none', 2]]);
         const c = diaryFilterCounts([sampleDay()], ALL, CHANGES, 'changes');
-        expect(c.kinds).toEqual({ persons: 1, sources: 2, stories: 2, vain: 0, waiting: 0 });
+        expect(c.kinds).toEqual({ persons: 1, houses: 0, sources: 2, stories: 2, vain: 0, waiting: 0 });
         expect(c.lines.map(l => [l.key, l.n])).toEqual([['G1', 2], ['G2', 3], ['none', 1]]);
     });
 });
@@ -833,5 +834,111 @@ describe('diaryFactDate: the research\'s dates as the language writes them', () 
         const shown = diaryFactDate('14 MAR 1868');
         expect(shown).not.toBe('14 MAR 1868');
         for (const q of ['MAR', shown]) expect(diaryFoundOf([day], ALL, [], diaryHit(q)).known.length, q).toBe(1);
+    });
+});
+
+describe('houses in the diary (spec 145 T11)', () => {
+    const LIPOVA = { id: 'A0007', name: 'Dolní Vranov Lipová 7' };
+    const CP12 = { id: 'A0012', name: 'Dolní Vranov čp. 12' };
+    const where = { source: 'S0042', book: 'Land register 1', bookId: 'B0003', archive: 'District archive', archiveId: 'R0001' };
+    function houseDay(): DiaryDay {
+        return dayOf([
+            entry('2026-11-30T08:00:00Z', {
+                task: { id: 'T5', what: 'House history of Lipová 7' },
+                houses: [LIPOVA],
+                houseFacts: [
+                    { house: 'A0007', name: LIPOVA.name, kind: 'holder', text: 'Anselm Brambůrek 1856–1871', where },
+                    { house: 'A0007', name: LIPOVA.name, kind: 'number', text: 'čp. 31 until 1880', where },
+                ],
+                searches: [search('Holders after 1871?', 'negative')],
+            }),
+            entry('2026-11-30T10:00:00Z', {
+                persons: [{ id: 'P0401', name: 'Anselm Brambůrek' }],
+                facts: [fact('P0401', 'Anselm Brambůrek', 'BIRT', { place: 'Dolní Vranov' })],
+                houseFacts: [{ house: 'A0012', name: CP12.name, kind: 'resident', text: 'Brambůrek family 1900' }],
+                stories: [{ id: 'Y0001', title: 'The mill at Lipová 7', about: [{ id: 'A0007', name: LIPOVA.name }] }],
+            }),
+        ]);
+    }
+    const ON: DiaryFilters = { line: 'all', kinds: [], houses: true };
+
+    it('reads the houses of a session, its house items and the day\'s houses; an unknown kind is "unknown", a bad record left out', () => {
+        const d = readDiary({
+            from: '2026-11-30', to: '2026-11-30',
+            days: [{
+                day: '2026-11-30', sessions: 1, tasksDone: 0, tasksParked: 0, persons: 0, facts: 0, houses: 2, summary: [], about: [],
+                entries: [{
+                    id: 'N1', started: '2026-11-30T08:00:00Z', state: 'closed', line: null, about: [], searches: [], persons: [], facts: [],
+                    houses: [LIPOVA, { id: 'A0007', name: 'again' }, { id: 'P0001', name: 'not a house' }],
+                    houseFacts: [
+                        { house: 'A0007', name: LIPOVA.name, kind: 'holder', text: 'Anselm Brambůrek', where: { book: 'Land register 1', bookId: 'B0003' } },
+                        { house: 'A0007', kind: 'gable', text: 'a new kind' },
+                        { house: 'A0007', kind: 'holder', text: '' },
+                        { house: 'X1', kind: 'holder', text: 'no house' },
+                    ],
+                }],
+            }],
+        });
+        const e = d?.days[0].entries[0];
+        expect(d?.days[0].houses).toBe(2);
+        expect(e?.houses).toEqual([LIPOVA]);
+        expect(e?.houseFacts?.map(f => [f.kind, f.text, f.where?.book ?? ''])).toEqual([
+            ['holder', 'Anselm Brambůrek', 'Land register 1'], ['unknown', 'a new kind', ''],
+        ]);
+    });
+
+    it('without the research saying houses (no `diary.houses`): no house anywhere, as before', () => {
+        const day = houseDay();
+        const x = diaryFoundOf([day], { line: 'all', kinds: [] }, []);
+        expect(x.houses).toEqual([]);
+        expect(diaryByPerson([day], { line: 'all', kinds: [] }, []).houses).toEqual([]);
+        // The story about a house stays under No person, as it did.
+        expect(diaryByPerson([day], { line: 'all', kinds: [] }, []).none.stories.map(c => c.id)).toEqual(['Y0001']);
+        expect(diaryFilterCounts([day], { line: 'all', kinds: [] }, [], 'found').kinds.houses).toBe(0);
+    });
+
+    it('What happened: a row per house with its items, where said once when shared; the kind Houses alone keeps them', () => {
+        const day = houseDay();
+        const x = diaryFoundOf([day], ON, []);
+        expect(x.houses.map(h => [h.house.id, h.house.name, h.facts.length, h.where])).toEqual([
+            ['A0007', LIPOVA.name, 2, 'Land register 1 · District archive'],
+            ['A0012', CP12.name, 1, ''],
+        ]);
+        const only = diaryFoundOf([day], { ...ON, kinds: ['houses'] }, []);
+        expect([only.houses.length, only.persons.length, only.vain.length]).toEqual([2, 0, 0]);
+        expect(diaryFoundOf([day], { ...ON, kinds: ['persons'] }, []).houses).toEqual([]);
+        expect(diaryFilterCounts([day], ON, [], 'found').kinds.houses).toBe(2);
+        expect(diaryFilterCounts([day], ON, [], 'sessions').kinds.houses).toBe(2);
+    });
+
+    it('a house chosen (A…) keeps its items, the story about it and its session; the archive filter keeps the items found there', () => {
+        const day = houseDay();
+        const f: DiaryFilters = { ...ON, person: 'A0007' };
+        const x = diaryFoundOf([day], f, []);
+        expect(x.houses.map(h => h.house.id)).toEqual(['A0007']);
+        expect(x.persons).toEqual([]);
+        expect(x.stories.map(c => c.id)).toEqual(['Y0001']);
+        expect(diarySessionsOf([day], f).flatMap(g => g.entries.map(e => e.task?.id ?? ''))).toEqual(['T5']);
+        const archive: DiaryPlace = { kind: 'archive', name: 'District archive', id: 'R0001' };
+        expect(diaryFoundOf([day], { ...ON, place: archive }, []).houses.map(h => h.house.id)).toEqual(['A0007']);
+        expect(diaryFilterCounts([day], ON, [], 'found').places.map(p => p.place.name)).toContain('Land register 1');
+    });
+
+    it('By person: houses a group of their own, with their searches in vain and stories; nothing of them twice under No person', () => {
+        const day = houseDay();
+        const bp = diaryByPerson([day], ON, []);
+        expect(bp.houses.map(r => [r.house.id, r.facts.length, r.vain.length, r.stories.length])).toEqual([
+            ['A0007', 2, 1, 1], ['A0012', 1, 0, 0],
+        ]);
+        expect(bp.none.vain).toEqual([]);
+        expect(bp.none.stories).toEqual([]);
+        expect(bp.persons.map(r => r.who?.id)).toEqual(['P0401']);
+    });
+
+    it('the search finds a house by its name and by an item\'s kind and text', () => {
+        const day = houseDay();
+        expect(diaryFoundOf([day], ON, [], diaryHit('Lipová')).houses.map(h => h.house.id)).toEqual(['A0007']);
+        expect(diaryFoundOf([day], ON, [], diaryHit('resident')).houses.map(h => h.house.id)).toEqual(['A0012']);
+        expect(diaryFoundOf([day], ON, [], diaryHit('1856')).houses.map(h => h.facts.length)).toEqual([1]);
     });
 });

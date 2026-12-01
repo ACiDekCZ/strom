@@ -804,3 +804,72 @@ test.describe('the research diary: By person and Sessions', () => {
         await expect(more).toBeFocused();
     });
 });
+
+/**
+ * A day of houses (spec 145 T11): a session about a house that wrote two items to it and searched in vain, a
+ * session that found a person and wrote an item to another house.
+ */
+function housesDay(): Day {
+    const lipova = { id: 'A0007', name: 'Dolní Vranov Lipová 7' };
+    const where = { source: 'S0042', book: 'Land register 1', bookId: 'B0003', archive: 'District archive', archiveId: 'R0001' };
+    return {
+        day: TODAY, sessions: 2, tasksDone: 0, tasksParked: 0, persons: 1, facts: 1, houses: 2, summary: [], about: [],
+        entries: [
+            session(`${TODAY}T12:00:00Z`, {
+                id: 'N0702', persons: [{ id: 'P0701', name: 'Anselm Brambůrek' }],
+                facts: [{ owner: 'P0701', name: 'Anselm Brambůrek', fact: { id: 'F0701', kind: 'BIRT', date: '1831', place: 'Dolní Vranov' } }],
+                houseFacts: [{ house: 'A0012', name: 'Dolní Vranov čp. 12', kind: 'resident', text: 'Brambůrek family 1900' }],
+            }),
+            session(`${TODAY}T08:00:00Z`, {
+                id: 'N0701', task: { id: 'T0701', what: 'House history of Lipová 7' }, houses: [lipova],
+                houseFacts: [
+                    { house: 'A0007', name: lipova.name, kind: 'holder', text: 'Anselm Brambůrek 1856–1871', where },
+                    { house: 'A0007', name: lipova.name, kind: 'number', text: 'čp. 31 until 1880', where },
+                ],
+                searches: [{ question: 'Holders after 1871?', result: 'negative', book: { title: 'Land register 2' } }],
+            }),
+        ],
+    };
+}
+
+test.describe('the research diary: houses (spec 145 T11)', () => {
+    const found = (page: Page) => section(page).locator('.dv-found');
+    const kinds = (page: Page) => section(page).locator('.dv-kinds .research-overview__filter[data-kind]');
+
+    test('with diary.houses: Houses in What happened, the kind Houses, By person a group of houses, Sessions its houses; a house as a link', async ({ page }) => {
+        await follow(page, { [TODAY]: housesDay() }, [...FEATURES, 'diary.houses']);
+        await expect(kinds(page)).toHaveText(['People 1', 'Houses 2', 'Sources 0', 'Stories 0', 'In vain 1', 'Waiting 0']);
+        await expect(found(page).locator('.dv-head')).toHaveText(['Found · 1 new person · 1 detail', 'Houses · 2', 'Searched in vain · 1']);
+        const houses = found(page).locator(':scope > .research-overview__rows').nth(1).locator(':scope > li');
+        await expect(houses.locator('.dv-who')).toHaveText(['Dolní Vranov Lipová 7', 'Dolní Vranov čp. 12']);
+        await expect(houses.nth(0).locator('.dv-fact-kind')).toHaveText(['holder', 'house number']);
+        // Where its items were found once at the house (they share it).
+        await expect(houses.nth(0).locator(':scope > .dv-at')).toHaveText('Land register 1 · District archive');
+        await expect(houses.nth(0).locator('.dv-house')).toHaveAttribute('title', 'Open the house: Dolní Vranov Lipová 7');
+        // The kind Houses alone: the houses and nothing else.
+        await kinds(page).filter({ hasText: 'Houses' }).click();
+        await expect(found(page).locator('.dv-head')).toHaveText(['Houses · 2']);
+        await section(page).locator('.dv-clear').first().click();
+        // A house the tree's houses list does not have: said so, nothing opened.
+        await houses.nth(1).locator('.dv-house').click();
+        await expect(page.locator('.toast, [role="status"]').filter({ hasText: 'is not in the houses list of the tree' }).first()).toBeVisible();
+        // By person: the houses after the people, with what their sessions searched in vain; nothing of them under No person.
+        await views(page).nth(1).click();
+        const persons = section(page).locator('.dv-persons');
+        await expect(persons.locator('.dv-head')).toHaveText(['People · 1', 'Houses · 2']);
+        await expect(persons.locator(':scope > .research-overview__rows').nth(1).locator(':scope > li').nth(0).locator('.dv-fact-kind'))
+            .toHaveText(['holder', 'house number', 'in vain']);
+        // Sessions: the houses each session was about or wrote to.
+        await views(page).nth(2).click();
+        await sessions(page).filter({ hasText: 'House history of Lipová 7' }).click();
+        await expect(section(page).locator('.dv-sess-houses .dv-who')).toContainText(['Dolní Vranov Lipová 7']);
+        expect(await section(page).innerText()).not.toMatch(/\bA\d{4}\b/);
+    });
+
+    test('without diary.houses: no kind Houses, no house rows, the house items not drawn', async ({ page }) => {
+        await follow(page, { [TODAY]: housesDay() });
+        await expect(kinds(page)).toHaveText([/^People \d+$/, /^Sources \d+$/, /^Stories \d+$/, /^In vain \d+$/, /^Waiting \d+$/]);
+        await expect(found(page).locator('.dv-head')).toHaveText(['Found · 1 new person · 1 detail', 'Searched in vain · 1']);
+        await expect(section(page)).not.toContainText('Lipová 7');
+    });
+});
