@@ -3388,7 +3388,8 @@ export const researchOverviewMethods = uiModule({
         }
         // A device of the home network (spec 094 §4, 4.3): "Stop run" through the bridge, without a mark.
         const runId = w.run;
-        if (inDeviceMode() && runId && !w.paused && runStopOn(features) && researchDeviceAllows('run-stop')) {
+        // Not for a run already ending (asked here or elsewhere): its End now or nothing is left to ask.
+        if (inDeviceMode() && runId && !w.paused && run?.state !== 'finishing' && runStopOn(features) && researchDeviceAllows('run-stop')) {
             const btn = el('button', 'link-button research-overview__run-stop');
             btn.type = 'button';
             btn.title = L.runStopHint;
