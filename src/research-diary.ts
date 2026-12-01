@@ -6,7 +6,9 @@
  *
  * The overview shows one day at a time. A day read stays while the overview
  * is open (another bridge or closing it forgets everything); only the
- * research's today is read again, after a change while following. One read
+ * research's today is read again, after each change of the research the app
+ * notes (while following, and in the overview open without following through
+ * its bridge: the same news that refreshes Changes). One read
  * runs at a time: another day or direction aborts the one under way.
  *
  * ‹ and › step over the days with work. The bridge counts back from a day
@@ -33,7 +35,7 @@ export const DIARY_DAYS_MAX = 31;
 export const DIARY_ENTRIES_MAX = 200;
 /** Most searches of one session kept. */
 export const DIARY_SEARCHES_MAX = 50;
-/** The pause after a change while following before today is read again (one read for a burst of changes). */
+/** The pause after a change of the research before today is read again (one read for a burst of changes). */
 export const DIARY_REFRESH_MS = 800;
 
 // ==================== THE SHAPE ====================
@@ -1561,10 +1563,28 @@ export function retryDiary(): void {
     changed();
 }
 
+/** What of a research's state tells that it did something (the overview's session, its source). */
+export interface DiaryLiveOf {
+    headAt?: string;
+    changes: readonly { at: string }[];
+    working: readonly unknown[];
+    queueCounts?: { rev?: unknown } | null;
+}
+
 /**
- * While following: what the research did last (its status's print, the newest change, the sessions at work).
- * A new one reads today again after DIARY_REFRESH_MS when today is shown (a burst reads once; what is shown
- * stays until the new day comes). The first one only notes it.
+ * The print of what the research did last, as the overview hears it: its head's time, the newest change, the
+ * sessions at work, the queue's revision. Following and the overview open without following (its bridge asked
+ * at each regular status, the same news that refreshes Changes) both have it; only the tree (no bridge): ''.
+ */
+export function diaryLiveSig(s: DiaryLiveOf, source: 'live' | 'bridge' | 'tree'): string {
+    if (source === 'tree') return '';
+    return [s.headAt ?? '', s.changes[0]?.at ?? '', s.working.length, s.queueCounts?.rev ?? ''].join('|');
+}
+
+/**
+ * What the research did last (`diaryLiveSig`), following or not. A new one reads today again after
+ * DIARY_REFRESH_MS when today is shown (a burst reads once; what is shown stays until the new day comes).
+ * The first one only notes it.
  */
 export function noteDiaryLive(sig: string): void {
     if (!sig || sig === liveSig) return;

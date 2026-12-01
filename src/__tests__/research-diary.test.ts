@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     DIARY_DAYS_MAX, DIARY_RANGE_MAX, DIARY_REFRESH_MS, diaryDayLabel, fetchDiary, diaryHasPrev, diaryKnown, diaryNextStep, diaryOffered, diaryPrevStep, diaryQuery,
-    diaryShown, diaryStep, diaryGo, diaryText, newDiaryNav, noteDiaryKnown, noteDiaryLive, noteDiaryNav, onDiaryChange, readDiary,
+    diaryShown, diaryStep, diaryGo, diaryText, newDiaryNav, noteDiaryKnown, noteDiaryLive, diaryLiveSig, noteDiaryNav, onDiaryChange, readDiary,
     readDiaryQuery, readDiaryResult, resetDiary, retryDiary, setDiaryLine, shiftDay, type Diary,
     setDiaryPeriod, diaryShiftPeriod, diaryPeriod, diaryHandover, applyDiaryHandover, setDiaryRemote,
 } from '../research-diary.js';
@@ -372,6 +372,30 @@ describe('the days read while the overview is open', () => {
         expect(calls).toEqual(['/diary?lang=en', '/diary?lang=en']);
         expect(v.loading).toBe(false);
         expect(v.data?.entries).toHaveLength(3);
+    });
+
+    it('without following (the overview opened before the work): a change heard through the bridge reads today again (spec 145 T11)', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-11-21T10:30:00Z'));
+        let n = 0;
+        answer = () => ({ status: 200, body: { from: '2026-11-21', to: '2026-11-21', days: n ? [day('2026-11-21', Array.from({ length: n }, (_, i) => entry(`2026-11-21T0${i}:00:00Z`)))] : [] } });
+        diaryShown(BASE, 'en');
+        await flush();
+        expect(diaryShown(BASE, 'en').data).toBeNull();
+        // The research's status as the overview without following has it, before and after the work.
+        const before = { headAt: '2026-11-21T03:00:00Z', changes: [], working: [] };
+        noteDiaryLive(diaryLiveSig(before, 'bridge'));
+        n = 2;
+        const after = { headAt: '2026-11-21T04:04:00Z', changes: [{ at: '2026-11-21T04:04:00Z' }], working: [{}] };
+        noteDiaryLive(diaryLiveSig(after, 'bridge'));
+        noteDiaryLive(diaryLiveSig({ ...after, working: [] }, 'bridge'));
+        await vi.advanceTimersByTimeAsync(DIARY_REFRESH_MS + 10);
+        await flush();
+        expect(calls).toEqual(['/diary?lang=en', '/diary?lang=en']);
+        expect(diaryShown(BASE, 'en').data?.entries).toHaveLength(2);
+        // Only the tree (no bridge): nothing to hear, nothing read.
+        expect(diaryLiveSig(after, 'tree')).toBe('');
+        expect(diaryLiveSig(after, 'live')).toBe(diaryLiveSig(after, 'bridge'));
     });
 
     it('another language reads the days anew (the sentences are in it)', async () => {

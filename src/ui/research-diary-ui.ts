@@ -29,7 +29,7 @@ import { researchLinkMark } from '../research-link.js';
 import { shownName } from '../person-name.js';
 import {
     DiaryDay, DiaryEntry, DiaryFact, DiarySearch, DiaryShown, DiaryWho, diaryDayLabel, diaryOffered, diaryShown, diaryStep,
-    diaryGo, changesInDays, changesSince, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine, type DiaryPeriod,
+    diaryGo, changesInDays, changesSince, diaryLiveSig, localDay, noteDiaryLive, onDiaryChange, retryDiary, setDiaryLine, type DiaryPeriod,
     diaryPeriodLabel, diaryRangeLabel, diaryShiftPeriod, diaryTimeLabel, periodDays, periodLast, setDiaryPeriod, shiftDay,
     diaryPeriod, presetDiary,
 } from '../research-diary.js';
@@ -673,7 +673,8 @@ export const researchDiaryMethods = uiModule({
             lineFilter = 'all';
             lineFilterName = '';
         }
-        if (source === 'live') noteDiaryLive([s.headAt, s.changes[0]?.at ?? '', s.working.length, s.queueCounts?.rev ?? ''].join('|'));
+        // Today read again after each change the app hears of, following or not (T11: the overview opened before the work).
+        noteDiaryLive(diaryLiveSig(s, source));
         const today = v.today || localDay();
         drawnToday = today;
         const label = v.period.kind === 'day'
