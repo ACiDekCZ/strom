@@ -139,7 +139,12 @@ export const shareUiMethods = uiModule({
             const known = this.shareChangesPrivacy;
             const label = `<b>${esc(privacyModeLabel(known ?? SettingsManager.getOutputPrivacy()))}</b>`;
             const line = known ? strings.shareDiff.samePrivacy(label) : strings.shareDiff.privacyUnknown(label);
-            host.innerHTML = privacyBlockHtml({ name: 'share-privacy', mode: known ?? SettingsManager.getOutputPrivacy(), origin: null, heading: 'field', living: 1, line });
+            // The packet's people are known only when it is made: no count line, and the block says "no living
+            // people" only for a tree without any (spec 151 P2.5).
+            host.innerHTML = privacyBlockHtml({
+                name: 'share-privacy', mode: known ?? SettingsManager.getOutputPrivacy(), origin: null, heading: 'field',
+                living: this.shareLivingCount('whole'), noCount: true, line,
+            });
             bindPrivacyBlock(host, () => {});
             return;
         }

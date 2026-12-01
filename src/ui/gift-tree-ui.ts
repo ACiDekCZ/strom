@@ -2716,7 +2716,7 @@ export const giftTreeMethods = uiModule({
         const cut = [G.cutDepth[giftDepthIndex(s.cut.depth)] ?? G.cutDepth[GIFT_DEPTHS.length - 1],
             ...(branches ? [G.cutBranches(branches)] : [])].join(', ') + ` · ${sum.persons} ${G.persons(sum.persons)}`;
         let living: string;
-        if (sum.living === 0) living = G.livingNone;
+        if (sum.living === 0 && sum.omitted === 0) living = G.livingNone;
         else {
             const model = livingOf(u);
             const extra = model.rows.filter(r => !r.household && s.privacy.fullIds.includes(r.id)).length;

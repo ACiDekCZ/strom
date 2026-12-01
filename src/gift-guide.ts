@@ -190,7 +190,10 @@ export function giftDepthIndex(depth: GiftSettings['cut']['depth']): number {
 export interface GiftSummary {
     persons: number;
     generations: number;
+    /** The living the package carries (under "Leave out the living" only those shown in full). */
     living: number;
+    /** The living the package leaves out ("Leave out the living", spec 151 P2); 0 under any other mode. */
+    omitted: number;
     /** The package's estimated size in bytes (after compression). */
     bytes: number;
 }
@@ -220,10 +223,17 @@ export function giftSummary(
     const cut = giftCutData(source, settings.cut);
     const ids = giftCutIds(source, settings.cut);
     const size = estimateGiftSize(source, settings, { now, ...giftEstimateOptions(o) });
+    const living = [...giftLivingIds(cut, now.getFullYear())].filter(id => ids.has(id));
+    // "Leave out the living" (spec 151 P2): the package carries only the living shown in full (the household and
+    // the exceptions); the others are not in it, so neither the people nor the living count them.
+    const full = settings.privacy.others === 'omit'
+        ? new Set<PersonId>([...giftHouseholdIds(cut, settings.cut.recipients), ...settings.privacy.fullIds]) : null;
+    const omitted = full ? living.filter(id => !full.has(id)).length : 0;
     return {
-        persons: ids.size,
+        persons: ids.size - omitted,
         generations: computeFamilyStats(cut).generations,
-        living: [...giftLivingIds(cut, now.getFullYear())].filter(id => ids.has(id)).length,
+        living: living.length - omitted,
+        omitted,
         bytes: size.total,
     };
 }

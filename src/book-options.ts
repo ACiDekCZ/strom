@@ -7,7 +7,7 @@
 
 import { HouseId, PersonId, StromData } from './types.js';
 import { personSourceIds, partnershipSourceIds } from './model-values.js';
-import { PrivacyMode } from './privacy.js';
+import { PrivacyMode, countLivingAmong } from './privacy.js';
 import { getStringsForLang } from './strings.js';
 import { yearOf } from './dates.js';
 import { shownNameOrEmpty } from './person-name.js';
@@ -341,6 +341,8 @@ export interface BookEstimate {
     generations: number;
     /** The outline beside the estimate (§4.7): "Rod Fíšek · kap. 1–19", then Other families, Sources, Index. */
     outline: string[];
+    /** The living among the people the book names, whatever its privacy (the block's count line, spec 151 P2.5). */
+    living: number;
 }
 
 /** Pages per described person by detail (calibrated, see estimateBook). */
@@ -415,7 +417,11 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
     if (parts.index) outline.push(B.parts.index);
     if (houses.length) outline.push(B.parts.houseIndex);
     const generations = model.chapters.reduce((m, ch) => Math.max(m, ch.gen), 0);
-    return { pages: Math.max(1, Math.round(pages)), persons, chapters, generations, outline };
+    // The living the book names: its people and, with the other families, their members (judged before any privacy).
+    const named: PersonId[] = [...model.personIds];
+    if (parts.smallRods) for (const r of model.smallRods) named.push(...r.memberIds);
+    const living = countLivingAmong(data, named);
+    return { pages: Math.max(1, Math.round(pages)), persons, chapters, generations, outline, living };
 }
 
 /**

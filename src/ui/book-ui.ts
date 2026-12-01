@@ -22,7 +22,7 @@ import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage, getStringsForLang } from '../strings.js';
 import { PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
-import { bindPrivacyBlock, privacyBlockHtml, privacyDescText } from './privacy-block.js';
+import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, setPrivacyCount } from './privacy-block.js';
 import { HouseId, PersonId, StromData, TreeId } from '../types.js';
 import { bookTitlePage, buildFamilyBook, buildFamilyBookAsync, type BookBuildEnv } from '../book.js';
 import { bookFileName, bookPreparingHtml } from '../book-window.js';
@@ -757,6 +757,8 @@ function syncBook(s: DialogState, modal: HTMLElement): string {
     else estEl.textContent = est ? T.estimate(est.pages, est.persons, est.chapters) : s.kind === 'rods' ? T.noRodSelected : D.noPerson;
     estEl.classList.toggle('is-empty', !est);
     if (pending) estEl.setAttribute('aria-busy', 'true'); else estEl.removeAttribute('aria-busy');
+    // The living of the book as chosen, not of the whole tree (spec 151 P2.5); kept while it is being counted.
+    if (!pending) setPrivacyCount(modal, 'book-privacy', est ? est.living : 0, s.opts.privacy);
     const open = modal.querySelector<HTMLButtonElement>('#book-open');
     if (open) open.disabled = !est;
     const outline = modal.querySelector<HTMLElement>('.book-outline')!;
@@ -788,6 +790,11 @@ function syncPages(s: DialogState, modal: HTMLElement): void {
     modal.querySelectorAll<HTMLInputElement>('input[name="fp-inc"]').forEach(i => { i.checked = p.include[i.value as typeof INCLUDES[number]]; });
     modal.querySelectorAll<HTMLInputElement>('input[name="fp-grp"]').forEach(i => { i.checked = p.groups[i.value as keyof PagesGroups]; });
     modal.querySelectorAll<HTMLInputElement>('input[name="fp-houses"]').forEach(i => { i.checked = i.value === p.houses; });
+    // The living of the pages as chosen (spec 151 P2.5): the set's people the protection treats as living.
+    if (s.est) {
+        const prot = s.est.set.protectedTree;
+        setPrivacyCount(modal, 'book-privacy', s.est.set.selection.memberIds.filter(id => prot.living.has(id)).length, s.opts.privacy);
+    }
     // Houses (spec 145 T6): only when the selection's people lived in a house with history.
     const houses = !!s.est?.set.houseIds?.size;
     modal.querySelectorAll<HTMLElement>('[data-sec="houses"], [data-sub-open="houses"]').forEach(el => { el.hidden = !houses; });

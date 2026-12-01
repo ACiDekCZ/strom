@@ -1194,6 +1194,17 @@ export function countLivingPersons(data: StromData, currentYear: number = new Da
     return Object.values(data.persons).filter(p => !p.isPlaceholder && isLivingPerson(p, currentYear, bounds)).length;
 }
 
+/** How many of `ids` (an output's people) the privacy filter treats as living; judged on the whole tree (spec 151 P2.5). */
+export function countLivingAmong(data: StromData, ids: Iterable<PersonId>, currentYear: number = new Date().getFullYear()): number {
+    const bounds = inferBirthUpperBounds(data);
+    let n = 0;
+    for (const id of new Set(ids)) {
+        const p = data.persons[id];
+        if (p && !p.isPlaceholder && isLivingPerson(p, currentYear, bounds)) n++;
+    }
+    return n;
+}
+
 // ==================== THE MARK OF A PROTECTED FILE (spec 151 §13, B6) ====================
 
 /**

@@ -144,6 +144,18 @@ function showPrivacyMode(block: HTMLElement, mode: PrivacyMode): void {
     if (count) count.innerHTML = privacyCountText(Number(count.dataset.pvLiving) || 0, mode);
 }
 
+/**
+ * The count line of the block named `name` under `root` anew for `living` people (spec 151 P2.5): a dialog whose
+ * output changes with its scope (a book's or the pages' people) says the living of what goes out, not of the tree.
+ */
+export function setPrivacyCount(root: ParentNode, name: string, living: number, mode: PrivacyMode): void {
+    const count = root.querySelector<HTMLElement>(`.pv[data-pv-name="${name}"] .pv-count`);
+    if (!count || count.dataset.pvLiving === String(living) && count.dataset.pvMode === mode) return;
+    count.dataset.pvLiving = String(living);
+    count.dataset.pvMode = mode;
+    count.innerHTML = privacyCountText(living, mode);
+}
+
 /** Open Settings › Data and privacy at the row of the protection of the living. */
 export function openPrivacySettings(): void {
     getUI().showSettingsDialog('privacy');

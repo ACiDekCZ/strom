@@ -130,3 +130,33 @@ test('a tree without living people: one sentence instead of the choice, no sente
         await page.evaluate(() => window.Strom.UI.closeExportPasswordDialog());
     }
 });
+
+test('Book and pages: the count line says the living of the chosen scope, not of the tree (spec 151 P2.5)', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'));
+    await openApp(page);
+    await page.evaluate(async () => {
+        const base = { isPlaceholder: false, partnerships: [] as string[], parentIds: [] as string[], childIds: [] as string[] };
+        const persons: Record<string, unknown> = {
+            d1: { ...base, id: 'd1', firstName: 'Orvald', lastName: 'Quenby', gender: 'male', birthDate: '1900', deathDate: '1970', partnerships: ['u1'], childIds: ['l1'] },
+            d2: { ...base, id: 'd2', firstName: 'Merrin', lastName: 'Quenby', gender: 'female', birthDate: '1905', deathDate: '1980', partnerships: ['u1'], childIds: ['l1'] },
+            l1: { ...base, id: 'l1', firstName: 'Ysolde', lastName: 'Quenby', gender: 'female', birthDate: '1944', parentIds: ['d1', 'd2'] },
+        };
+        const partnerships = { u1: { id: 'u1', person1Id: 'd1', person2Id: 'd2', childIds: ['l1'], status: 'married' } };
+        await window.Strom.DataManager.importAsNewTree({ persons, partnerships } as never, 'Quenby');
+        await window.Strom.TreeRenderer.setFocus('d1' as never);
+    });
+    for (const output of ['book', 'pages'] as const) {
+        await page.evaluate((o) => window.Strom.UI.showBookDialog(o), output);
+        const dialog = page.locator('#book-modal');
+        await expect(dialog).toBeVisible();
+        const count = dialog.locator('.pv[data-pv-name="book-privacy"] .pv-count');
+        await dialog.locator('.book-kind[data-kind="tree"]').click();
+        await expect(count).toContainText('1 living person');
+        await dialog.locator('.book-kind[data-kind="ancestors"]').click();
+        await expect(count).toContainText('0 living people');
+        await dialog.locator('.book-kind[data-kind="descendants"]').click();
+        await expect(count).toContainText('1 living person');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+    }
+});
