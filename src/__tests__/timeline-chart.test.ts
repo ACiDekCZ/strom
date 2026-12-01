@@ -379,3 +379,21 @@ describe('a slice of the years (spec 128 §9)', () => {
         expect(full).not.toContain('class="tl-cut"');
     });
 });
+
+describe('two pinned years close together (spec 128 §8)', () => {
+    it('their tags stand side by side, not over each other; the lines stay at their years', () => {
+        const base = {
+            esc, width: 390, height: 400, labelW: 96, rowH: 28, rowsTop: 40, view: { minYear: 1780, maxYear: 2030 },
+            about: (n: number) => `about ${n}`, unpinLabel: (y: number) => `Clear ${y}`, showYearLabel: (y: number) => `Show ${y}`,
+            rows: [], cursor: null,
+        };
+        const { over } = buildTimelineOverlaySvg({ ...base, pins: [1880, 1920] });
+        const tags = [...over.matchAll(/<g class="tl-pin-tag" data-pin="\d+"><title>[^<]*<\/title><rect x="([\d.]+)"/g)].map(m => Number(m[1]));
+        expect(tags.length).toBe(2);
+        expect(tags[1] - tags[0]).toBeGreaterThanOrEqual(50);
+        const lines = [...over.matchAll(/<line class="tl-pin" x1="([\d.]+)"/g)].map(m => Number(m[1]));
+        const xOf = (y: number) => 96 + ((y - 1780) / 250) * (390 - 96 - 16);
+        expect(lines[0]).toBeCloseTo(xOf(1880), 0);
+        expect(lines[1]).toBeCloseTo(xOf(1920), 0);
+    });
+});

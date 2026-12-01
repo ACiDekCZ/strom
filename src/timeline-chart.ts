@@ -802,16 +802,28 @@ export function buildTimelineOverlaySvg(o: TimelineOverlayOptions): { over: stri
         if (x2 - x1 > 0.5) band = `<rect class="tl-span" x="${x1.toFixed(1)}" y="${lineTop}" width="${(x2 - x1).toFixed(1)}" height="${Math.max(0, o.height - lineTop).toFixed(1)}"/>`;
     }
     const off: { y: number; left: boolean }[] = [];
+    // Two years close together (a phone, a long axis): their tags side by side around the middle, the lines where they are.
+    const shownPins = pins.filter(inView);
+    const tagX = new Map<number, number>(shownPins.map(y => [y, xOf(y)]));
+    if (shownPins.length === 2) {
+        const [a, b] = shownPins.map(y => tagX.get(y)!);
+        if (b - a < 54) {
+            const mid = Math.max(plotX0 + 2, Math.min(plotX1 - 2, (a + b) / 2));
+            tagX.set(shownPins[0], mid - 27);
+            tagX.set(shownPins[1], mid + 27);
+        }
+    }
     for (const y of pins) {
         if (!inView(y)) { off.push({ y, left: y < o.view.minYear }); continue; }
         const x = xOf(y);
+        const t = tagX.get(y) ?? x;
         out += `<line class="tl-pin" x1="${x.toFixed(1)}" y1="${lineTop}" x2="${x.toFixed(1)}" y2="${o.height}"/>`
             + `<g class="tl-pin-tag" data-pin="${y}"><title>${o.esc(o.unpinLabel(y))}</title>`
-            + `<rect x="${(x - 25).toFixed(1)}" y="13" width="50" height="18" rx="4"/>`
-            + `<text x="${(x - 6).toFixed(1)}" y="25.5" text-anchor="middle">${y}</text>`
-            + `<text class="tl-pin-x" x="${(x + 15).toFixed(1)}" y="25.5" text-anchor="middle">×</text>`
+            + `<rect x="${(t - 25).toFixed(1)}" y="13" width="50" height="18" rx="4"/>`
+            + `<text x="${(t - 6).toFixed(1)}" y="25.5" text-anchor="middle">${y}</text>`
+            + `<text class="tl-pin-x" x="${(t + 15).toFixed(1)}" y="25.5" text-anchor="middle">×</text>`
             // The ×'s target: 24 px.
-            + `<rect class="tl-pin-hit" x="${(x + 3).toFixed(1)}" y="10" width="24" height="24" fill="transparent"/></g>`
+            + `<rect class="tl-pin-hit" x="${(t + 3).toFixed(1)}" y="10" width="24" height="24" fill="transparent"/></g>`
             + (o.cursor === null ? ageAt(y) : '');
     }
     // A pinned year off the years shown: at the ruler's edge, a click brings it in.
