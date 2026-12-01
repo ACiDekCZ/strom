@@ -43,8 +43,8 @@ async function setup(page: Page): Promise<string> {
     return listId;
 }
 
-const bars = (page: Page): Locator => page.locator('#timeline-container .timeline-bar');
-const bar = (page: Page, id: string): Locator => page.locator(`#timeline-container .timeline-bar[data-person-id="${id}"]`);
+const bars = (page: Page): Locator => page.locator('#timeline-container .timeline-bar:not(.is-pinned)');
+const bar = (page: Page, id: string): Locator => page.locator(`#timeline-container .timeline-bar:not(.is-pinned)[data-person-id="${id}"]`);
 const rowIds = (page: Page): Promise<string[]> =>
     bars(page).evaluateAll(els => els.map(el => el.getAttribute('data-person-id') ?? '').sort());
 
@@ -83,8 +83,8 @@ test.describe('the Timeline\'s scope, a computer', () => {
         expect(await rowIds(page)).toEqual(['bram', 'orrin', 'tamsin']);
         await expect(note).toHaveText('3 people');
         // Only the selection is shown: nothing highlighted, nothing dimmed.
-        await expect(page.locator('#timeline-container .timeline-bar.evidence-dim')).toHaveCount(0);
-        await expect(page.locator('#timeline-container .timeline-bar.evidence-hit')).toHaveCount(0);
+        await expect(page.locator('#timeline-container .timeline-bar:not(.is-pinned).evidence-dim')).toHaveCount(0);
+        await expect(page.locator('#timeline-container .timeline-bar:not(.is-pinned).evidence-hit')).toHaveCount(0);
     });
 
     test('This view with a selection: its rows outlined, the others dimmed; cleared: back to This view, nothing dimmed', async ({ page }) => {
@@ -108,7 +108,7 @@ test.describe('the Timeline\'s scope, a computer', () => {
         await page.evaluate((l) => window.Strom.DataManager.deletePersonList(l), listId);
         await expect(page.locator('#timeline-scope-view')).toHaveClass(/active/);
         await expect(bars(page)).toHaveCount(7);
-        await expect(page.locator('#timeline-container .timeline-bar.evidence-dim')).toHaveCount(0);
+        await expect(page.locator('#timeline-container .timeline-bar:not(.is-pinned).evidence-dim')).toHaveCount(0);
         await expect(page.locator('#timeline-toolbar .tl-toolbar-note')).toHaveText('7 people');
     });
 
@@ -228,7 +228,7 @@ test.describe('the Timeline of a large tree', () => {
             const t0 = performance.now();
             await UI.setViewScope('timeline', 'tree');
             // Laid out: the drawn rows measured.
-            document.querySelector('#timeline-container .timeline-bar')?.getBoundingClientRect();
+            document.querySelector('#timeline-container .timeline-bar:not(.is-pinned)')?.getBoundingClientRect();
             return performance.now() - t0;
         });
         await calibrate();

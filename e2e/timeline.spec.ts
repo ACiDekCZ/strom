@@ -5,7 +5,7 @@ import { openApp, card } from './helpers.js';
  * Timeline view: a third display mode showing people as life-bars on a year
  * axis. Switching in shows the bars; switching back restores the family tree.
  */
-test('timeline view: life-bars from the gender tokens, no zoom controls, the wheel scrolls it (no tree zoom), a bar refocuses, back to the family tree', async ({ page }) => {
+test('timeline view: life-bars from the gender tokens, no zoom controls, the wheel scrolls it (no tree zoom), a bar opens its detail, back to the family tree', async ({ page }) => {
     await openApp(page);
     await page.getByRole('button', { name: 'Try the small sample' }).click();
     await expect(card(page, 'Johan')).toBeVisible();
@@ -17,7 +17,7 @@ test('timeline view: life-bars from the gender tokens, no zoom controls, the whe
     await expect(container).toBeVisible();
     await expect(page.locator('.timeline-bar').first()).toBeVisible();
     expect(await page.locator('.timeline-bar').count()).toBeGreaterThan(3);
-    await expect(page.locator('.tl-name', { hasText: 'Johan' })).toBeVisible();
+    await expect(page.locator('.timeline-bar:not(.is-pinned) .tl-name', { hasText: 'Johan' })).toBeVisible();
     // The family canvas is hidden while the timeline is up.
     await expect(page.locator('#tree-canvas')).toBeHidden();
     // The timeline scrolls natively: no floating zoom controls.
@@ -43,8 +43,12 @@ test('timeline view: life-bars from the gender tokens, no zoom controls, the whe
     const after = await page.evaluate(() => window.Strom.ZoomPan.getScale());
     expect(after).toBe(before);
 
-    // Clicking a bar re-focuses that person (still in timeline).
-    await page.locator('.timeline-bar', { hasText: 'Hanna' }).click();
+    // Clicking a bar opens the person's detail on the axis; the focus stays (spec 128 §1).
+    const focusBefore = await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId());
+    const hanna = page.locator('.timeline-bar:not(.is-pinned)', { hasText: 'Hanna' }).first();
+    await hanna.locator('.tl-bar-rect').click();
+    await expect(page.locator('#tree-container > aside.tld .tld-name')).toContainText('Hanna');
+    expect(await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe(focusBefore);
     await expect(container).toBeVisible();
 
     // Back to the family view: cards and zoom controls return, timeline hidden.

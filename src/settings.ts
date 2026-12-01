@@ -195,6 +195,8 @@ export const MAP_KINDS_KEY = 'strom.map.kinds';
 export const MAP_HOUSES_KEY = 'strom.map.houses';
 /** The person page's fan as last switched on this device (1. 12. 2026): shape and colours; absent: the page's default. */
 export const PERSON_PAGE_FAN_KEY = 'strom.personPage.fan';
+/** The Timeline detail's sections open or folded on this device (spec 128 §2): section key → open. */
+export const TIMELINE_DETAIL_OPEN_KEY = 'strom.timeline.detailOpen';
 
 /** The person page's fan as chosen: a half circle of ancestors or two-way, and its colours; a missing field: the default. */
 export interface PersonPageFanSetting {
@@ -244,6 +246,9 @@ class SettingsManagerClass {
     /** The person page's fan switched in a read-only window: kept here, never stored. */
     private localPersonPageFan: PersonPageFanSetting | null = null;
 
+    /** The Timeline detail's sections folded in a read-only window: kept here, never stored. */
+    private localTimelineDetailOpen: Record<string, boolean> | null = null;
+
     /** The grouping of "What the research knows" chosen in a read-only window, per tree: kept here, never stored. */
     private localKnowsGroups: Map<string, KnowsGroup> | null = null;
 
@@ -264,7 +269,7 @@ class SettingsManagerClass {
         this.readOnly = on;
         if (!on) {
             this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localKnowsGroups = null;
-            this.localDiaryDefaults = null; this.localPersonPageFan = null;
+            this.localDiaryDefaults = null; this.localPersonPageFan = null; this.localTimelineDetailOpen = null;
         }
     }
 
@@ -1219,6 +1224,23 @@ class SettingsManagerClass {
         const next = parsePersonPageFan({ ...this.getPersonPageFan(), ...change });
         if (this.readOnly) { this.localPersonPageFan = next; return; }
         try { localStorage.setItem(PERSON_PAGE_FAN_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+    }
+
+    /** The Timeline detail's sections as last opened or folded on this device (spec 128 §2); absent key: the default. */
+    getTimelineDetailOpen(): Record<string, boolean> {
+        if (this.localTimelineDetailOpen) return { ...this.localTimelineDetailOpen };
+        try {
+            const v: unknown = JSON.parse(localStorage.getItem(TIMELINE_DETAIL_OPEN_KEY) ?? 'null');
+            if (!v || typeof v !== 'object') return {};
+            return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, on]) => typeof on === 'boolean')) as Record<string, boolean>;
+        } catch { return {}; }
+    }
+
+    /** Remember a Timeline detail's section open or folded on this device. */
+    setTimelineDetailOpen(key: string, open: boolean): void {
+        const next = { ...this.getTimelineDetailOpen(), [key]: open };
+        if (this.readOnly) { this.localTimelineDetailOpen = next; return; }
+        try { localStorage.setItem(TIMELINE_DETAIL_OPEN_KEY, JSON.stringify(next)); } catch { /* not kept */ }
     }
 
     /** The Family houses layer as last switched on this device; null: never switched (on). */

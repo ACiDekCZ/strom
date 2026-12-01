@@ -4,7 +4,7 @@
  * `storage` event.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SettingsManager, CARD_SIGNALS_KEY, MAP_KINDS_KEY } from '../settings.js';
+import { SettingsManager, CARD_SIGNALS_KEY, MAP_KINDS_KEY, TIMELINE_DETAIL_OPEN_KEY } from '../settings.js';
 import { SETTINGS_KEY } from '../model-values.js';
 
 let store: Map<string, string>;
@@ -36,6 +36,17 @@ afterEach(() => {
 });
 
 describe('settings in a satellite or a second tab', () => {
+    it('the Timeline detail\'s sections folded here stay in the window; the main window stores them (spec 128 §1)', () => {
+        store.set(TIMELINE_DETAIL_OPEN_KEY, JSON.stringify({ hist: true, bad: 'x' }));
+        expect(SettingsManager.getTimelineDetailOpen()).toEqual({ hist: true });
+        SettingsManager.setTimelineDetailOpen('chron', false);
+        expect(writes).toEqual([]);
+        expect(SettingsManager.getTimelineDetailOpen()).toEqual({ hist: true, chron: false });
+        SettingsManager.setReadOnly(false);
+        SettingsManager.setTimelineDetailOpen('who', false);
+        expect(JSON.parse(store.get(TIMELINE_DETAIL_OPEN_KEY)!)).toEqual({ hist: true, who: false });
+    });
+
     it('a change stays in the window: nothing is stored', () => {
         store.set(SETTINGS_KEY, JSON.stringify({ theme: 'light' }));
         SettingsManager.setTheme('dark');

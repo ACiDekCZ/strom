@@ -56,6 +56,8 @@ export const timelineScopeMethods = uiModule({
             bar.className = 'tl-toolbar';
             bar.innerHTML = `<span class="tl-toolbar-label">${esc(strings.scope.label)}</span>`
                 + this.scopeSegHtml('timeline')
+                // The chips (spec 128 §6, §3): the focused person, the family on the axis.
+                + '<span class="tl-chips"></span>'
                 + `<span class="tl-toolbar-note" aria-live="polite"></span>`;
             body = document.createElement('div');
             body.className = 'tl-body';
@@ -98,6 +100,9 @@ export const timelineScopeMethods = uiModule({
      */
     timelineScopePersons(view?: () => ReadonlySet<PersonId>): PersonId[] {
         this.syncViewScopeTree('timeline');
+        // "Family on the axis" (spec 128 §3) stands over the scope until its chip's ×.
+        const family = this.timelineFamilyIds();
+        if (family) return family;
         return scopeIdList(this.timelineScope, view ?? viewIds, () => selectionIds(), DataManager.getData().persons);
     },
 
@@ -125,6 +130,8 @@ export const timelineScopeMethods = uiModule({
     /** A scope chosen for the Timeline (setViewScope): remembered, the rows drawn anew from the top. */
     applyTimelineScope(scope: ViewScope, _opts: { keepView?: boolean }): Promise<void> {
         this.rememberViewScope('timeline', scope);
+        // A scope chosen ends the family on the axis (spec 128 §3).
+        this.clearTimelineFamily(false);
         this.closeScopePicker(false);
         this.renderScopeSeg('timeline');
         if (TreeRenderer.getViewMode() !== 'timeline') return Promise.resolve();

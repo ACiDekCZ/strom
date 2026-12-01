@@ -113,9 +113,10 @@ test('every view draws in a satellite without an error, and the window stores no
 
     // Timeline: a row per person shown.
     const tl = await openSatellite(context, treeId, 'timeline', 'cv03aa', errors);
-    await expect(tl.locator('#timeline-container .timeline-bar').first()).toBeVisible();
-    await tl.locator('#timeline-container .timeline-bar', { hasText: 'Johan Berg' }).click();
-    await expect.poll(() => tl.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe(await personId(tl, 'Johan', 'Berg'));
+    await expect(tl.locator('#timeline-container .timeline-bar:not(.is-pinned)').first()).toBeVisible();
+    // A row clicked opens the person's detail on the axis (spec 128 §1).
+    await tl.locator('#timeline-container .timeline-bar:not(.is-pinned)', { hasText: 'Johan Berg' }).first().locator('.tl-bar-rect').click();
+    await expect.poll(() => tl.evaluate(() => window.Strom.TreeRenderer.getTimelineDetail()?.personId ?? null)).toBe(await personId(tl, 'Johan', 'Berg'));
     expect(await writesOf(tl)).toEqual([]);
     await tl.close();
 
@@ -263,21 +264,21 @@ test('the selection between the main window and a chart satellite: the card, the
     await chooseIn(page, ancestor);
     await expect(sat.locator('#fan-chart path.fan-mark')).not.toHaveCount(0);
     await sat.locator('.sat-view-segment').getByRole('button', { name: 'Timeline' }).click();
-    await expect(sat.locator(`#timeline-container .timeline-bar.window-selected[data-person-id="${ancestor}"]`)).toHaveCount(1);
+    await expect(sat.locator(`#timeline-container .timeline-bar:not(.is-pinned).window-selected[data-person-id="${ancestor}"]`)).toHaveCount(1);
     await chooseIn(page, johan === mainFocus ? erik : johan);
-    await expect(sat.locator('#timeline-container .timeline-bar.window-selected')).toHaveCount(1);
-    await expect(sat.locator(`#timeline-container .timeline-bar.window-selected[data-person-id="${ancestor}"]`)).toHaveCount(0);
+    await expect(sat.locator('#timeline-container .timeline-bar:not(.is-pinned).window-selected')).toHaveCount(1);
+    await expect(sat.locator(`#timeline-container .timeline-bar:not(.is-pinned).window-selected[data-person-id="${ancestor}"]`)).toHaveCount(0);
     // A row clicked here goes out.
-    await sat.locator(`#timeline-container .timeline-bar[data-person-id="${ancestor}"]`).click();
+    await sat.locator(`#timeline-container .timeline-bar:not(.is-pinned)[data-person-id="${ancestor}"]`).locator('.tl-name').click();
     await expect.poll(() => selectedIn(page)).toBe(ancestor);
 
     // "Follow selection" off: nothing sent, nothing taken.
     await setFollowMode(sat, 'off');
     await chooseIn(page, thomas);
     await page.waitForTimeout(400);
-    await expect(sat.locator('#timeline-container .timeline-bar.window-selected')).toHaveCount(0);
+    await expect(sat.locator('#timeline-container .timeline-bar:not(.is-pinned).window-selected')).toHaveCount(0);
     await page.evaluate(() => window.Strom.TreeRenderer.setWindowSelected(null));
-    await sat.locator(`#timeline-container .timeline-bar[data-person-id="${erik}"]`).click();
+    await sat.locator(`#timeline-container .timeline-bar:not(.is-pinned)[data-person-id="${erik}"]`).locator('.tl-name').click();
     await page.waitForTimeout(400);
     expect(await selectedIn(page)).toBeNull();
 });
@@ -420,12 +421,12 @@ test('"Follow selection" off drops the mark of the last choice taken in every vi
 
     // Timeline: the row.
     await view('Timeline');
-    await expect(sat.locator('#timeline-container .timeline-bar').first()).toBeVisible();
+    await expect(sat.locator('#timeline-container .timeline-bar:not(.is-pinned)').first()).toBeVisible();
     await followOn();
     await choose(ancestor);
-    await expect(sat.locator(`#timeline-container .timeline-bar.window-selected[data-person-id="${ancestor}"]`)).toHaveCount(1);
+    await expect(sat.locator(`#timeline-container .timeline-bar:not(.is-pinned).window-selected[data-person-id="${ancestor}"]`)).toHaveCount(1);
     await followOff();
-    await expect(sat.locator('#timeline-container .timeline-bar.window-selected')).toHaveCount(0);
+    await expect(sat.locator('#timeline-container .timeline-bar:not(.is-pinned).window-selected')).toHaveCount(0);
 
     // Map: the person's places.
     await view('Map');

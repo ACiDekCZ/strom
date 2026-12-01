@@ -288,7 +288,8 @@ test('the Timeline and the Table show the lineage sign in the chosen shape (spec
     const signs = page.locator('#timeline-container .tl-name .branch-sign');
     await expect.poll(() => signs.count()).toBeGreaterThan(0);
     await expect(signs.first()).toHaveAttribute('data-shape', 'arc');
-    const focusSlot = page.locator('#timeline-container .timeline-bar.focused .branch-sign-slot');
+    const focus = await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId());
+    const focusSlot = page.locator(`#timeline-container .timeline-bar:not(.is-pinned)[data-person-id="${focus}"] .branch-sign-slot`);
     await expect(focusSlot).toHaveCount(1);
     await expect(focusSlot.locator('.branch-sign')).toHaveCount(0);
     // The tint never reaches the sign; the life bar keeps the sex's colour.

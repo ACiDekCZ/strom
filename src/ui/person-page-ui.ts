@@ -295,6 +295,9 @@ function syncShareButton(): void {
     share.textContent = shareOk ? strings.personPage.share : strings.personPage.saveShort;
 }
 
+/** What runs when the window closes (the Timeline's detail brings its axis back, spec 128 §3); one window's only. */
+let onPageClosed: (() => void) | null = null;
+
 function overlayEl(): HTMLElement | null {
     return document.getElementById(PERSON_PAGE_ID);
 }
@@ -305,9 +308,11 @@ function bodyEl(): HTMLElement | null {
 
 export const personPageMethods = uiModule({
     /** Open the person page of `personId` (the menu header, the bottom sheet's button). */
-    showPersonPage(personId: PersonId): void {
+    showPersonPage(personId: PersonId, opts: { onClose?: () => void } = {}): void {
         if (!DataManager.getPerson(personId)) return;
         this.openPersonPageState({ origin: personId, current: freshEntry(personId), back: [] });
+        // Set after the window opened: closing the one before it does not run it.
+        onPageClosed = opts.onClose ?? null;
     },
 
     /** Is the person page window open? */
@@ -428,10 +433,13 @@ export const personPageMethods = uiModule({
         if (resizeHandler) window.removeEventListener('resize', resizeHandler);
         resizeHandler = null;
         this.dialogStack = this.dialogStack.filter(d => d !== PERSON_PAGE_ID);
+        const closed = onPageClosed;
+        onPageClosed = null;
         if (!overlay) { state = null; return; }
         overlay.remove();
         const origin = state?.origin;
         state = null;
+        closed?.();
         if (opts.focus !== false && origin) {
             document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(origin)}"]`)?.focus({ preventScroll: true });
         }

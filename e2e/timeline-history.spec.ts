@@ -74,7 +74,7 @@ async function focusOn(page: Page, first: string): Promise<void> {
 
 async function timelineView(page: Page): Promise<void> {
     await page.evaluate(() => window.Strom.UI.setDisplayViewMode('timeline'));
-    await expect(page.locator('#timeline-container .timeline-bar').first()).toBeVisible();
+    await expect(page.locator('#timeline-container .timeline-bar:not(.is-pinned)').first()).toBeVisible();
 }
 
 const histRow = (page: Page) => page.locator('#timeline-container .tl-hist-row');
@@ -573,7 +573,7 @@ async function localOn(page: Page): Promise<void> {
 async function lineOf(page: Page, first: string) {
     const id = await page.evaluate((first) => (Object.values(window.Strom.DataManager.getData().persons) as { id: string; firstName: string }[])
         .find(x => x.firstName === first)!.id, first);
-    return page.locator(`#timeline-container .timeline-bar[data-person-id="${id}"]`);
+    return page.locator(`#timeline-container .timeline-bar:not(.is-pinned)[data-person-id="${id}"]`);
 }
 
 /**
@@ -582,7 +582,7 @@ async function lineOf(page: Page, first: string) {
  */
 const localClashes = (page: Page) => page.evaluate(() => {
     const out: string[] = [];
-    for (const row of document.querySelectorAll('#timeline-container .timeline-bar')) {
+    for (const row of document.querySelectorAll('#timeline-container .timeline-bar:not(.is-pinned)')) {
         const marks = [...row.querySelectorAll('.tl-loc')].map(g => ({
             id: g.getAttribute('data-hist-ids'),
             boxes: [...g.querySelectorAll('.tl-loc-box, .tl-loc-n')].map(el => el.getBoundingClientRect()),

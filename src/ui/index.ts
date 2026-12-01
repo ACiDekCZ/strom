@@ -235,6 +235,7 @@ import { historyMapMethods } from './history-map-ui.js';
 import { historyPlaceMethods } from './history-place-ui.js';
 import { historyCardMethods } from './history-card-ui.js';
 import { timelineHistoryMethods } from './timeline-history-ui.js';
+import { timelineDetailMethods } from './timeline-detail-ui.js';
 import { researchOthersMethods } from './research-others-ui.js';
 import { researchLiveMethods } from './research-live-ui.js';
 import { researchFollowMethods } from './research-follow-ui.js';
@@ -1048,6 +1049,9 @@ Object.assign(UIClass.prototype, historyCardMethods);
 type TimelineHistoryMethods = typeof timelineHistoryMethods;
 export interface UIClass extends TimelineHistoryMethods {}
 Object.assign(UIClass.prototype, timelineHistoryMethods);
+type TimelineDetailMethods = typeof timelineDetailMethods;
+export interface UIClass extends TimelineDetailMethods {}
+Object.assign(UIClass.prototype, timelineDetailMethods);
 
 type ReadHistoryMethods = typeof readHistoryMethods;
 export interface UIClass extends ReadHistoryMethods {}
