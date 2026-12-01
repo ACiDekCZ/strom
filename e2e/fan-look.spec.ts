@@ -147,7 +147,7 @@ test('fan Appearance: the current look lives through a reload, "Save as default"
     await expect(panel.locator('[data-fan-look-save]')).toHaveCount(0);
     await expect(panel.locator('[data-fan-look-settings]')).toBeVisible();
 
-    // "Back to default" returns the fan to the saved default.
+    // "Reset to default" returns the fan to the saved default.
     await panel.locator('[data-fan-style="pastel"]').click();
     const pastel = await fills(page);
     await panel.locator('[data-fan-look-reset]').click();

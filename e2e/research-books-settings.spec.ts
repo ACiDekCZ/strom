@@ -68,7 +68,7 @@ test.describe('Research for this tree › Books', () => {
         await expect(note(page)).toHaveText(/The research confirmed\./);
         expect(b.books!.posts).toEqual([{ minTasks: 8 }]);
         await expect(field(page)).toHaveValue('8');
-        await expect(page.locator('#research-books-min-reset')).toHaveText('Restore default (5)');
+        await expect(page.locator('#research-books-min-reset')).toHaveText('Reset to default (5)');
         await expect(page.locator('#research-books .research-transcripts-default')).toHaveCount(1);
         await page.locator('#research-books-min-reset').click();
         await expect(page.locator('#research-books-min-reset')).toHaveCount(0);
@@ -77,7 +77,7 @@ test.describe('Research for this tree › Books', () => {
         await expect(page.locator('#research-books .research-transcripts-default')).toHaveCount(2);
         // The downloaded book first: the switch, its own value and its reset.
         await page.locator('label.research-books-same').click();
-        await expect(page.locator('#research-books-same-reset')).toHaveText('Restore default (no)');
+        await expect(page.locator('#research-books-same-reset')).toHaveText('Reset to default (no)');
         expect(b.books!.posts.at(-1)).toEqual({ sameBook: 'yes' });
         await poll(page);
         await group(page).locator('summary').click();
@@ -115,7 +115,7 @@ test.describe('Research for this tree › Books', () => {
         await expect(field(page)).toHaveValue('5');
         await page.locator('#research-books-group summary').focus();
         await expect(field(page)).toHaveValue('12');
-        await expect(page.locator('#research-books-min-reset')).toHaveText('Restore default (5)');
+        await expect(page.locator('#research-books-min-reset')).toHaveText('Reset to default (5)');
         b.books!.books = booksStatus({ sameBook: 'yes', sameBookOwn: true });
         await poll(page);
         await expect(field(page)).toHaveValue('5');

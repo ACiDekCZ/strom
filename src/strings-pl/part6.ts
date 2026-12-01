@@ -1386,7 +1386,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         sessions: (n: number) => `${nPl(n, 'sesja', 'sesje', 'sesji')}`,
         scanReaders: (amount: string) => `w tym odczyt skanów ${amount}`,
         now: 'Teraz',
-        timeline: 'Przebieg',
         showChanged: 'Pokaż zmienione w drzewie',
         changedTitle: 'Zmienione osoby z Dziennika',
         filterAll: 'Wszystko',

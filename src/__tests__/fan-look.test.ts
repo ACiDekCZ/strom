@@ -66,7 +66,7 @@ describe('fan look (spec 118 §10)', () => {
         expect(new FanLookState({ local: () => local, session: () => session }).look()).toEqual(PASTEL);
         // A new start (an empty session): the default.
         expect(new FanLookState({ local: () => local, session: () => memStore() }).look()).toEqual(FAN_LOOK_DEFAULT);
-        // Back to default: nothing kept in the session.
+        // Reset to default: nothing kept in the session.
         expect(st.resetToDefault()).toBe(true);
         expect(st.look()).toEqual(FAN_LOOK_DEFAULT);
         expect(session.map.has(FAN_LOOK_SESSION_KEY)).toBe(false);

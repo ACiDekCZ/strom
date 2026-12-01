@@ -1813,7 +1813,7 @@ export const researchDiaryMethods = uiModule({
 
     /**
      * The default view's head and items (§22), for the period menu and the section's menu ⋯: "Default: …" (or
-     * "The view shown is the default: …"), Set as default when the view shown differs from it, Restore default
+     * "The view shown is the default: …"), Set as default when the view shown differs from it, Reset to default
      * when it differs from the app's (What happened · Day · no filters). Saving says so with Undo; restoring
      * shows the app's default.
      */

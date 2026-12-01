@@ -1,7 +1,7 @@
 /**
  * The research diary's default view (spec 142 §22): "Set as default" in the period menu (and the section's menu ⋯)
  * when the view shown differs from the default kept, the toast with Undo, the Diary opened anew with the default's
- * view, period and filters (a direction gone from the research left out quietly), "Restore default" back to What
+ * view, period and filters (a direction gone from the research left out quietly), "Reset to default" back to What
  * happened · Day · no filters. A fake bridge with invented data; a fixed clock and zone (away from midnight).
  */
 
@@ -99,7 +99,7 @@ test.describe('the research diary: the default view', () => {
     test.use({ timezoneId: 'UTC' });
     test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date(`${TODAY}T14:00:00Z`)); });
 
-    test('Set as default from the period menu, the toast; opened anew with it; Restore default', async ({ page }) => {
+    test('Set as default from the period menu, the toast; opened anew with it; Reset to default', async ({ page }) => {
         const reads = await follow(page);
         // The view shown is the app's default: said, nothing to set or restore.
         await periodButton(page).click();
@@ -124,7 +124,7 @@ test.describe('the research diary: the default view', () => {
         await periodButton(page).click();
         await expect(menu(page).locator('.live-sec-menu__extra-head')).toHaveText('The view shown is the default: Sessions · Week · In vain');
         await expect(menuItem(page, 'set-default')).toHaveCount(0);
-        await expect(menuItem(page, 'restore-default')).toHaveText('Restore default');
+        await expect(menuItem(page, 'restore-default')).toHaveText('Reset to default');
         await page.keyboard.press('Escape');
         // Browsing does not change the default.
         await view(page, 'What happened').click();
@@ -135,7 +135,7 @@ test.describe('the research diary: the default view', () => {
         await expect(view(page, 'Sessions')).toHaveAttribute('aria-checked', 'true');
         await expect(kind(page, 'vain')).toHaveAttribute('aria-pressed', 'true');
         expect(reads.slice(before)).toContain(`day=${TODAY}&days=7`);
-        // Restore default: the app's default shown and kept.
+        // Reset to default: the app's default shown and kept.
         await periodButton(page).click();
         await menuItem(page, 'restore-default').click();
         await expect(label(page)).toHaveText('Today');

@@ -163,7 +163,7 @@ export class FanLookState {
         return this.setDefault(this.cur);
     }
 
-    /** "Back to default": the current look is the default again. */
+    /** "Reset to default": the current look is the default again. */
     resetToDefault(): boolean {
         return this.set(this.def);
     }

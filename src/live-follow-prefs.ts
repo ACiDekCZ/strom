@@ -122,7 +122,7 @@ function followKeys(): string[] {
         || k === FOLLOW_PREF_KEYS.trail || k === FOLLOW_PREF_KEYS.motion || k.startsWith(FOLLOW_PREF_KEYS.fanPersonPrefix));
 }
 
-/** Something differs from the defaults (Reset to defaults has work to do). */
+/** Something differs from the defaults (Reset to default has work to do). */
 export function hasFollowPrefs(): boolean {
     return followKeys().length > 0;
 }

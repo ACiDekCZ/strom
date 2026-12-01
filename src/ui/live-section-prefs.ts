@@ -398,7 +398,7 @@ export function sectionPrefs(): SectionPrefs {
 }
 
 /**
- * Whether any choice is made, of a section, the order, the top or the diary's default view (Restore defaults
+ * Whether any choice is made, of a section, the order, the top or the diary's default view (Reset to default
  * has something to do; Settings shows its group).
  */
 export function hasSectionPrefs(): boolean {

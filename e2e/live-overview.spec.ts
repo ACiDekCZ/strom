@@ -608,7 +608,7 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         const row = (key: string) => pop.locator(`.live-sec-edit__row[data-key="${key}"]`);
         await expect(row('working').locator('.live-sec-edit__note')).toHaveText('default · in the overview: Now');
         await expect(row('knows').locator('.live-sec-edit__grip')).toHaveAttribute('aria-hidden', 'true');
-        // No choice: nothing checked, the state now dashed; Restore defaults off.
+        // No choice: nothing checked, the state now dashed; Reset to default off.
         await expect(row('waiting').locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
         await expect(row('waiting').locator('[role="radio"].is-current')).toHaveText('Expanded');
         await expect(pop.locator('.live-sec-reset')).toHaveAttribute('aria-disabled', 'true');
@@ -684,7 +684,7 @@ test.describe('Customize panel: ⋯, a section\'s menu, Settings (spec 044)', ()
         await expect(group.locator('.live-sec-reset')).toHaveAttribute('aria-disabled', 'true');
     });
 
-    test('Restore defaults: no question, the popover closes, a toast with Undo brings the choices back', async ({ page }) => {
+    test('Reset to default: no question, the popover closes, a toast with Undo brings the choices back', async ({ page }) => {
         await follow(page);
         const panel = page.locator('#live-panel');
         await setPrefs(page, { queue: 'collapsed', changes: 'hidden', knows: 'hidden' });
@@ -959,7 +959,7 @@ test.describe('Customize panel: the order and the top (spec 057)', () => {
         await expect(month.locator('.research-overview__cell-value')).toHaveText('$3.20');
     });
 
-    test('Restore defaults puts back the order, the parts and the states; Undo brings all of them back', async ({ page }) => {
+    test('Reset to default puts back the order, the parts and the states; Undo brings all of them back', async ({ page }) => {
         await fixClock(page);
         await follow(page, TALL, (b) => { b.events = false; });
         const rec = { s: { changes: 'hidden' }, o: ['queue', 'working', 'waiting', 'directions', 'changes', 'knows'], t: { 'month.price': true, followIn: false } };

@@ -7738,7 +7738,7 @@ class TreeRendererClass {
         if (this.fanLookState.saveAsDefault()) this.fanLookChanged();
     }
 
-    /** "Back to default" of the panel. */
+    /** "Reset to default" of the panel. */
     resetFanLookToDefault(): void {
         if (this.fanLookState.resetToDefault()) this.fanLookChanged();
     }

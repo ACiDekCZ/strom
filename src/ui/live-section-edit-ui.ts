@@ -534,7 +534,7 @@ function topCard(surface: EditSurface, mode: EditMode): HTMLElement {
     return card;
 }
 
-/** The editor's body (popover and sheet): both cards, then Restore defaults and the way to Settings. */
+/** The editor's body (popover and sheet): both cards, then Reset to default and the way to Settings. */
 function fillEditorBody(body: HTMLElement, surface: Surface, sheet: boolean, foot: HTMLElement): void {
     if (dragging) return;
     const mark = focusMark(body);
@@ -543,7 +543,7 @@ function fillEditorBody(body: HTMLElement, surface: Surface, sheet: boolean, foo
     refocus(body, mark);
 }
 
-/** `withFollow`: Settings, whose Restore defaults also takes the choices of following (view, fan centre, trail). */
+/** `withFollow`: Settings, whose Reset to default also takes the choices of following (view, fan centre, trail). */
 function syncReset(reset: HTMLElement, withFollow = false): void {
     reset.setAttribute('aria-disabled', String(!(hasSectionPrefs() || (withFollow && hasFollowPrefs()))));
 }
@@ -823,7 +823,7 @@ export const liveSectionEditMethods = uiModule({
     },
 
     /**
-     * Customize panel: every section with its three states, Restore defaults
+     * Customize panel: every section with its three states, Reset to default
      * at the foot. A popover under ⋯; a bottom sheet on a phone.
      */
     openLiveSectionEditor(anchor: HTMLElement, surface: Surface): void {

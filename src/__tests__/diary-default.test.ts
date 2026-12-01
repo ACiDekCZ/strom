@@ -1,7 +1,7 @@
 /**
  * The research diary's default view (spec 142 §22): kept in the live section choices (record v3 `d`, for all
  * trees) and the tree's filters in Settings; a direction or person no longer there is left out quietly;
- * Restore defaults of the sections forgets it, Undo brings it back; the period of a default opens ending today.
+ * Reset to defaults of the sections forgets it, Undo brings it back; the period of a default opens ending today.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SettingsManager } from '../settings.js';
@@ -83,7 +83,7 @@ describe('the diary default view (spec 142 §22)', () => {
         expect(diaryDefault('t1', { line: () => false }).line).toBe('none');
     });
 
-    it('Restore default forgets it; Undo brings the one before back', () => {
+    it('Reset to default forgets it; Undo brings the one before back', () => {
         setDiaryDefault('t1', { view: 'changes', period: 'month', kinds: [], line: 'G2' });
         const before = resetDiaryDefault('t1');
         expect(record().d).toBeUndefined();
@@ -99,7 +99,7 @@ describe('the diary default view (spec 142 §22)', () => {
         expect(diaryDefaultRecord()).toBeUndefined();
     });
 
-    it("the sections' Restore defaults forgets the diary's default too, Undo keeps it again", () => {
+    it("the sections' Reset to defaults forgets the diary's default too, Undo keeps it again", () => {
         setDiaryDefault('t1', { view: 'sessions', period: 'week', kinds: [] });
         expect(hasSectionPrefs()).toBe(true);
         const snap = resetSectionPrefs();

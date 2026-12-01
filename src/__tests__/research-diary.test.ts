@@ -5,8 +5,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-    DIARY_DAYS_MAX, DIARY_RANGE_MAX, DIARY_REFRESH_MS, diaryDayLabel, fetchDiary, diaryHasPrev, diaryKnown, diaryNextStep, diaryOffered, diaryPrevStep, diaryQuery,
-    diaryShown, diaryStep, diaryGo, diaryText, newDiaryNav, noteDiaryKnown, noteDiaryLive, diaryLiveSig, noteDiaryNav, onDiaryChange, readDiary,
+    DIARY_DAYS_MAX, DIARY_RANGE_MAX, DIARY_REFRESH_MS, diaryDayLabel, fetchDiary, diaryHasPrev, diaryNextStep, diaryOffered, diaryPrevStep, diaryQuery,
+    diaryShown, diaryStep, diaryGo, diaryText, newDiaryNav, noteDiaryLive, diaryLiveSig, noteDiaryNav, onDiaryChange, readDiary,
     readDiaryQuery, readDiaryResult, resetDiary, retryDiary, setDiaryLine, shiftDay, type Diary,
     setDiaryPeriod, diaryShiftPeriod, diaryPeriod, diaryHandover, applyDiaryHandover, setDiaryRemote,
 } from '../research-diary.js';
@@ -539,25 +539,5 @@ describe('the days read while the overview is open', () => {
         expect(read).not.toHaveBeenCalled();
         expect(v.days?.map(d => d.day)).toEqual(['2026-11-21', '2026-11-18']);
         setDiaryRemote(null);
-    });
-});
-
-describe('what this device knows of a research\'s diary', () => {
-    beforeEach(() => {
-        const store = new Map<string, string>();
-        vi.stubGlobal('localStorage', {
-            getItem: (k: string) => store.get(k) ?? null,
-            setItem: (k: string, v: string) => { store.set(k, v); },
-            removeItem: (k: string) => { store.delete(k); },
-        });
-    });
-    afterEach(() => vi.unstubAllGlobals());
-
-    it('kept by the last status, case aside', () => {
-        expect(diaryKnown('R-ABC')).toBe(false);
-        noteDiaryKnown('R-ABC', true);
-        expect(diaryKnown('r-abc')).toBe(true);
-        noteDiaryKnown('r-abc', false);
-        expect(diaryKnown('R-ABC')).toBe(false);
     });
 });

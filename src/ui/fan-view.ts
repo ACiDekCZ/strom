@@ -100,7 +100,7 @@ export interface FanViewHost {
     lookDiffers(): boolean;
     /** "Save as default" (a short confirmation follows). */
     saveLookAsDefault(): void;
-    /** "Back to default". */
+    /** "Reset to default". */
     resetLookToDefault(): void;
     /** Settings, at the fan's group. */
     openSettings(): void;

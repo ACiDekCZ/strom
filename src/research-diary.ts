@@ -1678,33 +1678,3 @@ export function noteDiaryLive(sig: string): void {
         loadDay(null, true);
     }, DIARY_REFRESH_MS);
 }
-
-// ==================== WHAT THIS DEVICE KNOWS OF IT ====================
-
-/** The researches whose last status on this device had `diary` (lower-case ids; "… once the research is on" names it). */
-export const DIARY_KNOWN_KEY = 'strom-diary-known';
-const DIARY_KNOWN_MAX = 50;
-
-function readKnown(): string[] {
-    try {
-        const v = JSON.parse(localStorage.getItem(DIARY_KNOWN_KEY) ?? '[]') as unknown;
-        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, DIARY_KNOWN_MAX) : [];
-    } catch {
-        return [];
-    }
-}
-
-/** The research's status said its features: whether it has the diary is kept for when it is off. */
-export function noteDiaryKnown(researchId: string, has: boolean): void {
-    const id = researchId.toLowerCase();
-    if (!id) return;
-    const known = readKnown();
-    if (known.includes(id) === has) return;
-    const next = has ? [id, ...known].slice(0, DIARY_KNOWN_MAX) : known.filter(x => x !== id);
-    try { localStorage.setItem(DIARY_KNOWN_KEY, JSON.stringify(next)); } catch { /* not kept */ }
-}
-
-/** The research's last status on this device had the diary. */
-export function diaryKnown(researchId: string): boolean {
-    return !!researchId && readKnown().includes(researchId.toLowerCase());
-}

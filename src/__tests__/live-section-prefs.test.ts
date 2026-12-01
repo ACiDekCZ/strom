@@ -240,7 +240,7 @@ describe('record v2: the order and the top', () => {
         expect(hasSectionPrefs()).toBe(true);
     });
 
-    it('an order or a top choice alone counts as a choice (Restore defaults has something to do)', () => {
+    it('an order or a top choice alone counts as a choice (Reset to default has something to do)', () => {
         announced();
         setSectionOrder(['waiting', 'working']);
         expect(sectionPrefs()).toEqual({});

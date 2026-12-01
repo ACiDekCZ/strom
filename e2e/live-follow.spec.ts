@@ -1329,7 +1329,7 @@ test.describe('follow the agent in the fan (spec 043)', () => {
         expect(await followView(page)).toBe('family');
     });
 
-    test('Settings: the follow rows, a choice kept on the device, the chosen person for this tree, Restore defaults', async ({ page }) => {
+    test('Settings: the follow rows, a choice kept on the device, the chosen person for this tree, Reset to default', async ({ page }) => {
         await follow(page, { idle: 60_000 });
         await page.evaluate(() => window.Strom.UI.showSettingsDialog());
         const group = page.locator('#settings-group-research-follow');

@@ -5574,7 +5574,7 @@ export const researchUiMethods = uiModule({
         this.renderLivePanel();
     },
 
-    /** Restore defaults: every choice goes (no question), with Undo for a while. Nothing chosen: nothing happens. */
+    /** Reset to default: every choice goes (no question), with Undo for a while. Nothing chosen: nothing happens. */
     resetLiveSections(withFollow = false): void {
         const follow = withFollow && hasFollowPrefs();
         if (!hasSectionPrefs() && !follow) return;
