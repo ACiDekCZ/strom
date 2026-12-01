@@ -237,10 +237,10 @@ export const PERSON_PAGE_CHART_CSS = `
    A glyph (round 3 §10, G3): the kind's symbol (13 px, 12 on a phone) in the origin's colour, the
    origin (◇ ▲ ■, 6 px) under it; the labels 4 px lower than before, under that mark. */
 .pp-ch-hist { height: 58px; }
-.pp-ch-hist--bl { margin-top: 14px; }
 .pp-ch-hist--n { height: 32px; }
+/* Periods at the same time in lines one above the other (historyBarLanes; the row's margin-top makes the room). */
 .pp-ch-hbar { position: absolute; top: 0; height: 6px; border-radius: 3px; background: var(--hist-mark); opacity: .55; }
-.pp-ch-hbl { position: absolute; left: 0; bottom: 8px; font-size: 10px; line-height: 12px; white-space: nowrap; color: var(--text-faint); }
+.pp-ch-hbl { position: absolute; left: 0; right: 0; bottom: 8px; overflow: hidden; font-size: 10px; line-height: 12px; white-space: nowrap; text-overflow: ellipsis; color: var(--text-faint); }
 .pp-ch-hm { position: absolute; top: 12px; width: 0; height: 20px; }
 .pp-ch-hg { position: absolute; left: 0; top: 0; transform: translateX(-50%); line-height: 0; color: var(--hist-text); }
 .pp-ch-hg svg { display: block; }
@@ -253,7 +253,7 @@ export const PERSON_PAGE_CHART_CSS = `
 .pp-ch-ho.is-place::before { width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-bottom: 6px solid var(--hist-place); }
 .pp-ch-ho.is-local::before { width: 5px; height: 5px; background: var(--hist-local); }
 .pp-ch-hn { position: absolute; left: 6px; top: 0; box-sizing: border-box; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: var(--hist-mark); color: var(--pp-bg, #fff); font-size: 9.5px; font-weight: 600; line-height: 13px; text-align: center; }
-.pp-ch-hl { position: absolute; font-size: 10.5px; line-height: 12px; white-space: nowrap; color: var(--text-faint); }
+.pp-ch-hl { position: absolute; overflow: hidden; font-size: 10.5px; line-height: 12px; white-space: nowrap; text-overflow: ellipsis; color: var(--text-faint); }
 .pp-ch-hl--c { font-weight: 600; color: var(--text-light); }
 .pp-ch-plabels { height: 18px; }
 .pp-ch-pl { position: absolute; bottom: 3px; overflow: hidden; padding-left: 2px; color: var(--text-light); font-size: 11.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }

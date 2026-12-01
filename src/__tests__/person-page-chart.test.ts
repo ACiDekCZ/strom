@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { lifeChartInput, lifeChartHtml, chartAnchorId, chartHistAnchorId, chartSet, CHART_WIDE, CHART_NARROW, historyGlyphs, historyLabelLanes, historyTouchHalves, barsOver, residenceLabel } from '../person-page-chart.js';
+import { lifeChartInput, lifeChartHtml, chartAnchorId, chartHistAnchorId, chartSet, CHART_WIDE, CHART_NARROW, historyGlyphs, historyLabelLanes, historyTouchHalves, barsOver, residenceLabel, historyBarLanes, historyBarTops } from '../person-page-chart.js';
 import { PERSON_PAGE_CHART_CSS, HIST_TOUCH_MIN_H } from '../person-page-viz-css.js';
 import { historyKindSvg } from '../history-symbols.js';
 import type { ChartHistory } from '../person-page-chart.js';
@@ -581,6 +581,41 @@ describe('lifeChartHtml', () => {
         expect(coarse).toContain('.pp-ch-hm--ub::before { top: -3px; height: 32px; }');
         // The phone held sideways: the bar of life 14 px under the glyph, the target 7 px of it.
         expect(coarse).toMatch(/@media \(max-width: 1024px\) and \(max-height: 500px\) and \(orientation: landscape\) and \(pointer: coarse\) \{[^}]*\.pp-ch-hist--n \.pp-ch-hm::before \{ top: -15px; height: 36px; \}/);
+    });
+
+    it('history (1. 12. 2026): periods at the same time go in lines of their own, labels never over each other', () => {
+        // Three periods from one year, one after the first ends, one 1 px after: the lines open as needed, at most `max`.
+        const spans: [number, number][] = [[10, 200], [10, 80], [10, 300], [201, 260], [202, 400], [10, 50]];
+        const lanes = historyBarLanes(spans, 4);
+        expect(lanes.map(l => l.lane)).toEqual([1, 2, 0, 2, 1, 3]);
+        expect(lanes.every(l => !l.crowded)).toBe(true);
+        // In each line the bars never touch (2 px free at least).
+        for (let k = 0; k < 4; k++) {
+            const on = spans.filter((_, i) => lanes[i].lane === k).sort((a, b) => a[0] - b[0]);
+            for (let i = 1; i < on.length; i++) expect(on[i][0]).toBeGreaterThanOrEqual(on[i - 1][1] + 2);
+        }
+        // Past the most lines: shares the line that frees up first, marked (drawn without a label).
+        const tight = historyBarLanes([[0, 100], [0, 90], [0, 80]], 2);
+        expect(tight).toEqual([{ lane: 0, crowded: false }, { lane: 1, crowded: false }, { lane: 1, crowded: true }]);
+        expect(historyBarLanes([], 4)).toEqual([]);
+        // Tops: the first line right above the glyphs, a label's line above a labelled bar, 3 px between lines.
+        expect(historyBarTops([true])).toEqual({ tops: [0], above: 14 });
+        expect(historyBarTops([false])).toEqual({ tops: [0], above: 0 });
+        expect(historyBarTops([true, true, false])).toEqual({ tops: [0, -23, -46], above: 46 });
+        expect(historyBarTops([false, true])).toEqual({ tops: [0, -9], above: 23 });
+
+        // In the chart: four periods of one start each on a line of its own, each labelled, the row moved down for them.
+        const item = (id: string, from: number, to: number, kind: string) => ({ ev: { id, from, to, kind, scope: 'region', text: { cs: `${kind} ${from}` } }, year: from, age: '', place: 'Čapkov', placeKey: 'capkov', text: `${kind} ${from}`, textLang: 'cs' });
+        const hist = [item('s', 1861, 1890, 'state'), item('e', 1861, 1885, 'emigration'), item('w', 1861, 1880, 'war'), item('p', 1861, 1889, 'politics')] as unknown as LifelineHistoryItem[];
+        const html = lifeChartHtml(lifeChartInput(tree(), JAN, { now: NOW, history: hist }), { lang: 'cs', mode: 'app', width: 900 });
+        const bars = [...html.matchAll(/<a class="pp-ch-hbar"[^>]*style="([^"]*)"[^>]*>(<span class="pp-ch-hbl"[^>]*>[^<]*<\/span>)?<\/a>/g)];
+        expect(bars.length).toBe(4);
+        expect(new Set(bars.map(b => /top:(-?\d+)px/.exec(b[1])?.[1] ?? '0')).size).toBe(4);
+        expect(bars.every(b => !!b[2])).toBe(true);
+        expect(html).toMatch(/<div class="pp-ch-row pp-ch-hist" style="margin-top:83px">/);
+        // A glyph's label keeps to its reserved room.
+        const one = lifeChartHtml(lifeChartInput(tree(), JAN, { now: NOW, history: [item('x', 1870, 1870, 'war')] as unknown as LifelineHistoryItem[] }), { lang: 'cs', mode: 'app', width: 900 });
+        expect(one).toMatch(/<span class="pp-ch-hl" aria-hidden="true" style="left:[\d.]+%;top:32px;max-width:[\d.]+%">válka<\/span>/);
     });
 
     it('history (round 6, point 45): a glyph\'s target is at least 24 px tall; clipped sideways under a period bar it grows down, the period bar keeps its half', () => {
