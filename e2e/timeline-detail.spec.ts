@@ -423,6 +423,20 @@ test.describe('a phone upright (390, touch)', () => {
         expect(x.height).toBeGreaterThanOrEqual(44);
         const tb = page.locator('#timeline-toolbar');
         expect(await tb.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        // A long name: cut with an ellipsis inside the bar, the × still whole.
+        await page.evaluate(() => {
+            const id = window.Strom.TreeRenderer.getFocusPersonId()!;
+            window.Strom.DataManager.updatePerson(id as never, { firstName: 'Bartholomäus Maximilian Friedrich', lastName: 'Wolkenstein-Rodenegg' } as never);
+            // Drawn anew with the new name.
+            window.Strom.UI.setDisplayViewMode('tree');
+            window.Strom.UI.setDisplayViewMode('timeline');
+        });
+        await expect(chip.locator('.tl-chip-name')).toContainText('Bartholomäus');
+        const name = chip.locator('.tl-chip-name');
+        expect(await name.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+        const [tb2, x2] = await Promise.all([tb.boundingBox(), chip.locator('.tl-chip-x').boundingBox()]);
+        expect(x2!.x + x2!.width).toBeLessThanOrEqual(tb2!.x + tb2!.width + 1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
 });
 
