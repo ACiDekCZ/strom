@@ -55,9 +55,9 @@ export function subtreeGlueCount(data: StromData, seedIds: ReadonlySet<PersonId>
  * carried along only where still cited; the source catalog is pruned to what
  * remains referenced.
  */
-export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>): StromData {
-    // 1. The seeds with the glue partners.
-    const kept = subtreePersonIds(data, seedIds);
+export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, opts: { glue?: boolean } = {}): StromData {
+    // 1. The seeds with the glue partners (`glue: false`: the seeds alone — a tree without the living, spec 151 P2).
+    const kept = opts.glue === false ? new Set<PersonId>(seedIds) : subtreePersonIds(data, seedIds);
 
     // 2. Copy the kept persons, restricting relationship links to the kept set.
     const persons: Record<string, Person> = {};

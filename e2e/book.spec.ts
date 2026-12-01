@@ -148,7 +148,7 @@ test.describe('family book: the options dialog', () => {
         const dialog = await openDialog(page);
         const block = dialog.locator('.book-sec[data-sec="privacy"] .pv');
         await expect(block.locator('.pv-h')).toContainText('Protecting living people');
-        await expect(block.locator('input[name="book-privacy"]')).toHaveCount(4);
+        await expect(block.locator('input[name="book-privacy"]')).toHaveCount(5);
         await expect(block.locator('input[name="book-privacy"]:checked')).toHaveValue('initials');
         await expect(block.locator('.pv-origin')).toContainText('default from');
         await expect(block.locator('.pv-desc')).toContainText('The deceased stay complete');

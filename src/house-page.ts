@@ -37,7 +37,7 @@ import type { LiveHouseLayer } from './research-link.js';
 import { houseFacts, houseLabel, houseTitle, type HouseFact, type TreeHouse } from './houses.js';
 import { houseKey } from './places.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext } from './house-privacy.js';
-import { applyLivingPrivacy, namedAsLiving, type PrivacyMode } from './privacy.js';
+import { applyLivingPrivacy, namedAsLiving, textPrivacyMode, type PrivacyMode } from './privacy.js';
 import { getStringsForLang, joinAnd, type Language } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
@@ -400,7 +400,8 @@ function makeCtx(data: StromData, house: TreeHouse, research: HouseResearch | nu
  * their name and role show, K1.4a). No mode: the living by initials.
  */
 function houseFileNames(data: StromData, mode: PrivacyMode | undefined, pctx: HousePrivacyContext, year: number, recentLabel: string): StromData {
-    const m = mode ?? 'initials';
+    // A house page is text: "Leave out the living" names them as "Hide names" does (spec 151 P2).
+    const m = textPrivacyMode(mode ?? 'initials');
     const names = applyLivingPrivacy(data, m, year, { keepDeceasedSources: true });
     if (m === 'full') return names;
     for (const p of Object.values(data.persons)) {

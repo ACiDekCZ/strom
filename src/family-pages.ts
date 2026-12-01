@@ -539,7 +539,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         for (const [id, u] of Object.entries(prot.tree.partnerships)) unions[id as PartnershipId] = u.story ? { ...u, story: undefined } : u;
         prot.tree.partnerships = unions;
     }
-    if (options.privacy === 'anonymous' || options.privacy === 'minimal') {
+    if (prot.privacy === 'anonymous' || prot.privacy === 'minimal') {
         // "Living person" in the file's language, not the app's (as the book does).
         for (const id of prot.living) { const p = prot.tree.persons[id]; if (p) p.firstName = S.privacy.livingPerson; }
     }

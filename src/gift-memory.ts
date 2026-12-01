@@ -43,7 +43,7 @@ function defaultStorage(): StorageLike | null {
 }
 
 const LANGS: readonly GiftLang[] = ['cs', 'en', 'de', 'pl'];
-const MODES: readonly PrivacyMode[] = ['full', 'initials', 'anonymous', 'minimal'];
+const MODES: readonly PrivacyMode[] = ['full', 'initials', 'anonymous', 'minimal', 'omit'];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const str = (x: unknown, fallback: string): string => typeof x === 'string' ? x : fallback;

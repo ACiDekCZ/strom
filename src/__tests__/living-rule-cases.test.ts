@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, countLivingPersons } from '../privacy.js';
+import { applyLivingPrivacy, applyOutputPrivacy, inferBirthUpperBounds, isLivingPerson, countLivingPersons, readPrivacyMark } from '../privacy.js';
 import { latestYearOf, yearOf } from '../dates.js';
 import { convertToStrom, parseGedcom } from '../ged-parser.js';
 import { exportToGedcom } from '../ged-exporter.js';
@@ -263,5 +263,27 @@ describe('latestYearOf (spec 151 A2) beside yearOf', () => {
     it('leaves yearOf as it was (the start of a range)', () => {
         expect(yearOf('1910..1930')).toBe(1910);
         expect(yearOf('>1900')).toBe(1900);
+    });
+});
+
+describe('"Leave out the living" over the table of cases (spec 151 P2, K1.1)', () => {
+    beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(`${cases.currentYear}-06-15T12:00:00Z`)); });
+    afterAll(() => { vi.useRealTimers(); });
+
+    it('exactly the rows the rule takes for deceased stay; the mark counts the rows it takes for living', () => {
+        const data = toStromData(cases);
+        const out = applyOutputPrivacy(data, 'omit', cases.currentYear);
+        const kept = new Set(Object.values(out.persons).filter(p => !p.isPlaceholder).map(p => p.id as string));
+        for (const [id, living] of Object.entries(cases.expect)) expect(kept.has(id), id).toBe(!living);
+        // The data has more people than the judged rows (their parents): the mark counts every one the rule takes for living.
+        const bounds = inferBirthUpperBounds(data);
+        const living = Object.values(data.persons).filter(p => isLivingPerson(p, cases.currentYear, bounds));
+        for (const p of living) expect(kept.has(p.id), p.id).toBe(false);
+        expect(Object.keys(data.persons).length - kept.size).toBe(living.length);
+        expect(readPrivacyMark(out)).toEqual({ mode: 'omit', living: countLivingPersons(data, cases.currentYear) });
+        for (const u of Object.values(out.partnerships)) {
+            expect(out.persons[u.person1Id], u.id).toBeDefined();
+            expect(out.persons[u.person2Id], u.id).toBeDefined();
+        }
     });
 });

@@ -11,9 +11,10 @@
  * sheet from below on a phone), and the radio buttons of the table's Export
  * panel (`privacyTvRows`). Styles: `.pv*` in index.html.
  *
- * Room for P2 (spec 151 §15, not drawn yet): PRIVACY_ORDER takes a fifth mode
- * at its end and `count` (the number of living people in the output) is part
- * of the options; nothing draws it until a caller passes it.
+ * P2 (spec 151 §15): the fifth mode "Leave out the living" ends
+ * PRIVACY_ORDER, and under the modes of an output one line checks it before
+ * it goes: "The output includes N living people: <mode>" (`pv-count`, the
+ * count the block's `living` already is; not in Settings, which has no output).
  */
 
 import { strings } from '../strings.js';
@@ -44,8 +45,8 @@ export interface PrivacyBlockOptions {
     selfLine?: boolean;
     /** More of the host's own under the block (HTML, already escaped). */
     extraHtml?: string;
-    /** P2 (spec 151 §15): the number of living people for the count line. Not drawn yet. */
-    count?: number;
+    /** No line "The output includes N living people" under the modes (spec 151 P2.5; Settings has none on its own). */
+    noCount?: boolean;
     /** The heading's text where the host names it otherwise (Settings: "… in outputs"). */
     title?: string;
     /**
@@ -72,8 +73,20 @@ export function privacyDescText(mode: PrivacyMode): string {
  */
 export function protectedImportLineHtml(mark: PrivacyMark, opts: { merge?: boolean; id?: string; cls?: string } = {}): string {
     const p = strings.privacy;
-    const text = opts.merge ? esc(p.importProtectedMerge) : p.importProtected(`<b>${esc(privacyModeLabel(mark.mode))}</b>`, mark.living);
+    const label = `<b>${esc(privacyModeLabel(mark.mode))}</b>`;
+    const text = opts.merge ? esc(p.importProtectedMerge)
+        : mark.mode === 'omit' ? p.importProtectedOmit(label, mark.living) : p.importProtected(label, mark.living);
     return `<p class="pv-line${opts.cls ? ' ' + esc(opts.cls) : ''}"${opts.id ? ` id="${esc(opts.id)}"` : ''}>${text}</p>`;
+}
+
+/** The check under an output's modes (spec 151 P2.5): "The output includes N living people: <mode>". */
+export function privacyCountText(living: number, mode: PrivacyMode): string {
+    return strings.privacy.outputCount(living, esc(privacyModeLabel(mode)), t => `<b>${esc(t)}</b>`);
+}
+
+/** The line of privacyCountText (`pv-count`), live under the radios. */
+function privacyCountHtml(living: number, mode: PrivacyMode): string {
+    return `<p class="pv-count" aria-live="polite" data-pv-living="${living}">${privacyCountText(living, mode)}</p>`;
 }
 
 /** The help mark's markup (made live by bindPrivacyBlock, which puts helpMark('privacy') in its place). */
@@ -117,9 +130,18 @@ export function privacyBlockHtml(o: PrivacyBlockOptions): string {
         + `<div class="pv-h"><span class="${tCls}" id="${esc(hid)}">${esc(o.title ?? p.label)}</span>${privacyOriginHtml(o.origin)}${helpMarkHtml()}</div>`
         + `<div class="pv-radios" role="radiogroup" aria-labelledby="${esc(hid)}">${radios}</div>`
         + `<p class="pv-desc">${esc(privacyDescText(o.mode))}</p>`
+        + (o.heading === 'setting' || o.noCount ? '' : privacyCountHtml(o.living, o.mode))
         + (o.selfLine ? `<p class="pv-self">${esc(p.selfOnly)}</p>` : '')
         + extra
         + '</div>';
+}
+
+/** The sentence and the count line of a block anew for `mode` (a choice made, or a mode set from outside). */
+function showPrivacyMode(block: HTMLElement, mode: PrivacyMode): void {
+    const desc = block.querySelector('.pv-desc');
+    if (desc) desc.textContent = privacyDescText(mode);
+    const count = block.querySelector<HTMLElement>('.pv-count');
+    if (count) count.innerHTML = privacyCountText(Number(count.dataset.pvLiving) || 0, mode);
 }
 
 /** Open Settings › Data and privacy at the row of the protection of the living. */
@@ -149,8 +171,7 @@ export function bindPrivacyBlock(root: HTMLElement, onChange: (mode: PrivacyMode
             const input = e.target as HTMLInputElement;
             if (input.type !== 'radio' || !PRIVACY_ORDER.includes(input.value as PrivacyMode)) return;
             const mode = input.value as PrivacyMode;
-            const desc = block.querySelector('.pv-desc');
-            if (desc) desc.textContent = privacyDescText(mode);
+            showPrivacyMode(block, mode);
             onChange(mode);
         });
     }
@@ -307,7 +328,7 @@ export function openPrivacyPopover(anchor: HTMLElement, o: PrivacyPopoverOptions
  * panel of the table): heading `tv-xlab`, origin, help mark, the modes and
  * the sentence. `bindPrivacyTvRows` makes it live.
  */
-export function privacyTvRows(o: { mode: PrivacyMode; origin: PrivacyOrigin; living: number; count?: number }): string {
+export function privacyTvRows(o: { mode: PrivacyMode; origin: PrivacyOrigin; living: number }): string {
     const p = strings.privacy;
     if (o.living === 0) return `<div class="pv"><p class="pv-none">${esc(p.noLiving)}</p></div>`;
     const pick = (m: PrivacyMode): string => {
@@ -319,6 +340,7 @@ export function privacyTvRows(o: { mode: PrivacyMode; origin: PrivacyOrigin; liv
         + `<div class="pv-h"><span class="tv-xlab" id="tv-pv-h">${esc(p.label)}</span>${privacyOriginHtml(o.origin)}${helpMarkHtml()}</div>`
         + `<div class="tv-xrows" role="radiogroup" aria-labelledby="tv-pv-h">${PRIVACY_ORDER.map(pick).join('')}</div>`
         + `<p class="pv-desc">${esc(privacyDescText(o.mode))}</p>`
+        + privacyCountHtml(o.living, o.mode)
         + '</div>';
 }
 
@@ -340,8 +362,7 @@ export function bindPrivacyTvRows(root: HTMLElement, onChange: (mode: PrivacyMod
             b.querySelector('.tv-xopt-dot')!.textContent = on ? '●' : '○';
             if (on && focus) b.focus();
         }
-        const desc = block.querySelector('.pv-desc');
-        if (desc) desc.textContent = privacyDescText(mode);
+        showPrivacyMode(block, mode);
         onChange(mode);
     };
     for (const b of picks) {

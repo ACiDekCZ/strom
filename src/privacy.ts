@@ -19,17 +19,38 @@ import { tidyShares } from './shared-events.js';
 import { stripPhotos, dropDanglingPortraitSources } from './photo.js';
 import { allMedia, dropMediaPlaces, mediaSourceIds, placePartnershipId, placePersonId, pruneMedia } from './media.js';
 import { stripAttachments, stripExcerpts } from './attachments.js';
+import { extractSubtree } from './subtree.js';
+import { LAST_FOCUSED, oppositeGender } from './model-values.js';
 
-export type PrivacyMode = 'full' | 'initials' | 'anonymous' | 'minimal';
+/**
+ * How an output shows the living. 'omit' (spec 151 P2, story 4): the living
+ * are not in the output at all — a file leaves them out with their links, a
+ * drawing keeps an empty card in their place (`omitAsBlank`), a text names
+ * them as 'anonymous' does.
+ */
+export type PrivacyMode = 'full' | 'initials' | 'anonymous' | 'minimal' | 'omit';
 
 /**
  * The modes in the one order every output shows them (spec 151 §1), mildest
- * first. Every choice of a mode takes this list; a later mode (P2's 'omit')
- * goes at its end.
+ * first. Every choice of a mode takes this list.
  */
-export const PRIVACY_ORDER: readonly PrivacyMode[] = ['full', 'initials', 'minimal', 'anonymous'];
+export const PRIVACY_ORDER: readonly PrivacyMode[] = ['full', 'initials', 'minimal', 'anonymous', 'omit'];
 
-const MODE_LABEL_KEY = { full: 'modeFull', initials: 'modeInitials', minimal: 'modeMinimal', anonymous: 'modeAnonymous' } as const;
+/** Whether `value` is one of the modes (a remembered or a file's choice read back). */
+export function isPrivacyMode(value: unknown): value is PrivacyMode {
+    return typeof value === 'string' && (PRIVACY_ORDER as readonly string[]).includes(value);
+}
+
+/**
+ * The mode a text in an output names the living by (spec 151 P2): under
+ * 'omit' the strictest of the text modes ('anonymous', "Living person"),
+ * which leaves nothing of them; otherwise the mode itself.
+ */
+export function textPrivacyMode(mode: PrivacyMode): Exclude<PrivacyMode, 'omit'> {
+    return mode === 'omit' ? 'anonymous' : mode;
+}
+
+const MODE_LABEL_KEY = { full: 'modeFull', initials: 'modeInitials', minimal: 'modeMinimal', anonymous: 'modeAnonymous', omit: 'modeOmit' } as const;
 
 /** The name of a mode in the block (spec 151 §1); `short` the short form of a window's bar or a phone's summary. */
 export function privacyModeLabel(mode: PrivacyMode, short = false): string {
@@ -635,6 +656,14 @@ export interface LivingPrivacyOptions {
      * a backup or a copy for oneself ('full' without it) keeps it.
      */
     shared?: boolean;
+    /**
+     * Under 'omit': the living stay in the result as blank stand-ins named as
+     * 'anonymous' names them (a drawing draws an empty card in their place,
+     * its texts say "Living person"; the caller knows them by
+     * `protectedPersonIds` of the data it gave). Without it (every file) they
+     * are left out with their links (`omitLivingPersons`).
+     */
+    omitAsBlank?: boolean;
 }
 
 /**
@@ -841,7 +870,8 @@ function obscureLiving(person: Person, mode: PrivacyMode, label: string = string
             if (married) person.marriedSurname = married;
             break;
         }
-        case 'anonymous': {
+        case 'anonymous':
+        case 'omit': {
             stripDetails(person);
             person.firstName = label;
             person.lastName = '';
@@ -1069,7 +1099,69 @@ export function applyLivingPrivacy(
     // living person, or from an attachment that went: the link goes too.
     pruneMedia(copy);
     dropDanglingPortraitSources(copy);
+    // 'omit' (spec 151 P2): the living out of a file altogether; a drawing keeps them blank.
+    if (mode === 'omit' && !options.omitAsBlank) return omitLivingPersons(copy, obscured);
     return copy;
+}
+
+/**
+ * The data without `omitted` people (spec 151 P2, story 4: "Leave out the
+ * living"): no record of them and no link to them. A couple of two deceased
+ * stays whole; a couple with an omitted partner goes, unless it has children
+ * left — then a "?" stands in for the omitted partner (the app's own form of
+ * one known parent, single-parent.ts), so the siblings keep one family and a
+ * GEDCOM of it imports without a family or a "?" more. A "?" left with no one
+ * to stand beside goes too. Takes the protected copy (`applyLivingPrivacy`,
+ * whose details of the omitted are gone already); returns a new tree.
+ */
+export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>): StromData {
+    if (omitted.size === 0) return data;
+    const src = structuredClone(data);
+    const gone = (id: string): boolean => omitted.has(id);
+    for (const union of Object.values(src.partnerships)) {
+        const out1 = gone(union.person1Id), out2 = gone(union.person2Id);
+        if (out1 === out2) continue;
+        const keptChildren = union.childIds.filter(c => !gone(c));
+        if (keptChildren.length === 0) continue;
+        const omittedId = out1 ? union.person1Id : union.person2Id;
+        const keptId = out1 ? union.person2Id : union.person1Id;
+        let standId = `p_omit_${union.id}` as PersonId;
+        while (src.persons[standId]) standId = `${standId}_` as PersonId;
+        const kept = src.persons[keptId];
+        src.persons[standId] = {
+            id: standId, firstName: '?', lastName: '', gender: kept ? oppositeGender(kept.gender) : 'unknown',
+            isPlaceholder: true, partnerships: [union.id], parentIds: [], childIds: [...keptChildren],
+        };
+        if (out1) union.person1Id = standId; else union.person2Id = standId;
+        for (const cid of keptChildren) {
+            const child = src.persons[cid as PersonId];
+            if (child) child.parentIds = child.parentIds.map(pid => (pid === omittedId ? standId : pid));
+        }
+    }
+    // The seeds: everyone not omitted; a "?" only beside someone kept.
+    const seeds = new Set<PersonId>();
+    for (const p of Object.values(src.persons)) if (!gone(p.id)) seeds.add(p.id);
+    for (const p of Object.values(src.persons)) {
+        if (!p.isPlaceholder || !seeds.has(p.id)) continue;
+        const beside = p.partnerships.some(uid => {
+            const u = src.partnerships[uid];
+            if (!u) return false;
+            const other = u.person1Id === p.id ? u.person2Id : u.person1Id;
+            return seeds.has(other) && !src.persons[other]?.isPlaceholder;
+        }) || p.parentIds.some(id => seeds.has(id)) || p.childIds.some(id => seeds.has(id));
+        if (!beside) seeds.delete(p.id);
+    }
+    const out: StromData = { ...extractSubtree(src, seeds, { glue: false }) };
+    if (src.version !== undefined) out.version = src.version;
+    if (src.defaultView) out.defaultView = src.defaultView;
+    const focus = src.defaultPersonId;
+    if (focus && (focus === LAST_FOCUSED || out.persons[focus as PersonId])) out.defaultPersonId = focus;
+    if (src.lastFocusPersonId && out.persons[src.lastFocusPersonId]) {
+        out.lastFocusPersonId = src.lastFocusPersonId;
+        if (src.lastFocusDepthUp !== undefined) out.lastFocusDepthUp = src.lastFocusDepthUp;
+        if (src.lastFocusDepthDown !== undefined) out.lastFocusDepthDown = src.lastFocusDepthDown;
+    }
+    return out;
 }
 
 /**
@@ -1119,7 +1211,7 @@ export interface PrivacyMark {
 /** The field of a protected JSON file (and of an HTML app's data). */
 export const PRIVACY_MARK_FIELD = 'privacy';
 
-/** A mode as the file says it (the research's names: `surname` for minimal, `hidden` for anonymous). */
+/** A mode as the file says it (the research's names: `surname` for minimal, `hidden` for anonymous; `omit` as it is). */
 export function privacyFileMode(mode: PrivacyMode): string {
     return mode === 'minimal' ? 'surname' : mode === 'anonymous' ? 'hidden' : mode;
 }
@@ -1131,6 +1223,7 @@ export function parsePrivacyFileMode(value: unknown): PrivacyMark['mode'] | null
     if (v === 'initials') return 'initials';
     if (v === 'surname' || v === 'minimal') return 'minimal';
     if (v === 'hidden' || v === 'anonymous') return 'anonymous';
+    if (v === 'omit') return 'omit';
     return null;
 }
 

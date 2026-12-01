@@ -209,7 +209,7 @@ test.describe('desktop', () => {
         await expect(dlg.locator('[data-ppx-media="images"]')).toBeChecked();
         await expect(dlg.locator('[data-ppx-group="sources"]')).toBeChecked();
         await expect(dlg.locator('[data-ppx-group="history"]')).toHaveCount(0);
-        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(4);
+        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(5);
         await expect(dlg.locator('.ppx-note', { hasText: 'Applies to living people only' })).toContainText('Evelina Mala');
         await expect(dlg.locator('#ppx-size-mb')).toContainText('MB');
         // Desktop: no Share.
@@ -320,7 +320,7 @@ test.describe('desktop', () => {
         await expect(w.locator('h1')).toContainText('Rosa Fiskova');
         await w.locator('.pp-save').click();
         const dlg = page.locator('#person-page-export-modal');
-        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(4);
+        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(5);
         // Nothing remembered yet: initials + birth year (K2.4).
         await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
         await expect(dlg.locator('.ppx-note', { hasText: 'Applies to living people only' })).toContainText('Evelina Mala');

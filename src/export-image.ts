@@ -337,6 +337,11 @@ export interface PosterOptions extends PosterFooterMeta {
     /** Persons drawn with the † marker. */
     deceasedSet?: Set<string>;
     /**
+     * "Leave out the living" (spec 151 P2): these people's cards drawn empty —
+     * the outline only, no name, no avatar, no years, no marks.
+     */
+    blankIds?: ReadonlySet<string>;
+    /**
      * Context-only persons drawn de-emphasized (opacity 0.5), matching the
      * on-screen `indirect` class in the descendants / family views.
      */
@@ -984,6 +989,12 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
         // The lineage (a placeholder carries none, as on screen).
         const branchSet = isPlaceholder || (branchMarker === 'none' && !branchTint) ? undefined : options.branchMap?.get(personId);
         const cardFill = (branchTint && branchTintFill(branchSet)) || COLORS.cardBg;
+        if (person && !isPlaceholder && options.blankIds?.has(personId)) {
+            // An empty card (spec 151 P2): its place in the tree kept, nothing of the person drawn.
+            out.push(`<rect class="card-blank" x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" width="${cw}" height="${ch}" rx="8" fill="${COLORS.cardBg}" stroke="${border}" stroke-width="1"/>`);
+            if (dimmed) out.push('</g>');
+            continue;
+        }
         out.push(`<rect x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" width="${cw}" height="${ch}" rx="8" fill="${cardFill}" stroke="${border}" stroke-width="1"${borderDash}/>`);
 
         // The lineage marker as on screen: the arc, stripe and corner on the card, the tag over its content.
@@ -1123,7 +1134,7 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
         out.push('<g class="union-order-pills">');
         for (const [personId, b] of [...badges.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0])))) {
             const pos = result.positions.get(personId);
-            if (!pos) continue;
+            if (!pos || options.blankIds?.has(personId)) continue;
             // Each label measured: the shorter one where the whole does not fit in its half.
             const forms = dense ? [shortPillLabelForm(strings.marriageOrder.short(b.number))]
                 : pillLabelForms(strings.focus.unionOrdinal(b.number), b.year);

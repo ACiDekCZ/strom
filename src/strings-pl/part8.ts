@@ -941,7 +941,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             initials: 'Osoby żyjące są chronione: inicjały i rok urodzenia.',
             minimal: 'Osoby żyjące: tylko nazwisko.',
             anonymous: 'Osoby żyjące bez imion i nazwisk.',
-        } as Record<'full' | 'initials' | 'anonymous' | 'minimal', string>,
+            omit: 'Osoby żyjące są pominięte; ich miejsca pozostają puste.',
+        } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
         // Dialog, window and inputs (spec 026 §6, §7).
         outBook: 'Księga do druku',
         what: 'Wybór',

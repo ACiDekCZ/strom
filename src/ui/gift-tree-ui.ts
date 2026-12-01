@@ -2969,7 +2969,9 @@ export const giftTreeMethods = uiModule({
             if (rel) text.appendChild(el('span', 'gift-lv-rel', rel));
             label.append(input, text);
             li.appendChild(label);
-            li.appendChild(el('span', 'gift-lv-v', isFull ? G.fullWord : othersFull ? G.othersWord : r.shortened));
+            // "Leave out the living" (spec 151 P2): no shortened form, the person is not in the gift.
+            const shortened = s.privacy.others === 'omit' ? G.statShort.omit : r.shortened;
+            li.appendChild(el('span', 'gift-lv-v', isFull ? G.fullWord : othersFull ? G.othersWord : shortened));
             list.appendChild(li);
         }
         if (!householdEnded && rows.some(x => x.household)) householdNote();

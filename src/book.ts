@@ -11,7 +11,7 @@
  */
 
 import { HouseId, Partnership, Person, PersonId, PartnershipId, StromData, Story, StoryDraft } from './types.js';
-import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, isRecentPerson, stripResearchWork } from './privacy.js';
+import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, isRecentPerson, stripResearchWork, textPrivacyMode } from './privacy.js';
 import { stripMedia } from './attachments.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { getStringsForLang } from './strings.js';
@@ -209,7 +209,8 @@ function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model:
  * The automatic title and the period the book's title page will show (the book dialog's title field and
  * cover): the same protected tree as the book, so the dialog never shows a name or a year the book leaves out.
  */
-export function bookTitlePage(data: StromData, options: BookOptions, env: Pick<BookBuildEnv, 'index' | 'treeName' | 'now'> = {}): { title: string; period: string } {
+export function bookTitlePage(data: StromData, bookOptions: BookOptions, env: Pick<BookBuildEnv, 'index' | 'treeName' | 'now'> = {}): { title: string; period: string } {
+    const options: BookOptions = { ...bookOptions, privacy: textPrivacyMode(bookOptions.privacy) };
     const year = (env.now ?? new Date()).getFullYear();
     const index = env.index && env.index.data === data ? env.index : buildLineages(data);
     const model = buildBookModel(data, options.selection, index);
@@ -282,7 +283,9 @@ export async function buildFamilyBookAsync(
 }
 
 export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions, env: BookBuildEnv = {}): Generator<BookStep, string, void> {
-    const opts = resolveBookOptions(options);
+    // A book is text: "Leave out the living" names them as "Hide names" does (spec 151 P2).
+    const resolved = resolveBookOptions(options);
+    const opts: BookOptions = { ...resolved, privacy: textPrivacyMode(resolved.privacy) };
     const lang = opts.lang;
     const S = getStringsForLang(lang);
     const B = S.book;

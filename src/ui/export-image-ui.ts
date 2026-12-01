@@ -23,7 +23,7 @@ import { buildTimelinePosterSvg, timelinePosterGeometry } from '../timeline-char
 import { uiModule } from './module.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { imagesBeforeOutput } from './output-images.js';
-import { LayoutConfig, Person, StromData, TreeSpacing, ViewMode } from '../types.js';
+import { LayoutConfig, Person, PersonId, StromData, TreeSpacing, ViewMode } from '../types.js';
 import { layoutConfigFor, personCardHeight } from '../layout-config.js';
 import { applyLivingPrivacy, PrivacyMode, protectedPersonIds } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml } from './privacy-block.js';
@@ -77,13 +77,24 @@ function posterPrivacyMode(): PrivacyMode {
  * people the rule takes for living in the tree (the cards' † and marks are
  * drawn only for the others).
  */
-function posterData(): { data: StromData; living: ReadonlySet<string> } {
+function posterData(): { data: StromData; living: ReadonlySet<string>; omit: boolean } {
     const full = DataManager.getData();
     const year = new Date().getFullYear();
+    const mode = posterPrivacyMode();
+    // "Leave out the living" (spec 151 P2): a drawing keeps their places — empty
+    // cards, empty sectors, no rows — so the data keeps them nameless ("Living person").
+    const omit = mode === 'omit';
     return {
-        data: applyLivingPrivacy(full, posterPrivacyMode(), year, { keepDeceasedSources: true }),
+        data: applyLivingPrivacy(full, mode, year, { keepDeceasedSources: true, ...(omit ? { omitAsBlank: true } : {}) }),
         living: new Set<string>(protectedPersonIds(full, year)),
+        omit,
     };
+}
+
+/** The fan's kept sectors without the living (spec 151 P2): within the view's own "Hide others", else the whole tree. */
+function fanKeepWithoutLiving(data: StromData, viewKeep: ReadonlySet<PersonId> | null | undefined, living: ReadonlySet<string>): ReadonlySet<PersonId> {
+    const pool: Iterable<PersonId> = viewKeep ?? (Object.keys(data.persons) as PersonId[]);
+    return new Set([...pool].filter(id => !living.has(id)));
 }
 
 /** The people the poster of the current view prints (its cards, the fan's sectors, the timeline's rows). */
@@ -387,7 +398,7 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
     const mode = TreeRenderer.getViewMode();
     if (mode === 'map' || mode === 'table') return null; // not printable
 
-    const { data, living } = posterData();
+    const { data, living, omit } = posterData();
     const meta = posterFooterMeta(mode, data);
 
     if (mode === 'timeline') {
@@ -396,7 +407,9 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
         // through the privacy-filtered data so living people are not named
         // in full (audit K2). This view: the layout's output people (no one
         // seen only through a link "linked in the view only").
-        const ids = TreeRenderer.getTimelinePersonIds({ output: true });
+        const shownIds = TreeRenderer.getTimelinePersonIds({ output: true });
+        // "Leave out the living" (spec 151 P2): their rows are not drawn at all.
+        const ids = omit ? [...shownIds].filter(id => !living.has(id)) : shownIds;
         const model = computeTimelineModel(data, ids, new Date().getFullYear());
         if (model.rows.length === 0) return null;
         // Poster rasterises to PNG without a CSS context, so var(--male/--female)
@@ -446,7 +459,10 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
         const highlight = view?.getPrintHighlight() ?? null;
         const measure = fanMeasureFor(fanStyleFont(style));
         // "Hide others" of a selection (spec 098 §11b): the sectors outside it as empty outlines, as on screen.
-        const keepOnly = TreeRenderer.getFanKeepOnly();
+        // "Leave out the living" (spec 151 P2): their sectors the same empty outlines (the focus keeps its
+        // centre, named as "Hide names" names it).
+        const viewKeep = TreeRenderer.getFanKeepOnly();
+        const keepOnly = omit ? fanKeepWithoutLiving(data, viewKeep, living) : viewKeep;
         const svg = buildFanPosterSvg(model, {
             ...(rodColors ? { rodColors } : {}),
             ...(highlight ? { highlight } : {}),
@@ -479,6 +495,8 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
     const ids = [...layout.positions.keys()];
     const deceased = new Set<string>(ids.filter(id => !living.has(id)));
     const { drawing } = treeCardDrawing(data, layout, spacing, deceased);
+    // "Leave out the living" (spec 151 P2): their cards empty, the outline only.
+    if (omit) drawing.blankIds = new Set(ids.filter(id => living.has(id)));
     // Marriage-order pills numbered as on screen, from the unfiltered data (T13): the order only, no text.
     // The status mark and the story's fold as the cards show them (spec 066 P4 §7), from the app's own data;
     // under a living-privacy mode only for the people it leaves as they are (the deceased by the rule).

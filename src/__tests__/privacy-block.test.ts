@@ -12,7 +12,7 @@ import { PRIVACY_ORDER, privacyModeDesc, privacyModeLabel, type PrivacyMode } fr
 import { setLanguage, strings } from '../strings.js';
 import { SettingsManager } from '../settings.js';
 import { SETTINGS_KEY } from '../model-values.js';
-import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, privacyTvRows, windowPrintFooterCss } from '../ui/privacy-block.js';
+import { bindPrivacyBlock, privacyBlockHtml, privacyCountText, privacyDescText, privacyTvRows, windowPrintFooterCss } from '../ui/privacy-block.js';
 import { HELP_TOPICS } from '../help/topics.js';
 
 const base = { name: 'export-pv', origin: null, heading: 'field' as const, living: 3 };
@@ -27,11 +27,11 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
     beforeAll(() => { setLanguage('en'); });
 
     it('the modes in one order, mildest first', () => {
-        expect(PRIVACY_ORDER).toEqual(['full', 'initials', 'minimal', 'anonymous']);
+        expect(PRIVACY_ORDER).toEqual(['full', 'initials', 'minimal', 'anonymous', 'omit']);
     });
 
     for (const mode of PRIVACY_ORDER) {
-        it(`${mode}: the heading, the four radios in order with ${mode} checked, its sentence and the deceased staying whole`, () => {
+        it(`${mode}: the heading, the five radios in order with ${mode} checked, its sentence and the deceased staying whole`, () => {
             const html = privacyBlockHtml({ ...base, mode });
             expect(html).toContain('<span class="pv-t" id="export-pv-h">Protecting living people</span>');
             expect(html).toContain('class="help-mark"');
@@ -45,8 +45,8 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
     }
 
     it('the names of the modes, long and short', () => {
-        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m))).toEqual(['Full details', 'Initials + birth year', 'Surname only', 'Hide names']);
-        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m, true))).toEqual(['Full', 'Initials', 'Surname', 'No names']);
+        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m))).toEqual(['Full details', 'Initials + birth year', 'Surname only', 'Hide names', 'Leave out the living']);
+        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m, true))).toEqual(['Full', 'Initials', 'Surname', 'No names', 'No living']);
         const html = privacyBlockHtml({ ...base, mode: 'initials', short: true });
         expect(html).toContain('<span>No names</span>');
     });
@@ -75,9 +75,21 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
         expect(self).toContain(`<p class="pv-self">${strings.privacy.selfOnly}</p><p class="x">more</p></div>`);
     });
 
-    it('P2 (§15) is not drawn yet: a count passed draws nothing more', () => {
-        expect(privacyBlockHtml({ ...base, mode: 'initials', count: 12 })).toBe(privacyBlockHtml({ ...base, mode: 'initials' }));
-        expect(privacyBlockHtml({ ...base, mode: 'initials' })).not.toContain('pv-count');
+    it('P2.5: the check "The output includes N living people: <mode>" under the modes of an output, not in Settings', () => {
+        const html = privacyBlockHtml({ ...base, mode: 'initials', living: 12 });
+        expect(html).toContain('<p class="pv-count" aria-live="polite" data-pv-living="12">The output includes <b>12 living people</b>: Initials + birth year</p>');
+        expect(privacyBlockHtml({ ...base, mode: 'omit', living: 1 })).toContain('The output includes <b>1 living person</b>: Leave out the living');
+        expect(privacyBlockHtml({ ...base, mode: 'initials', heading: 'setting' })).not.toContain('pv-count');
+        expect(privacyBlockHtml({ ...base, mode: 'initials', noCount: true })).not.toContain('pv-count');
+        expect(privacyBlockHtml({ ...base, mode: 'initials', living: 0 })).not.toContain('pv-count');
+        expect(privacyTvRows({ mode: 'omit', origin: null, living: 3 })).toContain('The output includes <b>3 living people</b>: Leave out the living');
+    });
+
+    it('P2: "Leave out the living" is the fifth mode, last in the order', () => {
+        expect(PRIVACY_ORDER).toEqual(['full', 'initials', 'minimal', 'anonymous', 'omit']);
+        const html = privacyBlockHtml({ ...base, mode: 'omit' });
+        expect(html).toContain('<input type="radio" name="export-pv" value="omit" checked><span>Leave out the living</span>');
+        expect(html).toContain(privacyDescText('omit'));
     });
 
     it('names and sentences escaped', () => {
@@ -103,9 +115,9 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
 describe('the block in four languages', () => {
     afterAll(() => { setLanguage('en'); });
     const expected: Record<'cs' | 'de' | 'pl', [string, string[], string]> = {
-        cs: ['Ochrana žijících osob', ['Plná data', 'Iniciály + rok narození', 'Jen příjmení', 'Skrýt jména'], 'Zemřelí zůstávají celí, i s prameny.'],
-        de: ['Schutz lebender Personen', ['Alle Angaben', 'Initialen + Geburtsjahr', 'Nur Nachname', 'Namen ausblenden'], 'Verstorbene bleiben vollständig, auch mit Quellen.'],
-        pl: ['Ochrona osób żyjących', ['Pełne dane', 'Inicjały + rok urodzenia', 'Tylko nazwisko', 'Ukryj imiona i nazwiska'], 'Zmarli pozostają w całości, także ze źródłami.'],
+        cs: ['Ochrana žijících osob', ['Plná data', 'Iniciály + rok narození', 'Jen příjmení', 'Skrýt jména', 'Vynechat žijící'], 'Zemřelí zůstávají celí, i s prameny.'],
+        de: ['Schutz lebender Personen', ['Alle Angaben', 'Initialen + Geburtsjahr', 'Nur Nachname', 'Namen ausblenden', 'Lebende weglassen'], 'Verstorbene bleiben vollständig, auch mit Quellen.'],
+        pl: ['Ochrona osób żyjących', ['Pełne dane', 'Inicjały + rok urodzenia', 'Tylko nazwisko', 'Ukryj imiona i nazwiska', 'Pomiń żyjących'], 'Zmarli pozostają w całości, także ze źródłami.'],
     };
     for (const [lang, [label, modes, stay]] of Object.entries(expected)) {
         it(lang, () => {
@@ -115,6 +127,17 @@ describe('the block in four languages', () => {
             expect(PRIVACY_ORDER.map(m => privacyModeLabel(m))).toEqual(modes);
             expect(html).toContain(stay);
             for (const m of PRIVACY_ORDER) expect(strings.privacy.desc[m].length).toBeGreaterThan(20);
+        });
+    }
+    const counts: Record<'cs' | 'de' | 'pl', [number, string][]> = {
+        cs: [[1, 'Ve výstupu je <b>1 žijící osoba</b>: Vynechat žijící'], [3, 'Ve výstupu jsou <b>3 žijící osoby</b>: Vynechat žijící'], [12, 'Ve výstupu je <b>12 žijících osob</b>: Vynechat žijící']],
+        de: [[1, 'In der Ausgabe ist <b>1 lebende Person</b>: Lebende weglassen'], [12, 'In der Ausgabe sind <b>12 lebende Personen</b>: Lebende weglassen']],
+        pl: [[1, 'W eksporcie jest <b>1 osoba żyjąca</b>: Pomiń żyjących'], [3, 'W eksporcie są <b>3 osoby żyjące</b>: Pomiń żyjących'], [12, 'W eksporcie jest <b>12 osób żyjących</b>: Pomiń żyjących']],
+    };
+    for (const [lang, rows] of Object.entries(counts)) {
+        it(`${lang}: the count line in its grammar`, () => {
+            setLanguage(lang as 'cs' | 'de' | 'pl');
+            for (const [n, text] of rows) expect(privacyCountText(n, 'omit')).toBe(text);
         });
     }
 });
@@ -146,8 +169,10 @@ describe('bindPrivacyBlock: a change of the radio writes the sentence anew', () 
         fire('full');
         expect(desc.textContent).toBe(`${strings.privacy.desc.full} ${strings.privacy.deceasedStay}`);
         fire('omit');
+        expect(desc.textContent).toBe(privacyDescText('omit'));
+        fire('nonsense');
         fire('initials', 'checkbox');
-        expect(seen).toEqual(['anonymous', 'full']);
+        expect(seen).toEqual(['anonymous', 'full', 'omit']);
     });
 });
 

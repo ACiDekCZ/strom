@@ -15,7 +15,7 @@
 import { mediaSourceId, personMedia, personMediaById, placePersonId } from './media.js';
 import { unionPhotoCaption } from './union-photo.js';
 import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo, FactStatus } from './types.js';
-import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode } from './privacy.js';
+import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, textPrivacyMode } from './privacy.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
 import {
     computePersonHistory, HistoryPayload, PersonHistoryEnv, LifelineHistoryItem, historySourceLabel, interleaveHistory, residencePoints, HISTORY_KINDS,
@@ -516,7 +516,9 @@ function sortByBirth(ids: readonly PersonId[], tree: StromData): PersonId[] {
 // ─── Preparing the data ─────────────────────────────────────────────────────
 
 /** Protect the whole tree once: privacy of living people, then no research workshop. */
-export function protectPersonPageTree(data: StromData, privacy: PrivacyMode, now: Date): ProtectedPersonPageTree {
+export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: Date): ProtectedPersonPageTree {
+    // Pages are text: "Leave out the living" names them as "Hide names" does (spec 151 P2).
+    const privacy = textPrivacyMode(mode);
     const year = now.getFullYear();
     const bounds = inferBirthUpperBounds(data);
     const living = new Set<PersonId>();

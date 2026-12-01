@@ -99,6 +99,24 @@ test('GEDCOM for sharing: the protected file carries its mark', async ({ page })
     expect(ged).toContain('Orvald');
 });
 
+test('GEDCOM "Leave out the living" (spec 151 P2): the check under the modes, then a file without the living', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'));
+    await openApp(page);
+    await seedFamily(page);
+    const pwd = await openExport(page, 'gedcom');
+    const count = pwd.locator('#export-privacy-section .pv-count');
+    await expect(count).toHaveText('The output includes 1 living person: Initials + birth year');
+    await pwd.locator('#export-privacy-section input[value="omit"]').check();
+    await expect(count).toHaveText('The output includes 1 living person: Leave out the living');
+    const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+    const ged = readFileSync((await download.path())!, 'utf-8');
+    expect(ged).toContain('1 _STROM_PRIVACY omit\n2 _LIVING 1\n');
+    expect(ged).not.toContain('Ysolde');
+    expect(ged).not.toContain('Living person');
+    expect(ged.match(/^0 @[^@]+@ INDI$/gm)).toHaveLength(1);
+    expect(ged).toContain('Orvald');
+});
+
 test('a tree without living people: one sentence instead of the choice, no sentence of an output for oneself', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'));
     await openApp(page);

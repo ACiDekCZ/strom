@@ -9443,13 +9443,17 @@ const stringsEN = {
         modeInitials: 'Initials + birth year',
         modeMinimal: 'Surname only',
         modeAnonymous: 'Hide names',
-        short: { full: 'Full', initials: 'Initials', minimal: 'Surname', anonymous: 'No names' },
+        modeOmit: 'Leave out the living',
+        short: { full: 'Full', initials: 'Initials', minimal: 'Surname', anonymous: 'No names', omit: 'No living' },
         desc: {
             full: 'Contains all details of living people – not for sharing.',
             initials: 'Living people only by initials and birth year; dates, places, photos, notes and sources of the living are left out.',
             minimal: 'Living people as “Living person” with the surname; their other details are left out.',
             anonymous: 'Living people as “Living person” without a name; their other details are left out.',
+            omit: 'Living people are not in the output: a file leaves them out, a drawing keeps an empty card without text, a text says “Living person”.',
         },
+        /** The check under the block (spec 151 P2.5): how many living people the output holds and the mode they go out by; `b` marks up the count. */
+        outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `The output includes ${b(nEn(n, 'living person', 'living people'))}: ${mode}`,
         deceasedStay: 'The deceased stay complete, sources included.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Applies to the names of living people and of people from the last ~100 years; their other details stay as today (name only). The house’s story is not rewritten.',
@@ -9486,6 +9490,8 @@ const stringsEN = {
         // A protected file read in (spec 151 §13): `mode` is the mode's label, already marked up.
         importProtected: (mode: string, n: number) => `The file is protected (${mode}): the details of ${nEn(n, 'living person', 'living people')} are missing from it.`,
         importProtectedMerge: 'The living are added as protected (without details).',
+        // A file written with "Leave out the living" (spec 151 P2): how many it leaves out.
+        importProtectedOmit: (mode: string, n: number) => `The file is protected (${mode}): it leaves out ${nEn(n, 'living person', 'living people')}.`,
         // The name a new tree from a protected file starts with.
         protectedCopyName: (name: string) => `${name} (protected copy)`,
     },
@@ -11618,7 +11624,8 @@ const stringsEN = {
             initials: 'Living people are protected: initials and year of birth.',
             minimal: 'Living people: surname only.',
             anonymous: 'Living people without names.',
-        } as Record<'full' | 'initials' | 'anonymous' | 'minimal', string>,
+            omit: 'Living people are left out; their places stay empty.',
+        } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
         // The dialog, the window and the entries (spec 026 §6, §7).
         outBook: 'Printed book',
         what: 'Selection',
@@ -13471,7 +13478,7 @@ const stringsEN = {
             cutBranches: (n: number) => `${n} ${plural('en', n, 'branch', 'branches')} by hand`,
             livingFull: (names: string, extra: number) => (extra > 0
                 ? `${names} with household and ${extra} more in full` : `${names} with household in full`),
-            others: { initials: 'others initials and year', anonymous: 'others without names', minimal: 'others surname only' },
+            others: { initials: 'others initials and year', anonymous: 'others without names', minimal: 'others surname only', omit: 'others left out' },
             livingAll: 'others named, with their own details set',
             livingNone: 'no living people',
             parts: { letter: 'letter', app: 'app', pages: 'pages', book: 'book', fan: 'fan', gedcom: 'GEDCOM' },
@@ -13493,7 +13500,7 @@ const stringsEN = {
             // Step 3 "Living people" (§4).
             statLivingOf: (_n: number, total: number) => `living of ${total} ${plural('en', total, 'person', 'people')}`,
             statFull: 'in full',
-            statShort: { initials: 'initials and year', anonymous: 'without names', minimal: 'surname only' },
+            statShort: { initials: 'initials and year', anonymous: 'without names', minimal: 'surname only', omit: 'left out' },
             statShortPhone: 'shortened',
             statOthers: 'other living',
             livingH: 'Living people in the tree',
@@ -13510,6 +13517,7 @@ const stringsEN = {
                 full: 'Names as in the tree; the details by the “Other living” column below.',
                 initials: 'Name as initials and only the birth year; other details, photos and notes hidden.',
                 anonymous: '“Living person” in place of the name; details, photos and notes hidden.',
+                omit: 'Not in the gift at all: no record, no card, no name.',
                 minimal: '“Living person” with the surname only; other details, photos and notes hidden.',
             },
             sensitiveH: 'Sensitive details of the living',
@@ -23272,13 +23280,16 @@ const stringsCZ: StringsType = {
         modeInitials: 'Iniciály + rok narození',
         modeMinimal: 'Jen příjmení',
         modeAnonymous: 'Skrýt jména',
-        short: { full: 'Plná data', initials: 'Iniciály', minimal: 'Jen příjmení', anonymous: 'Bez jmen' },
+        modeOmit: 'Vynechat žijící',
+        short: { full: 'Plná data', initials: 'Iniciály', minimal: 'Jen příjmení', anonymous: 'Bez jmen', omit: 'Bez žijících' },
         desc: {
             full: 'Obsahuje všechny údaje žijících osob – ne ke sdílení.',
             initials: 'Žijící jen iniciálami a rokem narození; data, místa, fotky, poznámky a prameny žijících se vynechají.',
             minimal: 'Žijící jako „Žijící osoba“ s příjmením; ostatní jejich údaje se vynechají.',
             anonymous: 'Žijící jako „Žijící osoba“ bez jména; ostatní jejich údaje se vynechají.',
+            omit: 'Žijící ve výstupu nejsou: soubor je vynechá, kresba nechá prázdnou kartu bez textu, text řekne „Žijící osoba“.',
         },
+        outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `Ve výstupu ${plural('cs', n, 'je', 'jsou', 'je')} ${b(nCs(n, 'žijící osoba', 'žijící osoby', 'žijících osob'))}: ${mode}`,
         deceasedStay: 'Zemřelí zůstávají celí, i s prameny.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Platí pro jména žijících a lidí posledních ~100 let; jejich ostatní údaje se ukazují jako dnes (jen jméno). Vyprávění domu se nepřepisuje.',
@@ -23311,6 +23322,7 @@ const stringsCZ: StringsType = {
         contentSources: 'Zdroje a citace',
         importProtected: (mode: string, n: number) => `Soubor je chráněný (${mode}): údaje ${nCs(n, 'žijící osoby', 'žijících osob', 'žijících osob')} v něm chybí.`,
         importProtectedMerge: 'Žijící se přidají jako chránění (bez údajů).',
+        importProtectedOmit: (mode: string, n: number) => `Soubor je chráněný (${mode}): vynechává ${nCs(n, 'žijící osobu', 'žijící osoby', 'žijících osob')}.`,
         protectedCopyName: (name: string) => `${name} (chráněná kopie)`,
     },
 
@@ -25386,7 +25398,8 @@ const stringsCZ: StringsType = {
             initials: 'Žijící osoby jsou chráněné: iniciály a rok narození.',
             minimal: 'Žijící osoby: jen příjmení.',
             anonymous: 'Žijící osoby bez jmen.',
-        } as Record<'full' | 'initials' | 'anonymous' | 'minimal', string>,
+            omit: 'Žijící osoby jsou vynechané; jejich místa zůstávají prázdná.',
+        } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
         // Dialog, okno a vstupy (spec 026 §6, §7).
         outBook: 'Kniha k tisku',
         what: 'Výběr',
@@ -27158,7 +27171,7 @@ const stringsCZ: StringsType = {
             cutBranches: (n: number) => `${n} ${plural('cs', n, 'větev', 'větve', 'větví')} ručně`,
             livingFull: (names: string, extra: number) => (extra > 0
                 ? `${names} s rodinou a ${extra} ${plural('cs', extra, 'další', 'další', 'dalších')} plně` : `${names} s rodinou plně`),
-            others: { initials: 'ostatní iniciály a rok', anonymous: 'ostatní bez jmen', minimal: 'ostatní jen příjmení' },
+            others: { initials: 'ostatní iniciály a rok', anonymous: 'ostatní bez jmen', minimal: 'ostatní jen příjmení', omit: 'ostatní vynechaní' },
             livingAll: 'ostatní se jmény a vlastní sadou údajů',
             livingNone: 'žádní žijící',
             parts: { letter: 'list', app: 'aplikace', pages: 'stránky', book: 'kniha', fan: 'vějíř', gedcom: 'GEDCOM' },
@@ -27179,7 +27192,7 @@ const stringsCZ: StringsType = {
                     : 'Vzkaz a datum stojí za kontrolu.'),
             statLivingOf: (n: number, total: number) => `${plural('cs', n, 'žijící', 'žijící', 'žijících')} z ${total} ${plural('cs', total, 'osoby', 'osob', 'osob')}`,
             statFull: 'plně',
-            statShort: { initials: 'iniciály a rok', anonymous: 'bez jmen', minimal: 'jen příjmení' },
+            statShort: { initials: 'iniciály a rok', anonymous: 'bez jmen', minimal: 'jen příjmení', omit: 'vynechaní' },
             statShortPhone: 'zkráceně',
             statOthers: 'ostatní žijící',
             livingH: 'Žijící v rodokmenu',
@@ -27196,6 +27209,7 @@ const stringsCZ: StringsType = {
                 full: 'Jména jako ve stromu; údaje podle sloupce „Ostatní žijící“ níže.',
                 initials: 'Jméno jako iniciály a jen rok narození; ostatní údaje, fotky a poznámky skryté.',
                 anonymous: '„Žijící osoba“ místo jména; údaje, fotky a poznámky skryté.',
+                omit: 'V dárku vůbec nejsou: žádný záznam, karta ani jméno.',
                 minimal: '„Žijící osoba“ jen s příjmením; ostatní údaje, fotky a poznámky skryté.',
             },
             sensitiveH: 'Citlivé údaje žijících',
@@ -36853,13 +36867,16 @@ const stringsDE: StringsType = {
         modeInitials: 'Initialen + Geburtsjahr',
         modeMinimal: 'Nur Nachname',
         modeAnonymous: 'Namen ausblenden',
-        short: { full: 'Alle Angaben', initials: 'Initialen', minimal: 'Nachname', anonymous: 'Ohne Namen' },
+        modeOmit: 'Lebende weglassen',
+        short: { full: 'Alle Angaben', initials: 'Initialen', minimal: 'Nachname', anonymous: 'Ohne Namen', omit: 'Ohne Lebende' },
         desc: {
             full: 'Enthält alle Angaben zu lebenden Personen – nicht zum Weitergeben.',
             initials: 'Lebende nur mit Initialen und Geburtsjahr; Daten, Orte, Fotos, Notizen und Quellen Lebender werden weggelassen.',
             minimal: 'Lebende als „Lebende Person“ mit Nachnamen; ihre übrigen Angaben werden weggelassen.',
             anonymous: 'Lebende als „Lebende Person“ ohne Namen; ihre übrigen Angaben werden weggelassen.',
+            omit: 'Lebende sind nicht in der Ausgabe: eine Datei lässt sie weg, eine Zeichnung behält eine leere Karte ohne Text, ein Text sagt „Lebende Person“.',
         },
+        outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `In der Ausgabe ${n === 1 ? 'ist' : 'sind'} ${b(nDe(n, 'lebende Person', 'lebende Personen'))}: ${mode}`,
         deceasedStay: 'Verstorbene bleiben vollständig, auch mit Quellen.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Gilt für die Namen Lebender und der Menschen der letzten ~100 Jahre; ihre übrigen Angaben bleiben wie bisher (nur der Name). Die Geschichte des Hauses wird nicht umgeschrieben.',
@@ -36891,6 +36908,7 @@ const stringsDE: StringsType = {
         contentSources: 'Quellen & Zitate',
         importProtected: (mode: string, n: number) => `Die Datei ist geschützt (${mode}): die Angaben zu ${nDe(n, 'lebenden Person', 'lebenden Personen')} fehlen darin.`,
         importProtectedMerge: 'Lebende werden geschützt hinzugefügt (ohne Angaben).',
+        importProtectedOmit: (mode: string, n: number) => `Die Datei ist geschützt (${mode}): sie lässt ${nDe(n, 'lebende Person', 'lebende Personen')} weg.`,
         protectedCopyName: (name: string) => `${name} (geschützte Kopie)`,
     },
 
@@ -38959,7 +38977,8 @@ const stringsDE: StringsType = {
             initials: 'Lebende Personen sind geschützt: Initialen und Geburtsjahr.',
             minimal: 'Lebende Personen: nur Familienname.',
             anonymous: 'Lebende Personen ohne Namen.',
-        } as Record<'full' | 'initials' | 'anonymous' | 'minimal', string>,
+            omit: 'Lebende Personen sind weggelassen; ihre Plätze bleiben leer.',
+        } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
         // Dialog, Fenster und Einstiege (Spec 026 §6, §7).
         outBook: 'Buch zum Drucken',
         what: 'Auswahl',
@@ -40733,7 +40752,7 @@ const stringsDE: StringsType = {
             cutBranches: (n: number) => `${n} ${plural('de', n, 'Zweig', 'Zweige')} von Hand`,
             livingFull: (names: string, extra: number) => (extra > 0
                 ? `${names} mit Familie und ${extra} ${plural('de', extra, 'weitere Person', 'weitere Personen')} vollständig` : `${names} mit Familie vollständig`),
-            others: { initials: 'übrige mit Initialen und Jahr', anonymous: 'übrige ohne Namen', minimal: 'übrige nur mit Nachnamen' },
+            others: { initials: 'übrige mit Initialen und Jahr', anonymous: 'übrige ohne Namen', minimal: 'übrige nur mit Nachnamen', omit: 'übrige weggelassen' },
             livingAll: 'Übrige mit Namen und eigener Auswahl der Angaben',
             livingNone: 'keine Lebenden',
             parts: { letter: 'Brief', app: 'App', pages: 'Seiten', book: 'Buch', fan: 'Fächer', gedcom: 'GEDCOM' },
@@ -40754,7 +40773,7 @@ const stringsDE: StringsType = {
                     : 'Nachricht und Datum lohnen einen Blick.'),
             statLivingOf: (_n: number, total: number) => `Lebende von ${total} ${plural('de', total, 'Person', 'Personen')}`,
             statFull: 'vollständig',
-            statShort: { initials: 'Initialen und Jahr', anonymous: 'ohne Namen', minimal: 'nur Nachname' },
+            statShort: { initials: 'Initialen und Jahr', anonymous: 'ohne Namen', minimal: 'nur Nachname', omit: 'weggelassen' },
             statShortPhone: 'gekürzt',
             statOthers: 'übrige Lebende',
             livingH: 'Lebende im Stammbaum',
@@ -40771,6 +40790,7 @@ const stringsDE: StringsType = {
                 full: 'Namen wie im Stammbaum; die Angaben nach der Spalte „Übrige Lebende“ unten.',
                 initials: 'Name als Initialen und nur das Geburtsjahr; übrige Angaben, Fotos und Notizen verborgen.',
                 anonymous: '„Lebende Person“ statt des Namens; Angaben, Fotos und Notizen verborgen.',
+                omit: 'Gar nicht im Geschenk: kein Eintrag, keine Karte, kein Name.',
                 minimal: '„Lebende Person“ nur mit Nachnamen; übrige Angaben, Fotos und Notizen verborgen.',
             },
             sensitiveH: 'Sensible Angaben der Lebenden',

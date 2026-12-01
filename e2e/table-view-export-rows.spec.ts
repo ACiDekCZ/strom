@@ -57,7 +57,7 @@ test.describe('desktop (1440)', () => {
         await page.locator('#table-container .tv-export-btn').click();
         const panel = page.locator('.tv-fpanel.tv-xpanel');
         const modes = panel.locator('.pv [data-pv-mode]');
-        await expect(modes).toHaveText(['○Full details', '●Initials + birth year', '○Surname only', '○Hide names']);
+        await expect(modes).toHaveText(['○Full details', '●Initials + birth year', '○Surname only', '○Hide names', '○Leave out the living']);
         await expect(panel.locator('.pv .pv-origin')).toBeVisible();
         await expect(panel.locator('.tv-xwhat')).toContainText('Living people: name as protected, other columns empty.');
         const [prot] = await Promise.all([

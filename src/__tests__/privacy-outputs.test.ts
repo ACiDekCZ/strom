@@ -16,6 +16,7 @@ import {
     PRIVACY_ORDER, privacyModeLabel,
 } from '../privacy.js';
 import type { PersonId } from '../types.js';
+import { strings } from '../strings.js';
 import type { PrivacyMode } from '../privacy.js';
 import { collectHouses } from '../houses.js';
 import { buildHousePage } from '../house-page.js';
@@ -157,6 +158,27 @@ describe('outputs that leave the tree keep the deceased whole (spec 151 §12)', 
         expect(svg).toContain('* 1984');
     });
 
+    it('Poster with "Leave out the living" (spec 151 P2): the living\'s cards empty, outline only; the deceased whole', () => {
+        const data = tree();
+        const living = new Set<string>(protectedPersonIds(data, 2026));
+        const ids = ['d1', 'l1'];
+        const shown = applyLivingPrivacy(data, 'omit', 2026, { keepDeceasedSources: true, omitAsBlank: true });
+        const positions = new Map(ids.map((id, i) => [id as PersonId, { x: i * 240, y: 0 }]));
+        const blankIds = new Set(ids.filter(id => living.has(id)));
+        expect([...blankIds]).toEqual(['l1']);
+        const svg = buildTreeSvg(shown, { positions, connections: [], spouseLines: [] },
+            { deceasedSet: new Set(['d1']), blankIds });
+        expect(svg).toContain('Orvald');
+        expect(svg).not.toContain('Ysolde');
+        expect(svg).not.toContain(strings.privacy.livingPerson);
+        expect(svg).not.toContain('* 1984');
+        // One empty card at the living's place (x 240), with no text inside it.
+        const blanks = svg.match(/<rect class="card-blank" x="([\d.]+)"/g) ?? [];
+        expect(blanks).toEqual(['<rect class="card-blank" x="240.0"']);
+        const texts = [...svg.matchAll(/<text x="([\d.]+)"/g)].map(m => Number(m[1]));
+        expect(texts.some(x => x >= 240 && x < 480)).toBe(false);
+    });
+
     it('Table (CSV / XLSX): a living row stays with the protected name, its other columns empty; the deceased whole', () => {
         const data = tree();
         data.persons['l1' as never].birthPlace = 'Quenby';
@@ -184,8 +206,21 @@ describe('outputs that leave the tree keep the deceased whole (spec 151 §12)', 
         }
     });
 
+    it('Table with "Leave out the living" (spec 151 P2): no row of the living at all; the deceased whole', () => {
+        const data = tree();
+        data.persons['l1' as never].birthPlace = 'Quenby';
+        const model = buildTableModel(data, { rev: 1, homeId: null, lang: 'en', year: 2026 });
+        const columns = ['name', 'bPlace'].map(id => columnById('persons', id)).filter((c): c is ColumnDef => !!c);
+        const rows = ['d1', 'l1'].map(id => model.personRows.get(id as PersonId)!);
+        const out = protectTableExport({ model, type: 'persons', rows, columns, pass: null }, 'omit', 2026);
+        expect(out.rows.map(r => r.id)).toEqual(['d1']);
+        const csv = buildTableCsv(out).csv;
+        expect(csv).toContain('Orvald Tarnweck');
+        for (const word of ['Ysolde', 'Quenby', strings.privacy.livingPerson]) expect(csv).not.toContain(word);
+    });
+
     it('Gift: the other living\'s modes in the order and with the names of every output (spec 151 §9)', () => {
-        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m))).toEqual(['Full details', 'Initials + birth year', 'Surname only', 'Hide names']);
+        expect(PRIVACY_ORDER.map(m => privacyModeLabel(m))).toEqual(['Full details', 'Initials + birth year', 'Surname only', 'Hide names', 'Leave out the living']);
         const src = readFileSync(join(__dirname, '..', 'ui', 'gift-tree-ui.ts'), 'utf-8');
         expect(src).toContain('for (const m of PRIVACY_ORDER)');
         expect(src).toContain('privacyModeLabel(m)');

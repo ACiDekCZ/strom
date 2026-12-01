@@ -4,8 +4,9 @@
  * (the list keeps its count and order), with the name as the mode leaves it
  * and the birth year only under "initials"; every other column is empty.
  * Unions and events go as the filter leaves them (a living partner's couple
- * without its details, the living's own events gone). The table on screen
- * does not change.
+ * without its details, the living's own events gone). Under "Leave out the
+ * living" (P2) a living person has no row at all. The table on screen does
+ * not change.
  */
 
 import { applyOutputPrivacy, protectedPersonIds, type PrivacyMode } from '../../privacy.js';

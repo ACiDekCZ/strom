@@ -831,7 +831,7 @@ export const encryptionUiMethods = uiModule({
         const preset = exportPresetPrivacy(exportFormat);
         const origin: PrivacyOrigin = exportPrivacyTouched ? null : preset.origin;
         host.innerHTML = privacyBlockHtml({
-            name: 'export-privacy', mode: exportPrivacyMode, origin, heading: 'field', living: living ?? 1,
+            name: 'export-privacy', mode: exportPrivacyMode, origin, heading: 'field', living: living ?? 1, noCount: living === null,
         });
         // Another tree not read yet: drawn again once its living people are known.
         host.toggleAttribute('data-pending', !!exportOtherTree && !exportOtherTree.read);

@@ -321,13 +321,16 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         modeInitials: 'Inicjały + rok urodzenia',
         modeMinimal: 'Tylko nazwisko',
         modeAnonymous: 'Ukryj imiona i nazwiska',
-        short: { full: 'Pełne dane', initials: 'Inicjały', minimal: 'Nazwisko', anonymous: 'Bez imion' },
+        modeOmit: 'Pomiń żyjących',
+        short: { full: 'Pełne dane', initials: 'Inicjały', minimal: 'Nazwisko', anonymous: 'Bez imion', omit: 'Bez żyjących' },
         desc: {
             full: 'Zawiera wszystkie dane osób żyjących – nie do udostępniania.',
             initials: 'Osoby żyjące tylko inicjałami i rokiem urodzenia; daty, miejsca, zdjęcia, notatki i źródła żyjących zostaną pominięte.',
             minimal: 'Osoby żyjące jako „Osoba żyjąca” z nazwiskiem; pozostałe ich dane zostaną pominięte.',
             anonymous: 'Osoby żyjące jako „Osoba żyjąca” bez nazwiska; pozostałe ich dane zostaną pominięte.',
+            omit: 'Osób żyjących nie ma w eksporcie: plik je pomija, rysunek zostawia pustą kartę bez tekstu, tekst mówi „Osoba żyjąca”.',
         },
+        outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `W eksporcie ${plPl(n, 'jest', 'są', 'jest')} ${b(nPl(n, 'osoba żyjąca', 'osoby żyjące', 'osób żyjących'))}: ${mode}`,
         deceasedStay: 'Zmarli pozostają w całości, także ze źródłami.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Dotyczy imion osób żyjących i osób z ostatnich ~100 lat; pozostałe ich dane jak dotąd (tylko imię). Historia domu nie jest przepisywana.',
@@ -361,6 +364,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         // Any privacy mode but Full data leaves the source catalog, citations and attachments out (all persons).
         importProtected: (mode: string, n: number) => `Plik jest chroniony (${mode}): brakuje w nim danych ${nPl(n, 'osoby żyjącej', 'osób żyjących', 'osób żyjących')}.`,
         importProtectedMerge: 'Osoby żyjące zostaną dodane jako chronione (bez danych).',
+        importProtectedOmit: (mode: string, n: number) => `Plik jest chroniony (${mode}): pomija ${nPl(n, 'osobę żyjącą', 'osoby żyjące', 'osób żyjących')}.`,
         protectedCopyName: (name: string) => `${name} (kopia chroniona)`,
     },
 

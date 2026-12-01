@@ -785,7 +785,7 @@ class SettingsManagerClass {
      */
     getOutputPrivacy(): PrivacyMode {
         const m = this.settings.outputPrivacy;
-        return m === 'full' || m === 'initials' || m === 'minimal' || m === 'anonymous' ? m : 'initials';
+        return m === 'full' || m === 'initials' || m === 'minimal' || m === 'anonymous' || m === 'omit' ? m : 'initials';
     }
 
     setOutputPrivacy(mode: PrivacyMode): void {
