@@ -45,7 +45,7 @@ import { buildFamilyBookAsync, defaultBookOptions, type BookOptions } from './bo
 import { bookHouseDefaults, defaultBookParts, type BookParts } from './book-options.js';
 import { defaultPagesChoices, type PagesChoices } from './book-memory.js';
 import {
-    buildFanModel, buildFanPosterSvg, fanPosterGeometry, FAN_SVG_TEXT_FLOOR_PX, FAN_MAX_DESC_GENERATIONS, FAN_MAX_GENERATIONS, FAN_MIN_DESC_GENERATIONS, FAN_MIN_GENERATIONS,
+    buildFanModel, buildFanPosterSvg, fanDefaultColorMode, fanPosterGeometry, FAN_SVG_TEXT_FLOOR_PX, FAN_MAX_DESC_GENERATIONS, FAN_MAX_GENERATIONS, FAN_MIN_DESC_GENERATIONS, FAN_MIN_GENERATIONS,
     type FanModel, type FanShape,
 } from './fan-chart.js';
 import type { FanPortrait } from './fan-chart.js';
@@ -396,7 +396,8 @@ export function giftFanPoster(
     });
     if (!model) return null;
     const look = opts.look ?? FAN_LOOK_DEFAULT;
-    const colorMode = opts.colorMode ?? 'gender';
+    // Nothing chosen: by family lines when the fan shows two or more, else by sex (as the person page).
+    const colorMode = opts.colorMode ?? fanDefaultColorMode(model);
     const measure = fanMeasureFor(fanStyleFont(look.style));
     const meta: PosterFooterMeta = {
         ...(opts.treeName ? { treeName: opts.treeName } : {}),
@@ -615,12 +616,11 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             begin('fan');
             for (const f of names.fans) {
                 await hold();
-                // A chosen style: its own look (gender colours, portraits by the fan's and the package's photos), the shape by default;
-                // as in the app: the app's look, colours and shape.
+                // A chosen style: its own look (the default colours - family lines, by sex with one line or none -, portraits by
+                // the fan's and the package's photos), the shape by default; as in the app: the app's look, colours and shape.
                 const own: GiftFanOptions = f.style
                     ? {
                         look: { style: f.style, rodScope: 'all', content: FAN_LOOK_DEFAULT.content, portraits: fan.photos && settings.photos },
-                        colorMode: 'gender',
                     }
                     : {
                         ...(env.fan?.look ? { look: env.fan.look } : {}),

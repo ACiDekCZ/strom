@@ -11309,6 +11309,13 @@ const stringsEN = {
             meta: (gens: number, people: number) => `${nEn(gens, 'generation', 'generations')} · ${nEn(people, 'person', 'people')}`,
             tapHint: 'Tapping an ancestor opens their page.',
             fanLabel: 'Fan chart of the ancestors',
+            /** The two-way fan (1. 12. 2026): generations of ancestors, of descendants, all people in it. */
+            metaTwo: (up: number, down: number, people: number) =>
+                `${nEn(up, 'generation', 'generations')} of ancestors · ${nEn(down, 'generation', 'generations')} of descendants · ${nEn(people, 'person', 'people')}`,
+            tapHintTwo: 'Tapping a person in the fan opens their page.',
+            fanLabelTwo: 'Fan chart of the ancestors and descendants',
+            /** The switch of the fan's shape: Ancestors · Two-way. */
+            shapeLabel: 'Fan shape',
         },
         story: {
             // A couple's story as a chapter of the person page and the story reader (spec 027).
@@ -22625,13 +22632,6 @@ const stringsCZ: StringsType = {
         runFinishesThen: (task: string, line: string) => `Dokončí ${task} linie ${line}, pak ji přeskočí.`,
         runStop: 'Zastavit',
         runStopHint: 'Dokončí rozdělaný úkol a další nezačne',
-        runStopping: 'Zastavuje se…',
-        runStopFailed: 'Agenta se nepodařilo zastavit.',
-        runStopFailedSaid: (t: string) => `Agenta se nepodařilo zastavit: „${t}“`,
-        runAfterStop: 'Linii zase bere celá fronta.',
-        runEndedLimit: 'Došel limit předplatného.',
-        runEndedError: 'Agent skončil chybou; podrobnosti jsou v terminálu výzkumu.',
-        // Sledování jednoho z běhů (spec 126 U10 §7).
         runEndNow: 'Ukončit hned',
         runEndNowHint: 'Agent zapíše, co k úkolu našel, a běh skončí',
         runEndNowAsk: 'Ukončit běh hned?',
@@ -22639,6 +22639,13 @@ const stringsCZ: StringsType = {
         runEndNowKeep: 'Nechat běžet',
         runStopsAfter: (task: string) => `Zastaví se po dokončení úkolu ${task}`,
         runEndsNow: (task: string) => `Končí hned; úkol ${task} zůstane ve frontě`,
+        runStopping: 'Zastavuje se…',
+        runStopFailed: 'Agenta se nepodařilo zastavit.',
+        runStopFailedSaid: (t: string) => `Agenta se nepodařilo zastavit: „${t}“`,
+        runAfterStop: 'Linii zase bere celá fronta.',
+        runEndedLimit: 'Došel limit předplatného.',
+        runEndedError: 'Agent skončil chybou; podrobnosti jsou v terminálu výzkumu.',
+        // Sledování jednoho z běhů (spec 126 U10 §7).
         runFollow: 'Sledovat tento běh',
         runFollowed: 'Sleduje se',
         followRunPill: 'Sleduje se:',
@@ -22677,6 +22684,10 @@ const stringsCZ: StringsType = {
         taskDoLastHint: 'Za vše ostatní ve frontě',
         taskOrderReset: 'Vrátit výchozí',
         taskDoing: 'Na úkolu agent právě pracuje, jeho místo teď nejde změnit.',
+        taskStateToast: { park: 'Odloženo', drop: 'Vyřazeno z fronty', wake: 'Zpět ve frontě' },
+        taskStateDoing: 'Na úkolu agent právě pracuje, odložit ani vyřadit ho nejde, dokud neskončí.',
+        taskStateWas: 'Úkol už není tam, kde byl; fronta ukazuje, jak je teď.',
+        taskStatePermission: 'Odloženo kvůli rozhodnutí o archivu: vrátí se tím rozhodnutím, na počítači s výzkumem.',
         qWhyLine: (n: string) => `v linii ${n}`,
         qWhyHelps: (n: string, how: string) => `pomáhá linii ${n} · ${how}`,
         qWhyHow: {
@@ -22684,10 +22695,6 @@ const stringsCZ: StringsType = {
             partner: 'manžel nebo manželka předka', branch: 'přidaná větev',
         },
         qWhyHowBranch: (b: string) => `větev ${b}`,
-        taskStateToast: { park: 'Odloženo', drop: 'Vyřazeno z fronty', wake: 'Zpět ve frontě' },
-        taskStateDoing: 'Na úkolu agent právě pracuje, odložit ani vyřadit ho nejde, dokud neskončí.',
-        taskStateWas: 'Úkol už není tam, kde byl; fronta ukazuje, jak je teď.',
-        taskStatePermission: 'Odloženo kvůli rozhodnutí o archivu: vrátí se tím rozhodnutím, na počítači s výzkumem.',
         qWhyOut: (m: string, b: string) => `mimo linie · ${m} · větev ${b}`,
         qWhyOutNoBranch: (m: string) => `mimo linie · ${m}`,
         qWhyOutBranch: (b: string) => `mimo linie · větev ${b}`,
@@ -25101,6 +25108,11 @@ const stringsCZ: StringsType = {
             meta: (gens: number, people: number) => `${nCs(gens, 'generace', 'generace', 'generací')} · ${nCs(people, 'osoba', 'osoby', 'osob')}`,
             tapHint: 'Klepnutím na předka se otevře jeho stránka.',
             fanLabel: 'Vějíř předků',
+            metaTwo: (up: number, down: number, people: number) =>
+                `${nCs(up, 'generace', 'generace', 'generací')} předků · ${nCs(down, 'generace', 'generace', 'generací')} potomků · ${nCs(people, 'osoba', 'osoby', 'osob')}`,
+            tapHintTwo: 'Klepnutím na osobu ve vějíři se otevře její stránka.',
+            fanLabelTwo: 'Vějíř předků a potomků',
+            shapeLabel: 'Tvar vějíře',
         },
         story: {
             // Vyprávění páru jako kapitola stránky osoby a okna Vyprávění (spec 027).
@@ -36233,6 +36245,13 @@ const stringsDE: StringsType = {
         runFinishesThen: (task: string, line: string) => `Schließt ${task} der Richtung ${line} ab und überspringt sie dann.`,
         runStop: 'Stoppen',
         runStopHint: 'Schließt die laufende Aufgabe ab und beginnt keine weitere',
+        runEndNow: 'Sofort beenden',
+        runEndNowHint: 'Der Agent schreibt auf, was er zur Aufgabe gefunden hat, und der Lauf endet',
+        runEndNowAsk: 'Lauf sofort beenden?',
+        runEndNowText: 'Die begonnene Aufgabe bleibt in der Warteschlange.',
+        runEndNowKeep: 'Weiterlaufen lassen',
+        runStopsAfter: (task: string) => `Stoppt nach Abschluss der Aufgabe ${task}`,
+        runEndsNow: (task: string) => `Endet sofort; die Aufgabe ${task} bleibt in der Warteschlange`,
         runStopping: 'Wird gestoppt…',
         runStopFailed: 'Der Agent wurde nicht gestoppt.',
         runStopFailedSaid: (t: string) => `Der Agent wurde nicht gestoppt: „${t}“`,
@@ -36245,13 +36264,6 @@ const stringsDE: StringsType = {
         followRunPill: 'Gefolgt:',
         followRunMenu: 'Einem Lauf folgen',
         followRunAria: (name: string) => `Lauf, dem gefolgt wird: ${name}, ändern`,
-        runEndNow: 'Sofort beenden',
-        runEndNowHint: 'Der Agent schreibt auf, was er zur Aufgabe gefunden hat, und der Lauf endet',
-        runEndNowAsk: 'Lauf sofort beenden?',
-        runEndNowText: 'Die begonnene Aufgabe bleibt in der Warteschlange.',
-        runEndNowKeep: 'Weiterlaufen lassen',
-        runStopsAfter: (task: string) => `Stoppt nach Abschluss der Aufgabe ${task}`,
-        runEndsNow: (task: string) => `Endet sofort; die Aufgabe ${task} bleibt in der Warteschlange`,
         // Die ganze Warteschlange neben den eigenen Läufen der Richtungen (spec 126 U10 §6).
         queueLineRunNote: (a: string) => `erledigt der eigene Agent der Richtung (${a})`,
         queueLineRunShow: 'Zeigen ›',
@@ -36285,6 +36297,10 @@ const stringsDE: StringsType = {
         taskDoLastHint: 'Nach allem anderen in der Warteschlange',
         taskOrderReset: 'Standard wiederherstellen',
         taskDoing: 'Der Agent arbeitet gerade an dieser Aufgabe; ihr Platz lässt sich jetzt nicht ändern.',
+        taskStateToast: { park: 'Zurückgestellt', drop: 'Aus der Warteschlange genommen', wake: 'Wieder in der Warteschlange' },
+        taskStateDoing: 'Der Agent arbeitet gerade an dieser Aufgabe; zurückstellen oder herausnehmen geht erst, wenn er fertig ist.',
+        taskStateWas: 'Die Aufgabe steht nicht mehr, wo sie war; die Warteschlange zeigt den jetzigen Stand.',
+        taskStatePermission: 'Zurückgestellt wegen einer Entscheidung über ein Archiv: Sie kommt mit dieser Entscheidung zurück, am Computer mit der Recherche.',
         qWhyLine: (n: string) => `in der Richtung ${n}`,
         qWhyHelps: (n: string, how: string) => `hilft der Richtung ${n} · ${how}`,
         qWhyHow: {
@@ -36297,10 +36313,6 @@ const stringsDE: StringsType = {
         qWhyOutBranch: (b: string) => `außerhalb der Richtungen · Zweig ${b}`,
         qWhyManualNext: 'von Hand: als Nächstes',
         qWhyManualLast: 'von Hand: am Ende',
-        taskStateToast: { park: 'Zurückgestellt', drop: 'Aus der Warteschlange genommen', wake: 'Wieder in der Warteschlange' },
-        taskStateDoing: 'Der Agent arbeitet gerade an dieser Aufgabe; zurückstellen oder herausnehmen geht erst, wenn er fertig ist.',
-        taskStateWas: 'Die Aufgabe steht nicht mehr, wo sie war; die Warteschlange zeigt den jetzigen Stand.',
-        taskStatePermission: 'Zurückgestellt wegen einer Entscheidung über ein Archiv: Sie kommt mit dieser Entscheidung zurück, am Computer mit der Recherche.',
         qWhyPaused: 'wartet: die Richtung ist pausiert',
         waitBranchKind: 'Vorschlag',
         waitBranchGrows: (n: string, k: number, p: number, l: string) =>
@@ -38693,6 +38705,11 @@ const stringsDE: StringsType = {
             meta: (gens: number, people: number) => `${nDe(gens, 'Generation', 'Generationen')} · ${nDe(people, 'Person', 'Personen')}`,
             tapHint: 'Ein Tippen auf einen Vorfahren öffnet seine Seite.',
             fanLabel: 'Fächer der Vorfahren',
+            metaTwo: (up: number, down: number, people: number) =>
+                `${nDe(up, 'Generation', 'Generationen')} Vorfahren · ${nDe(down, 'Generation', 'Generationen')} Nachkommen · ${nDe(people, 'Person', 'Personen')}`,
+            tapHintTwo: 'Ein Tippen auf eine Person im Fächer öffnet ihre Seite.',
+            fanLabelTwo: 'Fächer der Vorfahren und Nachkommen',
+            shapeLabel: 'Form des Fächers',
         },
         story: {
             // A couple's story as a chapter of the person page and the story reader (spec 027).

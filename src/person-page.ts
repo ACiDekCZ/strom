@@ -49,7 +49,9 @@ import { buildLineages, rodLabels, LineageIndex, RodId } from './lineage.js';
 import { personRodRowValue, rodRowShown, RodRowValue } from './lineage-row.js';
 import { collectPersonPlacePoints, placesMapHtml, mapPathRowHtml, PlacePoint, PLACES_MAP_SCRIPT } from './person-page-map.js';
 import { lifeChartInput, lifeChartHtml, chartAnchorId, chartHistAnchorId, LifeChartInput } from './person-page-chart.js';
-import { buildFanModel, buildFanSvg, FanBounds, FanModel } from './fan-chart.js';
+import { buildFanModel, buildFanSvg, fanDefaultColorMode, fanLegendParts, FanBounds, FanModel, PosterLegendPart } from './fan-chart.js';
+import { assignFanRodColors, FanRodAssignment } from './fan-rod-assign.js';
+import type { FanColorMode } from './fan-colors.js';
 import { fanScreenSizes, fanNameZoomPpu } from './fan-labels.js';
 import { fanZoomInlineScript } from './fan-zoom.js';
 import { websiteUrl } from './about-links.js';
@@ -168,6 +170,8 @@ export interface PersonPageOptions {
     selectedPlace?: string | null;
     /** Window: the person's ancestors' path in Migration over time ('on', 'off' greyed out, none: no link; spec 054 §1). */
     mapPath?: 'on' | 'off';
+    /** The fan's shape and colours as chosen on this device (1. 12. 2026); missing: the page's default. */
+    fan?: PersonPageFanChoice;
     /** Window: the life chart's width in px (the column, measured by the window); default 680. */
     chartWidth?: number;
     /**
@@ -328,10 +332,37 @@ export interface PersonPageAncestors {
     tree: StromData;
     /** Distinct known ancestors in the rings (the heading's "30 people"). */
     count: number;
+    /**
+     * The person's descendants of the two-way fan (1. 12. 2026): distinct
+     * people below the centre (children, grandchildren, great-grandchildren and
+     * their partners); 0 without a child (then only the ancestors).
+     */
+    descCount: number;
+    /** Generations of descendants the two-way fan draws (0: none). */
+    descGens: number;
+    /** The people below the centre (in the fan's tree only for the two-way fan). */
+    below: ReadonlySet<PersonId>;
+    /** The tree's family lines (the protected tree's, before protection): the fan's line colours and their names. */
+    lineages?: LineageIndex;
+    rodLabels?: ReadonlyMap<RodId, string>;
 }
 
 /** Rings of the Ancestors fan (§8.2): four generations, a half circle. */
 export const PERSON_PAGE_FAN_GENERATIONS = 4;
+/** Generations of descendants in the two-way fan (1. 12. 2026): children, grandchildren and great-grandchildren. */
+export const PERSON_PAGE_FAN_DESC_GENERATIONS = 3;
+
+/** The fan's shape and colours as chosen (a device setting); missing: the page's default. */
+export interface PersonPageFanChoice {
+    shape?: PersonPageFanShape;
+    color?: FanColorMode;
+}
+export type PersonPageFanShape = 'half' | 'two';
+
+/** The fan's shape on a page: two-way for a person with descendants, unless the ancestors alone were chosen. */
+export function personPageFanShape(page: PersonPageData, opts: Pick<PersonPageOptions, 'fan'>): PersonPageFanShape {
+    return page.ancestors?.descGens && opts.fan?.shape !== 'half' ? 'two' : 'half';
+}
 
 export interface PersonPageGroupCounts {
     history: number;
@@ -698,10 +729,14 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     }
 
     // The Ancestors fan: from the whole protected tree, not the page's subset (§8.2).
-    const ancestors = ancestorFanData(full, id);
+    const ancestors = ancestorFanData(full, id, prot);
     const living = new Set<PersonId>([...Object.keys(tree.persons)].filter(p => prot.living.has(p as PersonId)) as PersonId[]);
     // A living grandparent in the fan is a living person of the page (the export's privacy question names them).
-    for (const pid of Object.keys(ancestors?.tree.persons ?? {}) as PersonId[]) if (prot.living.has(pid)) living.add(pid);
+    // The fan's descendants only when it draws them.
+    const fanBelow = ancestors && personPageFanShape({ ancestors } as PersonPageData, opts) === 'half' ? ancestors.below : null;
+    for (const pid of Object.keys(ancestors?.tree.persons ?? {}) as PersonId[]) {
+        if (prot.living.has(pid) && !(fanBelow?.has(pid) && !tree.persons[pid])) living.add(pid);
+    }
     // The places map (§1): points from the whole protected tree, the coordinates of those places alone.
     const places = collectPersonPlacePoints(full, id, {
         living: prot.living, protect: opts.privacy !== 'full', now: opts.now.getFullYear(),
@@ -758,7 +793,7 @@ function ancestorView(p: Person, known: (id: PersonId) => boolean): Person {
         id: p.id, firstName: p.firstName, lastName: p.lastName, gender: p.gender, isPlaceholder: p.isPlaceholder,
         partnerships: [], parentIds, childIds: [],
     };
-    for (const k of ['titleBefore', 'titleAfter', 'marriedSurname', 'marriedFirstName', 'primaryName', 'birthDate', 'deathDate', 'isDeceased'] as const) {
+    for (const k of ['titleBefore', 'titleAfter', 'marriedSurname', 'marriedFirstName', 'primaryName', 'birthDate', 'deathDate', 'isDeceased', 'marriageOrderManual'] as const) {
         if (p[k] !== undefined) (keep as unknown as Record<string, unknown>)[k] = p[k];
     }
     const rel = parentIds.filter(pid => p.parentRelTypes?.[pid] && p.parentRelTypes[pid] !== 'biological');
@@ -771,7 +806,7 @@ function ancestorView(p: Person, known: (id: PersonId) => boolean): Person {
  * ancestors up to the fan's rings; a stand-in ("?") parent counts as unknown.
  * Null when not one parent is known.
  */
-function ancestorFanData(full: StromData, id: PersonId): PersonPageAncestors | null {
+function ancestorFanData(full: StromData, id: PersonId, lines?: { lineages: LineageIndex; rodLabels: ReadonlyMap<RodId, string> }): PersonPageAncestors | null {
     const known = (pid: PersonId) => !!full.persons[pid] && !full.persons[pid].isPlaceholder;
     const persons: Record<string, Person> = {};
     let ring: PersonId[] = [id];
@@ -787,11 +822,60 @@ function ancestorFanData(full: StromData, id: PersonId): PersonPageAncestors | n
         }
         ring = next;
     }
-    const tree: StromData = { persons: persons as StromData['persons'], partnerships: {} };
-    const model = buildFanModel(tree, id, { generations: PERSON_PAGE_FAN_GENERATIONS, shape: 'half' });
+    const partnerships: Record<string, Partnership> = {};
+    descendantFanData(full, id, persons, partnerships);
+    const tree: StromData = { persons: persons as StromData['persons'], partnerships: partnerships as StromData['partnerships'] };
+    const model = buildFanModel(tree, id, { generations: PERSON_PAGE_FAN_GENERATIONS, shape: 'two', descGenerations: PERSON_PAGE_FAN_DESC_GENERATIONS });
     const shown = new Set<PersonId>();
     for (const s of model?.sectors ?? []) if (s.person) shown.add(s.person.id);
-    return shown.size ? { tree, count: shown.size } : null;
+    // The two-way fan only with a child (partners alone are no descendants).
+    let descGens = 0;
+    for (const s of model?.desc ?? []) if (s.person && s.kind === 'desc') descGens = Math.max(descGens, s.depth);
+    const below = new Set<PersonId>();
+    if (descGens) for (const s of model?.desc ?? []) if (s.person && s.person.id !== id) below.add(s.person.id);
+    if (!shown.size) return null;
+    return {
+        tree, count: shown.size, descCount: below.size, descGens, below,
+        ...(lines ? { lineages: lines.lineages, rodLabels: lines.rodLabels } : {}),
+    };
+}
+
+/**
+ * The two-way fan's people below the centre (1. 12. 2026): three generations
+ * of descendants with their partners and the unions between them (names,
+ * dates, sex, the unions' dates for their order), added to the fan's tree.
+ */
+function descendantFanData(full: StromData, id: PersonId, persons: Record<string, Person>, partnerships: Record<string, Partnership>): void {
+    const known = (pid: PersonId) => !!full.persons[pid] && !full.persons[pid].isPlaceholder;
+    const viewOf = (pid: PersonId): Person => (persons[pid] ??= ancestorView(full.persons[pid], () => false));
+    let ring: PersonId[] = [id];
+    for (let d = 0; d < PERSON_PAGE_FAN_DESC_GENERATIONS && ring.length; d++) {
+        const next: PersonId[] = [];
+        for (const pid of ring) {
+            const src = full.persons[pid];
+            const view = viewOf(pid);
+            for (const uid of src.partnerships ?? []) {
+                const u = full.partnerships[uid];
+                if (!u || partnerships[uid]) continue;
+                const partnerId = u.person1Id === pid ? u.person2Id : u.person1Id;
+                partnerships[uid] = {
+                    id: u.id, person1Id: u.person1Id, person2Id: u.person2Id, status: u.status,
+                    childIds: u.childIds.filter(c => !!full.persons[c]),
+                    ...(u.startDate ? { startDate: u.startDate } : {}), ...(u.endDate ? { endDate: u.endDate } : {}),
+                };
+                view.partnerships.push(uid);
+                if (full.persons[partnerId] && partnerId !== pid) viewOf(partnerId).partnerships.push(uid);
+            }
+            for (const cid of src.childIds ?? []) {
+                if (!full.persons[cid] || view.childIds.includes(cid)) continue;
+                view.childIds.push(cid);
+                if (persons[cid]) continue;
+                persons[cid] = ancestorView(full.persons[cid], known);
+                next.push(cid);
+            }
+        }
+        ring = next;
+    }
 }
 
 function countGroups(page: PersonPageData): PersonPageGroupCounts {
@@ -1865,10 +1949,49 @@ function fanLinkFor(page: PersonPageData, opts: PersonPageOptions): ((pid: Perso
     };
 }
 
-/** The fan's model (null: no section). */
-export function personPageFanModel(page: PersonPageData): FanModel | null {
+/** The fan's model (null: no section): its shape as the page draws it (personPageFanShape). */
+export function personPageFanModel(page: PersonPageData, opts: Pick<PersonPageOptions, 'fan'> = {}): FanModel | null {
     const a = page.ancestors;
-    return a ? buildFanModel(a.tree, page.personId, { generations: PERSON_PAGE_FAN_GENERATIONS, shape: 'half' }) : null;
+    if (!a) return null;
+    const shape = personPageFanShape(page, opts);
+    let models = fanModels.get(page);
+    if (!models) fanModels.set(page, models = new Map());
+    let model = models.get(shape);
+    if (model === undefined) {
+        model = buildFanModel(a.tree, page.personId, {
+            generations: PERSON_PAGE_FAN_GENERATIONS, shape, ...(shape === 'two' ? { descGenerations: PERSON_PAGE_FAN_DESC_GENERATIONS } : {}),
+        });
+        models.set(shape, model);
+    }
+    return model;
+}
+
+/** A page's fan models by shape (the zoom draws the fan again at each scale). */
+const fanModels = new WeakMap<PersonPageData, Map<PersonPageFanShape, FanModel | null>>();
+const fanRods = new WeakMap<FanModel, FanRodAssignment>();
+
+/** The fan's colours on a page and whether "Family lines" is offered (two lines drawn or more). */
+export interface PersonPageFanLook {
+    mode: FanColorMode;
+    rods: FanRodAssignment;
+    rodOffered: boolean;
+}
+
+/**
+ * The fan's colours (1. 12. 2026): as chosen, by family lines by default; by
+ * sex when the drawn fan shows one line or none (a chosen "Family lines" too).
+ * The lines are the whole tree's (the page's protected tree), so a line keeps
+ * its place among the tree's lines.
+ */
+export function personPageFanLook(page: PersonPageData, opts: Pick<PersonPageOptions, 'fan'>, model: FanModel): PersonPageFanLook {
+    let rods = fanRods.get(model);
+    if (!rods) fanRods.set(model, rods = assignFanRodColors(model, page.ancestors?.lineages ?? buildLineages(model.data)));
+    const rodOffered = rods.rods.length >= 2;
+    const chosen = opts.fan?.color;
+    const mode: FanColorMode = chosen === 'line' || chosen === 'gender' ? chosen
+        : chosen === 'rod' ? (rodOffered ? 'rod' : 'gender')
+        : fanDefaultColorMode(model, rods);
+    return { mode, rods, rodOffered };
 }
 
 /** The SVG id of a page's fan (unique among the pages of a set). */
@@ -1876,18 +1999,24 @@ export function personPageFanUid(page: PersonPageData): string {
     return `ppfan-${asciiSlug(String(page.personId)) || 'x'}`;
 }
 
+/** The fan surface's height in a file (px of a desktop): the two-way fan is taller. */
+const FAN_BOX_H_TWO = 560;
+
 /**
- * The Ancestors fan's SVG (§8.2): colours by sex, never editable; the file
- * embeds its light colours, the window follows the app's theme. The window
- * draws it again for the zoom's scale and visible part (`view`).
+ * The Ancestors fan's SVG (§8.2): its colours as chosen (personPageFanLook),
+ * never editable; the file embeds its light colours, the window follows the
+ * app's theme. The window draws it again for the zoom's scale and visible
+ * part (`view`).
  */
 export function personPageFanSvg(page: PersonPageData, opts: PersonPageOptions, view: { ppu?: number; viewport?: FanBounds; phone?: boolean } = {}): string {
-    const model = personPageFanModel(page);
+    const model = personPageFanModel(page, opts);
     if (!model) return '';
     const b = model.bounds;
-    const ppu = view.ppu && view.ppu > 0 ? view.ppu : Math.min((opts.chartWidth ?? FAN_BOX_W) / b.w, FAN_BOX_H / b.h);
+    const boxH = model.shape === 'two' ? FAN_BOX_H_TWO : FAN_BOX_H;
+    const ppu = view.ppu && view.ppu > 0 ? view.ppu : Math.min((opts.chartWidth ?? FAN_BOX_W) / b.w, boxH / b.h);
     const protect = fanProtect(page);
     const linkFor = fanLinkFor(page, opts);
+    const look = personPageFanLook(page, opts, model);
     const S = getStringsForLang(page.lang);
     // The fan speaks the interface's language; a page in another one lends it its own for the drawing.
     const ui = getCurrentLanguage();
@@ -1895,7 +2024,8 @@ export function personPageFanSvg(page: PersonPageData, opts: PersonPageOptions, 
     try {
         // Inline SVG in HTML needs no namespace; the file then names no address but its links.
         return buildFanSvg(model, {
-            esc, editable: false, addParentLabel: '', colorMode: 'gender', embedStyles: opts.mode !== 'app',
+            esc, editable: false, addParentLabel: '', colorMode: look.mode, embedStyles: opts.mode !== 'app',
+            ...(look.mode === 'rod' ? { rodColors: look.rods } : {}),
             uid: personPageFanUid(page), ppu, sizes: fanScreenSizes(!!view.phone),
             relTypeLabel: t => S.parentRelType[t],
             ...(view.viewport ? { viewport: view.viewport } : {}),
@@ -1908,34 +2038,105 @@ export function personPageFanSvg(page: PersonPageData, opts: PersonPageOptions, 
 }
 
 /**
- * The Ancestors section (§8.1): under the family, "4 generations · 30 people",
- * the fan with ＋ − ⛶ and the Ctrl hint (none in print), on touch a line on
- * what a tap does. No known parent: no section (§8.6).
+ * The fan's legend under it (1. 12. 2026): by family lines a part per side
+ * after its heading, then the other lines; by lines the four grandparents'
+ * lines. By sex none (the colours say it). The window gives each swatch its
+ * light and dark colour (the theme picks), a file and print the light one.
+ */
+function fanLegendHtml(page: PersonPageData, model: FanModel, look: PersonPageFanLook, app: boolean): string {
+    if (look.mode === 'gender') return '';
+    const ui = getCurrentLanguage();
+    if (ui !== page.lang) setLanguage(page.lang);
+    let light: PosterLegendPart[], dark: PosterLegendPart[] | null;
+    try {
+        const index = page.ancestors?.lineages;
+        light = fanLegendParts(model, look.mode, 'light', index);
+        dark = app ? fanLegendParts(model, look.mode, 'dark', index) : null;
+    } finally {
+        if (ui !== page.lang) setLanguage(ui);
+    }
+    const parts = light.map((part, pi) => {
+        const items = part.items.map((it, ii) => {
+            const d = dark?.[pi]?.items[ii];
+            const sw = it.hatch ? '<i class="pp-anc-sw pp-anc-sw--rep" aria-hidden="true"></i>'
+                : `<i class="pp-anc-sw" aria-hidden="true" style="--sw:${esc(swatchCss(it.color, it.color2))}`
+                    + `${d && (d.color !== it.color || d.color2 !== it.color2) ? `;--swd:${esc(swatchCss(d.color, d.color2))}` : ''}"></i>`;
+            return `<li class="pp-anc-lg-i${it.strong ? ' pp-anc-lg-i--hl' : ''}">${sw}<span>${esc(it.text)}</span></li>`;
+        }).join('');
+        return `<div class="pp-anc-lg-part">${part.head ? `<div class="pp-anc-lg-h">${esc(part.head)}</div>` : ''}<ul class="pp-anc-lg-items">${items}</ul></div>`;
+    }).join('');
+    return parts ? `<div class="pp-anc-legend">${parts}</div>` : '';
+}
+
+/** A swatch's background: one colour, or two halves (the line mode's inner and outer ring). */
+function swatchCss(color?: string, color2?: string): string {
+    const a = color ?? 'transparent';
+    return color2 && color2 !== a ? `linear-gradient(90deg, ${a} 50%, ${color2} 50%)` : a;
+}
+
+/**
+ * The fan's switch in the window (1. 12. 2026): Ancestors · Two-way (the
+ * latter only for a person with descendants) and the colours Family lines ·
+ * Sex · Lines ("Family lines" only with two lines or more). Remembered for
+ * person pages on this device; a saved page and print draw the choice.
+ */
+function fanSwitchHtml(c: Ctx, look: PersonPageFanLook, shape: PersonPageFanShape): string {
+    const a = c.page.ancestors;
+    if (!a) return '';
+    const F = c.S.fan;
+    const P = c.P;
+    const seg = (label: string, attr: string, items: Array<[string, string, boolean]>) =>
+        `<div class="pp-fsw" role="group" aria-label="${esc(label)}">`
+        + items.map(([v, text, on]) => `<button type="button" class="pp-fsw-b" aria-pressed="${on}" ${attr}="${v}">${esc(text)}</button>`).join('')
+        + '</div>';
+    const shapes = a.descGens
+        ? seg(P.ancestors.shapeLabel, 'data-pp-fan-shape', [['half', P.sec.ancestors, shape === 'half'], ['two', F.shapeTwo, shape === 'two']])
+        : '';
+    const colors: Array<[string, string, boolean]> = [];
+    if (look.rodOffered) colors.push(['rod', F.colorRod, look.mode === 'rod']);
+    colors.push(['gender', F.colorGender, look.mode === 'gender'], ['line', F.colorLine, look.mode === 'line']);
+    return `<div class="pp-anc-switch">${shapes}${seg(F.colors, 'data-pp-fan-color', colors)}</div>`;
+}
+
+/**
+ * The Ancestors section (§8.1): under the family, "4 generations · 30 people"
+ * (the two-way fan: of ancestors and of descendants), the switch of shape and
+ * colours (the window), the fan with ＋ − ⛶ and the Ctrl hint (none in print),
+ * its legend, on touch a line on what a tap does. No known parent: no section
+ * (§8.6).
  */
 function ancestorsHtml(c: Ctx): string {
     const a = c.page.ancestors;
     if (!a) return '';
     const svg = personPageFanSvg(c.page, c.opts);
-    if (!svg) return '';
+    const model = personPageFanModel(c.page, c.opts);
+    if (!svg || !model) return '';
     const { P } = c;
     const F = c.S.fan;
     const print = c.opts.mode === 'print';
+    const two = model.shape === 'two';
+    const look = personPageFanLook(c.page, c.opts, model);
     const btn = (act: string, glyph: string, label: string) =>
         `<button type="button" class="pp-anc-zbtn pp-anc-z${act}" data-fan-zoom-act="${act}" title="${esc(label)}" aria-label="${esc(label)}">${glyph}</button>`;
-    // The buttons' corner stays free of the whole fan: nothing of the half circle is under y = 0 but the focus disc.
-    const controls = print ? '' : `<div class="pp-anc-zoom" data-fan-zoom-reserve="0">${btn('in', '＋', F.zoomIn)}${btn('out', '−', F.zoomOut)}${btn('fit', '⛶', F.zoomFit)}</div>`
+    // The buttons' corner stays free of the whole fan: nothing of the half circle is under y = 0 but the focus disc;
+    // the two-way fan's descendants reach its bottom, so the buttons keep below all of it.
+    const floor = two ? Number((model.bounds.y + model.bounds.h).toFixed(3)) : 0;
+    const controls = print ? '' : `<div class="pp-anc-zoom" data-fan-zoom-reserve="${floor}">${btn('in', '＋', F.zoomIn)}${btn('out', '−', F.zoomOut)}${btn('fit', '⛶', F.zoomFit)}</div>`
         + `<div class="pp-anc-hint" data-fan-zoom-hint hidden aria-live="polite" data-mac="${esc(F.ctrlHint('⌘'))}">${esc(F.ctrlHint('Ctrl'))}</div>`;
     // A tap leads somewhere in the window, and in a file only through the anchors of a set.
     const taps = c.app || svg.includes('<a href=');
+    const meta = two ? P.ancestors.metaTwo(PERSON_PAGE_FAN_GENERATIONS, a.descGens, a.count + a.descCount)
+        : P.ancestors.meta(PERSON_PAGE_FAN_GENERATIONS, a.count);
     const head = `<span class="pp-sum-main"><span class="pp-h2-text">${esc(P.sec.ancestors)}</span> `
-        + `<span class="pp-anc-meta">${esc(P.ancestors.meta(PERSON_PAGE_FAN_GENERATIONS, a.count))}</span></span>`
+        + `<span class="pp-anc-meta">${esc(meta)}</span></span>`
         + foldState('▸', '▾');
     // A deep fan's zoom reaches the scale where its outer ring holds a name (fanZoomMax; the phone's minimum, 1129).
-    const model = print ? null : personPageFanModel(c.page);
-    const namePpu = model ? fanNameZoomPpu(model.sectors, fanScreenSizes(true).min) : 0;
+    const namePpu = print ? 0 : fanNameZoomPpu(model.sectors, fanScreenSizes(true).min);
     const zoomAttr = print ? '' : ` data-fan-zoom${namePpu > 0 ? ` data-fan-zoom-ppu="${namePpu.toFixed(3)}"` : ''}`;
-    const body = `<div class="pp-anc-fan${taps ? ' pp-anc-fan--links' : ''}"${zoomAttr} role="group" aria-label="${esc(P.ancestors.fanLabel)}">${svg}${controls}</div>`
-        + (taps && !print ? `<p class="pp-anc-tap">${esc(P.ancestors.tapHint)}</p>` : '');
+    const body = (c.app && !print ? fanSwitchHtml(c, look, model.shape === 'two' ? 'two' : 'half') : '')
+        + `<div class="pp-anc-fan${two ? ' pp-anc-fan--two' : ''}${taps ? ' pp-anc-fan--links' : ''}"${zoomAttr} role="group" aria-label="${esc(two ? P.ancestors.fanLabelTwo : P.ancestors.fanLabel)}">${svg}${controls}</div>`
+        + fanLegendHtml(c.page, model, look, c.app)
+        + (taps && !print ? `<p class="pp-anc-tap">${esc(two ? P.ancestors.tapHintTwo : P.ancestors.tapHint)}</p>` : '');
     return `<section class="pp-sec pp-sec--ancestors" id="pp-sec-ancestors">`
         + fold(c, { key: 'ancestors', id: c.app ? 'pp-ancestors' : 'pp-ancestors-fold', cls: 'pp-ancestors', head, heading: true, body, defaultOpen: true })
         + `</section>`;

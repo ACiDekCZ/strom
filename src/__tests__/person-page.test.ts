@@ -11,8 +11,9 @@ import {
     preparePersonPageData, buildPersonPageBody, buildPersonPageDocument, personPageFileName, estimatePersonPageSize,
     personPageTimeline, personPageSections, protectPersonPageTree, stripResearchIds, registerKindOf, personPageDate,
     PERSON_PAGE_ALL_GROUPS, PersonPageOptions, personPageFileToggles, personPageSizeMb, personPageLivingNames, personPageExportPrivacy,
-    personPageTocCurrent, dataUrlImageSize, personPageChartInput, personPageYear, CHILD_GAP,
+    personPageTocCurrent, dataUrlImageSize, personPageChartInput, personPageYear, CHILD_GAP, personPageFanModel, personPageFanLook,
 } from '../person-page.js';
+import { buildFanModel, fanDefaultColorMode } from '../fan-chart.js';
 import { PERSON_PAGE_CSS } from '../person-page-css.js';
 import { historyKindSvg, HISTORY_KIND_OPTICAL_DY } from '../history-symbols.js';
 import { lifelineGlyph } from '../lifeline-glyphs.js';
@@ -1935,9 +1936,14 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         expect(sectionIds(html).slice(0, 2)).toEqual(['pp-sec-family', 'pp-sec-ancestors']);
         expect(personPageSections(html, 'cs').find(s => s.key === 'ancestors')).toEqual({ key: 'ancestors', id: 'pp-sec-ancestors', label: 'Předci' });
         // Father, mother and the father's parents; the placeholder counts as unknown.
-        expect(anc(html)).toContain('<span class="pp-anc-meta">4 generace · 4 osoby</span>');
-        expect(anc(body(fiskTree(), { lang: 'en' }))).toContain('<span class="pp-anc-meta">4 generations · 2 people</span>');
-        expect(anc(body(fiskTree(), { lang: 'de' }))).toContain('<span class="pp-anc-meta">4 Generationen · 2 Personen</span>');
+        const half = { fan: { shape: 'half' as const } };
+        expect(anc(body(deepTree(), half))).toContain('<span class="pp-anc-meta">4 generace · 4 osoby</span>');
+        expect(anc(body(fiskTree(), { lang: 'en', ...half }))).toContain('<span class="pp-anc-meta">4 generations · 2 people</span>');
+        expect(anc(body(fiskTree(), { lang: 'de', ...half }))).toContain('<span class="pp-anc-meta">4 Generationen · 2 Personen</span>');
+        // Jan has children: by default the two-way fan, its descendants (and their mother) counted too.
+        expect(anc(html)).toContain('<span class="pp-anc-meta">4 generace předků · 1 generace potomků · 7 osob</span>');
+        expect(anc(body(fiskTree(), { lang: 'en' }))).toContain('<span class="pp-anc-meta">4 generations of ancestors · 1 generation of descendants · 5 people</span>');
+        expect(anc(body(fiskTree(), { lang: 'de' }))).toContain('<span class="pp-anc-meta">4 Generationen Vorfahren · 1 Generation Nachkommen · 5 Personen</span>');
         expect(anc(html)).toContain('data-fan-person="deda"');
         expect(anc(html)).not.toContain('data-fan-person="nik"');
     });
@@ -1956,7 +1962,8 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         expect(html).toContain('data-fan-zoom ');
         for (const act of ['in', 'out', 'fit']) expect(html).toContain(`data-fan-zoom-act="${act}"`);
         expect(html).toMatch(/<div class="pp-anc-hint" data-fan-zoom-hint hidden aria-live="polite" data-mac="[^"]*⌘[^"]*">[^<]*Ctrl/);
-        expect(html).toContain('<p class="pp-anc-tap">Klepnutím na předka se otevře jeho stránka.</p>');
+        expect(html).toContain('<p class="pp-anc-tap">Klepnutím na osobu ve vějíři se otevře její stránka.</p>');
+        expect(anc(body(fiskTree(), { fan: { shape: 'half' } }))).toContain('<p class="pp-anc-tap">Klepnutím na předka se otevře jeho stránka.</p>');
         expect(html).not.toContain('<a href=');
         expect(html).toContain('[data-theme="dark"]');
     });
@@ -2021,6 +2028,111 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         const html = anc(body(d, { lang: 'de' }));
         expect(html).toContain('um 1830');
         expect(anc(body(d))).toContain('asi 1830');
+    });
+});
+
+describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12. 2026)', () => {
+    const anc = (html: string) => html.match(/<section class="pp-sec pp-sec--ancestors"[\s\S]*?<\/section>/)?.[0] ?? '';
+    const pressed = (html: string, attr: string) => [...html.matchAll(new RegExp(`aria-pressed="true" ${attr}="([^"]+)"`, 'g'))].map(m => m[1]);
+    const offered = (html: string, attr: string) => [...html.matchAll(new RegExp(`${attr}="([^"]+)"`, 'g'))].map(m => m[1]);
+    /** Two lines over the drawn people: Fíšek (Jan, his father and children) and Nová (his mother). */
+    const look = (data: StromData, o: Partial<PersonPageOptions> = {}) => {
+        const op = opts(o);
+        const page = preparePersonPageData(data, op);
+        const model = personPageFanModel(page, op)!;
+        return { model, ...personPageFanLook(page, op, model) };
+    };
+    /** One line only: a son and his father of the same surname, no mother known, no children. */
+    function oneLine(): StromData {
+        const d = fiskTree();
+        d.persons['karel' as PersonId] = { ...d.persons['karel' as PersonId], parentIds: ids('otec') };
+        d.persons['otec' as PersonId] = { ...d.persons['otec' as PersonId], childIds: ids('karel') };
+        return d;
+    }
+
+    it('family lines by default when the drawn fan shows two of them or more; by sex with one line or none', () => {
+        const two = look(fiskTree());
+        expect(two.rods.rods.length).toBeGreaterThanOrEqual(2);
+        expect(two.mode).toBe('rod');
+        expect(fanDefaultColorMode(two.model, two.rods)).toBe('rod');
+        const one = look(oneLine(), { personId: 'karel' as PersonId });
+        expect(one.rods.rods.length).toBe(1);
+        expect(one.mode).toBe('gender');
+        expect(fanDefaultColorMode(one.model)).toBe('gender');
+        // "Family lines" chosen, yet one line drawn: by sex, and the choice is not offered.
+        expect(look(oneLine(), { personId: 'karel' as PersonId, fan: { color: 'rod' } }).mode).toBe('gender');
+        const html = anc(body(oneLine(), { personId: 'karel' as PersonId }));
+        expect(offered(html, 'data-pp-fan-color')).toEqual(['gender', 'line']);
+        expect(pressed(html, 'data-pp-fan-color')).toEqual(['gender']);
+        expect(html).not.toContain('pp-anc-legend');
+        // Two lines: the legend by sides, the father's line under its heading.
+        const rod = anc(body(fiskTree()));
+        expect(offered(rod, 'data-pp-fan-color')).toEqual(['rod', 'gender', 'line']);
+        expect(pressed(rod, 'data-pp-fan-color')).toEqual(['rod']);
+        expect(rod).toMatch(/<div class="pp-anc-lg-h">Otcova strana<\/div><ul class="pp-anc-lg-items"><li class="pp-anc-lg-i"><i class="pp-anc-sw"[^>]*><\/i><span>Fíšek · 4×<\/span>/);
+        // The window's swatch has its dark colour too; a file only the light one.
+        expect(rod).toMatch(/--sw:#[0-9a-f]{6};--swd:#[0-9a-f]{6}/);
+        expect(anc(doc(fiskTree()))).not.toContain('--swd');
+    });
+
+    it('the gift draws the same default: by family lines with two of them, by sex with one', () => {
+        const two = buildFanModel(fiskTree(), 'jan' as PersonId, { generations: 4, shape: 'half' })!;
+        expect(fanDefaultColorMode(two)).toBe('rod');
+        const one = buildFanModel(oneLine(), 'karel' as PersonId, { generations: 4, shape: 'half' })!;
+        expect(fanDefaultColorMode(one)).toBe('gender');
+    });
+
+    it('two-way only for a person with children: descendants below, three generations at most', () => {
+        const d = fiskTree();
+        // Rosa's daughter, granddaughter and great-granddaughter's son: the fourth generation stays out.
+        const chain = [['eva', 'rosa', '1915'], ['iva', 'eva', '1940'], ['ema', 'iva', '1965'], ['ota', 'ema', '1990']] as const;
+        for (const [id, parent, y] of chain) {
+            d.persons[id as PersonId] = p(id, id, 'Fíšková', 'female', { birthDate: y, deathDate: String(Number(y) + 5), parentIds: ids(parent) });
+            d.persons[parent as PersonId] = { ...d.persons[parent as PersonId], childIds: [...d.persons[parent as PersonId].childIds, id as PersonId] };
+        }
+        const jan = look(d);
+        expect(jan.model.shape).toBe('two');
+        expect(jan.model.descDepth).toBe(3);
+        const below = jan.model.desc.filter(s => s.person).map(s => s.person!.id);
+        expect(below).toEqual(expect.arrayContaining(['petr', 'rosa', 'eva', 'iva']));
+        expect(below).not.toContain('ema');
+        const html = anc(body(d));
+        expect(offered(html, 'data-pp-fan-shape')).toEqual(['half', 'two']);
+        expect(pressed(html, 'data-pp-fan-shape')).toEqual(['two']);
+        expect(html).toContain('class="pp-anc-fan pp-anc-fan--two');
+        // Ancestors chosen: the half circle, no descendant drawn.
+        const half = look(d, { fan: { shape: 'half' } });
+        expect(half.model.shape).toBe('half');
+        expect(half.model.desc).toEqual([]);
+        // No child (Karel): ancestors only, the shape not offered even if two-way was chosen.
+        const karel = look(fiskTree(), { personId: 'karel' as PersonId, fan: { shape: 'two' } });
+        expect(karel.model.shape).toBe('half');
+        expect(anc(body(fiskTree(), { personId: 'karel' as PersonId }))).not.toContain('data-pp-fan-shape');
+    });
+
+    it('the saved page and print draw the choice, without the switch', () => {
+        const choice = { fan: { shape: 'half' as const, color: 'line' as const } };
+        for (const html of [anc(doc(fiskTree(), choice)), anc(body(fiskTree(), { mode: 'print', links: 'plain', ...choice }))]) {
+            expect(html).toContain('data-fan-shape="half"');
+            expect(html).not.toContain('pp-anc-switch');
+            // By lines: the four grandparents' lines in the legend.
+            expect(html.match(/class="pp-anc-lg-i"/g)?.length).toBe(4);
+        }
+        expect(anc(doc(fiskTree()))).toContain('data-fan-shape="two"');
+    });
+
+    it('a living descendant of the fan is protected there and named in the export question only when drawn', () => {
+        // A great-grandchild: in the fan only, not among the page's people.
+        const d = fiskTree();
+        d.persons['eva' as PersonId] = p('eva', 'Eva', 'Fíšková', 'female', { birthDate: '1915', deathDate: '1990', parentIds: ids('rosa'), childIds: ids('ida') });
+        d.persons['ida' as PersonId] = p('ida', 'Ida', 'Fíšková', 'female', { birthDate: '1960', parentIds: ids('eva') });
+        d.persons['rosa' as PersonId] = { ...d.persons['rosa' as PersonId], childIds: ids('eva') };
+        const html = anc(body(d, { privacy: 'initials' }));
+        const ida = html.match(/<g[^>]*data-fan-person="ida"[\s\S]*?<\/g>/)?.[0] ?? '';
+        expect(ida).toContain('Žijící osoba');
+        expect(ida).not.toContain('Ida');
+        expect(personPageLivingNames(preparePersonPageData(d, opts()))).toEqual(expect.arrayContaining([expect.stringContaining('Ida')]));
+        expect(personPageLivingNames(preparePersonPageData(d, opts({ fan: { shape: 'half' } }))).join()).not.toContain('Ida');
     });
 });
 

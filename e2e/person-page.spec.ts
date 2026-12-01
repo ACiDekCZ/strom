@@ -78,6 +78,27 @@ async function openPageFromMenu(page: Page, name = 'Jan'): Promise<void> {
     await expect(win(page)).toBeVisible();
 }
 
+/** The fan's sectors under its visible zoom buttons (a grid of points over each, the gap around them too). */
+function underButtons(fan: Locator): Promise<string[]> {
+    return fan.evaluate((el) => {
+        const hits = new Set<string>();
+        for (const btn of el.querySelectorAll<HTMLElement>('.pp-anc-zoom, .pp-anc-zbtn')) {
+            const r = btn.getBoundingClientRect();
+            if (!r.width || getComputedStyle(btn).display === 'none') continue;
+            for (let i = 0; i <= 12; i++) {
+                for (let j = 0; j <= 6; j++) {
+                    const x = r.left - 4 + (r.width + 8) * i / 12, y = r.top - 4 + (r.height + 8) * j / 6;
+                    for (const hit of document.elementsFromPoint(x, y)) {
+                        const s = hit.closest('.fan-sector');
+                        if (s && el.contains(s)) hits.add(s.getAttribute('data-fan-key') ?? '?');
+                    }
+                }
+            }
+        }
+        return [...hits];
+    });
+}
+
 test.describe('desktop', () => {
     test.use({ viewport: { width: 1280, height: 720 } });
 
@@ -786,6 +807,9 @@ test.describe('desktop', () => {
         const w = win(page);
         const sec = w.locator('#pp-sec-ancestors');
         await expect(sec).toBeVisible();
+        // Jan has children: the two-way fan by default (157 P1); "Ancestors" brings the half circle of 1031.
+        await expect(sec.locator('.pp-anc-meta')).toHaveText(/^4 generations of ancestors · 2 generations of descendants · /);
+        await sec.locator('[data-pp-fan-shape="half"]').click();
         await expect(sec.locator('.pp-anc-meta')).toHaveText('4 generations · 2 people');
         await expect(w.locator('.pp-toc .pp-toc-link', { hasText: 'Ancestors' })).toHaveCount(1);
         const fan = sec.locator('.pp-anc-fan');
@@ -879,6 +903,86 @@ test.describe('desktop', () => {
         await expect(psec.locator('[data-fan-zoom-hint]')).toBeHidden();
         expect(await psec.evaluate((el) => getComputedStyle(el).breakInside)).toBe('avoid');
         await page.emulateMedia({ media: 'screen' });
+    });
+
+    test('the fan (157 P1): two-way by family lines for a person with children; the switch is remembered; the saved page and print draw the choice', async ({ page, browser }) => {
+        await openApp(page);
+        await seedFisek(page);
+        await fullDataWindows(page);
+        await openPageFromMenu(page);
+        const w = win(page);
+        const sec = w.locator('#pp-sec-ancestors');
+        const shape = (v: string) => sec.locator(`[data-pp-fan-shape="${v}"]`);
+        const color = (v: string) => sec.locator(`[data-pp-fan-color="${v}"]`);
+        await expect(shape('two')).toHaveAttribute('aria-pressed', 'true');
+        await expect(color('rod')).toHaveAttribute('aria-pressed', 'true');
+        await expect(sec.locator('svg.fan-svg')).toHaveAttribute('data-fan-shape', 'two');
+        // Children, the granddaughter and the partners below the centre.
+        for (const id of ['petr', 'rosa', 'eva', 'marie']) await expect(sec.locator(`.fan-sector[data-fan-person="${id}"]`)).toHaveCount(1);
+        // The legend of the family lines: the father's side under its heading.
+        const legend = sec.locator('.pp-anc-legend');
+        await expect(legend.locator('.pp-anc-lg-h').first()).toHaveText("Father's side");
+        await expect(legend.locator('.pp-anc-lg-i').first()).toContainText('Fisek · ');
+        // The whole two-way fan keeps clear of ＋ − ⛶.
+        const fan = sec.locator('.pp-anc-fan');
+        await fan.locator('[data-fan-zoom-act="fit"]').click();
+        await page.waitForTimeout(400);
+        expect(await underButtons(fan)).toEqual([]);
+        // A tap on a descendant opens her page; Back returns.
+        const rosa = fan.locator('.fan-sector[data-fan-person="rosa"] text').first();
+        const rb = (await rosa.boundingBox())!;
+        await page.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2);
+        await expect(w.locator('h1')).toContainText('Rosa Fiskova');
+        await w.locator('.pp-back').click();
+        await expect(w.locator('h1')).toContainText('Jan Fisek');
+
+        // Sex: no legend; Ancestors: the half circle. Kept for person pages on this device.
+        await color('gender').click();
+        await expect(color('gender')).toHaveAttribute('aria-pressed', 'true');
+        await expect(legend).toHaveCount(0);
+        await shape('half').click();
+        await expect(sec.locator('svg.fan-svg')).toHaveAttribute('data-fan-shape', 'half');
+        expect(JSON.parse((await page.evaluate(() => localStorage.getItem('strom.personPage.fan')))!)).toEqual({ shape: 'half', color: 'gender' });
+        // Karel has no child: no shape to choose, the colours as chosen.
+        await page.evaluate(() => window.Strom.UI.showPersonPage('karel' as never));
+        await expect(w.locator('h1')).toContainText('Karel Fisek');
+        await expect(sec.locator('[data-pp-fan-shape]')).toHaveCount(0);
+        await expect(color('gender')).toHaveAttribute('aria-pressed', 'true');
+        await page.evaluate(() => window.Strom.UI.showPersonPage('jan' as never));
+        await expect(w.locator('h1')).toContainText('Jan Fisek');
+        await expect(shape('half')).toHaveAttribute('aria-pressed', 'true');
+
+        // Lines: the four grandparents' lines; the file and print draw that, without the switch.
+        await color('line').click();
+        await expect(legend.locator('.pp-anc-lg-i')).toHaveCount(4);
+        await page.evaluate(() => { window.print = () => {}; });
+        await w.locator('.pp-print').click();
+        await page.emulateMedia({ media: 'print' });
+        await expect(sec.locator('.pp-anc-switch')).toBeHidden();
+        await expect(legend).toBeVisible();
+        await page.emulateMedia({ media: 'screen' });
+        await w.locator('.pp-save').click();
+        const dlg = page.locator('#person-page-export-modal');
+        const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
+        const html = readFileSync(await download.path(), 'utf-8');
+        const anc = html.match(/<section class="pp-sec pp-sec--ancestors"[\s\S]*?<\/section>/)![0];
+        expect(anc).toContain('data-fan-shape="half"');
+        expect(anc).not.toContain('pp-anc-switch');
+        expect(anc.match(/class="pp-anc-lg-i"/g)).toHaveLength(4);
+        await shape('two').click();
+        await color('rod').click();
+        const [download2] = await Promise.all([page.waitForEvent('download'), (async () => {
+            await w.locator('.pp-save').click();
+            await dlg.locator('[data-ppx="save"]').click();
+        })()]);
+        const two = readFileSync(await download2.path(), 'utf-8');
+        expect(two).toContain('data-fan-shape="two"');
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const file = await ctx.newPage();
+        await file.setContent(two, { waitUntil: 'load' });
+        await expect(file.locator('#pp-sec-ancestors .pp-anc-legend')).toBeVisible();
+        await expect(file.locator('#pp-sec-ancestors .pp-anc-switch')).toHaveCount(0);
+        await ctx.close();
     });
 
     test('Ancestors (1031): the saved file carries the fan with its zoom; the wheel needs Ctrl there too; print hides the buttons', async ({ page, browser }) => {
@@ -1506,6 +1610,95 @@ test.describe('a research tree with history', () => {
     });
 });
 
+test.describe('the life chart\'s labels never overlap (157 P1)', () => {
+    /** Periods at the same time (several from 1866) and point events close together, all in Jan's Čapkov. */
+    function denseHistory() {
+        const ev = (id: string, from: number, to: number | undefined, kind: string, en: string) => ({
+            id, from, ...(to !== undefined ? { to } : {}), kind, scope: 'region',
+            text: { cs: en, en }, source: { title: 'Invented encyclopedia', url: `https://example.org/${id}`, checked: '2026-10-01' },
+        });
+        const events = [
+            ev('P1', 1866, 1880, 'war', 'A long invented war'),
+            ev('P2', 1866, 1905, 'state', 'An invented kingdom'),
+            ev('P3', 1866, 1890, 'emigration', 'An invented emigration wave'),
+            ev('P4', 1866, 1872, 'law', 'An invented land law'),
+            ev('P5', 1866, 1869, 'epidemic', 'An invented fever'),
+            ev('P6', 1880, 1895, 'economy', 'An invented slump'),
+            ev('P7', 1881, 1900, 'census', 'Invented counts'),
+            ...[1866, 1867, 1868, 1873, 1874, 1880, 1881, 1890, 1900, 1901, 1902].map((y, i) => ev(`E${i}`, y, undefined, ['war', 'disaster', 'economy', 'law', 'other'][i % 5], `Invented event of ${y}`)),
+        ];
+        return fakeHistory({ payload: { ...fakeHistory().payload, events, places: { 'Čapkov': { events: events.map(e => e.id) } }, hidden: [] } });
+    }
+
+    /** Pairs of label boxes of the shown chart that intersect (more than half a pixel). */
+    const overlaps = (root: Locator) => root.evaluate((el) => {
+        const sel = '.pp-ch-hbl, .pp-ch-hl, .pp-ch-pl, .pp-ch-ml, .pp-ch-lb, .pp-ch-tick, .pp-ch-hn';
+        const boxes: { t: string; r: DOMRect }[] = [];
+        for (const set of el.querySelectorAll<HTMLElement>('.pp-chart-set')) {
+            if (!set.offsetParent && getComputedStyle(set).position !== 'fixed') continue;
+            for (const n of set.querySelectorAll<HTMLElement>(sel)) {
+                const r = n.getBoundingClientRect();
+                if (r.width < 0.5 || r.height < 0.5 || !n.textContent?.trim() || getComputedStyle(n).visibility === 'hidden') continue;
+                boxes.push({ t: `${n.className}:${n.textContent.trim()}`, r });
+            }
+        }
+        const out: string[] = [];
+        for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+                const a = boxes[i].r, b = boxes[j].r;
+                const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (w > 0.5 && h > 0.5) out.push(`${boxes[i].t} × ${boxes[j].t}`);
+            }
+        }
+        return { count: boxes.length, out };
+    });
+
+    test('a dense history at 1440, 1024 and 390, in print and in the saved page', async ({ page, browser }) => {
+        test.slow();
+        const ged = historyGed();
+        await fakeBridge(page, { features: HISTORY_FEATURES, history: denseHistory(), treeGed: ged, links: ['send', 'open', 'live', 'app', 'setup', 'experiment'] });
+        await openResearch(page, { ged });
+        await poll(page);
+        const jan = await page.evaluate(() =>
+            (Object.values(window.Strom.DataManager.getData().persons) as { id: string; firstName: string }[]).find(p => p.firstName === 'Jan')!.id);
+        await page.evaluate((id) => window.Strom.UI.showPersonPage(id as never), jan);
+        const w = win(page);
+        await expect(w.locator('h1')).toContainText('Jan');
+        const chart = w.locator('#pp-sec-timeline .pp-chart-host');
+        await expect(chart.locator('.pp-ch-hbar')).toHaveCount(7);
+        for (const width of [1440, 1024, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            // The chart follows the column's width (drawn again by its observer).
+            await expect.poll(async () => (await overlaps(chart)).out, { message: `${width}` }).toEqual([]);
+            // Labels found (the narrow chart shows fewer: no bar labels, glyph labels only on wide sets).
+            expect((await overlaps(chart)).count, `${width}`).toBeGreaterThan(width > 640 ? 10 : 3);
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.evaluate(() => { window.print = () => {}; });
+        await w.locator('.pp-print').click();
+        await page.emulateMedia({ media: 'print' });
+        await expect.poll(async () => (await overlaps(chart)).count, { message: 'print' }).toBeGreaterThan(10);
+        await expect.poll(async () => (await overlaps(chart)).out, { message: 'print' }).toEqual([]);
+        await page.emulateMedia({ media: 'screen' });
+
+        await w.locator('.pp-save').click();
+        const dlg = page.locator('#person-page-export-modal');
+        const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
+        const html = readFileSync(await download.path(), 'utf-8');
+        for (const width of [1440, 1024, 390]) {
+            const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+            const file = await ctx.newPage();
+            await file.setContent(html, { waitUntil: 'load' });
+            const host = file.locator('#pp-sec-timeline .pp-chart-host');
+            expect((await overlaps(host)).out, `file ${width}`).toEqual([]);
+            await file.emulateMedia({ media: 'print' });
+            expect((await overlaps(host)).out, `file ${width} print`).toEqual([]);
+            await ctx.close();
+        }
+    });
+});
+
 test.describe('a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -1544,6 +1737,9 @@ test.describe('a phone', () => {
         await card(page, 'Jan').click();
         await page.locator('.bottom-sheet-person .bs-page-btn').click();
         const w = win(page);
+        // The half circle of 1031 (Jan has children: two-way by default, 157 P1).
+        await w.locator('#pp-sec-ancestors [data-pp-fan-shape="half"]').tap();
+        await expect(w.locator('#pp-sec-ancestors svg.fan-svg')).toHaveAttribute('data-fan-shape', 'half');
         const fan = w.locator('#pp-sec-ancestors .pp-anc-fan');
         await fan.scrollIntoViewIfNeeded();
         const box = (await fan.boundingBox())!;
@@ -1564,6 +1760,37 @@ test.describe('a phone', () => {
         await expect(w.locator('h1')).toContainText('Anna Nova');
         await w.locator('.pp-back').click();
         await expect(w.locator('h1')).toContainText('Jan Fisek');
+    });
+
+    test('the fan (157 P1): two-way on a phone, the switch and the legend within the screen, ⛶ over no sector', async ({ page }) => {
+        await openApp(page);
+        await seedFisek(page);
+        await card(page, 'Jan').click();
+        await page.locator('.bottom-sheet-person .bs-page-btn').click();
+        const w = win(page);
+        const sec = w.locator('#pp-sec-ancestors');
+        await expect(sec.locator('svg.fan-svg')).toHaveAttribute('data-fan-shape', 'two');
+        await expect(sec.locator('.pp-anc-tap')).toHaveText('Tapping a person in the fan opens their page.');
+        const fan = sec.locator('.pp-anc-fan');
+        await fan.scrollIntoViewIfNeeded();
+        await fan.locator('[data-fan-zoom-act="fit"]').tap();
+        await page.waitForTimeout(400);
+        expect(await underButtons(fan)).toEqual([]);
+        expect(Math.round((await fan.boundingBox())!.width)).toBe(390);
+        // Each segment of the switch is a touch target; nothing overflows the screen.
+        for (const b of await sec.locator('.pp-fsw-b').all()) {
+            const bb = (await b.boundingBox())!;
+            expect(bb.height).toBeGreaterThanOrEqual(44);
+            expect(bb.x).toBeGreaterThanOrEqual(0);
+            expect(bb.x + bb.width).toBeLessThanOrEqual(390);
+            expect(await b.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        }
+        expect(await w.locator('.pp-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        // A tap on a sector below: that person's page.
+        const petr = fan.locator('.fan-sector[data-fan-person="petr"] text').first();
+        const pb = (await petr.boundingBox())!;
+        await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+        await expect(w.locator('h1')).toContainText('Petr Fisek');
     });
 
     test('the header follows the window\'s size: Save on a phone, Save as HTML once wider, Save again when narrow', async ({ page }) => {

@@ -193,6 +193,24 @@ export const CARD_SIGNALS_KEY = 'strom-card-signals';
 export const MAP_KINDS_KEY = 'strom.map.kinds';
 /** The Map tab's Family houses layer switched on or off on this device (spec 030 §9); absent: on. */
 export const MAP_HOUSES_KEY = 'strom.map.houses';
+/** The person page's fan as last switched on this device (1. 12. 2026): shape and colours; absent: the page's default. */
+export const PERSON_PAGE_FAN_KEY = 'strom.personPage.fan';
+
+/** The person page's fan as chosen: a half circle of ancestors or two-way, and its colours; a missing field: the default. */
+export interface PersonPageFanSetting {
+    shape?: 'half' | 'two';
+    color?: 'gender' | 'line' | 'rod';
+}
+
+/** A stored fan choice, its known fields only (anything else: the default). */
+export function parsePersonPageFan(raw: unknown): PersonPageFanSetting {
+    const out: PersonPageFanSetting = {};
+    if (!raw || typeof raw !== 'object') return out;
+    const v = raw as Record<string, unknown>;
+    if (v.shape === 'half' || v.shape === 'two') out.shape = v.shape;
+    if (v.color === 'gender' || v.color === 'line' || v.color === 'rod') out.color = v.color;
+    return out;
+}
 
 /** Fallback sender names that older builds stored as if typed (cs/en/de). */
 const FORMER_SENDER_PLACEHOLDERS = new Set(['Příbuzný', 'A relative', 'Ein Verwandter', 'Ein Familienmitglied']);
@@ -223,6 +241,9 @@ class SettingsManagerClass {
     /** The Family houses layer switched in a read-only window: kept here, never stored. */
     private localMapHouses: boolean | null = null;
 
+    /** The person page's fan switched in a read-only window: kept here, never stored. */
+    private localPersonPageFan: PersonPageFanSetting | null = null;
+
     /** The grouping of "What the research knows" chosen in a read-only window, per tree: kept here, never stored. */
     private localKnowsGroups: Map<string, KnowsGroup> | null = null;
 
@@ -243,7 +264,7 @@ class SettingsManagerClass {
         this.readOnly = on;
         if (!on) {
             this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localKnowsGroups = null;
-            this.localDiaryDefaults = null;
+            this.localDiaryDefaults = null; this.localPersonPageFan = null;
         }
     }
 
@@ -258,13 +279,15 @@ class SettingsManagerClass {
      */
     watchOtherWindows(onChange: (change: SettingsChange) => void): () => void {
         const handler = (e: StorageEvent): void => {
-            if (e.key !== null && e.key !== SETTINGS_KEY && e.key !== CARD_SIGNALS_KEY && e.key !== MAP_KINDS_KEY && e.key !== MAP_HOUSES_KEY) return;
+            if (e.key !== null && e.key !== SETTINGS_KEY && e.key !== CARD_SIGNALS_KEY && e.key !== MAP_KINDS_KEY && e.key !== MAP_HOUSES_KEY
+                && e.key !== PERSON_PAGE_FAN_KEY) return;
             const languageBefore = this.settings.language;
             this.settings = { ...DEFAULT_SETTINGS };
             // What the main window stores wins over a change made here, as for the other settings.
             this.localCardSignals = null;
             this.localMapKinds = null;
             this.localMapHouses = null;
+            this.localPersonPageFan = null;
             this.localKnowsGroups = null;
             this.localDiaryDefaults = null;
             this.load();
@@ -1181,6 +1204,21 @@ class SettingsManagerClass {
         const on = MAP_KINDS.filter(k => kinds.includes(k));
         if (this.readOnly) { this.localMapKinds = on.length ? on : [...MAP_KINDS]; return; }
         try { localStorage.setItem(MAP_KINDS_KEY, JSON.stringify(on.length ? on : [...MAP_KINDS])); } catch { /* not kept */ }
+    }
+
+    /** The person page's fan as last switched on this device (shape, colours); an empty choice: the page's default. */
+    getPersonPageFan(): PersonPageFanSetting {
+        if (this.localPersonPageFan) return { ...this.localPersonPageFan };
+        try {
+            return parsePersonPageFan(JSON.parse(localStorage.getItem(PERSON_PAGE_FAN_KEY) ?? 'null'));
+        } catch { return {}; }
+    }
+
+    /** Remember the person page's fan for this device (merged into what is kept). */
+    setPersonPageFan(change: PersonPageFanSetting): void {
+        const next = parsePersonPageFan({ ...this.getPersonPageFan(), ...change });
+        if (this.readOnly) { this.localPersonPageFan = next; return; }
+        try { localStorage.setItem(PERSON_PAGE_FAN_KEY, JSON.stringify(next)); } catch { /* not kept */ }
     }
 
     /** The Family houses layer as last switched on this device; null: never switched (on). */

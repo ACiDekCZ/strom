@@ -617,6 +617,11 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             meta: (gens: number, people: number) => `${nPl(gens, 'pokolenie', 'pokolenia', 'pokoleń')} · ${nPl(people, 'osoba', 'osoby', 'osób')}`,
             tapHint: 'Stuknięcie przodka otwiera jego stronę.',
             fanLabel: 'Wachlarz przodków',
+            metaTwo: (up: number, down: number, people: number) =>
+                `${nPl(up, 'pokolenie', 'pokolenia', 'pokoleń')} przodków · ${nPl(down, 'pokolenie', 'pokolenia', 'pokoleń')} potomków · ${nPl(people, 'osoba', 'osoby', 'osób')}`,
+            tapHintTwo: 'Stuknięcie osoby w wachlarzu otwiera jej stronę.',
+            fanLabelTwo: 'Wachlarz przodków i potomków',
+            shapeLabel: 'Kształt wachlarza',
         },
         story: {
             // A couple's story as a chapter of the person page and the story reader (spec 027).

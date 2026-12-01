@@ -537,7 +537,7 @@ export const personPageMethods = uiModule({
         fanZoom?.destroy();
         fanZoom = null;
         const surface = bodyEl()?.querySelector<HTMLElement>('.pp-anc-fan[data-fan-zoom]');
-        const model = surface ? personPageFanModel(page) : null;
+        const model = surface ? personPageFanModel(page, opts) : null;
         if (!surface || !model) return;
         const hint = surface.querySelector<HTMLElement>('[data-fan-zoom-hint]');
         if (hint?.dataset.mac && fanZoomModifier() === '⌘') hint.textContent = hint.dataset.mac;
@@ -548,9 +548,10 @@ export const personPageMethods = uiModule({
             reserve: reserveEl ? { el: reserveEl, floor: Number(reserveEl.dataset.fanZoomReserve) || 0 } : null,
             onTap: (target) => {
                 const sector = target?.closest?.<SVGElement>('[data-fan-person]');
-                // The centre is the page itself: nothing.
-                if (!sector || sector.dataset.fanKind !== 'anc' || !sector.dataset.fanPerson) return;
-                this.navigatePersonPage(sector.dataset.fanPerson as PersonId);
+                // The centre is the page itself: nothing. An ancestor, a descendant or a partner below: their page.
+                const pid = sector?.dataset.fanPerson;
+                if (!sector || !pid || pid === page.personId || !['anc', 'desc', 'partner'].includes(sector.dataset.fanKind ?? '')) return;
+                this.navigatePersonPage(pid as PersonId);
             },
             onHint: (visible) => { if (hint) hint.hidden = !visible; },
             onViewChange: () => redraw(),
@@ -608,6 +609,22 @@ export const personPageMethods = uiModule({
         overlayEl()?.querySelector<HTMLElement>(`[data-pp-kind="${kind}"]`)?.focus({ preventScroll: true });
     },
 
+    /**
+     * The fan's switch (1. 12. 2026): the shape or colours chosen are kept for
+     * person pages on this device, the page drawn again where it was.
+     */
+    switchPersonPageFan(seg: HTMLElement): void {
+        const shape = seg.dataset.ppFanShape;
+        const color = seg.dataset.ppFanColor;
+        if (shape === 'half' || shape === 'two') SettingsManager.setPersonPageFan({ shape });
+        else if (color === 'rod' || color === 'gender' || color === 'line') SettingsManager.setPersonPageFan({ color });
+        else return;
+        const sel = shape ? `[data-pp-fan-shape="${shape}"]` : `[data-pp-fan-color="${color}"]`;
+        this.snapshotPersonPage();
+        this.renderPersonPage();
+        overlayEl()?.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+    },
+
     /** The options of the window's page (mode 'app') or the file's (mode 'file'). */
     personPageOptions(personId: PersonId, over: Partial<PersonPageOptions>): PersonPageOptions {
         const opts: PersonPageOptions = {
@@ -622,6 +639,8 @@ export const personPageMethods = uiModule({
             now: new Date(),
             // The main map's kinds of places (a device setting): the window's chips and the file's start.
             mapKinds: SettingsManager.getMapKinds(),
+            // The fan's shape and colours (a device setting): the window's, the file's and print's.
+            fan: SettingsManager.getPersonPageFan(),
             ...over,
         };
         // The window's link to the ancestors' path on the map (a saved page has none).
@@ -928,6 +947,8 @@ export const personPageMethods = uiModule({
         if (fold) { this.togglePersonPageFold(fold, fold.getAttribute('aria-expanded') !== 'true'); return; }
         const kindChip = target.closest<HTMLElement>('[data-pp-kind]');
         if (kindChip) { this.togglePersonPageMapKind(kindChip.dataset.ppKind); return; }
+        const fanSeg = target.closest<HTMLElement>('[data-pp-fan-shape], [data-pp-fan-color]');
+        if (fanSeg) { this.switchPersonPageFan(fanSeg); return; }
         const sw = target.closest<HTMLElement>('[data-pp-switch]');
         if (sw?.dataset.ppSwitch === 'kidPlaces') {
             // Children's places change the map's frame: the page is drawn again where it was.

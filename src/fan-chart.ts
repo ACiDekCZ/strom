@@ -585,6 +585,18 @@ let uidCounter = 0;
 function fanRodColorsOf(model: FanModel, opts: Pick<FanSvgOptions, 'rodColors' | 'rodIndex' | 'style'>): FanRodAssignment {
     return opts.rodColors ?? assignFanRodColors(model, opts.rodIndex ?? lineagesOf(model.data), null, { style: opts.style ?? 'color' });
 }
+
+/**
+ * A fan's colours when nothing was chosen (1. 12. 2026, Milan): by family
+ * lines when the drawn fan shows two of them or more (where each one comes
+ * from), else by sex (one line or none tells nothing). One rule for the person
+ * page, its saved file and the gift's fan. `rods`: the fan's line colours when
+ * the caller has them (another tree's lines); default the fan's own.
+ */
+export function fanDefaultColorMode(model: FanModel, rods?: FanRodAssignment): FanColorMode {
+    return (rods ?? fanRodColorsOf(model, {})).rods.length >= 2 ? 'rod' : 'gender';
+}
+
 const lineagesByData = new WeakMap<StromData, LineageIndex>();
 
 /** The tree's family lines (cached per data object): the rod colours and the legend's rows. */
@@ -1116,7 +1128,7 @@ function posterScale(model: FanModel): number {
     return Math.max(1, Math.min(3, 12 / arc));
 }
 
-interface PosterLegendItem {
+export interface PosterLegendItem {
     text: string;
     color?: string;
     color2?: string;
@@ -1129,7 +1141,7 @@ interface PosterLegendItem {
 }
 
 /** A part of the poster's legend on rows of its own: a side's lines after its heading, or the rest. */
-interface PosterLegendPart {
+export interface PosterLegendPart {
     head?: string;
     /** The part's rows start after the headings' column. */
     indent: boolean;
@@ -1147,27 +1159,27 @@ const POSTER_LEGEND_HEAD_W = 126;
  * line") and the repeats on a row of their own. In the main-lines scope
  * (spec 118 §3) "Other lines (N) · M×" in grey stands for the grey lines.
  */
-function posterLegendParts(model: FanModel, mode: FanColorMode, opts: PosterRodOptions): PosterLegendPart[] {
+function posterLegendParts(model: FanModel, mode: FanColorMode, opts: PosterRodOptions, theme: FanTheme = 'print'): PosterLegendPart[] {
     const S = strings.fan;
     const style = opts.style ?? 'color';
     const pats = (i: { pattern?: FanPatternId; pattern2?: FanPatternId }) =>
         ({ ...(i.pattern ? { pattern: i.pattern } : {}), ...(i.pattern2 ? { pattern2: i.pattern2 } : {}) });
     const repeats: PosterLegendItem[] = fanHasRepeats(model) ? [{ text: S.legendRepeats, hatch: true }] : [];
     if (mode !== 'rod') {
-        const items: PosterLegendItem[] = fanLegend(model, mode, 'print', null, style)
+        const items: PosterLegendItem[] = fanLegend(model, mode, theme, null, style)
             .map(i => ({ text: i.who ? `${i.label} · ${i.who}` : i.label, color: i.color, color2: i.color2, ...pats(i) }));
         return [{ indent: false, items: [...items, ...repeats] }];
     }
     const rc = fanRodColorsOf(model, opts);
     const hl = fanDrawnHighlight(model, opts.highlight);
     // A copy of the data (the living hidden) names each line as the copy does.
-    const legend = fanRodLegend(rc, 'print', rc.index.data !== model.data ? copyRodLabeler(model, rc.index) : undefined, style);
+    const legend = fanRodLegend(rc, theme, rc.index.data !== model.data ? copyRodLabeler(model, rc.index) : undefined, style);
     const heads: Record<FanRodGroup, string> = { P: S.legendFatherSide, M: S.legendMotherSide, D: S.legendDescendants };
     const parts: PosterLegendPart[] = legend.groups.map(g => ({
         head: heads[g.group], indent: true,
         items: g.items.map(i => ({ text: `${i.label} · ${i.who}`, color: i.color, ...pats(i), ...(hl?.rodId === i.key ? { strong: true } : {}) })),
     }));
-    const grey = fanPalette('print', style).grey;
+    const grey = fanPalette(theme, style).grey;
     const rest: PosterLegendItem[] = [];
     if (legend.otherRods) {
         const strong = !!hl && legend.other.some(i => i.key === hl.rodId);
@@ -1178,6 +1190,16 @@ function posterLegendParts(model: FanModel, mode: FanColorMode, opts: PosterRodO
     rest.push(...repeats);
     if (rest.length) parts.push({ indent: parts.length > 0, items: rest });
     return parts;
+}
+
+/**
+ * The legend of a fan drawn in a page (the person page, 1. 12. 2026): the
+ * poster's parts (a side's lines after its heading, then the rest) in the
+ * colours of `theme`. `rodIndex`: the tree's lines when the fan's data is a
+ * reduced copy; each line named as the copy names it.
+ */
+export function fanLegendParts(model: FanModel, mode: FanColorMode, theme: FanTheme, rodIndex?: LineageIndex): PosterLegendPart[] {
+    return posterLegendParts(model, mode, rodIndex ? { rodIndex } : {}, theme);
 }
 
 /**
