@@ -143,7 +143,7 @@ test('the undo toast, the duplicate hint and the timeline name a person with the
 
     // The timeline view's row.
     await page.locator('#view-mode-timeline').click();
-    await expect(page.locator('#timeline-container .tl-name')).toHaveText(['Ing. Jan Novák ml. 1901–?']);
+    await expect(page.locator('#timeline-container .timeline-bar:not(.is-pinned) .tl-name')).toHaveText(['Ing. Jan Novák ml. 1901–?']);
 });
 
 test('a research conflict about a title is named in words and marks the title\'s field', async ({ page }) => {
