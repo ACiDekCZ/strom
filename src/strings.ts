@@ -9590,6 +9590,8 @@ const stringsEN = {
         },
         /** The check under the block (spec 151 P2.5): how many living people the output holds and the mode they go out by; `b` marks up the count. */
         outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `The output includes ${b(nEn(n, 'living person', 'living people'))}: ${mode}`,
+        /** "Leave out the living": how many living people the output leaves out (never "includes" under its sentence). */
+        outputOmitted: (n: number, b: (text: string) => string = t => t) => `${b(nEn(n, 'living person', 'living people'))} left out`,
         deceasedStay: 'The deceased stay complete, sources included.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Applies to the names of living people and of people from the last ~100 years; their other details stay as today (name only). The house’s story is not rewritten.',
@@ -23571,6 +23573,7 @@ const stringsCZ: StringsType = {
             omit: 'Žijící ve výstupu nejsou: soubor je vynechá, kresba nechá prázdnou kartu bez textu, text se o nich nezmíní.',
         },
         outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `Ve výstupu ${plural('cs', n, 'je', 'jsou', 'je')} ${b(nCs(n, 'žijící osoba', 'žijící osoby', 'žijících osob'))}: ${mode}`,
+        outputOmitted: (n: number, b: (text: string) => string = t => t) => `${plural('cs', n, 'Vynechána', 'Vynechány', 'Vynecháno')} ${b(nCs(n, 'žijící osoba', 'žijící osoby', 'žijících osob'))}`,
         deceasedStay: 'Zemřelí zůstávají celí, i s prameny.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Platí pro jména žijících a lidí posledních ~100 let; jejich ostatní údaje se ukazují jako dnes (jen jméno). Vyprávění domu se nepřepisuje.',
@@ -37298,6 +37301,7 @@ const stringsDE: StringsType = {
             omit: 'Lebende sind nicht in der Ausgabe: eine Datei lässt sie weg, eine Zeichnung behält eine leere Karte ohne Text, ein Text erwähnt sie nicht.',
         },
         outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `In der Ausgabe ${n === 1 ? 'ist' : 'sind'} ${b(nDe(n, 'lebende Person', 'lebende Personen'))}: ${mode}`,
+        outputOmitted: (n: number, b: (text: string) => string = t => t) => `${b(nDe(n, 'lebende Person', 'lebende Personen'))} ausgelassen`,
         deceasedStay: 'Verstorbene bleiben vollständig, auch mit Quellen.',
         // The saved house page's dialog (spec 151 §7): what the mode applies to there.
         houseLine: 'Gilt für die Namen Lebender und der Menschen der letzten ~100 Jahre; ihre übrigen Angaben bleiben wie bisher (nur der Name). Die Geschichte des Hauses wird nicht umgeschrieben.',

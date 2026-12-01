@@ -78,11 +78,11 @@ describe('privacyBlockHtml (spec 151 §1)', () => {
     it('P2.5: the check "The output includes N living people: <mode>" under the modes of an output, not in Settings', () => {
         const html = privacyBlockHtml({ ...base, mode: 'initials', living: 12 });
         expect(html).toContain('<p class="pv-count" aria-live="polite" data-pv-living="12">The output includes <b>12 living people</b>: Initials + birth year</p>');
-        expect(privacyBlockHtml({ ...base, mode: 'omit', living: 1 })).toContain('The output includes <b>1 living person</b>: Leave out the living');
+        expect(privacyBlockHtml({ ...base, mode: 'omit', living: 1 })).toContain('<b>1 living person</b> left out');
         expect(privacyBlockHtml({ ...base, mode: 'initials', heading: 'setting' })).not.toContain('pv-count');
         expect(privacyBlockHtml({ ...base, mode: 'initials', noCount: true })).not.toContain('pv-count');
         expect(privacyBlockHtml({ ...base, mode: 'initials', living: 0 })).not.toContain('pv-count');
-        expect(privacyTvRows({ mode: 'omit', origin: null, living: 3 })).toContain('The output includes <b>3 living people</b>: Leave out the living');
+        expect(privacyTvRows({ mode: 'omit', origin: null, living: 3 })).toContain('<b>3 living people</b> left out');
     });
 
     it('P2: "Leave out the living" is the fifth mode, last in the order', () => {
@@ -130,14 +130,14 @@ describe('the block in four languages', () => {
         });
     }
     const counts: Record<'cs' | 'de' | 'pl', [number, string][]> = {
-        cs: [[1, 'Ve výstupu je <b>1 žijící osoba</b>: Vynechat žijící'], [3, 'Ve výstupu jsou <b>3 žijící osoby</b>: Vynechat žijící'], [12, 'Ve výstupu je <b>12 žijících osob</b>: Vynechat žijící']],
-        de: [[1, 'In der Ausgabe ist <b>1 lebende Person</b>: Lebende weglassen'], [12, 'In der Ausgabe sind <b>12 lebende Personen</b>: Lebende weglassen']],
-        pl: [[1, 'W eksporcie jest <b>1 osoba żyjąca</b>: Pomiń żyjących'], [3, 'W eksporcie są <b>3 osoby żyjące</b>: Pomiń żyjących'], [12, 'W eksporcie jest <b>12 osób żyjących</b>: Pomiń żyjących']],
+        cs: [[1, 'Ve výstupu je <b>1 žijící osoba</b>: Jen příjmení'], [3, 'Ve výstupu jsou <b>3 žijící osoby</b>: Jen příjmení'], [12, 'Ve výstupu je <b>12 žijících osob</b>: Jen příjmení']],
+        de: [[1, 'In der Ausgabe ist <b>1 lebende Person</b>: Nur Nachname'], [12, 'In der Ausgabe sind <b>12 lebende Personen</b>: Nur Nachname']],
+        pl: [[1, 'W eksporcie jest <b>1 osoba żyjąca</b>: Tylko nazwisko'], [3, 'W eksporcie są <b>3 osoby żyjące</b>: Tylko nazwisko'], [12, 'W eksporcie jest <b>12 osób żyjących</b>: Tylko nazwisko']],
     };
     for (const [lang, rows] of Object.entries(counts)) {
         it(`${lang}: the count line in its grammar`, () => {
             setLanguage(lang as 'cs' | 'de' | 'pl');
-            for (const [n, text] of rows) expect(privacyCountText(n, 'omit')).toBe(text);
+            for (const [n, text] of rows) expect(privacyCountText(n, 'minimal')).toBe(text);
         });
     }
 });

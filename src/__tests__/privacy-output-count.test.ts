@@ -96,6 +96,30 @@ describe('the count line follows what goes out', () => {
         expect(line.dataset.pvLiving).toBe('1');
     });
 
+    it('"Leave out the living" says how many it leaves out, never "includes" (1201-151 N1), in every language', () => {
+        expect(privacyBlockHtml({ name: 'book-privacy', mode: 'omit', origin: null, heading: 'section', living: 7 })).toContain('<b>7 living people</b> left out');
+        const line = { dataset: { pvLiving: '7' } as Record<string, string>, innerHTML: '' };
+        const root = { querySelector: (sel: string) => (sel === '.pv[data-pv-name="book-privacy"] .pv-count' ? line : null) };
+        setPrivacyCount(root as unknown as ParentNode, 'book-privacy', 1, 'omit');
+        expect(line.innerHTML).toBe('<b>1 living person</b> left out');
+        const said = (lang: 'cs' | 'de' | 'pl', n: number): string => {
+            setLanguage(lang);
+            return privacyBlockHtml({ name: 'b', mode: 'omit', origin: null, heading: 'section', living: n }).replace(/<[^>]+>/g, '');
+        };
+        expect(said('cs', 1)).toContain('Vynechána 1 žijící osoba');
+        expect(said('cs', 3)).toContain('Vynechány 3 žijící osoby');
+        expect(said('cs', 7)).toContain('Vynecháno 7 žijících osob');
+        expect(said('cs', 7)).not.toContain('Ve výstupu je');
+        expect(said('de', 1)).toContain('1 lebende Person ausgelassen');
+        expect(said('de', 7)).toContain('7 lebende Personen ausgelassen');
+        expect(said('pl', 1)).toContain('Pominięto 1 osobę żyjącą');
+        expect(said('pl', 3)).toContain('Pominięto 3 osoby żyjące');
+        expect(said('pl', 7)).toContain('Pominięto 7 osób żyjących');
+        // Another mode keeps "includes".
+        setLanguage('en');
+        expect(privacyBlockHtml({ name: 'b', mode: 'initials', origin: null, heading: 'section', living: 2 })).toContain('The output includes');
+    });
+
     it('a block with its own line (Only the changes) has no count line (N3)', () => {
         const html = privacyBlockHtml({ name: 'share-privacy', mode: 'initials', origin: null, heading: 'field', living: 3, noCount: true, line: 'Same protection' });
         expect(html).not.toContain('pv-count');

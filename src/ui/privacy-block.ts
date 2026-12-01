@@ -81,6 +81,8 @@ export function protectedImportLineHtml(mark: PrivacyMark, opts: { merge?: boole
 
 /** The check under an output's modes (spec 151 P2.5): "The output includes N living people: <mode>". */
 export function privacyCountText(living: number, mode: PrivacyMode): string {
+    // "Leave out the living" says how many it leaves out: "includes N" would contradict its sentence (1201-151 N1).
+    if (mode === 'omit') return strings.privacy.outputOmitted(living, t => `<b>${esc(t)}</b>`);
     return strings.privacy.outputCount(living, esc(privacyModeLabel(mode)), t => `<b>${esc(t)}</b>`);
 }
 

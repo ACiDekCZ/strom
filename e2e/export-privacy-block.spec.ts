@@ -107,7 +107,7 @@ test('GEDCOM "Leave out the living" (spec 151 P2): the check under the modes, th
     const count = pwd.locator('#export-privacy-section .pv-count');
     await expect(count).toHaveText('The output includes 1 living person: Initials + birth year');
     await pwd.locator('#export-privacy-section input[value="omit"]').check();
-    await expect(count).toHaveText('The output includes 1 living person: Leave out the living');
+    await expect(count).toHaveText('1 living person left out');
     const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
     const ged = readFileSync((await download.path())!, 'utf-8');
     expect(ged).toContain('1 _STROM_PRIVACY omit\n2 _LIVING 1\n');
