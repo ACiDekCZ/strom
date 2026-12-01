@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.34.1
+
+*Veröffentlicht am 1. Dezember 2026.*
+
+- **Geräte**: Mit Strom Research 1.39 bietet *Forschung › Weitere Aktionen* wieder *Gerät verbinden…* (bei eingeschalteter Verbindung *Geräte*) statt des älteren *Telefon verbinden…*, mit den gekoppelten Geräten, ihrer Umbenennung, ihren Ereignissen und dem Start eines Agenten vom Gerät; die App las nur einen Teil der Liste dessen, was die Forschung anbietet, und übersah diese Funktionen.
+
 ## 3.34.0
 
 *Veröffentlicht am 1. Dezember 2026.*

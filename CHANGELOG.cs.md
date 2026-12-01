@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.34.1
+
+*Vydáno 1. prosince 2026.*
+
+- **Zařízení**: se Strom Research 1.39 nabízí *Výzkum › Další* znovu *Připojit zařízení…* (se zapnutým propojením *Zařízení*) místo staršího *Připojit telefon…*, se spárovanými zařízeními, jejich přejmenováním, událostmi a spuštěním agenta ze zařízení; aplikace četla jen část seznamu toho, co výzkum nabízí, a tyto funkce jí unikly.
+
 ## 3.34.0
 
 *Vydáno 1. prosince 2026.*

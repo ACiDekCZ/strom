@@ -2,6 +2,12 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.34.1
+
+*Released 1 December 2026.*
+
+- **Devices**: with Strom Research 1.39, *Research › Other actions* again offers *Connect a device…* (*Devices* with the connection on) instead of the older *Connect phone…*, with the paired devices, renaming them, their events and starting an agent from a device; the app read only part of the list of what the research offers and missed these.
+
 ## 3.34.0
 
 *Released 1 December 2026.*
