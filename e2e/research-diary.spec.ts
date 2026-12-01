@@ -863,6 +863,8 @@ test.describe('the research diary: houses (spec 145 T11)', () => {
         await views(page).nth(2).click();
         await sessions(page).filter({ hasText: 'House history of Lipová 7' }).click();
         await expect(section(page).locator('.dv-sess-houses .dv-who')).toContainText(['Dolní Vranov Lipová 7']);
+        // The house over the whole row (no narrow time column squeezing it on a phone).
+        expect(await section(page).locator('.dv-sess-houses > li').first().evaluate(n => getComputedStyle(n).gridTemplateColumns.split(' ').length)).toBe(1);
         expect(await section(page).innerText()).not.toMatch(/\bA\d{4}\b/);
     });
 
