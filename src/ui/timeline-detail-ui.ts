@@ -1138,7 +1138,9 @@ export const timelineDetailMethods = uiModule({
         const life = r.isLiving ? `* ${r.startYear} · ${shielded ? D.hoverProtected : D.rowLiving}`
             : r.endKnown ? `${start}–${r.endYear}${r.birthApprox ? ` · ${D.estimatedBirth}` : ''}`
                 : `${start}–?${r.birthApprox ? ` · ${D.estimatedBirth}` : ''}`;
-        const y = TreeRenderer.timelineYearAt(x);
+        // The year as the line of time names it (spec 128 §8): whole.
+        const at0 = TreeRenderer.timelineYearAt(x);
+        const y = at0 === null ? null : Math.round(at0);
         const inLife = y !== null && y >= r.startYear && y <= r.endYear;
         const at = inLife ? D.hoverIn(y!, ageText(y! - r.startYear)) : '';
         return line('tl-hover-t', r.name) + line('tl-hover-m', life) + line('tl-hover-m', at);
@@ -1160,7 +1162,10 @@ export const timelineDetailMethods = uiModule({
         document.addEventListener('keydown', (e) => {
             if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.key !== 'Escape' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-            if (TreeRenderer.getViewMode() !== 'timeline' || !TreeRenderer.getTimelineDetail()) return;
+            if (TreeRenderer.getViewMode() !== 'timeline') return;
+            // The hover card first, with or without a detail (spec 128 §5).
+            if (e.key === 'Escape' && this.hideTimelineHover()) { e.preventDefault(); return; }
+            if (!TreeRenderer.getTimelineDetail()) return;
             // A dialog, a menu, a popover or another sheet over the axis has the keys first.
             if (document.querySelector('.modal-overlay.active, .context-menu, .tl-pop, .scope-pick')) return;
             if (this.bottomSheet && !(sheet && this.bottomSheet.contains(sheet))) return;
