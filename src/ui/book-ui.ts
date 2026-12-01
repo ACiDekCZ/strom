@@ -39,6 +39,7 @@ import { ImageChoice } from '../image-registry.js';
 import {
     PAGE_SET_MINIMAL_FROM_PAGES, PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, PageSetSize, buildPageSet, estimatePageSetSize, pageSetFileName,
     pageSetImages, pageSetPrivacyWarning, sizeVerdict,
+    pageSetLivingCount,
 } from '../family-pages.js';
 import {
     PagesCancelled, PagesFile, PagesJob, PagesZipFailed, buildPagesFile, canSharePagesFile, pagesImageChars, pagesLineIds, savePagesFile, sharePagesFile,
@@ -792,8 +793,7 @@ function syncPages(s: DialogState, modal: HTMLElement): void {
     modal.querySelectorAll<HTMLInputElement>('input[name="fp-houses"]').forEach(i => { i.checked = i.value === p.houses; });
     // The living of the pages as chosen (spec 151 P2.5): the set's people the protection treats as living.
     if (s.est) {
-        const prot = s.est.set.protectedTree;
-        setPrivacyCount(modal, 'book-privacy', s.est.set.selection.memberIds.filter(id => prot.living.has(id)).length, s.opts.privacy);
+        setPrivacyCount(modal, 'book-privacy', pageSetLivingCount(s.est.set), s.opts.privacy);
     }
     // Houses (spec 145 T6): only when the selection's people lived in a house with history.
     const houses = !!s.est?.set.houseIds?.size;

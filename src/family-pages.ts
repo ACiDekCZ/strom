@@ -415,6 +415,16 @@ export function windowFamilyPages(data: StromData, index: LineageIndex, personId
     return out;
 }
 
+/**
+ * How many living people the set's choice holds, for the line "The output includes N living people" (spec 151
+ * P2.5): under "Leave out the living" the set has none of them, so its choice is counted on the whole tree.
+ */
+export function pageSetLivingCount(set: PageSet): number {
+    const prot = set.protectedTree;
+    const sel = prot.omit ? set.wholeSelection ?? selection(prot.omit.whole, lineageSpec(set.spec, prot.omit.whole)) : set.selection;
+    return sel.memberIds.filter(id => prot.living.has(id)).length;
+}
+
 /** A selection made on the whole tree, kept to the people and families of `tree` (the tree without the living). */
 function keptSelection(sel: Selection, tree: StromData): Selection {
     const kept = (id: PersonId): boolean => !!realPerson(tree, id);

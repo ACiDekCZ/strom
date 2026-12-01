@@ -14,6 +14,7 @@ import { privacyBlockHtml, setPrivacyCount } from '../ui/privacy-block.js';
 import { giftGuideStart, giftSummary } from '../gift-guide.js';
 import { setLanguage, strings } from '../strings.js';
 import { buildFamilyBook } from '../book.js';
+import { buildPageSet, pageSetLivingCount } from '../family-pages.js';
 
 const NOW = new Date('2026-12-10T10:00:00Z');
 
@@ -61,6 +62,17 @@ describe('the count line follows what goes out', () => {
         expect(omit.pages).toBeLessThanOrEqual(shown.pages);
         // "The output includes N living people: Leave out the living": the living the choice leaves out.
         expect(omit.living).toBe(total);
+    });
+
+    it('the pages under Leave out the living still say the living their choice leaves out (not 0)', () => {
+        const johan = idOf(data, 'Johan', 'Berg');
+        for (const spec of [{ kind: 'tree' as const }, { kind: 'descendants' as const, person: johan, generations: 10 }]) {
+            const shown = pageSetLivingCount(buildPageSet(data, spec, { lang: 'en', privacy: 'initials', now: NOW }));
+            const omit = buildPageSet(data, spec, { lang: 'en', privacy: 'omit', now: NOW });
+            expect(shown).toBeGreaterThan(0);
+            expect(omit.selection.memberIds.some(id => omit.protectedTree.living.has(id))).toBe(false);
+            expect(pageSetLivingCount(omit)).toBe(shown);
+        }
     });
 
     it('countLivingAmong counts each living person once and leaves the deceased out', () => {
