@@ -198,6 +198,8 @@ export interface ShareOptions {
     replyToExportId?: string;
     /** The file opens in View mode (spec 153 §7): Export → HTML's switch. */
     viewMode?: boolean;
+    /** A share with a relative (the Share dialog): a house's location hidden by hand stays home (applyOutputPrivacy `shared`). */
+    shared?: boolean;
 }
 
 class AppExporterClass {
@@ -260,7 +262,7 @@ class AppExporterClass {
                 getUI().showAlert(strings.export.failed, 'error');
                 return;
             }
-            let data = applyOutputPrivacy(rawData, privacyMode);
+            let data = applyOutputPrivacy(rawData, privacyMode, undefined, { shared: !!share?.shared });
             data = applyContentOptions(data, content);
 
             // Get tree metadata
@@ -424,7 +426,7 @@ class AppExporterClass {
 
             // Prepare data for embedding (privacy filter, then optional encryption: sealed whole);
             // the pooled images stay references until the file is written.
-            let filteredData = applyOutputPrivacy(focusedData, privacyMode);
+            let filteredData = applyOutputPrivacy(focusedData, privacyMode, undefined, { shared: !!share?.shared });
             filteredData = applyContentOptions(filteredData, content);
             let embedDataContent: StromData | EncryptedData = filteredData;
             if (password) {

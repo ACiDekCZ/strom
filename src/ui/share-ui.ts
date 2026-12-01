@@ -190,6 +190,7 @@ export const shareUiMethods = uiModule({
         const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value || 'whole';
 
         const share = {
+            shared: true,
             senderName,
             ...(senderMessage ? { senderMessage } : {}),
             ...(this.shareReplyToExportId ? { replyToExportId: this.shareReplyToExportId } : {}),

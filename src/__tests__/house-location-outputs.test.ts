@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings, HouseId, PersonId, StromData } from '../types.js';
 import { SettingsManager } from '../settings.js';
-import { applyContentOptions } from '../privacy.js';
+import { applyContentOptions, applyLivingPrivacy, applyOutputPrivacy } from '../privacy.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, giftProtectedData, type GiftSettings } from '../gift-tree.js';
 import { buildGiftPackage, type GiftPackageEnv } from '../gift-package.js';
 import { blobBytes, readZipEntries } from './helpers/zip-read.js';
@@ -520,5 +520,32 @@ describe('"House location in outputs" (spec 145 T10): the setting and every outp
         const one = houseMapHtml({ ...base, shots: { today: shot('today', 'Today'), layers: [] } });
         expect(one).not.toContain('type="radio"');
         expect(one).toContain('data:image/png;base64,today');
+    });
+});
+
+describe('a house\'s location hidden by hand never leaves with a protection or a share (spec 145 T10)', () => {
+    const hidden = (): StromData => {
+        const data = houseTree();
+        data.houses![OLD_HOUSE_ID].hideLocation = true;
+        return data;
+    };
+
+    it('a JSON with a protection: not written; the other house keeps its own', () => {
+        for (const mode of ['initials', 'minimal', 'anonymous'] as const) {
+            const out = applyOutputPrivacy(hidden(), mode, 2026);
+            expect(out.houses?.[OLD_HOUSE_ID]?.location, mode).toBeUndefined();
+            expect(out.houses?.[OLD_HOUSE_ID]?.hideLocation, mode).toBe(true);
+            expect(out.houses?.[HOUSE_ID]?.location, mode).toBeDefined();
+        }
+    });
+
+    it('a share with a relative under Full: not written; a backup or a copy for oneself keeps it', () => {
+        expect(applyOutputPrivacy(hidden(), 'full', 2026, { shared: true }).houses?.[OLD_HOUSE_ID]?.location).toBeUndefined();
+        expect(applyOutputPrivacy(hidden(), 'full', 2026, { shared: true }).houses?.[HOUSE_ID]?.location).toBeDefined();
+        expect(applyOutputPrivacy(hidden(), 'full', 2026).houses?.[OLD_HOUSE_ID]?.location).toEqual({ lat: 49.6, lng: 15.3, how: 'confirmed' });
+        expect(applyContentOptions(applyOutputPrivacy(hidden(), 'full', 2026), false).houses?.[OLD_HOUSE_ID]?.location).toBeDefined();
+        const data = hidden();
+        applyLivingPrivacy(data, 'initials', 2026, { shared: true });
+        expect(data.houses![OLD_HOUSE_ID].location, 'the tree itself untouched').toBeDefined();
     });
 });

@@ -629,6 +629,12 @@ export interface LivingPrivacyOptions {
     othersSensitive?: LivingSensitive;
     /** What the deceased keep (true = kept). Missing = everything. */
     dead?: DeceasedDetails;
+    /**
+     * An output for someone else (a share with a relative, its change packet): a house's location hidden by hand
+     * (HouseUserData.hideLocation, spec 145 T10) is not written even under 'full'. Under any protection it never is;
+     * a backup or a copy for oneself ('full' without it) keeps it.
+     */
+    shared?: boolean;
 }
 
 /**
@@ -880,6 +886,8 @@ export function applyLivingPrivacy(
     const copy = structuredClone(data);
     // A gift's choices (spec 093 §4): people in full, masks by kind, the deceased's details.
     const gift = !!(options.fullIds || options.sensitive || options.othersSensitive || options.dead);
+    // A house's location hidden by hand (spec 145 T10) leaves neither with a protection nor with a share.
+    if (mode !== 'full' || gift || options.shared) applyHouseLocations(copy, true);
     if (mode === 'full' && !gift && !options.recentByName) return copy;
     // The merge history keeps the details a merge changed, of the living too: never under a privacy mode.
     delete copy.merges;
@@ -1163,10 +1171,13 @@ export function privacyMarkJson(mark: PrivacyMark): { mode: string; living: numb
  * The filter of an output that leaves the tree (spec 151 §12, K1.4): the
  * living as `mode` says, the deceased whole with their sources, citations
  * and attachments; a protected result carries its mark (`privacy`, §13).
- * Full data: a copy, no mark.
+ * Full data: a copy, no mark. A house's location hidden by hand is never in a
+ * protected result, nor in a `shared` one (spec 145 T10).
  */
-export function applyOutputPrivacy(data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear()): StromData {
-    const out = applyLivingPrivacy(data, mode, currentYear, { keepDeceasedSources: true });
+export function applyOutputPrivacy(
+    data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(), opts: Pick<LivingPrivacyOptions, 'shared'> = {},
+): StromData {
+    const out = applyLivingPrivacy(data, mode, currentYear, { keepDeceasedSources: true, ...(opts.shared ? { shared: true } : {}) });
     const mark = privacyMarkFor(data, mode, currentYear);
     if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
     return out;
