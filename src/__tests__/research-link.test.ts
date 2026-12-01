@@ -20,8 +20,10 @@ import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
     isResearchHead, parseSendBridge, pickSendDefault, researchHeaderLines, sanitizeResearchField,
     sanitizeSyncReply, isFaithfulExport, readResearchHeader as readHeader, sanitizeLiveStatus as liveStatus, unknownSexFromTie,
-    MAX_STATUS_FEATURES, RESEARCH_TOOL_ACTIONS, RESEARCH_TOOL_GROUPS,
+    MAX_STATUS_FEATURES, RESEARCH_TOOL_ACTIONS, RESEARCH_TOOL_GROUPS, sanitizeStatusFeatures,
 } from '../research-link.js';
+import { deviceGatewayCaps } from '../phone.js';
+import realStatus from './fixtures/research-status-features.json';
 import { getStringsForLang } from '../strings.js';
 import { exportToGedcom } from '../ged-exporter.js';
 import { addPersonMedia, personMedia, mediaSourceId } from '../media.js';
@@ -619,6 +621,24 @@ describe('bridge messages are untrusted', () => {
         // Still bounded: a flood is cut at the limit.
         const flood = Array.from({ length: MAX_STATUS_FEATURES + 50 }, (_, i) => `x.f${i}`);
         expect(sanitizeLiveStatus({ tree: { id: UUID, name: 'T' }, features: flood })!.features).toHaveLength(MAX_STATUS_FEATURES);
+    });
+
+    it('keeps every feature of a real research\'s list over 200 (diary.houses and device.* last; 1201 strop priznaku)', () => {
+        const real = realStatus.features;
+        expect(real.length).toBeGreaterThan(200);
+        const s = sanitizeLiveStatus({ tree: { id: UUID, name: 'T' }, features: real })!;
+        expect(s.features).toEqual(real);
+        expect(s.features).toEqual(expect.arrayContaining(['diary.houses', 'device.gateway', 'device.rename', 'device.events', 'device.agent']));
+        expect(deviceGatewayCaps(s.features)).toMatchObject({ gateway: true, rename: true, events: true });
+        // The limit leaves room for years: four times today's list.
+        expect(MAX_STATUS_FEATURES).toBeGreaterThanOrEqual(4 * real.length);
+    });
+
+    it('leaves invalid features out before the limit counts (junk never pushes a real one past it)', () => {
+        const junk = [...Array.from({ length: MAX_STATUS_FEATURES }, () => 'Not A Feature'), 7, null, { f: 1 }, 'x'.repeat(42)];
+        expect(sanitizeStatusFeatures([...junk, 'device.gateway', 'diary.houses'])).toEqual(['device.gateway', 'diary.houses']);
+        expect(sanitizeStatusFeatures('device.gateway')).toBeNull();
+        expect(sanitizeStatusFeatures([])).toEqual([]);
     });
 
     it('a run waiting for its gate is paused (a bad time is dropped)', () => {

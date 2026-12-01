@@ -6111,10 +6111,30 @@ export function recentAddsCount(recent: LiveRecent | null, adds: readonly LiveCo
 }
 
 /**
- * How many `/status.features` are read (untrusted input stays bounded). The
- * research adds new features at the end of its list, so this leaves room to grow.
+ * How many `/status.features` are kept (untrusted input stays bounded). The
+ * research adds new features at the end of its list (204 in Strom Research
+ * 1.39, more since: a limit of 200 kept the first ones and lost the devices'
+ * `device.*` and `diary.houses`), so this leaves room for years.
  */
-export const MAX_STATUS_FEATURES = 200;
+export const MAX_STATUS_FEATURES = 1000;
+
+/** A feature's name as the research says it. */
+const STATUS_FEATURE = /^[a-z][a-zA-Z0-9.-]{0,40}$/;
+
+/**
+ * `/status.features`: the valid names in the research's order, at most
+ * MAX_STATUS_FEATURES; invalid items are left out before the limit counts
+ * (junk never pushes a real feature past it). Not a list: null.
+ */
+export function sanitizeStatusFeatures(value: unknown): string[] | null {
+    if (!Array.isArray(value)) return null;
+    const out: string[] = [];
+    for (const f of value) {
+        if (out.length >= MAX_STATUS_FEATURES) break;
+        if (typeof f === 'string' && STATUS_FEATURE.test(f)) out.push(f);
+    }
+    return out;
+}
 
 /** The bridge status. Untrusted input: every field is checked. */
 /** `/status.features` (Strom Research 1.35): the bridge says the links it took (`handoffs`), the proof that a link opened. */
@@ -6156,8 +6176,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
     // `tree` is `{ id, name }` (the live bridge) or the id itself with the
     // name beside it (the send bridge).
     const tree = asRecord(r.tree);
-    const features = Array.isArray(r.features)
-        ? r.features.slice(0, MAX_STATUS_FEATURES).filter((f): f is string => typeof f === 'string' && /^[a-z][a-zA-Z0-9.-]{0,40}$/.test(f)) : null;
+    const features = sanitizeStatusFeatures(r.features);
     return {
         treeId: normalizeResearchId(tree ? tree.id : r.tree),
         name: cleanText(tree?.name ?? r.name, MAX_NAME),
