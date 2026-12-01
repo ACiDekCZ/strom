@@ -8525,6 +8525,7 @@ class TreeRendererClass {
         };
         layer('tl-overlay-box', over);
         layer('tl-underlay-box', under);
+        this.syncTimelineSticky();
         // An age at a line covers no event label (spec 128 §8): the label under it waits while the age stands there.
         d.body.querySelectorAll('.is-under-age').forEach(el => el.classList.remove('is-under-age'));
         const ages = [...d.body.querySelectorAll<SVGTextElement>(':scope > .tl-overlay-box .tl-age')].map(a => a.getBoundingClientRect());
@@ -8725,6 +8726,9 @@ class TreeRendererClass {
         layer.setAttribute('visibility', stuck ? 'visible' : 'hidden');
         layer.setAttribute('transform', stuck ? `translate(0 ${dy.toFixed(1)})` : '');
         d.container.classList.toggle('tl-stuck', stuck);
+        // The line of time's layer (its ages of the rows scrolled under it) stops at the stuck layer's edge.
+        const over = d.body.querySelector<HTMLElement>(':scope > .tl-overlay-box');
+        if (over) over.style.clipPath = stuck ? `inset(${(dy + this.timelineStickyHeight() + 2).toFixed(1)}px 0 0 0)` : '';
     }
 
     /**

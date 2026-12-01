@@ -327,6 +327,17 @@ test.describe('a desktop (1440)', () => {
         await expect(layer).not.toHaveAttribute('visibility', 'hidden');
         const [lb, bar] = await Promise.all([layer.boundingBox(), page.locator('#timeline-toolbar').boundingBox()]);
         expect(Math.abs(lb!.y - (bar!.y + bar!.height))).toBeLessThanOrEqual(2);
+        // A pinned year: the ages of the rows scrolled under the stuck layer are clipped at its edge, not drawn over it.
+        await page.evaluate(() => window.Strom.TreeRenderer.pinTimelineYear(1880));
+        const over = page.locator('#timeline-container .tl-body > .tl-overlay-box');
+        await expect(over).toHaveCount(1);
+        const clip = await over.evaluate(el => {
+            const m = /inset\(([\d.]+)px/.exec(el.style.clipPath);
+            return m ? el.getBoundingClientRect().top + Number(m[1]) : null;
+        });
+        const lb2 = (await layer.boundingBox())!;
+        expect(clip).not.toBeNull();
+        expect(clip!).toBeGreaterThanOrEqual(lb2.y + lb2.height - 1);
     });
 });
 
