@@ -17,7 +17,7 @@
 import type { HouseId, HouseUserData, PersonId, StromData } from './types.js';
 import { yearOf } from './dates.js';
 import {
-    bareOffers, coupleEventKind, compareHouses, factHouse, forEachPlaceFact, houseHasNumber, houseKey, knownStreets, placeKey,
+    bareOffers, coupleEventKind, compareHouses, factHouse, forEachPlaceFact, houseHasNumber, houseKey, knownStreets, placeKey, sameHouseNumber,
     townOfPlace, type PlaceFact,
 } from './places.js';
 import type { KnownStreets } from './streets.js';
@@ -584,6 +584,8 @@ export function withResearchNumbers(house: Pick<TreeHouse, 'id' | 'numbers'>, re
         if (!text || n.proposed) continue;
         const key = houseKey(text);
         if (have.has(key) || user?.split?.includes(`${town}|${key}`)) continue;
+        // The tree's number written without its street ("2" of "Pivovarská 2"): the same number, not another.
+        if (house.numbers.some(m => sameHouseNumber(m.house, text))) continue;
         have.add(key);
         const from = yearOf(n.from) ?? undefined;
         const to = yearOf(n.to) ?? undefined;

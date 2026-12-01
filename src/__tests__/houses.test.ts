@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
     collectHouses, hasNumberedHouse, houseContext, houseFacts, houseIdOf, houseInteresting, houseOfFact, housesFor,
-    isOverThreshold, keepHouses, sanitizeHouses, withResearchNumbers,
+    isOverThreshold, keepHouses, sanitizeHouses, withResearchNumbers, type TreeHouse,
 } from '../houses.js';
 import { houseKey, placeKey } from '../places.js';
 import type { HouseUserData, Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
@@ -227,6 +227,11 @@ describe('numbers from the research', () => {
         expect(numbers.map(n => [n.house, n.source])).toEqual([
             ['čp. 7', 'research'], ['čp. 9', 'merge'], ['čp. 16', 'tree'],
         ]);
+    });
+
+    it('a number the tree has with its street is not added again without it (spec 145 T11)', () => {
+        const h = { id: 'hvozdnice|koprivna 12' as TreeHouse['id'], numbers: [{ house: 'Kopřivná 12', source: 'tree' as const }] };
+        expect(withResearchNumbers(h, [{ number: '12' }, { number: '88', from: '1947' }]).map(n => n.house)).toEqual(['88', 'Kopřivná 12']);
     });
 });
 

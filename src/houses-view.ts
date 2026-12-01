@@ -6,7 +6,7 @@
  */
 
 import type { HouseId, HouseUserData, PersonId, StromData } from './types.js';
-import { compareHouses, houseIsStreet, houseKey, placeKey } from './places.js';
+import { compareHouses, houseIsStreet, houseKey, placeKey, sameHouseNumber } from './places.js';
 import { foldSearch } from './history-manage.js';
 import type { HouseNumber, TreeHouse } from './houses.js';
 
@@ -187,6 +187,8 @@ export function houseFormerNumbers(house: Pick<TreeHouse, 'text'>, numbers: read
         const key = houseKey(n.house);
         if (seen.has(key)) continue;
         seen.add(key);
+        // Today's number written without its street ("2" of "Pivovarská 2") is no former one (145 T11).
+        if (sameHouseNumber(n.house, house.text)) continue;
         out.push(houseIsStreet(n.house) ? n.house.trim() : key);
     }
     return out;

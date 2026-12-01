@@ -186,6 +186,17 @@ describe('the list of the window', () => {
         expect(houseFormerNumbers({ text: 'čp. 3' }, [{ house: 'Kopřivná 12', source: 'tree' }, { house: 'čp. 3', source: 'tree' }]))
             .toEqual(['Kopřivná 12']);
     });
+
+    it('today\'s number written without its street is no former one: never "Kopřivná 12 (formerly 12)" (spec 145 T11)', () => {
+        const own = { text: 'Kopřivná 12' };
+        expect(houseFormerNumbers(own, [{ house: 'Kopřivná 12', source: 'tree' }, { house: '12', source: 'research' }])).toEqual([]);
+        expect(houseFormerNumbers(own, [{ house: 'čp. 12', source: 'merge' }, { house: 'Kopřivná 12', source: 'tree' }])).toEqual([]);
+        // A different number stays, and so does the same number in another street.
+        expect(houseFormerNumbers(own, [{ house: '88', source: 'research' }, { house: 'Kopřivná 12', source: 'tree' }, { house: '12', source: 'research' }]))
+            .toEqual(['88']);
+        expect(houseFormerNumbers(own, [{ house: 'Lipová 12', source: 'merge' }])).toEqual(['Lipová 12']);
+        expect(houseFormerNumbers({ text: 'čp. 12' }, [{ house: 'Kopřivná 12', source: 'research' }])).toEqual([]);
+    });
 });
 
 describe('merge and split as written into StromData.houses', () => {

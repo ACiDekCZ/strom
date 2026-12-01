@@ -515,6 +515,18 @@ export function houseKey(text: string): string {
     return o.street ? `${o.street} ${o.rest}` : o.rest;
 }
 
+/**
+ * Two house texts naming the same number: the same `houseKey`, or one written without its street ("2", "čp. 2")
+ * and the other with it ("Pivovarská 2"), the number alike. Two streets ("Pivovarská 2", "Nádražní 2") differ.
+ */
+export function sameHouseNumber(a: string, b: string): boolean {
+    if (houseKey(a) === houseKey(b)) return true;
+    const x = houseOrder(a);
+    const y = houseOrder(b);
+    if (x.cls === 2 || y.cls === 2) return false;
+    return (x.cls === 0 || y.cls === 0) && x.rest === y.rest;
+}
+
 const houseCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /**
