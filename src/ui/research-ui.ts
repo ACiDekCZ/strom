@@ -54,7 +54,7 @@ import { generalQueueCount, lineRunGroups, lineRunOf, linesWithRun, liveRuns, qu
 import { isDesktop, isMobile } from '../breakpoints.js';
 import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } from './live-panel-working-only.js';
 import {
-    readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, fingerprintLike,
+    readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, fingerprintLike, isCurrentFingerprint,
     decideResearchOpen, stabilizeIds, keepContacts, keepEventShares, keepTitles, keepMarriedSurname, keepMarriageOrder, keepSurnameVariants, keepLineageOverrides, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
     sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
     humanizeChange, isGedcomFileName, isSafariBrowser,
@@ -140,7 +140,7 @@ import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, TREE_GED_TIMEOUT_MS, type TreeReplyHeads } from '../research-tree-file.js';
 import { addHeldImages, findImageRefs, findNamedFileShas, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
-import { pooledIds } from '../media-pool.js';
+import { arrivedPoolIds, poolArrivedImages, pooledIds } from '../media-pool.js';
 import { POOL_REF, poolIdOf } from '../image-ref.js';
 import { onImagesInterned } from '../image-intern.js';
 import { registerMemoryImages } from '../pool-memory.js';
@@ -1537,6 +1537,7 @@ onImagesInterned((treeId, map) => {
     if (load && load.treeId === treeId) load.internArrived(map);
 });
 registerMemoryImages(heldImageIds);
+registerMemoryImages(arrivedPoolIds);
 
 /** The images coming after a tree stop when another tree opens (wired once). */
 let imageLoadsWired = false;
@@ -4159,19 +4160,27 @@ export const researchUiMethods = uiModule({
                 currentTreeId: () => DataManager.getCurrentTreeId(),
                 write: (id, fills) => {
                     const link = TreeManager.getTreeMetadata(id as TreeId)?.research;
-                    const before = contentFingerprint(DataManager.getData());
-                    const inStep = !!link?.fingerprint && fingerprintLike(DataManager.getData(), link.fingerprint) === link.fingerprint;
+                    const linkFp = link?.fingerprint;
+                    // Only the fingerprints used, each once (a tree's fingerprint per batch of photos was most of
+                    // what the page made while they came, spec 159): the link's in the current format is the content's.
+                    const current = !linkFp || isCurrentFingerprint(linkFp);
+                    const backupFp = researchAutoState(id).loadBackup?.fingerprint;
+                    const before = backupFp || (linkFp && current) ? contentFingerprint(DataManager.getData()) : null;
+                    const inStep = !!linkFp && (current ? before : fingerprintLike(DataManager.getData(), linkFp)) === linkFp;
                     const written = DataManager.writeArrivedImages(id as TreeId, fills) ?? [];
                     if (!written.length) return written;
-                    const after = contentFingerprint(DataManager.getData());
-                    // Images coming are no change: the tree in step with the research stays so, and the load stays undoable.
-                    if (inStep && link?.fingerprint) TreeManager.patchResearchLink(id as TreeId, { fingerprint: fingerprintLike(DataManager.getData(), link.fingerprint) });
                     const backup = researchAutoState(id).loadBackup;
-                    if (backup?.fingerprint === before) patchResearchAutoState(id, { loadBackup: { ...backup, fingerprint: after } });
+                    const followBackup = !!before && backup?.fingerprint === before;
+                    const after = followBackup || (inStep && current) ? contentFingerprint(DataManager.getData()) : null;
+                    // Images coming are no change: the tree in step with the research stays so, and the load stays undoable.
+                    if (inStep && linkFp) TreeManager.patchResearchLink(id as TreeId, { fingerprint: current ? after! : fingerprintLike(DataManager.getData(), linkFp) });
+                    if (followBackup && backup) patchResearchAutoState(id, { loadBackup: { ...backup, fingerprint: after! } });
                     // No redraw: the cards take the images in place (strom:images-arrived, TreeRenderer.updateCardImages).
                     return written;
                 },
                 store: id => DataManager.storeArrivedImages(id as TreeId),
+                // Into the pool as they come: the tree holds their references, never their text (spec 159).
+                pool: images => poolArrivedImages(images, SettingsManager.isEncryptionEnabled()),
                 emit: windowEmit,
                 // The images held for the research's next file grow by them (a reload asks no more for them).
                 arrived: images => { if (researchId) addHeldImages(researchId, images); },

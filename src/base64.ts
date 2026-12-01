@@ -17,6 +17,45 @@ export function bytesToBase64(bytes: Uint8Array): string {
     return btoa(parts.join(''));
 }
 
+const B64_CODES = new TextEncoder().encode('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/');
+
+/** Length of the canonical base64 of `n` bytes. */
+export function base64Length(n: number): number {
+    return Math.ceil(n / 3) * 4;
+}
+
+/**
+ * The canonical base64 of `bytes` written as ASCII into `out` from `at` (the
+ * same characters as bytesToBase64, never a string: a photo's data URL as
+ * bytes for its hash, spec 159). Returns the index after the last one.
+ */
+export function base64AsciiInto(bytes: Uint8Array, out: Uint8Array, at: number): number {
+    const n = bytes.length;
+    const whole = n - (n % 3);
+    let o = at;
+    for (let i = 0; i < whole; i += 3) {
+        const v = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+        out[o++] = B64_CODES[v >>> 18];
+        out[o++] = B64_CODES[(v >>> 12) & 63];
+        out[o++] = B64_CODES[(v >>> 6) & 63];
+        out[o++] = B64_CODES[v & 63];
+    }
+    if (n - whole === 1) {
+        const v = bytes[whole] << 16;
+        out[o++] = B64_CODES[v >>> 18];
+        out[o++] = B64_CODES[(v >>> 12) & 63];
+        out[o++] = 0x3d;
+        out[o++] = 0x3d;
+    } else if (n - whole === 2) {
+        const v = (bytes[whole] << 16) | (bytes[whole + 1] << 8);
+        out[o++] = B64_CODES[v >>> 18];
+        out[o++] = B64_CODES[(v >>> 12) & 63];
+        out[o++] = B64_CODES[(v >>> 6) & 63];
+        out[o++] = 0x3d;
+    }
+    return o;
+}
+
 export function base64ToBytes(b64: string): Uint8Array {
     const native = (Uint8Array as unknown as NativeFromBase64).fromBase64;
     if (typeof native === 'function') return native(b64);

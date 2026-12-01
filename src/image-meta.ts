@@ -13,7 +13,7 @@
  * give for the data URL, so fingerprints stay the same.
  */
 
-import { dataUrlTextByteSize as dataUrlByteSize, dataUrlTextImageSize as dataUrlImageSize } from './data-url-size.js';
+import { dataUrlTextByteSize as dataUrlByteSize, dataUrlTextImageSize as dataUrlImageSize, imageSizeOfBytes, IMAGE_SIZE_HEAD_BYTES } from './data-url-size.js';
 import { isPoolRef, poolIdOf } from './image-ref.js';
 import { base64ToBytes } from './base64.js';
 import { sha256Bytes } from './sha256.js';
@@ -69,6 +69,30 @@ function textImageToken(url: string): string {
 }
 
 /** FNV-1a over every `step`-th character of `text` from `start`. */
+/** textImageToken of a data URL given as its ASCII bytes. */
+function asciiImageToken(text: Uint8Array): string {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 16) {
+        h ^= text[i];
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    for (let i = Math.max(0, text.length - 64); i < text.length; i++) {
+        h ^= text[i];
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return `\u0000img:${text.length}:${(h >>> 0).toString(36)}`;
+}
+
+/** fnvHash of a text given as its ASCII bytes. */
+function asciiFnvHash(text: Uint8Array, start: number, step: number, seed: number): number {
+    let h = seed >>> 0;
+    for (let i = start; i < text.length; i += step) {
+        h ^= text[i];
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h;
+}
+
 export function fnvHash(text: string, start: number, step: number, seed: number): number {
     let h = seed >>> 0;
     for (let i = start; i < text.length; i += step) {
@@ -150,6 +174,29 @@ export async function computeImageMeta(url: string, bytes?: Uint8Array | null, s
     const raw = head.endsWith(';base64,') ? (bytes ?? base64Bytes(url)) : null;
     // `sha`: the hash of exactly these bytes, already checked (an image of the research's bridge).
     if (raw) meta.sha = sha && bytes ? sha : hex(await sha256Bytes(raw));
+    return meta;
+}
+
+/**
+ * computeImageMeta of an image that came from the bridge, from its data URL
+ * as ASCII bytes (`text`: `head` and the canonical base64 of `bytes`), its
+ * bytes and their checked hash: the same entry, without the data URL as a
+ * string (spec 159: building and searching that string copied every photo
+ * twice more while a tree's photos came).
+ */
+export function computeArrivedImageMeta(text: Uint8Array, head: string, bytes: Uint8Array, sha: string): ImageMeta {
+    const sample = asciiFnvHash(text, 0, 64, 0x811c9dc5);
+    const tail = asciiFnvHash(text, Math.max(0, text.length - 64), 1, sample);
+    const meta: ImageMeta = {
+        len: text.length,
+        head,
+        bytes: bytes.byteLength,
+        token: asciiImageToken(text),
+        mtok: `${text.length.toString(36)}.${tail.toString(36)}`,
+    };
+    const size = imageSizeOfBytes(bytes.subarray(0, IMAGE_SIZE_HEAD_BYTES));
+    if (size) { meta.w = size.w; meta.h = size.h; }
+    if (head.endsWith(';base64,')) meta.sha = sha;
     return meta;
 }
 

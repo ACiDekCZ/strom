@@ -24,11 +24,11 @@
 
 import { StorageManager } from './storage.js';
 import { CryptoSession, EncryptedData } from './crypto.js';
-import { bytesToBase64, base64ToBytes, canonicalBase64Bytes } from './base64.js';
+import { bytesToBase64, base64ToBytes, canonicalBase64Bytes, base64AsciiInto, base64Length } from './base64.js';
 import { sha256Bytes } from './sha256.js';
 import { HEAVY_WORKERS } from './heavy-work.js';
 import { takeKnownImage } from './known-image-bytes.js';
-import { computeImageMeta, imageMetaOf, setImageMeta, noteImageMeta, noteOwnImages, headMime, type ImageMeta, type ImageMetaRecord } from './image-meta.js';
+import { computeImageMeta, computeArrivedImageMeta, imageMetaOf, setImageMeta, noteImageMeta, noteOwnImages, headMime, type ImageMeta, type ImageMetaRecord } from './image-meta.js';
 
 /** Strings at least this long starting with "data:" go to the pool. */
 export const POOL_MIN_LENGTH = 1024;
@@ -128,23 +128,39 @@ export async function seedPoolScope(scope: string, urlsById: Map<string, string>
     idCaches.set(scope, { pepper: pepperKey, ids });
 }
 
+/** The content id of the data URL `url` (`pepper`: with encryption on). */
+async function contentIdOf(url: string, pepper: Uint8Array | null): Promise<string> {
+    const text = new TextEncoder().encode(url);
+    let input: Uint8Array = text;
+    if (pepper) {
+        input = new Uint8Array(pepper.length + text.length);
+        input.set(pepper);
+        input.set(text, pepper.length);
+    }
+    const digest = await sha256Bytes(input);
+    return (pepper ? 'e:' : 'p:') + hex(digest, 20);
+}
+
+/**
+ * The data URL `head` + canonical base64 of `bytes` as ASCII bytes, after
+ * `pepper` when there is one: what contentIdOf hashes, built without the
+ * data URL as a string. `text` is the data URL's part (a view).
+ */
+function dataUrlAscii(head: string, bytes: Uint8Array, pepper: Uint8Array | null): { input: Uint8Array; text: Uint8Array } {
+    const p = pepper?.length ?? 0;
+    const input = new Uint8Array(p + head.length + base64Length(bytes.length));
+    if (pepper) input.set(pepper);
+    for (let i = 0; i < head.length; i++) input[p + i] = head.charCodeAt(i);
+    base64AsciiInto(bytes, input, p + head.length);
+    return { input, text: input.subarray(p) };
+}
+
 async function contentIds(urls: Set<string>, encrypted: boolean, scope: string): Promise<Map<string, string>> {
     const pepper = encrypted ? await CryptoSession.contentPepper() : null;
     const pepperKey = pepper ? hex(pepper.buffer as ArrayBuffer, pepper.byteLength) : 'plain';
     const cached = idCaches.get(scope);
     const previous = cached?.pepper === pepperKey ? cached.ids : new Map<string, string>();
-    const encoder = new TextEncoder();
-    const idOf = async (url: string): Promise<string> => {
-        const text = encoder.encode(url);
-        let input: Uint8Array = text;
-        if (pepper) {
-            input = new Uint8Array(pepper.length + text.length);
-            input.set(pepper);
-            input.set(text, pepper.length);
-        }
-        const digest = await sha256Bytes(input);
-        return (encrypted ? 'e:' : 'p:') + hex(digest, 20);
-    };
+    const idOf = (url: string): Promise<string> => contentIdOf(url, pepper);
     // The new ones a few at a time: without WebCrypto each goes to a worker of its own (sha256Bytes).
     const fresh = new Map<string, string>();
     const todo = [...urls].filter(url => !previous.has(url));
@@ -180,7 +196,9 @@ async function encodeMedia(url: string, encrypted: boolean): Promise<{ record: S
     const sha = taken?.sha ? { sha: taken.sha } : {};
     if (encrypted) {
         const enc = await CryptoSession.encrypt(url);
-        return { record: { encrypted: enc }, size: enc.data.length, ...(known ? { bytes: known, ...sha } : {}) };
+        // Only its checked hash known: the bytes are decoded for the catalog entry anyway (not hashed again).
+        const bytes = known ?? (taken?.sha ? canonicalBase64Bytes(url.slice(url.indexOf(',') + 1)) ?? undefined : undefined);
+        return { record: { encrypted: enc }, size: enc.data.length, ...(bytes ? { bytes, ...sha } : {}) };
     }
     const comma = url.indexOf(',');
     const head = url.slice(0, comma + 1);
@@ -188,7 +206,7 @@ async function encodeMedia(url: string, encrypted: boolean): Promise<{ record: S
     // Only bytes that give back exactly the same text are stored as bytes.
     if (known) return { record: { head, bytes: ownBuffer(known) }, size: known.byteLength, bytes: known, ...sha };
     const bytes = canonicalBase64Bytes(url.slice(comma + 1));
-    if (bytes) return { record: { head, bytes: ownBuffer(bytes) }, size: bytes.byteLength, bytes };
+    if (bytes) return { record: { head, bytes: ownBuffer(bytes) }, size: bytes.byteLength, bytes, ...sha };
     return { record: { text: url }, size: url.length };
 }
 
@@ -282,6 +300,72 @@ export async function storeImages(urls: Set<string>, encrypted: boolean, scope: 
     return { ids, media, meta };
 }
 
+/**
+ * Images put into the pool by poolArrivedImages that no stored record named
+ * yet: the tree in memory names them (research-ui.ts registers them with the
+ * cleanup's memory), and a save naming them lets them go.
+ */
+const arrivedIds = new Set<string>();
+
+/** The ids of images put into the pool as they came that no stored record named yet (the cleanup's memory). */
+export function arrivedPoolIds(): Iterable<string> {
+    return arrivedIds;
+}
+
+/**
+ * Images that came from a research's bridge (checked against their hash, spec
+ * 116) put into the pool at once, as a save would put their data URLs (the
+ * same content ids, records and catalog entries, `sha` their checked hash):
+ * the tree takes their references, so no copy of their text is held while
+ * they come (spec 159). Returns sha → reference. Takes the pool lock; throws
+ * when they cannot be stored now (encryption on and locked, the storage full):
+ * the caller keeps their data URLs as before.
+ */
+export async function poolArrivedImages(images: readonly { sha: string; mime: string; bytes: Uint8Array; b64?: string }[], encrypted: boolean): Promise<Map<string, string>> {
+    return withPoolLock(async () => {
+        const pepper = encrypted ? await CryptoSession.contentPepper() : null;
+        const stored = new Set(await StorageManager.keys('media'));
+        const out = new Map<string, string>();
+        const media: Record<string, number> = {};
+        let batch: { store: 'media'; key: string; value: StoredMedia }[] = [];
+        let batchBytes = 0;
+        const writeBatch = async (): Promise<void> => {
+            if (!batch.length) return;
+            const writes = batch;
+            batch = [];
+            batchBytes = 0;
+            await StorageManager.setTogether(writes);
+            for (const w of writes) sizeOfStored.set(w.key, media[w.key]);
+        };
+        for (const img of images) {
+            const head = `data:${img.mime};base64,`;
+            // The id is the hash of the data URL (its base64 canonical: as the bridge sent it, ArrivedImage.b64),
+            // taken from its ASCII bytes: never a string of the photo, but for the encrypted record's cipher.
+            const { input, text } = dataUrlAscii(head, img.bytes, pepper);
+            const id = (pepper ? 'e:' : 'p:') + hex(await sha256Bytes(input), 20);
+            if (media[id] === undefined) {
+                if (stored.has(id)) {
+                    media[id] = sizeOfStored.get(id) ?? img.bytes.byteLength;
+                } else {
+                    const record: StoredMedia = encrypted
+                        ? { encrypted: await CryptoSession.encrypt(new TextDecoder('latin1').decode(text)) }
+                        : { head, bytes: ownBuffer(img.bytes) };
+                    media[id] = storedSize(record);
+                    batch.push({ store: 'media', key: id, value: record });
+                    batchBytes += media[id];
+                    if (batchBytes >= MEDIA_BATCH_BYTES || batch.length >= MEDIA_BATCH_COUNT) await writeBatch();
+                }
+                if (!imageMetaOf(id)) setImageMeta(id, computeArrivedImageMeta(text, head, img.bytes, img.sha));
+            }
+            out.set(img.sha, POOL_REF + id);
+            arrivedIds.add(id);
+        }
+        await writeBatch();
+        noteOwnImages(media);
+        return out;
+    });
+}
+
 /** Images re-stored under the other kind of id per batch (poolImages: one batch in memory at a time). */
 const CONVERT_BATCH_COUNT = 32;
 
@@ -299,6 +383,8 @@ const CONVERT_BATCH_COUNT = 32;
  */
 export async function poolImages(urls: Set<string>, refIds: ReadonlySet<string>, encrypted: boolean, scope: string): Promise<PooledImages> {
     const out = await storeImages(urls, encrypted, scope);
+    // Named by the record about to be written: no longer held only by memory.
+    for (const id of refIds) arrivedIds.delete(id);
     if (refIds.size === 0) return out;
     const kind = encrypted ? 'e:' : 'p:';
     const stored = new Set(await StorageManager.keys('media'));

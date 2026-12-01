@@ -25,12 +25,13 @@
 import type { Attachment, MediaPlace, PartnershipId, PersonId, PortraitSource, SourceExcerpt, StromData } from './types.js';
 import { personSourceIds } from './model-values.js';
 import {
-    IMAGE_BATCH, IMAGE_CONCURRENCY, ImageBatchFailed, fetchImageBatch, isPendingImageUrl, pendingImageOf, pendingImageUrl,
-    type ImageFailReason, type ImageFetchDeps, type ImageRef,
+    IMAGE_ASK_BYTES, IMAGE_BATCH, ImageBatchFailed, arrivedImageUrl, fetchImageBatch, imageConcurrency, isPendingImageUrl, pendingImageOf, pendingImageUrl,
+    type ArrivedImage, type ImageFailReason, type ImageFetchDeps, type ImageRef,
 } from './research-image-refs.js';
 import { imageSizeFromDataUrl } from './excerpts.js';
 import { dataUrlByteSize } from './photo.js';
 import { portraitSourceHolds } from './validation.js';
+import { isPoolRef } from './image-ref.js';
 
 export type { ImageFailReason } from './research-image-refs.js';
 
@@ -145,8 +146,8 @@ export interface ImageLoadSnapshot {
 
 // ==================== TAKING THE STAND-INS OUT ====================
 
-/** Is `url` a real image (no stand-in)? */
-const realImage = (url: unknown): url is string => typeof url === 'string' && url.startsWith('data:') && !isPendingImageUrl(url);
+/** Is `url` a real image (no stand-in): a data URL, or a pooled image's reference (an image that came goes into the pool at once, spec 159)? */
+const realImage = (url: unknown): url is string => typeof url === 'string' && (isPoolRef(url) || (url.startsWith('data:') && !isPendingImageUrl(url)));
 
 function refOf(url: string, refs?: ReadonlyMap<string, ImageRef>): ImageRef {
     const p = pendingImageOf(url)!;
@@ -574,6 +575,13 @@ export interface ImageLoadDeps {
     emit(type: string, detail: unknown): void;
     /** Images came and were checked (the images held for the research grow, spec 116). */
     arrived?(images: ReadonlyMap<string, string>): void;
+    /**
+     * Put images that came into the image pool now (spec 159): their
+     * references by hash (one missing: its data URL goes into the tree). The
+     * references are held in memory until a stored record names them
+     * (media-pool.ts poolArrivedImages).
+     */
+    pool?(images: readonly ArrivedImage[]): Promise<ReadonlyMap<string, string>>;
 }
 
 interface Item extends PendingImage {
@@ -604,6 +612,8 @@ export interface ImageLoadOptions {
     firstBatch?: number;
     batch?: number;
     concurrency?: number;
+    /** Image bytes asked at once, as far as their sizes are known (IMAGE_ASK_BYTES). */
+    askBytes?: number;
     /** Store after this many characters of images came (IMAGE_STORE_CHARS). */
     storeChars?: number;
 }
@@ -843,7 +853,7 @@ export class ImageLoadQueue {
 
     private pump(): void {
         if (this.aborted) return;
-        const concurrency = this.o.concurrency ?? IMAGE_CONCURRENCY;
+        const concurrency = this.o.concurrency ?? imageConcurrency(this.o.url, this.o.deps.fetch);
         while (this.running < concurrency && this.waiting.length) {
             // A store still landing and as much come again: no more asked until it landed (memory).
             if (this.storing && this.unstoredChars >= this.storeChars()) return;
@@ -852,7 +862,7 @@ export class ImageLoadQueue {
                 return;
             }
             const size = this.batches === 0 ? (this.o.firstBatch ?? IMAGE_FIRST_BATCH) : (this.o.batch ?? IMAGE_BATCH);
-            const shas = this.waiting.splice(0, Math.max(1, Math.min(size, IMAGE_BATCH)));
+            const shas = this.waiting.splice(0, this.batchLength(Math.max(1, Math.min(size, IMAGE_BATCH))));
             this.batches++;
             this.running++;
             for (const s of shas) this.inFlight.add(s);
@@ -863,6 +873,26 @@ export class ImageLoadQueue {
                 this.settle();
             });
         }
+    }
+
+    /**
+     * How many of the waiting hashes the next ask takes: at most `max`, and
+     * as far as their sizes are known no more than IMAGE_ASK_BYTES (always
+     * one) — a small answer at a time (spec 159).
+     */
+    private batchLength(max: number): number {
+        const limit = this.o.askBytes ?? IMAGE_ASK_BYTES;
+        let n = 0;
+        let size = 0;
+        for (const sha of this.waiting) {
+            if (n >= max) break;
+            const k = this.bySha.get(sha)?.[0];
+            const bytes = (k ? this.items.get(k)?.ref.bytes : 0) ?? 0;
+            if (n > 0 && size + bytes > limit) break;
+            size += bytes;
+            n++;
+        }
+        return Math.max(1, n);
     }
 
     private async runBatch(shas: string[]): Promise<void> {
@@ -893,8 +923,13 @@ export class ImageLoadQueue {
             this.waiting = [...got.more.filter(s => this.bySha.has(s)), ...this.waiting];
         }
         this.fail(got.missing, 'missing');
+        const values = await this.valuesOf(got.images);
+        if (!this.current()) {
+            this.abort();
+            return;
+        }
         const fills: ImageFill[] = [];
-        for (const [sha, url] of got.images) {
+        for (const [sha, url] of values) {
             for (const k of this.bySha.get(sha) ?? []) {
                 const it = this.items.get(k);
                 if (it && it.state === 'pending') fills.push({ entry: it, url });
@@ -913,16 +948,41 @@ export class ImageLoadQueue {
                 this.drop(entry.key);
             }
         }
-        for (const [sha, url] of got.images) this.arrived.set(sha, url);
-        this.o.deps.arrived?.(got.images);
+        for (const [sha, url] of values) this.arrived.set(sha, url);
+        this.o.deps.arrived?.(values);
         if (keys.length) {
             this.unstored = true;
-            for (const { entry, url } of fills) if (written.has(entry.key)) this.unstoredChars += url.length;
+            // As many characters as their data URLs (a reference is short): the tree is stored as often as before.
+            for (const { entry } of fills) {
+                const img = got.images.get(entry.ref.sha);
+                if (written.has(entry.key) && img) this.unstoredChars += 'data:;base64,'.length + img.mime.length + 4 * Math.ceil(img.bytes.byteLength / 3);
+            }
             this.o.deps.emit(IMAGES_ARRIVED_EVENT, this.arrivedDetail(keys));
         }
         this.emitState();
         // Enough came: stored now (not after all of them), their references in memory from then on.
         if (!this.storing && this.unstoredChars >= this.storeChars() && this.current()) this.storeNow();
+    }
+
+    /**
+     * The images that came as the tree takes them: put into the image pool at
+     * once and named by their references (deps.pool) — the tree, the undo
+     * steps and the images held never hold their text (spec 159) — or, without
+     * a pool (or when it fails), their data URLs, as before.
+     */
+    private async valuesOf(images: ReadonlyMap<string, ArrivedImage>): Promise<Map<string, string>> {
+        const out = new Map<string, string>();
+        if (!images.size) return out;
+        let refs: ReadonlyMap<string, string> | null = null;
+        if (this.o.deps.pool) {
+            try {
+                refs = await this.o.deps.pool([...images.values()]);
+            } catch (err) {
+                console.warn('Images that came could not go into the pool now: kept as text until the tree is stored', err);
+            }
+        }
+        for (const [sha, img] of images) out.set(sha, refs?.get(sha) ?? arrivedImageUrl(img));
+        return out;
     }
 
     private storeChars(): number {

@@ -50,7 +50,10 @@ import { TreeManager } from '../tree-manager.js';
 import { SettingsManager } from '../settings.js';
 import { CryptoSession } from '../crypto.js';
 import { createSnapshot, deleteSnapshotsForTree, getSnapshotJson, totalSnapshotBytes } from '../snapshots.js';
-import { collectPoolGarbage, collectPoolGarbageLocked, withPoolLock, POOL_UNUSED_GRACE_MS, POOL_UNUSED_KEY } from '../media-pool.js';
+import { collectPoolGarbage, collectPoolGarbageLocked, withPoolLock, POOL_UNUSED_GRACE_MS, POOL_UNUSED_KEY, poolArrivedImages, arrivedPoolIds } from '../media-pool.js';
+import { poolIdOf } from '../image-ref.js';
+import { imageMetaOf } from '../image-meta.js';
+import { createHash } from 'node:crypto';
 import '../pool-memory.js';
 import { expandedData } from '../image-expand.js';
 import { StromData, TreeId, TreeMetadata } from '../types.js';
@@ -291,5 +294,41 @@ describe('base64 without the native typed-array methods', () => {
             if (saved[1]) ctor.fromBase64 = saved[1];
         }
         expect(bytesToBase64(bytes)).toBe(expected);
+    });
+});
+
+describe('images that came from the bridge go into the pool at once (spec 159)', () => {
+    const arrived = (url: string) => {
+        const b64 = url.slice(url.indexOf(',') + 1);
+        const bytes = new Uint8Array(Buffer.from(b64, 'base64'));
+        return { sha: createHash('sha256').update(bytes).digest('hex'), mime: 'image/jpeg', bytes, b64 };
+    };
+
+    for (const on of [false, true]) {
+        it(`${on ? 'encrypted' : 'plain'}: the records and ids a save of their data URLs makes; the tree stored with their references reads back whole`, async () => {
+            encryptionOn = on;
+            if (on) await CryptoSession.unlock('pool-password');
+            const urls = [image(1), image(2)];
+            const refs = await poolArrivedImages(urls.map(arrived), on);
+            const ids = urls.map(u => poolIdOf(refs.get(arrived(u).sha))!);
+            expect(ids.every(id => id.startsWith(on ? 'e:' : 'p:'))).toBe(true);
+            expect(images().sort()).toEqual([...ids].sort());
+            // The catalog knows them with their checked hash (the tree shows sizes without the bytes).
+            expect(imageMetaOf(ids[0])).toMatchObject({ len: urls[0].length, head: 'data:image/jpeg;base64,', sha: arrived(urls[0]).sha });
+            // Held by memory until a stored record names them (the cleanup keeps them meanwhile).
+            expect([...arrivedPoolIds()]).toEqual(expect.arrayContaining(ids));
+            // Another tree with the same pictures as data URLs: the same images, none written again.
+            await save('t2', tree('Bert', urls));
+            expect(images().sort()).toEqual([...ids].sort());
+            await save('t1', tree('Anna', urls.map(u => refs.get(arrived(u).sha)!)));
+            await expectReadsAs('t1', tree('Anna', urls));
+            expect([...arrivedPoolIds()].filter(id => ids.includes(id))).toEqual([]);
+        });
+    }
+
+    it('locked encryption: they cannot go in now (the caller keeps their data URLs)', async () => {
+        encryptionOn = true;
+        await expect(poolArrivedImages([arrived(image(5))], true)).rejects.toThrow();
+        expect(images()).toEqual([]);
     });
 });

@@ -401,7 +401,8 @@ export async function tunnel(req: TunnelRequest): Promise<TunnelAnswer> {
             throw e;
         }
         if (r.status === 200) {
-            const opened = await openAnswer(pairing.key, pairing.deviceId, envelope.n, r.json);
+            // The research's images come as their bytes (images-answer-binary.ts), never as text on the page.
+            const opened = await openAnswer(pairing.key, pairing.deviceId, envelope.n, r.json, inner.m === 'POST' && inner.p === 'images');
             if (!opened) {
                 const err = new GatewayError('device.answer', 200, {}, r.elapsed);
                 report({ ok: false, error: err });
@@ -442,15 +443,16 @@ export const OFF_THREAD_ANSWER_CHARS = 64 * 1024;
  * phone for each part of a research's images, the page frozen meanwhile — a
  * small one, or any when no worker starts, here. Null when it does not open.
  */
-async function openAnswer(key: Uint8Array, deviceId: string, nonce: string, envelope: unknown): Promise<OpenedAnswer> {
+async function openAnswer(key: Uint8Array, deviceId: string, nonce: string, envelope: unknown, images = false): Promise<OpenedAnswer> {
     const c = (envelope as { c?: unknown } | null)?.c;
+    const flag = images ? { images: true } : {};
     if (typeof c === 'string' && c.length >= OFF_THREAD_ANSWER_CHARS && canWorkOffThread()) {
         try {
-            const r = await runOffThread({ op: 'open-answer', key, deviceId, nonce, envelope });
+            const r = await runOffThread({ op: 'open-answer', key, deviceId, nonce, envelope, ...flag });
             if ('answer' in r) return r.answer;
         } catch { /* opened here */ }
     }
-    const { result } = await runHeavyJob({ op: 'open-answer', key, deviceId, nonce, envelope });
+    const { result } = await runHeavyJob({ op: 'open-answer', key, deviceId, nonce, envelope, ...flag });
     return 'answer' in result ? result.answer : null;
 }
 

@@ -35,7 +35,8 @@
  */
 
 import { base64ToBytes, bytesToBase64, canonicalBase64Bytes } from './base64.js';
-import { rememberImageBytes, forgetImageBytes } from './known-image-bytes.js';
+import { rememberImageSha, forgetImageBytes } from './known-image-bytes.js';
+import { IMAGES_BINARY_TYPE, unpackImagesAnswer, type AnswerImage } from './images-answer-binary.js';
 import { sha256Bytes } from './sha256.js';
 import { imageMetaOf } from './image-meta.js';
 import { isPoolRef, poolIdOf } from './image-ref.js';
@@ -52,15 +53,28 @@ export const IMAGE_BATCH = 500;
 /** Asks in flight at once (the bridge recommends 2–3). */
 export const IMAGE_CONCURRENCY = 2;
 /**
- * Image bytes asked at once when the file says their sizes (`_BYTES`): an
- * answer this big fits into one of the bridge's (≤ 8 MB with the base64), so
- * the asks go side by side from the start — the next one on its way while one
- * is opened and checked — instead of one after another through `more`.
+ * Asks in flight at once through a sealed channel (a device's tunnel): each
+ * answer is opened in a worker of its own, and two big ones side by side
+ * doubled what a phone's page held while its photos came (spec 159).
  */
-export const IMAGE_ASK_BYTES = 6 * 1024 * 1024;
+export const IMAGE_SEALED_CONCURRENCY = 1;
+/**
+ * Image bytes asked at once when the file says their sizes (`_BYTES`): well
+ * under one of the bridge's answers (≤ 8 MB with the base64), so the asks go
+ * side by side from the start instead of one after another through `more`,
+ * and each answer with its copies on the way (the gateway's envelope, the
+ * opened text, the bytes) stays small — a phone's page held over 1 GB with
+ * 6 MB asks (spec 159).
+ */
+export const IMAGE_ASK_BYTES = 2 * 1024 * 1024;
+
+/** Asks in flight at once to the bridge at `url`. */
+export function imageConcurrency(url: string, deps: Pick<ImageFetchDeps, 'sealed'>): number {
+    return deps.sealed?.(url) ? IMAGE_SEALED_CONCURRENCY : IMAGE_CONCURRENCY;
+}
 
 /** The hashes of `refs` in asks of at most IMAGE_BATCH and, as far as their sizes are said, IMAGE_ASK_BYTES. */
-function imageAsks(refs: Iterable<ImageRef>): string[][] {
+export function imageAsks(refs: Iterable<ImageRef>): string[][] {
     const asks: string[][] = [];
     let ask: string[] = [];
     let size = 0;
@@ -325,8 +339,11 @@ function dataUrlBytes(url: string): Uint8Array | null {
     }
 }
 
+/** An image of an answer: its base64 as the bridge sent it, or its bytes (an answer opened as bytes, images-answer-binary.ts). */
+type AnsweredImage = { sha: string; mime: string; data: string; bytes?: undefined } | (AnswerImage & { data?: undefined });
+
 interface ImagesAnswer {
-    images: { sha: string; mime: string; data: string }[];
+    images: AnsweredImage[];
     missing: string[];
     more: string[];
 }
@@ -391,6 +408,12 @@ async function askImagesAnswer(url: string, shas: string[], deps: ImageFetchDeps
     });
     if (res.status >= 500) throw new ImagesNotResolved(`HTTP ${res.status}`, true);
     if (!res.ok) throw new ImagesNotResolved(`HTTP ${res.status}`);
+    if ((res.headers?.get('content-type') ?? '').toLowerCase() === IMAGES_BINARY_TYPE) {
+        // Opened as bytes where it was opened (a device's tunnel): no text, no base64 here.
+        const bin = unpackImagesAnswer(await res.arrayBuffer());
+        if (!bin) throw new ImagesNotResolved('answer cut short', true);
+        return { images: bin.images, missing: bin.missing.map(x => x.toLowerCase()), more: bin.more.map(x => x.toLowerCase()) };
+    }
     let body: unknown;
     try {
         // An answer cut short is no JSON: asked again.
@@ -405,38 +428,59 @@ async function askImagesAnswer(url: string, shas: string[], deps: ImageFetchDeps
         throw new ImagesNotResolved('unexpected answer');
     }
     return {
-        images: b.images,
+        images: b.images as AnsweredImage[],
         missing: (b.missing ?? []).map(s => s.toLowerCase()),
         more: (b.more ?? []).map(s => s.toLowerCase()),
     };
 }
 
+/** An image that came from the bridge, checked against its hash: its type and bytes (its data URL only where one is wanted: arrivedImageUrl). */
+export interface ArrivedImage {
+    sha: string;
+    mime: string;
+    bytes: Uint8Array;
+    /** The base64 of the bytes as the bridge sent it, when canonical (the data URL then shares it). */
+    b64?: string;
+}
+
 /**
- * One image of an answer checked against what was asked: its data URL as
- * the file with its images in it would carry it, or null when its type is
- * not the one asked or its bytes do not give its hash.
+ * The data URL of an image that came, as the file with its images in it would
+ * carry it. Its checked hash is remembered for the store (known-image-bytes.ts:
+ * not hashed again; the bytes themselves are not kept, spec 159).
  */
-async function checkedImage(img: { sha: string; mime: string; data: string }, ref: ImageRef, deps: ImageFetchDeps, sealed = false): Promise<{ url: string } | { wrongType: true } | null> {
+export function arrivedImageUrl(img: ArrivedImage): string {
+    const url = `data:${img.mime};base64,${img.b64 ?? bytesToBase64(img.bytes)}`;
+    rememberImageSha(url, img.sha);
+    return url;
+}
+
+/**
+ * One image of an answer checked against what was asked: its bytes, or null
+ * when its bytes do not give its hash; `wrongType` when its type is not the
+ * one asked.
+ */
+async function checkedImage(img: AnsweredImage, ref: ImageRef, deps: ImageFetchDeps, sealed = false): Promise<ArrivedImage | { wrongType: true } | null> {
     const sha = ref.sha;
     const mime = img.mime.toLowerCase();
     if (mime !== ref.mime || !SAFE_IMAGE_MIME.test(mime)) return { wrongType: true };
-    // Canonical base64 (what the bridge sends) is kept as it came; any
-    // other is written anew from its bytes, as a file would carry it.
-    let bytes: Uint8Array | null = canonicalBase64Bytes(img.data);
-    const canonical = bytes !== null;
-    if (!bytes) {
-        try {
-            bytes = base64ToBytes(img.data);
-        } catch {
-            bytes = null;
+    let bytes: Uint8Array | null = img.bytes ?? null;
+    let b64: string | undefined;
+    if (img.data !== undefined) {
+        // Canonical base64 (what the bridge sends) is kept as it came; any
+        // other is written anew from its bytes, as a file would carry it.
+        bytes = canonicalBase64Bytes(img.data);
+        if (bytes) b64 = img.data;
+        else {
+            try {
+                bytes = base64ToBytes(img.data);
+            } catch {
+                bytes = null;
+            }
         }
     }
     // Through a sealed channel the research's own bytes: its hash taken as it named it (ImageFetchDeps.sealed).
     if (!bytes || (!sealed && await deps.sha256Hex(bytes) !== sha)) return null;
-    const dataUrl = `data:${mime};base64,${canonical ? img.data : bytesToBase64(bytes)}`;
-    // Storing the tree takes these checked bytes (and their hash) instead of decoding and hashing them again.
-    rememberImageBytes(dataUrl, bytes, sha);
-    return { url: dataUrl };
+    return { sha, mime, bytes, ...(b64 !== undefined ? { b64 } : {}) };
 }
 
 /**
@@ -469,7 +513,7 @@ export async function fetchImagesByHash(url: string, refs: readonly ImageRef[], 
             const got = await checkedImage(img, ref, deps, sealed);
             if (got && 'wrongType' in got) throw new ImagesNotResolved(`unexpected type ${img.mime}`);
             if (got) {
-                out.set(sha, got.url);
+                out.set(sha, arrivedImageUrl(got));
                 continue;
             }
             if (mismatched.has(sha)) throw new ImagesNotResolved(`image does not give its hash: ${sha}`);
@@ -485,7 +529,7 @@ export async function fetchImagesByHash(url: string, refs: readonly ImageRef[], 
 
     const running = new Set<Promise<void>>();
     while (!failed && (queue.length || running.size)) {
-        while (!failed && queue.length && running.size < IMAGE_CONCURRENCY) {
+        while (!failed && queue.length && running.size < imageConcurrency(url, deps)) {
             const batch = queue.shift()!;
             const job: Promise<void> = handle(batch)
                 .catch(err => { failed ??= err; })
@@ -512,8 +556,8 @@ export class ImageBatchFailed extends Error {
 
 /** What one batch brought (fetchImageBatch). */
 export interface ImageBatchResult {
-    /** Each image had, checked against its hash, as a data URL. */
-    images: Map<string, string>;
+    /** Each image had, checked against its hash, by its hash (its data URL: arrivedImageUrl). */
+    images: Map<string, ArrivedImage>;
     /** Not to be had from the bridge: it lacks them, or sends what is not them (twice), or another type. */
     missing: string[];
     /** Did not fit into the answer: to be asked again. */
@@ -551,8 +595,8 @@ export async function fetchImageBatch(url: string, refs: readonly ImageRef[], de
             // Only what was asked, once: nothing is ever kept under a hash not asked for.
             if (!ref || !open.delete(sha)) continue;
             const got = await checkedImage(img, ref, deps, sealed);
-            if (got && 'url' in got) {
-                out.images.set(sha, got.url);
+            if (got && 'bytes' in got) {
+                out.images.set(sha, got);
             } else if (got || mismatched.has(sha)) {
                 out.missing.push(sha);
             } else {

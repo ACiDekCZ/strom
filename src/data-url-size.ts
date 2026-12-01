@@ -26,6 +26,18 @@ export function dataUrlTextImageSize(url: string): { w: number; h: number } | nu
     } catch {
         return null;
     }
+    return imageSizeOfBytes(bytes);
+}
+
+/** How many bytes of an image dataUrlTextImageSize reads: what 90 000 base64 characters give. */
+export const IMAGE_SIZE_HEAD_BYTES = 67_500;
+
+/**
+ * An image's pixel size from its bytes' header (PNG, GIF, JPEG, WebP), else
+ * null. Of a data URL with canonical base64 the same as dataUrlTextImageSize
+ * when given its first IMAGE_SIZE_HEAD_BYTES bytes.
+ */
+export function imageSizeOfBytes(bytes: Uint8Array): { w: number; h: number } | null {
     const b = bytes;
     const be16 = (i: number) => (b[i] << 8) | b[i + 1];
     const le16 = (i: number) => b[i] | (b[i + 1] << 8);

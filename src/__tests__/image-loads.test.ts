@@ -568,6 +568,49 @@ describe('the images stored a part at a time: never all of them in memory (a pho
     });
 });
 
+describe('the images that came go into the pool at once (spec 159): the tree takes their references', () => {
+    function pooledLoad(pool: ImageLoadDeps['pool']) {
+        const { data, pending, store } = chain(6);
+        const written: string[] = [];
+        const arrived: string[] = [];
+        const deps: ImageLoadDeps = {
+            fetch: bridge(store).deps,
+            currentTreeId: () => 'tree-a',
+            write: (_id, fills) => { for (const f of fills) written.push(f.url); return applyImageFills(data, fills); },
+            store: () => Promise.resolve(),
+            emit: () => {},
+            arrived: m => arrived.push(...m.values()),
+            pool,
+        };
+        const q = startImageLoad({ treeId: 'tree-a', url: URL_IMAGES, pending, deps, firstBatch: 3, batch: 3 })!;
+        return { q, data, store, written, arrived };
+    }
+
+    it('with a pool: references written and held, no data URL in the tree', async () => {
+        const seen: number[] = [];
+        const l = pooledLoad(async imgs => {
+            seen.push(...imgs.map(i => i.bytes.byteLength));
+            return new Map(imgs.map(i => [i.sha, `\u0000sm:p:${i.sha.slice(0, 40)}`]));
+        });
+        await l.q.whenIdle();
+        expect(l.q.snapshot()).toMatchObject({ done: 6, failed: 0 });
+        expect(seen).toHaveLength(6);
+        expect(l.written.every(u => u.startsWith('\u0000sm:'))).toBe(true);
+        expect(l.arrived.every(u => u.startsWith('\u0000sm:'))).toBe(true);
+        expect(imageChars(l.data)).toBe(0);
+        expect(Object.values(l.data.persons).every(p => p.photo?.startsWith('\u0000sm:'))).toBe(true);
+    });
+
+    it('a pool that fails (locked, full): their data URLs as before', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const l = pooledLoad(async () => { throw new Error('locked'); });
+        await l.q.whenIdle();
+        expect(l.q.snapshot()).toMatchObject({ done: 6, failed: 0 });
+        expect(l.written.sort()).toEqual([...l.store.values()].sort());
+        expect(warn).toHaveBeenCalled();
+    });
+});
+
 /** The wait's look as a record: what it showed, and the answers to its question. */
 function fakeView(answers: AwaitImagesChoice[] = []) {
     const shown: { done: number; total: number }[] = [];

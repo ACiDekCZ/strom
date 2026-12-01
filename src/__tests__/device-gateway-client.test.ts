@@ -3,6 +3,7 @@ import {
     b64url, deriveKey, openRequest, sealResponse, sealPair, pairProof, fromB64url, sha256Hex, type RequestEnvelope,
 } from '../device/device-crypto';
 import { configureHeavyWork } from '../heavy-work';
+import { IMAGES_BINARY_TYPE, unpackImagesAnswer } from '../images-answer-binary';
 import { runHeavyJob, type HeavyJob } from '../heavy-job';
 import { configureGateway, pair, pairedTreeId, tunnel, deviceFetch, OFF_THREAD_ANSWER_CHARS, hello, GatewayError, gatewayClockSkew, DEVICE_REPLAY, isDeviceReplay, deviceTreeRequest, DEVICE_TREE_TIMEOUT_MS, onGatewayOutcome } from '../device/gateway-client';
 import {
@@ -460,6 +461,23 @@ describe('gateway client: a large answer is opened off the page', () => {
         // The page opens a small answer itself.
         expect(await (await deviceFetch('/status')).json()).toEqual({ ok: 1 });
         expect(jobs).toHaveLength(1);
+    });
+
+    it('the research\'s images (POST images) come as their bytes, opened in the worker or here; any other answer as it came (spec 159)', async () => {
+        const img = new Uint8Array(OFF_THREAD_ANSWER_CHARS).map((_, i) => (i * 31 + 7) & 0xff);
+        const answer = JSON.stringify({ images: [{ sha: 'ab'.repeat(32), mime: 'image/jpeg', data: Buffer.from(img).toString('base64') }], missing: ['cd'], more: [] });
+        configureGateway({ fetch: fakeFetch(tunnelHandler(() => ({ s: 200, body: answer }))) });
+        for (const off of [false, true]) {
+            if (off) configureHeavyWork({ off: true });
+            else configureHeavyWork({ run: async job => (await runHeavyJob(job)).result });
+            const res = await deviceFetch('/images', { method: 'POST', body: '{"images":["ab"]}' });
+            expect(res.headers.get('content-type')).toBe(IMAGES_BINARY_TYPE);
+            const got = unpackImagesAnswer(await res.arrayBuffer())!;
+            expect([...got.images[0].bytes]).toEqual([...img]);
+            expect(got.missing).toEqual(['cd']);
+            // The same answer to another request: its text.
+            expect(await (await deviceFetch('/tree.ged')).text()).toBe(answer);
+        }
     });
 
     it('a worker that fails or is not there: the answer is opened here as before', async () => {

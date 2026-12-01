@@ -1807,6 +1807,11 @@ export function fingerprintLike(data: StromData, stored: string | undefined): st
     return stored !== undefined && !stored.startsWith(FINGERPRINT_V2) ? legacyFingerprint(data) : contentFingerprint(data);
 }
 
+/** Whether `stored` is in the current format (fingerprintLike of it is contentFingerprint). */
+export function isCurrentFingerprint(stored: string): boolean {
+    return stored.startsWith(FINGERPRINT_V2);
+}
+
 /** What an open of a research does with the user's trees. */
 export type ResearchOpenAction = 'create' | 'update' | 'ask';
 

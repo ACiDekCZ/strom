@@ -7,9 +7,9 @@
  * entry (a phone without WebCrypto hashes in JavaScript).
  */
 
-/** An image's bytes and, when it was checked against it, their SHA-256 (lowercase hex). */
+/** An image's bytes and, when it was checked against it, their SHA-256 (lowercase hex); or only that hash. */
 export interface KnownImage {
-    bytes: Uint8Array;
+    bytes?: Uint8Array;
     sha?: string;
 }
 
@@ -30,6 +30,19 @@ let knownBytesTimer: ReturnType<typeof setTimeout> | null = null;
 export const KNOWN_BYTES_MAX = 256 * 1024 * 1024;
 /** Kept this long after the last one came (ms): a tree is stored right after it loads. */
 const KNOWN_BYTES_MS = 60_000;
+
+/**
+ * Remember the checked SHA-256 of the bytes of `url`, a canonical base64 data
+ * URL made from exactly them — no bytes (spec 159: a tree's photos' bytes
+ * kept here for a minute were 0.5 GB of a page while they came). The store
+ * decodes the text then, but does not hash it again (a phone without
+ * WebCrypto hashes in JavaScript).
+ */
+export function rememberImageSha(url: string, sha: string): void {
+    pending.push([url, { sha }]);
+    if (knownBytesTimer) clearTimeout(knownBytesTimer);
+    knownBytesTimer = setTimeout(forgetImageBytes, KNOWN_BYTES_MS);
+}
 
 /**
  * Remember the bytes of `url`, a canonical base64 data URL made from exactly
@@ -57,7 +70,7 @@ function settle(): void {
     if (!pending.length) return;
     for (const [url, known] of pending) {
         // The same image twice: one copy counts.
-        if (knownBytes.has(url)) knownBytesTotal -= known.bytes.byteLength;
+        if (knownBytes.has(url)) knownBytesTotal -= known.bytes?.byteLength ?? 0;
         else knownBytes.set(url, known);
     }
     pending = [];
@@ -75,7 +88,7 @@ export function takeKnownImage(url: string): KnownImage | null {
     const known = knownBytes.get(url);
     if (!known) return null;
     knownBytes.delete(url);
-    knownBytesTotal -= known.bytes.byteLength;
+    knownBytesTotal -= known.bytes?.byteLength ?? 0;
     return known;
 }
 

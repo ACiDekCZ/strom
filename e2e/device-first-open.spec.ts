@@ -233,12 +233,16 @@ test.describe('en', () => {
         await expect(chip).toHaveText(/✓\s*Photos\s*(\d) \/ \1/, { timeout: 15000 });
         await expect(avatar.locator('img')).toBeVisible();
         await expect(avatar).not.toHaveAttribute('data-img-state', /loading|failed/);
+        // The photo came as bytes (the worker opened the answer, spec 159) and went into the pool: it shows.
+        const shown = (img: ReturnType<typeof avatar.locator>) => img.evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
+        await expect.poll(() => shown(avatar.locator('img'))).toBe(true);
         // Stored with the tree: after a reload the card has its photo, nothing asked again.
         const asks = asked.images.length;
         await page.reload();
         const again = page.locator('.person-card[aria-label^="Josef"] .card-avatar').first();
         await expect(again.locator('img')).toBeVisible({ timeout: 20000 });
         await expect(again).not.toHaveAttribute('data-img-state', /loading|failed/);
+        await expect.poll(() => shown(again.locator('img'))).toBe(true);
         await page.waitForTimeout(500);
         expect(asked.images.length, 'no photo asked again').toBe(asks);
     });

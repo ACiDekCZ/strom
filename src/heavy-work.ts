@@ -14,11 +14,28 @@ declare const __HEAVY_WORKER__: string | undefined;
 export const HEAVY_WORKERS = 2;
 /** A worker without work this long is let go (its memory back). */
 const IDLE_MS = 20_000;
+/**
+ * A worker that took this many bytes of work since it started is let go as
+ * soon as it has none (spec 159): a worker's heap is collected only when it
+ * allocates more, so the copies of tens of MB of a gateway's answers it opened
+ * stayed until IDLE_MS — 0.7 GB of a phone's page for a tree's photos. A new
+ * worker starts in milliseconds.
+ */
+export const RECYCLE_BYTES = 8 * 1024 * 1024;
 
 interface Slot {
     worker: Worker;
     jobs: number;
     idle: ReturnType<typeof setTimeout> | null;
+    /** Bytes of the jobs it took since it started (RECYCLE_BYTES). */
+    load: number;
+}
+
+/** How many bytes a job hands the worker (the answer's text, the bytes to hash). */
+function jobBytes(job: HeavyJob): number {
+    if (job.op === 'sha256') return job.bytes.byteLength;
+    const c = (job.envelope as { c?: unknown } | null)?.c;
+    return typeof c === 'string' ? c.length : 0;
 }
 
 type Runner = (job: HeavyJob) => Promise<HeavyResult>;
@@ -57,13 +74,14 @@ function fail(slot: Slot, err: Error): void {
 
 function startSlot(): Slot {
     if (!sourceUrl) sourceUrl = URL.createObjectURL(new Blob([__HEAVY_WORKER__ as string], { type: 'text/javascript' }));
-    const slot: Slot = { worker: new Worker(sourceUrl), jobs: 0, idle: null };
+    const slot: Slot = { worker: new Worker(sourceUrl), jobs: 0, idle: null, load: 0 };
     slot.worker.onmessage = (e: MessageEvent<{ id: number; result?: HeavyResult; error?: string }>) => {
         const w = waiting.get(e.data.id);
         if (!w) return;
         waiting.delete(e.data.id);
         slot.jobs--;
-        if (slot.jobs === 0) slot.idle = setTimeout(() => { if (slot.jobs === 0) fail(slot, new Error('idle')); }, IDLE_MS);
+        if (slot.jobs === 0 && slot.load >= RECYCLE_BYTES) fail(slot, new Error('idle'));
+        else if (slot.jobs === 0) slot.idle = setTimeout(() => { if (slot.jobs === 0) fail(slot, new Error('idle')); }, IDLE_MS);
         if (e.data.result) w.resolve(e.data.result);
         else w.reject(new Error(e.data.error ?? 'heavy worker failed'));
     };
@@ -78,10 +96,13 @@ function startSlot(): Slot {
 }
 
 function pickSlot(): Slot {
-    const free = slots.find(s => s.jobs === 0);
+    // A worker that has done its share is not given more (it goes once idle).
+    const free = slots.find(s => s.jobs === 0 && s.load < RECYCLE_BYTES);
     if (free) return free;
     if (slots.length < HEAVY_WORKERS) return startSlot();
-    return slots.reduce((a, b) => (b.jobs < a.jobs ? b : a));
+    const fresh = slots.filter(s => s.load < RECYCLE_BYTES);
+    if (!fresh.length) return startSlot();
+    return fresh.reduce((a, b) => (b.jobs < a.jobs ? b : a));
 }
 
 /**
@@ -101,6 +122,7 @@ export function runOffThread(job: HeavyJob): Promise<HeavyResult> {
     }
     if (slot.idle) { clearTimeout(slot.idle); slot.idle = null; }
     slot.jobs++;
+    slot.load += jobBytes(job);
     const id = nextId++;
     return new Promise<HeavyResult>((resolve, reject) => {
         waiting.set(id, { slot, resolve, reject });
