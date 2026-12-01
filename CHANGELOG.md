@@ -2,6 +2,16 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.35.0
+
+*This version is in preparation; this section grows with every test version.*
+
+- **Houses in the research diary**: the *Diary* of the *Research overview* shows the houses the research worked on: the kind *Houses* among the filters, a house's items gathered at the house with where each was found, the houses as a group in *By person*, a session's houses as links to their house page, and the search finds a house. An item's web address opens in a new window, a date of an event stands before its text, and pictures and field names have kinds of their own. An overview opened before the research's work now shows the day's work as soon as the research reports a change, also without following. Needs Strom Research 1.40 or later.
+- **Give a family tree with houses**: step 4 of the guide has *Stories of houses with living people* (off by default, remembered), the book's *Houses* chapter follows the default of the book dialog, *Pages settings…* stands beside the family pages, and *Without photos* also leaves out the pictures of houses and towns and the map cuts.
+- **Hidden house location**: a house whose location is hidden by hand (*Hide location in outputs*) no longer gives it away in a protected JSON or HTML export nor in *Send to a relative*; a backup and a copy for oneself keep it.
+- **Houses**: the *Houses* list shows a former house number only when it differs from today's; a number the research writes without its street is the same number.
+- **Fan**: in a two-way fan, a partner's band that is horizontal or too narrow for its arc shows the partner's name too, on the screen, in the saved fan and on the poster.
+
 ## 3.34.1
 
 *Released 1 December 2026.*

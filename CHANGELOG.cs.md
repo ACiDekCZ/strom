@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.35.0
+
+*Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
+
+- **Domy v deníku výzkumu**: *Deník* v *Přehledu výzkumu* ukazuje domy, na kterých výzkum pracoval: druh *Domy* mezi filtry, položky domu pohromadě u domu s tím, kde se která našla, domy jako skupina v pohledu *Po osobách*, domy sezení jako odkazy na stránku domu a hledání najde i dům. Webová adresa položky se otevře v novém okně, datum události stojí před jejím textem a obrázky a pomístní jména mají vlastní druh. Přehled otevřený před prací výzkumu ukáže dnešní práci, jakmile výzkum ohlásí změnu, i bez sledování. Vyžaduje Strom Research 1.40 nebo novější.
+- **Darovat rodokmen s domy**: krok 4 průvodce má *Vyprávění o domech se žijícími osobami* (výchozí vypnuto, pamatuje se), kapitola *Domy* v knize se řídí výchozím nastavením dialogu knihy, vedle rodových stránek je *Nastavení stránek…* a *Bez fotek* vynechá i obrázky domů a obcí a výřezy map.
+- **Skrytá poloha domu**: dům s ručně skrytou polohou (*Skrýt polohu ve výstupech*) ji už neprozradí v chráněném exportu JSON ani HTML ani v *Poslat rodině*; záloha a kopie pro sebe ji zachovají.
+- **Domy**: seznam *Domy* ukáže dřívější číslo domu jen tehdy, když se liší od dnešního; číslo, které výzkum píše bez ulice, je totéž číslo.
+- **Vějíř**: v oboustranném vějíři má i pás partnera, který je vodorovný nebo na svůj oblouk příliš úzký, jméno partnera, na obrazovce, v uloženém vějíři i na plakátu.
+
 ## 3.34.1
 
 *Vydáno 1. prosince 2026.*

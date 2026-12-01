@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.35.0
+
+*Diese Version ist in Vorbereitung; dieser Abschnitt wächst mit jeder Testversion.*
+
+- **Häuser im Forschungstagebuch**: Das *Tagebuch* der *Forschungsübersicht* zeigt die Häuser, an denen die Forschung gearbeitet hat: die Art *Häuser* unter den Filtern, die Einträge eines Hauses gesammelt beim Haus mit dem Fundort jedes Eintrags, die Häuser als Gruppe in *Nach Personen*, die Häuser einer Sitzung als Links zu ihrer Hausseite, und die Suche findet auch ein Haus. Die Webadresse eines Eintrags öffnet sich in einem neuen Fenster, das Datum eines Ereignisses steht vor seinem Text, und Bilder und Flurnamen haben eigene Arten. Eine vor der Arbeit der Forschung geöffnete Übersicht zeigt die heutige Arbeit, sobald die Forschung eine Änderung meldet, auch ohne Verfolgen. Erfordert Strom Research 1.40 oder neuer.
+- **Stammbaum verschenken mit Häusern**: Schritt 4 des Assistenten hat *Erzählungen über Häuser mit lebenden Personen* (standardmäßig aus, wird gemerkt), das Kapitel *Häuser* im Buch folgt der Voreinstellung des Buchdialogs, neben den Familienseiten steht *Seiteneinstellungen…*, und *Ohne Fotos* lässt auch die Bilder von Häusern und Orten und die Kartenausschnitte weg.
+- **Ausgeblendete Lage eines Hauses**: Ein Haus mit von Hand ausgeblendeter Lage (*Lage in Ausgaben ausblenden*) verrät sie nicht mehr in einem geschützten JSON- oder HTML-Export und nicht in *An Verwandte senden*; eine Sicherung und eine Kopie für sich selbst behalten sie.
+- **Häuser**: Die Liste *Häuser* zeigt eine frühere Hausnummer nur, wenn sie sich von der heutigen unterscheidet; eine Nummer, die die Forschung ohne ihre Straße schreibt, ist dieselbe Nummer.
+- **Fächer**: Im beidseitigen Fächer zeigt auch das Band eines Partners, das waagerecht oder für seinen Bogen zu schmal ist, den Namen des Partners, auf dem Bildschirm, im gespeicherten Fächer und auf dem Poster.
+
 ## 3.34.1
 
 *Veröffentlicht am 1. Dezember 2026.*

@@ -4,6 +4,16 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.35.0
+
+*Ta wersja jest w przygotowaniu; ta sekcja rośnie z każdą wersją testową.*
+
+- **Domy w dzienniku badań**: *Dziennik* w *Przeglądzie badania* pokazuje domy, nad którymi pracowało badanie: rodzaj *Domy* wśród filtrów, wpisy domu zebrane przy domu wraz z miejscem, gdzie każdy znaleziono, domy jako grupa w widoku *Według osób*, domy sesji jako odnośniki do ich strony domu, a wyszukiwanie znajduje też dom. Adres internetowy wpisu otwiera się w nowym oknie, data zdarzenia stoi przed jego tekstem, a obrazy i nazwy terenowe mają własne rodzaje. Przegląd otwarty przed pracą badania pokazuje dzisiejszą pracę, gdy tylko badanie zgłosi zmianę, także bez śledzenia. Wymaga Strom Research 1.40 lub nowszego.
+- **Podarować rodowód z domami**: krok 4 kreatora ma *Opowieści o domach z żyjącymi osobami* (domyślnie wyłączone, zapamiętywane), rozdział *Domy* w książce idzie za domyślnym ustawieniem okna książki, obok stron rodu jest *Ustawienia stron…*, a *Bez zdjęć* pomija też obrazy domów i miejscowości oraz wycinki map.
+- **Ukryte położenie domu**: dom z ręcznie ukrytym położeniem (*Ukryj położenie w wynikach*) nie zdradza go już w chronionym eksporcie JSON ani HTML ani w *Wyślij rodzinie*; kopia zapasowa i kopia dla siebie je zachowują.
+- **Domy**: lista *Domy* pokazuje dawny numer domu tylko wtedy, gdy różni się od dzisiejszego; numer zapisany przez badanie bez ulicy to ten sam numer.
+- **Wachlarz**: w dwustronnym wachlarzu także pas partnera, który jest poziomy lub zbyt wąski na swój łuk, pokazuje imię partnera, na ekranie, w zapisanym wachlarzu i na plakacie.
+
 ## 3.34.1
 
 *Wydano 1 grudnia 2026.*
