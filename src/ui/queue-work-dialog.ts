@@ -226,9 +226,14 @@ export function workDialogAddsUp(state: QueueWorkState): number {
     return runCount(workDialogRuns(state));
 }
 
-/** The footer's sentence: the terminal confirms (`work.confirm` 'ask' or not said), else it starts at once. */
-export function workConfirmText(work: LiveWork | undefined): string {
-    return work?.confirm === 'no' ? strings.live.lineRunConfirm : strings.live.queueWorkConfirm;
+/**
+ * The footer's sentence: the terminal confirms (`work.confirm` 'ask' or not said), else it starts at once; a device
+ * (spec 157) has no terminal of its own: the work runs on the computer and stops by the device's buttons in Now.
+ */
+export function workConfirmText(work: LiveWork | undefined, device: boolean = inDeviceMode()): string {
+    const L = strings.live;
+    if (device) return L.deviceWorkConfirm(L.stopRun, L.runEndNow);
+    return work?.confirm === 'no' ? L.lineRunConfirm : L.queueWorkConfirm;
 }
 
 /** The unfolded list under First up: its heading, the rows and what lies beyond them (hidden until More). */

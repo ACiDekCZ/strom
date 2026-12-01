@@ -8752,6 +8752,8 @@ const stringsEN = {
         runsAddUp: (n: number) => `${n === 1 ? '1 agent is already working.' : `${n} agents are already working.`} Subscription usage adds up.`,
         lineRunStart: 'Start',
         lineRunConfirm: 'The agent starts in a new terminal window. Ctrl-C in its window or Finish and stop in Now stops the work.',
+        /** A device (spec 157): the work runs on the computer; it stops by the device's own buttons in Now. */
+        deviceWorkConfirm: (stop: string, endNow: string) => `The agent works in the research terminal on the computer. “${stop}” or “${endNow}” in Now stops the work.`,
         // The runs in Now and stopping each (spec 126 U10 §3, §4).
         nowAgents: (n: number) => `Now · ${nEn(n, 'agent', 'agents')}`,
         stateAgents: (n: number) => (n === 1 ? '1 agent working' : `${n} agents working`),
@@ -22619,6 +22621,7 @@ const stringsCZ: StringsType = {
         runsAddUp: (n: number) => `${plural('cs', n, 'Teď už pracuje 1 agent.', `Teď už pracují ${n} agenti.`, `Teď už pracuje ${n} agentů.`)} Čerpání předplatného se sčítá.`,
         lineRunStart: 'Spustit',
         lineRunConfirm: 'Agent začne v novém okně terminálu. Práci zastaví Ctrl-C v jeho okně nebo Dokončit a skončit v oddílu Teď.',
+        deviceWorkConfirm: (stop: string, endNow: string) => `Agent pracuje v terminálu výzkumu na počítači. Práci zastaví „${stop}“ nebo „${endNow}“ v oddílu Teď.`,
         // Běhy v Teď a zastavení každého (spec 126 U10 §3, §4).
         nowAgents: (n: number) => `Teď · ${nCs(n, 'agent', 'agenti', 'agentů')}`,
         stateAgents: (n: number) => plural('cs', n, 'Pracuje 1 agent', `Pracují ${n} agenti`, `Pracuje ${n} agentů`),
@@ -36239,6 +36242,7 @@ const stringsDE: StringsType = {
         runsAddUp: (n: number) => `${n === 1 ? 'Es arbeitet bereits 1 Agent.' : `Es arbeiten bereits ${n} Agenten.`} Die Abo-Nutzung summiert sich.`,
         lineRunStart: 'Starten',
         lineRunConfirm: 'Der Agent beginnt in einem neuen Terminalfenster. Die Arbeit stoppt Strg-C in dessen Fenster oder „Abschließen und beenden“ im Bereich Jetzt.',
+        deviceWorkConfirm: (stop: string, endNow: string) => `Der Agent arbeitet im Forschungsterminal am Computer. Die Arbeit stoppt „${stop}“ oder „${endNow}“ im Bereich Jetzt.`,
         // Die Läufe in Jetzt und das Stoppen jedes einzelnen (spec 126 U10 §3, §4).
         nowAgents: (n: number) => `Jetzt · ${nDe(n, 'Agent', 'Agenten')}`,
         stateAgents: (n: number) => (n === 1 ? '1 Agent arbeitet' : `${n} Agenten arbeiten`),

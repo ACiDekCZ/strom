@@ -375,7 +375,13 @@ describe('on a device of the home network (spec 094 §6)', () => {
     it('with agent.bridge draws the bridge\'s agent with the AI badge alone (K3.15)', () => {
         device([DEVICE_AGENT_BRIDGE]);
         for (const a of RESEARCH_BRIDGE_ACTIONS) expect(researchBridgeMark(a)).toBe(RESEARCH_BRIDGE_MARKS[a]);
-        for (const a of ['verify', 'verify-bulk', 'material-sort', 'read-document'] as const) expect(researchDeviceAllows(a)).toBe(true);
+        for (const a of ['verify', 'verify-bulk', 'material-sort'] as const) expect(researchDeviceAllows(a)).toBe(true);
+        // Reading a document sends its pages with PUT media, which the gateway refuses until U4/U5 (spec 157 K2.2):
+        // never offered on a device, whatever it announces.
+        expect(researchDeviceAllows('read-document')).toBe(false);
+        device([DEVICE_AGENT_BRIDGE, DEVICE_AGENT_START]);
+        expect(researchDeviceAllows('read-document')).toBe(false);
+        device([DEVICE_AGENT_BRIDGE]);
         const sort = researchBridgeActionLabel(strings.materials.agentSort.sort, 'material-sort');
         expect(sort).toContain('research-ai-badge');
         expect(sort).not.toContain('research-open-mark');

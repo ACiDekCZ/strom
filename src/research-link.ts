@@ -354,7 +354,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     history: DEVICE_AGENT_START, fixes: DEVICE_AGENT_START, 'direction-work': DEVICE_AGENT_START, 'conflict-agent': DEVICE_AGENT_START,
     // An agent through the bridge, no terminal (K3.15): verifying, sorting files, reading a record or a source.
     verify: DEVICE_AGENT_BRIDGE, 'verify-bulk': DEVICE_AGENT_BRIDGE, 'material-sort': DEVICE_AGENT_BRIDGE,
-    'read-document': DEVICE_AGENT_BRIDGE,
+    // Reading a document sends its pages with `PUT media` (X-Strom-Read), which the gateway refuses (403 `media.put`)
+    // until it lets `device/media` through (spec 157 U4/U5): the computer's alone, the device says where it goes (K2.2).
+    'read-document': false,
     // The terminal for a person, the research's settings and approvals: only on the computer.
     open: false, review: false, research: false, new: false, update: false, sessions: false,
     story: false, 'sync-undo': false, setup: false, finish: false, archive: false, seal: false, experiment: false,

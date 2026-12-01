@@ -23,7 +23,7 @@ import { PersonPicker } from '../person-picker.js';
 import { sha256OfBlob, normalizeSha256 } from '../sha256.js';
 import { safeHttpUrl } from '../validation.js';
 import { originalTargets } from '../originals.js';
-import { parseLiveBridge, researchSchemeUrl, researchLinkMark, LiveStatus, type ResearchActionMark } from '../research-link.js';
+import { parseLiveBridge, researchDeviceAllows, researchSchemeUrl, researchLinkMark, LiveStatus, type ResearchActionMark } from '../research-link.js';
 import { storedResearchBridge, announcedResearchScheme, researchLinksEnabled } from '../research-device.js';
 import {
     ReadAccepts, LiveRead, ReadResult, ReadFailure, ReadFileRefusal, ReadState, ReadPage, ReadEntry, ReadRegion,
@@ -618,6 +618,8 @@ export const readDocumentMethods = uiModule({
         this.ensureReadListener();
         const link = this.researchOriginalsLink();
         if (!link || !researchHere() || bridgeFailure(null) === 'safari') return null;
+        // A device of the research (spec 157 K2.2): reading is the computer's until the gateway takes its pages.
+        if (!researchDeviceAllows('read-document')) return null;
         if (this.activeResearchArchive() || this.activeResearchAgentAway() || this.activeResearchDemo()) return null;
         return this.researchStatusOf(link.researchId)?.accepts?.read ?? null;
     },

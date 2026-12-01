@@ -21,6 +21,7 @@ import { researchBridgeAgentLabel } from './research-open-mark.js';
 import { readSourceAgainOffered, readSourceAgainCandidate, readSourceAgainClip, readSourceId, LiveRead, ReadResult } from '../research-read.js';
 import { researchHere } from './research-ui.js';
 import { researchLinksEnabled } from '../research-device.js';
+import { researchDeviceAllows, researchDeviceState } from '../research-link.js';
 import { lastBridgeStatus } from './research-sync-ui.js';
 import {
     READ_SOURCE_TASK_FEATURE, READ_PROPOSAL_FEATURE, READ_PROPOSAL_UNDO_FEATURE, READ_TASK_HOWS, readProposalStale, readUnsureOn,
@@ -119,6 +120,11 @@ export const readSourceMethods = uiModule({
             // The bridge is on the computer: the research's file alone says the source could be read again there.
             const phone = !!refn && !this.sourceViewerReadOnly && !!this.researchSyncLink() && researchLinksEnabled()
                 && !this.activeResearchAgentless() && readSourceAgainCandidate(src);
+            return { ...none, refn: phone ? refn : '', phone };
+        }
+        // A device of the research (spec 157 K2.2): no action, the phone's sentence where it works.
+        if (researchDeviceState() && !researchDeviceAllows('read-document')) {
+            const phone = !!refn && !this.sourceViewerReadOnly && !this.activeResearchAgentless() && readSourceAgainCandidate(src);
             return { ...none, refn: phone ? refn : '', phone };
         }
         const link = this.researchOriginalsLink();

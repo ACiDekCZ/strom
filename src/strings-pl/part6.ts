@@ -2153,6 +2153,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         runsAddUp: (n: number) => `${plPl(n, 'Pracuje już 1 agent.', `Pracują już ${n} agenci.`, `Pracuje już ${n} agentów.`)} Zużycie subskrypcji się sumuje.`,
         lineRunStart: 'Uruchom',
         lineRunConfirm: 'Agent zacznie w nowym oknie terminala. Pracę zatrzymuje Ctrl-C w jego oknie lub „Dokończ i zakończ” w sekcji Teraz.',
+        deviceWorkConfirm: (stop: string, endNow: string) => `Agent pracuje w terminalu badania na komputerze. Pracę zatrzymuje „${stop}” lub „${endNow}” w sekcji Teraz.`,
         // Przebiegi w Teraz i zatrzymanie każdego z osobna (spec 126 U10 §3, §4).
         nowAgents: (n: number) => `Teraz · ${nPl(n, 'agent', 'agenci', 'agentów')}`,
         stateAgents: (n: number) => plPl(n, 'Pracuje 1 agent', `Pracują ${n} agenci`, `Pracuje ${n} agentów`),

@@ -272,6 +272,21 @@ describe('a direction\'s own run (spec 126 U10 §2)', () => {
         expect(workConfirmText({ gate: null, minutes: 0, confirm: 'ask' })).toBe(strings.live.queueWorkConfirm);
         expect(workConfirmText({ gate: null, minutes: 0, confirm: 'no' })).toBe(strings.live.lineRunConfirm);
     });
+
+    it('a device (spec 157): no Ctrl-C or Finish and stop, the device\'s own Stop run and End now in Now', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const L = strings.live;
+            for (const work of [undefined, { gate: null, minutes: 0, confirm: 'no' as const }]) {
+                const text = workConfirmText(work, true);
+                expect(text).toContain(L.stopRun);
+                expect(text).toContain(L.runEndNow);
+                expect(text).not.toMatch(/Ctrl|Strg|Dokončit a skončit|Finish and stop|Abschließen und beenden|Dokończ i zakończ/);
+            }
+            expect(workConfirmText(undefined, false)).toBe(L.queueWorkConfirm);
+        }
+        setLanguage('en');
+    });
 });
 
 describe('the most runs at once and the whole queue beside the directions\' runs (spec 126 U10 §5, §6)', () => {
