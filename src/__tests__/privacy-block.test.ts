@@ -203,7 +203,11 @@ describe('the setting "Protecting living people in outputs" (spec 151 K1.3)', ()
         SettingsManager.setOutputPrivacy('full');
         restart();
         expect(SettingsManager.getOutputPrivacy()).toBe('full');
+        // The fifth mode (P2) is a valid choice now.
         store.set(SETTINGS_KEY, JSON.stringify({ outputPrivacy: 'omit' }));
+        restart();
+        expect(SettingsManager.getOutputPrivacy()).toBe('omit');
+        store.set(SETTINGS_KEY, JSON.stringify({ outputPrivacy: 'drop' }));
         restart();
         expect(SettingsManager.getOutputPrivacy()).toBe('initials');
     });
