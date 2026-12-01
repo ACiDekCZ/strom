@@ -12,7 +12,8 @@ import { countLivingAmong, countLivingPersons } from '../privacy.js';
 import { defaultBookOptions, estimateBook } from '../book-options.js';
 import { privacyBlockHtml, setPrivacyCount } from '../ui/privacy-block.js';
 import { giftGuideStart, giftSummary } from '../gift-guide.js';
-import { setLanguage } from '../strings.js';
+import { setLanguage, strings } from '../strings.js';
+import { buildFamilyBook } from '../book.js';
 
 const NOW = new Date('2026-12-10T10:00:00Z');
 
@@ -45,6 +46,21 @@ describe('the count line follows what goes out', () => {
         const desc = estimateBook(data, { ...opts, selection: { kind: 'descendants', person: johan, generations: 10 } });
         expect(desc.living).toBeGreaterThan(0);
         expect(desc.living).toBeLessThanOrEqual(total);
+    });
+
+    it('under Leave out the living the estimate is of the book without them, the count line still of the living left out', () => {
+        const total = countLivingPersons(data);
+        const opts = { ...defaultBookOptions('en'), selection: { kind: 'tree' as const } };
+        const shown = estimateBook(data, { ...opts, privacy: 'initials' }, { now: NOW });
+        const omit = estimateBook(data, { ...opts, privacy: 'omit' }, { now: NOW });
+        // The people and chapters of the printed book: none of the living, none of their families.
+        const printed = buildFamilyBook(data, { ...opts, privacy: 'omit' }, { now: NOW });
+        expect(printed).toContain(`<div class="book-title-meta">${strings.book.persons(omit.persons)}`);
+        expect(omit.persons).toBeLessThan(shown.persons);
+        expect(omit.chapters).toBeLessThan(shown.chapters);
+        expect(omit.pages).toBeLessThanOrEqual(shown.pages);
+        // "The output includes N living people: Leave out the living": the living the choice leaves out.
+        expect(omit.living).toBe(total);
     });
 
     it('countLivingAmong counts each living person once and leaves the deceased out', () => {

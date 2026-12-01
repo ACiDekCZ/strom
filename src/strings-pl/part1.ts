@@ -367,6 +367,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             titleEdited: 'Zmieniono',
             titleRevert: 'według wyboru',
             coverProtected: 'Dane osób żyjących są skrócone.',
+            coverOmitted: 'Osoby żyjące są pominięte.',
             openHint: 'Księga otwiera się w nowym oknie. Stamtąd można ją wydrukować lub zapisać.',
             partsCount: (k: number, n: number) => `${k} z ${n}`,
             notesRow: 'Notatki i dane dla badaczy',

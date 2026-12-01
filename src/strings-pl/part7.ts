@@ -328,7 +328,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
             initials: 'Osoby żyjące tylko inicjałami i rokiem urodzenia; daty, miejsca, zdjęcia, notatki i źródła żyjących zostaną pominięte.',
             minimal: 'Osoby żyjące jako „Osoba żyjąca” z nazwiskiem; pozostałe ich dane zostaną pominięte.',
             anonymous: 'Osoby żyjące jako „Osoba żyjąca” bez nazwiska; pozostałe ich dane zostaną pominięte.',
-            omit: 'Osób żyjących nie ma w eksporcie: plik je pomija, rysunek zostawia pustą kartę bez tekstu, tekst mówi „Osoba żyjąca”.',
+            omit: 'Osób żyjących nie ma w eksporcie: plik je pomija, rysunek zostawia pustą kartę bez tekstu, tekst o nich nie wspomina.',
         },
         outputCount: (n: number, mode: string, b: (text: string) => string = t => t) => `W eksporcie ${plPl(n, 'jest', 'są', 'jest')} ${b(nPl(n, 'osoba żyjąca', 'osoby żyjące', 'osób żyjących'))}: ${mode}`,
         deceasedStay: 'Zmarli pozostają w całości, także ze źródłami.',

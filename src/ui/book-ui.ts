@@ -769,7 +769,7 @@ function syncBook(s: DialogState, modal: HTMLElement): string {
     cover.innerHTML = `<div class="book-cover-rule"></div><div class="book-cover-title">${esc(title)}</div>`
         + (period ? `<div class="book-cover-sub">${esc(period)}</div>` : '')
         + `<div class="book-cover-foot">${meta ? `<div>${esc(meta)}</div>` : ''}<div>${esc(BL.compiled(new Date().toLocaleDateString(s.opts.lang)))}</div>`
-        + (s.opts.privacy !== 'full' ? `<div class="book-cover-prot">${esc(BL.dlg.coverProtected)}</div>` : '') + `</div>`;
+        + (s.opts.privacy !== 'full' ? `<div class="book-cover-prot">${esc(s.opts.privacy === 'omit' ? BL.dlg.coverOmitted : BL.dlg.coverProtected)}</div>` : '') + `</div>`;
 
     // The phone's summaries
     const sum = (key: string, text: string): void => setText(modal, `[data-sum="${key}"]`, text);
