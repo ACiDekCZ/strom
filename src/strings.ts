@@ -13058,10 +13058,19 @@ const stringsEN = {
         screenOther: 'Second',
         screenPermission: 'The browser will now ask for window management permission. The app needs it only to place windows on the second screen.',
         continue: 'Continue',
-        screenDenied: 'Window management permission was denied. It can be allowed in the site settings (icon next to the address).',
+        screenDenied: 'Window management permission was denied. It can be allowed via the icon next to the address › Site settings.',
         moveToSecondScreen: 'Move to the second screen',
         screenMissing: (n: number) => `The second screen is not connected: ${n === 1 ? '1 window' : `${n} windows`} opened on this one.`,
         screenNotAllowed: (n: number) => `Without window management permission, ${n === 1 ? '1 window' : `${n} windows`} from the second screen opened on this one.`,
+        /** After the sentence that windows opened here: where the permission is allowed (it was refused). */
+        screenAllowHow: 'Window management can be allowed via the icon next to the address › Site settings.',
+        /** ⧉ opened a remembered window of another screen here: the permission refused (spec 162 K1.3). */
+        screenDeniedOne: 'Without window management permission, the window opened on this screen. It can be allowed via the icon next to the address › Site settings.',
+        /** "Remember this window" off the primary screen, the permission refused: kept without its screen. */
+        rememberedNoScreen: 'Window remembered without its screen: without window management permission, it opens on the main screen. It can be allowed via the icon next to the address › Site settings.',
+        /** The click's activation ran out while the browser asked for the permission: one more click. */
+        screenOpenClick: 'The browser did not open the window after its question: one more click opens it.',
+        openWindowNow: 'Open window',
         /** Satellite window title: "Table – Habrmans – Strom"; no tree: "Table – Strom". */
         windowTitle: (v: string, t: string, app: string) => (t ? `${v} – ${t} – ${app}` : `${v} – ${app}`),
         /** Main window title: "Habrmans – Strom"; no tree: "Strom". */
@@ -27019,10 +27028,19 @@ const stringsCZ: StringsType = {
         screenOther: 'Druhá',
         screenPermission: 'Prohlížeč se teď zeptá na oprávnění ke správě oken. Aplikace ho potřebuje jen k umístění okna na druhou obrazovku.',
         continue: 'Pokračovat',
-        screenDenied: 'Oprávnění ke správě oken je odmítnuté. Lze ho povolit v nastavení stránky (ikona vedle adresy).',
+        screenDenied: 'Oprávnění ke správě oken je odmítnuté. Povolit ho lze přes ikonu vedle adresy › Nastavení webu.',
         moveToSecondScreen: 'Přesunout na druhou obrazovku',
         screenMissing: (n: number) => `Druhá obrazovka není připojená: ${n} ${plural('cs', n, 'okno se otevřelo', 'okna se otevřela', 'oken se otevřelo')} na této.`,
         screenNotAllowed: (n: number) => `Bez oprávnění ke správě oken se ${n} ${plural('cs', n, 'okno z druhé obrazovky otevřelo', 'okna z druhé obrazovky otevřela', 'oken z druhé obrazovky otevřelo')} na této.`,
+        /** After the sentence that windows opened here: where the permission is allowed (it was refused). */
+        screenAllowHow: 'Správu oken lze povolit přes ikonu vedle adresy › Nastavení webu.',
+        /** ⧉ opened a remembered window of another screen here: the permission refused (spec 162 K1.3). */
+        screenDeniedOne: 'Bez oprávnění ke správě oken se okno otevřelo na této obrazovce. Povolit ho lze přes ikonu vedle adresy › Nastavení webu.',
+        /** "Remember this window" off the primary screen, the permission refused: kept without its screen. */
+        rememberedNoScreen: 'Okno zapamatováno bez obrazovky: bez oprávnění ke správě oken se otevře na hlavní. Povolit ho lze přes ikonu vedle adresy › Nastavení webu.',
+        /** The click's activation ran out while the browser asked for the permission: one more click. */
+        screenOpenClick: 'Prohlížeč po své otázce okno neotevřel: otevře ho další klepnutí.',
+        openWindowNow: 'Otevřít okno',
         /** Satellite window title: "Table – Habrmans – Strom"; no tree: "Table – Strom". */
         windowTitle: (v: string, t: string, app: string) => (t ? `${v} – ${t} – ${app}` : `${v} – ${app}`),
         /** Main window title: "Habrmans – Strom"; no tree: "Strom". */
@@ -40809,10 +40827,19 @@ const stringsDE: StringsType = {
         screenOther: 'Zweiter',
         screenPermission: 'Der Browser fragt jetzt nach der Berechtigung zur Fensterverwaltung. Die App braucht sie nur, um Fenster auf dem zweiten Bildschirm zu platzieren.',
         continue: 'Weiter',
-        screenDenied: 'Die Berechtigung zur Fensterverwaltung wurde abgelehnt. Sie lässt sich in den Website-Einstellungen erlauben (Symbol neben der Adresse).',
+        screenDenied: 'Die Berechtigung zur Fensterverwaltung wurde abgelehnt. Erlauben lässt sie sich über das Symbol neben der Adresse › Website-Einstellungen.',
         moveToSecondScreen: 'Auf den zweiten Bildschirm verschieben',
         screenMissing: (n: number) => `Der zweite Bildschirm ist nicht angeschlossen: ${n === 1 ? '1 Fenster wurde' : `${n} Fenster wurden`} auf diesem geöffnet.`,
         screenNotAllowed: (n: number) => `Ohne Berechtigung zur Fensterverwaltung ${n === 1 ? 'wurde 1 Fenster' : `wurden ${n} Fenster`} vom zweiten Bildschirm auf diesem geöffnet.`,
+        /** After the sentence that windows opened here: where the permission is allowed (it was refused). */
+        screenAllowHow: 'Die Fensterverwaltung lässt sich über das Symbol neben der Adresse › Website-Einstellungen erlauben.',
+        /** ⧉ opened a remembered window of another screen here: the permission refused (spec 162 K1.3). */
+        screenDeniedOne: 'Ohne Berechtigung zur Fensterverwaltung wurde das Fenster auf diesem Bildschirm geöffnet. Die Fensterverwaltung lässt sich über das Symbol neben der Adresse › Website-Einstellungen erlauben.',
+        /** "Remember this window" off the primary screen, the permission refused: kept without its screen. */
+        rememberedNoScreen: 'Fenster ohne Bildschirm gemerkt: Ohne Berechtigung zur Fensterverwaltung öffnet es sich auf dem Hauptbildschirm. Die Fensterverwaltung lässt sich über das Symbol neben der Adresse › Website-Einstellungen erlauben.',
+        /** The click's activation ran out while the browser asked for the permission: one more click. */
+        screenOpenClick: 'Der Browser hat das Fenster nach seiner Frage nicht geöffnet: Ein weiterer Klick öffnet es.',
+        openWindowNow: 'Fenster öffnen',
         /** Satellite window title: "Table – Habrmans – Strom"; no tree: "Table – Strom". */
         windowTitle: (v: string, t: string, app: string) => (t ? `${v} – ${t} – ${app}` : `${v} – ${app}`),
         /** Main window title: "Habrmans – Strom"; no tree: "Strom". */

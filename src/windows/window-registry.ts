@@ -27,8 +27,8 @@ import { WindowBus, answerWhenFocused, FOCUS_WAIT_MS, type MessageOf, type Windo
 import { newWindowId, overviewSectionKey, satelliteUrl, satelliteWindowName, type OverviewSectionKey, type SatelliteKind } from './window-role.js';
 import { placeSectionWindow, rememberSectionBounds } from './section-window-place.js';
 import { parseAgentFollow, type AgentFollow } from './agent-follow-state.js';
-import { forgetWindow, readLayoutWindow, rememberWindow, rememberedKeys, rememberedWindow } from './window-layout.js';
-import { placeRemembered, screensNow, type ScreensNow, type WindowPlace } from './window-screens.js';
+import { forgetWindow, layoutKey, readLayoutWindow, rememberWindow, rememberedKeys, rememberedWindow, setWindowInMain } from './window-layout.js';
+import { placeRemembered, screensNow, type PlaceWhere, type ScreensNow, type WindowPlace } from './window-screens.js';
 
 /** What the registry needs of the main window (DataManager's by default; a test passes its own). */
 export interface MainWindowHost {
@@ -233,6 +233,11 @@ export const IMAGES_SETTLE_MAX_MS = 10_000;
 export const IMAGES_PER_REQUEST = 256;
 /** The status is sent at least this often (the satellites tell a closed main window by its silence). */
 export const HEARTBEAT_MS = 1000;
+/**
+ * A remembered window closed is written "back in the main window" this long after (spec 162): a main window
+ * going meanwhile (closed, reloaded, the browser quit) never writes it.
+ */
+export const IN_MAIN_DELAY_MS = 1500;
 
 /** What a satellite's choice does here (spec 110): `focus` makes the person the centre; its number rises in that window. */
 export interface SelectMeta {
@@ -308,6 +313,11 @@ export class WindowRegistry {
     /** Messages behind a tree still being made whole for an older window (outgoing): sent in their order. */
     private sendQueue: Promise<void> | null = null;
 
+    /** Remembered windows closed meanwhile, to be written back in the main window (key: tree and layoutKey). */
+    private readonly inMainTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    /** This main window is going (its pagehide): windows closing now go with it. */
+    private leaving = false;
+
     constructor(opts: WindowRegistryOptions) {
         this.bus = opts.bus;
         this.host = opts.host ?? dataManagerHost();
@@ -358,7 +368,8 @@ export class WindowRegistry {
         );
         if (typeof window !== 'undefined') {
             const sync = () => this.sync();
-            const bye = () => this.send({ type: 'main-bye' });
+            const bye = () => this.leave();
+            const back = () => { this.leaving = false; };
             const rodColors = (e: Event) => this.postFanRodColors((e as CustomEvent<Array<[string, string]>>).detail);
             window.addEventListener('strom:fan-rod-colors', rodColors);
             window.addEventListener('strom:data-changed', sync);
@@ -367,7 +378,9 @@ export class WindowRegistry {
             // Images that came after the tree (spec 116, I6): to the satellites as any change of the data, no edit.
             window.addEventListener(IMAGES_ARRIVED_EVENT, sync);
             window.addEventListener('pagehide', bye);
+            window.addEventListener('pageshow', back);
             this.unsubscribe.push(() => {
+                window.removeEventListener('pageshow', back);
                 window.removeEventListener('strom:data-changed', sync);
                 window.removeEventListener('strom:tree-switched', sync);
                 window.removeEventListener('strom:tree-renamed', sync);
@@ -384,10 +397,18 @@ export class WindowRegistry {
         if (!this.started) return;
         this.started = false;
         for (const u of this.unsubscribe.splice(0)) u();
+        this.cancelInMain();
         if (this.heartbeat) clearInterval(this.heartbeat);
         if (this.broadcastTimer) clearTimeout(this.broadcastTimer);
         this.heartbeat = null;
         this.broadcastTimer = null;
+    }
+
+    /** This main window goes (its pagehide): the satellites hear it; windows closing now are not "back in the main window" (spec 162). */
+    leave(): void {
+        this.leaving = true;
+        this.cancelInMain();
+        this.send({ type: 'main-bye' });
     }
 
     /** The open tree's window revision (read from its state now). */
@@ -436,6 +457,8 @@ export class WindowRegistry {
         this.entries.set(id, {
             id, kind, treeId: this.host.treeId(), opened: true, connected: false, win, initial, initSent: false, ...(sec ? { section: sec } : {}),
         });
+        // A remembered window back in the main window is out again: offered after the start again.
+        this.clearInMain(this.host.treeId(), kind, sec);
         this.emitChange();
         return id;
     }
@@ -457,6 +480,16 @@ export class WindowRegistry {
         }
         return section ? placeSectionWindow(section, g, this.entries.size)
             : g ? placeNextTo(size.width, size.height, g, this.entries.size) : { left: 0, top: 0, ...size };
+    }
+
+    /**
+     * Where a remembered window of `kind` would open now (spec 162 §3): `ask` its screen there but the
+     * permission not asked yet, `denied` refused (both: this screen); null: none remembered (or no screen known).
+     */
+    rememberedWhere(kind: SatelliteKind, section: OverviewSectionKey | null): PlaceWhere | null {
+        const g = this.geometry();
+        const kept = g ? rememberedWindow(this.host.treeId(), kind, kind === 'overview' ? section : null) : null;
+        return g && kept ? placeRemembered(kept, g, this.screens()).where : null;
     }
 
     /** The main window's screen now (null: none, a test). */
@@ -505,6 +538,7 @@ export class WindowRegistry {
     closeWindow(id: string): void {
         const entry = this.entries.get(id);
         if (!entry) return;
+        this.markInMain(entry.treeId, entry.kind, entry.section ?? null);
         if (entry.win && !entry.win.closed) {
             try { entry.win.close(); } catch { /* gone already */ }
         } else {
@@ -591,6 +625,40 @@ export class WindowRegistry {
     }
 
     /** A satellite leaves the list; one seen until now was seen until now (the stream rests HIDDEN_PARK_MS after it). */
+    /**
+     * A remembered window closed while this main window runs on: back in the main window (spec 162, Milan's
+     * word of 2 Dec 2026), written a moment later, so that windows closing with this one (its close, a reload,
+     * the browser quit) are not counted, nor one of them reloading.
+     */
+    private markInMain(treeId: string | null | undefined, kind: SatelliteKind, section: OverviewSectionKey | null): void {
+        const sec = kind === 'overview' ? section : null;
+        if (this.leaving || !treeId || !rememberedWindow(treeId, kind, sec)) return;
+        const key = `${treeId}\n${layoutKey(kind, sec)}`;
+        const old = this.inMainTimers.get(key);
+        if (old) clearTimeout(old);
+        this.inMainTimers.set(key, setTimeout(() => {
+            this.inMainTimers.delete(key);
+            if (this.leaving) return;
+            const runs = [...this.entries.values()].some(e => e.treeId === treeId && e.kind === kind && (e.section ?? null) === sec);
+            if (!runs && setWindowInMain(treeId, kind, sec, true)) this.layoutChanged();
+        }, IN_MAIN_DELAY_MS));
+    }
+
+    /** A window of the kind runs again: no longer back in the main window. */
+    private clearInMain(treeId: string | null | undefined, kind: SatelliteKind, section: OverviewSectionKey | null): void {
+        if (!treeId) return;
+        const sec = kind === 'overview' ? section : null;
+        const key = `${treeId}\n${layoutKey(kind, sec)}`;
+        const old = this.inMainTimers.get(key);
+        if (old) { clearTimeout(old); this.inMainTimers.delete(key); }
+        if (setWindowInMain(treeId, kind, sec, false)) this.layoutChanged();
+    }
+
+    private cancelInMain(): void {
+        for (const t of this.inMainTimers.values()) clearTimeout(t);
+        this.inMainTimers.clear();
+    }
+
     private dropEntry(id: string): boolean {
         const e = this.entries.get(id);
         if (!e) return false;
@@ -895,6 +963,8 @@ export class WindowRegistry {
         if (section) entry.section = section;
         else delete entry.section;
         entry.treeId = m.treeId;
+        // Out of the main window again (a reload of it, or opened another way).
+        this.clearInMain(m.treeId, m.kind, section);
         entry.connected = true;
         entry.agent = parseAgentFollow(m.agent);
         entry.poolRefs = m.poolRefs === true;
@@ -975,8 +1045,10 @@ export class WindowRegistry {
     private onBye(m: MessageOf<'bye'>): void {
         const id = m.windowId || m.from;
         // A section's window keeps where it stood on this device (spec 161 P2): the next one of it opens there.
-        const section = this.entries.get(id)?.section;
+        const gone = this.entries.get(id);
+        const section = gone?.section;
         if (section && m.bounds) rememberSectionBounds(section, m.bounds);
+        if (gone) this.markInMain(gone.treeId, gone.kind, section ?? null);
         this.sendEnded(id);
         if (!this.dropEntry(id)) return;
         this.emitChange();

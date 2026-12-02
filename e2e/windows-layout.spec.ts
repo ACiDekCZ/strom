@@ -65,6 +65,56 @@ const layoutOf = (page: Page, treeId: string) => page.evaluate((treeId) => {
     return all.trees?.[treeId]?.windows.map(w => (w.section ? `${w.kind}:${w.section}` : w.kind)) ?? [];
 }, treeId);
 
+/** The tree's remembered windows that are back in the main window. */
+const inMainOf = (page: Page, treeId: string) => page.evaluate((treeId) => {
+    const all = JSON.parse(localStorage.getItem('strom-window-layout') ?? '{}') as { trees?: Record<string, { windows: { kind: string; inMain?: boolean }[] }> };
+    return all.trees?.[treeId]?.windows.filter(w => w.inMain).map(w => w.kind) ?? [];
+}, treeId);
+
+/**
+ * Two screens side by side (the Window Management API as Chromium has it): the primary 1440 × 900 at 0, 0 and
+ * "Second" 1920 × 1080 right of it. `perm`: the permission's state (kept in localStorage: a reload keeps the
+ * answer); the browser's question answers `answer`. `offPrimary`: this window stands on the second screen.
+ */
+async function stubScreens(page: Page, o: { perm: 'prompt' | 'denied'; answer?: 'granted' | 'denied'; offPrimary?: boolean }): Promise<void> {
+    await page.addInitScript((o) => {
+        const KEY = 'e2e-wm-perm';
+        const state = () => localStorage.getItem(KEY) ?? o.perm;
+        const w = window as unknown as { __asked: number; getScreenDetails: () => Promise<unknown> };
+        w.__asked = 0;
+        Object.defineProperty(Screen.prototype, 'isExtended', { get: () => true, configurable: true });
+        if (o.offPrimary) {
+            for (const [k, v] of [['availLeft', 1440], ['availTop', 0], ['left', 1440], ['top', 0]] as const) {
+                Object.defineProperty(Screen.prototype, k, { get: () => v, configurable: true });
+            }
+            Object.defineProperty(window, 'screenX', { get: () => 2000, configurable: true });
+        }
+        w.getScreenDetails = async () => {
+            w.__asked++;
+            if (state() === 'prompt') localStorage.setItem(KEY, o.answer ?? 'granted');
+            if (state() !== 'granted') throw new DOMException('Permission denied', 'NotAllowedError');
+            return {
+                screens: [
+                    { label: 'Built-in', left: 0, top: 0, width: 1440, height: 900, availLeft: 0, availTop: 0, availWidth: 1440, availHeight: 900 },
+                    { label: 'Second', left: 1440, top: 0, width: 1920, height: 1080, availLeft: 1440, availTop: 0, availWidth: 1920, availHeight: 1080 },
+                ],
+                addEventListener() {},
+            };
+        };
+        const query = navigator.permissions.query.bind(navigator.permissions);
+        navigator.permissions.query = (async (d: { name: string }) => (d.name === 'window-management'
+            ? { state: state(), addEventListener() {} }
+            : query(d as PermissionDescriptor))) as typeof navigator.permissions.query;
+    }, o);
+}
+const asked = (page: Page) => page.evaluate(() => (window as unknown as { __asked: number }).__asked);
+
+/** A Table remembered on the second screen. */
+const TABLE_SECOND = {
+    kind: 'table', bounds: { left: 1700, top: 100, width: 800, height: 600 }, inner: { width: 780, height: 540 },
+    screen: { label: 'Second', left: 1440, top: 0, width: 1920, height: 1080 },
+};
+
 const TABLE = { kind: 'table', bounds: { left: 321, top: 123, width: 797, height: 615 }, inner: { width: 777, height: 555 } };
 const MAP = { kind: 'map', bounds: { left: 500, top: 60, width: 900, height: 700 } };
 const bar = (page: Page) => page.locator('.toast[data-kind="win-restore"]');
@@ -83,6 +133,8 @@ test.describe('remembered windows', () => {
 
     test('⧉ "Remember this window": kept for its tree, then "again" and "Forget"; closing it keeps it; a move after it is not kept', async ({ page, context }) => {
         const treeId = await openMain(page);
+        // The start's restore passed (it would open the Table closed below again).
+        await page.waitForTimeout(2500);
         const sat = await openSatellite(context, treeId, 'table', 'wl01aa');
         const btn = sat.locator('.sat-header .sat-another');
         await btn.click();
@@ -104,13 +156,18 @@ test.describe('remembered windows', () => {
         await expect(group.locator('[data-key="layout:restore"]')).toHaveCount(0);
         await page.keyboard.press('Escape');
 
-        // Moved and closed: nothing written; closed it stays remembered.
+        // Moved and closed: its place not written; closed while the main window runs, it is back in the main window
+        // (Milan, 2 Dec 2026): still remembered, not offered.
         await sat.setViewportSize({ width: 700, height: 500 });
         await sat.close();
         await expect.poll(() => page.evaluate(() => window.Strom.Windows?.size ?? 0)).toBe(0);
-        expect(await page.evaluate(() => localStorage.getItem('strom-window-layout'))).toBe(kept);
+        await expect.poll(() => inMainOf(page, treeId)).toEqual(['table']);
+        const now = JSON.parse((await page.evaluate(() => localStorage.getItem('strom-window-layout')))!) as { trees: Record<string, { windows: { inMain?: boolean }[] }> };
+        const before = JSON.parse(kept!) as typeof now;
+        expect(now.trees[treeId].windows.map(({ inMain: _i, ...w }) => w)).toEqual(before.trees[treeId].windows);
         await page.locator('#view-window-btn').click();
-        await expect(group.locator('[data-key="layout:restore"]')).toHaveText('Restore windows (1)');
+        await expect(group.locator('.view-window-layout-sum')).toHaveText('Table · 1 window');
+        await expect(group.locator('[data-key="layout:restore"]')).toHaveCount(0);
     });
 
     test('"Forget this window": gone from the layout', async ({ page, context }) => {
@@ -206,6 +263,111 @@ test.describe('remembered windows', () => {
         await expect(bar(page)).toBeVisible({ timeout: 6000 });
         await expect(bar(page)).toContainText('Remembered windows: Map');
         expect(second).not.toBe(first);
+    });
+});
+
+test.describe('a remembered window on the second screen (K1.3, Milan\'s word of 2 Dec 2026)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('⧉, the permission not asked: the sentence, Continue asks, the window opens on its screen', async ({ page }) => {
+        await stubScreens(page, { perm: 'prompt' });
+        const treeId = await openMain(page);
+        await page.waitForTimeout(2500);
+        await seedLayout(page, treeId, [TABLE_SECOND]);
+        await page.locator('#view-mode-table').click({ modifiers: ['ControlOrMeta'] });
+        const ask = page.locator('.toast[data-kind="win-screen-ask"]');
+        await expect(ask).toContainText('The browser will now ask for window management permission.');
+        expect(await opened(page)).toHaveLength(0);
+        expect(await asked(page)).toBe(0);
+        await ask.getByRole('button', { name: 'Continue' }).click();
+        await expect.poll(() => opened(page)).toHaveLength(1);
+        expect(await asked(page)).toBe(1);
+        expect((await opened(page))[0]).toMatch(/okno=table.* popup,width=780,height=540,left=1700,top=100$/);
+        // Granted now: the next one opens there without a word.
+        await page.locator('#view-mode-table').click({ modifiers: ['ControlOrMeta'] });
+        await expect.poll(() => opened(page)).toHaveLength(2);
+        expect((await opened(page))[1]).toMatch(/left=1730,top=130$/);
+        await expect(ask).toHaveCount(0);
+    });
+
+    test('⧉, not asked: Cancel opens it on this screen, nothing asked', async ({ page }) => {
+        await stubScreens(page, { perm: 'prompt' });
+        const treeId = await openMain(page);
+        await page.waitForTimeout(2500);
+        await seedLayout(page, treeId, [TABLE_SECOND]);
+        await page.locator('#view-mode-table').click({ modifiers: ['ControlOrMeta'] });
+        await page.locator('.toast[data-kind="win-screen-ask"]').getByRole('button', { name: 'Cancel' }).click();
+        await expect.poll(() => opened(page)).toHaveLength(1);
+        expect((await opened(page))[0]).toMatch(/width=780,height=540,left=640,top=100$/);
+        expect(await asked(page)).toBe(0);
+    });
+
+    test('the permission denied: the restore and ⧉ open it on this screen and say where it is allowed', async ({ page }) => {
+        await stubScreens(page, { perm: 'denied' });
+        const treeId = await openMain(page);
+        await seedLayout(page, treeId, [TABLE_SECOND]);
+        await reloadApp(page);
+        await expect.poll(() => opened(page), { timeout: 6000 }).toHaveLength(1);
+        expect((await opened(page))[0]).toMatch(/width=780,height=540,left=640,top=100$/);
+        await expect(page.locator('.toast[data-kind="win-screen"]')).toContainText(
+            'Without window management permission, 1 window from the second screen opened on this one. Window management can be allowed via the icon next to the address › Site settings.');
+        await page.locator('#view-mode-table').click({ modifiers: ['ControlOrMeta'] });
+        await expect.poll(() => opened(page)).toHaveLength(2);
+        await expect(page.locator('.toast[data-kind="win-screen"]')).toContainText(
+            'Without window management permission, the window opened on this screen. It can be allowed via the icon next to the address › Site settings.');
+        expect(await asked(page)).toBe(0);
+    });
+
+    test('"Remember this window" on the second screen, not asked: the sentence, Continue, the screen kept', async ({ page, context }) => {
+        const treeId = await openMain(page);
+        const sat = await context.newPage();
+        await stubScreens(sat, { perm: 'prompt', offPrimary: true });
+        await sat.setViewportSize({ width: 1000, height: 700 });
+        await sat.goto(`/strom.html?okno=table&tree=${encodeURIComponent(treeId)}&w=wl05aa`);
+        await expect(sat.locator('.sat-header-title')).not.toHaveText('');
+        await sat.locator('.sat-header .sat-another').click();
+        await sat.locator('.sat-window-menu [data-key="remember"]').click();
+        const ask = sat.locator('.toast[data-kind="win-screen-ask"]');
+        await expect(ask).toContainText('The browser will now ask for window management permission.');
+        expect(await layoutOf(page, treeId)).toEqual([]);
+        await ask.getByRole('button', { name: 'Continue' }).click();
+        await expect(sat.locator('.toast', { hasText: 'Window remembered' })).toBeVisible();
+        const screenOf = () => page.evaluate((treeId) => {
+            const all = JSON.parse(localStorage.getItem('strom-window-layout') ?? '{}') as { trees?: Record<string, { windows: { screen?: { label: string } }[] }> };
+            return all.trees?.[treeId]?.windows[0]?.screen?.label ?? null;
+        }, treeId);
+        await expect.poll(screenOf).toBe('Second');
+        await sat.close();
+    });
+});
+
+test.describe('back in the main window: a remembered window closed while the main window runs (Milan, 2 Dec 2026)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('closed: not restored after a reload; ⧉ opens it at its place, and then it is restored again', async ({ page, context }) => {
+        const treeId = await openMain(page);
+        await page.waitForTimeout(2500);
+        await seedLayout(page, treeId, [TABLE]);
+        const sat = await openSatellite(context, treeId, 'table', 'wl06aa');
+        await expect.poll(() => page.evaluate(() => window.Strom.Windows?.size ?? 0)).toBe(1);
+        await sat.close();
+        await expect.poll(() => inMainOf(page, treeId)).toEqual(['table']);
+        await reloadApp(page);
+        await page.waitForTimeout(3000);
+        expect(await opened(page)).toHaveLength(0);
+        await expect(bar(page)).toHaveCount(0);
+        // ⧉ › Window layout: remembered, nothing to restore.
+        await page.locator('#view-window-btn').click();
+        await expect(page.locator('#view-window-menu .view-window-layout-sum')).toHaveText('Table · 1 window');
+        await expect(page.locator('#view-window-menu [data-key="layout:restore"]')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await page.locator('#view-mode-table').click({ modifiers: ['ControlOrMeta'] });
+        await expect.poll(() => opened(page)).toHaveLength(1);
+        expect((await opened(page))[0]).toMatch(/width=777,height=555,left=321,top=123$/);
+        await expect.poll(() => inMainOf(page, treeId)).toEqual([]);
+        await reloadApp(page);
+        await expect.poll(() => opened(page), { timeout: 6000 }).toHaveLength(1);
+        expect((await opened(page))[0]).toContain('okno=table');
     });
 });
 

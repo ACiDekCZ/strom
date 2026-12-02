@@ -17,7 +17,8 @@ import { UndoManager } from '../../undo.js';
 import { type StromData, type TreeId, type Person, type PersonId } from '../../types.js';
 import { LAST_FOCUSED } from '../../model-values.js';
 import { WindowBus, createMemoryHub, type WindowMessage } from '../window-bus.js';
-import { WindowRegistry, dataManagerHost, PATCH_INTERVAL_MS, IMAGES_SETTLE_MAX_MS } from '../window-registry.js';
+import { WindowRegistry, dataManagerHost, PATCH_INTERVAL_MS, IMAGES_SETTLE_MAX_MS, IN_MAIN_DELAY_MS } from '../window-registry.js';
+import { missingWindows, readLayout } from '../window-layout.js';
 import { IMAGES_ARRIVED_EVENT } from '../../image-loads.js';
 import { StorageManager } from '../../storage.js';
 
@@ -925,6 +926,69 @@ describe('remembered windows (spec 162)', () => {
         await settle();
         registry.openSatellite('table');
         expect(last(opened)!.features).toBe('popup,width=1200,height=800,left=1000,top=0');
+    });
+
+    describe('closed while the main window runs on: back in the main window (Milan, 2 Dec 2026)', () => {
+        async function rememberedTable() {
+            const sat = await connect();
+            sat.bus.post({ type: 'remember', windowId: sat.id, reqId: 'r1', kind: 'table', treeId: TREE, bounds: { left: 300, top: 120, width: 820, height: 640 } });
+            await settle();
+            return sat;
+        }
+        const inMain = () => readLayout(TREE)?.windows.find(w => w.kind === 'table')?.inMain === true;
+
+        it('not offered after the start; its place stays for ⧉, and opened there it is offered again', async () => {
+            const sat = await rememberedTable();
+            sat.bus.post({ type: 'bye', windowId: sat.id });
+            await settle(IN_MAIN_DELAY_MS - 100);
+            expect(inMain()).toBe(false);
+            await settle(200);
+            expect(inMain()).toBe(true);
+            expect(missingWindows(readLayout(TREE), [])).toEqual([]);
+            expect(last(sat.of('status'))?.remembered).toEqual(['table']);
+            registry.openSatellite('table');
+            expect(last(opened)!.features).toBe('popup,width=820,height=640,left=300,top=120');
+            expect(inMain()).toBe(false);
+            expect(missingWindows(readLayout(TREE), []).map(w => w.kind)).toEqual(['table']);
+        });
+
+        it('closed from the main window\'s list too (×, Close all)', async () => {
+            const sat = await rememberedTable();
+            registry.closeWindow(sat.id);
+            sat.bus.post({ type: 'bye', windowId: sat.id });
+            await settle(IN_MAIN_DELAY_MS + 100);
+            expect(inMain()).toBe(true);
+        });
+
+        it('the main window going meanwhile (closed, reloaded, the browser quit): offered as before', async () => {
+            const sat = await rememberedTable();
+            sat.bus.post({ type: 'bye', windowId: sat.id });
+            await settle(300);
+            registry.leave();
+            await settle(IN_MAIN_DELAY_MS * 2);
+            expect(inMain()).toBe(false);
+            // A window closing after the main window's pagehide is not counted either.
+            const two = await rememberedTable();
+            two.bus.post({ type: 'bye', windowId: two.id });
+            await settle(IN_MAIN_DELAY_MS * 2);
+            expect(inMain()).toBe(false);
+        });
+
+        it('a reload of the window (bye, then hello again) is not back in the main window', async () => {
+            const sat = await rememberedTable();
+            sat.bus.post({ type: 'bye', windowId: sat.id });
+            await settle(500);
+            sat.bus.post({ type: 'hello', takesData: true, windowId: sat.id, kind: 'table', treeId: TREE });
+            await settle(IN_MAIN_DELAY_MS * 2);
+            expect(inMain()).toBe(false);
+        });
+
+        it('not remembered: nothing written', async () => {
+            const sat = await connect();
+            sat.bus.post({ type: 'bye', windowId: sat.id });
+            await settle(IN_MAIN_DELAY_MS * 2);
+            expect(localStorage.getItem('strom-window-layout')).toBeNull();
+        });
     });
 
     it('a section\'s remembered place goes before where it last closed', async () => {

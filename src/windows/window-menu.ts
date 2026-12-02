@@ -14,7 +14,9 @@
 
 import { strings } from '../strings.js';
 import { menuKeyTarget } from './sat-header.js';
-import { currentScreenOf } from './window-screens.js';
+import { askScreens, currentScreenOf, rememberScreenStep, screensNow, watchScreens, windowOffPrimary } from './window-screens.js';
+import { askScreenFirst, type ScreenAskDeps } from './window-screen-ask.js';
+import { putToast } from '../ui/toast.js';
 
 /** What the remember items read of the window's client (SatelliteClient). */
 export interface RememberClient {
@@ -23,16 +25,29 @@ export interface RememberClient {
     remember(forget: boolean, extra?: { inner?: { width: number; height: number }; screen?: unknown }): Promise<boolean>;
 }
 
-/** The remember items' side for a satellite: its size and screen as it stands now go with it. */
-export function rememberDeps(client: RememberClient, win: Window | null, toast: (text: string) => void): Pick<WindowMenuDeps, 'remembered' | 'canRemember' | 'remember' | 'toast'> {
+/**
+ * The remember items' side for a satellite: its size and screen as it stands now go with it. Off the primary
+ * screen with the permission not asked yet, the sentence and the browser's question come first (K1.3); denied,
+ * it is remembered without its screen and the toast says where the permission is allowed.
+ */
+export function rememberDeps(
+    client: RememberClient, win: Window | null, toast: (text: string) => void,
+    ask: ScreenAskDeps = { toast: putToast, ask: askScreens },
+): Pick<WindowMenuDeps, 'remembered' | 'canRemember' | 'remember' | 'toast'> {
     return {
         remembered: () => client.remembered,
         canRemember: () => client.connection === 'connected',
         remember: async (forget) => {
             if (forget || !win) return client.remember(forget);
+            await watchScreens().catch(() => undefined);
+            const step = rememberScreenStep(screensNow(), windowOffPrimary());
+            if (step === 'ask') await askScreenFirst(ask);
             const bounds = { left: win.screenX, top: win.screenY, width: win.outerWidth, height: win.outerHeight };
             const screen = await currentScreenOf(bounds).catch(() => null);
-            return client.remember(false, { inner: { width: win.innerWidth, height: win.innerHeight }, ...(screen ? { screen } : {}) });
+            const ok = await client.remember(false, { inner: { width: win.innerWidth, height: win.innerHeight }, ...(screen ? { screen } : {}) });
+            // Refused (now or before): it opens on the main screen; said with where it is allowed.
+            if (ok && !screen && step !== 'none' && screensNow().permission === 'denied') return strings.win.rememberedNoScreen;
+            return ok;
         },
         toast,
     };
@@ -47,8 +62,8 @@ export interface WindowMenuDeps {
     remembered: () => boolean;
     /** The main window is there to write it. */
     canRemember: () => boolean;
-    /** Remember (false) or forget (true): true when it was written. */
-    remember: (forget: boolean) => Promise<boolean>;
+    /** Remember (false) or forget (true): true when it was written (a text: written, said with it). */
+    remember: (forget: boolean) => Promise<boolean | string>;
     /** A short message in this window. */
     toast: (text: string) => void;
 }
@@ -119,7 +134,7 @@ export function attachWindowMenu(doc: Document, button: HTMLButtonElement, deps:
         const forget = key === 'forget';
         void deps.remember(forget).then((ok) => {
             busy = false;
-            deps.toast(!ok ? strings.win.rememberNoMain : forget ? strings.win.windowForgotten : strings.win.windowRemembered);
+            deps.toast(!ok ? strings.win.rememberNoMain : typeof ok === 'string' ? ok : forget ? strings.win.windowForgotten : strings.win.windowRemembered);
         });
     };
 

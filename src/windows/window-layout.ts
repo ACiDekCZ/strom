@@ -51,6 +51,11 @@ export interface LayoutWindow {
     /** Its content's size (innerWidth/Height): what `window.open` takes as width and height. */
     inner?: { width: number; height: number };
     screen?: LayoutScreen;
+    /**
+     * Closed while the main window ran on ("back in the main window", Milan's word of 2 Dec 2026): not
+     * offered after the start; its place, size and screen stay for ⧉, and opened again it is offered again.
+     */
+    inMain?: true;
 }
 
 /** A tree's remembered windows. */
@@ -111,6 +116,7 @@ export function readLayoutWindow(v: unknown): LayoutWindow | null {
     const scr = w.screen && typeof w.screen === 'object' ? w.screen as Record<string, unknown> : null;
     const box = scr ? readBox(scr, 1) : null;
     if (scr && box) out.screen = { label: typeof scr.label === 'string' ? scr.label : '', ...box };
+    if (w.inMain === true) out.inMain = true;
     return out;
 }
 
@@ -200,6 +206,26 @@ export function rememberWindow(treeId: string, win: LayoutWindow, storage: Stora
     writeLayout(treeId, { v: 1, savedAt: now, windows }, storage, now);
 }
 
+/**
+ * The remembered window back in the main window (`inMain`) or out again: its place stays. True when it changed
+ * (not remembered, or already so: false).
+ */
+export function setWindowInMain(
+    treeId: string, kind: SatelliteKind, section: OverviewSectionKey | null, inMain: boolean,
+    storage: StorageLike | null = storageOrNull(), now = Date.now(),
+): boolean {
+    const prev = readLayout(treeId, storage);
+    if (!prev) return false;
+    const key = layoutKey(kind, section);
+    const at = prev.windows.findIndex(w => layoutKey(w.kind, w.section) === key);
+    if (at < 0 || (prev.windows[at].inMain === true) === inMain) return false;
+    const windows = [...prev.windows];
+    const { inMain: _was, ...rest } = windows[at];
+    windows[at] = inMain ? { ...rest, inMain: true } : rest;
+    writeLayout(treeId, { v: 1, savedAt: now, windows }, storage, now);
+    return true;
+}
+
 /** "Forget this window": true when it was remembered. */
 export function forgetWindow(
     treeId: string, kind: SatelliteKind, section?: OverviewSectionKey | null, storage: StorageLike | null = storageOrNull(), now = Date.now(),
@@ -233,7 +259,10 @@ export interface RunningWindow {
     treeId?: string | null;
 }
 
-/** The layout's windows that do not run now: each running window of the same kind and section takes one away. */
+/**
+ * The layout's windows that do not run now: each running window of the same kind and section takes one away;
+ * one back in the main window (`inMain`) is not missing.
+ */
 export function missingWindows(layout: WindowLayout | null, running: readonly RunningWindow[]): LayoutWindow[] {
     if (!layout) return [];
     const count = new Map<string, number>();
@@ -243,6 +272,7 @@ export function missingWindows(layout: WindowLayout | null, running: readonly Ru
     }
     const out: LayoutWindow[] = [];
     for (const w of layout.windows) {
+        if (w.inMain) continue;
         const k = layoutKey(w.kind, w.section);
         const n = count.get(k) ?? 0;
         if (n > 0) count.set(k, n - 1);

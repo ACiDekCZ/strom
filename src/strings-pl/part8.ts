@@ -1778,10 +1778,19 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         screenOther: 'Drugi',
         screenPermission: 'Przeglądarka zapyta teraz o uprawnienie do zarządzania oknami. Aplikacja potrzebuje go tylko do umieszczania okien na drugim ekranie.',
         continue: 'Dalej',
-        screenDenied: 'Odmówiono uprawnienia do zarządzania oknami. Można je przyznać w ustawieniach witryny (ikona obok adresu).',
+        screenDenied: 'Odmówiono uprawnienia do zarządzania oknami. Można je przyznać przez ikonę obok adresu › Ustawienia witryny.',
         moveToSecondScreen: 'Przenieś na drugi ekran',
         screenMissing: (n: number) => `Drugi ekran nie jest podłączony: ${nPl(n, 'okno', 'okna', 'okien')} otwarto na tym.`,
         screenNotAllowed: (n: number) => `Bez uprawnienia do zarządzania oknami ${nPl(n, 'okno', 'okna', 'okien')} z drugiego ekranu otwarto na tym.`,
+        /** After the sentence that windows opened here: where the permission is allowed (it was refused). */
+        screenAllowHow: 'Zarządzanie oknami można włączyć przez ikonę obok adresu › Ustawienia witryny.',
+        /** ⧉ opened a remembered window of another screen here: the permission refused (spec 162 K1.3). */
+        screenDeniedOne: 'Bez uprawnienia do zarządzania oknami okno otwarto na tym ekranie. Można je przyznać przez ikonę obok adresu › Ustawienia witryny.',
+        /** "Remember this window" off the primary screen, the permission refused: kept without its screen. */
+        rememberedNoScreen: 'Okno zapamiętano bez ekranu: bez uprawnienia do zarządzania oknami otworzy się na ekranie głównym. Można je przyznać przez ikonę obok adresu › Ustawienia witryny.',
+        /** The click's activation ran out while the browser asked for the permission: one more click. */
+        screenOpenClick: 'Przeglądarka nie otworzyła okna po swoim pytaniu: otworzy je kolejne kliknięcie.',
+        openWindowNow: 'Otwórz okno',
         /** Satellite window title: "Table – Habrmans – Strom"; no tree: "Table – Strom". */
         windowTitle: (v: string, t: string, app: string) => (t ? `${v} – ${t} – ${app}` : `${v} – ${app}`),
         /** Main window title: "Habrmans – Strom"; no tree: "Strom". */

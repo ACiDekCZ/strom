@@ -43,6 +43,7 @@ import { shouldRegisterServiceWorker, registerServiceWorker, linkManifest, isBet
 import { decideWindowRole, getWindowRole, setWindowRole, satelliteViewMode, tryBecomeMain, type SatelliteKind, type SatelliteParams } from './windows/window-role.js';
 import { startMainWindow, startSatelliteClient, startSatelliteSelection, forwardSatelliteLaunches, showSecondTab, openLinksFromOtherWindows, makeSatelliteMain, takeOverAsMain, openMainWindow, wireSatelliteViewStart, keptSatelliteState, keepSatelliteState } from './windows/window-start.js';
 import { mountSatStates, SWITCHED_TOAST_MS } from './windows/sat-states.js';
+import { SCREEN_NOTE_MS } from './windows/window-restore.js';
 import { startAgentMirror } from './windows/agent-mirror.js';
 import { startAgentFollowState, type AgentFollow } from './windows/agent-follow-state.js';
 import { hasStoredResearchBridge, setBridgelessWindow, storedResearchBridge } from './research-device.js';
@@ -408,7 +409,7 @@ function startSatelliteWindow(params: SatelliteParams, debugOptions: DebugOption
                 if (client.connection === 'main-closed') return strings.win.mainClosed(formatLiveClock(client.lastHeardAt, Date.now(), getCurrentLanguage()));
                 return client.connection === 'connected' && client.hasTree ? '' : strings.win.openAnother;
             },
-            remember: rememberDeps(client, window, (t) => UI.showToast(t, SWITCHED_TOAST_MS)),
+            remember: rememberDeps(client, window, (t) => UI.showToast(t, t === strings.win.rememberedNoScreen ? SCREEN_NOTE_MS : SWITCHED_TOAST_MS)),
         } : {}),
         undo: () => UI.performUndo(),
         redo: () => UI.performRedo(),
@@ -584,7 +585,7 @@ function overviewWindowMenuButton(client: SatelliteClient): HTMLButtonElement {
     btn.type = 'button';
     btn.className = 'sat-icon-btn sat-another sat-window-btn';
     btn.innerHTML = '<span aria-hidden="true">⧉</span>';
-    const menu = attachWindowMenu(document, btn, rememberDeps(client, window, (t) => UI.showToast(t, SWITCHED_TOAST_MS)));
+    const menu = attachWindowMenu(document, btn, rememberDeps(client, window, (t) => UI.showToast(t, t === strings.win.rememberedNoScreen ? SCREEN_NOTE_MS : SWITCHED_TOAST_MS)));
     for (const ev of ['status', 'connection'] as const) client.on(ev, () => menu.refresh());
     return btn;
 }

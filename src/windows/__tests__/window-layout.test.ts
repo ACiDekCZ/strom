@@ -8,14 +8,18 @@
  * sections with the overview, the permission's question only after a click.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
     LAYOUT_KEY, MAX_LAYOUT_TREES, forgetLayout, forgetWindow, layoutKey, layoutListLabel, missingWindows, readLayout,
-    rememberWindow, rememberedKeys, rememberedWindow, restoreLayout, type LayoutWindow,
+    rememberWindow, rememberedKeys, rememberedWindow, restoreLayout, setWindowInMain, writeLayout, type LayoutWindow,
 } from '../window-layout.js';
-import { clampToScreen, findScreen, placeRemembered, type KnownScreen, type ScreensNow } from '../window-screens.js';
+import {
+    clampToScreen, findScreen, offPrimaryScreen, placeRemembered, rememberScreenStep, resetScreensForTest, watchScreens,
+    type KnownScreen, type ScreensEnv, type ScreensNow,
+} from '../window-screens.js';
+import { openWithScreenAsk, type OpenAskDeps } from '../window-screen-ask.js';
 import { WindowRestore, RESTORE_WAIT_MS, type RestoreHost } from '../window-restore.js';
-import { windowMenuItems } from '../window-menu.js';
+import { rememberDeps, windowMenuItems } from '../window-menu.js';
 import type { ScreenGeometry } from '../window-registry.js';
 import type { ToastOptions } from '../../ui/toast.js';
 import { strings } from '../../strings.js';
@@ -280,6 +284,25 @@ describe('the restore after the start', () => {
         expect(lastToast(h).message).toBe(strings.win.screenNotAllowed(1));
     });
 
+    it('the permission denied: on this screen, the end says where it is allowed', () => {
+        forgetLayout(T, s);
+        rememberWindow(T, { kind: 'map', bounds: box(2100, 100) }, s);
+        const h = harness({ screens: () => ({ api: true, extended: true, permission: 'denied', screens: null }) });
+        h.r.offer();
+        expect(h.opened.map(w => w.kind)).toEqual(['map']);
+        expect(lastToast(h).message).toBe(`${strings.win.screenNotAllowed(1)} ${strings.win.screenAllowHow}`);
+    });
+
+    it('a window back in the main window is not offered (its place stays)', () => {
+        const all = readLayout(T, s)!;
+        writeLayout(T, { ...all, windows: all.windows.map(w => (w.kind === 'map' ? { ...w, inMain: true as const } : w)) }, s);
+        const h = harness({ allow: () => false });
+        h.r.offer();
+        expect(lastToast(h).message).toBe(strings.win.restoreLead('table, now'));
+        expect(lastToast(h).opts.action!.label).toBe(strings.win.restoreWindows(2));
+        expect(rememberedWindow(T, 'map', null, s)?.bounds).toEqual(box(300, 100));
+    });
+
     it('Continue: the browser\'s question, then the window on its screen', async () => {
         forgetLayout(T, s);
         rememberWindow(T, { kind: 'map', bounds: box(2100, 100) }, s);
@@ -307,5 +330,198 @@ describe('the satellite\'s ⧉ menu', () => {
         const off = windowMenuItems({ ...base, canRemember: () => false });
         expect(off[1]).toMatchObject({ key: 'remember', disabled: true, why: strings.win.rememberNoMain });
         expect(windowMenuItems({ remembered: () => false, canRemember: () => true }).map(i => i.key)).toEqual(['remember']);
+    });
+});
+
+/** A toast as the tests see it: its element can go (the time, another in its place). */
+interface SeenToast { message: string; opts: ToastOptions; el: HTMLElement & { isConnected: boolean } }
+function toastSpy() {
+    const toasts: SeenToast[] = [];
+    let tick: (() => void) | null = null;
+    return {
+        toasts,
+        toast: (message: string, _ms: number, opts: ToastOptions) => {
+            const el = { isConnected: true, dataset: {} as DOMStringMap } as unknown as SeenToast['el'];
+            toasts.push({ message, opts, el });
+            return el;
+        },
+        every: (cb: () => void) => { tick = cb; return () => { tick = null; }; },
+        tick: () => tick?.(),
+        last: () => toasts[toasts.length - 1],
+    };
+}
+const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+describe('the screen of a remembered window (K1.3, Milan\'s word of 2 Dec 2026)', () => {
+    afterEach(() => { resetScreensForTest(); });
+
+    it('off the primary screen: told without the permission (the primary starts at 0, 0; a menu bar at its top)', () => {
+        expect(offPrimaryScreen({ availLeft: 0, availTop: 25 })).toBe(false);
+        expect(offPrimaryScreen({ availLeft: 1920, availTop: 0 })).toBe(true);
+        expect(offPrimaryScreen({ availLeft: -2560, availTop: 25 })).toBe(true);
+        expect(offPrimaryScreen({ availLeft: 0, availTop: 1080 })).toBe(true);
+        expect(offPrimaryScreen({ left: 0, top: 0, availLeft: 0, availTop: 38 })).toBe(false);
+    });
+
+    it('"Remember this window" asks first only off the primary screen, two screens, not asked yet', () => {
+        const prompt: ScreensNow = { api: true, extended: true, permission: 'prompt', screens: null };
+        expect(rememberScreenStep(prompt, true)).toBe('ask');
+        expect(rememberScreenStep(prompt, false)).toBe('none');
+        expect(rememberScreenStep({ ...prompt, extended: false }, true)).toBe('none');
+        expect(rememberScreenStep({ ...prompt, permission: 'denied' }, true)).toBe('denied');
+        expect(rememberScreenStep({ ...prompt, permission: 'granted', screens: [] }, true)).toBe('none');
+        expect(rememberScreenStep(NO_API, true)).toBe('none');
+    });
+
+    /** Two screens side by side; the window on the second; the permission as given. */
+    function twoScreens(state: 'prompt' | 'denied', answer: 'granted' | 'denied' = 'granted') {
+        let perm: string = state;
+        const env: ScreensEnv = {
+            isExtended: () => true,
+            offPrimary: () => true,
+            queryPermission: async () => ({ state: perm }),
+            getScreenDetails: async () => {
+                if (answer === 'denied') { perm = 'denied'; throw new Error('NotAllowedError'); }
+                perm = 'granted';
+                return { screens: [
+                    { label: 'Built-in', left: 0, top: 0, width: 1920, height: 1080, availLeft: 0, availTop: 25, availWidth: 1920, availHeight: 1055 },
+                    { label: 'DELL U2720Q', left: 1920, top: 0, width: 2560, height: 1440, availLeft: 1920, availTop: 0, availWidth: 2560, availHeight: 1440 },
+                ] };
+            },
+        };
+        resetScreensForTest();
+        void watchScreens(env);
+        return env;
+    }
+    const satWin = { screenX: 2100, screenY: 100, outerWidth: 820, outerHeight: 640, innerWidth: 800, innerHeight: 580 } as unknown as Window;
+    function client() {
+        const calls: { forget: boolean; extra?: { screen?: unknown } }[] = [];
+        return {
+            calls,
+            c: { connection: 'connected', remembered: false, remember: async (forget: boolean, extra?: { screen?: unknown }) => { calls.push({ forget, extra }); return true; } },
+        };
+    }
+
+    it('"Remember this window", the permission not asked: the sentence, Continue asks in its click, the screen kept', async () => {
+        twoScreens('prompt');
+        const t = toastSpy();
+        const { c, calls } = client();
+        let asked = 0;
+        const deps = rememberDeps(c, satWin, () => {}, { toast: t.toast, every: t.every, ask: async () => { asked++; const { askScreens } = await import('../window-screens.js'); return askScreens(); } });
+        const done = deps.remember(false);
+        await flush();
+        expect(t.last().message).toBe(strings.win.screenPermission);
+        expect(t.last().opts).toMatchObject({ action: { label: strings.win.continue }, more: { label: strings.buttons.cancel } });
+        expect(calls).toHaveLength(0);
+        t.last().opts.action!.run();
+        expect(asked).toBe(1);
+        expect(await done).toBe(true);
+        expect(calls[0].extra?.screen).toEqual({ label: 'DELL U2720Q', left: 1920, top: 0, width: 2560, height: 1440 });
+    });
+
+    it('"Remember this window": Cancel remembers it as before (without its screen); on the primary screen no sentence', async () => {
+        twoScreens('prompt');
+        const t = toastSpy();
+        const { c, calls } = client();
+        const deps = rememberDeps(c, satWin, () => {}, { toast: t.toast, every: t.every, ask: async () => true });
+        const done = deps.remember(false);
+        await flush();
+        t.last().opts.more!.run();
+        expect(await done).toBe(true);
+        expect(calls[0].extra?.screen).toBeUndefined();
+        // The sentence gone without an answer (its time): as Cancel.
+        const again = deps.remember(false);
+        await flush();
+        t.last().el.isConnected = false;
+        t.tick();
+        expect(await again).toBe(true);
+        expect(t.toasts).toHaveLength(2);
+    });
+
+    it('"Remember this window", the permission denied: kept without its screen, said where it is allowed', async () => {
+        twoScreens('denied');
+        const t = toastSpy();
+        const { c, calls } = client();
+        const deps = rememberDeps(c, satWin, () => {}, { toast: t.toast, every: t.every, ask: async () => true });
+        expect(await deps.remember(false)).toBe(strings.win.rememberedNoScreen);
+        expect(t.toasts).toHaveLength(0);
+        expect(calls[0].extra?.screen).toBeUndefined();
+    });
+
+    function opener(where: () => ReturnType<OpenAskDeps['where']>, allow: () => boolean) {
+        const t = toastSpy();
+        const log: string[] = [];
+        let asked = 0;
+        const deps: OpenAskDeps = {
+            toast: t.toast, every: t.every,
+            ask: async () => { asked++; return true; },
+            where,
+            open: () => { if (!allow()) { log.push('blocked'); return null; } log.push('open'); return 'w1'; },
+            blocked: () => log.push('try-again'),
+            opened: (said) => log.push(said ? 'opened+said' : 'opened'),
+        };
+        return { t, log, deps, asked: () => asked };
+    }
+
+    it('⧉, the remembered place on another screen, not asked: the sentence, the question, then the window', async () => {
+        let where: ReturnType<OpenAskDeps['where']> = 'ask';
+        const o = opener(() => where, () => true);
+        o.deps.ask = async () => { where = 'other'; return true; };
+        openWithScreenAsk(o.deps);
+        expect(o.log).toEqual([]);
+        expect(o.t.last().message).toBe(strings.win.screenPermission);
+        o.t.last().opts.action!.run();
+        await flush();
+        expect(o.log).toEqual(['open', 'opened']);
+    });
+
+    it('⧉ after the question: the click\'s activation ran out, one click "Open window" opens it; Cancel opens it here', async () => {
+        let budget = 0;
+        const o = opener(() => 'ask', () => budget-- > 0);
+        openWithScreenAsk(o.deps);
+        o.t.last().opts.action!.run();
+        await flush();
+        expect(o.log).toEqual(['blocked']);
+        expect(o.t.last()).toMatchObject({ message: strings.win.screenOpenClick, opts: { action: { label: strings.win.openWindowNow } } });
+        budget = 1;
+        o.t.last().opts.action!.run();
+        expect(o.log).toEqual(['blocked', 'open', 'opened']);
+        const c = opener(() => 'ask', () => true);
+        openWithScreenAsk(c.deps);
+        c.t.last().opts.more!.run();
+        await flush();
+        expect(c.asked()).toBe(0);
+        expect(c.log).toEqual(['open', 'opened']);
+    });
+
+    it('⧉, the permission denied: on this screen, with where it is allowed; none remembered or granted: no word', () => {
+        const d = opener(() => 'denied', () => true);
+        openWithScreenAsk(d.deps);
+        expect(d.log).toEqual(['open', 'opened+said']);
+        expect(d.t.last().message).toBe(strings.win.screenDeniedOne);
+        for (const w of [null, 'other', 'here', 'silent'] as const) {
+            const n = opener(() => w, () => true);
+            openWithScreenAsk(n.deps);
+            expect(n.t.toasts).toHaveLength(0);
+            expect(n.log).toEqual(['open', 'opened']);
+        }
+        const b = opener(() => null, () => false);
+        openWithScreenAsk(b.deps);
+        expect(b.log).toEqual(['blocked', 'try-again']);
+    });
+
+    it('back in the main window: set and cleared on the remembered one only, its place kept', () => {
+        rememberWindow(T, { kind: 'table', bounds: box(100, 100) }, s);
+        expect(setWindowInMain(T, 'table', null, true, s)).toBe(true);
+        expect(setWindowInMain(T, 'table', null, true, s)).toBe(false);
+        expect(setWindowInMain(T, 'map', null, true, s)).toBe(false);
+        expect(rememberedWindow(T, 'table', null, s)).toMatchObject({ inMain: true, bounds: box(100, 100) });
+        expect(missingWindows(readLayout(T, s), [])).toEqual([]);
+        // Remembered again: out of the main window.
+        rememberWindow(T, { kind: 'table', bounds: box(200, 100) }, s);
+        expect(rememberedWindow(T, 'table', null, s)?.inMain).toBeUndefined();
+        setWindowInMain(T, 'table', null, true, s);
+        expect(setWindowInMain(T, 'table', null, false, s)).toBe(true);
+        expect(missingWindows(readLayout(T, s), []).map(w => w.kind)).toEqual(['table']);
     });
 });

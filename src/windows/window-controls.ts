@@ -33,7 +33,8 @@ import { putToast } from '../ui/toast.js';
 import { onResearchOverviewOpened } from '../ui/research-overview-ui.js';
 import { forgetLayout, layoutListLabel, readLayout, restoreLayout } from './window-layout.js';
 import { WindowRestore } from './window-restore.js';
-import { watchScreens } from './window-screens.js';
+import { askScreens, watchScreens } from './window-screens.js';
+import { openWithScreenAsk } from './window-screen-ask.js';
 
 /** From this many satellites the menu warns about memory (§4 "Many windows"). */
 export const MANY_WINDOWS = 5;
@@ -83,26 +84,39 @@ function isMac(): boolean {
 
 /**
  * Open a satellite window (from a click's handler only). Blocked by the
- * browser: the toast with "Try again" (a new click, a new permission).
+ * browser: the toast with "Try again" (a new click, a new permission). A
+ * remembered window whose screen needs the permission not asked yet: the
+ * sentence and the browser's question first (spec 162 K1.3); refused: on this
+ * screen, said with where it is allowed.
  */
 function openWindow(kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null): void {
     if (!registry) return;
+    const reg = registry;
     // The Table's own state comes in; the window's selection and map scope go beside it (spec 098 §7).
     const start = initial !== undefined ? withWindowSelection(kind, initial) : windowStartState(kind);
-    const before = registry.size;
-    const id = registry.openSatellite(kind, start, section);
-    if (!id) {
-        UI.showToast(strings.win.blocked, BLOCKED_TOAST_MS, {
-            notice: true,
-            hold: true,
-            kind: 'window-blocked',
-            action: { label: strings.win.retry, run: () => { openInNewWindow(kind, start, section); } },
-        });
-        return;
-    }
-    if (before >= MANY_WINDOWS) UI.showToast(strings.win.manyWindows(registry.size), MANY_TOAST_MS, { notice: true, kind: 'window-many' });
-    // The whole overview in its window: the tree's remembered sections come with it (spec 162).
-    if (kind === 'overview' && !section) restore?.openSections();
+    let before = reg.size;
+    openWithScreenAsk({
+        toast: putToast,
+        ask: askScreens,
+        where: () => reg.rememberedWhere(kind, section ?? null),
+        open: () => {
+            before = reg.size;
+            return reg.openSatellite(kind, start, section);
+        },
+        blocked: () => {
+            UI.showToast(strings.win.blocked, BLOCKED_TOAST_MS, {
+                notice: true,
+                hold: true,
+                kind: 'window-blocked',
+                action: { label: strings.win.retry, run: () => { openInNewWindow(kind, start, section); } },
+            });
+        },
+        opened: (said) => {
+            if (!said && before >= MANY_WINDOWS) UI.showToast(strings.win.manyWindows(reg.size), MANY_TOAST_MS, { notice: true, kind: 'window-many' });
+            // The whole overview in its window: the tree's remembered sections come with it (spec 162).
+            if (kind === 'overview' && !section) restore?.openSections();
+        },
+    });
 }
 
 /** The open tree's id as the registry has it. */

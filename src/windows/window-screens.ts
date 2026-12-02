@@ -7,12 +7,16 @@
  *   its label, else by the window's place), whole on it.
  * - That screen not connected (K1.5): on the main window's screen, whole.
  * - Without the permission asked yet ('prompt'), two screens connected: the
- *   restore asks first, with a sentence before the browser's question
- *   (window-restore.ts); ⧉ opens it on this screen.
- * - Permission denied, no API (Firefox, Safari): on this screen.
+ *   restore and ⧉ ask first, with a sentence before the browser's question
+ *   (window-restore.ts, window-screen-ask.ts); Cancel: on this screen.
+ * - Permission denied: on this screen, with a sentence where it is allowed.
+ * - No API (Firefox, Safari): on this screen.
  *
- * The app never asks for the permission by itself: only after a click on the
- * restore and its sentence. A window opened by a click cannot wait for a
+ * "Remember this window" on a screen other than the primary one asks the same
+ * way first, so that the screen is kept with it (Milan's word of 2 Dec 2026).
+ *
+ * The app never asks for the permission by itself: only after a click and the
+ * sentence before the question. A window opened by a click cannot wait for a
  * promise, so the permission's state and the screens are read beforehand
  * (`watchScreens`) and kept here.
  */
@@ -146,7 +150,24 @@ export interface ScreensEnv {
     getScreenDetails?: () => Promise<ScreenDetailsLike>;
     isExtended?: () => boolean;
     queryPermission?: (name: string) => Promise<{ state: string; addEventListener?: (type: 'change', cb: () => void) => void }>;
+    /** This window stands on a screen other than the primary one (read without the permission). */
+    offPrimary?: () => boolean;
 }
+
+/**
+ * The window's screen is not the primary one, as far as the browser tells it
+ * without the permission: the primary screen starts at 0, 0 (macOS, Windows);
+ * its available area only lacks the menu bar or a taskbar at its top.
+ */
+export function offPrimaryScreen(s: { availLeft?: number; availTop?: number; left?: number; top?: number }): boolean {
+    if (typeof s.left === 'number' && typeof s.top === 'number') return s.left !== 0 || s.top !== 0;
+    const l = s.availLeft ?? 0;
+    const t = s.availTop ?? 0;
+    return l !== 0 || t < 0 || t > PRIMARY_TOP_BAR_MAX;
+}
+
+/** The highest menu bar or taskbar at the primary screen's top (px). */
+const PRIMARY_TOP_BAR_MAX = 120;
 
 function browserEnv(): ScreensEnv {
     if (typeof window === 'undefined') return {};
@@ -155,6 +176,7 @@ function browserEnv(): ScreensEnv {
     if (typeof w.getScreenDetails === 'function') env.getScreenDetails = () => w.getScreenDetails!();
     env.isExtended = () => (screen as Screen & { isExtended?: boolean }).isExtended === true;
     const perms = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
+    env.offPrimary = () => offPrimaryScreen(screen as Screen & { availLeft?: number; availTop?: number; left?: number; top?: number });
     if (perms?.query) env.queryPermission = (name) => perms.query({ name } as unknown as PermissionDescriptor) as unknown as ReturnType<NonNullable<ScreensEnv['queryPermission']>>;
     return env;
 }
@@ -235,6 +257,25 @@ export async function askScreens(): Promise<boolean> {
         await refreshScreens();
         return false;
     }
+}
+
+/** This window stands on a screen other than the primary one (false: unknown). */
+export function windowOffPrimary(): boolean {
+    const e = env ?? (env = browserEnv());
+    try { return e.offPrimary?.() ?? false; } catch { return false; }
+}
+
+/**
+ * What "Remember this window" does about the screen first: `ask` the sentence
+ * and the browser's question (the permission not asked yet, the window off the
+ * primary screen), `denied` it is remembered without its screen (said where
+ * the permission is allowed), `none` as it is.
+ */
+export function rememberScreenStep(now: ScreensNow, offPrimary: boolean): 'ask' | 'denied' | 'none' {
+    if (!now.api || !now.extended || !offPrimary) return 'none';
+    if (now.permission === 'prompt') return 'ask';
+    if (now.permission === 'denied') return 'denied';
+    return 'none';
 }
 
 /**

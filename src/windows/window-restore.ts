@@ -10,11 +10,15 @@
  *   bar says "Restore next window (1 left)" with the quiet "one per click".
  * - The bar goes on ×, when a window is opened another way, and 60 s after it
  *   showed; it is offered once per run and tree. Closing a remembered window
- *   does not forget it: it is offered at the next start again.
+ *   does not forget it; closed while the main window runs on, it is back in
+ *   the main window (`inMain`, not offered until a window of it opens again);
+ *   closed with the main window (its close, a reload), it is offered at the
+ *   next start again.
  * - A window remembered on another screen (§3): with the Window Management
  *   permission there; not asked yet, the click turns the bar into the
  *   sentence before the browser's question (Continue / Cancel: on this
- *   screen); denied or the screen not connected, on this screen, said once.
+ *   screen); denied or the screen not connected, on this screen, said once
+ *   (denied: with where the permission is allowed).
  * - The Research overview opened (here or in a window) opens the tree's
  *   remembered sections too, one per click; the rest the bar offers.
  *
@@ -68,6 +72,8 @@ interface Run {
     /** On this screen because the second is not connected / the permission is denied. */
     missing: number;
     denied: number;
+    /** Of them, on this screen because the permission is refused (said with where it is allowed). */
+    refused: number;
     /** "Permission denied" to be said in the next bar (once per run). */
     deniedNote: boolean;
     /** It was said in the bar (no word at the end then). */
@@ -191,16 +197,19 @@ export class WindowRestore {
     }
 
     /** Open one; counts where it went. False: blocked (it stays in the queue). */
-    private openOne(w: LayoutWindow, place: WindowPlace, where: string): boolean {
+    private openOne(w: LayoutWindow, place: WindowPlace, where: ReturnType<typeof placeRemembered>['where'] | 'cancel'): boolean {
         const run = this.run;
         if (!run) return false;
         if (!this.host.open(w, place)) return false;
         run.queue = run.queue.filter(q => q !== w);
         if (where === 'missing') run.missing++;
         // Not asked (Cancel) or refused: on this screen without the permission.
-        if (where === 'denied' || where === 'ask') {
+        if (where === 'denied' || where === 'ask' || where === 'cancel') {
             run.denied++;
-            if (!run.deniedSaid) run.deniedNote = true;
+            if (where === 'denied') {
+                run.refused++;
+                if (!run.deniedSaid) run.deniedNote = true;
+            }
         }
         return true;
     }
@@ -234,7 +243,8 @@ export class WindowRestore {
         if (run.missing > 0) {
             this.host.toast(strings.win.screenMissing(run.missing), SCREEN_NOTE_MS, { closable: true, kind: 'win-screen' });
         } else if (run.denied > 0 && !run.deniedSaid) {
-            this.host.toast(strings.win.screenNotAllowed(run.denied), SCREEN_NOTE_MS, { closable: true, kind: 'win-screen' });
+            const how = run.refused > 0 ? ` ${strings.win.screenAllowHow}` : '';
+            this.host.toast(strings.win.screenNotAllowed(run.denied) + how, SCREEN_NOTE_MS, { closable: true, kind: 'win-screen' });
         }
     }
 
@@ -288,7 +298,7 @@ export class WindowRestore {
                         if (this.run !== keep) return;
                         // The click's activation may have run out meanwhile: then the bar offers it again.
                         const at = this.placeOf(w);
-                        if (!this.openOne(w, at.place, at.where === 'ask' ? 'denied' : at.where)) { this.showBar('next'); return; }
+                        if (!this.openOne(w, at.place, at.where === 'ask' ? 'cancel' : at.where)) { this.showBar('next'); return; }
                         this.continueRun(true);
                     });
                 },
@@ -300,7 +310,7 @@ export class WindowRestore {
                     this.run = keep;
                     keep.asked = true;
                     const at = this.placeOf(w);
-                    if (!this.openOne(w, at.place, at.where === 'ask' ? 'denied' : at.where)) { this.showBar('next'); return; }
+                    if (!this.openOne(w, at.place, at.where === 'ask' ? 'cancel' : at.where)) { this.showBar('next'); return; }
                     this.continueRun(true);
                 },
             },
@@ -317,5 +327,5 @@ export class WindowRestore {
 }
 
 function newRun(treeId: string, queue: LayoutWindow[]): Run {
-    return { treeId, queue: [...queue], missing: 0, denied: 0, deniedNote: false, deniedSaid: false, asked: false };
+    return { treeId, queue: [...queue], missing: 0, denied: 0, refused: 0, deniedNote: false, deniedSaid: false, asked: false };
 }
