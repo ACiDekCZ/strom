@@ -71,6 +71,8 @@ import { buildLineages, rodLabels, RodId } from '../lineage.js';
 import { familyFirstNames, familyHasWindowPage } from '../family-pages.js';
 import { partnershipsInOrder } from '../story-text.js';
 import { personRodRowValue } from '../lineage-row.js';
+import { lastPersonHouse, personHouses, treeHouseIndex, type PersonHouse } from '../person-houses.js';
+import { houseLabel } from '../houses.js';
 import { clearRodSelection, getSelectedRod, setRodSelection } from './rod-view.js';
 import { interleaveHistory } from '../history.js';
 import { storyWithDraft } from './story-compare-ui.js';
@@ -392,9 +394,12 @@ export const personModalMethods = uiModule({
         const el = document.getElementById('pm-rod');
         if (!el) return;
         this.closePersonModalRodMenu();
-        const index = person && DataManager.getPerson(person.id) ? buildLineages(DataManager.getData()) : null;
+        const saved = !!person && !!DataManager.getPerson(person.id);
+        const index = saved ? buildLineages(DataManager.getData()) : null;
         const value = index && person ? personRodRowValue(index, rodLabels(index), person.id, getCurrentLanguage()) : null;
-        if (!value) {
+        // The person's houses (1 Dec 2026): only in a tree with houses and for a person with a house (as the person page).
+        const houses: PersonHouse[] = saved ? personHouses(treeHouseIndex(DataManager.getData()), person!.id) : [];
+        if (!value && !houses.length) {
             el.hidden = true;
             el.innerHTML = '';
             delete el.dataset.rod;
@@ -402,7 +407,7 @@ export const personModalMethods = uiModule({
         }
         const esc = (s: string): string => this.escapeHtml(s);
         const R = strings.lineage.row;
-        const parts = value.parts.map(p => 'rodId' in p
+        const parts = (value?.parts ?? []).map(p => 'rodId' in p
             ? `<a href="#" class="pm-rod-link" data-rod="${esc(p.rodId)}">${esc(p.label)}</a>`
             : `<span class="pm-rod-join">${esc(p.text)}</span>`).join('');
         const followed = DataManager.isLiveFollowing();
@@ -414,8 +419,20 @@ export const personModalMethods = uiModule({
         // 026 §7: the person's families with a page; several under one item that unfolds them.
         const data = DataManager.getData();
         const FP = strings.familyPages;
-        const families = partnershipsInOrder(data, person!.partnerships.map(id => data.partnerships[id])
+        const families = !value ? [] : partnershipsInOrder(data, person!.partnerships.map(id => data.partnerships[id])
             .filter((u): u is NonNullable<typeof u> => !!u && familyHasWindowPage(data, index!, u)), person!.id);
+        const houseText = (h: PersonHouse): string => `${strings.houses.integration.houseTip(houseLabel(h.text))}, ${h.town}`;
+        const last = lastPersonHouse(houses);
+        // In the header the house lived in last, "+N" for the others (all of them in the menu).
+        const houseHtml = last
+            ? `<span class="pm-rod-house">${value ? '<span class="pm-rod-join" aria-hidden="true">\u00b7</span>' : ''}`
+                + `<a href="#" class="pm-rod-link pm-rod-house-link" data-house="${esc(last.id)}" title="${esc(houseText(last))}">${esc(houseText(last))}</a>`
+                + (houses.length > 1 ? `<span class="pm-rod-join pm-rod-house-more" title="${esc(houses.filter(h => h !== last).map(houseText).join(', '))}">+${houses.length - 1}</span>` : '')
+                + '</span>'
+            : '';
+        const houseItems = houses.length > 1
+            ? houses.map(h => `<button type="button" role="menuitem" class="pm-rod-item" data-rod-act="house" data-house="${esc(h.id)}">${esc(houseText(h))}</button>`).join('')
+            : '';
         const famItem = (uid: string, label: string): string =>
             `<button type="button" role="menuitem" class="pm-rod-item" data-rod-act="family" data-fam="${esc(uid)}">${esc(label)}</button>`;
         const famLabel = (u: typeof families[number]): string => FP.fam.menu(familyFirstNames(data, u, getCurrentLanguage()));
@@ -432,17 +449,21 @@ export const personModalMethods = uiModule({
                 ? `<button type="button" role="menuitem" class="pm-rod-item pm-rod-item--sub" data-rod-act="families" aria-haspopup="menu" aria-expanded="false">${esc(FP.fam.menuMany)}</button>`
                     + `<div class="pm-rod-sub" role="menu" aria-label="${esc(FP.fam.menuMany)}" hidden>${families.map(u => famItem(u.id, subLabel(u))).join('')}</div>`
                 : '';
-        el.dataset.rod = value.row.rodId;
-        el.innerHTML = `<span class="pm-rod-label">${esc(value.label)}</span>`
-            + `<span class="pm-rod-value">${parts}</span>`
+        if (value) el.dataset.rod = value.row.rodId;
+        else delete el.dataset.rod;
+        const menuLabel = value ? R.menu : R.menuPerson;
+        el.innerHTML = (value ? `<span class="pm-rod-label">${esc(value.label)}</span>` : '')
+            + `<span class="pm-rod-value">${value ? `<span class="pm-rod-names">${parts}</span>` : ''}${houseHtml}</span>`
             + `<span class="pm-rod-more"><button type="button" class="pm-rod-more-btn" aria-haspopup="menu" aria-expanded="false"`
-            + ` aria-label="${esc(R.menu)}" title="${esc(R.menu)}">⋯</button>`
-            + `<div class="pm-rod-menu" role="menu" aria-label="${esc(R.menu)}" hidden>`
-            // 026 §7, 1102 §3.2: Show in tree · Family line page · Family page (…) · Family book… · Pages for selected people… · Edit… · Start…
-            + item('show', getSelectedRod() === value.row.rodId ? strings.selection.clear : R.showInTree) + item('page', strings.familyPages.rodPage) + famHtml + item('book', R.book)
-            + item('selpages', strings.familyPages.selPersonsAction)
-            + item('edit', R.edit, locked) + item('split', R.split, locked)
-            + (locked ? `<p class="pm-rod-menu-note">${esc(hint)}</p>` : '')
+            + ` aria-label="${esc(menuLabel)}" title="${esc(menuLabel)}">⋯</button>`
+            + `<div class="pm-rod-menu" role="menu" aria-label="${esc(menuLabel)}" hidden>`
+            // Person page first (1 Dec 2026), the person's houses when more than one, then 026 §7, 1102 §3.2:
+            // Show in tree · Family line page · Family page (…) · Family book… · Pages for selected people… · Edit… · Start…
+            + item('person', strings.personPage.menu) + houseItems
+            + (value ? item('show', getSelectedRod() === value.row.rodId ? strings.selection.clear : R.showInTree) + item('page', strings.familyPages.rodPage) + famHtml + item('book', R.book)
+                + item('selpages', strings.familyPages.selPersonsAction)
+                + item('edit', R.edit, locked) + item('split', R.split, locked)
+                + (locked ? `<p class="pm-rod-menu-note">${esc(hint)}</p>` : '') : '')
             + `</div></span>`;
         el.hidden = false;
         if (!el.dataset.bound) {
@@ -462,6 +483,11 @@ export const personModalMethods = uiModule({
         const personId = this.currentId;
         const treeId = DataManager.getCurrentTreeId();
         if (!el || !personId || !treeId) return;
+        if (link?.dataset.house) {
+            const house = link.dataset.house;
+            this.leavePersonModalThen(() => this.openHouse(house));
+            return;
+        }
         if (link?.dataset.rod) {
             const rodId = link.dataset.rod as RodId;
             this.leavePersonModalThen(() => void this.showTreeOverviewRod(treeId, rodId));
@@ -475,6 +501,13 @@ export const personModalMethods = uiModule({
         }
         const itemEl = target.closest<HTMLElement>('.pm-rod-item');
         if (!itemEl || itemEl.getAttribute('aria-disabled') === 'true') return;
+        // The person's own items (1 Dec 2026), also for a person without a lineage.
+        if (itemEl.dataset.rodAct === 'person' || itemEl.dataset.rodAct === 'house') {
+            this.closePersonModalRodMenu();
+            const house = itemEl.dataset.house;
+            this.leavePersonModalThen(() => house ? this.openHouse(house) : this.showPersonPage(personId));
+            return;
+        }
         const rodId = el.dataset.rod as RodId | undefined;
         if (!rodId) return;
         if (itemEl.dataset.rodAct === 'families') {

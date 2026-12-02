@@ -679,6 +679,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
                 : gender === 'male' ? 'mąż w rodzie {rod}' : 'przez małżeństwo w rodzie {rod}',
             bornInto: '· ród z urodzenia {rod}',
             menu: 'Akcje rodu',
+            menuPerson: 'Akcje osoby',
             showInTree: 'Pokaż ród w drzewie',
             edit: 'Edytuj ród…',
             split: 'Załóż ród od tej osoby…',

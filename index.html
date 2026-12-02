@@ -8385,6 +8385,11 @@
         .pm-rod-label { flex: none; color: var(--text-light); }
         .pm-rod-value { flex: 1; min-width: 0; overflow-wrap: anywhere; }
         .pm-rod-join { color: var(--text-light); }
+        /* The person's house after the lineage (1 Dec 2026): one line, a long town shortened with an ellipsis. */
+        .pm-rod-names + .pm-rod-house { margin-left: 4px; }
+        .pm-rod-house { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; min-width: 0; vertical-align: bottom; white-space: nowrap; }
+        .pm-rod-house > * { flex: none; }
+        .pm-rod-house > .pm-rod-house-link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
         /* The names are links in the text flow (not buttons), so a long name wraps with the sentence.
            The ⋯ button and the menu items read (0,2,1) to beat the generic `.modal button` padding. */
         .pm-rod-link {
@@ -8426,6 +8431,8 @@
             .pm-rod-link { padding-block: 6px; }
         }
         @media (max-width: 640px) {
+            /* The menu opens leftwards from ⋯, which sits ~95 px from the right edge: a long item (a house's town) wraps instead. */
+            .pm-rod-menu { max-width: min(320px, calc(100vw - 110px)); }
             .pm-rod { flex-wrap: wrap; row-gap: 0; }
             .pm-rod-label { flex-basis: 100%; }
             .pm-rod-value { flex-basis: 0; }

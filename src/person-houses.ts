@@ -65,3 +65,16 @@ export function personHouses(index: TreeHouseIndex, personId: PersonId): PersonH
     return out.sort((a, b) => (a.from ?? Number.POSITIVE_INFINITY) - (b.from ?? Number.POSITIVE_INFINITY)
         || a.town.localeCompare(b.town) || a.text.localeCompare(b.text));
 }
+
+/**
+ * The house a person lived in last (the person editor's header, 1 Dec 2026): the latest year of the person's facts
+ * there; undated houses only when none is dated (then the first). null: no house.
+ */
+export function lastPersonHouse(list: readonly PersonHouse[]): PersonHouse | null {
+    let best: PersonHouse | null = null;
+    for (const h of list) {
+        if (!best) { best = h; continue; }
+        if (h.to !== undefined && (best.to === undefined || h.to > best.to)) best = h;
+    }
+    return best;
+}

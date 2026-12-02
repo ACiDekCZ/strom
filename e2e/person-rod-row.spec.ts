@@ -86,7 +86,7 @@ test.describe('person family line row', () => {
         await expect(row.locator('.pm-rod-link')).toHaveCount(0);
     });
 
-    test('the ⋯ menu: its five actions, Escape closes only the menu, Show in tree highlights the line', async ({ page }) => {
+    test('the ⋯ menu: Person page first, the line\'s actions, Escape closes only the menu, Show in tree highlights the line', async ({ page }) => {
         await setup(page);
         const row = await openCard(page, 'b16');
         const more = row.locator('.pm-rod-more-btn');
@@ -96,7 +96,7 @@ test.describe('person family line row', () => {
         await expect(menu).toBeVisible();
         await expect(more).toHaveAttribute('aria-expanded', 'true');
         await expect(menu.getByRole('menuitem')).toHaveText([
-            'Show family line in tree', 'Family line page', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
+            'Person page', 'Show family line in tree', 'Family line page', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
         ]);
         await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(0);
         await expect(menu.locator('.pm-rod-menu-note')).toHaveCount(0);
@@ -119,6 +119,62 @@ test.describe('person family line row', () => {
         await expect(page.locator('#evidence-pill')).toContainText('Line Brandvold · 16 people');
         await expect(page.locator('.person-card[data-id="b16"]')).toHaveClass(/evidence-hit/);
         await expect(page.locator('.person-card[data-id="b14w"]')).toHaveClass(/evidence-faint/);
+    });
+
+    test('the person\'s houses (1 Dec 2026): the last one after the line, +N, all in ⋯; a person without a line gets the row for a house only', async ({ page }) => {
+        await setup(page);
+        // No house in the tree: no house in the row.
+        let row = await openCard(page, 'b16');
+        await expect(row.locator('.pm-rod-house')).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.forceCloseModal());
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            dm.updatePerson('b16' as never, { birthPlace: 'Hvozdolín', birthAddress: 'čp. 7', birthDate: '1880',
+                deathPlace: 'Hvozdolín', deathAddress: 'čp. 12', deathDate: '1950' } as never);
+            dm.updatePerson('z1' as never, { birthPlace: 'Dolní Kozlovice nad Smutnou', birthAddress: 'čp. 3' } as never);
+        });
+        row = await openCard(page, 'b16');
+        await expect(row.locator('.pm-rod-value')).toHaveText('Brandvold·House čp.\u00a012, Hvozdolín+1');
+        await expect(row.locator('.pm-rod-house-more')).toHaveAttribute('title', 'House čp.\u00a07, Hvozdolín');
+        await row.locator('.pm-rod-more-btn').click();
+        const menu = row.locator('.pm-rod-menu');
+        await expect(menu.getByRole('menuitem').first()).toHaveText('Person page');
+        await expect(menu.locator('[data-rod-act="house"]')).toHaveText(['House čp.\u00a07, Hvozdolín', 'House čp.\u00a012, Hvozdolín']);
+        await page.keyboard.press('Escape');
+        // The link opens the house page, the card closed.
+        await row.locator('.pm-rod-house-link').click();
+        await expect(page.locator('#person-modal')).not.toHaveClass(/active/);
+        await expect(page.locator('#house-page-modal')).toBeVisible();
+        await expect(page.locator('#house-page-modal #hp-title')).toContainText('12');
+        await page.evaluate(() => window.Strom.UI.forceCloseModal());
+
+        // Without a line: the house and ⋯ with Person page (one house: no house items), no label.
+        row = await openCard(page, 'z1');
+        await expect(row).toBeVisible();
+        await expect(row.locator('.pm-rod-label')).toHaveCount(0);
+        await expect(row.locator('.pm-rod-house-link')).toHaveText('House čp.\u00a03, Dolní Kozlovice nad Smutnou');
+        const more = row.locator('.pm-rod-more-btn');
+        await expect(more).toHaveAttribute('aria-label', 'Person actions');
+        await more.click();
+        await expect(row.locator('.pm-rod-menu').getByRole('menuitem')).toHaveText(['Person page']);
+        await row.locator('.pm-rod-menu [data-rod-act="person"]').click();
+        await expect(page.locator('#person-modal')).not.toHaveClass(/active/);
+        await expect(page.locator('#person-page-modal')).toBeVisible();
+    });
+
+    test('phone: a long town keeps the house on one line, shortened; nothing overflows', async ({ page }) => {
+        await setup(page, 390, 844);
+        await page.evaluate(() => window.Strom.DataManager.updatePerson('b12w' as never,
+            { birthPlace: 'Horní Lhota pod Velkou Kozí horou u Hvozdolíni', birthAddress: 'čp. 118' } as never));
+        const row = await openCard(page, 'b12w');
+        const link = row.locator('.pm-rod-house-link');
+        await expect(link).toBeVisible();
+        const m = await link.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const row = el.closest('#pm-rod')!;
+            return { oneLine: r.height < 26, cut: el.scrollWidth > el.clientWidth, overflow: row.scrollWidth > row.clientWidth };
+        });
+        expect(m).toEqual({ oneLine: true, cut: true, overflow: false });
     });
 
     test('a followed tree: Edit and Start disabled with the hint; Show and Book stay', async ({ page }) => {
