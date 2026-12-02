@@ -124,6 +124,8 @@ export function startMainWindow(): WindowRegistry {
         }),
     });
     registry.start();
+    // The research's stream rests only while every window of the app is hidden (K063): the satellites say when they are seen.
+    UI.watchSatellitesSeen(registry);
     wireMainSelection(registry, { ...selectionDeps(), mainFocus: mainFocusDeps() });
     // The person menu's research rows of a satellite (§2, 2g): listed and run here, as this window's own menu.
     const researchItems = (personId: string) => (DataManager.getPerson(personId as PersonId) ? UI.personResearchMenuItems(personId as PersonId) : null);

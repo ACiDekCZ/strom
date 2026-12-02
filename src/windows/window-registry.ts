@@ -130,6 +130,10 @@ export interface WindowEntry {
     poolRefs?: boolean;
     /** It takes the tree as `data` (an older window, 3.31 and before, only as one JSON string). */
     takesData?: boolean;
+    /** It is seen as it last said (K063; absent: it never said, an older window). */
+    visible?: boolean;
+    /** The last moment it was known to be seen (its last word while seen, or its word that it hid). */
+    seenAt?: number;
 }
 
 interface Entry extends WindowEntry {
@@ -263,6 +267,9 @@ export class WindowRegistry {
     private readonly heldLinks: { link: { search?: string; files?: unknown[] }; from: string }[] = [];
     private readonly heldActions: HeldAction[] = [];
     private readonly helloListeners = new Set<(id: string, kind: SatelliteKind) => void>();
+    private readonly seenListeners = new Set<() => void>();
+    /** The last moment a satellite that went away was seen (K063; null: none). */
+    private goneSeenAt: number | null = null;
     /** The fan's family-line slots last told (spec 114 §3). */
     private fanRodColors: Array<[string, string]> | null = null;
     private readonly agentReqListeners = new Set<(id: string) => void>();
@@ -322,6 +329,7 @@ export class WindowRegistry {
             b.on('undo', () => { this.host.undo(); this.sync(); }),
             b.on('redo', () => { this.host.redo(); this.sync(); }),
             b.on('bye', m => this.onBye(m)),
+            b.on('seen', m => this.onSeen(m.windowId || m.from, m.visible)),
             b.on('view', m => this.onView(m)),
             b.on('spawn', m => this.onSpawn(m)),
             b.on('select', m => this.handleSelect(m)),
@@ -453,7 +461,7 @@ export class WindowRegistry {
         } else {
             this.send({ type: 'close', to: id });
         }
-        this.entries.delete(id);
+        this.dropEntry(id);
         this.emitChange();
     }
 
@@ -513,6 +521,49 @@ export class WindowRegistry {
     setResearchActionHandler(cb: ResearchActionHandler | null): void {
         this.researchHandler = cb;
         if (cb) for (const a of this.heldActions.splice(0)) this.runResearchAction(a);
+    }
+
+    /**
+     * The last moment a satellite was known to be seen (K063): now-ish while
+     * one is seen (each says so every SEEN_SAY_MS), when the last one hid, or
+     * the last word of one gone without a word, the moment one seen went
+     * away. Null: none ever said.
+     */
+    lastSeenAt(): number | null {
+        let at: number | null = this.goneSeenAt;
+        for (const e of this.entries.values()) if (e.seenAt !== undefined && (at === null || e.seenAt > at)) at = e.seenAt;
+        return at;
+    }
+
+    /** A satellite said it is seen or hidden (K063). Returns the unsubscribe. */
+    onSeenChange(cb: () => void): () => void {
+        this.seenListeners.add(cb);
+        return () => { this.seenListeners.delete(cb); };
+    }
+
+    /** A satellite leaves the list; one seen until now was seen until now (the stream rests HIDDEN_PARK_MS after it). */
+    private dropEntry(id: string): boolean {
+        const e = this.entries.get(id);
+        if (!e) return false;
+        this.entries.delete(id);
+        const at = e.visible ? Date.now() : e.seenAt;
+        if (at !== undefined && (this.goneSeenAt === null || at > this.goneSeenAt)) this.goneSeenAt = at;
+        return true;
+    }
+
+    private onSeen(id: string, visible: unknown): void {
+        const entry = this.entries.get(id);
+        if (!entry || typeof visible !== 'boolean') return;
+        this.noteSeen(entry, visible);
+        for (const cb of [...this.seenListeners]) {
+            try { cb(); } catch (err) { console.error('seen listener failed', err); }
+        }
+    }
+
+    /** Seen now, or hidden now after being seen (it was seen until now); hidden again changes nothing. */
+    private noteSeen(entry: Entry, visible: boolean): void {
+        if (visible || entry.visible !== false) entry.seenAt = Date.now();
+        entry.visible = visible;
     }
 
     /** A window said hello (a new one, or one reloaded): what only it needs now goes to it (K3: the research's state). */
@@ -769,7 +820,7 @@ export class WindowRegistry {
         if (++this.ticks % 2 === 0) {
             let changed = false;
             for (const [id, e] of this.entries) {
-                if (e.win && e.win.closed) { this.entries.delete(id); changed = true; this.sendEnded(id); }
+                if (e.win && e.win.closed) { this.dropEntry(id); changed = true; this.sendEnded(id); }
             }
             if (changed) this.emitChange();
         }
@@ -799,6 +850,11 @@ export class WindowRegistry {
         entry.poolRefs = m.poolRefs === true;
         entry.takesData = m.takesData === true;
         if (m.state !== undefined) entry.state = m.state;
+        // Seen at its hello (K063); one that starts hidden was not seen meanwhile.
+        if (typeof m.visible === 'boolean') {
+            if (m.visible) entry.seenAt = Date.now();
+            entry.visible = m.visible;
+        }
         this.entries.set(id, entry);
         if (!entry.initSent) {
             entry.initSent = true;
@@ -872,7 +928,7 @@ export class WindowRegistry {
         const section = this.entries.get(id)?.section;
         if (section && m.bounds) rememberSectionBounds(section, m.bounds);
         this.sendEnded(id);
-        if (!this.entries.delete(id)) return;
+        if (!this.dropEntry(id)) return;
         this.emitChange();
     }
 

@@ -87,7 +87,7 @@ export type WindowMessageBody =
      * state (K4). `agent`: the window's own following of the agent (spec 097
      * §1–§3; none without a live session), for the order of taking over (§7).
      */
-    | { type: 'hello'; windowId: string; kind: SatelliteKind; treeId: TreeId | null; state?: unknown; agent?: AgentFollow | null; takesData?: true; poolRefs?: true; section?: string }
+    | { type: 'hello'; windowId: string; kind: SatelliteKind; treeId: TreeId | null; state?: unknown; agent?: AgentFollow | null; takesData?: true; poolRefs?: true; section?: string; visible?: boolean }
     /** main → sat: the view's starting state from openSatellite (once, before `tree`). */
     | { type: 'init'; to: string; kind: SatelliteKind; state: unknown }
     /**
@@ -170,6 +170,12 @@ export type WindowMessageBody =
      * window"); its starting state goes to it as `init` after its hello.
      */
     | { type: 'spawn'; windowId: string; kind: SatelliteKind; treeId: TreeId | null; state?: unknown; section?: string }
+    /**
+     * sat → main: the window is seen or hidden (K063), when that changes and
+     * every SEEN_SAY_MS while seen: the main window keeps the research's
+     * stream open while any window of the app is seen.
+     */
+    | { type: 'seen'; windowId: string; visible: boolean }
     /** sat → main: the window is going away. */
     | { type: 'bye'; windowId: string; bounds?: WindowBounds }
     /** main → all: the main window is going away. */
@@ -203,7 +209,7 @@ export interface ChannelLike {
 }
 
 const TYPES = new Set<string>(['hello', 'init', 'tree', 'patch', 'edit', 'edit-result', 'select', 'send-mode', 'undo', 'redo', 'status',
-    'focus-req', 'focused', 'research-action', 'research-action-result', 'research-menu-req', 'research-menu', 'research-state', 'agent-state', 'agent-state-req', 'fan-rod-colors', 'view', 'spawn', 'bye', 'main-bye', 'taking-over', 'link', 'show-on-map', 'close', 'images-req', 'images']);
+    'focus-req', 'focused', 'research-action', 'research-action-result', 'research-menu-req', 'research-menu', 'research-state', 'agent-state', 'agent-state-req', 'fan-rod-colors', 'view', 'spawn', 'seen', 'bye', 'main-bye', 'taking-over', 'link', 'show-on-map', 'close', 'images-req', 'images']);
 
 function isWindowMessage(data: unknown): data is WindowMessage {
     if (!data || typeof data !== 'object') return false;

@@ -817,3 +817,67 @@ describe('a satellite of an older version (3.31 and before) among the windows (1
         expect(DataManager.getData().persons[pid].photo).toBe('\u0000sm:' + poolId);
     });
 });
+
+describe('windows seen (K063)', () => {
+    it('the last moment a satellite was seen: its hello, its word while seen, its hiding; a closed one counts no more', async () => {
+        expect(registry.lastSeenAt()).toBeNull();
+        const told = vi.fn();
+        registry.onSeenChange(told);
+        const id = registry.openSatellite('overview', undefined, 'queue')!;
+        const sat = listener(hub, id);
+        const t0 = Date.now();
+        sat.bus.post({ type: 'hello', takesData: true, windowId: id, kind: 'overview', treeId: TREE, section: 'queue', visible: true });
+        await settle();
+        expect(registry.lastSeenAt()).toBe(t0);
+        // Seen still, said 30 s later.
+        await settle(30_000);
+        sat.bus.post({ type: 'seen', windowId: id, visible: true });
+        await settle();
+        expect(registry.lastSeenAt()).toBe(t0 + 30_000);
+        expect(told).toHaveBeenCalledTimes(1);
+        // Hidden 10 s later: seen until then; hidden again later changes nothing.
+        await settle(10_000);
+        sat.bus.post({ type: 'seen', windowId: id, visible: false });
+        await settle(60_000);
+        sat.bus.post({ type: 'seen', windowId: id, visible: false });
+        await settle();
+        expect(registry.lastSeenAt()).toBe(t0 + 40_000);
+        expect(told).toHaveBeenCalledTimes(3);
+        // Seen again, then closed 20 s later: seen until it went; that stays, nothing after it.
+        sat.bus.post({ type: 'seen', windowId: id, visible: true });
+        await settle(20_000);
+        const gone = Date.now();
+        sat.bus.post({ type: 'bye', windowId: id });
+        await settle(60_000);
+        expect(registry.list()).toHaveLength(0);
+        expect(registry.lastSeenAt()).toBe(gone);
+    });
+
+    it('a window seen that falls silent (a crash, no bye): seen until its last word, not longer', async () => {
+        const id = registry.openSatellite('overview')!;
+        const sat = listener(hub, id);
+        const t0 = Date.now();
+        sat.bus.post({ type: 'hello', takesData: true, windowId: id, kind: 'overview', treeId: TREE, visible: true });
+        await settle(10 * 60_000);
+        expect(registry.list()).toHaveLength(1);
+        expect(registry.lastSeenAt()).toBe(t0);
+    });
+
+    it('a window that starts hidden, or an older one that never says, is not seen; a word of an unknown window is ignored', async () => {
+        const hidden = registry.openSatellite('family')!;
+        const a = listener(hub, hidden);
+        a.bus.post({ type: 'hello', takesData: true, windowId: hidden, kind: 'family', treeId: TREE, visible: false });
+        const older = registry.openSatellite('table')!;
+        const b = listener(hub, older);
+        b.bus.post({ type: 'hello', takesData: true, windowId: older, kind: 'table', treeId: TREE });
+        const stranger = listener(hub, 'sat-x');
+        stranger.bus.post({ type: 'seen', windowId: 'sat-x', visible: true });
+        await settle();
+        expect(registry.lastSeenAt()).toBeNull();
+        // The hidden one seen later: now.
+        await settle(5_000);
+        a.bus.post({ type: 'seen', windowId: hidden, visible: true });
+        await settle();
+        expect(registry.lastSeenAt()).toBe(Date.now());
+    });
+});

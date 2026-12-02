@@ -17,7 +17,7 @@ import { AuditLogManager } from '../../audit-log.js';
 import { UndoManager } from '../../undo.js';
 import type { StromData, TreeId, Person, PersonId } from '../../types.js';
 import { WindowBus, createMemoryHub, FOCUS_WAIT_MS, type WindowMessage, type WindowStatus } from '../window-bus.js';
-import { SatelliteClient, followSelectionKey, MAIN_SILENCE_MS } from '../satellite.js';
+import { SatelliteClient, followSelectionKey, MAIN_SILENCE_MS, SEEN_SAY_MS } from '../satellite.js';
 import { sendModeKey } from '../follow-mode.js';
 import { imageBlob, setPoolBlobSource } from '../../image-src.js';
 import type { LocksLike } from '../window-role.js';
@@ -794,5 +794,44 @@ describe('pooled images in a satellite (spec 135, D8)', () => {
         main.post({ type: 'tree', to: SAT, treeId: TREE, name: 'Hrachovcovi', revision: 100, json: JSON.stringify(data) });
         await settle();
         expect(DataManager.getPerson('p1' as PersonId)!.photo).toBe(photo);
+    });
+});
+
+describe('seen or hidden (K063)', () => {
+    it('says at its hello whether it is seen, again every SEEN_SAY_MS while seen, and at once when that changes', async () => {
+        let visible = true;
+        sat = new SatelliteClient({ kind: 'overview', treeId: TREE, windowId: SAT, newId: false, section: 'queue' }, {
+            bus: new WindowBus(SAT, hub.channel()), storage: null, locks: noLocks(), closeSelf: () => {}, hasFocus: () => true,
+            bounds: () => undefined, visible: () => visible,
+        });
+        sat.start();
+        await settle();
+        expect(of('hello')[0].visible).toBe(true);
+        expect(of('seen')).toHaveLength(0);
+        await settle(SEEN_SAY_MS);
+        expect(of('seen').map(m => m.visible)).toEqual([true]);
+        // Hidden: said at once (the browser's visibilitychange), then nothing while hidden.
+        visible = false;
+        sat.saySeen();
+        await settle(SEEN_SAY_MS * 3);
+        expect(of('seen').map(m => m.visible)).toEqual([true, false]);
+        visible = true;
+        sat.saySeen();
+        await settle();
+        expect(of('seen').map(m => m.visible)).toEqual([true, false, true]);
+        expect(of('seen').every(m => m.windowId === SAT)).toBe(true);
+    });
+
+    it('says nothing once stopped', async () => {
+        sat = new SatelliteClient({ kind: 'overview', treeId: TREE, windowId: SAT, newId: false }, {
+            bus: new WindowBus(SAT, hub.channel()), storage: null, locks: noLocks(), closeSelf: () => {}, hasFocus: () => true,
+            bounds: () => undefined, visible: () => true,
+        });
+        sat.start();
+        await settle();
+        sat.stop();
+        sat.saySeen();
+        await settle(SEEN_SAY_MS * 2);
+        expect(of('seen')).toHaveLength(0);
     });
 });

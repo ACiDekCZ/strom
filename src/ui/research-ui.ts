@@ -467,13 +467,21 @@ function lostGraceMs(): number {
 /** After the bridge said another one comes up on its address: so long its silence shows no loss. */
 const BACK_QUIET_MS = 15000;
 /**
- * A tab hidden this long closes the event stream to the research's bridge (K063): an open stream keeps the
- * bridge at work (git every tick). Back in view it opens again; its hello, the /log and a new tree.ged
- * bring what happened meanwhile.
+ * The app's windows all hidden this long close the event stream to the research's bridge (K063): an open
+ * stream keeps the bridge at work (git every tick). One seen again (this tab, or a satellite: the overview's
+ * window, a section's, a view's, all drawn from this window's state) opens it again; its hello, the /log and a
+ * new tree.ged bring what happened meanwhile.
  */
 const HIDDEN_PARK_MS = 5 * 60_000;
-/** Runs while the tab is hidden, until HIDDEN_PARK_MS (null: visible, or already parked). */
+/** Runs while this tab is hidden, until HIDDEN_PARK_MS after the last moment a window of the app was seen. */
 let hiddenParkTimer: ReturnType<typeof setTimeout> | null = null;
+/** Since when this tab is hidden (null: seen). */
+let mainHiddenAt: number | null = null;
+/**
+ * The satellites' last moment seen (window-registry lastSeenAt; null: none said). A satellite seen says so
+ * every SEEN_SAY_MS; one gone without a word (a crash) counts as seen until its last word.
+ */
+let satellitesSeenAt: () => number | null = () => null;
 /** The tab has been hidden HIDDEN_PARK_MS: no stream to (and no reconnect of) the bridge until it is seen again. */
 let liveParked = false;
 
@@ -4734,7 +4742,7 @@ export const researchUiMethods = uiModule({
             this.listenLiveEvents(s, showcase as unknown as EventSource);
             return;
         }
-        // A tab hidden long: the stream waits until it is seen again (liveHiddenBack).
+        // The app's windows hidden long: the stream waits until one is seen again (liveHiddenBack).
         if (liveParked) return;
         if (typeof EventSource !== 'function') {
             this.scheduleLive(s, () => this.probeLive(s), POLL_MS);
@@ -4940,20 +4948,52 @@ export const researchUiMethods = uiModule({
     /** The tab's visibility watched for the bridge's event stream (K063): once, at the start. */
     initLiveHiddenPark(): void {
         if (typeof document === 'undefined') return;
+        const read = (): void => {
+            const hidden = document.visibilityState === 'hidden';
+            if (!hidden) mainHiddenAt = null;
+            else if (mainHiddenAt === null) mainHiddenAt = Date.now();
+        };
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden') this.liveHiddenArm();
-            else this.liveHiddenBack();
+            read();
+            this.liveSeenCheck();
         });
-        if (document.visibilityState === 'hidden') this.liveHiddenArm();
+        read();
+        if (mainHiddenAt !== null) this.liveSeenCheck();
     },
 
-    /** The tab was hidden: after HIDDEN_PARK_MS still hidden, the stream to the bridge closes. */
-    liveHiddenArm(): void {
-        if (hiddenParkTimer || liveParked) return;
+    /**
+     * The main window's satellites told (K063): their word that they are seen or hidden, and their list (a closed
+     * one counts no more), check the stream again.
+     */
+    watchSatellitesSeen(source: { lastSeenAt(): number | null; onSeenChange(cb: () => void): () => void; onChange(cb: () => void): () => void }): void {
+        satellitesSeenAt = () => source.lastSeenAt();
+        source.onSeenChange(() => this.liveSeenCheck());
+        source.onChange(() => this.liveSeenCheck());
+    },
+
+    /**
+     * This tab seen: the stream as ever. Hidden: the stream rests HIDDEN_PARK_MS after the last moment a window
+     * of the app was seen (this tab's hiding, a satellite's last word); a satellite seen meanwhile opens it again.
+     */
+    liveSeenCheck(): void {
+        if (hiddenParkTimer) clearTimeout(hiddenParkTimer);
+        hiddenParkTimer = null;
+        if (mainHiddenAt === null) {
+            this.liveHiddenBack();
+            return;
+        }
+        const sat = satellitesSeenAt();
+        const last = sat !== null && sat > mainHiddenAt ? sat : mainHiddenAt;
+        const due = last + HIDDEN_PARK_MS - Date.now();
+        if (due <= 0) {
+            if (!liveParked) this.parkLive();
+            return;
+        }
+        this.liveHiddenBack();
         hiddenParkTimer = setTimeout(() => {
             hiddenParkTimer = null;
-            if (document.visibilityState === 'hidden') this.parkLive();
-        }, HIDDEN_PARK_MS);
+            this.liveSeenCheck();
+        }, due);
     },
 
     /** Hidden long: the stream closed and its reconnect dropped; following goes on (nothing said in the panel). */
@@ -4969,10 +5009,8 @@ export const researchUiMethods = uiModule({
         s.es = null;
     },
 
-    /** Seen again: a short hiding changes nothing; after a long one the stream opens now (its hello says what changed). */
+    /** A window seen again: a short hiding changes nothing; after a long one the stream opens now (its hello says what changed). */
     liveHiddenBack(): void {
-        if (hiddenParkTimer) clearTimeout(hiddenParkTimer);
-        hiddenParkTimer = null;
         if (!liveParked) return;
         liveParked = false;
         const s = live;
