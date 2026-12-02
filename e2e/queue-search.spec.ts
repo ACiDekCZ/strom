@@ -8,7 +8,7 @@
  * invented data.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, Page } from '@playwright/test';
 import { ManagedBridge, followManaged, openOverview, overview } from './live-directions-bridge';
@@ -64,8 +64,10 @@ test.describe('the queue searched through the bridge (queue.search)', () => {
         await expect(page.locator('#live-panel .live-queue-search-link')).toHaveCount(0);
         // The section exactly as it was drawn before the search came (its heading, chips and rows).
         const html = await overview(page).locator('#ov-sec-queue').evaluate(n => `${n.previousElementSibling?.outerHTML ?? ''}\n${n.outerHTML}`);
-        // Recorded from the build before the search (e2e/fixtures/queue-without-search.html).
-        expect(html).toBe(readFileSync(join('e2e', 'fixtures', 'queue-without-search.html'), 'utf8'));
+        // Recorded from the build before the search (e2e/fixtures/queue-without-search.html; RECORD_BASELINE=1 writes it again).
+        const baseline = join('e2e', 'fixtures', 'queue-without-search.html');
+        if (process.env.RECORD_BASELINE) writeFileSync(baseline, html);
+        expect(html).toBe(readFileSync(baseline, 'utf8'));
     });
 
     test('the field under the heading, the count in the title, a task\'s number in its spellings, a person, a name without diacritics', async ({ page }) => {
