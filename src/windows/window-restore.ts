@@ -256,6 +256,7 @@ export class WindowRestore {
             kind: 'win-restore',
             closable: true,
             closeLabel: W.restoreHide,
+            escCloses: true,
             action: {
                 label: mode === 'lead' ? W.restoreWindows(n) : W.restoreNext(n),
                 run: () => {

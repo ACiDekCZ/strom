@@ -202,7 +202,7 @@ describe('the restore after the start', () => {
         h.r.offer();
         expect(h.opened).toHaveLength(0);
         expect(lastToast(h).message).toBe(strings.win.restoreLead('table, map, now'));
-        expect(lastToast(h).opts).toMatchObject({ kind: 'win-restore', closable: true, closeLabel: strings.win.restoreHide, action: { label: strings.win.restoreWindows(3) } });
+        expect(lastToast(h).opts).toMatchObject({ kind: 'win-restore', closable: true, escCloses: true, closeLabel: strings.win.restoreHide, action: { label: strings.win.restoreWindows(3) } });
         budget = 1; click(h);
         expect(h.opened.map(w => w.kind)).toEqual(['table']);
         expect(lastToast(h).opts).toMatchObject({ action: { label: strings.win.restoreNext(2) }, note: strings.win.restoreOnePerClick });

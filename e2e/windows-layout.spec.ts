@@ -169,7 +169,9 @@ test.describe('remembered windows', () => {
         // Once per run and tree: closed again it is not offered until the next start; × hides it.
         await reloadApp(page);
         await expect(bar(page)).toBeVisible({ timeout: 6000 });
-        await bar(page).getByRole('button', { name: 'Hide the restore offer' }).click();
+        // Esc in the bar hides it as × does.
+        await bar(page).getByRole('button', { name: 'Hide the restore offer' }).focus();
+        await page.keyboard.press('Escape');
         await expect(bar(page)).toHaveCount(0);
         // ⧉'s "Restore windows (2)" in its click.
         await page.locator('#view-window-btn').click();

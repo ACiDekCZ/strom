@@ -30,6 +30,11 @@ export interface ToastOptions {
     closable?: boolean;
     /** The × button's name (default "Close"). */
     closeLabel?: string;
+    /**
+     * Esc with the focus in the toast closes it as × does (the restore bar, spec 162). Off by default: a toast over a
+     * dialog lets Esc reach the dialog (the merge guide's Open now sends Esc to close it).
+     */
+    escCloses?: boolean;
     kind?: string;
     /**
      * `research`: the action opens the research's terminal (its mark); `ai`: an agent works there too (without
@@ -174,16 +179,16 @@ function fillToast(toast: HTMLElement, message: string, opts: ToastOptions, onAc
         close.onclick = () => fadeOut(toast);
         toast.classList.add('toast--closable');
         toast.appendChild(close);
-        // Esc with the focus in a closable toast closes it as × does (spec 162 §1).
-        toast.onkeydown = (e) => {
+    }
+    // Esc with the focus in the toast closes it as × does (opt-in, spec 162 §1).
+    toast.onkeydown = opts.closable && opts.escCloses
+        ? (e) => {
             if (e.key !== 'Escape') return;
             e.preventDefault();
             e.stopPropagation();
             fadeOut(toast);
-        };
-    } else {
-        toast.onkeydown = null;
-    }
+        }
+        : null;
 }
 
 function toastNote(text: string): HTMLElement {
