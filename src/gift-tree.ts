@@ -10,7 +10,11 @@
  * ancestors' siblings up to the chosen depth, per-sibling exceptions
  * (`branches`), and the recipient's stepchildren with their families. Not in
  * it: the ancestors of partners (of the recipient's and of the ancestors'),
- * people linked only through partners, islands.
+ * people linked only through partners, islands. The extended cut (spec 163,
+ * a choice) adds to it the families outside the tree that a hypothesis of
+ * the research would join to someone of the cut, for the files that carry on
+ * the research (the app, GEDCOM, sending, the JSON backup); the book, the
+ * pages, the fan and the poster keep the cut by blood (giftTreeCut).
  */
 
 import type { PersonId, StromData } from './types.js';
@@ -41,6 +45,35 @@ export interface GiftCut {
     depth: GiftDepth;
     /** Exceptions by sibling of an ancestor: true = with their family, false = alone (with partners). */
     branches: Record<PersonId, boolean>;
+    /**
+     * The extended cut (spec 163 K1.1, K1.2): also the families outside the
+     * tree that a hypothesis of the research would join to someone of the cut
+     * (giftIslandFamilies). Absent or false: the cut as it always was.
+     */
+    extended?: boolean;
+    /** Families outside the tree left out by hand (K1.3), by their key (GiftIslandFamily.key). */
+    islandsOff?: PersonId[];
+}
+
+/**
+ * A family outside the tree (spec 163, group A): people of the research's
+ * island (`research.island`) joined by real links, which a hypothesis of
+ * joining (`edge.hypos[].joins`, or the island's own `hypos[].join`) would
+ * link to someone of the cut.
+ */
+export interface GiftIslandFamily {
+    /** The family's key: the first of its joined people by id (stable while the research keeps them). */
+    key: PersonId;
+    /** Its people not in the cut already ("?" stand-ins not counted: extractSubtree glues them). */
+    ids: PersonId[];
+    /** The island people the hypotheses name, by id. */
+    joinIds: PersonId[];
+    /** The people of the cut it would join to (a family named by several: all), by id. */
+    anchorIds: PersonId[];
+    /** The hypotheses of joining (ids), sorted. */
+    hypos: string[];
+    /** Whether it is in the extended cut now (not left out by hand). */
+    included: boolean;
 }
 
 /** One sibling of an ancestor whose family can be added or left out. */
@@ -226,8 +259,8 @@ function recipientCut(source: StromData | LineageIndex, id: PersonId, depth: Gif
     return out;
 }
 
-/** The people of the gift (no placeholders); a couple's is the union of both. */
-export function giftCutIds(source: StromData | LineageIndex, cut: GiftCut): Set<PersonId> {
+/** The cut by blood (spec 093): the recipients' rule, a couple's the union of both. */
+function bloodCutIds(source: StromData | LineageIndex, cut: GiftCut): Set<PersonId> {
     const data = dataOf(source);
     const exceptions = exceptionsOf(cut);
     const out = new Set<PersonId>();
@@ -236,6 +269,151 @@ export function giftCutIds(source: StromData | LineageIndex, cut: GiftCut): Set<
         for (const id of recipientCut(source, r, cut.depth, exceptions)) out.add(id);
     }
     return out;
+}
+
+/**
+ * The people of the gift (no placeholders); a couple's is the union of both.
+ * The extended cut (spec 163 K1.5, the same rule) adds the families outside
+ * the tree not left out by hand; without it the cut is the one of spec 093.
+ */
+export function giftCutIds(source: StromData | LineageIndex, cut: GiftCut): Set<PersonId> {
+    const out = bloodCutIds(source, cut);
+    if (!cut.extended) return out;
+    for (const f of islandFamiliesOf(dataOf(source), out, cut)) if (f.included) for (const id of f.ids) out.add(id);
+    return out;
+}
+
+/** The cut as spec 093 has it (the extended part off): the book, the pages, the fan and the poster (spec 163 K2.2). */
+export function giftTreeCut(cut: GiftCut): GiftCut {
+    if (!cut.extended && !cut.islandsOff) return cut;
+    const { extended: _e, islandsOff: _o, ...rest } = cut;
+    return rest;
+}
+
+/** How many people the extended cut can add to this cut, every family counted (spec 163 K1.1: the choice is offered only above 0). */
+export function giftIslandCount(source: StromData | LineageIndex, cut: GiftCut): number {
+    let n = 0;
+    for (const f of giftIslandFamilies(source, cut)) n += f.ids.length;
+    return n;
+}
+
+/** How many people outside the tree the cut has now: 0 unless extended, the families left out by hand not counted. */
+export function giftIslandsIn(source: StromData | LineageIndex, cut: GiftCut): number {
+    if (!cut.extended) return 0;
+    let n = 0;
+    for (const f of giftIslandFamilies(source, cut)) if (f.included) n += f.ids.length;
+    return n;
+}
+
+/**
+ * The families outside the tree the extended cut can add to this cut
+ * (spec 163 K1.2), each with whom it would join and whether it is in; by key.
+ * Computed whether the cut is extended or not (the guide offers the choice by them).
+ */
+export function giftIslandFamilies(source: StromData | LineageIndex, cut: GiftCut): GiftIslandFamily[] {
+    return islandFamiliesOf(dataOf(source), bloodCutIds(source, cut), cut);
+}
+
+/** The research's person numbers → the app's ids (a number held by two people left out). */
+function refnIndex(data: StromData): Map<string, PersonId> {
+    const out = new Map<string, PersonId>();
+    const twice = new Set<string>();
+    for (const [id, p] of Object.entries(data.persons)) {
+        const refn = p?.refn?.trim();
+        if (!refn) continue;
+        if (out.has(refn)) twice.add(refn);
+        else out.set(refn, id as PersonId);
+    }
+    for (const refn of twice) out.delete(refn);
+    return out;
+}
+
+/** The person numbers an edge's hypothesis would join (each join, else the first one of an older research). */
+function hypoJoins(h: { join?: string; joins?: { person: string }[] }): string[] {
+    if (h.joins?.length) return h.joins.map(j => j.person);
+    return h.join ? [h.join] : [];
+}
+
+function islandFamiliesOf(data: StromData, base: ReadonlySet<PersonId>, cut: GiftCut): GiftIslandFamily[] {
+    const onIsland = (id: PersonId): boolean => {
+        const p = data.persons[id];
+        return !!p && !p.isPlaceholder && !!p.research?.island;
+    };
+    // The links: (a person of the cut, an island person, the hypothesis).
+    const links: Array<{ anchor: PersonId; island: PersonId; hypo: string }> = [];
+    let byRefn: Map<string, PersonId> | null = null;
+    const idOf = (refn: string): PersonId | undefined => (byRefn ??= refnIndex(data)).get(refn.trim());
+    for (const id of base) {
+        for (const h of data.persons[id]?.research?.edge?.hypos ?? []) {
+            for (const refn of hypoJoins(h)) {
+                const target = idOf(refn);
+                if (target && !base.has(target) && onIsland(target)) links.push({ anchor: id, island: target, hypo: h.id });
+            }
+        }
+    }
+    // The island's own word: its hypothesis names the person of the tree it would join.
+    for (const [id, p] of Object.entries(data.persons) as [PersonId, StromData['persons'][PersonId]][]) {
+        if (base.has(id) || !onIsland(id)) continue;
+        for (const h of p.research!.island!.hypos) {
+            const anchor = h.join ? idOf(h.join) : undefined;
+            if (anchor && base.has(anchor)) links.push({ anchor, island: id, hypo: h.id });
+        }
+    }
+    if (!links.length) return [];
+
+    // Each island person's family: the island people reachable over real links (never through the cut).
+    const familyOf = new Map<PersonId, number>();
+    const families: PersonId[][] = [];
+    const neighbours = (id: PersonId): PersonId[] => {
+        const p = data.persons[id];
+        if (!p) return [];
+        const out = [...p.parentIds, ...p.childIds];
+        for (const uid of p.partnerships) {
+            const u = data.partnerships[uid];
+            if (!u) continue;
+            out.push(u.person1Id === id ? u.person2Id : u.person1Id, ...u.childIds);
+        }
+        return out;
+    };
+    const walk = (start: PersonId): number => {
+        const known = familyOf.get(start);
+        if (known !== undefined) return known;
+        const n = families.length;
+        const members: PersonId[] = [];
+        const queue = [start];
+        familyOf.set(start, n);
+        while (queue.length) {
+            const id = queue.pop()!;
+            members.push(id);
+            for (const x of neighbours(id)) {
+                if (!x || familyOf.has(x) || base.has(x) || !onIsland(x)) continue;
+                familyOf.set(x, n);
+                queue.push(x);
+            }
+        }
+        families.push(members.sort());
+        return n;
+    };
+    const off = new Set(cut.islandsOff ?? []);
+    const byFamily = new Map<number, { joins: Set<PersonId>; anchors: Set<PersonId>; hypos: Set<string> }>();
+    for (const l of links) {
+        const n = walk(l.island);
+        const f = byFamily.get(n) ?? { joins: new Set<PersonId>(), anchors: new Set<PersonId>(), hypos: new Set<string>() };
+        f.joins.add(l.island);
+        f.anchors.add(l.anchor);
+        f.hypos.add(l.hypo);
+        byFamily.set(n, f);
+    }
+    const out: GiftIslandFamily[] = [];
+    for (const [n, f] of byFamily) {
+        const joinIds = [...f.joins].sort();
+        const key = joinIds[0];
+        out.push({
+            key, ids: families[n], joinIds, anchorIds: [...f.anchors].sort(), hypos: [...f.hypos].sort(),
+            included: !off.has(key),
+        });
+    }
+    return out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 /**

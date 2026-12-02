@@ -30,11 +30,12 @@ import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
-    defaultGiftFan, giftCutIds, giftProtectedData, giftShortensLiving,
+    defaultGiftFan, giftCutIds, giftIslandsIn, giftProtectedData, giftShortensLiving, giftTreeCut,
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
 import { buildGiftCover, giftMessage } from './gift-cover.js';
+import { giftResearchTrace, type ShownJoin } from './gift-research-trace.js';
 import { shownName } from './person-name.js';
 import { unicodeFileName } from './filenames.js';
 import { ZipBlobSink, ZipWriter, type ZipAdded } from './zip.js';
@@ -230,6 +231,8 @@ export interface GiftCoverInfo {
     now: Date;
     /** Whether the protection shortens some details of the living (the footer says so). */
     shortened?: boolean;
+    /** People outside the tree the app and the GEDCOM carry for the research (spec 163 K2.2: the footer says where they are). */
+    outsideTree?: number;
     /** The embedded @font-face rules (the pages'). */
     fontCss?: string;
 }
@@ -313,6 +316,8 @@ export interface GiftPackageInput {
      * spool.ts); the result's Blob is good while the spool is.
      */
     spool?: Spool | null;
+    /** The versions the view of the tree shows as joined (spec 135, group C of 163): named in the GEDCOM's trace. */
+    shownJoins?: readonly ShownJoin[];
 }
 
 /** One file of the finished package (paths below the folder). */
@@ -490,11 +495,20 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const whole = dataOf(input.data);
         // `withRefs`: the data with the pooled images' references (the app, the GEDCOM: their files read
         // them as they are written); `data`: with a stand-in for each (the other parts' builders).
-        let withRefs = giftProtectedData(input.data, settings.cut, settings.privacy, {
+        // The extended cut (spec 163 K2.1, K2.2): the app and the GEDCOM get the families outside the tree,
+        // the pages, the book, the fan and the cover page the cut by blood (an unconfirmed join never looks certain there).
+        const protect = (cut: GiftSettings['cut']): StromData => giftProtectedData(input.data, cut, settings.privacy, {
             photos: settings.photos, currentYear: now.getFullYear(), ...(settings.houseLocations === false ? { houseLocations: false } : {}),
         });
-        if (env.expand) withRefs = await env.expand(withRefs);
-        const data = hasPoolRefs(withRefs) ? await treeWithPoolStandIns(withRefs) : withRefs;
+        const outside = giftIslandsIn(input.data, settings.cut);
+        let withRefs = protect(settings.cut);
+        let treeRefs = outside > 0 ? protect(giftTreeCut(settings.cut)) : withRefs;
+        if (env.expand) {
+            const same = treeRefs === withRefs;
+            withRefs = await env.expand(withRefs);
+            treeRefs = same ? withRefs : await env.expand(treeRefs);
+        }
+        const data = hasPoolRefs(treeRefs) ? await treeWithPoolStandIns(treeRefs) : treeRefs;
         checkAbort(signal);
         const recipients = settings.cut.recipients.filter(id => !!data.persons[id]);
         const people = recipients.map(id => ({ id, name: shownName(data.persons[id]) || shownName(whole.persons[id]) || '?' }));
@@ -502,6 +516,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const names = giftFileNames(lang, people, now.getFullYear(), settings.fileName, fan);
         folder = names.folder;
         const persons = Object.values(data.persons).filter(p => !p.isPlaceholder).length;
+        // The research's trace in the GEDCOM (K1.6): the hypotheses joining the families outside the tree.
+        const trace = outside > 0 ? giftResearchTrace(withRefs, lang, input.shownJoins) : null;
         const dateLabel = dateLabelOf(lang, now);
         end();
 
@@ -652,7 +668,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             begin('gedcom');
             await hold();
             // From the references: the file reads its images a few at a time (ged-export-images.ts).
-            const ged = hasPoolRefs(withRefs) ? await exportGedcomBlobWithImages(withRefs, input.treeName, {}, spool) : exportToGedcom(withRefs, input.treeName).content;
+            const gedOpts = trace ? { researchTrace: trace } : {};
+            const ged = hasPoolRefs(withRefs) ? await exportGedcomBlobWithImages(withRefs, input.treeName, gedOpts, spool) : exportToGedcom(withRefs, input.treeName, gedOpts).content;
             await put(names.gedcom, ged, 'gedcom');
             end();
         }
@@ -664,6 +681,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             lang, recipients, names: people.map(p => p.name), parts: { ...parts }, files: cover.slice(),
             letter: settings.letter, treeName: input.treeName, persons, photos: settings.photos, folder, now,
             shortened: giftShortensLiving(input.data, settings.cut, settings.privacy, now.getFullYear()),
+            ...(outside > 0 && (parts.app || parts.gedcom) ? { outsideTree: outside } : {}),
             ...(env.fonts?.pages ? { fontCss: env.fonts.pages } : {}),
         };
         const coverHtml = await (env.cover ?? buildGiftCover)(data, info);
@@ -672,7 +690,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         await writer.finishAsync();
         const blob = file ? await file.close('application/zip') : sink!.blob();
         end();
-        return { blob, fileName: names.zip, folder, files, persons, bytes: blob.size };
+        return { blob, fileName: names.zip, folder, files, persons: persons + (parts.app || parts.gedcom ? outside : 0), bytes: blob.size };
     } catch (e) {
         sink?.clear();
         await file?.abort();
@@ -725,6 +743,8 @@ export interface GiftBatchInput {
     env?: GiftPackageEnv;
     /** As GiftPackageInput's: each package and the outer archive written to its files. */
     spool?: Spool | null;
+    /** As GiftPackageInput.shownJoins. */
+    shownJoins?: readonly ShownJoin[];
 }
 
 export interface GiftBatchResult {
@@ -773,7 +793,7 @@ export async function buildGiftBatch(input: GiftBatchInput): Promise<GiftBatchRe
             let stopped: GiftStep = 'cut';
             try {
                 let result: GiftPackageResult | null = await buildGiftPackage({
-                    data: input.data, settings, treeName: input.treeName, signal, env, spool,
+                    data: input.data, settings, treeName: input.treeName, signal, env, spool, shownJoins: input.shownJoins,
                     onProgress: (p) => {
                         stopped = p.step;
                         input.onProgress?.({ ...p, person: i + 1, persons: total, name });

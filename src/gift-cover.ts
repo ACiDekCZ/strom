@@ -521,6 +521,7 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
     // 7. The footer: when, offline, and whether the protection shortened anything.
     const foot = [C.created(formatFlexDate(isoDay(info.now), lang)), C.offline];
     if (info.shortened) foot.push(C.shortened);
+    if (info.outsideTree) foot.push(C.outsideTree);
     const footer = `<footer class="sp-foot"><p>${esc(foot.join(' · '))}.</p></footer>`;
 
     const fonts = (info.fontCss ?? '').replace(/<\//g, '<\\/');

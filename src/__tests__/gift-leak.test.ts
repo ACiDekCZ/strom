@@ -285,3 +285,78 @@ describe('K6.4 leak test: every part of the package', () => {
         }
     });
 });
+
+describe('K6.4 with the extended cut (spec 163 K1.4, K2.1, K2.2): the families outside the tree', () => {
+    /**
+     * The leak tree with a family outside it: Haldor Vemmet (deceased),
+     * whom a hypothesis of Aldous names, his living wife Sefa and their
+     * living son Odric, each with unique marks.
+     */
+    function islandTree(): StromData {
+        const d = leakTree();
+        const ring = { size: 3, hypos: [{ id: 'H0001', join: 'P0001', variants: ['B'] }] };
+        d.persons[id('aldous')].refn = 'P0001';
+        d.persons[id('aldous')].research = {
+            edge: {
+                missing: 'father', books: [], covered: [], noRecords: [], conflicts: [], tried: [], tasks: [],
+                hypos: [{ id: 'H0001', tests: [], join: 'P0101', joins: [{ person: 'P0101', variants: ['B'] }] }],
+            },
+            hypotheses: [{ id: 'H0001', title: 'Aldous is a son of Haldor Vemmet', status: 'open', variants: [] }],
+        };
+        const haldor = addPerson(d, 'haldor', 'Haldor', 'Vemmet', 'male', { birthDate: '1901', deathDate: '1960', refn: 'P0101', research: { island: ring } });
+        const sefa = addPerson(d, 'S', 'Sefa', 'Vemmet', 'female', { ...living(d, 'S', '1940-02-02', PNG_OTHER_B64), refn: 'P0102', research: { island: ring } });
+        const odric = addPerson(d, 'O', 'Odric', 'Vemmet', 'male', { ...living(d, 'O', '1970-09-09', PNG_OTHER_B64), refn: 'P0103', research: { island: ring } });
+        addUnion(d, 'HS', haldor, sefa, [odric]);
+        return d;
+    }
+
+    async function packExtended(privacy: GiftPrivacy, extended: boolean): Promise<Package> {
+        const s = settings(privacy);
+        s.cut = { ...s.cut, extended };
+        const r = await buildGiftPackage({ data: islandTree(), settings: s, treeName: 'Fairbrook', env });
+        const texts = new Map<string, string>();
+        const bytes = new Map<string, Uint8Array>();
+        for (const e of readZipEntries(await blobBytes(r.blob))) {
+            if (e.path.endsWith('/')) continue;
+            texts.set(e.path, dec.decode(e.data));
+            bytes.set(e.path, e.data);
+        }
+        const find = (re: RegExp) => [...texts.entries()].find(([name]) => re.test(name))?.[1] ?? '';
+        return { texts, bytes, app: find(/Family tree \(app\)\.html$/), gedcom: find(/\.ged$/) };
+    }
+
+    it('the family is in the app and the GEDCOM with the research trace; the pages, the book, the fan and the cover keep the tree', async () => {
+        const p = await packExtended({ ...defaultGiftPrivacy(), others: 'full' }, true);
+        const parts = partsOf(p);
+        for (const [part, files] of Object.entries(parts)) expect(files.length, `${part} in the package`).toBeGreaterThan(0);
+        expect(p.app).toContain('Haldor');
+        expect(p.gedcom).toContain('Haldor');
+        expect(p.gedcom).toContain('1 _STROM_EDGE father');
+        expect(p.gedcom).toContain('Research hypothesis H0001 (open) – Aldous is a son of Haldor Vemmet');
+        for (const part of ['pages', 'book', 'fan', 'cover'] as const) {
+            for (const name of parts[part]) expect(p.texts.get(name)!.includes('Haldor'), `Haldor in ${name}`).toBe(false);
+        }
+        const cover = p.texts.get(parts.cover[0])!;
+        expect(cover).toContain('the families outside the tree are only in the app and the GEDCOM, for further research');
+    });
+
+    it('the living of the family are protected as any other living: nothing of the hidden kinds; under initials no name, no number, no research', async () => {
+        const full = await packExtended({ ...defaultGiftPrivacy(), others: 'full' }, true);
+        expectNowhere(full, ['S', 'O'], OTHER_HIDDEN);
+        const initials = await packExtended(defaultGiftPrivacy(), true);
+        expectNowhere(initials, ['S', 'O'], OTHER_HIDDEN);
+        for (const [name, text] of initials.texts) {
+            for (const word of ['Sefa', 'Odric', 'P0102', 'P0103']) expect(text.includes(word), `${word} in ${name}`).toBe(false);
+        }
+    });
+
+    it('without the choice nothing of the family is in any file, and the cover says nothing about it', async () => {
+        const p = await packExtended({ ...defaultGiftPrivacy(), others: 'full' }, false);
+        for (const [name, text] of p.texts) {
+            // The hypothesis' own text goes with Aldous as before (his research); the family itself does not.
+            for (const word of ['leak_haldor', 'leak_S', 'leak_O', 'Sefa', 'Odric', 'P0102', '_STROM_EDGE', '_STROM_ISLAND', 'outside the tree are only']) {
+                expect(text.includes(word), `${word} in ${name}`).toBe(false);
+            }
+        }
+    });
+});

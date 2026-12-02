@@ -1,0 +1,294 @@
+/**
+ * The extended cut (spec 163 K1.1–K1.6): families outside the tree that a
+ * hypothesis of the research would join to a person of the cut. Without the
+ * choice the cut is the one by blood, unchanged (K1.5); with it each family
+ * comes whole, the families left out by hand stay out, families joined to
+ * no one of the cut never come. The GEDCOM carries the research's trace
+ * (a NOTE and the research's marks, no tasks), its text cut and joined
+ * back exactly.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { getDemoTree } from '../demo-tree.js';
+import type { Gender, Partnership, PartnershipId, Person, PersonId, ResearchEdge, StromData } from '../types.js';
+import {
+    defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, giftCutIds, giftIslandCount, giftIslandFamilies, giftIslandsIn,
+    giftProtectedData, giftTreeCut, type GiftCut, type GiftSettings,
+} from '../gift-tree.js';
+import { giftResearchTrace } from '../gift-research-trace.js';
+import { exportToGedcom } from '../ged-exporter.js';
+import { parseGiftMemory } from '../gift-memory.js';
+import { giftMergeOwn, giftOwnDiff } from '../gift-batch.js';
+
+const P = (key: string) => `demo_${key}` as PersonId;
+
+function addPerson(data: StromData, key: string, firstName: string, lastName: string, gender: Gender, opts: Partial<Person> = {}): PersonId {
+    const id = P(key);
+    data.persons[id] = { id, firstName, lastName, gender, isPlaceholder: false, partnerships: [], parentIds: [], childIds: [], ...opts };
+    return id;
+}
+
+function addUnion(data: StromData, key: string, a: PersonId, b: PersonId, children: PersonId[] = [], extra: Partial<Partnership> = {}): PartnershipId {
+    const id = `demo_u_${key}` as PartnershipId;
+    data.partnerships[id] = { id, person1Id: a, person2Id: b, childIds: [...children], status: 'married', ...extra };
+    for (const p of [a, b]) data.persons[p].partnerships.push(id);
+    for (const ch of children) {
+        for (const p of [a, b]) {
+            if (!data.persons[p].childIds.includes(ch)) data.persons[p].childIds.push(ch);
+            if (!data.persons[ch].parentIds.includes(p)) data.persons[ch].parentIds.push(p);
+        }
+    }
+    return id;
+}
+
+function edge(hypos: ResearchEdge['hypos']): ResearchEdge {
+    return {
+        missing: 'father', scope: 'off-tree', books: [], covered: [], noRecords: [], conflicts: [], tried: ['T0009'],
+        tasks: [{ id: 'T0001', title: 'Read the parish book of Voss secret-task' }], hypos,
+    };
+}
+
+const island = (size: number, hypos: { id: string; join?: string; variants?: string[] }[] = []) => ({ size, hypos });
+
+/**
+ * The demo tree with families outside the tree: Torvald and Gudrun Lunde
+ * with their son Halvar (group A: hypothesis H0001 of Johan Berg names
+ * Torvald); Sigrun Aas alone (joined by her own hypothesis H0002 to Erik);
+ * the Moen couple (group D: a hypothesis naming no one of the tree) and
+ * Brita Fjeld (a hypothesis naming Marco Rossi, outside Daniel's cut).
+ */
+function extendedTree(): StromData {
+    const d = getDemoTree();
+    d.persons[P('johan')].refn = 'P0001';
+    d.persons[P('erik')].refn = 'P0002';
+    const marco = addPerson(d, 'marco', 'Marco', 'Rossi', 'male', { birthDate: '1830', deathDate: '1900', refn: 'P0003' });
+    d.persons[P('rosa')].parentIds.push(marco);
+    d.persons[marco].childIds.push(P('rosa'));
+
+    const torvald = addPerson(d, 'torvald', 'Torvald', 'Lunde', 'male', { birthDate: '1790', deathDate: '1850', refn: 'P0101', research: { island: island(3) } });
+    const gudrun = addPerson(d, 'gudrun', 'Gudrun', 'Lunde', 'female', { birthDate: '1795', deathDate: '1860', refn: 'P0102', research: { island: island(3) } });
+    const halvar = addPerson(d, 'halvar', 'Halvar', 'Lunde', 'male', { birthDate: '1822', deathDate: '1880', refn: 'P0103', research: { island: island(3) } });
+    addUnion(d, 'lunde', torvald, gudrun, [halvar]);
+    d.persons[P('johan')].research = {
+        edge: edge([{ id: 'H0001', tests: ['T0001'], held: 2, join: 'P0101', island: 3, joins: [{ person: 'P0101', variants: ['B'], island: 3, held: 1 }] }]),
+        hypotheses: [{
+            id: 'H0001', title: 'Johan is a son of Torvald Lunde', note: 'The farm Lunde lies next to the Berg farm.', status: 'open',
+            variants: [
+                { id: 'A', title: 'Johan is a son of an unknown Berg', links: [] },
+                { id: 'B', title: 'Johan is a son of Torvald Lunde', links: [] },
+            ],
+        }],
+    };
+
+    addPerson(d, 'sigrun', 'Sigrun', 'Aas', 'female', {
+        birthDate: '1855', deathDate: '1920', refn: 'P0104',
+        research: { island: island(1, [{ id: 'H0002', join: 'P0002', variants: ['A'] }]) },
+    });
+    d.persons[P('erik')].research = {
+        hypotheses: [{ id: 'H0002', title: 'Sigrun was the first wife of Erik', status: 'decided', chosen: 'A', variants: [] }],
+    };
+
+    const knut = addPerson(d, 'knut', 'Knut', 'Moen', 'male', { birthDate: '1800', refn: 'P0201', research: { island: island(2, [{ id: 'H0003' }]) } });
+    const kari = addPerson(d, 'karim', 'Kari', 'Moen', 'female', { birthDate: '1805', refn: 'P0202', research: { island: island(2) } });
+    addUnion(d, 'moen', knut, kari);
+    addPerson(d, 'brita', 'Brita', 'Fjeld', 'female', {
+        birthDate: '1810', deathDate: '1870', refn: 'P0203', research: { island: island(1, [{ id: 'H0004', join: 'P0003' }]) },
+    });
+    return d;
+}
+
+/** The demo tree without the families outside the tree (no research at all). */
+function plainTree(): StromData {
+    const d = extendedTree();
+    for (const k of ['torvald', 'gudrun', 'halvar', 'sigrun', 'knut', 'karim', 'brita']) delete d.persons[P(k)];
+    delete d.partnerships['demo_u_lunde' as PartnershipId];
+    delete d.partnerships['demo_u_moen' as PartnershipId];
+    for (const p of Object.values(d.persons)) {
+        delete p.research;
+        p.partnerships = p.partnerships.filter(u => !!d.partnerships[u]);
+    }
+    return d;
+}
+
+const cutOf = (extra: Partial<GiftCut> = {}): GiftCut => ({ recipients: [P('daniel')], depth: 2, branches: {}, ...extra });
+const keys = (ids: Iterable<PersonId>) => [...ids].map(id => id.replace(/^demo_/, '')).sort();
+const OUTSIDE = ['torvald', 'gudrun', 'halvar', 'sigrun', 'knut', 'karim', 'brita'];
+
+describe('the cut without the choice (K1.5)', () => {
+    it('is the cut by blood: the same people and the same data as in a tree without any family outside it', () => {
+        const d = extendedTree();
+        const base = giftCutIds(d, cutOf());
+        expect(base.has(P('johan'))).toBe(true);
+        expect(base.has(P('erik'))).toBe(true);
+        expect(base.has(P('marco'))).toBe(false);
+        for (const k of OUTSIDE) expect(base.has(P(k)), k).toBe(false);
+        expect(keys(base)).toEqual(keys(giftCutIds(plainTree(), cutOf())));
+        expect(keys(giftCutIds(d, cutOf({ extended: false, islandsOff: [P('torvald')] })))).toEqual(keys(base));
+        // The data given away (its fingerprint) is the very same without the choice.
+        const year = { photos: true, currentYear: 2026 };
+        expect(JSON.stringify(giftProtectedData(d, cutOf(), defaultGiftPrivacy(), year)))
+            .toBe(JSON.stringify(giftProtectedData(d, cutOf({ extended: false }), defaultGiftPrivacy(), year)));
+        expect(giftIslandsIn(d, cutOf())).toBe(0);
+    });
+
+    it('giftTreeCut drops the choice and leaves a cut without it untouched', () => {
+        const plain = cutOf();
+        expect(giftTreeCut(plain)).toBe(plain);
+        expect(giftTreeCut(cutOf({ extended: true, islandsOff: [P('torvald')] }))).toEqual(plain);
+    });
+});
+
+describe('the extended cut (K1.1, K1.2)', () => {
+    it('adds each family a hypothesis joins to a person of the cut, whole; not the families joined to no one of it', () => {
+        const d = extendedTree();
+        const ext = giftCutIds(d, cutOf({ extended: true }));
+        const base = giftCutIds(d, cutOf());
+        expect(keys([...ext].filter(id => !base.has(id)))).toEqual(['gudrun', 'halvar', 'sigrun', 'torvald']);
+        expect(giftIslandCount(d, cutOf())).toBe(4);
+        expect(giftIslandsIn(d, cutOf({ extended: true }))).toBe(4);
+    });
+
+    it('lists the families with whom they would join, the hypotheses and the people of the cut', () => {
+        const fams = giftIslandFamilies(extendedTree(), cutOf({ extended: true }));
+        expect(fams.map(f => ({ ids: keys(f.ids), joins: keys(f.joinIds), anchors: keys(f.anchorIds), hypos: f.hypos, on: f.included }))).toEqual([
+            { ids: ['sigrun'], joins: ['sigrun'], anchors: ['erik'], hypos: ['H0002'], on: true },
+            { ids: ['gudrun', 'halvar', 'torvald'], joins: ['torvald'], anchors: ['johan'], hypos: ['H0001'], on: true },
+        ]);
+    });
+
+    it('a family left out by hand stays out, and is still offered', () => {
+        const d = extendedTree();
+        const cut = cutOf({ extended: true, islandsOff: [P('torvald')] });
+        const ext = giftCutIds(d, cut);
+        expect(ext.has(P('torvald'))).toBe(false);
+        expect(ext.has(P('halvar'))).toBe(false);
+        expect(ext.has(P('sigrun'))).toBe(true);
+        expect(giftIslandsIn(d, cut)).toBe(1);
+        expect(giftIslandCount(d, cut)).toBe(4);
+        expect(giftIslandFamilies(d, cut).find(f => f.key === P('torvald'))?.included).toBe(false);
+    });
+
+    it('two hypotheses into one family make one family, counted once', () => {
+        const d = extendedTree();
+        d.persons[P('erik')].research!.edge = edge([{ id: 'H0005', tests: [], join: 'P0103', joins: [{ person: 'P0103', variants: ['A'] }] }]);
+        const fams = giftIslandFamilies(d, cutOf({ extended: true }));
+        const lunde = fams.find(f => f.ids.includes(P('halvar')))!;
+        expect(keys(lunde.ids)).toEqual(['gudrun', 'halvar', 'torvald']);
+        expect(keys(lunde.anchorIds)).toEqual(['erik', 'johan']);
+        expect([...lunde.hypos].sort()).toEqual(['H0001', 'H0005']);
+        expect(giftIslandCount(d, cutOf())).toBe(4);
+    });
+
+    it('offers nothing when no family outside the tree is joined to the cut', () => {
+        expect(giftIslandCount(plainTree(), cutOf())).toBe(0);
+        expect(giftIslandCount(extendedTree(), { recipients: [P('brita')], depth: 0, branches: {} })).toBe(0);
+    });
+});
+
+const NOW_YEAR = { photos: true, currentYear: 2026 };
+
+describe('the research trace in the GEDCOM (K1.6)', () => {
+    it('a NOTE with the hypothesis, versions and status, and the research marks: hypotheses and joins only', () => {
+        const d = extendedTree();
+        const out = giftProtectedData(d, cutOf({ extended: true }), defaultGiftPrivacy(), NOW_YEAR);
+        const trace = giftResearchTrace(out, 'en', [{ hypo: 'H0001', variant: 'B' }])!;
+        expect(trace).not.toBeNull();
+        const ged = exportToGedcom(out, 'Berg', { researchTrace: trace }).content;
+        expect(ged).toContain('1 NOTE Research hypothesis H0001 (open) – Johan is a son of Torvald Lunde');
+        expect(ged).toContain('The farm Lunde lies next to the Berg farm.');
+        expect(ged).toContain('Versions: A – Johan is a son of an unknown Berg; B – Johan is a son of Torvald Lunde');
+        expect(ged).toContain('Possible join: Torvald Lunde');
+        expect(ged).toContain('Shown as joined: version B');
+        expect(ged).toMatch(/1 _STROM_EDGE father\r?\n2 _SCOPE off-tree\r?\n2 _HYPO H0001\r?\n3 _JOIN P0101\r?\n4 _VAR B/);
+        expect(ged).toMatch(/1 _STROM_ISLAND 1\r?\n2 _HYPO H0002\r?\n3 _JOIN P0002\r?\n3 _VAR A/);
+        expect(ged).toContain('Family outside the tree (research): possible join to Erik Berg, hypothesis H0002');
+        // No tasks, no waiting, no tried searches.
+        for (const word of ['_TASK', '_TEST', '_HELD', '_TRIED', 'secret-task', 'T0001', 'T0009']) expect(ged, word).not.toContain(word);
+        // Nothing of the families never offered.
+        for (const word of ['H0003', 'H0004', 'Moen', 'Fjeld']) expect(ged, word).not.toContain(word);
+    });
+
+    it('no trace without a family outside the tree in the data', () => {
+        const out = giftProtectedData(extendedTree(), cutOf(), defaultGiftPrivacy(), NOW_YEAR);
+        expect(giftResearchTrace(out, 'en')).toBeNull();
+    });
+
+    it('a person protected as living has no number and no research: nothing of them in the trace', () => {
+        const d = extendedTree();
+        Object.assign(d.persons[P('halvar')], { birthDate: '1990', deathDate: undefined });
+        d.persons[P('halvar')].research!.island = island(3, [{ id: 'H0006', join: 'P0001' }]);
+        const privacy = { ...defaultGiftPrivacy(), others: 'initials' as const };
+        const out = giftProtectedData(d, cutOf({ extended: true }), privacy, NOW_YEAR);
+        if (out.persons[P('halvar')]) {
+            expect(out.persons[P('halvar')].refn).toBeUndefined();
+            expect(out.persons[P('halvar')].research).toBeUndefined();
+        }
+        const ged = exportToGedcom(out, 'Berg', { researchTrace: giftResearchTrace(out, 'en') ?? undefined }).content;
+        expect(ged).not.toContain('P0103');
+        expect(ged).not.toContain('H0006');
+    });
+
+    /** NOTE + CONC/CONT lines joined back into the text (GEDCOM 5.5.1). */
+    function notesOf(ged: string): string[] {
+        const out: string[] = [];
+        let cur: string | null = null;
+        for (const line of ged.split(/\r?\n/)) {
+            const m = /^(\d+) (\S+)(?: (.*))?$/.exec(line);
+            if (!m) continue;
+            const [, level, tag, value = ''] = m;
+            if (level === '1' && tag === 'NOTE') { if (cur !== null) out.push(cur); cur = value; continue; }
+            if (cur !== null && level === '2' && tag === 'CONC') { cur += value; continue; }
+            if (cur !== null && level === '2' && tag === 'CONT') { cur += '\n' + value; continue; }
+            if (cur !== null) { out.push(cur); cur = null; }
+        }
+        if (cur !== null) out.push(cur);
+        return out;
+    }
+
+    it('fuzz: the NOTE cut into lines and joined back is the text, with emoji, combining marks and CJK at every boundary', () => {
+        const specials = ['😀', '👩‍👩‍👧', 'é', 'é', 'ñ̃', '漢', '字', '𠀋', ' ', ' '];
+        let seed = 163;
+        const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+        for (let round = 0; round < 120; round++) {
+            const d = extendedTree();
+            // Lengths around the line limit, each ending on a special character.
+            let note = 'x'.repeat(200 + rnd(80));
+            for (let i = 0; i < 6; i++) note += specials[rnd(specials.length)] + 'y'.repeat(rnd(260)) + specials[rnd(specials.length)];
+            d.persons[P('johan')].research!.hypotheses![0].note = note;
+            const out = giftProtectedData(d, cutOf({ extended: true }), defaultGiftPrivacy(), NOW_YEAR);
+            const trace = giftResearchTrace(out, 'cs')!;
+            const want = trace.persons.get(P('johan'))!.notes[0];
+            expect(want).toContain(note.trim());
+            const ged = exportToGedcom(out, 'Berg', { researchTrace: trace }).content;
+            expect(notesOf(ged), `round ${round}`).toContain(want);
+        }
+    });
+});
+
+describe('the choice is remembered (K1.1) and the same for a batch', () => {
+    it('gift memory keeps the choice and the families left out', () => {
+        const settings: GiftSettings = {
+            cut: cutOf({ extended: true, islandsOff: [P('torvald')] }), privacy: defaultGiftPrivacy(), parts: defaultGiftParts(),
+            photos: true, fan: defaultGiftFan(), cards: 'detailed',
+            letter: { lang: 'en', motif: 'none', salutation: '', message: '', signature: '', date: '' },
+        };
+        const back = parseGiftMemory(JSON.parse(JSON.stringify({ settings, cutSize: 10, lastAt: '2026-12-01' })), [P('daniel')]);
+        expect(back?.settings.cut.extended).toBe(true);
+        expect(back?.settings.cut.islandsOff).toEqual([P('torvald')]);
+        const plain = parseGiftMemory(JSON.parse(JSON.stringify({ settings: { ...settings, cut: cutOf() }, cutSize: 10, lastAt: '2026-12-01' })), [P('daniel')]);
+        expect(plain?.settings.cut).toEqual(cutOf());
+    });
+
+    it('a batch row differing in the choice keeps its own; the same choice is common', () => {
+        const common: GiftSettings = {
+            cut: cutOf({ extended: true }), privacy: defaultGiftPrivacy(), parts: defaultGiftParts(), photos: true,
+            fan: defaultGiftFan(), cards: 'detailed', letter: { lang: 'en', motif: 'none', salutation: '', message: '', signature: '', date: '' },
+        };
+        expect(giftOwnDiff(common, giftMergeOwn(common, undefined, [P('daniel')], ''))).toBeNull();
+        const own = giftOwnDiff(common, { ...common, cut: { ...common.cut, extended: false, islandsOff: [P('torvald')] } });
+        expect(own?.cut).toEqual({ extended: false, islandsOff: [P('torvald')] });
+        const merged = giftMergeOwn(common, own!, [P('daniel')], '');
+        expect(merged.cut.extended).toBe(false);
+        expect(merged.cut.islandsOff).toEqual([P('torvald')]);
+    });
+});

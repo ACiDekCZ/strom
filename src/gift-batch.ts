@@ -112,6 +112,9 @@ export function giftOwnDiff(common: GiftSettings, edited: GiftSettings): GiftOwn
     const cut: Partial<Omit<GiftCut, 'recipients'>> = {};
     if (edited.cut.depth !== common.cut.depth) cut.depth = edited.cut.depth;
     if (!same(edited.cut.branches, common.cut.branches)) cut.branches = { ...edited.cut.branches };
+    // The extended cut (spec 163): the choice and the families left out by hand.
+    if (!!edited.cut.extended !== !!common.cut.extended) cut.extended = !!edited.cut.extended;
+    if (!same(edited.cut.islandsOff ?? [], common.cut.islandsOff ?? [])) cut.islandsOff = [...(edited.cut.islandsOff ?? [])];
     if (Object.keys(cut).length) out.cut = cut;
     const privacy: Partial<GiftPrivacy> = {};
     for (const k of Object.keys(edited.privacy) as (keyof GiftPrivacy)[]) {

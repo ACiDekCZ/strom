@@ -55,6 +55,56 @@ import { imageMetaOf } from './image-meta.js';
 import { sameImageSync } from './image-equal.js';
 import { marriageOrder } from './marriage-order.js';
 
+/** The research's trace for one person (gift-research-trace.ts). */
+export interface GedcomTraceEdge {
+    missing: string;
+    scope?: string;
+    hypos: { id: string; joins: { person: string; variants?: string[] }[] }[];
+}
+
+export interface GedcomTracePerson {
+    /** NOTE texts, each its own NOTE. */
+    notes: string[];
+    edge?: GedcomTraceEdge;
+    island?: { size: number; hypos: { id: string; join: string; variants?: string[] }[] };
+}
+
+export interface GedcomResearchTrace {
+    persons: Map<PersonId, GedcomTracePerson>;
+}
+
+/** The trace's research marks: values the research reads back (one word, ids, letters). */
+const TRACE_WORD = /^[A-Za-z0-9_-]{1,40}$/;
+const TRACE_ID = /^[HP]\d{1,7}$/;
+const TRACE_VAR = /^[A-Z]{1,3}$/;
+
+/** Write one person's trace (see GedcomExportOptions.researchTrace). */
+function pushResearchTrace(lines: string[], t: GedcomTracePerson): void {
+    for (const note of t.notes) if (note.trim()) pushNote(lines, 1, note);
+    if (t.edge && TRACE_WORD.test(t.edge.missing)) {
+        lines.push(`1 _STROM_EDGE ${t.edge.missing}`);
+        if (t.edge.scope && TRACE_WORD.test(t.edge.scope)) lines.push(`2 _SCOPE ${t.edge.scope}`);
+        for (const h of t.edge.hypos) {
+            if (!TRACE_ID.test(h.id)) continue;
+            lines.push(`2 _HYPO ${h.id}`);
+            for (const j of h.joins) {
+                if (!TRACE_ID.test(j.person)) continue;
+                lines.push(`3 _JOIN ${j.person}`);
+                for (const v of j.variants ?? []) if (TRACE_VAR.test(v)) lines.push(`4 _VAR ${v}`);
+            }
+        }
+    }
+    if (t.island && t.island.size >= 1) {
+        lines.push(`1 _STROM_ISLAND ${Math.floor(t.island.size)}`);
+        for (const h of t.island.hypos) {
+            if (!TRACE_ID.test(h.id) || !TRACE_ID.test(h.join)) continue;
+            lines.push(`2 _HYPO ${h.id}`);
+            lines.push(`3 _JOIN ${h.join}`);
+            for (const v of h.variants ?? []) if (TRACE_VAR.test(v)) lines.push(`3 _VAR ${v}`);
+        }
+    }
+}
+
 /** What to leave out of a GEDCOM export (the export dialog's Content section). */
 export interface GedcomExportOptions {
     /** Omitted = everything; photos/attachments off drop the embedded base64 media. */
@@ -119,6 +169,13 @@ export interface GedcomExportOptions {
      * reads no `_STROM_*` tag. The text is in the app's language.
      */
     researchNote?: (src: string) => string;
+    /**
+     * The research's trace of a file of the extended cut (spec 163 K1.6):
+     * under the people it names, a NOTE with the hypothesis for other
+     * programs and the research's own `1 _STROM_EDGE` / `1 _STROM_ISLAND`
+     * with the hypotheses and joins only (no tasks, no waiting).
+     */
+    researchTrace?: GedcomResearchTrace;
     /**
      * "Back to {prog}" (spec 066 K3.2): the import (StromData.imports id) the
      * file goes back to. People and families from that program's files get
@@ -1937,6 +1994,8 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
 
         if (noted.note) pushNote(lines, 1, noted.note);
         pushNoted(noted.structures.filter(st => !notedBirth.includes(st) && !notedDeath.includes(st) && !notedName.includes(st)), false);
+        const trace = options.researchTrace?.persons.get(personId);
+        if (trace) pushResearchTrace(lines, trace);
 
         // Life events. OCCU carries its detail as the tag value; the rest use
         // level-2 DATE/PLAC/NOTE. 'custom'/'military' have no dedicated tag and

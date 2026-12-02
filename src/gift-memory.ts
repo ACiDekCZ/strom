@@ -64,7 +64,14 @@ function parseCut(raw: unknown, recipients: readonly PersonId[]): GiftCut {
     const depth = GIFT_DEPTHS.includes(o.depth as GiftDepth) ? o.depth as GiftDepth : GIFT_DEFAULT_DEPTH;
     const branches: Record<PersonId, boolean> = {};
     if (isObj(o.branches)) for (const [id, on] of Object.entries(o.branches)) if (typeof on === 'boolean') branches[id as PersonId] = on;
-    return { recipients: [...recipients], depth, branches };
+    const cut: GiftCut = { recipients: [...recipients], depth, branches };
+    // The extended cut (spec 163 K1.1): kept only when chosen, with the families left out by hand.
+    if (o.extended === true) cut.extended = true;
+    if (Array.isArray(o.islandsOff)) {
+        const off = o.islandsOff.filter((x): x is PersonId => typeof x === 'string');
+        if (off.length) cut.islandsOff = off;
+    }
+    return cut;
 }
 
 function parsePrivacy(raw: unknown): GiftPrivacy {

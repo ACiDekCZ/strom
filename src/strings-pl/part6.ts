@@ -680,6 +680,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         personPick: 'Rodowód osoby',
         personFrom: (name: string) => `Pokrewieństwa i pokolenia liczone są w wyniku od osoby ${name}.`,
         personFull: 'Cała paczka prezentowa…',
+        personExtended: 'Rozszerzony – także osoby spoza drzewa do dalszych badań',
+        personExtendedDesc: 'Tylko aplikacja z danymi, wysłanie, kopia zapasowa JSON i GEDCOM; pozostałe pokazują rodowód bez zmian.',
         personShare: (name: string) => `Rodowód osoby ${name}`,
         sharePersonDesc: 'Rodowód osoby jako jeden plik e-mailem — do otwarcia, uzupełnienia i odesłania',
         appPersonDesc: 'Rodowód osoby w jednym pliku, otworzy się w każdej przeglądarce',
