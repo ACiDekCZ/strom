@@ -4,7 +4,7 @@
 
 ## 3.35.0
 
-*Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
+*Vydáno 2. prosince 2026.*
 
 - **Časová osa a vějíř**: klik na čáru života, jméno nebo tečku otevře detail osoby přímo na *Časové ose* místo přesunu zaměření: život osoby v měřítku osy, chronologii s rodinou viděnou od osoby, příbuzné, jejichž život se s jejím potkal, a dějiny za jejího života, i jako větší detail přes osu. Roky jde přibližovat a posouvat (− ＋ a *Celá osa* na liště, Ctrl/⌘ + kolečko, sevření na touchpadu, tažení, dva prsty na telefonu). Čára času pod ukazatelem ukazuje rok a věk každého v něm a klik na pravítko let připne až dva roky. Tažení po pravítku ukáže jen výřez let a plakát pak nabídne *Úsek osy*: *Celá osa* nebo *Jen výřez*. Ve větším detailu kolečko posouvá samotný detail a *Přiblížit na život* se vrátí na osu přiblíženou na život osoby. Klik na výseč *Vějíře* otevře nabídku osoby; vějíř se přecentruje z nabídky nebo klávesou Enter. Vějíř na stránce osoby je ve výchozím stavu po liniích rodu, oboustranný s až 3 generacemi potomků, s přepínačem tvaru a barev. V oboustranném vějíři má i pás partnera, který je vodorovný nebo na svůj oblouk příliš úzký, jméno partnera, na obrazovce, v uloženém vějíři i na plakátu.
 - **Vynechat žijící**: *Ochrana žijících osob* v každém výstupu má pátý režim *Vynechat žijící*: soubor žijící osoby vynechá, kresba ponechá prázdnou kartu bez textu a kniha, rodinné stránky, stránka domu i stránka osoby jsou vyprávěné bez nich. Počet pod volbou říká, kolik žijících osob se vynechá. Dům s ručně skrytou polohou (*Skrýt polohu ve výstupech*) ji už neprozradí v chráněném exportu JSON ani HTML ani v *Poslat rodině*; záloha a kopie pro sebe ji zachovají.
