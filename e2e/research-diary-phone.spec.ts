@@ -92,11 +92,20 @@ test.describe('the research diary narrow', () => {
         expect((await sec.locator('.dv-glass').boundingBox())?.height).toBe(44);
         expect((await row.locator('.dv-views [role="radio"]').first().boundingBox())?.height).toBeGreaterThanOrEqual(44);
         expect((await row.locator('.dv-kinds .research-overview__filter').first().boundingBox())?.height).toBe(36);
-        // Scrolled to its end, a kind picked: drawn anew where it was; Clear filters under the row.
-        const left = await row.evaluate(r => { r.scrollLeft = r.scrollWidth; return r.scrollLeft; });
+        // Scrolled to its end (and back to the last kind if wider fonts push it out of sight), a kind picked: drawn
+        // anew where it was; Clear filters under the row. The kind is in sight before the click: one out of sight
+        // would be scrolled in by the click, and the row then (rightly) stays where that scroll left it.
+        const kind = row.locator('.dv-kinds [data-kind]').last();
+        const left = await row.evaluate(r => new Promise<number>(done => {
+            r.addEventListener('scroll', () => requestAnimationFrame(() => done(r.scrollLeft)), { once: true });
+            r.scrollLeft = r.scrollWidth;
+            const kinds = r.querySelectorAll<HTMLElement>('.dv-kinds [data-kind]');
+            kinds[kinds.length - 1].scrollIntoView({ inline: 'nearest', block: 'nearest' });
+        }));
         expect(left).toBeGreaterThan(0);
-        await row.locator('.dv-kinds .research-overview__filter').first().click();
-        await expect(row.locator('.dv-kinds .research-overview__filter').first()).toHaveAttribute('aria-pressed', 'true');
+        expect(await inSight(row, kind)).toBe(true);
+        await kind.click();
+        await expect(row.locator('.dv-kinds [data-kind]').last()).toHaveAttribute('aria-pressed', 'true');
         await expect.poll(() => scrollRow(sec).evaluate(r => r.scrollLeft)).toBe(left);
         await expect(sec.locator('> .dv-kinds-bar .dv-clear')).toBeVisible();
         // The period menu is a sheet.
