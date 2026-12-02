@@ -28,6 +28,7 @@ import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
 import { historyKindSvg } from '../history-symbols.js';
 import { lifeChartInput, lifeChartHtml } from '../person-page-chart.js';
 import { imgSrcAttr } from '../image-src.js';
+import { smallPhoto } from './image-slot.js';
 import { placeKey } from '../places.js';
 import { houseLabel, type TreeHouse } from '../houses.js';
 import { branchSignLines, branchSignsHtml } from '../branch-sign.js';
@@ -163,7 +164,7 @@ function avatarHtml(personId: PersonId): string {
     const p = DataManager.getPerson(personId);
     if (!p) return '';
     const initials = personInitials(p.firstName, p.lastName) || '?';
-    const inner = p.photo ? `<img ${imgSrcAttr(p.photo)} alt="">` : esc(initials);
+    const inner = p.photo ? `<img ${imgSrcAttr(smallPhoto(p.photo))} alt="" decoding="async">` : esc(initials);
     return `<span class="tld-av${p.photo ? ' has-photo' : ''}" aria-hidden="true">${inner}</span>`;
 }
 

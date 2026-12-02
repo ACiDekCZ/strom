@@ -77,7 +77,7 @@ describe('a turned reference: the address of a research crop shown upright', () 
         const turned = turnedPoolRef(ref, 6);
         expect(turned).toBe(ref + '@o6');
         expect(poolKeyOf(turned)).toBe('p:' + 'ab'.repeat(20) + '@o6');
-        expect(poolKeyParts(poolKeyOf(turned)!)).toEqual({ id: 'p:' + 'ab'.repeat(20), orient: 6 });
+        expect(poolKeyParts(poolKeyOf(turned)!)).toEqual({ id: 'p:' + 'ab'.repeat(20), orient: 6, thumb: false });
         expect(poolKeyOf(ref)).toBe(poolIdOf(ref));
         for (const o of [undefined, 0, 1, 9, 2.5]) expect(turnedPoolRef(ref, o)).toBe(ref);
         expect(turnedPoolRef('data:image/jpeg;base64,AAAA', 6)).toBe('data:image/jpeg;base64,AAAA');

@@ -38,19 +38,55 @@ export function looksLikePoolRef(value: unknown): value is string {
  * excerptImageUrl). The pool key is what the resolver and the hydrator read:
  * the pool id, with `@oN` when turned.
  */
-const KEY = /^\u0000sm:([pe]:[0-9a-f]{40}(?:@o[2-8])?)$/;
+const KEY = /^\u0000sm:([pe]:[0-9a-f]{40}(?:@o[2-8]|@t)?)$/;
 
-/** The pool key an address names (pool id, or pool id + `@oN`), or null for any other value. */
+/** The pool key an address names (pool id, pool id + `@oN`, pool id + `@t`), or null for any other value. */
 export function poolKeyOf(value: unknown): string | null {
-    if (typeof value !== 'string' || (value.length !== 46 && value.length !== 49) || !value.startsWith(POOL_REF)) return null;
+    if (typeof value !== 'string' || (value.length !== 46 && value.length !== 48 && value.length !== 49) || !value.startsWith(POOL_REF)) return null;
     const m = KEY.exec(value);
     return m ? m[1] : null;
 }
 
-/** A pool key's image id and the EXIF orientation it is shown turned by (0: as stored). */
-export function poolKeyParts(key: string): { id: string; orient: number } {
+/**
+ * A pool key's image id, the EXIF orientation it is shown turned by (0: as
+ * stored) and whether it asks for the image's preview (`@t`, image-thumb.ts).
+ */
+export function poolKeyParts(key: string): { id: string; orient: number; thumb: boolean } {
+    if (key.endsWith(THUMB_SUFFIX)) return { id: key.slice(0, -THUMB_SUFFIX.length), orient: 0, thumb: true };
     const at = key.indexOf('@o');
-    return at < 0 ? { id: key, orient: 0 } : { id: key.slice(0, at), orient: Number(key.slice(at + 2)) };
+    return at < 0 ? { id: key, orient: 0, thumb: false } : { id: key.slice(0, at), orient: Number(key.slice(at + 2)), thumb: false };
+}
+
+/**
+ * What a pool key ends with when it asks for the image's preview (spec 159
+ * U4): a small copy (PREVIEW_PX on its shorter side) the cards, the fan and
+ * the lists show instead of the whole photo. Only for showing: the tree keeps
+ * the image's reference.
+ */
+export const THUMB_SUFFIX = '@t';
+
+/** A preview is made of an image larger than this on its shorter side (px); a smaller one is shown as it is. */
+export const PREVIEW_PX = 256;
+export const PREVIEW_MIN_SOURCE_PX = 320;
+
+/**
+ * The address to show a portrait by in a small place (a card, the fan, a
+ * list): a pooled image's preview (`<ref>@t`), unless the catalog knows the
+ * image is small already (or an animated-capable GIF); any other value as it
+ * is. `size`: the catalog's width and height of the image, when known.
+ */
+export function previewRef(value: string, size?: { w?: number; h?: number; head?: string } | null): string {
+    const id = poolIdOf(value);
+    if (!id) return value;
+    if (size?.head && /^data:image\/gif/i.test(size.head)) return value;
+    if (size?.w && size?.h && Math.min(size.w, size.h) <= PREVIEW_MIN_SOURCE_PX) return value;
+    return `${POOL_REF}${id}${THUMB_SUFFIX}`;
+}
+
+/** The image's own reference of an address that asks for its preview; any other value as it is. */
+export function previewSource(value: string): string {
+    return typeof value === 'string' && value.length === 48 && value.endsWith(THUMB_SUFFIX) && poolKeyOf(value)
+        ? value.slice(0, -THUMB_SUFFIX.length) : value;
 }
 
 /**

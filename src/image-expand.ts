@@ -141,7 +141,7 @@ function escAttr(text: string): string {
     return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
 
-const KEY_SRC = '[pe]:[0-9a-f]{40}(?:@o[2-8])?';
+const KEY_SRC = '[pe]:[0-9a-f]{40}(?:@o[2-8]|@t)?';
 const PLACEHOLDER_ATTR = new RegExp(
     `\\b(src|href)="${IMAGE_PLACEHOLDER.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}" ${POOL_REF_ATTR}="(${KEY_SRC})"`, 'g');
 const RAW_REF = new RegExp(`${POOL_REF.replace('\u0000', '\\u0000')}(${KEY_SRC})`, 'g');

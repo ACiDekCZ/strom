@@ -33,7 +33,7 @@ import { RodId, rodLabels, rodOf, realRodMembers, realRodSpouses } from '../line
 import { fanScreenSizes, clearFanMeasureCache, fanMeasureFor, fanNameZoomPpu, FanContent } from '../fan-labels.js';
 import { IMAGES_STATE_EVENT } from '../image-loads.js';
 import { isPendingImageUrl } from '../research-image-refs.js';
-import { imgStateOf, imgPhaseDelay } from './image-slot.js';
+import { imgStateOf, imgPhaseDelay, smallPhoto } from './image-slot.js';
 import { personInitials } from '../initials.js';
 import { FanZoom, FanView as FanZoomView, FanZoomPoint } from '../fan-zoom.js';
 import { fanNavNodes, fanNavMove, FanNavDir } from '../fan-nav.js';
@@ -77,12 +77,15 @@ export function fanPhotoPortrait(p: Person, live = true): FanPortrait | null {
     const raw = p.photo;
     const photo = typeof raw === 'string' && (raw.startsWith('data:image/') || isPoolRef(raw)) && !isPendingImageUrl(raw) ? raw : undefined;
     if (!live) return photo ? { href: photo } : null;
+    // On screen a small portrait is drawn from the photo's preview (spec 159 U4).
+    const preview = photo ? smallPhoto(photo) : undefined;
+    const small = preview && preview !== photo ? { preview } : {};
     const state = imgStateOf(`person:${p.id}:photo`, !!photo);
     if (state === 'loading' || state === 'refresh') {
         const initials = personInitials(p.firstName, shownNameParts(p, '', false).surname) || '?';
-        return photo ? { loading: true, initials, href: photo } : { loading: true, initials };
+        return photo ? { loading: true, initials, href: photo, ...small } : { loading: true, initials };
     }
-    return photo ? { href: photo } : null;
+    return photo ? { href: photo, ...small } : null;
 }
 
 /** What the view needs of the app (the renderer). */

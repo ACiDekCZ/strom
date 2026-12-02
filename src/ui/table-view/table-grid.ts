@@ -51,7 +51,7 @@ import { PERSON_FINDINGS_COLUMNS } from './table-checks.js';
 import { sharedEventMarkSvg } from '../../icons.js';
 import { pinSvg } from './table-pins.js';
 import { branchSignsHtml } from '../../branch-sign.js';
-import { imgStateAttr, waitingTileHtml } from '../image-slot.js';
+import { imgStateAttr, waitingTileHtml, smallPhoto } from '../image-slot.js';
 import { type BranchMarker } from '../../types.js';
 import { BRANCH_MARKERS } from '../../model-values.js';
 import { isPoolRef } from '../../image-ref.js';
@@ -502,7 +502,7 @@ export function thumbHtml(value: Pick<CellValue, 'thumb' | 'thumbState'>, col: C
         return waitingTileHtml('failed', { tag: 'span', cls: 'tv-thumb', px: 0, glyph: 11, attrs: ` role="img" aria-label="${label}"` });
     }
     const img = !value.thumb ? ''
-        : isPoolRef(value.thumb) ? `<img ${imgSrcAttr(value.thumb)} loading="lazy" decoding="async" alt="">`
+        : isPoolRef(value.thumb) ? `<img ${imgSrcAttr(smallPhoto(value.thumb))} loading="lazy" decoding="async" alt="">`
             : `<img src="${esc(thumbUrl(value.thumb))}" loading="lazy" decoding="async" alt="">`;
     return `<button type="button" class="tv-thumb" tabindex="-1" aria-label="${label}"${imgStateAttr(st === 'failed' ? 'none' : st ?? 'none')}>${img}</button>`;
 }

@@ -5,7 +5,9 @@
 
 import { DataManager } from './data.js';
 import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, imageLoads, personsByNearness } from './image-loads.js';
-import { cardAvatarHtml, cardImageRowHtml, cardImageView, cardTooltipPhotoHtml, imgPhaseDelay, imgStateOf, setImgState, withImgAria, type CardImageView } from './ui/image-slot.js';
+import { cardAvatarHtml, cardImageRowHtml, cardImageView, cardTooltipPhotoHtml, imgPhaseDelay, imgStateOf, setImgState, smallPhoto, withImgAria, type CardImageView } from './ui/image-slot.js';
+import { setPreviewsFull } from './image-src.js';
+import { PREVIEW_PX } from './image-ref.js';
 import { sameImgSource, showsImage } from './image-src.js';
 import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
@@ -346,6 +348,10 @@ const TIMELINE_WINDOW_SLACK = 5;
 const TIMELINE_SETTLE_MS = 120;
 /** How often a pan or a zoom orders the queue of images anew (ms). */
 const IMAGE_PRIORITY_MS = 250;
+/** The cards this far around the view (px) get their portraits' state too (updateCardImages), as the hydrator reads ahead. */
+const CARD_IMAGES_MARGIN_PX = 300;
+/** The card tooltip's photo (index.html .card-tooltip .tt-photo, px). */
+const TOOLTIP_PHOTO_PX = 56;
 
 /**
  * The cards (world rectangles) that stand in the view of `view` (the
@@ -5388,6 +5394,8 @@ class TreeRendererClass {
         canvas.style.setProperty('--img-phase', imgPhase);
         this.wireImageLoads();
         this.scheduleImagePriority();
+        // The previews whole or small for the cards just drawn (their avatar's size may have changed).
+        this.scheduleCardImagesInView();
         const renderedAt = Date.now();
         this.observeTreeOnScreen();
         // The lines of details the card type draws (Detailed, Register, Custom), null for Compact and Normal.
@@ -6859,6 +6867,9 @@ class TreeRendererClass {
 
     private imageLoadsWired = false;
     private cardImagesQueued = false;
+    private inViewQueued = false;
+    /** Cards off screen missed an update of their portraits (updateCardImages): a pan or a zoom brings it. */
+    private cardImagesStale = false;
     private imageRenderTimer: ReturnType<typeof setTimeout> | null = null;
     private imagePriorityTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -6884,7 +6895,41 @@ class TreeRendererClass {
         };
         window.addEventListener(IMAGES_ARRIVED_EVENT, () => onImages(true));
         window.addEventListener(IMAGES_STATE_EVENT, () => onImages(false));
-        ZoomPan.onChange(() => this.scheduleImagePriority());
+        ZoomPan.onChange(() => {
+            this.scheduleImagePriority();
+            this.scheduleCardImagesInView();
+        });
+    }
+
+    /**
+     * After a pan or a zoom (one per frame): the cards that came into view get
+     * the portraits' state they missed off screen (updateCardImages), and the
+     * cards' previews are shown whole once a portrait is larger on the screen
+     * than its preview (spec 159 U4), small again below that.
+     */
+    private scheduleCardImagesInView(): void {
+        if (this.inViewQueued) return;
+        this.inViewQueued = true;
+        requestAnimationFrame(() => {
+            this.inViewQueued = false;
+            if (this.cardImagesStale) this.updateCardImages();
+            this.updatePreviewsFull();
+        });
+    }
+
+    /**
+     * Whether the cards show their portraits whole: the avatar (or the
+     * tooltip's photo, 56 px) at the zoom and the screen's pixel ratio is
+     * larger than PREVIEW_PX by a quarter; it goes back below a tenth more
+     * (no switching to and fro at the edge).
+     */
+    private updatePreviewsFull(): void {
+        const canvas = document.getElementById('tree-canvas');
+        if (!canvas || STANDALONE_VIEWS.includes(this.viewMode)) return;
+        const avatar = canvas.querySelector<HTMLElement>(':scope > .person-card .card-avatar');
+        const px = Math.max(TOOLTIP_PHOTO_PX, avatar?.offsetWidth ?? 0) * ZoomPan.getTransform().scale * (window.devicePixelRatio || 1);
+        const full = canvas.hasAttribute('data-preview-full') ? px > PREVIEW_PX * 1.1 : px > PREVIEW_PX * 1.25;
+        setPreviewsFull(canvas, full);
     }
 
     private scheduleCardImages(): void {
@@ -6915,15 +6960,21 @@ class TreeRendererClass {
     updateCardImages(): void {
         const canvas = document.getElementById('tree-canvas');
         if (!canvas || STANDALONE_VIEWS.includes(this.viewMode)) return;
+        // Only the cards in view and near it (spec 159 U4): a portrait set off screen would be read and decoded for
+        // nothing; those cards get theirs when a pan or a zoom brings them in (scheduleCardImagesInView).
+        const near = new Set<string>(this.onScreenPersonIds(CARD_IMAGES_MARGIN_PX));
+        this.cardImagesStale = near.size < this.positions.size;
         canvas.querySelectorAll<HTMLElement>(':scope > .person-card[data-id]').forEach(card => {
             const id = card.dataset.id as PersonId;
+            if (!near.has(id)) return;
             const person = DataManager.getPerson(id);
             if (!person || person.isPlaceholder) return;
             const entry = imageLoads.entryOf(`person:${id}:photo`);
             const avatar = card.querySelector<HTMLElement>('.card-avatar');
             const tooltip = card.querySelector<HTMLElement>('.card-tooltip');
             if (!entry && !avatar?.hasAttribute('data-img-sha') && !tooltip?.hasAttribute('data-img-sha')) return;
-            const photo = person.photo || undefined;
+            // A pooled photo is shown from its preview (spec 159 U4), as the card was built.
+            const photo = smallPhoto(person.photo || undefined);
             const view = cardImageView(imgStateOf(`person:${id}:photo`, !!photo), !!photo);
             const initials = () => personInitials(person.firstName, shownNameParts(person, '', false).surname) || '?';
             if (entry) {
@@ -6989,14 +7040,16 @@ class TreeRendererClass {
         return personsByNearness(DataManager.getData(), this.focusPersonId, [...this.onScreenPersonIds(), ...this.positions.keys()]);
     }
 
-    /** The drawn cards on screen now (the tree's container), nearest the middle of the view first. */
-    onScreenPersonIds(): PersonId[] {
+    /** The drawn cards on screen now (the tree's container; `margin` px around it too), nearest the middle of the view first. */
+    onScreenPersonIds(margin = 0): PersonId[] {
         const container = document.getElementById('tree-container');
         if (!container || STANDALONE_VIEWS.includes(this.viewMode)) return [];
         const view = { width: container.clientWidth, height: container.clientHeight };
+        if (view.width <= 0 || view.height <= 0) return [];
         const w = this.config.cardWidth;
+        const t = ZoomPan.getTransform();
         return cardsOnScreen([...this.positions].map(([id, p]) => ({ id, x: p.x, y: p.y, w, h: this.cardHeightOf(id) })),
-            ZoomPan.getTransform(), view);
+            { scale: t.scale, tx: t.tx + margin, ty: t.ty + margin }, { width: view.width + 2 * margin, height: view.height + 2 * margin });
     }
 
     /** After a pan or a zoom (at most every IMAGE_PRIORITY_MS): the queue of a load running takes the cards on screen first. */

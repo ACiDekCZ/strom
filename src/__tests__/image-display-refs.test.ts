@@ -143,19 +143,21 @@ describe('HTML text: a reference as the placeholder with its id', () => {
         const ref = pooled(2);
         const view = cardImageView('none', true);
         const avatar = cardAvatarHtml(view, ref, 'AB', undefined, '0ms');
-        expect(avatar).toBe(`<div class="card-avatar"><img src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}="${idOf(ref)}" alt=""></div>`);
-        expect(cardAvatarHtml(view, DATA, 'AB', undefined, '0ms')).toBe(`<div class="card-avatar"><img src="${DATA}" alt=""></div>`);
-        expect(cardTooltipPhotoHtml(view, ref, 'AB')).toBe(`<img class="tt-photo" src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}="${idOf(ref)}" alt="">`);
+        // A pooled photo by its preview (`@t`, spec 159 U4), decoded off the main thread.
+        expect(avatar).toBe(`<div class="card-avatar"><img src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}="${idOf(ref)}@t" alt="" decoding="async"></div>`);
+        expect(cardAvatarHtml(view, DATA, 'AB', undefined, '0ms')).toBe(`<div class="card-avatar"><img src="${DATA}" alt="" decoding="async"></div>`);
+        expect(cardTooltipPhotoHtml(view, ref, 'AB')).toBe(`<img class="tt-photo" src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}="${idOf(ref)}@t" alt="" decoding="async">`);
     });
 
     it('a small portrait and the slideshow take a reference as a photo', () => {
         const ref = pooled(3);
         const small = smallPortraitHtml('x-pic', ref, 'AB', 'none');
-        expect(small).toContain(`${POOL_REF_ATTR}="${idOf(ref)}"`);
+        expect(small).toContain(`${POOL_REF_ATTR}="${idOf(ref)}@t"`);
         expect(small).not.toContain('avatar-initials');
         expect(smallPortraitHtml('x-pic', ref, 'AB', 'refresh')).toContain(`data-img-state="refresh" aria-hidden="true"><img src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}=`);
         const slide = slideshowPhotoHtml({ firstName: 'Ottokar', lastName: 'Brzobohatý', photo: ref }, 'none');
-        expect(slide).toContain(`${POOL_REF_ATTR}="${idOf(ref)}"`);
+        // The caption's round 88 px photo: the preview too.
+        expect(slide).toContain(`${POOL_REF_ATTR}="${idOf(ref)}@t"`);
         // Something that only starts like one is no photo.
         expect(smallPortraitHtml('x-pic', ref + 'x', 'AB', 'none')).toBe('');
     });
@@ -163,7 +165,7 @@ describe('HTML text: a reference as the placeholder with its id', () => {
     it('the fan: a reference is the person\'s portrait', () => {
         const ref = pooled(4);
         const p = { id: 'p1', firstName: 'Ottokar', lastName: 'Brzobohatý', photo: ref } as unknown as Person;
-        expect(fanPhotoPortrait(p)).toEqual({ href: ref });
+        expect(fanPhotoPortrait(p)).toEqual({ href: ref, preview: ref + '@t' });
         expect(fanPhotoPortrait(p, false)).toEqual({ href: ref });
     });
 
@@ -173,7 +175,7 @@ describe('HTML text: a reference as the placeholder with its id', () => {
         const spy = vi.spyOn(URL, 'createObjectURL');
         try {
             const html = thumbHtml(thumbCell(ref), col);
-            expect(html).toContain(`<img src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}="${idOf(ref)}" loading="lazy"`);
+            expect(html).toContain(`<img src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}="${idOf(ref)}@t" loading="lazy"`);
             expect(spy).not.toHaveBeenCalled();
             // A data URL as before: an object URL of the table's own.
             expect(thumbHtml(thumbCell(DATA), col)).toMatch(/<img src="blob:/);

@@ -202,7 +202,7 @@ describe('the card in each state (spec 116 §1.3, §2)', () => {
     it('a stored photo waiting for a new one shows it under the same veil; the tooltip says a new one loads', () => {
         const v = cardImageView('refresh', true);
         expect(v).toEqual({ avatar: 'refresh', photo: true, ttPhoto: 'img', ttRow: 'loadingNew', aria: 'loading' });
-        expect(cardAvatarHtml(v, OLD, 'VŠ', 'abc', '-1ms')).toContain(`data-img-state="refresh" style="--img-phase:-1ms"><img src="${OLD}" alt="">`);
+        expect(cardAvatarHtml(v, OLD, 'VŠ', 'abc', '-1ms')).toContain(`data-img-state="refresh" style="--img-phase:-1ms"><img src="${OLD}" alt="" decoding="async">`);
         expect(cardImageRowHtml(v.ttRow)).toContain(p.loadingNew);
     });
 

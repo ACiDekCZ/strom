@@ -50,7 +50,7 @@ import { TreeManager } from '../tree-manager.js';
 import { SettingsManager } from '../settings.js';
 import { CryptoSession } from '../crypto.js';
 import { createSnapshot, deleteSnapshotsForTree, getSnapshotJson, totalSnapshotBytes } from '../snapshots.js';
-import { collectPoolGarbage, collectPoolGarbageLocked, withPoolLock, POOL_UNUSED_GRACE_MS, POOL_UNUSED_KEY, poolArrivedImages, arrivedPoolIds } from '../media-pool.js';
+import { collectPoolGarbage, collectPoolGarbageLocked, withPoolLock, POOL_UNUSED_GRACE_MS, POOL_UNUSED_KEY, poolArrivedImages, arrivedPoolIds, storePreview, loadPreviewRecords, PREVIEW_KEY_PREFIX } from '../media-pool.js';
 import { poolIdOf } from '../image-ref.js';
 import { imageMetaOf } from '../image-meta.js';
 import { createHash } from 'node:crypto';
@@ -68,7 +68,7 @@ function cleanupWeekLater(): Promise<number> {
 
 /** The pooled images (the cleanup's marks are no image). */
 function images(): string[] {
-    return [...st('media').keys()].filter(k => k !== POOL_UNUSED_KEY);
+    return [...st('media').keys()].filter(k => k !== POOL_UNUSED_KEY && !k.startsWith(PREVIEW_KEY_PREFIX));
 }
 
 /** A JPEG-looking data URL of pseudo-random bytes (seeded, repeatable). */
@@ -330,5 +330,57 @@ describe('images that came from the bridge go into the pool at once (spec 159)',
         encryptionOn = true;
         await expect(poolArrivedImages([arrived(image(5))], true)).rejects.toThrow();
         expect(images()).toEqual([]);
+    });
+});
+
+describe('previews next to the pooled images (spec 159 U4)', () => {
+    const jpeg = (seed: number) => new Blob([new Uint8Array(64).fill(seed)], { type: 'image/jpeg' });
+
+    it('stored and read back by the image id; "same" for an image that is its own; none for one never made', async () => {
+        await save('t1', tree('Anna', [image(1), image(2)]));
+        const [a, b] = images();
+        await storePreview(a, jpeg(7));
+        await storePreview(b, 'same');
+        const got = await loadPreviewRecords([a, b, 'p:' + '0'.repeat(40)]);
+        const blob = got.get(a) as Blob;
+        expect(blob.type).toBe('image/jpeg');
+        expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual(new Array(64).fill(7));
+        expect(got.get(b)).toBe('same');
+        expect(got.get('p:' + '0'.repeat(40))).toBeNull();
+        // The images themselves are as they were.
+        await expectReadsAs('t1', tree('Anna', [image(1), image(2)]));
+    });
+
+    it('encrypted: the preview is ciphertext, read only unlocked; locked nothing is stored', async () => {
+        encryptionOn = true;
+        await CryptoSession.unlock('pool-password');
+        await save('t1', tree('Anna', [image(1), image(2)]));
+        const [a, b] = images();
+        expect(a.startsWith('e:')).toBe(true);
+        await storePreview(a, jpeg(9));
+        const record = st('media').get(PREVIEW_KEY_PREFIX + a) as Record<string, unknown>;
+        expect(record.bytes).toBeUndefined();
+        expect(record.encrypted).toBeDefined();
+        expect(((await loadPreviewRecords([a])).get(a) as Blob).size).toBe(64);
+
+        CryptoSession.lock();
+        expect((await loadPreviewRecords([a])).get(a)).toBeNull();
+        await storePreview(b, jpeg(3));
+        expect(st('media').has(PREVIEW_KEY_PREFIX + b)).toBe(false);
+    });
+
+    it('the cleanup takes the preview of an image it removes and keeps the previews of the images kept', async () => {
+        await save('t1', tree('Anna', [image(1), image(2)]));
+        const [a, b] = images();
+        await storePreview(a, jpeg(1));
+        await storePreview(b, jpeg(2));
+        await save('t1', tree('Anna', [image(1)]));
+        await collectPoolGarbage();
+        await cleanupWeekLater();
+        const kept = images();
+        expect(kept).toHaveLength(1);
+        const gone = kept[0] === a ? b : a;
+        expect(st('media').has(PREVIEW_KEY_PREFIX + kept[0])).toBe(true);
+        expect(st('media').has(PREVIEW_KEY_PREFIX + gone)).toBe(false);
     });
 });

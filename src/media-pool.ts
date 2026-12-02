@@ -598,6 +598,73 @@ export async function loadImageBlobs(ids: readonly string[]): Promise<Map<string
     return out;
 }
 
+// ---- previews (spec 159 U4) ----
+
+/**
+ * The record of an image's preview (image-thumb.ts): `t:` and the image's
+ * content id, in the same store. Plain: the preview's data URL head and
+ * bytes; encrypted (an `e:` image): its data URL encrypted like the image;
+ * `same`: the image is small enough to be its own preview. Never named by a
+ * tree: the cleanup removes a preview with its image (collectPoolGarbageLocked).
+ */
+export const PREVIEW_KEY_PREFIX = 't:';
+
+interface StoredPreview {
+    head?: string;
+    bytes?: ArrayBuffer;
+    encrypted?: EncryptedData;
+    same?: true;
+}
+
+/** What a preview record gives: its Blob, 'same' (show the image itself), or null (none yet, or locked). */
+export type PreviewRecord = Blob | 'same' | null;
+
+/** The previews of images `ids` as stored, read in one transaction. */
+export async function loadPreviewRecords(ids: readonly string[]): Promise<Map<string, PreviewRecord>> {
+    const out = new Map<string, PreviewRecord>();
+    if (ids.length === 0) return out;
+    const records = await StorageManager.getMany<StoredPreview>('media', ids.map(id => PREVIEW_KEY_PREFIX + id));
+    for (const id of ids) {
+        const record = records.get(PREVIEW_KEY_PREFIX + id);
+        if (!record) { out.set(id, null); continue; }
+        if (record.same) { out.set(id, 'same'); continue; }
+        if (record.bytes && record.head !== undefined) { out.set(id, new Blob([record.bytes], { type: headMime(record.head) })); continue; }
+        if (record.encrypted && CryptoSession.isUnlocked()) {
+            try {
+                out.set(id, dataUrlBlob(await CryptoSession.decrypt(record.encrypted)));
+                continue;
+            } catch { /* no preview: made again */ }
+        }
+        out.set(id, null);
+    }
+    return out;
+}
+
+/**
+ * Store the preview of image `id` ('same': the image is its own preview).
+ * An encrypted image's preview is stored encrypted; while the session is
+ * locked nothing is stored. Never throws.
+ */
+export async function storePreview(id: string, preview: Blob | 'same'): Promise<void> {
+    try {
+        let record: StoredPreview;
+        if (preview === 'same') record = { same: true };
+        else {
+            const bytes = new Uint8Array(await preview.arrayBuffer());
+            const head = `data:${preview.type || 'image/jpeg'};base64,`;
+            if (id.startsWith('e:')) {
+                if (!CryptoSession.isUnlocked()) return;
+                record = { encrypted: await CryptoSession.encrypt(head + bytesToBase64(bytes)) };
+            } else {
+                record = { head, bytes: ownBuffer(bytes) };
+            }
+        }
+        await StorageManager.set('media', PREVIEW_KEY_PREFIX + id, record);
+    } catch (err) {
+        console.warn('A preview could not be stored', err);
+    }
+}
+
 /** The images of `ids` from the pool (missing ones left out). */
 async function loadImages(ids: Set<string>, decrypt?: Decrypt): Promise<Map<string, string>> {
     const records = await StorageManager.getMany<StoredMedia>('media', [...ids]);
@@ -797,6 +864,14 @@ export async function collectPoolGarbageLocked(now: number = Date.now(), opts: {
         await StorageManager.delete('media', key);
         sizeOfStored.delete(key);
         removed++;
+    }
+    // A preview goes with its image (and one of an image gone before).
+    if (removed > 0) {
+        const all = await StorageManager.keys('media');
+        const left = new Set(all.filter(key => POOL_KEY.test(key)));
+        for (const key of all) {
+            if (key.startsWith(PREVIEW_KEY_PREFIX) && !left.has(key.slice(PREVIEW_KEY_PREFIX.length))) await StorageManager.delete('media', key);
+        }
     }
     const same = next.size === marks.size && [...next].every(([id, at]) => marks.get(id) === at);
     if (!same) {

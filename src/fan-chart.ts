@@ -17,7 +17,7 @@
 import { StromData, Person, PersonId, ParentChildRelType } from './types.js';
 import { parentSlots } from './model-values.js';
 import { dateSortKey } from './dates.js';
-import { imageAddrAttr } from './image-ref.js';
+import { imageAddrAttr, PREVIEW_PX } from './image-ref.js';
 import { shownName, shownNameFull } from './person-name.js';
 import { strings } from './strings.js';
 import { marriageOrder } from './marriage-order.js';
@@ -384,7 +384,12 @@ export function buildFanModel(data: StromData, focusId: PersonId, opts: number |
  * way — the initials on grey under a veil, or the stored photo under it
  * while a newer one comes (spec 116).
  */
-export type FanPortrait = { href: string; loading?: false } | { loading: true; initials: string; href?: string };
+/**
+ * `preview`: a smaller address of the same photo (spec 159 U4, image-ref.ts
+ * previewRef), drawn while the portrait is at most PREVIEW_PX across on the
+ * screen; outputs give none.
+ */
+export type FanPortrait = { href: string; preview?: string; loading?: false } | { loading: true; initials: string; href?: string; preview?: string };
 
 /**
  * The smallest portrait drawn on screen (its diameter, px at the current
@@ -793,7 +798,9 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
         let out = '';
         if (ph.href) {
             if (photoFilter) photoFilterUsed = true;
-            out += `<image ${imageAddrAttr(ph.href, 'href')} x="${fmt(cx - r)}" y="${fmt(cy - r)}" width="${fmt(2 * r)}" height="${fmt(2 * r)}"`
+            const dpr = typeof globalThis.devicePixelRatio === 'number' && globalThis.devicePixelRatio > 0 ? globalThis.devicePixelRatio : 1;
+            const href = ph.preview && 2 * r * ppu * dpr <= PREVIEW_PX * 1.25 ? ph.preview : ph.href;
+            out += `<image ${imageAddrAttr(href, 'href')} x="${fmt(cx - r)}" y="${fmt(cy - r)}" width="${fmt(2 * r)}" height="${fmt(2 * r)}"`
                 + ` preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"${photoFilter ? ` filter="url(#${uid}${photoFilter})"` : ''}/>`;
         } else if (ph.loading) {
             out += `<circle class="fan-photo-wait" ${c}/>`

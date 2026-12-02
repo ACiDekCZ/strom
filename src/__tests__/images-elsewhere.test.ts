@@ -82,7 +82,7 @@ const page = (data: StromData, o: Partial<PersonPageOptions> = {}): string => {
 
 describe('a small portrait of a list or a dialog (smallPortraitHtml)', () => {
     it('the photo; while it comes the initials under the veil; one that did not come the initials, calm, with its title', () => {
-        expect(smallPortraitHtml('x', IMG, 'VO', 'none')).toBe(`<img class="x" src="${IMG}" alt="" aria-hidden="true">`);
+        expect(smallPortraitHtml('x', IMG, 'VO', 'none')).toBe(`<img class="x" src="${IMG}" alt="" aria-hidden="true" decoding="async">`);
         const loading = smallPortraitHtml('x', undefined, 'VO', 'loading');
         expect(loading).toContain('data-img-state="loading"');
         expect(loading).toContain('<span class="avatar-initials">VO</span>');

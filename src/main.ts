@@ -61,6 +61,7 @@ import { mountSatHeader, SAT_VIEWS } from './windows/sat-header.js';
 import { followSatelliteView, openAnotherWindow } from './windows/sat-views.js';
 import { currentSystem, isDesktopSystem, setWindowControlsRefresher } from './windows/window-open.js';
 import type { SatelliteClient } from './windows/satellite.js';
+import { wirePreviewBackfill } from './ui/preview-backfill.js';
 import type { WindowRegistry } from './windows/window-registry.js';
 import { deviceModeCandidate } from './device/device-mode.js';
 import { setResearchDevicePage } from './research-link.js';
@@ -292,6 +293,9 @@ function registerAppListeners(): void {
             run: () => window.location.reload(),
         });
     });
+
+    // The open tree's portraits get their previews in the background (spec 159 U4); a satellite reads the main window's pool.
+    if (getWindowRole() !== 'satellite') wirePreviewBackfill();
 
     // A satellite window's tree is the main window's: its saves are this window's data coming in.
     if (getWindowRole() !== 'satellite') onTreeSavedElsewhere((treeId) => {

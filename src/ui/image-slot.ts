@@ -17,8 +17,20 @@ import { isPendingImageUrl, pendingImageOf } from '../research-image-refs.js';
 import { sharedPhaseDelay } from '../card-signals.js';
 import { iconSvg } from '../icons.js';
 import { strings } from '../strings.js';
-import { isPoolRef } from '../image-ref.js';
+import { isPoolRef, poolKeyOf, previewRef } from '../image-ref.js';
+import { imageMetaOf } from '../image-meta.js';
 import { imgSrcAttr, imageUrl, imageUrlNow, setImageSource, showsImage } from '../image-src.js';
+
+/**
+ * The address to show a portrait by in a small place (a card, its tooltip, a
+ * list, the fan): a pooled photo's preview (spec 159 U4), unless the catalog
+ * knows it is small already; any other value as it is. Idempotent.
+ */
+export function smallPhoto(photo: string): string;
+export function smallPhoto(photo: string | undefined): string | undefined;
+export function smallPhoto(photo: string | undefined): string | undefined {
+    return photo ? previewRef(photo, isPoolRef(photo) ? imageMetaOf(photo) : null) : photo;
+}
 
 /** none: no image on its way (as always); loaded: it came (in place, fading in). */
 export type ImgState = 'none' | 'loading' | 'refresh' | 'loaded' | 'failed';
@@ -76,7 +88,7 @@ export function setImgState(host: HTMLElement, state: ImgState, src?: string): v
             if (was !== null) host.removeAttribute(ATTR);
             return;
         }
-        if (isPoolRef(src) && !imageUrlNow(src)) {
+        if (poolKeyOf(src) && !imageUrlNow(src)) {
             void imageUrl(src).then((url) => {
                 if (url) setImgState(host, 'loaded', src);
                 else if (host.getAttribute(ATTR) !== null) host.removeAttribute(ATTR);
@@ -91,6 +103,7 @@ export function setImgState(host: HTMLElement, state: ImgState, src?: string): v
         if (fade) fresh.classList.add('is-arriving');
         setImageSource(fresh, src);
         fresh.setAttribute('alt', '');
+        fresh.setAttribute('decoding', 'async');
         host.replaceChildren(fresh);
         if (fade) arriveNext(fresh, win);
         return;
@@ -121,11 +134,11 @@ export function imgGlyphHtml(kind: 'image' | 'image-off', note?: string, size = 
  * and is `aria-hidden` (a picture of the row).
  */
 export function smallPortraitHtml(cls: string, photo: string | undefined, initials: string, state: ImgState, failedTitle?: string, attrs = ''): string {
-    const real = photo && (/^data:image\//.test(photo) || isPoolRef(photo)) && !isPendingImageUrl(photo) ? photo : '';
+    const real = photo && (/^data:image\//.test(photo) || isPoolRef(photo)) && !isPendingImageUrl(photo) ? smallPhoto(photo) : '';
     if (real && state === 'refresh') {
-        return `<span class="${cls} img-slot-pic"${attrs}${imgStateAttr('refresh')} aria-hidden="true"><img ${imgSrcAttr(real)} alt=""></span>`;
+        return `<span class="${cls} img-slot-pic"${attrs}${imgStateAttr('refresh')} aria-hidden="true"><img ${imgSrcAttr(real)} alt="" decoding="async"></span>`;
     }
-    if (real) return `<img class="${cls}"${attrs} ${imgSrcAttr(real)} alt="" aria-hidden="true">`;
+    if (real) return `<img class="${cls}"${attrs} ${imgSrcAttr(real)} alt="" aria-hidden="true" decoding="async">`;
     if (state !== 'loading' && state !== 'refresh' && state !== 'failed') return '';
     const title = state === 'failed' && failedTitle ? ` title="${esc(failedTitle)}"` : '';
     return `<span class="${cls} img-slot-pic is-initials"${attrs}${state === 'failed' ? '' : imgStateAttr('loading')}${title} aria-hidden="true">`
@@ -269,7 +282,7 @@ export function cardImageView(state: ImgState, hasPhoto: boolean): CardImageView
 export function cardAvatarHtml(view: CardImageView, photo: string | undefined, initials: string, sha: string | undefined, phase: string): string {
     const veil = view.avatar === 'loading' || view.avatar === 'refresh';
     const attrs = sha ? ` data-img-sha="${esc(sha)}"${imgStateAttr(view.avatar)}${veil ? ` style="--img-phase:${esc(phase)}"` : ''}` : '';
-    const inner = photo ? `<img ${imgSrcAttr(photo)} alt="">` : `<span class="avatar-initials">${esc(initials)}</span>`;
+    const inner = photo ? `<img ${imgSrcAttr(smallPhoto(photo))} alt="" decoding="async">` : `<span class="avatar-initials">${esc(initials)}</span>`;
     return `<div class="card-avatar"${attrs}>${inner}</div>`;
 }
 
@@ -285,7 +298,7 @@ export function cardImageRowHtml(row: CardImageView['ttRow']): string {
 
 /** The tooltip's photo column ('' without one). */
 export function cardTooltipPhotoHtml(view: CardImageView, photo: string | undefined, initials: string): string {
-    if (view.ttPhoto === 'img' && photo) return `<img class="tt-photo" ${imgSrcAttr(photo)} alt="">`;
+    if (view.ttPhoto === 'img' && photo) return `<img class="tt-photo" ${imgSrcAttr(smallPhoto(photo))} alt="" decoding="async">`;
     if (view.ttPhoto === 'initials') {
         return `<span class="tt-photo"${imgStateAttr('loading')}><span class="avatar-initials">${esc(initials)}</span></span>`;
     }

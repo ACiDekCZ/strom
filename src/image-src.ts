@@ -28,7 +28,8 @@
  */
 
 import { loadImageBlobs, dataUrlBlob } from './media-pool.js';
-import { POOL_REF, poolIdOf, isPoolRef, poolKeyOf, poolKeyParts, IMAGE_PLACEHOLDER, POOL_REF_ATTR, imageAddrAttr } from './image-ref.js';
+import { POOL_REF, poolIdOf, isPoolRef, poolKeyOf, poolKeyParts, IMAGE_PLACEHOLDER, POOL_REF_ATTR, imageAddrAttr, THUMB_SUFFIX } from './image-ref.js';
+import { loadPreviewBlobs } from './image-thumb.js';
 import { jpegWithOrientation } from './exif-orientation.js';
 import { onImagesInterned } from './image-intern.js';
 
@@ -57,8 +58,31 @@ function shown(blob: Blob | null | undefined): Blob | null {
     return blob && isShownImageType(blob.type) ? blob : null;
 }
 
-/** A pool key as `data-pool-ref` carries it: the id, a turned image's with `@oN`. */
-const ID = /^[pe]:[0-9a-f]+(?:@o[2-8])?$/;
+/** A pool key as `data-pool-ref` carries it: the id, a turned image's with `@oN`, a preview's with `@t`. */
+const ID = /^[pe]:[0-9a-f]+(?:@o[2-8]|@t)?$/;
+
+/**
+ * An element inside a host with this attribute shows a preview's image
+ * whole (the tree's cards zoomed in past the preview's size, spec 159 U4):
+ * its `data-pool-ref` stays the preview's key, the hydrator puts the image in.
+ */
+export const PREVIEW_FULL_ATTR = 'data-preview-full';
+
+/** The pool key an element shows now: its `data-pool-ref`, a preview's without `@t` inside a PREVIEW_FULL_ATTR host. */
+function shownKey(el: Element, key: string): string {
+    return key.endsWith(THUMB_SUFFIX) && el.closest(`[${PREVIEW_FULL_ATTR}]`) ? key.slice(0, -THUMB_SUFFIX.length) : key;
+}
+
+/**
+ * Show the previews inside `host` whole (true) or as previews: the hydrator
+ * puts the other image into the elements on screen; those off screen go back
+ * to the placeholder.
+ */
+export function setPreviewsFull(host: Element, full: boolean): void {
+    if (host.hasAttribute(PREVIEW_FULL_ATTR) === full) return;
+    if (full) host.setAttribute(PREVIEW_FULL_ATTR, '');
+    else host.removeAttribute(PREVIEW_FULL_ATTR);
+}
 
 /** A reference's pool id, and whether a value is one (image-ref.ts: exactly as the pool writes them). */
 export { poolIdOf, isPoolRef };
@@ -213,10 +237,18 @@ export function setPoolBlobSource(source: PoolBlobSource | null): void {
 /** The Blobs of pool keys, read in one transaction (a turned key's from its image's bytes). */
 async function loadKeyed(keys: readonly string[]): Promise<Map<string, Blob | null>> {
     const parts = keys.map(poolKeyParts);
-    const blobs = await (blobSource ?? loadImageBlobs)([...new Set(parts.map(p => p.id))]);
+    const source = blobSource ?? loadImageBlobs;
+    const whole = [...new Set(parts.filter(p => !p.thumb).map(p => p.id))];
+    const small = [...new Set(parts.filter(p => p.thumb).map(p => p.id))];
+    // A satellite window reads through the main window: it shows the images themselves.
+    const [blobs, previews] = await Promise.all([
+        whole.length ? source(whole) : Promise.resolve(new Map<string, Blob | null>()),
+        !small.length ? Promise.resolve(new Map<string, Blob | null>()) : blobSource ? blobSource(small) : loadPreviewBlobs(small),
+    ]);
     const out = new Map<string, Blob | null>();
     for (let i = 0; i < keys.length; i++) {
-        out.set(keys[i], await asKeyed(shown(blobs.get(parts[i].id)), parts[i].orient));
+        const p = parts[i];
+        out.set(keys[i], p.thumb ? shown(previews.get(p.id)) : await asKeyed(shown(blobs.get(p.id)), p.orient));
     }
     return out;
 }
@@ -406,20 +438,21 @@ export function startImageHydrator(doc: Document): void {
     const fill = (el: Element): void => {
         const id = el.getAttribute(POOL_REF_ATTR);
         if (!id || !ID.test(id)) return;
+        const key = shownKey(el, id);
         const attr = addressAttr(el);
-        const now = imageUrlNow(POOL_REF + id);
+        const now = imageUrlNow(POOL_REF + key);
         if (now) {
             if (el.getAttribute(attr) !== now) el.setAttribute(attr, now);
             return;
         }
-        void imageUrl(POOL_REF + id).then((url) => {
+        void imageUrl(POOL_REF + key).then((url) => {
             if (!url) return;
             // Still the same image, still wanted.
-            if (el.getAttribute(POOL_REF_ATTR) === id && visible.has(el)) el.setAttribute(attr, url);
+            if (el.getAttribute(POOL_REF_ATTR) === id && visible.has(el) && shownKey(el, id) === key) el.setAttribute(attr, url);
             // The same image elsewhere waiting for it (a card's tooltip): in as well, no wait when it shows.
             for (const x of byId.get(id) ?? []) {
                 const a = addressAttr(x);
-                if (x !== el && x.getAttribute(POOL_REF_ATTR) === id && x.getAttribute(a) === IMAGE_PLACEHOLDER) x.setAttribute(a, url);
+                if (x !== el && x.getAttribute(POOL_REF_ATTR) === id && shownKey(x, id) === key && x.getAttribute(a) === IMAGE_PLACEHOLDER) x.setAttribute(a, url);
             }
         }, () => { /* left as the placeholder */ });
     };
@@ -429,14 +462,21 @@ export function startImageHydrator(doc: Document): void {
         const attr = addressAttr(el);
         const src = el.getAttribute(attr);
         if (!id || !src || src === IMAGE_PLACEHOLDER) return;
-        if (imageUrlNow(POOL_REF + id) !== src) el.setAttribute(attr, IMAGE_PLACEHOLDER);
+        if (imageUrlNow(POOL_REF + shownKey(el, id)) !== src) el.setAttribute(attr, IMAGE_PLACEHOLDER);
         // Off screen: the cache may let it go now, if over its bounds.
         trimSoon();
     };
 
+    /** The watched elements that may show pool key `key` (by their own key, or a preview's shown whole). */
+    const holdersOf = (key: string): Element[] => {
+        const out = [...(byId.get(key) ?? [])];
+        if (!key.endsWith(THUMB_SUFFIX) && !key.includes('@')) out.push(...(byId.get(key + THUMB_SUFFIX) ?? []));
+        return out;
+    };
+
     /** An image of this document on screen (or about to be): the cache keeps its object URL. */
-    const shownHere: OnScreen = (id) => {
-        for (const el of byId.get(id) ?? []) if (visible.has(el)) return true;
+    const shownHere: OnScreen = (key) => {
+        for (const el of holdersOf(key)) if (visible.has(el) && shownKey(el, el.getAttribute(POOL_REF_ATTR) ?? '') === key) return true;
         return false;
     };
     onScreenChecks.add(shownHere);
@@ -454,13 +494,14 @@ export function startImageHydrator(doc: Document): void {
     }, { rootMargin: '300px' });
 
     const watch = (el: Element): void => {
-        if (watched.has(el)) { index(el); fill(el); return; }
+        // Another image named: on screen it is read now, off screen once it comes into view.
+        if (watched.has(el)) { index(el); if (visible.has(el)) fill(el); else letGo(el); return; }
         watched.add(el);
         index(el);
         // At hand already: in before the next paint, no placeholder seen.
         const id = el.getAttribute(POOL_REF_ATTR);
         if (id) {
-            const now = imageUrlNow(POOL_REF + id);
+            const now = imageUrlNow(POOL_REF + shownKey(el, id));
             if (now) el.setAttribute(addressAttr(el), now);
         }
         io.observe(el);
@@ -485,6 +526,15 @@ export function startImageHydrator(doc: Document): void {
         for (const r of records) {
             if (r.type === 'attributes') {
                 const el = r.target as Element;
+                if (r.attributeName === PREVIEW_FULL_ATTR) {
+                    // Previews shown whole or small again: those on screen get the other image, the rest let theirs go.
+                    for (const x of el.querySelectorAll(`[${POOL_REF_ATTR}]`)) {
+                        if (!watched.has(x) || !x.getAttribute(POOL_REF_ATTR)?.endsWith(THUMB_SUFFIX)) continue;
+                        if (visible.has(x)) fill(x);
+                        else letGo(x);
+                    }
+                    continue;
+                }
                 if (el.hasAttribute(POOL_REF_ATTR)) watch(el);
                 else unwatch(el);
                 continue;
@@ -494,12 +544,12 @@ export function startImageHydrator(doc: Document): void {
         }
     });
     const root = doc.documentElement ?? doc;
-    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: [POOL_REF_ATTR] });
+    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: [POOL_REF_ATTR, PREVIEW_FULL_ATTR] });
     scan(root, true);
 
     // A URL pushed out of the cache: elements off screen showing it go back to the placeholder.
     const off = onImageUrlRevoked((id, url) => {
-        for (const el of byId.get(id) ?? []) {
+        for (const el of holdersOf(id)) {
             if (!visible.has(el) && el.getAttribute(addressAttr(el)) === url) el.setAttribute(addressAttr(el), IMAGE_PLACEHOLDER);
         }
     });
@@ -509,7 +559,7 @@ export function startImageHydrator(doc: Document): void {
         if (el && typeof el.getAttribute === 'function' && watched.has(el) && visible.has(el)) {
             const src = el.getAttribute(addressAttr(el));
             const id = el.getAttribute(POOL_REF_ATTR);
-            if (id && src && src !== IMAGE_PLACEHOLDER && imageUrlNow(POOL_REF + id) !== src) fill(el);
+            if (id && src && src !== IMAGE_PLACEHOLDER && imageUrlNow(POOL_REF + shownKey(el, id)) !== src) fill(el);
         }
     };
     doc.addEventListener('error', onError, true);
