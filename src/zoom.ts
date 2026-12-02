@@ -121,7 +121,9 @@ const WHEEL_IDLE_MS = 150;
 const MOVING_CLASS = 'is-moving';
 /** Views drawn in their own container over the (hidden) tree canvas. */
 // The welcome of an empty tree scrolls itself too (a phone held sideways is shorter than it).
-const STANDALONE_VIEW_SELECTOR = '.timeline-container, .fan-container, .map-container, .table-container, #empty-state';
+// The Timeline's detail (the panel beside the axis and the larger detail, .tld) stands in
+// #tree-container beside .timeline-container and scrolls itself; so do its hover card and zoom bar.
+const STANDALONE_VIEW_SELECTOR = '.timeline-container, .fan-container, .map-container, .table-container, #empty-state, .tld, .tl-hover, .tl-fzoom';
 
 /** Keep the hover card of the person card at (x, y) hidden until the pointer leaves it. */
 function quietTooltipUntilLeave(x: number, y: number): void {

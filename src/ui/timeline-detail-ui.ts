@@ -742,7 +742,17 @@ export const timelineDetailMethods = uiModule({
             case 'big': this.openTimelineBigDetail(); return;
             case 'full': this.setTimelineSheetHeight('full'); return;
             case 'family': this.showTimelineFamily(personId); return;
-            case 'life': TreeRenderer.zoomTimelineToLife(personId); return;
+            case 'life':
+                // In the larger detail the axis is covered: back to it first (as ← / ×), the panel
+                // beside it open, then its years zoomed to the life and the row brought into view.
+                if (TreeRenderer.getTimelineDetail()?.big) {
+                    this.closeTimelineBigDetail();
+                    TreeRenderer.zoomTimelineToLife(personId);
+                    TreeRenderer.revealTimelineRow(personId);
+                    return;
+                }
+                TreeRenderer.zoomTimelineToLife(personId);
+                return;
             case 'focus': void TreeRenderer.setFocus(personId); return;
             case 'tree':
                 // As the Table's "In the tree": the family diagram with the person in the middle.

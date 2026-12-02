@@ -12221,7 +12221,8 @@
            narrower the chart over the whole width and the text in two columns under it. */
         #tree-container > .tld.tld-big { left: 0; right: 0; width: auto; box-shadow: none; z-index: 4; }
         body.tl-big-on #timeline-container > .tl-body { visibility: hidden; }
-        body.tl-big-on .timeline-container { right: 0; }
+        /* Its scroll kept for the way back (spec 128 §4), but no scrollbar of its own beside the view's bar: one scrollbar, the detail's. */
+        body.tl-big-on .timeline-container { right: 0; overflow-y: hidden; }
         body.tl-big-on #tree-container > .tl-fzoom, body.tl-big-on .tl-toolbar .tl-zoom { display: none !important; }
         .tld-big-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 24px; box-shadow: 0 1px 0 var(--divider); }
         .tld-big-head .tld-head { flex: 1 1 240px; align-items: center; min-width: 0; }
