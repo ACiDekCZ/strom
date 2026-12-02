@@ -172,9 +172,9 @@ describe('the place suggestions: rebuilt for a new state of the data only (spec 
 
     it('another tree (other data, same revision number): its own places', () => {
         TreeRenderer.updatePlacesDatalist();
-        data = tree([person('z', { birthPlace: 'Hostivice' })]);
+        data = tree([person('z', { birthPlace: 'Pecivalov' })]);
         TreeRenderer.updatePlacesDatalist();
-        expect(values).toEqual(['Hostivice']);
+        expect(values).toEqual(['Pecivalov']);
     });
 
     it('the list emptied from outside: filled again', () => {
