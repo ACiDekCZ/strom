@@ -466,6 +466,21 @@ function lostGraceMs(): number {
 }
 /** After the bridge said another one comes up on its address: so long its silence shows no loss. */
 const BACK_QUIET_MS = 15000;
+/**
+ * A tab hidden this long closes the event stream to the research's bridge (K063): an open stream keeps the
+ * bridge at work (git every tick). Back in view it opens again; its hello, the /log and a new tree.ged
+ * bring what happened meanwhile.
+ */
+const HIDDEN_PARK_MS = 5 * 60_000;
+/** Runs while the tab is hidden, until HIDDEN_PARK_MS (null: visible, or already parked). */
+let hiddenParkTimer: ReturnType<typeof setTimeout> | null = null;
+/** The tab has been hidden HIDDEN_PARK_MS: no stream to (and no reconnect of) the bridge until it is seen again. */
+let liveParked = false;
+
+/** Following of a bridge on this computer (not a gateway's device stream, not a showcase): the one a hidden tab lets rest. */
+function parksWhenHidden(s: LiveSession): boolean {
+    return !parseDeviceBridge(s.bridge.events) && !parseShowcaseBridge(s.bridge.events);
+}
 /** The first status asked after that (the new bridge starts). */
 const BACK_FIRST_MS = 500;
 /** The longest wait between two attempts while the bridge is silent. */
@@ -2312,6 +2327,7 @@ export const researchUiMethods = uiModule({
             watchSectionPrefsStorage();
             // The Fan view's toolbar moved (the card stands below it).
             window.addEventListener('strom:fan-toolbar-moved', () => this.placeLivePanel());
+            this.initLiveHiddenPark();
             this.initLaunchQueue(startSearch);
             this.initResearchVersionChannel(importUrl !== null || liveUrl !== null || adoptUrl !== null);
             const reveal = (): void => document.documentElement.classList.remove('external-opening');
@@ -4636,6 +4652,8 @@ export const researchUiMethods = uiModule({
             this.listenLiveEvents(s, showcase as unknown as EventSource);
             return;
         }
+        // A tab hidden long: the stream waits until it is seen again (liveHiddenBack).
+        if (liveParked) return;
         if (typeof EventSource !== 'function') {
             this.scheduleLive(s, () => this.probeLive(s), POLL_MS);
             return;
@@ -4728,6 +4746,8 @@ export const researchUiMethods = uiModule({
     /** Ask the bridge for its status: alive → reconnect; gone → ended. */
     async probeLive(s: LiveSession): Promise<void> {
         if (s.ended || live !== s) return;
+        // A tab hidden long asks nothing; seen again, the stream opens at once.
+        if (liveParked && parksWhenHidden(s)) return;
         try {
             const asked = s.workingEvents ?? 0;
             const status = await fetchStatus(s.bridge.status);
@@ -4833,6 +4853,51 @@ export const researchUiMethods = uiModule({
         if (s.lostSince === null) return;
         s.lostSince = null;
         this.renderLivePanel();
+    },
+
+    /** The tab's visibility watched for the bridge's event stream (K063): once, at the start. */
+    initLiveHiddenPark(): void {
+        if (typeof document === 'undefined') return;
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') this.liveHiddenArm();
+            else this.liveHiddenBack();
+        });
+        if (document.visibilityState === 'hidden') this.liveHiddenArm();
+    },
+
+    /** The tab was hidden: after HIDDEN_PARK_MS still hidden, the stream to the bridge closes. */
+    liveHiddenArm(): void {
+        if (hiddenParkTimer || liveParked) return;
+        hiddenParkTimer = setTimeout(() => {
+            hiddenParkTimer = null;
+            if (document.visibilityState === 'hidden') this.parkLive();
+        }, HIDDEN_PARK_MS);
+    },
+
+    /** Hidden long: the stream closed and its reconnect dropped; following goes on (nothing said in the panel). */
+    parkLive(): void {
+        liveParked = true;
+        const s = live;
+        if (!s || s.ended || !parksWhenHidden(s)) return;
+        if (s.timer) clearTimeout(s.timer);
+        s.timer = null;
+        try {
+            s.es?.close();
+        } catch { /* already closed */ }
+        s.es = null;
+    },
+
+    /** Seen again: a short hiding changes nothing; after a long one the stream opens now (its hello says what changed). */
+    liveHiddenBack(): void {
+        if (hiddenParkTimer) clearTimeout(hiddenParkTimer);
+        hiddenParkTimer = null;
+        if (!liveParked) return;
+        liveParked = false;
+        const s = live;
+        if (!s || s.ended || s.es || !parksWhenHidden(s)) return;
+        if (s.timer) clearTimeout(s.timer);
+        s.timer = null;
+        this.connectLiveEvents(s);
     },
 
     scheduleLive(s: LiveSession, run: () => void, ms: number): void {
