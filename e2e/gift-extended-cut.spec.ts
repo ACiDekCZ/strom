@@ -137,3 +137,28 @@ test('export: the person scope offers the choice; the GEDCOM carries the familie
     expect(text).toMatch(/1 _STROM_EDGE father\r?\n2 _HYPO H0001\r?\n3 _JOIN P0101\r?\n4 _VAR B/);
     expect(text).toContain('1 NOTE Research hypothesis H0001 (open) – Johan is a son of Torvald Lunde');
 });
+
+test('a tree without research: the choice is hidden in the export dialog and in the gift guide (K1.1)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.clock.setFixedTime(TODAY);
+    await openApp(page);
+    await page.evaluate(async () => {
+        await window.Strom.UI.loadDemoTree();
+        await window.Strom.TreeRenderer.setFocus('demo_daniel' as never);
+    });
+    await expect(card(page, 'Daniel')).toBeVisible();
+
+    await page.evaluate(() => window.Strom.UI.showExportDialog());
+    const m = page.locator('#export-modal');
+    await m.locator('#export-scope-person').click();
+    await expect(m.locator('#export-person-count')).toBeVisible();
+    await expect(m.locator('#export-person-ext')).toBeHidden();
+    await page.evaluate(() => window.Strom.UI.closeExportDialog());
+
+    await cardAction(page, 'Daniel', 'gift-tree');
+    const dialog = page.locator('#gift-modal');
+    await expect(dialog).toHaveClass(/active/);
+    await dialog.locator('#gift-next').click();
+    await expect(cards(dialog).first()).toBeVisible();
+    await expect(dialog.locator('label.gift-ext')).toBeHidden();
+});

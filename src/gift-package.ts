@@ -30,7 +30,7 @@ import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
-    defaultGiftFan, giftCutIds, giftIslandsIn, giftProtectedData, giftShortensLiving, giftTreeCut,
+    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftProtectedData, giftShortensLiving, giftTreeCut,
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
@@ -517,7 +517,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         folder = names.folder;
         const persons = Object.values(data.persons).filter(p => !p.isPlaceholder).length;
         // The research's trace in the GEDCOM (K1.6): the hypotheses joining the families outside the tree.
-        const trace = outside > 0 ? giftResearchTrace(withRefs, lang, input.shownJoins) : null;
+        // A join to a person protected as living stays as a NOTE with their name as the file names them (K1.4 first).
+        const trace = outside > 0 ? giftResearchTrace(withRefs, lang, input.shownJoins, giftCutData(input.data, settings.cut)) : null;
         const dateLabel = dateLabelOf(lang, now);
         end();
 

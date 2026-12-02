@@ -329,6 +329,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             join: (names: string) => `Możliwe połączenie: ${names}`,
             shown: (variant: string) => `Pokazane jako połączone: wersja ${variant}`,
             island: (name: string, ids: string) => `Rodzina spoza drzewa (badania): możliwe połączenie – ${name}, hipoteza ${ids}`,
+            omitted: 'osoba żyjąca (pominięta)',
         },
         pkg: {
             partsH: 'Części paczki',

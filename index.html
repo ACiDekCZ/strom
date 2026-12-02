@@ -11595,7 +11595,7 @@
         #export-person-depth { min-width: 0; max-width: 100%; }
         /* The extended cut (spec 163): one choice under the depth, offered only when it adds someone. */
         #export-modal label.export-person-ext { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 8px; margin: 0; font-size: 13px; font-weight: inherit; color: var(--text); cursor: pointer; }
-        .export-person-ext[hidden] { display: none; }
+        #export-modal label.export-person-ext[hidden], .export-person-ext[hidden] { display: none; }
         #export-modal .export-person-ext input[type="checkbox"] { margin: 2px 0 0; }
         .export-person-ext-t { min-width: 0; overflow-wrap: anywhere; }
         .export-person-ext .export-person-n { display: block; margin-top: 2px; }

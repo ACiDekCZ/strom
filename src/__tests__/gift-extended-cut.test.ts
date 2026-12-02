@@ -13,8 +13,11 @@ import { getDemoTree } from '../demo-tree.js';
 import type { Gender, Partnership, PartnershipId, Person, PersonId, ResearchEdge, StromData } from '../types.js';
 import {
     defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, giftCutIds, giftIslandCount, giftIslandFamilies, giftIslandsIn,
-    giftProtectedData, giftTreeCut, type GiftCut, type GiftSettings,
+    giftCutData, giftProtectedData, giftTreeCut, type GiftCut, type GiftSettings,
 } from '../gift-tree.js';
+import { shownName } from '../person-name.js';
+import { applyOutputPrivacy } from '../privacy.js';
+import { getStringsForLang } from '../strings.js';
 import { giftResearchTrace } from '../gift-research-trace.js';
 import { exportToGedcom } from '../ged-exporter.js';
 import { parseGiftMemory } from '../gift-memory.js';
@@ -228,6 +231,100 @@ describe('the research trace in the GEDCOM (K1.6)', () => {
         const ged = exportToGedcom(out, 'Berg', { researchTrace: giftResearchTrace(out, 'en') ?? undefined }).content;
         expect(ged).not.toContain('P0103');
         expect(ged).not.toContain('H0006');
+    });
+
+    /** The tree with Johan's hypothesis joining Halvar Lunde, living (finding 2 of the 1202 check). */
+    function joinsLiving(): StromData {
+        const d = extendedTree();
+        Object.assign(d.persons[P('halvar')], { birthDate: '1990', deathDate: undefined });
+        const r = d.persons[P('johan')].research!;
+        r.edge = edge([{ id: 'H0001', tests: [], join: 'P0103', joins: [{ person: 'P0103', variants: ['B'] }] }]);
+        r.hypotheses = [{
+            id: 'H0001', title: 'Johan is the grandfather of Halvar Lunde', note: 'Halvar was seen at the Berg farm.', status: 'open',
+            variants: [{ id: 'B', title: 'Halvar Lunde is a son of a son of Johan', links: [] }],
+        }];
+        return d;
+    }
+
+    it('protection first, the trace stays: a join to a living person is a NOTE naming them as the file does, at every level', () => {
+        const d = joinsLiving();
+        const cut = cutOf({ extended: true });
+        for (const mode of ['initials', 'minimal', 'anonymous', 'omit'] as const) {
+            const privacy = { ...defaultGiftPrivacy(), others: mode };
+            const out = giftProtectedData(d, cut, privacy, NOW_YEAR);
+            const trace = giftResearchTrace(out, 'en', [], giftCutData(d, cut));
+            expect(trace, mode).not.toBeNull();
+            const ged = exportToGedcom(out, 'Berg', { researchTrace: trace! }).content;
+            const note = notesOf(ged).find(n => n.startsWith('Research hypothesis H0001 (open)'));
+            expect(note, mode).toBeDefined();
+            const halvar = out.persons[P('halvar')];
+            if (mode === 'omit') {
+                expect(halvar, mode).toBeUndefined();
+                expect(note).toContain('Possible join: living person (left out)');
+                expect(note).toContain('Johan is the grandfather of living person (left out)');
+            } else {
+                expect(halvar.refn, mode).toBeUndefined();
+                const name = shownName(halvar);
+                expect(note).toContain(`Possible join: ${name}`);
+                expect(note).toContain(`Johan is the grandfather of ${name}`);
+                // The name the NOTE uses is the person's own name in the file.
+                expect(ged.split(/\r?\n/).some(l => l.startsWith('1 NAME ') && l.replace(/\//g, '').replace(/^1 NAME /, '').replace(/\s+/g, ' ').trim() === name), mode).toBe(true);
+            }
+            // The research's marks name no one without their number in the file; nothing more of Halvar than the file has.
+            expect(ged, mode).not.toContain('_STROM_EDGE');
+            for (const word of ['Halvar', 'P0103', 'H0006']) expect(ged.includes(word), `${word} under ${mode}`).toBe(false);
+            expect(note, mode).toContain('was seen at the Berg farm.');
+            // The family the hypothesis brings is still in the file (no floating family without its reason).
+            expect(ged, mode).toContain('Torvald');
+        }
+    });
+
+    it('under full data the join keeps its number and the research marks', () => {
+        const d = joinsLiving();
+        const cut = cutOf({ extended: true });
+        const out = giftProtectedData(d, cut, { ...defaultGiftPrivacy(), others: 'full' }, NOW_YEAR);
+        const ged = exportToGedcom(out, 'Berg', { researchTrace: giftResearchTrace(out, 'en', [], giftCutData(d, cut))! }).content;
+        expect(ged).toContain('Possible join: Halvar Lunde');
+        expect(ged).toMatch(/1 _STROM_EDGE father\r?\n2 _SCOPE off-tree\r?\n2 _HYPO H0001\r?\n3 _JOIN P0103\r?\n4 _VAR B/);
+    });
+
+    it('a family joined to a person of the tree protected as living: the island NOTE names them as the file does, no _JOIN', () => {
+        const d = extendedTree();
+        const cut = cutOf({ extended: true });
+        const source = giftCutData(d, cut);
+        const out = giftProtectedData(d, cut, defaultGiftPrivacy(), NOW_YEAR);
+        // Erik protected as the file would protect a living person: initials, no number.
+        Object.assign(out.persons[P('erik')], { firstName: 'E.', lastName: 'B.', refn: undefined });
+        const ged = exportToGedcom(out, 'Berg', { researchTrace: giftResearchTrace(out, 'en', [], source)! }).content;
+        expect(ged).toContain('Family outside the tree (research): possible join to E. B., hypothesis H0002');
+        expect(ged).not.toMatch(/_STROM_ISLAND 1\r?\n2 _HYPO H0002/);
+        expect(ged).not.toContain('P0002');
+        // Left out altogether: the NOTE says so, with no reference.
+        delete out.persons[P('erik')];
+        const omitted = exportToGedcom(out, 'Berg', { researchTrace: giftResearchTrace(out, 'en', [], source)! }).content;
+        expect(omitted).toContain('possible join to living person (left out), hypothesis H0002');
+    });
+
+    it("Export's filter of an output (app, JSON, Send to family) protects the research's texts and numbers the same way", () => {
+        const d = joinsLiving();
+        d.persons[P('johan')].research!.hypotheses![0].variants![0].links = [
+            { kind: 'child', child: 'P0103', parents: ['P0001'] }, { kind: 'child', child: 'P0101', parents: ['P0001'] },
+        ];
+        const scoped = giftCutData(d, cutOf({ extended: true }));
+        for (const mode of ['initials', 'minimal', 'anonymous', 'omit'] as const) {
+            const json = JSON.stringify(applyOutputPrivacy(scoped, mode, 2026));
+            for (const word of ['Halvar', 'P0103']) expect(json.includes(word), `${word} under ${mode}`).toBe(false);
+            expect(json, mode).toContain('"child":"P0101"');
+            expect(json, mode).toContain('was seen at the Berg farm.');
+        }
+        // Full data: as it is.
+        expect(JSON.stringify(applyOutputPrivacy(scoped, 'full', 2026))).toContain('Johan is the grandfather of Halvar Lunde');
+    });
+
+    it('the omitted-person label in every language', () => {
+        expect(getStringsForLang('cs').giftTree.trace.omitted).toBe('žijící osoba (vynechána)');
+        expect(getStringsForLang('de').giftTree.trace.omitted).toBe('lebende Person (ausgelassen)');
+        expect(getStringsForLang('pl').giftTree.trace.omitted).toBe('osoba żyjąca (pominięta)');
     });
 
     /** NOTE + CONC/CONT lines joined back into the text (GEDCOM 5.5.1). */

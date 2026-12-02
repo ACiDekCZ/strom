@@ -310,10 +310,25 @@ describe('K6.4 with the extended cut (spec 163 K1.4, K2.1, K2.2): the families o
         return d;
     }
 
-    async function packExtended(privacy: GiftPrivacy, extended: boolean): Promise<Package> {
+    /** The hypothesis of Aldous joins Odric, living, and names him in its text (spec 163 K1.6 × K1.4). */
+    function joinsLivingTree(): StromData {
+        const d = islandTree();
+        const r = d.persons[id('aldous')].research!;
+        r.edge!.hypos = [{ id: 'H0001', tests: [], join: 'P0103', joins: [{ person: 'P0103', variants: ['B'] }] }];
+        r.hypotheses = [{
+            id: 'H0001', title: 'Aldous is the grandfather of Odric Vemmet', note: 'Odric was seen at the mill.', status: 'open',
+            variants: [{
+                id: 'B', title: 'Odric Vemmet is a grandson of Aldous',
+                links: [{ kind: 'child', child: 'P0103', parents: ['P0102'] }, { kind: 'same', persons: ['P0103', 'P0001'] }, { kind: 'child', child: 'P0101', parents: ['P0001'] }],
+            }],
+        }];
+        return d;
+    }
+
+    async function packExtended(privacy: GiftPrivacy, extended: boolean, data: StromData = islandTree()): Promise<Package> {
         const s = settings(privacy);
         s.cut = { ...s.cut, extended };
-        const r = await buildGiftPackage({ data: islandTree(), settings: s, treeName: 'Fairbrook', env });
+        const r = await buildGiftPackage({ data, settings: s, treeName: 'Fairbrook', env });
         const texts = new Map<string, string>();
         const bytes = new Map<string, Uint8Array>();
         for (const e of readZipEntries(await blobBytes(r.blob))) {
@@ -348,6 +363,28 @@ describe('K6.4 with the extended cut (spec 163 K1.4, K2.1, K2.2): the families o
         for (const [name, text] of initials.texts) {
             for (const word of ['Sefa', 'Odric', 'P0102', 'P0103']) expect(text.includes(word), `${word} in ${name}`).toBe(false);
         }
+    });
+
+    it('a hypothesis joining a living person keeps its trace at every level of protection, and says no more of them than the file', async () => {
+        for (const mode of ['initials', 'minimal', 'anonymous', 'omit'] as const) {
+            const p = await packExtended({ ...defaultGiftPrivacy(), others: mode }, true, joinsLivingTree());
+            expectNowhere(p, ['S', 'O'], OTHER_HIDDEN);
+            for (const [name, text] of p.texts) {
+                for (const word of ['Odric', 'Sefa', 'P0102', 'P0103']) expect(text.includes(word), `${word} in ${name} under ${mode}`).toBe(false);
+            }
+            // The trace stays (the reason the family is in the file), its marks naming no one without a number.
+            expect(p.gedcom, mode).toContain('Research hypothesis H0001 (open) – Aldous is the grandfather of');
+            expect(p.gedcom, mode).toContain('was seen at the mill.');
+            expect(p.gedcom, mode).not.toContain('_STROM_EDGE');
+            expect(p.gedcom, mode).toContain('Haldor');
+            // The app keeps the hypothesis and its link between people of the file (Haldor, Aldous), not the one to Odric.
+            expect(p.app, mode).toContain('"child":"P0101"');
+            if (mode === 'omit') expect(p.gedcom).toContain('Possible join: living person (left out)');
+        }
+        const full = await packExtended({ ...defaultGiftPrivacy(), others: 'full' }, true, joinsLivingTree());
+        expectNowhere(full, ['S', 'O'], OTHER_HIDDEN);
+        expect(full.gedcom).toContain('Possible join: Odric Vemmet');
+        expect(full.gedcom).toMatch(/3 _JOIN P0103/);
     });
 
     it('without the choice nothing of the family is in any file, and the cover says nothing about it', async () => {

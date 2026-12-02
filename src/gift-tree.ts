@@ -30,6 +30,8 @@ import {
 import { stripMedia } from './attachments.js';
 import type { FanStyle } from './fan-colors.js';
 import { dropDanglingPortraitSources } from './photo.js';
+import { protectResearchRefs } from './gift-research-trace.js';
+import { strings } from './strings.js';
 
 // ==================== Model ====================
 
@@ -548,6 +550,8 @@ export function giftProtectedData(
         ...(privacy.others === 'full' ? { othersSensitive: privacy.othersSensitive ?? defaultGiftOthersSensitive() } : {}),
     });
     out = stripResearchWork(out);
+    // The research names the living no more than the file does (spec 163 K1.4: a hypothesis joining one of them).
+    out = protectResearchRefs(out, sub, strings.giftTree.trace.omitted);
     if (!opts.photos) out = stripMedia(out);
     // The houses' locations (spec 145 T10): never one hidden by hand; none when the package leaves them out.
     out = applyHouseLocations(out, opts.houseLocations !== false);

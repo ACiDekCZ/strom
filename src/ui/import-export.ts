@@ -644,7 +644,7 @@ export const importExportMethods = uiModule({
             const { citationFileOrder } = await import('../citation-gates.js');
             // The extended cut (spec 163 K1.6): the research's trace of the families outside the tree.
             const { giftResearchTrace } = await import('../gift-research-trace.js');
-            const researchTrace = traceOf ? giftResearchTrace(filtered, getCurrentLanguage(), traceOf) : null;
+            const researchTrace = traceOf ? giftResearchTrace(filtered, getCurrentLanguage(), traceOf, data) : null;
             const result = await exportGedcomWithImages(filtered, metadata?.name, {
                 ...(researchTrace ? { researchTrace } : {}),
                 content, research, origins: true, confirmations: true, researchNote, backTo, citationFileOrder: citationFileOrder(treeId),

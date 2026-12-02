@@ -13855,6 +13855,8 @@ const stringsEN = {
             join: (names: string) => `Possible join: ${names}`,
             shown: (variant: string) => `Shown as joined: version ${variant}`,
             island: (name: string, ids: string) => `Family outside the tree (research): possible join to ${name}, hypothesis ${ids}`,
+            /** A living person the protection leaves out of the file: named so, never by a reference. */
+            omitted: 'living person (left out)',
         },
         /** Step 4 "What the package holds" (§5): the parts, photos and the ZIP's contents. */
         pkg: {
@@ -27793,6 +27795,7 @@ const stringsCZ: StringsType = {
             join: (names: string) => `Možné napojení: ${names}`,
             shown: (variant: string) => `Ukázáno jako připojené: verze ${variant}`,
             island: (name: string, ids: string) => `Rodina mimo strom (výzkum): možné napojení na ${name}, hypotéza ${ids}`,
+            omitted: 'žijící osoba (vynechána)',
         },
         pkg: {
             partsH: 'Části balíčku',
@@ -41618,6 +41621,7 @@ const stringsDE: StringsType = {
             join: (names: string) => `Mögliche Verbindung: ${names}`,
             shown: (variant: string) => `Als verbunden angezeigt: Version ${variant}`,
             island: (name: string, ids: string) => `Familie außerhalb des Stammbaums (Forschung): mögliche Verbindung zu ${name}, Hypothese ${ids}`,
+            omitted: 'lebende Person (ausgelassen)',
         },
         pkg: {
             partsH: 'Teile des Pakets',

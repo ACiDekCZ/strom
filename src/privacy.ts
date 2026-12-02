@@ -21,6 +21,7 @@ import { allMedia, dropMediaPlaces, mediaSourceIds, placePartnershipId, placePer
 import { stripAttachments, stripExcerpts } from './attachments.js';
 import { extractSubtree } from './subtree.js';
 import { LAST_FOCUSED, oppositeGender } from './model-values.js';
+import { protectResearchRefs } from './gift-research-trace.js';
 
 /**
  * How an output shows the living. 'omit' (spec 151 P2, story 4): the living
@@ -1316,7 +1317,9 @@ export function privacyMarkJson(mark: PrivacyMark): { mode: string; living: numb
 export function applyOutputPrivacy(
     data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(), opts: Pick<LivingPrivacyOptions, 'shared'> = {},
 ): StromData {
-    const out = applyLivingPrivacy(data, mode, currentYear, { keepDeceasedSources: true, ...(opts.shared ? { shared: true } : {}) });
+    let out = applyLivingPrivacy(data, mode, currentYear, { keepDeceasedSources: true, ...(opts.shared ? { shared: true } : {}) });
+    // The research of the deceased names the protected living no more than the file does (spec 163 K1.4, 093 K6.4).
+    if (mode !== 'full') out = protectResearchRefs(out, data, strings.giftTree.trace.omitted);
     const mark = privacyMarkFor(data, mode, currentYear);
     if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
     return out;
