@@ -319,6 +319,8 @@ test.describe('Table › Unions, the Photo column (desktop)', () => {
         const tv = page.locator('#table-container');
         const thumbs = tv.locator('.tv-body .tv-thumb');
         await expect(thumbs).toHaveCount(1);
+        // The column is past the screen's right edge: its image comes once it is in view (spec 159 U4).
+        await thumbs.scrollIntoViewIfNeeded();
         await expect(tv.locator(`.tv-row[data-key="u:${PID}"] .tv-thumb img`)).toHaveAttribute('src', /^blob:/);
         await thumbs.click();
         await expect(page.locator('#image-viewer-panel .mv-title')).toHaveText('Oskar and Ilsa · couple’s photo');
