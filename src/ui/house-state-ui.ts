@@ -104,6 +104,31 @@ export function houseStateHtml(row: HouseStateOf | null | undefined, opts: { lan
     }
 }
 
+/**
+ * The tags of a house's story and look in the Houses window's row (spec 145 T12, `house.storyState`): one quiet tag
+ * each, a live task before what is written ("Story being written" over "Story – draft"); waiting or postponed tasks
+ * read as queued. '' without the feature (an older research: not known) or with nothing to say. A look task the
+ * row's own state already names ("queued: the look of the house") gives no second tag.
+ */
+export function houseStoryLookHtml(
+    row: Pick<HouseListRow, 'state' | 'look' | 'storyState' | 'lookState'> | null | undefined,
+    features: readonly string[] | null | undefined,
+): string {
+    if (!row || !houseFeature(features, 'house.storyState')) return '';
+    const st = strings.houses.st;
+    const tag = (kind: 'story' | 'look', value: string, text: string): string =>
+        `<span class="hs is-muted" data-${kind}="${value}">${value === 'running' ? '<span class="hs-pulse" aria-hidden="true"></span>' : ''}${esc(text)}</span>`;
+    const parts: string[] = [];
+    const story = row.storyState;
+    if (story?.task) parts.push(tag('story', story.task === 'running' ? 'running' : 'queued', story.task === 'running' ? st.storyRunning : st.storyQueued));
+    else if (story?.status) parts.push(tag('story', story.status, story.status === 'final' ? st.story : st.storyDraft));
+    const look = row.lookState;
+    const lookTask = look?.task && !(row.look && row.state === 'queued' && look.task !== 'running') ? look.task : undefined;
+    if (lookTask) parts.push(tag('look', lookTask === 'running' ? 'running' : 'queued', lookTask === 'running' ? st.lookRunning : st.lookQueued));
+    else if (look?.status) parts.push(tag('look', look.status, look.status === 'known' ? st.look : st.lookUnknown));
+    return parts.length ? `<span class="hs-more">${parts.join('')}</span>` : '';
+}
+
 /** How many of a town's research houses are in each state ("1 done, 1 being researched"); none: ''. */
 export function houseTownStatesText(rows: readonly HouseStateOf[], lang: Language): string {
     const st = strings.houses.st;
@@ -299,7 +324,10 @@ export const houseStateMethods = uiModule({
         // View mode (spec 153 §6): no slot of the research's question (E6).
         if (DataManager.isBrowse()) return '';
         this.houseStatesSync();
-        return houseStateHtml(this.houseResearchRow(house), { lang: getCurrentLanguage(), answer: true });
+        const row = this.houseResearchRow(house);
+        const html = houseStateHtml(row, { lang: getCurrentLanguage(), answer: true });
+        // The story's and the look's tags (spec 145 T12) under the state.
+        return html + houseStoryLookHtml(row, this.houseResearchBridge()?.features);
     },
 
     houseStateSlotClick(target: HTMLElement, _house: TreeHouse): boolean {

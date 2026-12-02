@@ -105,6 +105,21 @@ export interface HouseListRow {
     persons: number;
     years?: { from: number; to: number };
     summary: HouseSummary;
+    /** spec 145 T12 (`house.storyState`): the house's story in the list (`story` of the row); missing = not known. */
+    storyState?: HouseRowWork<HouseRowStory>;
+    /** spec 145 T12 (`house.storyState`): the house's look in the list (`look` of the row, not the task's `look: true`). */
+    lookState?: HouseRowWork<HouseRowLook>;
+}
+
+export type HouseRowStory = 'final' | 'draft';
+export type HouseRowLook = 'known' | 'unknown';
+/** The state of a live task of a row's story or look (done or dropped: no task). */
+export type HouseRowTaskState = 'queued' | 'running' | 'waiting' | 'held';
+
+/** A row's short state of the house's story or look: what is written (null: nothing) and its live task. */
+export interface HouseRowWork<S extends string> {
+    status: S | null;
+    task?: HouseRowTaskState;
 }
 
 /** A number of a row of `GET /houses`: `{number, from?, to?, certainty}` (listRow of the research). */
@@ -623,6 +638,18 @@ function rowNumber(v: unknown): HouseRowNumber | null {
     return { number, ...opt('from', date(r.from)), ...opt('to', date(r.to)), ...opt('certainty', oneOf(r.certainty, CERTAINTIES)) };
 }
 
+const ROW_TASK_STATES: readonly HouseRowTaskState[] = ['queued', 'running', 'waiting', 'held'];
+
+/** A row's `story` / `look` (spec 145 T12), checked: an unknown status is nothing, an unknown task state no task. */
+function rowWork<S extends string>(v: unknown, statuses: readonly S[]): HouseRowWork<S> | undefined {
+    const r = asRecord(v);
+    if (!r) return undefined;
+    const status = oneOf(r.status, statuses) ?? null;
+    const task = oneOf(asRecord(r.task)?.state, ROW_TASK_STATES);
+    if (!status && !task) return undefined;
+    return { status, ...opt('task', task) };
+}
+
 /** A row of `GET /houses`, checked; null: not a house the app can show. */
 export function sanitizeHouseRow(value: unknown): HouseListRow | null {
     const r = asRecord(value);
@@ -645,6 +672,8 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
             ...opt('located', typeof s.located === 'boolean' ? s.located : undefined),
             ...opt('look', typeof s.look === 'boolean' ? s.look : undefined),
         },
+        ...opt('storyState', rowWork(r.story, ['final', 'draft'] as const)),
+        ...opt('lookState', rowWork(r.look, ['known', 'unknown'] as const)),
     };
 }
 

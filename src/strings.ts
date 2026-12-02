@@ -14262,6 +14262,9 @@ const stringsEN = {
             none: 'not researched', queued: 'queued', running: 'being researched', done: (d: string) => `done ${d}`,
             waiting: 'waiting for an answer', held: 'postponed', takeover: 'own research waiting to be taken over',
             queuedLook: 'queued: the look of the house',
+            // spec 145 T12: the house's story and look in the row (`house.storyState`).
+            story: 'Story', storyDraft: 'Story – draft', storyQueued: 'Story queued', storyRunning: 'Story being written',
+            look: 'Look', lookUnknown: 'Look – not known', lookQueued: 'Look queued', lookRunning: 'Look being researched',
         },
         takeoverNote: 'the agent takes it over in its next session',
         // Asking the research for a house's history (spec 030 §2) and the family houses of a town (§5).
@@ -28123,6 +28126,8 @@ const stringsCZ: StringsType = {
             none: 'nezkoumáno', queued: 've frontě', running: 'zkoumá se', done: (d: string) => `hotovo ${d}`,
             waiting: 'čeká na odpověď', held: 'odloženo', takeover: 'rešerše čeká na převzetí',
             queuedLook: 've frontě: podoba domu',
+            story: 'Vyprávění', storyDraft: 'Vyprávění – návrh', storyQueued: 'Vyprávění ve frontě', storyRunning: 'Vyprávění se píše',
+            look: 'Podoba', lookUnknown: 'Podoba – neví se', lookQueued: 'Podoba ve frontě', lookRunning: 'Podoba se hledá',
         },
         takeoverNote: 'převezme agent v příštím sezení',
         req: {
@@ -41877,6 +41882,8 @@ const stringsDE: StringsType = {
             none: 'nicht erforscht', queued: 'in der Warteschlange', running: 'wird erforscht', done: (d: string) => `fertig ${d}`,
             waiting: 'wartet auf Antwort', held: 'zurückgestellt', takeover: 'eigene Recherche wartet auf Übernahme',
             queuedLook: 'in der Warteschlange: Aussehen des Hauses',
+            story: 'Erzählung', storyDraft: 'Erzählung – Entwurf', storyQueued: 'Erzählung in der Warteschlange', storyRunning: 'Erzählung wird geschrieben',
+            look: 'Aussehen', lookUnknown: 'Aussehen – unbekannt', lookQueued: 'Aussehen in der Warteschlange', lookRunning: 'Aussehen wird gesucht',
         },
         takeoverNote: 'der Agent übernimmt sie in der nächsten Sitzung',
         req: {

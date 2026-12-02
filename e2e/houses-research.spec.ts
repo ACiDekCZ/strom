@@ -153,6 +153,44 @@ test.describe('Houses: the research\'s state', () => {
         await expect(side(page).locator('.hs.is-text[data-state="none"]')).toHaveText('not researched');
     });
 
+    test('spec 145 T12: an older research (the fields without house.storyState) shows no story or look tags', async ({ page }) => {
+        // An older research: the fields come, the feature does not — nothing new.
+        const old = await setup(page, { houses: fakeHouses([row({ state: 'done', at: '2027-03-12', story: { status: 'final' }, look: { status: 'known' } })]) });
+        await openHouses(page);
+        await expect(side(page).locator('.hs.is-done')).toBeVisible();
+        await expect(side(page).locator('.hs-more')).toHaveCount(0);
+        expect(old.houses.lists).toBeGreaterThan(0);
+    });
+
+    test('spec 145 T12: story and look states in the row (house.storyState)', async ({ page }) => {
+        const tags = () => side(page).locator('.hs-more .hs.is-muted');
+        const { bridge, houses } = await setup(page, {
+            features: [...HOUSE, 'house.storyState'],
+            houses: fakeHouses([row({ state: 'done', at: '2027-03-12', story: { status: 'final' }, look: { status: 'known' } })]),
+        });
+        await openHouses(page);
+        await expect(tags()).toHaveText(['Story', 'Look']);
+        await expect(side(page).locator('.hs-more [data-story="final"]')).toBeVisible();
+
+        await changeHouses(page, bridge, houses, [row({ state: 'done', at: '2027-03-12',
+            story: { status: 'draft', task: { state: 'running' } }, look: { status: 'unknown' } })], 'r2');
+        await expect(tags()).toHaveText(['Story being written', 'Look – not known']);
+        await expect(side(page).locator('.hs-more [data-story="running"] .hs-pulse')).toHaveCount(1);
+
+        await changeHouses(page, bridge, houses, [row({ state: 'done', at: '2027-03-12',
+            story: { status: 'draft' }, look: { status: null, task: { state: 'queued' } } })], 'r3');
+        await expect(tags()).toHaveText(['Story – draft', 'Look queued']);
+
+        await changeHouses(page, bridge, houses, [row({ state: 'done', at: '2027-03-12',
+            story: { status: null, task: { state: 'held' } }, look: { status: 'known', task: { state: 'running' } } })], 'r4');
+        await expect(tags()).toHaveText(['Story queued', 'Look being researched']);
+
+        // Nothing written and no task: no tags; the window's filter is unchanged.
+        await changeHouses(page, bridge, houses, [row({ state: 'done', at: '2027-03-12', story: { status: null }, look: { status: null } })], 'r5');
+        await expect(side(page).locator('.hs.is-done')).toBeVisible();
+        await expect(side(page).locator('.hs-more')).toHaveCount(0);
+    });
+
     test('Places: the town\'s houses per state beside "Houses in this town ›"', async ({ page }) => {
         const { bridge, houses } = await setup(page);
         await page.evaluate(() => window.Strom.UI.showPlacesManager(undefined, undefined, 'tree'));

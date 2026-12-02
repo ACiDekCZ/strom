@@ -4167,7 +4167,9 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     'house.story',
     // spec 145 T9: `summary.located` (the research placed the house on the map) and `summary.look` (its look is known)
     // in each row of `GET /houses`; an older research sends neither (= not known, not "no").
-    'house.located', 'house.lookKnown'] as const;
+    'house.located', 'house.lookKnown',
+    // spec 145 T12: `story` and `look` ({status, task?}) in each row of `GET /houses`: the Houses window's tags.
+    'house.storyState'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**

@@ -85,6 +85,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             none: 'niezbadany', queued: 'w kolejce', running: 'w badaniu', done: (d: string) => `gotowe ${d}`,
             waiting: 'czeka na odpowiedź', held: 'odłożone', takeover: 'własna kwerenda czeka na przejęcie',
             queuedLook: 'w kolejce: wygląd domu',
+            story: 'Opowieść', storyDraft: 'Opowieść – wersja robocza', storyQueued: 'Opowieść w kolejce', storyRunning: 'Opowieść w trakcie pisania',
+            look: 'Wygląd', lookUnknown: 'Wygląd – nieznany', lookQueued: 'Wygląd w kolejce', lookRunning: 'Wygląd w trakcie wyszukiwania',
         },
         takeoverNote: 'agent przejmie ją w następnej sesji',
         req: {
