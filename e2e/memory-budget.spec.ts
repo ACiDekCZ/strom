@@ -28,6 +28,10 @@ import { startDeviceGateway, type FakeGateway } from './device-gateway.js';
  *   are the state after spec 159 U2 + 25 % (calibrated in the CI's image): a
  *   change that copies the photos' text again fails here before a phone runs
  *   out of memory.
+ *   Then 30 s of moving and zooming the tree (Family) as a person would and
+ *   back to the research's overview (spec 159 U4): the renderer stays within
+ *   the same budget and grows by no more than PAN_GROWTH_BUDGET_MB while the
+ *   view moves (the cards off screen let their pictures go).
  * - WebKit (macOS only, `@heavy`): Playwright's WebKit build run on its own,
  *   headless; the WebContent process's `footprint` ≤ 500 MB, the bound iOS
  *   gives a tab. Its window cannot be a phone's (no emulation without the
@@ -40,6 +44,8 @@ import { startDeviceGateway, type FakeGateway } from './device-gateway.js';
 const CHROMIUM_RENDERER_BUDGET_MB = 600;
 /** Page JS heap peak (MB, used): U2 state + 25 %. */
 const CHROMIUM_HEAP_BUDGET_MB = 120;
+/** Renderer growth while the tree is moved and zoomed for 30 s (MB): the pictures shown are bounded by the screen. */
+const PAN_GROWTH_BUDGET_MB = 100;
 /** A phone's tab (iOS ends a WebContent above about this). */
 const WEBKIT_FOOTPRINT_BUDGET_MB = 500;
 
@@ -296,12 +302,12 @@ function devtools(proc: ChildProcess): { send: (method: string, params?: object,
     };
 }
 
-async function chromiumRun(r: Research): Promise<{ renderer: number; heap: number }> {
+async function chromiumRun(r: Research): Promise<{ renderer: number; heap: number; panPeak: number; panGrowth: number; overview: number }> {
     const gw = await startDeviceGateway();
     const { answered } = serve(gw, r);
     const dir = mkdtempSync(join(tmpdir(), 'strom-memory-'));
     const proc = spawn(chromium.executablePath(), [
-        '--headless', '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--lang=en-US',
+        '--headless', '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--password-store=basic', '--lang=en-US',
         '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank',
     ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
     try {
@@ -318,11 +324,12 @@ async function chromiumRun(r: Research): Promise<{ renderer: number; heap: numbe
         await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
         await page('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
         await page('Emulation.setLocaleOverride', { locale: 'en-US' });
-        const renderer = sampler(async () => {
+        const rendererMb = async (): Promise<number | null> => {
             const info = await send('SystemInfo.getProcessInfo') as { processInfo: { type: string; id: number }[] };
             const sizes = info.processInfo.filter(p => p.type === 'renderer').map(p => smapsMb(p.id)).filter((v): v is number => v !== null);
             return sizes.length ? Math.max(...sizes) : null;
-        });
+        };
+        const renderer = sampler(rendererMb);
         const heap = sampler(async () => Math.round((await page('Runtime.getHeapUsage')).usedSize / 1048576));
         await page('Page.navigate', { url: gw.pairCode().url });
         // A phone opens on the research's overview: the tree under Family.
@@ -333,7 +340,26 @@ async function chromiumRun(r: Research): Promise<{ renderer: number; heap: numbe
         // Stored: the image chip says all came (its ✓), then a pause for the last store.
         await until(`/✓\\s*\\S+\\s*(\\d+) \\/ \\1/.test(document.querySelector('#img-load-chip')?.textContent ?? '')`, 'every photo stored');
         await pause(5_000);
-        return { renderer: await renderer.stop(), heap: await heap.stop() };
+        const arrival = { renderer: await renderer.stop(), heap: await heap.stop() };
+        // Moved and zoomed on the tree (Family) for 30 s: every half second the view goes to another card, at another scale
+        // (through ZoomPan, as a pan or a pinch ends; a wheel on the phone's touch emulation reaches no tree).
+        await value(`(() => { const f = [...document.querySelectorAll('.bottom-nav *, nav *')].filter(e => e.textContent.trim() === 'Family').pop(); if (f) f.click(); })()`);
+        await until(`[...document.querySelectorAll('.person-card')].some(c => c.getBoundingClientRect().width > 0)`, 'the tree is shown');
+        await pause(5_000);
+        const atStart = await rendererMb();
+        const moving = sampler(rendererMb);
+        const views = new Set<string>();
+        for (let k = 0; k < 60; k++) {
+            views.add(String(await value(`(() => { const z = window.Strom.ZoomPan; const cs = document.querySelectorAll('.person-card'); if (!cs.length) return ''; const c = cs[(${k} * 37) % cs.length]; const r = c.getBoundingClientRect(); const t = z.getTransform(); z.restoreView([0.5, 1, 1.6, 0.75, 1.2][${k} % 5], (r.left + r.width / 2 - t.tx) / t.scale, (r.top + r.height / 2 - t.ty) / t.scale); return JSON.stringify(z.getTransform()); })()`)));
+            await pause(500);
+        }
+        const panPeak = await moving.stop();
+        const atEnd = await rendererMb();
+        expect(views.size, 'the view moved from card to card').toBeGreaterThan(30);
+        // Back to the research's overview.
+        await value(`(() => { const r = [...document.querySelectorAll('.bottom-nav *, nav *')].filter(e => e.textContent.trim() === 'Research').pop(); if (r) r.click(); })()`);
+        await pause(10_000);
+        return { ...arrival, panPeak, panGrowth: (atEnd ?? 0) - (atStart ?? 0), overview: (await rendererMb()) ?? 0 };
     } finally {
         await ended(proc);
         await gw.close();
@@ -344,20 +370,25 @@ async function chromiumRun(r: Research): Promise<{ renderer: number; heap: numbe
 test.describe('memory budget: a phone opens a research of 1200 people with ~100 MB of photos', () => {
     test.describe.configure({ mode: 'serial' });
 
-    test('Chromium: the renderer and the JS heap stay within the budget (two runs, the smaller counts)', async () => {
+    test('Chromium: the renderer and the JS heap stay within the budget, also while the tree is moved and zoomed (two runs, the smaller counts)', async () => {
         test.skip(process.platform !== 'linux', 'the renderer\'s own memory is read from /proc (CI, Linux)');
         test.setTimeout(600_000);
         const r = theResearch();
         expect(r.bytes).toBeGreaterThan(90 * 1024 * 1024);
-        const runs: { renderer: number; heap: number }[] = [];
+        const runs: Awaited<ReturnType<typeof chromiumRun>>[] = [];
         for (let i = 0; i < 2; i++) runs.push(await chromiumRun(r));
         const renderer = Math.min(...runs.map(x => x.renderer));
         const heap = Math.min(...runs.map(x => x.heap));
-        console.log(`memory budget (Chromium): renderer peak ${runs.map(x => x.renderer).join(' / ')} MB, heap peak ${runs.map(x => x.heap).join(' / ')} MB`);
+        const panPeak = Math.min(...runs.map(x => x.panPeak));
+        const panGrowth = Math.min(...runs.map(x => x.panGrowth));
+        console.log(`memory budget (Chromium): renderer peak ${runs.map(x => x.renderer).join(' / ')} MB, heap peak ${runs.map(x => x.heap).join(' / ')} MB; `
+            + `moving the tree: peak ${runs.map(x => x.panPeak).join(' / ')} MB, growth ${runs.map(x => x.panGrowth).join(' / ')} MB; overview after ${runs.map(x => x.overview).join(' / ')} MB`);
         test.info().annotations.push({ type: 'memory', description: `renderer ${renderer} MB (≤ ${CHROMIUM_RENDERER_BUDGET_MB}), heap ${heap} MB (≤ ${CHROMIUM_HEAP_BUDGET_MB})` });
         expect(renderer, 'renderer memory peak (MB)').toBeGreaterThan(0);
         expect(renderer, 'renderer memory peak (MB)').toBeLessThanOrEqual(CHROMIUM_RENDERER_BUDGET_MB);
         expect(heap, 'JS heap peak (MB)').toBeLessThanOrEqual(CHROMIUM_HEAP_BUDGET_MB);
+        expect(panPeak, 'renderer peak while the tree moves (MB)').toBeLessThanOrEqual(CHROMIUM_RENDERER_BUDGET_MB);
+        expect(panGrowth, 'renderer growth while the tree moves (MB)').toBeLessThanOrEqual(PAN_GROWTH_BUDGET_MB);
     });
 
     // ---------- WebKit (macOS): the WebContent footprint ----------
