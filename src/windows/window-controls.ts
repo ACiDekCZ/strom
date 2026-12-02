@@ -29,6 +29,11 @@ import { overviewSectionLabel } from '../ui/live-section-edit.js';
 import {
     canOpenWindows, onWindowOfferChange, openInNewWindow, setViewModeCheck, setWindowControlsRefresher, setWindowOpener,
 } from './window-open.js';
+import { putToast } from '../ui/toast.js';
+import { onResearchOverviewOpened } from '../ui/research-overview-ui.js';
+import { forgetLayout, layoutListLabel, readLayout, restoreLayout } from './window-layout.js';
+import { WindowRestore } from './window-restore.js';
+import { watchScreens } from './window-screens.js';
 
 /** From this many satellites the menu warns about memory (§4 "Many windows"). */
 export const MANY_WINDOWS = 5;
@@ -43,6 +48,10 @@ export const MANY_TOAST_MS = 6000;
 export const WINDOW_VIEWS: readonly SatelliteKind[] = ['family', 'descendants', 'timeline', 'fan', 'map', 'table'];
 
 let registry: WindowRegistry | null = null;
+/** The remembered windows' restore (spec 162; null before initWindowControls). */
+let restore: WindowRestore | null = null;
+/** The restore opens a window now (not "another way": its bar stays). */
+let restoring = false;
 let menu: HTMLElement | null = null;
 let ctxMenu: { el: HTMLElement; anchor: HTMLElement } | null = null;
 /** Windows whose "Bring to front" the browser did not honour (said under their row while the menu is open). */
@@ -92,6 +101,85 @@ function openWindow(kind: SatelliteKind, initial?: unknown, section?: OverviewSe
         return;
     }
     if (before >= MANY_WINDOWS) UI.showToast(strings.win.manyWindows(registry.size), MANY_TOAST_MS, { notice: true, kind: 'window-many' });
+    // The whole overview in its window: the tree's remembered sections come with it (spec 162).
+    if (kind === 'overview' && !section) restore?.openSections();
+}
+
+/** The open tree's id as the registry has it. */
+function currentTreeId(): string | null {
+    return DataManager.getCurrentTreeId?.() ?? null;
+}
+
+/** The restore's side in the main window. */
+function makeRestore(reg: WindowRegistry): WindowRestore {
+    return new WindowRestore({
+        treeId: currentTreeId,
+        running: () => reg.list().map(e => ({ kind: e.kind, ...(e.section ? { section: e.section } : {}), treeId: e.treeId })),
+        canOverview: () => UI.canOpenResearchOverview(),
+        geometry: () => reg.geometryNow(),
+        screens: () => reg.screensNow(),
+        open: (w, place) => {
+            if (!canOpenWindows()) return null;
+            if (w.kind === 'overview' && w.section) UI.noteSectionWindowOpening(w.section);
+            restoring = true;
+            try {
+                return reg.openSatellite(w.kind, windowStartState(w.kind), w.section ?? null, place);
+            } finally {
+                restoring = false;
+            }
+        },
+        label: (k, sec) => windowKindLabel(k, sec),
+        toast: (m, ms, opts) => putToast(m, ms, opts),
+    });
+}
+
+/** The main window's group "Window layout" (spec 162 §2): its windows, "Restore windows (N)", "Forget the layout". */
+function layoutSection(): HTMLElement | null {
+    const treeId = currentTreeId();
+    const layout = readLayout(treeId);
+    if (!treeId || !layout || !registry) return null;
+    const reg = registry;
+    const W = strings.win;
+    const wrap = el('div', 'view-window-layout');
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-labelledby', 'view-window-layout-head');
+    const head = el('div', 'view-window-head', W.layoutGroup);
+    head.id = 'view-window-layout-head';
+    wrap.appendChild(head);
+    const sum = layoutListLabel(layout.windows, (k, sec) => windowKindLabel(k, sec), W.restoreMore);
+    wrap.appendChild(el('div', 'view-window-layout-sum', W.layoutSummary(sum, layout.windows.length)));
+    const missing = restore?.missing(treeId) ?? [];
+    if (missing.length) {
+        const again = el('button', 'view-window-item');
+        again.type = 'button';
+        again.setAttribute('role', 'menuitem');
+        again.dataset.key = 'layout:restore';
+        again.appendChild(el('span', 'view-window-item-label', W.restoreWindows(missing.length)));
+        again.addEventListener('click', () => {
+            closeMenu(false);
+            restore?.restoreFromClick();
+        });
+        wrap.appendChild(again);
+    }
+    const forget = el('button', 'view-window-item');
+    forget.type = 'button';
+    forget.setAttribute('role', 'menuitem');
+    forget.dataset.key = 'layout:forget';
+    forget.appendChild(el('span', 'view-window-item-label', W.forgetLayout));
+    forget.addEventListener('click', () => {
+        const old = forgetLayout(treeId);
+        restore?.hide();
+        reg.layoutChanged();
+        closeMenu(true);
+        if (!old) return;
+        putToast(W.layoutForgotten, BLOCKED_TOAST_MS, {
+            kind: 'win-layout-forgotten',
+            action: { label: strings.undo.undo, run: () => { restoreLayout(treeId, old); reg.layoutChanged(); } },
+        });
+    });
+    wrap.appendChild(forget);
+    wrap.appendChild(el('div', 'view-window-sep'));
+    return wrap;
 }
 
 // ---- ⧉ and the indicator ----
@@ -259,6 +347,8 @@ function renderMenu(): void {
     menu.innerHTML = '';
     const list = registry.list();
     if (list.length) menu.appendChild(windowsSection(list));
+    const layout = layoutSection();
+    if (layout) menu.appendChild(layout);
     const head = el('div', 'view-window-head', W.openInNewWindow);
     menu.appendChild(head);
     const current = TreeRenderer.getViewMode();
@@ -505,12 +595,34 @@ export function initWindowControls(reg: WindowRegistry): void {
         });
     }
     wireSegment();
+    restore = makeRestore(reg);
+    let size = reg.size;
     reg.onChange(() => {
         // A window gone: its failed focus is no longer said.
         const ids = new Set(reg.list().map(w => w.id));
         for (const id of [...focusFailed]) if (!ids.has(id)) focusFailed.delete(id);
+        // A window opened another way (⧉, Ctrl/⌘+click, a satellite's ⧉): the restore bar goes (D4).
+        if (reg.size > size && !restoring) restore?.otherOpened();
+        size = reg.size;
         refresh();
     });
+    reg.onLayoutChange(() => { if (menu) renderMenu(); });
+    // The remembered windows after the start and after a switch of the tree (spec 162 §1).
+    let restoreTree = currentTreeId();
+    if (canOpenWindows()) {
+        void watchScreens();
+        restore.start();
+    }
+    // A switch from the tree switcher says data-changed, a new or imported tree tree-switched: the tree's id decides.
+    const treeMaybeSwitched = (): void => {
+        const now = currentTreeId();
+        if (now === restoreTree) return;
+        restoreTree = now;
+        if (canOpenWindows()) restore?.start();
+    };
+    window.addEventListener('strom:tree-switched', treeMaybeSwitched);
+    window.addEventListener('strom:data-changed', treeMaybeSwitched);
+    onResearchOverviewOpened(() => { if (canOpenWindows()) restore?.openSections(); });
     onWindowOfferChange(refresh);
     // The indicator's words or number follow the width (1280 px).
     let wide = window.innerWidth >= INDICATOR_TEXT_MIN_WIDTH;

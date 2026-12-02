@@ -53,6 +53,12 @@ async function openSatellite(context: BrowserContext, treeId: string, kind: stri
 const segment = (page: Page) => page.locator('.sat-header .sat-view-segment');
 const viewBtn = (page: Page) => page.locator('.sat-header .sat-view-btn');
 const another = (page: Page) => page.locator('.sat-header .sat-another');
+/** ⧉'s menu (spec 162): its "Open another window". */
+const anotherItem = (page: Page) => page.locator('.sat-window-menu [data-key="another"]');
+async function clickAnother(page: Page): Promise<void> {
+    await another(page).click();
+    await anotherItem(page).click();
+}
 const viewOf = (page: Page) => page.evaluate(() => window.Strom.TreeRenderer.getViewMode());
 
 /** Open the main window's ⧉ menu: its rows of open windows ("{view} · {tree}"). */
@@ -174,14 +180,18 @@ test.describe('the view switcher', () => {
     });
 });
 
-test.describe('⧉ Open another window', () => {
+test.describe('⧉ Open another window (in ⧉\'s menu)', () => {
     test('opens a third window of the same view with this window\'s state; the main window lists it and brings it forward by its name', async ({ page, context }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const treeId = await openMain(page, context);
         const sat = await openSatellite(context, treeId, 'descendants', 'sv03aa');
         await expect(another(sat)).toBeVisible();
         await expect(another(sat)).toBeEnabled();
-        await expect(another(sat)).toHaveAccessibleName('Open another window');
+        await expect(another(sat)).toHaveAccessibleName('Window menu');
+        await another(sat).click();
+        await expect(sat.locator('.sat-window-menu [role="menuitem"]')).toHaveText(['Open another window', 'Remember this window']);
+        await sat.keyboard.press('Escape');
+        await expect(sat.locator('.sat-window-menu')).toHaveCount(0);
         // As large as the main window's ⧉ (T54 H15).
         expect((await another(sat).boundingBox())!.width).toBe(30);
 
@@ -189,7 +199,8 @@ test.describe('⧉ Open another window', () => {
         await sat.evaluate(() => window.Strom.TreeRenderer.setFocus('e' as never));
         await expect.poll(() => sat.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe('e');
 
-        const [third] = await Promise.all([sat.waitForEvent('popup'), another(sat).click()]);
+        await another(sat).click();
+        const [third] = await Promise.all([sat.waitForEvent('popup'), anotherItem(sat).click()]);
         await third.waitForLoadState('domcontentloaded');
         expect(new URL(third.url()).searchParams.get('okno')).toBe('descendants');
         await expect(third.locator('.sat-header-title')).toHaveText('Kmínek');
@@ -222,21 +233,25 @@ test.describe('⧉ Open another window', () => {
         const treeId = await openMain(page, context);
         const sat = await openSatellite(context, treeId, 'map', 'sv04aa');
         await sat.evaluate(() => { window.open = (() => null) as unknown as typeof window.open; });
-        await another(sat).click();
+        await clickAnother(sat);
         const toast = sat.locator('.toast', { hasText: 'The browser blocked the new window.' });
         await expect(toast).toBeVisible();
         await expect(toast.getByRole('button', { name: 'Try again' })).toBeVisible();
         await sat.close();
     });
 
-    test('without the main window ⧉ is disabled and says why', async ({ page, context }) => {
+    test('without the main window ⧉\'s items are unavailable and say why', async ({ page, context }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const treeId = await openMain(page, context);
         const sat = await openSatellite(context, treeId, 'fan', 'sv05aa');
         await expect(another(sat)).toBeEnabled();
+        await another(sat).click();
+        await expect(anotherItem(sat)).not.toHaveAttribute('aria-disabled', 'true');
         await page.close();
-        await expect(another(sat)).toBeDisabled({ timeout: 4500 });
-        await expect(another(sat)).toHaveAttribute('title', /The main window is closed · as of \d{1,2}:\d{2}.*, read-only/);
+        // The open menu follows the window's connection.
+        await expect(anotherItem(sat)).toHaveAttribute('aria-disabled', 'true', { timeout: 4500 });
+        await expect(anotherItem(sat)).toHaveAttribute('title', /The main window is closed · as of \d{1,2}:\d{2}.*, read-only/);
+        await expect(sat.locator('.sat-window-menu [data-key="remember"]')).toHaveAttribute('title', 'The window cannot be remembered without the main window.');
         await sat.close();
     });
 });
@@ -249,7 +264,7 @@ test.describe('the header fits (de)', () => {
             const treeId = await openMain(page, context, LONG_NAME);
             const sat = await openSatellite(context, treeId, 'descendants', `sv1${width}`, { width, height: 700 });
             await expect(sat.locator('.sat-follow')).toHaveAttribute('aria-label', 'Gewählte Person zwischen Fenstern. Aus anderen Fenstern: wechseln.');
-            await expect(another(sat)).toHaveAccessibleName('Weiteres Fenster öffnen');
+            await expect(another(sat)).toHaveAccessibleName('Fenstermenü');
             if (width >= 960) await expect(segment(sat)).toBeVisible();
             else await expect(viewBtn(sat)).toBeVisible();
             // "Gewählte Person:" from 1280 px (spec 110 §1), the mode in words beside its icon; a phone width keeps the icon alone.

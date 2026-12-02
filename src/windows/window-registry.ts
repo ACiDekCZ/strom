@@ -27,6 +27,8 @@ import { WindowBus, answerWhenFocused, FOCUS_WAIT_MS, type MessageOf, type Windo
 import { newWindowId, overviewSectionKey, satelliteUrl, satelliteWindowName, type OverviewSectionKey, type SatelliteKind } from './window-role.js';
 import { placeSectionWindow, rememberSectionBounds } from './section-window-place.js';
 import { parseAgentFollow, type AgentFollow } from './agent-follow-state.js';
+import { forgetWindow, readLayoutWindow, rememberWindow, rememberedKeys, rememberedWindow } from './window-layout.js';
+import { placeRemembered, screensNow, type ScreensNow, type WindowPlace } from './window-screens.js';
 
 /** What the registry needs of the main window (DataManager's by default; a test passes its own). */
 export interface MainWindowHost {
@@ -216,6 +218,8 @@ export interface WindowRegistryOptions {
     /** window.open (a test passes its own). */
     openWindow?: (url: string, name: string, features: string) => Window | null;
     geometry?: () => ScreenGeometry | null;
+    /** The screens and the Window Management permission as read (spec 162 §3; a test passes its own). */
+    screens?: () => ScreensNow;
 }
 
 /** Patches go out at most this often (a burst of changes, e.g. Undo ×10, makes one). */
@@ -254,6 +258,8 @@ export class WindowRegistry {
     private readonly host: MainWindowHost;
     private readonly openWindowFn: (url: string, name: string, features: string) => Window | null;
     private readonly geometry: () => ScreenGeometry | null;
+    private readonly screens: () => ScreensNow;
+    private readonly layoutListeners = new Set<() => void>();
     private readonly entries = new Map<string, Entry>();
     private readonly spawned = new Map<string, Spawned>();
     private readonly changeListeners = new Set<() => void>();
@@ -307,6 +313,7 @@ export class WindowRegistry {
         this.host = opts.host ?? dataManagerHost();
         this.openWindowFn = opts.openWindow ?? ((url, name, features) => (typeof window !== 'undefined' ? window.open(url, name, features) : null));
         this.geometry = opts.geometry ?? currentGeometry;
+        this.screens = opts.screens ?? screensNow;
         // Pooled images' bytes for the satellites (they keep no storage, no key); what they hold of the pool, for its cleanup.
         publishPoolSource({ blobs: ids => loadImageBlobs(ids), hold: holdSatelliteImages });
     }
@@ -329,6 +336,7 @@ export class WindowRegistry {
             b.on('undo', () => { this.host.undo(); this.sync(); }),
             b.on('redo', () => { this.host.redo(); this.sync(); }),
             b.on('bye', m => this.onBye(m)),
+            b.on('remember', m => this.onRemember(m)),
             b.on('seen', m => this.onSeen(m.windowId || m.from, m.visible)),
             b.on('view', m => this.onView(m)),
             b.on('spawn', m => this.onSpawn(m)),
@@ -411,15 +419,13 @@ export class WindowRegistry {
      * browser blocks a window opened later). Returns the window's id, or null
      * when the browser blocked it (§4d: the caller says so and offers a retry).
      * `section`: the overview's window of that one section (spec 161), 480 × 800 or where it last stood.
+     * A remembered window of the kind (spec 162) opens where it was remembered; `place` puts it elsewhere.
      */
-    openSatellite(kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null): string | null {
+    openSatellite(kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null, place?: WindowPlace): string | null {
         const id = newWindowId();
-        const size = DEFAULT_WINDOW_SIZE[kind];
-        const g = this.geometry();
         const sec = kind === 'overview' && section ? section : null;
-        const place = sec ? placeSectionWindow(sec, g, this.entries.size)
-            : g ? placeNextTo(size.width, size.height, g, this.entries.size) : { left: 0, top: 0, ...size };
-        const features = `popup,width=${place.width},height=${place.height},left=${place.left},top=${place.top}`;
+        const at = place ?? this.placeOf(kind, sec);
+        const features = `popup,width=${at.width},height=${at.height},left=${at.left},top=${at.top}`;
         let win: Window | null = null;
         try {
             win = this.openWindowFn(satelliteUrl(kind, this.host.treeId(), id, sec), satelliteWindowName(id), features);
@@ -432,6 +438,49 @@ export class WindowRegistry {
         });
         this.emitChange();
         return id;
+    }
+
+    /**
+     * Where a new window of `kind` opens: where it was remembered (spec 162:
+     * whole on its screen, else on this one), else a section's window where it
+     * last stood or beside this window, any other beside this window.
+     */
+    placeOf(kind: SatelliteKind, section: OverviewSectionKey | null): WindowPlace {
+        const size = DEFAULT_WINDOW_SIZE[kind];
+        const g = this.geometry();
+        const kept = g ? rememberedWindow(this.host.treeId(), kind, section) : null;
+        if (g && kept) {
+            const at = placeRemembered(kept, g, this.screens()).place;
+            // One of the same kind open already (there): the next a step down and right of it.
+            const same = [...this.entries.values()].filter(e => e.kind === kind && (e.section ?? null) === section).length;
+            return same ? { ...at, left: at.left + 30 * same, top: at.top + 30 * same } : at;
+        }
+        return section ? placeSectionWindow(section, g, this.entries.size)
+            : g ? placeNextTo(size.width, size.height, g, this.entries.size) : { left: 0, top: 0, ...size };
+    }
+
+    /** The main window's screen now (null: none, a test). */
+    geometryNow(): ScreenGeometry | null {
+        return this.geometry();
+    }
+
+    /** The screens and the permission as read (spec 162 §3). */
+    screensNow(): ScreensNow {
+        return this.screens();
+    }
+
+        /** Listen to changes of the remembered windows (spec 162). Returns the unsubscribe. */
+    onLayoutChange(cb: () => void): () => void {
+        this.layoutListeners.add(cb);
+        return () => { this.layoutListeners.delete(cb); };
+    }
+
+    /** The remembered windows changed (here, or from a satellite): the satellites hear it in the status. */
+    layoutChanged(): void {
+        this.postStatus(false);
+        for (const cb of [...this.layoutListeners]) {
+            try { cb(); } catch (err) { console.error('layout listener failed', err); }
+        }
     }
 
     /**
@@ -786,6 +835,7 @@ export class WindowRegistry {
             undoOpen: this.host.canUndo() && !(this.host.undoLocked?.('undo') ?? this.host.readOnly()),
             redoOpen: this.host.canRedo() && !(this.host.undoLocked?.('redo') ?? this.host.readOnly()),
             windows: [...this.entries.keys()],
+            remembered: rememberedKeys(treeId),
             agentRev: this.agentRev,
             ...this.agentsField(),
             ...(this.host.followingAgent?.() ? { followingAgent: true } : {}),
@@ -930,6 +980,32 @@ export class WindowRegistry {
         this.sendEnded(id);
         if (!this.dropEntry(id)) return;
         this.emitChange();
+    }
+
+    /** A satellite's "Remember this window" / "Forget this window" (spec 162): written to its tree's layout. */
+    private onRemember(m: MessageOf<'remember'>): void {
+        const id = m.windowId || m.from;
+        const treeId = m.treeId ?? this.entries.get(id)?.treeId ?? this.host.treeId();
+        const section = m.kind === 'overview' ? overviewSectionKey(m.section) : null;
+        let ok = false;
+        let remembered = false;
+        if (treeId) {
+            if (m.forget) {
+                forgetWindow(treeId, m.kind, section);
+                ok = true;
+            } else {
+                const win = readLayoutWindow({ kind: m.kind, section, bounds: m.bounds, inner: m.inner, screen: m.screen });
+                if (win) {
+                    rememberWindow(treeId, win);
+                    ok = true;
+                    remembered = true;
+                }
+            }
+        }
+        if (!ok) remembered = rememberedWindow(treeId, m.kind, section) !== null;
+        // The status first: the window's menu says "again" by the time it hears the result.
+        if (ok) this.layoutChanged();
+        this.send({ type: 'remember-result', to: m.from, reqId: m.reqId, ok, remembered });
     }
 
     private handleSelect(m: MessageOf<'select'>): void {

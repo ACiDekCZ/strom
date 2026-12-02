@@ -60,6 +60,7 @@ import { windowTitle } from './windows/window-title.js';
 import { overviewSectionLabel } from './ui/live-section-edit.js';
 import { mountSatHeader, SAT_VIEWS } from './windows/sat-header.js';
 import { followSatelliteView, openAnotherWindow, openSectionFromSatellite } from './windows/sat-views.js';
+import { attachWindowMenu, rememberDeps } from './windows/window-menu.js';
 import { currentSystem, isDesktopSystem, setWindowControlsRefresher } from './windows/window-open.js';
 import type { SatelliteClient } from './windows/satellite.js';
 import { wirePreviewBackfill } from './ui/preview-backfill.js';
@@ -407,6 +408,7 @@ function startSatelliteWindow(params: SatelliteParams, debugOptions: DebugOption
                 if (client.connection === 'main-closed') return strings.win.mainClosed(formatLiveClock(client.lastHeardAt, Date.now(), getCurrentLanguage()));
                 return client.connection === 'connected' && client.hasTree ? '' : strings.win.openAnother;
             },
+            remember: rememberDeps(client, window, (t) => UI.showToast(t, SWITCHED_TOAST_MS)),
         } : {}),
         undo: () => UI.performUndo(),
         redo: () => UI.performRedo(),
@@ -576,12 +578,24 @@ function startSatelliteWindow(params: SatelliteParams, debugOptions: DebugOption
  * window; it never follows the research, asks its bridge or writes the
  * tree's storage (only "⋯ Edit panel" keeps its choice, as everywhere).
  */
+/** ⧉ of the overview's (or a section's) window head: its menu "Remember this window" (spec 162). */
+function overviewWindowMenuButton(client: SatelliteClient): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sat-icon-btn sat-another sat-window-btn';
+    btn.innerHTML = '<span aria-hidden="true">⧉</span>';
+    const menu = attachWindowMenu(document, btn, rememberDeps(client, window, (t) => UI.showToast(t, SWITCHED_TOAST_MS)));
+    for (const ev of ['status', 'connection'] as const) client.on(ev, () => menu.refresh());
+    return btn;
+}
+
 function startOverviewWindow(params: SatelliteParams): void {
     document.documentElement.classList.add('window-satellite', 'window-overview');
     satelliteKind = params.kind;
     guardOverviewWindowNetwork();
     const client = startSatelliteClient(params);
     satelliteClient = client;
+    const windowMenuBtn = isDesktopSystem(currentSystem()) ? overviewWindowMenuButton(client) : null;
     const view = startOverviewWindowView(UI, {
         send: (action, args) => client.researchAction(action, args),
         ask: (action, args, waitMs) => client.researchActionResult(action, args, waitMs),
@@ -599,6 +613,8 @@ function startOverviewWindow(params: SatelliteParams): void {
         // One section of the overview in this window (spec 161), or the whole one, which opens its sections in windows.
         section: () => client.section,
         spawnSection: (key, state) => openSectionFromSatellite(client, key, state),
+        // ⧉ "Remember this window" (spec 162), on a computer's system.
+        ...(windowMenuBtn ? { windowMenu: () => windowMenuBtn } : {}),
     });
     if (client.section) document.documentElement.classList.add('window-overview-section');
     client.on('research-state', (raw) => {

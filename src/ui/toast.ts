@@ -24,8 +24,12 @@ import { watchToasts, whenFree, cancelWaiting, reconcile } from '../toast-slot.j
 /** How a message shows (UI.showToast). */
 export interface ToastOptions {
     title?: string;
+    /** A quiet sentence under the message (`.toast-note`, the restore bar's "one window per click", spec 162). */
+    note?: string;
     spinner?: boolean;
     closable?: boolean;
+    /** The × button's name (default "Close"). */
+    closeLabel?: string;
     kind?: string;
     /**
      * `research`: the action opens the research's terminal (its mark); `ai`: an agent works there too (without
@@ -124,6 +128,12 @@ function fillToast(toast: HTMLElement, message: string, opts: ToastOptions, onAc
         title.className = 'toast-title';
         title.textContent = opts.title;
         body.append(title, document.createTextNode(message));
+        if (opts.note) body.append(toastNote(opts.note));
+        toast.appendChild(body);
+    } else if (opts.note) {
+        const body = document.createElement('span');
+        body.className = 'toast-body';
+        body.append(document.createTextNode(message), toastNote(opts.note));
         toast.appendChild(body);
     } else {
         toast.appendChild(document.createTextNode(message));
@@ -159,12 +169,28 @@ function fillToast(toast: HTMLElement, message: string, opts: ToastOptions, onAc
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'toast-close';
-        close.setAttribute('aria-label', strings.buttons.close);
+        close.setAttribute('aria-label', opts.closeLabel ?? strings.buttons.close);
         close.innerHTML = '&times;';
         close.onclick = () => fadeOut(toast);
         toast.classList.add('toast--closable');
         toast.appendChild(close);
+        // Esc with the focus in a closable toast closes it as × does (spec 162 §1).
+        toast.onkeydown = (e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            fadeOut(toast);
+        };
+    } else {
+        toast.onkeydown = null;
     }
+}
+
+function toastNote(text: string): HTMLElement {
+    const note = document.createElement('span');
+    note.className = 'toast-note';
+    note.textContent = text;
+    return note;
 }
 
 // ==================== WORK IN THE TOAST (§4) ====================

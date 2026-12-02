@@ -95,6 +95,8 @@ export interface OverviewWindowHost extends OverviewWindowStateActions {
     section?(): OverviewSectionKey | null;
     /** Open a section's own window from this one (spec 161 K1.4; a click's handler; the block said here). Absent: none. */
     spawnSection?(key: OverviewSectionKey, state: unknown): void;
+    /** ⧉ of the window's head (spec 162: Remember this window). */
+    windowMenu?(): HTMLElement | null;
 }
 
 /** The sections in windows of their own, as the main window's snapshot says them (spec 161 §3). */
@@ -621,6 +623,7 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
     setOverviewOwnWindow({
         treeName,
         section: () => ownSection,
+        windowMenu: () => host?.windowMenu?.() ?? null,
         hover: (id) => port.send('hover-person', { personId: id }),
         frozenAt: () => {
             const sc = screen();

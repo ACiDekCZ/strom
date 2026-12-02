@@ -17083,6 +17083,9 @@
         .view-window-item-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .view-window-item-note { flex: none; font-size: 11.5px; color: var(--text-faint); }
         .view-window-item-icon { flex: none; font-size: 14px; color: var(--text-light); }
+        /* "Window layout" (spec 162 §2): the remembered windows, Restore windows (N), Forget the layout. */
+        .view-window-layout { display: flex; flex-direction: column; }
+        .view-window-layout-sum { padding: 0 12px 4px; font-size: 12px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; }
         .view-window-menu :is(.view-window-front, .view-window-close, .view-window-closeall, .view-window-item):focus-visible {
             outline: none; background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--primary);
         }
@@ -22855,6 +22858,9 @@
         }
         .toast-body { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
         .toast-title { font-size: 14px; font-weight: 600; }
+        /* The restore bar (spec 162 §1): its lead, under it quietly "one window per click". */
+        .toast[data-kind="win-restore"] > .toast-body { flex: 0 1 auto; min-width: 0; font-size: inherit; }
+        .toast-note { display: block; margin-top: 2px; line-height: 1.4; max-width: 60ch; font-size: 12.5px; opacity: .8; }
         .toast--rich > .busy-spin { margin-top: 2px; }
         /* The one working state (src/ui/busy.ts, waiting buttons §1.3): the one spinner, the idle / working / done
            words in one grid cell (the width never changes), the end's sentence under the element. Working is not
@@ -26561,6 +26567,8 @@
         .research-overview__head--window .research-overview__title { font-size: 15px; font-weight: 600; }
         .research-overview__head--window > .live-follow-btn,
         .research-overview__head--window > .research-overview__more { width: 32px; height: 32px; }
+        /* ⧉ "Remember this window" (spec 162) as in a view's window. */
+        .research-overview__head--window > .sat-window-btn { flex: none; }
         /* Two classes: dialogs style every button. */
         .research-overview__head--window > .research-overview__stop,
         .research-overview__head--window > .research-overview__follow-live {
@@ -26609,7 +26617,8 @@
         /* A touch screen: 44px tall targets in the head. */
         @media (pointer: coarse) {
             .research-overview__head--window > .live-follow-btn,
-            .research-overview__head--window > .research-overview__more { width: 44px; height: 44px; }
+            .research-overview__head--window > .research-overview__more,
+            .research-overview__head--window > .sat-window-btn { width: 44px; height: 44px; }
             .research-overview__head--window > .research-overview__stop,
             .research-overview__head--window > .research-overview__follow-live { height: 44px; }
         }

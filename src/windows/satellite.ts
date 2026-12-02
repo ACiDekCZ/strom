@@ -17,6 +17,7 @@
  *   heartbeat may be slowed down by the browser).
  */
 
+import { layoutKey } from './window-layout.js';
 import { findPoolSource, type PoolSource } from './window-images.js';
 import { noteOwnImages, noteImageMeta } from '../image-meta.js';
 import { treeImages } from '../image-intern.js';
@@ -387,6 +388,7 @@ export class SatelliteClient {
             b.on('close', () => { this.emit('close', {}); this.closeSelf(); }),
             b.on('research-menu', m => this.menuWaiters.get(m.reqId)?.(Array.isArray(m.items) ? m.items : [])),
             b.on('research-action-result', m => this.actionWaiters.get(m.reqId)?.(m.result)),
+            b.on('remember-result', m => { if (m.to === this.windowId) this.actionWaiters.get(m.reqId)?.(m.ok); }),
             b.on('research-state', m => { if (!this.mainId || m.from === this.mainId) this.emit('research-state', m.state); }),
             b.on('agent-state', m => { if (!this.mainId || m.from === this.mainId) this.emit('agent-state', m.state); }),
             b.on('fan-rod-colors', m => {
@@ -559,6 +561,33 @@ export class SatelliteClient {
             this.actionWaiters.set(reqId, (result) => { clearTimeout(timer); this.actionWaiters.delete(reqId); resolve(result); });
             this.bus.post({ type: 'research-action', action, args, reqId, treeId: this._treeId });
         });
+    }
+
+    /**
+     * "Remember this window" (again), or with `forget` "Forget this window"
+     * (spec 162): the main window keeps it in the tree's layout. True when it
+     * was written; false without the main window or its answer.
+     */
+    remember(forget: boolean, extra: { inner?: { width: number; height: number }; screen?: unknown } = {}, waitMs = 2000): Promise<boolean> {
+        if (this._connection !== 'connected') return Promise.resolve(false);
+        const reqId = `${this.windowId}:r${++this.menuReqs}`;
+        const bounds = this.bounds();
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => { this.actionWaiters.delete(reqId); resolve(false); }, waitMs);
+            this.actionWaiters.set(reqId, (ok) => { clearTimeout(timer); this.actionWaiters.delete(reqId); resolve(ok === true); });
+            this.bus.post({
+                type: 'remember', windowId: this.windowId, reqId, kind: this._kind, treeId: this._treeId,
+                ...(this.section ? { section: this.section } : {}),
+                ...(forget ? { forget: true as const } : { ...(bounds ? { bounds } : {}), ...extra }),
+            });
+        });
+    }
+
+    /** This window's kind (and section) is remembered for the main window's tree (its last status). */
+    get remembered(): boolean {
+        const keys = this._status?.remembered;
+        if (!Array.isArray(keys)) return false;
+        return keys.includes(layoutKey(this._kind, this.section));
     }
 
     // ---- inside ----

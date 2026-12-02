@@ -881,3 +881,60 @@ describe('windows seen (K063)', () => {
         expect(registry.lastSeenAt()).toBe(Date.now());
     });
 });
+
+describe('remembered windows (spec 162)', () => {
+    function memoryStorage(): Storage {
+        const m = new Map<string, string>();
+        return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); }, clear: () => m.clear(), key: () => null, get length() { return m.size; } } as Storage;
+    }
+    beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()); });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('"Remember this window": written for the window\'s tree, the status says it, the answer goes to that window', async () => {
+        const sat = await connect();
+        sat.bus.post({ type: 'remember', windowId: sat.id, reqId: 'r1', kind: 'table', treeId: TREE, bounds: { left: 300, top: 120, width: 820, height: 640 }, inner: { width: 800, height: 580 } });
+        await settle();
+        expect(last(sat.of('remember-result'))).toMatchObject({ to: sat.id, reqId: 'r1', ok: true, remembered: true });
+        expect(last(sat.of('status'))?.remembered).toEqual(['table']);
+        // ⧉ opens a Table where it was remembered, its content's size.
+        registry.openSatellite('table');
+        expect(last(opened)!.features).toBe('popup,width=800,height=580,left=330,top=150');
+    });
+
+    it('a move after remembering is not kept: nothing is written by itself (hello, bye)', async () => {
+        const sat = await connect();
+        sat.bus.post({ type: 'remember', windowId: sat.id, reqId: 'r1', kind: 'table', treeId: TREE, bounds: { left: 300, top: 120, width: 820, height: 640 } });
+        await settle();
+        const before = localStorage.getItem('strom-window-layout');
+        sat.bus.post({ type: 'bye', windowId: sat.id, bounds: { left: 900, top: 500, width: 600, height: 400 } });
+        await settle(1000);
+        expect(localStorage.getItem('strom-window-layout')).toBe(before);
+        registry.openSatellite('table');
+        expect(last(opened)!.features).toBe('popup,width=820,height=640,left=300,top=120');
+    });
+
+    it('"Forget this window": gone from the layout and the status; ⧉ opens it beside this window again', async () => {
+        const sat = await connect();
+        sat.bus.post({ type: 'remember', windowId: sat.id, reqId: 'r1', kind: 'table', treeId: TREE, bounds: { left: 300, top: 120, width: 820, height: 640 } });
+        await settle();
+        sat.bus.post({ type: 'remember', windowId: sat.id, reqId: 'r2', kind: 'table', treeId: TREE, forget: true });
+        await settle();
+        expect(last(sat.of('remember-result'))).toMatchObject({ reqId: 'r2', ok: true, remembered: false });
+        expect(last(sat.of('status'))?.remembered).toEqual([]);
+        sat.bus.post({ type: 'bye', windowId: sat.id });
+        await settle();
+        registry.openSatellite('table');
+        expect(last(opened)!.features).toBe('popup,width=1200,height=800,left=1000,top=0');
+    });
+
+    it('a section\'s remembered place goes before where it last closed', async () => {
+        const sat = listener(hub, 'sec-1');
+        sat.bus.post({ type: 'hello', takesData: true, windowId: 'sec-1', kind: 'overview', section: 'queue', treeId: TREE });
+        await settle();
+        sat.bus.post({ type: 'remember', windowId: 'sec-1', reqId: 'r1', kind: 'overview', section: 'queue', treeId: TREE, bounds: { left: 1500, top: 60, width: 480, height: 800 } });
+        sat.bus.post({ type: 'bye', windowId: 'sec-1', bounds: { left: 100, top: 100, width: 480, height: 800 } });
+        await settle();
+        registry.openSatellite('overview', undefined, 'queue');
+        expect(last(opened)!.features).toBe('popup,width=480,height=800,left=1500,top=60');
+    });
+});

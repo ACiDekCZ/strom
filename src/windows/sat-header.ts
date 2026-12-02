@@ -18,6 +18,7 @@ import { satelliteKindLabel } from './window-title.js';
 import { followModesFor, sendModeAvailable, type FollowMode, type SendMode } from './follow-mode.js';
 import type { MainWindowState, SatelliteConnection } from './satellite.js';
 import { setSelTabLabel } from '../ui/sel-css.js';
+import { attachWindowMenu, type WindowMenu, type WindowMenuDeps } from './window-menu.js';
 
 /** From this window width the view switcher is the view tabs; below it one button with a menu (§2 K2, 2e). */
 export const SAT_SEGMENT_MIN_WIDTH = 960;
@@ -46,8 +47,10 @@ export interface SatHeaderOptions {
     switchView?: (kind: SatelliteKind) => void;
     /** ⧉ "Open another window" (K2; absent: no ⧉). Called in the click's handler. */
     openAnother?: () => void;
-    /** Why ⧉ cannot open a window now ('' = it can; a text = disabled, the text its tooltip). */
+    /** Why ⧉ cannot open a window now ('' = it can; a text = the menu's item unavailable, the text its tooltip). */
     anotherBlocked?: () => string;
+    /** ⧉'s menu's "Remember this window" (spec 162; with openAnother). */
+    remember?: Pick<WindowMenuDeps, 'remembered' | 'canRemember' | 'remember' | 'toast'>;
     undo: () => void;
     redo: () => void;
     /** Undo/Redo's state and tooltips (the toolbar's own refresh, by the button ids). */
@@ -146,14 +149,24 @@ export function mountSatHeader(doc: Document, client: SatHeaderClient, opts: Sat
     redo.innerHTML = REDO_ICON;
     redo.addEventListener('click', () => opts.redo());
 
+    // ⧉: its menu (spec 162): "Open another window", then "Remember this window".
     let another: HTMLButtonElement | null = null;
+    let anotherMenu: WindowMenu | null = null;
     if (opts.openAnother) {
         const open = opts.openAnother;
         another = doc.createElement('button');
         another.type = 'button';
         another.className = 'sat-icon-btn sat-another';
         another.innerHTML = ANOTHER_ICON;
-        another.addEventListener('click', () => { if (!(opts.anotherBlocked?.() ?? '')) open(); });
+        const rem = opts.remember;
+        anotherMenu = attachWindowMenu(doc, another, {
+            openAnother: () => { if (!(opts.anotherBlocked?.() ?? '')) open(); },
+            anotherBlocked: () => opts.anotherBlocked?.() ?? '',
+            remembered: () => rem?.remembered() ?? false,
+            canRemember: () => rem?.canRemember() ?? false,
+            remember: (forget) => rem?.remember(forget) ?? Promise.resolve(false),
+            toast: (t) => rem?.toast(t),
+        });
     }
 
     header.append(title);
@@ -177,10 +190,7 @@ export function mountSatHeader(doc: Document, client: SatHeaderClient, opts: Sat
     };
     const syncAnother = (): void => {
         if (!another) return;
-        const why = opts.anotherBlocked?.() ?? '';
-        another.disabled = !!why;
-        another.setAttribute('aria-label', strings.win.openAnother);
-        another.title = why || strings.win.openAnother;
+        anotherMenu?.refresh();
     };
 
     const sync = (): void => { syncTitle(); syncAnother(); opts.refreshUndoRedo(); };

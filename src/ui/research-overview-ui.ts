@@ -202,8 +202,15 @@ export interface OverviewOwnWindow {
     strip?(): HTMLElement | null;
     /** The window shows this one section alone (spec 161; null or absent: the whole overview). */
     section?(): OverviewSectionKey | null;
+    /** ⧉ of the window's head: its menu "Remember this window" (spec 162; one button, moved into each head drawn). */
+    windowMenu?(): HTMLElement | null;
 }
 let ownWindow: OverviewOwnWindow | null = null;
+/** The overview opened in the main window (spec 162: its remembered sections' windows open too, in the click). */
+let overviewOpenedHook: (() => void) | null = null;
+export function onResearchOverviewOpened(cb: (() => void) | null): void {
+    overviewOpenedHook = cb;
+}
 /** The last card asked to light up from the window (asked once per row, not per mouse move). */
 let ownWindowHovered: PersonId | null = null;
 
@@ -614,6 +621,7 @@ export const researchOverviewMethods = uiModule({
         }
         openedAt = Date.now();
         resetDeviceProgressSeen();
+        try { overviewOpenedHook?.(); } catch (err) { console.error('overview opened hook failed', err); }
         if (overviewMode() !== 'sheet') {
             try { localStorage.setItem(OPEN_KEY, '1'); } catch { /* not kept */ }
         }
@@ -4526,6 +4534,8 @@ export const researchOverviewMethods = uiModule({
             head.appendChild(follow);
         }
         head.appendChild(this.liveSectionMoreButton('research-overview__more', 'overview'));
+        const menu = ownWindow?.windowMenu?.();
+        if (menu) head.appendChild(menu);
         return head;
     },
 
@@ -4550,6 +4560,9 @@ export const researchOverviewMethods = uiModule({
         const line = tree ? strings.win.sectionHeadSub(tree, research) : [L.overviewTitle, research].filter(Boolean).join(' · ');
         titles.appendChild(el('div', 'research-overview__sub')).appendChild(el('span', 'research-overview__name', line)).title = line;
         const meta = head.appendChild(el('span', 'research-overview__sec-meta'));
+        // ⧉ "Remember this window" (spec 162) before the section's "?".
+        const menu = ownWindow?.windowMenu?.();
+        if (menu) head.appendChild(menu);
         const fill = (p: LiveSectionParts): void => {
             setTitle(p.title);
             meta.replaceChildren(...(p.summary ? [p.summary] : []), ...p.extra);

@@ -81,7 +81,7 @@ export function overviewWindowScreen(i: OverviewWindowScreenInput): OverviewWind
  * the main window, Open Strom): it stays usable while everything else is
  * greyed.
  */
-export const OVERVIEW_LOCAL_CONTROLS = '[aria-expanded]:not([aria-haspopup]), .research-overview__more, [data-filter], .sat-strip-btn';
+export const OVERVIEW_LOCAL_CONTROLS = '[aria-expanded]:not([aria-haspopup]), .research-overview__more, [data-filter], .sat-strip-btn, .sat-window-btn';
 
 /** What is greyed: every action (the main window closed), the answers of Awaiting action (the research not running), nothing. */
 export type OverviewGrey = 'all' | 'answers' | null;
