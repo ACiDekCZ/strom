@@ -764,6 +764,7 @@ class TreeRendererClass {
     private renderSeq = 0;
     /** Signature of the last places datalist, to skip rebuilding it unchanged. */
     private placesDatalistSig: string | null = null;
+    private placesDatalistOf: { data: StromData; revision: number; count: number } | null = null;
 
     /** Fan chart: how many ancestor rings to draw (3–10, persisted on the device; older 4–8 values stay). */
     private fanGenerations = readFanSetting(FAN_STORAGE_KEYS.generations, v => {
@@ -4723,7 +4724,15 @@ class TreeRendererClass {
     updatePlacesDatalist(): void {
         const list = document.getElementById('places-datalist');
         if (!list) return;
-        const places = placeList(DataManager.getData());
+        // The tree's places only once per state of the data: every render
+        // walked the whole tree for them (spec 160 U2b).
+        const data = DataManager.getData();
+        const revision = DataManager.getRevision();
+        const seen = this.placesDatalistOf;
+        if (seen && seen.data === data && seen.revision === revision
+            && list.childElementCount === seen.count) return;
+        const places = placeList(data);
+        this.placesDatalistOf = { data, revision, count: places.length };
         // Rebuilding the datalist on every render is wasted DOM work; only
         // refresh it when the place list actually changed.
         const sig = places.map(p => p.display).join('\u0001');
