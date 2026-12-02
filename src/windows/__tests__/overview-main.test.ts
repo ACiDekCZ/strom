@@ -15,7 +15,8 @@ import type { StromData, TreeId } from '../../types.js';
 import { WindowBus, createMemoryHub, type WindowMessage } from '../window-bus.js';
 import { WindowRegistry, dataManagerHost } from '../window-registry.js';
 import { startOverviewMain, type OverviewMain } from '../overview-main.js';
-import { focusOverviewWindow, overviewChanged, overviewInWindow, type OverviewAction } from '../overview-window.js';
+import { focusOverviewWindow, openSectionWindow, overviewChanged, overviewInWindow, sectionWindowsOpen, type OverviewAction } from '../overview-window.js';
+import { SECTION_BOUNDS_KEY, rememberedSectionBounds } from '../section-window-place.js';
 
 const TREE = 'ov-tree' as TreeId;
 
@@ -188,5 +189,75 @@ describe('research-action from the overview window', () => {
         await settle();
         expect(sat.of('research-action-result')).toEqual([expect.objectContaining({ to: sat.id, reqId: 'r1', result: 'saved' })]);
         expect(other.of('research-action-result')).toHaveLength(0);
+    });
+});
+
+describe('sections in windows of their own (spec 161)', () => {
+    let sectionsChanged: Mock<(open: readonly string[], closed: readonly string[]) => void>;
+    let openSection: Mock<(key: string) => void>;
+
+    beforeEach(() => {
+        main.stop();
+        sectionsChanged = vi.fn();
+        openSection = vi.fn();
+        main = startOverviewMain(registry, { state, run, openChanged, sectionsChanged, openSection });
+    });
+
+    async function connectSection(section: 'timeline' | 'queue') {
+        const id = registry.openSatellite('overview', undefined, section)!;
+        const sat = listener(hub, id);
+        sat.bus.post({ type: 'hello', takesData: true, windowId: id, kind: 'overview', treeId: TREE, section });
+        await settle();
+        return { id, ...sat };
+    }
+
+    it('a section\'s window gets the state, but is not the overview\'s window (6g: the overview here stays)', async () => {
+        const sat = await connectSection('timeline');
+        expect(sat.of('research-state').length).toBeGreaterThan(0);
+        expect(overviewInWindow()).toBe(false);
+        expect(openChanged).not.toHaveBeenCalled();
+        expect(sectionWindowsOpen()).toEqual(new Set(['timeline']));
+        expect(registry.list().find(e => e.id === sat.id)?.section).toBe('timeline');
+        expect(sectionsChanged).toHaveBeenLastCalledWith(['timeline'], []);
+    });
+
+    it('closed: said with the section that comes back; the state goes on only while some overview window is open', async () => {
+        const a = await connectSection('timeline');
+        await connectSection('queue');
+        expect(sectionWindowsOpen()).toEqual(new Set(['timeline', 'queue']));
+        a.bus.post({ type: 'bye', windowId: a.id });
+        await settle();
+        expect(sectionsChanged).toHaveBeenLastCalledWith(['queue'], ['timeline']);
+        expect(sectionWindowsOpen()).toEqual(new Set(['queue']));
+    });
+
+    it('Open in a window: the open one to the front, else a new one (one window per section, K1.4)', async () => {
+        openSectionWindow('queue');
+        expect(openSection).toHaveBeenCalledWith('queue');
+        const q = await connectSection('queue');
+        focused.length = 0;
+        openSectionWindow('queue');
+        expect(openSection).toHaveBeenCalledTimes(1);
+        expect(focused).toEqual([q.id]);
+    });
+
+    it('a second window of the same section (two clicks in two windows): it closes, the first comes forward', async () => {
+        const first = await connectSection('timeline');
+        focused.length = 0;
+        const second = await connectSection('timeline');
+        expect(registry.list().map(e => e.id)).toEqual([first.id]);
+        expect(focused).toEqual([first.id]);
+        expect(second.of('research-state')).toHaveLength(0);
+    });
+
+    it('a section\'s window closing where it stood: its place kept for the next one', async () => {
+        const data = new Map<string, string>();
+        vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } });
+        const a = await connectSection('queue');
+        a.bus.post({ type: 'bye', windowId: a.id, bounds: { left: 40, top: 60, width: 500, height: 820 } });
+        await settle();
+        expect(rememberedSectionBounds('queue')).toEqual({ left: 40, top: 60, width: 500, height: 820 });
+        expect(data.has(SECTION_BOUNDS_KEY)).toBe(true);
+        vi.unstubAllGlobals();
     });
 });

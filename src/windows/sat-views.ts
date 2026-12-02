@@ -16,7 +16,8 @@ import { UI } from '../ui.js';
 import { strings } from '../strings.js';
 import { TreeRenderer } from '../renderer.js';
 import type { SatelliteClient } from './satellite.js';
-import { newWindowId, satelliteUrl, satelliteWindowName, type SatelliteKind } from './window-role.js';
+import { newWindowId, satelliteUrl, satelliteWindowName, type OverviewSectionKey, type SatelliteKind } from './window-role.js';
+import { placeSectionWindow } from './section-window-place.js';
 import { DEFAULT_WINDOW_SIZE, currentGeometry, placeNextTo, type ScreenGeometry } from './window-registry.js';
 import { BLOCKED_TOAST_MS, MANY_TOAST_MS, MANY_WINDOWS } from './window-controls.js';
 import { windowStartState } from './window-start.js';
@@ -88,6 +89,40 @@ export function openWindowFromSatellite(client: SatelliteClient, deps: OpenAnoth
     if (!win) return null;
     client.announceSpawn(id, kind, state);
     return id;
+}
+
+/**
+ * A window of one section of the overview (spec 161 §4) from the overview's
+ * window (only in a click's handler). `state`: what goes along (its diary).
+ * Returns the new window's id, or null when the browser blocked it.
+ */
+export function openSectionWindowFromSatellite(
+    client: SatelliteClient, section: OverviewSectionKey, state: unknown,
+    deps: Pick<OpenAnotherDeps, 'open' | 'geometry' | 'newId'> = browserDeps,
+): string | null {
+    const id = deps.newId();
+    const place = placeSectionWindow(section, deps.geometry(), client.status?.windows.length ?? 0);
+    const features = `popup,width=${place.width},height=${place.height},left=${place.left},top=${place.top}`;
+    let win: Window | null = null;
+    try {
+        win = deps.open(satelliteUrl('overview', client.treeId ?? client.requestedTreeId, id, section), satelliteWindowName(id), features);
+    } catch {
+        win = null;
+    }
+    if (!win) return null;
+    client.announceSpawn(id, 'overview', state, section);
+    return id;
+}
+
+/** "Open in a window" of a section in the overview's window (spec 161 K1.4): the block said with "Try again" (§4d). */
+export function openSectionFromSatellite(client: SatelliteClient, section: OverviewSectionKey, state: unknown): void {
+    if (openSectionWindowFromSatellite(client, section, state)) return;
+    UI.showToast(strings.win.blocked, BLOCKED_TOAST_MS, {
+        notice: true,
+        hold: true,
+        kind: 'window-blocked',
+        action: { label: strings.win.retry, run: () => openSectionFromSatellite(client, section, state) },
+    });
 }
 
 /**

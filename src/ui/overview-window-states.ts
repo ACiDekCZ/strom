@@ -176,7 +176,9 @@ export const OVERVIEW_WINDOW_STATE_ID = 'overview-window-state';
  * strip when the main window is closed, then the state. `content` 'overview'
  * removes it. Returns the element (null: removed).
  */
-export function renderOverviewWindowState(screen: OverviewWindowScreen, treeName: string, act: OverviewWindowStateActions): HTMLElement | null {
+export function renderOverviewWindowState(
+    screen: OverviewWindowScreen, treeName: string, act: OverviewWindowStateActions, section: string | null = null,
+): HTMLElement | null {
     let root = document.getElementById(OVERVIEW_WINDOW_STATE_ID);
     if (screen.content === 'overview') {
         root?.remove();
@@ -184,7 +186,7 @@ export function renderOverviewWindowState(screen: OverviewWindowScreen, treeName
     }
     const kind = `${screen.content}:${screen.closed}`;
     if (!root) {
-        root = node('div', 'research-overview research-overview--window research-overview--state');
+        root = node('div', `research-overview research-overview--window research-overview--state${section ? ' research-overview--section' : ''}`);
         root.id = OVERVIEW_WINDOW_STATE_ID;
         root.setAttribute('role', 'main');
         document.body.appendChild(root);
@@ -199,9 +201,18 @@ export function renderOverviewWindowState(screen: OverviewWindowScreen, treeName
     head.appendChild(node('span', 'live-dot live-dot--still live-dot--off'));
     const titles = node('div', 'research-overview__titles');
     // The tree deleted: the head without it (as the satellites' title, §3.5b).
-    const title = screen.content === 'gone' || !treeName ? strings.live.overviewTitle : strings.win.overviewHead(treeName, strings.live.overviewTitle);
-    // Cut with an ellipsis on a narrow window: the whole title on hover.
-    titles.appendChild(node('h1', 'research-overview__title', title)).title = title;
+    const tree = screen.content === 'gone' ? '' : treeName;
+    const title = !tree ? strings.live.overviewTitle : strings.win.overviewHead(tree, strings.live.overviewTitle);
+    if (section) {
+        // A section's window (spec 161 §5.3): the section's name, under it "{tree} · Research overview".
+        const h1 = titles.appendChild(node('h1', 'research-overview__title', section));
+        h1.title = [section, strings.live.overviewTitle, tree].filter(Boolean).join(' · ');
+        const sub = titles.appendChild(node('div', 'research-overview__sub'));
+        sub.appendChild(node('span', 'research-overview__name', title)).title = title;
+    } else {
+        // Cut with an ellipsis on a narrow window: the whole title on hover.
+        titles.appendChild(node('h1', 'research-overview__title', title)).title = title;
+    }
     head.appendChild(titles);
     root.appendChild(head);
     if (screen.closed) root.appendChild(overviewClosedStrip(screen.asOf, act));

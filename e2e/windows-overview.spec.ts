@@ -147,7 +147,7 @@ test.describe('the Research overview in a window of its own', () => {
         await expect(mainOverview(page)).toBeVisible();
         // Today's overview: one status dot in its head.
         await expect(mainOverview(page).locator('.research-overview__head > .live-dot')).toHaveCount(1);
-        const winBtn = mainOverview(page).locator('.research-overview__window');
+        const winBtn = mainOverview(page).locator('.research-overview__head .research-overview__window');
         await expect(winBtn).toHaveAccessibleName('Open in a new window');
 
         const popup = await popupOf(page, () => winBtn.click());
@@ -166,7 +166,7 @@ test.describe('the Research overview in a window of its own', () => {
         await expect(head.locator('.research-overview__stop')).toHaveText('End following');
         await expect(head.locator('.live-follow-btn')).toBeVisible();
         await expect(head.locator('.research-overview__more')).toBeVisible();
-        await expect(ov.locator('.research-overview__close, .research-overview__window')).toHaveCount(0);
+        await expect(ov.locator('.research-overview__close, .research-overview__head .research-overview__window')).toHaveCount(0);
         // Two columns (spec 083 §4): Now first, Awaiting action after it in the reading order.
         await expect(ov).toHaveClass(/\bis-cols\b/);
         const cols = ov.locator('.research-overview__col');
@@ -219,7 +219,7 @@ test.describe('the Research overview in a window of its own', () => {
         await expand(page).click();
         await expect(mainOverview(page)).toBeVisible();
         await expect(mainOverview(page).locator('.research-overview__head > .live-dot')).toHaveCount(1);
-        await expect(mainOverview(page).locator('.research-overview__window')).toBeVisible();
+        await expect(mainOverview(page).locator('.research-overview__head .research-overview__window')).toBeVisible();
     });
 
     test('Sent in the window, refused: the row back in the window with its sentence and Try again (no toast in the main window); Try again is written by the main window', async ({ page }) => {

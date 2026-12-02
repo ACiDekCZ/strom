@@ -57,8 +57,9 @@ import { initWindowControls } from './windows/window-controls.js';
 import { initImageLoadChip } from './ui/image-load-chip.js';
 import { watchLandscapePanelFold } from './ui/landscape-panel-fold.js';
 import { windowTitle } from './windows/window-title.js';
+import { overviewSectionLabel } from './ui/live-section-edit.js';
 import { mountSatHeader, SAT_VIEWS } from './windows/sat-header.js';
-import { followSatelliteView, openAnotherWindow } from './windows/sat-views.js';
+import { followSatelliteView, openAnotherWindow, openSectionFromSatellite } from './windows/sat-views.js';
 import { currentSystem, isDesktopSystem, setWindowControlsRefresher } from './windows/window-open.js';
 import type { SatelliteClient } from './windows/satellite.js';
 import { wirePreviewBackfill } from './ui/preview-backfill.js';
@@ -345,7 +346,8 @@ function updateWindowTitle(): void {
         for (const _ in DataManager.getData().persons) { hasPeople = true; break; }
         treeName = id && hasPeople ? TreeManager.getTreeMetadata(id)?.name ?? '' : '';
     }
-    const title = windowTitle({ role, kind: satelliteKind, treeName, beta: isBetaBuild(APP_MODE) });
+    const section = role === 'satellite' && satelliteClient?.section ? overviewSectionLabel(satelliteClient.section) : null;
+    const title = windowTitle({ role, kind: satelliteKind, treeName, beta: isBetaBuild(APP_MODE), section });
     document.title = titleMark ? `● ${title}` : title;
 }
 
@@ -594,7 +596,11 @@ function startOverviewWindow(params: SatelliteParams): void {
         closeWindow: () => window.close(),
         goToMain: () => { void client.requestMainFocus(); },
         formatTime: (ts) => formatLiveClock(ts, Date.now(), getCurrentLanguage()),
+        // One section of the overview in this window (spec 161), or the whole one, which opens its sections in windows.
+        section: () => client.section,
+        spawnSection: (key, state) => openSectionFromSatellite(client, key, state),
     });
+    if (client.section) document.documentElement.classList.add('window-overview-section');
     client.on('research-state', (raw) => {
         if (view.apply(raw)) document.documentElement.classList.remove('app-loading');
     });

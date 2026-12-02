@@ -433,7 +433,7 @@ test.describe('the research diary: the filters', () => {
         await kind(page, 'vain').click();
         await expect(kind(page, 'vain')).toHaveAttribute('aria-pressed', 'true');
         const asked = d.reads.length;
-        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__window').click()]);
+        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__head .research-overview__window').click()]);
         const fromWindow: string[] = [];
         popup.on('request', (req) => { if (req.url().startsWith(BRIDGE.slice(0, 22))) fromWindow.push(req.url()); });
         await popup.waitForLoadState('domcontentloaded');

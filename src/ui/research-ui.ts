@@ -609,6 +609,50 @@ export interface LiveFold {
     note?: HTMLElement;
     /** The section's own menu (right click, a long press, Menu / Shift+F10): at the pointer, or under the heading (null). */
     menu?: (head: HTMLElement, at: { x: number; y: number } | null) => void;
+    /** ⧉ "Open in a window" of an overview section (spec 161 K1.1): after the heading's control, before "?". */
+    window?: { label: string; open: () => void };
+    /**
+     * The section drawn alone in a window of its own (spec 161 §2): no heading; its title, chips, summary and "?"
+     * go to the window's head, its control stays at the top of the body.
+     */
+    alone?: (parts: LiveSectionParts) => void;
+}
+
+/** What a section's heading carries, handed to the head of a window that shows the section alone (spec 161 §2). */
+export interface LiveSectionParts {
+    title: string;
+    extra: HTMLElement[];
+    summary: HTMLElement | null;
+    help: HelpTopic | null;
+}
+
+/** ⧉ of a section's heading: the section in a window of its own (spec 161 K1.1). */
+function sectionWindowButton(w: NonNullable<LiveFold['window']>): HTMLElement {
+    const btn = el('button', 'research-overview__window live-section__window', '⧉');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', strings.win.sectionOpenAria(w.label));
+    btn.title = strings.win.sectionOpen;
+    btn.onclick = () => w.open();
+    return btn;
+}
+
+/**
+ * A section in a window of its own, in its place in the overview (spec 161 §3): one button as a folded heading,
+ * "Diary is in a separate window · click brings it to the front".
+ */
+export function sectionAwayRow(key: string, title: string, focus: () => void): HTMLElement {
+    const W = strings.win;
+    const row = el('button', 'live-panel-heading live-section__head live-section__head--away');
+    row.type = 'button';
+    row.dataset.sec = key;
+    const whole = W.sectionAwayAria(title);
+    row.title = whole;
+    row.setAttribute('aria-label', whole);
+    row.appendChild(el('span', 'live-section__chevron')).setAttribute('aria-hidden', 'true');
+    row.append(el('span', 'live-section__title', title), el('span', 'live-section__away', W.sectionAway));
+    row.appendChild(el('span', 'live-section__sum live-section__away-mark', '⧉')).setAttribute('aria-hidden', 'true');
+    row.onclick = () => focus();
+    return row;
 }
 
 /**
@@ -628,7 +672,24 @@ export function liveSection(host: HTMLElement, o: {
     locked?: boolean;
     note?: HTMLElement;
     menu?: LiveFold['menu'];
+    window?: LiveFold['window'];
+    alone?: LiveFold['alone'];
 }): HTMLElement {
+    if (o.alone) {
+        // Alone in its window (spec 161 §2): the heading's parts go to the window's head; the body never folds.
+        const summary = o.summaryEl ?? (o.summary ? el('span', `live-section__sum${o.summaryCls ? ` ${o.summaryCls}` : ''}`, o.summary) : null);
+        o.alone({ title: o.title, extra: o.extra ?? [], summary, help: o.help ?? null });
+        if (o.aside) {
+            const row = el('div', 'live-section__headrow live-section__headrow--aside');
+            row.append(o.aside);
+            host.append(row);
+        }
+        if (o.note) host.append(o.note);
+        const body = el('div', 'live-section__body');
+        body.id = o.id;
+        host.append(body);
+        return body;
+    }
     const head = el('button', `live-panel-heading live-section__head${o.headCls ? ` ${o.headCls}` : ''}`);
     head.type = 'button';
     head.setAttribute('aria-expanded', String(!o.collapsed));
@@ -658,20 +719,26 @@ export function liveSection(host: HTMLElement, o: {
         head.classList.add('is-moved');
         body.classList.add('is-moved');
     }
+    // ⧉ of an overview section (spec 161 K1.1): after the control, before "?".
+    const win = o.window ? [sectionWindowButton(o.window)] : [];
     if (o.aside && o.help) {
         // The control and "?" go under the heading together when they do not fit beside it.
         const row = el('div', 'live-section__headrow live-section__headrow--m');
         const tail = el('span', 'live-section__tail');
-        tail.append(o.aside, helpMark(o.help));
+        tail.append(o.aside, ...win, helpMark(o.help));
         row.append(head, tail);
         host.append(row);
     } else if (o.aside) {
         const row = el('div', 'live-section__headrow');
-        row.append(head, o.aside);
+        row.append(head, o.aside, ...win);
         host.append(row);
     } else if (o.help) {
         const row = el('div', 'live-section__headrow live-section__headrow--help live-section__headrow--m');
-        row.append(head, helpMark(o.help));
+        row.append(head, ...win, helpMark(o.help));
+        host.append(row);
+    } else if (win.length) {
+        const row = el('div', 'live-section__headrow live-section__headrow--win');
+        row.append(head, ...win);
         host.append(row);
     } else {
         host.append(head);
@@ -2181,6 +2248,20 @@ export interface OverviewViewing {
 let viewing: OverviewViewing | null = null;
 
 /** The overview open without following (null: not open, or open while following). */
+/**
+ * The overview without following was opened only for windows of its sections (spec 161): the main window does not
+ * draw it (its ⤢ shows it again). Gone with the viewing.
+ */
+let viewingForWindows = false;
+
+export function setOverviewViewingForWindows(on: boolean): void {
+    viewingForWindows = on;
+}
+
+export function overviewViewingForWindows(): boolean {
+    return viewingForWindows && viewing !== null;
+}
+
 export function overviewViewing(): OverviewViewing | null {
     return windowDrawn ? windowDrawn.viewing : viewing;
 }
@@ -3894,6 +3975,7 @@ export const researchUiMethods = uiModule({
 
     /** Close the overview opened without following (its record goes; nothing else changes). */
     closeOverviewViewing(): void {
+        viewingForWindows = false;
         if (!viewing) return;
         viewing = null;
         resetQueueLists();

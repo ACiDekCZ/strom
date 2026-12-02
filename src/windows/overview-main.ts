@@ -9,8 +9,9 @@
 
 import type { WindowEntry, WindowRegistry } from './window-registry.js';
 import {
-    readOverviewAction, setOverviewChangeListener, setOverviewWindowProbe, type OverviewAction,
+    readOverviewAction, setOverviewChangeListener, setOverviewWindowProbe, setSectionWindowsAccess, type OverviewAction,
 } from './overview-window.js';
+import type { OverviewSectionKey } from './window-role.js';
 
 /** What the wiring needs of the app (the UI in the app, fakes in a test). */
 export interface OverviewMainDeps {
@@ -18,11 +19,18 @@ export interface OverviewMainDeps {
     state(): unknown;
     /** Run a checked research action; its outcome goes back to an action sent with `reqId`. */
     run(action: OverviewAction): unknown;
-    /** The first overview window opened, or the last one closed (6g). */
+    /** The first window of the whole overview opened, or the last one closed (6g; a section's window does not count). */
     openChanged(open: boolean): void;
+    /**
+     * The sections in windows of their own changed (spec 161 §3, §4): `closed` are those whose window went (they
+     * come back into the overview). Absent: nothing to tell.
+     */
+    sectionsChanged?(open: readonly OverviewSectionKey[], closed: readonly OverviewSectionKey[]): void;
+    /** Open a section's window from here (a click's handler; the opener says a block). Absent: sections open no window here. */
+    openSection?(key: OverviewSectionKey): void;
 }
 
-type RegistryPart = Pick<WindowRegistry, 'list' | 'onChange' | 'onWindowHello' | 'postResearchState' | 'focusWindow'>;
+type RegistryPart = Pick<WindowRegistry, 'list' | 'onChange' | 'onWindowHello' | 'postResearchState' | 'focusWindow' | 'closeWindow'>;
 
 export interface OverviewMain {
     /** An overview window is open. */
@@ -38,12 +46,25 @@ export interface OverviewMain {
     stop(): void;
 }
 
-const overviewIds = (list: readonly WindowEntry[]): string[] => list.filter(e => e.kind === 'overview').map(e => e.id);
+/** The windows of the whole overview (6g): a section's window is not one. */
+const overviewIds = (list: readonly WindowEntry[]): string[] => list.filter(e => e.kind === 'overview' && !e.section).map(e => e.id);
+/** Every overview window, a section's too (each gets the research's state). */
+const anyOverview = (list: readonly WindowEntry[]): boolean => list.some(e => e.kind === 'overview');
+/** The sections in windows of their own, in the order the windows came. */
+export function sectionWindowKeys(list: readonly WindowEntry[]): OverviewSectionKey[] {
+    const keys: OverviewSectionKey[] = [];
+    for (const e of list) if (e.kind === 'overview' && e.section && !keys.includes(e.section)) keys.push(e.section);
+    return keys;
+}
 
 export function startOverviewMain(registry: RegistryPart, deps: OverviewMainDeps): OverviewMain {
     let wasOpen = false;
     let queued = false;
-    const open = () => overviewIds(registry.list()).length > 0;
+    let sectionsWere: OverviewSectionKey[] = [];
+    /** A window of the whole overview is open (6g). */
+    const fullOpen = () => overviewIds(registry.list()).length > 0;
+    /** Any overview window is open, a section's too: the state goes out. */
+    const open = () => anyOverview(registry.list());
 
     const post = () => {
         if (!open()) return;
@@ -67,23 +88,54 @@ export function startOverviewMain(registry: RegistryPart, deps: OverviewMainDeps
     };
 
     const offChange = registry.onChange(() => {
-        const now = open();
-        if (now === wasOpen) return;
-        wasOpen = now;
-        try { deps.openChanged(now); } catch (err) { console.error('overview window change failed', err); }
+        const sections = sectionWindowKeys(registry.list());
+        const sectionsMoved = sections.length !== sectionsWere.length || sections.some(k => !sectionsWere.includes(k));
+        const closed = sectionsWere.filter(k => !sections.includes(k));
+        sectionsWere = sections;
+        const now = fullOpen();
+        if (now !== wasOpen) {
+            wasOpen = now;
+            try { deps.openChanged(now); } catch (err) { console.error('overview window change failed', err); }
+        }
+        if (sectionsMoved) {
+            try { deps.sectionsChanged?.(sections, closed); } catch (err) { console.error('section window change failed', err); }
+            // The overview's window draws a row for each: the state says them.
+            changed();
+        }
     });
     // A window that said hello (new, or reloaded) has nothing yet: the state goes now.
-    const offHello = registry.onWindowHello((_id, kind) => {
-        if (kind === 'overview') post();
+    const offHello = registry.onWindowHello((id, kind) => {
+        if (kind !== 'overview') return;
+        // One window per section (K1.4): a second one of the same section (two clicks in two windows) closes, the first comes forward.
+        const list = registry.list();
+        const me = list.find(e => e.id === id);
+        const first = me?.section ? list.find(e => e.id !== id && e.kind === 'overview' && e.section === me.section && e.connected) : undefined;
+        if (first) {
+            registry.closeWindow(id);
+            void registry.focusWindow(first.id);
+            return;
+        }
+        post();
     });
 
     setOverviewWindowProbe({
-        open,
+        open: fullOpen,
         focus: () => {
             const id = overviewIds(registry.list())[0];
             if (id) void registry.focusWindow(id);
         },
     });
+    const openSection = deps.openSection;
+    if (openSection) {
+        setSectionWindowsAccess({
+            open: () => sectionWindowKeys(registry.list()),
+            focus: (key) => {
+                const id = registry.list().find(e => e.kind === 'overview' && e.section === key)?.id;
+                if (id) void registry.focusWindow(id);
+            },
+            spawn: (key) => openSection(key),
+        });
+    }
     setOverviewChangeListener(changed);
 
     return {
@@ -98,6 +150,7 @@ export function startOverviewMain(registry: RegistryPart, deps: OverviewMainDeps
             offChange();
             offHello();
             setOverviewWindowProbe(null);
+            if (openSection) setSectionWindowsAccess(null);
             setOverviewChangeListener(null);
         },
     };

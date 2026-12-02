@@ -24,7 +24,8 @@ import { TreeRenderer } from '../renderer.js';
 import type { WindowRegistry, WindowEntry } from './window-registry.js';
 import { windowStartState, withWindowSelection } from './window-start.js';
 import { focusOverviewWindow, overviewInWindow } from './overview-window.js';
-import type { SatelliteKind } from './window-role.js';
+import type { OverviewSectionKey, SatelliteKind } from './window-role.js';
+import { overviewSectionLabel } from '../ui/live-section-edit.js';
 import {
     canOpenWindows, onWindowOfferChange, openInNewWindow, setViewModeCheck, setWindowControlsRefresher, setWindowOpener,
 } from './window-open.js';
@@ -54,9 +55,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
     return node;
 }
 
-/** A view's (or the research overview's) name. */
-export function windowKindLabel(kind: SatelliteKind): string {
-    if (kind === 'overview') return strings.live.overviewTitle;
+/** A view's (or the research overview's, or one of its sections': spec 161 §4) name. */
+export function windowKindLabel(kind: SatelliteKind, section?: OverviewSectionKey | null): string {
+    if (kind === 'overview') return section ? overviewSectionLabel(section) : strings.live.overviewTitle;
     return strings.viewModeSwitch[kind];
 }
 
@@ -75,18 +76,18 @@ function isMac(): boolean {
  * Open a satellite window (from a click's handler only). Blocked by the
  * browser: the toast with "Try again" (a new click, a new permission).
  */
-function openWindow(kind: SatelliteKind, initial?: unknown): void {
+function openWindow(kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null): void {
     if (!registry) return;
     // The Table's own state comes in; the window's selection and map scope go beside it (spec 098 §7).
     const start = initial !== undefined ? withWindowSelection(kind, initial) : windowStartState(kind);
     const before = registry.size;
-    const id = registry.openSatellite(kind, start);
+    const id = registry.openSatellite(kind, start, section);
     if (!id) {
         UI.showToast(strings.win.blocked, BLOCKED_TOAST_MS, {
             notice: true,
             hold: true,
             kind: 'window-blocked',
-            action: { label: strings.win.retry, run: () => { openInNewWindow(kind, start); } },
+            action: { label: strings.win.retry, run: () => { openInNewWindow(kind, start, section); } },
         });
         return;
     }
@@ -188,11 +189,14 @@ function windowsSection(list: WindowEntry[]): HTMLElement {
         row.dataset.windowId = entry.id;
         const line = el('div', 'view-window-line');
         const name = el('span', 'view-window-name');
-        const view = el('strong', undefined, windowKindLabel(entry.kind));
+        const label = windowKindLabel(entry.kind, entry.section);
+        const view = el('strong', undefined, label);
         name.appendChild(view);
         const tree = treeNameOf(entry);
-        if (tree) name.appendChild(el('span', 'view-window-tree', ` · ${tree}`));
-        name.title = tree ? `${windowKindLabel(entry.kind)} · ${tree}` : windowKindLabel(entry.kind);
+        // A section's window (spec 161 §4): "Diary · Research overview · {tree}".
+        const rest = entry.section ? (tree ? `${strings.live.overviewTitle} · ${tree}` : strings.live.overviewTitle) : tree;
+        if (rest) name.appendChild(el('span', 'view-window-tree', ` · ${rest}`));
+        name.title = rest ? `${label} · ${rest}` : label;
         const front = el('button', 'view-window-front', W.bringToFront);
         front.type = 'button';
         front.setAttribute('role', 'menuitem');

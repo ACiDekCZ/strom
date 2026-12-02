@@ -61,7 +61,7 @@ async function follow(page: Page): Promise<string> {
 /** The overview's own window from ⧉ in the overview's head (⤢ opens the overview here first). */
 async function openOverviewWindow(page: Page): Promise<Page> {
     await page.locator('#live-panel .live-panel-expand').click();
-    const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#research-overview .research-overview__window').click()]);
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#research-overview .research-overview__head .research-overview__window').click()]);
     await popup.waitForLoadState('domcontentloaded');
     await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
     return popup;

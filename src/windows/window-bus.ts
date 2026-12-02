@@ -87,7 +87,7 @@ export type WindowMessageBody =
      * state (K4). `agent`: the window's own following of the agent (spec 097
      * §1–§3; none without a live session), for the order of taking over (§7).
      */
-    | { type: 'hello'; windowId: string; kind: SatelliteKind; treeId: TreeId | null; state?: unknown; agent?: AgentFollow | null; takesData?: true; poolRefs?: true }
+    | { type: 'hello'; windowId: string; kind: SatelliteKind; treeId: TreeId | null; state?: unknown; agent?: AgentFollow | null; takesData?: true; poolRefs?: true; section?: string }
     /** main → sat: the view's starting state from openSatellite (once, before `tree`). */
     | { type: 'init'; to: string; kind: SatelliteKind; state: unknown }
     /**
@@ -169,7 +169,7 @@ export type WindowMessageBody =
      * sat → main: this window opened another one itself (§2 ⧉ "Open another
      * window"); its starting state goes to it as `init` after its hello.
      */
-    | { type: 'spawn'; windowId: string; kind: SatelliteKind; treeId: TreeId | null; state?: unknown }
+    | { type: 'spawn'; windowId: string; kind: SatelliteKind; treeId: TreeId | null; state?: unknown; section?: string }
     /** sat → main: the window is going away. */
     | { type: 'bye'; windowId: string; bounds?: WindowBounds }
     /** main → all: the main window is going away. */

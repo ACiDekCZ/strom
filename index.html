@@ -26517,6 +26517,31 @@
             .research-overview__window { position: relative; }
             .research-overview__window::before { content: ""; position: absolute; inset: -6px -1px; }
         }
+        /* An overview section in a window of its own (spec 161): ⧉ in its heading, its row while away, the section's window. */
+        /* §1 */
+        .live-section__window.research-overview__window { width: 24px; height: 22px; font-size: 14px; align-self: center; }
+        .live-section__headrow--win { flex-wrap: nowrap; column-gap: 8px; align-items: center; }
+        .live-section__headrow--win > .live-section__head { flex: 1 1 auto; min-width: 0; }
+        /* §3 */
+        .live-section__head--away > .live-section__title { flex: 0 0 auto; }
+        .live-section__head--away .live-section__away { flex: 0 1 auto; min-width: 0; font-size: 12px; font-weight: 400;
+          letter-spacing: 0; text-transform: none; color: var(--text-light); overflow-wrap: anywhere; }
+        .live-section__head--away .live-section__away-mark { flex: 1 0 auto; font-size: 13px; color: var(--text-light); }
+        .research-overview__body .live-section__head--away + .live-section__head--away,
+        .research-overview__away-list > .live-section__head--away + .live-section__head--away { margin-top: 6px; }
+        .research-overview__away-list { display: flex; flex-direction: column; padding: 2px 0 6px; grid-column: 1 / -1; }
+        @media (hover: hover) { .live-section__head--away:hover .live-section__away { color: var(--text); text-decoration: underline; text-underline-offset: 2px; } }
+        /* §2 */
+        .research-overview--section .research-overview__head--window { flex-wrap: nowrap; }
+        .research-overview--section .research-overview__head--window > .research-overview__titles { flex: 1 1 0; min-width: 0; }
+        .research-overview__sec-meta { flex: 0 1 auto; min-width: 0; max-width: 45%; margin-left: auto; display: inline-flex;
+          flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--text-light); }
+        .research-overview__sec-meta > .live-section__sum { flex: 0 1 auto; text-align: right; }
+        .research-overview__sec-meta:empty { display: none; }
+        .research-overview--section .research-overview__body > .live-section__headrow--aside { justify-content: flex-end; margin: 10px 0 0; }
+        .research-overview--section .research-overview__empty { margin-top: 14px; }
+        /* §6 */
+        @media (min-width: 900px) { .research-overview--section > .research-overview__body { width: 100%; max-width: 760px; margin-inline: auto; box-sizing: border-box; } }
         /* The overview in a window of its own (spec 079 K3, §6): the whole window, its own head
            (no ⤡, ×, ⧉ or "Follow in"), the tiles across, the sections in one column under 1100 px,
            in two or three columns above it (spec 083 §4), always in the overview's order. */

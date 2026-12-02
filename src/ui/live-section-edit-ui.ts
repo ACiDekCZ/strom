@@ -277,7 +277,7 @@ let moved: { key: PrefKey; until: number } | null = null;
 let movedTimer = 0;
 
 /** A section was moved: lit where it is drawn for a while (the redraw that follows asks `sectionMovedNow`). */
-function noteSectionMoved(key: PrefKey): void {
+export function noteSectionMoved(key: PrefKey): void {
     moved = { key, until: Date.now() + MOVED_MS };
     if (movedTimer) clearTimeout(movedTimer);
     movedTimer = window.setTimeout(() => {
@@ -1021,6 +1021,22 @@ export const liveSectionEditMethods = uiModule({
             }
         }
         separator();
+        // "Open in a window" (spec 161 K1.1): where the heading has ⧉, the same in the menu (the click opens the window).
+        const winBtn = surface === 'overview'
+            ? head.closest('.live-section__headrow')?.querySelector<HTMLButtonElement>('.live-section__window') ?? null : null;
+        if (winBtn) {
+            const item = el('div', 'live-sec-menu__item live-sec-menu__window');
+            item.setAttribute('role', 'menuitem');
+            item.tabIndex = -1;
+            const padW = el('span', 'live-sec-menu__check');
+            padW.setAttribute('aria-hidden', 'true');
+            item.append(padW, el('span', 'live-sec-menu__label', strings.win.sectionOpen));
+            item.onclick = () => {
+                this.closeLiveSectionMenu(false);
+                winBtn.click();
+            };
+            items.appendChild(item);
+        }
         const edit = el('div', 'live-sec-menu__item live-sec-menu__edit');
         edit.setAttribute('role', 'menuitem');
         edit.tabIndex = -1;

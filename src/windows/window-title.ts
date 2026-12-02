@@ -25,11 +25,15 @@ export interface WindowTitleInput {
     /** The open tree's name ('' = none). */
     treeName: string;
     beta: boolean;
+    /** The overview's window of one section (spec 161): the section's name ("Diary"). */
+    section?: string | null;
 }
 
 /** The title of this window now. A second tab and an exported file keep the app's name. */
-export function windowTitle({ role, kind, treeName, beta }: WindowTitleInput): string {
+export function windowTitle({ role, kind, treeName, beta, section }: WindowTitleInput): string {
     const app = appTitleName(beta);
+    // "Diary · Research overview · Habrmans – Strom" (spec 161 K1.2).
+    if (role === 'satellite' && kind === 'overview' && section) return strings.win.sectionWindowTitle(section, treeName, app);
     if (role === 'satellite') return strings.win.windowTitle(satelliteKindLabel(kind ?? 'table'), treeName, app);
     if (role === 'main') return strings.win.mainTitle(treeName, app);
     return app;

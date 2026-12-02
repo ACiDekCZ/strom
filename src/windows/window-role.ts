@@ -41,6 +41,20 @@ export interface SatelliteParams {
     windowId: string;
     /** `w=` was missing or malformed: a new id was made (the caller writes it into the address). */
     newId: boolean;
+    /**
+     * The overview's window of one section (spec 161, `sec=`): the section's overview key. Absent: the whole
+     * overview (or a view's window).
+     */
+    section?: OverviewSectionKey;
+}
+
+/** The overview's sections that open in a window of their own (spec 161 K1.1; the top part does not). */
+export const OVERVIEW_SECTION_KEYS = ['now', 'waiting', 'directions', 'timeline', 'queue', 'knows'] as const;
+export type OverviewSectionKey = typeof OVERVIEW_SECTION_KEYS[number];
+
+/** A section key as an address or a message carries it (null: none this version knows). */
+export function overviewSectionKey(v: unknown): OverviewSectionKey | null {
+    return typeof v === 'string' && (OVERVIEW_SECTION_KEYS as readonly string[]).includes(v) ? v as OverviewSectionKey : null;
 }
 
 /** A short random window id (8 hex characters). */
@@ -68,7 +82,9 @@ export function parseSatelliteParams(search: string): SatelliteParams | null {
     const tree = params.get('tree');
     const w = params.get('w') ?? '';
     const valid = WINDOW_ID.test(w);
-    return { kind, treeId: tree ? tree as TreeId : null, windowId: valid ? w : newWindowId(), newId: !valid };
+    // One section of the overview (spec 161): a section this version does not know shows the whole overview.
+    const section = kind === 'overview' ? overviewSectionKey(params.get('sec')) : null;
+    return { kind, treeId: tree ? tree as TreeId : null, windowId: valid ? w : newWindowId(), newId: !valid, ...(section ? { section } : {}) };
 }
 
 /**
@@ -85,9 +101,10 @@ export function satelliteViewMode(kind: SatelliteKind): ViewMode {
  * (only the query, so the path stays — `/run/`, `/strom.html` or a file
  * opened from disk; `./` would open the folder instead of the file).
  */
-export function satelliteUrl(kind: SatelliteKind, treeId: TreeId | null, windowId: string): string {
+export function satelliteUrl(kind: SatelliteKind, treeId: TreeId | null, windowId: string, section?: OverviewSectionKey | null): string {
     const params = new URLSearchParams();
     params.set('okno', kind);
+    if (kind === 'overview' && section) params.set('sec', section);
     if (treeId) params.set('tree', treeId);
     params.set('w', windowId);
     return `?${params.toString()}`;

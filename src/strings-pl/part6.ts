@@ -1398,6 +1398,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         filterLabel: 'Pokaż zmiany',
         queueTitle: 'Kolejka',
         knowsTitle: 'Co wie badanie',
+        queueEmptyWindow: 'W kolejce nic nie ma.',
+        knowsEmptyWindow: 'Na razie brak sprzeczności, hipotez i domów.',
         knowsSum: (c: number, h: number, d: number) => [c > 0 ? nPl(c, 'sprzeczność', 'sprzeczności', 'sprzeczności') : '', h > 0 ? nPl(h, 'hipoteza', 'hipotezy', 'hipotez') : '', d > 0 ? nPl(d, 'dom', 'domy', 'domów') : ''].filter(Boolean).join(' · '),
         hypothesisRow: (title: string) => `Hipoteza: ${title}`,
         wholeResearch: 'całe badanie',

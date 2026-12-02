@@ -58,7 +58,7 @@ import {
 } from './waiting-order-ui.js';
 import { browserGroupNote, browserNote } from '../research-browser.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
 import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
 import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
@@ -87,11 +87,13 @@ import { inDeviceMode, deviceComputerName } from './device-mode-ui.js';
 import { deviceProgressSeenAt, deviceProgressSends, noteDeviceProgressSeen, resetDeviceProgressSeen } from './device-progress-ui.js';
 import { PREF_KEYS, PrefKey, SectionPref, prefKeyOfOverview, overviewKeyOf, sectionOrder, sectionPrefs, setSectionPref, topPrefs, topTileShown } from './live-section-prefs.js';
 import { OverviewSourceKind, afterTurnOnKeys, skeletonLines } from '../research-overview-source.js';
-import { sectionTitle } from './live-section-edit.js';
+import { overviewSectionLabel, sectionTitle } from './live-section-edit.js';
+import { helpMark } from './help-mark.js';
 import { keepSectionControlFocus } from './live-section-edit-ui.js';
 import { joinAnd } from '../strings.js';
 import { canOpenWindows, openInNewWindow } from '../windows/window-open.js';
-import { focusOverviewWindow, overviewChanged, overviewInWindow } from '../windows/overview-window.js';
+import { focusOverviewWindow, focusSectionWindow, openSectionWindow, overviewChanged, overviewInWindow, sectionWindowsOffered, sectionWindowsOpen } from '../windows/overview-window.js';
+import { overviewSectionKey, type OverviewSectionKey } from '../windows/window-role.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import { greyOverviewActions } from './overview-window-states.js';
 import { markShowcaseOff, sampleNoteEl, showcaseDayText, showcaseItemActions, researchLastWork } from './sample-why.js';
@@ -198,6 +200,8 @@ export interface OverviewOwnWindow {
     frozenAt?(): number | null;
     /** The strip under the head while the main window is closed (null: none). */
     strip?(): HTMLElement | null;
+    /** The window shows this one section alone (spec 161; null or absent: the whole overview). */
+    section?(): OverviewSectionKey | null;
 }
 let ownWindow: OverviewOwnWindow | null = null;
 /** The last card asked to light up from the window (asked once per row, not per mouse move). */
@@ -600,6 +604,8 @@ export const researchOverviewMethods = uiModule({
             focusOverviewWindow();
             return;
         }
+        // Its sections' windows had it open unseen (spec 161): ⤢ shows it here.
+        setOverviewViewingForWindows(false);
         const s = liveSession();
         if (s && !s.ended && s.treeId === DataManager.getCurrentTreeId()) {
             s.overview = true;
@@ -868,7 +874,8 @@ export const researchOverviewMethods = uiModule({
         const followed = followedOverview();
         const viewed = followed ? null : overviewViewing();
         // The overview in its own window (6g): none is drawn here.
-        const inWindow = overviewInWindow();
+        // Opened only for the windows of its sections (spec 161): none here either.
+        const inWindow = overviewInWindow() || (!followed && overviewViewingForWindows());
         // Another window of the app (spec 097 K2.5): it mirrors the main window's session, the
         // overview's flag with it, but shows the research through its strip only, never the overview.
         // View mode (spec 153 §5): no overview (its actions are the research's); following goes on.
@@ -903,6 +910,9 @@ export const researchOverviewMethods = uiModule({
         const L = strings.live;
         const r = strings.research;
         const mode = overviewMode();
+        // One section alone in this window (spec 161 §2): its key, from the window's address.
+        const aloneKey = mode === 'window' ? ownWindow?.section?.() ?? null : null;
+        const alonePk = aloneKey ? prefKeyOfOverview(aloneKey) : null;
         if (!root) {
             root = el('aside', 'research-overview');
             root.id = 'research-overview';
@@ -921,9 +931,10 @@ export const researchOverviewMethods = uiModule({
         // without it the columns lose their height and with it their scroll. The sections' rows are said anew.
         const scroller = root.querySelector<HTMLElement>('.research-overview__body');
         const scrollTop = scroller?.scrollTop ?? 0;
-        const colScroll = mode === 'window' ? beginOverviewColumns(root) : null;
+        // A section's window has no columns (spec 161 §2).
+        const colScroll = mode === 'window' && !alonePk ? beginOverviewColumns(root) : null;
         // The own window's columns by its width (spec 083 §4) are set once the sections are drawn.
-        root.className = `research-overview research-overview--${mode}`;
+        root.className = `research-overview research-overview--${mode}${alonePk ? ' research-overview--section' : ''}`;
         // A phone's sheet ends where the keyboard begins: what a section's search found stays in sight (spec 083 §3).
         keepSheetOverKeyboard(mode === 'sheet' ? root : null);
         root.dataset.form = `${mode === 'sheet'}:${window.innerWidth >= 1280}`;
@@ -948,7 +959,10 @@ export const researchOverviewMethods = uiModule({
         // Stop, then the follow switch and ⤡ / ×. Stop on the name's line
         // keeps the title whole in the 400px overlay and on a phone.
         // The own window has a head of its own (§6): no ⤡, ×, ⧉ or "Follow in".
-        const head = mode === 'window' ? this.overviewWindowHead(s, source, !!ownWindow?.frozenAt?.()) : el('div', 'research-overview__head');
+        // A section's window (spec 161 §2): the section's title, the tree and the research, its summary, chips and "?".
+        const secHead = aloneKey && alonePk ? this.overviewSectionHead(s, source, !!ownWindow?.frozenAt?.(), aloneKey) : null;
+        const head = secHead ? secHead.head
+            : mode === 'window' ? this.overviewWindowHead(s, source, !!ownWindow?.frozenAt?.()) : el('div', 'research-overview__head');
         // The main window closed (§3.3): what is shown is frozen as of then, every action greyed.
         const frozenAt = mode === 'window' ? ownWindow?.frozenAt?.() ?? null : null;
         if (mode === 'window') {
@@ -957,7 +971,7 @@ export const researchOverviewMethods = uiModule({
             if (closedStrip) root.appendChild(closedStrip);
             // Without following, the bridge answering: what "Follow live" does, under the head (6b).
             // A device of the home network (spec 094 §4, 9): its tree is the research's already; following is an option of the menu.
-            if (source === 'bridge' && !this.activeResearchAgentless() && frozenAt === null && !inDeviceMode() && !inShowcase()) {
+            if (!secHead && source === 'bridge' && !this.activeResearchAgentless() && frozenAt === null && !inDeviceMode() && !inShowcase()) {
                 root.appendChild(el('p', 'research-overview__window-note', L.followNote));
             }
         } else {
@@ -1011,31 +1025,48 @@ export const researchOverviewMethods = uiModule({
 
         const body = el('div', 'research-overview__body');
         root.appendChild(body);
-        // Which tree is followed now (after a switch), first.
-        if (source === 'live') appendFollowNote(body, s);
-        this.appendOverviewSummary(body, s, mode, viewed);
+        // Which tree is followed now (after a switch), first; a section's window has none of these (spec 161 §2).
+        if (!secHead) {
+            if (source === 'live') appendFollowNote(body, s);
+            this.appendOverviewSummary(body, s, mode, viewed);
+        }
         // The own window without the bridge (§6 state 3): "not running · showing what is in the tree" and Turn on.
         if (mode === 'window' && viewed?.kind === 'tree' && researchHere()) this.appendOverviewOffFrame(body, viewed);
-        if (s.update) this.appendUpdateStrip(body, s.update.version, s.busy);
+        if (s.update && !secHead) this.appendUpdateStrip(body, s.update.version, s.busy);
 
         // A section hidden by the choice is not drawn, unless shown until the overview closes
         // (expanded, its heading says so and does not fold). A click on a heading is a lasting choice.
-        const shown = (key: string): boolean => sectionPref(key) !== 'hidden' || s.overviewShown.has(key);
+        // A section's window draws its section whatever the choice (spec 161 §2).
+        const shown = (key: string): boolean => key === aloneKey || sectionPref(key) !== 'hidden' || s.overviewShown.has(key);
         const frozenWhen = frozenAt !== null ? L.asOf(formatLiveClock(frozenAt, researchNow(), getCurrentLanguage())) : '';
+        // Its sections open in windows of their own (spec 161 K1.1): not on a phone's sheet, not in a section's window.
+        const windowsHere = mode !== 'sheet' && !secHead && sectionWindowsOffered() && (ownWindow ? true : canOpenWindows());
+        const away: ReadonlySet<OverviewSectionKey> = windowsHere || mode === 'window' ? sectionWindowsOpen() : new Set();
         const fold = (key: string): LiveFold => {
             let f = foldOf(key);
             // Frozen: each section says as of when (Awaiting action without the bridge says its own time).
             if (frozenWhen && !(key === 'waiting' && source === 'tree')) {
                 f = { ...f, extra: [...(f.extra ?? []), el('span', 'research-overview__as-of research-overview__frozen-at', frozenWhen)] };
+            } else if (secHead && source === 'bridge' && viewed && viewed.refreshedAt > 0) {
+                // Without following (spec 161 §2 state 2): as of the bridge's last state, in the window's head.
+                const when = L.asOf(formatLiveClock(viewed.refreshedAt, researchNow(), getCurrentLanguage()));
+                f = { ...f, extra: [...(f.extra ?? []), el('span', 'research-overview__as-of', when)] };
             }
+            if (secHead) return { ...f, alone: secHead.fill };
             const pk = prefKeyOfOverview(key);
-            return pk ? { ...f, menu: (h, at) => this.openLiveSectionMenu(h, pk, 'overview', at) } : f;
+            if (!pk) return f;
+            const sectionKey = overviewSectionKey(key);
+            const win = windowsHere && sectionKey && !f.locked && !s.overviewShown.has(key)
+                ? { window: { label: sectionTitle('overview', pk), open: () => openSectionWindow(sectionKey) } } : {};
+            return { ...f, ...win, menu: (h, at) => this.openLiveSectionMenu(h, pk, 'overview', at) };
         };
         // A device's phone (spec 094 §4, 4.3): a section without a choice of its own opens only when it is the first with content.
         const firstOpen = mode === 'sheet' && inDeviceMode() ? firstSectionWithContent(s, source === 'tree') : null;
         const foldOf = (key: string): LiveFold => {
             const id = `ov-sec-${key}`;
             const pk = prefKeyOfOverview(key);
+            // Alone in its window: never folded, no choice of the panel shown (spec 161 §2).
+            if (secHead) return { id, collapsed: false, onToggle: () => {} };
             if (sectionPref(key) === 'hidden') {
                 const tag = el('span', 'live-section__tag', L.hiddenTag);
                 const note = el('p', 'live-section__once');
@@ -1060,7 +1091,7 @@ export const researchOverviewMethods = uiModule({
         };
 
         // Every section hidden: a word and the way back instead (a section shown for a while still comes).
-        if (PREF_KEYS.every(k => sectionPrefs()[k] === 'hidden')) {
+        if (!secHead && PREF_KEYS.every(k => sectionPrefs()[k] === 'hidden')) {
             appendAllHidden(body, (anchor) => this.openLiveSectionEditor(anchor, 'overview'));
         }
         // Without the bridge only what the tree holds: the agent's work comes once the research runs.
@@ -1108,19 +1139,34 @@ export const researchOverviewMethods = uiModule({
         };
         // In the sections' order (one for the overview and the panel); the own window notes what each drew for its columns.
         const drawnSections: { key: PrefKey; nodes: ChildNode[] }[] = [];
-        for (const key of sectionOrder()) {
+        // The sections in windows of their own (spec 161 §3): a row each in their place; with columns one list
+        // at the end of the lead (they are not in the columns).
+        const awayList = colScroll && away.size > 0 ? body.appendChild(el('div', 'research-overview__away-list')) : null;
+        const order = alonePk ? [alonePk] : sectionOrder();
+        for (const key of order) {
+            const ovKey = overviewSectionKey(overviewKeyOf(key));
+            if (!secHead && ovKey && away.has(ovKey)) {
+                // Hidden meanwhile: no row (the window stays).
+                if (sectionPref(ovKey) !== 'hidden') {
+                    (awayList ?? host).appendChild(sectionAwayRow(ovKey, sectionTitle('overview', key), () => focusSectionWindow(ovKey)));
+                }
+                continue;
+            }
             const mark = body.lastChild;
             draw[key]();
+            if (secHead && body.lastChild === mark) this.appendEmptySection(host, key, fold(overviewKeyOf(key)), fromTree);
             const nodes = colScroll ? nodesAfter(body, mark) : [];
             if (nodes.length > 0) drawnSections.push({ key, nodes });
         }
+        if (awayList && !awayList.firstChild) awayList.remove();
         // The research not running (on a computer): one line names what comes once it runs (not on a phone,
         // whose state says the agent's work is seen on the computer; none when all of it is hidden).
         if (fromTree && researchHere()) {
-            const names = afterTurnOnKeys(sectionOrder(), sectionPrefs()).map(k => sectionTitle('overview', k));
+            const keys = alonePk ? afterTurnOnKeys([alonePk], {}) : afterTurnOnKeys(sectionOrder(), sectionPrefs());
+            const names = keys.map(k => sectionTitle('overview', k));
             if (names.length > 0) body.appendChild(el('p', 'research-overview__after-on', L.afterTurnOn(joinAnd(getCurrentLanguage(), names))));
         }
-        this.appendOverviewFoot(root, s, mode);
+        if (!secHead) this.appendOverviewFoot(root, s, mode);
         // The own window: what the main window's tree lights now said at its button (the docked overview sits beside the pill);
         // nothing lit once the main window is closed (its tree with it).
         if (mode === 'window') markOverviewLit(root, frozenAt !== null ? null : this.evidenceHighlightNow());
@@ -4048,6 +4094,8 @@ export const researchOverviewMethods = uiModule({
         if (showField) mountSectionSearch(host, search, total);
         const toks = tokenize(showField ? search?.text ?? '' : '');
         if (total === 0 && toks.length === 0) {
+            // Alone in its window (spec 161 §2 state 5): a word instead of an empty body.
+            if (fold.alone) host.appendChild(el('p', 'live-empty research-overview__empty', strings.live.knowsEmptyWindow));
             if (search) appendSearchOutcome(host, search, { searching: false, found: 0, total: 0, kindLabel: null, onAllKinds: () => {} });
             if (verify) host.appendChild(verify);
             return;
@@ -4479,6 +4527,49 @@ export const researchOverviewMethods = uiModule({
         }
         head.appendChild(this.liveSectionMoreButton('research-overview__more', 'overview'));
         return head;
+    },
+
+    /**
+     * The head of a window of one section (spec 161 §2): the section's title as the overview draws it (with its
+     * count), under it "{tree} · Research overview · {research}", its summary and chips on the right, its "?" last;
+     * no following, run or ⋯ (those are the overview's). `fill` takes the parts the section's heading would carry.
+     */
+    overviewSectionHead(s: LiveSession, source: OverviewSourceKind, frozen: boolean, key: OverviewSectionKey): { head: HTMLElement; fill: (p: LiveSectionParts) => void } {
+        const L = strings.live;
+        const head = el('div', 'research-overview__head research-overview__head--window');
+        head.appendChild(el('span', `live-dot live-dot--still${source === 'live' && !frozen ? '' : ' live-dot--off'}`));
+        const titles = head.appendChild(el('div', 'research-overview__titles'));
+        const tree = ownWindow?.treeName() ?? '';
+        const h1 = titles.appendChild(el('h1', 'research-overview__title'));
+        const setTitle = (t: string): void => {
+            h1.textContent = t;
+            h1.title = [t, L.overviewTitle, tree].filter(Boolean).join(' · ');
+        };
+        setTitle(overviewSectionLabel(key));
+        const research = s.name && s.name !== tree ? s.name : '';
+        const line = tree ? strings.win.sectionHeadSub(tree, research) : [L.overviewTitle, research].filter(Boolean).join(' · ');
+        titles.appendChild(el('div', 'research-overview__sub')).appendChild(el('span', 'research-overview__name', line)).title = line;
+        const meta = head.appendChild(el('span', 'research-overview__sec-meta'));
+        const fill = (p: LiveSectionParts): void => {
+            setTitle(p.title);
+            meta.replaceChildren(...(p.summary ? [p.summary] : []), ...p.extra);
+            head.querySelector(':scope > .help-mark')?.remove();
+            if (p.help) head.appendChild(helpMark(p.help));
+        };
+        return { head, fill };
+    },
+
+    /**
+     * A section with nothing to draw, alone in its window (spec 161 §2 state 5): its head and a word
+     * (the research off: the line under the frame names it instead).
+     */
+    appendEmptySection(host: HTMLElement, key: PrefKey, fold: LiveFold, fromTree: boolean): void {
+        const L = strings.live;
+        const body = liveSection(host, { ...fold, title: sectionTitle('overview', key) });
+        const text = key === 'waiting' ? L.waitingScopeNone
+            : key === 'queue' && !fromTree ? L.queueEmptyWindow
+            : key === 'knows' ? L.knowsEmptyWindow : '';
+        if (text) body.appendChild(el('p', 'live-empty research-overview__empty', text));
     },
 
     /**

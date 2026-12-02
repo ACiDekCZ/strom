@@ -128,7 +128,7 @@ test.describe('the research diary narrow', () => {
 
     test('the own window under 440 px narrow (the magnifier, the menu a sheet); wider again the views over the period row', async ({ page }) => {
         await follow(page);
-        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__window').click()]);
+        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__head .research-overview__window').click()]);
         await popup.waitForLoadState('domcontentloaded');
         await popup.setViewportSize({ width: 420, height: 800 });
         const sec = sectionIn(popup);

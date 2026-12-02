@@ -8,7 +8,7 @@
 
 import { strings } from '../strings.js';
 import {
-    DEFAULT_ORDER, PrefKey, SectionPref, SectionPrefs, TopKey, panelSectionOrder, sectionOrder, topTileShown,
+    DEFAULT_ORDER, PrefKey, SectionPref, SectionPrefs, TopKey, panelSectionOrder, prefKeyOfOverview, sectionOrder, topTileShown,
 } from './live-section-prefs.js';
 import { FOLLOW_VIEWS } from '../live-follow-prefs.js';
 
@@ -39,6 +39,12 @@ export interface SectionEditRow {
 /** "Follow in: Family / Fan / Map": the top row named with the views it offers (the row itself says only "Follow in"). */
 function followInLabel(): string {
     return strings.live.topFollowIn(FOLLOW_VIEWS.map(v => strings.viewModeSwitch[v]).join(' / '));
+}
+
+/** An overview section's name by its overview key ("Diary"; spec 161: a section's window and its row). */
+export function overviewSectionLabel(key: string): string {
+    const pk = prefKeyOfOverview(key);
+    return pk ? sectionTitle('overview', pk) : strings.live.overviewTitle;
 }
 
 /** A section's title where it is drawn (the panel's words, or the overview's). */

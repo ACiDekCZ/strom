@@ -47,7 +47,7 @@ import {
 } from '../research-import-ask.js';
 import type { GroupRetryResult, WaitingAuditPreviewResult, WaitingAuditResult, WaitingFileResult, WaitingRetryResult } from '../research-waiting-write.js';
 import { itemKey } from './waiting-images-ui.js';
-import { SECTION_PREFS_EVENT, sectionPrefs, watchSectionPrefsStorage } from './live-section-prefs.js';
+import { SECTION_PREFS_EVENT, prefKeyOfOverview, sectionPrefs, watchSectionPrefsStorage } from './live-section-prefs.js';
 import {
     overviewClosedStrip, overviewWindowScreen, renderOverviewWindowState,
     type OverviewWindowScreen, type OverviewWindowStateActions,
@@ -59,8 +59,11 @@ import type { RowBusyView } from './row-busy.js';
 import { taskOrderOutcomeOf, type TaskOrderOutcome, type TaskOrderWrite } from './research-offline-ui.js';
 import {
     OVERVIEW_ACTIONS_TO_MAIN, emptyOverviewExtras, overviewSessionFromData, overviewStatusFrom, readOverviewState,
-    type OverviewAction, type OverviewActionId, type OverviewResearchState,
+    setSectionWindowsAccess, type OverviewAction, type OverviewActionId, type OverviewResearchState,
 } from '../windows/overview-window.js';
+import { overviewSectionKey, type OverviewSectionKey } from '../windows/window-role.js';
+import { overviewSectionLabel } from './live-section-edit.js';
+import { noteSectionMoved } from './live-section-edit-ui.js';
 
 /** How the window reaches the main window (the satellite client, or a test's double). */
 /** Longest a file written by the main window is waited for (at least; a big file longer, as its write). */
@@ -88,6 +91,22 @@ export interface OverviewWindowHost extends OverviewWindowStateActions {
     treeGone(): boolean;
     /** The main window's tree is locked (its status, §3.6). */
     locked(): boolean;
+    /** This window shows one section of the overview (spec 161; null or absent: the whole overview). */
+    section?(): OverviewSectionKey | null;
+    /** Open a section's own window from this one (spec 161 K1.4; a click's handler; the block said here). Absent: none. */
+    spawnSection?(key: OverviewSectionKey, state: unknown): void;
+}
+
+/** The sections in windows of their own, as the main window's snapshot says them (spec 161 §3). */
+export function sectionWindowsOf(state: OverviewResearchState | null): OverviewSectionKey[] {
+    const raw: unknown = state?.extras?.sectionWindows;
+    if (!Array.isArray(raw)) return [];
+    const keys: OverviewSectionKey[] = [];
+    for (const v of raw) {
+        const k = overviewSectionKey(v);
+        if (k && !keys.includes(k)) keys.push(k);
+    }
+    return keys;
 }
 
 /**
@@ -598,8 +617,10 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
     };
     const port = gatedOverviewPort(mainPort, () => host?.connection() === 'main-closed');
     Object.assign(ui, overviewWindowOverrides(port, () => state));
+    const ownSection = host?.section?.() ?? null;
     setOverviewOwnWindow({
         treeName,
+        section: () => ownSection,
         hover: (id) => port.send('hover-person', { personId: id }),
         frozenAt: () => {
             const sc = screen();
@@ -610,6 +631,15 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             return sc.closed && host ? overviewClosedStrip(sc.asOf, host) : null;
         },
     });
+    // The whole overview's window opens its sections in windows of their own (spec 161); a section's window opens none.
+    const spawnSection = host?.spawnSection;
+    if (!ownSection && spawnSection) {
+        setSectionWindowsAccess({
+            open: () => sectionWindowsOf(state),
+            focus: (key) => port.send('section-focus', { section: key }),
+            spawn: (key) => spawnSection(key, null),
+        });
+    }
     // The queue's pages and its search (spec 052 §1 here): this window's own lists, each page asked of the main window.
     setQueueRemote({
         page: async (filter, from, count) => readQueuePage(await port.ask('queue-list', { filter, from, count }, OVERVIEW_PAGE_WAIT_MS)),
@@ -633,7 +663,7 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
         setOverviewWindowDrawn(sc.content === 'gone' ? null : drawnNow);
         ui.renderResearchOverview();
         if (!host || typeof document === 'undefined') return;
-        renderOverviewWindowState(screen(), state?.treeName || treeName(), host);
+        renderOverviewWindowState(screen(), state?.treeName || treeName(), host, ownSection ? overviewSectionLabel(ownSection) : null);
     };
     // A page came (or failed): drawn again, the focus kept on Load more or moved to the rows it brought.
     onQueueListsChange(() => ui.queueListsChanged(render));
@@ -663,6 +693,14 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             }
             const prevSession = drawnNow?.live ?? drawnNow?.viewing?.session ?? null;
             const sameResearch = !!state && state.researchId === next.researchId && state.treeId === next.treeId;
+            // A section whose window closed comes back here lit for a while (spec 161 §4, as in the main window).
+            if (!ownSection && state) {
+                const now = sectionWindowsOf(next);
+                for (const key of sectionWindowsOf(state)) {
+                    const pk = now.includes(key) ? null : prefKeyOfOverview(key);
+                    if (pk) noteSectionMoved(pk);
+                }
+            }
             state = next;
             const d = overviewWindowDrawn(next, sameResearch ? prevSession : null);
             drawnNow = { live: d.live, viewing: d.viewing };

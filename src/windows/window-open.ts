@@ -14,7 +14,7 @@
  */
 
 import { getWindowRole } from './window-role.js';
-import type { SatelliteKind } from './window-role.js';
+import type { OverviewSectionKey, SatelliteKind } from './window-role.js';
 import { MOBILE_MAX, isPhoneBar } from '../breakpoints.js';
 
 /** What tells the system apart (navigator; a test passes its own). */
@@ -73,7 +73,7 @@ export function windowsOffered(env: WindowOfferEnv): boolean {
 }
 
 let viewModeCheck: () => boolean = () => false;
-let opener: ((kind: SatelliteKind, initial?: unknown) => void) | null = null;
+let opener: ((kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null) => void) | null = null;
 const listeners = new Set<() => void>();
 let lastOffered: boolean | null = null;
 let watching = false;
@@ -100,7 +100,7 @@ export function canOpenWindows(): boolean {
 }
 
 /** The main window's way to open a satellite (window-controls.ts). */
-export function setWindowOpener(fn: ((kind: SatelliteKind, initial?: unknown) => void) | null): void {
+export function setWindowOpener(fn: ((kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null) => void) | null): void {
     opener = fn;
     watchOffer();
     notifyOffer(true);
@@ -111,9 +111,9 @@ export function setWindowOpener(fn: ((kind: SatelliteKind, initial?: unknown) =>
  * click's handler only (a browser blocks a window opened later). True when
  * it was asked for (a blocked window is said by the opener).
  */
-export function openInNewWindow(kind: SatelliteKind, initial?: unknown): boolean {
+export function openInNewWindow(kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null): boolean {
     if (!opener || !canOpenWindows()) return false;
-    opener(kind, initial);
+    opener(kind, initial, section);
     return true;
 }
 

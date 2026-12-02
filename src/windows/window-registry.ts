@@ -24,7 +24,8 @@ import { IMAGES_ARRIVED_EVENT } from '../image-loads.js';
 import { TreeManager } from '../tree-manager.js';
 import type { TreeId } from '../types.js';
 import { WindowBus, answerWhenFocused, FOCUS_WAIT_MS, type MessageOf, type WindowMessageBody, type WindowBounds, type WindowStatus, type EditRefusal } from './window-bus.js';
-import { newWindowId, satelliteUrl, satelliteWindowName, type SatelliteKind } from './window-role.js';
+import { newWindowId, overviewSectionKey, satelliteUrl, satelliteWindowName, type OverviewSectionKey, type SatelliteKind } from './window-role.js';
+import { placeSectionWindow, rememberSectionBounds } from './section-window-place.js';
 import { parseAgentFollow, type AgentFollow } from './agent-follow-state.js';
 
 /** What the registry needs of the main window (DataManager's by default; a test passes its own). */
@@ -121,6 +122,8 @@ export interface WindowEntry {
     /** Its view's state from its hello (K4), and where it stood when it left. */
     state?: unknown;
     bounds?: WindowBounds;
+    /** An overview window of one section (spec 161): the section's key. */
+    section?: OverviewSectionKey;
     /** Its own following of the agent as it last said (spec 097; null: none, no live session). */
     agent?: AgentFollow | null;
     /** It reads the tree's pooled images from their references (spec 135): they go as they are. */
@@ -379,7 +382,9 @@ export class WindowRegistry {
 
     /** The satellite windows, in the order they appeared. */
     list(): WindowEntry[] {
-        return [...this.entries.values()].map(({ id, kind, treeId, opened, connected, state, bounds, agent }) => ({ id, kind, treeId, opened, connected, state, bounds, ...(agent ? { agent } : {}) }));
+        return [...this.entries.values()].map(({ id, kind, treeId, opened, connected, state, bounds, agent, section }) => ({
+            id, kind, treeId, opened, connected, state, bounds, ...(agent ? { agent } : {}), ...(section ? { section } : {}),
+        }));
     }
 
     get size(): number {
@@ -397,21 +402,26 @@ export class WindowRegistry {
      * (sent as `init` after its hello). Call only from a click's handler (a
      * browser blocks a window opened later). Returns the window's id, or null
      * when the browser blocked it (§4d: the caller says so and offers a retry).
+     * `section`: the overview's window of that one section (spec 161), 480 × 800 or where it last stood.
      */
-    openSatellite(kind: SatelliteKind, initial?: unknown): string | null {
+    openSatellite(kind: SatelliteKind, initial?: unknown, section?: OverviewSectionKey | null): string | null {
         const id = newWindowId();
         const size = DEFAULT_WINDOW_SIZE[kind];
         const g = this.geometry();
-        const place = g ? placeNextTo(size.width, size.height, g, this.entries.size) : { left: 0, top: 0, ...size };
+        const sec = kind === 'overview' && section ? section : null;
+        const place = sec ? placeSectionWindow(sec, g, this.entries.size)
+            : g ? placeNextTo(size.width, size.height, g, this.entries.size) : { left: 0, top: 0, ...size };
         const features = `popup,width=${place.width},height=${place.height},left=${place.left},top=${place.top}`;
         let win: Window | null = null;
         try {
-            win = this.openWindowFn(satelliteUrl(kind, this.host.treeId(), id), satelliteWindowName(id), features);
+            win = this.openWindowFn(satelliteUrl(kind, this.host.treeId(), id, sec), satelliteWindowName(id), features);
         } catch {
             win = null;
         }
         if (!win) return null;
-        this.entries.set(id, { id, kind, treeId: this.host.treeId(), opened: true, connected: false, win, initial, initSent: false });
+        this.entries.set(id, {
+            id, kind, treeId: this.host.treeId(), opened: true, connected: false, win, initial, initSent: false, ...(sec ? { section: sec } : {}),
+        });
         this.emitChange();
         return id;
     }
@@ -779,6 +789,10 @@ export class WindowRegistry {
             }
         }
         entry.kind = m.kind;
+        // The overview's window of one section (spec 161) says which (a reload of this window learns it so).
+        const section = m.kind === 'overview' ? overviewSectionKey(m.section) : null;
+        if (section) entry.section = section;
+        else delete entry.section;
         entry.treeId = m.treeId;
         entry.connected = true;
         entry.agent = parseAgentFollow(m.agent);
@@ -854,6 +868,9 @@ export class WindowRegistry {
 
     private onBye(m: MessageOf<'bye'>): void {
         const id = m.windowId || m.from;
+        // A section's window keeps where it stood on this device (spec 161 P2): the next one of it opens there.
+        const section = this.entries.get(id)?.section;
+        if (section && m.bounds) rememberSectionBounds(section, m.bounds);
         this.sendEnded(id);
         if (!this.entries.delete(id)) return;
         this.emitChange();

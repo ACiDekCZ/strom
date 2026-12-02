@@ -26,7 +26,7 @@ import { memoryImageIds } from '../pool-memory.js';
 import { DataManager, type WindowEditSink } from '../data.js';
 import type { TreeId } from '../types.js';
 import { WindowBus, answerWhenFocused, FOCUS_WAIT_MS, type MessageOf, type WindowStatus, type EditRefusal, type WindowBounds } from './window-bus.js';
-import { isMainAlive, MAIN_WINDOW_NAME, newWindowId, type LocksLike, type SatelliteParams, type SatelliteKind } from './window-role.js';
+import { isMainAlive, MAIN_WINDOW_NAME, newWindowId, type LocksLike, type OverviewSectionKey, type SatelliteParams, type SatelliteKind } from './window-role.js';
 import { effectiveFollowMode, followChoiceToStore, parseFollowChoice, getSendModeChoice, sendModeAvailable, setSendMode, type FollowMode, type SendMode } from './follow-mode.js';
 import type { AgentFollow } from './agent-follow-state.js';
 
@@ -165,6 +165,8 @@ export class SatelliteClient {
     private readonly unsubscribe: (() => void)[] = [];
 
     private _kind: SatelliteKind;
+    /** The overview's one section this window shows (spec 161; null: the whole overview or a view). */
+    readonly section: OverviewSectionKey | null;
     private _treeId: TreeId | null = null;
     private _treeName = '';
     private _revision = -1;
@@ -202,6 +204,7 @@ export class SatelliteClient {
     constructor(params: SatelliteParams, opts: SatelliteClientOptions = {}) {
         this.windowId = params.windowId;
         this._kind = params.kind;
+        this.section = params.section ?? null;
         this.requestedTreeId = params.treeId;
         this.bus = opts.bus ?? new WindowBus(params.windowId);
         this.data = opts.data ?? DataManager;
@@ -446,8 +449,11 @@ export class SatelliteClient {
      * at its hello and hands it `state` as its starting state (`init`), as
      * for a window it opened.
      */
-    announceSpawn(windowId: string, kind: SatelliteKind, state: unknown): void {
-        this.bus.post({ type: 'spawn', windowId, kind, treeId: this._treeId ?? this.requestedTreeId, ...(state !== undefined ? { state } : {}) });
+    announceSpawn(windowId: string, kind: SatelliteKind, state: unknown, section?: OverviewSectionKey | null): void {
+        this.bus.post({
+            type: 'spawn', windowId, kind, treeId: this._treeId ?? this.requestedTreeId,
+            ...(state !== undefined ? { state } : {}), ...(section ? { section } : {}),
+        });
     }
 
     undo(): void {
@@ -546,7 +552,7 @@ export class SatelliteClient {
     private hello(): void {
         this.helloAt = Date.now();
         // The tree's pooled images are read through the main window (its pool, or asked over the channel): references as they are.
-        this.bus.post({ type: 'hello', windowId: this.windowId, kind: this._kind, treeId: this._treeId ?? this.requestedTreeId, agent: this._agent, takesData: true, poolRefs: true });
+        this.bus.post({ type: 'hello', windowId: this.windowId, kind: this._kind, treeId: this._treeId ?? this.requestedTreeId, agent: this._agent, takesData: true, poolRefs: true, ...(this.section ? { section: this.section } : {}) });
     }
 
     private setConnection(c: SatelliteConnection): void {

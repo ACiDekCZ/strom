@@ -24,6 +24,7 @@
 
 import type { WaitingScope } from '../research-waiting.js';
 import type { TreeId } from '../types.js';
+import { overviewSectionKey, type OverviewSectionKey } from './window-role.js';
 import type { LiveSession, OverviewViewing } from '../ui/research-ui.js';
 import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, type QueueTaskKind, type ResearchLinkAction } from '../research-link.js';
 import type { AsideDo } from '../research-aside.js';
@@ -122,6 +123,8 @@ export interface OverviewExtras {
      * snapshot of that research. Absent: none.
      */
     diary?: { researchId: string; read: unknown; view: unknown } | null;
+    /** The overview's sections in windows of their own now (spec 161 §3: the overview's window draws a row for each); absent: none. */
+    sectionWindows?: OverviewSectionKey[];
 }
 
 /** The tree's verification as the overview's "Verifying" block draws it. */
@@ -476,7 +479,9 @@ export type OverviewAction =
      * The Diary's search in the whole research (spec 142 §21, D3 in the window): asked by the main window of its
      * bridge's /diary/search (`way` diary) or /people?q= (`way` people) and answered (`WholeResult`).
      */
-    | { action: 'diary-search'; args: { way: 'diary' | 'people'; q: string; lang: string } };
+    | { action: 'diary-search'; args: { way: 'diary' | 'people'; q: string; lang: string } }
+    /** A section's row in the overview's window (spec 161 §3): that section's own window to the front. */
+    | { action: 'section-focus'; args: { section: OverviewSectionKey } };
 
 export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
@@ -488,7 +493,7 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'waiting-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'research-link',
-    'queue-list', 'queue-order', 'diary-read', 'log-read', 'diary-search',
+    'queue-list', 'queue-order', 'diary-read', 'log-read', 'diary-search', 'section-focus',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -543,6 +548,10 @@ function linkParams(v: unknown): Record<string, unknown> | null {
 export function readOverviewAction(action: unknown, args: unknown): OverviewAction | null {
     const a = obj(args);
     switch (action) {
+        case 'section-focus': {
+            const section = overviewSectionKey(a.section);
+            return section ? { action, args: { section } } : null;
+        }
         case 'show-person':
             return str(a.personId) ? { action, args: { personId: a.personId } } : null;
         case 'show-people':
@@ -707,7 +716,7 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
 
 /** How the main window's UI learns about its overview window (set by the main window's start; none elsewhere). */
 export interface OverviewWindowProbe {
-    /** An overview window is open (it said hello, or was just opened from here). */
+    /** A window of the whole overview is open (it said hello, or was just opened from here); one of a section does not count. */
     open(): boolean;
     /** Bring it to the front. */
     focus(): void;
@@ -751,4 +760,52 @@ export function onOverviewChanged(fn: () => void): () => void {
 export function overviewChanged(): void {
     changeListener?.();
     for (const fn of [...hintListeners]) fn();
+}
+
+// ==================== SECTIONS IN WINDOWS OF THEIR OWN (spec 161) ====================
+
+/**
+ * What a window knows of the overview's sections in windows of their own:
+ * the main window from its list of windows, the overview's window from the
+ * main window's snapshot (`extras.sectionWindows`). None elsewhere.
+ */
+export interface SectionWindowsAccess {
+    /** The sections in a window of their own now. */
+    open(): readonly OverviewSectionKey[];
+    /** That section's window to the front. */
+    focus(key: OverviewSectionKey): void;
+    /** Open that section's window (only in a click's handler); the browser's block is said by the opener. */
+    spawn(key: OverviewSectionKey): void;
+}
+
+let sectionAccess: SectionWindowsAccess | null = null;
+
+export function setSectionWindowsAccess(a: SectionWindowsAccess | null): void {
+    sectionAccess = a;
+}
+
+/** Sections can be opened in windows of their own here (the main window where windows are offered, the overview's window). */
+export function sectionWindowsOffered(): boolean {
+    return sectionAccess !== null;
+}
+
+/** The sections in a window of their own now (overview keys). */
+export function sectionWindowsOpen(): Set<OverviewSectionKey> {
+    try {
+        return new Set(sectionAccess?.open() ?? []);
+    } catch {
+        return new Set();
+    }
+}
+
+/** A section's window to the front. */
+export function focusSectionWindow(key: OverviewSectionKey): void {
+    sectionAccess?.focus(key);
+}
+
+/** "Open in a window" of a section (K1.4): its window to the front when it is open, else a new one. */
+export function openSectionWindow(key: OverviewSectionKey): void {
+    if (!sectionAccess) return;
+    if (sectionWindowsOpen().has(key)) sectionAccess.focus(key);
+    else sectionAccess.spawn(key);
 }

@@ -22,13 +22,16 @@ import { fetchLogPage, type LogPage } from '../research-period-log.js';
 import { diaryViewHandover } from './research-diary-ui.js';
 import { researchHypotheses } from '../view-links.js';
 import { uiModule } from './module.js';
-import { followStartOf, liveSession, overviewViewing, queuePaged, researchSession, type LiveSession } from './research-ui.js';
+import { followStartOf, liveSession, overviewViewing, overviewViewingForWindows, queuePaged, researchSession, setOverviewViewingForWindows, type LiveSession } from './research-ui.js';
 import { directionsWindowState, retryDirectionProblem } from './research-directions-ui.js';
 import { queueNextOffered, taskOrderWindowState } from './research-offline-ui.js';
 import { hoverCard } from './research-overview-ui.js';
+import { noteSectionMoved } from './live-section-edit-ui.js';
+import { prefKeyOfOverview } from './live-section-prefs.js';
 import { OVERVIEW_START_MS } from './research-live-ui.js';
 import {
-    OVERVIEW_STATE_VERSION, bridgeSecrets, cloneSafe, emptyOverviewExtras, overviewChanged, overviewSessionData, overviewStatusData,
+    OVERVIEW_STATE_VERSION, bridgeSecrets, cloneSafe, emptyOverviewExtras, focusSectionWindow, overviewChanged, overviewInWindow, overviewSessionData, overviewStatusData,
+    sectionWindowsOpen,
     type OverviewAction, type OverviewExtras, type OverviewResearchState, type OverviewSource, type OverviewViewingData,
 } from '../windows/overview-window.js';
 
@@ -81,6 +84,31 @@ export const overviewWindowMethods = uiModule({
     },
 
     /**
+     * A section's window is about to open from here (spec 161 §4): the Diary shown here goes along (its day,
+     * direction and unfolded sessions), as to the overview's own window.
+     */
+    noteSectionWindowOpening(key: string): void {
+        if (key !== 'timeline') return;
+        const researchId = DataManager.getCurrentTreeId() ? this.activeResearchId() : null;
+        const read = researchId && windowSession() ? diaryHandover() : null;
+        if (researchId && read) diaryHeld = { researchId, read, view: diaryViewHandover() };
+    },
+
+    /**
+     * The overview's sections in windows of their own changed (spec 161 §3, §4): the overview here draws a row
+     * for each; a section whose window closed comes back in its place, lit for a while (as after a move).
+     */
+    sectionWindowsChanged(open: readonly string[], closed: readonly string[]): void {
+        // The last one closed and nothing else showed the overview: the viewing opened for them goes.
+        if (open.length === 0 && !overviewInWindow() && overviewViewingForWindows()) this.closeOverviewViewing();
+        for (const key of closed) {
+            const pk = prefKeyOfOverview(key);
+            if (pk) noteSectionMoved(pk);
+        }
+        this.renderLivePanel();
+    },
+
+    /**
      * The overview window's state now (`research-state`): the session it
      * draws, where it comes from, and what only this window knows. Without a
      * session of the open tree's research (not followed), its overview
@@ -101,7 +129,10 @@ export const overviewWindowMethods = uiModule({
         const l = liveSession();
         // Following another tree's research ends a viewing at once (syncOverviewViewing): none is opened then.
         if (!w && researchId && !(l && !l.ended)) {
+            // Opened only for the windows (a section's, spec 161): the overview here stays closed.
+            const shownHere = this.isResearchOverviewOpen();
             this.openOverviewViewing();
+            if (!shownHere) setOverviewViewingForWindows(true);
             w = windowSession();
         }
         const v = overviewViewing();
@@ -140,6 +171,9 @@ export const overviewWindowMethods = uiModule({
         extras.follow = { on: this.isLiveFollowOn(), view: this.liveFollowView(), ...(followedRun ? { run: followedRun } : {}) };
         extras.lines = directionsWindowState(researchSession());
         if (diaryHeld && diaryHeld.researchId === researchId) extras.diary = diaryHeld;
+        // The sections in windows of their own (spec 161 §3): the overview's window draws a row for each.
+        const away = [...sectionWindowsOpen()];
+        if (away.length) extras.sectionWindows = away;
         extras.taskOrder = taskOrderWindowState();
         extras.waitingWrite = this.waitingRowsWindowState(w?.s ?? null);
         const meta = treeId ? TreeManager.getTreeMetadata(treeId as TreeId) : null;
@@ -174,6 +208,10 @@ export const overviewWindowMethods = uiModule({
         const line = (id: string) => researchSession()?.researches.find(d => d.id === id) ?? null;
         const treeId = DataManager.getCurrentTreeId();
         switch (a.action) {
+            case 'section-focus':
+                // A section's row in the overview's window (spec 161 §3): its own window to the front.
+                focusSectionWindow(a.args.section);
+                return true;
             case 'show-person':
                 this.overviewShowPerson(a.args.personId as PersonId, 'docked');
                 return true;

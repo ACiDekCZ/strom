@@ -57,8 +57,15 @@ export const MQ_SHORT_PHONE_PORTRAIT = `(max-width: ${MOBILE_MAX}px) and (max-he
 /** The phone top bar (icon · tree name · magnifier): a phone either way up. */
 export const MQ_PHONE_BAR = `${MQ_MOBILE}, ${MQ_PHONE_LANDSCAPE}`;
 
-/** The phone top bar is in use (≤ 640px, or a phone sideways). */
+/** A pointer that hovers and points finely (a mouse), whatever the width. */
+export const MQ_MOUSE = '(hover: hover) and (pointer: fine)';
+
+/**
+ * The phone top bar is in use (≤ 640px, or a phone sideways). Not in an overview's window narrowed on a computer
+ * (spec 161 §6): with a mouse its menus float as on a computer, the width rules the rest.
+ */
 export function isPhoneBar(): boolean {
+    if (typeof document !== 'undefined' && document.documentElement?.classList?.contains('window-overview') && matches(MQ_MOUSE, () => false)) return false;
     return matches(MQ_PHONE_BAR, (w) => w <= MOBILE_MAX);
 }
 

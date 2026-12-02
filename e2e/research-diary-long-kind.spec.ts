@@ -131,7 +131,7 @@ test.describe('the research diary: a detail with a long kind', () => {
 
     test('the own window, wide (where on the right) and narrow: the date beside a long kind stays readable', async ({ page }) => {
         await follow(page, 1440, 900);
-        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__window').click()]);
+        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__head .research-overview__window').click()]);
         await popup.waitForLoadState('domcontentloaded');
         await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
         const sec = root(popup);
