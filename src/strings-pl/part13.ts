@@ -320,7 +320,6 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             mark: (name: string) => `spoza drzewa – możliwe połączenie: ${name}`,
             previewMark: 'spoza drzewa',
             menuRemove: (n: number) => `Usuń rodzinę spoza drzewa (${n.toLocaleString('pl-PL')} ${plPl(n, 'osoba', 'osoby', 'osób')})`,
-            menuAdd: (n: number) => `Dodaj rodzinę spoza drzewa (${n.toLocaleString('pl-PL')} ${plPl(n, 'osoba', 'osoby', 'osób')})`,
             summary: (n: number) => `+ ${n.toLocaleString('pl-PL')} spoza drzewa`,
         },
         trace: {

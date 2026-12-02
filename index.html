@@ -11593,6 +11593,13 @@
         .export-person-btn svg { flex: none; color: var(--text-light); }
         .export-person-n { font-size: 12.5px; color: var(--text-light); }
         #export-person-depth { min-width: 0; max-width: 100%; }
+        /* The extended cut (spec 163): one choice under the depth, offered only when it adds someone. */
+        #export-modal label.export-person-ext { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 8px; margin: 0; font-size: 13px; font-weight: inherit; color: var(--text); cursor: pointer; }
+        .export-person-ext[hidden] { display: none; }
+        #export-modal .export-person-ext input[type="checkbox"] { margin: 2px 0 0; }
+        .export-person-ext-t { min-width: 0; overflow-wrap: anywhere; }
+        .export-person-ext .export-person-n { display: block; margin-top: 2px; }
+        .export-person-ext-d { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         .export-person-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); text-wrap: pretty; }
         .export-person-note .link-button { font-size: 12.5px; }
         @media (hover: hover) { .export-person-btn:hover { border-color: var(--sel-mute); } }
@@ -11607,6 +11614,8 @@
             .export-scope .segment.sel-seg > .segment-btn { min-height: 44px; }
             .export-list-field select { min-height: 44px; }
             .export-person-btn, #export-person-depth { min-height: 44px; }
+            #export-modal label.export-person-ext { grid-template-columns: 20px minmax(0, 1fr); min-height: 44px; }
+            #export-modal .export-person-ext input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
         }
         @media (min-width: 641px) and (max-width: 1024px) {
             .export-person-btn { min-height: 36px; }
@@ -34498,6 +34507,9 @@
         .gift-mc-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
         .gift-mc-n { font: 12.5px/1.2 var(--font-serif); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .gift-mc-y { font-size: 10.5px; line-height: 1.2; color: var(--text-light); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        /* A family outside the tree (spec 163 K1.3): dashed, its mark in place of the years. */
+        .gift-mc.is-off-tree { border-style: dashed; border-color: var(--text-faint); background: var(--bg); box-shadow: none; }
+        .gift-mc-o { font-style: italic; color: var(--text-faint); }
         .gift-modal button.gift-stub {
             position: absolute; height: 26px; box-sizing: border-box; min-width: 0; padding: 0 8px; margin: 0;
             border: 1px dashed var(--line-color); border-radius: var(--r-md); background: var(--bg); color: var(--text-light);
@@ -34516,10 +34528,23 @@
         .gift-br-c b { font-weight: 600; color: var(--text); }
         .gift-br-r.is-off .gift-br-c { color: var(--text-faint); }
         .gift-br-none { margin: 10px 0 0; }
+        /* The extended cut (spec 163): the choice under the depth and the families outside the tree. */
+        .gift-modal label.gift-ext {
+            display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 10px; margin: 12px 0 0; padding: 10px 12px;
+            border: 1px dashed var(--border); border-radius: var(--r-lg); box-sizing: border-box; font-size: inherit; font-weight: inherit; color: inherit; cursor: pointer;
+        }
+        .gift-modal .gift-ext input[type="checkbox"] { margin: 2px 0 0; }
+        .gift-ext-t { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+        .gift-ext-n { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+        .gift-ext-c { color: var(--accent-text); font-size: 13px; font-variant-numeric: tabular-nums; }
+        .gift-ext-d { flex-basis: 100%; font-size: 12.5px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; }
+        .gift-isl { margin-top: 18px; }
+        .gift-isl .gift-br-list { border-top: 1px solid var(--divider); }
         .gift-modal button.gift-br-open { display: none; }
         @media (hover: hover) {
             .gift-lv-r:has(input:not(:disabled)):hover { background: var(--hover-bg); }
             .gift-modal label.gift-br-r:hover { background: var(--hover-bg); }
+            .gift-modal label.gift-ext:hover { background: var(--hover-bg); }
             .gift-prev:not(.is-still) .gift-mc:hover { border-color: var(--text-faint); }
             .gift-prev:not(.is-still) .gift-mc.is-me:hover { border-color: var(--sel-border); }
             .gift-modal button:is(.gift-stub, .gift-prev-zb):hover { background: var(--hover-bg); color: var(--text); }
@@ -34547,6 +34572,7 @@
             .gift-modal button.gift-prev-zb { width: 44px; height: 44px; }
             .gift-modal button.gift-stub { height: 32px; }
             .gift-br-r { min-height: 52px; }
+            .gift-modal label.gift-ext { min-height: 52px; }
             .gift-modal button.gift-rcp-x, .gift-modal button.gift-switch-b { width: 44px; height: 44px; }
             .gift-rcp-h, .gift-rcp-r { grid-template-columns: minmax(0, 1.2fr) 130px 52px 56px 104px 44px; }
             .gift-modal .gift-rcp-sal { min-height: 44px; }
@@ -34629,6 +34655,9 @@
             .gift-depth { min-height: 52px; }
             .gift-br-r { grid-template-columns: 20px minmax(0, 1fr) auto; min-height: 52px; }
             .gift-modal .gift-br-r input[type="checkbox"] { width: 20px; height: 20px; }
+            .gift-modal label.gift-ext { grid-template-columns: 20px minmax(0, 1fr); padding: 10px; }
+            .gift-modal .gift-ext input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
+            .gift-isl { margin-top: 12px; }
             .gift-br-c { white-space: normal; max-width: 40vw; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
@@ -41510,6 +41539,10 @@
                         <label class="export-person-l" for="export-person-depth" data-i18n="giftTree.cut.depthH"></label>
                         <select id="export-person-depth" onchange="window.Strom.UI.setExportPersonDepth(this.value)"></select>
                     </div>
+                    <label class="export-person-ext" id="export-person-ext" hidden>
+                        <input type="checkbox" id="export-person-extended" onchange="window.Strom.UI.setExportPersonExtended(this.checked)">
+                        <span class="export-person-ext-t"><span class="export-person-ext-l" data-i18n="exportMenu.personExtended"></span> <span class="export-person-n" id="export-person-ext-n"></span><span class="export-person-ext-d" data-i18n="exportMenu.personExtendedDesc"></span></span>
+                    </label>
                     <p class="export-person-note"><span id="export-person-from"></span> <button type="button" class="link-button" id="export-person-full" onclick="window.Strom.UI.openGiftFromExport()" data-i18n="exportMenu.personFull"></button></p>
                 </div>
             </div>

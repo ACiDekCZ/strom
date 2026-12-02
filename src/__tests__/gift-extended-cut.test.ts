@@ -19,6 +19,8 @@ import { giftResearchTrace } from '../gift-research-trace.js';
 import { exportToGedcom } from '../ged-exporter.js';
 import { parseGiftMemory } from '../gift-memory.js';
 import { giftMergeOwn, giftOwnDiff } from '../gift-batch.js';
+import { giftPreviewModel } from '../gift-preview-model.js';
+import { giftBranchCandidates } from '../gift-tree.js';
 
 const P = (key: string) => `demo_${key}` as PersonId;
 
@@ -53,9 +55,9 @@ const island = (size: number, hypos: { id: string; join?: string; variants?: str
 /**
  * The demo tree with families outside the tree: Torvald and Gudrun Lunde
  * with their son Halvar (group A: hypothesis H0001 of Johan Berg names
- * Torvald); Sigrun Aas alone (joined by her own hypothesis H0002 to Erik);
+ * Torvald); Sigrun Hauge alone (joined by her own hypothesis H0002 to Erik);
  * the Moen couple (group D: a hypothesis naming no one of the tree) and
- * Brita Fjeld (a hypothesis naming Marco Rossi, outside Daniel's cut).
+ * Ylva Fjeld (a hypothesis naming Marco Rossi, outside Daniel's cut).
  */
 function extendedTree(): StromData {
     const d = getDemoTree();
@@ -80,7 +82,7 @@ function extendedTree(): StromData {
         }],
     };
 
-    addPerson(d, 'sigrun', 'Sigrun', 'Aas', 'female', {
+    addPerson(d, 'sigrun', 'Sigrun', 'Hauge', 'female', {
         birthDate: '1855', deathDate: '1920', refn: 'P0104',
         research: { island: island(1, [{ id: 'H0002', join: 'P0002', variants: ['A'] }]) },
     });
@@ -89,9 +91,9 @@ function extendedTree(): StromData {
     };
 
     const knut = addPerson(d, 'knut', 'Knut', 'Moen', 'male', { birthDate: '1800', refn: 'P0201', research: { island: island(2, [{ id: 'H0003' }]) } });
-    const kari = addPerson(d, 'karim', 'Kari', 'Moen', 'female', { birthDate: '1805', refn: 'P0202', research: { island: island(2) } });
-    addUnion(d, 'moen', knut, kari);
-    addPerson(d, 'brita', 'Brita', 'Fjeld', 'female', {
+    const tove = addPerson(d, 'tove', 'Tove', 'Moen', 'female', { birthDate: '1805', refn: 'P0202', research: { island: island(2) } });
+    addUnion(d, 'moen', knut, tove);
+    addPerson(d, 'ylva', 'Ylva', 'Fjeld', 'female', {
         birthDate: '1810', deathDate: '1870', refn: 'P0203', research: { island: island(1, [{ id: 'H0004', join: 'P0003' }]) },
     });
     return d;
@@ -100,7 +102,7 @@ function extendedTree(): StromData {
 /** The demo tree without the families outside the tree (no research at all). */
 function plainTree(): StromData {
     const d = extendedTree();
-    for (const k of ['torvald', 'gudrun', 'halvar', 'sigrun', 'knut', 'karim', 'brita']) delete d.persons[P(k)];
+    for (const k of ['torvald', 'gudrun', 'halvar', 'sigrun', 'knut', 'tove', 'ylva']) delete d.persons[P(k)];
     delete d.partnerships['demo_u_lunde' as PartnershipId];
     delete d.partnerships['demo_u_moen' as PartnershipId];
     for (const p of Object.values(d.persons)) {
@@ -112,7 +114,7 @@ function plainTree(): StromData {
 
 const cutOf = (extra: Partial<GiftCut> = {}): GiftCut => ({ recipients: [P('daniel')], depth: 2, branches: {}, ...extra });
 const keys = (ids: Iterable<PersonId>) => [...ids].map(id => id.replace(/^demo_/, '')).sort();
-const OUTSIDE = ['torvald', 'gudrun', 'halvar', 'sigrun', 'knut', 'karim', 'brita'];
+const OUTSIDE = ['torvald', 'gudrun', 'halvar', 'sigrun', 'knut', 'tove', 'ylva'];
 
 describe('the cut without the choice (K1.5)', () => {
     it('is the cut by blood: the same people and the same data as in a tree without any family outside it', () => {
@@ -181,7 +183,7 @@ describe('the extended cut (K1.1, K1.2)', () => {
 
     it('offers nothing when no family outside the tree is joined to the cut', () => {
         expect(giftIslandCount(plainTree(), cutOf())).toBe(0);
-        expect(giftIslandCount(extendedTree(), { recipients: [P('brita')], depth: 0, branches: {} })).toBe(0);
+        expect(giftIslandCount(extendedTree(), { recipients: [P('ylva')], depth: 0, branches: {} })).toBe(0);
     });
 });
 
@@ -290,5 +292,23 @@ describe('the choice is remembered (K1.1) and the same for a batch', () => {
         const merged = giftMergeOwn(common, own!, [P('daniel')], '');
         expect(merged.cut.extended).toBe(false);
         expect(merged.cut.islandsOff).toEqual([P('torvald')]);
+    });
+});
+
+describe('the preview (K1.3)', () => {
+    it('draws a family outside the tree a generation above the person its hypothesis would join, apart from the tree', () => {
+        const d = extendedTree();
+        const cut = cutOf({ extended: true });
+        const ids = giftCutIds(d, cut);
+        const offTree = new Map<PersonId, PersonId>();
+        for (const f of giftIslandFamilies(d, cut)) for (const j of f.joinIds) offTree.set(j, f.anchorIds[0]);
+        const model = giftPreviewModel({
+            data: d, ids, recipients: cut.recipients, branches: giftBranchCandidates(d, cut), stubLabel: () => '+', collapseFrom: 10_000, offTree,
+        });
+        const at = new Map(model.cards.map(c => [c.id, c]));
+        for (const k of ['torvald', 'gudrun', 'halvar', 'sigrun']) expect(at.has(P(k)), k).toBe(true);
+        expect(at.get(P('torvald'))!.y).toBeLessThan(at.get(P('johan'))!.y);
+        expect(at.get(P('halvar'))!.y).toBe(at.get(P('johan'))!.y);
+        expect(at.get(P('sigrun'))!.y).toBeLessThan(at.get(P('erik'))!.y);
     });
 });

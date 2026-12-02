@@ -32,6 +32,12 @@ export interface GiftPreviewCardInfo {
     years: string;
     initials: string;
     female: boolean;
+    /**
+     * Outside the tree (spec 163 K1.3), drawn dashed: `mark` the card's short
+     * second line ("outside the tree"), `title` the whole sentence
+     * ("outside the tree – possible join to …") in its title.
+     */
+    offTree?: { mark: string; title: string };
 }
 
 export interface GiftPreviewMenuItem {
@@ -137,7 +143,7 @@ export function renderGiftPreview(host: HTMLElement, o: GiftPreviewOptions): () 
     for (const c of model.cards) {
         const info = o.card(c.id);
         const card = document.createElement('div');
-        card.className = 'gift-mc' + (c.recipient ? ' is-me' : '');
+        card.className = 'gift-mc' + (c.recipient ? ' is-me' : '') + (info.offTree ? ' is-off-tree' : '');
         card.dataset.id = c.id;
         card.style.left = `${c.x}px`;
         card.style.top = `${c.y}px`;
@@ -151,13 +157,14 @@ export function renderGiftPreview(host: HTMLElement, o: GiftPreviewOptions): () 
         nm.className = 'gift-mc-n';
         nm.textContent = info.name;
         text.appendChild(nm);
-        if (info.years) {
+        const second = info.offTree?.mark ?? info.years;
+        if (second) {
             const yr = document.createElement('span');
-            yr.className = 'gift-mc-y';
-            yr.textContent = info.years;
+            yr.className = info.offTree ? 'gift-mc-y gift-mc-o' : 'gift-mc-y';
+            yr.textContent = second;
             text.appendChild(yr);
         }
-        card.title = info.years ? `${info.name}, ${info.years}` : info.name;
+        card.title = (info.years ? `${info.name}, ${info.years}` : info.name) + (info.offTree ? ` – ${info.offTree.title}` : '');
         card.append(av, text);
         canvas.appendChild(card);
     }

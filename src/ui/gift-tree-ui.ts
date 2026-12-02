@@ -45,10 +45,12 @@ import { appFontFaceCss, POSTER_LINE_FACES, POSTER_SERIF_FACES } from '../poster
 import { bookItalicFontCss } from '../book-font.js';
 import { bookOptionsFromMemory, loadBookMemory, pagesChoicesFromMemory } from '../book-memory.js';
 import {
-    GIFT_CARDS, GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftBranchCandidates, giftCutData, giftCutIds, giftDepthCounts, giftProtectedData,
-    type GiftBranch, type GiftCards, type GiftCut, type GiftDepth, type GiftLang, type GiftLetter, type GiftSettings,
+    GIFT_CARDS, GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftBranchCandidates, giftCutData, giftCutIds, giftDepthCounts, giftIslandFamilies,
+    giftIslandsIn, giftProtectedData, type GiftBranch, type GiftCards, type GiftIslandFamily, type GiftCut, type GiftDepth, type GiftLang, type GiftLetter, type GiftSettings,
 } from '../gift-tree.js';
 import { ancestorGenerations, descentParentIds } from '../lineage.js';
+import { isViewLinksMaster, loadViewLinks } from '../view-links.js';
+import type { ShownJoin } from '../gift-research-trace.js';
 import { findRelationship } from '../kinship.js';
 import { giftBranchAdds, giftPreviewModel, type GiftPreviewModel, type GiftPreviewStub } from '../gift-preview-model.js';
 import { giftPreviewCentreOn, renderGiftPreview, type GiftPreviewView } from './gift-preview.js';
@@ -182,6 +184,9 @@ interface GiftCutInfo {
     modelKey: string;
     /** The size with photos (only for a large cut). */
     withPhotos: number | null;
+    /** The families outside the tree the extended cut can add (spec 163), and how many people they are together. */
+    islands: GiftIslandFamily[];
+    islandAll: number;
 }
 
 let ui: GiftUi | null = null;
@@ -598,7 +603,7 @@ function batchShow(u: GiftUi): void {
 function batchStats(u: GiftUi): Map<string, GiftSummary> {
     const b = u.batch!;
     const common = batchCommon(u);
-    const key = JSON.stringify([common.cut.depth, common.cut.branches, common.privacy, common.parts, common.photos, [...b.own], b.rows.map(r => r.key)]);
+    const key = JSON.stringify([common.cut.depth, common.cut.branches, !!common.cut.extended, common.cut.islandsOff ?? [], common.privacy, common.parts, common.photos, [...b.own], b.rows.map(r => r.key)]);
     if (b.statsKey !== key) {
         const now = new Date();
         b.stats = new Map(b.rows.filter(r => !r.lone).map(r => [r.key, giftSummary(u.data, giftBatchRowSettings(u.data, b, common, r), now)]));
@@ -653,6 +658,7 @@ function cutInfoOf(u: GiftUi): GiftCutInfo {
     if (u.cutInfo && u.cutInfo.key === key) return u.cutInfo;
     const noAncestors = cut.recipients.every(r => ancestorGenerations(u.data, r).length === 0);
     const ids = giftCutIds(u.data, cut);
+    const islands = giftIslandFamilies(u.data, cut);
     u.cutInfo = {
         key, ids, noAncestors,
         branches: giftBranchCandidates(u.data, cut),
@@ -661,8 +667,15 @@ function cutInfoOf(u: GiftUi): GiftCutInfo {
         withPhotos: ids.size >= GIFT_CUT_LARGE_FROM
             ? estimateGiftSize(u.data, { ...u.g.settings, photos: true }, { now: new Date() }).total
             : null,
+        islands, islandAll: islands.reduce((n, f) => n + f.ids.length, 0),
     };
     return u.cutInfo;
+}
+
+/** The versions the view of the tree shows as joined (spec 135; the GEDCOM's trace names them, spec 163 K1.2 group C). */
+function shownJoinsOf(treeId: string | null | undefined): ShownJoin[] {
+    if (!treeId || !isViewLinksMaster(treeId)) return [];
+    return loadViewLinks(treeId).filter(l => l.on).map(l => ({ hypo: l.hypo, variant: l.variant }));
 }
 
 /** A stub's text in the language now. */
@@ -677,9 +690,13 @@ function stubLabel(stub: GiftPreviewStub): string {
 function previewModelOf(u: GiftUi, info: GiftCutInfo): GiftPreviewModel {
     const key = `${[...u.expanded].sort().join(',')}|${getCurrentLanguage()}`;
     if (!info.model || info.modelKey !== key) {
+        const offTree = new Map<PersonId, PersonId>();
+        if (u.g.settings.cut.extended) {
+            for (const f of info.islands) if (f.included) for (const j of f.joinIds) offTree.set(j, f.anchorIds[0]);
+        }
         info.model = giftPreviewModel({
             data: u.data, ids: info.ids, recipients: u.g.settings.cut.recipients,
-            branches: info.branches, expanded: u.expanded, stubLabel,
+            branches: info.branches, expanded: u.expanded, stubLabel, offTree,
         });
         info.modelKey = key;
     }
@@ -919,7 +936,7 @@ export const giftTreeMethods = uiModule({
             const spool = await spoolFor('gift', estimateGiftSize(u.data, settings, { now: new Date() }).total);
             if (ui !== u || u.run !== run) return;
             const result = await buildGiftPackage({
-                data: u.data, settings, treeName, signal: run.ctrl!.signal, spool,
+                data: u.data, settings, treeName, signal: run.ctrl!.signal, spool, shownJoins: shownJoinsOf(treeId),
                 onProgress: (p) => {
                     run.progress = p;
                     if (p.size !== undefined) run.sizes.set(p.step, p.size);
@@ -1010,7 +1027,7 @@ export const giftTreeMethods = uiModule({
             if (ui !== u || u.run !== run) return;
             const result = await buildGiftBatch({
                 data: u.data, items: plain.map(s => ({ settings: giftResolvedSettings(u.data, s) })), treeName, spool,
-                lang: common.letter.lang, signal: run.ctrl!.signal,
+                lang: common.letter.lang, signal: run.ctrl!.signal, shownJoins: shownJoinsOf(treeId),
                 onProgress: (p) => { info.progress = p; this.giftRunTick(run); },
                 onPersonDone: (row) => { info.done.push(row); this.giftRunTick(run); },
                 ...(folder ? { onPersonZip: async (name: string, blob: Blob) => { await writeToFolder(folder, name, blob); info.written.push(name); } } : {}),
@@ -2713,8 +2730,10 @@ export const giftTreeMethods = uiModule({
         const G = strings.giftTree.guide;
         const language = lang();
         const branches = Object.keys(s.cut.branches).length;
+        const outside = giftIslandsIn(u.data, s.cut);
         const cut = [G.cutDepth[giftDepthIndex(s.cut.depth)] ?? G.cutDepth[GIFT_DEPTHS.length - 1],
-            ...(branches ? [G.cutBranches(branches)] : [])].join(', ') + ` · ${sum.persons} ${G.persons(sum.persons)}`;
+            ...(branches ? [G.cutBranches(branches)] : [])].join(', ') + ` · ${sum.persons} ${G.persons(sum.persons)}`
+            + (outside ? ` (${strings.giftTree.outside.summary(outside)})` : '');
         let living: string;
         if (sum.living === 0 && sum.omitted === 0) living = G.livingNone;
         else {
@@ -3004,6 +3023,7 @@ export const giftTreeMethods = uiModule({
             wrap.appendChild(host);
             wrap.appendChild(el('p', 'gift-note gift-br-note', T.branchesNoteShort));
             wrap.appendChild(this.giftBranchList(info));
+            if (s.cut.extended && info.islandAll > 0) wrap.appendChild(this.giftIslandList(info, true));
             pane.appendChild(wrap);
             this.giftMountPreview(host, info, sum, false);
             return;
@@ -3034,9 +3054,11 @@ export const giftTreeMethods = uiModule({
             const who = names.length > 1 ? 'pair' : names[0]?.gender === 'female' ? 'f' : 'm';
             note = T.noAncestors(giftNamesLabel(lang(), names.map(p => shownName(p) || '?')), who);
         } else if (same) note = `${T.sameCounts} ${T.outLine}`;
+        if (s.cut.extended && info.islandAll > 0 && !info.noAncestors) note = note.replace(T.outLine, strings.giftTree.outside.outLine);
         const noteEl = el('p', 'gift-note gift-cut-note', note);
         noteEl.id = 'gift-cut-note';
         left.appendChild(noteEl);
+        if (info.islandAll > 0) left.appendChild(this.giftExtendedChoice(info));
 
         const host = el('div', 'gift-prev-host');
         left.appendChild(host);
@@ -3052,6 +3074,7 @@ export const giftTreeMethods = uiModule({
             right.appendChild(el('h3', 'gift-h3', T.branchesH));
             right.appendChild(el('p', 'gift-note gift-br-note', T.branchesNote));
             right.appendChild(this.giftBranchList(info));
+            if (s.cut.extended && info.islandAll > 0) right.appendChild(this.giftIslandList(info, false));
             cols.appendChild(right);
         }
         pane.appendChild(cols);
@@ -3148,6 +3171,82 @@ export const giftTreeMethods = uiModule({
         this.giftRender();
     },
 
+    /** The extended cut on or off (spec 163 K1.1): the families left out by hand stay so. */
+    giftSetExtended(on: boolean): void {
+        const u = ui;
+        if (!u) return;
+        const cut = { ...u.g.settings.cut };
+        if (on) cut.extended = true;
+        else delete cut.extended;
+        u.g.settings.cut = cut;
+        this.giftRender();
+    },
+
+    /** A family outside the tree in or out (K1.3, by the person its hypothesis names first). */
+    giftSetIsland(key: PersonId, on: boolean): void {
+        const u = ui;
+        if (!u) return;
+        const off = new Set(u.g.settings.cut.islandsOff ?? []);
+        if (on) off.delete(key);
+        else off.add(key);
+        const cut = { ...u.g.settings.cut };
+        if (off.size) cut.islandsOff = [...off].sort();
+        else delete cut.islandsOff;
+        u.g.settings.cut = cut;
+        this.giftRender();
+    },
+
+    /** The choice "Extended – also people outside the tree", with how many people it adds (only offered when it adds any). */
+    giftExtendedChoice(info: GiftCutInfo): HTMLElement {
+        const u = ui!;
+        const O = strings.giftTree.outside;
+        const row = el('label', 'gift-ext');
+        const input = el('input');
+        input.type = 'checkbox';
+        input.checked = !!u.g.settings.cut.extended;
+        input.dataset.gk = 'extended';
+        input.addEventListener('change', () => this.giftSetExtended(input.checked));
+        const text = el('span', 'gift-ext-t');
+        const title = el('span', 'gift-ext-n', O.choice);
+        const count = el('span', 'gift-ext-c', O.count(info.islandAll));
+        text.append(title, count, el('span', 'gift-ext-d', O.descGift));
+        row.append(input, text);
+        return row;
+    },
+
+    /** The families outside the tree: a box each (in the family tree or not), whom it would join, how many people. */
+    giftIslandList(info: GiftCutInfo, phone: boolean): HTMLElement {
+        const u = ui!;
+        const O = strings.giftTree.outside;
+        const wrap = el('div', 'gift-isl');
+        const title = el(phone ? 'div' : 'h3', phone ? 'gift-br-g' : 'gift-h3 gift-isl-h', O.listH);
+        title.id = 'gift-isl-h';
+        wrap.appendChild(title);
+        if (!phone) wrap.appendChild(el('p', 'gift-note gift-br-note', O.listNote));
+        const list = el('div', 'gift-br-list');
+        list.setAttribute('role', 'group');
+        list.setAttribute('aria-labelledby', title.id);
+        for (const f of info.islands) {
+            const row = el('label', 'gift-br-r' + (f.included ? '' : ' is-off'));
+            row.dataset.id = f.key;
+            const input = el('input');
+            input.type = 'checkbox';
+            input.checked = f.included;
+            input.dataset.gk = `isl-${f.key}`;
+            input.addEventListener('change', () => this.giftSetIsland(f.key, input.checked));
+            const text = el('span', 'gift-br-t');
+            const names = f.joinIds.map(id => shownName(u.data.persons[id]) || '?').join(', ');
+            const anchors = f.anchorIds.map(id => shownName(u.data.persons[id]) || '?').join(', ');
+            text.append(el('span', 'gift-br-n', names), el('span', 'gift-br-s', O.mark(anchors)));
+            const count = el('span', 'gift-br-c');
+            count.innerHTML = `<b>${f.ids.length.toLocaleString(lang())}</b>`;
+            row.append(input, text, count);
+            list.appendChild(row);
+        }
+        wrap.appendChild(list);
+        return wrap;
+    },
+
     /** The phone's own screen with the full preview and the branches (open), or back to step 2 (closed). */
     giftBranchesScreen(open: boolean): void {
         const u = ui;
@@ -3229,6 +3328,11 @@ export const giftTreeMethods = uiModule({
                 ? `<b>${num(n)}</b> ${esc(G.persons(n))} · ${sum.generations} ${esc(G.generations(sum.generations))}`
                 : `<b>${num(n)}</b> ${esc(G.persons(n))} · ${sum.generations} ${esc(G.generations(sum.generations))} · <b>${num(sum.living)}</b> ${esc(G.living(sum.living))}`;
         const branchOf = new Map(info.branches.map(b => [b.siblingId, b]));
+        // The families outside the tree in the cut (K1.3): each person's family, for the mark and the menu.
+        const islandOf = new Map<PersonId, GiftIslandFamily>();
+        if (u.g.settings.cut.extended) for (const f of info.islands) if (f.included) for (const id of f.ids) islandOf.set(id, f);
+        const O = strings.giftTree.outside;
+        const anchorsOf = (f: GiftIslandFamily): string => f.anchorIds.map(id => shownName(u.data.persons[id]) || '?').join(', ');
         u.dropPreview = renderGiftPreview(host, {
             model, topHtml: top, label: T.previewLabel, still,
             view: u.view,
@@ -3240,6 +3344,7 @@ export const giftTreeMethods = uiModule({
                     years: p ? yearsOf(p) : '',
                     initials: p ? personInitials(p.firstName, p.lastName) : '?',
                     female: p?.gender === 'female',
+                    ...(islandOf.has(id) ? { offTree: { mark: O.previewMark, title: O.mark(anchorsOf(islandOf.get(id)!)) } } : {}),
                 };
             },
             stubTitle: (stub) => {
@@ -3257,6 +3362,8 @@ export const giftTreeMethods = uiModule({
                 if (!p) return null;
                 const name = shownName(p) || '?';
                 const items: Array<{ label: string; run: () => void }> = [];
+                const isl = islandOf.get(id);
+                if (isl) items.push({ label: O.menuRemove(isl.ids.length), run: () => this.giftSetIsland(isl.key, false) });
                 const b = branchOf.get(id);
                 const adds = b ? giftBranchAdds(b) : 0;
                 if (b && adds > 0) {
@@ -3277,7 +3384,7 @@ export const giftTreeMethods = uiModule({
                         this.giftRender();
                     },
                 });
-                return { title: name, items };
+                return { title: isl ? `${name} – ${O.mark(anchorsOf(isl))}` : name, items };
             },
             onMenu: (close) => { if (ui) ui.closePicker = close; },
             texts: { zoomIn: T.zoomIn, zoomOut: T.zoomOut, fit: T.zoomFit, fitLabel: T.zoomFitLabel },

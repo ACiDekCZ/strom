@@ -13845,7 +13845,6 @@ const stringsEN = {
             mark: (name: string) => `outside the tree – possible join to ${name}`,
             previewMark: 'outside the tree',
             menuRemove: (n: number) => `Remove the family outside the tree (${n.toLocaleString('en-US')} ${plural('en', n, 'person', 'people')})`,
-            menuAdd: (n: number) => `Add the family outside the tree (${n.toLocaleString('en-US')} ${plural('en', n, 'person', 'people')})`,
             summary: (n: number) => `+ ${n.toLocaleString('en-US')} outside the tree`,
         },
         /** The research's trace in the GEDCOM (spec 163 K1.6): a NOTE for other programs. */
@@ -27785,7 +27784,6 @@ const stringsCZ: StringsType = {
             mark: (name: string) => `mimo strom – možné napojení na ${name}`,
             previewMark: 'mimo strom',
             menuRemove: (n: number) => `Odebrat rodinu mimo strom (${n.toLocaleString('cs-CZ')} ${plural('cs', n, 'osoba', 'osoby', 'osob')})`,
-            menuAdd: (n: number) => `Přidat rodinu mimo strom (${n.toLocaleString('cs-CZ')} ${plural('cs', n, 'osoba', 'osoby', 'osob')})`,
             summary: (n: number) => `+ ${n.toLocaleString('cs-CZ')} mimo strom`,
         },
         trace: {
@@ -41611,7 +41609,6 @@ const stringsDE: StringsType = {
             mark: (name: string) => `außerhalb des Stammbaums – mögliche Verbindung zu ${name}`,
             previewMark: 'außerhalb des Stammbaums',
             menuRemove: (n: number) => `Familie außerhalb des Stammbaums entfernen (${n.toLocaleString('de-DE')} ${plural('de', n, 'Person', 'Personen')})`,
-            menuAdd: (n: number) => `Familie außerhalb des Stammbaums hinzufügen (${n.toLocaleString('de-DE')} ${plural('de', n, 'Person', 'Personen')})`,
             summary: (n: number) => `+ ${n.toLocaleString('de-DE')} außerhalb des Stammbaums`,
         },
         trace: {
