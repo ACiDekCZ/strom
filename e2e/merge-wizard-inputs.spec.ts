@@ -338,32 +338,42 @@ async function managerRow(page: Page, name: string): Promise<Locator> {
     return manager.locator('.tree-manager-item').filter({ has: page.locator('.tree-manager-item-name', { hasText: new RegExp(`^${name}$`) }) });
 }
 
-/** A file dropped on a row of Manage trees as the browser does it (dragenter, dragover, drop on the row). */
+/**
+ * A file dropped on a row of Manage trees as the browser does it (dragenter, dragover, drop on the row).
+ * Manage trees draws its list again once its saved merges are read (opened, or back from the guide):
+ * a row found just before that is gone when the events reach it, and they go nowhere. A finger drops on
+ * what is on the screen, so the events go only to a row still in the page, else the row is found again.
+ */
 async function dropFileOnRow(row: Locator, name: string, text: string, stopAt?: 'dragover', type = 'text/plain'): Promise<void> {
-    await row.evaluate((node, { name, text, stopAt, type }) => {
+    await expect.poll(() => row.evaluate((node, { name, text, stopAt, type }) => {
+        if (!node.isConnected) return false;
         const dt = new DataTransfer();
         dt.items.add(new File([text], name, { type }));
         const fire = (t: string) => node.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
         fire('dragenter');
         fire('dragover');
-        if (stopAt === 'dragover') return;
-        fire('drop');
-    }, { name, text, stopAt, type });
+        if (stopAt !== 'dragover') fire('drop');
+        return true;
+    }, { name, text, stopAt, type }), { message: 'the events reach a row in the page' }).toBe(true);
 }
 
-/** The row `from` dragged with the mouse onto the row `to` (dragstart, dragenter, dragover, drop, dragend). */
+/** The row `from` dragged with the mouse onto the row `to` (dragstart, dragenter, dragover, drop, dragend); both rows in the page, as dropFileOnRow. */
 async function dragRowOnRow(from: Locator, to: Locator, stopAt?: 'dragover'): Promise<void> {
-    const target = await to.elementHandle();
-    await from.evaluate((source, { target, stopAt }) => {
-        const dt = new DataTransfer();
-        const fire = (node: Element, t: string) => node.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
-        fire(source, 'dragstart');
-        fire(target as Element, 'dragenter');
-        fire(target as Element, 'dragover');
-        if (stopAt === 'dragover') return;
-        fire(target as Element, 'drop');
-        fire(source, 'dragend');
-    }, { target, stopAt });
+    await expect.poll(async () => {
+        const target = await to.elementHandle();
+        return from.evaluate((source, { target, stopAt }) => {
+            if (!source.isConnected || !(target as Element).isConnected) return false;
+            const dt = new DataTransfer();
+            const fire = (node: Element, t: string) => node.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+            fire(source, 'dragstart');
+            fire(target as Element, 'dragenter');
+            fire(target as Element, 'dragover');
+            if (stopAt === 'dragover') return true;
+            fire(target as Element, 'drop');
+            fire(source, 'dragend');
+            return true;
+        }, { target, stopAt });
+    }, { message: 'the drag reaches rows in the page' }).toBe(true);
 }
 
 test('a GEDCOM file or a Strom tree dropped on a tree\'s row in Manage trees: step 1 with that tree as the target, closing returns to Manage trees (K10.3)', async ({ page }) => {

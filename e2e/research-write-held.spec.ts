@@ -141,6 +141,9 @@ test.describe('a send the research holds back', () => {
         await page.evaluate(() => window.Strom.UI.closeActionsMenu());
         await poll(page);
         expect(bridge.posts).toHaveLength(1);
+        // The undo pill of the edit (Jan's place), kept under the refusal dialog, has only just shown: a newer
+        // message waits its 3 s (toast-slot.ts), ~2.9 s of the check's 5 s, past them on a busy CI runner.
+        await page.evaluate(() => window.Strom.UI.dismissUndoToast());
         await page.evaluate(() => window.Strom.UI.researchSendNow());
         await expect(page.locator('.toast')).toContainText('Sent to the research');
         expect(bridge.posts).toHaveLength(2);

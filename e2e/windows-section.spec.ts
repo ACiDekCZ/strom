@@ -155,11 +155,10 @@ test.describe('an overview section in a window of its own', () => {
 
         // F5 in the main window: the window says hello again, the row comes back, the window stays live.
         await page.reload();
-        // The overview opens again by itself (it was open); else ⤢ opens it.
-        const expand = page.locator('#live-panel .live-panel-expand');
-        await expect.poll(async () => await overview(page).isVisible() || await expand.isVisible(), { timeout: 10_000 }).toBe(true);
+        // The overview opens again by itself (it was open, kept per device). Waited for, not raced: ⤢ shows
+        // while the following comes back and goes once the overview opens, so a click on it could wait for ever.
+        await expect(overview(page)).toBeVisible({ timeout: 10_000 });
         await expect.poll(() => size(page), { timeout: 10_000 }).toBe(1);
-        if (!await overview(page).isVisible()) await openOverview(page);
         await expect(away(page, 'queue')).toBeVisible();
         await expect(overview(page).locator('#ov-sec-queue')).toHaveCount(0);
         await expect(ov.locator('.research-overview__strip')).toHaveCount(0);

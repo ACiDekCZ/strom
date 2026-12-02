@@ -341,6 +341,60 @@ test.describe('a desktop (1440)', () => {
     });
 });
 
+test.describe('a tablet (1024)', () => {
+    test.use({ viewport: { width: 1024, height: 768 } });
+
+    test('a long name in "Contemporaries in the family" wraps in the panel; back / forward over the larger detail cover none of it', async ({ page }) => {
+        await openTimeline(page);
+        // A grandchild: its grandparents "died when …" its name, here 38 letters without a break.
+        const long = 'Bartolomejmaximiliankonstantinvelehrad';
+        await page.evaluate((long) => {
+            const dm = window.Strom.DataManager;
+            const persons = dm.getData().persons;
+            const grandchild = dm.getAllPersons().find(p => p.parentIds.some(par => (persons[par]?.parentIds.length ?? 0) > 0))!;
+            dm.updatePerson(grandchild.id, { firstName: long });
+            window.Strom.TreeRenderer.render();
+        }, long);
+        await row(page, long.slice(0, 12)).locator('.tl-bar-rect').click();
+        const panel = panelOf(page);
+        await expect(panel).toBeVisible();
+        const who = panel.locator('.tld-who-m', { hasText: long });
+        await expect(who.first()).toBeVisible();
+        for (const box of [panel.locator('.tld-body'), ...await who.all()]) {
+            expect(await box.evaluate(el => el.scrollWidth - el.clientWidth), 'nothing wider than its box').toBeLessThanOrEqual(0);
+        }
+
+        // ↩ shows (a focus to go back from), then the larger detail: nothing of it under ↩.
+        const ids = await page.evaluate(() => window.Strom.DataManager.getAllPersons().map(p => p.id));
+        await page.evaluate(async (id) => { await window.Strom.TreeRenderer.setFocus(id); }, ids[1]);
+        await page.evaluate(async (id) => { await window.Strom.TreeRenderer.setFocus(id); }, ids[2]);
+        const back = page.locator('#focus-back-btn');
+        await expect(back).toBeVisible();
+        await panel.locator('[data-tld-act="big"]').click();
+        const big = bigOf(page);
+        await expect(big).toBeVisible();
+        const covered = async () => page.evaluate(() => {
+            const b = document.getElementById('focus-back-btn')!.getBoundingClientRect();
+            const body = document.querySelector('#tree-container > section.tld-big .tld-big-body')!;
+            // What the scroll box shows of it (its overflow clipped)
+            const v = body.getBoundingClientRect();
+            const top = Math.max(b.top, v.top), bottom = Math.min(b.bottom, v.bottom);
+            const hits: string[] = [];
+            for (const el of body.querySelectorAll<HTMLElement>('*')) {
+                if (el.children.length > 0 || !el.textContent?.trim()) continue;
+                for (const r of el.getClientRects()) {
+                    const area = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, bottom) - Math.max(r.top, top));
+                    if (area > 0) hits.push(el.textContent.trim().slice(0, 30));
+                }
+            }
+            return hits;
+        });
+        expect(await covered(), 'at the top').toEqual([]);
+        await big.locator('.tld-big-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
+        expect(await covered(), 'scrolled to the end').toEqual([]);
+    });
+});
+
 test.describe('a phone upright (390, touch)', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

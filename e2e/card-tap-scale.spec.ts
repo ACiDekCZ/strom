@@ -22,7 +22,12 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 const cardOf = (page: Page, id: string) => page.locator(`#tree-canvas .person-card[data-id="${id}"]`);
 
 async function setupFixture(page: Page, fixture: string, focus: string): Promise<void> {
+    // The start ends after the page is ready for edits: it then opens the current tree on its default
+    // person (restoreFromSession). A tree imported and focused before that end lost its focus to it
+    // (focus GGF, its partners all drawn, no "▸ ∞" on GF), so the start is waited for.
+    const started = page.waitForEvent('console', { predicate: m => /^Strom v\S+ initialized/.test(m.text()) });
     await openApp(page);
+    await started;
     const data = JSON.parse(readFileSync(join(process.cwd(), 'test', `${fixture}.json`), 'utf-8'));
     await page.evaluate(async ([tree, f]) => {
         await window.Strom.DataManager.importAsNewTree(tree as never, 'Taps');
