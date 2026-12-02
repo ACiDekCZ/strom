@@ -37,7 +37,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { CARD_STATUS_CLASSES } from '../reliability.js';
 import { cardStatusLegendLabel, statusMarkHtml } from './fact-status.js';
 import { storyFoldHtml } from '../card-signals.js';
-import { aboutUsersGroupLink, aboutChangelogLink, changelogIsBeta, aboutAuthorXLink, shareStrom, shareStromUrl, isDesktopAppWindow } from '../about-links.js';
+import { aboutUsersGroupLink, aboutChangelogLink, changelogIsBeta, aboutAuthorXLink, shareStrom, shareStromUrl, isDesktopAppWindow, learnGuideUrl } from '../about-links.js';
 import { parseGedcom, convertToStrom, GedcomConversionResult } from '../ged-parser.js';
 import {
     validateJsonImport,
@@ -1898,6 +1898,9 @@ export const miscMethods = uiModule({
             }
         });
 
+        // The empty tree's link to the beginners' guide reads the guide in the app's language (spec 101 U6).
+        const learn = document.getElementById('empty-state-learn');
+        if (learn instanceof HTMLAnchorElement) learn.href = learnGuideUrl(getCurrentLanguage());
         this.installFieldHelpMarks();
         // ⌂'s tooltip and name are composed, not data-i18n (spec 111).
         updateDefaultFocusButtons();

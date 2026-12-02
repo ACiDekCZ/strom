@@ -9693,6 +9693,12 @@
             line-height: 1.5;
         }
         .empty-state-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+        /* The beginners' guide on the web (spec 101 U6): a quiet link under the samples. */
+        .empty-state .es-learn { display: inline-block; padding: 5px 0; line-height: 18px; font-size: 13px; color: var(--text-light); text-decoration: underline; text-underline-offset: 2px; }
+        @media (pointer: coarse) { .empty-state .es-learn { padding: 13px 0; } }
+        /* A phone: clear of the zoom buttons at the right edge (they stand over the empty tree too). */
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .empty-state .es-learn { max-width: calc(100vw - 150px); text-align: center; } }
+        @media (hover: hover) { .empty-state .es-learn:hover { color: var(--primary); } }
         /* Desktop Safari: the research needs Chrome or Edge — said where a tree begins (research-install-ui.ts). */
         .browser-notice {
             margin: 0 0 16px; padding: 10px 14px; border-radius: var(--r-md); text-align: left;
@@ -39741,6 +39747,8 @@
                     <!-- The showcase with its research (spec 143 §4): downloaded, or in a standalone file opened from a downloaded file. -->
                     <button class="link" onclick="window.Strom.UI.tryShowcase()"><span data-i18n="sample.tryTitle"></span><span class="es-arrow" aria-hidden="true"> &rarr;</span></button>
                     <button class="link" onclick="window.Strom.UI.loadDemoTree()"><span data-i18n="demo.tryDemoSmall"></span><span class="es-arrow" aria-hidden="true"> &rarr;</span></button>
+                    <!-- The beginners' guide on the website (spec 101 U6); its address follows the language (applyTranslations). -->
+                    <a class="es-learn" id="empty-state-learn" href="https://stromapp.info/learn/" target="_blank" rel="noopener"><span data-i18n="emptyState.learn"></span><span aria-hidden="true"> &#8599;</span></a>
                 </div>
             </div>
             <!-- View mode on an empty tree (spec 153 §6, L7): the sentence and Edit only. -->

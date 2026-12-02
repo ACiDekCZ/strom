@@ -73,7 +73,8 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         importFromFile: 'Dane są gdzie indziej (GEDCOM z MyHeritage, Ancestry…)',
         youCard: 'ja?',
         lockedTitle: 'Dane są zablokowane – aby kontynuować, trzeba je odblokować',
-        lockedSubtitle: 'Drzewo jest zaszyfrowane. Przeglądanie i edycja są możliwe po podaniu hasła.'
+        lockedSubtitle: 'Drzewo jest zaszyfrowane. Przeglądanie i edycja są możliwe po podaniu hasła.',
+        learn: 'Podstawy genealogii: od czego zacząć',
     },
 
     demo: {

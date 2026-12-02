@@ -356,3 +356,47 @@ test.describe('How Strom works: code in a table never breaks inside (1105)', () 
         });
     }
 });
+
+// The beginners' guide on the website (spec 101 U6): the end of the help's contents and the empty tree link it in
+// the app's language, in a new window, with ↗; a change of language moves the address along.
+test.describe('Genealogy basics on the web (101 U6)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('the help contents and the empty tree link the guide in the app language', async ({ page }) => {
+        await openApp(page);
+        const empty = page.locator('#empty-state-learn');
+        await expect(empty).toBeVisible();
+        await expect(empty).toHaveAttribute('href', 'https://stromapp.info/learn/');
+        await expect(empty).toHaveAttribute('target', '_blank');
+        await expect(empty).toHaveText('Genealogy basics: where research starts ↗');
+        await page.evaluate(() => window.Strom.UI.showHelp());
+        const link = page.locator('.help-home-end a.help-learn');
+        await expect(link).toHaveAttribute('href', 'https://stromapp.info/learn/');
+        await expect(link).toHaveAttribute('target', '_blank');
+        await expect(link).toHaveText('Genealogy basics – a guide to research on the web ↗');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.help-overlay')).toHaveCount(0);
+        for (const [lang, text] of [['cs', 'Základy bádání: jak začít s rodopisem ↗'], ['de', 'Grundlagen der Ahnenforschung: der Einstieg ↗'], ['pl', 'Podstawy genealogii: od czego zacząć ↗']] as const) {
+            await page.evaluate(l => window.Strom.UI.setLanguage(l as never), lang);
+            await expect(empty).toHaveAttribute('href', `https://stromapp.info/${lang}/learn/`);
+            await expect(empty).toHaveText(text);
+        }
+        await page.evaluate(() => window.Strom.UI.showHelp());
+        await expect(page.locator('.help-home-end a.help-learn')).toHaveAttribute('href', 'https://stromapp.info/pl/learn/');
+    });
+
+    test('on a phone the empty tree keeps the link clear of the zoom buttons, the arrow with the words', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openApp(page);
+        await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+        const link = page.locator('#empty-state-learn');
+        await expect(link).toBeVisible();
+        const hits = await link.evaluate(a => {
+            const r = a.getBoundingClientRect();
+            return [...document.querySelectorAll<HTMLElement>('.zoom-controls button')].filter(b => b.getClientRects().length > 0)
+                .filter(b => { const q = b.getBoundingClientRect(); return r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom; }).length;
+        });
+        expect(hits).toBe(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    });
+});

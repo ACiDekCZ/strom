@@ -338,7 +338,8 @@ const stringsEN = {
         importFromFile: 'I have data elsewhere (GEDCOM from MyHeritage, Ancestry…)',
         youCard: 'me?',
         lockedTitle: 'The data is locked — unlock to continue',
-        lockedSubtitle: 'The tree is encrypted. Enter the password to view and edit it.'
+        lockedSubtitle: 'The tree is encrypted. Enter the password to view and edit it.',
+        learn: 'Genealogy basics: where research starts',
     },
 
     demo: {
@@ -12029,6 +12030,7 @@ const stringsEN = {
         searchPh: 'Search a word or number (R4.3)',
         index: 'Glossary',
         install: 'Research installation and commands',
+        learn: 'Genealogy basics – a guide to research on the web',
         docVer: (a: string, r: string) => `Describes the Strom app ${a} and research ${r}.`,
         close: 'Close',
         closeT: 'Close (Esc)',
@@ -14604,7 +14606,8 @@ const stringsCZ: StringsType = {
         importFromFile: 'Mám data jinde (GEDCOM z MyHeritage, Ancestry…)',
         youCard: 'já?',
         lockedTitle: 'Data jsou zamčená — pro pokračování je potřeba je odemknout',
-        lockedSubtitle: 'Strom je zašifrovaný. Prohlížet a upravovat ho jde po zadání hesla.'
+        lockedSubtitle: 'Strom je zašifrovaný. Prohlížet a upravovat ho jde po zadání hesla.',
+        learn: 'Základy bádání: jak začít s rodopisem',
     },
 
     demo: {
@@ -25978,6 +25981,7 @@ const stringsCZ: StringsType = {
         searchPh: 'Hledat slovo nebo číslo (R4.3)',
         index: 'Rejstřík pojmů',
         install: 'Instalace a příkazy výzkumu',
+        learn: 'Základy bádání – průvodce rodopisem na webu',
         docVer: (a: string, r: string) => `Popisuje aplikaci Strom ${a} a výzkum ${r}.`,
         close: 'Zavřít',
         closeT: 'Zavřít (Esc)',
@@ -28452,7 +28456,8 @@ const stringsDE: StringsType = {
         importFromFile: 'Ich habe Daten woanders (GEDCOM von MyHeritage, Ancestry…)',
         youCard: 'Ich?',
         lockedTitle: 'Die Daten sind gesperrt — zum Fortfahren entsperren',
-        lockedSubtitle: 'Der Stammbaum ist verschlüsselt. Zum Ansehen und Bearbeiten das Passwort eingeben.'
+        lockedSubtitle: 'Der Stammbaum ist verschlüsselt. Zum Ansehen und Bearbeiten das Passwort eingeben.',
+        learn: 'Grundlagen der Ahnenforschung: der Einstieg',
     },
 
     demo: {
@@ -39735,6 +39740,7 @@ const stringsDE: StringsType = {
         searchPh: 'Wort oder Nummer suchen (R4.3)',
         index: 'Begriffsverzeichnis',
         install: 'Installation und Befehle der Forschung',
+        learn: 'Grundlagen der Ahnenforschung – Leitfaden im Web',
         docVer: (a: string, r: string) => `Beschreibt die Strom-App ${a} und die Forschung ${r}.`,
         close: 'Schließen',
         closeT: 'Schließen (Esc)',

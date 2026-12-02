@@ -30,6 +30,7 @@ import type {
     HelpBlock, HelpChapter, HelpHeading, HelpInline, HelpLang, HelpLangData, HelpList, HelpMeta, HelpTerm,
 } from '../help/help-types.js';
 import { uiModule } from './module.js';
+import { learnGuideUrl } from '../about-links.js';
 
 /** Where the help's links lead. */
 const INSTALL_URL = 'https://stromapp.info/research/help/';
@@ -571,6 +572,8 @@ function drawHome(w: HelpWindow, col: HTMLElement): void {
 
     const end = el('div', 'help-home-end');
     end.appendChild(outLink(INSTALL_URL, s.install, 'help-out help-install'));
+    // The beginners' guide on the website, in the language of the app (spec 101 U6).
+    end.appendChild(outLink(learnGuideUrl(getCurrentLanguage()), s.learn, 'help-out help-install help-learn'));
     end.appendChild(drawFoot());
     home.appendChild(end);
     col.appendChild(home);

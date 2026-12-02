@@ -89,6 +89,16 @@ export function websiteUrl(lang: Language): string {
     return lang === 'en' ? WEBSITE_URL : `${WEBSITE_URL}${lang}/`;
 }
 
+/**
+ * The beginners' guide to family history research on the website (Genealogy
+ * basics, spec 101): English at /learn/, the other languages of the site under
+ * their prefix (/cs/learn/, /de/learn/, /pl/learn/); any other language reads
+ * the English guide. Always the public site, from a beta build or a file too.
+ */
+export function learnGuideUrl(lang: Language): string {
+    return lang === 'cs' || lang === 'de' || lang === 'pl' ? `${WEBSITE_URL}${lang}/learn/` : `${WEBSITE_URL}learn/`;
+}
+
 /** The author's profile on X, offered in About in every language. */
 /** About's "Buy me a coffee" (index.html .about-coffee), also offered after a gift package is made. */
 export const COFFEE_URL = 'https://www.buymeacoffee.com/acidekcz';

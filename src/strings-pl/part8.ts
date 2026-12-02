@@ -1149,6 +1149,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         searchPh: 'Szukaj słowa lub numeru (R4.3)',
         index: 'Słowniczek pojęć',
         install: 'Instalacja i polecenia badań',
+        learn: 'Podstawy genealogii – przewodnik w sieci',
         docVer: (a: string, r: string) => `Opisuje aplikację Strom ${a} i badania ${r}.`,
         close: 'Zamknij',
         closeT: 'Zamknij (Esc)',
