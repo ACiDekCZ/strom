@@ -20,6 +20,11 @@ export interface FakeVerify {
     /** The facts a start (not dry) answers it queued, when they differ from `facts`. */
     startFacts?: typeof VERIFY_FACTS;
     /**
+     * The facts a person's /verify leaves out, proven or seen already (`verify.seen`, 066 K7.5); with `again: true`
+     * they are read too (in `facts`), and a request that leaves out every fact makes no task.
+     */
+    left?: { fact: string; kind: string; why: 'proven' | 'seen'; seen?: Record<string, unknown>; record?: Record<string, unknown> }[];
+    /**
      * When the research answers 503 `research.busy` as the real one does:
      * 'overlap' a request that comes while another is being answered, a
      * number the first that many requests, 'always' every one.
@@ -90,11 +95,19 @@ export async function fakeVerify(page: Page, bridge: FakeBridge, init: Partial<F
     const answer = async (route: Route, path: string, body: Record<string, unknown>, dry: boolean,
         json: (status: number, b: unknown) => Promise<void>): Promise<void> => {
         if (path === 'verify') {
-            const all = (!dry && v.startFacts) || v.facts || VERIFY_FACTS;
+            const base = (!dry && v.startFacts) || v.facts || VERIFY_FACTS;
+            const left = v.left ?? [];
+            const again = body.again === true;
+            // A fact asked for by its id is read as asked (a proven or seen one too), `left` then empty.
+            const read = (f: { fact: string; kind: string; record?: unknown }) => ({ fact: f.fact, kind: f.kind, how: f.record ? 'read' : 'search', ...(f.record ? { record: f.record } : {}) });
+            const all = [...base, ...(again || typeof body.fact === 'string' ? left.map(read) : [])];
             const facts = typeof body.fact === 'string' ? all.filter(f => f.fact === body.fact) : all;
+            const none = !!v.left && facts.length === 0;
+            const task = dry || none ? null : 'T0042';
             await json(200, {
-                ok: true, task: dry ? null : 'T0042', facts, ...(dry ? {} : { position: v.position }),
-                estimate: { sessions: 1, usd: 0.4 }, head: bridge.head,
+                ok: true, task, facts, ...(v.left ? { left: again || typeof body.fact === 'string' ? [] : left } : {}),
+                ...(task ? { position: v.position } : {}),
+                estimate: none ? { sessions: 0, usd: 0 } : { sessions: 1, usd: 0.4 }, head: bridge.head,
             });
             return;
         }

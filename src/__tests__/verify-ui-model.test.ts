@@ -9,7 +9,7 @@ import type { Partnership, Person, ResearchFactVerify } from '../types.js';
 import type { FactVerifyInfo } from '../verify.js';
 import type { VerifyResearch } from '../verify-offer.js';
 import {
-    FactOfferInput, bulkScopeOptions, factOffer, personVerifyAskCount, personVerifyCounts, queuedToastDue, verifyCostSplit, verifyFactKind,
+    FactOfferInput, bulkScopeOptions, factOffer, personPreviewPlan, personVerifyAskCount, personVerifyCounts, queuedToastDue, verifyCostSplit, verifyFactKind,
     verifyRecordText, verifyTogetherKind,
 } from '../verify-ui-model.js';
 
@@ -188,7 +188,7 @@ describe('factOffer: table 10z as the tree knows the fact', () => {
         expect(personVerifyCounts(offers)).toEqual({ verify: 2, pending: 1 });
     });
 
-    it('"Verify facts · N": the five main events the research holds (a proven one too), not one confirmed or waiting, no occupation or residence, not the name or sex (Milan 16. 11.)', () => {
+    it('"Verify facts · N": the five main events the research holds, not one proven (K062, 066 K7.3), confirmed or waiting, no occupation or residence, not the name or sex (Milan 16. 11.)', () => {
         const fact = (f: string, o: Partial<FactOfferInput> = {}) => ({ fact: f, kind: verifyFactKind(p, f), offer: factOffer(p, f, input(o)), step: o.step ?? 'probable' });
         const facts = [
             fact('birth'),
@@ -199,13 +199,13 @@ describe('factOffer: table 10z as the tree knows the fact', () => {
             fact('name'),
             fact('sex'),
         ];
-        // The birth and the proven death; the occupation (the research holds it) only by "Verify" at the fact.
-        expect(personVerifyAskCount(facts)).toBe(2);
+        // The birth, not the proven death; the occupation (the research holds it) only by "Verify" at the fact.
+        expect(personVerifyAskCount(facts)).toBe(1);
         // A residence the research holds: not counted either.
-        expect(personVerifyAskCount([...facts, { fact: 'event:r1', kind: null, offer: { verify: false, row: null, eid: 'E0009' }, step: 'lead' }])).toBe(2);
+        expect(personVerifyAskCount([...facts, { fact: 'event:r1', kind: null, offer: { verify: false, row: null, eid: 'E0009' }, step: 'lead' }])).toBe(1);
         // A couple's marriage is one of the five.
         const u = couple({ marriage: { eid: 'E0010' } });
-        expect(personVerifyAskCount([...facts, { fact: 'marriage', kind: verifyFactKind(u, 'marriage'), offer: factOffer(u, 'marriage', input()), step: 'probable' }])).toBe(3);
+        expect(personVerifyAskCount([...facts, { fact: 'marriage', kind: verifyFactKind(u, 'marriage'), offer: factOffer(u, 'marriage', input()), step: 'probable' }])).toBe(2);
         // Nothing offers "Verify": no item, whatever the research would take.
         expect(personVerifyAskCount(facts.filter(f => f.fact !== 'birth'))).toBe(0);
         // A fact without the research's id is none of its facts.
@@ -353,10 +353,62 @@ describe('the name with a research that takes names (066 K6.3)', () => {
             ({ fact: f, kind: verifyFactKind(p, f), offer: factOffer(p, f, input({ step, research })), step });
         const p = person(NAMED);
         const base = [fact(p, 'birth', NAMES, 'proven'), fact(p, 'death', NAMES)];
-        expect(personVerifyAskCount(base)).toBe(2);
-        expect(personVerifyAskCount([...base, fact(p, 'name', NAMES)])).toBe(3);
-        expect(personVerifyAskCount([...base, fact(person({ birth: { eid: 'E0001' } }), 'name', NAMES)])).toBe(2);
-        expect(personVerifyAskCount([fact(p, 'birth', FULL, 'proven'), fact(p, 'death', FULL), fact(p, 'name', FULL)])).toBe(2);
+        expect(personVerifyAskCount(base)).toBe(1);
+        expect(personVerifyAskCount([...base, fact(p, 'name', NAMES)])).toBe(2);
+        expect(personVerifyAskCount([...base, fact(person({ birth: { eid: 'E0001' } }), 'name', NAMES)])).toBe(1);
+        expect(personVerifyAskCount([fact(p, 'birth', FULL, 'proven'), fact(p, 'death', FULL), fact(p, 'name', FULL)])).toBe(1);
+    });
+});
+
+describe('K062: the person\'s preview counts as the card does (066 K7.3, K7.5)', () => {
+    const NAME = { fact: 'P0012.N', kind: 'NAME', how: 'read' as const, with: 'E0001' };
+    const BIRT = { fact: 'E0001', kind: 'BIRT', how: 'read' as const };
+    const DEAT = { fact: 'E0002', kind: 'DEAT', how: 'search' as const };
+    const BURI = { fact: 'E0004', kind: 'BURI', how: 'search' as const };
+    const local = [
+        { eid: 'P0012.N', step: 'import' as const }, { eid: 'E0001', step: 'proven' as const },
+        { eid: 'E0002', step: 'import' as const }, { eid: 'E0004', step: 'import' as const },
+    ];
+    const ask = [{ eid: 'P0012.N', kind: 'NAME' }, { eid: 'E0002', kind: 'DEAT' }, { eid: 'E0004', kind: 'BURI' }];
+    const shape = (plan: ReturnType<typeof personPreviewPlan>) => plan.rows.map(r => `${r.kind}:${r.state}:${r.on ? 'on' : 'off'}`);
+
+    it('a GED person with a proven birth and the name (research 1.40.0): the name and the unverified ones checked, the proven birth left out unchecked; the count is the card\'s', () => {
+        const plan = personPreviewPlan({
+            facts: [NAME, DEAT, BURI],
+            left: [{ fact: 'E0001', kind: 'BIRT', why: 'proven', seen: { at: '2026-11-28', result: 'proven' } }],
+        }, local, ask);
+        expect(shape(plan)).toEqual(['NAME:ask:on', 'DEAT:ask:on', 'BURI:ask:on', 'BIRT:proven:off']);
+        expect(plan.rows.find(r => r.kind === 'BIRT')!.left).toBe(true);
+        expect(plan.count).toBe(3);
+        expect(plan.count).toBe(ask.length);
+        expect(plan.others).toBe(false);
+    });
+
+    it('an older research reads the proven birth too and leaves the name out: the birth unchecked, the name a link row; the count stays the card\'s', () => {
+        const plan = personPreviewPlan({ facts: [BIRT, DEAT, BURI, { fact: 'E0009', kind: 'RESI', how: 'search' }] }, local, ask);
+        expect(shape(plan)).toEqual(['NAME:name:off', 'BIRT:proven:off', 'DEAT:ask:on', 'BURI:ask:on']);
+        expect(plan.count).toBe(3);
+        expect(plan.others).toBe(true);
+    });
+
+    it('a fact seen already: unchecked, with its last result, day and reason; still counted (it stays unverified)', () => {
+        const seen = { at: '2026-12-01', result: 'kept' as const, reason: 'record not found' };
+        const plan = personPreviewPlan({
+            facts: [NAME, DEAT],
+            left: [{ fact: 'E0004', kind: 'BURI', why: 'seen', seen }, { fact: 'E0001', kind: 'BIRT', why: 'proven' }],
+        }, local, ask);
+        expect(shape(plan)).toEqual(['NAME:ask:on', 'DEAT:ask:on', 'BURI:seen:off', 'BIRT:proven:off']);
+        expect(plan.rows.find(r => r.kind === 'BURI')!.seen).toEqual(seen);
+        expect(plan.count).toBe(3);
+    });
+
+    it('everything left out: no row checked (nothing starts by itself)', () => {
+        const plan = personPreviewPlan({
+            facts: [],
+            left: [{ fact: 'P0012.N', kind: 'NAME', why: 'seen', seen: { at: '2026-12-01', result: 'kept' } }, { fact: 'E0001', kind: 'BIRT', why: 'proven' }],
+        }, local, [{ eid: 'P0012.N', kind: 'NAME' }]);
+        expect(plan.rows.every(r => !r.on)).toBe(true);
+        expect(shape(plan)).toEqual(['NAME:seen:off', 'BIRT:proven:off']);
     });
 });
 

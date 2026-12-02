@@ -26,12 +26,12 @@ import {
     VERIFY_BULK_FEATURE, VERIFY_FEATURE, VERIFY_STOP_FEATURE, VERIFY_TRY_FIRST_FEATURE, factResearchEid, factVerifyInfo, personResearchRef,
 } from '../verify.js';
 import {
-    VerifyBulkDone, VerifyBulkOrder, VerifyBulkResult, VerifyFact, VerifyTarget, postVerify, postVerifyBulk, postVerifyStop,
-    verifyBulkStartedKind,
+    VERIFY_SEEN_FEATURE, VerifyBulkDone, VerifyBulkOrder, VerifyBulkResult, VerifyFact, VerifyTarget, bridgeVerifies, postVerify, postVerifyBulk,
+    postVerifyStop, verifyBulkStartedKind,
 } from '../research-verify.js';
 import {
-    BulkScopeOption, FactOffer, PERSON_VERIFY_KINDS, VERIFY_TRY_PEOPLE, bulkScopeOptions, factOffer, personVerifyAskCount, personVerifyCounts, queuedToastDue,
-    verifyCostSplit, verifyFactKind, verifyRecordText,
+    BulkScopeOption, FactOffer, PersonPreviewPlanRow, VERIFY_TRY_PEOPLE, bulkScopeOptions, factOffer, personPreviewPlan, personVerifyAskCount,
+    personVerifyAskFacts, personVerifyCounts, queuedToastDue, verifyCostSplit, verifyFactKind, verifyRecordText,
 } from '../verify-ui-model.js';
 import { VerifyResearch, researchVerifies, verifyFeaturesHere } from '../verify-offer.js';
 import { closeStatusTip, openStatusTip, refreshStatusTip, registerStatusTipExtension } from './status-tip.js';
@@ -133,6 +133,10 @@ interface PreviewRow {
     sub: string;
     how: VerifyFact['how'];
     on: boolean;
+    /** As personPreviewPlan says (`name`: a link to the name's own "Verify", no checkbox). */
+    state: PersonPreviewPlanRow['state'];
+    /** From the answer's `left` (proven or seen already): reading it takes `again`. */
+    left: boolean;
 }
 
 interface PersonPreviewState {
@@ -147,6 +151,8 @@ interface PersonPreviewState {
     prioritize?: boolean;
     /** The research's /verify {person} would take facts the dialog leaves out (a residence): a start names each fact. */
     others?: boolean;
+    /** The facts not proven (the sub), as the card's "Verify facts (N)" counts them (066 K7.3). */
+    count: number;
 }
 
 let preview: PersonPreviewState | null = null;
@@ -442,7 +448,7 @@ export const verifyPersonMethods = uiModule({
         this.hideContextMenu();
         const active = document.activeElement;
         preview = {
-            personId, rid: now.rid, loading: true, error: null, rows: [], busy: false, opener: active instanceof HTMLElement ? active : null,
+            personId, rid: now.rid, loading: true, error: null, rows: [], busy: false, opener: active instanceof HTMLElement ? active : null, count: 0,
             ...(opts.prioritize ? { prioritize: true } : {}),
         };
         document.getElementById(VERIFY_PERSON_DIALOG_ID)?.remove();
@@ -484,25 +490,39 @@ export const verifyPersonMethods = uiModule({
             st.error = r ? verifyRefusalText(r.code) : strings.verify.failed;
         } else {
             const state = this.personVerifyState(st.personId);
+            const facts = state?.facts ?? [];
             const byEid = new Map<string, PersonFact>();
-            for (const f of state?.facts ?? []) if (f.offer.eid) byEid.set(f.offer.eid, f);
-            // Only the five main events (PERSON_VERIFY_KINDS); a residence goes by "Verify" at the fact.
-            const asked = r.facts.filter(f => PERSON_VERIFY_KINDS.has(f.kind));
-            st.others = asked.length < r.facts.length;
-            st.rows = asked.map(f => {
-                const local = byEid.get(f.fact);
-                const title = local ? factTitle(f.kind, local.holder, local.fact) : verifyKindName(f.kind);
-                const record = verifyRecordText(f.record);
-                const how = f.how === 'read' ? strings.verify.howRead(record) : strings.verify.howSearch(record);
-                const step = local?.step ? reliabilityLabel(local.step) : '';
-                return {
-                    eid: f.fact, holderId: local?.holder.id ?? '', fact: local?.fact ?? '', title,
-                    sub: [step, how].filter(Boolean).join(' · '), how: f.how, on: true,
-                };
-            });
+            for (const f of facts) if (f.offer.eid) byEid.set(f.offer.eid, f);
+            // Only the main events (PERSON_VERIFY_KINDS), a residence goes by "Verify" at the fact; proven and
+            // seen ones unchecked; the name the tree counts there even when the answer leaves it out (066 K7.3, K7.5).
+            const plan = personPreviewPlan(r, facts.map(f => ({ eid: f.offer.eid, step: f.step })),
+                personVerifyAskFacts(facts).map(f => ({ eid: f.offer.eid, kind: f.kind })));
+            st.others = plan.others;
+            st.count = plan.count;
+            st.rows = plan.rows.map(p => this.verifyPreviewRow(p, byEid.get(p.eid)));
             if (st.rows.length === 0) st.error = strings.verify.nothing;
         }
         this.renderVerifyPerson();
+    },
+
+    /**
+     * A row of the preview: the fact's name and value; under it how it would be read, or that it is proven
+     * already, or its last verification (day, result, reason) — "read again" when checked (066 K7.3, K7.5).
+     */
+    verifyPreviewRow(p: PersonPreviewPlanRow, local: PersonFact | undefined): PreviewRow {
+        const v = strings.verify;
+        const base = { eid: p.eid, holderId: local?.holder.id ?? '', fact: local?.fact ?? '', how: p.how, on: p.on, state: p.state, left: p.left };
+        if (p.state === 'name') return { ...base, title: v.nameRow, sub: local ? factValueText(local.holder, local.fact) : '' };
+        const title = local ? factTitle(p.kind, local.holder, local.fact) : verifyKindName(p.kind);
+        if (p.state === 'proven') return { ...base, title, sub: v.provenAgain };
+        const step = local?.step ? reliabilityLabel(local.step) : '';
+        if (p.state === 'seen') {
+            const seen = p.seen ? v.seenAt(formatFlexDate(p.seen.at), p.seen.result === 'kept') : step;
+            return { ...base, title, sub: [seen, p.seen?.reason ?? '', v.readAgain].filter(Boolean).join(' · ') };
+        }
+        const record = verifyRecordText(p.record);
+        const how = p.how === 'read' ? v.howRead(record) : v.howSearch(record);
+        return { ...base, title, sub: [step, how].filter(Boolean).join(' · ') };
     },
 
     renderVerifyPerson(): void {
@@ -512,19 +532,24 @@ export const verifyPersonMethods = uiModule({
         const v = strings.verify;
         const person = DataManager.getPerson(st.personId);
         const name = person ? shownName(person) : '';
-        const checked = st.rows.filter(r => r.on);
+        const checked = st.rows.filter(r => r.on && r.state !== 'name');
         let body = '';
         if (st.loading) body = `<p class="vfy-loading" role="status">${esc(v.loading)}</p>`;
         else if (st.error) body = `<p class="vfy-error" role="alert">${esc(st.error)}</p>`;
         else {
-            body = `<ul class="vfy-rows">${st.rows.map((r, i) => `
-                <li><label class="vfy-row">
+            body = `<ul class="vfy-rows">${st.rows.map((r, i) => r.state === 'name' ? `
+                <li><button type="button" class="vfy-row vfy-row--link" data-vfy="name"${st.busy ? ' disabled' : ''}>
+                    <span class="vfy-row-main"><span class="vfy-row-title">${esc(r.title)}</span>${r.sub ? `<span class="vfy-row-sub">${esc(r.sub)}</span>` : ''}</span>
+                </button></li>` : `
+                <li><label class="vfy-row" data-state="${r.state}">
                     <input type="checkbox" class="vfy-check" data-row="${i}"${r.on ? ' checked' : ''}${st.busy ? ' disabled' : ''}>
                     <span class="vfy-row-main"><span class="vfy-row-title">${esc(r.title)}</span>${r.sub ? `<span class="vfy-row-sub">${esc(r.sub)}</span>` : ''}</span>
                     <span class="vfy-cost${r.how === 'read' ? ' is-low' : ' is-high'}">${esc(r.how === 'read' ? v.low : v.high)}</span>
                 </label></li>`).join('')}</ul>`;
             const split = verifyCostSplit(checked);
-            body += `<div class="vfy-est"><p class="vfy-est-head">${esc(v.estimate(split.low, split.high))}</p><p class="vfy-est-note">${esc(v.estimateNote)}</p></div>`;
+            // Nothing left unverified to read: no session unless a row is checked to be read again (066 K7.5).
+            const done = !st.rows.some(r => r.state === 'ask') ? `<p class="vfy-est-left vfy-all-done">${esc(v.allDone)}</p>` : '';
+            body += `<div class="vfy-est"><p class="vfy-est-head">${esc(v.estimate(split.low, split.high))}</p>${done}<p class="vfy-est-note">${esc(v.estimateNote)}</p></div>`;
         }
         const n = checked.length;
         const startOff = st.loading || !!st.error || n === 0 || st.busy;
@@ -532,7 +557,7 @@ export const verifyPersonMethods = uiModule({
         modal.innerHTML = `
             <div class="modal-header vfy-header">
                 <div class="vfy-heading"><h2 id="vfy-person-title">${esc(st.prioritize ? v.prioritize : v.personTitle)}</h2>
-                <div class="vfy-sub">${esc(v.personSub(name, st.loading || st.error ? 0 : st.rows.length))}</div></div>
+                <div class="vfy-sub">${esc(v.personSub(name, st.loading || st.error ? 0 : st.count))}</div></div>
                 <button type="button" class="close-btn" data-vfy="close" aria-label="${esc(strings.buttons.close)}">&times;</button>
             </div>
             <div class="vfy-body">${body}</div>
@@ -550,6 +575,12 @@ export const verifyPersonMethods = uiModule({
         const act = t.closest<HTMLElement>('[data-vfy]')?.dataset.vfy;
         if (act === 'close') this.closeVerifyPersonDialog();
         else if (act === 'start') void this.verifyPersonStart();
+        else if (act === 'name' && preview && !preview.busy) {
+            // An older research leaves the name out of the person's answer: it goes by its own "Verify" (066 K7.3).
+            const personId = preview.personId;
+            this.closeVerifyPersonDialog();
+            this.verifyOpenNameAtPerson(personId);
+        }
     },
 
     verifyPersonChange(e: Event): void {
@@ -561,7 +592,7 @@ export const verifyPersonMethods = uiModule({
         row.on = box.checked;
         // The estimate and the button follow; the checkbox keeps the focus.
         const modal = document.querySelector<HTMLElement>(`#${VERIFY_PERSON_DIALOG_ID} .vfy-modal`);
-        const checked = st.rows.filter(r => r.on);
+        const checked = st.rows.filter(r => r.on && r.state !== 'name');
         const split = verifyCostSplit(checked);
         const head = modal?.querySelector('.vfy-est-head');
         if (head) head.textContent = strings.verify.estimate(split.low, split.high);
@@ -573,20 +604,27 @@ export const verifyPersonMethods = uiModule({
     },
 
     /**
-     * Start: the whole person when every fact is checked and the research's /verify {person} takes no
-     * other (a residence), else each checked fact by its id (the research joins them into the person's task).
+     * Start: the whole person when the checked rows are what the research's /verify {person} takes (every fact
+     * of its answer, none it left out, no other such as a residence), with `again` when every row is checked
+     * and some were left out (proven or seen already, 066 K7.5); else each checked fact by its id (read as
+     * asked, a proven one too; the research joins them into the person's task).
      */
     async verifyPersonStart(): Promise<void> {
         const st = preview;
         if (!st || st.busy) return;
         const person = DataManager.getPerson(st.personId);
         const ref = person ? personResearchRef(person) : null;
-        const checked = st.rows.filter(r => r.on);
+        const rows = st.rows.filter(r => r.state !== 'name');
+        const checked = rows.filter(r => r.on);
         if (!ref || checked.length === 0) return;
         st.busy = true;
         this.renderVerifyPerson();
-        const all = checked.length === st.rows.length && !st.others;
-        const targets: VerifyTarget[] = all ? [{ person: ref }] : checked.map(r => ({ fact: r.eid }));
+        const seenKnown = bridgeVerifies(this.researchStatusOf(st.rid)?.features ?? null, VERIFY_SEEN_FEATURE);
+        const answerAll = rows.filter(r => !r.left).every(r => r.on);
+        const leftOn = rows.filter(r => r.left && r.on).length;
+        const asPerson = !st.others && answerAll && (leftOn === 0 || (seenKnown && checked.length === rows.length));
+        const again = asPerson && leftOn > 0;
+        const targets: VerifyTarget[] = asPerson ? [{ person: ref }] : checked.map(r => ({ fact: r.eid }));
         const started: StartedFact[] = [];
         /** The facts the research queued, by its answers (each target's checked rows when one names none). */
         const queued = new Set<string>();
@@ -596,18 +634,21 @@ export const verifyPersonMethods = uiModule({
         const answer = await this.postResearchBridgeWrite<{ ok: boolean; head?: string }>(async (base, features) => {
             let last: { ok: boolean; head?: string } = { ok: false };
             for (const target of targets) {
-                const r = await postVerify(base, target, { features });
+                const r = await postVerify(base, target, { features, again });
                 if (!r.ok) { failure = verifyRefusalText(r.code); break; }
+                // Everything left out (proven or seen meanwhile): no task, nothing waits.
+                if (!r.task && r.facts.length === 0 && r.left.length > 0) { last = r; continue; }
                 const asked = new Set(r.facts.map(f => f.fact));
-                const rows = 'person' in target ? checked.filter(x => asked.size === 0 || asked.has(x.eid)) : checked.filter(x => 'fact' in target && x.eid === target.fact);
-                started.push(...rows.filter(x => x.holderId && x.fact).map(x => ({ holderId: x.holderId, fact: x.fact })));
-                for (const id of asked.size ? asked : rows.map(x => x.eid)) queued.add(id);
+                const took = 'person' in target ? checked.filter(x => asked.size === 0 || asked.has(x.eid)) : checked.filter(x => 'fact' in target && x.eid === target.fact);
+                started.push(...took.filter(x => x.holderId && x.fact).map(x => ({ holderId: x.holderId, fact: x.fact })));
+                for (const id of asked.size ? asked : took.map(x => x.eid)) queued.add(id);
                 if (r.position !== undefined) position = r.position;
                 last = r;
             }
             return last;
         });
         if (!answer && !failure && started.length === 0 && queued.size === 0) failure = strings.verify.failed;
+        const nothingNew = !!answer?.ok && !failure && started.length === 0 && queued.size === 0;
         noteStarted(started, targets.length === 1 ? position : undefined);
         if (preview !== st) return;
         if (failure && started.length === 0 && queued.size === 0) {
@@ -618,7 +659,8 @@ export const verifyPersonMethods = uiModule({
         }
         this.closeVerifyPersonDialog();
         // What the research says it queued: a fact it holds that the tree does not show counts too.
-        this.showToast(failure || strings.verify.bulkStarted(queued.size || started.length || checked.length), 5000, failure ? { alert: true } : {});
+        this.showToast(failure || (nothingNew ? strings.verify.allDoneToast : strings.verify.bulkStarted(queued.size || started.length || checked.length)),
+            5000, failure ? { alert: true } : {});
         this.afterVerifyStarted();
     },
 

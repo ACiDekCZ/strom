@@ -422,7 +422,8 @@ export const verifyUiMethods = uiModule({
             }
         }
         const checked = info.checked;
-        if (offer.row === 'reason' && checked?.why && v.step) {
+        // The research's reason it stays, and when it verified it; a fact from the family tree it kept says so (066 K7.4).
+        if (offer.row === 'reason' && checked && (checked.why || checked.date) && v.step) {
             const label = lowerFirst(reliabilityLabel(v.step));
             const data = DataManager.getData();
             const srcId = factSourceIds(v.holder, v.fact, data).find(id => data.sources?.[id]);
@@ -430,7 +431,7 @@ export const verifyUiMethods = uiModule({
             const ctxJson = JSON.stringify(isPartnership(v.holder) ? { partnershipId: v.holder.id } : { personId: v.holder.id });
             slots.reason.insertAdjacentHTML('beforeend', `<div class="st-v-box st-v-reason">
                 <div class="st-v-head">${esc(strings.verify.reasonHead(label, checked.date ? dayText(checked.date) : ''))}</div>
-                <div class="st-v-why">${esc(checked.why)}</div>
+                ${checked.why ? `<div class="st-v-why">${esc(checked.why)}</div>` : ''}
                 ${src ? `<button type="button" class="st-src st-link st-v-src" data-source-id="${esc(src.id)}" data-ctx="${esc(ctxJson)}">${esc(src.title)}</button>` : ''}
             </div>`);
         }

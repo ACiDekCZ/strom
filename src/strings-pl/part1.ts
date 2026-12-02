@@ -1083,6 +1083,12 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         } as Record<string, string>,
         kindOther: 'Inna dana',
         nameAtPerson: 'Imię w karcie osoby ›',
+        provenAgain: 'już udokumentowane · przeczytać ponownie',
+        seenAt: (d: string, kept: boolean) => (kept ? `sprawdzono ${d}: pozostaje` : `sprawdzono ${d}: udokumentowane`),
+        readAgain: 'przeczytać ponownie',
+        nameRow: 'Imię: zweryfikować przy imieniu ›',
+        allDone: 'Wszystko jest już sprawdzone; zaznaczony wiersz zostanie przeczytany ponownie.',
+        allDoneToast: 'Wszystko jest już sprawdzone, nic nie dodano do kolejki.',
     },
 
     origin: {

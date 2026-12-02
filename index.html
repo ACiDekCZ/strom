@@ -38653,6 +38653,10 @@
         .vfy-row-main, .vfy-opt-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
         .vfy-row-title, .vfy-opt-title { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
         .vfy-row-sub, .vfy-opt-sub { font-size: 12.5px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; }
+        /* The name an older research leaves out (066 K7.3): a row like the others, a link to the name's own Verify. */
+        .vfy-modal button.vfy-row--link { width: 100%; border: 0; border-radius: 0; background: none; text-align: start; font: inherit; }
+        .vfy-row--link .vfy-row-title { color: var(--primary); }
+        .vfy-row--link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         .vfy-cost {
             flex: none; padding: 2px 8px; border-radius: var(--r-tag); border: 1px solid var(--border);
             font-size: 12px; line-height: 1.4; white-space: nowrap; color: var(--text-light); background: var(--surface-2);

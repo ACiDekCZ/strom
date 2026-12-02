@@ -1385,6 +1385,12 @@ const stringsEN = {
         kindOther: 'Other fact',
         /** The tree card mark's tip: opens the person card at the name's pill (066 K6.3 §5.2). */
         nameAtPerson: 'The name in the person card ›',
+        provenAgain: 'already proven · read again',
+        seenAt: (d: string, kept: boolean) => (kept ? `verified ${d}: stays` : `verified ${d}: proven`),
+        readAgain: 'read again',
+        nameRow: 'Name: verify at the name ›',
+        allDone: 'Everything is verified already; a checked row is read again.',
+        allDoneToast: 'Everything is verified already; nothing was queued.',
     },
 
     // "Originally from the family tree" under a fact the research changed, with Revert (spec 066 §3)
@@ -15614,6 +15620,12 @@ const stringsCZ: StringsType = {
         } as Record<string, string>,
         kindOther: 'Jiný údaj',
         nameAtPerson: 'Jméno v kartě osoby ›',
+        provenAgain: 'už doloženo · znovu přečíst',
+        seenAt: (d: string, kept: boolean) => (kept ? `ověřeno ${d}: zůstává` : `ověřeno ${d}: doloženo`),
+        readAgain: 'znovu přečíst',
+        nameRow: 'Jméno: ověřit u jména ›',
+        allDone: 'Vše je už ověřené; zaškrtnutý řádek se přečte znovu.',
+        allDoneToast: 'Vše je už ověřené, nic se nezařadilo.',
     },
 
     origin: {
@@ -29454,6 +29466,12 @@ const stringsDE: StringsType = {
         } as Record<string, string>,
         kindOther: 'Andere Angabe',
         nameAtPerson: 'Name in der Personenkarte ›',
+        provenAgain: 'bereits belegt · erneut lesen',
+        seenAt: (d: string, kept: boolean) => (kept ? `geprüft am ${d}: bleibt` : `geprüft am ${d}: belegt`),
+        readAgain: 'erneut lesen',
+        nameRow: 'Name: beim Namen prüfen ›',
+        allDone: 'Alles ist bereits geprüft; eine angehakte Zeile wird erneut gelesen.',
+        allDoneToast: 'Alles ist bereits geprüft, nichts wurde eingereiht.',
     },
 
     origin: {

@@ -48,13 +48,15 @@ export interface VerifyOfferInput {
     confirmedBy?: 'app' | 'research';
     /** The research's reason a kept fact stays (factVerifyInfo.checked.why). */
     why?: string;
+    /** The research verified it and it stays as it is (factVerifyInfo.checked.result `kept`). */
+    kept?: boolean;
 }
 
 /** The extra row under the fact in its pill. */
 export type VerifyOfferRow =
     /** Who and when confirmed it. */
     | 'confirmed'
-    /** The research's reason it stays as it is. */
+    /** The research's reason it stays as it is (and when it verified it; from the family tree too, 066 K7.4). */
     | 'reason'
     /** From the family tree, cited there. */
     | 'importCited'
@@ -111,8 +113,9 @@ export function researchConfirms(research: VerifyResearch | null): boolean {
  * 2. proven, with the research: "Verified from the scan";
  * 3–5. probable / possible / lead / from the family tree, with the research's
  *    `verify`: "Verify" (cheap with a citation, costlier without; a lead
- *    costlier) and the scan; the reason a kept fact stays, or whether the
- *    family tree cited it;
+ *    costlier) and the scan; the reason a kept fact stays (one from the
+ *    family tree the research verified and kept too: when, and why — 066
+ *    K7.4), or whether the family tree cited it;
  * 6. no source: "Verify" (costlier), no scan;
  * 7. waiting: no "Verify", the scan, the waiting row; one the research
  *    queued by itself (`wait`) further than next in line: "Verify first";
@@ -156,7 +159,7 @@ function offerOf(input: VerifyOfferInput): VerifyOffer {
         offer.cost = (step === 'probable' || step === 'possible' || step === 'import') && cited ? 'low' : 'high';
     }
     if (!researchVerifies(research)) return offer;
-    if (step === 'import') offer.row = cited ? 'importCited' : 'importUncited';
+    if (step === 'import') offer.row = input.kept || input.why ? 'reason' : cited ? 'importCited' : 'importUncited';
     else if ((step === 'probable' || step === 'possible' || step === 'lead') && input.why) offer.row = 'reason';
     return offer;
 }

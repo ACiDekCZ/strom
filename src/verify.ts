@@ -49,6 +49,12 @@ export const NAME_STATUS_FEATURE = 'name-status';
  * `first` and whether the research works now (`working`) — spec 065 K7.1/K7.2.
  */
 export const VERIFY_TRY_FIRST_FEATURE = 'verify.tryFirst';
+/**
+ * POST /verify {person|family} leaves out facts proven or seen already (the answer's `left`, each with why and
+ * the last verification), takes the person's name whenever it is not proven, and takes `again: true` to read
+ * the left ones again (spec 066 K7.1, K7.5; research 1.40.0).
+ */
+export const VERIFY_SEEN_FEATURE = 'verify.seen';
 
 export const VERIFY_PENDING: readonly FactVerifyPending[] = ['wait', 'asked', 'images', 'permission'];
 

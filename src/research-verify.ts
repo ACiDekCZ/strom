@@ -1,6 +1,6 @@
 /**
  * Re-verification of facts through the research's bridge (spec 065):
- * - POST <token>/verify {person|family|fact, dry?}: an agent re-verifies the
+ * - POST <token>/verify {person|family|fact, dry?, again?}: an agent re-verifies the
  *   facts of a person, a family or one fact (`dry`: only what it would do);
  * - POST <token>/verify/bulk {scope, of?, order?, try?, budget?, dry?}: the
  *   same for a line, a lineage or the whole tree;
@@ -19,12 +19,12 @@ import {
     TREE_STATE_FEATURE, TREE_KIND_FEATURE, WORK_TASKS_FEATURE, workTaskIds,
 } from './research-link.js';
 import {
-    VERIFY_FEATURE, VERIFY_BULK_FEATURE, VERIFY_STOP_FEATURE, VERIFY_TRY_FIRST_FEATURE, FACTS_CONFIRM_FEATURE, FACTS_CONFIRM_VALUE_FEATURE, FACT_MARK,
+    VERIFY_FEATURE, VERIFY_BULK_FEATURE, VERIFY_STOP_FEATURE, VERIFY_TRY_FIRST_FEATURE, VERIFY_SEEN_FEATURE, FACTS_CONFIRM_FEATURE, FACTS_CONFIRM_VALUE_FEATURE, FACT_MARK,
     researchFactRef, researchBridgeFactRef, researchPersonRef, researchFamilyRef,
 } from './verify.js';
 import { noteOwnWrite } from './research-own-writes.js';
 
-export { VERIFY_FEATURE, VERIFY_BULK_FEATURE, VERIFY_STOP_FEATURE, VERIFY_TRY_FIRST_FEATURE, FACTS_CONFIRM_FEATURE, FACTS_CONFIRM_VALUE_FEATURE, researchFactRef };
+export { VERIFY_FEATURE, VERIFY_BULK_FEATURE, VERIFY_STOP_FEATURE, VERIFY_TRY_FIRST_FEATURE, VERIFY_SEEN_FEATURE, FACTS_CONFIRM_FEATURE, FACTS_CONFIRM_VALUE_FEATURE, researchFactRef };
 
 /** How long the research has to answer (it may plan the work and commit). */
 export const VERIFY_TIMEOUT_MS = 30_000;
@@ -50,8 +50,11 @@ export function bridgeVerifies(features: Features, feature: string = VERIFY_FEAT
 /** What one /verify is about: a person, a family, or one fact. */
 export type VerifyTarget = { person: string } | { family: string } | { fact: string };
 
-/** The body of POST /verify, or null when the target is not one the research takes. */
-export function verifyRequestBody(target: VerifyTarget, dry = false): Record<string, string | boolean> | null {
+/**
+ * The body of POST /verify, or null when the target is not one the research takes. `again`: read the facts
+ * proven or seen already too (`verify.seen`, 066 K7.5); said only when true.
+ */
+export function verifyRequestBody(target: VerifyTarget, dry = false, again = false): Record<string, string | boolean> | null {
     const t = asRecord(target);
     if (!t) return null;
     const keys = ['person', 'family', 'fact'].filter(k => t[k] !== undefined);
@@ -59,7 +62,7 @@ export function verifyRequestBody(target: VerifyTarget, dry = false): Record<str
     const ref = keys[0] === 'person' ? researchPersonRef(t.person)
         : keys[0] === 'family' ? researchFamilyRef(t.family) : researchBridgeFactRef(t.fact);
     if (!ref) return null;
-    return { [keys[0]]: ref, ...(dry ? { dry: true } : {}) };
+    return { [keys[0]]: ref, ...(dry ? { dry: true } : {}), ...(again ? { again: true } : {}) };
 }
 
 export type VerifyBulkScope = 'line' | 'lineage' | 'tree';
@@ -162,11 +165,32 @@ export interface VerifyFact {
     with?: string;
 }
 
+/** The last verification of a fact the research left out (066 K7.5). */
+export interface VerifySeen {
+    /** Its day (YYYY-MM-DD). */
+    at: string;
+    result: 'proven' | 'kept';
+    /** Why it stays (only of `kept`, in the research's language). */
+    reason?: string;
+}
+
+/** A fact /verify {person|family} left out (`verify.seen`): proven, or verified already over the same records. */
+export interface VerifyLeft {
+    fact: string;
+    kind: string;
+    why: 'proven' | 'seen';
+    /** Its last verification by the research (absent: proven otherwise). */
+    seen?: VerifySeen;
+    record?: VerifyRecord;
+}
+
 export interface VerifyDone {
     ok: true;
-    /** The task made ("T0042"); null for `dry` (nothing made). */
+    /** The task made ("T0042"); null for `dry` (nothing made), or when every fact was left out. */
     task: string | null;
     facts: VerifyFact[];
+    /** The facts left out, proven or seen already (`verify.seen`; [] from an older research). */
+    left: VerifyLeft[];
     /** The task's place in the research's queue (1 = the next session takes it); absent for `dry` or not said. */
     position?: number;
     estimate: VerifyEstimate;
@@ -312,6 +336,17 @@ function recordOf(v: unknown): VerifyRecord | null {
     return { source, title, ...(page ? { page } : {}) };
 }
 
+const SEEN_REASON_MAX = 1000;
+
+/** `seen` of a fact the research left out, or null (no day or result). */
+function seenOf(v: unknown): VerifySeen | null {
+    const o = asRecord(v);
+    const at = typeof o?.at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.at) ? o.at : '';
+    if (!at || (o?.result !== 'proven' && o?.result !== 'kept')) return null;
+    const reason = o.result === 'kept' ? cleanText(o.reason, SEEN_REASON_MAX) : '';
+    return { at, result: o.result, ...(reason ? { reason } : {}) };
+}
+
 /** The bridge's answer to /verify, typed. */
 export function verifyReply(status: number, body: unknown): VerifyResult {
     const r = asRecord(body);
@@ -327,12 +362,23 @@ export function verifyReply(status: number, body: unknown): VerifyResult {
             const together = researchBridgeFactRef(o.with);
             facts.push({ fact, kind, how: o.how, ...(record ? { record } : {}), ...(together && together !== fact ? { with: together } : {}) });
         }
+        const left: VerifyLeft[] = [];
+        for (const f of Array.isArray(r.left) ? r.left : []) {
+            const o = asRecord(f);
+            const fact = researchBridgeFactRef(o?.fact);
+            const kind = typeof o?.kind === 'string' && /^[A-Z_][A-Z0-9_]{0,30}$/.test(o.kind) ? o.kind : '';
+            if (!fact || !kind || (o?.why !== 'proven' && o?.why !== 'seen')) continue;
+            if (facts.some(x => x.fact === fact) || left.some(x => x.fact === fact)) continue;
+            const seen = seenOf(o.seen);
+            const record = recordOf(o.record);
+            left.push({ fact, kind, why: o.why, ...(seen ? { seen } : {}), ...(record ? { record } : {}) });
+        }
         const task = researchTaskRef(r.task);
         // A place in the queue only of a task made (not of a dry run).
         const position = task && typeof r.position === 'number' && Number.isInteger(r.position)
             && r.position >= 1 && r.position <= POSITION_MAX ? r.position : undefined;
         return {
-            ok: true, task, facts, ...(position !== undefined ? { position } : {}),
+            ok: true, task, facts, left, ...(position !== undefined ? { position } : {}),
             estimate: estimateOf(r.estimate), ...headsOf(r),
         };
     }
@@ -476,9 +522,10 @@ interface PostOptions {
 }
 
 /** POST /verify: re-verify a person's, a family's facts or one fact (`dry`: only say what it would do; asked again while busy). */
-export function postVerify(base: string, target: VerifyTarget, opts: PostOptions & { dry?: boolean }): Promise<VerifyResult> {
+export function postVerify(base: string, target: VerifyTarget, opts: PostOptions & { dry?: boolean; again?: boolean }): Promise<VerifyResult> {
     if (!bridgeVerifies(opts.features, VERIFY_FEATURE)) return Promise.resolve(notSent('unsupported'));
-    const payload = verifyRequestBody(target, opts.dry === true);
+    // `again` only to a research that knows it (`verify.seen`); an older one reads every fact anyway.
+    const payload = verifyRequestBody(target, opts.dry === true, opts.again === true && bridgeVerifies(opts.features, VERIFY_SEEN_FEATURE));
     if (!payload) return Promise.resolve(notSent('invalid'));
     const ask = (): Promise<VerifyResult> =>
         bridgePost(base, 'verify', payload, verifyReply, notSent<VerifyErrorCode>('network'), opts.timeoutMs ?? VERIFY_TIMEOUT_MS);

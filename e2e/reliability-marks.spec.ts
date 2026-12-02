@@ -952,7 +952,7 @@ test.describe('verify and confirm the name (066 K6.3)', () => {
         await expect(mark).toHaveAttribute('data-status', 'cs-p2');
     });
 
-    test('the card mark\'s tip: "Verify facts (3)" counts the name, and "The name in the person card ›" opens it at the name\'s pinned tip (§5.2)', async ({ page }) => {
+    test('the card mark\'s tip: "Verify facts (1)" counts the name, not the proven birth and death (K062), and "The name in the person card ›" opens it at the name\'s pinned tip (§5.2)', async ({ page }) => {
         await openVerifyTree(page, { features: [...NAMES, 'origin'], ged: markGed() });
         await personModal(page).getByRole('button', { name: 'Cancel' }).click();
         await expect(personModal(page)).toBeHidden();
@@ -963,7 +963,7 @@ test.describe('verify and confirm the name (066 K6.3)', () => {
         const tip = page.locator('#status-tip');
         await expect(tip).toBeVisible();
         await expect(tip.locator('.st-applies')).toHaveText('Applies to: name');
-        await expect(tip.locator('.st-verify-person')).toContainText('Verify facts (3)');
+        await expect(tip.locator('.st-verify-person')).toContainText('Verify facts (1)');
         const link = tip.locator('.st-name-at-person');
         await expect(link).toHaveText('The name in the person card ›');
         // A link, not an action of the research: no mark.

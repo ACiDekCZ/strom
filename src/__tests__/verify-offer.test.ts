@@ -60,6 +60,15 @@ describe('table 10z', () => {
             .toEqual({ verify: true, cost: 'high', scan: false, undo: false, row: 'importUncited' });
     });
 
+    it('K062 (066 K7.4): from the family tree, verified and kept by the research: the reason row (when, and why)', () => {
+        expect(verifyOffer({ step: 'import', research: FULL, cited: true, kept: true, why: 'Birth record not found in the register' }))
+            .toEqual({ verify: true, cost: 'low', scan: true, undo: false, row: 'reason' });
+        // Kept without a reason said: the row still says when.
+        expect(verifyOffer({ step: 'import', research: FULL, cited: false, kept: true }).row).toBe('reason');
+        // Without the research's verify: no row.
+        expect(verifyOffer({ step: 'import', research: { features: ['facts.confirm'] }, cited: true, kept: true }).row).toBeNull();
+    });
+
     it('a fact without a source never offers "Confirm against the scan" (no scan to confirm against)', () => {
         for (const research of [FULL, CONFIRM_ONLY, null]) {
             for (const step of ['proven', 'probable', 'possible', 'lead', 'import', null] as const) {

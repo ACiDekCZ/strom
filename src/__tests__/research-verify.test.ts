@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
     postVerify, postVerifyBulk, postFactConfirm, verifyRequestBody, verifyBulkRequestBody, factConfirmRequestBody,
     verifyReply, verifyBulkReply, factConfirmReply, verifyStatusSaid, researchFactRef, researchLineageRef,
-    postVerifyStop, verifyStopRequestBody, verifyStopReply, VERIFY_STOP_FEATURE, verifyBulkStartedKind,
+    postVerifyStop, verifyStopRequestBody, verifyStopReply, VERIFY_STOP_FEATURE, VERIFY_SEEN_FEATURE, verifyBulkStartedKind,
 } from '../research-verify.js';
 import { sanitizeLiveStatus } from '../research-link.js';
 import { getStringsForLang } from '../strings.js';
@@ -119,16 +119,56 @@ describe('requests', () => {
         expect(JSON.parse(calls[0].init.body as string)).toEqual({ person: 'P12' });
         expect(res).toEqual({
             ok: true, task: 'T0042', head: HEAD, parent: PARENT,
-            facts: [{ fact: 'E1', kind: 'BIRT', how: 'read' }, { fact: 'E2', kind: 'DEAT', how: 'search' }],
+            facts: [{ fact: 'E1', kind: 'BIRT', how: 'read' }, { fact: 'E2', kind: 'DEAT', how: 'search' }], left: [],
             estimate: { sessions: 1, usd: 0.4 },
         });
+    });
+
+    it('K062 (066 K7.5): the facts left out, proven or seen already, with their last verification; anything else is not one', () => {
+        const record = { source: 'S0009', title: 'Death register of Kvasilov' };
+        const res = verifyReply(200, {
+            ok: true, task: null, facts: [{ fact: 'P0002.N', kind: 'NAME', how: 'read', with: 'E0012' }, { fact: 'E0012', kind: 'BIRT', how: 'read', with: 'P0002.N' }],
+            left: [
+                { fact: 'E0013', kind: 'DEAT', why: 'proven', seen: { at: '2026-11-28', result: 'proven' }, record },
+                { fact: 'E0014', kind: 'BURI', why: 'seen', seen: { at: '2026-12-01', result: 'kept', reason: 'záznam nenalezen' } },
+                { fact: 'E0015', kind: 'MARR', why: 'proven' },
+                // Not one: no id, an unknown why, a fact the answer reads, the same fact twice.
+                { kind: 'BIRT', why: 'proven' }, { fact: 'E0016', kind: 'BIRT', why: 'later' }, { fact: 'E0012', kind: 'BIRT', why: 'seen' },
+                { fact: 'E0015', kind: 'MARR', why: 'seen' },
+                // A last verification without a day or a known result is not said; a reason only of a kept one.
+                { fact: 'E0017', kind: 'CHR', why: 'seen', seen: { at: '1. 12. 2026', result: 'kept' } },
+                { fact: 'E0018', kind: 'BAPM', why: 'proven', seen: { at: '2026-12-01', result: 'proven', reason: 'x' } },
+            ],
+            estimate: { sessions: 1 }, head: HEAD,
+        });
+        expect(res.ok && res.left).toEqual([
+            { fact: 'E0013', kind: 'DEAT', why: 'proven', seen: { at: '2026-11-28', result: 'proven' }, record },
+            { fact: 'E0014', kind: 'BURI', why: 'seen', seen: { at: '2026-12-01', result: 'kept', reason: 'záznam nenalezen' } },
+            { fact: 'E0015', kind: 'MARR', why: 'proven' },
+            { fact: 'E0017', kind: 'CHR', why: 'seen' },
+            { fact: 'E0018', kind: 'BAPM', why: 'proven', seen: { at: '2026-12-01', result: 'proven' } },
+        ]);
+        // An older research says no `left`.
+        const old = verifyReply(200, { ok: true, task: null, facts: [], estimate: {} });
+        expect(old.ok && old.left).toEqual([]);
+    });
+
+    it('K062 (066 K7.5): `again` goes only to a research with `verify.seen`, and only when true', async () => {
+        expect(verifyRequestBody({ person: 'P12' }, true, true)).toEqual({ person: 'P12', dry: true, again: true });
+        expect(verifyRequestBody({ person: 'P12' }, false, false)).toEqual({ person: 'P12' });
+        let calls = stubFetch(200, { ok: true, task: 'T1', facts: [], estimate: {}, head: HEAD });
+        await postVerify(BASE, { person: 'P12' }, { features: [...ALL, VERIFY_SEEN_FEATURE], again: true });
+        expect(JSON.parse(calls[0].init.body as string)).toEqual({ person: 'P12', again: true });
+        calls = stubFetch(200, { ok: true, task: 'T1', facts: [], estimate: {}, head: HEAD });
+        await postVerify(BASE, { person: 'P12' }, { features: ALL, again: true });
+        expect(JSON.parse(calls[0].init.body as string)).toEqual({ person: 'P12' });
     });
 
     it('a dry run makes no task', async () => {
         const calls = stubFetch(200, { ok: true, task: null, facts: [], estimate: { sessions: 2 }, head: HEAD });
         const res = await postVerify(BASE, { fact: 'E7' }, { features: ALL, dry: true });
         expect(JSON.parse(calls[0].init.body as string)).toEqual({ fact: 'E7', dry: true });
-        expect(res).toEqual({ ok: true, task: null, facts: [], estimate: { sessions: 2 }, head: HEAD });
+        expect(res).toEqual({ ok: true, task: null, facts: [], left: [], estimate: { sessions: 2 }, head: HEAD });
     });
 
     it('each fact says the record it goes by, and a task made its place in the queue', async () => {
@@ -152,11 +192,12 @@ describe('requests', () => {
                 { fact: 'E3', kind: 'BURI', how: 'search' },
                 { fact: 'E4', kind: 'CHR', how: 'read' },
             ],
+            left: [],
             estimate: { sessions: 1 },
         });
         // A dry run has the records too, and no place (no task made); a place that is not a whole number ≥ 1 is not one.
         expect(verifyReply(200, { ok: true, task: null, position: 1, facts: [{ fact: 'E1', kind: 'BIRT', how: 'read', record }], estimate: {} }))
-            .toEqual({ ok: true, task: null, facts: [{ fact: 'E1', kind: 'BIRT', how: 'read', record }], estimate: { sessions: 0 }, head: '' });
+            .toEqual({ ok: true, task: null, facts: [{ fact: 'E1', kind: 'BIRT', how: 'read', record }], left: [], estimate: { sessions: 0 }, head: '' });
         for (const position of [0, -1, 1.5, '2']) {
             const res = verifyReply(200, { ok: true, task: 'T1', position, facts: [], estimate: {} });
             expect(res.ok && res.position).toBeUndefined();
