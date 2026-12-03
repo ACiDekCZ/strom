@@ -984,6 +984,21 @@ export const timelineDetailMethods = uiModule({
         clearSelection();
     },
 
+    /**
+     * The family selection gone (its person deleted, spec 164 §10): the axis'
+     * scope from before "Show on the axis" (O4), null when there is none to
+     * go back to (the selection before it cannot come back with the toast of
+     * the gone one, so a scope Selection goes to the default).
+     */
+    timelineFamilyGoneScope(): ViewScope | null {
+        const back = familyBack;
+        if (!back || back.treeId !== DataManager.getCurrentTreeId()) return null;
+        const p = DataManager.getData().persons[back.personId];
+        if (p && !p.isPlaceholder) return null;
+        familyBack = null;
+        return back.scope === 'sel' ? null : back.scope;
+    },
+
     /** "Save as list…" of the Family section: the list dialog with the family's rule (spec 164 §7). */
     saveTimelineFamily(personId: PersonId): void {
         if (DataManager.listsReadOnly()) return;

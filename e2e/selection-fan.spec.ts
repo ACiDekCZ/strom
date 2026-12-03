@@ -55,8 +55,9 @@ test.describe('the selection in the Fan', () => {
         await setup(page, 'b13');
         const pop = await openPicker(page);
         await pop.locator('.sp-rodpick-q').fill('dagny');
-        await expect(pop.locator('button.sp-rodpick-first')).toContainText('Ancestors: Dagny');
-        await pop.locator('.sp-rodpick-q').press('Enter');
+        // Her family first (spec 164 §6), then her ancestors.
+        await expect(pop.locator('button.sp-rodpick-first')).toContainText('Family of Dagny');
+        await pop.locator('li[data-found][data-sel^="anc:"]', { hasText: 'Ancestors: Dagny' }).locator('button').click();
         await expect(pill(page).locator('.evidence-pill-label--pick')).toContainText('Ancestors: Dagny');
 
         await page.locator('#view-mode-fan').click();
@@ -94,8 +95,7 @@ test.describe('the selection in the Fan', () => {
         await setup(page, 'b13');
         const pop = await openPicker(page);
         await pop.locator('.sp-rodpick-q').fill('dagny');
-        await expect(pop.locator('button.sp-rodpick-first')).toContainText('Ancestors: Dagny');
-        await pop.locator('.sp-rodpick-q').press('Enter');
+        await pop.locator('li[data-found][data-sel^="anc:"]', { hasText: 'Ancestors: Dagny' }).locator('button').click();
         await page.locator('#view-mode-fan').click();
         await expect(fan(page)).toBeVisible();
         const posterSvg = async (): Promise<string> => {

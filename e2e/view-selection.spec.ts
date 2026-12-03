@@ -54,15 +54,15 @@ test.describe('the window\'s selection on a computer', () => {
         await q.fill('holl');
         await expect(pop.locator('li.sp-rodpick-rod:visible')).toHaveText([/Hollberg/]);
         await expect(pop.locator('.sp-rodpick-tree')).toBeHidden();
-        // People: at most five, each with Ancestors and Descendants.
-        await expect(pop.locator('li[data-found]')).toHaveCount(10);
+        // People: at most five, each with the Family (spec 164 §6), Ancestors and Descendants.
+        await expect(pop.locator('li[data-found]')).toHaveCount(15);
         await expect(pop.locator('li.sp-selpick-none[data-sec="lists"]')).toHaveText('No list of that name.');
 
         await q.fill('sjoquist');
-        await expect(pop.locator('li[data-found]')).toHaveCount(2);
+        await expect(pop.locator('li[data-found]')).toHaveCount(3);
         await expect(pop.locator('li[data-found]').first()).toContainText('Kerstin');
         await expect(pop.locator('li.sp-selpick-none[data-sec="rods"]')).toHaveText('No line of that name.');
-        await expect(pop.locator('button.sp-rodpick-first')).toContainText('Ancestors: Kerstin');
+        await expect(pop.locator('button.sp-rodpick-first')).toContainText('Family of Kerstin');
         await q.press('Enter');
         await expect(pop).toBeHidden();
         await expect(pill(page).locator('.evidence-pill-label--pick')).toContainText('Kerstin');

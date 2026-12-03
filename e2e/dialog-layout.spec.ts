@@ -119,6 +119,7 @@ test('every dialog follows its kind: ×, one Close|Cancel before the primary', a
         ['research-info-modal', 'window.Strom.UI.showResearchInfoDialog()'],
         ['person-sources-modal', `window.Strom.UI.showPersonSourcesDialog('${janId}')`],
         ['person-story-modal', `window.Strom.UI.showPersonStoryDialog('${janId}')`],
+        ['family-axes-modal', `window.Strom.UI.showFamilyAxesDialog('${janId}', { ring: 1 }, () => {})`],
     ];
     await page.evaluate((id) => window.Strom.DataManager.updatePerson(id, { story: { text: 'Kovar.' } }), janId!);
     expect(await dialogRuleProblems(page)).toEqual([]);

@@ -510,7 +510,9 @@ export const scopeSegMethods = uiModule({
                 && SettingsManager.getScopeForTree(tree, view) === 'sel') {
                 this[SCOPE_FIELD[view]] = 'sel';
             }
-            const next = scopeAfterSelection(this.viewScope(view), change.reason, has, view);
+            // A family shown on the axis and gone: the axis' scope from before it (spec 164 §10, O4).
+            const goneBack = view === 'timeline' && change.reason === 'gone' && this.viewScope(view) === 'sel' ? this.timelineFamilyGoneScope() : null;
+            const next = goneBack ?? scopeAfterSelection(this.viewScope(view), change.reason, has, view);
             if (next !== this.viewScope(view)) this.rememberViewScope(view, next);
             this.scopeHostOf(view)?.selectionChanged?.(change, before);
         }

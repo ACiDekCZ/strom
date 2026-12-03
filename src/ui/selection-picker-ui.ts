@@ -222,9 +222,10 @@ function pickerMarkup(): SelectionPickerMarkup {
 
 /**
  * A few selections to change to at once (the phone's map scope sheet, §10
- * 10e): the family lines, the ancestors of the person in focus and the
- * lists, the current one left out, at most `limit` (two lines first, then
- * the ancestors, the lists, more lines).
+ * 10e): the family lines, the family and the ancestors of the person in
+ * focus (spec 164 §9) and the lists, the current one left out, at most
+ * `limit` (two lines first, then the family, the ancestors, the lists, more
+ * lines).
  */
 export function selectionQuickRows(limit = 5): SelectionPickRow[] {
     const m = pickerMarkup();
@@ -233,7 +234,7 @@ export function selectionQuickRows(limit = 5): SelectionPickRow[] {
         .filter(i => i.id !== 'tree' && i.id !== 'other')
         .map(i => ({ sel: `rod:${encodeURIComponent(i.id)}`, label: i.label, count: i.members, icon: rodIc }))
         .filter(r => r.sel !== m.current);
-    const anc = m.focus.filter(r => r.sel.startsWith('anc:') && !r.current);
+    const anc = m.focus.filter(r => (r.sel.startsWith('fam:') || r.sel.startsWith('anc:')) && !r.current);
     const lists = m.lists.filter(r => !r.current);
     const out: SelectionPickRow[] = [...rods.slice(0, 2), ...anc, ...lists, ...rods.slice(2)];
     return out.slice(0, limit);
