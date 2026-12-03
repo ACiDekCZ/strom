@@ -59,3 +59,18 @@ export function checkThenPack(strom: (...args: string[]) => unknown, out: string
   strom("check");
   strom("pack", "--out", out);
 }
+
+/**
+ * The bridge's day summary at the sample's moment (strom-research 1.40: `status.recent`, the last `hours` before the
+ * bridge's "now"). The bridge of a sample runs on from the moment while the build asks it (fixed-clock.cjs), so its
+ * `at` lies a fraction of a second after the moment and the file's check refused it (found in 1203: 0.575 s). The
+ * file names the moment itself and the day before it; a summary at or before the moment stays as it is.
+ */
+export function recentAtMoment<T>(recent: T, asOf: string): T {
+  if (!recent || typeof recent !== "object") return recent;
+  const r = recent as Record<string, unknown>;
+  const moment = Date.parse(asOf);
+  if (typeof r.at !== "string" || !(Date.parse(r.at) > moment)) return recent;
+  const hours = typeof r.hours === "number" ? r.hours : 24;
+  return { ...r, at: new Date(moment).toISOString(), since: new Date(moment - hours * 3_600_000).toISOString() } as T;
+}

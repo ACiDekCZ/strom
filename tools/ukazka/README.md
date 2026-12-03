@@ -80,7 +80,8 @@ one research. build-demo.ts checks the tree got it.
    `tree.ged?media=app` (the images in the file), then `live stop`; the research must stay as it was (HEAD, git status);
 3. the answers cleaned for a public file: no address or secret of the bridge, `spend`, `accepts`, `path`, `treesRoot`,
    `phone`, `update`, `channel`, `seal`, `sends`, `inbox`, `batches` null, `live` left out, nobody at work, no
-   `costUsd` or `metrics`, the demo's HOME as `~`; the header first, with its own size;
+   `costUsd` or `metrics`, the demo's HOME as `~`, the bridge's day summary (`recent`) at the moment, not the fraction
+   of a second after it the bridge's clock ran on (`recentAtMoment`, `sample-clock.ts`); the header first, with its own size;
 4. the checks: at most 20 MB, the header, the research's id (`_STROM_TREE`, the fixed id), no `127.0.0.1`,
    `localhost`, secret or port of the bridge, no path of the computer, no time after the moment, hosts only of the
    invented archives (`example.org`, `.example`), the project's pages and the public map layers (ČÚZK, CENIA),

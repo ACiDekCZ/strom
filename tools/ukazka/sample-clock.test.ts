@@ -1,7 +1,7 @@
 // The order of time in the sample research (sample-clock.ts). Run: node --test tools/ukazka/sample-clock.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SAMPLE_TAIL, SampleClock, checkThenPack } from "./sample-clock.ts";
+import { SAMPLE_TAIL, SampleClock, checkThenPack, recentAtMoment } from "./sample-clock.ts";
 
 const NOW = Date.parse("2026-11-01T09:00:00.000Z");
 
@@ -83,4 +83,16 @@ test("the build packs only a research strom checks: check first, its error stops
   };
   assert.throws(() => checkThenPack(strom, "out.zip"), /edited outside strom/);
   assert.deepEqual(refused, ["check"]);
+});
+
+test("1203: the bridge's day summary 0.575 s after the moment is the moment's own and the day before it", () => {
+  const asOf = "2026-11-01T09:00:00.000Z";
+  const late = { hours: 24, since: "2026-10-31T09:00:00.575Z", at: "2026-11-01T09:00:00.575Z", commits: 204, persons: { added: 48 } };
+  assert.deepEqual(recentAtMoment(late, asOf), { ...late, since: "2026-10-31T09:00:00.000Z", at: asOf });
+  // at or before the moment, or no summary: unchanged
+  const onTime = { ...late, at: asOf, since: "2026-10-31T09:00:00.000Z" };
+  assert.equal(recentAtMoment(onTime, asOf), onTime);
+  assert.equal(recentAtMoment(null, asOf), null);
+  // a summary of another span keeps it
+  assert.equal(recentAtMoment({ hours: 6, at: "2026-11-01T09:00:01.000Z" }, asOf).since, "2026-11-01T03:00:00.000Z");
 });
