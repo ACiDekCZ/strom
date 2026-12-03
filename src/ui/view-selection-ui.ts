@@ -25,7 +25,7 @@ import { strings } from '../strings.js';
 import { LineageIndex, RodId, buildLineages, rodLabels, realRodSpouses } from '../lineage.js';
 import type { PersonId } from '../types.js';
 import {
-    GoneReason, SelectionRef, WindowSelection, sameSelectionRef, selectionGone, selectionLabel, selectionLabelText, selectionPersonIds,
+    GoneReason, SelectionRef, WindowSelection, sameSelectionRef, selectionGone, selectionLabel, selectionLabelShort, selectionLabelText, selectionPersonIds,
 } from '../view-selection.js';
 import type { HighlightGroup } from './evidence-ui.js';
 
@@ -111,10 +111,15 @@ function goneNow(ref: SelectionRef): GoneReason | null {
     return selectionGone(index.data, index, ref);
 }
 
-/** The selection's name as one text ("Line Brandvold", "Ancestors: Anna Nováková"). */
-export function selectionText(ref: SelectionRef): string {
+/**
+ * The selection's name as one text ("Line Brandvold", "Ancestors: Anna Nováková");
+ * `ring: false` leaves a family's circle out (the axis bar shows it in its stepper),
+ * `short` the phone's form ("Family: M. Bramborníková · 2", spec 164 §3).
+ */
+export function selectionText(ref: SelectionRef, opts: { ring?: boolean; short?: boolean } = {}): string {
     const { index, labels } = selectionIndex();
-    return selectionLabelText(selectionLabel(ref, index.data, labels));
+    const label = selectionLabel(ref, index.data, labels);
+    return opts.short ? selectionLabelShort(label) : selectionLabelText(label, opts.ring === false ? { ring: false } : {});
 }
 
 /** The name alone ("Brandvold", "Anna Nováková", the list's name): what the toast of a gone selection names. */

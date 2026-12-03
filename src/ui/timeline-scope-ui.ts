@@ -39,6 +39,9 @@ export const timelineScopeMethods = uiModule({
             apply: (scope, opts) => this.applyTimelineScope(scope, opts),
             viewCount: () => viewIds().size,
             selectionChanged: (change, before) => this.timelineSelectionChanged(change, before),
+            // A person's family as the selection: its circle − / + and × beside the switch (spec 164 §3).
+            ringBeside: () => this.timelineRingShown(),
+            rendered: () => this.renderTimelineRing(),
         };
     },
 
@@ -56,7 +59,9 @@ export const timelineScopeMethods = uiModule({
             bar.className = 'tl-toolbar';
             bar.innerHTML = `<span class="tl-toolbar-label">${esc(strings.scope.label)}</span>`
                 + this.scopeSegHtml('timeline')
-                // The chips (spec 128 §6, §3): the focused person, the family on the axis.
+                // A person's family as the selection: its circle and × (spec 164 §3; filled by renderTimelineRing).
+                + '<span class="tl-ring" role="group" hidden></span>'
+                // The chips (spec 128 §6): the focused person.
                 + '<span class="tl-chips"></span>'
                 + `<span class="tl-toolbar-note" aria-live="polite"></span>`
                 // The zoom (spec 128 §7): − ＋, the years, Whole axis.
@@ -66,6 +71,7 @@ export const timelineScopeMethods = uiModule({
             container.append(bar, body);
             registerScopeHost('timeline', this.timelineScopeHost());
             this.bindScopeSeg('timeline', bar);
+            this.wireTimelineRing(bar.querySelector<HTMLElement>('.tl-ring')!);
             bar.dataset.lang = getCurrentLanguage();
             this.watchTimelineToolbar(bar);
         } else if (bar.dataset.lang !== getCurrentLanguage()) {
@@ -94,7 +100,11 @@ export const timelineScopeMethods = uiModule({
             this.placeLivePanel?.();
         };
         if (typeof ResizeObserver === 'function') new ResizeObserver(publish).observe(bar);
-        window.addEventListener('resize', () => requestAnimationFrame(publish));
+        window.addEventListener('resize', () => requestAnimationFrame(() => {
+            // The circle's stepper stands on the bar from 1024 px (spec 164 §3).
+            if (bar.isConnected && !bar.querySelector('.tl-ring')?.hasAttribute('hidden') !== this.timelineRingShown()) this.renderScopeSeg('timeline');
+            publish();
+        }));
         requestAnimationFrame(publish);
     },
 
@@ -105,9 +115,6 @@ export const timelineScopeMethods = uiModule({
      */
     timelineScopePersons(view?: () => ReadonlySet<PersonId>): PersonId[] {
         this.syncViewScopeTree('timeline');
-        // "Family on the axis" (spec 128 §3) stands over the scope until its chip's ×.
-        const family = this.timelineFamilyIds();
-        if (family) return family;
         return scopeIdList(this.timelineScope, view ?? viewIds, () => selectionIds(), DataManager.getData().persons);
     },
 
@@ -136,8 +143,6 @@ export const timelineScopeMethods = uiModule({
     /** A scope chosen for the Timeline (setViewScope): remembered, the rows drawn anew from the top. */
     applyTimelineScope(scope: ViewScope, _opts: { keepView?: boolean }): Promise<void> {
         this.rememberViewScope('timeline', scope);
-        // A scope chosen ends the family on the axis (spec 128 §3).
-        this.clearTimelineFamily(false);
         this.closeScopePicker(false);
         this.renderScopeSeg('timeline');
         if (TreeRenderer.getViewMode() !== 'timeline') return Promise.resolve();

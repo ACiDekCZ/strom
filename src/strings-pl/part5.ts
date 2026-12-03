@@ -264,6 +264,8 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         all: 'Wszystkie wybory…',
         aria: (label: string, n: number) => `Zakres: wybór ${label}, ${nPl(n, 'osoba', 'osoby', 'osób')}`,
         sheetSec: { map: 'Zakres mapy', timeline: 'Zakres osi czasu', table: 'Zakres tabeli' },
+        clearFamily: (name: string) => `Wyczyść wybór Rodzina: ${name}`,
+        clearFamilyTitle: 'Wyczyść wybór (wróć do poprzedniego)',
         highlighted: (label: string) => `Wybór: ${label} wyróżniony`,
     },
     selection: {

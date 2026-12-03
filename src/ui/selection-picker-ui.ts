@@ -216,7 +216,7 @@ function pickSelection(sel: string, origin: 'picker' | 'map' = 'picker'): void {
 }
 
 /** The selection as the dialog "Save as list of people" takes it. */
-function saveListOptions(ref: SelectionRef): NewPersonListOptions | null {
+export function saveListOptions(ref: SelectionRef): NewPersonListOptions | null {
     switch (ref.kind) {
         case 'rod': return { source: 'rod', rule: { kind: 'rods', rodIds: [ref.rodId] } };
         case 'line': {

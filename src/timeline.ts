@@ -7,9 +7,10 @@
  * omitted. A living person's bar runs to `todayYear`.
  */
 
-import { StromData, Gender, LifeEventType, CoupleEventType, PartnershipId, Partnership } from './types.js';
+import { StromData, Gender, PersonId, LifeEventType, CoupleEventType, PartnershipId, Partnership } from './types.js';
 import { yearOf, parseFlexDate, yearFraction, ageBetween } from './dates.js';
-import { siblingsOf } from './lineage.js';
+import { familySet, groupByRing, ringSet, siblingsOf, type FamilyAxes, type FamilyRing, type LineageIndex, type RingGroupKey } from './lineage.js';
+import { findRelationship, type KinshipTerm } from './kinship.js';
 import { eventValueIsOnTag, isPosthumousEvent } from './events.js';
 import { isLivingPerson } from './privacy.js';
 import { houseContext, houseOfFact, type HouseContext } from './houses.js';
@@ -1219,24 +1220,6 @@ export interface TimelineDetailEntry {
     proven?: boolean;
 }
 
-/** Kin two and three generations away whose life met the person's. */
-export type TimelineWhoRel = 'grandparent' | 'greatGrandparent' | 'grandchild' | 'greatGrandchild';
-
-export interface TimelineDetailWho {
-    rel: TimelineWhoRel;
-    personId: string;
-    name: string;
-    gender: Gender;
-    startYear: number;
-    endYear?: number;
-    /** The birth is an estimate ("~1782"). */
-    estimated: boolean;
-    /** They died during the person's life: the person's age then. */
-    diedAtAge?: number;
-    /** Otherwise: the years both lived (at least 1). */
-    knewYears?: number;
-}
-
 /** A history event during the life, the person's age at its (first) year. */
 export interface TimelineDetailHistory {
     year: number;
@@ -1262,7 +1245,6 @@ export interface TimelineDetail {
     /** The age reached (now, for the living). */
     age?: { years: number; approx: boolean };
     chronology: TimelineDetailEntry[];
-    contemporaries: TimelineDetailWho[];
     history: TimelineDetailHistory[];
 }
 
@@ -1271,25 +1253,6 @@ export interface TimelineDetailOptions {
     now?: Date;
     /** The history to show (after the 121 filter): the row's events, the person's own local ones. */
     history?: { events?: readonly TimelineHistoryItem[]; local?: readonly TimelineLocalItem[] } | null;
-}
-
-/** The person, their parents, siblings, partners and children: "Family on the axis" (spec 128 §3). */
-export function personFamilyIds(data: StromData, personId: string): string[] {
-    const p = data.persons[personId as keyof typeof data.persons];
-    if (!p) return [];
-    const out = new Set<string>([personId]);
-    const add = (id: string | undefined): void => {
-        const q = id ? data.persons[id as keyof typeof data.persons] : undefined;
-        if (q && !q.isPlaceholder) out.add(id!);
-    };
-    for (const id of p.parentIds) add(id);
-    for (const id of siblingsOf(data, p.id)) add(id);
-    for (const uid of p.partnerships) {
-        const u = data.partnerships[uid];
-        if (u) add(u.person1Id === personId ? u.person2Id : u.person1Id);
-    }
-    for (const id of p.childIds) add(id);
-    return [...out];
 }
 
 function isoDay(d: Date): string {
@@ -1338,9 +1301,9 @@ function provenOf(data: StromData, personId: string, pt: LifelinePoint): boolean
  * The detail of one person on the Timeline (spec 128 §2): the head (years, age,
  * an estimated birth, a last record), the chronology (the person's lifeline with
  * the children's events, and the family seen from the person: siblings born,
- * parents, partners and siblings dead during the life), the kin two and three
- * generations away whose life met the person's, and the history during the
- * life (the input is already filtered as the history row is). Pure — no DOM, no texts.
+ * parents, partners and siblings dead during the life) and the history during
+ * the life (the input is already filtered as the history row is); the family
+ * by circles is computeTimelineFamily. Pure — no DOM, no texts.
  */
 export function computeTimelineDetail(data: StromData, personId: string, opts: TimelineDetailOptions = {}): TimelineDetail | null {
     const p = data.persons[personId as keyof typeof data.persons];
@@ -1400,54 +1363,6 @@ export function computeTimelineDetail(data: StromData, personId: string, opts: T
     chronology.sort((a, b) => a.sortKey - b.sortKey || (a.family ? 1 : 0) - (b.family ? 1 : 0));
     for (const e of chronology) if (e.age === undefined) delete e.age;
 
-    // Kin two and three generations away whose life met the person's.
-    const contemporaries: TimelineDetailWho[] = [];
-    if (startYear !== undefined && endYear !== undefined) {
-        const taken = new Set<string>([personId]);
-        const walk = (ids: readonly string[], up: boolean, depth: number): void => {
-            const next: string[] = [];
-            const found: TimelineDetailWho[] = [];
-            for (const id of ids) {
-                const q = data.persons[id as keyof typeof data.persons];
-                if (!q) continue;
-                for (const k of up ? q.parentIds : q.childIds) {
-                    if (taken.has(k)) continue;
-                    taken.add(k);
-                    next.push(k);
-                    if (depth < 2) continue;
-                    const r = data.persons[k as keyof typeof data.persons];
-                    if (!r || r.isPlaceholder) continue;
-                    const s = yearOf(r.birthDate);
-                    if (s === null) continue;
-                    const rLiving = isLivingPerson(r, todayYear);
-                    const e = rLiving ? todayYear : yearOf(r.deathDate);
-                    if (e === null) continue;
-                    const both = Math.min(e, endYear) - Math.max(s, startYear);
-                    const rel: TimelineWhoRel = up ? (depth === 2 ? 'grandparent' : 'greatGrandparent') : (depth === 2 ? 'grandchild' : 'greatGrandchild');
-                    const who: TimelineDetailWho = {
-                        rel, personId: k, name: shownNameOrEmpty(r) || '?', gender: r.gender, startYear: s,
-                        ...(rLiving ? {} : { endYear: e }),
-                        estimated: (parseFlexDate(r.birthDate)?.qualifier ?? '') !== '',
-                    };
-                    const diedDuring = !rLiving && s < startYear && e >= startYear && e <= endYear;
-                    if (diedDuring) {
-                        const at = ageBetween(p.birthDate, r.deathDate);
-                        who.diedAtAge = at ? at.years : Math.max(0, e - startYear);
-                    } else {
-                        if (both < 1) continue;
-                        who.knewYears = both;
-                    }
-                    found.push(who);
-                }
-            }
-            found.sort((a, b) => a.startYear - b.startYear || a.personId.localeCompare(b.personId));
-            if (up) contemporaries.unshift(...found); else contemporaries.push(...found);
-            if (depth < 3 && next.length) walk(next, up, depth + 1);
-        };
-        walk([personId], true, 1);
-        walk([personId], false, 1);
-    }
-
     // History during the life.
     const history: TimelineDetailHistory[] = [];
     if (startYear !== undefined && endYear !== undefined) {
@@ -1477,7 +1392,7 @@ export function computeTimelineDetail(data: StromData, personId: string, opts: T
         birthEstimated: (parseFlexDate(p.birthDate)?.qualifier ?? '') !== '',
         ...(!living && deathYear === undefined && lastOwn !== undefined ? { lastRecord: lastOwn } : {}),
         ...(age ? { age } : {}),
-        chronology, contemporaries, history,
+        chronology, history,
     };
 }
 
@@ -1571,4 +1486,90 @@ export function sharedTime(data: StromData, xId: string, yId: string, now: Date 
         return age < 1 ? { kind: 'diedBirthYear' } : { kind: 'died', age, approx };
     }
     return { kind: 'together', years: overlap(), approx };
+}
+
+// ---------------------------------------------------------------------------
+// The Family section of the detail (spec 164 §2, K1.1, K1.5)
+
+/** A relative in the Family section: the relation said from the person, the years, the shared time. */
+export interface TimelineFamilyMember {
+    personId: PersonId;
+    gender: Gender;
+    /** What the relative is to the person (findRelationship); null: no word found. */
+    rel: KinshipTerm | null;
+    startYear?: number;
+    endYear?: number;
+    /** The birth is an estimate ("~1782"). */
+    estimated: boolean;
+    living: boolean;
+    /** A protected file's living person (spec 151): initials only, no years, no shared time. */
+    shielded: boolean;
+    shared: SharedTime | null;
+}
+
+export interface TimelineFamilyGroup {
+    key: RingGroupKey;
+    /** The people of the group; `members` holds the first of them (as many as asked). */
+    total: number;
+    members: TimelineFamilyMember[];
+}
+
+export interface TimelineFamily {
+    /** The relatives listed (the person not counted). */
+    count: number;
+    /** By circle (1 … 4; 5 the other blood relatives; 6 the relatives' partners of own axes), groups in order. */
+    rings: { ring: number; groups: TimelineFamilyGroup[] }[];
+}
+
+/**
+ * The person's family for the detail's Family section (spec 164 §2): the
+ * people of a circle (absent: 1) or of own axes, by circle and group, each
+ * with the relation to the person and the shared time. `shown` limits the
+ * members computed per group (the section lists 12, "and n more" the rest).
+ */
+export function computeTimelineFamily(
+    data: StromData, index: LineageIndex, personId: PersonId,
+    sel: { ring?: FamilyRing; axes?: FamilyAxes },
+    opts: {
+        now?: Date;
+        shown?: (key: RingGroupKey) => number;
+        /** The relation found anew (`compute`) or from a cache of the caller. */
+        relOf?: (xId: PersonId, id: PersonId, compute: () => KinshipTerm | null) => KinshipTerm | null;
+    } = {},
+): TimelineFamily {
+    const p = data.persons[personId];
+    if (!p || p.isPlaceholder) return { count: 0, rings: [] };
+    const now = opts.now ?? new Date();
+    const ids = sel.axes ? familySet(index, { personId, ...sel.axes }) : ringSet(index, personId, sel.ring ?? 1);
+    let count = 0;
+    const rings = groupByRing(index, personId, ids).map(r => ({
+        ring: r.ring,
+        groups: r.groups.map(g => {
+            count += g.ids.length;
+            const limit = opts.shown ? opts.shown(g.key) : Infinity;
+            return { key: g.key, total: g.ids.length, members: g.ids.slice(0, limit).map(id => familyMember(data, personId, id, now, opts.relOf)) };
+        }),
+    }));
+    return { count, rings };
+}
+
+function familyMember(
+    data: StromData, xId: PersonId, id: PersonId, now: Date,
+    relOf?: (xId: PersonId, id: PersonId, compute: () => KinshipTerm | null) => KinshipTerm | null,
+): TimelineFamilyMember {
+    const compute = (): KinshipTerm | null => findRelationship(data, xId, id)?.term ?? null;
+    const q = data.persons[id];
+    const living = isLivingPerson(q, now.getFullYear());
+    const shielded = shieldedLiving(q, living);
+    const startYear = shielded ? null : yearOf(q.birthDate);
+    const endYear = shielded || living ? null : yearOf(q.deathDate);
+    return {
+        personId: id, gender: q.gender,
+        rel: relOf ? relOf(xId, id, compute) : compute(),
+        ...(startYear !== null ? { startYear } : {}),
+        ...(endYear !== null ? { endYear } : {}),
+        estimated: !shielded && (parseFlexDate(q.birthDate)?.qualifier ?? '') !== '',
+        living, shielded,
+        shared: shielded ? null : sharedTime(data, xId, id, now),
+    };
 }

@@ -55,6 +55,10 @@ export interface ScopeSegHost {
      * (`before`: the scope before it): the open view draws itself anew.
      */
     selectionChanged?(change: SelectionChange, before: ViewScope): void;
+    /** The Selection part names a family without its circle (the view shows the circle beside it, spec 164 §3). */
+    ringBeside?(): boolean;
+    /** After the switch was drawn (the Timeline's circle and × beside it). */
+    rendered?(): void;
 }
 
 /** The UI's field holding each view's scope now. */
@@ -215,7 +219,7 @@ export const scopeSegMethods = uiModule({
         root.querySelector(`#${view}-scope-view`)?.classList.toggle('active', scope === 'view');
         root.querySelector(`#${view}-scope-tree`)?.classList.toggle('active', scope === 'tree');
         const sel = root.querySelector<HTMLButtonElement>(`#${view}-scope-sel`);
-        const label = ref ? selectionText(ref) : '';
+        const label = ref ? selectionText(ref, host?.ringBeside?.() ? { ring: false } : {}) : '';
         const n = ref ? realSelectionIds().length : 0;
         if (sel) {
             sel.classList.toggle('active', scope === 'sel');
@@ -229,7 +233,8 @@ export const scopeSegMethods = uiModule({
         }
         const btn = root.querySelector<HTMLElement>(`.${view}-scope-btn`);
         if (btn) {
-            const what = scope === 'tree' ? s.tree : scope === 'sel' && ref ? label : s.view;
+            // The phone's short form of the selection (spec 164 §3): "Family: M. Bramborníková · 2".
+            const what = scope === 'tree' ? s.tree : scope === 'sel' && ref ? selectionText(ref, { short: true }) : s.view;
             const text = btn.querySelector(`.${view}-scope-btn-label`);
             if (text) text.innerHTML = `${esc(s.btn('')).trimEnd()} <b>${esc(what)}</b>`;
             btn.title = s.btn(what);
@@ -250,6 +255,7 @@ export const scopeSegMethods = uiModule({
             else segment.removeAttribute('title');
         }
         if (off && btn) btn.title = off;
+        host?.rendered?.();
     },
 
     /**

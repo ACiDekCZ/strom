@@ -5364,10 +5364,23 @@ const stringsEN = {
             /** The chronology's age column. */
             ageShort: (n: number) => `${n} y.`,
             secChron: 'Chronology',
-            secWho: 'Contemporaries in the family',
+            secFam: 'Family',
             secHist: 'History during the life',
             secPlaces: 'Places and houses',
-            showThem: 'Show them on the axis',
+            /** The Family section (spec 164 §2): its actions, the empty state, "and n more" of a long group. */
+            famShow: 'Show on the axis',
+            famSave: 'Save as list…',
+            famNone: 'No relatives in the tree.',
+            famMore: (n: number) => `and ${n} more ›`,
+            /** The Family section's groups, circle by circle (lineage RingGroupKey). */
+            famGroups: {
+                parents: 'Parents', siblings: 'Siblings', partners: 'Partners', children: 'Children',
+                grandparents: 'Grandparents', uncles: 'Uncles and aunts', nephews: 'Nephews and nieces', grandchildren: 'Grandchildren',
+                ggp: 'Great-grandparents', greatUncles: 'Great-uncles and great-aunts', cousins: 'Cousins', greatNephews: 'Great-nephews and great-nieces', ggc: 'Great-grandchildren',
+                gggp: 'Great-great-grandparents', greatGreatUncles: 'Great-great-uncles and aunts', parentsCousins: "Parents' cousins", cousinsKids: "Cousins' children",
+                siblingsGgc: "Siblings' great-grandchildren", gggc: 'Great-great-grandchildren',
+                blood: 'Other blood relatives', inLaws: "Relatives' partners",
+            },
             estimatedBirth: 'birth estimated',
             lastRecord: (y: number) => `death unknown, last record ${y}`,
             protectedLiving: 'Living person: initials and year only.',
@@ -5404,17 +5417,20 @@ const stringsEN = {
                 wife: (who: string) => `wife ${who} died`,
                 partner: (who: string) => `partner ${who} died`,
             },
-            who: {
-                grandparent: { m: 'grandfather', f: 'grandmother', u: 'grandparent' },
-                greatGrandparent: { m: 'great-grandfather', f: 'great-grandmother', u: 'great-grandparent' },
-                grandchild: { m: 'grandson', f: 'granddaughter', u: 'grandchild' },
-                greatGrandchild: { m: 'great-grandson', f: 'great-granddaughter', u: 'great-grandchild' },
-            },
-            /** An ancestor who died during the life: `g` theirs, `pg` the person's. */
-            diedWhen: (_g: 'm' | 'f' | 'u', _pg: 'm' | 'f' | 'u', name: string, age: number) => `died when ${name} was ${age}`,
-            /** The years both lived: `pg` the person's gender, `g` the other's. */
-            knew: (_pg: 'm' | 'f' | 'u', g: 'm' | 'f' | 'u', years: number) =>
-                `knew ${g === 'f' ? 'her' : g === 'm' ? 'him' : 'them'} for ${nEn(years, 'year', 'years')}`,
+        },
+        /**
+         * What the lives of the person and a relative had in common (spec 164 §2, K1.5), said without the
+         * person's name: `g` the relative's gender, `pg` the person's; an age is the person's; `approx` an estimated birth.
+         */
+        shared: {
+            together: (n: number, approx: boolean) => `${approx ? '~' : ''}${nEn(n, 'year', 'years')} together`,
+            atLeast: (n: number) => `at least ${nEn(n, 'year', 'years')} together`,
+            died: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `died when ${pg === 'f' ? 'she was' : pg === 'm' ? 'he was' : 'they were'} ${approx ? '~' : ''}${n}`,
+            born: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `born when ${pg === 'f' ? 'she was' : pg === 'm' ? 'he was' : 'they were'} ${approx ? '~' : ''}${n}`,
+            diedBirthYear: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `died in the year ${pg === 'f' ? 'she was' : pg === 'm' ? 'he was' : 'they were'} born`,
+            bornBirthYear: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `born in the year ${pg === 'f' ? 'she was' : pg === 'm' ? 'he was' : 'they were'} born`,
+            never: 'never met',
+            bothLiving: 'both living',
         },
         /** The detail's actions (spec 128 §3). */
         actions: {
@@ -5433,11 +5449,9 @@ const stringsEN = {
         /** The chips on the view's bar (spec 128 §6, §3). */
         chips: {
             focus: 'Focused:',
-            family: 'Family:',
             compare: 'Comparison:',
             offAxis: 'not on the axis',
             clearFocus: (name: string) => `Clear the focus: ${name}`,
-            clearFamily: (name: string) => `Clear the family on the axis: ${name}`,
         },
         /** The axis' zoom (spec 128 §7). */
         zoom: {
@@ -5857,6 +5871,9 @@ const stringsEN = {
         /** The Selection part's name with the selection and its people. */
         aria: (label: string, n: number) => `Scope: selection ${label}, ${nEn(n, 'person', 'people')}`,
         sheetSec: { map: 'Map scope', timeline: 'Timeline scope', table: 'Table scope' },
+        /** The family selection's × on the axis bar (spec 164 §3, O4). */
+        clearFamily: (name: string) => `Clear the selection Family: ${name}`,
+        clearFamilyTitle: 'Clear the selection (back to the previous one)',
         highlighted: (label: string) => `Selection: ${label} highlighted`,
     },
     /** The window's selection of people (spec 098): one named group of people for every view of the window. */
@@ -19581,10 +19598,21 @@ const stringsCZ: StringsType = {
             age: (n: number) => nCs(n, 'rok', 'roky', 'let'),
             ageShort: (n: number) => nCs(n, 'rok', 'roky', 'let'),
             secChron: 'Chronologie',
-            secWho: 'Současníci v rodině',
+            secFam: 'Rodina',
             secHist: 'Dějiny za života',
             secPlaces: 'Místa a domy',
-            showThem: 'Ukázat je na ose',
+            famShow: 'Ukázat na ose',
+            famSave: 'Uložit jako seznam…',
+            famNone: 'Ve stromu nemá žádné příbuzné.',
+            famMore: (n: number) => `a ${n === 1 ? 'další' : 'dalších'} ${n} ›`,
+            famGroups: {
+                parents: 'Rodiče', siblings: 'Sourozenci', partners: 'Partneři', children: 'Děti',
+                grandparents: 'Prarodiče', uncles: 'Strýcové a tety', nephews: 'Synovci a neteře', grandchildren: 'Vnoučata',
+                ggp: 'Praprarodiče', greatUncles: 'Prastrýcové a pratety', cousins: 'Bratranci a sestřenice', greatNephews: 'Prasynovci a praneteře', ggc: 'Pravnoučata',
+                gggp: 'Prapraprarodiče', greatGreatUncles: 'Praprastrýcové a prapratety', parentsCousins: 'Bratranci a sestřenice rodičů', cousinsKids: 'Děti bratranců a sestřenic',
+                siblingsGgc: 'Pravnoučata sourozenců', gggc: 'Prapravnoučata',
+                blood: 'Další pokrevní příbuzní', inLaws: 'Partneři příbuzných',
+            },
             estimatedBirth: 'narození odhadnuté',
             lastRecord: (y: number) => `úmrtí neznámé, poslední záznam ${y}`,
             protectedLiving: 'Žijící osoba: jen iniciály a rok.',
@@ -19617,16 +19645,18 @@ const stringsCZ: StringsType = {
                 wife: (who: string) => `zemřela manželka ${who}`,
                 partner: (who: string) => `zemřel partner ${who}`,
             },
-            who: {
-                grandparent: { m: 'dědeček', f: 'babička', u: 'prarodič' },
-                greatGrandparent: { m: 'pradědeček', f: 'prababička', u: 'praprarodič' },
-                grandchild: { m: 'vnuk', f: 'vnučka', u: 'vnouče' },
-                greatGrandchild: { m: 'pravnuk', f: 'pravnučka', u: 'pravnouče' },
-            },
-            diedWhen: (g: 'm' | 'f' | 'u', _pg: 'm' | 'f' | 'u', name: string, age: number) =>
-                `${g === 'f' ? 'zemřela' : g === 'm' ? 'zemřel' : 'zemřel(a)'}, když bylo osobě ${name} ${nCs(age, 'rok', 'roky', 'let')}`,
-            knew: (pg: 'm' | 'f' | 'u', g: 'm' | 'f' | 'u', years: number) =>
-                `${pg === 'f' ? 'znala' : pg === 'm' ? 'znal' : 'znal(a)'} ${g === 'f' ? 'ji' : 'ho'} ${nCs(years, 'rok', 'roky', 'let')}`,
+        },
+        shared: {
+            together: (n: number, approx: boolean) => `spolu ${approx ? '~' : ''}${nCs(n, 'rok', 'roky', 'let')}`,
+            atLeast: (n: number) => `spolu nejméně ${nCs(n, 'rok', 'roky', 'let')}`,
+            died: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) =>
+                `${(g === 'f' ? 'zemřela' : g === 'm' ? 'zemřel' : 'zemřel(a)')}, když ${(pg === 'f' ? 'jí' : pg === 'm' ? 'mu' : 'mu/jí')} ${plural('cs', n, 'byl', 'byly', 'bylo')} ${approx ? '~' : ''}${nCs(n, 'rok', 'roky', 'let')}`,
+            born: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) =>
+                `${(g === 'f' ? 'narodila se' : g === 'm' ? 'narodil se' : 'narodil(a) se')}, když ${(pg === 'f' ? 'jí' : pg === 'm' ? 'mu' : 'mu/jí')} ${plural('cs', n, 'byl', 'byly', 'bylo')} ${approx ? '~' : ''}${nCs(n, 'rok', 'roky', 'let')}`,
+            diedBirthYear: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `${(g === 'f' ? 'zemřela' : g === 'm' ? 'zemřel' : 'zemřel(a)')} v roce ${(pg === 'f' ? 'jejího' : pg === 'm' ? 'jeho' : 'jejího/jeho')} narození`,
+            bornBirthYear: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `${(g === 'f' ? 'narodila se' : g === 'm' ? 'narodil se' : 'narodil(a) se')} v roce ${(pg === 'f' ? 'jejího' : pg === 'm' ? 'jeho' : 'jejího/jeho')} narození`,
+            never: 'nepotkali se',
+            bothLiving: 'žijí spolu dodnes',
         },
         actions: {
             page: 'Stránka osoby',
@@ -19643,11 +19673,9 @@ const stringsCZ: StringsType = {
         },
         chips: {
             focus: 'Zaměřeno:',
-            family: 'Rodina:',
             compare: 'Porovnání:',
             offAxis: 'není na ose',
             clearFocus: (name: string) => `Zrušit zaměření: ${name}`,
-            clearFamily: (name: string) => `Zrušit rodinu na ose: ${name}`,
         },
         /** The axis' zoom (spec 128 §7). */
         zoom: {
@@ -20056,6 +20084,8 @@ const stringsCZ: StringsType = {
         all: 'Všechny výběry…',
         aria: (label: string, n: number) => `Rozsah: výběr ${label}, ${nCs(n, 'osoba', 'osoby', 'osob')}`,
         sheetSec: { map: 'Rozsah mapy', timeline: 'Rozsah časové osy', table: 'Rozsah tabulky' },
+        clearFamily: (name: string) => `Zrušit výběr Rodina: ${name}`,
+        clearFamilyTitle: 'Zrušit výběr (vrátí předchozí)',
         highlighted: (label: string) => `Výběr: ${label} zvýrazněn`,
     },
     selection: {
@@ -33489,10 +33519,21 @@ const stringsDE: StringsType = {
             age: (n: number) => nDe(n, 'Jahr', 'Jahre'),
             ageShort: (n: number) => `${n} J.`,
             secChron: 'Chronologie',
-            secWho: 'Zeitgenossen in der Familie',
+            secFam: 'Familie',
             secHist: 'Geschichte zu Lebzeiten',
             secPlaces: 'Orte und Häuser',
-            showThem: 'Auf der Achse zeigen',
+            famShow: 'Auf der Achse zeigen',
+            famSave: 'Als Liste speichern…',
+            famNone: 'Hat im Stammbaum keine Verwandten.',
+            famMore: (n: number) => `und ${n} weitere ›`,
+            famGroups: {
+                parents: 'Eltern', siblings: 'Geschwister', partners: 'Partner', children: 'Kinder',
+                grandparents: 'Großeltern', uncles: 'Onkel und Tanten', nephews: 'Neffen und Nichten', grandchildren: 'Enkel',
+                ggp: 'Urgroßeltern', greatUncles: 'Großonkel und Großtanten', cousins: 'Cousins und Cousinen', greatNephews: 'Großneffen und Großnichten', ggc: 'Urenkel',
+                gggp: 'Ururgroßeltern', greatGreatUncles: 'Urgroßonkel und -tanten', parentsCousins: 'Cousins der Eltern', cousinsKids: 'Kinder der Cousins',
+                siblingsGgc: 'Urenkel der Geschwister', gggc: 'Ururenkel',
+                blood: 'Weitere Blutsverwandte', inLaws: 'Partner der Verwandten',
+            },
             estimatedBirth: 'Geburt geschätzt',
             lastRecord: (y: number) => `Tod unbekannt, letzter Eintrag ${y}`,
             protectedLiving: 'Lebende Person: nur Initialen und Jahr.',
@@ -33525,15 +33566,16 @@ const stringsDE: StringsType = {
                 wife: (who: string) => `Ehefrau ${who} gestorben`,
                 partner: (who: string) => `Partner ${who} gestorben`,
             },
-            who: {
-                grandparent: { m: 'Großvater', f: 'Großmutter', u: 'Großelternteil' },
-                greatGrandparent: { m: 'Urgroßvater', f: 'Urgroßmutter', u: 'Urgroßelternteil' },
-                grandchild: { m: 'Enkel', f: 'Enkelin', u: 'Enkelkind' },
-                greatGrandchild: { m: 'Urenkel', f: 'Urenkelin', u: 'Urenkelkind' },
-            },
-            diedWhen: (_g: 'm' | 'f' | 'u', _pg: 'm' | 'f' | 'u', name: string, age: number) => `starb, als ${name} ${age} war`,
-            knew: (_pg: 'm' | 'f' | 'u', g: 'm' | 'f' | 'u', years: number) =>
-                `kannte ${g === 'f' ? 'sie' : g === 'm' ? 'ihn' : 'es'} ${nDe(years, 'Jahr', 'Jahre')}`,
+        },
+        shared: {
+            together: (n: number, approx: boolean) => `${approx ? '~' : ''}${nDe(n, 'Jahr', 'Jahre')} gemeinsam`,
+            atLeast: (n: number) => `mindestens ${nDe(n, 'Jahr', 'Jahre')} gemeinsam`,
+            died: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `starb, als ${(pg === 'f' ? 'sie' : pg === 'm' ? 'er' : 'die Person')} ${approx ? '~' : ''}${n} war`,
+            born: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `geboren, als ${(pg === 'f' ? 'sie' : pg === 'm' ? 'er' : 'die Person')} ${approx ? '~' : ''}${n} war`,
+            diedBirthYear: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `starb ${(pg === 'f' ? 'in ihrem Geburtsjahr' : pg === 'm' ? 'in seinem Geburtsjahr' : 'im Geburtsjahr der Person')}`,
+            bornBirthYear: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `geboren ${(pg === 'f' ? 'in ihrem Geburtsjahr' : pg === 'm' ? 'in seinem Geburtsjahr' : 'im Geburtsjahr der Person')}`,
+            never: 'sind sich nie begegnet',
+            bothLiving: 'leben beide noch',
         },
         actions: {
             page: 'Personenseite',
@@ -33550,11 +33592,9 @@ const stringsDE: StringsType = {
         },
         chips: {
             focus: 'Fokus:',
-            family: 'Familie:',
             compare: 'Vergleich:',
             offAxis: 'nicht auf der Achse',
             clearFocus: (name: string) => `Fokus aufheben: ${name}`,
-            clearFamily: (name: string) => `Familie auf der Achse aufheben: ${name}`,
         },
         /** The axis' zoom (spec 128 §7). */
         zoom: {
@@ -33956,6 +33996,8 @@ const stringsDE: StringsType = {
         all: 'Alle Auswahlen…',
         aria: (label: string, n: number) => `Bereich: Auswahl ${label}, ${nDe(n, 'Person', 'Personen')}`,
         sheetSec: { map: 'Kartenbereich', timeline: 'Bereich der Zeitleiste', table: 'Bereich der Tabelle' },
+        clearFamily: (name: string) => `Auswahl Familie: ${name} aufheben`,
+        clearFamilyTitle: 'Auswahl aufheben (zurück zur vorherigen)',
         highlighted: (label: string) => `Auswahl: ${label} hervorgehoben`,
     },
     selection: {

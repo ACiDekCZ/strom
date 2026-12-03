@@ -847,10 +847,21 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             age: (n: number) => nPl(n, 'rok', 'lata', 'lat'),
             ageShort: (n: number) => nPl(n, 'rok', 'lata', 'lat'),
             secChron: 'Chronologia',
-            secWho: 'Współcześni w rodzinie',
+            secFam: 'Rodzina',
             secHist: 'Historia za życia',
             secPlaces: 'Miejsca i domy',
-            showThem: 'Pokaż ich na osi',
+            famShow: 'Pokaż na osi',
+            famSave: 'Zapisz jako listę…',
+            famNone: 'Brak krewnych w drzewie.',
+            famMore: (n: number) => `i ${n} więcej ›`,
+            famGroups: {
+                parents: 'Rodzice', siblings: 'Rodzeństwo', partners: 'Partnerzy', children: 'Dzieci',
+                grandparents: 'Dziadkowie', uncles: 'Wujowie i ciotki', nephews: 'Bratankowie i siostrzenice', grandchildren: 'Wnuki',
+                ggp: 'Pradziadkowie', greatUncles: 'Dziadkowie stryjeczni i cioteczni', cousins: 'Kuzyni', greatNephews: 'Wnukowie rodzeństwa', ggc: 'Prawnuki',
+                gggp: 'Prapradziadkowie', greatGreatUncles: 'Pradziadkowie stryjeczni', parentsCousins: 'Kuzyni rodziców', cousinsKids: 'Dzieci kuzynów',
+                siblingsGgc: 'Prawnuki rodzeństwa', gggc: 'Praprawnuki',
+                blood: 'Pozostali krewni', inLaws: 'Partnerzy krewnych',
+            },
             estimatedBirth: 'urodzenie szacowane',
             lastRecord: (y: number) => `śmierć nieznana, ostatni zapis ${y}`,
             protectedLiving: 'Osoba żyjąca: tylko inicjały i rok.',
@@ -883,16 +894,18 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
                 wife: (who: string) => `zmarła żona ${who}`,
                 partner: (who: string) => `zmarł partner ${who}`,
             },
-            who: {
-                grandparent: { m: 'dziadek', f: 'babcia', u: 'dziadek lub babcia' },
-                greatGrandparent: { m: 'pradziadek', f: 'prababcia', u: 'pradziadek lub prababcia' },
-                grandchild: { m: 'wnuk', f: 'wnuczka', u: 'wnuczę' },
-                greatGrandchild: { m: 'prawnuk', f: 'prawnuczka', u: 'prawnuczę' },
-            },
-            diedWhen: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', name: string, age: number) =>
-                `${g === 'f' ? 'zmarła' : g === 'm' ? 'zmarł' : 'zmarł(a)'}, gdy ${name} ${pg === 'f' ? 'miała' : pg === 'm' ? 'miał' : 'miał(a)'} ${nPl(age, 'rok', 'lata', 'lat')}`,
-            knew: (pg: 'm' | 'f' | 'u', g: 'm' | 'f' | 'u', years: number) =>
-                `${pg === 'f' ? 'znała' : pg === 'm' ? 'znał' : 'znał(a)'} ${g === 'f' ? 'ją' : 'go'} ${nPl(years, 'rok', 'lata', 'lat')}`,
+        },
+        shared: {
+            together: (n: number, approx: boolean) => `razem ${approx ? '~' : ''}${nPl(n, 'rok', 'lata', 'lat')}`,
+            atLeast: (n: number) => `razem co najmniej ${nPl(n, 'rok', 'lata', 'lat')}`,
+            died: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) =>
+                `${(g === 'f' ? 'zmarła' : g === 'm' ? 'zmarł' : 'zmarł(a)')}, gdy ${(pg === 'f' ? 'miała' : pg === 'm' ? 'miał' : 'miał(a)')} ${approx ? '~' : ''}${nPl(n, 'rok', 'lata', 'lat')}`,
+            born: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u', n: number, approx: boolean) =>
+                `${(g === 'f' ? 'urodziła się' : g === 'm' ? 'urodził się' : 'urodził(a) się')}, gdy ${(pg === 'f' ? 'miała' : pg === 'm' ? 'miał' : 'miał(a)')} ${approx ? '~' : ''}${nPl(n, 'rok', 'lata', 'lat')}`,
+            diedBirthYear: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `${(g === 'f' ? 'zmarła' : g === 'm' ? 'zmarł' : 'zmarł(a)')} w roku ${(pg === 'f' ? 'jej' : pg === 'm' ? 'jego' : 'jej/jego')} urodzenia`,
+            bornBirthYear: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `${(g === 'f' ? 'urodziła się' : g === 'm' ? 'urodził się' : 'urodził(a) się')} w roku ${(pg === 'f' ? 'jej' : pg === 'm' ? 'jego' : 'jej/jego')} urodzenia`,
+            never: 'nie spotkali się',
+            bothLiving: 'żyją oboje',
         },
         actions: {
             page: 'Strona osoby',
@@ -909,11 +922,9 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         },
         chips: {
             focus: 'W centrum:',
-            family: 'Rodzina:',
             compare: 'Porównanie:',
             offAxis: 'nie ma na osi',
             clearFocus: (name: string) => `Usuń z centrum: ${name}`,
-            clearFamily: (name: string) => `Usuń rodzinę na osi: ${name}`,
         },
         /** The axis' zoom (spec 128 §7). */
         zoom: {

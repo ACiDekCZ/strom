@@ -5,8 +5,8 @@ import { openApp, card, importJsonAsNewTree } from './helpers.js';
  * The person's detail on the Timeline (spec 128 §1–§3, §6): a click on a life
  * line, a name or a dot opens the detail (the row opens, the panel on the
  * right) and never changes the focus; another row switches it, ↑ / ↓ step,
- * Escape and × close it. The chips on the bar: "Focused: … ×" (the × hides it,
- * the focus stays) and "Family: … ×".
+ * Escape and × close it. The chip on the bar: "Focused: … ×" (the × hides it,
+ * the focus stays); Family on the axis is the window's selection (spec 164 §3).
  */
 
 async function openTimeline(page: Page): Promise<void> {
@@ -102,16 +102,20 @@ test('Focus from the actions shows the chip; its × hides the chip and the pinne
     expect(await focusId(page)).toBe(hannaId);
     await expect(page.locator('#timeline-container .timeline-bar.is-pinned')).toHaveCount(0);
 
-    // Family on the axis: the rows of the person's family, a chip with its ×.
-    const all = await page.locator('#timeline-container .timeline-bar:not(.is-pinned)').count();
+    // Family on the axis (spec 164 §3): the window's selection "Family: Hanna" and the scope Selection; the bar's × goes back.
+    const bars = () => page.locator('#timeline-container .timeline-bar:not(.is-pinned)').count();
+    const all = await bars();
     await panel.locator('.tld-more').click();
     await menu.locator('[data-action="family"]').click();
-    const famChip = chips.locator('.tl-chip[data-chip="family"]');
-    await expect(famChip).toContainText('Hanna');
-    await expect.poll(() => page.locator('#timeline-container .timeline-bar:not(.is-pinned)').count()).toBeLessThan(all);
-    await famChip.locator('.tl-chip-x').click();
-    await expect(famChip).toHaveCount(0);
-    await expect.poll(() => page.locator('#timeline-container .timeline-bar:not(.is-pinned)').count()).toBe(all);
+    const ring = page.locator('#timeline-toolbar .tl-ring');
+    await expect(ring).toBeVisible();
+    await expect(page.locator('#timeline-scope-sel')).toHaveClass(/active/);
+    await expect(page.locator('#timeline-scope-sel')).toContainText('Hanna');
+    await expect.poll(bars).toBeLessThan(all);
+    await ring.locator('.tl-chip-x').click();
+    await expect(ring).toBeHidden();
+    await expect.poll(bars).toBe(all);
+    expect(await page.evaluate(() => window.Strom.UI.viewScope('timeline'))).not.toBe('sel');
 });
 
 test('the person page from the detail and back: the axis as it stood, the detail open again', async ({ page }) => {
@@ -344,21 +348,22 @@ test.describe('a desktop (1440)', () => {
 test.describe('a tablet (1024)', () => {
     test.use({ viewport: { width: 1024, height: 768 } });
 
-    test('a long name in "Contemporaries in the family" wraps in the panel; back / forward over the larger detail cover none of it', async ({ page }) => {
+    test('a long name in the Family section wraps in the panel; back / forward over the larger detail cover none of it', async ({ page }) => {
         await openTimeline(page);
-        // A grandchild: its grandparents "died when …" its name, here 38 letters without a break.
+        // A child of a couple: its parent's Family section lists it, here 38 letters without a break.
         const long = 'Bartolomejmaximiliankonstantinvelehrad';
-        await page.evaluate((long) => {
+        const parentName = await page.evaluate((long) => {
             const dm = window.Strom.DataManager;
             const persons = dm.getData().persons;
-            const grandchild = dm.getAllPersons().find(p => p.parentIds.some(par => (persons[par]?.parentIds.length ?? 0) > 0))!;
-            dm.updatePerson(grandchild.id, { firstName: long });
+            const child = dm.getAllPersons().find(p => p.parentIds.some(par => (persons[par]?.parentIds.length ?? 0) > 0))!;
+            dm.updatePerson(child.id, { firstName: long });
             window.Strom.TreeRenderer.render();
+            return persons[child.parentIds[0]]!.firstName;
         }, long);
-        await row(page, long.slice(0, 12)).locator('.tl-bar-rect').click();
+        await row(page, parentName).locator('.tl-bar-rect').click();
         const panel = panelOf(page);
         await expect(panel).toBeVisible();
-        const who = panel.locator('.tld-who-m', { hasText: long });
+        const who = panel.locator('[data-sec="fam"] .tld-who li', { hasText: long });
         await expect(who.first()).toBeVisible();
         for (const box of [panel.locator('.tld-body'), ...await who.all()]) {
             expect(await box.evaluate(el => el.scrollWidth - el.clientWidth), 'nothing wider than its box').toBeLessThanOrEqual(0);

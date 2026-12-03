@@ -12213,6 +12213,32 @@
         .tld-hev-a { font-size: 12px; color: var(--text-light); }
         .tld-places li { display: grid; grid-template-columns: 82px minmax(0, 1fr); column-gap: 8px; padding: 4px 0; }
         .tld-sec-act { margin-top: 4px; padding: 0; font-size: 13px; }
+        /* The Family section (spec 164 §2): the circle − / +, the relatives by circle and group, its two actions. */
+        .tld-fam-top { display: flex; align-items: flex-start; gap: 6px 10px; padding: 2px 0 6px; }
+        .tld-fam-top .ring { flex: 1 1 auto; }
+        .tld-fam-g { margin: 8px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-light); }
+        .tld-fam-ring + .tld-fam-ring { margin-top: 6px; border-top: 1px solid var(--divider); }
+        .tld-who li.is-new { background: var(--hover-bg); box-shadow: -4px 0 0 var(--hover-bg), 4px 0 0 var(--hover-bg); transition: background-color 1.6s ease-out, box-shadow 1.6s ease-out; }
+        @media (prefers-reduced-motion: reduce) { .tld-who li.is-new { background: none; box-shadow: none; transition: none; } }
+        .tld-fam-more { display: block; margin: 2px 0 0 100px; padding: 0; font-size: 12.5px; }
+        .tld-fam-empty { margin: 2px 0 8px; font-size: 12.5px; color: var(--text-light); }
+        .tld-fam-acts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+        .tld-fam-acts .link-button { padding: 0; font-size: 13px; }
+        .tld-who-m .tld-with { white-space: nowrap; }
+        .tld-who li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+        /* The larger detail: the groups in two columns on a wide screen, one when it stacks (--one). */
+        .tld-big .tld-fam-cols { column-count: 2; column-gap: 28px; }
+        .tld-big .tld-fam-cols .tld-fam-grp { break-inside: avoid; }
+        .tld-big .tld-big-body--one .tld-fam-cols { column-count: 1; }
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .tld-big .tld-fam-cols { column-count: 1; }
+            .tld-who-m .tld-with { white-space: normal; }
+        }
+        /* A person's family as the selection on the axis bar (spec 164 §3): its circle − / + and ×, from 1024 px. */
+        .tl-ring { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+        .tl-ring[hidden] { display: none; }
+        .tl-ring .depth-stepper-label { margin-right: 4px; }
+        @media print { .tl-ring { display: none !important; } }
         .bottom-sheet.tld-sheet { display: flex; flex-direction: column; max-height: 85vh; padding: 0; }
         .bottom-sheet.tld-sheet > .bottom-sheet-handle { flex: none; }
         .bottom-sheet.tld-sheet .tld { flex: 1 1 auto; min-height: 0; box-shadow: none; background: none; }
