@@ -136,6 +136,7 @@ import { readHistoryMethods } from './read-history-ui.js';
 import { evidenceUiMethods } from './evidence-ui.js';
 import { rodViewMethods } from './rod-view.js';
 import { selectionPickerMethods } from './selection-picker-ui.js';
+import { familyAxesDialogMethods } from './family-axes-dialog.js';
 import { mapScopeMethods } from './map-scope-ui.js';
 import { scopeSegMethods } from './scope-seg-ui.js';
 import { timelineScopeMethods } from './timeline-scope-ui.js';
@@ -1071,6 +1072,9 @@ Object.assign(UIClass.prototype, rodViewMethods);
 type SelectionPickerMethods = typeof selectionPickerMethods;
 export interface UIClass extends SelectionPickerMethods {}
 Object.assign(UIClass.prototype, selectionPickerMethods);
+type FamilyAxesDialogMethods = typeof familyAxesDialogMethods;
+export interface UIClass extends FamilyAxesDialogMethods {}
+Object.assign(UIClass.prototype, familyAxesDialogMethods);
 type MapScopeMethods = typeof mapScopeMethods;
 export interface UIClass extends MapScopeMethods {}
 Object.assign(UIClass.prototype, mapScopeMethods);

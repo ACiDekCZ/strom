@@ -25,8 +25,13 @@ import {
 import { getWindowRole } from '../windows/window-role.js';
 import { decodeSelectionRef } from '../view-selection-ref.js';
 import { uiModule } from './module.js';
-import { selectionQuickRows } from './selection-picker-ui.js';
-import { getSelection, selectionIds, selectionText, setSelection, type SelectionChange } from './view-selection-ui.js';
+import { familyBlock, selectionQuickRows } from './selection-picker-ui.js';
+import { clearSelection, getSelection, selectionIds, selectionIndex, selectionText, setSelection, type SelectionChange } from './view-selection-ui.js';
+import { selectionBlockHtml, type SelectionPickerTexts } from '../rod-picker.js';
+import { familyRingOf, sanitizeFamilyAxes, type SelectionRef } from '../view-selection-ref.js';
+import { stepRing } from '../lineage.js';
+import { ringSayText } from './ring-stepper.js';
+import { familyRuleWords, familyValueOf } from './family-axes-dialog.js';
 
 /** What a view gives the switch. */
 export interface ScopeSegHost {
@@ -81,6 +86,32 @@ function esc(text: string): string {
 /** A class shared by every view's switch and its view's own ("scope-name map-scope-name"). */
 function cls(view: ScopedView, name: string): string {
     return `scope-${name} ${view}-scope-${name}`;
+}
+
+/**
+ * The Selection row of the Scope sheet for a person's family (spec 164 §9):
+ * "Family: {name}" with "circle 2 · + grandparents…" (own axes: "custom" and
+ * the rule) under it.
+ */
+function familyScopeName(ref: Extract<SelectionRef, { kind: 'family' }>): { name: string; sub: string } {
+    const R = strings.timeline.ring;
+    const axes = ref.axes ? sanitizeFamilyAxes(ref.axes) : undefined;
+    const ring = familyRingOf(ref.ring) ?? 1;
+    const sub = axes ? `${R.custom} · ${familyRuleWords(ref.personId, axes).text}` : `${R.short(ring)} · ${ringSayText(ring)}`;
+    return { name: selectionText(ref, { ring: false }), sub };
+}
+
+/** The block "Window selection" under the Scope sheet's scopes: the person, the circle, Edit… and Clear the selection (spec 164 §9). */
+function familyScopeBlockHtml(ref: Extract<SelectionRef, { kind: 'family' }>): string {
+    const b = familyBlock(ref);
+    if (!b) return '';
+    const s = strings.selection;
+    const texts = {
+        current: s.current, person: s.person, changePerson: s.changePerson, members: strings.familyPages.nPersons,
+        generations: s.generations, genAll: s.genAll, fewer: strings.focus.depthDecrease, more: strings.focus.depthIncrease,
+    } as SelectionPickerTexts;
+    return `<div class="sp-selpick scope-fam">${selectionBlockHtml(b, texts)}`
+        + `<button type="button" class="scope-fam-clear">${esc(s.clear)}</button></div>`;
 }
 
 /** A view plugs its switch in (the Timeline and the Table; the map's host is built on first use). */
@@ -351,7 +382,8 @@ export const scopeSegMethods = uiModule({
             return row(`role="radio" aria-checked="${on}" data-scope="${value}"`, on ? '●' : '○',
                 `${esc(name)}${hint ? `<small>${esc(hint)}</small>` : ''}`, count === null ? '' : countText(count), ' sel-opt');
         };
-        const selName = ref ? `${s.sel}: ${selectionText(ref)}` : `${s.sel}…`;
+        const fam = ref?.kind === 'family' ? familyScopeName(ref) : null;
+        const selName = fam ? fam.name : ref ? `${s.sel}: ${selectionText(ref)}` : `${s.sel}…`;
         const quick = selectionQuickRows(5).map(r =>
             row(`data-sel="${esc(r.sel)}"`, r.icon, esc(r.label), countText(r.count), ' sel-opt')).join('');
         const viewCount = host?.viewCount ? host.viewCount() : TreeRenderer.getVisiblePersonIds().size;
@@ -364,9 +396,10 @@ export const scopeSegMethods = uiModule({
             + `<div class="${cls(view, 'sheet-sec')}" id="${view}-scope-sheet-sec">${esc(s.sheetSec[view])}</div>`
             + `<div role="radiogroup" aria-labelledby="${view}-scope-sheet-sec">`
             + radio('view', s.view, s.viewHint, viewCount)
-            + radio('sel', selName, '', ref ? realSelectionIds().length : null)
+            + radio('sel', selName, fam?.sub ?? '', ref ? realSelectionIds().length : null)
             + radio('tree', s.tree, '', all)
             + `</div>`
+            + (ref?.kind === 'family' ? familyScopeBlockHtml(ref) : '')
             + `<div class="${cls(view, 'sheet-sec')}" id="${view}-scope-sheet-change">${esc(s.change)}</div>`
             + `<div role="group" aria-labelledby="${view}-scope-sheet-change">${quick}`
             + row('', '', esc(s.all), '', ` ${cls(view, 'all')} sel-opt`) + `</div>`
@@ -375,6 +408,8 @@ export const scopeSegMethods = uiModule({
         overlay.addEventListener('click', (e) => {
             const t = e.target as HTMLElement;
             if (t === overlay || t.closest('.rod-pick-sheet-x')) { close(); return; }
+            const now = getSelection().ref;
+            if (now?.kind === 'family' && this.scopeSheetFamilyClick(view, now, t, close)) return;
             const hit = t.closest<HTMLElement>('.scope-row');
             if (!hit) return;
             if (hit.classList.contains('scope-all')) {
@@ -389,6 +424,12 @@ export const scopeSegMethods = uiModule({
                 return;
             }
             const sel = hit.dataset.sel ? decodeSelectionRef(hit.dataset.sel) : null;
+            if (sel?.kind === 'family' && view === 'timeline') {
+                // On the axis as "Show on the axis": × of the bar goes back (O4).
+                close();
+                this.selectPersonFamily(sel.personId, familyValueOf(sel), 'picker');
+                return;
+            }
             if (sel) {
                 close();
                 setSelection(sel, view === 'map' ? 'map' : 'picker');
@@ -401,6 +442,55 @@ export const scopeSegMethods = uiModule({
             overlay.classList.add('active');
             overlay.querySelector<HTMLElement>('.rod-pick-sheet-x')?.focus({ preventScroll: true });
         });
+    },
+
+    /**
+     * A click in the Scope sheet's family block (spec 164 §9): the circle's
+     * − / + redraw the sheet's Selection row and block in place, Change…
+     * another person's family, Edit… the axes' dialog, Clear the selection
+     * back to before the family (O4). True when the block took it.
+     */
+    scopeSheetFamilyClick(view: ScopedView, ref: Extract<SelectionRef, { kind: 'family' }>, t: HTMLElement, close: () => void): boolean {
+        const sheet = t.closest<HTMLElement>('.bottom-sheet');
+        if (!t.closest('.scope-fam') || !sheet) return false;
+        if (t.closest('.scope-fam-clear')) {
+            close();
+            if (view === 'timeline') this.clearFamilySelection();
+            else clearSelection();
+            return true;
+        }
+        if (t.closest('.sp-selpick-edit')) { close(); this.editSelectionFamily(); return true; }
+        if (t.closest('.sp-selpick-change')) {
+            close();
+            // The person's choice of the scope picker (its "Change…" of the person).
+            this.openScopePicker(view);
+            return true;
+        }
+        const step = t.closest<HTMLButtonElement>('[data-ring-step]');
+        if (!step) return true;
+        if (step.disabled) return true;
+        const dir = step.dataset.ringStep === '-1' ? -1 : 1;
+        if (view === 'timeline') this.stepFamilyRing(ref.personId, dir, 'picker');
+        else {
+            const v = familyValueOf(ref);
+            const next = stepRing(selectionIndex().index, ref.personId, 'ring' in v ? v.ring : v.axes, dir);
+            if (next) setSelection({ kind: 'family', personId: ref.personId, ...(next !== 1 ? { ring: next } : {}) }, 'picker');
+        }
+        const after = getSelection().ref;
+        if (after?.kind !== 'family') return true;
+        // The Selection row and the block follow in place, the focus kept on the step.
+        const f = familyScopeName(after);
+        const name = sheet.querySelector<HTMLElement>('[data-scope="sel"] .scope-row-n');
+        if (name) name.innerHTML = `${esc(f.name)}<small>${esc(f.sub)}</small>`;
+        const c = sheet.querySelector<HTMLElement>('[data-scope="sel"] .scope-row-c');
+        if (c) c.textContent = countText(realSelectionIds().length);
+        const block = sheet.querySelector<HTMLElement>('.scope-fam');
+        if (block) {
+            block.outerHTML = familyScopeBlockHtml(after);
+            const again = sheet.querySelector<HTMLButtonElement>(`.scope-fam [data-ring-step="${step.dataset.ringStep}"]`);
+            (again && !again.disabled ? again : sheet.querySelector<HTMLButtonElement>('.scope-fam [data-ring-step]:not([disabled])'))?.focus({ preventScroll: true });
+        }
+        return true;
     },
 
     /**

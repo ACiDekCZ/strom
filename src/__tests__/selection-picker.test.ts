@@ -58,8 +58,8 @@ describe('selectionPickerHtml (§2, 2a)', () => {
         expect(html.indexOf('sp-rodpick-q')).toBeLessThan(html.indexOf('sp-rodpick-list'));
         expect(heads(html)).toEqual(['rods', 'persons', 'focus', 'lists']);
         expect(sels(html)).toEqual(['none', 'rod:r1', 'rod:r2', 'anc:p1', 'des:p1', 'list:l1']);
-        // "Another person…" in the head of Ancestors and descendants; the People head waits for a query.
-        expect(html).toMatch(/data-sec="focus" role="presentation"><span>Ancestors and descendants<\/span><button type="button" class="sp-selpick-other">Another person…<\/button>/);
+        // "Another person…" in the head of Person (spec 164 §6); the People head waits for a query.
+        expect(html).toMatch(/data-sec="focus" role="presentation"><span>Person<\/span><button type="button" class="sp-selpick-other">Another person…<\/button>/);
         expect(html).toMatch(/data-sec="persons" role="presentation" hidden>/);
         // Nothing chosen: "No selection" is the current row, the button says "Selection".
         expect(html).toMatch(/<li class="sp-rodpick-tree sel-opt" data-sel-form="row" data-sel="none" aria-current="true">/);
@@ -106,6 +106,17 @@ describe('selectionPickerHtml (§2, 2a)', () => {
         expect(one).toMatch(/data-gen="-1" aria-label="Fewer generations" disabled>/);
         expect(one).toContain('aria-live="polite">1</span>');
         expect(selectionPickerHtml(markup())).not.toContain('sp-selpick-cur');
+    });
+
+    it('a person\'s family (spec 164 §6): the block with the circle control and "Edit…" in place of the generations', () => {
+        const ring = '<span class="ring">circle</span>';
+        const html = selectionPickerHtml(markup({ block: { title: 'Family of a person', count: 17, person: 'Bořivoj Brumlák', ring, edit: 'Edit…' } }));
+        expect(html).toContain('Person: <b>Bořivoj Brumlák</b>');
+        expect(html).toContain(`<span class="sp-selpick-ring">${ring}<button type="button" class="sp-selpick-edit">Edit…</button></span>`);
+        expect(html).not.toContain('data-gen=');
+        // No "Edit…" where the data cannot change.
+        const ro = selectionPickerHtml(markup({ block: { title: 'Family of a person', count: 17, person: 'Bořivoj Brumlák', ring } }));
+        expect(ro).not.toContain('sp-selpick-edit');
     });
 
     it('found people go under People, another person\'s rows under Ancestors and descendants', () => {

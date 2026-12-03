@@ -12216,6 +12216,8 @@
         /* The Family section (spec 164 §2): the circle − / +, the relatives by circle and group, its two actions. */
         .tld-fam-top { display: flex; align-items: flex-start; gap: 6px 10px; padding: 2px 0 6px; }
         .tld-fam-top .ring { flex: 1 1 auto; }
+        .tld-fam-top .tld-fam-edit { flex: none; padding: 0; font-size: 13px; line-height: 28px; }
+        @media (pointer: coarse) { .tld-fam-top .tld-fam-edit { min-height: 44px; line-height: 44px; } }
         .tld-fam-g { margin: 8px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-light); }
         .tld-fam-ring + .tld-fam-ring { margin-top: 6px; border-top: 1px solid var(--divider); }
         .tld-who li.is-new { background: var(--hover-bg); box-shadow: -4px 0 0 var(--hover-bg), 4px 0 0 var(--hover-bg); transition: background-color 1.6s ease-out, box-shadow 1.6s ease-out; }
@@ -34298,6 +34300,11 @@
             background: transparent; border: 0; text-align: left; font: inherit; font-size: 14.5px; color: var(--text); cursor: pointer;
         }
         .pp-menu-item--narrow { display: none !important; }
+        /* "Family" on top of ⋯ (spec 164 §8): the note under the name, the count on the right, a line under it. */
+        .modal .pp-menu-item.pp-menu-fam { gap: 14px; max-width: 300px; padding-top: 6px; padding-bottom: 6px; margin-bottom: 4px; box-shadow: 0 1px 0 var(--divider); border-radius: 6px 6px 0 0; }
+        .pp-menu-fam-t { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+        .pp-menu-fam .pp-menu-note { font-size: 12px; line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; }
+        .pp-menu-fam .pp-menu-n { flex: none; font-size: 12.5px; color: var(--text-light); font-variant-numeric: tabular-nums; }
         /* The protection of the living as the phone's first item of ⋯ (spec 151 §5): its short mode on the right. */
         .pp-menu-pv-v { white-space: pre; color: var(--text-light); font-weight: 400; }
         /* The house page's ⋯ groups (spec 030 §3). */
@@ -39242,6 +39249,10 @@
         .plr-ring-l { flex: 1 1 100%; font-size: 12px; color: var(--text-light); }
         .plr-step.is-muted { background: var(--surface-2); }
         .plr-step.is-muted .plr-sv { color: var(--text-light); }
+        /* Edit the family (spec 164 §5): the one row of the family's editor, without handle, count and ⋯. */
+        .modal.fam-dlg .plr-row.fam-dlg-row { display: block; padding: 0 0 4px; border-bottom: 0; }
+        .modal.fam-dlg .fam-dlg-row .plr-n { display: block; flex: 1 1 100%; }
+        .modal.fam-dlg .plr-ring { margin-top: 4px; }
         .modal :is(.plr-quick, .plr-ring) > .sel-opt { height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
         .plr-axes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; flex: 1 1 100%; min-width: 0; margin-top: 2px; }
         .plr-ax { display: contents; }

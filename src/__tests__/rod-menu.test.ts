@@ -74,15 +74,22 @@ describe('the person menu\'s "Select ›" (§2)', () => {
         expect(actions(rows)).toEqual(['select']);
         expect(rows[0]).toMatchObject({ label: 'Select', kind: 'focus' });
         const sub = rows[0].submenu!;
-        expect(actions(sub)).toEqual([sel({ kind: 'rod', rodId: brumlak }), sel({ kind: 'ancestors', personId: P('borivoj') })]);
+        expect(actions(sub)).toEqual([
+            sel({ kind: 'rod', rodId: brumlak }), sel({ kind: 'ancestors', personId: P('borivoj') }), sel({ kind: 'family', personId: P('borivoj') }),
+        ]);
         expect(sub[0]).toMatchObject({ label: 'Brumlák line', kind: 'focus' });
         expect(sub[0].meta).toBeUndefined();
         expect(sub[1]).toMatchObject({ label: 'Ancestors', meta: '2', divider: true });
+        // The person's family after Ancestors and Descendants (spec 164 §8), counted with circle 1.
+        expect(sub[2]).toMatchObject({ label: 'Family', kind: 'focus' });
+        expect(Number(sub[2].meta)).toBeGreaterThan(1);
     });
 
     it('the founder: Descendants with their count, no Ancestors', () => {
         const sub = selectionMenuRows(idx, labels, P('hostivit'), null)[0].submenu!;
-        expect(actions(sub)).toEqual([sel({ kind: 'rod', rodId: brumlak }), sel({ kind: 'descendants', personId: P('hostivit') })]);
+        expect(actions(sub)).toEqual([
+            sel({ kind: 'rod', rodId: brumlak }), sel({ kind: 'descendants', personId: P('hostivit') }), sel({ kind: 'family', personId: P('hostivit') }),
+        ]);
         expect(sub[1]).toMatchObject({ label: 'Descendants', meta: '3' });
     });
 

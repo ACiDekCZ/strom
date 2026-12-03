@@ -964,6 +964,11 @@ export const miscMethods = uiModule({
                     this.giftEscape();
                     return;
                 }
+                // Edit the family (spec 164 §5): its person choice, then the dialog.
+                if (this.topActiveOverlay()?.id === 'family-axes-modal' && this.isFamilyAxesDialogOpen()) {
+                    this.familyAxesEscape();
+                    return;
+                }
                 // New list / Save as list: its person choice, then the dialog (over Lists of people).
                 if (this.isNewPersonListOpen() && ['person-list-new', 'person-list-save'].includes(this.topActiveOverlay()?.id ?? '')) {
                     this.newPersonListEscape();

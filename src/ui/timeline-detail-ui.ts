@@ -45,6 +45,7 @@ import { familyRingOf, sanitizeFamilyAxes, type SelectionRef } from '../view-sel
 import type { ViewScope } from '../view-scope.js';
 import { clearSelection, getSelection, selectionIds, selectionIndex, selectionText, setSelection } from './view-selection-ui.js';
 import { ringStepperHtml } from './ring-stepper.js';
+import { familyRuleWords } from './family-axes-dialog.js';
 import { saveListOptions } from './selection-picker-ui.js';
 import { eventLabelFor, sharedMarkLabel, type TimelineOpenRow, type TimelineSharedTime } from '../timeline-chart.js';
 import { formatFlexDate } from '../dates.js';
@@ -406,7 +407,10 @@ function familyHtml(d: TimelineDetail): { n: number; html: string } {
     const ref: SelectionRef = { kind: 'family', personId: id, ...(sel.axes ? { axes: sel.axes } : sel.ring && sel.ring !== 1 ? { ring: sel.ring } : {}) };
     const save = !DataManager.listsReadOnly() && saveListOptions(ref)
         ? `<button type="button" class="link-button" data-tld-act="fam-save">${esc(D.famSave)}</button>` : '';
-    const html = `<div class="tld-fam-top">${ringStepperHtml({ value: sel.axes ? 'custom' : sel.ring ?? 1, nobody })}</div>`
+    // Own axes: "custom" and the rule in words; "Edit…" (spec 164 §5) where the data can change.
+    const words = sel.axes ? familyRuleWords(id, sel.axes) : null;
+    const edit = DataManager.isReadOnly() ? '' : `<button type="button" class="link-button tld-fam-edit" data-tld-act="fam-edit">${esc(strings.selection.edit)}</button>`;
+    const html = `<div class="tld-fam-top">${ringStepperHtml({ value: sel.axes ? 'custom' : sel.ring ?? 1, nobody, ...(words ? { ruleText: words.text, ruleTitle: words.title } : {}) })}${edit}</div>`
         + `<div class="tld-fam-cols">${rings}</div>`
         + `<div class="tld-fam-acts"><button type="button" class="link-button" data-tld-act="fam-show">${esc(D.famShow)}</button>${save}</div>`;
     return { n: fam.count, html };
@@ -775,6 +779,7 @@ export const timelineDetailMethods = uiModule({
         const act = t.closest<HTMLElement>('[data-tld-act]')?.dataset.tldAct;
         if (act === 'fam-show') { const sel = familySelOf(det.personId); this.showFamilyOnAxis(det.personId, sel.axes ?? sel.ring ?? 1); return; }
         if (act === 'fam-save') { this.saveTimelineFamily(det.personId); return; }
+        if (act === 'fam-edit') { this.editTimelineFamily(det.personId); return; }
         if (act) this.runTimelineDetailAction(act, det.personId);
     },
 
@@ -986,6 +991,16 @@ export const timelineDetailMethods = uiModule({
         const ref: SelectionRef = { kind: 'family', personId, ...(sel.axes ? { axes: sel.axes } : sel.ring && sel.ring !== 1 ? { ring: sel.ring } : {}) };
         const opts = saveListOptions(ref);
         if (opts) this.showNewPersonList(opts);
+    },
+
+    /** "Edit…" of the Family section: the axes in a dialog; Apply shows the family on the axis (spec 164 §5). */
+    editTimelineFamily(personId: PersonId): void {
+        if (DataManager.isReadOnly()) return;
+        const sel = familySelOf(personId);
+        this.showFamilyAxesDialog(personId, sel.axes ? { axes: sel.axes } : { ring: sel.ring ?? 1 }, (id, v) => {
+            this.showFamilyOnAxis(id, 'ring' in v ? v.ring : v.axes);
+            this.syncTimelineDetail();
+        });
     },
 
     /** "and n more ›": the group's next 50 rows (kept in the drawn list only). */

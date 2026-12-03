@@ -9,6 +9,8 @@
 
 import { personMedia } from '../media.js';
 import { DataManager } from '../data.js';
+import { selectionPersonIds } from '../view-selection.js';
+import { selectionIndex } from './view-selection-ui.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { healthDay } from './tree-health-ui.js';
@@ -1319,7 +1321,7 @@ export const personPageMethods = uiModule({
         const item = (key: string, label: string, narrow = false): string =>
             `<button type="button" class="pp-menu-item${narrow ? ' pp-menu-item--narrow' : ''}" role="menuitem" data-pp-menu="${key}">${esc(label)}</button>`;
         // Phones (and a phone held sideways) have Save and Print here; wider windows have them in the header.
-        menu.innerHTML = this.windowPrivacyMenuItem() + item('save', P.save, true) + item('print', P.print, true)
+        menu.innerHTML = this.windowPrivacyMenuItem() + this.personPageFamilyItem(personId) + item('save', P.save, true) + item('print', P.print, true)
             + (canEdit ? item('edit', P.edit) : '')
             // Change portrait… (spec 107 §1.3): a person with a portrait and photos to cut another from.
             + (canEdit && this.personPageCanChangePortrait(personId) ? item('portrait', P.changePortrait) : '')
@@ -1332,6 +1334,21 @@ export const personPageMethods = uiModule({
         menu.hidden = false;
         overlayEl()?.querySelector('.pp-more')?.setAttribute('aria-expanded', 'true');
         [...menu.querySelectorAll<HTMLElement>('.pp-menu-item')].find(el => el.getClientRects().length > 0)?.focus();
+    },
+
+    /**
+     * "Family" on top of ⋯ (spec 164 §8): selects the person's family (circle
+     * 1) in the view the page came from, with a note saying so and the count;
+     * only when there is someone besides the person.
+     */
+    personPageFamilyItem(personId: PersonId): string {
+        const { index } = selectionIndex();
+        const ids = selectionPersonIds(index.data, index, { kind: 'family', personId });
+        if (!ids || ids.size - (ids.has(personId) ? 1 : 0) <= 0) return '';
+        const P = strings.personPage;
+        return `<button type="button" class="pp-menu-item pp-menu-fam" role="menuitem" data-pp-menu="family">`
+            + `<span class="pp-menu-fam-t"><span>${esc(P.familySel)}</span><small class="pp-menu-note">${esc(P.familySelNote)}</small></span>`
+            + `<span class="pp-menu-n">${ids.size}</span></button>`;
     },
 
     /** The phone's first item of ⋯ (spec 151 §5): "Protecting living people · Initials ›", only with living people on the page. */
@@ -1394,6 +1411,10 @@ export const personPageMethods = uiModule({
         } else if (key === 'focus') {
             this.closePersonPage({ focus: false });
             this.runPersonMenuAction(personId, 'focus');
+        } else if (key === 'family') {
+            // The page closes (the Timeline back as it stood), the family selected in the view under it (spec 164 §8).
+            this.closePersonPage({ focus: false });
+            this.selectPersonFamily(personId, { ring: 1 }, 'person');
         } else if (key === 'gift') {
             // The guide opens over the page; the page stays under it.
             this.showGiftTree({ personId });

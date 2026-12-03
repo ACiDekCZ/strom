@@ -43,7 +43,7 @@ test.describe('the window\'s selection on a computer', () => {
         });
         const pop = await openPicker(page);
         await expect(pop.locator('.sp-rodpick-tree')).toContainText('No selection');
-        expect(await heads(pop)).toEqual(['Family lines', 'Ancestors and descendants', 'Lists of people']);
+        expect(await heads(pop)).toEqual(['Family lines', 'Person', 'Lists of people']);
         await expect(pop.locator('li[data-sec="focus"][data-sel^="anc:"]')).toContainText('Ancestors: Mikael');
         await expect(pop.locator('li.sp-selpick-row[data-sec="lists"]', { hasText: 'Letters to write' })).toBeVisible();
         await expect(pop.locator('.sp-selpick-manage')).toBeVisible();
@@ -146,7 +146,7 @@ test.describe('the window\'s selection on a computer', () => {
         await expect(host(page)).toBeVisible();
         await expect(host(page).locator('.sp-rodpick-btn')).toHaveText(/^Selection/);
         const pop = await openPicker(page);
-        expect(await heads(pop)).toEqual(['Ancestors and descendants', 'Lists of people']);
+        expect(await heads(pop)).toEqual(['Person', 'Lists of people']);
         await expect(pop.locator('li[data-sec="focus"][data-sel^="anc:"]')).toContainText('Ancestors: Albin');
         // No list of its own: the ready-made one alone (spec 098 §12).
         await expect(pop.locator('li.sp-selpick-row[data-sec="lists"]')).toHaveCount(1);
@@ -166,7 +166,7 @@ test.describe('the window\'s selection on a phone', () => {
         const sheet = page.locator('.rod-pick-sheet');
         await expect(sheet).toBeVisible();
         await expect(sheet.locator('.rod-pick-sheet-title')).toHaveText('Selection');
-        expect(await heads(sheet)).toEqual(['Family lines', 'Ancestors and descendants', 'Lists of people']);
+        expect(await heads(sheet)).toEqual(['Family lines', 'Person', 'Lists of people']);
         const anc = sheet.locator('li[data-sec="focus"][data-sel^="anc:"] button');
         expect((await anc.boundingBox())!.height).toBeGreaterThanOrEqual(51.5);
         expect((await sheet.locator('.sp-selpick-manage').boundingBox())!.height).toBeGreaterThanOrEqual(47.5);

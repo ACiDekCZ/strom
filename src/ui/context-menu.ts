@@ -179,7 +179,7 @@ function group(items: PersonMenuAction[]): PersonMenuAction[] {
  * with at least two real members; "birth" / "wife" or "husband" beside them
  * when there are two or more), a divider, then the person's ancestors and
  * descendants with their counts (left out when there are none beyond the
- * person). When the person is in the window's selection, "Clear the
+ * person), and the person's family (circle 1, spec 164 §8). When the person is in the window's selection, "Clear the
  * selection" follows the row. Views only: offered in every variant of the menu.
  */
 export function selectionMenuRows(index: LineageIndex, labels: ReadonlyMap<RodId, string>, personId: PersonId, selected: SelectionRef | null): PersonMenuAction[] {
@@ -208,6 +208,12 @@ export function selectionMenuRows(index: LineageIndex, labels: ReadonlyMap<RodId
             action: SELECT_ACTION + encodeSelectionRef(ref), label: kind === 'ancestors' ? s.menuAnc : s.menuDes, kind: 'focus',
             meta: String(found!.size),
         });
+    }
+    // A person's family (spec 164 §8): circle 1, when there is someone besides the person.
+    const fam: SelectionRef = { kind: 'family', personId };
+    const famIds = selectionPersonIds(index.data, index, fam);
+    if (famIds && famIds.size - (famIds.has(personId) ? 1 : 0) > 0) {
+        kin.push({ action: SELECT_ACTION + encodeSelectionRef(fam), label: s.menuFam, kind: 'focus', meta: String(famIds.size) });
     }
     const sub = [...rows, ...kin.map((a, i) => (i === 0 && rows.length > 0 ? { ...a, divider: true } : a))];
     const out: PersonMenuAction[] = sub.length ? [{ action: SELECT_MENU_ACTION, label: s.menuSub, submenu: sub, kind: 'focus' }] : [];
@@ -629,7 +635,9 @@ export const contextMenuMethods = uiModule({
         }
         if (action.startsWith(SELECT_ACTION)) {
             const ref = decodeSelectionRef(action.slice(SELECT_ACTION.length));
-            if (ref) setSelection(ref, 'menu');
+            // A person's family: on the Timeline with the axis' scope Selection too (spec 164 §8).
+            if (ref?.kind === 'family') this.selectPersonFamily(ref.personId, { ring: 1 }, 'menu');
+            else if (ref) setSelection(ref, 'menu');
             return;
         }
         if (action === SELECT_CLEAR_ACTION) {
