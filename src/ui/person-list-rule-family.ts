@@ -89,7 +89,9 @@ registerRuleCondEditor('family', {
     change: (cond, el) => {
         if (el.dataset.pc !== 'via') return null;
         const via = el.value === 'father' ? 'father' : el.value === 'mother' ? 'mother' : 'both';
-        return { ...cond.p, via };
+        // An axis set by hand: own axes, the circle (spec 164 O1) no longer holds.
+        const { ring: _ring, ...axes } = cond.p;
+        return { ...axes, via };
     },
     click: (cond, el, ctx) => {
         const p = cond.p;
@@ -122,7 +124,11 @@ registerRuleCondEditor('family', {
                 if (v === 'none' || v === 'spouses' || v === 'families') next = { ...p, spouses: v };
                 break;
         }
-        if (next && JSON.stringify(next) !== JSON.stringify(p)) ctx.update({ ...cond, p: next });
+        if (!next) return;
+        // An axis set by hand: own axes, the circle (spec 164 O1) no longer holds.
+        const { ring: _ring, ...axes } = next;
+        const { ring: _was, ...before } = p;
+        if (JSON.stringify(axes) !== JSON.stringify(before)) ctx.update({ ...cond, p: axes });
     },
     hint: (cond, ctx) => cond.p.personId ? condLabel(cond, ctx.index) : '',
     firstControl: 'person',

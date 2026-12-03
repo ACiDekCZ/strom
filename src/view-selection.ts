@@ -4,7 +4,8 @@
  * app state; the window's state lives in src/ui/view-selection-ui.ts.
  *
  * A selection is a family line, the ancestors or descendants of a person
- * (optionally limited to n generations), a research line or a list of people.
+ * (optionally limited to n generations), a person's family (a circle of
+ * kinship or own axes, spec 164), a research line or a list of people.
  * It is never stored in the tree's data; the lists (spec 084) stay as they are.
  *
  * Its people are found the way the lists find theirs: a family line by its
@@ -15,14 +16,14 @@
  * the data) and selection.
  */
 
-import type { PersonId, PersonListRule, StromData } from './types.js';
-import { realRodMembers, sortByBirth, type LineageIndex, type RodId } from './lineage.js';
+import type { PersonId, PersonListRule, RuleCond, StromData } from './types.js';
+import { familySet, realRodMembers, ringApproxAxes, sortByBirth, type FamilySpec, type LineageIndex, type RodId } from './lineage.js';
 import { nearestMember } from './rod-focus.js';
 import { listDisplayName, listPersonIds, personListsOf, rulePersonIds } from './person-lists.js';
 import { researchLinesOf } from './ui/table-view/table-research.js';
-import { shownName } from './person-name.js';
+import { shownName, shownNameParts } from './person-name.js';
 import { strings } from './strings.js';
-import { encodeSelectionRef, generationsOf, type GoneReason, type SelectionLabel, type SelectionRef } from './view-selection-ref.js';
+import { encodeSelectionRef, familyRingOf, generationsOf, sanitizeFamilyAxes, type GoneReason, type SelectionLabel, type SelectionRef } from './view-selection-ref.js';
 
 export * from './view-selection-ref.js';
 
@@ -49,6 +50,7 @@ export function selectionGone(data: StromData, index: LineageIndex, ref: Selecti
             return index.rods.has(ref.rodId) && realRodMembers(index, ref.rodId).length > 0 ? null : 'rod';
         case 'ancestors':
         case 'descendants':
+        case 'family':
             return data.persons[ref.personId] ? null : 'person';
         case 'line':
             return hasLine(data, ref.directionId) ? null : 'line';
@@ -72,7 +74,16 @@ function compute(data: StromData, index: LineageIndex, ref: SelectionRef): Reado
             const list = personListsOf(data).find(l => l.id === ref.listId)!;
             return new Set(listPersonIds(index, list));
         }
+        case 'family':
+            return familySet(index, familySpecOf(ref));
     }
+}
+
+/** The axes of a family selection (spec 164 §3): its own axes, else its circle (absent = 1). */
+export function familySpecOf(ref: Extract<SelectionRef, { kind: 'family' }>): FamilySpec {
+    const axes = ref.axes ? sanitizeFamilyAxes(ref.axes) : undefined;
+    if (axes) return { personId: ref.personId, ...axes };
+    return { personId: ref.personId, ...ringApproxAxes(familyRingOf(ref.ring) ?? 1), ring: familyRingOf(ref.ring) ?? 1 };
 }
 
 /**
@@ -109,23 +120,68 @@ export function selectionLabel(ref: SelectionRef, data: StromData, labels: Reado
             const list = personListsOf(data).find(l => l.id === ref.listId);
             return { prefix: p.list, name: list ? listDisplayName(list) : '' };
         }
+        case 'family': {
+            const person = data.persons[ref.personId];
+            const R = strings.timeline.ring;
+            const ring = ref.axes ? null : familyRingOf(ref.ring) ?? 1;
+            const ringText = ring === null ? R.custom : R.short(ring);
+            const ringNum = ring === null ? R.custom : ring === 'all' ? R.all : String(ring);
+            return { prefix: p.family, name: person ? shownName(person) : '', ring: { text: ringText, num: ringNum, shortName: person ? shortPersonName(person) : '' } };
+        }
     }
 }
 
-/** The label as one text: "Line Brandvold", "Ancestors: Anna Nováková". */
-export function selectionLabelText(label: SelectionLabel): string {
-    return label.prefix ? `${label.prefix} ${label.name}`.trim() : label.name;
+/** A name for the phone's bar (spec 164 §3): the first given name's initial and the surname, "M. Bramborníková". */
+function shortPersonName(person: StromData['persons'][PersonId]): string {
+    const { surname } = shownNameParts(person, '', false);
+    const initial = (person.firstName ?? '').trim().charAt(0);
+    if (!surname) return shownName(person);
+    return initial ? `${initial.toLocaleUpperCase()}. ${surname}` : surname;
 }
 
-/** The selection as an automatic list's rule (§2 "Save the selection as a list…", §5 the Table); a list itself → null. */
+/**
+ * The label as one text: "Line Brandvold", "Ancestors: Anna Nováková", "Family:
+ * Anna Lísková · circle 2" (`ring: false` leaves the circle out: the axis
+ * bar shows it in its stepper).
+ */
+export function selectionLabelText(label: SelectionLabel, opts: { ring?: boolean } = {}): string {
+    const text = label.prefix ? `${label.prefix} ${label.name}`.trim() : label.name;
+    return label.ring && opts.ring !== false && label.name ? `${text} · ${label.ring.text}` : text;
+}
+
+/** The label's short form for the phone (spec 164 §3, §9): "Family: M. Bramborníková · 2"; other kinds as selectionLabelText. */
+export function selectionLabelShort(label: SelectionLabel): string {
+    if (!label.ring || !label.name) return selectionLabelText(label);
+    return `${label.prefix} ${label.ring.shortName || label.name} · ${label.ring.num}`.trim();
+}
+
+/**
+ * The selection as an automatic list's rule (§2 "Save the selection as a
+ * list…", §5 the Table); a list itself → null, and a person's family too:
+ * it is a custom rule's condition (selectionFamilyCond).
+ */
 export function selectionAsRule(ref: SelectionRef): PersonListRule | null {
     switch (ref.kind) {
         case 'rod': return { kind: 'rods', rodIds: [ref.rodId] };
         case 'ancestors':
         case 'descendants':
         case 'line': return ruleOf(ref);
-        case 'list': return null;
+        case 'list':
+        case 'family': return null;
     }
+}
+
+/**
+ * A family selection as the condition "Family of a person" of a custom list
+ * rule (spec 164 §7) with the same people: its own axes, or its circle with
+ * the circle's approximate axes beside it (what an app without circles uses).
+ * Null for any other kind.
+ */
+export function selectionFamilyCond(ref: SelectionRef, data: StromData): Extract<RuleCond, { c: 'family' }> | null {
+    if (ref.kind !== 'family') return null;
+    const person = data.persons[ref.personId];
+    const { personId: _id, siblingFamilies: _sf, ...axes } = familySpecOf(ref);
+    return { t: 'cond', c: 'family', p: { personId: ref.personId, personName: person ? shownName(person) : '', ...axes } };
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +204,7 @@ export function selectionCenter(data: StromData, index: LineageIndex, ref: Selec
     switch (ref.kind) {
         case 'ancestors':
         case 'descendants':
+        case 'family':
             return real(ref.personId) ? pick(ref.personId) : null;
         case 'rod': {
             const founder = index.rods.get(ref.rodId)?.founderId;

@@ -249,12 +249,13 @@ function defaultName(st: NewListState): string {
                 const fill = st.rb && st.tplNeed ? filledParam(st.rb.root, st.tplNeed) : '';
                 return fill ? `${st.origin.name} – ${fill}` : st.origin.name;
             }
-            // One Family of a person: "Family – {person}"; else the name is typed.
+            // One Family of a person: "Family – {person}" (by a circle "· circle 2", spec 164 §7); else the name is typed.
             const items = st.rb?.root.items ?? [];
             const only = items.length === 1 ? items[0] : null;
             if (only?.t === 'cond' && only.c === 'family' && only.p.personId && !only.not) {
                 const p = personOf(only.p.personId);
-                return t.new.nameFamily(p ? shownName(p) : only.p.personName);
+                const name = t.new.nameFamily(p ? shownName(p) : only.p.personName);
+                return only.p.ring !== undefined ? `${name} · ${strings.timeline.ring.short(only.p.ring)}` : name;
             }
             return '';
         }

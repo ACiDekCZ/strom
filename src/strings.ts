@@ -5340,6 +5340,19 @@ const stringsEN = {
         /** The view's bar (spec 098 §11a): the rows drawn; with the selection highlighted. */
         rows: (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`,
         rowsHighlighted: (n: number) => `${n} ${n === 1 ? 'person' : 'people'} · selection highlighted`,
+        /** The circle of kinship (spec 164 §1): the stepper and what each circle adds (say[0] = circle 1 … say[4] = every blood relative). */
+        ring: {
+            label: 'Circle',
+            fewer: 'Smaller circle',
+            more: 'Larger circle',
+            all: 'all',
+            custom: 'custom',
+            say: ['Closest family', '+ grandparents, uncles and aunts', '+ cousins', "+ parents' cousins", 'All blood relatives'],
+            nobody: 'no one else',
+            /** The circle after a name ("Family: Anna Lísková · circle 2"). */
+            short: (n: number | 'all') => n === 'all' ? 'all blood relatives' : `circle ${n}`,
+            people: (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`,
+        },
         /** The person's detail on the axis (spec 128 §1–§2). */
         detail: {
             region: (name: string) => `Person detail: ${name}`,
@@ -5851,7 +5864,7 @@ const stringsEN = {
         button: 'Selection',
         pickLabel: 'Choose people',
         /** The selection's name: prefix + name ("Ancestors: Anna Nováková"). */
-        prefix: { rod: 'Line', ancestors: 'Ancestors:', descendants: 'Descendants:', line: 'Research line:', list: 'List:' },
+        prefix: { rod: 'Line', ancestors: 'Ancestors:', descendants: 'Descendants:', line: 'Research line:', list: 'List:', family: 'Family:' },
         search: 'Find a line, person, list…',
         none: 'No selection',
         noneSub: 'whole tree',
@@ -12417,6 +12430,8 @@ const stringsEN = {
             },
             say: {
                 preset: (preset: string, name: string) => `${preset}: ${name}`,
+                /** A family by its circle of kinship (spec 164 §7). */
+                familyRing: (name: string, ring: number | 'all') => `Family: ${name} · ${ring === 'all' ? 'all blood relatives' : `circle ${ring}`}`,
                 family: (name: string, up: string | null, via: 'both' | 'father' | 'mother', down: string | null, width: 'line' | 'siblings' | 'cousins', cousins: number | 'all', spouses: 'none' | 'spouses' | 'families') =>
                     `Family: ${name}${up !== null ? `, ${up} up${via === 'father' ? ' through the father' : via === 'mother' ? ' through the mother' : ''}` : ''}${down !== null ? `, ${down} down` : ''}`
                     + (width === 'siblings' ? ', with siblings' : width === 'cousins' ? (cousins === 'all' ? ', with all cousins' : `, with cousins to the ${ordEn(cousins)} degree`) : '')
@@ -19547,6 +19562,17 @@ const stringsCZ: StringsType = {
         omitted: (n: number) => `${n} ${plural('cs', n, 'osoba', 'osoby', 'osob')} bez roku narození ${plural('cs', n, 'není zobrazena', 'nejsou zobrazeny', 'není zobrazeno')}`,
         rows: (n: number) => `${n} ${plural('cs', n, 'osoba', 'osoby', 'osob')}`,
         rowsHighlighted: (n: number) => `${n} ${plural('cs', n, 'osoba', 'osoby', 'osob')} · výběr zvýrazněn`,
+        ring: {
+            label: 'Kruh',
+            fewer: 'Menší kruh',
+            more: 'Větší kruh',
+            all: 'vše',
+            custom: 'vlastní',
+            say: ['Nejbližší rodina', '+ prarodiče, strýcové a tety', '+ bratranci', '+ bratranci rodičů', 'Celá pokrevní rodina'],
+            nobody: 'nikdo další',
+            short: (n: number | 'all') => n === 'all' ? 'celá pokrevní rodina' : `kruh ${n}`,
+            people: (n: number) => `${n} ${plural('cs', n, 'osoba', 'osoby', 'osob')}`,
+        },
         detail: {
             region: (name: string) => `Detail osoby: ${name}`,
             close: 'Zavřít detail',
@@ -20035,7 +20061,7 @@ const stringsCZ: StringsType = {
     selection: {
         button: 'Výběr',
         pickLabel: 'Výběr osob',
-        prefix: { rod: 'Rod', ancestors: 'Předci:', descendants: 'Potomci:', line: 'Linie:', list: 'Seznam:' },
+        prefix: { rod: 'Rod', ancestors: 'Předci:', descendants: 'Potomci:', line: 'Linie:', list: 'Seznam:', family: 'Rodina:' },
         search: 'Hledat rod, osobu, seznam…',
         none: 'Žádný výběr',
         noneSub: 'celý strom',
@@ -26433,6 +26459,7 @@ const stringsCZ: StringsType = {
             },
             say: {
                 preset: (preset: string, name: string) => `${preset}: ${name}`,
+                familyRing: (name: string, ring: number | 'all') => `Rodina: ${name} · ${ring === 'all' ? 'celá pokrevní rodina' : `kruh ${ring}`}`,
                 family: (name: string, up: string | null, via: 'both' | 'father' | 'mother', down: string | null, width: 'line' | 'siblings' | 'cousins', cousins: number | 'all', spouses: 'none' | 'spouses' | 'families') =>
                     `Rodina: ${name}${up !== null ? `, ${up} nahoru${via === 'father' ? ' přes otce' : via === 'mother' ? ' přes matku' : ''}` : ''}${down !== null ? `, ${down} dolů` : ''}`
                     + (width === 'siblings' ? ', se sourozenci' : width === 'cousins' ? (cousins === 'all' ? ', se všemi bratranci' : `, s bratranci do ${cousins}. stupně`) : '')
@@ -33443,6 +33470,17 @@ const stringsDE: StringsType = {
         omitted: (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'} ohne Geburtsjahr nicht angezeigt`,
         rows: (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'}`,
         rowsHighlighted: (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'} · Auswahl hervorgehoben`,
+        ring: {
+            label: 'Kreis',
+            fewer: 'Kleinerer Kreis',
+            more: 'Größerer Kreis',
+            all: 'alle',
+            custom: 'eigene',
+            say: ['Engste Familie', '+ Großeltern, Onkel und Tanten', '+ Cousins und Cousinen', '+ Cousins und Cousinen der Eltern', 'Ganze Blutsverwandtschaft'],
+            nobody: 'niemand weiter',
+            short: (n: number | 'all') => n === 'all' ? 'ganze Blutsverwandtschaft' : `Kreis ${n}`,
+            people: (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'}`,
+        },
         detail: {
             region: (name: string) => `Personendetail: ${name}`,
             close: 'Detail schließen',
@@ -33923,7 +33961,7 @@ const stringsDE: StringsType = {
     selection: {
         button: 'Auswahl',
         pickLabel: 'Personenauswahl',
-        prefix: { rod: 'Stammlinie', ancestors: 'Vorfahren:', descendants: 'Nachkommen:', line: 'Linie:', list: 'Liste:' },
+        prefix: { rod: 'Stammlinie', ancestors: 'Vorfahren:', descendants: 'Nachkommen:', line: 'Linie:', list: 'Liste:', family: 'Familie:' },
         search: 'Stammlinie, Person, Liste suchen…',
         none: 'Keine Auswahl',
         noneSub: 'ganzer Stammbaum',
@@ -40257,6 +40295,7 @@ const stringsDE: StringsType = {
             },
             say: {
                 preset: (preset: string, name: string) => `${preset}: ${name}`,
+                familyRing: (name: string, ring: number | 'all') => `Familie: ${name} · ${ring === 'all' ? 'ganze Blutsverwandtschaft' : `Kreis ${ring}`}`,
                 family: (name: string, up: string | null, via: 'both' | 'father' | 'mother', down: string | null, width: 'line' | 'siblings' | 'cousins', cousins: number | 'all', spouses: 'none' | 'spouses' | 'families') =>
                     `Familie: ${name}${up !== null ? `, ${up} nach oben${via === 'father' ? ' über den Vater' : via === 'mother' ? ' über die Mutter' : ''}` : ''}${down !== null ? `, ${down} nach unten` : ''}`
                     + (width === 'siblings' ? ', mit Geschwistern' : width === 'cousins' ? (cousins === 'all' ? ', mit allen Cousins' : `, mit Cousins bis ${cousins}. Grades`) : '')

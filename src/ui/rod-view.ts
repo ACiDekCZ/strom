@@ -166,7 +166,7 @@ export const rodViewMethods = uiModule({
             root = data.persons[rod.founderId] ? rod.founderId : null;
         } else {
             members = [...(selectionPersonIds(data, index, ref) ?? [])];
-            if (ref.kind === 'ancestors' || ref.kind === 'descendants') root = ref.personId;
+            if (ref.kind === 'ancestors' || ref.kind === 'descendants' || ref.kind === 'family') root = ref.personId;
         }
         const drawn: ReadonlySet<PersonId> = view === 'fan'
             ? new Set([...document.querySelectorAll<HTMLElement>('[data-fan-person]')].map(el => (el.dataset.fanPerson ?? '') as PersonId))

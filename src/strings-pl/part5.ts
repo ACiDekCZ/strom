@@ -269,7 +269,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
     selection: {
         button: 'Wybór',
         pickLabel: 'Wybór osób',
-        prefix: { rod: 'Ród', ancestors: 'Przodkowie:', descendants: 'Potomkowie:', line: 'Linia:', list: 'Lista:' },
+        prefix: { rod: 'Ród', ancestors: 'Przodkowie:', descendants: 'Potomkowie:', line: 'Linia:', list: 'Lista:', family: 'Rodzina:' },
         search: 'Szukaj rodu, osoby, listy…',
         none: 'Brak wyboru',
         noneSub: 'całe drzewo',

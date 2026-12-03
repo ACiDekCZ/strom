@@ -1703,7 +1703,21 @@ export interface FamilySpec {
      * degree says. The tree gift's "branches" (spec 093 §3).
      */
     siblingFamilies?: ReadonlyMap<PersonId, boolean>;
+    /**
+     * A circle of kinship (spec 164 O1): when set, the other axes are not
+     * used and the people are ringSet's (the axes stay for an older app).
+     */
+    ring?: FamilyRing;
 }
+
+/** A circle of kinship (spec 164 §1): 1 the closest family … 4, 'all' every blood relative. */
+export type FamilyRing = 1 | 2 | 3 | 4 | 'all';
+
+/** The circles in order, smallest first. */
+export const FAMILY_RINGS: readonly FamilyRing[] = [1, 2, 3, 4, 'all'];
+
+/** The axes of "Family of a person" without the person, the circle and the gift's branches: own axes (spec 164 §5). */
+export type FamilyAxes = Omit<FamilySpec, 'personId' | 'ring' | 'siblingFamilies'>;
 
 /** The quick choices of "Family of a person" (spec 136 §4); a choice is on exactly when the axes match. */
 export type FamilyPreset = 'closest' | 'ancestors' | 'descendants' | 'blood' | 'wholeFamily' | 'paternal' | 'maternal';
@@ -1836,6 +1850,7 @@ function descentSiblings(data: StromData, id: PersonId): PersonId[] {
  * 'descendants').memberIds without placeholders.
  */
 export function familySet(source: StromData | LineageIndex, spec: FamilySpec): Set<PersonId> {
+    if (spec.ring !== undefined && isFamilyRing(spec.ring)) return ringSet(source, spec.personId, spec.ring);
     const data = 'rodByPerson' in source ? source.data : source;
     const start = data.persons[spec.personId];
     if (!start) return new Set();
@@ -1879,4 +1894,229 @@ export function familySet(source: StromData | LineageIndex, spec: FamilySpec): S
     }
     for (const id of all) if (data.persons[id]?.isPlaceholder || !data.persons[id]) all.delete(id);
     return all;
+}
+
+// ---------------------------------------------------------------------------
+// Circles of kinship (spec 164 §1, O2)
+
+/** Whether a value is a circle of kinship. */
+export function isFamilyRing(v: unknown): v is FamilyRing {
+    return v === 1 || v === 2 || v === 3 || v === 4 || v === 'all';
+}
+
+/**
+ * A relative's place towards the person: `a` generations up to the nearest
+ * common ancestor, `b` generations down from it, and the circle. A partner of
+ * the person is a: 0, b: 0, circle 1.
+ */
+export interface KinRing { ring: number; a: number; b: number }
+
+/**
+ * The circle of a blood relative `a` generations below the person's ancestor
+ * and `b` generations under it (spec 164 table): the direct line counts its
+ * generations (parents 1, grandparents 2 …; children 1, grandchildren 2 …),
+ * a side line one less than the steps between them (siblings 1, uncles and
+ * nephews 2, cousins, great-uncles and great-nephews 3, parents' cousins,
+ * cousins' children 4). So circle 3 holds the great-nephews (1, 3) and circle
+ * 4 the great-great-uncles (4, 1), as O2 lists them.
+ */
+export function kinRingOf(a: number, b: number): number {
+    return a > 0 && b > 0 ? a + b - 1 : a + b;
+}
+
+const kinRingsCache = new WeakMap<LineageIndex, Map<PersonId, ReadonlyMap<PersonId, KinRing>>>();
+
+/**
+ * Every blood relative of a person with their circle (the smallest when two
+ * lines lead to them, a marriage of relatives), and the person's partners
+ * (circle 1). One pass: the ancestors by generation (through the parents
+ * that carry descent, placeholders too as links) and the descendants of each;
+ * a person reached again no closer is not walked again. Placeholders and the
+ * person never in the result. Cached per lineage index.
+ */
+export function kinRings(source: StromData | LineageIndex, personId: PersonId): ReadonlyMap<PersonId, KinRing> {
+    const index = 'rodByPerson' in source ? source : null;
+    if (index) {
+        const hit = kinRingsCache.get(index)?.get(personId);
+        if (hit) return hit;
+    }
+    const data = index ? index.data : source as StromData;
+    const out = new Map<PersonId, KinRing>();
+    if (data.persons[personId]) {
+        const best = new Map<PersonId, KinRing>();
+        const put = (id: PersonId, k: KinRing): void => {
+            const had = best.get(id);
+            if (!had || k.ring < had.ring || (k.ring === had.ring && k.a < had.a)) best.set(id, k);
+        };
+        // The circle of the descendants below a person reached as (a, b) grows by one per
+        // generation from `a + b - [a > 0]`: a later visit no smaller is not walked.
+        const walked = new Map<PersonId, number>();
+        const ancestors = ancestorGenerations(data, personId, 'both', 'all');
+        const tops: PersonId[][] = [[personId], ...ancestors];
+        for (let a = 0; a < tops.length; a++) {
+            for (const top of tops[a]) {
+                let frontier: PersonId[] = [top];
+                for (let b = 0; frontier.length; b++) {
+                    const next: PersonId[] = [];
+                    const reach = a + b - (a > 0 ? 1 : 0);
+                    for (const id of frontier) {
+                        if (id !== personId) put(id, { ring: kinRingOf(a, b), a, b });
+                        const had = walked.get(id);
+                        if (had !== undefined && had <= reach) continue;
+                        walked.set(id, reach);
+                        for (const ch of descentChildren(data, id)) next.push(ch);
+                    }
+                    frontier = next;
+                }
+            }
+        }
+        for (const pid of partnersOf(data, personId)) if (pid !== personId && data.persons[pid]) put(pid, { ring: 1, a: 0, b: 0 });
+        for (const [id, k] of best) if (id !== personId && !data.persons[id]?.isPlaceholder) out.set(id, k);
+    }
+    if (index) {
+        let byPerson = kinRingsCache.get(index);
+        if (!byPerson) { byPerson = new Map(); kinRingsCache.set(index, byPerson); }
+        byPerson.set(personId, out);
+    }
+    return out;
+}
+
+/**
+ * The people of a circle: the person and every relative of kinRings in that
+ * circle or a smaller one ('all' = all of them; partners only the person's).
+ * A person not in the tree (or a placeholder) gives an empty set.
+ */
+export function ringSet(source: StromData | LineageIndex, personId: PersonId, ring: FamilyRing): Set<PersonId> {
+    const data = 'rodByPerson' in source ? source.data : source;
+    const p = data.persons[personId];
+    if (!p || p.isPlaceholder) return new Set();
+    const out = new Set<PersonId>([personId]);
+    const max = ring === 'all' ? Infinity : ring;
+    for (const [id, k] of kinRings(source, personId)) if (k.ring <= max) out.add(id);
+    return out;
+}
+
+/** The groups of the Family section (spec 164 §2), circle by circle; `blood` past circle 4, `inLaws` outside the circles (own axes). */
+export type RingGroupKey =
+    | 'parents' | 'siblings' | 'partners' | 'children'
+    | 'grandparents' | 'uncles' | 'nephews' | 'grandchildren'
+    | 'ggp' | 'greatUncles' | 'cousins' | 'greatNephews' | 'ggc'
+    | 'gggp' | 'greatGreatUncles' | 'parentsCousins' | 'cousinsKids' | 'siblingsGgc' | 'gggc'
+    | 'blood' | 'inLaws';
+
+/** The group of each (a, b) within circles 1 – 4, in the order of the section. */
+const RING_GROUPS: readonly (readonly [RingGroupKey, number, number])[] = [
+    ['parents', 1, 0], ['siblings', 1, 1], ['partners', 0, 0], ['children', 0, 1],
+    ['grandparents', 2, 0], ['uncles', 2, 1], ['nephews', 1, 2], ['grandchildren', 0, 2],
+    ['ggp', 3, 0], ['greatUncles', 3, 1], ['cousins', 2, 2], ['greatNephews', 1, 3], ['ggc', 0, 3],
+    ['gggp', 4, 0], ['greatGreatUncles', 4, 1], ['parentsCousins', 3, 2], ['cousinsKids', 2, 3], ['siblingsGgc', 1, 4], ['gggc', 0, 4],
+];
+const GROUP_ORDER = new Map<RingGroupKey, number>(RING_GROUPS.map(([k], i) => [k, i]));
+
+/** A relative's group by (a, b). */
+export function ringGroupKey(k: KinRing): RingGroupKey {
+    const hit = RING_GROUPS.find(([, a, b]) => a === k.a && b === k.b);
+    return hit && k.ring <= 4 ? hit[0] : 'blood';
+}
+
+/** One circle of the Family section: its groups in order, each with its people. */
+export interface RingGroups {
+    /** 1 … 4; 5 = past circle 4 (the rest of the blood relatives); 6 = outside the circles (`inLaws`). */
+    ring: number;
+    groups: { key: RingGroupKey; ids: PersonId[] }[];
+}
+
+/**
+ * Any set of a person's family by circle and group (spec 164 §2): the people
+ * of `ids` but the person, circle 1 first; the people outside kinRings (the
+ * partners of relatives by own axes) last as `inLaws`. Within a group by
+ * birth; `blood` by circle, then `a`, then birth. Empty circles left out.
+ */
+export function groupByRing(source: StromData | LineageIndex, personId: PersonId, ids: Iterable<PersonId>): RingGroups[] {
+    const data = 'rodByPerson' in source ? source.data : source;
+    const rings = kinRings(source, personId);
+    const byKey = new Map<RingGroupKey, PersonId[]>();
+    for (const id of ids) {
+        if (id === personId || !data.persons[id] || data.persons[id].isPlaceholder) continue;
+        const k = rings.get(id);
+        const key: RingGroupKey = k ? ringGroupKey(k) : 'inLaws';
+        let list = byKey.get(key);
+        if (!list) { list = []; byKey.set(key, list); }
+        list.push(id);
+    }
+    const out: RingGroups[] = [];
+    const circle = (n: number): RingGroups => {
+        let r = out.find(x => x.ring === n);
+        if (!r) { r = { ring: n, groups: [] }; out.push(r); }
+        return r;
+    };
+    for (const [key, , ] of RING_GROUPS) {
+        const list = byKey.get(key);
+        if (!list?.length) continue;
+        const sorted = sortByBirth(data, list);
+        // The (a, b) of a group sets its circle; a person in it has exactly that circle.
+        circle(rings.get(sorted[0])!.ring).groups.push({ key, ids: sorted });
+    }
+    const blood = byKey.get('blood');
+    if (blood?.length) {
+        const order = sortByBirth(data, blood);
+        const pos = new Map(order.map((id, i) => [id, i]));
+        order.sort((x, y) => rings.get(x)!.ring - rings.get(y)!.ring || rings.get(x)!.a - rings.get(y)!.a || pos.get(x)! - pos.get(y)!);
+        circle(5).groups.push({ key: 'blood', ids: order });
+    }
+    const inLaws = byKey.get('inLaws');
+    if (inLaws?.length) circle(6).groups.push({ key: 'inLaws', ids: sortByBirth(data, inLaws) });
+    out.sort((x, y) => x.ring - y.ring);
+    for (const r of out) r.groups.sort((x, y) => (GROUP_ORDER.get(x.key) ?? 99) - (GROUP_ORDER.get(y.key) ?? 99));
+    return out;
+}
+
+/** The Family section's groups of a circle (spec 164 §2): ringSet grouped by groupByRing. */
+export function ringGroups(source: StromData | LineageIndex, personId: PersonId, ring: FamilyRing): RingGroups[] {
+    return groupByRing(source, personId, ringSet(source, personId, ring));
+}
+
+/** The circle a family's axes stand for exactly (only a set `ring`; own axes never say one). */
+export function ringOf(spec: { ring?: FamilyRing | unknown }): FamilyRing | null {
+    return isFamilyRing(spec.ring) ? spec.ring : null;
+}
+
+/**
+ * One step − / + of the circle (spec 164 §1, K2.3). From a circle: the next
+ * one (null past 1 or 'all'). From own axes: − the largest circle whose people
+ * are all in the axes' set (none: 1), + the smallest circle that holds the
+ * whole set (none: 'all'): a step never drops people the axes added, nor adds
+ * others than a circle would.
+ */
+export function stepRing(source: StromData | LineageIndex, personId: PersonId, from: FamilyRing | FamilyAxes, dir: 1 | -1): FamilyRing | null {
+    if (isFamilyRing(from)) {
+        const i = FAMILY_RINGS.indexOf(from) + dir;
+        return i >= 0 && i < FAMILY_RINGS.length ? FAMILY_RINGS[i] : null;
+    }
+    const own = familySet(source, { personId, ...from });
+    const holds = (big: ReadonlySet<PersonId>, small: ReadonlySet<PersonId>): boolean => {
+        if (small.size > big.size) return false;
+        for (const id of small) if (!big.has(id)) return false;
+        return true;
+    };
+    if (dir < 0) {
+        for (let i = FAMILY_RINGS.length - 1; i >= 0; i--) if (holds(own, ringSet(source, personId, FAMILY_RINGS[i]))) return FAMILY_RINGS[i];
+        return 1;
+    }
+    for (const r of FAMILY_RINGS) if (holds(ringSet(source, personId, r), own)) return r;
+    return 'all';
+}
+
+/**
+ * Axes near a circle, stored beside `ring` in a list's condition (spec 164
+ * §7): an app that does not know `ring` uses them and shows a close list.
+ */
+export function ringApproxAxes(ring: FamilyRing): FamilyAxes {
+    switch (ring) {
+        case 1: return { ...FAMILY_PRESETS.closest };
+        case 2: return { up: 2, via: 'both', down: 2, width: 'siblings', spouses: 'spouses' };
+        case 3: return { up: 3, via: 'both', down: 3, width: 'cousins', cousins: 1, spouses: 'none' };
+        case 4: return { up: 4, via: 'both', down: 4, width: 'cousins', cousins: 2, spouses: 'none' };
+        case 'all': return { ...FAMILY_PRESETS.blood };
+    }
 }

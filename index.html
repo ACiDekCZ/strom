@@ -16466,6 +16466,15 @@
             font-variant-numeric: tabular-nums;
             color: var(--text);
         }
+        /* Circle of kinship (spec 164 §1, src/ui/ring-stepper.ts): the depth stepper
+           "Circle − n +" and what the circle adds; the same in the detail's Family
+           section, the axis bar and the Selection block. Touch: 44×44 targets. */
+        .ring { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+        .ring .depth-stepper-value { min-width: 22px; padding: 0 4px; }
+        .ring-say { min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; }
+        .ring-say .ring-n { color: var(--text-light); white-space: nowrap; }
+        .ring-say.is-none .ring-add { color: var(--text-faint); }
+        @media (pointer: coarse) { .ring .depth-stepper .depth-stepper-btn { width: 44px; height: 44px; font-size: 18px; } }
         .focus-clear {
             flex-shrink: 0;
             width: 26px; height: 26px;

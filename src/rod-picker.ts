@@ -190,6 +190,8 @@ const SEL_ICON_PATHS = {
     ancestors: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
     descendants: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
     line: '<path d="M4 20 10 12l4 4 6-10"/>',
+    /** A person's family (spec 164): the person in the circle of kin. */
+    family: '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="8"/>',
 } as const;
 
 export type SelectionIconKind = keyof typeof SEL_ICON_PATHS;

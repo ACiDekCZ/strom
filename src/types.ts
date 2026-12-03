@@ -1763,6 +1763,9 @@ export type RulePeriod = { hours: 24 } | { days: number } | { since: string };
 /** A generation count or 'all'. */
 export type RuleDepth = number | 'all';
 
+/** A circle of kinship of "Family of a person" (spec 164 §1): 1 … 4 or every blood relative. */
+export type RuleRing = 1 | 2 | 3 | 4 | 'all';
+
 /** What `has` asks about (spec 136 §3.2). `conflict` and `openTask` are about a research tree. */
 export type RuleHasWhat =
     | 'birthDate' | 'birthPlace' | 'deathDate' | 'deathPlace' | 'photo' | 'source'
@@ -1778,7 +1781,9 @@ export type RuleNearEvent = 'birth' | 'death' | 'marriage' | 'residence';
  * - family: a person's family by axes (§4): `up` generations through both
  *   parents or the father's / mother's side only, `down` generations, sideways
  *   the direct line, siblings or cousins (`cousins` = degree, 1 = first
- *   cousins), and spouses (none, spouses, spouses' families).
+ *   cousins), and spouses (none, spouses, spouses' families). With `ring`
+ *   (spec 164 O1) the circle of kinship decides and the axes are only its
+ *   approximation for an app that does not know circles (data version unchanged).
  * - ancestors / descendants: as the one-condition rule (`generations` absent = all).
  * - rod: family lines (rody) by id; line: a research line.
  * - list: the people of another list.
@@ -1797,6 +1802,7 @@ export interface RuleParamsMap {
         up: RuleDepth; via: 'both' | 'father' | 'mother'; down: RuleDepth;
         width: 'line' | 'siblings' | 'cousins'; cousins?: RuleDepth;
         spouses: 'none' | 'spouses' | 'families';
+        ring?: RuleRing;
     };
     ancestors: { personId: PersonId; personName: string; generations?: number };
     descendants: { personId: PersonId; personName: string; generations?: number };

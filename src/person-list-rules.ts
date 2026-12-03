@@ -939,7 +939,7 @@ export function customToRule(custom: CustomRule | RuleGroup): import('./types.js
     switch (only.c) {
         case 'family': {
             const p = only.p;
-            if (p.width !== 'line' || p.spouses !== 'none' || p.via !== 'both') return null;
+            if (p.ring !== undefined || p.width !== 'line' || p.spouses !== 'none' || p.via !== 'both') return null;
             if (p.down === 0 && p.up !== 0) return { kind: 'ancestors', personId: p.personId, ...withGen(gens(p.up)), ...named(p.personName) };
             if (p.up === 0 && p.down !== 0) return { kind: 'descendants', personId: p.personId, ...withGen(gens(p.down)), ...named(p.personName) };
             return null;
@@ -1056,6 +1056,7 @@ export function condLabel(cond: RuleCond, index?: LineageIndex, filterWords?: Fi
         case 'family': {
             const p = cond.p;
             const name = personName(p.personId, p.personName);
+            if (p.ring !== undefined) return t.say.familyRing(name, p.ring);
             const gen = (d: number | 'all'): number | undefined => d === 'all' ? undefined : d;
             if (p.width === 'line' && p.spouses === 'none' && p.via === 'both') {
                 if (p.down === 0 && p.up !== 0) return r.anc(name, gen(p.up));

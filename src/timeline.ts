@@ -1480,3 +1480,95 @@ export function computeTimelineDetail(data: StromData, personId: string, opts: T
         chronology, contemporaries, history,
     };
 }
+
+// ---------------------------------------------------------------------------
+// Shared time (spec 164 §4, K1.4): how long two people's lives met
+
+/**
+ * What the lives of the person X and a relative Y had in common, said from X
+ * (an age is always X's): they never met; both are living; the years both
+ * lived (`atLeast` when a death is not known and the last record ends the
+ * life); Y born or dead during X's life at X's age; Y dead in the year X was
+ * born. `approx`: a birth of X or Y is an estimate (a qualifier).
+ */
+export type SharedTime =
+    | { kind: 'never' }
+    | { kind: 'bothLiving' }
+    | { kind: 'together'; years: number; approx: boolean; atLeast?: true }
+    | { kind: 'born' | 'died'; age: number; approx: boolean }
+    | { kind: 'diedBirthYear' };
+
+/** A protected file's living person: initials only (spec 151). */
+export function shieldedLiving(p: { firstName: string; lastName: string }, living: boolean): boolean {
+    return living && /^\p{L}\.?$/u.test(p.firstName.trim()) && /^\p{L}?\.?$/u.test(p.lastName.trim());
+}
+
+/** A life for shared time: its start and end as a date and a sort key. */
+interface SharedSpan {
+    birth: string;
+    birthKey: number;
+    end: string;
+    endKey: number;
+    living: boolean;
+    /** Dead with no death date: the life ends with the last record. */
+    unknownEnd: boolean;
+    estimated: boolean;
+}
+
+function sharedSpanOf(data: StromData, id: string, now: Date): SharedSpan | null {
+    const p = data.persons[id as keyof typeof data.persons];
+    if (!p || p.isPlaceholder) return null;
+    const birthKey = birthKeyOf(p.birthDate);
+    if (birthKey === null) return null;
+    const birthYear = Math.floor(birthKey);
+    const living = isLivingPerson(p, now.getFullYear());
+    if (shieldedLiving(p, living)) return null;
+    const estimated = (parseFlexDate(p.birthDate)?.qualifier ?? '') !== '';
+    const base = { birth: p.birthDate!, birthKey, living, estimated };
+    if (living) {
+        const today = isoDay(now);
+        return { ...base, end: today, endKey: now.getFullYear() + yearFraction(today), unknownEnd: false };
+    }
+    const deathKey = deathKeyOf(p.deathDate);
+    if (deathKey !== null) return { ...base, end: p.deathDate!, endKey: deathKey, unknownEnd: false };
+    // No death date: the last record (as the detail's lastRecord).
+    const own = computePersonLifeline(data, id, { childEvents: true });
+    const last = Math.max(birthYear, own.length ? own[own.length - 1].year : birthYear);
+    return { ...base, end: String(last), endKey: last + 0.999, unknownEnd: true };
+}
+
+/**
+ * The shared time of X and Y (spec 164 §4), or null: a birth year of either
+ * is unknown, either is a protected living person, either is not in the tree.
+ * The rules in order: no overlap → never; both living → bothLiving; a death
+ * unknown → together, at least; Y born and dead during X's life → together;
+ * Y born during it → born (X's age); Y dead during it, born before → died
+ * (X's age; under one year → diedBirthYear); else together (the overlap).
+ * Ages and years from the dates as ageBetween counts them.
+ */
+export function sharedTime(data: StromData, xId: string, yId: string, now: Date = new Date()): SharedTime | null {
+    const x = sharedSpanOf(data, xId, now);
+    const y = sharedSpanOf(data, yId, now);
+    if (!x || !y) return null;
+    const from = Math.max(x.birthKey, y.birthKey);
+    const to = Math.min(x.endKey, y.endKey);
+    if (to < from) return { kind: 'never' };
+    if (x.living && y.living) return { kind: 'bothLiving' };
+    const approx = x.estimated || y.estimated;
+    const overlap = (): number => {
+        const start = x.birthKey >= y.birthKey ? x.birth : y.birth;
+        const end = x.endKey <= y.endKey ? x.end : y.end;
+        return ageBetween(start, end)?.years ?? Math.max(0, Math.floor(to - from));
+    };
+    if (x.unknownEnd || y.unknownEnd) return { kind: 'together', years: overlap(), approx, atLeast: true };
+    const ageOfX = (date: string, key: number): number => ageBetween(x.birth, date)?.years ?? Math.max(0, Math.floor(key - x.birthKey));
+    const bornIn = y.birthKey >= x.birthKey;
+    const diedIn = !y.living && y.endKey <= x.endKey;
+    if (bornIn && diedIn) return { kind: 'together', years: overlap(), approx };
+    if (bornIn) return { kind: 'born', age: ageOfX(y.birth, y.birthKey), approx };
+    if (diedIn) {
+        const age = ageOfX(y.end, y.endKey);
+        return age < 1 ? { kind: 'diedBirthYear' } : { kind: 'died', age, approx };
+    }
+    return { kind: 'together', years: overlap(), approx };
+}

@@ -28,7 +28,7 @@ import { shownName } from '../person-name.js';
 import { displayYear } from '../dates.js';
 import { isPhoneBar } from '../breakpoints.js';
 import type { Person, PersonId, PersonList } from '../types.js';
-import { encodeSelectionRef, decodeSelectionRef, selectionLabel, selectionPersonIds, type SelectionRef } from '../view-selection.js';
+import { encodeSelectionRef, decodeSelectionRef, selectionFamilyCond, selectionLabel, selectionPersonIds, type SelectionRef } from '../view-selection.js';
 import { wireRodPicker } from './rod-picker-ui.js';
 import { listKindIcon } from './list-kind-icon.js';
 import { openPersonPopover } from './person-popover.js';
@@ -227,6 +227,11 @@ function saveListOptions(ref: SelectionRef): NewPersonListOptions | null {
         case 'descendants':
             return { source: 'selection', rule: { kind: ref.kind, personId: ref.personId, ...(ref.generations ? { generations: ref.generations } : {}) } };
         case 'list': return null;
+        case 'family': {
+            // A custom rule of one "Family of a person" with the same people (spec 164 §7).
+            const cond = selectionFamilyCond(ref, DataManager.getData());
+            return cond ? { source: 'selection', custom: { t: 'group', op: 'all', items: [cond] } } : null;
+        }
     }
 }
 

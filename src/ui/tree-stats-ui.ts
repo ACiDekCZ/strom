@@ -244,7 +244,7 @@ function scopeIcon(ref: StatsScopeRef | null): string {
     if (!ref) return selectionIcon('none');
     if (ref.kind === 'direct') return selectionIcon('ancestors');
     if (ref.kind === 'list') return selectionIcon('none');
-    if (ref.kind === 'rod' || ref.kind === 'ancestors' || ref.kind === 'descendants' || ref.kind === 'line') return selectionIcon(ref.kind);
+    if (ref.kind === 'rod' || ref.kind === 'ancestors' || ref.kind === 'descendants' || ref.kind === 'line' || ref.kind === 'family') return selectionIcon(ref.kind);
     return selectionIcon('none');
 }
 

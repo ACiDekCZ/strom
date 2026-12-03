@@ -159,6 +159,7 @@ function sanitizeCondParams(c: RuleCondName, raw: Record<string, unknown>): Rule
             const p: RuleParamsMap['family'] = { personId: str(raw.personId) as PersonId, personName: str(raw.personName), up, via, down, width, spouses };
             const cousins = depth(raw.cousins);
             if (width === 'cousins' && cousins !== undefined) p.cousins = cousins;
+            if (raw.ring === 1 || raw.ring === 2 || raw.ring === 3 || raw.ring === 4 || raw.ring === 'all') p.ring = raw.ring;
             return p;
         }
         case 'ancestors':

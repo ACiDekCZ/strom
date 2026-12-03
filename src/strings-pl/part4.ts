@@ -828,6 +828,17 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         omitted: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')} bez roku urodzenia ${plPl(n, 'nie jest wyświetlana', 'nie są wyświetlane', 'nie jest wyświetlanych')}`,
         rows: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')}`,
         rowsHighlighted: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')} · wybór wyróżniony`,
+        ring: {
+            label: 'Krąg',
+            fewer: 'Mniejszy krąg',
+            more: 'Większy krąg',
+            all: 'wszyscy',
+            custom: 'własny',
+            say: ['Najbliższa rodzina', '+ dziadkowie, wujowie i ciotki', '+ kuzyni', '+ kuzyni rodziców', 'Wszyscy krewni'],
+            nobody: 'nikt więcej',
+            short: (n: number | 'all') => n === 'all' ? 'wszyscy krewni' : `krąg ${n}`,
+            people: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')}`,
+        },
         detail: {
             region: (name: string) => `Szczegóły osoby: ${name}`,
             close: 'Zamknij szczegóły',
