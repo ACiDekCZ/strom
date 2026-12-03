@@ -297,7 +297,9 @@ test.describe('the family of a person on a phone', () => {
         await expect(bars(page)).toHaveCount(9);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
         // Clear the selection: back to the selection and the scope before (O4).
-        await block.locator('.scope-fam-clear').click();
+        await expect(block.locator('.sp-selpick-clear')).toHaveText('Clear the selection');
+        expect((await block.locator('.sp-selpick-clear').boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+        await block.locator('.sp-selpick-clear').click();
         await expect(sheet).toHaveCount(0);
         expect(await selRef(page)).toBeNull();
         await expect(btn).toHaveText(/Scope:\s*Whole tree/);

@@ -261,9 +261,10 @@ export interface SelectionPickerMarkup {
      * The block "Window selection" (ancestors, descendants or a person's
      * family chosen): the person and the generations, or a family's circle
      * (`ring`: the circle control's markup, trusted) and "Edit…" (`edit`: its
-     * label; left out where the data cannot change).
+     * label; left out where the data cannot change), on the phone's Scope
+     * sheet "Clear the selection" after it (`clear`, spec 164 §9).
      */
-    block?: { title: string; count: number; person: string; generations?: number; ring?: string; edit?: string } | null;
+    block?: { title: string; count: number; person: string; generations?: number; ring?: string; edit?: string; clear?: string } | null;
     /** "Save the selection as a list…" offered (a selection that is not a list, lists that can change). */
     canSave: boolean;
     /** "Give a family tree to each person…" (spec 093 §1): its label when offered (a computer, a selection with people). */
@@ -391,7 +392,8 @@ export function selectionPickerHtml(m: SelectionPickerMarkup): string {
 export function selectionBlockHtml(b: NonNullable<SelectionPickerMarkup['block']>, t: SelectionPickerTexts): string {
     const g = b.generations;
     const steps = b.ring !== undefined
-        ? `<span class="sp-selpick-ring">${b.ring}${b.edit ? `<button type="button" class="sp-selpick-edit">${esc(b.edit)}</button>` : ''}</span>`
+        ? `<span class="sp-selpick-ring">${b.ring}${b.edit ? `<button type="button" class="sp-selpick-edit">${esc(b.edit)}</button>` : ''}`
+            + `${b.clear ? `<button type="button" class="sp-selpick-clear">${esc(b.clear)}</button>` : ''}</span>`
         : `<span class="depth-stepper sp-selpick-gen"><span class="depth-stepper-label">${esc(t.generations)}</span><span class="depth-stepper-group" role="group" aria-label="${esc(t.generations)}">`
             + `<button type="button" class="depth-stepper-btn" data-gen="-1" aria-label="${esc(t.fewer)}"${g === 1 ? ' disabled' : ''}>−</button>`
             + `<span class="depth-stepper-value" aria-live="polite">${g ? g : esc(t.genAll)}</span>`

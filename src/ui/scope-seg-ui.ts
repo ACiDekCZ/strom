@@ -110,8 +110,8 @@ function familyScopeBlockHtml(ref: Extract<SelectionRef, { kind: 'family' }>): s
         current: s.current, person: s.person, changePerson: s.changePerson, members: strings.familyPages.nPersons,
         generations: s.generations, genAll: s.genAll, fewer: strings.focus.depthDecrease, more: strings.focus.depthIncrease,
     } as SelectionPickerTexts;
-    return `<div class="sp-selpick scope-fam">${selectionBlockHtml(b, texts)}`
-        + `<button type="button" class="scope-fam-clear">${esc(s.clear)}</button></div>`;
+    // "Clear the selection" a link beside Edit… in the block (spec 164 §9).
+    return `<div class="sp-selpick scope-fam">${selectionBlockHtml({ ...b, clear: s.clear }, texts)}</div>`;
 }
 
 /** A view plugs its switch in (the Timeline and the Table; the map's host is built on first use). */
@@ -453,7 +453,7 @@ export const scopeSegMethods = uiModule({
     scopeSheetFamilyClick(view: ScopedView, ref: Extract<SelectionRef, { kind: 'family' }>, t: HTMLElement, close: () => void): boolean {
         const sheet = t.closest<HTMLElement>('.bottom-sheet');
         if (!t.closest('.scope-fam') || !sheet) return false;
-        if (t.closest('.scope-fam-clear')) {
+        if (t.closest('.sp-selpick-clear')) {
             close();
             if (view === 'timeline') this.clearFamilySelection();
             else clearSelection();

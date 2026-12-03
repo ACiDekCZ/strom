@@ -17250,6 +17250,13 @@
         /* A person's family (spec 164 §6): the circle control and "Edit…" under the person. */
         .sp-selpick .sp-selpick-ring { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex: 1 1 100%; min-width: 0; }
         .sp-selpick .sp-selpick-ring .ring { flex: 1 1 auto; }
+        /* The phone's Scope sheet (spec 164 §9): "Clear the selection" a link beside Edit…, as the designer's block. */
+        .sp-selpick button.sp-selpick-clear {
+            min-height: 24px; margin: 0; padding: 0 2px; border: 0; border-radius: var(--r-sm); background: none; color: var(--primary);
+            font: inherit; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+        }
+        .sp-selpick button.sp-selpick-clear:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        @media (pointer: coarse) { .sp-selpick button.sp-selpick-clear { min-height: 44px; padding: 0 6px; } }
         .sp-selpick .sp-selpick-foot { display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--divider); }
         @media (hover: hover) {
             .sp-selpick button.sp-selpick-other:hover, .sp-selpick button.sp-selpick-change:hover, .sp-selpick button.sp-selpick-edit:hover { text-decoration: underline; }
