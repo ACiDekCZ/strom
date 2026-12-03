@@ -8,6 +8,10 @@
 
 - **Stammbaum für weitere Forschung**: *Stammbaum verschenken* und *Export › Stammbaum einer Person…* bieten *Erweitert – auch Personen außerhalb des Stammbaums für weitere Forschung*, wenn die Forschung Familien gefunden hat, die noch nicht an den Stammbaum angeschlossen sind. Sie kommen mit der Hypothese ihrer Verbindung, sind in der Vorschau gestrichelt und lassen sich Familie für Familie weglassen. Nur die Dateien für weitere Forschung nehmen sie auf: die App mit Daten, *An Verwandte senden*, die JSON-Sicherung und GEDCOM, das die Hypothese der Forschung auch als Notiz behält; Buch, Seiten, Fächer, Plakat und Tabelle zeigen den Stammbaum unverändert.
 - **Lebende in den Texten der Forschung**: Eine geschützte Ausgabe schützt Lebende jetzt auch in den Texten der Hypothesen der Forschung: Namen und Nummern geschützter lebender Personen werden dort so ersetzt wie in der übrigen Datei, sodass ein solcher Text sie nicht mehr verrät.
+- **Familie einer Person in der Zeitleiste**: Das Detail einer Person hat statt der Zeitgenossen einen Abschnitt *Familie* mit Kreisen der Verwandtschaft (von der engsten Familie bis zur ganzen Blutsverwandtschaft); die Familie lässt sich auf die Achse legen, mit der Zeile der Person oben, und die Linie jedes Verwandten zeigt die mit der Person gemeinsamen Jahre.
+- **Familie einer Person als Auswahl**: *Auswahl › Familie einer Person* im Fenster und im Bereichsmenü am Telefon wählt die Familie einer Person nach ihrem Kreis der Verwandtschaft, auch aus dem Personenmenü; die Achsen der Familie lassen sich bearbeiten und speichern.
+- **Beziehung in der Chronik**: Ereignisse von Verwandten nennen die Beziehung zur Person („Sohn Josef geboren“), zwei Verwandte gleichen Namens werden durch ihr Geburtsjahr unterschieden, und ein verheirateter Partner ist Ehemann oder Ehefrau.
+- **Flüssiger Zoom am Telefon**: Das Zoomen eines großen Stammbaums mit zwei Fingern, dem Mausrad oder den Tasten bleibt flüssig.
 
 ## 3.35.0
 

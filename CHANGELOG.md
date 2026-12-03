@@ -8,6 +8,10 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 
 - **Family tree for further research**: *Give a family tree* and *Export › Person’s family tree…* offer *Extended – also people outside the tree for further research* when the research has found families that are not joined to the tree yet. They come with the hypothesis of how they join, are dashed in the preview, and can be left out one family at a time. Only the files for further research take them: the app with data, *Send to a relative*, the JSON backup and GEDCOM, which also keeps the research's hypothesis as a note; the book, the pages, the fan, the poster and the table keep the family tree as it is.
 - **Living people in the research's texts**: a protected output now also protects the living in the texts of the research's hypotheses: the names and numbers of protected living people there are replaced the same way as in the rest of the file, so such a text no longer gives them away.
+- **Family of a person on the Timeline**: the person's detail has a *Family* section with circles of kinship (from the closest family to all blood relatives) in place of the contemporaries; the family can be put on the axis, with the person's row on top and each relative's line marked where their years were shared with the person.
+- **Family of a person as a selection**: *Selection › Family of a person* in a window and the phone's scope sheet choose a person's family by its circle of kinship, also from the person menu; the family's axes can be edited and saved.
+- **Relation in the chronology**: life events of relatives name the relation to the person ("Son Josef born"), two relatives of one name are told apart by their birth year, and a partner is a husband or wife when married.
+- **Smooth zoom on a phone**: zooming a large family tree with a pinch, the wheel or the buttons stays smooth.
 
 ## 3.35.0
 

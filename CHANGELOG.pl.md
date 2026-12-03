@@ -10,6 +10,10 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 
 - **Rodowód do dalszych badań**: *Podarować rodowód* i *Eksport › Rodowód osoby…* oferują *Rozszerzony – także osoby spoza drzewa do dalszych badań*, gdy badania znalazły rodziny, które nie są jeszcze połączone z drzewem. Przychodzą z hipotezą, jak się łączą, w podglądzie są przerywane i można je pominąć rodzina po rodzinie. Biorą je tylko pliki do dalszych badań: aplikacja z danymi, *Wyślij rodzinie*, kopia zapasowa JSON i GEDCOM, który zachowuje hipotezę badań także jako notatkę; książka, strony, wachlarz, plakat i tabela pokazują rodowód bez zmian.
 - **Żyjący w tekstach badań**: chroniony wynik chroni teraz żyjących także w tekstach hipotez badań: imiona i numery chronionych osób żyjących są w nich zastępowane tak samo jak w reszcie pliku, więc taki tekst już ich nie zdradza.
+- **Rodzina osoby na osi czasu**: szczegóły osoby mają zamiast współczesnych sekcję *Rodzina* z kręgami pokrewieństwa (od najbliższej rodziny po wszystkich krewnych); rodzinę można umieścić na osi, wiersz osoby jest na górze, a linia każdego krewnego pokazuje lata wspólne z osobą.
+- **Rodzina osoby jako wybór**: *Wybór › Rodzina osoby* w oknie i w menu zakresu na telefonie wybiera rodzinę osoby według kręgu pokrewieństwa, także z menu osoby; osie rodziny można edytować i zapisać.
+- **Pokrewieństwo w chronologii**: wydarzenia krewnych podają pokrewieństwo z osobą („Urodził się syn Josef“), dwóch krewnych o tym samym imieniu rozróżnia rok urodzenia, a partner w małżeństwie to mąż lub żona.
+- **Płynne powiększanie na telefonie**: powiększanie dużego drzewa palcami, kółkiem lub przyciskami pozostaje płynne.
 
 ## 3.35.0
 
