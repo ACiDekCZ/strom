@@ -137,15 +137,15 @@ describe('twinNames', () => {
 describe('kin rows (spec 164 §12)', () => {
     it('cs: the sentences of the design, the verb by the sex, two sons Vlkodav told apart', () => {
         const k = ctx('cs', LIFE);
-        expect(kinPointHtml(k, born('son1'))).toBe('Narodil se <span class="ev-rel">syn</span>&nbsp;<b>Vlkodav Lísek</b> <span class="ev-rel">(* 1861)</span>');
-        expect(kinPointHtml(k, born('son2'))).toBe('Narodil se <span class="ev-rel">syn</span>&nbsp;<b>Vlkodav Lísek</b> <span class="ev-rel">(* 1869)</span>');
+        expect(kinPointHtml(k, born('son1'))).toBe('Narodil se <span class="ev-rel">syn</span>&nbsp;<b>Vlkodav Lísek</b> <span class="ev-rel">(*\u00a01861)</span>');
+        expect(kinPointHtml(k, born('son2'))).toBe('Narodil se <span class="ev-rel">syn</span>&nbsp;<b>Vlkodav Lísek</b> <span class="ev-rel">(*\u00a01869)</span>');
         expect(kinPointHtml(k, born('dau'))).toBe('Narodila se <span class="ev-rel">dcera</span>&nbsp;<b>Hvězdoslava Lísková</b>');
         expect(kinPointHtml(k, born('kid'))).toBe('Narodilo se <span class="ev-rel">dítě</span>&nbsp;<b>Šiška Lísek</b>');
-        expect(kinPointHtml(k, kidEv('son1', 'death'))).toBe('Zemřel <span class="ev-rel">syn</span>&nbsp;<b>Vlkodav Lísek</b> <span class="ev-rel">(* 1861, 2 roky)</span>');
+        expect(kinPointHtml(k, kidEv('son1', 'death'))).toBe('Zemřel <span class="ev-rel">syn</span>&nbsp;<b>Vlkodav Lísek</b> <span class="ev-rel">(*\u00a01861, 2 roky)</span>');
         expect(kinPointHtml(k, kidEv('kid', 'death'))).toBe('Zemřelo <span class="ev-rel">dítě</span>&nbsp;<b>Šiška Lísek</b> <span class="ev-rel">(do 1 roku)</span>');
         expect(plain(kinPointHtml(k, kidEv('dau', 'marriage'))!)).toBe('Vdala se dcera Hvězdoslava Lísková');
-        expect(plain(kinPointHtml(k, kidEv('son2', 'marriage'))!)).toBe('Oženil se syn Vlkodav Lísek (* 1869)');
-        expect(plain(kinPointHtml(k, kidEv('son2', 'divorce'))!)).toBe('Rozvedl se syn Vlkodav Lísek (* 1869)');
+        expect(plain(kinPointHtml(k, kidEv('son2', 'marriage'))!)).toBe('Oženil se syn Vlkodav Lísek (*\u00a01869)');
+        expect(plain(kinPointHtml(k, kidEv('son2', 'divorce'))!)).toBe('Rozvedl se syn Vlkodav Lísek (*\u00a01869)');
         expect(kinPointHtml(k, row(pt => pt.kind === 'marriage'))).toBe('Sňatek — <span class="ev-rel">manžel</span>&nbsp;<b>Kvido Lísek</b>');
         // Rows without another person stay as they were.
         expect(kinPointHtml(k, row(pt => pt.kind === 'birth'))).toBeNull();
@@ -153,7 +153,7 @@ describe('kin rows (spec 164 §12)', () => {
 
     it('a burial merged with the death, a partnership’s end, a couple’s event', () => {
         const k = ctx('cs', LIFE);
-        expect(plain(kinPointHtml(k, kidEv('son1', 'death'), true)!)).toBe('Zemřel a pohřben syn Vlkodav Lísek (* 1861, 2 roky)');
+        expect(plain(kinPointHtml(k, kidEv('son1', 'death'), true)!)).toBe('Zemřel a pohřben syn Vlkodav Lísek (*\u00a01861, 2 roky)');
         const SON2 = computePersonLifeline(DATA, 'son2', { childEvents: true });
         const kj = ctx('cs', SON2, 'son2');
         const ended = SON2.find(pt => pt.kind === 'divorce' && pt.partnershipId === 'u5')!;
@@ -167,13 +167,13 @@ describe('kin rows (spec 164 §12)', () => {
     it('four languages, a man, a woman and an unknown sex: one sentence, the name whole', () => {
         // The parenthesis follows the name (en / de: before the verb).
         const want: Record<Language, string[]> = {
-            cs: ['Narodil se syn Vlkodav Lísek (* 1869)', 'Zemřel syn Vlkodav Lísek (* 1861, 2 roky)', 'Oženil se syn Vlkodav Lísek (* 1869)',
+            cs: ['Narodil se syn Vlkodav Lísek (*\u00a01869)', 'Zemřel syn Vlkodav Lísek (*\u00a01861, 2 roky)', 'Oženil se syn Vlkodav Lísek (*\u00a01869)',
                 'Narodila se dcera Hvězdoslava Lísková', 'Vdala se dcera Hvězdoslava Lísková', 'Narodilo se dítě Šiška Lísek', 'Zemřelo dítě Šiška Lísek (do 1 roku)'],
-            en: ['Son Vlkodav Lísek (* 1869) born', 'Son Vlkodav Lísek (* 1861, 2 years) died', 'Son Vlkodav Lísek (* 1869) married',
+            en: ['Son Vlkodav Lísek (*\u00a01869) born', 'Son Vlkodav Lísek (*\u00a01861, 2 years) died', 'Son Vlkodav Lísek (*\u00a01869) married',
                 'Daughter Hvězdoslava Lísková born', 'Daughter Hvězdoslava Lísková married', 'Child Šiška Lísek born', 'Child Šiška Lísek (under 1 year) died'],
-            de: ['Sohn Vlkodav Lísek (* 1869) geboren', 'Sohn Vlkodav Lísek (* 1861, 2 Jahre) gestorben', 'Sohn Vlkodav Lísek (* 1869) hat geheiratet',
+            de: ['Sohn Vlkodav Lísek (*\u00a01869) geboren', 'Sohn Vlkodav Lísek (*\u00a01861, 2 Jahre) gestorben', 'Sohn Vlkodav Lísek (*\u00a01869) hat geheiratet',
                 'Tochter Hvězdoslava Lísková geboren', 'Tochter Hvězdoslava Lísková hat geheiratet', 'Kind Šiška Lísek geboren', 'Kind Šiška Lísek (unter 1 Jahr) gestorben'],
-            pl: ['Urodził się syn Vlkodav Lísek (* 1869)', 'Zmarł syn Vlkodav Lísek (* 1861, 2 lata)', 'Ożenił się syn Vlkodav Lísek (* 1869)',
+            pl: ['Urodził się syn Vlkodav Lísek (*\u00a01869)', 'Zmarł syn Vlkodav Lísek (*\u00a01861, 2 lata)', 'Ożenił się syn Vlkodav Lísek (*\u00a01869)',
                 'Urodziła się córka Hvězdoslava Lísková', 'Wyszła za mąż córka Hvězdoslava Lísková', 'Urodziło się dziecko Šiška Lísek', 'Zmarło dziecko Šiška Lísek (poniżej roku)'],
         };
         const rows = [born('son2'), kidEv('son1', 'death'), kidEv('son2', 'marriage'), born('dau'), kidEv('dau', 'marriage'), born('kid'), kidEv('kid', 'death')];
@@ -214,7 +214,7 @@ describe('kin rows (spec 164 §12)', () => {
     it('a protected living person: the relation, no birth year or age', () => {
         const k = ctx('cs', LIFE, 'x', id => id === 'son2');
         expect(plain(kinPointHtml(k, born('son2'))!)).toBe('Narodil se syn Vlkodav Lísek');
-        expect(plain(kinPointHtml(k, born('son1'))!)).toBe('Narodil se syn Vlkodav Lísek (* 1861)');
+        expect(plain(kinPointHtml(k, born('son1'))!)).toBe('Narodil se syn Vlkodav Lísek (*\u00a01861)');
     });
 
     it('a family row of the detail: the relation word muted in every language', () => {

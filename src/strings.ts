@@ -5565,7 +5565,7 @@ const stringsEN = {
         kinDivorced: (g: 'm' | 'f' | 'u', rel: string, who: string) => `${capLead(rel)} ${who} divorced`,
         kinParted: (g: 'm' | 'f' | 'u', rel: string, who: string) => `${capLead(rel)} ${who} separated`,
         kinAge: (n: number) => (n < 1 ? 'under 1 year' : nEn(n, 'year', 'years')),
-        kinTwin: (year: number, age?: string) => `(* ${year}${age ? `, ${age}` : ''})`,
+        kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Exact, year or estimate: 15 May 1880 · May 1880 · about 1880 · before 1900',
         deletePerson: 'Delete person…',
         // Live summaries shown next to each section header
@@ -19818,7 +19818,7 @@ const stringsCZ: StringsType = {
         kinDivorced: (g: 'm' | 'f' | 'u', rel: string, who: string) => (g === 'm' ? `Rozvedl se ${rel} ${who}` : g === 'f' ? `Rozvedla se ${rel} ${who}` : `Rozvod: ${rel} ${who}`),
         kinParted: (g: 'm' | 'f' | 'u', rel: string, who: string) => (g === 'm' ? `Rozešel se ${rel} ${who}` : g === 'f' ? `Rozešla se ${rel} ${who}` : `Rozchod: ${rel} ${who}`),
         kinAge: (n: number) => (n < 1 ? 'do 1 roku' : nCs(n, 'rok', 'roky', 'let')),
-        kinTwin: (year: number, age?: string) => `(* ${year}${age ? `, ${age}` : ''})`,
+        kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Přesně, rok, nebo odhad: 15. 5. 1880 · 5/1880 · kolem 1880 · před 1900',
         deletePerson: 'Smazat osobu…',
         // Live summaries shown next to each section header
@@ -33761,7 +33761,7 @@ const stringsDE: StringsType = {
         kinDivorced: (g: 'm' | 'f' | 'u', rel: string, who: string) => `${capLead(rel)} ${who} geschieden`,
         kinParted: (g: 'm' | 'f' | 'u', rel: string, who: string) => `${capLead(rel)} ${who} getrennt`,
         kinAge: (n: number) => (n < 1 ? 'unter 1 Jahr' : nDe(n, 'Jahr', 'Jahre')),
-        kinTwin: (year: number, age?: string) => `(* ${year}${age ? `, ${age}` : ''})`,
+        kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Genau, Jahr oder Schätzung: 15.5.1880 · 5/1880 · um 1880 · vor 1900',
         deletePerson: 'Person löschen…',
         sumParents: 'Eltern',
