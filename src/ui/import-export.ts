@@ -589,7 +589,7 @@ export const importExportMethods = uiModule({
                 const treeName = TreeManager.getTreeMetadata(treeId)?.name || 'Family Tree';
                 const data = scopedExportData(DataManager.getData(), scoped);
                 const stem = scoped.kind === 'person' ? `${safeFileName(treeName, 'family-tree')}-${safeFileName(scoped.name, 'person')}` : safeFileName(treeName, 'family-tree');
-                await AppExporter.exportFocusAsApp(data, `strom-${stem}.html`, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { treeName, trackTreeId: treeId, viewMode: this.readExportViewMode() });
+                await AppExporter.exportFocusAsApp(data, `strom-${stem}.html`, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { treeName, trackTreeId: treeId, viewMode: this.readExportViewMode(), whole: DataManager.getData() });
                 return;
             }
             await AppExporter.exportApp(treeId, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { viewMode: this.readExportViewMode() });
@@ -619,7 +619,7 @@ export const importExportMethods = uiModule({
         // attachments — embedded as base64) goes into the file.
         this.showExportPasswordDialog(async () => {
             const { exportGedcomWithImages } = await import('../ged-export-images.js');
-            const { applyLivingPrivacy, privacyMarkFor } = await import('../privacy.js');
+            const { applyLivingPrivacy, privacyMarkFor, cutOutside } = await import('../privacy.js');
             // The images stay in the pool: each is read as the file is written (no expanded copy of the tree).
             const stored = await storedTreeWithRefs(treeId);
             const metadata = TreeManager.getTreeMetadata(treeId);
@@ -644,7 +644,9 @@ export const importExportMethods = uiModule({
             const { citationFileOrder } = await import('../citation-gates.js');
             // The extended cut (spec 163 K1.6): the research's trace of the families outside the tree.
             const { giftResearchTrace } = await import('../gift-research-trace.js');
-            const researchTrace = traceOf ? giftResearchTrace(filtered, getCurrentLanguage(), traceOf, data) : null;
+            // A cut's trace names no living person of the tree outside it either (spec 163 K1.4).
+            const outside = scoped && privacy !== 'full' ? cutOutside(stored, data) : undefined;
+            const researchTrace = traceOf ? giftResearchTrace(filtered, getCurrentLanguage(), traceOf, data, outside) : null;
             const result = await exportGedcomWithImages(filtered, metadata?.name, {
                 ...(researchTrace ? { researchTrace } : {}),
                 content, research, origins: true, confirmations: true, researchNote, backTo, citationFileOrder: citationFileOrder(treeId),

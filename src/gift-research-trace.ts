@@ -40,8 +40,8 @@ function oneLine(s: string | undefined): string {
 const SAME = (text: string): string => text;
 
 /**
- * A word as names compare it: without diacritics and case ("Pětráková" and
- * "Petrakova" alike), the letters with no decomposition spelled plainly.
+ * A word as names compare it: without diacritics and case ("Mrkvošilová" and
+ * "Mrkvosilova" alike), the letters with no decomposition spelled plainly.
  */
 function foldWord(w: string): string {
     return w.normalize('NFD').replace(/\p{M}+/gu, '').toLocaleLowerCase()
@@ -50,7 +50,7 @@ function foldWord(w: string): string {
 
 /**
  * The endings a name takes in a text, after its stem (folded): Czech cases
- * and possessives ("Pětrákovi", "Walshová", "Danielův", "Žofiin"), Polish
+ * and possessives ("Mrkvošilovi", "Walshová", "Danielův", "Žofiin"), Polish
  * and German cases, the English and German genitive "s". Approximate, by design.
  */
 const NAME_ENDINGS = [
@@ -80,6 +80,21 @@ function nameForms(word: string): Set<string> {
         for (const e of endings) forms.add(st + e);
     }
     return forms;
+}
+
+/**
+ * A name word as the file carries it, folded, with its other gender: the
+ * Czech feminine "-ová" of a surname (Mrkvošil → Mrkvošilová, Hora → Horová) and
+ * the adjective surname's "-á"/"-a" (Černý → Černá, Kowalski → Kowalska).
+ * No case forms: a living person's name word that is only a case form of a
+ * name of the file ("Rose" of Rosa) is another name.
+ */
+function genderForms(word: string): string[] {
+    const n = foldWord(word);
+    const stem = /[aeiouy]$/.test(n) && n.length >= 3 ? n.slice(0, -1) : n;
+    const out = [n, stem + 'ova'];
+    if (/[yi]$/.test(n) && n.length >= 3) out.push(stem + 'a');
+    return out;
 }
 
 /** The words of names (split at spaces, commas and hyphens), at least two letters. */
@@ -134,15 +149,19 @@ interface NameMatcher {
  * - A given name or a surname alone as "…", unless someone the file names
  *   as they are carries it too, in any of its forms (godmother Eva beside a
  *   living Eva; "the Berg farm" of the deceased Bergs beside a living Berg;
- *   Pětrák beside a living Pětráková). A surname the file does not carry
+ *   Mrkvošil beside a living Mrkvošilová). A surname the file does not carry
  *   ("the Walshes") goes: the family tie tells of the living.
  * Only words starting with a capital count ("mlynář", "will" stay); a whole
  * name of someone the file names as they are stays as it is.
+ * - For a cut (`outside`), the living of the whole tree outside it as people
+ *   the file leaves out, the whole names of its deceased as they are (spec
+ *   163 K1.4: a cut never says more of a living person than the whole tree's
+ *   output with the same protection).
  * Approximate: endings from NAME_ENDINGS only, no stem changes beyond a final
  * vowel, "-ová" and a fleeting "e"; a name word at a sentence's start counts as a name.
  */
-export function livingNames(data: StromData, source: StromData, omittedLabel: string): (text: string) => string {
-    const refs = new Map<string, { who: PersonId; to: string }>();
+export function livingNames(data: StromData, source: StromData, omittedLabel: string, outside?: CutOutside): (text: string) => string {
+    const refs = new Map<string, NameRef>();
     const keptRefs = new Set<string>();
     for (const p of Object.values(data.persons)) if (p.refn) keptRefs.add(p.refn);
     const hidden: { src: Person; to: string }[] = [];
@@ -152,15 +171,40 @@ export function livingNames(data: StromData, source: StromData, omittedLabel: st
         const was = shownName(src);
         const now = inFile ? shownName(inFile) : omittedLabel;
         const nameHidden = !inFile || was !== now;
-        if (src.refn && !keptRefs.has(src.refn)) refs.set(src.refn, { who: src.id, to: inFile ? now : '…' });
+        if (src.refn && !keptRefs.has(src.refn)) refs.set(src.refn, { who: src.id, to: inFile ? now : '…', src });
         if (nameHidden) hidden.push({ src, to: now });
+    }
+    // The living of the whole tree outside the cut: not in the file, so as the people it leaves out.
+    for (const src of outside?.living ?? []) {
+        if (src.isPlaceholder || source.persons[src.id]) continue;
+        if (src.refn && !keptRefs.has(src.refn)) refs.set(src.refn, { who: src.id, to: '…', src });
+        hidden.push({ src, to: omittedLabel });
     }
     if (hidden.length === 0 && refs.size === 0) return SAME;
     let index: NameIndex | null = null;
     return text => {
-        index ??= nameIndex(data, source, hidden);
+        index ??= nameIndex(data, source, hidden, outside?.deceased ?? []);
         return scrubNames(text, index, refs);
     };
+}
+
+/**
+ * The people of the whole tree outside a cut (spec 163 K1.4): a cut's
+ * protected output names a living person of the tree no more than the whole
+ * tree's output with the same protection does, so its research texts know
+ * them too. `living` as the whole tree's protection takes them, `deceased`
+ * the others (their whole names stay, as in the whole tree's output).
+ */
+export interface CutOutside {
+    living: readonly Person[];
+    deceased: readonly Person[];
+}
+
+/** A number (P…) the protection hides: the person (for their name around it) and what the file writes instead. */
+interface NameRef {
+    who: PersonId;
+    to: string;
+    src: Person;
 }
 
 interface NameIndex {
@@ -168,10 +212,12 @@ interface NameIndex {
     byFirst: Map<string, NameMatcher[]>;
     /** A name word alone: whose (null: more people's). */
     singleOf: Map<string, PersonId | null>;
+    /** The folded forms of a name word (cached). */
+    formsOf: (word: string) => Set<string>;
 }
 
 /** The matchers of `livingNames` (built at its first text: most outputs have no research text at all). */
-function nameIndex(data: StromData, source: StromData, hidden: readonly { src: Person; to: string }[]): NameIndex {
+function nameIndex(data: StromData, source: StromData, hidden: readonly { src: Person; to: string }[], keptOutside: readonly Person[]): NameIndex {
     const cache = new Map<string, Set<string>>();
     const formsOf = (w: string): Set<string> => {
         let f = cache.get(w);
@@ -194,14 +240,18 @@ function nameIndex(data: StromData, source: StromData, hidden: readonly { src: P
         for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
         for (const w of wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName)) fileWords.add(w);
     }
-    // A word of the name someone of the file carries too, in any of its forms (Pětrák beside Pětráková), tells nothing more.
+    // The deceased of the whole tree outside the cut: their whole names stay, as in the whole tree's output.
+    for (const p of keptOutside) {
+        if (p.isPlaceholder || source.persons[p.id]) continue;
+        for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
+    }
+    // A word of the name someone of the file carries too (the same word, or its other gender: Mrkvošilová beside
+    // Mrkvošil) tells nothing more. Not a case form of another name ("Rose" beside Rosa, Jan beside Jana).
     const carried = new Set<string>();
-    for (const w of fileWords) for (const f of formsOf(w)) carried.add(f);
-    const carriedKeys = new Set([...fileWords].map(foldWord));
+    for (const w of fileWords) for (const f of genderForms(w)) carried.add(f);
     for (const h of hiddenWords) {
-        const forms = formsOf(h.word);
-        if (carried.has(foldWord(h.word)) || [...forms].some(f => carriedKeys.has(f))) continue;
-        singles.push({ who: h.who, forms });
+        if (carried.has(foldWord(h.word))) continue;
+        singles.push({ who: h.who, forms: formsOf(h.word) });
     }
     // Longest first; at the same length a protected name before a kept one. Looked up by the form of the first word.
     matchers.sort((a, b) => b.words.length - a.words.length || (a.to === null ? 1 : 0) - (b.to === null ? 1 : 0));
@@ -212,15 +262,20 @@ function nameIndex(data: StromData, source: StromData, hidden: readonly { src: P
             if (list) list.push(m); else byFirst.set(f, [m]);
         }
     }
+    // A word written exactly as a name the file carries stays ("Rosa" of the deceased beside a living Rose).
+    const fileKeys = new Set([...fileWords].map(foldWord));
     const singleOf = new Map<string, PersonId | null>();
     for (const sg of singles) {
-        for (const f of sg.forms) singleOf.set(f, singleOf.has(f) && singleOf.get(f) !== sg.who ? null : sg.who);
+        for (const f of sg.forms) {
+            if (fileKeys.has(f)) continue;
+            singleOf.set(f, singleOf.has(f) && singleOf.get(f) !== sg.who ? null : sg.who);
+        }
     }
-    return { byFirst, singleOf };
+    return { byFirst, singleOf, formsOf };
 }
 
 /** A text through the index of `livingNames`: names and numbers of the protected as the file writes them. */
-function scrubNames(text: string, { byFirst, singleOf }: NameIndex, refs: ReadonlyMap<string, { who: PersonId; to: string }>): string {
+function scrubNames(text: string, { byFirst, singleOf, formsOf }: NameIndex, refs: ReadonlyMap<string, NameRef>): string {
     const tokens: NameToken[] = [];
     for (const m of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
         tokens.push({ start: m.index!, end: m.index! + m[0].length, raw: m[0], key: foldWord(m[0]), cap: capitalized(m[0]) });
@@ -243,9 +298,13 @@ function scrubNames(text: string, { byFirst, singleOf }: NameIndex, refs: Readon
             const before = text.slice(at, t.start);
             const after = text.slice(t.end);
             const closing = /^\s*\)/.exec(after);
+            const from = closing ? nameBefore(tokens, i, text, at, ref.src, formsOf) : null;
             if (prev && prev.who === ref.who && prev.end === out.length && /^\s*\(\s*$/.test(before) && closing) {
                 at = t.end + closing[0].length;
                 named.last = { who: ref.who, end: out.length };
+            } else if (from !== null && closing) {
+                // "H. Lunde (P0103)": the person's name written short, with their number, as the file names them.
+                put(from, t.end + closing[0].length, ref.to, ref.who);
             } else {
                 put(t.start, t.end, ref.to, ref.who);
             }
@@ -274,6 +333,37 @@ function scrubNames(text: string, { byFirst, singleOf }: NameIndex, refs: Readon
     return out + text.slice(at);
 }
 
+/**
+ * Where the person's name starts right before their number in brackets
+ * ("H. Lunde (P0103)", "Lunde H. (P0103)"): the words of their name or their
+ * initials with a full stop, with a capital, not yet written out (from `at`);
+ * null: no such name.
+ */
+function nameBefore(
+    tokens: readonly NameToken[], i: number, text: string, at: number, person: Person, formsOf: (word: string) => Set<string>,
+): number | null {
+    const words = wordsOf(person.firstName, person.lastName, person.marriedSurname, person.marriedFirstName);
+    const initials = new Set(words.map(w => foldWord(w).charAt(0)));
+    const isWord = (key: string): boolean => words.some(w => formsOf(w).has(key));
+    let from: number | null = null;
+    let next = tokens[i].start;
+    let gap = /^\s*\(\s*$/;
+    for (let j = i - 1; j >= 0; j--) {
+        const tk = tokens[j];
+        if (tk.start < at || !tk.cap) break;
+        const between = text.slice(tk.end, next);
+        const initial = tk.raw.length === 1 && initials.has(tk.key);
+        // An initial carries its full stop ("H. Lunde", "Lunde H. (P0103)").
+        const sep = initial ? between.replace(/^\./, '') : between;
+        if (initial && !between.startsWith('.')) break;
+        if (!gap.test(sep) || !(initial || isWord(tk.key))) break;
+        from = tk.start;
+        next = tk.start;
+        gap = NAME_GAP;
+    }
+    return from;
+}
+
 /** The fields of a hypothesis record holding the people's numbers, not texts (`protectResearchRefs` filters them). */
 const REF_FIELDS = new Set(['links', 'inTree']);
 
@@ -294,14 +384,20 @@ function scrubTexts<T>(value: T, scrub: (text: string) => string): T {
  * the protection) names no one more than the file does (spec 163 K1.4, 093
  * K6.4): the numbers of people the protection shortened or left out go from
  * the joins and the versions' links, and the hypotheses' texts name them as
- * the file does (`livingNames`). Mutates `data`.
+ * the file does (`livingNames`). `outside`: for a cut, the people of the
+ * whole tree outside it (a living one is named as left out). Mutates `data`.
  */
-export function protectResearchRefs(data: StromData, source: StromData, omittedLabel: string): StromData {
+export function protectResearchRefs(data: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside): StromData {
+    // No research in the copy: nothing to protect (and the whole tree's living not even looked up).
+    if (!Object.values(data.persons).some(p => p.research)) return data;
     const kept = new Set<string>();
     for (const p of Object.values(data.persons)) if (p.refn) kept.add(p.refn);
     const hidden = new Set<string>();
     for (const p of Object.values(source.persons)) if (p.refn && !kept.has(p.refn)) hidden.add(p.refn);
-    const scrub = livingNames(data, source, omittedLabel);
+    const beyond = outside?.();
+    // The living of the whole tree outside the cut have no number in the file either.
+    for (const p of beyond?.living ?? []) if (p.refn && !kept.has(p.refn) && !source.persons[p.id]) hidden.add(p.refn);
+    const scrub = livingNames(data, source, omittedLabel, beyond);
     // Nobody shortened or left out: the copy as it is (the cut's fingerprint unchanged).
     if (hidden.size === 0 && scrub === SAME) return data;
     const ok = (ref: string): boolean => !hidden.has(ref);
@@ -360,10 +456,11 @@ export function protectResearchRefs(data: StromData, source: StromData, omittedL
  * into the NOTE, with their name as the file names them (initials, "Living
  * person"), or "living person (left out)" when the protection leaves them
  * out; the research's own marks (`_JOIN`) name only people with their number
- * in the file.
+ * in the file. `outside`: for a cut, the people of the whole tree outside it
+ * (`livingNames`).
  */
 export function giftResearchTrace(
-    data: StromData, lang: Language, shown: readonly ShownJoin[] = [], source: StromData = data,
+    data: StromData, lang: Language, shown: readonly ShownJoin[] = [], source: StromData = data, outside?: CutOutside,
 ): GedcomResearchTrace | null {
     const T = getStringsForLang(lang).giftTree.trace;
     const byRefn = new Map<string, PersonId>();
@@ -372,7 +469,7 @@ export function giftResearchTrace(
     // A person of the cut with their number in the file: the research's marks may name them.
     const linked = (id: PersonId, refn: string): boolean => data.persons[id]?.refn === refn;
     const fileName = (id: PersonId): string => (data.persons[id] ? nameOf(data.persons[id]) : T.omitted);
-    const scrub = livingNames(data, source, T.omitted);
+    const scrub = livingNames(data, source, T.omitted, outside);
     const text = (s: string | undefined): string => scrub(oneLine(s));
     const hypotheses = new Map<string, ResearchHypothesis>();
     for (const p of [...Object.values(data.persons), ...Object.values(source.persons)]) {

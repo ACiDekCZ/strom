@@ -16,7 +16,7 @@ import {
     giftCutData, giftProtectedData, giftTreeCut, type GiftCut, type GiftSettings,
 } from '../gift-tree.js';
 import { shownName } from '../person-name.js';
-import { applyOutputPrivacy } from '../privacy.js';
+import { applyLivingPrivacy, applyOutputPrivacy, cutOutside, inferBirthUpperBounds, isLivingPerson } from '../privacy.js';
 import { getStringsForLang } from '../strings.js';
 import { giftResearchTrace } from '../gift-research-trace.js';
 import { exportToGedcom } from '../ged-exporter.js';
@@ -375,6 +375,84 @@ describe('the research trace in the GEDCOM (K1.6)', () => {
             const ged = exportToGedcom(out, 'Berg', { researchTrace: trace }).content;
             expect(notesOf(ged), `round ${round}`).toContain(want);
         }
+    });
+});
+
+describe('a living person of the tree outside the cut (spec 163 K1.4)', () => {
+    const TEXT = 'DNA match: Halvar Lunde (P0103), Ingrid Vik (P0300) and Julia; P0300 alone; the Vik farm';
+
+    /** Halvar living (outside the cut by blood, inside the extended one); Ingrid Vik living, outside any cut of Daniel. */
+    function withOutside(): StromData {
+        const d = extendedTree();
+        Object.assign(d.persons[P('halvar')], { birthDate: '1990', deathDate: undefined });
+        addPerson(d, 'ingrid', 'Ingrid', 'Vik', 'female', { birthDate: '1985', refn: 'P0300' });
+        d.persons[P('johan')].research!.hypotheses![0].note = TEXT;
+        return d;
+    }
+    const noteOf = (data: StromData): string => data.persons[P('johan')].research!.hypotheses![0].note!;
+
+    /** The names and numbers of the living of `d` outside `ids` a text writes (folded words). */
+    function livingWords(d: StromData, ids: ReadonlySet<PersonId>, text: string): string[] {
+        const bounds = inferBirthUpperBounds(d);
+        const words = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+        const out: string[] = [];
+        for (const p of Object.values(d.persons)) {
+            if (p.isPlaceholder || ids.has(p.id) || !isLivingPerson(p, 2026, bounds)) continue;
+            for (const w of [p.firstName, p.lastName, p.refn ?? '']) if (w && words.has(w.toLowerCase())) out.push(w);
+        }
+        return out;
+    }
+
+    it('the gift (by blood and extended) and Export › a person\'s family tree say of them no more than the whole tree\'s output', () => {
+        const d = withOutside();
+        for (const mode of ['initials', 'omit'] as const) {
+            const whole = noteOf(applyOutputPrivacy(structuredClone(d), mode, 2026));
+            for (const extended of [false, true]) {
+                const cut = cutOf({ extended });
+                const ids = giftCutIds(d, cut);
+                expect(ids.has(P('halvar')), `extended ${extended}`).toBe(extended);
+                const gift = noteOf(giftProtectedData(d, cut, { ...defaultGiftPrivacy(), others: mode }, { ...NOW_YEAR, lang: 'en' }));
+                const scoped = noteOf(applyOutputPrivacy(giftCutData(d, cut), mode, 2026, { whole: d }));
+                for (const [what, text] of [['gift', gift], ['export', scoped]] as const) {
+                    const label = `${what} ${mode} extended ${extended}`;
+                    for (const word of ['Halvar', 'P0103', 'Ingrid', 'P0300', 'Vik']) expect(text.includes(word), `${word}: ${label}: ${text}`).toBe(false);
+                    expect(livingWords(d, ids, text), label).toEqual([]);
+                    // Export's cut under the same protection as the whole tree: no living person's name it does not write
+                    // (the gift shows its household in full, so only the people outside the cut compare there).
+                    if (what === 'export') for (const w of livingWords(d, new Set(), text)) expect(livingWords(d, new Set(), whole), `${w}: ${label}`).toContain(w);
+                    // Not in the file: as a person left out.
+                    expect(text, label).toContain('living person (left out)');
+                    expect(text, label).toContain('… alone; the … farm');
+                }
+            }
+        }
+        // By blood under initials: both outside the file, the number alone "…".
+        expect(noteOf(giftProtectedData(d, cutOf(), { ...defaultGiftPrivacy(), others: 'initials' }, { ...NOW_YEAR, lang: 'en' })))
+            .toBe('DNA match: living person (left out), living person (left out) and Julia; … alone; the … farm');
+        // Extended: Halvar is in the file, as the file names him.
+        expect(noteOf(giftProtectedData(d, cutOf({ extended: true }), { ...defaultGiftPrivacy(), others: 'initials' }, { ...NOW_YEAR, lang: 'en' })))
+            .toContain('DNA match: H. L., living person (left out) and Julia');
+    });
+
+    it('the others in full: their names stay, as in the whole tree\'s output in full', () => {
+        const d = withOutside();
+        expect(noteOf(giftProtectedData(d, cutOf(), { ...defaultGiftPrivacy(), others: 'full' }, NOW_YEAR))).toBe(TEXT);
+        expect(noteOf(applyOutputPrivacy(giftCutData(d, cutOf()), 'full', 2026, { whole: d }))).toBe(TEXT);
+    });
+
+    it("a deceased of the tree outside the cut keeps their whole name; Export's GEDCOM trace of a cut knows the living outside it", () => {
+        const d = withOutside();
+        d.persons[P('johan')].research!.hypotheses![0].note = 'Ylva Fjeld knew Ingrid Vik';
+        const cut = cutOf({ extended: true });
+        const cutData = giftCutData(d, cut);
+        expect(cutData.persons[P('ylva')]).toBeUndefined();
+        expect(noteOf(applyOutputPrivacy(cutData, 'initials', 2026, { whole: d }))).toBe('Ylva Fjeld knew living person (left out)');
+        // The GEDCOM of Export protects the living without the research filter: the trace's own texts.
+        const filtered = applyLivingPrivacy(cutData, 'initials', 2026, { keepDeceasedSources: true });
+        const trace = giftResearchTrace(filtered, 'en', [], cutData, cutOutside(d, cutData, 2026))!;
+        const notes = [...trace.persons.values()].flatMap(p => p.notes).join('\n');
+        expect(notes).toContain('Ylva Fjeld knew living person (left out)');
+        expect(notes).not.toContain('Ingrid');
     });
 });
 

@@ -24,7 +24,7 @@ import {
 } from './lineage.js';
 import { extractSubtree } from './subtree.js';
 import {
-    applyHouseLocations, applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, stripResearchWork,
+    applyHouseLocations, applyLivingPrivacy, cutOutside, inferBirthUpperBounds, isLivingPerson, stripResearchWork,
     type DeceasedDetails, type LivingSensitive, type PrivacyMode,
 } from './privacy.js';
 import { stripMedia } from './attachments.js';
@@ -545,14 +545,17 @@ export function giftProtectedData(
 ): StromData {
     const sub = giftCutData(source, cut);
     const fullIds = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
-    let out = applyLivingPrivacy(sub, privacy.others, opts.currentYear ?? new Date().getFullYear(), {
+    const year = opts.currentYear ?? new Date().getFullYear();
+    let out = applyLivingPrivacy(sub, privacy.others, year, {
         keepDeceasedSources: true, fullIds, sensitive: privacy.sensitive, dead: privacy.dead,
         ...(privacy.others === 'full' ? { othersSensitive: privacy.othersSensitive ?? defaultGiftOthersSensitive() } : {}),
     });
     out = stripResearchWork(out);
     // The research names the living no more than the file does (spec 163 K1.4: a hypothesis joining one of them).
-    // In the package's language, as the trace beside it (not the UI's).
-    out = protectResearchRefs(out, sub, (opts.lang ? getStringsForLang(opts.lang) : strings).giftTree.trace.omitted);
+    // In the package's language, as the trace beside it (not the UI's). Nor the living of the tree outside the cut,
+    // unless the others are shown in full (the whole tree's output would name them too).
+    const outside = privacy.others !== 'full' ? () => cutOutside(dataOf(source), sub, year) : undefined;
+    out = protectResearchRefs(out, sub, (opts.lang ? getStringsForLang(opts.lang) : strings).giftTree.trace.omitted, outside);
     if (!opts.photos) out = stripMedia(out);
     // The houses' locations (spec 145 T10): never one hidden by hand; none when the package leaves them out.
     out = applyHouseLocations(out, opts.houseLocations !== false);

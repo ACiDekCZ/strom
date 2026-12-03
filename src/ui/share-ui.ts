@@ -228,7 +228,7 @@ export const shareUiMethods = uiModule({
                         const safe = treeName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
                         const stem = person ? `${safe || 'strom'}-${safeFileName(person.name, 'person')}` : safe || 'strom';
                         await AppExporter.exportFocusAsApp(focusedData, `${stem}-share.html`, password, privacyMode, false,
-                            { ...share, treeName, trackTreeId: treeId });
+                            { ...share, treeName, trackTreeId: treeId, whole: DataManager.getData() });
                     }
                 } else {
                     await AppExporter.exportApp(treeId, password, privacyMode, false, share);

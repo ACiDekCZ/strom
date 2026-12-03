@@ -200,6 +200,8 @@ export interface ShareOptions {
     viewMode?: boolean;
     /** A share with a relative (the Share dialog): a house's location hidden by hand stays home (applyOutputPrivacy `shared`). */
     shared?: boolean;
+    /** A cut's whole tree (applyOutputPrivacy `whole`): its research texts name no living person outside the cut either. */
+    whole?: StromData;
 }
 
 class AppExporterClass {
@@ -426,7 +428,7 @@ class AppExporterClass {
 
             // Prepare data for embedding (privacy filter, then optional encryption: sealed whole);
             // the pooled images stay references until the file is written.
-            let filteredData = applyOutputPrivacy(focusedData, privacyMode, undefined, { shared: !!share?.shared });
+            let filteredData = applyOutputPrivacy(focusedData, privacyMode, undefined, { shared: !!share?.shared, ...(share?.whole ? { whole: share.whole } : {}) });
             filteredData = applyContentOptions(filteredData, content);
             let embedDataContent: StromData | EncryptedData = filteredData;
             if (password) {

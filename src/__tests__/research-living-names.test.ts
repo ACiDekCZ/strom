@@ -37,12 +37,12 @@ const source = tree([
     ['thomas', 'Thomas', 'Berg', 'male', { refn: 'P0001', birthDate: '1790', deathDate: '1850' }],
     ['kmotra', 'Eva', 'Strand', 'female', { birthDate: '1810', deathDate: '1880' }],
     ['torvald', 'Torvald', 'Lunde', 'male', { refn: 'P0101', birthDate: '1790', deathDate: '1850' }],
-    ['karel', 'Karel', 'Pětrák', 'male', { refn: 'P0020', birthDate: '1880', deathDate: '1950' }],
+    ['karel', 'Karel', 'Mrkvošil', 'male', { refn: 'P0020', birthDate: '1880', deathDate: '1950' }],
     // The living.
     ['will', 'Will', 'Mlynář', 'male', { refn: 'P0102', birthDate: '1970' }],
     ['halvar', 'Halvar', 'Lunde', 'male', { refn: 'P0103', birthDate: '1990' }],
     ['sarah', 'Sarah', 'Walsh', 'female', { refn: 'P0104', birthDate: '1948' }],
-    ['zofie', 'Žofie', 'Pětráková', 'female', { refn: 'P0105', birthDate: '1975' }],
+    ['zofie', 'Žofie', 'Mrkvošilová', 'female', { refn: 'P0105', birthDate: '1975' }],
     ['daniel', 'Daniel', 'Novák', 'male', { refn: 'P0106', birthDate: '1972' }],
     ['eva', 'Eva', 'Holm', 'female', { refn: 'P0107', birthDate: '1980' }],
 ]);
@@ -52,13 +52,13 @@ describe('livingNames: the research texts of a protected output', () => {
     const scrub = livingNames(protect(source, LIVING), source, OMITTED);
 
     it('no false replacements: common words, small letters, a deceased of the same given name, the file\'s own surnames', () => {
-        const text = 'otec byl mlynář, he will see; kmotra Eva Strand (1810), Adam a Eva; the Lunde farm, Torvald Lunde; Karel Pětrák a Pětrákovi';
+        const text = 'otec byl mlynář, he will see; kmotra Eva Strand (1810), Adam a Eva; the Lunde farm, Torvald Lunde; Karel Mrkvošil a Mrkvošilovi';
         expect(scrub(text)).toBe(text);
     });
 
     it('a whole name, in either order, with or without diacritics, in its case forms', () => {
         expect(scrub('Will Mlynář, Mlynář Will, Lunde, Halvar')).toBe('W. M., W. M., H. L.');
-        expect(scrub('Zofie Petrakova a Žofii Pětrákové')).toBe('Ž. P. a Ž. P.');
+        expect(scrub('Zofie Mrkvosilova a Žofii Mrkvošilové')).toBe('Ž. M. a Ž. M.');
         expect(scrub('dopis od Sarah Walsh')).toBe('dopis od S. W.');
     });
 
@@ -72,7 +72,13 @@ describe('livingNames: the research texts of a protected output', () => {
     it('the numbers of the protected in free text: as the file names them, after the same name with no brackets', () => {
         expect(scrub('Halvar Lunde (P0103) still lives; P0103 was seen; P0101 and P0001 stay')).toBe('H. L. still lives; H. L. was seen; P0101 and P0001 stay');
         expect(scrub('Will (P0102) wrote')).toBe('… wrote');
-        expect(scrub('Eva Holm (P0107), P0105')).toBe('E. H., Ž. P.');
+        expect(scrub('Eva Holm (P0107), P0105')).toBe('E. H., Ž. M.');
+    });
+
+    it('a given name written short with the surname before the number: the name as the file writes it, once', () => {
+        expect(scrub('H. Lunde (P0103) still lives; Lunde H. (P0103); T. Lunde (P0101)')).toBe('H. L. still lives; H. L.; T. Lunde (P0101)');
+        const omit = livingNames(protect(source, [], LIVING), source, OMITTED);
+        expect(omit('H. Lunde (P0103) still lives')).toBe('… still lives');
     });
 
     it('a person left out: the whole name as the omitted label, the number as "…"', () => {
@@ -89,19 +95,43 @@ describe('livingNames: the research texts of a protected output', () => {
     });
 });
 
+describe('livingNames: a name of the file close to a living person\'s name covers no other word (spec 163 U1)', () => {
+    const near = tree([
+        ['rosa', 'Rosa', 'Rossi', 'female', { birthDate: '1820', deathDate: '1890' }],
+        ['alma', 'Alma', 'Lind', 'female', { birthDate: '1830', deathDate: '1900' }],
+        ['jana', 'Jana', 'Berg', 'female', { birthDate: '1840', deathDate: '1910' }],
+        ['ivana', 'Ivana', 'Strand', 'female', { birthDate: '1850', deathDate: '1920' }],
+        // The living.
+        ['rose', 'Rose', 'Alm', 'female', { birthDate: '1978' }],
+        ['jan', 'Jan', 'Holm', 'male', { birthDate: '1980' }],
+        ['ivan', 'Ivan', 'Walsh', 'male', { birthDate: '1982' }],
+    ]);
+    const scrub = livingNames(protect(near, ['rose', 'jan', 'ivan']), near, OMITTED);
+
+    it('a word of a living person only a case form of a name of the file goes ("Rose" × Rosa, "Alm" × Alma, Jan × Jana, Ivan × Ivana)', () => {
+        expect(scrub('Rose psala; the Alm farm; Almová; Rose Alm')).toBe('… psala; the … farm; …; R. A.');
+        expect(scrub('Jan přišel, Ivan psal, Ivanu, Ivanem')).toBe('… přišel, … psal, …, …');
+    });
+
+    it('the names of the file as the file writes them stay', () => {
+        const text = 'Rosa Rossi, Rosa psala, Alma Lind, Alma, Jana Berg, Jana, Ivana Strand, Ivana';
+        expect(scrub(text)).toBe(text);
+    });
+});
+
 describe('protectResearchRefs', () => {
     it('texts scrubbed, the links\' numbers filtered not renamed', () => {
         const src = structuredClone(source);
         src.persons['thomas' as PersonId].research = {
             hypotheses: [{
-                id: 'H0001', title: 'Thomas is the grandfather of Halvar Lunde (P0103)', note: 'Pětrákovi a Walshová; otec byl mlynář', status: 'open',
+                id: 'H0001', title: 'Thomas is the grandfather of Halvar Lunde (P0103)', note: 'Mrkvošilovi a Walshová; otec byl mlynář', status: 'open',
                 variants: [{ id: 'B', title: 'P0103 is a grandson', links: [{ kind: 'child', child: 'P0103', parents: ['P0001'] }, { kind: 'child', child: 'P0101', parents: ['P0001'] }] }],
             }],
         };
         const out = protectResearchRefs(protect(src, LIVING), src, OMITTED);
         const h = out.persons['thomas' as PersonId].research!.hypotheses![0];
         expect(h.title).toBe('Thomas is the grandfather of H. L.');
-        expect(h.note).toBe('Pětrákovi a …; otec byl mlynář');
+        expect(h.note).toBe('Mrkvošilovi a …; otec byl mlynář');
         expect(h.variants![0].title).toBe('H. L. is a grandson');
         expect(h.variants![0].links).toEqual([{ kind: 'child', child: 'P0101', parents: ['P0001'] }]);
     });

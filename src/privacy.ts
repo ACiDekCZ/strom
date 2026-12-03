@@ -21,7 +21,7 @@ import { allMedia, dropMediaPlaces, mediaSourceIds, placePartnershipId, placePer
 import { stripAttachments, stripExcerpts } from './attachments.js';
 import { extractSubtree } from './subtree.js';
 import { LAST_FOCUSED, oppositeGender } from './model-values.js';
-import { protectResearchRefs } from './gift-research-trace.js';
+import { protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 
 /**
  * How an output shows the living. 'omit' (spec 151 P2, story 4): the living
@@ -1315,14 +1315,34 @@ export function privacyMarkJson(mark: PrivacyMark): { mode: string; living: numb
  * protected result, nor in a `shared` one (spec 145 T10).
  */
 export function applyOutputPrivacy(
-    data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(), opts: Pick<LivingPrivacyOptions, 'shared'> = {},
+    data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(),
+    opts: Pick<LivingPrivacyOptions, 'shared'> & { whole?: StromData } = {},
 ): StromData {
     let out = applyLivingPrivacy(data, mode, currentYear, { keepDeceasedSources: true, ...(opts.shared ? { shared: true } : {}) });
-    // The research of the deceased names the protected living no more than the file does (spec 163 K1.4, 093 K6.4).
-    if (mode !== 'full') out = protectResearchRefs(out, data, strings.giftTree.trace.omitted);
+    // The research of the deceased names the protected living no more than the file does (spec 163 K1.4, 093 K6.4);
+    // a cut (`whole`: the tree it is from) not even the living outside it.
+    const whole = opts.whole && opts.whole !== data ? opts.whole : null;
+    if (mode !== 'full') out = protectResearchRefs(out, data, strings.giftTree.trace.omitted, whole ? () => cutOutside(whole, data, currentYear) : undefined);
     const mark = privacyMarkFor(data, mode, currentYear);
     if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
     return out;
+}
+
+/**
+ * The people of `whole` outside the cut `cut` (spec 163 K1.4): the living as
+ * the whole tree's protection takes them (K1.1, by the whole tree's bounds),
+ * the deceased. A cut's research texts name them no more than the whole
+ * tree's output with the same protection does.
+ */
+export function cutOutside(whole: StromData, cut: StromData, currentYear: number = new Date().getFullYear()): CutOutside {
+    const bounds = inferBirthUpperBounds(whole);
+    const living: Person[] = [];
+    const deceased: Person[] = [];
+    for (const p of Object.values(whole.persons)) {
+        if (p.isPlaceholder || cut.persons[p.id]) continue;
+        (isLivingPerson(p, currentYear, bounds) ? living : deceased).push(p);
+    }
+    return { living, deceased };
 }
 
 /**

@@ -6201,10 +6201,11 @@ class DataManagerClass {
         const sliced = extractSubtree(this.data, visiblePersonIds);
         // A person's family tree (spec 093 §10) opens on the person.
         if (defaultPersonId && sliced.persons[defaultPersonId]) sliced.defaultPersonId = defaultPersonId;
+        // The research texts of the cut name no living person of the tree outside it either (spec 163 K1.4).
         let focusedData: StromData = applyOutputPrivacy({
             version: STROM_DATA_VERSION,
             ...sliced,
-        }, privacyMode);
+        }, privacyMode, undefined, { whole: this.data });
         focusedData = applyContentOptions(focusedData, content);
 
         let blob: Blob;
