@@ -321,6 +321,20 @@ describe('the research trace in the GEDCOM (K1.6)', () => {
         expect(JSON.stringify(applyOutputPrivacy(scoped, 'full', 2026))).toContain('Johan is the grandfather of Halvar Lunde');
     });
 
+    it("the gift's texts name a person left out in the package's language, not the UI's (spec 163 U1)", () => {
+        const d = joinsLiving();
+        const cut = cutOf({ extended: true });
+        const privacy = { ...defaultGiftPrivacy(), others: 'omit' as const };
+        const cs = giftProtectedData(d, cut, privacy, { ...NOW_YEAR, lang: 'cs' });
+        expect(cs.persons[P('johan')].research!.hypotheses![0].title).toBe('Johan is the grandfather of žijící osoba (vynechána)');
+        const trace = giftResearchTrace(cs, 'cs', [], giftCutData(d, cut))!;
+        const note = [...trace.persons.values()].flatMap(p => p.notes).join('\n');
+        expect(note).toContain('žijící osoba (vynechána)');
+        expect(note).not.toContain('living person (left out)');
+        // Without a language: the UI's (the Export's outputs, whose trace is in the UI's language too).
+        expect(giftProtectedData(d, cut, privacy, NOW_YEAR).persons[P('johan')].research!.hypotheses![0].title).toBe('Johan is the grandfather of living person (left out)');
+    });
+
     it('the omitted-person label in every language', () => {
         expect(getStringsForLang('cs').giftTree.trace.omitted).toBe('žijící osoba (vynechána)');
         expect(getStringsForLang('de').giftTree.trace.omitted).toBe('lebende Person (ausgelassen)');

@@ -384,7 +384,7 @@ function estimatesOf(u: GiftUi): GiftEstimates {
     const key = JSON.stringify([cutKey(u.g), s.fan, treeFanShape ?? null]);
     if (!u.est || u.estKey !== key) {
         const now = new Date();
-        const protectedData = giftProtectedData(u.data, s.cut, s.privacy, { photos: true, currentYear: now.getFullYear() });
+        const protectedData = giftProtectedData(u.data, s.cut, s.privacy, { photos: true, currentYear: now.getFullYear(), lang: s.letter.lang });
         const opts = { now, protectedData, ...(treeFanShape ? { treeFanShape } : {}) };
         u.est = {
             now: estimateGiftSize(u.data, s, opts),

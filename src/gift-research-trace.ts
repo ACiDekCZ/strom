@@ -39,61 +39,251 @@ function oneLine(s: string | undefined): string {
 /** No name to change (`livingNames` of a cut without anyone protected). */
 const SAME = (text: string): string => text;
 
-/** A text for a regular expression, word for word. */
-function escapeRe(s: string): string {
-    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * A word as names compare it: without diacritics and case ("Čermáková" and
+ * "Cermakova" alike), the letters with no decomposition spelled plainly.
+ */
+function foldWord(w: string): string {
+    return w.normalize('NFD').replace(/\p{M}+/gu, '').toLocaleLowerCase()
+        .replace(/[øœæłđßþ]/g, c => ({ ø: 'o', œ: 'oe', æ: 'ae', ł: 'l', đ: 'd', ß: 'ss', þ: 'th' }[c] ?? c));
 }
 
-/** The words of a person's names (given names, birth and married surname). */
-function nameWords(p: Person): string[] {
-    return [p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName]
-        .flatMap(n => (n ?? '').split(/[\s,]+/))
-        .map(w => w.trim())
-        .filter(w => w.length > 1);
+/**
+ * The endings a name takes in a text, after its stem (folded): Czech cases
+ * and possessives ("Čermákovi", "Walshová", "Danielův", "Žofiin"), Polish
+ * and German cases, the English and German genitive "s". Approximate, by design.
+ */
+const NAME_ENDINGS = [
+    'a', 'e', 'i', 'o', 'u', 'y', 'em', 'ou', 'ho', 'eho', 'emu', 'mu', 'iho', 'imu', 'ym', 'ymi', 'ych', 'im', 'imi', 'ich', 'ech', 'ami', 'ach',
+    'ovi', 'ove', 'ova', 'ovu', 'ovo', 'ovou', 'ovy', 'ovych', 'ovym', 'ovymi', 'ovic', 'uv',
+    'in', 'ina', 'ino', 'ine', 'iny', 'inu', 'inou', 'inych', 'inym',
+    'iego', 'iemu', 'iej', 'ego', 'ej', 'owi', 'owa', 'owej', 'owie', 'ow', 'ie', 's', 'es',
+];
+const SHORT_STEM_ENDINGS = NAME_ENDINGS.filter(e => e.length >= 2 && e !== 'es');
+
+/**
+ * The folded forms a word of a name takes in a text (spec 163 U1): the word
+ * itself, and its stem (the final vowel or the feminine "-ová" off, a
+ * fleeting "e" off: Karel → Karl-a) with the endings of NAME_ENDINGS. A stem of
+ * two letters takes only the longer endings ("Evou", not "Eve").
+ */
+function nameForms(word: string): Set<string> {
+    const n = foldWord(word);
+    const forms = new Set<string>([n]);
+    let stem = n;
+    if (n.length >= 6 && n.endsWith('ova')) stem = n.slice(0, -3);
+    else if (/[aeiouy]$/.test(n) && n.length >= 3) stem = n.slice(0, -1);
+    const stems: string[] = [stem];
+    if (/[^aeiouy]e[lkcrn]$/.test(n) && n.length >= 4) stems.push(n.slice(0, -2) + n.slice(-1));
+    for (const st of stems) {
+        const endings = st.length >= 3 ? NAME_ENDINGS : st.length === 2 ? SHORT_STEM_ENDINGS : [];
+        for (const e of endings) forms.add(st + e);
+    }
+    return forms;
+}
+
+/** The words of names (split at spaces, commas and hyphens), at least two letters. */
+function wordsOf(...names: (string | undefined)[]): string[] {
+    return names.flatMap(n => (n ?? '').split(/[\s,\-‐]+/)).map(w => w.trim()).filter(w => w.length > 1);
+}
+
+/** The ways a text writes a whole name: given names and surname, in either order, also with the first given name only. */
+function wholeNameOrders(p: Person): string[][] {
+    const out: string[][] = [];
+    const givens = [wordsOf(p.firstName), wordsOf(p.marriedFirstName)].filter(g => g.length);
+    const surnames = [wordsOf(p.lastName), wordsOf(p.marriedSurname)].filter(s => s.length);
+    for (const g of givens) {
+        for (const s of surnames) {
+            out.push([...g, ...s], [...s, ...g]);
+            if (g.length > 1) out.push([g[0], ...s], [...s, g[0]]);
+        }
+    }
+    return out;
+}
+
+interface NameToken { start: number; end: number; raw: string; key: string; cap: boolean }
+
+/** A word starting with a capital (the name as a name, not "will", "mlynář"). */
+function capitalized(raw: string): boolean {
+    const c = raw.charAt(0);
+    return c !== c.toLocaleLowerCase() && c === c.toLocaleUpperCase();
+}
+
+/** What may stand between the words of one name: a space, a comma ("Lunde, Halvar"), a hyphen. */
+const NAME_GAP = /^(?:\s+|\s*,\s*|[-‐])$/;
+
+interface NameMatcher {
+    /** The person (their id); null for a name the file carries as it is. */
+    who: PersonId | null;
+    words: Set<string>[];
+    /** The name as the file writes it; null: keep the text (a person of the file). */
+    to: string | null;
 }
 
 /**
  * The names of the living the protection shortens or leaves out, as the
- * trace's free texts (a hypothesis' title, note, versions) must write them:
- * the whole name as the file names the person, a word of the name the file
- * does not carry anywhere as "…". A text of the research never says more of a living
- * person than the rest of the file (093 K6.4).
+ * trace's free texts (a hypothesis' title, note, versions) must write them
+ * (093 K6.4, spec 163 U1, K1.4): a text of the research never says more of a
+ * living person than the rest of the file, nor changes more of a deceased's
+ * text than that.
+ * - The whole name (given name and surname in either order, in any case form,
+ *   with or without diacritics) as the file names the person; the omitted
+ *   label when the protection leaves them out.
+ * - Their number (P…) where the file has none for them: as the name, "…" for
+ *   one left out ("H. L. (P0103)" reads "H. L.").
+ * - A given name or a surname alone as "…", unless someone the file names
+ *   as they are carries it too, in any of its forms (godmother Eva beside a
+ *   living Eva; "the Berg farm" of the deceased Bergs beside a living Berg;
+ *   Čermák beside a living Čermáková). A surname the file does not carry
+ *   ("the Walshes") goes: the family tie tells of the living.
+ * Only words starting with a capital count ("mlynář", "will" stay); a whole
+ * name of someone the file names as they are stays as it is.
+ * Approximate: endings from NAME_ENDINGS only, no stem changes beyond a final
+ * vowel, "-ová" and a fleeting "e"; a name word at a sentence's start counts as a name.
  */
 export function livingNames(data: StromData, source: StromData, omittedLabel: string): (text: string) => string {
-    const whole: [RegExp, string][] = [];
-    const words = new Set<string>();
-    const kept = new Set<string>();
-    const around = (w: string): RegExp => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escapeRe(w)}(?![\\p{L}\\p{M}\\p{N}])`, 'giu');
+    const refs = new Map<string, { who: PersonId; to: string }>();
+    const keptRefs = new Set<string>();
+    for (const p of Object.values(data.persons)) if (p.refn) keptRefs.add(p.refn);
+    const hidden: { src: Person; to: string }[] = [];
     for (const src of Object.values(source.persons)) {
         if (src.isPlaceholder) continue;
         const inFile = data.persons[src.id];
         const was = shownName(src);
         const now = inFile ? shownName(inFile) : omittedLabel;
-        if (inFile && was === now && !!inFile.refn === !!src.refn) continue;
-        if (was && was !== '?') whole.push([around(was), now]);
-        for (const w of nameWords(src)) words.add(w);
+        const nameHidden = !inFile || was !== now;
+        if (src.refn && !keptRefs.has(src.refn)) refs.set(src.refn, { who: src.id, to: inFile ? now : '…' });
+        if (nameHidden) hidden.push({ src, to: now });
     }
-    // A word some name in the file carries (a surname of the deceased of the family) tells nothing more.
-    for (const p of Object.values(data.persons)) for (const w of nameWords(p)) kept.add(w.toLocaleLowerCase());
-    // Longest first, so a whole name goes before its words.
-    whole.sort((a, b) => b[0].source.length - a[0].source.length);
-    const single = [...words].filter(w => !kept.has(w.toLocaleLowerCase())).sort((a, b) => b.length - a.length).map(around);
-    if (whole.length === 0 && single.length === 0) return SAME;
+    if (hidden.length === 0 && refs.size === 0) return SAME;
+    let index: NameIndex | null = null;
     return text => {
-        let out = text;
-        for (const [re, name] of whole) out = out.replace(re, name);
-        for (const re of single) out = out.replace(re, '…');
-        return out;
+        index ??= nameIndex(data, source, hidden);
+        return scrubNames(text, index, refs);
     };
 }
 
-/** Every text of a hypothesis record through `scrub` (ids and letters carry no names, so they pass as they are). */
+interface NameIndex {
+    /** The whole names by the forms of their first word, longest first. */
+    byFirst: Map<string, NameMatcher[]>;
+    /** A name word alone: whose (null: more people's). */
+    singleOf: Map<string, PersonId | null>;
+}
+
+/** The matchers of `livingNames` (built at its first text: most outputs have no research text at all). */
+function nameIndex(data: StromData, source: StromData, hidden: readonly { src: Person; to: string }[]): NameIndex {
+    const cache = new Map<string, Set<string>>();
+    const formsOf = (w: string): Set<string> => {
+        let f = cache.get(w);
+        if (!f) cache.set(w, f = nameForms(w));
+        return f;
+    };
+    const matchers: NameMatcher[] = [];
+    const singles: { who: PersonId; forms: Set<string> }[] = [];
+    const fileWords = new Set<string>();
+    const hiddenWords: { who: PersonId; word: string }[] = [];
+    for (const { src, to } of hidden) {
+        for (const order of wholeNameOrders(src)) if (order.length > 1) matchers.push({ who: src.id, words: order.map(formsOf), to });
+        for (const w of wordsOf(src.firstName, src.lastName, src.marriedSurname, src.marriedFirstName)) hiddenWords.push({ who: src.id, word: w });
+    }
+    // The people the file names as they are: their whole names stay, their given names are no one's secret.
+    for (const p of Object.values(data.persons)) {
+        if (p.isPlaceholder) continue;
+        const src = source.persons[p.id];
+        if (src && shownName(src) !== shownName(p)) continue;
+        for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
+        for (const w of wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName)) fileWords.add(w);
+    }
+    // A word of the name someone of the file carries too, in any of its forms (Čermák beside Čermáková), tells nothing more.
+    const carried = new Set<string>();
+    for (const w of fileWords) for (const f of formsOf(w)) carried.add(f);
+    const carriedKeys = new Set([...fileWords].map(foldWord));
+    for (const h of hiddenWords) {
+        const forms = formsOf(h.word);
+        if (carried.has(foldWord(h.word)) || [...forms].some(f => carriedKeys.has(f))) continue;
+        singles.push({ who: h.who, forms });
+    }
+    // Longest first; at the same length a protected name before a kept one. Looked up by the form of the first word.
+    matchers.sort((a, b) => b.words.length - a.words.length || (a.to === null ? 1 : 0) - (b.to === null ? 1 : 0));
+    const byFirst = new Map<string, NameMatcher[]>();
+    for (const m of matchers) {
+        for (const f of m.words[0]) {
+            const list = byFirst.get(f);
+            if (list) list.push(m); else byFirst.set(f, [m]);
+        }
+    }
+    const singleOf = new Map<string, PersonId | null>();
+    for (const sg of singles) {
+        for (const f of sg.forms) singleOf.set(f, singleOf.has(f) && singleOf.get(f) !== sg.who ? null : sg.who);
+    }
+    return { byFirst, singleOf };
+}
+
+/** A text through the index of `livingNames`: names and numbers of the protected as the file writes them. */
+function scrubNames(text: string, { byFirst, singleOf }: NameIndex, refs: ReadonlyMap<string, { who: PersonId; to: string }>): string {
+    const tokens: NameToken[] = [];
+    for (const m of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+        tokens.push({ start: m.index!, end: m.index! + m[0].length, raw: m[0], key: foldWord(m[0]), cap: capitalized(m[0]) });
+    }
+    let out = '';
+    let at = 0;
+    // The person the last replacement named, and where it ended in `out`.
+    const named: { last: { who: PersonId; end: number } | null } = { last: null };
+    const put = (from: number, to: number, value: string, who: PersonId | null): void => {
+        out += text.slice(at, from) + value;
+        at = to;
+        named.last = who ? { who, end: out.length } : null;
+    };
+    for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i];
+        const ref = refs.get(t.raw);
+        if (ref) {
+            // "H. L. (P0103)": the number right after the same person's name goes with its brackets.
+            const prev = named.last;
+            const before = text.slice(at, t.start);
+            const after = text.slice(t.end);
+            const closing = /^\s*\)/.exec(after);
+            if (prev && prev.who === ref.who && prev.end === out.length && /^\s*\(\s*$/.test(before) && closing) {
+                at = t.end + closing[0].length;
+                named.last = { who: ref.who, end: out.length };
+            } else {
+                put(t.start, t.end, ref.to, ref.who);
+            }
+            continue;
+        }
+        if (!t.cap) continue;
+        let hit: { m: NameMatcher; n: number } | null = null;
+        for (const m of byFirst.get(t.key) ?? []) {
+            const n = m.words.length;
+            if (i + n > tokens.length) continue;
+            let ok = true;
+            for (let k = 0; k < n && ok; k++) {
+                const tk = tokens[i + k];
+                ok = tk.cap && m.words[k].has(tk.key) && (k === 0 || NAME_GAP.test(text.slice(tokens[i + k - 1].end, tk.start)));
+            }
+            if (ok) { hit = { m, n }; break; }
+        }
+        if (hit) {
+            const end = tokens[i + hit.n - 1].end;
+            if (hit.m.to !== null) put(t.start, end, hit.m.to, hit.m.who);
+            i += hit.n - 1;
+            continue;
+        }
+        if (singleOf.has(t.key)) put(t.start, t.end, '…', singleOf.get(t.key)!);
+    }
+    return out + text.slice(at);
+}
+
+/** The fields of a hypothesis record holding the people's numbers, not texts (`protectResearchRefs` filters them). */
+const REF_FIELDS = new Set(['links', 'inTree']);
+
+/** Every text of a hypothesis record through `scrub` (ids and letters carry no names, so they pass as they are; the links' numbers too). */
 function scrubTexts<T>(value: T, scrub: (text: string) => string): T {
     if (typeof value === 'string') return scrub(value) as T;
     if (Array.isArray(value)) return value.map(v => scrubTexts(v, scrub)) as T;
     if (value && typeof value === 'object') {
         const out: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(value)) out[k] = scrubTexts(v, scrub);
+        for (const [k, v] of Object.entries(value)) out[k] = REF_FIELDS.has(k) ? v : scrubTexts(v, scrub);
         return out as T;
     }
     return value;

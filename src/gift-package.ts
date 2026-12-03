@@ -498,7 +498,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         // The extended cut (spec 163 K2.1, K2.2): the app and the GEDCOM get the families outside the tree,
         // the pages, the book, the fan and the cover page the cut by blood (an unconfirmed join never looks certain there).
         const protect = (cut: GiftSettings['cut']): StromData => giftProtectedData(input.data, cut, settings.privacy, {
-            photos: settings.photos, currentYear: now.getFullYear(), ...(settings.houseLocations === false ? { houseLocations: false } : {}),
+            photos: settings.photos, currentYear: now.getFullYear(), lang, ...(settings.houseLocations === false ? { houseLocations: false } : {}),
         });
         const outside = giftIslandsIn(input.data, settings.cut);
         let withRefs = protect(settings.cut);
@@ -894,7 +894,7 @@ export function estimateGiftSize(
 ): GiftSizeEstimate {
     const now = opts.now ?? new Date();
     const data = opts.protectedData
-        ?? giftProtectedData(source, settings.cut, settings.privacy, { photos: true, currentYear: now.getFullYear() });
+        ?? giftProtectedData(source, settings.cut, settings.privacy, { photos: true, currentYear: now.getFullYear(), lang: settings.letter.lang });
     const persons = Object.values(data.persons).filter(p => !p.isPlaceholder).length;
     const families = Object.keys(data.partnerships).length;
     const imageBytes = Math.round(treeImageChars(data) * 0.75);

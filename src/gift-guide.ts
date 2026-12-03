@@ -360,7 +360,7 @@ export function giftCoverPreviewHtml(
 ): string {
     const year = o.now.getFullYear();
     const data = giftProtectedData(source, settings.cut, settings.privacy, {
-        photos: settings.photos, currentYear: year, ...(settings.houseLocations === false ? { houseLocations: false } : {}),
+        photos: settings.photos, currentYear: year, lang: settings.letter.lang, ...(settings.houseLocations === false ? { houseLocations: false } : {}),
     });
     const lang = settings.letter.lang;
     const recipients = settings.cut.recipients.filter(id => !!data.persons[id]);

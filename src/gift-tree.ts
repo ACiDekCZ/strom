@@ -31,7 +31,7 @@ import { stripMedia } from './attachments.js';
 import type { FanStyle } from './fan-colors.js';
 import { dropDanglingPortraitSources } from './photo.js';
 import { protectResearchRefs } from './gift-research-trace.js';
-import { strings } from './strings.js';
+import { getStringsForLang, strings } from './strings.js';
 
 // ==================== Model ====================
 
@@ -541,7 +541,7 @@ export function giftCutData(source: StromData | LineageIndex, cut: GiftCut): Str
  */
 export function giftProtectedData(
     source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy,
-    opts: { photos: boolean; currentYear?: number; houseLocations?: boolean },
+    opts: { photos: boolean; currentYear?: number; houseLocations?: boolean; lang?: GiftLang },
 ): StromData {
     const sub = giftCutData(source, cut);
     const fullIds = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
@@ -551,7 +551,8 @@ export function giftProtectedData(
     });
     out = stripResearchWork(out);
     // The research names the living no more than the file does (spec 163 K1.4: a hypothesis joining one of them).
-    out = protectResearchRefs(out, sub, strings.giftTree.trace.omitted);
+    // In the package's language, as the trace beside it (not the UI's).
+    out = protectResearchRefs(out, sub, (opts.lang ? getStringsForLang(opts.lang) : strings).giftTree.trace.omitted);
     if (!opts.photos) out = stripMedia(out);
     // The houses' locations (spec 145 T10): never one hidden by hand; none when the package leaves them out.
     out = applyHouseLocations(out, opts.houseLocations !== false);
