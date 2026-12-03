@@ -490,10 +490,14 @@ class ZoomPanClass {
         document.getElementById('tree-canvas')?.classList.add(MOVING_CLASS);
     }
 
-    /** Drop the layer hint, unless something still zooms the canvas. */
+    /** Drop the layer hint and show the scale's classes and variables, unless something still zooms the canvas. */
     private endMotion(): void {
-        if (this.lastPinchDistance > 0 || this.animationFrame !== null || this.wheelIdleTimer !== null) return;
-        document.getElementById('tree-canvas')?.classList.remove(MOVING_CLASS);
+        if (this.isZooming()) return;
+        const canvas = document.getElementById('tree-canvas');
+        if (!canvas) return;
+        canvas.classList.remove(MOVING_CLASS);
+        // The scale's classes and variables the zoom left out (see apply).
+        this.applyScaleStyle(canvas);
     }
 
     /**
@@ -1256,26 +1260,59 @@ class ZoomPanClass {
         this.apply();
     }
 
+    /**
+     * The canvas's transform, and the scale's classes and variables when no
+     * zoom is running. While one runs (a pinch, a wheel, an animated zoom or
+     * glide) only the transform changes: the scale's classes (zoom-far, …)
+     * and variables (--zoom-inv, --tree-zoom) are read by every card, and
+     * setting them restyles the whole canvas, on a large rendered family
+     * thousands of elements, frame after frame (NALEZY 3. 12.: the pinch and
+     * the +/− buttons stuttered on a phone, the pan did not). They follow
+     * once the zoom ends (endMotion), so the view at rest is as before.
+     */
     private apply(): void {
         const canvas = document.getElementById('tree-canvas');
         if (canvas) {
             // Whole-pixel pan: a fractional translate puts every card between
             // device pixels and blurs its text and borders.
             canvas.style.transform = `translate(${Math.round(this.tx)}px, ${Math.round(this.ty)}px) scale(${this.scale})`;
-            // Far out the card badges turn into dots that keep a readable size.
-            canvas.classList.toggle('zoom-far', this.scale < ZOOM_FAR);
-            canvas.classList.toggle('zoom-tiny', this.scale < ZOOM_TINY);
-            // The research edge: a stretch of the top edge far out, its words from 100 %.
-            canvas.classList.toggle('zoom-edge-bar', this.scale < ZOOM_EDGE_BAR);
-            canvas.classList.toggle('zoom-edge-labels', this.scale >= ZOOM_EDGE_LABELS);
-            // The marriage-order pill: whole from 60 %, none below.
-            canvas.classList.toggle('zoom-order-hidden', this.scale < ZOOM_UNION_ORDER_HIDDEN);
-            canvas.style.setProperty('--zoom-inv', String(1 / Math.max(this.scale, 0.05)));
-            // The scale itself: far out the status mark grows by 0.85 / zoom (about 10px on screen).
-            canvas.style.setProperty('--tree-zoom', String(Math.max(this.scale, 0.05)));
+            if (!this.isZooming()) this.applyScaleStyle(canvas);
             // Fonts scale naturally with CSS transform - no counter-scaling needed
         }
         for (const cb of this.changeListeners) cb();
+    }
+
+    /** A zoom runs: a pinch, a wheel not yet quiet, an animated zoom or glide. */
+    private isZooming(): boolean {
+        return this.lastPinchDistance > 0 || this.animationFrame !== null || this.wheelIdleTimer !== null;
+    }
+
+    /** The scale as the canvas showed it last (its classes and variables), null before the first. */
+    private styledScale: number | null = null;
+
+    /**
+     * How many times the scale's classes and variables were set anew (each
+     * restyles the whole canvas): read by the tests (a pinch sets them once,
+     * when it ends).
+     */
+    scaleStyleWrites = 0;
+
+    /** The scale's classes and variables on the canvas, for the current scale (nothing when they are). */
+    private applyScaleStyle(canvas: HTMLElement): void {
+        if (this.styledScale === this.scale) return;
+        this.styledScale = this.scale;
+        this.scaleStyleWrites++;
+        // Far out the card badges turn into dots that keep a readable size.
+        canvas.classList.toggle('zoom-far', this.scale < ZOOM_FAR);
+        canvas.classList.toggle('zoom-tiny', this.scale < ZOOM_TINY);
+        // The research edge: a stretch of the top edge far out, its words from 100 %.
+        canvas.classList.toggle('zoom-edge-bar', this.scale < ZOOM_EDGE_BAR);
+        canvas.classList.toggle('zoom-edge-labels', this.scale >= ZOOM_EDGE_LABELS);
+        // The marriage-order pill: whole from 60 %, none below.
+        canvas.classList.toggle('zoom-order-hidden', this.scale < ZOOM_UNION_ORDER_HIDDEN);
+        canvas.style.setProperty('--zoom-inv', String(1 / Math.max(this.scale, 0.05)));
+        // The scale itself: far out the status mark grows by 0.85 / zoom (about 10px on screen).
+        canvas.style.setProperty('--tree-zoom', String(Math.max(this.scale, 0.05)));
     }
 }
 

@@ -1305,6 +1305,10 @@ export const bottomSheetMethods = uiModule({
         const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
 
         card.addEventListener('touchstart', (e) => {
+            // A second finger makes it a pinch: no long-press (its first finger's
+            // timer, left running, opened the sheet in the middle of the zoom).
+            cancel();
+            if (e.touches.length > 1) return;
             const t = e.touches[0];
             startX = t.clientX; startY = t.clientY; fired = false;
             timer = setTimeout(() => {

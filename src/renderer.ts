@@ -4709,6 +4709,10 @@ class TreeRendererClass {
         if (fwd) fwd.style.display = canForward ? '' : 'none';
         // The legend pill shares the bottom-left corner: it moves above the buttons while they show.
         document.body.classList.toggle('focus-nav-shown', canBack || canForward);
+        // The map's status bar makes room for forward too. A class, not a :has() on the button's
+        // style: such a :has() restyled the whole page on every step of a pan or a zoom on a phone
+        // (any inline style written, the canvas's transform too; NALEZY 3. 12.).
+        document.body.classList.toggle('focus-nav-forward', canForward);
     }
 
     /** @deprecated use updateNavButtons */
