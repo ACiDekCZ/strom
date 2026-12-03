@@ -12251,6 +12251,9 @@
         .tl-with .tl-with-r { fill: var(--text); }
         .tl-nobirth { font-size: 11px; fill: var(--text-faint); pointer-events: none; }
         .tl-name.has-sub { flex-wrap: wrap; align-content: center; row-gap: 0; line-height: 1.15; }
+        .tl-name.has-sub .tl-nm { flex: 1 1 0; min-width: 0; }
+        /* The sign beside the name takes no more height than the name: the note's line fits the row. */
+        .tl-name.has-sub .branch-sign-slot { height: 13px; }
         .tl-name .tl-with-sub { flex: 1 0 100%; min-width: 0; font-family: var(--font-sans); font-size: 10.5px; font-weight: 400; color: var(--text-light);
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         @media (max-width: 640px) { .tl-ref { stroke-dasharray: 1 2; } }
