@@ -1509,9 +1509,14 @@ export function sharedTime(data: StromData, xId: string, yId: string, now: Date 
         const end = x.endKey <= y.endKey ? x.end : y.end;
         return ageBetween(start, end)?.years ?? Math.max(0, Math.floor(to - from));
     };
-    if (x.unknownEnd || y.unknownEnd) return { kind: 'together', years: overlap(), approx, atLeast: true };
     const ageOfX = (date: string, key: number): number => ageBetween(x.birth, date)?.years ?? Math.max(0, Math.floor(key - x.birthKey));
     const bornIn = y.birthKey >= x.birthKey;
+    if (x.unknownEnd || y.unknownEnd) {
+        const years = overlap();
+        // No record after the birth: "at least 0 years together" says nothing; say when Y was born instead.
+        if (years < 1 && bornIn) return { kind: 'born', age: ageOfX(y.birth, y.birthKey), approx };
+        return { kind: 'together', years, approx, atLeast: true };
+    }
     const diedIn = !y.living && y.endKey <= x.endKey;
     if (bornIn && diedIn) return { kind: 'together', years: overlap(), approx };
     if (bornIn) return { kind: 'born', age: ageOfX(y.birth, y.birthKey), approx };

@@ -51,6 +51,10 @@ describe('sharedTime (spec 164 §4)', () => {
         expect(r2).toEqual({ kind: 'together', years: 20, approx: false, atLeast: true });
     });
 
+    it('a death unknown and no record after the birth: when Y was born, not "at least 0 years"', () => {
+        expect(st({ born: '1830', died: '1900' }, { born: '1860', deceased: true })).toEqual({ kind: 'born', age: 30, approx: false });
+    });
+
     it('Y born and dead during X’s life: together, the length of Y’s life', () => {
         expect(st({ born: '1870', died: '1944' }, { born: '1898', died: '1916' })).toEqual({ kind: 'together', years: 18, approx: false });
     });
