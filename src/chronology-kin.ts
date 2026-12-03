@@ -16,7 +16,7 @@
 import type { StromData, Gender, PersonId } from './types.js';
 import type { Language, StringsType } from './strings.js';
 import type { LifelinePoint } from './timeline.js';
-import { findRelationship } from './kinship.js';
+import { findRelationship, type KinshipTerm } from './kinship.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { yearOf, ageBetween } from './dates.js';
 import { joinAnd } from './strings.js';
@@ -71,16 +71,37 @@ export function kinWordFor(data: StromData, xId: string, yId: string, lang: Lang
     const g = kinG(y.gender);
     if (x.childIds.includes(yId as PersonId) || y.parentIds.includes(xId as PersonId)) return { word: CHILD[g][lang], g };
     if (x.parentIds.includes(yId as PersonId)) return { word: PARENT[g][lang], g };
-    const unions = Object.values(data.partnerships).filter(u =>
-        (u.person1Id === xId && u.person2Id === yId) || (u.person1Id === yId && u.person2Id === xId));
-    if (unions.length) {
-        const own = opts.unionId ? unions.find(u => u.id === opts.unionId) : undefined;
-        const married = own ? own.status === 'married' || own.status === 'divorced'
-            : unions.some(u => u.status === 'married' || u.status === 'divorced');
-        return { word: (married ? SPOUSE : PARTNER)[g][lang], g };
-    }
+    const partner = partnerTerm(data, xId, yId, opts.unionId);
+    if (partner) return { word: partner[lang], g };
     const term = findRelationship(data, xId as PersonId, yId as PersonId)?.term;
     return term ? { word: term[lang], g } : null;
+}
+
+/**
+ * The word for `yId` as `xId`'s partner, in every language: of a marriage
+ * (`unionId`'s, else any of theirs; a divorce ends a marriage) the husband /
+ * wife, of a partnership without one the partner. Null: not partners.
+ */
+export function partnerTerm(data: StromData, xId: string, yId: string, unionId?: string): KinshipTerm | null {
+    const y = data.persons[yId as PersonId];
+    if (!y || xId === yId) return null;
+    const unions = Object.values(data.partnerships).filter(u =>
+        (u.person1Id === xId && u.person2Id === yId) || (u.person1Id === yId && u.person2Id === xId));
+    if (!unions.length) return null;
+    const own = unionId ? unions.find(u => u.id === unionId) : undefined;
+    const married = own ? own.status === 'married' || own.status === 'divorced'
+        : unions.some(u => u.status === 'married' || u.status === 'divorced');
+    return { ...(married ? SPOUSE : PARTNER)[kinG(y.gender)] };
+}
+
+/**
+ * What a relative is to the person in the views of a family (spec 164 §2, §4,
+ * K1.7): the Family section of the detail, the axis' label and its pill. A
+ * partner by `partnerTerm`, as the chronology names them; anyone else by
+ * `findRelationship`.
+ */
+export function familyRelTerm(data: StromData, xId: PersonId, yId: PersonId): KinshipTerm | null {
+    return partnerTerm(data, xId, yId) ?? findRelationship(data, xId, yId)?.term ?? null;
 }
 
 /** The ids of the other people a chronology's point names. */

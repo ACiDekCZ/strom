@@ -6,7 +6,7 @@
  * of unknown sex, the name never declined. Fictional people only.
  */
 import { describe, it, expect } from 'vitest';
-import { kinWordFor, twinNames, childAgeAtDeath, kinPointHtml, kinCoupleEventHtml, kinNamesHtml, kinFamilyHtml, type KinRowCtx } from '../chronology-kin.js';
+import { kinWordFor, familyRelTerm, twinNames, childAgeAtDeath, kinPointHtml, kinCoupleEventHtml, kinNamesHtml, kinFamilyHtml, type KinRowCtx } from '../chronology-kin.js';
 import { computePersonLifeline, type LifelinePoint } from '../timeline.js';
 import { getStringsForLang, type Language } from '../strings.js';
 import type { Gender, Partnership, PartnershipId, PartnershipStatus, Person, PersonId, StromData } from '../types.js';
@@ -102,6 +102,27 @@ describe('kinWordFor (spec 164 §12)', () => {
         expect(kinWordFor(DATA, 'son2', 'dil', 'cs')?.word).toBe('manželka');
         // Two unions with one person: the row's own union decides.
         expect(kinWordFor(DATA, 'son2', 'ptn', 'cs', { unionId: 'u5' })?.word).toBe('partnerka');
+    });
+
+    it('the views of a family name a partner as the chronology does, not "husband / partner" (N1 of 164 U2)', () => {
+        const id = (s: string) => s as PersonId;
+        expect(familyRelTerm(DATA, id('x'), id('hus'))).toEqual({ cs: 'manžel', en: 'husband', de: 'Ehemann', pl: 'mąż' });
+        expect(familyRelTerm(DATA, id('hus'), id('x'))).toEqual({ cs: 'manželka', en: 'wife', de: 'Ehefrau', pl: 'żona' });
+        expect(familyRelTerm(DATA, id('stranger'), id('ptn'))).toEqual({ cs: 'partnerka', en: 'partner', de: 'Partnerin', pl: 'partnerka' });
+        expect(familyRelTerm(DATA, id('ptn'), id('stranger'))).toEqual({ cs: 'partner', en: 'partner', de: 'Partner', pl: 'partner' });
+        // A divorce ends a marriage: still the wife, as the chronology's "Divorced — wife …".
+        expect(familyRelTerm(DATA, id('son2'), id('dil'))?.cs).toBe('manželka');
+        // Unknown sex: the spouse.
+        const d = tree({ a: { first: 'Ctibor', last: 'Lísek', g: 'male' }, b: { first: 'Vratislav', last: 'Kubát' } }, [['v', 'a', 'b', 'married']]);
+        expect(familyRelTerm(d, id('a'), id('b'))).toEqual({ cs: 'choť', en: 'spouse', de: 'Ehepartner', pl: 'małżonek' });
+        // Every language, by sex: the word in a chronology and in the Family section is one.
+        for (const lang of ['cs', 'en', 'de', 'pl'] as Language[]) {
+            for (const [a, b] of [['x', 'hus'], ['hus', 'x'], ['stranger', 'ptn'], ['ptn', 'stranger'], ['x', 'grand'], ['x', 'niece']]) {
+                expect(familyRelTerm(DATA, id(a), id(b))?.[lang]).toBe(kinWordFor(DATA, a, b, lang)?.word);
+            }
+        }
+        // Nobody related.
+        expect(familyRelTerm(DATA, id('x'), id('stranger'))).toBeNull();
     });
 
     it('the others by findRelationship: a grandson, a niece; nobody related → null', () => {

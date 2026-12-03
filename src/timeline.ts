@@ -10,7 +10,8 @@
 import { StromData, Gender, PersonId, LifeEventType, CoupleEventType, PartnershipId, Partnership } from './types.js';
 import { yearOf, parseFlexDate, yearFraction, ageBetween } from './dates.js';
 import { familySet, groupByRing, ringSet, siblingsOf, type FamilyAxes, type FamilyRing, type LineageIndex, type RingGroupKey } from './lineage.js';
-import { findRelationship, type KinshipTerm } from './kinship.js';
+import type { KinshipTerm } from './kinship.js';
+import { familyRelTerm } from './chronology-kin.js';
 import { eventValueIsOnTag, isPosthumousEvent } from './events.js';
 import { isLivingPerson } from './privacy.js';
 import { houseContext, houseOfFact, type HouseContext } from './houses.js';
@@ -1534,7 +1535,7 @@ export function sharedTime(data: StromData, xId: string, yId: string, now: Date 
 export interface TimelineFamilyMember {
     personId: PersonId;
     gender: Gender;
-    /** What the relative is to the person (findRelationship); null: no word found. */
+    /** What the relative is to the person (familyRelTerm); null: no word found. */
     rel: KinshipTerm | null;
     startYear?: number;
     endYear?: number;
@@ -1596,7 +1597,7 @@ function familyMember(
     data: StromData, xId: PersonId, id: PersonId, now: Date,
     relOf?: (xId: PersonId, id: PersonId, compute: () => KinshipTerm | null) => KinshipTerm | null,
 ): TimelineFamilyMember {
-    const compute = (): KinshipTerm | null => findRelationship(data, xId, id)?.term ?? null;
+    const compute = (): KinshipTerm | null => familyRelTerm(data, xId, id);
     const q = data.persons[id];
     const living = isLivingPerson(q, now.getFullYear());
     const shielded = shieldedLiving(q, living);

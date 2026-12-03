@@ -40,8 +40,8 @@ import {
     type SharedTime, type TimelineDetail, type TimelineDetailEntry, type TimelineDetailHistory, type TimelineFamilyMember, type TimelineRow,
 } from '../timeline.js';
 import { FAMILY_RINGS, ringSet, stepRing, type FamilyAxes, type FamilyRing, type RingGroupKey } from '../lineage.js';
-import { findRelationship, type KinshipTerm } from '../kinship.js';
-import { kinPointHtml, kinCoupleEventHtml, kinFamilyHtml, twinNames, type KinRowCtx } from '../chronology-kin.js';
+import type { KinshipTerm } from '../kinship.js';
+import { kinPointHtml, kinCoupleEventHtml, kinFamilyHtml, twinNames, familyRelTerm, type KinRowCtx } from '../chronology-kin.js';
 import { isLivingPerson } from '../privacy.js';
 import { familyRingOf, sanitizeFamilyAxes, type SelectionRef } from '../view-selection-ref.js';
 import type { ViewScope } from '../view-scope.js';
@@ -86,7 +86,7 @@ let familyBack: { personId: PersonId; treeId: string | null; ref: SelectionRef |
 /** A group of the Family section lists this many; "and n more" adds the next ones. */
 const FAM_SHOWN = 12;
 const FAM_MORE = 50;
-/** What a relative is to the person (findRelationship), per content revision. */
+/** What a relative is to the person (familyRelTerm), per content revision. */
 let relCache: { rev: number; map: Map<string, KinshipTerm | null> } = { rev: -1, map: new Map() };
 /** What the panel shows now (nothing drawn again while it stays). */
 let drawnKey = '';
@@ -1073,7 +1073,7 @@ export const timelineDetailMethods = uiModule({
         const byId = axisShared.byId;
         for (const id of ids) {
             if (id === xId || byId.has(id)) continue;
-            const rel = relWord(relOf(xId, id, () => findRelationship(data, xId, id)?.term ?? null));
+            const rel = relWord(relOf(xId, id, () => familyRelTerm(data, xId, id)));
             const t = sharedTime(data, xId, id, now);
             byId.set(id, { rel, text: t ? sharedShort(t, pg) : '' });
         }

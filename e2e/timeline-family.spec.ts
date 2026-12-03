@@ -72,6 +72,8 @@ test.describe('the Family section and the family on the axis, a computer', () =>
         await expect(fam.locator('.tld-fam-g')).toHaveText(['Parents', 'Siblings', 'Partners', 'Children']);
         const jan = fam.locator('.tld-who li', { hasText: 'Jan Lísek' });
         await expect(jan.locator('.tld-who-r')).toHaveText('father');
+        // A husband by the marriage, as the chronology names him; not "husband / partner" (N1 of 164 U2).
+        await expect(fam.locator('.tld-who li', { hasText: 'Karel' }).locator('.tld-who-r')).toHaveText('husband');
         await expect(jan.locator('.tld-who-m')).toContainText('1820–1881');
         // Said without the person's name (K1.5).
         await expect(jan.locator('.tld-with')).toHaveText('died when she was 31');
@@ -350,6 +352,7 @@ test.describe('the shared time on the axis, a phone upright (390, touch)', () =>
             const jan = rowOf(page, 'jan');
             await expect(jan.locator('.tl-name')).toHaveClass(/has-sub/);
             await expect(jan.locator('.tl-with-sub')).toHaveText(lang ? /^Vater · † als sie 31 war$/i : 'father · † when she was 31');
+            await expect(rowOf(page, 'karel').locator('.tl-with-sub')).toHaveText(lang ? /^Ehemann · / : /^husband · /);
             await expect(page.locator('#timeline-container text.tl-with')).toHaveCount(0);
             // The sub line stays in the name's column.
             const outside = await page.locator('#timeline-container .timeline-bar:not(.is-pinned) .tl-with-sub').evaluateAll(subs => subs.filter(s => {

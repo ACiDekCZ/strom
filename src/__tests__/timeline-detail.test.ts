@@ -146,6 +146,14 @@ describe('computeTimelineFamily (spec 164 §2)', () => {
         expect(by.get('gc3' as PersonId)!.shared).toEqual({ kind: 'never' });
     });
 
+    it('a partner by the marriage: the wife, not "wife / partner"; without one the partner (N1 of 164 U2)', () => {
+        const wOf = (d: StromData) => fam(d, 1).rings[0].groups.find(g => g.key === 'partners')!.members[0].rel;
+        expect(wOf(family())).toEqual({ cs: 'manželka', en: 'wife', de: 'Ehefrau', pl: 'żona' });
+        const d = family();
+        (d.partnerships as Record<string, Partnership>)['u1'].status = 'partners';
+        expect(wOf(d)).toEqual({ cs: 'partnerka', en: 'partner', de: 'Partnerin', pl: 'partnerka' });
+    });
+
     it('computes only the rows shown; the group keeps its total', () => {
         let calls = 0;
         const f = fam(family(), 2, { shown: () => 1, relOf: (_x, _y, compute) => { calls++; return compute(); } });
