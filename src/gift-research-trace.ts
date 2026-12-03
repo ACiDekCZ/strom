@@ -154,7 +154,7 @@ interface NameMatcher {
  * Only words starting with a capital count ("mlynář", "will" stay); a whole
  * name of someone the file names as they are stays as it is.
  * - For a cut (`outside`), the living of the whole tree outside it as people
- *   the file leaves out, the whole names of its deceased as they are (spec
+ *   the file leaves out, the names of its deceased (whole and word alone) as they are (spec
  *   163 K1.4: a cut never says more of a living person than the whole tree's
  *   output with the same protection).
  * Approximate: endings from NAME_ENDINGS only, no stem changes beyond a final
@@ -240,10 +240,12 @@ function nameIndex(data: StromData, source: StromData, hidden: readonly { src: P
         for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
         for (const w of wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName)) fileWords.add(w);
     }
-    // The deceased of the whole tree outside the cut: their whole names stay, as in the whole tree's output.
+    // The deceased of the whole tree outside the cut: their whole names stay, and their name words are no one's
+    // secret, as in the whole tree's output ("the farm Lunde" of the deceased Lundes beside a living Lunde).
     for (const p of keptOutside) {
         if (p.isPlaceholder || source.persons[p.id]) continue;
         for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
+        for (const w of wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName)) fileWords.add(w);
     }
     // A word of the name someone of the file carries too (the same word, or its other gender: Mrkvošilová beside
     // Mrkvošil) tells nothing more. Not a case form of another name ("Rose" beside Rosa, Jan beside Jana).
@@ -328,9 +330,35 @@ function scrubNames(text: string, { byFirst, singleOf, formsOf }: NameIndex, ref
             i += hit.n - 1;
             continue;
         }
-        if (singleOf.has(t.key)) put(t.start, t.end, '…', singleOf.get(t.key)!);
+        if (singleOf.has(t.key)) {
+            // "H. Lunde (P0103)": the word is part of a short name before the person's number, replaced with it there.
+            if (shortNameAhead(tokens, i, text, at, refs, formsOf)) continue;
+            put(t.start, t.end, '…', singleOf.get(t.key)!);
+        }
     }
     return out + text.slice(at);
+}
+
+/**
+ * Whether the name word at `i` belongs to a name written short right before
+ * a hidden number in brackets ("H. Lunde (P0103)", "Halvar L. (P0103)"),
+ * which `nameBefore` takes whole with the number (the initial too, not "H. …").
+ */
+function shortNameAhead(
+    tokens: readonly NameToken[], i: number, text: string, at: number, refs: ReadonlyMap<string, NameRef>, formsOf: (word: string) => Set<string>,
+): boolean {
+    for (let j = i + 1; j < tokens.length; j++) {
+        const tk = tokens[j];
+        const between = text.slice(tokens[j - 1].end, tk.start);
+        const ref = refs.get(tk.raw);
+        if (ref && /^\.?\s*\(\s*$/.test(between) && /^\s*\)/.test(text.slice(tk.end))) {
+            const from = nameBefore(tokens, j, text, at, ref.src, formsOf);
+            // Only a name written short (an initial in it); "Will (P0102)" stays the word and the number apart.
+            return from !== null && from <= tokens[i].start && tokens.some((t, k) => k < j && t.start >= from && t.raw.length === 1);
+        }
+        if (!tk.cap || !NAME_GAP.test(between.replace(/^\./, ''))) return false;
+    }
+    return false;
 }
 
 /**

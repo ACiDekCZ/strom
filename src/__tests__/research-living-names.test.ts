@@ -79,6 +79,9 @@ describe('livingNames: the research texts of a protected output', () => {
         expect(scrub('H. Lunde (P0103) still lives; Lunde H. (P0103); T. Lunde (P0101)')).toBe('H. L. still lives; H. L.; T. Lunde (P0101)');
         const omit = livingNames(protect(source, [], LIVING), source, OMITTED);
         expect(omit('H. Lunde (P0103) still lives')).toBe('… still lives');
+        // A surname no one of the file carries: the initial goes with it too, not "S. …".
+        expect(scrub('S. Walsh (P0104) wrote; Walsh S. (P0104)')).toBe('S. W. wrote; S. W.');
+        expect(omit('S. Walsh (P0104) wrote; Walsh S. (P0104); S. Walsh wrote')).toBe('… wrote; …; S. … wrote');
     });
 
     it('a person left out: the whole name as the omitted label, the number as "…"', () => {

@@ -456,6 +456,43 @@ describe('a living person of the tree outside the cut (spec 163 K1.4)', () => {
     });
 });
 
+describe('a cut\'s research texts as the whole tree\'s output with the same protection (spec 163 K1.4)', () => {
+    const MODES = ['initials', 'anonymous', 'minimal', 'omit'] as const;
+    /** Halvar Lunde living, outside the cut by blood; his surname carried by the deceased Lundes outside it too. */
+    function withLivingLunde(note: string): StromData {
+        const d = extendedTree();
+        Object.assign(d.persons[P('halvar')], { birthDate: '1990', deathDate: undefined });
+        d.persons[P('johan')].research!.hypotheses![0].note = note;
+        return d;
+    }
+    const noteOf = (data: StromData): string => data.persons[P('johan')].research!.hypotheses![0].note!;
+
+    it('a name word of the deceased outside the cut stays beside a living person carrying it ("the farm Lunde"): the cut writes what the whole tree writes', () => {
+        const text = 'The farm Lunde lies next to the Berg farm; Lundes and Gudrun; Torvald Lunde, Johan Berg; Halvar went away';
+        const d = withLivingLunde(text);
+        const cut = cutOf();
+        expect(giftCutIds(d, cut).has(P('halvar'))).toBe(false);
+        for (const mode of MODES) {
+            const whole = noteOf(applyOutputPrivacy(structuredClone(d), mode, 2026));
+            expect(whole, mode).toContain('The farm Lunde lies next to the Berg farm');
+            const scoped = noteOf(applyOutputPrivacy(giftCutData(d, cut), mode, 2026, { whole: d }));
+            const gift = noteOf(giftProtectedData(d, cut, { ...defaultGiftPrivacy(), others: mode }, { ...NOW_YEAR, lang: 'en' }));
+            expect(scoped, `export ${mode}`).toBe(whole);
+            expect(gift, `gift ${mode}`).toBe(whole);
+            expect(whole, mode).not.toContain('Halvar');
+        }
+    });
+
+    it('a short name before the number of a person left out of the cut goes with it ("H. Lunde (P0103)" → "…")', () => {
+        const d = withLivingLunde('DNA: H. Lunde (P0103) and Lunde H. (P0103); Halvar L. (P0103); seen');
+        for (const mode of MODES) {
+            const scoped = noteOf(applyOutputPrivacy(giftCutData(d, cutOf()), mode, 2026, { whole: d }));
+            const gift = noteOf(giftProtectedData(d, cutOf(), { ...defaultGiftPrivacy(), others: mode }, { ...NOW_YEAR, lang: 'en' }));
+            for (const text of [scoped, gift]) expect(text, mode).toBe('DNA: … and …; …; seen');
+        }
+    });
+});
+
 describe('the choice is remembered (K1.1) and the same for a batch', () => {
     it('gift memory keeps the choice and the families left out', () => {
         const settings: GiftSettings = {
