@@ -84,6 +84,25 @@ test.describe('family pages file', () => {
         await expect.poll(() => shown(page)).toEqual(['uvod']);
     });
 
+    test('a person page\'s chronology says the relation before the name, muted; the husband and a son of one name by their birth years (spec 164 §12)', async ({ page }) => {
+        const anna = set.personSlug.get(ids.anna)!;
+        await page.goto(`${url}#${anna}`);
+        await expect.poll(() => shown(page)).toEqual([anna]);
+        const rows = page.locator(`[id="${anna}"] .pp-row .pp-t`);
+        await expect(rows.filter({ hasText: 'Sňatek — manžel Josef Fíšek (* 1820)' })).toHaveCount(1);
+        await expect(rows.filter({ hasText: 'Narodil se syn Josef Fíšek (* 1862)' })).toHaveCount(1);
+        await expect(rows.filter({ hasText: 'Zemřel syn Josef Fíšek (* 1862, 1 rok)' })).toHaveCount(1);
+        const died = rows.filter({ hasText: 'Zemřela dcera Rosálie Fíšková (2 roky)' });
+        await expect(died.locator('.ev-rel')).toHaveText(['dcera', '(2 roky)']);
+        // On an own row the relation is muted beside the name (the children's rows are muted whole).
+        const married = rows.filter({ hasText: 'Sňatek — manžel' });
+        const [rel, name] = await Promise.all([
+            married.locator('.ev-rel').first().evaluate(el => getComputedStyle(el).color),
+            married.locator('.pp-link').first().evaluate(el => getComputedStyle(el).color),
+        ]);
+        expect(rel).not.toBe(name);
+    });
+
     test('without the script: the contents of the file first, every page under the other, the folds open', async ({ browser }) => {
         const ctx = await browser.newContext({ javaScriptEnabled: false });
         const page = await ctx.newPage();

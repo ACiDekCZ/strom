@@ -655,6 +655,9 @@ test.describe('family book: the content', () => {
         await expect(book.locator('article.book-family').first()).toBeVisible();
         await expect(book.locator('#book-index')).toBeVisible();
         await expect(book.locator('#book-index h2').first()).toHaveText('Person index');
+        // A chronology's row says the relation before the name, muted (spec 164 §12).
+        await expect(book.locator('.pp-t', { hasText: 'Son Johan Berg born' }).first().locator('.ev-rel')).toHaveText('Son');
+        await expect(book.locator('.pp-t', { hasText: 'Married — wife Maria Lind' })).not.toHaveCount(0);
         await book.close();
     });
 

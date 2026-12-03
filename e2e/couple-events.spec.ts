@@ -205,7 +205,7 @@ test.describe("couple's events", () => {
         const lifeline = page.locator('#pm-lifeline-body');
         await expect(lifeline.locator('.pm-lifeline-row.is-link')).toHaveCount(3);
         const banns = lifeline.locator('.pm-lifeline-row.is-link').first();
-        await expect(banns.locator('.pm-lifeline-desc')).toContainText('Banns — Marie Dvořáková · Dolní Lhota');
+        await expect(banns.locator('.pm-lifeline-desc')).toContainText('Banns — wife Marie Dvořáková · Dolní Lhota');
         await expect(banns.locator('.event-details-line')).toHaveText('witnesses Josef Kříž, Václav Dvořák');
         await expect(lifeline.locator('.pm-lifeline-row.is-link').nth(1).locator('.pm-lifeline-year')).toHaveText('1890–1900');
         await expect(lifeline).not.toContainText('Křest dítěte manželů');
