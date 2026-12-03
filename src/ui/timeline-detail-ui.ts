@@ -36,17 +36,17 @@ import { houseLabel, type TreeHouse } from '../houses.js';
 import { branchSignLines, branchSignsHtml } from '../branch-sign.js';
 import { branchLineText } from '../branch-marker-attrs.js';
 import {
-    computeTimelineDetail, computeTimelineFamily,
+    computeTimelineDetail, computeTimelineFamily, sharedTime,
     type SharedTime, type TimelineDetail, type TimelineDetailEntry, type TimelineDetailHistory, type TimelineFamilyMember, type TimelineRow,
 } from '../timeline.js';
 import { FAMILY_RINGS, ringSet, stepRing, type FamilyAxes, type FamilyRing, type RingGroupKey } from '../lineage.js';
-import type { KinshipTerm } from '../kinship.js';
+import { findRelationship, type KinshipTerm } from '../kinship.js';
 import { familyRingOf, sanitizeFamilyAxes, type SelectionRef } from '../view-selection-ref.js';
 import type { ViewScope } from '../view-scope.js';
 import { clearSelection, getSelection, selectionIds, selectionIndex, selectionText, setSelection } from './view-selection-ui.js';
 import { ringStepperHtml } from './ring-stepper.js';
 import { saveListOptions } from './selection-picker-ui.js';
-import { eventLabelFor, sharedMarkLabel, type TimelineOpenRow } from '../timeline-chart.js';
+import { eventLabelFor, sharedMarkLabel, type TimelineOpenRow, type TimelineSharedTime } from '../timeline-chart.js';
 import { formatFlexDate } from '../dates.js';
 import type { Gender, PersonId } from '../types.js';
 import { menuItemBody, type PersonMenuAction } from './context-menu.js';
@@ -332,6 +332,22 @@ function sharedText(t: SharedTime, g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u'): str
         case 'diedBirthYear': return S.diedBirthYear(g, pg);
     }
 }
+
+/** The shared time as the note beside a relative's line (spec 164 §4): short, without the person's name. */
+function sharedShort(t: SharedTime, pg: 'm' | 'f' | 'u'): string {
+    const S = strings.timeline.shared.short;
+    switch (t.kind) {
+        case 'never': return S.never;
+        case 'bothLiving': return S.bothLiving;
+        case 'together': return t.atLeast ? S.atLeast(t.years) : S.together(t.years, t.approx);
+        case 'born': return t.age < 1 ? S.bornBirthYear(pg) : S.born(pg, t.age, t.approx);
+        case 'died': return S.died(pg, t.age, t.approx);
+        case 'diedBirthYear': return S.diedBirthYear(pg);
+    }
+}
+
+/** The axis' notes of the family's relatives (spec 164 §4), per person; anew when the data, the language, the day or the person change. */
+let axisShared: { key: string; byId: Map<string, { rel: string; text: string }> } = { key: '', byId: new Map() };
 
 /** The relation of `id` to `xId`, cached until the data changes. */
 function relOf(xId: PersonId, id: PersonId, compute: () => KinshipTerm | null): KinshipTerm | null {
@@ -990,6 +1006,35 @@ export const timelineDetailMethods = uiModule({
         ul.children[had]?.querySelector<HTMLElement>('.tld-pl')?.focus({ preventScroll: true });
     },
 
+    /**
+     * A person's family on the axis (spec 164 §4): the window's selection is
+     * their family and the axis shows it (the scope Selection) or highlights
+     * it (This view, the Whole tree). The person, each relative's relation
+     * and shared time in short, the family's people (those without a birth
+     * year get a row at the end, O3); null otherwise.
+     */
+    timelineFamilyShared(): (TimelineSharedTime & { ids: ReadonlySet<PersonId> }) | null {
+        const ref = getSelection().ref;
+        if (ref?.kind !== 'family') return null;
+        if (this.viewScope('timeline') !== 'sel' && !this.timelineHighlightIds()) return null;
+        const ids = selectionIds();
+        const data = DataManager.getData();
+        const xId = ref.personId;
+        if (!ids || !data.persons[xId]) return null;
+        const now = new Date();
+        const key = [xId, DataManager.getContentRevision(), getCurrentLanguage(), now.toDateString()].join('|');
+        if (axisShared.key !== key) axisShared = { key, byId: new Map() };
+        const pg = genderKey(data.persons[xId].gender);
+        const byId = axisShared.byId;
+        for (const id of ids) {
+            if (id === xId || byId.has(id)) continue;
+            const rel = relWord(relOf(xId, id, () => findRelationship(data, xId, id)?.term ?? null));
+            const t = sharedTime(data, xId, id, now);
+            byId.set(id, { rel, text: t ? sharedShort(t, pg) : '' });
+        }
+        return { xId, byId, ids };
+    },
+
     /** The bar shows the family's circle beside the switch: the selection a family, the scope Selection, from 1024 px (spec 164 §3). */
     timelineRingShown(): boolean {
         const ref = getSelection().ref;
@@ -1364,6 +1409,19 @@ export const timelineDetailMethods = uiModule({
             const proof = entry?.proven !== undefined ? (entry.proven ? D.proven : D.unproven) : '';
             return line('tl-hover-t', title) + line('tl-hover-m', meta) + line('tl-hover-m tl-hover-proof', proof);
         }
+        // The time shared with the person whose family is on the axis (spec 164 §4): "father · Marie Lísková: died when she was 31".
+        const shared = TreeRenderer.getTimelineShared();
+        let withLine = '';
+        if (shared && id !== shared.xId && shared.byId.get(id)?.text) {
+            const data = DataManager.getData();
+            const t = sharedTime(data, shared.xId, id);
+            const x = data.persons[shared.xId as PersonId];
+            if (t && x) withLine = strings.timeline.shared.hover(shared.byId.get(id)!.rel, personName(shared.xId), sharedText(t, genderKey(data.persons[id]?.gender), genderKey(x.gender)));
+        }
+        // A row without a birth year (spec 164 O3): what is known.
+        if (r.noBirth) {
+            return line('tl-hover-t', r.name) + line('tl-hover-m', [strings.timeline.noBirth, r.deathYear !== undefined ? `† ${r.deathYear}` : ''].filter(Boolean).join(' · '));
+        }
         // A line: the life, then the age in the year under the pointer.
         const shielded = shieldedPerson(id, r.isLiving);
         const start = r.birthApprox ? T.about(r.startYear) : String(r.startYear);
@@ -1375,7 +1433,7 @@ export const timelineDetailMethods = uiModule({
         const y = at0 === null ? null : Math.round(at0);
         const inLife = y !== null && y >= r.startYear && y <= r.endYear;
         const at = inLife ? D.hoverIn(y!, ageText(y! - r.startYear)) : '';
-        return line('tl-hover-t', r.name) + line('tl-hover-m', life) + line('tl-hover-m', at);
+        return line('tl-hover-t', r.name) + line('tl-hover-m', life) + line('tl-hover-m', at) + line('tl-hover-m', withLine);
     },
 
     closeTimelineDetailSheet(): void {

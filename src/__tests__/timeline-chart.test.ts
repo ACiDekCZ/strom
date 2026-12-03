@@ -490,3 +490,130 @@ describe('the hover card, the keyboard and the pinned layer (spec 128 §5, §6, 
         expect(timelinePinnedIds([], 'a')).toEqual([]);
     });
 });
+
+describe('a person\'s family on the axis: the shared time (spec 164 §4, O3)', () => {
+    // X 1850–1910; a parent 1820–1881 (met), a grandparent 1760–1820 (never met), a living grandchild, a sister without a birth year.
+    const famX = () => data([
+        person('x', 'Mia', 'female', { birthDate: '1850', deathDate: '1910' }),
+        person('p', 'Jan', 'male', { birthDate: '1820', deathDate: '1881' }),
+        person('g', 'Old', 'male', { birthDate: '1760', deathDate: '1820' }),
+        person('k', 'L.', 'male', { birthDate: '1990' }),
+        person('s', 'Rosa', 'female', { deathDate: '1899' }),
+        person('o', 'Other', 'male', { birthDate: '1700' }),
+    ]);
+    const shared = {
+        xId: 'x',
+        byId: new Map([
+            ['p', { rel: 'father', text: '† when she was 31' }],
+            ['g', { rel: 'great-grandfather', text: 'never met' }],
+            ['k', { rel: 'great-great-grandson', text: '' }],
+            ['s', { rel: 'sister', text: '' }],
+        ]),
+    };
+    const famIds = new Set(['x', 'p', 'g', 'k', 's']);
+    const rowOf = (svg: string, id: string): string => {
+        const start = svg.indexOf(`<g class="timeline-bar`, svg.indexOf(`data-person-id="${id}"`) - 200);
+        return svg.slice(start, svg.indexOf('</g>', svg.indexOf(`data-person-id="${id}"`)) + 4);
+    };
+
+    it('the family\'s people without a birth year at the end with no line; the others still left out', () => {
+        const d = famX();
+        const model = computeTimelineModel(d, ['x', 'p', 'g', 'k', 's', 'o', 'nb'], TODAY, { noBirthIds: famIds });
+        expect(model.rows.map(r => r.personId)).toEqual(['o', 'g', 'p', 'x', 'k', 's']);
+        const last = model.rows[model.rows.length - 1];
+        expect(last.noBirth).toBe(true);
+        expect(last.deathYear).toBe(1899);
+        expect(model.omittedCount).toBe(0);
+        // The axis from the dated rows only.
+        expect(model.axis).toEqual({ minYear: 1700, maxYear: TODAY + (10 - TODAY % 10) % 10 });
+        const svg = buildTimelineSvg(model, { esc, width: 1000, rowH: 30, labelW: 160, mode: 'screen', shared });
+        const row = rowOf(svg, 's');
+        expect(row).toContain('<text class="tl-nobirth" x="168.0"');
+        expect(row).toContain('sister · birth year unknown · † 1899');
+        expect(row).not.toContain('tl-bar-rect');
+        expect(row).not.toContain('tl-bar-hit');
+        expect(row).toContain('<span class="tl-yr">–1899</span>');
+        expect(timelineRowAria(last)).toBe('Rosa X, birth year unknown, † 1899, 0 events');
+        // Without the family: left out as before.
+        const plain = computeTimelineModel(d, ['x', 's'], TODAY);
+        expect(plain.rows.map(r => r.personId)).toEqual(['x']);
+        expect(plain.omittedCount).toBe(1);
+    });
+
+    it('a relative\'s line pale but for the years shared, the note beside it; X\'s row as it is; X\'s birth and death across the plot', () => {
+        const d = famX();
+        const model = computeTimelineModel(d, [...famIds], TODAY, { noBirthIds: famIds });
+        const svg = buildTimelineSvg(model, { esc, width: 1000, rowH: 30, labelW: 160, mode: 'screen', shared });
+        const jan = rowOf(svg, 'p');
+        expect(jan).toContain('class="tl-bar-rect is-apart"');
+        expect(jan).toMatch(/<rect x="[\d.]+" y="[\d.]+" width="[\d.]+" height="14" rx="3" fill="#5b7f9e" class="tl-both"\/>/);
+        expect(jan).toContain('<text class="tl-with" x="');
+        expect(jan).toContain('<tspan class="tl-with-r">father</tspan> · † when she was 31</text>');
+        // Never met: pale, no full-colour part.
+        const old = rowOf(svg, 'g');
+        expect(old).toContain('is-apart');
+        expect(old).not.toContain('tl-both');
+        expect(old).toContain('never met');
+        // A protected living person: no note (spec 151).
+        expect(rowOf(svg, 'k')).not.toContain('tl-with');
+        // X's row: no pale line, no note.
+        const x = rowOf(svg, 'x');
+        expect(x).not.toContain('is-apart');
+        expect(x).not.toContain('tl-with');
+        // The lines of X's birth and death under the rows, their tags on the ruler.
+        expect(svg.match(/<line class="tl-ref"/g)).toHaveLength(2);
+        expect(svg.indexOf('class="tl-refs"')).toBeLessThan(svg.indexOf('class="timeline-bar'));
+        expect(svg).toContain('text-anchor="start">* 1850</text>');
+        expect(svg).toContain('text-anchor="end">† 1910</text>');
+        // The years shared start at X's birth line.
+        const refX = Number(/<line class="tl-ref" x1="([\d.]+)"/.exec(svg)![1]);
+        const bothX = Number(/<rect x="([\d.]+)"[^>]*class="tl-both"/.exec(jan)![1]);
+        expect(bothX).toBeCloseTo(refX, 1);
+    });
+
+    it('the note left of the line when it does not fit after it; none when it fits neither side', () => {
+        const d = data([
+            person('x', 'Mia', 'female', { birthDate: '1850', deathDate: '1910' }),
+            person('y', 'Late', 'male', { birthDate: '1900', deathDate: '2000' }),
+        ]);
+        const model = computeTimelineModel(d, ['x', 'y'], TODAY);
+        const sh = { xId: 'x', byId: new Map([['y', { rel: 'grandson', text: '* when she was 50' }]]) };
+        const svg = buildTimelineSvg(model, { esc, width: 800, rowH: 30, labelW: 160, mode: 'screen', shared: sh });
+        expect(rowOf(svg, 'y')).toContain('text-anchor="end">');
+        const narrow = buildTimelineSvg(model, { esc, width: 330, rowH: 30, labelW: 160, mode: 'screen', shared: sh });
+        expect(rowOf(narrow, 'y')).not.toContain('tl-with');
+    });
+
+    it('a phone: the note under the name, none on the plot', () => {
+        const d = famX();
+        const model = computeTimelineModel(d, [...famIds], TODAY, { noBirthIds: famIds });
+        const svg = buildTimelineSvg(model, { esc, width: 390, rowH: 28, labelW: 96, mode: 'screen', shared, narrow: true });
+        const jan = rowOf(svg, 'p');
+        expect(jan).toContain('class="tl-name has-sub"');
+        expect(jan).toContain('<span class="tl-with-sub">father · † when she was 31</span>');
+        expect(jan).not.toContain('<text class="tl-with"');
+        expect(rowOf(svg, 'k')).not.toContain('tl-with-sub');
+    });
+
+    it('a living person: only the birth across the plot; the ruler\'s years near a tag give way', () => {
+        const d = data([
+            person('x', 'Mia', 'female', { birthDate: '1955' }),
+            person('y', 'Ada', 'female', { birthDate: '1930', deathDate: '2001' }),
+        ]);
+        const model = computeTimelineModel(d, ['x', 'y'], TODAY);
+        const svg = buildTimelineSvg(model, { esc, width: 1000, rowH: 30, labelW: 160, mode: 'screen', shared: { xId: 'x', byId: new Map([['y', { rel: 'mother', text: '† when she was 46' }]]) } });
+        expect(svg.match(/<line class="tl-ref"/g)).toHaveLength(1);
+        expect(svg).toContain('>* 1955</text>');
+        expect(svg).not.toContain('>† ');
+        expect(svg).toMatch(/class="tl-tick" opacity="0">1960</);
+        expect(svg).toMatch(/class="tl-tick">1930</);
+    });
+
+    it('the person of the family pinned first, then the focused one; once when they are the same', () => {
+        const rows = [{ personId: 'a' }, { personId: 'b' }, { personId: 'c' }];
+        expect(timelinePinnedIds(rows, 'c', null, 'b')).toEqual(['b', 'c']);
+        expect(timelinePinnedIds(rows, 'b', null, 'b')).toEqual(['b']);
+        expect(timelinePinnedIds(rows, null, null, 'c')).toEqual(['c']);
+        expect(timelinePinnedIds(rows, 'c', 'b', 'b')).toEqual(['c']);
+    });
+});

@@ -8134,8 +8134,12 @@ class TreeRendererClass {
         const lifeId = this.timelineDetail?.personId ?? (this.timelineFocusShown ? this.focusPersonId : null);
         // The history row of the whole timeline (spec 121 §1): kept while the rows and the data stay, the focus only its line.
         const history = getUI().timelineHistoryAll(ids, lifeId);
+        // A person's family on the axis (spec 164 §4): the time each relative shared with them; their people without a birth year at the end (O3).
+        const family = getUI().timelineFamilyShared();
         // The events' houses in their tooltips (spec 030 §12).
-        const model = computeTimelineModel(DataManager.getData(), ids, todayYear, { houses: true, ...(history ? { history } : {}) });
+        const model = computeTimelineModel(DataManager.getData(), ids, todayYear, {
+            houses: true, ...(history ? { history } : {}), ...(family ? { noBirthIds: family.ids } : {}),
+        });
         getUI().setTimelineHistoryDrawn(model.history?.events ?? [], model.rows.map(r => r.personId), model.history);
         // The window's selection highlighted with This view or the Whole tree (11a·2).
         const selection = getUI().timelineHighlightIds();
@@ -8160,7 +8164,8 @@ class TreeRendererClass {
                 plotW: Math.max(40, W - LABEL_W - 16), axis: { from: shown.minYear, to: shown.maxYear }, rowH: ROW_H, narrow: isMobile,
             })
             : null;
-        const pinnedIds = this.timelineFocusShown ? timelinePinnedIds(model.rows, this.focusPersonId, openId) : [];
+        // The person whose family is on the axis on top, then the focused one (spec 164 §4, spec 128 §6).
+        const pinnedIds = timelinePinnedIds(model.rows, this.timelineFocusShown ? this.focusPersonId : null, openId, family?.xId);
 
         // The on-screen SVG is built by the shared pure builder (screen mode:
         // CSS classes + foreignObject labels). The poster reuses the same
@@ -8189,6 +8194,7 @@ class TreeRendererClass {
             // The keyboard's row (spec 128 §10): the open detail's, else the one last focused.
             kbdId: openId ?? this.timelineKbdId,
             detailPanelId: 'tl-detail',
+            shared: family ? { xId: family.xId, byId: family.byId } : null,
             // The pinned row stays under the bar while the rows scroll (spec 128 §6): a wide screen.
             sticky: !isMobile && pinnedIds.length > 0,
         };
@@ -8216,6 +8222,11 @@ class TreeRendererClass {
     /** The Timeline's model as last drawn (its rows, the history row); null: not drawn. */
     getTimelineModel(): TimelineModel | null {
         return this.timelineDraw?.model ?? null;
+    }
+
+    /** The family's shared time as last drawn (spec 164 §4); null: none on the axis. */
+    getTimelineShared(): TimelineSvgOptions['shared'] {
+        return this.timelineDraw?.opts.shared ?? null;
     }
 
     /** The person whose detail is open on the Timeline, the point a dot opened (null: none). */
@@ -8447,7 +8458,8 @@ class TreeRendererClass {
     zoomTimelineToLife(id: PersonId): void {
         const d = this.timelineDraw;
         const row = d?.model.rows.find(r => r.personId === id);
-        if (!d || !row) return;
+        // A row without a birth year has no life to zoom to (spec 164 O3).
+        if (!d || !row || row.noBirth) return;
         const v = lifeTimelineView(row.startYear, row.endYear, d.model.axis);
         this.setTimelineView({ from: v.minYear, to: v.maxYear });
     }

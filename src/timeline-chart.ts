@@ -158,7 +158,25 @@ export interface TimelineSvgOptions {
      * moves it under the view's bar while the rows scroll.
      */
     sticky?: boolean;
+    /**
+     * A person's family on the axis (spec 164 §4, screen only): the time each
+     * relative shared with the person X — their line pale but for the years
+     * shared, a note beside it (a phone: under the name), X's birth and end as
+     * lines across the plot.
+     */
+    shared?: TimelineSharedTime | null;
 }
+
+/** A person's family on the axis (spec 164 §4): the person and each relative's relation and shared time. */
+export interface TimelineSharedTime {
+    /** The person X the family is of. */
+    xId: string;
+    /** Each relative: the relation to X, the shared time in short ('' none: a protected living person, no birth year). */
+    byId: ReadonlyMap<string, { rel: string; text: string }>;
+}
+
+/** The note beside a relative's line (spec 164 §4): 11 px, an estimate from the 10.5 px event labels. */
+const WITH_FS = 11;
 
 /** The plot's clip of a zoomed axis (spec 128 §7): the lines end at its edges. */
 const CLIP_ID = 'tl-clip';
@@ -389,6 +407,7 @@ function truncate(text: string, max: number): string {
 
 /** The "start–end" year label for a row (living / open-ended / closed). */
 export function rowYears(r: TimelineRow): string {
+    if (r.noBirth) return r.deathYear !== undefined ? `–${r.deathYear}` : '';
     return r.isLiving ? `${r.startYear}–` : r.endKnown ? `${r.startYear}–${r.endYear}` : `${r.startYear}–?`;
 }
 
@@ -541,14 +560,24 @@ function sharedMarkSvg(g: SharedMarkGeom, spot: SharedLabelSpot | null, rows: re
  * while it is the open row, not when it is absent, and not when it is itself
  * the first row (a small tree would show it twice).
  */
-export function timelinePinnedIds(rows: readonly { personId: string }[], focusId: string | null | undefined, openId?: string | null): string[] {
-    if (!focusId || focusId === openId) return [];
-    if (!rows.some(r => r.personId === focusId) || rows[0]?.personId === focusId) return [];
-    return [focusId];
+export function timelinePinnedIds(
+    rows: readonly { personId: string }[], focusId: string | null | undefined, openId?: string | null, refId?: string | null,
+): string[] {
+    const out: string[] = [];
+    // The person whose family is on the axis first (spec 164 §4), then the focused one (once).
+    for (const id of [refId, focusId]) {
+        if (!id || id === openId || out.includes(id)) continue;
+        if (!rows.some(r => r.personId === id) || rows[0]?.personId === id) continue;
+        out.push(id);
+    }
+    return out;
 }
 
 export function timelineRowAria(r: TimelineRow): string {
     const T = strings.timeline.detail;
+    if (r.noBirth) {
+        return [r.name, strings.timeline.noBirth, r.deathYear !== undefined ? `† ${r.deathYear}` : '', T.events(r.events.length)].filter(Boolean).join(', ');
+    }
     const life = r.birthApprox ? T.rowBornAbout(r.startYear) : r.isLiving ? `${r.startYear}–` : r.endKnown ? `${r.startYear}–${r.endYear}` : `${r.startYear}–?`;
     const age = r.isLiving || r.endKnown ? T.age(Math.max(0, r.endYear - r.startYear)) : '';
     return [r.name, life, r.isLiving ? T.rowLiving : '', age, T.events(r.events.length)].filter(Boolean).join(', ');
@@ -557,12 +586,21 @@ export function timelineRowAria(r: TimelineRow): string {
 /** SVG for one timeline row (name label + life-bar + event dots). */
 function rowSvg(
     r: TimelineRow, y: number, opts: TimelineSvgOptions, xOf: (y: number) => number, marked: ReadonlySet<string> = new Set(),
-    plot: { x0: number; pxPerYear: number; x1?: number; zoomed?: boolean; detail?: TimelineDetailLevel } = { x0: opts.labelW, pxPerYear: Infinity },
+    plot: {
+        x0: number; pxPerYear: number; x1?: number; zoomed?: boolean; detail?: TimelineDetailLevel;
+        /** The life of the person whose family is on the axis (spec 164 §4): the years shared are of it. */
+        xLife?: { start: number; end: number } | null;
+    } = { x0: opts.labelW, pxPerYear: Infinity },
     state: { open?: TimelineOpenRow; pinned?: boolean; kbd?: boolean; taken?: readonly { x1: number; x2: number }[] } = {},
 ): string {
     const { esc, rowH, labelW, width: rowWidth, mode } = opts;
     const barY = y + (rowH - 14) / 2;
     const x1 = xOf(r.startYear), x2 = xOf(r.endYear);
+    // A relative of the person whose family is on the axis (spec 164 §4): what they shared, the relation.
+    const sh = mode === 'screen' && opts.shared && r.personId !== opts.shared.xId ? opts.shared.byId.get(r.personId) ?? null : null;
+    const withText = sh ? [sh.rel, sh.text].filter(Boolean).join(' · ') : '';
+    // A phone says it under the name (no room on the plot); not on the open row (its meta stands there).
+    const subText = sh && opts.narrow && !state.open && !r.noBirth && sh.text ? withText : '';
     const w = Math.max(2, x2 - x1);
     const color = r.gender === 'female'
         ? (opts.femaleColor ?? FALLBACK_FEMALE)
@@ -638,8 +676,11 @@ function rowSvg(
             ? `<span class="branch-sign-slot"${lineText ? ` title="${esc(lineText)}"` : ''}>${branchSignsHtml(lines, signs.marker, signs.numbered)}</span>`
             : '';
         label = `<foreignObject x="2" y="${y}" width="${labelW - 6}" height="${rowH}">`
-            + `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name">`
-            + `${slot}<span class="tl-nm">${nameEsc}</span> <span class="tl-yr">${yearsEsc}</span></div></foreignObject>`;
+            + (subText
+                ? `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name has-sub">`
+                    + `${slot}<span class="tl-nm">${nameEsc}</span> <span class="tl-with-sub">${esc(subText)}</span></div></foreignObject>`
+                : `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name">`
+                    + `${slot}<span class="tl-nm">${nameEsc}</span>${yearsEsc ? ` <span class="tl-yr">${yearsEsc}</span>` : ''}</div></foreignObject>`);
     }
 
     const h = open ? open.height : rowH;
@@ -649,7 +690,7 @@ function rowSvg(
             + `<rect class="tl-open-line" x="0" y="${y + h - 2}" width="${labelW - 4}" height="2"/>`
         : '';
     // The line's own target (spec 128 §1): its row high, 4 px past both ends; the rest of the row is no click.
-    const hit = mode === 'screen'
+    const hit = mode === 'screen' && !r.noBirth
         ? `<rect class="tl-bar-hit" x="${(x1 - 4).toFixed(1)}" y="${y}" width="${(w + 8).toFixed(1)}" height="${rowH}" fill="transparent"/>`
         : '';
     const chart = open
@@ -660,7 +701,7 @@ function rowSvg(
     const zoomed = !!plot.zoomed;
     const px1 = plot.x1 ?? rowWidth - PAD_R;
     let cuts = '';
-    if (zoomed) {
+    if (zoomed && !r.noBirth) {
         const end = r.isLiving ? x2 + 7 : x2;
         if (x1 < plot.x0 - 0.5 && end > plot.x0) cuts += `<path class="tl-cut" d="M${(plot.x0 + 1).toFixed(1)} ${barY} l-4 5 4 5"/>`;
         if (end > px1 + 0.5 && x1 < px1) cuts += `<path class="tl-cut" d="M${(px1 - 1).toFixed(1)} ${barY} l4 5 -4 5"/>`;
@@ -668,10 +709,48 @@ function rowSvg(
     // The events' words beside their dots (spec 128 §7): where they fit, none on a dimmed row.
     const level = mode === 'screen' ? plot.detail ?? 'dots' : 'dots';
     const dimmed = highlight === ' search-dim' || selected === ' evidence-dim';
-    const lblTexts = level === 'dots' || dimmed ? '' : rowLabelsSvg(r, opts, xOf, level, marked, barY, { x0: plot.x0, x1: px1 }, state.taken ?? []);
-    const plotPart = hit
-        + `<rect x="${x1.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="14" rx="3" fill="${color}" class="tl-bar-rect"/>`
-        + `${fade}${arrow}${dots}${localSvg(r, opts, xOf, y, barY, x1, x1 + w, plot)}${lblTexts}${chart}`;
+    // The years shared with the person X (spec 164 §4): the line pale, those years in full colour, the note beside it.
+    let apart = '', both = '', withSvg = '';
+    let withBox: { x1: number; x2: number } | null = null;
+    if (sh && !r.noBirth) {
+        apart = ' is-apart';
+        const xl = plot.xLife;
+        if (xl) {
+            const from = Math.max(r.startYear, xl.start), to = Math.min(r.endYear, xl.end);
+            if (to >= from) {
+                const bx1 = xOf(from), bx2 = xOf(to);
+                both = `<rect x="${bx1.toFixed(1)}" y="${barY}" width="${Math.max(2, bx2 - bx1).toFixed(1)}" height="14" rx="3" fill="${color}" class="tl-both"/>`;
+            }
+        }
+        // A protected living person's row says nothing (spec 151, §10): no shared time, no note.
+        if (sh.text && !opts.narrow) {
+            const tw = (opts.measureEvent ?? estimateEventWidth)(withText) * WITH_FS / 10.5;
+            const after = x2 + (r.isLiving ? 8 : 0) + 6;
+            const before = x1 - 6;
+            const ty = (barY + 11).toFixed(1);
+            const body = sh.rel ? `<tspan class="tl-with-r">${esc(sh.rel)}</tspan>${sh.text ? ` · ${esc(sh.text)}` : ''}` : esc(sh.text);
+            if (after >= plot.x0 && after + tw <= px1) {
+                withSvg = `<text class="tl-with" x="${after.toFixed(1)}" y="${ty}">${body}</text>`;
+                withBox = { x1: after, x2: after + tw };
+            } else if (before - tw >= plot.x0 && before <= px1) {
+                withSvg = `<text class="tl-with" x="${before.toFixed(1)}" y="${ty}" text-anchor="end">${body}</text>`;
+                withBox = { x1: before - tw, x2: before };
+            }
+        }
+    }
+    const taken = withBox ? [...(state.taken ?? []), withBox] : state.taken ?? [];
+    const lblTexts = level === 'dots' || dimmed || r.noBirth ? '' : rowLabelsSvg(r, opts, xOf, level, marked, barY, { x0: plot.x0, x1: px1 }, taken);
+    let plotPart: string;
+    if (r.noBirth) {
+        // No birth year (spec 164 O3): no line, the relation and what is known at the plot's start.
+        const T = strings.timeline;
+        const text = [sh?.rel ?? '', T.noBirth, r.deathYear !== undefined ? `† ${r.deathYear}` : ''].filter(Boolean).join(' · ');
+        plotPart = `<text class="tl-nobirth" x="${(plot.x0 + 8).toFixed(1)}" y="${(barY + 11).toFixed(1)}">${esc(text)}</text>${chart}`;
+    } else {
+        plotPart = hit
+            + `<rect x="${x1.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="14" rx="3" fill="${color}" class="tl-bar-rect${apart}"/>`
+            + `${both}${fade}${arrow}${dots}${localSvg(r, opts, xOf, y, barY, x1, x1 + w, plot)}${lblTexts}${withSvg}${chart}`;
+    }
     // The keyboard (spec 128 §10): a row a stop of its own with its name, life and events said; the pinned copies none.
     let kbd = '';
     if (mode === 'screen' && !state.pinned) {
@@ -685,7 +764,7 @@ function rowSvg(
         + band + ring
         + `<rect x="0" y="${y}" width="${rowWidth}" height="${rowH}" class="tl-rowhit" fill="transparent"/>`
         + label
-        + panGroup(plotPart, zoomed)
+        + (r.noBirth ? plotPart : panGroup(plotPart, zoomed))
         + `${cuts}</g>`;
 }
 
@@ -833,7 +912,7 @@ export function buildTimelineOverlaySvg(o: TimelineOverlayOptions): { over: stri
     const inView = (y: number): boolean => y >= o.view.minYear - 1e-6 && y <= o.view.maxYear + 1e-6;
     const lineTop = TOP - 4;
     const ageAt = (year: number): string => o.rows.map(({ row: r, top }) => {
-        if (year < r.startYear) return '';
+        if (r.noBirth || year < r.startYear) return '';
         const y = (o.rowsTop + top + o.rowH / 2 + 4).toFixed(1);
         const x = (xOf(year) + 4).toFixed(1);
         if (year > r.endYear) {
@@ -948,6 +1027,25 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     const pxPerYear = plotW / Math.max(1e-6, shown.maxYear - shown.minYear);
     const detail = mode === 'screen' ? opts.detail ?? timelineDetailLevel(pxPerYear) : 'dots';
 
+    // A person's family on the axis (spec 164 §4): their birth and end as lines across the plot, tagged on the ruler.
+    const xRow = mode === 'screen' && opts.shared ? model.rows.find(r => r.personId === opts.shared!.xId && !r.noBirth) ?? null : null;
+    const xLife = xRow ? { start: xRow.startYear, end: xRow.endYear } : null;
+    const refs: { x: number; tag: string; end: boolean }[] = [];
+    if (xRow) {
+        refs.push({ x: xOf(xRow.startYear), tag: `* ${xRow.startYear}`, end: false });
+        // A living person's line goes on, an unknown end is no year: only the birth.
+        if (!xRow.isLiving && xRow.endKnown) refs.push({ x: xOf(xRow.endYear), tag: `† ${xRow.endYear}`, end: true });
+    }
+    const measureTag = opts.measureEvent ?? estimateEventWidth;
+    // A year of the ruler closer than 38 px to a tag gives way to it.
+    const tagCenters = refs.map(f => f.end ? f.x - 3 - measureTag(f.tag) / 2 : f.x + 3 + measureTag(f.tag) / 2);
+    const tickHidden = (x: number): string => tagCenters.some(c => Math.abs(c - x) < 38) ? ' opacity="0"' : '';
+    const refTags = refs.length
+        ? panGroup(`<g class="tl-refs-tags" aria-hidden="true">${refs.map(f =>
+            `<text class="tl-ref-tag" x="${(f.end ? f.x - 3 : f.x + 3).toFixed(1)}" y="${TOP - 14}" text-anchor="${f.end ? 'end' : 'start'}">${opts.esc(f.tag)}</text>`).join('')}</g>`,
+        zoomed, CLIP_AXIS_ID)
+        : '';
+
     // Labels only as dense as they fit; decade lines unless they would merge
     // into a solid band, then only at the labels; zoomed in, fives and single years (minor lines).
     const labelStep = axisLabelStep(shown, plotW);
@@ -959,8 +1057,13 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
         const x = xOf(yr).toFixed(1);
         return `<line x1="${x}" y1="${TOP - 6}" x2="${x}" y2="${H}" class="tl-grid${yr % 10 === 0 ? '' : ' tl-grid--minor'}"/>`
             + (yr % labelStep === 0
-                ? `<text x="${x}" y="${TOP - 14}" text-anchor="middle" class="tl-tick">${yr}</text>` : '');
-    }).join(''), zoomed, CLIP_AXIS_ID);
+                ? `<text x="${x}" y="${TOP - 14}" text-anchor="middle" class="tl-tick"${tickHidden(xOf(yr))}>${yr}</text>` : '');
+    }).join(''), zoomed, CLIP_AXIS_ID)
+        // Under the rows: the person's birth and end across the plot (spec 164 §4).
+        + (refs.length
+            ? panGroup(`<g class="tl-refs" aria-hidden="true">${refs.map(f =>
+                `<line class="tl-ref" x1="${f.x.toFixed(1)}" x2="${f.x.toFixed(1)}" y1="${TOP - 6}" y2="${H}"/>`).join('')}</g>`, zoomed)
+            : '');
 
     // A shared event of two rows or more: one mark instead of the rows' dots, drawn over them (spec 085 §2e).
     // A window of rows (a long timeline): the rows in it, the marks over them.
@@ -994,7 +1097,7 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
         });
     }
     // Local history on the lines (spec 121 §8): below 1.5 px per year one symbol per line.
-    const plot = { x0: plotX0, x1: plotX0 + plotW, pxPerYear: zoomed ? pxPerYear : plotW / Math.max(1, model.axis.maxYear - model.axis.minYear), zoomed, detail };
+    const plot = { x0: plotX0, x1: plotX0 + plotW, pxPerYear: zoomed ? pxPerYear : plotW / Math.max(1, model.axis.maxYear - model.axis.minYear), zoomed, detail, xLife };
     let rowsSvg = '';
     pinned.forEach((r, j) => { rowsSvg += rowSvg(r, TOP + j * ROW_H, opts, xOf, new Set(), plot, { pinned: true }); });
     // The keyboard's stop (spec 128 §10): the row asked for while it is drawn, else the first drawn.
@@ -1040,7 +1143,8 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     let sticky = '';
     if (mode === 'screen' && opts.sticky) {
         const ticks = panGroup(axisTicks(shown, Math.min(10, gridStep)).filter(yr => yr % labelStep === 0).map(yr =>
-            `<text x="${xOf(yr).toFixed(1)}" y="${TOP - 14}" text-anchor="middle" class="tl-tick">${yr}</text>`).join(''), zoomed, CLIP_AXIS_ID);
+            `<text x="${xOf(yr).toFixed(1)}" y="${TOP - 14}" text-anchor="middle" class="tl-tick"${tickHidden(xOf(yr))}>${yr}</text>`).join(''), zoomed, CLIP_AXIS_ID)
+            + refTags;
         const stH = TOP - 4 + pinned.length * ROW_H;
         let pins = '';
         pinned.forEach((r, j) => { pins += rowSvg(r, TOP - 4 + j * ROW_H, opts, xOf, new Set(), plot, { pinned: true }); });
@@ -1051,7 +1155,7 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     // On screen the rows and the history clusters are the reader's to reach (spec 128 §10); the poster is a picture.
     const role = mode === 'screen' ? `role="group" aria-label="${opts.esc(strings.timeline.segment)}"` : 'role="img"';
     return `<svg class="timeline-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ${role}>`
-        + `${style}${defs}${grid}${rows}${histRow}${sticky}</svg>`;
+        + `${style}${defs}${grid}${rows}${histRow}${refTags}${sticky}</svg>`;
 }
 
 // ==================== TIMELINE POSTER ====================

@@ -5337,6 +5337,8 @@ const stringsEN = {
         wedding: 'Marriage',
         empty: 'No people with a known birth year',
         omitted: (n: number) => `${n} ${n === 1 ? 'person' : 'people'} without a birth year not shown`,
+        /** A row of the family on the axis with no birth year (spec 164 O3), at the end with no line. */
+        noBirth: 'birth year unknown',
         /** The view's bar (spec 098 §11a): the rows drawn; with the selection highlighted. */
         rows: (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`,
         rowsHighlighted: (n: number) => `${n} ${n === 1 ? 'person' : 'people'} · selection highlighted`,
@@ -5431,6 +5433,19 @@ const stringsEN = {
             bornBirthYear: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `born in the year ${pg === 'f' ? 'she was' : pg === 'm' ? 'he was' : 'they were'} born`,
             never: 'never met',
             bothLiving: 'both living',
+            /** The note beside a relative's line on the axis (spec 164 §4): short, an age is the person's. */
+            short: {
+                together: (n: number, approx: boolean) => `${approx ? '~' : ''}${n} ${n === 1 ? 'yr' : 'yrs'} together`,
+                atLeast: (n: number) => `at least ${n} ${n === 1 ? 'yr' : 'yrs'} together`,
+                died: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `† when ${pg === 'f' ? 'she was' : pg === 'm' ? 'he was' : 'they were'} ${approx ? '~' : ''}${n}`,
+                born: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `* when ${pg === 'f' ? 'she was' : pg === 'm' ? 'he was' : 'they were'} ${approx ? '~' : ''}${n}`,
+                diedBirthYear: (pg: 'm' | 'f' | 'u') => `† in ${pg === 'f' ? 'her' : pg === 'm' ? 'his' : 'their'} birth year`,
+                bornBirthYear: (pg: 'm' | 'f' | 'u') => `* in ${pg === 'f' ? 'her' : pg === 'm' ? 'his' : 'their'} birth year`,
+                never: 'never met',
+                bothLiving: 'both living',
+            },
+            /** The hover card of a relative's line: "father · Marie Lísková: died when she was 31". */
+            hover: (rel: string, name: string, text: string) => `${rel ? `${rel} · ` : ''}${name}: ${text}`,
         },
         /** The detail's actions (spec 128 §3). */
         actions: {
@@ -19577,6 +19592,7 @@ const stringsCZ: StringsType = {
         wedding: 'Sňatek',
         empty: 'Žádné osoby se známým rokem narození',
         omitted: (n: number) => `${n} ${plural('cs', n, 'osoba', 'osoby', 'osob')} bez roku narození ${plural('cs', n, 'není zobrazena', 'nejsou zobrazeny', 'není zobrazeno')}`,
+        noBirth: 'rok narození neznámý',
         rows: (n: number) => `${n} ${plural('cs', n, 'osoba', 'osoby', 'osob')}`,
         rowsHighlighted: (n: number) => `${n} ${plural('cs', n, 'osoba', 'osoby', 'osob')} · výběr zvýrazněn`,
         ring: {
@@ -19657,6 +19673,17 @@ const stringsCZ: StringsType = {
             bornBirthYear: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `${(g === 'f' ? 'narodila se' : g === 'm' ? 'narodil se' : 'narodil(a) se')} v roce ${(pg === 'f' ? 'jejího' : pg === 'm' ? 'jeho' : 'jejího/jeho')} narození`,
             never: 'nepotkali se',
             bothLiving: 'žijí spolu dodnes',
+            short: {
+                together: (n: number, approx: boolean) => `spolu ${approx ? '~' : ''}${nCs(n, 'rok', 'roky', 'let')}`,
+                atLeast: (n: number) => `spolu nejméně ${nCs(n, 'rok', 'roky', 'let')}`,
+                died: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `† když ${pg === 'f' ? 'jí' : pg === 'm' ? 'mu' : 'mu/jí'} ${plural('cs', n, 'byl', 'byly', 'bylo')} ${approx ? '~' : ''}${n}`,
+                born: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `* když ${pg === 'f' ? 'jí' : pg === 'm' ? 'mu' : 'mu/jí'} ${plural('cs', n, 'byl', 'byly', 'bylo')} ${approx ? '~' : ''}${n}`,
+                diedBirthYear: (pg: 'm' | 'f' | 'u') => `† v roce ${pg === 'f' ? 'jejího' : pg === 'm' ? 'jeho' : 'jejího/jeho'} narození`,
+                bornBirthYear: (pg: 'm' | 'f' | 'u') => `* v roce ${pg === 'f' ? 'jejího' : pg === 'm' ? 'jeho' : 'jejího/jeho'} narození`,
+                never: 'nepotkali se',
+                bothLiving: 'oba žijí',
+            },
+            hover: (rel: string, name: string, text: string) => `${rel ? `${rel} · ` : ''}${name}: ${text}`,
         },
         actions: {
             page: 'Stránka osoby',
@@ -33498,6 +33525,7 @@ const stringsDE: StringsType = {
         wedding: 'Heirat',
         empty: 'Keine Personen mit bekanntem Geburtsjahr',
         omitted: (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'} ohne Geburtsjahr nicht angezeigt`,
+        noBirth: 'Geburtsjahr unbekannt',
         rows: (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'}`,
         rowsHighlighted: (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'} · Auswahl hervorgehoben`,
         ring: {
@@ -33576,6 +33604,17 @@ const stringsDE: StringsType = {
             bornBirthYear: (_g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `geboren ${(pg === 'f' ? 'in ihrem Geburtsjahr' : pg === 'm' ? 'in seinem Geburtsjahr' : 'im Geburtsjahr der Person')}`,
             never: 'sind sich nie begegnet',
             bothLiving: 'leben beide noch',
+            short: {
+                together: (n: number, approx: boolean) => `${approx ? '~' : ''}${n} J. gemeinsam`,
+                atLeast: (n: number) => `mind. ${n} J. gemeinsam`,
+                died: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `† als ${pg === 'f' ? 'sie' : pg === 'm' ? 'er' : 'die Person'} ${approx ? '~' : ''}${n} war`,
+                born: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `* als ${pg === 'f' ? 'sie' : pg === 'm' ? 'er' : 'die Person'} ${approx ? '~' : ''}${n} war`,
+                diedBirthYear: (pg: 'm' | 'f' | 'u') => `† ${pg === 'f' ? 'in ihrem' : pg === 'm' ? 'in seinem' : 'im'} Geburtsjahr`,
+                bornBirthYear: (pg: 'm' | 'f' | 'u') => `* ${pg === 'f' ? 'in ihrem' : pg === 'm' ? 'in seinem' : 'im'} Geburtsjahr`,
+                never: 'nie begegnet',
+                bothLiving: 'leben beide',
+            },
+            hover: (rel: string, name: string, text: string) => `${rel ? `${rel} · ` : ''}${name}: ${text}`,
         },
         actions: {
             page: 'Personenseite',

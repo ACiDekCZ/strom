@@ -201,6 +201,32 @@ describe('the shared time said (spec 164 §2, K1.5)', () => {
     });
 });
 
+describe('the shared time beside a line on the axis (spec 164 §4)', () => {
+    afterEach(() => setLanguage('en'));
+
+    it('short notes in four languages as the design says them, impersonal', () => {
+        const want: Record<'en' | 'cs' | 'de' | 'pl', string[]> = {
+            en: ['18 yrs together', '† when she was 31', '* when he was ~4', '† in her birth year', 'never met', 'at least 2 yrs together', 'birth year unknown'],
+            cs: ['spolu 18 let', '† když jí bylo 31', '* když mu byly ~4', '† v roce jejího narození', 'nepotkali se', 'spolu nejméně 2 roky', 'rok narození neznámý'],
+            de: ['18 J. gemeinsam', '† als sie 31 war', '* als er ~4 war', '† in ihrem Geburtsjahr', 'nie begegnet', 'mind. 2 J. gemeinsam', 'Geburtsjahr unbekannt'],
+            pl: ['razem 18 lat', '† gdy miała 31', '* gdy miał ~4', '† w roku jej urodzenia', 'nie spotkali się', 'razem co najmniej 2 lata', 'rok urodzenia nieznany'],
+        };
+        const banned: Record<string, RegExp> = {
+            cs: /\b(vy|vás|váš|vaše|ty|tvůj|tvoje)\b|osobě/i, en: /\b(you|your)\b/i, de: /\b(Sie|Ihr|Ihre|du|dein)\b/, pl: /\b(ty|twój|pan|pani)\b/i,
+        };
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const S = strings.timeline.shared.short;
+            expect([S.together(18, false), S.died('f', 31, false), S.born('m', 4, true), S.diedBirthYear('f'), S.never, S.atLeast(2), strings.timeline.noBirth]).toEqual(want[lang]);
+            const all = [S.bothLiving, S.bornBirthYear('u'), S.died('u', 1, false), strings.timeline.shared.hover('otec', 'Marie Lísková', 'x')];
+            for (const t of [...want[lang], ...all]) {
+                expect(t, `${lang}: ${t}`).toBeTruthy();
+                expect(banned[lang].test(t), `${lang}: ${t}`).toBe(false);
+            }
+        }
+    });
+});
+
 describe('timelineRowTops / timelineRowAt', () => {
     it('stacks the rows, the open one taller, the pinned ones on top', () => {
         expect(timelineRowTops(4, 28)).toEqual([0, 28, 56, 84, 112]);

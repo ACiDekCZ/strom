@@ -151,7 +151,7 @@ export const timelineZoomMethods = uiModule({
             ?? TreeRenderer.getTimelineDetail()?.personId ?? null;
         const row = rowId ? model.rows.find(r => r.personId === rowId) : undefined;
         const view = TreeRenderer.getTimelineView();
-        const mid = row ? (row.startYear + row.endYear) / 2 : undefined;
+        const mid = row && !row.noBirth ? (row.startYear + row.endYear) / 2 : undefined;
         if (mid !== undefined && (!view || (mid >= view.from && mid <= view.to))) return mid;
         return undefined;
     },

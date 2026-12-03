@@ -826,6 +826,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         wedding: 'Ślub',
         empty: 'Brak osób o znanym roku urodzenia',
         omitted: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')} bez roku urodzenia ${plPl(n, 'nie jest wyświetlana', 'nie są wyświetlane', 'nie jest wyświetlanych')}`,
+        noBirth: 'rok urodzenia nieznany',
         rows: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')}`,
         rowsHighlighted: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')} · wybór wyróżniony`,
         ring: {
@@ -906,6 +907,17 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             bornBirthYear: (g: 'm' | 'f' | 'u', pg: 'm' | 'f' | 'u') => `${(g === 'f' ? 'urodziła się' : g === 'm' ? 'urodził się' : 'urodził(a) się')} w roku ${(pg === 'f' ? 'jej' : pg === 'm' ? 'jego' : 'jej/jego')} urodzenia`,
             never: 'nie spotkali się',
             bothLiving: 'żyją oboje',
+            short: {
+                together: (n: number, approx: boolean) => `razem ${approx ? '~' : ''}${nPl(n, 'rok', 'lata', 'lat')}`,
+                atLeast: (n: number) => `razem co najmniej ${nPl(n, 'rok', 'lata', 'lat')}`,
+                died: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `† gdy ${pg === 'f' ? 'miała' : pg === 'm' ? 'miał' : 'miał(a)'} ${approx ? '~' : ''}${n}`,
+                born: (pg: 'm' | 'f' | 'u', n: number, approx: boolean) => `* gdy ${pg === 'f' ? 'miała' : pg === 'm' ? 'miał' : 'miał(a)'} ${approx ? '~' : ''}${n}`,
+                diedBirthYear: (pg: 'm' | 'f' | 'u') => `† w roku ${pg === 'f' ? 'jej' : pg === 'm' ? 'jego' : 'jej/jego'} urodzenia`,
+                bornBirthYear: (pg: 'm' | 'f' | 'u') => `* w roku ${pg === 'f' ? 'jej' : pg === 'm' ? 'jego' : 'jej/jego'} urodzenia`,
+                never: 'nie spotkali się',
+                bothLiving: 'żyją oboje',
+            },
+            hover: (rel: string, name: string, text: string) => `${rel ? `${rel} · ` : ''}${name}: ${text}`,
         },
         actions: {
             page: 'Strona osoby',

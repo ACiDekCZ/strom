@@ -60,6 +60,13 @@ export interface TimelineRow {
     events: TimelineEvent[];
     /** Local history on the line (spec 121 §6), only with the option on; sorted by year. */
     local?: TimelineLocalItem[];
+    /**
+     * A person of the family on the axis without a birth year (spec 164 O3):
+     * a row at the end with no line; `startYear` and `endYear` are NaN,
+     * `deathYear` the year of a known death.
+     */
+    noBirth?: true;
+    deathYear?: number;
 }
 
 export interface TimelineAxis { minYear: number; maxYear: number; }
@@ -172,6 +179,11 @@ export interface TimelineModelOptions {
      * poster of the zoomed slice only); the rows stay all of the scope's.
      */
     axis?: TimelineAxis;
+    /**
+     * The people of a person's family on the axis (spec 164 O3): those of
+     * them without a birth year get a row at the end (`noBirth`), not left out.
+     */
+    noBirthIds?: ReadonlySet<string>;
 }
 
 /** Round down / up to the enclosing decade so the axis has tidy gridlines. */
@@ -186,6 +198,7 @@ export function computeTimelineModel(
     data: StromData, personIds: string[], todayYear: number, opts: TimelineModelOptions = {},
 ): TimelineModel {
     const rows: TimelineRow[] = [];
+    const undated: TimelineRow[] = [];
     let omittedCount = 0;
 
     // The house of an event's place and address (spec 030 §12), the tree's streets read at the first address.
@@ -214,7 +227,25 @@ export function computeTimelineModel(
         const p = data.persons[id as keyof typeof data.persons];
         if (!p || p.isPlaceholder) continue;
         const startYear = yearOf(p.birthDate);
-        if (startYear === null) { omittedCount++; continue; }
+        if (startYear === null) {
+            if (!opts.noBirthIds?.has(id)) { omittedCount++; continue; }
+            const deathYear = yearOf(p.deathDate);
+            const living = isLivingPerson(p, todayYear);
+            undated.push({
+                personId: id,
+                name: shownNameOrEmpty(p),
+                ...(shownNameFull(p) !== shownNameOrEmpty(p) && shownNameOrEmpty(p) ? { fullName: shownNameFull(p) } : {}),
+                gender: p.gender,
+                startYear: NaN,
+                endYear: NaN,
+                isLiving: living,
+                endKnown: living || deathYear !== null,
+                events: [],
+                noBirth: true,
+                ...(deathYear !== null && !living ? { deathYear } : {}),
+            });
+            continue;
+        }
 
         const deathYear = yearOf(p.deathDate);
         const living = isLivingPerson(p, todayYear);
@@ -262,17 +293,20 @@ export function computeTimelineModel(
         return p ? `${p.firstName} ${p.lastName}`.trim() : '';
     };
     rows.sort((a, b) => a.startYear - b.startYear || bare(a.personId).localeCompare(bare(b.personId)) || a.personId.localeCompare(b.personId));
+    // The family's people without a birth year at the end, by name (spec 164 O3).
+    undated.sort((a, b) => bare(a.personId).localeCompare(bare(b.personId)) || a.personId.localeCompare(b.personId));
+    const history = opts.history ? timelineHistoryRow(opts.history, rows) : undefined;
+    const dated = rows.length;
+    rows.push(...undated);
 
     const shared = sharedTimelineMarks(rows);
 
     let minYear = Infinity, maxYear = -Infinity;
-    for (const r of rows) {
-        minYear = Math.min(minYear, r.startYear);
-        maxYear = Math.max(maxYear, r.endYear);
+    for (let i = 0; i < dated; i++) {
+        minYear = Math.min(minYear, rows[i].startYear);
+        maxYear = Math.max(maxYear, rows[i].endYear);
     }
     if (!isFinite(minYear)) { minYear = todayYear; maxYear = todayYear; }
-
-    const history = opts.history ? timelineHistoryRow(opts.history, rows) : undefined;
 
     return {
         axis: opts.axis && opts.axis.maxYear > opts.axis.minYear
