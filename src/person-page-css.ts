@@ -333,6 +333,8 @@ button.pp-chip, a.pp-chip { cursor: pointer; }
 .pp-row--part .pp-mk { color: var(--text-faint); }
 .pp-row--part .pp-t { border-bottom: 1px dashed var(--border); }
 .pp-part-role { font-weight: 500; color: var(--text-light); }
+/* The relation to the person in the timeline's rows (spec 164 §12): muted, the text's font, before the name. */
+.pp .ev-rel { color: var(--text-light); font-family: var(--font-sans); font-weight: 400; }
 .pp .pp-part-open { font: inherit; font-weight: 500; color: var(--text-light); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
 @media (hover: hover) { .pp .pp-part-open:hover { color: var(--primary); } }
 .pp-no-history .pp-row--hist, .pp-no-history .pp-legend, .pp-no-history .pp-legend-kinds, .pp-no-kids .pp-row--kid { display: none; }

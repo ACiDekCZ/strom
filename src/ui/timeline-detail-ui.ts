@@ -41,6 +41,8 @@ import {
 } from '../timeline.js';
 import { FAMILY_RINGS, ringSet, stepRing, type FamilyAxes, type FamilyRing, type RingGroupKey } from '../lineage.js';
 import { findRelationship, type KinshipTerm } from '../kinship.js';
+import { kinPointHtml, kinCoupleEventHtml, kinFamilyHtml, twinNames, type KinRowCtx } from '../chronology-kin.js';
+import { isLivingPerson } from '../privacy.js';
 import { familyRingOf, sanitizeFamilyAxes, type SelectionRef } from '../view-selection-ref.js';
 import type { ViewScope } from '../view-scope.js';
 import { clearSelection, getSelection, selectionIds, selectionIndex, selectionText, setSelection } from './view-selection-ui.js';
@@ -48,7 +50,7 @@ import { ringStepperHtml } from './ring-stepper.js';
 import { familyRuleWords } from './family-axes-dialog.js';
 import { saveListOptions } from './selection-picker-ui.js';
 import { eventLabelFor, sharedMarkLabel, type TimelineOpenRow, type TimelineSharedTime } from '../timeline-chart.js';
-import { formatFlexDate } from '../dates.js';
+import { formatFlexDate, yearOf } from '../dates.js';
 import type { Gender, PersonId } from '../types.js';
 import { menuItemBody, type PersonMenuAction } from './context-menu.js';
 import { ensurePageCss } from './person-page-ui.js';
@@ -226,30 +228,35 @@ function yearsText(start: number | undefined, end: number | undefined, estimated
     return living ? `${s}–` : end !== undefined ? `${s}–${end}` : s;
 }
 
-/** The text of a person's own point in the chronology (the names as links). */
-function pointText(e: TimelineDetailEntry): string {
+/** How the detail writes the relation to the person in its chronology (spec 164 §12): its texts, its links, the twin names. */
+function kinCtx(d: TimelineDetail): KinRowCtx {
+    const data = DataManager.getData();
+    const points = d.chronology.flatMap(e => (e.point ? [e.point] : []));
+    const family = d.chronology.flatMap(e => (e.family ? [e.family.personId] : []));
+    const year = new Date().getFullYear();
+    return {
+        data, xId: d.personId, lang: getCurrentLanguage(), S: strings, esc,
+        twins: twinNames(points, data, family),
+        nameHtml: (id, name) => personLink(id, name),
+        shielded: id => {
+            const p = DataManager.getPerson(id as PersonId);
+            return !!p && shieldedPerson(id, isLivingPerson(p, year));
+        },
+    };
+}
+
+/** The text of a person's own point in the chronology (the names as links, another person with the relation, spec 164 §12). */
+function pointText(e: TimelineDetailEntry, k: KinRowCtx): string {
     const pt = e.point!;
     const pm = strings.personModal;
-    const who = pt.relatedName ? personLink(pt.relatedId, pt.relatedName) : '';
-    const fill = (fn: (s: string) => string, html: string): string => fn('\u0000').split('\u0000').map(esc).join(html);
+    const kin = kinPointHtml(k, pt);
+    if (kin !== null) return kin;
     switch (pt.kind) {
         case 'birth': return esc(pm.lifelineBorn);
         case 'death': return esc(pm.lifelineDied);
-        case 'marriage': return who ? fill(pm.lifelineMarried, who) : esc(pm.lifelineMarriedUnknown);
-        case 'divorce':
-            if (pt.unmarried) return who ? fill(pm.lifelineRelationEnded, who) : esc(pm.lifelineRelationEndedUnknown);
-            return who ? fill(pm.lifelineDivorced, who) : esc(pm.lifelineDivorcedUnknown);
-        case 'child': return who ? fill(pm.lifelineChild, who) : esc(pm.lifelineChildUnknown);
-        case 'childEvent': {
-            const types = pm.lifelineChildEventTypes;
-            const what = pt.childEvent === 'divorce' && pt.unmarried ? types.relationEnded : types[pt.childEvent ?? 'death'];
-            return esc(pm.lifelineChildEvent('\u0000', '\u0001')).replace('\u0000', who || '?').replace('\u0001', esc(what));
-        }
-        case 'coupleEvent': {
-            const label = esc(coupleEventLabelIn({ type: pt.coupleType ?? 'custom', customLabel: pt.customLabel }));
-            return who ? pm.lifelinePartnerEvent('\u0000', '\u0001').split('\u0000').map(s => s.split('\u0001').map(esc).join(who)).join(label) : label;
-        }
-        case 'participation': return who || esc(pt.relatedName ?? '');
+        case 'coupleEvent':
+            return kinCoupleEventHtml(k, pt, esc(coupleEventLabelIn({ type: pt.coupleType ?? 'custom', customLabel: pt.customLabel })));
+        case 'participation': return pt.relatedName ? personLink(pt.relatedId, pt.relatedName) : '';
         default: {
             const label = lifeEventLabel({ type: pt.eventType ?? 'custom', customLabel: pt.customLabel });
             return esc(pt.detail ? `${label}: ${pt.detail}` : label);
@@ -257,14 +264,21 @@ function pointText(e: TimelineDetailEntry): string {
     }
 }
 
-/** A family point seen from the person: "brother Petr born", "sister Ludmila died (17 years)". */
-function familyText(e: TimelineDetailEntry): string {
+/** A family point seen from the person: "brother Petr born", "sister Ludmila died (17 years)"; the relation word muted (spec 164 §12). */
+function familyText(e: TimelineDetailEntry, k: KinRowCtx): string {
     const f = e.family!;
     const D = strings.timeline.detail;
     const fn = f.event === 'birth'
         ? D.famBirth[f.rel as keyof typeof D.famBirth] ?? D.famBirth.sibling
         : D.famDeath[f.rel];
-    const text = fn('\u0000').split('\u0000').map(esc).join(personLink(f.personId, f.name));
+    const text = kinFamilyHtml(esc, fn('\u0000'), personLink(f.personId, f.name));
+    // A name two people of the chronology carry: the birth year with the age, muted (as the kin rows).
+    const p = DataManager.getPerson(f.personId as PersonId);
+    const year = p && k.twins.has(f.name) && !k.shielded?.(f.personId) ? yearOf(p.birthDate) : null;
+    if (year !== null) {
+        const pm = strings.personModal;
+        return `${text} <span class="ev-rel">${esc(pm.kinTwin(year, f.age !== undefined ? D.age(f.age) : undefined))}</span>`;
+    }
     return f.age !== undefined ? `${text} (${esc(D.age(f.age))})` : text;
 }
 
@@ -286,12 +300,13 @@ function chronologyHtml(d: TimelineDetail, ev: { year: number; type?: string } |
     // A dot whose type matches no row marks the first own point of its year.
     const exact = d.chronology.some(e => isClicked(e, ev, false));
     let marked = false;
+    const k = kinCtx(d);
     return `<ol class="tld-evs">${d.chronology.map(e => {
         const on = !marked && isClicked(e, ev, !exact);
         if (on) marked = true;
         const age = e.age !== undefined ? esc(D.ageShort(e.age)) : '';
         const cls = `tld-ev${e.family ? ' tld-ev--fam' : ''}${on ? ' is-on' : ''}`;
-        const text = e.family ? familyText(e) : pointText(e);
+        const text = e.family ? familyText(e, k) : pointText(e, k);
         const meta: string[] = [];
         if (e.point?.place) meta.push(esc(e.point.place));
         if (e.proven !== undefined) {

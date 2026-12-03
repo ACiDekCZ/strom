@@ -667,7 +667,6 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         legend: { region: 'Historia regionu', place: 'Historia miejsca', local: 'Ze źródeł' },
         seg: { before: 'Przed ślubem', married: 'Od ślubu', after: 'Po śmierci' },
         ev: { birthBaptism: 'Urodzenie i chrzest', deathBurial: 'Śmierć i pochówek' },
-        evc: { deathBurial: 'śmierć i pochówek' },
         detail: {
             baptism: (d: string) => `chrzest ${d}`,
             burial: (d: string) => `pochówek ${d}`,

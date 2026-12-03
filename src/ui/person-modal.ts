@@ -66,6 +66,7 @@ import { suggestMarriedSurname, MarriedSurnameSuggestion } from '../married-sugg
 import { isValidDateInput, normalizeDateInput, formatDateForInput, yearOf } from '../dates.js';
 import { autoGrowAll } from './autogrow.js';
 import { computePersonLifeline, LifelinePoint } from '../timeline.js';
+import { kinPointHtml, kinCoupleEventHtml, twinNames, type KinRowCtx } from '../chronology-kin.js';
 import { lifelineGlyph } from '../lifeline-glyphs.js';
 import { buildLineages, rodLabels, RodId } from '../lineage.js';
 import { familyFirstNames, familyHasWindowPage } from '../family-pages.js';
@@ -1171,8 +1172,14 @@ export const personModalMethods = uiModule({
         const focusKey = (document.activeElement as HTMLElement | null)?.closest?.('#pm-lifeline-body [data-hfocus]')?.getAttribute('data-hfocus');
         // An address at a house of the tree is the link to the house (spec 030 §5).
         const houseOf = this.eventHouseFinder();
+        // Another person's row says what they are to the person (spec 164 §12).
+        const data = DataManager.getData();
+        const kin: KinRowCtx = {
+            data, xId: id, lang: getCurrentLanguage(), S: strings, esc: t => this.escapeHtml(t),
+            twins: twinNames(points, data), nameHtml: (pid, name) => this.lifelinePersonHtml(name, pid),
+        };
         const rows = points.map(pt => {
-            const desc = this.lifelineDescription(pt);
+            const desc = this.lifelineDescription(pt, kin);
             let extra = eventDetailLineHtml(pt.details, true, address => {
                 const house = houseOf(pt.place, address);
                 return house ? this.houseLinkHtml(house, address) : null;
@@ -1333,36 +1340,21 @@ export const personModalMethods = uiModule({
         if (head) head.setAttribute('aria-expanded', String(!collapsed));
     },
 
-    /** Localized description (HTML, escaped) for one life-timeline point. */
-    lifelineDescription(pt: LifelinePoint): string {
+    /** Localized description (HTML, escaped) for one life-timeline point; another person with the relation (spec 164 §12). */
+    lifelineDescription(pt: LifelinePoint, kin: KinRowCtx): string {
         const pm = strings.personModal;
         const place = this.lifelinePlaceHtml(pt.place);
-        const who = pt.relatedName ? this.lifelinePersonHtml(pt.relatedName, pt.relatedId) : '';
+        const text = kinPointHtml(kin, pt);
+        if (text !== null) return `${text}${pt.kind === 'child' ? '' : place}`;
         switch (pt.kind) {
             case 'birth':
                 return `${pm.lifelineBorn}${place}`;
             case 'death':
                 return `${pm.lifelineDied}${place}`;
-            case 'marriage':
-                return `${pt.relatedName ? pm.lifelineMarried(who) : pm.lifelineMarriedUnknown}${place}`;
-            case 'divorce':
-                if (pt.unmarried) {
-                    return `${pt.relatedName ? pm.lifelineRelationEnded(who) : pm.lifelineRelationEndedUnknown}${place}`;
-                }
-                return `${pt.relatedName ? pm.lifelineDivorced(who) : pm.lifelineDivorcedUnknown}${place}`;
-            case 'child':
-                return pt.relatedName ? pm.lifelineChild(who) : pm.lifelineChildUnknown;
-            case 'childEvent': {
-                // "Marie Nováková: marriage · Praha" — the child named first.
-                const types = pm.lifelineChildEventTypes;
-                const what = pt.childEvent === 'divorce' && pt.unmarried ? types.relationEnded
-                    : types[pt.childEvent ?? 'death'];
-                return `${pm.lifelineChildEvent((who || '?'), what)}${place}`;
-            }
             case 'coupleEvent': {
-                // "Banns — Marie Dvořáková · Dolní Lhota"; witnesses and house go below.
+                // "Banns — wife Marie Dvořáková · Dolní Lhota"; witnesses and house go below.
                 const label = this.escapeHtml(coupleEventLabel({ type: pt.coupleType ?? 'custom', customLabel: pt.customLabel }));
-                return `${pt.relatedName ? pm.lifelinePartnerEvent(label, who) : label}${place}`;
+                return `${kinCoupleEventHtml(kin, pt, label)}${place}`;
             }
             default: {
                 const label = pt.eventType === 'custom'

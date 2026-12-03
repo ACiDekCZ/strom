@@ -157,6 +157,8 @@ a { color: inherit; }
 .pp-fig figcaption { font-size: 9.5pt; color: #4a4438; }
 .pp-link { all: unset; }
 .pp-more-kids { color: #4a4438; }
+/* The relation to the person in the timeline's rows (spec 164 §12): the notes' muted colour. */
+.ev-rel { color: #4a4438; font-weight: 400; }
 ${PERSON_PAGE_CHART_CSS}
 .pp-chart { font-family: ${SANS}; }
 /* The chart's legend: its items apart (the app's page spaces them under .pp, which the book has not). */

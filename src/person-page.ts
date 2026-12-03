@@ -17,6 +17,7 @@ import { unionPhotoCaption } from './union-photo.js';
 import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo, FactStatus } from './types.js';
 import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForText, textPrivacyMode } from './privacy.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
+import { kinPointHtml, kinCoupleEventHtml, kinNamesHtml, twinNames, type KinRowCtx } from './chronology-kin.js';
 import {
     computePersonHistory, HistoryPayload, PersonHistoryEnv, LifelineHistoryItem, historySourceLabel, interleaveHistory, residencePoints, HISTORY_KINDS,
 } from './history.js';
@@ -1062,6 +1063,8 @@ interface Ctx {
     book?: { people: boolean };
     /** The page's record excerpts, for the set's image registry (built on first use). */
     clips?: Set<string>;
+    /** How the timeline's rows say the relation to the person (spec 164 §12), set with the rows. */
+    kin?: KinRowCtx;
 }
 
 interface ImgEntry {
@@ -2588,28 +2591,26 @@ function detailsLine(c: Ctx, pt: LifelinePoint, merged?: LifelinePoint): string 
     return `<details class="pp-dtx"><summary><span class="pp-dt">${line}</span><span class="pp-more">${esc(P.more)} ▸</span></summary></details>`;
 }
 
+/** How the rows of `points` say the relation to the person (spec 164 §12): the page's language and links, the twin names. */
+function kinCtxOf(c: Ctx, points: readonly LifelinePoint[]): KinRowCtx {
+    return {
+        data: c.tree, xId: c.person.id, lang: c.page.lang, S: c.S, esc,
+        twins: twinNames(points, c.tree),
+        nameHtml: (id, name) => personLink(c, esc(nameOf(c, id as PersonId) || name), id as PersonId),
+        shielded: id => shielded(c, id as PersonId),
+    };
+}
+
 function rowText(c: Ctx, pt: LifelinePoint, merged?: LifelinePoint): string {
     const { S, P } = c;
     const pm = S.personModal;
     const place = pt.place ? ` <span class="pp-place">· ${placeLink(c, pt.place)}</span>` : '';
-    const who = pt.relatedName ? personLink(c, esc(nameOf(c, pt.relatedId as PersonId) || pt.relatedName), pt.relatedId as PersonId) : '';
-    const fill = (fn: (s: string) => string, html: string) => fn('\u0000').split('\u0000').map(esc).join(html);
+    const kin = c.kin ?? kinCtxOf(c, [pt]);
+    const text = kinPointHtml(kin, pt, !!merged);
+    if (text !== null) return `${text}${pt.kind === 'child' ? '' : place}`;
     switch (pt.kind) {
         case 'birth': return `${esc(merged ? P.ev.birthBaptism : pm.lifelineBorn)}${place}`;
         case 'death': return `${esc(merged ? P.ev.deathBurial : pm.lifelineDied)}${place}`;
-        case 'marriage': return `${who ? fill(pm.lifelineMarried, who) : esc(pm.lifelineMarriedUnknown)}${place}`;
-        case 'divorce':
-            if (pt.unmarried) return `${who ? fill(pm.lifelineRelationEnded, who) : esc(pm.lifelineRelationEndedUnknown)}${place}`;
-            return `${who ? fill(pm.lifelineDivorced, who) : esc(pm.lifelineDivorcedUnknown)}${place}`;
-        case 'child': return who ? fill(pm.lifelineChild, who) : esc(pm.lifelineChildUnknown);
-        case 'childEvent': {
-            const types = pm.lifelineChildEventTypes;
-            const what = merged ? P.evc.deathBurial
-                : pt.childEvent === 'divorce' && pt.unmarried ? types.relationEnded : types[pt.childEvent ?? 'death'];
-            const name = `<strong>${who || '?'}</strong>`;
-            const text = pm.lifelineChildEvent('\u0000', '\u0001');
-            return esc(text).replace('\u0000', name).replace('\u0001', esc(what)) + place;
-        }
         case 'participation': {
             const part = pt.participation;
             if (!part) return '';
@@ -2621,11 +2622,12 @@ function rowText(c: Ctx, pt: LifelinePoint, merged?: LifelinePoint): string {
                     + (part.ownerPersonId ? ` data-pp-owner="${esc(part.ownerPersonId)}"` : ` data-pp-union="${esc(part.partnershipId ?? '')}"`)
                     + ` title="${esc(S.events.derivedOpen(derivedEventWord(part, S), part.subjects.map(pid => nameOf(c, pid)).filter(Boolean).join(', ')))}">${role}</button>`
                 : `<span class="pp-part-role">${role}</span>`;
-            return `${head} ${participationNames(c, part)}${place}`;
+            // A relative the event is of: the relation before the name (spec 164 §12).
+            return `${head} ${kinNamesHtml(kin, part.subjects)}${place}`;
         }
         case 'coupleEvent': {
             const label = esc(coupleEventLabelIn({ type: pt.coupleType ?? 'custom', customLabel: pt.customLabel }, S));
-            return `${who ? pm.lifelinePartnerEvent('\u0000', '\u0001').split('\u0000').map(s => s.split('\u0001').map(esc).join(who)).join(label) : label}${place}`;
+            return `${kinCoupleEventHtml(kin, pt, label)}${place}`;
         }
         default: {
             const label = lifeEventLabel({ type: pt.eventType ?? 'custom', customLabel: pt.customLabel }, S);
@@ -2781,6 +2783,7 @@ function timelineHtml(c: Ctx): string {
     const segs = personPageTimeline(points, page.history, {
         childEvents: page.groups.childEvents, history: page.groups.history, living: page.living.has(person.id),
     });
+    c.kin = kinCtxOf(c, points);
     if (!segs.length) return '';
     let marriageNo = 0;
     const rowHtml = (r: PersonPageTimelineRow): string => {
@@ -2877,6 +2880,7 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
     const points = computePersonLifeline(page.tree, page.personId, { childEvents: false });
     const hist = o.historyMax > 0 ? page.history.slice(0, o.historyMax) : [];
     let segs = personPageTimeline(points, hist, { childEvents: false, history: hist.length > 0, living: page.living.has(c.person.id) });
+    c.kin = kinCtxOf(c, points);
     const suffix = new Map<LifelinePoint, string>();
     if (o.rows === 'main') {
         const kids = segs.flatMap(s => s.rows).filter((r): r is Extract<PersonPageTimelineRow, { kind: 'own' }> => r.kind === 'own' && r.point.kind === 'child');
