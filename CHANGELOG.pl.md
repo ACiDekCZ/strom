@@ -4,6 +4,13 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.36.0
+
+*Ta wersja jest w przygotowaniu; ta sekcja rośnie z każdą wersją testową.*
+
+- **Rodowód do dalszych badań**: *Podarować rodowód* i *Eksport › Rodowód osoby…* oferują *Rozszerzony – także osoby spoza drzewa do dalszych badań*, gdy badania znalazły rodziny, które nie są jeszcze połączone z drzewem. Przychodzą z hipotezą, jak się łączą, w podglądzie są przerywane i można je pominąć rodzina po rodzinie. Biorą je tylko pliki do dalszych badań: aplikacja z danymi, *Wyślij rodzinie*, kopia zapasowa JSON i GEDCOM, który zachowuje hipotezę badań także jako notatkę; książka, strony, wachlarz, plakat i tabela pokazują rodowód bez zmian.
+- **Żyjący w tekstach badań**: chroniony wynik chroni teraz żyjących także w tekstach hipotez badań: imiona i numery chronionych osób żyjących są w nich zastępowane tak samo jak w reszcie pliku, więc taki tekst już ich nie zdradza.
+
 ## 3.35.0
 
 *Wydano 2 grudnia 2026.*

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.36.0
+
+*Diese Version ist in Vorbereitung; dieser Abschnitt wächst mit jeder Testversion.*
+
+- **Stammbaum für weitere Forschung**: *Stammbaum verschenken* und *Export › Stammbaum einer Person…* bieten *Erweitert – auch Personen außerhalb des Stammbaums für weitere Forschung*, wenn die Forschung Familien gefunden hat, die noch nicht an den Stammbaum angeschlossen sind. Sie kommen mit der Hypothese ihrer Verbindung, sind in der Vorschau gestrichelt und lassen sich Familie für Familie weglassen. Nur die Dateien für weitere Forschung nehmen sie auf: die App mit Daten, *An Verwandte senden*, die JSON-Sicherung und GEDCOM, das die Hypothese der Forschung auch als Notiz behält; Buch, Seiten, Fächer, Plakat und Tabelle zeigen den Stammbaum unverändert.
+- **Lebende in den Texten der Forschung**: Eine geschützte Ausgabe schützt Lebende jetzt auch in den Texten der Hypothesen der Forschung: Namen und Nummern geschützter lebender Personen werden dort so ersetzt wie in der übrigen Datei, sodass ein solcher Text sie nicht mehr verrät.
+
 ## 3.35.0
 
 *Veröffentlicht am 2. Dezember 2026.*

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.36.0
+
+*Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
+
+- **Rodokmen pro další výzkum**: *Darovat rodokmen* a *Export › Rodokmen osoby…* nabízejí *Rozšířený – i osoby mimo strom pro další výzkum*, když výzkum našel rodiny, které ještě nejsou napojené na strom. Přijdou s hypotézou, jak se napojují, v náhledu jsou přerušovaně a dají se vynechat po jednotlivých rodinách. Berou je jen soubory pro další výzkum: aplikace s daty, *Poslat rodině*, záloha JSON a GEDCOM, který si hypotézu výzkumu ponechá i jako poznámku; kniha, stránky, vějíř, plakát a tabulka mají rodokmen beze změny.
+- **Žijící v textech výzkumu**: chráněný výstup teď chrání žijící i v textech hypotéz výzkumu: jména a čísla chráněných žijících osob se v nich nahradí stejně jako ve zbytku souboru, takže je takový text už neprozradí.
+
 ## 3.35.0
 
 *Vydáno 2. prosince 2026.*
