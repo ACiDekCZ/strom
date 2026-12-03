@@ -127,6 +127,8 @@ interface NewListState {
     nameTouched: boolean;
     given: PersonId[] | null;
     saveRule: PersonListRule | null;
+    /** Save as list of a custom rule (a person's family, spec 164 §7): saved as it is, the builder not shown. */
+    saveCustom: RuleGroup | null;
     pinOut: string;
     openLists: boolean;
     onSaved: ((list: PersonList) => void) | null;
@@ -230,7 +232,8 @@ function defaultName(st: NewListState): string {
             const p = personOf(r.personId);
             return p ? (r.kind === 'ancestors' ? t.new.nameAnc(shownName(p)) : t.new.nameDes(shownName(p))) : '';
         }
-        return '';
+        // A person's family (spec 164 §7).
+        return st.saveCustom ? familyListName(st.saveCustom) : '';
     }
     switch (st.opt) {
         case 'empty': return '';
@@ -250,21 +253,23 @@ function defaultName(st: NewListState): string {
                 return fill ? `${st.origin.name} – ${fill}` : st.origin.name;
             }
             // One Family of a person: "Family – {person}" (by a circle "· circle 2", spec 164 §7); else the name is typed.
-            const items = st.rb?.root.items ?? [];
-            const only = items.length === 1 ? items[0] : null;
-            if (only?.t === 'cond' && only.c === 'family' && only.p.personId && !only.not) {
-                const p = personOf(only.p.personId);
-                const name = t.new.nameFamily(p ? shownName(p) : only.p.personName);
-                return only.p.ring !== undefined ? `${name} · ${strings.timeline.ring.short(only.p.ring)}` : name;
-            }
-            return '';
+            return st.rb ? familyListName(st.rb.root) : '';
         }
     }
 }
 
+/** The name of a rule of one Family of a person: "Family – {person}", by a circle "· circle 2" (spec 164 §7); else ''. */
+function familyListName(root: RuleGroup): string {
+    const only = root.items.length === 1 ? root.items[0] : null;
+    if (only?.t !== 'cond' || only.c !== 'family' || !only.p.personId || only.not) return '';
+    const p = personOf(only.p.personId);
+    const name = strings.lists.new.nameFamily(p ? shownName(p) : only.p.personName);
+    return only.p.ring !== undefined ? `${name} · ${strings.timeline.ring.short(only.p.ring)}` : name;
+}
+
 /** Whether "Keep up to date" can be on (an automatic list needs a rule). */
 function canKeep(st: NewListState): boolean {
-    if (st.mode === 'save') return !!st.saveRule && st.source !== 'search';
+    if (st.mode === 'save') return (!!st.saveRule || !!st.saveCustom) && st.source !== 'search';
     return st.opt !== 'empty';
 }
 
@@ -355,6 +360,7 @@ export const personListNewMethods = uiModule({
             name: opts.name ?? '', nameTouched: opts.name !== undefined,
             given: opts.personIds ? [...opts.personIds] : null,
             saveRule: mode === 'save' ? opts.rule ?? null : null,
+            saveCustom: mode === 'save' && opts.custom ? cloneRuleNode(opts.custom) : null,
             pinOut: opts.pinOut ?? '',
             openLists: opts.openLists ?? true,
             onSaved: opts.onSaved ?? null,
@@ -904,8 +910,12 @@ export const personListNewMethods = uiModule({
     newPersonListSaveHtml(): string {
         const st = state!;
         const t = strings.lists;
-        const n = st.given ? st.given.length : st.saveRule ? ruleCount(st, st.saveRule) : 0;
-        const sentence = st.source === 'table' ? t.save.count(n) : st.source === 'unions' ? t.save.unions(n) : t.persons(n);
+        const index = DataManager.getLineageIndex();
+        const n = st.given ? st.given.length : st.saveRule ? ruleCount(st, st.saveRule)
+            : st.saveCustom ? customPersonIds(index, { v: 1, root: st.saveCustom }, { now: Date.now() }).length : 0;
+        // A custom rule says what it keeps: "17 people · Family: …, circle 2" (spec 164 §7).
+        const sentence = st.source === 'table' ? t.save.count(n) : st.source === 'unions' ? t.save.unions(n)
+            : st.saveCustom ? `${t.persons(n)} · ${customLabel(st.saveCustom, index)}` : t.persons(n);
         let html = `<p class="pln-sentence" data-count="save">${esc(sentence)}</p>`;
         if (st.pinOut) html += `<p class="pln-sentence pln-sentence--warn" role="note">${esc(t.save.pinOut(st.pinOut))}</p>`;
         return html;
@@ -943,7 +953,7 @@ export const personListNewMethods = uiModule({
         // A custom rule: complete, or the reason it cannot be saved yet (in the footer and the button's title).
         const block = st.opt === 'custom' && st.mode !== 'save' ? (st.rb ? ruleBuilderBlock(st.rb) : strings.lists.rules.noConditions) : null;
         const ready = (st.mode === 'edit' || !!name)
-            && (st.mode === 'save' ? (!!st.saveRule || !!st.given)
+            && (st.mode === 'save' ? (!!st.saveRule || !!st.saveCustom || !!st.given)
                 : st.opt === 'custom' ? block === null
                     : st.opt === 'empty' || !!currentRule(st));
         const create = modal.querySelector<HTMLButtonElement>('[data-act="create"]');
@@ -1260,7 +1270,11 @@ export const personListNewMethods = uiModule({
             const typed = st.name.trim();
             if (!typed) return;
             const name = DataManager.suggestPersonListName(typed);
-            if (st.mode === 'save') {
+            if (st.mode === 'save' && st.saveCustom) {
+                // A person's family (spec 164 §7): the same rule, kept up to date or fixed with its people of now.
+                const dynamic = st.dynamic && canKeep(st);
+                list = DataManager.createCustomPersonList({ name, custom: { v: 1, root: cloneRuleNode(st.saveCustom), auto: dynamic } });
+            } else if (st.mode === 'save') {
                 const dynamic = st.dynamic && canKeep(st);
                 list = DataManager.createPersonList({
                     name, dynamic, ...(st.saveRule ? { rule: st.saveRule } : {}),

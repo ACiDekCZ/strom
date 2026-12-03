@@ -535,6 +535,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         edit: 'Edytuj osobę',
         changePortrait: 'Zmień portret…',
         editCrop: 'Edytuj kadr portretu',
+        familySel: 'Rodzina',
+        familySelNote: 'zaznacza rodzinę w widoku, z którego otwarto stronę',
         portrait: 'Portret',
         wholePhoto: 'Całe zdjęcie',
         focus: 'Ustaw w centrum drzewa',

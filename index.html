@@ -17228,12 +17228,12 @@
             font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); list-style: none;
         }
         .sp-selpick .sp-selpick-sh[hidden] { display: none; }
-        .sp-selpick button.sp-selpick-other, .sp-selpick button.sp-selpick-change {
+        .sp-selpick button.sp-selpick-other, .sp-selpick button.sp-selpick-change, .sp-selpick button.sp-selpick-edit {
             min-height: 24px; margin: 0; padding: 0 2px; border: 0; border-radius: var(--r-sm); background: none;
             color: var(--primary); font: inherit; font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer;
         }
-        .sp-selpick button.sp-selpick-change { font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
-        .sp-selpick button.sp-selpick-other:focus-visible, .sp-selpick button.sp-selpick-change:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        .sp-selpick button.sp-selpick-change, .sp-selpick button.sp-selpick-edit { font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+        .sp-selpick button.sp-selpick-other:focus-visible, .sp-selpick button.sp-selpick-change:focus-visible, .sp-selpick button.sp-selpick-edit:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
         .sp-selpick .sp-selpick-none { padding: 6px 8px 10px; font-size: 13px; color: var(--text-faint); list-style: none; }
         .sp-selpick .sp-selpick-none[hidden] { display: none; }
         .sp-selpick .sp-selpick-cur {
@@ -17245,12 +17245,15 @@
         .sp-selpick .sp-selpick-cur-o { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; color: var(--text-light); }
         .sp-selpick .sp-selpick-cur-o b { font-weight: 600; color: var(--text); }
         .sp-selpick .sp-selpick-gen { display: inline-flex; align-items: center; gap: 8px; }
+        /* A person's family (spec 164 §6): the circle control and "Edit…" under the person. */
+        .sp-selpick .sp-selpick-ring { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex: 1 1 100%; min-width: 0; }
+        .sp-selpick .sp-selpick-ring .ring { flex: 1 1 auto; }
         .sp-selpick .sp-selpick-foot { display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--divider); }
         @media (hover: hover) {
-            .sp-selpick button.sp-selpick-other:hover, .sp-selpick button.sp-selpick-change:hover { text-decoration: underline; }
+            .sp-selpick button.sp-selpick-other:hover, .sp-selpick button.sp-selpick-change:hover, .sp-selpick button.sp-selpick-edit:hover { text-decoration: underline; }
         }
         @media (pointer: coarse) {
-            .sp-selpick button.sp-selpick-other, .sp-selpick button.sp-selpick-change { min-height: 44px; padding: 0 6px; }
+            .sp-selpick button.sp-selpick-other, .sp-selpick button.sp-selpick-change, .sp-selpick button.sp-selpick-edit { min-height: 44px; padding: 0 6px; }
             .sp-selpick .sp-selpick-gen .depth-stepper-btn { width: 44px; height: 44px; }
             .sp-selpick .sp-selpick-sh { padding-top: 6px; padding-bottom: 0; }
         }
@@ -39234,8 +39237,12 @@
         .plr-pk, .plr-pc { color: var(--text-light); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
         .plr-places--un .plr-pk { color: var(--text-faint); }
         .plr-plh { margin-top: 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-light); }
-        .plr-quick { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; min-width: 0; }
-        .modal .plr-quick > .sel-opt { height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+        .plr-quick, .plr-ring { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; min-width: 0; }
+        /* The circles of kinship above the quick choices (spec 164 §5); on a circle the up and down steppers are muted. */
+        .plr-ring-l { flex: 1 1 100%; font-size: 12px; color: var(--text-light); }
+        .plr-step.is-muted { background: var(--surface-2); }
+        .plr-step.is-muted .plr-sv { color: var(--text-light); }
+        .modal :is(.plr-quick, .plr-ring) > .sel-opt { height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
         .plr-axes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; flex: 1 1 100%; min-width: 0; margin-top: 2px; }
         .plr-ax { display: contents; }
         .plr-al { font-size: 12.5px; line-height: 30px; color: var(--text-light); white-space: nowrap; }
@@ -39279,10 +39286,10 @@
             .plr-seg > .sel-opt { height: 44px; }
             .modal.pln-modal input.pln-ctl.plr-yr { font-size: 16px; }
             .modal.pln-modal input.pln-ctl:is(.plr-num, .plr-txt, .plr-date) { font-size: 16px; }
-            .modal .plr-quick > .sel-opt { height: 36px; position: relative; }
+            .modal :is(.plr-quick, .plr-ring) > .sel-opt { height: 36px; position: relative; }
             /* The 36 px chips take taps 4 px above and below: 44 px, the rows 8 px apart so no two overlap. */
-            .plr-quick { row-gap: 8px; }
-            .modal .plr-quick > .sel-opt::after { content: ''; position: absolute; inset: -4px 0; }
+            .plr-quick, .plr-ring { row-gap: 8px; }
+            .modal :is(.plr-quick, .plr-ring) > .sel-opt::after { content: ''; position: absolute; inset: -4px 0; }
             .modal label.plr-chk { min-height: 44px; }
             .plr-chk > input, .modal.pln-modal .plr-chk > input[type="checkbox"].pln-ctl { width: 20px; height: 20px; }
             .plr-step { height: 44px; }

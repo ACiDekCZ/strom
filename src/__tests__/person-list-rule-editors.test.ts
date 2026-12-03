@@ -259,6 +259,41 @@ describe('§4 Family of a person: steppers and quick choices', () => {
         // Without a person, the condition waits for one.
         expect(condNeed(newRuleCond('family', { index: ix, focusId: null })!)).toBe('person');
     });
+
+    it('the circles (spec 164 §5): a chip sets the circle, the axes show it muted; any axis leaves it from its approximate axes', () => {
+        const ix = lineageIndexOf(tree());
+        const { ctx, updates } = fakeCtx(ix);
+        const ed = ruleCondEditor('family')!;
+        const f = newRuleCond('family', { index: ix, focusId: id('arvid') }) as Extract<RuleCond, { c: 'family' }>;
+        ed.click!(f, ctl('ring', { v: '2' }), ctx);
+        const r2 = last(updates).cond as typeof f;
+        expect(r2.p).toMatchObject({ ring: 2, up: 2, down: 2, width: 'siblings', spouses: 'none' });
+        const html = ed.paramsHtml(r2, ctx);
+        expect(html).toMatch(/class="plr-ring" role="group"/);
+        expect(html).toMatch(/data-pc="ring" data-v="2"[^>]*aria-pressed="true"/);
+        expect(html).toMatch(/data-pc="ring" data-v="all"[^>]*aria-pressed="false"/);
+        // Up and down muted, "by circle" pressed, no quick choice pressed.
+        expect(html).toMatch(/data-pc="up" data-v="1"[^>]*aria-disabled="true"/);
+        expect(html).toMatch(/data-pc="down" data-v="-1"[^>]*aria-disabled="true"/);
+        expect(html).toMatch(/data-pc="width" data-v="ring"[^>]*aria-pressed="true"/);
+        expect(html).not.toMatch(/data-pc="preset"[^>]*aria-pressed="true"/);
+        // Spouses changed: own axes from circle 3's approximation, the spouses as chosen.
+        const r3 = { ...r2, p: { ...r2.p, ring: 3 as const, spouses: 'families' as const } };
+        ed.click!(r3, ctl('spouses', { v: 'spouses' }), ctx);
+        expect(last(updates).cond.p).toEqual({ personId: 'arvid', personName: 'Arvid Quellmoser', up: 3, via: 'both', down: 3, width: 'cousins', cousins: 1, spouses: 'spouses' });
+        // A width leaves the circle too; a quick choice drops it.
+        ed.click!(r2, ctl('width', { v: 'line' }), ctx);
+        expect(last(updates).cond.p).not.toHaveProperty('ring');
+        ed.click!(r2, ctl('preset', { v: 'ancestors' }), ctx);
+        expect(familyPresetOf(last(updates).cond.p as RuleParamsMap['family'])).toBe('ancestors');
+        expect(last(updates).cond.p).not.toHaveProperty('ring');
+        // The via choice leaves the circle from its axes.
+        expect(ed.change!(r2, ctl('via', { value: 'father' }), ctx)).toMatchObject({ up: 2, down: 2, width: 'siblings', via: 'father' });
+        // The same circle again: no update.
+        const n = updates.length;
+        ed.click!(r2, ctl('ring', { v: '2' }), ctx);
+        expect(updates).toHaveLength(n);
+    });
 });
 
 describe('§3.3 Place and surroundings', () => {
