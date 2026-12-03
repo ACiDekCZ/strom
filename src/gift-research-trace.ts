@@ -40,8 +40,8 @@ function oneLine(s: string | undefined): string {
 const SAME = (text: string): string => text;
 
 /**
- * A word as names compare it: without diacritics and case ("Čermáková" and
- * "Cermakova" alike), the letters with no decomposition spelled plainly.
+ * A word as names compare it: without diacritics and case ("Pětráková" and
+ * "Petrakova" alike), the letters with no decomposition spelled plainly.
  */
 function foldWord(w: string): string {
     return w.normalize('NFD').replace(/\p{M}+/gu, '').toLocaleLowerCase()
@@ -50,7 +50,7 @@ function foldWord(w: string): string {
 
 /**
  * The endings a name takes in a text, after its stem (folded): Czech cases
- * and possessives ("Čermákovi", "Walshová", "Danielův", "Žofiin"), Polish
+ * and possessives ("Pětrákovi", "Walshová", "Danielův", "Žofiin"), Polish
  * and German cases, the English and German genitive "s". Approximate, by design.
  */
 const NAME_ENDINGS = [
@@ -134,7 +134,7 @@ interface NameMatcher {
  * - A given name or a surname alone as "…", unless someone the file names
  *   as they are carries it too, in any of its forms (godmother Eva beside a
  *   living Eva; "the Berg farm" of the deceased Bergs beside a living Berg;
- *   Čermák beside a living Čermáková). A surname the file does not carry
+ *   Pětrák beside a living Pětráková). A surname the file does not carry
  *   ("the Walshes") goes: the family tie tells of the living.
  * Only words starting with a capital count ("mlynář", "will" stay); a whole
  * name of someone the file names as they are stays as it is.
@@ -194,7 +194,7 @@ function nameIndex(data: StromData, source: StromData, hidden: readonly { src: P
         for (const order of wholeNameOrders(p)) if (order.length > 1) matchers.push({ who: null, words: order.map(formsOf), to: null });
         for (const w of wordsOf(p.firstName, p.lastName, p.marriedSurname, p.marriedFirstName)) fileWords.add(w);
     }
-    // A word of the name someone of the file carries too, in any of its forms (Čermák beside Čermáková), tells nothing more.
+    // A word of the name someone of the file carries too, in any of its forms (Pětrák beside Pětráková), tells nothing more.
     const carried = new Set<string>();
     for (const w of fileWords) for (const f of formsOf(w)) carried.add(f);
     const carriedKeys = new Set([...fileWords].map(foldWord));
