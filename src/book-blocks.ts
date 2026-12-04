@@ -848,10 +848,13 @@ export function smallRodsHtml(list: readonly Rod[], ctx: BookCtx): string {
     const B = S.book;
     const items = [...list].sort((a, b) => a.surname.localeCompare(b.surname, ctx.lang)).map(rod => {
         const founder = person(ctx, rod.founderId);
-        const period = rod.period ? (rod.period.from === rod.period.to ? String(rod.period.from) : `${rod.period.from}–${rod.period.to}`) : '';
+        const shown = rodPeriodShown(rod, ctx);
+        const period = shown ? (shown.from === shown.to ? String(shown.from) : `${shown.from}–${shown.to}`) : '';
         const head = [`<strong>${esc(rodLabelOf(ctx, rod.id) || '?')}</strong>`, esc(period), esc(B.persons(rod.realMemberCount))].filter(Boolean).join(' · ');
         const year = founder && !shielded(ctx, rod.founderId) ? (yearOf(founder.birthDate) ?? rod.founderYear) : null;
-        const oldest = founder ? esc(B.smallRodOldest('\u0000', year !== null && year !== undefined ? String(year) : '')).replace('\u0000', bookName(ctx, rod.founderId)) : '';
+        // A name ending with a dot ("J. H.") ends the sentence itself: no second dot (spec 166 B2).
+        const oldest = founder ? esc(B.smallRodOldest('\u0000', year !== null && year !== undefined ? String(year) : ''))
+            .replace('\u0000', bookName(ctx, rod.founderId)).replace(/\.\.$/, '.') : '';
         let linked = '';
         for (const id of rod.memberIds) {
             if (!rodShown(ctx, id)) continue;

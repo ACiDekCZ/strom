@@ -80,4 +80,13 @@ describe('a protected output takes its periods from what it shows (spec 166 B1, 
         }
     });
 
+    it('B2: a small lineage of protected living people shows no years, its oldest person one dot', () => {
+        const full = sheet(book('full'), 'book-small-rods');
+        expect(full).toContain('1944–1988');
+        const shown = sheet(book('initials'), 'book-small-rods');
+        expect(shown).toContain('Oldest: J. P.');
+        expect(shown).not.toContain('J. P..');
+        expect(shown).not.toMatch(/19[48]\d/);
+    });
+
 });
