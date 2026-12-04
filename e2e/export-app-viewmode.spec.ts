@@ -246,3 +246,43 @@ test('lists of people in the exported HTML: shown, opened in the Table and as it
     await expect(page.locator('#table-container .tv-scope-btn')).toHaveAttribute('aria-label', 'Scope: List: Letters to write');
     await expect(page.locator('#table-container .tv-status-count')).toHaveText('2 of 2 people');
 });
+
+test('the file shows names as its author\'s app did; a later choice of the reader wins (spec 166 C23)', async ({ page }, testInfo) => {
+    await openApp(page);
+    await createFirstPerson(page, 'Jan', 'Pelynek');
+    await addRelation(page, 'Jan', 'partner', 'Marie', 'Rozmarynova', 'female');
+    await page.evaluate(() => {
+        const dm = window.Strom.DataManager;
+        const by = (n: string) => dm.getAllPersons().find(p => p.firstName === n)!.id;
+        dm.updatePerson(by('Jan'), { titleBefore: 'Ing.' });
+        dm.updatePerson(by('Marie'), { marriedSurname: 'Jitrocelova' });
+    });
+    // The author: the married surname alone, no titles.
+    await page.evaluate(async () => {
+        await window.Strom.UI.setSurnameDisplay('married');
+        await window.Strom.UI.toggleShowTitles(false);
+    });
+    await expect(card(page, 'Marie')).not.toContainText('Rozmarynova');
+
+    await openAppExportDialog(page);
+    await saveAndOpen(page, testInfo, (async () => {
+        const [d] = await Promise.all([
+            page.waitForEvent('download'),
+            page.locator('#export-password-modal').locator('#export-submit-btn').click(),
+        ]);
+        return d;
+    })());
+    await expect(page.locator('#view-mode-banner')).toBeVisible();
+
+    // The reader's Settings are the defaults (both surnames, titles on); the file's tree shows the author's.
+    await expect(card(page, 'Marie')).toContainText('Jitrocelova');
+    await expect(card(page, 'Marie')).not.toContainText('Rozmarynova');
+    await expect(card(page, 'Jan')).not.toContainText('Ing.');
+
+    // A later choice in the reader's Settings applies.
+    await page.evaluate(() => window.Strom.UI.setSurnameDisplay('birth'));
+    await expect(card(page, 'Marie')).toContainText('Rozmarynova');
+    await expect(card(page, 'Jan')).not.toContainText('Ing.');
+    await page.evaluate(() => window.Strom.UI.toggleShowTitles(true));
+    await expect(card(page, 'Jan')).toContainText('Ing.');
+});

@@ -6,7 +6,7 @@ import { TreeManager } from './tree-manager.js';
 import { noteExportAll } from './research-device.js';
 import { getUI } from './ui-ref.js';
 import { strings } from './strings.js';
-import { TreeId, StromData, EmbeddedDataEnvelope } from './types.js';
+import { TreeId, StromData, EmbeddedDataEnvelope, TreeNameDisplay } from './types.js';
 import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
@@ -18,6 +18,22 @@ import { storedTreeWithRefs } from './data.js';
 import { expandedData, poolRefSnapshot } from './image-expand.js';
 import { scriptSafeJson, htmlFileWithImages, jsonFileWithImages, countPoolRefs } from './image-stream.js';
 import type { Spool } from './spool.js';
+import { SettingsManager } from './settings.js';
+import { nameDisplayNow } from './person-name.js';
+
+/**
+ * How names show in a tree, both fields (spec 166 C23): its own default (a
+ * tree from someone else's file) over Settings; the tree shown now without
+ * an id. What a saved HTML file carries.
+ */
+function nameDisplayOfTree(treeId: TreeId | null | undefined): Required<TreeNameDisplay> {
+    if (!treeId) return nameDisplayNow();
+    const own = TreeManager.getTreeMetadata(treeId)?.authorNames;
+    return {
+        surnameDisplay: own?.surnameDisplay ?? SettingsManager.getSurnameDisplay(),
+        titlesShown: own?.titlesShown ?? SettingsManager.isShowTitles(),
+    };
+}
 
 /**
  * Clean dynamic UI state from HTML before export: drop 'active' from specific
@@ -294,6 +310,8 @@ class AppExporterClass {
                 ...(share?.viewMode ? { viewMode: true as const } : {}),
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
+                // How names show here: the file's tree shows them so (spec 166 C23).
+                names: nameDisplayOfTree(targetTreeId),
             };
 
             // Track last export ID in the source tree, and keep a local baseline
@@ -381,6 +399,7 @@ class AppExporterClass {
                 treeName: activeTreeMeta?.name || 'All Trees',
                 data: embedActiveDataContent!,
                 ...(viewMode ? { viewMode: true as const } : {}),
+                names: nameDisplayOfTree(activeTreeId),
                 ...(includeAuditLog && activeTreeId ? await (async () => {
                     const log = await AuditLogManager.exportForTree(activeTreeId);
                     return log ? { auditLog: log } : {};
@@ -443,6 +462,7 @@ class AppExporterClass {
                 appVersion: APP_VERSION,
                 treeName: share?.treeName || 'Focused Export',
                 data: embedDataContent,
+                names: nameDisplayOfTree(share?.trackTreeId ?? null),
                 ...(share?.senderMessage ? { senderMessage: share.senderMessage } : {}),
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
                 ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
@@ -493,6 +513,7 @@ class AppExporterClass {
             appVersion: APP_VERSION,
             treeName: opts.treeName || 'Family Tree',
             data,
+            names: nameDisplayOfTree(opts.trackTreeId ?? null),
             ...(opts.senderMessage ? { senderMessage: opts.senderMessage } : {}),
             ...(opts.senderName ? { senderName: opts.senderName } : {}),
             ...(opts.view ? { view: opts.view } : {}),

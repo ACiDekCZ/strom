@@ -800,6 +800,8 @@ export const appModeMethods = uiModule({
     /** Titles of the name on cards and in lists: the view is drawn again (card names, their widths). */
     toggleShowTitles(enabled: boolean): Promise<void> {
         SettingsManager.setShowTitles(enabled);
+        // The later choice wins over an author's default (spec 166 C23).
+        DataManager.dropAuthorNames('titlesShown');
         return redrawUnderOverlay(() => TreeRenderer.renderAsync());
     },
 
@@ -812,6 +814,8 @@ export const appModeMethods = uiModule({
     /** Settings > Surname display: redraw everything that shows names. */
     setSurnameDisplay(display: SurnameDisplay): Promise<void> {
         SettingsManager.setSurnameDisplay(display);
+        // The later choice wins over an author's default (spec 166 C23).
+        DataManager.dropAuthorNames('surnameDisplay');
         this.syncSurnameDisplaySetting();
         const drawn = redrawUnderOverlay(() => TreeRenderer.renderAsync());
         this.refreshSearch();

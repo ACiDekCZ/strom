@@ -2509,6 +2509,20 @@ export interface EmbeddedDataEnvelope {
      * by choice in an HTML export. Absent (older files): as before.
      */
     viewMode?: true;
+    /**
+     * How the author's app showed names when the file was written (spec 166
+     * C23): Settings → Surname display and Show titles. The file's tree shows
+     * its names so by default, as the book and the poster do; a later choice
+     * in the reader's Settings wins (TreeMetadata.authorNames). Absent (older
+     * files): the reader's Settings.
+     */
+    names?: TreeNameDisplay;
+}
+
+/** A tree's own default of how names show (spec 166 C23): what the author's file carried; a field absent is Settings'. */
+export interface TreeNameDisplay {
+    surnameDisplay?: SurnameDisplay;
+    titlesShown?: boolean;
 }
 
 /** Reference to encrypted data type (actual type in crypto.ts) */
@@ -2718,6 +2732,13 @@ export interface TreeMetadata {
      * it was read in this window.
      */
     dataVersion?: number;
+    /**
+     * How names show in this tree by default (spec 166 C23): the author's
+     * Surname display and Show titles a saved HTML file carried. Only a tree
+     * from someone else's file; each field goes when the person chooses it in
+     * Settings (the later choice wins). Absent: Settings.
+     */
+    authorNames?: TreeNameDisplay;
     /** Collaboration: exportId of the file this tree was saved from. */
     receivedExportId?: string;
     /** Collaboration: sender name of the file this tree was saved from. */

@@ -17,6 +17,7 @@ import {
     Person,
     Partnership,
     TreeSampleMark,
+    TreeNameDisplay,
     LastFocusedMarker,
 } from './types.js';
 import { generateTreeId, uniqueIdSuffix } from './ids.js';
@@ -1937,6 +1938,33 @@ class TreeManagerClass {
             tree.sourceExportId = exportId;
             this.saveIndex();
         }
+    }
+
+    /**
+     * How names show in a tree from someone else's HTML file (spec 166 C23):
+     * its author's Surname display and Show titles; null removes them.
+     */
+    setAuthorNames(treeId: TreeId, names: TreeNameDisplay | null): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (!tree) return;
+        if (names) tree.authorNames = { ...names };
+        else delete tree.authorNames;
+        this.saveIndex();
+    }
+
+    /**
+     * The person chose how names show in Settings (spec 166 C23): the later
+     * choice wins over every author's default for that field.
+     */
+    dropAuthorNames(field: keyof TreeNameDisplay): void {
+        let changed = false;
+        for (const tree of this.index.trees) {
+            if (!tree.authorNames || tree.authorNames[field] === undefined) continue;
+            delete tree.authorNames[field];
+            if (Object.keys(tree.authorNames).length === 0) delete tree.authorNames;
+            changed = true;
+        }
+        if (changed) this.saveIndex();
     }
 
     setLastExportId(treeId: TreeId, exportId: string): void {

@@ -51,6 +51,7 @@ import {
     ResearchBase,
     QualityDismissal,
     SurnameRejection,
+    TreeNameDisplay,
 } from './types.js';
 import { generatePersonId, generateLifeEventId, generateSourceId, generateParticipantId, generateAttachmentId, generatePartnershipId } from './ids.js';
 import { partnershipParticipants, LAST_FOCUSED, PERSON_CITATION_FIELDS, PARTNERSHIP_CITATION_FIELDS, isGender, oppositeGender, isPrimaryName, mergedPrimaryName, isEmbeddedEnvelope } from './model-values.js';
@@ -87,7 +88,7 @@ import { UndoManager, type UndoMark } from './undo.js';
 import { applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { safeFileName } from './filenames.js';
-import { shownName } from './person-name.js';
+import { cleanTreeNameDisplay, setTreeNameDisplaySource, shownName } from './person-name.js';
 import { fingerprintLike } from './research-link.js';
 import { carryMergedImports, cleanImportOrigin, dropImportedParent, mergeOriginalIds, pruneImportOrigin, factsOf, localIsoDay, FactHolder } from './import-origin.js';
 import { mergeNoteText } from './merge/notes.js';
@@ -692,6 +693,8 @@ class DataManagerClass {
     /** Called after every save of the open tree (and every undo/redo); see onTreeSaved(). */
     private saveListeners = new Set<() => void>();
     private embeddedEnvelope: EmbeddedDataEnvelope | null = null;
+    /** How the open file's author showed names (spec 166 C23); a field goes when the reader chooses it in Settings. */
+    private fileNames: TreeNameDisplay | null = null;
     /** Trees this window already kept a backup of when another window saved over them. */
     private otherWindowSnapshots = new Set<TreeId>();
     private embeddedAllTrees: Record<string, { name: string; data: StromData; isHidden?: boolean }> | null = null;
@@ -726,6 +729,7 @@ class DataManagerClass {
             }
 
             this.embeddedEnvelope = embedded;
+            this.fileNames = cleanTreeNameDisplay(embedded.names);
 
             // Store all trees if present (from "Export All" functionality)
             if (allTrees && typeof allTrees === 'object' && !isEncrypted(allTrees)) {
@@ -808,6 +812,30 @@ class DataManagerClass {
         if (!view) return;
         if (view.fields) SettingsManager.setCardFields(view.fields);
         SettingsManager.setCardDensity(view.density);
+    }
+
+    /**
+     * How names show in the tree shown now by its own default (spec 166 C23):
+     * the open file's author's while it is read from the file, a saved tree's
+     * from someone else's file; null — Settings alone (the person's own trees).
+     */
+    treeNameDisplay(): TreeNameDisplay | null {
+        if (this.viewMode && this.currentTreeId === null && this.embeddedEnvelope) return this.fileNames;
+        if (!this.currentTreeId) return null;
+        return TreeManager.getTreeMetadata(this.currentTreeId)?.authorNames ?? null;
+    }
+
+    /**
+     * The person chose how names show in Settings (spec 166 C23): that field
+     * follows Settings from now on in every tree, the open file's included.
+     */
+    dropAuthorNames(field: keyof TreeNameDisplay): void {
+        if (this.fileNames) {
+            const rest: TreeNameDisplay = { ...this.fileNames };
+            delete rest[field];
+            this.fileNames = cleanTreeNameDisplay(rest);
+        }
+        TreeManager.dropAuthorNames(field);
     }
 
     /**
@@ -1158,6 +1186,8 @@ class DataManagerClass {
                 if (exportId && embeddedId === this.activeEmbeddedTreeId) {
                     TreeManager.setSourceExportId(newTreeId, exportId);
                 }
+                // Its names show as the author's app showed them (spec 166 C23).
+                if (this.fileNames) TreeManager.setAuthorNames(newTreeId, this.fileNames);
                 if (keepBrowse) TreeManager.setViewModeTree(newTreeId, true);
                 existingNames.add(name.toLowerCase());
                 lastImportedId = newTreeId;
@@ -1168,6 +1198,7 @@ class DataManagerClass {
             const name = this.getUniqueTreeName(this.embeddedEnvelope.treeName, existingNames);
             const newTreeId = TreeManager.createTreeFromImport(this.data, name);
             if (exportId) TreeManager.setSourceExportId(newTreeId, exportId);
+            if (this.fileNames) TreeManager.setAuthorNames(newTreeId, this.fileNames);
             if (keepBrowse) TreeManager.setViewModeTree(newTreeId, true);
             if (this.embeddedEnvelope.auditLog) {
                 await AuditLogManager.importForTree(newTreeId, this.embeddedEnvelope.auditLog);
@@ -1257,6 +1288,7 @@ class DataManagerClass {
                 // Create new tree linked to this export
                 const treeId = TreeManager.createTreeFromImport(data, this.embeddedEnvelope.treeName);
                 TreeManager.setSourceExportId(treeId, this.embeddedEnvelope.exportId);
+                if (this.fileNames) TreeManager.setAuthorNames(treeId, this.fileNames);
                 this.currentTreeId = treeId;
                 // Remove empty default tree(s) after import
                 await this.removeEmptyDefaultTree();
@@ -1281,6 +1313,7 @@ class DataManagerClass {
                 // Create copy with new name (no sourceExportId - it's a new lineage)
                 const copyName = freeCopyName(this.embeddedEnvelope.treeName, TreeManager.getTrees().map(t => t.name));
                 const treeId = TreeManager.createTreeFromImport(data, copyName);
+                if (this.fileNames) TreeManager.setAuthorNames(treeId, this.fileNames);
                 this.currentTreeId = treeId;
                 // Remove empty default tree(s) after import
                 await this.removeEmptyDefaultTree();
@@ -6931,6 +6964,8 @@ class DataManagerClass {
 
 // Export singleton instance
 export const DataManager = new DataManagerClass();
+// Names show by the shown tree's own default before Settings (spec 166 C23).
+setTreeNameDisplaySource(() => DataManager.treeNameDisplay());
 
 // The open tree's states take the references of its images once they are stored (spec 135, D6).
 onImagesInterned((treeId, map) => DataManager.internImages(treeId as TreeId, map));

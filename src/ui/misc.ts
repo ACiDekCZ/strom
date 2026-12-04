@@ -61,7 +61,7 @@ import { AuditLogManager } from '../audit-log.js';
 import { uiModule } from './module.js';
 import { yearOf } from '../dates.js';
 import { twoFiguresSvg } from '../icons.js';
-import { shownNameOrEmpty, nameHtml } from '../person-name.js';
+import { shownNameOrEmpty, nameHtml, surnameDisplay, titlesShown } from '../person-name.js';
 import { forgetCardTypeCopy } from './card-fields-ui.js';
 import { showToast as showToastNow, putToast as putToastNow, showProgressToast as showProgressToastNow, type ToastOptions, type ToastHandle, type LongOpts, type ProgressStep, type ProgressToastHandle } from './toast.js';
 import { helpMark, setHelpMarkTopic } from './help-mark.js';
@@ -402,7 +402,8 @@ export const miscMethods = uiModule({
         if (kekuleToggle) kekuleToggle.checked = SettingsManager.isFanKekuleEnabled();
         this.syncFanDefaultSetting();
         const titlesToggle = document.getElementById('show-titles-toggle') as HTMLInputElement | null;
-        if (titlesToggle) titlesToggle.checked = SettingsManager.isShowTitles();
+        // As names show now: an open tree from someone else's file by its author's (spec 166 C23).
+        if (titlesToggle) titlesToggle.checked = titlesShown();
         const relCardToggle = document.getElementById('reliability-card-toggle') as HTMLInputElement | null;
         if (relCardToggle) relCardToggle.checked = SettingsManager.isReliabilityCardEnabled();
         this.syncSurnameDisplaySetting();
@@ -482,7 +483,7 @@ export const miscMethods = uiModule({
 
     /** Surname display: the checked option and the name samples. */
     syncSurnameDisplaySetting(): void {
-        const current = SettingsManager.getSurnameDisplay();
+        const current = surnameDisplay();
         document.querySelectorAll<HTMLInputElement>('input[name="surname-display"]').forEach(radio => {
             radio.checked = radio.value === current;
         });

@@ -35,7 +35,7 @@
  * brackets, nameHtml() as a quiet span.
  */
 
-import { Person, SurnameDisplay } from './types.js';
+import { Person, SurnameDisplay, TreeNameDisplay } from './types.js';
 import { SettingsManager } from './settings.js';
 import { strings } from './strings.js';
 import { personInitials } from './initials.js';
@@ -43,14 +43,42 @@ import { personInitials } from './initials.js';
 type Named = Pick<Person, 'firstName' | 'lastName' | 'titleBefore' | 'titleAfter' | 'marriedSurname' | 'primaryName'>
     & Partial<Pick<Person, 'marriedFirstName'>> & { isPlaceholder?: boolean };
 
-/** Whether titles are shown with names (the setting; default on). */
-export function titlesShown(): boolean {
-    return SettingsManager.isShowTitles();
+/**
+ * The shown tree's own default of how names show (spec 166 C23): a tree from
+ * someone else's saved HTML file shows names as its author's app did, until
+ * the reader chooses in Settings. Set by the data layer (data.ts); none by
+ * default (tests, outputs without a tree).
+ */
+let treeNameDisplay: () => TreeNameDisplay | null | undefined = () => null;
+
+/** Where the shown tree's default of names comes from (data.ts registers it). */
+export function setTreeNameDisplaySource(source: () => TreeNameDisplay | null | undefined): void {
+    treeNameDisplay = source;
 }
 
-/** Which surname names show (the setting; default 'both'). */
+/** A file's names of display read safely: only known values; null for nothing usable. */
+export function cleanTreeNameDisplay(raw: unknown): TreeNameDisplay | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const r = raw as { surnameDisplay?: unknown; titlesShown?: unknown };
+    const out: TreeNameDisplay = {};
+    if (r.surnameDisplay === 'birth' || r.surnameDisplay === 'both' || r.surnameDisplay === 'married') out.surnameDisplay = r.surnameDisplay;
+    if (typeof r.titlesShown === 'boolean') out.titlesShown = r.titlesShown;
+    return out.surnameDisplay !== undefined || out.titlesShown !== undefined ? out : null;
+}
+
+/** Whether titles are shown with names: the shown tree's default (spec 166 C23), else the setting (default on). */
+export function titlesShown(): boolean {
+    return treeNameDisplay()?.titlesShown ?? SettingsManager.isShowTitles();
+}
+
+/** Which surname names show: the shown tree's default (spec 166 C23), else the setting (default 'both'). */
 export function surnameDisplay(): SurnameDisplay {
-    return SettingsManager.getSurnameDisplay();
+    return treeNameDisplay()?.surnameDisplay ?? SettingsManager.getSurnameDisplay();
+}
+
+/** How names show now, both fields — what a saved HTML file carries (spec 166 C23). */
+export function nameDisplayNow(): Required<TreeNameDisplay> {
+    return { surnameDisplay: surnameDisplay(), titlesShown: titlesShown() };
 }
 
 /** The titles to show for a person: none for a placeholder or with the setting off. */
