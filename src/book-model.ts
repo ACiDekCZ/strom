@@ -7,7 +7,8 @@
 
 import { PartnershipId, PersonId, StromData } from './types.js';
 import { giftCutIds, type GiftDepth } from './gift-tree.js';
-import { buildLineages, LineageIndex, otherFamilyRods, Rod, RodId, rodLabels, rods, selection, Selection, SelectionSpec } from './lineage.js';
+import { buildLineages, familySet, LineageIndex, otherFamilyRods, Rod, RodId, rodLabels, rods, selection, Selection, SelectionSpec, type FamilyAxes, type FamilyRing } from './lineage.js';
+import { familySpecOf, selectionPersonIds } from './view-selection.js';
 
 /** What goes into the book (§4.2). */
 export type BookSelectionSpec =
@@ -19,7 +20,11 @@ export type BookSelectionSpec =
     /** A person's family tree (spec 093 §10): the gift's cut of the person — told as chosen people. */
     | { kind: 'gift'; personId: PersonId; depth: GiftDepth; branches?: Record<PersonId, boolean> }
     /** A house (spec 030 §8): the town and the house as the tree writes them — the house's family across generations. */
-    | { kind: 'house'; place: string; house: string };
+    | { kind: 'house'; place: string; house: string }
+    /** A person's family (spec 164, spec 166 O7): the circle (or own axes) of the window's selection — told as chosen people. */
+    | { kind: 'family'; personId: PersonId; ring?: FamilyRing; axes?: FamilyAxes }
+    /** A list of people (spec 084/136, spec 166 C29): its people as the list holds them now — told as chosen people. */
+    | { kind: 'list'; listId: string };
 
 /** One chapter: a family (a union) of the line. */
 export interface BookChapter {
@@ -114,6 +119,8 @@ export function lineageSpec(spec: BookSelectionSpec, index: LineageIndex): Selec
         case 'persons': return { kind: 'persons', personIds: spec.ids };
         case 'gift': return { kind: 'persons', personIds: [...giftCutIds(index, { recipients: [spec.personId], depth: spec.depth, branches: spec.branches ?? {} })] };
         case 'house': return { kind: 'house', place: spec.place, house: spec.house };
+        case 'family': return { kind: 'persons', personIds: [...familySet(index, familySpecOf({ kind: 'family', personId: spec.personId, ...(spec.ring !== undefined ? { ring: spec.ring } : {}), ...(spec.axes ? { axes: spec.axes } : {}) }))] };
+        case 'list': return { kind: 'persons', personIds: [...(selectionPersonIds(index.data, index, { kind: 'list', listId: spec.listId }) ?? [])] };
         default: return { kind: spec.kind, personId: spec.person, ...(typeof spec.generations === 'number' ? { generations: spec.generations } : {}) };
     }
 }
@@ -214,11 +221,11 @@ function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?
             const toldIds = new Set(told.map(r => r.id));
             smallRods = otherFamilyRods(index).filter(r => !toldIds.has(r.id) && r.realMemberCount > 0);
         }
-    } else if (spec.kind === 'persons' || spec.kind === 'gift' || spec.kind === 'house') {
-        // Chosen people (a person's family tree and a house too): the families of two chosen partners, oldest first.
+    } else if (spec.kind === 'persons' || spec.kind === 'gift' || spec.kind === 'house' || spec.kind === 'family' || spec.kind === 'list') {
+        // Chosen people (a person's family tree, a person's family, a list and a house too): the families of two chosen partners, oldest first.
         const members = new Set(sel.memberIds);
-        // A person's family tree counts its generations from the oldest ancestors (spec 093 §10), a house from its oldest people.
-        const level = spec.kind === 'gift' ? giftLevels(data, spec.personId, members)
+        // A person's family tree and family count their generations from the oldest ancestors (spec 093 §10), a house from its oldest people.
+        const level = spec.kind === 'gift' || spec.kind === 'family' ? giftLevels(data, spec.personId, members)
             : spec.kind === 'house' ? houseLevels(data, sel.memberIds, members) : null;
         const top = level ? Math.min(0, ...level.values()) : 0;
         for (const uid of sel.familyIds) {

@@ -1,6 +1,6 @@
 /**
  * The family book (package 1031 §4, §6): the options dialog (presets, the
- * five kinds of selection (House only with a numbered house), the parts with the
+ * six kinds of selection (House only with a numbered house, List only with a list), the parts with the
  * reasons they are unavailable, the estimate, the memory per tree and the
  * entries from the overview, the person card and a person), the book window
  * (toolbar, side contents, anchors, Save as HTML, Change options, Close) and
@@ -53,7 +53,7 @@ async function openBook(page: Page, context: BrowserContext): Promise<Page> {
 test.describe('family book: the options dialog', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('structure: presets, five kinds, the parts with their reasons; a change makes the preset Custom @smoke', async ({ page }) => {
+    test('structure: presets, six kinds, the parts with their reasons; a change makes the preset Custom @smoke', async ({ page }) => {
         await setup(page);
         const dialog = await openDialog(page);
         await expect(dialog.locator('#book-dlg-title')).toHaveText('Book and pages');
@@ -61,13 +61,14 @@ test.describe('family book: the options dialog', () => {
         await expect(presets).toHaveText(['For the family', 'For researchers', 'Custom']);
         await expect(dialog.locator('[data-preset="family"]')).toHaveAttribute('aria-checked', 'true');
 
-        // What goes in the book: five kinds (Person's family tree, spec 093), the whole tree chosen; no House without a numbered house (spec 030 §8).
+        // What goes in the book: six kinds (Person's family tree, spec 093; Family of a person, spec 166 O7), the whole tree chosen; no List without a list (C29), no House without a numbered house (spec 030 §8).
         await expect(dialog.locator('.book-kind[data-kind] .book-kind-t')).toHaveText([
-            'Whole tree', 'Family lines', 'Ancestors of a person', 'Descendants of a person', 'Person’s family tree',
+            'Whole tree', 'Family lines', 'Ancestors of a person', 'Descendants of a person', 'Family of a person', 'Person’s family tree',
         ]);
         await expect(kind(dialog, 'tree')).toBeChecked();
         await expect(dialog.locator('.book-kind[data-kind="house"]')).toHaveCount(0);
         await expect(dialog.locator('.book-sel-house')).toHaveCount(0);
+        await expect(dialog.locator('.book-kind[data-kind="list"]')).toHaveCount(0);
         // The tree's counts as the tree overview says them: 3 lines and 2 other families.
         await expect(dialog.locator('.book-kind[data-kind="tree"] .book-kind-h')).toHaveText('41 people · 3 family lines and 2 other families');
 

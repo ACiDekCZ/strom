@@ -11,6 +11,8 @@ import { PrivacyMode, countLivingAmong, omitLivingForText, protectedPersonIds } 
 import { getStringsForLang } from './strings.js';
 import { yearOf } from './dates.js';
 import { shownNameOrEmpty } from './person-name.js';
+import { livingNames } from './gift-research-trace.js';
+import { listDisplayName, personListsOf } from './person-lists.js';
 import { LineageIndex, buildLineages, otherFamilyRods, rodLabels, selection } from './lineage.js';
 import { BookSelectionSpec, BookTextTree, buildBookModel, chapterRods, lineageSpec } from './book-model.js';
 import { collectHouses, findHouse, houseNamedTitle, type TreeHouse } from './houses.js';
@@ -307,11 +309,26 @@ function personName(data: StromData, id: PersonId): string {
 }
 
 /**
+ * A list's name as an output's title (spec 166 C29), or null (the list gone
+ * or unnamed). `shown`: the output's protected tree; the name then names the
+ * living as that tree does (an automatic "Family – Marie Lísková" list of a
+ * living Marie), the one scrub of the outputs' texts (livingNames).
+ */
+export function listOutputTitle(source: StromData, listId: string, shown?: StromData, lang?: Parameters<typeof getStringsForLang>[0]): string | null {
+    const list = personListsOf(source).find(l => l.id === listId);
+    const name = list ? listDisplayName(list).trim() : '';
+    if (!name) return null;
+    if (!shown || shown === source) return name;
+    const S = lang ? getStringsForLang(lang) : getStringsForLang('en');
+    return livingNames(shown, source, S.giftTree.trace.omitted)(name).trim() || null;
+}
+
+/**
  * The automatic title (§4.6): the tree's name / "Rod {label}" / "Rody {A}, {B}"
  * / "Předci: {name}" / "Potomci: {name}" in the book's language; a house by its
  * town, number and name ("Bělokamen čp. 16 · U Prouzalů").
  */
-export function autoBookTitle(data: StromData, spec: BookSelectionSpec, lang: BookLang, env: BookEnv & { treeName?: string } = {}): string {
+export function autoBookTitle(data: StromData, spec: BookSelectionSpec, lang: BookLang, env: BookEnv & { treeName?: string; shown?: StromData } = {}): string {
     const B = getStringsForLang(lang).book;
     switch (spec.kind) {
         case 'tree': return env.treeName?.trim() || B.title;
@@ -325,6 +342,9 @@ export function autoBookTitle(data: StromData, spec: BookSelectionSpec, lang: Bo
         case 'descendants': return B.titleDescendants(personName(data, spec.person));
         case 'persons': return getStringsForLang(lang).familyPages.selPersons;
         case 'gift': return B.titleGift(personName(data, spec.personId));
+        case 'family': return B.titleFamily(personName(data, spec.personId));
+        // A list by its name (spec 166 C29), naming the living as the output's protected tree (`shown`) does.
+        case 'list': return listOutputTitle(data, spec.listId, env.shown, lang) ?? getStringsForLang(lang).familyPages.selPersons;
         case 'house': {
             // The town, the house and its name after the farm (spec 030 §8): "Bělokamen čp. 16 · U Prouzalů".
             const house = findHouse(data, spec.place, spec.house);

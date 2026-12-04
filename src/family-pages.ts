@@ -30,6 +30,7 @@ import {
     LineageIndex, Rod, RodId, Selection, otherFamilyRods, rodGenerations, rodNameForms, rodOfPersonForCrumbs, rods as allRods, selection, spouseRodOf,
 } from './lineage.js';
 import { BookSelectionSpec, lineageSpec } from './book-model.js';
+import { listOutputTitle } from './book-options.js';
 import { sortRods } from './rods-overview.js';
 import { PERSON_PAGE_DEFAULT_PRIVACY, ProtectedPersonPageTree, dataUrlImageSize, personPageFileName, protectPersonPageTree, protectedHouseOutputs, type PersonPageOptions } from './person-page.js';
 import { housePageTitle } from './house-page.js';
@@ -603,10 +604,13 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     } else if (spec.kind === 'descendants') {
         const name = startLeft(spec.person) ? '' : nameOf(tree, spec.person);
         intro = { slug: uniqueSlug(`potomci-${asciiSlug(name)}`, used), kind: 'branch', id: spec.person, title: name ? S.book.titleDescendants(name) : S.book.titleDescendantsOnly, crumbs: [] };
-    } else if (spec.kind === 'persons' || spec.kind === 'gift' || spec.kind === 'house') {
+    } else if (spec.kind === 'persons' || spec.kind === 'gift' || spec.kind === 'house' || spec.kind === 'family' || spec.kind === 'list') {
         // Chosen people (1102 §4.2): their introduction groups them by line; a person's family tree (spec 093 §10) the same, named after the person;
-        // a house's family (spec 030 §8, the book's pages) after the house.
+        // a house's family (spec 030 §8, the book's pages) after the house; a person's family after the person, a list by its name
+        // naming the living as the pages do (spec 166 O7, C29).
         const title = spec.kind === 'gift' ? (startLeft(spec.personId) ? S.book.titleGiftOnly : S.book.titleGift(nameOf(tree, spec.personId)))
+            : spec.kind === 'family' ? (startLeft(spec.personId) ? S.book.titleFamilyOnly : S.book.titleFamily(nameOf(tree, spec.personId)))
+            : spec.kind === 'list' ? listOutputTitle(data, spec.listId, options.privacy !== 'full' ? tree : undefined, lang) ?? F.selPersons
             : spec.kind === 'house' ? autoHouseTitle(tree, spec) : F.selPersons;
         intro = { slug: uniqueSlug(PAGE_SET_HUB_SLUG, used), kind: 'persons', title, crumbs: [] };
     } else if (whole) {
@@ -959,8 +963,13 @@ export function pageSetFileName(set: PageSet): string {
             stem = F.fileStem.persons;
             break;
         case 'gift':
-            // A person's family tree (spec 093 §10): named after the person, unless they are protected.
+        case 'family':
+            // A person's family tree (spec 093 §10) and family (spec 166 O7): named after the person, unless they are protected.
             stem = set.protectedTree.living.has(set.spec.personId) ? F.fileStem.persons : fileWords(intro?.title ?? '');
+            break;
+        case 'list':
+            // A list (spec 166 C29): by the introduction's title, its name as the pages show it.
+            stem = fileWords(intro?.title ?? '') || F.fileStem.persons;
             break;
         case 'tree':
             stem = fileWords(intro?.title ?? '') || F.fileStem.tree;

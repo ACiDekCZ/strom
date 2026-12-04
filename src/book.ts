@@ -206,7 +206,7 @@ function bookTextTree(data: StromData, living: ReadonlySet<PersonId>): BookTextT
 /** The person a book of one person starts from (ancestors, descendants, a person's family tree), or null. */
 function startPerson(spec: BookOptions['selection']): PersonId | null {
     if (spec.kind === 'ancestors' || spec.kind === 'descendants') return spec.person;
-    if (spec.kind === 'gift') return spec.personId;
+    if (spec.kind === 'gift' || spec.kind === 'family') return spec.personId;
     return null;
 }
 
@@ -220,12 +220,17 @@ function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model:
     if (omit && start && living.has(start)) {
         const B = getStringsForLang(opts.lang).book;
         const kind = opts.selection.kind;
-        const title = kind === 'ancestors' ? B.titleAncestorsOnly : kind === 'descendants' ? B.titleDescendantsOnly : B.titleGiftOnly;
+        const title = kind === 'ancestors' ? B.titleAncestorsOnly : kind === 'descendants' ? B.titleDescendantsOnly
+            : kind === 'family' ? B.titleFamilyOnly : B.titleGiftOnly;
         return { title, period: protectedPeriod(tree, model) };
     }
     // A house's name after the farm stays out under privacy where people of the last ~100 years lived (spec 030 §10).
     const titleData = (start && living.has(start) || opts.selection.kind === 'house') && opts.privacy !== 'full' ? tree : data;
-    const title = autoBookTitle(titleData, opts.selection, opts.lang, { ...(titleData === data ? { index } : {}), ...(treeName ? { treeName } : {}) });
+    const title = autoBookTitle(titleData, opts.selection, opts.lang, {
+        ...(titleData === data ? { index } : {}), ...(treeName ? { treeName } : {}),
+        // A list's name names the living as the book does (spec 166 C29).
+        ...(opts.privacy !== 'full' ? { shown: tree } : {}),
+    });
     return { title, period: protectedPeriod(tree, model) };
 }
 

@@ -297,8 +297,8 @@ function selectionTreeTarget(spec: BookSelectionSpec): string {
     if (spec.kind === 'rods') return spec.rods.length ? `rod:${spec.rods[0]}` : '';
     if (spec.kind === 'tree') return '';
     if (spec.kind === 'persons') return spec.ids.length ? personTreeTarget(spec.ids[0]) : '';
-    if (spec.kind === 'gift') return personTreeTarget(spec.personId);
-    if (spec.kind === 'house') return '';
+    if (spec.kind === 'gift' || spec.kind === 'family') return personTreeTarget(spec.personId);
+    if (spec.kind === 'house' || spec.kind === 'list') return '';
     return personTreeTarget(spec.person);
 }
 
