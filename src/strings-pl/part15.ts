@@ -143,7 +143,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         moreActs: 'Więcej działań raportu',
         fileName: (tree: string, day: string) => `Kontrola drzewa – ${tree} – ${day}.html`,
         saved: 'Raport zapisano jako plik HTML.',
-        livingHidden: 'Żyjące osoby są ukryte zgodnie z ustawieniami wyników.',
+        outputsLine: (line: string) => `Drukowanie i zapis HTML: ${line}`,
         holdsResearch: 'Z badań',
         srcConfirm: 'Pewność danych z badań',
         srcConfirmValue: (n: number) => n ? `${nPl(n, 'dana', 'dane', 'danych')} do potwierdzenia` : 'wszystko potwierdzone',

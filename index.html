@@ -31250,6 +31250,9 @@
         .kst-head-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
         .stv .kst-head-acts .stv-btn { height: 32px; padding: 0 12px; font-size: 13px; }
         .kst-sub { font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        /* What Print and Save HTML do with the living (spec 151, N12): the mode of Settings and the count. */
+        .kst-pv { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .kst-pv b { font-weight: 600; color: var(--text); }
         .kst-main { min-width: 0; display: flex; flex-direction: column; }
         .kst-main .tov-sec:last-child { border-bottom: 0; }
         .kst-main .tov-sec-head { padding: 0 22px 0 20px; }
@@ -31505,22 +31508,9 @@
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             #tree-health-modal .stv-head { flex-wrap: nowrap; }
-            #tree-health-modal .kst-sub { display: none; }
+            #tree-health-modal :is(.kst-sub, .kst-pv) { display: none; }
             #tree-health-modal .kst-print { display: none; }
             #tree-health-modal .stv-body { overflow: hidden; }
-        }
-        @media print {
-            /* !important: the global print rule hides every .modal-overlay with !important. */
-            body.printing-health > :not(#tree-health-modal) { display: none !important; }
-            body.printing-health #tree-health-modal { position: static; display: block !important; background: none; }
-            body.printing-health #tree-health-modal .modal.stv { position: static; width: auto; max-width: none; height: auto; max-height: none; overflow: visible; box-shadow: none; border-radius: 0; }
-            body.printing-health #tree-health-modal .stv-body { display: block; }
-            body.printing-health #tree-health-modal .kst-main { overflow: visible; }
-            body.printing-health #tree-health-modal :is(.stv-topics, .kst-head-acts, .kst-icon, .stv-close, .stv-foot, .tov-btn, .tov-chev, .tov-disabled-hint) { display: none !important; }
-            body.printing-health #tree-health-modal .tov-sec-body[hidden] { display: flex !important; }
-            body.printing-health #tree-health-modal :is(.kst-proof[hidden]) { display: flex !important; }
-            body.printing-health #tree-health-modal :is(.kst-fd-acts, .kst-more-btn, .kst-grp-acts, .kst-grp-more, .kst-ai-filter, .kst-proof-btn, .kst-run-stop) { display: none !important; }
-            body.printing-health #tree-health-modal .tov-sec { break-inside: avoid-page; }
         }
         /* Tree overview sections: touch, phone, phone sideways. */
         @media (pointer: coarse) {

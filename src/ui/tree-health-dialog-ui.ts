@@ -22,7 +22,9 @@ import { SettingsManager } from '../settings.js';
 import { placeMenuVertically } from './menu-place.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { HEALTH_ERRORS_ID } from './tree-health-errors-ui.js';
-import { HEALTH_ERRORS_FILE_CSS, healthLivingNames } from '../tree-health-file.js';
+import { HEALTH_ERRORS_FILE_CSS, healthLivingReplacements } from '../tree-health-file.js';
+import { countLivingPersons } from '../privacy.js';
+import { privacyCountText } from './privacy-block.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { directionPersonIds } from './research-directions-ui.js';
 import { liveSession } from './research-ui.js';
@@ -33,6 +35,8 @@ import { guardEdit } from './browse-mode-ui.js';
 
 export const HEALTH_DIALOG_ID = 'tree-health-dlg';
 const POP_ID = 'tree-health-pop';
+/** The frame a report is printed from (printHealthReport). */
+export const HEALTH_PRINT_FRAME_ID = 'tree-health-print';
 
 export interface HealthDialogOptions {
     /** The tree to check (default: the open one). */
@@ -124,6 +128,7 @@ main{max-width:860px;margin:0 auto}h1{font-family:Georgia,serif;font-size:26px;m
 .kst-fd--error>.tov-dot{background:var(--kf-error);border:0}.kst-fd--warning>.tov-dot{background:var(--kf-warning);border:0}.kst-fd-text p{margin:0}.kst-fd-state{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 10px}
 .kst-fd-fix,.kst-fd-meta,.kst-fd-state,.kst-run-meta{color:var(--kf-muted);font-size:13px}.kst-fd-meta{display:flex;gap:10px}.kst-proof{font-size:13px;color:var(--kf-muted);margin-top:4px}.kst-proof q{font-family:Georgia,serif;color:var(--kf-ink)}
 .kst-id,.kst-grp-code{font-family:ui-monospace,Menlo,monospace;font-size:12px}.kst-run-t{margin:0}.bar{display:none}
+@media print{:root{color-scheme:light;--kf-bg:#fff;--kf-ink:#2b2620;--kf-muted:#6b6257;--kf-faint:#8b8174;--kf-line:#eee5d6;--kf-rule:#ddd3c2;--kf-error:#b3261e;--kf-warning:#b7791f;--kf-trace:#5b7a99}body{padding:0}h2,.kst-grp-h{break-after:avoid}}
 @media(max-width:640px){body{padding:20px 16px}main{overflow-wrap:anywhere}.kst-src{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
 ${HEALTH_ERRORS_FILE_CSS}`;
 
@@ -539,12 +544,16 @@ export const treeHealthDialogMethods = uiModule({
         })), h.olderNone);
     },
 
-    /** "Save HTML" (§7): the report as one file; living people's names as the output settings say. */
-    saveHealthReportHtml(r: HealthRun): void {
+    /**
+     * The report as one document (§7): what "Save HTML" writes and "Print" prints (spec 151: every print
+     * goes out protected, O2 of the review of 4 Dec 2026). The living named as the mode of Settings ›
+     * outputs names them, and a line with that mode and how many living people the report has (N12).
+     */
+    healthReportFile(r: HealthRun): { html: string; fileName: string } | null {
         const h = strings.health;
         const overlay = document.getElementById(HEALTH_OVERLAY_ID);
         const main = overlay?.querySelector<HTMLElement>('.kst-main');
-        if (!main) return;
+        if (!main) return null;
         const copy = main.cloneNode(true) as HTMLElement;
         // Data issues by its own template (091): groups, severities, a finding a line, names as text.
         const errors = copy.querySelector<HTMLElement>(`#${HEALTH_ERRORS_ID}`);
@@ -565,22 +574,32 @@ export const treeHealthDialogMethods = uiModule({
             } else el.remove();
         });
         copy.querySelectorAll('[hidden]').forEach(el => el.removeAttribute('hidden'));
-        // The living (spec 091 §7, output settings): their names out of the file.
-        const living = this.healthLivingNames(r.data);
+        // The living (spec 091 §7, spec 151): named as the mode of Settings › outputs names them.
+        const mode = SettingsManager.getOutputPrivacy();
         let body = copy.innerHTML;
         const textEsc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        for (const name of living) body = body.split(textEsc(name)).join('…');
+        for (const [name, shown] of healthLivingReplacements(r.data, mode)) body = body.split(textEsc(name)).join(textEsc(shown));
         const day = r.report.at.slice(0, 10);
         const title = h.fileName(r.treeName, day).replace(/\.html$/, '');
         const sub = overlay?.querySelector('.kst-sub')?.textContent ?? '';
+        const living = countLivingPersons(r.data);
         const html = healthReportFileHtml(title, `<main><h1>${esc(h.title)}</h1><p class="sub">${esc(sub)}</p>
-            ${living.length ? `<p class="kst-muted">${esc(h.livingHidden)}</p>` : ''}${body}</main>`, FILE_CSS, getCurrentLanguage());
+            ${living ? `<p class="kst-muted kst-pv">${privacyCountText(living, mode)}</p>` : ''}${body}</main>`, FILE_CSS, getCurrentLanguage());
+        return { html, fileName: h.fileName(r.treeName.replace(/[\\/:*?"<>|]/g, '-'), day) };
+    },
+
+    /** "Save HTML" (§7): the report as one file (healthReportFile). */
+    saveHealthReportHtml(r: HealthRun): void {
+        const h = strings.health;
+        const file = this.healthReportFile(r);
+        if (!file) return;
+        const { html } = file;
         try {
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = h.fileName(r.treeName.replace(/[\\/:*?"<>|]/g, '-'), day);
+            a.download = file.fileName;
             a.rel = 'noopener';
             document.body.appendChild(a);
             a.click();
@@ -590,9 +609,37 @@ export const treeHealthDialogMethods = uiModule({
         } catch { /* the browser refused the download */ }
     },
 
-    /** The names of living people to leave out of a saved report: the mode of Settings › outputs (spec 151 S11.3). */
-    healthLivingNames(data: StromData): string[] {
-        return healthLivingNames(data, SettingsManager.getOutputPrivacy());
+    /**
+     * "Print" (§7, spec 151 O2): the protected document of "Save HTML", printed from a frame of its own
+     * (never the window with the full names under it). The frame goes after the print.
+     */
+    printHealthReport(r: HealthRun): void {
+        const file = this.healthReportFile(r);
+        if (!file) return;
+        document.getElementById(HEALTH_PRINT_FRAME_ID)?.remove();
+        const frame = document.createElement('iframe');
+        frame.id = HEALTH_PRINT_FRAME_ID;
+        frame.setAttribute('aria-hidden', 'true');
+        frame.tabIndex = -1;
+        frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+        frame.addEventListener('load', () => {
+            const w = frame.contentWindow;
+            if (!w) { frame.remove(); return; }
+            w.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 0), { once: true });
+            w.focus();
+            w.print();
+        }, { once: true });
+        frame.srcdoc = file.html;
+        document.body.appendChild(frame);
+    },
+
+    /** The window's line of what Print and Save HTML do with the living (N12): '' without living people. */
+    healthPrivacyLineHtml(data: StromData): string {
+        const living = countLivingPersons(data);
+        if (!living) return '';
+        const p = strings.privacy;
+        return `<p class="kst-pv">${strings.health.outputsLine(privacyCountText(living, SettingsManager.getOutputPrivacy()))}`
+            + ` · ${esc(p.originSettings(p.originSettingsLink))}</p>`;
     },
 
     /** The phone's "…" of the report (§8): Older reports, Save HTML, Check again…. */

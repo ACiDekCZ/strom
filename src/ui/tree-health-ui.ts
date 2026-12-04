@@ -544,6 +544,7 @@ export const treeHealthMethods = uiModule({
                     <button type="button" class="stv-close" data-kst="close" aria-label="${esc(h.closeLabel)}">&times;</button>
                 </div>
                 <p class="kst-sub">${sub.map(esc).join(' · ')}</p>
+                ${this.healthPrivacyLineHtml(r.data)}
             </header>
             <div class="stv-body">
                 <nav class="stv-topics" aria-label="${esc(h.sectionsLabel)}">
@@ -827,17 +828,10 @@ export const treeHealthMethods = uiModule({
                 case 'close':
                     this.closeTreeHealthReport();
                     return;
-                case 'print': {
-                    // The report alone on paper (every section open), not the app under it.
-                    document.body.classList.add('printing-health');
-                    const done = (): void => {
-                        document.body.classList.remove('printing-health');
-                        window.removeEventListener('afterprint', done);
-                    };
-                    window.addEventListener('afterprint', done);
-                    window.print();
+                case 'print':
+                    // The protected document of "Save HTML" on paper (spec 151, O2), every section open.
+                    this.printHealthReport(r);
                     return;
-                }
                 case 'again':
                     this.healthCheckAgain(r);
                     return;

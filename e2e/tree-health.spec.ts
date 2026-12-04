@@ -182,6 +182,58 @@ test.describe('tree check: the report', () => {
         await expect(page.locator('.toast', { hasText: 'The report is saved as an HTML file.' })).toBeVisible();
     });
 
+    test('Print and Save HTML: one protected document, the living as Settings name them, the line of mode and count (spec 151 O2, N12)', async ({ page }) => {
+        // A print records what it would print instead of a print dialog: the app's window, or the frame's document.
+        type Rec = { __printed?: string[] };
+        await page.evaluate(() => {
+            (window as unknown as Rec).__printed = [];
+            window.print = () => { (window as unknown as Rec).__printed!.push('app'); };
+        });
+        await page.addInitScript(() => {
+            if (window === window.top) return;
+            window.print = () => { (window.top as unknown as Rec).__printed?.push(document.body.innerHTML); };
+        });
+        const data = lhotak();
+        // Two living people of the same name and year: a lead that names them (invented).
+        for (const id of ['zb1', 'zb2']) {
+            data.persons[id] = { id, firstName: 'Zbyslava', lastName: 'Kořínková', gender: 'female', birthDate: '1950', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [] };
+        }
+        const treeId = await importTree(page, data);
+        await page.evaluate((id) => window.Strom.UI.openTreeHealthReport({ treeId: id }), treeId);
+        const win = report(page);
+        // The window's line says what Print and Save HTML do with them (default Initials).
+        await expect(win.locator('.kst-pv')).toHaveText('Print and Save HTML: The output includes 2 living people: Initials + birth year · default from Settings');
+
+        await win.locator('[data-kst="print"]').click();
+        const frame = page.locator('iframe#tree-health-print');
+        await expect(frame).toHaveCount(1);
+        const printed = await frame.evaluate((f: HTMLIFrameElement) => f.srcdoc);
+        // The frame's document is printed, never the app's own window.
+        await expect.poll(() => page.evaluate(() => (window as unknown as Rec).__printed!.length)).toBe(1);
+        const sheet = await page.evaluate(() => (window as unknown as Rec).__printed![0]);
+        expect(sheet).not.toBe('app');
+        expect(sheet).toContain('Z. K.');
+        expect(sheet).not.toContain('Kořínková');
+
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            win.locator('[data-kst="save"]').click(),
+        ]);
+        const saved = await (await import('node:fs/promises')).readFile(await download.path(), 'utf8');
+        expect(printed).toBe(saved);
+        expect(saved).not.toContain('Kořínková');
+        expect(saved).toContain('<span class="kf-name">Z. K.</span>');
+        expect(saved).toContain('The output includes <b>2 living people</b>: Initials + birth year');
+        expect(saved).toContain('Václav Lhoták');
+
+        // A stricter mode of Settings: the next print and file follow it.
+        await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('anonymous'));
+        await page.evaluate((id) => { window.Strom.UI.closeTreeHealthReport(); return window.Strom.UI.openTreeHealthReport({ treeId: id }); }, treeId);
+        await expect(win.locator('.kst-pv')).toContainText('2 living people: Hide names');
+        await win.locator('[data-kst="print"]').click();
+        await expect.poll(() => frame.evaluate((f: HTMLIFrameElement) => f.srcdoc)).toContain('<span class="kf-name">Living person</span>');
+    });
+
     test('phone: the header actions under "…", the choice as a sheet', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const treeId = await importTree(page, lhotak());

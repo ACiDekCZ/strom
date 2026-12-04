@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { healthErrorsFileHtml, healthLivingNames, HEALTH_ERRORS_FILE_CSS } from '../tree-health-file.js';
+import { healthErrorsFileHtml, healthLivingNames, healthLivingReplacements, HEALTH_ERRORS_FILE_CSS } from '../tree-health-file.js';
 import { healthDay, healthReportDays } from '../tree-health.js';
 import { setLanguage, strings } from '../strings.js';
 import { translateValidationType, type ValidationIssue } from '../validation.js';
@@ -155,5 +155,12 @@ describe('the living left out of a saved report (spec 151 K1.1, K1.3)', () => {
     it('takes the mode of Settings: full data leaves no name out, any other mode the same people', () => {
         expect(healthLivingNames(data, 'full', 2026)).toEqual([]);
         for (const mode of ['minimal', 'anonymous'] as const) expect(healthLivingNames(data, mode, 2026)).toEqual(['Zbyslava Kořínková-Lánská']);
+    });
+
+    it('a saved or printed report names the living as the mode of Settings does (spec 151, N12)', () => {
+        expect(healthLivingReplacements(data, 'full', 2026)).toEqual([]);
+        expect(healthLivingReplacements(data, 'initials', 2026)).toEqual([['Zbyslava Kořínková-Lánská', 'Z. K.']]);
+        expect(healthLivingReplacements(data, 'minimal', 2026)).toEqual([['Zbyslava Kořínková-Lánská', 'Living person Kořínková-Lánská']]);
+        for (const mode of ['anonymous', 'omit'] as const) expect(healthLivingReplacements(data, mode, 2026)).toEqual([['Zbyslava Kořínková-Lánská', 'Living person']]);
     });
 });

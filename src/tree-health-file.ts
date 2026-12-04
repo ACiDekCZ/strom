@@ -19,7 +19,7 @@ import {
 import { summaryKind } from './quality-dismiss.js';
 import { yearOf } from './dates.js';
 import { shownNameOrEmpty } from './person-name.js';
-import { inferBirthUpperBounds, isLivingPerson, type PrivacyMode } from './privacy.js';
+import { inferBirthUpperBounds, isLivingPerson, namedAsLiving, textPrivacyMode, type PrivacyMode } from './privacy.js';
 
 /** The title of a group: the type's name; a possible duplicate without the old "(same name and birth year)". */
 /**
@@ -37,6 +37,26 @@ export function healthLivingNames(data: StromData, mode: PrivacyMode, currentYea
         .map(p => shownNameOrEmpty(p))
         .filter(n => n.length > 1)
         .sort((a, b) => b.length - a.length);
+}
+
+/**
+ * What a saved or printed report writes in place of each living person's
+ * name (spec 151, 091 §7; N12 of the review of 4 Dec 2026): the name as the
+ * mode of Settings names them (initials, "Living person", "Living person"
+ * with the surname; under "Leave out the living" as a text names them,
+ * `textPrivacyMode`), "…" where the mode leaves no name. Longest name first,
+ * so a longer name is replaced before a shorter one inside it; none at full
+ * data.
+ */
+export function healthLivingReplacements(data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear()): [string, string][] {
+    if (mode === 'full') return [];
+    const bounds = inferBirthUpperBounds(data);
+    const textMode = textPrivacyMode(mode);
+    return Object.values(data.persons)
+        .filter(p => !p.isPlaceholder && isLivingPerson(p, currentYear, bounds))
+        .map((p): [string, string] => [shownNameOrEmpty(p), shownNameOrEmpty(namedAsLiving(p, textMode)).trim() || '…'])
+        .filter(([n]) => n.length > 1)
+        .sort((a, b) => b[0].length - a[0].length);
 }
 
 export function validationGroupTitle(type: string): string {
