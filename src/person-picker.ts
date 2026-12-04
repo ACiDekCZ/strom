@@ -23,7 +23,7 @@ import type { FtIndex, FtType } from './fulltext/fulltext-index.js';
 import { FT_TYPES } from './fulltext/fulltext-index.js';
 import { ftGroupLimit, searchFtAsync, searchFtType, type FtHit } from './fulltext/fulltext-search.js';
 import { ftQueryReady, parseQuery, type FtToken } from './fulltext/fulltext-query.js';
-import { snippet } from './fulltext/fulltext-snippet.js';
+import { ftHitSnippet } from './fulltext/fulltext-snippet.js';
 import { getFtTypes, onFtTypes, setFtTypes, toggleFtType, ftTypeShown } from './fulltext/fulltext-choice.js';
 import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftHitKey, ftHitRowHtml, ftGroupLabel } from './fulltext/fulltext-rows.js';
 import { FtResearchQuery, FIND_LIMIT_LIST, sortFindReply, type FindRow, type FindSorted } from './research-find.js';
@@ -1587,7 +1587,7 @@ export class PersonPicker {
         if (!hit) return own;
         // Found by the index in what the people's search does not read: the field and its snippet (spec 165 §2).
         const label = ftFieldLabel(hit.fieldKey);
-        const snip = snippet(hit.snippetSource, this.ft!.toks);
+        const snip = ftHitSnippet(hit, this.ft!.toks);
         return snip ? `<div class="person-picker-match">${label ? `${this.escapeHtml(label)} · ` : ''}${snip}</div>` : '';
     }
 

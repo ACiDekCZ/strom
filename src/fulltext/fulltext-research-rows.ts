@@ -13,6 +13,7 @@ import { FIND_SUBS, type FindRow, type FindSorted, type FindSub } from '../resea
 import type { FtToken } from './fulltext-query.js';
 import type { FtType } from './fulltext-index.js';
 import { snippet } from './fulltext-snippet.js';
+import { storyPlainText } from '../story-text.js';
 
 function esc(s: string): string {
     return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -54,6 +55,19 @@ export function ftResFieldLabel(field: string | undefined): string {
     }
 }
 
+/**
+ * The fields of the research (`strom find`'s `field`) written in markdown: a note, a story, a task's what and
+ * why, a house's history. Their snippet is shown without markdown's marks; a name, a title, a place, an
+ * occupation or a transcript as written (`_scan_.jpg` stays). A hit without a field (an older research) is read
+ * as prose.
+ */
+const RES_PROSE_FIELDS: ReadonlySet<string> = new Set(['note', 'story', 'what', 'why', 'timeline']);
+
+/** A research hit's snippet as the row shows it (`RES_PROSE_FIELDS`). */
+export function ftResSnippetText(hit: { snippet: string; field?: string }): string {
+    return hit.field === undefined || RES_PROSE_FIELDS.has(hit.field) ? storyPlainText(hit.snippet) : hit.snippet;
+}
+
 /** The text marked where the query matches it, whole. */
 function marked(text: string, toks: readonly FtToken[]): string {
     return snippet(text, toks, Math.max(text.length, 1));
@@ -68,7 +82,8 @@ export function ftResRowHtml(row: FindRow, toks: readonly FtToken[]): string {
     const complement = action === 'waiting' ? F.waiting : '';
     // The story's own group says what it is; the history in Houses and a record of the research say their field.
     const fieldLabel = row.treeHouse && hit.field === 'story' ? '' : ftResFieldLabel(hit.field);
-    const snipText = hit.snippet ? snippet(hit.snippet, toks, Math.max(120, hit.snippet.length)) : '';
+    const snipSource = hit.snippet ? ftResSnippetText(hit) : '';
+    const snipText = snipSource ? snippet(snipSource, toks, Math.max(120, snipSource.length)) : '';
     const snip = snipText ? `<div class="person-picker-match person-picker-snip">${fieldLabel ? `${esc(fieldLabel)} · ` : ''}${snipText}</div>` : '';
     const group = row.treeHouse ? (hit.field === 'story' ? F.group.story : F.group.house) : F.group.inres;
     const label = [group, nameText, complement].filter(Boolean).join(', ');

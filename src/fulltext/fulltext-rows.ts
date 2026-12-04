@@ -12,7 +12,7 @@ import { shownName } from '../person-name.js';
 import type { FtType, FtFieldKey } from './fulltext-index.js';
 import type { FtHit } from './fulltext-search.js';
 import type { FtToken } from './fulltext-query.js';
-import { snippet } from './fulltext-snippet.js';
+import { snippet, ftHitSnippet } from './fulltext-snippet.js';
 
 function esc(s: string): string {
     return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -88,7 +88,7 @@ function marked(text: string, toks: readonly FtToken[]): string {
 
 /** The snippet of the field the result was found in, its label before it where the type has one. */
 function snipOf(hit: FtHit, toks: readonly FtToken[], withLabel: boolean): string {
-    const text = snippet(hit.snippetSource, toks);
+    const text = ftHitSnippet(hit, toks);
     if (!text) return '';
     const label = withLabel ? ftFieldLabel(hit.fieldKey) : '';
     return label ? `${esc(label)} · ${text}` : text;

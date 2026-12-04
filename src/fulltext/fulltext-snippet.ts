@@ -4,19 +4,40 @@
  * (`<mark>`), HTML escaped. It starts at a word's beginning about a third of
  * its length before the first match, "…" where it cuts the text; white space
  * reads as one space. The match is found in the folded text and marked in
- * the original (`foldWithMap`: ß → ss changes the length). A story or a note
- * is read without the marks of its markdown (`storyPlainText`: bold, italic,
- * links, headings, list marks), as the index folds it.
+ * the original (`foldWithMap`: ß → ss changes the length). A story's text
+ * or a note (the fields written in markdown, `ftProseText`) is read without
+ * the marks of its markdown (`storyPlainText`: bold, italic, links, headings,
+ * list marks), as the index folds it; every other field (a name, a file's
+ * name, a reference number, a call number, a place) is shown as written.
  */
 
 import { foldWithMap } from './fulltext-fold.js';
 import type { FtToken } from './fulltext-query.js';
 import { storyPlainText } from '../story-text.js';
+import type { FtFieldKey } from './fulltext-index.js';
+import type { FtHit } from './fulltext-search.js';
 
 /** Longest snippet (characters of the text, without "…"). */
 export const FT_SNIPPET_MAX = 120;
 
 const ELLIPSIS = '…';
+
+/** The fields of the tree written in markdown, as the story's reader and the book render them: a story's text, a note. */
+const PROSE_FIELDS: ReadonlySet<FtFieldKey> = new Set<FtFieldKey>(['text', 'note']);
+
+/**
+ * A field's text as the search reads and shows it: a story's text or a note
+ * without the marks of its markdown, any other field as written
+ * (`_scan_.jpg`, `__init__` stay).
+ */
+export function ftProseText(key: FtFieldKey, text: string): string {
+    return PROSE_FIELDS.has(key) ? storyPlainText(text) : text;
+}
+
+/** The snippet of a result: its field's text (`ftProseText`) around the first match. */
+export function ftHitSnippet(hit: Pick<FtHit, 'fieldKey' | 'snippetSource'>, toks: readonly FtToken[], max = FT_SNIPPET_MAX): string {
+    return snippet(ftProseText(hit.fieldKey, hit.snippetSource), toks, max);
+}
 
 function esc(s: string): string {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -51,12 +72,11 @@ function piece(text: string, from: number, to: number): string {
 
 /**
  * The snippet of `text` for the query: HTML with `<mark>`. No match: the
- * text's beginning. At most `max` characters of the plain text (markdown's
- * marks left out).
+ * text's beginning. At most `max` characters of the text, as it is given (a
+ * story or a note comes already without its markdown's marks, `ftProseText`).
  */
-export function snippet(source: string, toks: readonly FtToken[], max = FT_SNIPPET_MAX): string {
-    if (!source) return '';
-    const text = storyPlainText(source);
+export function snippet(text: string, toks: readonly FtToken[], max = FT_SNIPPET_MAX): string {
+    if (!text) return '';
     const ranges = matchRanges(text, toks);
     const len = text.length;
     let from = 0;

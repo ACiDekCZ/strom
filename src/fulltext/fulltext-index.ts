@@ -25,8 +25,8 @@
  * nothing in the app; tests use it to show that a copy's index and the
  * protected tree's index find the same.
  *
- * The index keeps the folded text (folded without markdown's marks,
- * `storyPlainText`, as the snippet shows it) and the original string (the
+ * The index keeps the folded text (a story's text or a note folded without
+ * markdown's marks, `ftProseText`, as the snippet shows it) and the original string (the
  * same string as the data, no copy) — never a map of indexes: the snippet
  * makes one for a shown row only (`foldWithMap`), which spares a phone's memory.
  */
@@ -36,7 +36,7 @@ import type {
     EventParticipant, PlaceRecord,
 } from '../types.js';
 import { foldText } from './fulltext-fold.js';
-import { storyPlainText } from '../story-text.js';
+import { ftProseText } from './fulltext-snippet.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { surnameForms, withSurnameRules } from '../surnames.js';
 import { coupleEventLabel } from '../events.js';
@@ -78,7 +78,7 @@ export interface FtField {
     key: FtFieldKey;
     /** As written (the data's own string, or a few of them joined by a space). */
     text: string;
-    /** `text` without markdown's marks (`storyPlainText`), folded (`foldText`). */
+    /** `text` as the search reads it (`ftProseText`: a story or a note without markdown's marks), folded (`foldText`). */
     fold: string;
     /** Where in the object: the event's / couple's / excerpt's / variant's id, 'birth', 'death', 'notes'… */
     ref?: string;
@@ -141,8 +141,9 @@ export interface FtIndexOptions {
 
 function field(out: FtField[], key: FtFieldKey, text: string | undefined | null, ref?: string, title?: boolean): void {
     if (!text) return;
-    // Folded without markdown's marks, as the snippet shows it: "narodila **14. ledna**" is found by "narodila 14. ledna".
-    const fold = foldText(storyPlainText(text));
+    // A story or a note folded without markdown's marks, as the snippet shows it: "narodila **14. ledna**" is
+    // found by "narodila 14. ledna"; a file's name, a REFN, a call number, a name as written (`_scan_.jpg`).
+    const fold = foldText(ftProseText(key, text));
     if (!fold) return;
     const f: FtField = { key, text, fold };
     if (ref !== undefined) f.ref = ref;

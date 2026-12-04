@@ -128,8 +128,8 @@ function whenShown(find: () => HTMLElement | null | undefined, then: (el: HTMLEl
 
 /** Does a text hold a match of the query? */
 function textMatches(text: string | undefined | null, toks: readonly FtToken[]): boolean {
-    // Read as the index reads it: a note's "**14. ledna**" holds "narodila 14. ledna".
-    return !!text && matchRanges(storyPlainText(text), toks).length > 0;
+    // As written (a file's name `_scan_.jpg`), or as the index reads a story or a note: "**14. ledna**" holds "narodila 14. ledna".
+    return !!text && (matchRanges(text, toks).length > 0 || matchRanges(storyPlainText(text), toks).length > 0);
 }
 
 /** Does a field's value hold a match of the query? */

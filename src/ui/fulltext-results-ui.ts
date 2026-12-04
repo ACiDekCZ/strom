@@ -17,7 +17,7 @@ import type { Person, PersonId } from '../types.js';
 import { FT_TYPES, ftIndexFor, type FtType } from '../fulltext/fulltext-index.js';
 import { searchFtAsync, searchFtType, type FtHit } from '../fulltext/fulltext-search.js';
 import { ftQueryReady, parseQuery, type FtToken } from '../fulltext/fulltext-query.js';
-import { snippet } from '../fulltext/fulltext-snippet.js';
+import { ftHitSnippet } from '../fulltext/fulltext-snippet.js';
 import { getFtTypes, onFtTypes, setFtTypes, toggleFtType, ftTypeShown } from '../fulltext/fulltext-choice.js';
 import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftGroupLabel, ftHitKey, ftHitRowHtml } from '../fulltext/fulltext-rows.js';
 import { FtResearchQuery, FIND_LIMIT_PANEL, findTotals, sortFindReply, type FindRow, type FindSorted } from '../research-find.js';
@@ -381,7 +381,7 @@ export const fulltextResultsMethods = uiModule({
         let match = '';
         if (hit && panel) {
             const label = ftFieldLabel(hit.fieldKey);
-            const snip = snippet(hit.snippetSource, panel.toks);
+            const snip = ftHitSnippet(hit, panel.toks);
             if (snip) match = `<div class="person-picker-match">${label ? `${esc(label)} · ` : ''}${snip}</div>`;
         }
         // Found by a fact: "Edit ›" opens the editor on that field (spec 165 §5), never in a copy to read only.

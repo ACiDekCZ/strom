@@ -32,6 +32,25 @@ describe('the rows of the search of the tree (spec 165 §2)', () => {
         expect(html).toContain('person-picker-snip');
     });
 
+    it('a file\'s name and a REFN stay as written in the row, a story still without its bold (N1)', () => {
+        const data = hrotekTree();
+        data.media!.m1.name = '_scan_.jpg';
+        const person = Object.values(data.persons).find(p => p.refn)!;
+        person.refn = '__init__';
+        const story = Object.values(data.persons).find(p => p.story?.text)!;
+        story.story!.text = `Mlýn **postavil** roku 1842. ${story.story!.text}`;
+        const index = buildFtIndex(data, 1);
+        const row = (q: string, type: FtType): string => {
+            const hit = searchFt(index, parseQuery(q)).find(g => g.type === type)!.hits[0];
+            return ftHitRowHtml(hit, data, parseQuery(q));
+        };
+        expect(row('scan', 'media')).toContain('· _scan_.jpg');
+        expect(row('init', 'person')).toContain('__<mark>init</mark>__');
+        const html = row('postavil', 'story');
+        expect(html).toContain('Mlýn <mark>postavil</mark> roku 1842.');
+        expect(html).not.toContain('**');
+    });
+
     it('a hypothesis reads by its number, its person after it', () => {
         const data = hrotekTree();
         const hit = hitsOf('H22', 'research')[0];

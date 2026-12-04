@@ -21,4 +21,13 @@ describe('a row of the research (spec 165 §2: the research\'s snippet without m
         const html = ftResRowHtml({ hit: { id: 'P12', type: 'person', label: 'Marie', field: 'note', snippet: '…1931** v Brodci, **mlýn' } }, parseQuery('brodci'));
         expect(html).toContain('…1931 v <mark>Brodci</mark>, mlýn');
     });
+    it('a name, a title or a transcript of the research is shown as written (N1)', () => {
+        const row = (field: string | undefined, snip: string): string =>
+            ftResRowHtml({ hit: { id: 'D3', type: 'document', label: 'Sken', ...(field ? { field } : {}), snippet: snip } }, parseQuery('scan'));
+        expect(row('name', '_scan_.jpg')).toContain('_<mark>scan</mark>_.jpg');
+        expect(row('transcript', 'viz __init__ a /_x_/scan')).toContain('viz __init__ a /_x_/<mark>scan</mark>');
+        // A note, or a hit of an older research without a field, still read as prose.
+        expect(row('note', 'nalezen **scan** matriky')).toContain('nalezen <mark>scan</mark> matriky');
+        expect(row(undefined, 'nalezen **scan** matriky')).toContain('nalezen <mark>scan</mark> matriky');
+    });
 });

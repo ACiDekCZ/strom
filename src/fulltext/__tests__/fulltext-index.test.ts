@@ -126,6 +126,21 @@ describe('a story read without markdown (spec 165 §2)', () => {
     });
 });
 
+describe('a field that is not prose is folded as written (spec 165 §2, N1)', () => {
+    it('a file\'s name, a REFN and a reference keep their underscores in the index', () => {
+        const data = hrotekTree();
+        data.media!.m1.name = '_scan_.jpg';
+        data.persons[MARIE].refn = '__init__';
+        data.sources!.s1.reference = 'https://example.org/_x_/kv-n-3';
+        const index = buildFtIndex(data, 1);
+        const fold = (type: string, id: string, key: string): string | undefined =>
+            index.byType.get(type as 'media')!.find(d => d.id === id)!.fields.find(f => f.key === key)?.fold;
+        expect(fold('media', 'm1', 'mediaName')).toBe('_scan_.jpg');
+        expect(fold('person', MARIE, 'refn')).toBe('__init__');
+        expect(fold('source', 's1', 'reference')).toBe('https://example.org/_x_/kv-n-3');
+    });
+});
+
 describe('the protection of the living (spec 165 K1.6)', () => {
     // What a copy holds (an HTML export, a gift): the data protected by the export.
     const own = buildFtIndex(hrotekTree(), 1);
