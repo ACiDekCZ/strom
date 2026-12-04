@@ -27,6 +27,7 @@ import {
     statsContext, isValueTopic, defaultSort, scopePersonIds, sexCounts, statsTable, sortRows, searchRows,
     rowShare, shareText, statsCsv,
 } from '../tree-stats.js';
+import { getSelection } from './view-selection-ui.js';
 import { encodeSelectionRef, decodeSelectionRef, selectionLabel, selectionLabelText, selectionPersonIds, type SelectionRef } from '../view-selection.js';
 import { personListsOf } from '../person-lists-data.js';
 import { listDisplayName, listKind } from '../person-lists.js';
@@ -592,6 +593,28 @@ function foundRowsHtml(r: Runtime, query: string): string {
     return selectionFoundRowsHtml(found.map(p => directRow(r, p, personSub(p))));
 }
 
+/**
+ * The window's selection as a scope (spec 166 O5): the selection of the tree
+ * the Statistics read (a family line, ancestors, descendants, a person's
+ * family, a list); none for another tree or without a selection. The scope
+ * takes the selection as it is when chosen.
+ */
+function windowSelection(r: Runtime): SelectionRef | null {
+    if (!r.active) return null;
+    const ref = getSelection().ref;
+    return ref && selectionPersonIds(r.data, r.index, ref) ? ref : null;
+}
+
+function windowSelRow(r: Runtime): SelectionPickRow | null {
+    const ref = windowSelection(r);
+    if (!ref) return null;
+    const sel = encodeSelectionRef(ref);
+    return {
+        sel, label: selectionLabelText(selectionLabel(ref, r.data, r.labels)), count: selectionPersonIds(r.data, r.index, ref)?.size ?? 0,
+        icon: scopeIcon(ref), current: sel === encodeScope(r.win.scope.ref),
+    };
+}
+
 function pickerMarkup(r: Runtime): SelectionPickerMarkup {
     const l = lang();
     const current = encodeScope(r.win.scope.ref);
@@ -622,6 +645,7 @@ function pickerMarkup(r: Runtime): SelectionPickerMarkup {
     return {
         label: null, current, treeCount: items[0]?.members ?? 0,
         rods: offered ? { items, small: rodPickerSmallItems(r.index, l, r.labels), lo: AXIS_LO, hi: AXIS_HI } : null,
+        windowSel: windowSelRow(r),
         focus, lines: [], lists, block: null, canSave: false, texts: pickerTexts(),
     };
 }
@@ -1622,7 +1646,14 @@ export const statsWindowMethods = uiModule({
             + (chev ? '<span class="stv-sheet-chev" aria-hidden="true">›</span>' : '') + '</button>';
         const offered = rods(r.index).some(x => !x.small);
         const val = (v: number | undefined): string => (v === undefined ? '' : String(v));
-        const body = row('tree', sc.tree, selectionIcon('none'), !kind, false)
+        // The window's selection (spec 166 O5): chosen at once, its name at the row's end.
+        const win = windowSelRow(r);
+        const winRow = win
+            ? `<button type="button" class="bottom-sheet-item sel-opt stv-sheet-row" data-sel-form="row" data-scope-kind="window" data-sel="${esc(win.sel)}"${win.current ? ' aria-current="true"' : ''}>`
+                + `<span class="stv-sheet-ic" aria-hidden="true">${win.icon}</span><span class="stv-sheet-l">${esc(strings.selection.current)}</span>`
+                + `<span class="stv-sheet-n">${esc(win.label)}</span></button>`
+            : '';
+        const body = row('tree', sc.tree, selectionIcon('none'), !kind, false) + winRow
             + (offered ? row('rods', sc.rodMore, selectionIcon('rod'), kind === 'rod', true) : '')
             + row('focus', sc.directMore, selectionIcon('ancestors'), kind === 'direct', true)
             + row('lists', sc.listMore, selectionIcon('none'), kind === 'list', true)
@@ -1646,6 +1677,11 @@ export const statsWindowMethods = uiModule({
             if (k === 'tree') {
                 close();
                 if (r.win.scope.ref) this.setTreeStatsScope(null);
+                return;
+            }
+            if (k === 'window') {
+                close();
+                if (!b.hasAttribute('aria-current')) this.setTreeStatsScope(decodeScope(b.dataset.sel ?? ''));
                 return;
             }
             this.showTreeStatsPickerSheet(k);

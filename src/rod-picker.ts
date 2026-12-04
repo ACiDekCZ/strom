@@ -252,6 +252,12 @@ export interface SelectionPickerMarkup {
     treeCount: number;
     /** The section of family lines (null: the tree has none worth choosing). */
     rods: { items: readonly RodPickerItem[]; small: readonly RodPickerItem[]; lo: number; hi: number } | null;
+    /**
+     * The window's own selection as a row of its own after "No selection"
+     * (the Statistics' scope, spec 166 O5: a person's family among it); none:
+     * left out.
+     */
+    windowSel?: SelectionPickRow | null;
     /** The ancestors and descendants of the person in focus (none: no person in focus). */
     focus: readonly SelectionPickRow[];
     /** The research lines (none: the section is left out). */
@@ -326,6 +332,10 @@ export function selectionPickerHtml(m: SelectionPickerMarkup): string {
         + `<button type="button" class="sp-rodpick-a"><span class="sp-selpick-ic" aria-hidden="true">${selectionIcon('none')}</span>`
         + `<span class="sp-rodpick-n">${esc(t.none)}<small class="sp-selpick-sub">${esc(t.noneSub)}</small></span>`
         + `<span class="sp-rodpick-c">${countText(m.treeCount)}</span></button></li>`);
+    if (m.windowSel) {
+        rows.push(secHead('window', t.current));
+        rows.push(selRowHtml({ ...m.windowSel, q: undefined }, 'window'));
+    }
     if (m.rods) {
         const { lo, hi } = m.rods;
         const span = Math.max(1, hi - lo);

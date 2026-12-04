@@ -66,6 +66,17 @@ describe('selectionPickerHtml (§2, 2a)', () => {
         expect(html).toContain('<span class="sp-rodpick-v">Selection</span>');
     });
 
+    it('the window\'s selection (the Statistics\' scope, spec 166 O5): its own section right after "No selection"', () => {
+        const html = selectionPickerHtml(markup({ windowSel: row('fam:p1', 'Family of Bořivoj', { current: true }) }));
+        expect(heads(html)).toEqual(['window', 'rods', 'persons', 'focus', 'lists']);
+        expect(sels(html)).toEqual(['none', 'fam:p1', 'rod:r1', 'rod:r2', 'anc:p1', 'des:p1', 'list:l1']);
+        expect(html).toContain(`data-sec="window" role="presentation"><span>${s.current}</span>`);
+        expect(html).toMatch(/data-sec="window" data-sel="fam:p1" aria-current="true"/);
+        // No search key: a query hides it.
+        expect(html).not.toMatch(/data-sel="fam:p1" data-q=/);
+        expect(heads(selectionPickerHtml(markup({ windowSel: null })))).not.toContain('window');
+    });
+
     it('research lines only in a tree with directions, after Ancestors and descendants', () => {
         expect(heads(selectionPickerHtml(markup()))).not.toContain('lines');
         const html = selectionPickerHtml(markup({ lines: [row('line:d1', 'Moravian branch', { q: 'moravian branch', sub: s.lineSub })] }));

@@ -201,6 +201,27 @@ test.describe('Statistics window', () => {
         await expect(win.locator('.stv-sortbox .sel-opt[data-sort="count"]')).toHaveAttribute('aria-pressed', 'true');
     });
 
+    test('scope: the window\'s selection, a person\'s family, has a row of its own after the whole tree (spec 166 O5)', async ({ page }) => {
+        await setup(page);
+        await page.evaluate(() => window.Strom.UI.selectPersonFamily('jan2' as never, { ring: 1 }, 'picker'));
+        const win = await openStats(page);
+        const btn = win.locator('.stv-scope-btn');
+        await btn.click();
+        const pick = page.locator('#tree-stats-modal .stv-scope-pick .sp-rodpick-pop');
+        await expect(pick).toBeVisible();
+        await expect(pick.locator('.sp-selpick-sh[data-sec="window"]')).toHaveText('Window selection');
+        const row = pick.locator('li[data-sec="window"][data-sel]');
+        await expect(row).toHaveAttribute('data-sel', 'fam:jan2');
+        // Jan Karel, his parents and his three siblings.
+        await expect(row.locator('.sp-rodpick-c')).toHaveText('6');
+        await row.locator('.sp-rodpick-a').click();
+        await expect(pick).toHaveCount(0);
+        await expect(btn).toContainText('Jan Karel');
+        await expect(win.locator('.stv-count')).toHaveText('6 people');
+        await btn.click();
+        await expect(pick.locator('li[data-sec="window"][data-sel]')).toHaveAttribute('aria-current', 'true');
+    });
+
     test('scope: a family line, a direct line, a list, a period and a line with a period', async ({ page }) => {
         await setup(page);
         const win = await openStats(page);
@@ -405,6 +426,22 @@ test.describe('Statistics window on a phone', () => {
         await pick.locator('li[data-sel^="rod:"] .sp-rodpick-a').filter({ hasText: 'Ostrožný' }).first().click();
         await expect(pick).toHaveCount(0);
         await expect(win.locator('.stv-pbtn[data-stv="scope-sheet"]')).toHaveText(/Ostrožný line, born 1860–1870/);
+    });
+
+    test('the Scope sheet: Window selection sets the window\'s selection at once (spec 166 O5)', async ({ page }) => {
+        await setup(page, 390, 844);
+        await page.evaluate(() => window.Strom.UI.selectPersonFamily('jan2' as never, { ring: 1 }, 'picker'));
+        const win = await openStats(page);
+        await win.locator('.stv-pbtn[data-stv="scope-sheet"]').click();
+        const sheet = page.locator('.stv-sheet');
+        const row = sheet.locator('[data-scope-kind="window"]');
+        await expect(row.locator('.stv-sheet-l')).toHaveText('Window selection');
+        await expect(row.locator('.stv-sheet-n')).toContainText('Jan Karel');
+        // Right after Whole tree.
+        await expect(sheet.locator('[data-scope-kind]').nth(1)).toHaveAttribute('data-scope-kind', 'window');
+        await row.click();
+        await expect(sheet).toHaveCount(0);
+        await expect(win.locator('.stv-sub')).toHaveText('Ostrožní · 6 people');
     });
 });
 

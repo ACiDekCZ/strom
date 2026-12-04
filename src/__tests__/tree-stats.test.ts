@@ -369,6 +369,21 @@ describe('scope (§7)', () => {
         expect(scopePersonIds(data, index, { ref: { kind: 'direct', personId: P('ghost') } }).ids).toEqual([]);
     });
 
+    it('the window\'s selection as the scope: a person\'s family (circle 1, circle 2) and a period over it (spec 166 O5)', () => {
+        const fam = scopePersonIds(data, index, { ref: { kind: 'family', personId: P('anna') } }).ids;
+        // Anna, her parents, her brother, her husband and their three sons.
+        expect([...fam].sort()).toEqual([P('anna'), P('jan'), P('jan2'), P('joh'), P('josef'), P('marie'), P('matej'), P('matej2')].sort());
+        const wider = scopePersonIds(data, index, { ref: { kind: 'family', personId: P('anna'), ring: 2 } }).ids;
+        expect(wider.length).toBeGreaterThanOrEqual(fam.length);
+        for (const id of fam) expect(wider).toContain(id);
+        const born = scopePersonIds(data, index, { ref: { kind: 'family', personId: P('anna') }, from: 1866, to: 1872 });
+        expect([...born.ids].sort()).toEqual([P('anna'), P('jan2'), P('joh')].sort());
+        expect(born.noYear).toBe(1); // Matěj
+        // Ancestors from the selection's own kinds as well.
+        expect([...scopePersonIds(data, index, { ref: { kind: 'ancestors', personId: P('joh') } }).ids].sort())
+            .toEqual([P('anna'), P('jan'), P('joh'), P('josef'), P('marie')].sort());
+    });
+
     it('the direct line is the search scope\'s direct line of the same person (spec 137 helper)', () => {
         for (const p of Object.values(data.persons)) {
             if (p.isPlaceholder) continue;
