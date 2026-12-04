@@ -4,7 +4,7 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 
 ## 3.36.0
 
-*This version is in preparation; this section grows with every test version.*
+*Released 4 December 2026.*
 
 - **Family tree for further research**: *Give a family tree* and *Export › Person’s family tree…* offer *Extended – also people outside the tree for further research* when the research has found families that are not joined to the tree yet. They come with the hypothesis of how they join, are dashed in the preview, and can be left out one family at a time. Only the files for further research take them: the app with data, *Send to a relative*, the JSON backup and GEDCOM, which also keeps the research's hypothesis as a note; the book, the pages, the fan, the poster and the table keep the family tree as it is.
 - **Search the whole tree**: *Search the tree…* finds not only people but also couples, notes, stories, houses, places, sources, materials, lines and lists, grouped by type; the search can be narrowed to chosen types, and with a connected research it also searches the research's texts. Finding people answers at once even in a tree of 20 000 people.

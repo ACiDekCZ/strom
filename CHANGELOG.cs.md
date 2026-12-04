@@ -4,7 +4,7 @@
 
 ## 3.36.0
 
-*Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
+*Vydáno 4. prosince 2026.*
 
 - **Rodokmen pro další výzkum**: *Darovat rodokmen* a *Export › Rodokmen osoby…* nabízejí *Rozšířený – i osoby mimo strom pro další výzkum*, když výzkum našel rodiny, které ještě nejsou napojené na strom. Přijdou s hypotézou, jak se napojují, v náhledu jsou přerušovaně a dají se vynechat po jednotlivých rodinách. Berou je jen soubory pro další výzkum: aplikace s daty, *Poslat rodině*, záloha JSON a GEDCOM, který si hypotézu výzkumu ponechá i jako poznámku; kniha, stránky, vějíř, plakát a tabulka mají rodokmen beze změny.
 - **Hledání v celém stromu**: *Hledat ve stromu…* najde nejen osoby, ale i svazky, poznámky, vyprávění, domy, místa, prameny, materiály, linie a seznamy, seskupené podle typu; hledání lze omezit na zvolené typy a s připojeným výzkumem prohledá i jeho texty. Osoby se najdou hned i ve stromu s 20 000 osobami.

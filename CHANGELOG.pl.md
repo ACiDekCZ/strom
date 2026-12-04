@@ -6,7 +6,7 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 
 ## 3.36.0
 
-*Ta wersja jest w przygotowaniu; ta sekcja rośnie z każdą wersją testową.*
+*Wydano 4 grudnia 2026.*
 
 - **Rodowód do dalszych badań**: *Podarować rodowód* i *Eksport › Rodowód osoby…* oferują *Rozszerzony – także osoby spoza drzewa do dalszych badań*, gdy badania znalazły rodziny, które nie są jeszcze połączone z drzewem. Przychodzą z hipotezą, jak się łączą, w podglądzie są przerywane i można je pominąć rodzina po rodzinie. Biorą je tylko pliki do dalszych badań: aplikacja z danymi, *Wyślij rodzinie*, kopia zapasowa JSON i GEDCOM, który zachowuje hipotezę badań także jako notatkę; książka, strony, wachlarz, plakat i tabela pokazują rodowód bez zmian.
 - **Wyszukiwanie w całym drzewie**: *Szukaj w drzewie…* znajduje nie tylko osoby, ale też związki, notatki, opowieści, domy, miejsca, źródła, materiały, linie i listy, pogrupowane według typu; wyszukiwanie można ograniczyć do wybranych typów, a z podłączonymi badaniami przeszukuje też ich teksty. Osoby znajdują się od razu nawet w drzewie z 20 000 osób.

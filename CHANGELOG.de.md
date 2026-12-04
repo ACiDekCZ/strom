@@ -4,7 +4,7 @@
 
 ## 3.36.0
 
-*Diese Version ist in Vorbereitung; dieser Abschnitt wächst mit jeder Testversion.*
+*Veröffentlicht am 4. Dezember 2026.*
 
 - **Stammbaum für weitere Forschung**: *Stammbaum verschenken* und *Export › Stammbaum einer Person…* bieten *Erweitert – auch Personen außerhalb des Stammbaums für weitere Forschung*, wenn die Forschung Familien gefunden hat, die noch nicht an den Stammbaum angeschlossen sind. Sie kommen mit der Hypothese ihrer Verbindung, sind in der Vorschau gestrichelt und lassen sich Familie für Familie weglassen. Nur die Dateien für weitere Forschung nehmen sie auf: die App mit Daten, *An Verwandte senden*, die JSON-Sicherung und GEDCOM, das die Hypothese der Forschung auch als Notiz behält; Buch, Seiten, Fächer, Plakat und Tabelle zeigen den Stammbaum unverändert.
 - **Suche im ganzen Stammbaum**: *Im Stammbaum suchen…* findet nicht nur Personen, sondern auch Paare, Notizen, Erzählungen, Häuser, Orte, Quellen, Materialien, Linien und Listen, nach Art gruppiert; die Suche lässt sich auf gewählte Arten beschränken und durchsucht mit verbundener Forschung auch deren Texte. Personen werden auch in einem Stammbaum mit 20 000 Personen sofort gefunden.
