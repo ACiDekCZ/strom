@@ -592,6 +592,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             years: (n: number) => nPl(n, 'rok', 'lata', 'lat'),
             widowed: { m: 'wdowiec', f: 'wdowa', u: 'owdowienie' },
             divorced: 'po rozwodzie',
+            separated: 'po rozstaniu',
             age: (n: number) => (n === 0 ? 'poniżej roku' : nPl(n, 'rok', 'lata', 'lat')),
             after: (y: string) => `po ${y}`,
             today: 'dziś',

@@ -69,6 +69,40 @@ describe('lifeChartInput', () => {
         expect(input.marks.some(m => m.kind === 'divorce')).toBe(true);
     });
 
+    it('a union without a marriage ended by a separation: "after the separation", no hatch of widowhood (spec 166 X2)', () => {
+        const t = tree();
+        Object.assign(t.partnerships['u1' as PartnershipId], { status: 'separated', endDate: '1895-01-01' });
+        const input = lifeChartInput(t, JAN, { now: NOW })!;
+        expect(input.periods.map(x => `${x.kind}:${Math.floor(x.from)}-${Math.floor(x.to)}`)).toEqual([
+            'youth:1860-1883', 'partnership:1883-1895', 'separated:1895-1905', 'marriage:1905-1920',
+        ]);
+        const words = { cs: ['po rozchodu', 'po rozvodu'], en: ['after the separation', 'after divorce'], de: ['nach der Trennung', 'nach der Scheidung'], pl: ['po rozstaniu', 'po rozwodzie'] } as const;
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            const html = lifeChartHtml(input, { lang, mode: 'file' });
+            const C = getStringsForLang(lang).personPage.chart;
+            expect(C.separated).toBe(words[lang][0]);
+            expect(html).toContain(`title="${words[lang][0]}"`);
+            expect(html).not.toContain(words[lang][1]);
+            // Neither the bar nor the legend speaks of widowhood: the partner lives on after a separation.
+            expect(html).not.toContain('pp-ch-p--widowed');
+            expect(html).not.toContain(C.legend.widowed);
+        }
+    });
+
+    it('after a divorce the bar is plain and the legend has no widowhood; a widowhood keeps its hatch (spec 166 X2)', () => {
+        const t = tree();
+        Object.assign(t.partnerships['u1' as PartnershipId], { status: 'divorced', endDate: '1895-01-01' });
+        const html = lifeChartHtml(lifeChartInput(t, JAN, { now: NOW })!, { lang: 'de', mode: 'file' });
+        expect(html).toContain('title="nach der Scheidung"');
+        expect(html).not.toContain('Witwenschaft');
+        expect(html).not.toContain('pp-ch-p--widowed');
+        expect(PERSON_PAGE_CHART_CSS).toMatch(/\.pp-ch-p--divorced, \.pp-ch-p--separated \{ background: var\(--chart-life\); \}/);
+        expect(PERSON_PAGE_CHART_CSS).not.toMatch(/\.pp-ch-p--(divorced|separated)[^{]*\{[^}]*repeating-linear-gradient/);
+        const widowed = lifeChartHtml(lifeChartInput(tree(), JAN, { now: NOW })!, { lang: 'de', mode: 'file' });
+        expect(widowed).toContain('pp-ch-p--widowed');
+        expect(widowed).toContain('Witwenschaft');
+    });
+
     it("a dated divorce or separation ends the former partner's line there, faded out; a widowhood or an undated divorce does not (1106)", () => {
         // A living woman divorced in 2015 from a living man: his line no longer runs on to today.
         const living = (status: Partnership['status'], endDate?: string): StromData => {
@@ -278,7 +312,7 @@ describe('lifeChartInput', () => {
         // Without protection the union keeps its length and the time after it.
         const full = lifeChartInput(ended(variants[0]), JAN, { now: NOW })!;
         expect(full.periods.map(x => `${x.kind}:${Math.floor(x.from)}-${Math.floor(x.to)}`)).toEqual([
-            'youth:1860-1883', 'marriage:1883-1900', 'widowed:1900-1905', 'partnership:1905-1911', 'divorced:1911-1920',
+            'youth:1860-1883', 'marriage:1883-1900', 'widowed:1900-1905', 'partnership:1905-1911', 'separated:1911-1920',
         ]);
     });
 

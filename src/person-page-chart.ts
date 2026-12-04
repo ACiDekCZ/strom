@@ -52,7 +52,7 @@ export interface ChartDate {
 }
 
 /** 'life': the bar where no period is known (no marriage date, or before the first dated marriage with an undated union there). */
-export type ChartPeriodKind = 'youth' | 'life' | 'marriage' | 'partnership' | 'widowed' | 'divorced';
+export type ChartPeriodKind = 'youth' | 'life' | 'marriage' | 'partnership' | 'widowed' | 'divorced' | 'separated';
 
 export interface ChartPeriod {
     kind: ChartPeriodKind;
@@ -278,7 +278,9 @@ export function lifeChartInput(tree: StromData, personId: PersonId, opts: LifeCh
                 const anchor = byEnd ? anchorOf(p => p.kind === 'divorce' && p.partnershipId === x.u.id) : '';
                 if (unknown) periods.push({ kind: 'life', from: to, to: gapEnd, anchor });
                 else {
-                    if (until - to > 0.2) periods.push({ kind: byDeath && !byEnd ? 'widowed' : 'divorced', from: to, to: until, anchor });
+                    // A union without a marriage ended by a separation, not a divorce (spec 166 X2).
+                    const parted: ChartPeriodKind = unmarried ? 'separated' : 'divorced';
+                    if (until - to > 0.2) periods.push({ kind: byDeath && !byEnd ? 'widowed' : parted, from: to, to: until, anchor });
                     if (until < gapEnd) periods.push({ kind: 'life', from: until, to: gapEnd, anchor: '' });
                 }
             }
@@ -575,6 +577,7 @@ function periodLabel(p: ChartPeriod, S: CS, gender: Gender, narrow: boolean): st
         case 'life': return '';
         case 'widowed': return C.widowed[g];
         case 'divorced': return C.divorced;
+        case 'separated': return C.separated;
         default: {
             // A phone: the word alone ("Marriage"); wider: with the first name and the years.
             const name = narrow ? '' : p.name ?? '';
@@ -921,7 +924,8 @@ function legendHtml(input: LifeChartInput, S: CS): string {
         // A union without a marriage is a partnership, not a marriage (spec 166 X2).
         if (kinds.has('marriage')) items.push(sw('pp-ch-p--marriage', L.married));
         if (kinds.has('partnership')) items.push(sw('pp-ch-p--marriage', L.partnership));
-        if (kinds.has('widowed') || kinds.has('divorced')) items.push(sw('pp-ch-p--widowed', L.widowed));
+        // The hatch is widowhood alone: the time after a divorce or a separation (the partner may live) is plain.
+        if (kinds.has('widowed')) items.push(sw('pp-ch-p--widowed', L.widowed));
     }
     if (input.residence.length) items.push(sw('pp-ch-res--1', L.residence));
     const partners = input.lines.filter(l => l.kind === 'partner');

@@ -264,7 +264,8 @@ export const PERSON_PAGE_CHART_CSS = `
 .pp-ch-p--youth { background: var(--chart-young); }
 .pp-ch-p--life { background: var(--chart-life); }
 .pp-ch-p--marriage { background: var(--chart-married); }
-.pp-ch-p--widowed, .pp-ch-p--divorced { background: repeating-linear-gradient(135deg, var(--text-faint) 0 1.5px, transparent 1.5px 4px); }
+.pp-ch-p--widowed { background: repeating-linear-gradient(135deg, var(--text-faint) 0 1.5px, transparent 1.5px 4px); }
+.pp-ch-p--divorced, .pp-ch-p--separated { background: var(--chart-life); }
 .pp-ch-fade-s { -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.12), #000 18%); mask-image: linear-gradient(90deg, rgba(0,0,0,.12), #000 18%); }
 .pp-ch-fade-e { -webkit-mask-image: linear-gradient(90deg, #000 82%, rgba(0,0,0,.12)); mask-image: linear-gradient(90deg, #000 82%, rgba(0,0,0,.12)); }
 .pp-ch-fade-s.pp-ch-fade-e { -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.12), #000 18%, #000 82%, rgba(0,0,0,.12)); mask-image: linear-gradient(90deg, rgba(0,0,0,.12), #000 18%, #000 82%, rgba(0,0,0,.12)); }
