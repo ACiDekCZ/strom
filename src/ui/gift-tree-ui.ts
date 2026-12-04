@@ -79,6 +79,7 @@ import { selectionPersonIds, type SelectionRef } from '../view-selection.js';
 import { selectionIndex, selectionText } from './view-selection-ui.js';
 import { listDisplayName, listKind } from '../person-lists.js';
 import { listKindIcon } from './list-kind-icon.js';
+import { citationMainShown } from '../citation-gates.js';
 import {
     giftBatchActive, giftBatchDefaultSalutation, giftBatchRows, giftBatchRowSettings, giftBatchSalutation, giftOwnDiff, giftOwnParts,
     type GiftOwnSettings, type GiftRecipientRow,
@@ -347,6 +348,8 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
         fonts: { pages: lineFonts, book: appFontFaceCss(POSTER_SERIF_FACES) + bookItalicFontCss(), fan: lineFonts },
         book,
         pages: pagesChoicesFromMemory(memory),
+        // The main citation ★ on the person pages as the family pages' dialog gives it (spec 166 B-N5).
+        ...(citationMainShown() ? { citationMain: true } : {}),
         fan: {
             look: TreeRenderer.getFanLook(),
             colorMode: colorMode === 'rod' ? 'gender' : colorMode,

@@ -286,6 +286,8 @@ export interface GiftPackageEnv {
     expand?: (data: StromData) => Promise<StromData>;
     /** The pause between steps and pieces of work; default a macrotask (setTimeout 0). */
     pause?: () => Promise<void>;
+    /** A fact's main citation ★ on the pages' person pages, where the tree keeps one (citationMainShown, spec 166 B-N5); default none. */
+    citationMain?: boolean;
     /** Today (who is living, dates on the outputs); default the clock. */
     now?: Date;
     /**
@@ -589,6 +591,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 // A house's story naming a living person only when the package says so (spec 145 T8; off by default).
                 houseStoriesLiving: settings.houseStoriesLiving === true,
                 ...(history ? { history } : {}),
+                ...(env.citationMain ? { citationMain: true } : {}),
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
             const total = pageSetRenderedPages(set).length;
