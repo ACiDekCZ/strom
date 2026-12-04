@@ -37,7 +37,9 @@ describe('collectRodPlacePoints (§3.7)', () => {
         expect(capkov.place).toBe('Čapkov');
         expect(capkov.personIds).toContain('jan');
         expect(capkov.from).toBe(1702);
-        expect(capkov.yearLabel).toBe(`1702–${capkov.to}`);
+        // Jan's birth about 1702 keeps its mark (spec 166 C19).
+        expect(capkov.yearLabel).toBe(`~1702–${capkov.to}`);
+        expect(capkov.fromLabel).toBe('~1702');
         // One point per place, in the order of the first year.
         expect(new Set(pts.map(p => p.placeKey)).size).toBe(pts.length);
         expect(pts.map(p => p.from)).toEqual([...pts.map(p => p.from)].sort((a, b) => a - b));
@@ -84,7 +86,7 @@ describe('the map of places in the file (§3.7)', () => {
         expect(pts.length).toBeGreaterThanOrEqual(3);
         expect(Math.max(...pts)).toBeGreaterThan(Math.min(...pts));
         const capkov = map.match(/<li class="pp-map-row[^"]*"[^>]*data-pp-map-place="capkov"[^>]*>.*?<\/li>/)?.[0] ?? '';
-        expect(capkov).toMatch(/Čapkov<\/b> · <span class="pp-map-ev">1702–\d{4} · \d+ osob<\/span>/);
+        expect(capkov).toMatch(/Čapkov<\/b> · <span class="pp-map-ev">~1702–\d{4} · \d+ osob<\/span>/);
         expect(capkov).toContain('<span class="sp-map-people">');
         expect(capkov).toContain(`href="#${set.personSlug.get('josef' as PersonId)}"`);
         // The protected living: no name, no year of theirs.

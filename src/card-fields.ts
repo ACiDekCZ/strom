@@ -610,8 +610,7 @@ export function cardAge(person: Person): AgeReached | null {
 }
 
 /** The age as a card and the hover card say it: "57", "about 57", "at least 61", "55–58". */
-export function formatAge(age: AgeReached): string {
-    const c = strings.card;
+export function formatAge(age: AgeReached, c: Pick<typeof strings.card, 'ageAbout' | 'ageAtLeast' | 'ageAtMost' | 'ageSpan'> = strings.card): string {
     switch (age.kind) {
         case 'about': return c.ageAbout(age.years);
         case 'atLeast': return c.ageAtLeast(age.years);

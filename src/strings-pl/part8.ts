@@ -869,7 +869,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         placeSpans: 'Gdzie żył ród',
         placeSpansBranch: 'Gdzie żyła gałąź',
         line: 'Linia pokolenie po pokoleniu',
-        genMeta: (n: number, from: number | null, to: number | null) => `${nPl(n, 'osoba', 'osoby', 'osób')}${from !== null ? ` · ur. ${from}${to !== null && to !== from ? `–${to}` : ''}` : ''}`,
+        genMeta: (n: number, years: string) => `${nPl(n, 'osoba', 'osoby', 'osób')}${years ? ` · ur. ${years}` : ''}`,
         childWord: { m: 'syn', f: 'córka', u: 'dziecko' } as Record<'m' | 'f' | 'u', string>,
         diedChild: { m: 'zmarł w dzieciństwie', f: 'zmarła w dzieciństwie', u: 'zmarł(a) w dzieciństwie' } as Record<'m' | 'f' | 'u', string>,
         birthRod: (label: string) => `z rodu ${label}`,
@@ -1104,7 +1104,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         ancKicker: 'Przodkowie',
         ancTitle: (name: string) => `Przodkowie: ${name}`,
         ancGen: (g: number) => ['Osoba wyjściowa', 'Rodzice', 'Dziadkowie', 'Pradziadkowie', 'Prapradziadkowie'][g - 1] ?? `${g}. pokolenie przodków`,
-        ancMeta: (n: number, k: number, m: number, oldest: number | null) => `${nPl(n, 'pokolenie', 'pokolenia', 'pokoleń')} przodków · znanych ${k} z ${m}${oldest !== null ? ` · najstarszy: ${oldest}` : ''}`,
+        ancMeta: (n: number, k: number, m: number, oldest: string) => `${nPl(n, 'pokolenie', 'pokolenia', 'pokoleń')} przodków · znanych ${k} z ${m}${oldest ? ` · najstarszy: ${oldest}` : ''}`,
         ancOf: (k: number, m: number) => `${k} z ${m}`,
         ancCount: (k: number, m: number) => `${nPl(k, 'przodek', 'przodków', 'przodków')} z ${m}`,
         ancRel: (path: readonly ('f' | 'm')[]): string => {

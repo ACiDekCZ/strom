@@ -16,7 +16,7 @@ import type { Language } from './strings.js';
 import { getStringsForLang } from './strings.js';
 import type { StromData, PersonId, Person, Gender, PartnershipId, Partnership } from './types.js';
 import { computePersonLifeline, type LifelinePoint } from './timeline.js';
-import { parseFlexDate, yearFraction, displayYear } from './dates.js';
+import { parseFlexDate, yearFraction, displayYear, widenYearSpan, yearSpanText } from './dates.js';
 import { isLivingPerson } from './privacy.js';
 import { residencePoints, type LifelineHistoryItem } from './history.js';
 import { placeKey } from './places.js';
@@ -64,7 +64,11 @@ export interface ChartPeriod {
     anchor?: string;
 }
 
-export interface ChartResidence { from: number; to: number; place: string; key: string; anchor: string }
+export interface ChartResidence {
+    from: number; to: number; place: string; key: string; anchor: string;
+    /** The run's first and last year as their records show them ("~1798", spec 166 C19); missing: the bare year. */
+    fromLabel?: string; toLabel?: string;
+}
 
 export type ChartMarkKind = 'birth' | 'death' | 'marriage' | 'divorce' | 'emigration' | 'event';
 
@@ -279,14 +283,31 @@ export function lifeChartInput(tree: StromData, personId: PersonId, opts: LifeCh
 
     // Places lived: runs of the same place, each up to the next place (the last one to the end of the bar).
     const res = residencePoints(lifeline, person.birthPlace);
+    // A run's first year as its record shows it: the date of the lifeline's point the run starts with.
+    const pointDate = (sortKey: number): string | undefined => {
+        const p = lifeline.find(x => x.sortKey === sortKey);
+        if (!p) return undefined;
+        const u = p.partnershipId ? tree.partnerships[p.partnershipId] : undefined;
+        switch (p.kind) {
+            case 'birth': return person.birthDate;
+            case 'death': return person.deathDate;
+            case 'marriage': return u?.startDate;
+            case 'divorce': return u?.endDate;
+            case 'event': return person.events?.find(e => e.id === p.eventId)?.date;
+            case 'coupleEvent': return u?.events?.find(e => e.id === p.eventId)?.date;
+            default: return undefined;
+        }
+    };
     const residence: ChartResidence[] = [];
     for (let i = 0; i < res.length; i++) {
         const key = placeKey(res[i].place);
         const prev = residence[residence.length - 1];
         const from = Math.max(start, res[i].sortKey);
         if (prev && prev.key === key) continue;
-        if (prev) prev.to = from;
-        residence.push({ from, to: lifeEnd, place: res[i].place, key, anchor: chartAnchorId(res[i].sortKey) });
+        const label = widenYearSpan(null, pointDate(res[i].sortKey))?.fromLabel;
+        if (prev) { prev.to = from; if (label) prev.toLabel = label; else delete prev.toLabel; }
+        residence.push({ from, to: lifeEnd, place: res[i].place, key, anchor: chartAnchorId(res[i].sortKey),
+            ...(label ? { fromLabel: label } : {}), ...(endKind === 'death' && death?.label ? { toLabel: death.label } : {}) });
     }
     const residenceKept = residence.filter(r => r.to - r.from > 0);
 
@@ -533,9 +554,11 @@ export function chartSet(input: LifeChartInput, S: CS, ctx: LifeChartCtx, W: num
  * band has no room for its name): "Bristol 1916–1921", "Bristol 1916" within a
  * year, "Bristol 1990–" when the run goes on to the end of a life not closed by a death.
  */
-export function residenceLabel(r: Pick<ChartResidence, 'from' | 'to' | 'place'>, open: boolean): string {
+export function residenceLabel(r: Pick<ChartResidence, 'from' | 'to' | 'place' | 'fromLabel' | 'toLabel'>, open: boolean): string {
     const a = Math.floor(r.from), b = Math.floor(r.to);
-    return `${r.place} ${open ? `${a}–` : a === b ? a : `${a}–${b}`}`;
+    // Each end as its record shows it ("Altweil ~1798–1861", spec 166 C19).
+    const from = r.fromLabel ?? String(a), to = r.toLabel ?? String(b);
+    return `${r.place} ${open ? `${from}–` : a === b && from === to ? from : yearSpanText({ from: a, to: b, fromLabel: from, toLabel: to })}`;
 }
 
 function periodLabel(p: ChartPeriod, S: CS, gender: Gender, narrow: boolean): string {

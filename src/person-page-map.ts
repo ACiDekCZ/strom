@@ -28,7 +28,7 @@ import type { StromData, PersonId, PartnershipId, PlaceGeo, LifeEventType, Coupl
 import { computePersonLifeline } from './timeline.js';
 import { placeKey, MAP_KINDS, lifeEventKind, coupleEventKind, type MapKind } from './places.js';
 import { KIND_MARK } from './map-bubble.js';
-import { yearOf, yearFraction, parseFlexDate } from './dates.js';
+import { yearOf, yearFraction, parseFlexDate, widenYearSpan, yearSpanText, type YearSpan } from './dates.js';
 import { isLivingPerson } from './privacy.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { lifeEventLabel, coupleEventLabelIn } from './person-sources.js';
@@ -223,9 +223,10 @@ export function collectPersonPlacePoints(tree: StromData, personId: PersonId, op
 }
 
 /** A place of a family line's map (spec 026 §3.7): one point per place, its people and its period. */
-export interface RodPlacePoint extends PlacePoint {
+export interface RodPlacePoint extends PlacePoint, YearSpan {
     /** The people with an event there, the earliest born first. */
     personIds: PersonId[];
+    /** The first and the last year there (YearSpan: each as its record shows it, "~1798", spec 166 C19). */
     from: number;
     to: number;
 }
@@ -252,17 +253,16 @@ export function collectRodPlacePoints(tree: StromData, personIds: Iterable<Perso
         const p = tree.persons[id];
         if (p && !p.isPlaceholder && !hidden(id)) ids.add(id);
     }
-    const acc = new Map<string, { names: Map<string, number>; from: number; to: number; ids: Set<PersonId> }>();
+    const acc = new Map<string, { names: Map<string, number>; span: YearSpan; ids: Set<PersonId> }>();
     const note = (place: string | undefined, date: string | undefined, who: PersonId): void => {
         const name = place?.trim();
-        const year = yearOf(date);
+        const one = widenYearSpan(null, date);
         const key = name ? placeKey(name) : '';
-        if (!name || !key || year === null) return;
+        if (!name || !key || !one) return;
         let a = acc.get(key);
-        if (!a) { a = { names: new Map(), from: year, to: year, ids: new Set() }; acc.set(key, a); }
+        if (!a) { a = { names: new Map(), span: one, ids: new Set() }; acc.set(key, a); }
         a.names.set(name, (a.names.get(name) ?? 0) + 1);
-        a.from = Math.min(a.from, year);
-        a.to = Math.max(a.to, year);
+        a.span = widenYearSpan(a.span, date)!;
         a.ids.add(who);
     };
     const unions = new Set<PartnershipId>();
@@ -284,10 +284,11 @@ export function collectRodPlacePoints(tree: StromData, personIds: Iterable<Perso
     const born = (id: PersonId): number => yearOf(tree.persons[id]?.birthDate) ?? 9999;
     return [...acc.entries()].map(([key, a]) => {
         const place = [...a.names.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0][0];
+        const label = yearSpanText(a.span);
         return {
-            placeKey: key, place, sortKey: a.from, year: a.from, ...(a.to !== a.from ? { yearLabel: `${a.from}–${a.to}` } : {}),
+            placeKey: key, place, sortKey: a.span.from, year: a.span.from, ...(label !== String(a.span.from) ? { yearLabel: label } : {}),
             kind: 'event' as const, personIds: [...a.ids].sort((x, y) => born(x) - born(y) || String(x).localeCompare(String(y))),
-            from: a.from, to: a.to,
+            ...a.span,
         };
     }).sort((x, y) => x.from - y.from || x.place.localeCompare(y.place));
 }

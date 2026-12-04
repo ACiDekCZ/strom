@@ -15,7 +15,8 @@
 import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } from './types.js';
 import { getStringsForLang, Language, type StringsType } from './strings.js';
 import { sourceEntryText } from './source-location.js';
-import { formatFlexDate, shownYear, yearOf, yearSpanText, type YearSpan } from './dates.js';
+import { formatAge } from './card-fields.js';
+import { formatFlexDate, joinYearSpans, shownYear, widenYearSpan, yearOf, yearSpanOf, yearSpanText, type YearSpan } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
@@ -441,13 +442,10 @@ function personsHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
         groups.set(key, list);
     }
     const keys: (RodId | 'other')[] = [...order.filter(id => groups.has(id)), ...(groups.has('other') ? ['other' as const] : [])];
-    const years: number[] = [];
-    for (const id of people) {
-        const p = tree.persons[id];
-        for (const y of [yearOf(p.birthDate), yearOf(p.deathDate)]) if (y !== null) years.push(y);
-    }
+    // The chosen people's period, each end as its record shows it (spec 166 C19).
+    const years = yearSpanOf(people.flatMap(id => [tree.persons[id]?.birthDate, tree.persons[id]?.deathDate]));
     const fams = set.selection.familyIds.filter(fid => set.familySlug.has(fid));
-    const sub = [F.selSub(people.length, set.treeName), years.length ? `${Math.min(...years)}–${Math.max(...years)}` : '', F.nFams(fams.length)]
+    const sub = [F.selSub(people.length, set.treeName), years ? yearSpanText(years) : '', F.nFams(fams.length)]
         .filter(Boolean).join(' · ');
     const groupHtml = keys.map(key => {
         const ids = groups.get(key)!;
@@ -502,12 +500,9 @@ function ancestorsPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     let last = 0;
     gens.forEach((g, i) => { if (g.length) last = i; });
     const known = gens.slice(1).reduce((sum, g) => sum + g.length, 0);
-    let oldest: number | null = null;
-    for (const g of gens.slice(1)) for (const a of g) {
-        const y = yearOf(tree.persons[a.id]?.birthDate);
-        if (y !== null && (oldest === null || y < oldest)) oldest = y;
-    }
-    const meta = F.ancMeta(n, known, Math.pow(2, n + 1) - 2, oldest);
+    // The oldest birth as shown, "~1775" (spec 166 C19).
+    const oldest = yearSpanOf(gens.slice(1).flatMap(g => g.map(a => tree.persons[a.id]?.birthDate)));
+    const meta = F.ancMeta(n, known, Math.pow(2, n + 1) - 2, oldest ? oldest.fromLabel ?? String(oldest.from) : '');
     const rodOfAnc = (id: PersonId): string => {
         const rodId = index.rodByPerson.get(id);
         const rod = rodId ? index.rods.get(rodId) : undefined;
@@ -697,13 +692,9 @@ function treeHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     const span = Math.max(1, hi - lo);
 
     // The counts (§1.2): the period up to the last unprotected record, the people with the living, lines, families, generations.
-    let from = Infinity, to = -Infinity;
-    const note = (date: string | undefined): void => {
-        const y = yearOf(date);
-        if (y === null) return;
-        from = Math.min(from, y);
-        to = Math.max(to, y);
-    };
+    // Each end of the period as its record shows it, "~1775–1930" (spec 166 C19).
+    let period: YearSpan | null = null;
+    const note = (date: string | undefined): void => { period = widenYearSpan(period, date); };
     let persons = 0;
     for (const id of set.selection.personIds) {
         const p = realIn(tree, id);
@@ -719,7 +710,7 @@ function treeHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     }
     const gens = Math.max(0, ...lines.map(l => l.rod.generations));
     const counts = [
-        from <= to ? (from === to ? String(from) : `${from}–${to}`) : '', F.nPersons(persons), F.nRods(lines.length),
+        period ? yearSpanText(period) : '', F.nPersons(persons), F.nRods(lines.length),
         F.nFams(set.selection.familyIds.length), gens ? F.nGens(gens) : '',
     ].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('');
     const places = [...placeRows(r)].sort((a, b) => b.personIds.length - a.personIds.length || a.name.localeCompare(b.name, lang));
@@ -853,14 +844,12 @@ function otherFamiliesHtml(r: Render, page: SetPage): string {
     const yearsOf = (p: Person): string => bookYears(p);
     const blocks = rods.map(({ rod, label }) => {
         const ids = sortByBirth(tree, rod.memberIds.filter(id => inSel.has(id) && realIn(tree, id)));
-        let from = Infinity, to = -Infinity;
+        // The line's period with the estimates of its ends, "~1775–<1850" (spec 166 C19).
+        let span: YearSpan | null = null;
         const rows = ids.map(id => {
             const p = tree.persons[id];
             const shielded = isProtectedPerson(prot, id);
-            if (!shielded) for (const d of [p.birthDate, p.deathDate]) {
-                const y = yearOf(d);
-                if (y !== null) { from = Math.min(from, y); to = Math.max(to, y); }
-            }
+            if (!shielded) for (const d of [p.birthDate, p.deathDate]) span = widenYearSpan(span, d);
             const y = yearsOf(p);
             // The person's families in the order of the marriages (spec 152), read before protection (spec 166 C16).
             const unions = unionsInOrder(tree, id, prot.lineages.data).map(uid => tree.partnerships[uid]).filter((u): u is Partnership => !!u).map(u => {
@@ -878,7 +867,7 @@ function otherFamiliesHtml(r: Render, page: SetPage): string {
             return `<li class="sp-ofam-p">${personNameLink(r, id, esc(shownNameOrEmpty(p) || '?'))}${y ? ` <span class="sp-ix-y">${esc(y)}</span>` : ''}${livingTagHtml(r, id)}`
                 + `${unions}${into}</li>`;
         }).join('');
-        const period = from <= to ? (from === to ? String(from) : `${from}–${to}`) : '';
+        const period = span ? yearSpanText(span) : '';
         const meta = [F.nPersons(ids.length), period].filter(Boolean).join(' · ');
         return `<section class="sp-ofam" id="${esc(set.otherAnchor.get(rod.id) ?? '')}"><h2 class="sp-ofam-h">${esc(label)}</h2>`
             + `<p class="sp-ofam-m">${esc(meta)}</p><ul class="sp-ofam-l">${rows}</ul></section>`;
@@ -1600,7 +1589,7 @@ function placesIndexHtml(r: Render, page: SetPage): string {
     // A split index (1102 §7.4): the letter's places, their anchors by their place in the whole index.
     const rows = all.map((p, i) => ({ p, i })).filter(x => page.letter === undefined || indexLetter(x.p.name, lang) === page.letter);
     const folds = `<div class="sp-ix-folds">${rows.map(({ p, i }) => foldRowHtml(r, placeAnchor(slug, i),
-        `<span class="sp-ix-n">${esc(p.name)}</span> <span class="sp-ix-dot" aria-hidden="true">·</span> <span class="sp-ix-y">${p.from === p.to ? p.from : `${p.from}–${p.to}`}</span>`
+        `<span class="sp-ix-n">${esc(p.name)}</span> <span class="sp-ix-dot" aria-hidden="true">·</span> <span class="sp-ix-y">${esc(yearSpanText(p))}</span>`
         + ` <span class="sp-ix-dot" aria-hidden="true">·</span> <span class="sp-ix-t">${esc(F.nPersons(p.personIds.length))}</span>`, p.personIds)).join('')}</div>`;
     return page.letter === undefined ? folds : letterPageHtml(r, page, folds, null);
 }
@@ -1766,7 +1755,7 @@ function mapPageHtml(r: Render, page: SetPage): string {
             const y = x ? bookYears(x) : '';
             return `<span class="sp-map-who">${personNameLink(r, pid, esc(x ? shownNameOrEmpty(x) || '?' : '?'))}${y ? ` <span class="sp-ix-y">${esc(y)}</span>` : ''}${livingTagHtml(r, pid)}</span>`;
         }).join('');
-        const period = p.from === p.to ? String(p.from) : `${p.from}–${p.to}`;
+        const period = yearSpanText(p);
         return ` · <span class="pp-map-ev">${esc(period)} · ${esc(F.nPersons(p.personIds.length))}</span><span class="sp-map-people">${people}</span>`;
     };
     const map = placesMapHtml(m.points, m.geo, {
@@ -1779,10 +1768,6 @@ function mapPageHtml(r: Render, page: SetPage): string {
 // ─── The timeline of a line (1102 §5) ────────────────────────────────────────
 
 /** A span of years for a bar's title: one year alone when it starts and ends in it. */
-function yearSpan(from: number, to: number): string {
-    return from === to ? String(from) : `${from}–${to}`;
-}
-
 /** A bar or band of the overview, placed on the whole axis (the script moves it on a zoom). */
 function tlBarHtml(cls: string, from: number, to: number, a: number, b: number, title: string): string {
     const span = b - a;
@@ -1822,7 +1807,7 @@ function tlRowHtml(r: Render, ctx: BookCtx, e: RodTimelineEvent): string {
         // After the text: the place, or the region when the line's history has two regions or more.
         const at = h.place ?? h.region;
         const where = at ? ` <span class="sp-tl-pl">· ${esc(at)}</span>` : '';
-        return `<li class="sp-tl-row sp-tl-row--hist ${tlScopeClass(h)}" data-k="hist" data-hk="${h.kind}"><span class="sp-tl-y">${e.year}</span>`
+        return `<li class="sp-tl-row sp-tl-row--hist ${tlScopeClass(h)}" data-k="hist" data-hk="${h.kind}"><span class="sp-tl-y">${esc(e.yearLabel ?? String(e.year))}</span>`
             + `<div class="sp-tl-b"><span class="sp-tl-k">${historyKindSvg(h.kind, 12)}${esc(F.tlHist(kind))}</span><span class="sp-tl-t"><span${lang}>${esc(h.text)}</span>${esc(years)}${where}</span></div></li>`;
     }
     const who = e.personId ? personLinkHtml(r, ctx, e.personId) : '';
@@ -1834,7 +1819,7 @@ function tlRowHtml(r: Render, ctx: BookCtx, e: RodTimelineEvent): string {
             : h.kind === 'left' ? I.left('\u0000', '\u0001', h.to ?? '', h.sex) : I.last('\u0000', '\u0001', h.sex);
         const sentence = esc(text).replace('\u0000', () => who || '?')
             .replace('\u0001', () => houseLinkHtml(r, h.houseId, esc(houseLabel(h.house)), `${h.town} ${h.house}`));
-        return `<li class="sp-tl-row sp-tl-row--house" data-k="${chip}"><span class="sp-tl-y">${e.year}</span>`
+        return `<li class="sp-tl-row sp-tl-row--house" data-k="${chip}"><span class="sp-tl-y">${esc(e.yearLabel ?? String(e.year))}</span>`
             + `<div class="sp-tl-b"><span class="sp-tl-k">${esc(F.tlEv.house)}</span><span class="sp-tl-t">${sentence}</span></div></li>`;
     }
     const parts: string[] = [];
@@ -1851,11 +1836,11 @@ function tlRowHtml(r: Render, ctx: BookCtx, e: RodTimelineEvent): string {
         const to = ROD_TIMELINE_SYMBOLS.move;
         parts.push(e.from && e.place ? `${esc(e.from)} ${to} ${esc(e.place)}` : e.from ? esc(F.tlLeft(e.from)) : `${to} ${esc(e.place ?? '')}`);
     } else {
-        const t = [e.place ? esc(e.place) : '', e.kind === 'death' && e.age !== undefined ? esc(r.S.history.age(String(e.age))) : ''].filter(Boolean).join(', ');
+        const t = [e.place ? esc(e.place) : '', e.kind === 'death' && e.age ? esc(r.S.history.age(formatAge(e.age, r.S.card))) : ''].filter(Boolean).join(', ');
         if (t) parts.push(t);
     }
     const text = parts.join(' · ');
-    return `<li class="sp-tl-row" data-k="${chip}"><span class="sp-tl-y">${e.year}</span>`
+    return `<li class="sp-tl-row" data-k="${chip}"><span class="sp-tl-y">${esc(e.yearLabel ?? String(e.year))}</span>`
         + `<div class="sp-tl-b"><span class="sp-tl-k">${esc(F.tlEv[e.kind as Exclude<RodTimelineKind, 'history'>])}</span>`
         + `<span class="sp-tl-t">${who}${who && text ? (e.kind === 'marriage' ? ' ' : ', ') : ''}${text}</span></div></li>`;
 }
@@ -1873,7 +1858,7 @@ function rodTimelinePageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     if (!tl) return '';
     const hist = tl.events.filter(e => e.kind === 'history' && e.history);
     const meta = [
-        tl.period ? (tl.period.from === tl.period.to ? String(tl.period.from) : `${tl.period.from}–${tl.period.to}`) : '',
+        tl.period ? yearSpanText(tl.period) : '',
         tl.generations.length ? F.nGens(tl.generations.length) : '', F.tlCount(tl.events.length), F.nMembers(rod.realMemberCount),
     ].filter(Boolean).join(' · ');
     const head = `<header class="sp-head"><div class="sp-kicker">${esc(F.tlKicker)}</div><h1 class="sp-h1">${esc(page.title)}</h1><p class="sp-sub">${esc(meta)}</p></header>`;
@@ -1916,7 +1901,7 @@ function rodTimelinePageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     const rows: string[] = [];
     for (const g of tl.generations) {
         labels.push(`<span class="sp-tl-lab sp-tl-lab--gen">${roman(g.gen)}<span class="sp-tl-lab-n"> · ${g.count}</span></span>`);
-        rows.push(`<span class="sp-tl-r">${tlBarHtml('sp-tl-bar sp-tl-bar--gen', g.from, g.to, a, b, `${roman(g.gen)} · ${yearSpan(g.from, g.to)}`)}</span>`);
+        rows.push(`<span class="sp-tl-r">${tlBarHtml('sp-tl-bar sp-tl-bar--gen', g.from, g.to, a, b, `${roman(g.gen)} · ${yearSpanText(g)}`)}</span>`);
     }
     // History (121 §9): a place's own history on the place's row as a symbol in a frame of its origin's colour; the
     // rest (the region's events, a place without a row) as vertical bands with the kind's symbol on top.
@@ -1928,7 +1913,7 @@ function rodTimelinePageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
         labels.push(`<span class="sp-tl-lab sp-tl-lab--pl${first}" title="${esc(p.name)}"><span class="sp-tl-pln">${esc(p.name)}</span></span>`);
         const syms = hist.filter(e => onRow(e.history!) && e.history!.place === p.name)
             .map(e => tlSymHtml(`sp-tl-locsym ${tlScopeClass(e.history!)}`, e.history!, a, b, `${yearsOf(e.history!)} · ${e.history!.text}`, 11)).join('');
-        rows.push(`<span class="sp-tl-r sp-tl-r--pl${first}">${tlBarHtml('sp-tl-bar sp-tl-bar--pl', p.from, p.to, a, b, `${p.name} · ${yearSpan(p.from, p.to)}`)}${syms}</span>`);
+        rows.push(`<span class="sp-tl-r sp-tl-r--pl${first}">${tlBarHtml('sp-tl-bar sp-tl-bar--pl', p.from, p.to, a, b, `${p.name} · ${yearSpanText(p)}`)}${syms}</span>`);
     });
     const bands = hist.filter(e => !onRow(e.history!)).map(e => {
         const h = e.history!;

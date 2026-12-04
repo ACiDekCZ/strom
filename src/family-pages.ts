@@ -16,7 +16,7 @@ import { HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from
 import { personSourceIds } from './model-values.js';
 import { PrivacyMode } from './privacy.js';
 import { getStringsForLang, Language } from './strings.js';
-import { lifeYears, yearOf } from './dates.js';
+import { lifeYears, widenYearSpan, yearOf, type YearSpan } from './dates.js';
 import { letterAtStart } from './index-letter.js';
 import { placeAliasMap, variantGroupKey } from './place-groups.js';
 import { placeKey } from './places.js';
@@ -1170,11 +1170,12 @@ export function estimatePageSetSize(set: PageSet, opts: { clips?: ImageChoice; p
 }
 
 /** A place of the set's people (§3.5 the index of places): who has a dated record there, and when. */
-export interface SetPlaceRow {
+export interface SetPlaceRow extends YearSpan {
     /** placeKey of the name (the same grouping as rodPlaceSpans). */
     key: string;
     /** The spelling used most. */
     name: string;
+    /** The first and the last year there (YearSpan: each as its record shows it, "~1798", spec 166 C19). */
     from: number;
     to: number;
     /** The people with a record there, by birth. */
@@ -1192,21 +1193,20 @@ export interface SetPlaceRow {
 export function pageSetPlaces(set: Pick<PageSet, 'protectedTree' | 'selection' | 'personSlug' | 'options'>): SetPlaceRow[] {
     const tree = set.protectedTree.tree;
     const shown = (id: PersonId | undefined | null): boolean => !!id && set.personSlug.has(id);
-    const acc = new Map<string, { names: Map<string, number>; keys: Map<string, number>; from: number; to: number; ids: Set<PersonId> }>();
+    const acc = new Map<string, { names: Map<string, number>; keys: Map<string, number>; span: YearSpan; ids: Set<PersonId> }>();
     // A place's spellings are one row (§4 of spec 034): by its research record or Unify's other names.
     const ctx = { data: tree, aliases: placeAliasMap(tree) };
     const note = (place: string | undefined, date: string | undefined, who: PersonId): void => {
         const name = place?.trim();
-        const year = yearOf(date);
-        if (!name || year === null) return;
+        const one = widenYearSpan(null, date);
+        if (!name || !one) return;
         const own = placeKey(name) || name.toLowerCase();
         const key = variantGroupKey(own, ctx) ?? own;
         let a = acc.get(key);
-        if (!a) { a = { names: new Map(), keys: new Map(), from: year, to: year, ids: new Set() }; acc.set(key, a); }
+        if (!a) { a = { names: new Map(), keys: new Map(), span: one, ids: new Set() }; acc.set(key, a); }
         a.keys.set(own, (a.keys.get(own) ?? 0) + 1);
         a.names.set(name, (a.names.get(name) ?? 0) + 1);
-        a.from = Math.min(a.from, year);
-        a.to = Math.max(a.to, year);
+        a.span = widenYearSpan(a.span, date)!;
         a.ids.add(who);
     };
     for (const id of set.selection.personIds) {
@@ -1237,7 +1237,7 @@ export function pageSetPlaces(set: Pick<PageSet, 'protectedTree' | 'selection' |
         .map(({ key, name, keys, a }) => ({
             key, name,
             ...(keys.length ? { alsoKeys: keys } : {}),
-            from: a.from, to: a.to,
+            ...a.span,
             personIds: [...a.ids].sort((x, y) => born(x) - born(y) || nameOf(tree, x).localeCompare(nameOf(tree, y), lang)),
         }))
         .sort((x, y) => y.personIds.length - x.personIds.length || x.from - y.from || x.name.localeCompare(y.name, lang));

@@ -19,7 +19,7 @@
  */
 
 import { Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
-import { yearOf, yearFraction } from './dates.js';
+import { ageReached, shownYear, widenYearSpan, joinYearSpans, yearOf, yearFraction, type AgeReached, type YearSpan } from './dates.js';
 import { placeKey, townOfPlace } from './places.js';
 import { Rod, RodId, RodPlaceSpan, placeSpans, rodGenerations } from './lineage.js';
 import { NOT_RESIDENCE_EVENT_TYPES } from './events.js';
@@ -65,6 +65,8 @@ export interface RodTimelineHistory {
 export interface RodTimelineEvent {
     kind: RodTimelineKind;
     year: number;
+    /** The year as its record shows it when that says more than the bare year ("~1798", ">1880", spec 166 C19). */
+    yearLabel?: string;
     /** The year with its fraction, for the order. */
     sort: number;
     /** The person the row is about (none for history). */
@@ -78,14 +80,14 @@ export interface RodTimelineEvent {
     from?: string;
     /** A marriage: the partner's birth line ('birth') or the line the member married into ('to'). */
     rod?: { id: RodId; rel: 'birth' | 'to' };
-    /** A death: the age in years when the birth year is known. */
-    age?: number;
+    /** A death: the age as precisely as the dates allow ("about 63"; none when they say nothing, spec 166 X2). */
+    age?: AgeReached;
     history?: RodTimelineHistory;
     /** A house's event (spec 030 §13): a marriage into a house, a leaving, the last of a house. */
     house?: HouseLifeEvent;
 }
 
-export interface RodTimelineGeneration {
+export interface RodTimelineGeneration extends YearSpan {
     /** 1 = the founder's. */
     gen: number;
     from: number;
@@ -102,8 +104,8 @@ export interface RodTimelineCentury {
 
 export interface RodTimeline {
     rodId: RodId;
-    /** First and last year of the line's records the page shows (null without any). */
-    period: { from: number; to: number } | null;
+    /** First and last year of the line's records the page shows, each as shown ("~1798", spec 166 C19; null without any). */
+    period: YearSpan | null;
     generations: RodTimelineGeneration[];
     /** The places' rows (max 6) and how many more there are. */
     places: RodPlaceSpan[];
@@ -186,6 +188,14 @@ export function buildRodTimeline(input: RodTimelineInput): RodTimeline | null {
     const spouses = [...new Set(rod.spouses.map(s => s.personId))].filter(id => !!real(id));
     const events: RodTimelineEvent[] = [];
     const sortOf = (date: string | undefined, year: number): number => year + yearFraction(date);
+    // A row's year as its record shows it, when that says more than the bare year (spec 166 C19).
+    const labelOf = (date: string | undefined, year: number): { yearLabel?: string } => {
+        const shown = widenYearSpan(null, date)?.fromLabel ?? '';
+        return shown && shown !== String(year) ? { yearLabel: shown } : {};
+    };
+    // The period's ends, as the rows show them.
+    let span: YearSpan | null = null;
+    const spanOf = (date: string | undefined): void => { span = widenYearSpan(span, date); };
 
     // Countries of located places, once per place.
     const countries = new Map<string, number>();
@@ -295,16 +305,21 @@ export function buildRodTimeline(input: RodTimelineInput): RodTimeline | null {
     const death = (id: PersonId, p: Person): void => {
         const y = yearOf(p.deathDate);
         if (y === null) return;
-        const b = yearOf(p.birthDate);
-        const age = b !== null && y >= b ? y - b : undefined;
-        events.push({ kind: 'death', year: y, sort: sortOf(p.deathDate, y) + 0.001, personId: id, ...(p.deathPlace?.trim() ? { place: p.deathPlace.trim() } : {}), ...(age !== undefined ? { age } : {}) });
+        // The age as precisely as the dates allow: "about 63" of a birth about 1798, none of "~1829" and ">1880".
+        const age = yearOf(p.birthDate) !== null ? ageReached(p.birthDate, p.deathDate) : null;
+        events.push({ kind: 'death', year: y, ...labelOf(p.deathDate, y), sort: sortOf(p.deathDate, y) + 0.001, personId: id,
+            ...(p.deathPlace?.trim() ? { place: p.deathPlace.trim() } : {}), ...(age ? { age } : {}) });
+        spanOf(p.deathDate);
     };
 
     const seenUnion = new Set<PartnershipId>();
     for (const id of members) {
         const p = real(id)!;
         const b = yearOf(p.birthDate);
-        if (b !== null) events.push({ kind: 'birth', year: b, sort: sortOf(p.birthDate, b) - 0.001, personId: id, ...(p.birthPlace?.trim() ? { place: p.birthPlace.trim() } : {}) });
+        if (b !== null) {
+            events.push({ kind: 'birth', year: b, ...labelOf(p.birthDate, b), sort: sortOf(p.birthDate, b) - 0.001, personId: id, ...(p.birthPlace?.trim() ? { place: p.birthPlace.trim() } : {}) });
+            spanOf(p.birthDate);
+        }
         death(id, p);
         for (const uid of p.partnerships) {
             const u = tree.partnerships[uid];
@@ -323,8 +338,9 @@ export function buildRodTimeline(input: RodTimelineInput): RodTimeline | null {
                 if (carrier === partnerId) rel = { id: partnerRod, rel: 'to' };
                 else if (other.founderId !== partnerId) rel = { id: partnerRod, rel: 'birth' };
             }
+            spanOf(u.startDate);
             events.push({
-                kind: 'marriage', year: y, sort: sortOf(u.startDate, y), personId: id, partnerId, partnershipId: uid,
+                kind: 'marriage', year: y, ...labelOf(u.startDate, y), sort: sortOf(u.startDate, y), personId: id, partnerId, partnershipId: uid,
                 ...(u.startPlace?.trim() ? { place: u.startPlace.trim() } : {}), ...(rel ? { rod: rel } : {}),
             });
         }
@@ -352,26 +368,32 @@ export function buildRodTimeline(input: RodTimelineInput): RodTimeline | null {
     // The period: the records shown (the history layer is cut to it).
     let from = Infinity, to = -Infinity;
     for (const e of events) { from = Math.min(from, e.year); to = Math.max(to, e.year); }
-    const period = from <= to ? { from, to } : null;
+    // Each end with the label of its record (a move's year is a bare one; spec 166 C19).
+    const dated = span as YearSpan | null;
+    const period: YearSpan | null = from > to ? null : {
+        from, to,
+        fromLabel: dated && dated.from === from ? dated.fromLabel : String(from),
+        toLabel: dated && dated.to === to ? dated.toLabel : String(to),
+    };
 
     // The generations (§5.2): a bar per generation of unprotected members; a living one (full data) up to now.
     const nowYear = input.now.getFullYear();
     const generations: RodTimelineGeneration[] = [];
     rodGenerations(index, rodId).forEach((ids, i) => {
-        let a = Infinity, b = -Infinity, count = 0;
+        let gen: YearSpan | null = null, count = 0;
         for (const id of ids) {
             const p = real(id);
             if (!p) continue;
             count++;
-            const by = yearOf(p.birthDate);
-            const dy = yearOf(p.deathDate);
-            const end = dy ?? (prot.living.has(id) ? nowYear : by);
-            const start = by ?? end;
-            if (start === null) continue;
-            a = Math.min(a, start);
-            b = Math.max(b, end ?? start, start);
+            // Each end as its record shows it ("~1798", ">1880"); a living one (full data) up to now.
+            const born = widenYearSpan(null, p.birthDate);
+            const died = widenYearSpan(null, p.deathDate);
+            const end: YearSpan | null = died ?? (prot.living.has(id) ? { from: nowYear, to: nowYear, fromLabel: String(nowYear), toLabel: String(nowYear) } : born);
+            const one = born && end ? { from: born.from, to: Math.max(born.to, end.to), fromLabel: born.fromLabel, toLabel: end.to >= born.to ? end.toLabel : born.toLabel }
+                : born ?? end;
+            if (one) gen = gen ? joinYearSpans([gen, one]) : one;
         }
-        if (count && a <= b) generations.push({ gen: i + 1, from: a, to: b, count });
+        if (count && gen) generations.push({ gen: i + 1, ...gen, count });
     });
 
     const allPlaces = placeSpans(tree, [...rod.memberIds, ...rod.spouses.map(s => s.personId)], rod.familyIds, memberSet, id => shielded(id));

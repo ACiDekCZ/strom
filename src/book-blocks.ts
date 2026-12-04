@@ -14,7 +14,7 @@ import { personSourceIds } from './model-values.js';
 import { PrivacyMode } from './privacy.js';
 import { getStringsForLang } from './strings.js';
 import { sourceEntryText, sourcePlaceParts } from './source-location.js';
-import { formatFlexDate, joinYearSpans, lifeYears, parseFlexDate, shownYear, yearOf, yearSpanOf, yearSpanText, type YearSpan } from './dates.js';
+import { formatFlexDate, joinYearSpans, lifeYears, parseFlexDate, shownYear, widenYearSpan, yearOf, yearSpanOf, yearSpanText, type YearSpan } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { sortCoupleEvents } from './events.js';
 import { CitationRef, shownCitationsOn } from './citation-order.js';
@@ -1267,6 +1267,20 @@ function barEnd(ctx: BookCtx, id: PersonId, p: Person): number | null {
     return b;
 }
 
+/**
+ * A person's bar on a line's chart as a span (spec 166 C19): from the birth to the end barEnd gives, each end as
+ * its record shows it ("~1798", ">1880"); null without either year.
+ */
+function personBarSpan(ctx: BookCtx, id: PersonId, p: Person): YearSpan | null {
+    const e = barEnd(ctx, id, p);
+    const born = widenYearSpan(null, p.birthDate);
+    const died = yearOf(p.deathDate) !== null ? widenYearSpan(null, p.deathDate) : null;
+    const end: YearSpan | null = died ?? (e !== null ? { from: e, to: e, fromLabel: String(e), toLabel: String(e) } : null);
+    if (!born) return end;
+    if (!end || end.to < born.from) return born;
+    return { from: born.from, to: end.to, fromLabel: born.fromLabel, toLabel: end.toLabel };
+}
+
 /** The line's places (§1.3, max 6 on the chart, the protected left out). */
 function linePlaces(line: PageLine, ctx: BookCtx) {
     const members = new Set(line.memberIds);
@@ -1350,31 +1364,27 @@ export function pageLineHeadHtml(line: PageLine, ctx: BookCtx): string {
 /** "Rod v čase" (§1.3): generations I–N and the places on a common axis rounded to 50 years. */
 function lineTimeHtml(line: PageLine, ctx: BookCtx, spans: ReturnType<typeof placeSpans>): string {
     const F = T(ctx).familyPages;
-    const byGen = new Map<number, { from: number; to: number }>();
+    // Each bar's years keep the estimate of the record its end comes from ("~1798–1861", spec 166 C19).
+    const byGen = new Map<number, YearSpan>();
     for (const id of line.memberIds) {
         const p = person(ctx, id)!;
-        const b = yearOf(p.birthDate);
-        const e = barEnd(ctx, id, p);
-        const from = b ?? e;
-        if (from === null) continue;
+        const one = personBarSpan(ctx, id, p);
+        if (!one) continue;
         const g = line.generation.get(id) ?? 1;
         const cur = byGen.get(g);
-        const to = Math.max(from, e ?? from);
-        byGen.set(g, cur ? { from: Math.min(cur.from, from), to: Math.max(cur.to, to) } : { from, to });
+        byGen.set(g, cur ? joinYearSpans([cur, one])! : one);
     }
     const places = spans.slice(0, 6);
     const all = [...byGen.values(), ...places];
     if (!all.length) return '';
     const ax = timeAxis(Math.min(...all.map(x => x.from)), Math.max(...all.map(x => x.to)));
     const ticks = `<div class="sp-ticks" aria-hidden="true">${ax.ticks.map(t => `<span>${t}</span>`).join('')}</div>`;
-    const bar = (from: number, to: number): string =>
-        `<span class="sp-axis"><span class="sp-bar" style="${ax.pos(from, to)}" title="${from}–${to}"></span></span>`;
-    const genRows = [...byGen.keys()].sort((a, b) => a - b).map(g => {
-        const s = byGen.get(g)!;
-        return `<div class="sp-bar-row"><span class="sp-bar-k sp-bar-gen">${roman(g)}</span>${bar(s.from, s.to)}</div>`;
-    }).join('');
+    const bar = (s: YearSpan): string =>
+        `<span class="sp-axis"><span class="sp-bar" style="${ax.pos(s.from, s.to)}" title="${esc(yearSpanText(s))}"></span></span>`;
+    const genRows = [...byGen.keys()].sort((a, b) => a - b).map(g =>
+        `<div class="sp-bar-row"><span class="sp-bar-k sp-bar-gen">${roman(g)}</span>${bar(byGen.get(g)!)}</div>`).join('');
     const placeRows = places.map(s =>
-        `<div class="sp-bar-row sp-bar-row--place"><span class="sp-bar-k"><span class="sp-bar-name">${esc(s.name)}</span> <span class="sp-bar-n">${s.persons}</span></span>${bar(s.from, s.to)}</div>`).join('');
+        `<div class="sp-bar-row sp-bar-row--place"><span class="sp-bar-k"><span class="sp-bar-name">${esc(s.name)}</span> <span class="sp-bar-n">${s.persons}</span></span>${bar(s)}</div>`).join('');
     const more = spans.length > 6 ? `<p class="sp-faint sp-more">${esc(F.morePlaces(spans.length - 6))}</p>` : '';
     const branch = line.kind === 'branch';
     const gensChart = genRows ? `<div class="sp-chart"><h3 class="sp-h3">${esc(F.gens)}</h3>${genRows}${ticks}</div>` : '';
@@ -1415,8 +1425,9 @@ export function pageLineGenerationsHtml(line: PageLine, ctx: BookCtx): string {
     }
     const gens = [...byGen.keys()].sort((a, b) => a - b).map(g => {
         const ids = byGen.get(g)!;
-        const births = ids.map(id => yearOf(person(ctx, id)?.birthDate)).filter((y): y is number => y !== null);
-        const meta = F.genMeta(ids.length, births.length ? Math.min(...births) : null, births.length ? Math.max(...births) : null);
+        // The births' years as shown, "1825–~1829" (spec 166 C19).
+        const births = yearSpanOf(ids.map(id => person(ctx, id)?.birthDate));
+        const meta = F.genMeta(ids.length, births ? yearSpanText(births) : '');
         const rows = ids.map(id => lineRowHtml(id, line, ctx, members, parentUnion)).join('');
         return `<div class="sp-gen"><h3 class="sp-gen-h"><span class="sp-roman">${roman(g)}</span> <span class="sp-gen-meta">${esc(meta)}</span></h3><div class="sp-rows">${rows}</div></div>`;
     }).join('');

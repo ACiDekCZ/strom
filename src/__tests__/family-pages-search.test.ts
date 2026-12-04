@@ -218,7 +218,7 @@ describe('the indexes (§3.5)', LOADED_TIMEOUT, () => {
         const html = buildPageSetHtml(set);
         const obce = section(html, 'rejstrik-obce');
         expect(obce).toContain('id="rejstrik-obce--o-1"');
-        expect(obce).toMatch(/<span class="sp-ix-n">Čapkov<\/span> <span class="sp-ix-dot" aria-hidden="true">·<\/span> <span class="sp-ix-y">\d{4}–\d{4}<\/span>/);
+        expect(obce).toMatch(/<span class="sp-ix-n">Čapkov<\/span> <span class="sp-ix-dot" aria-hidden="true">·<\/span> <span class="sp-ix-y">~1702–\d{4}<\/span>/);
         // With a map the header leads to the map (family-pages-map.test.ts); without one to the index.
         const plain = rodsSet({ ...data, places: {} });
         const rod = section(buildPageSetHtml(plain), 'rod-fisek');
