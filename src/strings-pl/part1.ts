@@ -287,7 +287,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         rodName: (label: string) => `Ród ${label}`,
         founder: { m: 'Założyciel', f: 'Założycielka', u: 'Założyciel' },
         period: 'Okres',
-        periodValue: (from: number, to: number) => `${from}–${to} (najwcześniejszy i najpóźniejszy udokumentowany rok)`,
+        periodValue: (span: string) => `${span} (najwcześniejszy i najpóźniejszy udokumentowany rok)`,
         nameForms: 'Formy nazwiska',
         femaleForms: (forms: string) => `żeńskie: ${forms}`,
         inRod: 'W rodzie',

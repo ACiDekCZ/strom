@@ -414,6 +414,65 @@ export function lifeYears(birth?: string, death?: string): string {
 }
 
 /**
+ * The first and the last year of some records, each as shown (spec 166 C19):
+ * a bound keeps the uncertainty of the date it came from ('~1798', '<1850',
+ * '1802–1804'). The years are yearOf's (which records count is the caller's).
+ */
+export interface YearSpan {
+    from: number;
+    to: number;
+    /** The first year as shown; missing: the bare year. */
+    fromLabel?: string;
+    /** The last year as shown; missing: the bare year. */
+    toLabel?: string;
+}
+
+/**
+ * A span widened by one date (null: none yet); an undated value leaves it as
+ * it is. A bound says '~', '<' or '>' of its date; a range or a period counts
+ * by its start year ('1902..1944' a teacher's years: 1902), as a bound of a
+ * span is no span. Of two dates in the bound's year an exact one wins: '~1798'
+ * and '1798' make '1798'.
+ */
+export function widenYearSpan(span: YearSpan | null, value?: string): YearSpan | null {
+    const d = parseFlexDate(value);
+    if (!d) return span;
+    const year = d.year;
+    const label = d.end ? String(year) : displayYear(value);
+    const one: YearSpan = { from: year, to: year, fromLabel: label, toLabel: label };
+    return span ? joinYearSpans([span, one]) : one;
+}
+
+/** The span of some dates (widenYearSpan), null without a dated one. */
+export function yearSpanOf(values: Iterable<string | undefined>): YearSpan | null {
+    let span: YearSpan | null = null;
+    for (const v of values) span = widenYearSpan(span, v);
+    return span;
+}
+
+/** Spans joined: the earliest start and the latest end, each with its label (an exact one wins a tie). */
+export function joinYearSpans(spans: Iterable<YearSpan>): YearSpan | null {
+    let out: YearSpan | null = null;
+    for (const s of spans) {
+        const fl = s.fromLabel ?? String(s.from), tl = s.toLabel ?? String(s.to);
+        if (!out) { out = { from: s.from, to: s.to, fromLabel: fl, toLabel: tl }; continue; }
+        if (s.from < out.from || (s.from === out.from && fl === String(s.from))) { out.from = s.from; out.fromLabel = fl; }
+        if (s.to > out.to || (s.to === out.to && tl === String(s.to))) { out.to = s.to; out.toLabel = tl; }
+    }
+    return out;
+}
+
+/**
+ * A span as text: '~1798–2015', one year alone ('1850'), a bound that is a
+ * range itself spaced ('1802–1804 – 1850', as lifeYears).
+ */
+export function yearSpanText(span: YearSpan): string {
+    const a = span.fromLabel ?? String(span.from), b = span.toLabel ?? String(span.to);
+    if (a === b) return a;
+    return a.includes('–') || b.includes('–') ? `${a} – ${b}` : `${a}–${b}`;
+}
+
+/**
  * The year ranges of a card's years written short where the century is
  * shared ('1650–1655 – 1720–1725' → '1650–55 – 1720–25'), for a card row too
  * narrow for them whole. A range across centuries ('1698–1702') or running

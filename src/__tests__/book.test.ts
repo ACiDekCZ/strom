@@ -556,7 +556,7 @@ describe('typesetting helpers', () => {
         const index = buildLineages(d);
         const rod = rods(index).find(r => r.surname === 'Ostružník')!;
         const spans = rodPlaceSpans(index, rod.id);
-        expect(spans[0]).toEqual({ name: 'Lhota', from: 1850, to: 1880, persons: 2 });
+        expect(spans[0]).toMatchObject({ name: 'Lhota', from: 1850, to: 1880, persons: 2 });
         expect(spans.map(s => s.name)).toContain('Brno');
         const living = new Set(['z', 'zw', 'o']);
         expect(rodPlaceSpans(index, rod.id, id => living.has(id)).map(s => s.name)).toEqual(['Lhota']);

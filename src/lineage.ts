@@ -56,7 +56,7 @@ import { LineageOverrides, Partnership, PartnershipId, Person, PersonId, StromDa
 import {
     addSurnameGroup, feminineFormIn, isGapOnlyName, removeSurnameForm, sameSurname, surnameKey, withSurnameRules,
 } from './surnames.js';
-import { parseFlexDate, yearOf } from './dates.js';
+import { parseFlexDate, widenYearSpan, yearOf, yearSpanOf, type YearSpan } from './dates.js';
 import { placeKey } from './places.js';
 import { findHouse } from './houses.js';
 import { inBirthOrder, marriagesLatestFirst, partnersInMarriageOrder, unionsInOrder } from './marriage-order.js';
@@ -120,8 +120,8 @@ export interface Rod {
     realMemberCount: number;
     /** Married-in spouses who are real people. */
     realSpouseCount: number;
-    /** First and last year in the members' and families' records. */
-    period: { from: number; to: number } | null;
+    /** First and last year in the members' and families' records, each as shown ("~1798", spec 166 C19). */
+    period: YearSpan | null;
     /** Places in the members' and families' records, most used first. */
     places: RodPlace[];
     /** Generations of the line, the root's included. */
@@ -615,8 +615,8 @@ function summarise(
         .map(f => f.name);
 
     // Period and places from the members' own records and the families'.
-    const years: number[] = [];
-    const addYear = (v?: string): void => { const y = yearOf(v); if (y != null) years.push(y); };
+    const years: (string | undefined)[] = [];
+    const addYear = (v?: string): void => { years.push(v); };
     for (const m of d.ordered) {
         const p = data.persons[m];
         if (p.isPlaceholder) continue;
@@ -644,7 +644,7 @@ function summarise(
         familyIds,
         realMemberCount,
         realSpouseCount: spouses.filter(s => !data.persons[s.personId].isPlaceholder).length,
-        period: years.length ? { from: Math.min(...years), to: Math.max(...years) } : null,
+        period: yearSpanOf(years),
         places,
         generations: Math.max(...d.ordered.map(m => d.depth.get(m)!)) + 1,
         small: realMemberCount <= SMALL_ROD_MAX_MEMBERS,
@@ -1091,10 +1091,10 @@ export function rodLabels(index: LineageIndex, hidden?: ReadonlySet<PersonId>): 
 }
 
 /** A place a lineage lived in, over time (the book's "Where the line lived", §5.3). */
-export interface RodPlaceSpan {
+export interface RodPlaceSpan extends YearSpan {
     /** The spelling used most. */
     name: string;
-    /** First and last year of a dated record there. */
+    /** First and last year of a dated record there (YearSpan: each as shown, "~1798"). */
     from: number;
     to: number;
     /** Members and married-in spouses with a record there. */
@@ -1123,17 +1123,16 @@ export function placeSpans(
     data: StromData, people: readonly PersonId[], familyIds: readonly PartnershipId[],
     members: ReadonlySet<PersonId>, skip?: (personId: PersonId) => boolean,
 ): RodPlaceSpan[] {
-    const acc = new Map<string, { names: Map<string, number>; from: number; to: number; persons: Set<string> }>();
+    const acc = new Map<string, { names: Map<string, number>; span: YearSpan; persons: Set<string> }>();
     const note = (place: string | undefined, date: string | undefined, who: string): void => {
         const name = place?.trim();
-        const year = yearOf(date);
-        if (!name || year === null) return;
+        const one = widenYearSpan(null, date);
+        if (!name || !one) return;
         const key = placeKey(name) || name.toLowerCase();
         let a = acc.get(key);
-        if (!a) { a = { names: new Map(), from: year, to: year, persons: new Set() }; acc.set(key, a); }
+        if (!a) { a = { names: new Map(), span: one, persons: new Set() }; acc.set(key, a); }
         a.names.set(name, (a.names.get(name) ?? 0) + 1);
-        a.from = Math.min(a.from, year);
-        a.to = Math.max(a.to, year);
+        a.span = widenYearSpan(a.span, date)!;
         a.persons.add(who);
     };
     for (const id of people) {
@@ -1153,7 +1152,7 @@ export function placeSpans(
     return [...acc.values()]
         .map(a => ({
             name: [...a.names.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0][0],
-            from: a.from, to: a.to, persons: a.persons.size,
+            ...a.span, persons: a.persons.size,
         }))
         .sort((x, y) => y.persons - x.persons || x.from - y.from || x.name.localeCompare(y.name));
 }

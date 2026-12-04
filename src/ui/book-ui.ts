@@ -55,7 +55,7 @@ import { MultiPersonPicker } from '../person-picker.js';
 import { bookItalicFontCss } from '../book-font.js';
 import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { shownName } from '../person-name.js';
-import { displayYear } from '../dates.js';
+import { displayYear, yearSpanText } from '../dates.js';
 import { openPersonPopover, openSearchPopover, type SearchPopoverRow } from './person-popover.js';
 import { collectHouses, findHouse, hasNumberedHouse, houseLabel, houseTitle, type TreeHouse } from '../houses.js';
 import { loadBookHouseResearch, type BookHouseResearch } from '../book-house-research.js';
@@ -468,7 +468,7 @@ function optionsHtml(s: DialogState): string {
     const labels = rodLabels(s.index);
     const byId = new Map(allRods(s.index).map(r => [r.id, r]));
     const rods = s.rodChoices.map(id => byId.get(id)).filter((r): r is Rod => !!r).map(r => {
-        const period = r.period ? `${r.period.from}–${r.period.to}` : '';
+        const period = r.period ? yearSpanText(r.period) : '';
         return `<label class="book-rod-row"><input type="checkbox" value="${esc(r.id)}">`
             + `<span class="book-rod-name">${esc(labels.get(r.id) ?? r.surname)}</span>`
             + `<span class="book-rod-meta">${esc(D.rodMeta(r.realMemberCount, period))}</span></label>`;

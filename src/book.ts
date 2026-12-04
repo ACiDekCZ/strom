@@ -14,7 +14,7 @@ import { HouseId, Partnership, Person, PersonId, PartnershipId, StromData, Story
 import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, omitLivingForText, textPrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { stripMedia, stripPhotosKeepFiles } from './attachments.js';
-import { formatFlexDate, yearOf } from './dates.js';
+import { formatFlexDate, yearOf, yearSpanOf, yearSpanText } from './dates.js';
 import { getStringsForLang } from './strings.js';
 import { researchOpenSvg } from './history-symbols.js';
 import { researchLinkMark } from './research-link.js';
@@ -158,15 +158,11 @@ export function tocHtml(ctx: BookCtx, parts: BookParts): string {
 
 /** The span of the book's dated records over the protected tree ('' without dates). */
 function protectedPeriod(tree: StromData, model: BookModel, hidden: ReadonlySet<PersonId>): string {
-    let from = Infinity, to = -Infinity;
-    const see = (date: string | undefined): void => {
-        const y = yearOf(date);
-        if (y === null) return;
-        if (y < from) from = y;
-        if (y > to) to = y;
-    };
-    // A protected living person's years and a union with one say nothing (spec 166 B4: the rule of a line's
-    // period, the same for every choice): the period ends with the last unprotected record.
+    // Each end keeps the uncertainty of its record: "~1798–2015" (spec 166 C19). A protected living person's years
+    // and a union with one say nothing (spec 166 B4: the rule of a line's period, the same for every choice): the
+    // period ends with the last unprotected record.
+    const dates: (string | undefined)[] = [];
+    const see = (date: string | undefined): void => { dates.push(date); };
     for (const id of model.personIds) {
         const p = tree.persons[id];
         if (!p || p.isPlaceholder || hidden.has(id)) continue;
@@ -177,8 +173,8 @@ function protectedPeriod(tree: StromData, model: BookModel, hidden: ReadonlySet<
         const u = tree.partnerships[ch.unionId];
         if (u && !hidden.has(u.person1Id) && !(u.person2Id && hidden.has(u.person2Id))) see(u.startDate);
     }
-    if (from === Infinity) return '';
-    return from === to ? String(from) : `${from}–${to}`;
+    const span = yearSpanOf(dates);
+    return span ? yearSpanText(span) : '';
 }
 
 /** Who is living, judged on the data before protection (the protection strips the very dates it reads). */

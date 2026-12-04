@@ -14,7 +14,7 @@ import { personSourceIds } from './model-values.js';
 import { PrivacyMode } from './privacy.js';
 import { getStringsForLang } from './strings.js';
 import { sourceEntryText, sourcePlaceParts } from './source-location.js';
-import { formatFlexDate, lifeYears, parseFlexDate, shownYear, yearOf } from './dates.js';
+import { formatFlexDate, joinYearSpans, lifeYears, parseFlexDate, shownYear, yearOf, yearSpanOf, yearSpanText, type YearSpan } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { sortCoupleEvents } from './events.js';
 import { CitationRef, shownCitationsOn } from './citation-order.js';
@@ -326,17 +326,18 @@ function placesHtml(ctx: BookCtx, rod: Rod): string {
     const spans = rodPlaceSpans(ctx.model.index, rod.id, id => shielded(ctx, id));
     if (!spans.length) return '';
     const shown = spans.slice(0, 6);
-    const lo = Math.min(...shown.map(s => s.from));
-    const hi = Math.max(...shown.map(s => s.to));
+    // The axis's ends as the records say them: "~1798" (spec 166 C19).
+    const ends = joinYearSpans(shown)!;
+    const lo = ends.from, hi = ends.to;
     const w = Math.max(1, hi - lo);
     const rows = shown.map(s => {
         const left = ((s.from - lo) / w) * 100;
         const width = Math.max(1.5, ((s.to - s.from) / w) * 100);
-        return `<div class="book-place"><span>${esc(s.name)}</span><span class="book-place-axis"><span class="book-place-bar" style="left:${left.toFixed(1)}%;width:${Math.min(100 - left, width).toFixed(1)}%" title="${s.from}–${s.to}"></span></span>`
+        return `<div class="book-place"><span>${esc(s.name)}</span><span class="book-place-axis"><span class="book-place-bar" style="left:${left.toFixed(1)}%;width:${Math.min(100 - left, width).toFixed(1)}%" title="${esc(yearSpanText(s))}"></span></span>`
             + `<span class="book-place-n">${esc(B.placePersons(s.persons))}</span></div>`;
     }).join('');
     const more = spans.length > 6 ? `<p class="book-muted">${esc(B.morePlaces(spans.length - 6))}</p>` : '';
-    return `<div class="book-places"><h3 class="book-sub">${esc(B.wherePlaces)}</h3>${rows}<div class="book-place-years"><span>${lo}</span><span>${hi}</span></div>${more}</div>`;
+    return `<div class="book-places"><h3 class="book-sub">${esc(B.wherePlaces)}</h3>${rows}<div class="book-place-years"><span>${esc(ends.fromLabel ?? String(lo))}</span><span>${esc(ends.toLabel ?? String(hi))}</span></div>${more}</div>`;
 }
 
 /** The male line as cards by generation, only when it fits the page (max 4 generations of at most 5 cards). */
@@ -375,7 +376,7 @@ export function rodOverviewHtml(rod: Rod, ctx: BookCtx, page: { title?: string }
         rows.push([B.founder[gKey(founder)], `${bookName(ctx, rod.founderId)}${bits.length ? ` (${esc(bits.join(', '))})` : ''}`]);
     }
     const period = rodPeriodShown(rod, ctx);
-    if (period) rows.push([B.period, esc(B.periodValue(period.from, period.to))]);
+    if (period) rows.push([B.period, esc(B.periodValue(yearSpanText(period)))]);
     if (rodShown(ctx, rod.founderId)) {
         const forms = rod.forms.length ? rod.forms : [rod.surname];
         let text = esc(forms.join(', '));
@@ -849,7 +850,7 @@ export function smallRodsHtml(list: readonly Rod[], ctx: BookCtx): string {
     const items = [...list].sort((a, b) => a.surname.localeCompare(b.surname, ctx.lang)).map(rod => {
         const founder = person(ctx, rod.founderId);
         const shown = rodPeriodShown(rod, ctx);
-        const period = shown ? (shown.from === shown.to ? String(shown.from) : `${shown.from}–${shown.to}`) : '';
+        const period = shown ? yearSpanText(shown) : '';
         const head = [`<strong>${esc(rodLabelOf(ctx, rod.id) || '?')}</strong>`, esc(period), esc(B.persons(rod.realMemberCount))].filter(Boolean).join(' · ');
         const year = founder && !shielded(ctx, rod.founderId) ? (yearOf(founder.birthDate) ?? rod.founderYear) : null;
         // A name ending with a dot ("J. H.") ends the sentence itself: no second dot (spec 166 B2).
@@ -1183,14 +1184,10 @@ function lineFamilyCount(line: PageLine, ctx: BookCtx): number {
  * and a union with one say nothing (§5: the period ends with the last
  * unprotected record).
  */
-export function pageLinePeriod(line: PageLine, ctx: BookCtx): { from: number; to: number } | null {
-    let from = Infinity, to = -Infinity;
-    const note = (date: string | undefined): void => {
-        const y = yearOf(date);
-        if (y === null) return;
-        from = Math.min(from, y);
-        to = Math.max(to, y);
-    };
+export function pageLinePeriod(line: PageLine, ctx: BookCtx): YearSpan | null {
+    // Each end as its record says it, "~1798" (spec 166 C19).
+    const dates: (string | undefined)[] = [];
+    const note = (date: string | undefined): void => { dates.push(date); };
     for (const id of [...line.memberIds, ...line.spouseIds]) {
         const p = person(ctx, id);
         if (!p || shielded(ctx, id)) continue;
@@ -1203,7 +1200,7 @@ export function pageLinePeriod(line: PageLine, ctx: BookCtx): { from: number; to
         note(u.startDate);
         note(u.endDate);
     }
-    return from <= to ? { from, to } : null;
+    return yearSpanOf(dates);
 }
 
 /**
@@ -1212,14 +1209,10 @@ export function pageLinePeriod(line: PageLine, ctx: BookCtx): { from: number; to
  * period: a protected person's records and a union with a protected partner say nothing, so the period ends
  * with the last unprotected record.
  */
-export function rodPeriodShown(rod: Rod, ctx: BookCtx): { from: number; to: number } | null {
-    let from = Infinity, to = -Infinity;
-    const note = (date: string | undefined): void => {
-        const y = yearOf(date);
-        if (y === null) return;
-        from = Math.min(from, y);
-        to = Math.max(to, y);
-    };
+export function rodPeriodShown(rod: Rod, ctx: BookCtx): YearSpan | null {
+    // Each end keeps the uncertainty of its record (spec 166 C19).
+    const dates: (string | undefined)[] = [];
+    const note = (date: string | undefined): void => { dates.push(date); };
     for (const id of rod.memberIds) {
         const p = person(ctx, id);
         if (!p || p.isPlaceholder || shielded(ctx, id)) continue;
@@ -1233,7 +1226,7 @@ export function rodPeriodShown(rod: Rod, ctx: BookCtx): { from: number; to: numb
         note(u.startDate);
         for (const ev of u.events ?? []) note(ev.date);
     }
-    return from <= to ? { from, to } : null;
+    return yearSpanOf(dates);
 }
 
 /** A common time axis rounded to 50 years (§1.3), positions in per cent. */
@@ -1310,7 +1303,7 @@ export function pageLineHeadHtml(line: PageLine, ctx: BookCtx): string {
     const period = pageLinePeriod(line, ctx);
     const gens = new Set(line.memberIds.map(id => line.generation.get(id) ?? 1)).size;
     const stats = [
-        period ? `<span class="sp-stat"><strong>${period.from}–${period.to}</strong></span>` : '',
+        period ? `<span class="sp-stat"><strong>${esc(yearSpanText(period))}</strong></span>` : '',
         line.rod ? statHtml(F.nMembers(line.rod.realMemberCount)) : statHtml(F.nDesc(Math.max(0, line.memberIds.length - (line.rootLeft ? 0 : 1)))),
         statHtml(F.nSpouses(line.rod ? line.rod.realSpouseCount : line.spouseIds.length)),
         statHtml(F.nGens(gens)),

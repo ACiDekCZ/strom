@@ -79,7 +79,7 @@ describe('lineage: members by birth, spouses by marriage (Q1, Q2)', () => {
         expect(r.forms).toEqual(['Brumlák', 'Brumláková']);
         expect(r.otherForms).toEqual([]);
         expect(r.generations).toBe(3);
-        expect(r.period).toEqual({ from: 1800, to: 1860 });
+        expect(r.period).toMatchObject({ from: 1800, to: 1860 });
     });
 
     it('a wife who married in is a spouse with a link to her birth lineage, never a member', () => {

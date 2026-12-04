@@ -15,7 +15,7 @@
 import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } from './types.js';
 import { getStringsForLang, Language, type StringsType } from './strings.js';
 import { sourceEntryText } from './source-location.js';
-import { formatFlexDate, shownYear, yearOf } from './dates.js';
+import { formatFlexDate, shownYear, yearOf, yearSpanText, type YearSpan } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
@@ -556,13 +556,13 @@ function ancestorsPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
 }
 
 /** A line's card (§1.5; the whole tree's §1.3): the name, the founder, the period on the axis, the counts. */
-function rodCardInner(r: Render, ctx: BookCtx, rod: Rod, line: PageLine, period: { from: number; to: number } | null, lo: number, span: number): string {
+function rodCardInner(r: Render, ctx: BookCtx, rod: Rod, line: PageLine, period: YearSpan | null, lo: number, span: number): string {
     const F = r.S.familyPages;
     const founder = r.set.protectedTree.tree.persons[rod.founderId];
     const g = founder?.gender === 'female' ? 'f' : founder?.gender === 'male' ? 'm' : 'u';
     const founderLine = founder && !founder.isPlaceholder
         ? `${esc(F.founder[g])} ${bookName(ctx, rod.founderId)}${founderNote(ctx, rod.founderId)}` : '';
-    const meta = [period ? `${period.from}–${period.to}` : '', F.nMembers(rod.realMemberCount), F.nFams(rod.familyIds.length)].filter(Boolean).join(' · ');
+    const meta = [period ? yearSpanText(period) : '', F.nMembers(rod.realMemberCount), F.nFams(rod.familyIds.length)].filter(Boolean).join(' · ');
     return `<span class="sp-card-t">${esc(line.title)}</span>${founderLine ? `<span class="sp-card-f">${founderLine}</span>` : ''}`
         + `${barOnAxis(period, lo, span)}<span class="sp-card-m">${esc(meta)}</span><span class="sp-card-go">${esc(F.openRod)}</span>`;
 }
