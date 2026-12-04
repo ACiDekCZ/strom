@@ -6,10 +6,16 @@
  * Unions and events go as the filter leaves them (a living partner's couple
  * without its details, the living's own events gone). Under "Leave out the
  * living" (P2) a living person has no row at all. The table on screen does
- * not change.
+ * not change. The research's columns are read from the protected data too,
+ * the texts of the research's items (a task, a sent request, the agent's
+ * work, a conflict) naming the living as the file does (C4, spec 163 K1.4).
  */
 
 import { applyOutputPrivacy, protectedPersonIds, type PrivacyMode } from '../../privacy.js';
+import { livingNames } from '../../gift-research-trace.js';
+import { strings } from '../../strings.js';
+import type { StromData } from '../../types.js';
+import { researchTableEnv, type ResearchTableEnv, type ResearchTableInput } from './table-research.js';
 import type { ColumnDef } from './table-columns.js';
 import type { TableCsvInput } from './table-export.js';
 import { buildTableModel, sameRow, type TableModel, type TableRow } from './table-model.js';
@@ -41,7 +47,7 @@ export function protectTableExport(
     });
     // The list's # and Done, the research's columns; never the findings (they would name the living).
     model.ctx.scope = ctx.scope;
-    model.ctx.research = ctx.research;
+    model.ctx.research = ctx.research ? protectedResearchEnv(ctx.research, data) : null;
     model.ctx.crossTree = ctx.crossTree;
     model.ctx.checks = null;
     const rows = input.rows.map(r => sameRow(model, r)).filter((r): r is TableRow => !!r);
@@ -54,4 +60,40 @@ export function protectTableExport(
         ...input, model, rows, groups,
         blank: (row, col) => row.kind === 'person' && living.has(row.id) && !livingColumnKept(col),
     };
+}
+
+/** Keys of the research's items holding numbers, ids and kinds, never a text (they stay as they are). */
+const ID_KEYS = new Set([
+    'id', 'person', 'partner', 'personIds', 'research', 'kind', 'state', 'fact', 'status', 'at', 'sentAt', 'house', 'family', 'host', 'pick', 'proposal', 'take',
+]);
+
+/** Every text of an item through `scrub`; ids, numbers and anything not plain data as they are. */
+function scrubItem<T>(value: T, scrub: (text: string) => string, key = ''): T {
+    if (ID_KEYS.has(key)) return value;
+    if (typeof value === 'string') return scrub(value) as T;
+    if (Array.isArray(value)) return value.map(v => scrubItem(v, scrub)) as T;
+    if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value)) out[k] = scrubItem(v, scrub, k);
+        return out as T;
+    }
+    return value;
+}
+
+/**
+ * The research's columns of a protected export (C4): the people as the protected data has them (a protected
+ * living person has no research id there), the live items' texts naming the living as the file does.
+ */
+export function protectedResearchEnv(env: ResearchTableEnv, data: StromData): ResearchTableEnv {
+    const scrub = livingNames(data, env.data, strings.giftTree.trace.omitted);
+    const input = env.input;
+    const conflictsOf = input.conflictsOf;
+    const safe: ResearchTableInput = {
+        ...input,
+        ...(input.waiting ? { waiting: scrubItem(input.waiting, scrub) } : {}),
+        ...(input.working ? { working: scrubItem(input.working, scrub) } : {}),
+        ...(input.queue ? { queue: scrubItem(input.queue, scrub) } : {}),
+        ...(conflictsOf ? { conflictsOf: id => { const list = conflictsOf(id); return list ? scrubItem(list, scrub) : list; } } : {}),
+    };
+    return researchTableEnv(data, safe);
 }
