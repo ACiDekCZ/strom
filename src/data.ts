@@ -84,7 +84,8 @@ import { isPortraitSourceShape } from './photo.js';
 import { cloneTreeData, cloneTreeDataAsJson } from './clone.js';
 import { sanitizeMediaRecords, moveLegacyAttachments, givePortraitsRecords, pruneMedia, findMedia, treeMedia, personMedia, mediaOf, mediaAt, placeKey as mediaPlaceKey, putMedia, dropMediaPlaces, deleteMedia, placePersonId } from './media.js';
 import { UndoManager, type UndoMark } from './undo.js';
-import { applyOutputPrivacy, applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
+import { applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
+import { protectForOutput } from './output-privacy.js';
 import { safeFileName } from './filenames.js';
 import { shownName } from './person-name.js';
 import { fingerprintLike } from './research-link.js';
@@ -6103,7 +6104,7 @@ class DataManagerClass {
 
     async exportJSON(privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false): Promise<void> {
         // The pooled images are read as the file is written (image-stream.ts), never the tree expanded.
-        let out = applyOutputPrivacy(this.data, privacyMode);
+        let out = protectForOutput(this.data, privacyMode, 'html');
         out = applyContentOptions(out, content);
         const { blob } = await jsonFileWithImages(out, { indent: 2 });
         const a = document.createElement('a');
@@ -6157,7 +6158,7 @@ class DataManagerClass {
         const rawTreeData = await storedTreeWithRefs(treeId);
         if (!rawTreeData) return null;
 
-        const treeData = applyContentOptions(applyOutputPrivacy(rawTreeData, privacyMode), content);
+        const treeData = applyContentOptions(protectForOutput(rawTreeData, privacyMode, 'html'), content);
         // Ensure version is set
         treeData.version = STROM_DATA_VERSION;
 
@@ -6202,10 +6203,10 @@ class DataManagerClass {
         // A person's family tree (spec 093 §10) opens on the person.
         if (defaultPersonId && sliced.persons[defaultPersonId]) sliced.defaultPersonId = defaultPersonId;
         // The research texts of the cut name no living person of the tree outside it either (spec 163 K1.4).
-        let focusedData: StromData = applyOutputPrivacy({
+        let focusedData: StromData = protectForOutput({
             version: STROM_DATA_VERSION,
             ...sliced,
-        }, privacyMode, undefined, { whole: this.data });
+        }, privacyMode, 'html', { whole: this.data });
         focusedData = applyContentOptions(focusedData, content);
 
         let blob: Blob;

@@ -560,7 +560,7 @@ export const treeHealthDialogMethods = uiModule({
         if (errors) {
             errors.removeAttribute('id');
             errors.className = 'kst-errors';
-            errors.innerHTML = this.healthErrorsFileHtml(r.result, r.data, r.treeId);
+            errors.innerHTML = this.healthErrorsFileHtml(r.result, r.data, r.treeId, SettingsManager.getOutputPrivacy());
         }
         copy.querySelectorAll('button, .tov-disabled-hint, .kst-ro').forEach(el => {
             // A person's name stays as text; the rest of the buttons go.

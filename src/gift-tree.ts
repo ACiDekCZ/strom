@@ -24,14 +24,13 @@ import {
 } from './lineage.js';
 import { extractSubtree } from './subtree.js';
 import {
-    applyHouseLocations, applyLivingPrivacy, cutOutside, inferBirthUpperBounds, isLivingPerson, stripResearchWork,
+    applyHouseLocations, inferBirthUpperBounds, isLivingPerson,
     type DeceasedDetails, type LivingSensitive, type PrivacyMode,
 } from './privacy.js';
 import { stripMedia } from './attachments.js';
 import type { FanStyle } from './fan-colors.js';
 import { dropDanglingPortraitSources } from './photo.js';
-import { protectResearchRefs } from './gift-research-trace.js';
-import { getStringsForLang, strings } from './strings.js';
+import { protectForOutput } from './output-privacy.js';
 
 // ==================== Model ====================
 
@@ -546,16 +545,17 @@ export function giftProtectedData(
     const sub = giftCutData(source, cut);
     const fullIds = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
     const year = opts.currentYear ?? new Date().getFullYear();
-    let out = applyLivingPrivacy(sub, privacy.others, year, {
-        keepDeceasedSources: true, fullIds, sensitive: privacy.sensitive, dead: privacy.dead,
-        ...(privacy.others === 'full' ? { othersSensitive: privacy.othersSensitive ?? defaultGiftOthersSensitive() } : {}),
+    // One protection for the outputs (spec 166 K1.5): the gift's row of OUTPUT_STEPS with its own choices — the
+    // research's workshop gone, its texts naming the living no more than the file does (spec 163 K1.4: a hypothesis
+    // joining one of them), in the package's language; nor the living of the tree outside the cut, unless the others
+    // are shown in full (the whole tree's output would name them too).
+    let out = protectForOutput(sub, privacy.others, 'gift', {
+        year, ...(opts.lang ? { lang: opts.lang } : {}), ...(privacy.others !== 'full' ? { whole: dataOf(source) } : {}),
+        gift: {
+            fullIds, sensitive: privacy.sensitive, dead: privacy.dead,
+            ...(privacy.others === 'full' ? { othersSensitive: privacy.othersSensitive ?? defaultGiftOthersSensitive() } : {}),
+        },
     });
-    out = stripResearchWork(out);
-    // The research names the living no more than the file does (spec 163 K1.4: a hypothesis joining one of them).
-    // In the package's language, as the trace beside it (not the UI's). Nor the living of the tree outside the cut,
-    // unless the others are shown in full (the whole tree's output would name them too).
-    const outside = privacy.others !== 'full' ? () => cutOutside(dataOf(source), sub, year) : undefined;
-    out = protectResearchRefs(out, sub, (opts.lang ? getStringsForLang(opts.lang) : strings).giftTree.trace.omitted, outside);
     if (!opts.photos) out = stripMedia(out);
     // The houses' locations (spec 145 T10): never one hidden by hand; none when the package leaves them out.
     out = applyHouseLocations(out, opts.houseLocations !== false);

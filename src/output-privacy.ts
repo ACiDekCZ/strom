@@ -1,0 +1,230 @@
+/**
+ * One protection of the living for every output that leaves the tree (spec 166
+ * K1.5, C9 of the review of 4 Dec 2026). Each output names its kind; the table
+ * OUTPUT_STEPS says what the kind's protection does, so two outputs differ only
+ * by a row of it (with the reason), never by code of their own.
+ *
+ * The steps, in order:
+ * 1. the living as the mode shows them (applyLivingPrivacy): the deceased keep
+ *    their sources and attachments (spec 151 K1.4), a share never carries a
+ *    house's location hidden by hand (spec 145 T10);
+ * 2. "Leave out the living" as the kind leaves them out: a file without them
+ *    and their links, a drawing with blank stand-ins, a text written from the
+ *    tree without them (omitLivingForText), a list of names naming them as
+ *    "Hide names" does;
+ * 3. the research's texts naming the protected living no more than the output
+ *    does (protectResearchRefs, spec 163 K1.4), a cut not even the living of
+ *    the tree outside it;
+ * 4. the research's workshop gone (stripResearchWork);
+ * 5. the mark of a protected file (spec 151 §13).
+ * Pure: never touches `data`.
+ */
+
+import { strings, getStringsForLang, type Language } from './strings.js';
+import type { PersonId, StromData } from './types.js';
+import {
+    PRIVACY_MARK_FIELD, PRIVACY_ORDER, applyLivingPrivacy, cutOutside, inferBirthUpperBounds, isLivingPerson, namedAsLiving,
+    omitLivingForText, privacyMarkFor, privacyMarkJson, stripResearchWork, textPrivacyMode,
+    type LivingPrivacyOptions, type PrivacyMode,
+} from './privacy.js';
+import { protectResearchRefs } from './gift-research-trace.js';
+
+/** An output that leaves the tree. */
+export type OutputKind =
+    | 'html' | 'share' | 'sharePacket' | 'table' | 'book' | 'personPage' | 'familyPages' | 'poster' | 'gedcom'
+    | 'csv' | 'gift' | 'housePage' | 'statsCsv' | 'treeHealth' | 'print';
+
+/** What a kind's protection does (OUTPUT_STEPS). */
+export interface OutputSteps {
+    /**
+     * How "Leave out the living" leaves them out:
+     * - 'file': out of the data with their links (applyLivingPrivacy, omitLivingPersons);
+     * - 'blank': kept as blank stand-ins named "Living person" (a drawing keeps their places);
+     * - 'textNames': named as "Hide names" names them, then the text's tree without them;
+     * - 'names': named as "Hide names" names them, nobody left out (a list of names).
+     */
+    omit: 'file' | 'blank' | 'textNames' | 'names';
+    /** A share with someone else: a house's location hidden by hand is not written even under full data. */
+    shared: boolean;
+    /** The research's texts: 'protected' under a protection, 'always' also under full data (a gift's own choices), or not at all. */
+    researchRefs: 'protected' | 'always' | false;
+    /** The research's workshop left out (stripResearchWork). */
+    researchWork: boolean;
+    /** A protected result carries the file's mark (`privacy`). */
+    mark: boolean;
+    /** "Living person" in the output's language (`lang`), not the app's, under "Hide names" and "Surname only". */
+    livingLabel: boolean;
+}
+
+/**
+ * The protection of each kind. Rows differ only where an output needs it:
+ * - html, share, sharePacket: the file of the app and its change packet go
+ *   through the same steps, so a packet never carries more than the first
+ *   file did (spec 166 C3); the packet carries no mark (it is no file of a
+ *   tree), the share's received data had one;
+ * - table: a table's file is cells, its research columns are read from the
+ *   protected data (spec 151 C4), so the workshop stays for them;
+ * - book: a book of a house names people of the last ~100 years by name
+ *   (`houseRecent`); its "Living person" in the book's language;
+ * - personPage, familyPages: a page is text ("Leave out the living" names them
+ *   as "Hide names", then leaves them out);
+ * - poster, print: a drawing keeps the places of the living blank, its
+ *   texts are names only (no research's texts drawn); a view's print goes
+ *   through the poster's print (spec 166 C7);
+ * - gedcom, csv: files; GEDCOM writes the research's links, so it takes the
+ *   research's texts protected too;
+ * - gift: the gift's own choices (`gift`: people shown in full, masks by kind)
+ *   and the research's texts even under full data (its others' mode);
+ * - housePage, statsCsv: names only — a house page names people of the last
+ *   ~100 years too (`recentNamed`), the statistics' file names the scope's person;
+ * - treeHealth: the report's rows are text, written from the protected tree
+ *   (its findings of the living alone left out under "Leave out the living").
+ */
+export const OUTPUT_STEPS: Readonly<Record<OutputKind, Readonly<OutputSteps>>> = {
+    html: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: true, mark: true, livingLabel: false },
+    share: { omit: 'file', shared: true, researchRefs: 'protected', researchWork: true, mark: true, livingLabel: false },
+    sharePacket: { omit: 'file', shared: true, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: false },
+    table: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: false, mark: false, livingLabel: false },
+    book: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: true },
+    personPage: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: false },
+    familyPages: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: false },
+    poster: { omit: 'blank', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
+    print: { omit: 'blank', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
+    gedcom: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: false, mark: false, livingLabel: false },
+    csv: { omit: 'file', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
+    gift: { omit: 'file', shared: true, researchRefs: 'always', researchWork: true, mark: false, livingLabel: false },
+    housePage: { omit: 'names', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
+    statsCsv: { omit: 'names', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
+    treeHealth: { omit: 'textNames', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
+};
+
+/** What an output adds to its kind's protection. */
+export interface ProtectOptions {
+    /** The year the living are judged by (default: this year). */
+    year?: number;
+    /** The output's language: its "Living person" (livingLabel) and the research's "left out". Default: the app's. */
+    lang?: Language;
+    /** A cut: the whole tree it is from (its research's texts name no living person of the tree outside it either). */
+    whole?: StromData;
+    /** Who is living, judged on `data` before protection (computed when missing). */
+    living?: ReadonlySet<string>;
+    /** A book of a house: people of the last ~100 years by name only (spec 030 K1.4a). */
+    houseRecent?: boolean;
+    /** A house page: people of the last ~100 years named as the living, by `label` where the mode leaves no name (spec 151 §7). */
+    recentNamed?: { isRecent: (id: PersonId) => boolean; label: string };
+    /** A gift's choices (spec 093 §4): people in full, masks by kind, the deceased's details. */
+    gift?: Pick<LivingPrivacyOptions, 'fullIds' | 'sensitive' | 'othersSensitive' | 'dead'>;
+    /** Called with the protected tree before the research's workshop goes (a screen keeps a story's new version aside). */
+    beforeWorkshop?: (tree: StromData) => void;
+}
+
+/** The people `data` holds for living (K1.1), judged on the data before any protection. */
+export function livingIdsOf(data: StromData, year: number): Set<PersonId> {
+    const bounds = inferBirthUpperBounds(data);
+    const out = new Set<PersonId>();
+    for (const p of Object.values(data.persons)) if (!p.isPlaceholder && isLivingPerson(p, year, bounds)) out.add(p.id);
+    return out;
+}
+
+/**
+ * `data` protected for the output `kind` under `mode` (OUTPUT_STEPS): a new
+ * tree, `data` untouched.
+ */
+export function protectForOutput(data: StromData, mode: PrivacyMode, kind: OutputKind, opts: ProtectOptions = {}): StromData {
+    const steps = OUTPUT_STEPS[kind];
+    const year = opts.year ?? new Date().getFullYear();
+    const S = opts.lang ? getStringsForLang(opts.lang) : strings;
+    const namesOnly = steps.omit === 'textNames' || steps.omit === 'names';
+    const applied = namesOnly ? textPrivacyMode(mode) : mode;
+    let living: ReadonlySet<string> | undefined = opts.living;
+    const livingNow = (): ReadonlySet<string> => (living ??= livingIdsOf(data, year));
+
+    // 1. The living as the mode shows them; the deceased whole with their sources.
+    let out = applyLivingPrivacy(data, applied, year, {
+        keepDeceasedSources: true,
+        ...(steps.shared ? { shared: true } : {}),
+        ...(steps.omit === 'blank' && mode === 'omit' ? { omitAsBlank: true } : {}),
+        ...(opts.houseRecent ? { recentByName: true } : {}),
+        ...(opts.gift ?? {}),
+    });
+    if (steps.livingLabel && (applied === 'anonymous' || applied === 'minimal')) {
+        for (const id of livingNow()) { const p = out.persons[id as PersonId]; if (p) p.firstName = S.privacy.livingPerson; }
+    }
+    if (opts.recentNamed && applied !== 'full') {
+        const { isRecent, label } = opts.recentNamed;
+        for (const p of Object.values(data.persons)) {
+            if (p.isPlaceholder || livingNow().has(p.id) || !isRecent(p.id)) continue;
+            out.persons[p.id] = namedAsLiving(p, applied, label);
+        }
+    }
+    // 2. A text without the living (judged on `data`: judged again on a tree without them, a parent dated only by a living child would count as living).
+    if (mode === 'omit' && steps.omit === 'textNames') out = omitLivingForText(out, livingNow());
+    // 3. The research's texts.
+    if (steps.researchRefs === 'always' || (steps.researchRefs === 'protected' && mode !== 'full')) {
+        const whole = opts.whole && opts.whole !== data ? opts.whole : null;
+        out = protectResearchRefs(out, data, S.giftTree.trace.omitted, whole ? () => cutOutside(whole, data, year) : undefined);
+    }
+    // 4. The workshop.
+    opts.beforeWorkshop?.(out);
+    if (steps.researchWork) out = stripResearchWork(out);
+    // 5. The mark.
+    if (steps.mark) {
+        const mark = privacyMarkFor(data, mode, year);
+        if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
+    }
+    return out;
+}
+
+/**
+ * The filter of a file that leaves the tree (spec 151 §12, K1.4): the living
+ * as `mode` says, the deceased whole with their sources, citations and
+ * attachments; a protected result carries its mark (§13); `shared`: a share
+ * with someone else, `whole`: the tree a cut is from.
+ */
+export function applyOutputPrivacy(
+    data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(),
+    opts: { shared?: boolean; whole?: StromData } = {},
+): StromData {
+    return protectForOutput(data, mode, opts.shared ? 'share' : 'html', { year: currentYear, ...(opts.whole ? { whole: opts.whole } : {}) });
+}
+
+// ─── The remembered mode ────────────────────────────────────────────────────
+
+/** A mode remembered for a tree's output. */
+export interface OutputPrivacyMemory {
+    /** The mode chosen (missing: the output follows Settings). */
+    mode?: PrivacyMode;
+    /** The mode of Settings when it was chosen (since 3.36): a stricter one set later wins over the choice. */
+    settings?: PrivacyMode;
+    /** Chosen in the dialog (an entry of 3.36 betas without `settings`, spec 151 N11). */
+    chosen?: boolean;
+}
+
+/** The mode every output starts with when nobody chose one (3.35 wrote it into memories nobody chose). */
+const IMPLICIT_DEFAULT: PrivacyMode = 'initials';
+
+const stricterThan = (a: PrivacyMode, b: PrivacyMode): boolean => PRIVACY_ORDER.indexOf(a) > PRIVACY_ORDER.indexOf(b);
+
+/**
+ * The remembered mode that still applies (spec 166 K1.5; the rule of spec 151
+ * N11): a mode chosen for the tree stands, unless Settings is stricter now
+ * and was changed after the choice (the entry's `settings` differs). An older
+ * entry without `settings`: a mode chosen stands, the default "Initials" a
+ * 3.35 output wrote without a choice does not stand over a stricter Settings.
+ */
+export function rememberedOutputPrivacy(memory: OutputPrivacyMemory | null | undefined, settings: PrivacyMode): PrivacyMode | undefined {
+    const saved = memory?.mode;
+    if (!saved || !PRIVACY_ORDER.includes(saved)) return undefined;
+    if (!stricterThan(settings, saved)) return saved;
+    if (memory.settings) return memory.settings === settings ? saved : undefined;
+    return !memory.chosen && saved === IMPLICIT_DEFAULT ? undefined : saved;
+}
+
+/**
+ * The entry to remember after an output under `mode` with Settings at
+ * `settings`: the mode only when it is not Settings' own (an output that kept
+ * the default follows Settings later, whatever it becomes).
+ */
+export function outputPrivacyEntry(mode: PrivacyMode, settings: PrivacyMode): OutputPrivacyMemory {
+    return mode === settings ? { settings } : { mode, settings };
+}

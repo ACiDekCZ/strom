@@ -1326,25 +1326,10 @@ export function privacyMarkJson(mark: PrivacyMark): { mode: string; living: numb
 }
 
 /**
- * The filter of an output that leaves the tree (spec 151 §12, K1.4): the
- * living as `mode` says, the deceased whole with their sources, citations
- * and attachments; a protected result carries its mark (`privacy`, §13).
- * Full data: a copy, no mark. A house's location hidden by hand is never in a
- * protected result, nor in a `shared` one (spec 145 T10).
+ * The filter of a file that leaves the tree (spec 151 §12, K1.4): the 'html'
+ * or 'share' row of the one protection of the outputs (output-privacy.ts).
  */
-export function applyOutputPrivacy(
-    data: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear(),
-    opts: Pick<LivingPrivacyOptions, 'shared'> & { whole?: StromData } = {},
-): StromData {
-    let out = applyLivingPrivacy(data, mode, currentYear, { keepDeceasedSources: true, ...(opts.shared ? { shared: true } : {}) });
-    // The research of the deceased names the protected living no more than the file does (spec 163 K1.4, 093 K6.4);
-    // a cut (`whole`: the tree it is from) not even the living outside it.
-    const whole = opts.whole && opts.whole !== data ? opts.whole : null;
-    if (mode !== 'full') out = protectResearchRefs(out, data, strings.giftTree.trace.omitted, whole ? () => cutOutside(whole, data, currentYear) : undefined);
-    const mark = privacyMarkFor(data, mode, currentYear);
-    if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
-    return out;
-}
+export { applyOutputPrivacy } from './output-privacy.js';
 
 /**
  * The people of `whole` outside the cut `cut` (spec 163 K1.4): the living as

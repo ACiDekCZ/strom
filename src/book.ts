@@ -11,11 +11,11 @@
  */
 
 import { HouseId, Partnership, Person, PersonId, PartnershipId, StromData, Story, StoryDraft } from './types.js';
-import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, isRecentPerson, omitLivingForText, stripResearchWork, textPrivacyMode } from './privacy.js';
+import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, omitLivingForText, textPrivacyMode } from './privacy.js';
+import { protectForOutput } from './output-privacy.js';
 import { stripMedia } from './attachments.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { getStringsForLang } from './strings.js';
-import { protectResearchRefs } from './gift-research-trace.js';
 import { researchOpenSvg } from './history-symbols.js';
 import { researchLinkMark } from './research-link.js';
 import { proseHtml } from './story-text.js';
@@ -188,15 +188,13 @@ function bookLiving(data: StromData, year: number): Set<PersonId> {
  * house (spec 030 K1.4a), "Living person" in the book's language, not the app's. `omit` ("Leave out the living",
  * spec 151 P2, story 4): then the living left out of it altogether (omitLivingForText, judged on `data`).
  */
-function protectedBookTree(data: StromData, opts: BookOptions, year: number, living: ReadonlySet<PersonId>, omit = false): StromData {
-    const tree = applyLivingPrivacy(data, opts.privacy, year, { keepDeceasedSources: true, ...(bookHouseRecent(opts) ? { recentByName: true } : {}) });
-    if (opts.privacy === 'anonymous' || opts.privacy === 'minimal') {
-        const S = getStringsForLang(opts.lang);
-        for (const id of living) { const p = tree.persons[id]; if (p) p.firstName = S.privacy.livingPerson; }
-    }
-    const out = omit ? omitLivingForText(tree, living) : tree;
-    // The research of the deceased names the protected living no more than the book does (spec 163 K1.4), as in Save HTML.
-    return opts.privacy === 'full' ? out : protectResearchRefs(out, data, getStringsForLang(opts.lang).giftTree.trace.omitted);
+function protectedBookTree(
+    data: StromData, opts: BookOptions, year: number, living: ReadonlySet<PersonId>, omit = false, beforeWorkshop?: (tree: StromData) => void,
+): StromData {
+    // One protection for the outputs (spec 166 K1.5): the book's row of OUTPUT_STEPS (the research's texts, its workshop gone).
+    return protectForOutput(data, omit ? 'omit' : opts.privacy, 'book', {
+        year, lang: opts.lang, living, ...(bookHouseRecent(opts) ? { houseRecent: true } : {}), ...(beforeWorkshop ? { beforeWorkshop } : {}),
+    });
 }
 
 /** The tree without the living a book under "Leave out the living" tells (its families, lineages, people). */
@@ -345,13 +343,13 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
     if (byName) for (const p of Object.values(data.persons)) if (isRecentPerson(data, p, year, bounds)) recent.add(p.id);
 
     // Privacy before anything is rendered; only the living lose their sources (as on the person page).
-    let tree = protectedBookTree(data, opts, year, living, omit);
     // New versions of stories wait in the research's workshop: kept aside for the screen, gone from the tree.
     const personDrafts = new Map<PersonId, StoryDraft>();
     const coupleDrafts = new Map<PartnershipId, StoryDraft>();
-    for (const p of Object.values(tree.persons)) if (p.story?.draft) personDrafts.set(p.id, p.story.draft);
-    for (const u of Object.values(tree.partnerships)) if (u.story?.draft) coupleDrafts.set(u.id, u.story.draft);
-    stripResearchWork(tree);
+    let tree = protectedBookTree(data, opts, year, living, omit, (t) => {
+        for (const p of Object.values(t.persons)) if (p.story?.draft) personDrafts.set(p.id, p.story.draft);
+        for (const u of Object.values(t.partnerships)) if (u.story?.draft) coupleDrafts.set(u.id, u.story.draft);
+    });
     if (!parts.media) tree = stripMedia(tree);
 
     // Research controls (compare a new version, approve a draft): on the screen only, never in a saved file.

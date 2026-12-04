@@ -11,7 +11,8 @@
  * work, a conflict) naming the living as the file does (C4, spec 163 K1.4).
  */
 
-import { applyOutputPrivacy, protectedPersonIds, type PrivacyMode } from '../../privacy.js';
+import { protectedPersonIds, type PrivacyMode } from '../../privacy.js';
+import { protectForOutput } from '../../output-privacy.js';
 import { livingNames } from '../../gift-research-trace.js';
 import { strings } from '../../strings.js';
 import type { StromData } from '../../types.js';
@@ -40,7 +41,7 @@ export function protectTableExport(
     if (mode === 'full') return input;
     const full = input.model;
     const living = new Set<string>(protectedPersonIds(full.data, currentYear));
-    const data = applyOutputPrivacy(full.data, mode, currentYear);
+    const data = protectForOutput(full.data, mode, 'table', { year: currentYear });
     const ctx = full.ctx;
     const model = buildTableModel(data, {
         rev: full.rev, homeId: ctx.homeId, lang: ctx.lang, reliability: ctx.reliability, year: currentYear,

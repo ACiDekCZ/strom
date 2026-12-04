@@ -37,7 +37,8 @@ import type { LiveHouseLayer } from './research-link.js';
 import { generationsOf, houseFacts, houseLabel, houseTitle, type HouseFact, type TreeHouse } from './houses.js';
 import { houseKey } from './places.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HouseOutput, type HousePrivacyContext } from './house-privacy.js';
-import { applyLivingPrivacy, namedAsLiving, textPrivacyMode, type PrivacyMode } from './privacy.js';
+import { type PrivacyMode } from './privacy.js';
+import { protectForOutput } from './output-privacy.js';
 import { getStringsForLang, joinAnd, type Language } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
@@ -404,14 +405,10 @@ function makeCtx(data: StromData, house: TreeHouse, research: HouseResearch | nu
  */
 function houseFileNames(data: StromData, mode: PrivacyMode | undefined, pctx: HousePrivacyContext, year: number, recentLabel: string): StromData {
     // A house page is text: "Leave out the living" names them as "Hide names" does (spec 151 P2).
-    const m = textPrivacyMode(mode ?? 'initials');
-    const names = applyLivingPrivacy(data, m, year, { keepDeceasedSources: true });
-    if (m === 'full') return names;
-    for (const p of Object.values(data.persons)) {
-        if (p.isPlaceholder || pctx.living(p.id) || !pctx.recent(p.id)) continue;
-        names.persons[p.id] = namedAsLiving(p, m, recentLabel);
-    }
-    return names;
+    // One protection for the outputs (spec 166 K1.5): the house page's row of OUTPUT_STEPS (names only).
+    return protectForOutput(data, mode ?? 'initials', 'housePage', {
+        year, recentNamed: { isRecent: (id) => pctx.recent(id), label: recentLabel },
+    });
 }
 
 /** The house's facts the page shows (the file's filtered). */

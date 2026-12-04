@@ -25,7 +25,8 @@ import { runBusy, activatedElement, nextPaint } from './busy.js';
 import { imagesBeforeOutput } from './output-images.js';
 import { LayoutConfig, Person, PersonId, StromData, TreeSpacing, ViewMode } from '../types.js';
 import { layoutConfigFor, personCardHeight } from '../layout-config.js';
-import { applyLivingPrivacy, PrivacyMode, protectedPersonIds } from '../privacy.js';
+import { PrivacyMode, protectedPersonIds } from '../privacy.js';
+import { protectForOutput } from '../output-privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml } from './privacy-block.js';
 import { MQ_MOBILE } from '../breakpoints.js';
 import { classifyBranches, BranchSet } from '../branch-colors.js';
@@ -85,7 +86,7 @@ function posterData(): { data: StromData; living: ReadonlySet<string>; omit: boo
     // cards, empty sectors, no rows — so the data keeps them nameless ("Living person").
     const omit = mode === 'omit';
     return {
-        data: applyLivingPrivacy(full, mode, year, { keepDeceasedSources: true, ...(omit ? { omitAsBlank: true } : {}) }),
+        data: protectForOutput(full, mode, 'poster', { year }),
         living: new Set<string>(protectedPersonIds(full, year)),
         omit,
     };

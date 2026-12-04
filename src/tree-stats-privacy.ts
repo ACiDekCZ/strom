@@ -6,7 +6,8 @@
  * under which mode. The table on screen does not change.
  */
 
-import { applyLivingPrivacy, protectedPersonIds, textPrivacyMode, type PrivacyMode } from './privacy.js';
+import { protectedPersonIds, type PrivacyMode } from './privacy.js';
+import { protectForOutput } from './output-privacy.js';
 import { statsTable, type StatsContext, type StatsOptions, type StatsTable, type StatsTopic } from './tree-stats.js';
 import type { PersonId, StromData } from './types.js';
 
@@ -27,7 +28,7 @@ export function statsExport(
     if (mode === 'full') return { table: shown, living: 0, names: data };
     const protectedIds = new Set<string>(protectedPersonIds(data, year));
     const kept = ids.filter(id => !protectedIds.has(id));
-    const names = applyLivingPrivacy(data, textPrivacyMode(mode), year);
+    const names = protectForOutput(data, mode, 'statsCsv', { year });
     if (kept.length === ids.length) return { table: shown, living: 0, names };
     return { table: statsTable(data, kept, shown.topic, opts, ctx), living: ids.length - kept.length, names };
 }

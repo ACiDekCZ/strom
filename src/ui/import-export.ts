@@ -619,7 +619,8 @@ export const importExportMethods = uiModule({
         // attachments — embedded as base64) goes into the file.
         this.showExportPasswordDialog(async () => {
             const { exportGedcomWithImages } = await import('../ged-export-images.js');
-            const { applyLivingPrivacy, privacyMarkFor, cutOutside } = await import('../privacy.js');
+            const { privacyMarkFor, cutOutside } = await import('../privacy.js');
+            const { protectForOutput } = await import('../output-privacy.js');
             // The images stay in the pool: each is read as the file is written (no expanded copy of the tree).
             const stored = await storedTreeWithRefs(treeId);
             const metadata = TreeManager.getTreeMetadata(treeId);
@@ -632,8 +633,9 @@ export const importExportMethods = uiModule({
             const privacy = this.readExportPrivacyMode();
             const content = this.readExportContentOptions();
             const researchNote = this.exportGedcomResearchNote();
-            // Every privacy choice keeps the deceased's sources and citations (spec 066 §4).
-            const filtered = applyLivingPrivacy(data, privacy, undefined, { keepDeceasedSources: true });
+            // Every privacy choice keeps the deceased's sources and citations (spec 066 §4); the research's texts name
+            // the living no more than the file does, a cut's not even those of the tree outside it (spec 166 K1.5).
+            const filtered = protectForOutput(data, privacy, 'gedcom', scoped ? { whole: stored } : {});
             // A protected file says so in its header (spec 151 §13), never tied to the research.
             const privacyMark = privacyMarkFor(data, privacy);
             // A faithful export of a research tree names the research and its version.
@@ -685,14 +687,14 @@ export const importExportMethods = uiModule({
 
         this.showExportPasswordDialog(async () => {
             const { buildPersonsCsv } = await import('../csv-export.js');
-            const { applyLivingPrivacy } = await import('../privacy.js');
+            const { protectForOutput } = await import('../output-privacy.js');
             const stored = await storedTreeForExport(treeId);
             const metadata = TreeManager.getTreeMetadata(treeId);
             if (!stored) return;
             const data: StromData = scoped && scoped.kind !== 'list' ? scopedExportData(stored, scoped) : stored;
 
             // The deceased keep their sources under every mode (spec 151 §12).
-            const filtered = applyLivingPrivacy(data, this.readExportPrivacyMode(), undefined, { keepDeceasedSources: true });
+            const filtered = protectForOutput(data, this.readExportPrivacyMode(), 'csv');
             const csv = buildPersonsCsv(filtered);
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);
@@ -2209,7 +2211,8 @@ export const importExportMethods = uiModule({
 
     /** Every tree into one JSON file (the "Export all" backup). Returns the file name. */
     async downloadAllTreesJson(password: string | null, includeAuditLog: boolean, privacyMode: PrivacyMode, content: ContentOptions): Promise<string> {
-        const { applyOutputPrivacy, applyContentOptions } = await import('../privacy.js');
+        const { applyContentOptions } = await import('../privacy.js');
+        const { protectForOutput } = await import('../output-privacy.js');
         const trees = TreeManager.getTrees();
         const allData: Record<string, BackupTreeEntry> = {};
 
@@ -2217,7 +2220,7 @@ export const importExportMethods = uiModule({
             // The pooled images stay references until the file is written (image-stream.ts).
             const data = await storedTreeWithRefs(tree.id);
             if (data) {
-                let treeExport = applyOutputPrivacy(data, privacyMode);
+                let treeExport = protectForOutput(data, privacyMode, 'html');
                 treeExport = applyContentOptions(treeExport, content);
                 const entry: BackupTreeEntry = {
                     name: tree.name,

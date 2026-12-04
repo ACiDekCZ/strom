@@ -55,7 +55,7 @@ import type { HousePageSectionKey } from '../house-page.js';
 import { collectHouses, houseTitle } from '../houses.js';
 import type { HouseId } from '../types.js';
 import { houseGroupIds } from '../houses-view.js';
-import { isLivingPerson, inferBirthUpperBounds } from '../privacy.js';
+import { isLivingPerson, inferBirthUpperBounds, type PrivacyMode } from '../privacy.js';
 import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
 import { uiModule } from './module.js';
@@ -869,7 +869,7 @@ export const healthErrorsMethods = uiModule({
      * window counts (an import's report: about its people), all of them, by
      * severity and group, as plain text (tree-health-file.ts).
      */
-    healthErrorsFileHtml(result: TreeValidationResult, treeData: StromData, treeId: string): string {
+    healthErrorsFileHtml(result: TreeValidationResult, treeData: StromData, treeId: string, privacy?: PrivacyMode): string {
         const personIds = view && view.treeId === treeId ? view.personIds : null;
         const shown = this.healthErrorsShown(result, treeData, treeId, personIds);
         const plain = (html: string): string => {
@@ -891,6 +891,7 @@ export const healthErrorsMethods = uiModule({
             issues: shown.issues,
             data: treeData,
             dismissed: (treeData.qualityDismissed ?? []).length,
+            ...(privacy ? { privacy } : {}),
             extra: issue => {
                 const x = this.validationRowExtra(issue, treeId, treeData);
                 if (!x) return null;

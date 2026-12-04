@@ -127,12 +127,13 @@ describe('outputs that leave the tree keep the deceased whole (spec 151 §12)', 
     });
 
     it('Share and the poster filter with the deceased\'s sources kept, the poster\'s † by the rule of the living', () => {
-        for (const file of [join('ui', 'export-image-ui.ts'), 'share-diff.ts']) {
+        // Both go through the one protection of the outputs (spec 166 K1.5), which keeps the deceased's sources.
+        for (const [file, kind] of [[join('ui', 'export-image-ui.ts'), 'poster'], ['share-diff.ts', 'sharePacket']]) {
             const src = readFileSync(join(__dirname, '..', file), 'utf-8');
-            const calls = src.split('applyLivingPrivacy(').slice(1).map(rest => rest.slice(0, rest.indexOf(';')));
-            expect(calls.length, file).toBeGreaterThan(0);
-            for (const call of calls) expect(call, `${file}: applyLivingPrivacy(${call}`).toMatch(/keepDeceasedSources: true|\bopts\b/);
+            expect(src, file).not.toContain('applyLivingPrivacy(');
+            expect(src, file).toContain(`'${kind}'`);
         }
+        expect(readFileSync(join(__dirname, '..', 'output-privacy.ts'), 'utf-8')).toContain('keepDeceasedSources: true');
         // The 120-year guess is gone from the poster (K1.1): one rule of who is living.
         expect(readFileSync(join(__dirname, '..', 'ui', 'export-image-ui.ts'), 'utf-8')).not.toContain('presumedDeceasedSet');
     });
@@ -253,9 +254,8 @@ describe('outputs that leave the tree keep the deceased whole (spec 151 §12)', 
         expect(full).not.toContain('1912–1950');
         // The file is filtered with the deceased's sources kept (§12).
         const src = readFileSync(join(__dirname, '..', 'house-page.ts'), 'utf-8');
-        const calls = src.split('applyLivingPrivacy(').slice(1).map(rest => rest.slice(0, rest.indexOf(';')));
-        expect(calls.length).toBeGreaterThan(0);
-        for (const call of calls) expect(call).toContain('keepDeceasedSources: true');
+        expect(src).not.toContain('applyLivingPrivacy(');
+        expect(src).toContain("protectForOutput(data, mode ?? 'initials', 'housePage'");
     });
 });
 

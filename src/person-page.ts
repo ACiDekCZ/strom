@@ -15,8 +15,8 @@
 import { mediaSourceId, personMedia, personMediaById, placePersonId } from './media.js';
 import { unionPhotoCaption } from './union-photo.js';
 import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo, FactStatus } from './types.js';
-import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForText, textPrivacyMode } from './privacy.js';
-import { protectResearchRefs } from './gift-research-trace.js';
+import { isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForText, textPrivacyMode } from './privacy.js';
+import { livingIdsOf, protectForOutput, rememberedOutputPrivacy } from './output-privacy.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
 import { kinPointHtml, kinCoupleEventHtml, kinNamesHtml, twinNames, type KinRowCtx } from './chronology-kin.js';
 import {
@@ -122,21 +122,25 @@ export interface PersonPagePrivacyMemory {
     privacy?: PrivacyMode;
     /** Chosen in the dialog with living people on the page (since 3.36): the remembered mode is the person's. */
     privacyChosen?: boolean;
+    /** The mode of Settings when it was chosen (spec 166 K1.5): a stricter one set later wins over the choice. */
+    privacySettings?: PrivacyMode;
 }
 
 /**
  * The remembered protection of a tree's person pages that still applies
- * (spec 151 K1.3; N11 of the review of 4 Dec 2026). Up to 3.35 saving a page
- * without living people wrote the default "Initials" no one had chosen; such
- * an entry (no `privacyChosen`) is not taken over a stricter mode of Settings.
- * A mode chosen with living people on the page is the tree's, as the book's.
+ * (spec 151 K1.3; N11 of the review of 4 Dec 2026), by the rule of every
+ * output (rememberedOutputPrivacy): up to 3.35 saving a page without living
+ * people wrote the default "Initials" no one had chosen; such an entry (no
+ * `privacyChosen`) is not taken over a stricter mode of Settings. A mode
+ * chosen with living people on the page is the tree's, as the book's, until
+ * a stricter mode of Settings is set after it.
  */
 export function rememberedPersonPagePrivacy(memory: PersonPagePrivacyMemory | undefined, settings: PrivacyMode): PrivacyMode | undefined {
-    const saved = memory?.privacy;
-    if (!saved || !PRIVACY_ORDER.includes(saved)) return undefined;
-    if (!memory.privacyChosen && saved === PERSON_PAGE_DEFAULT_PRIVACY
-        && PRIVACY_ORDER.indexOf(saved) < PRIVACY_ORDER.indexOf(settings)) return undefined;
-    return saved;
+    return rememberedOutputPrivacy(memory ? {
+        ...(memory.privacy ? { mode: memory.privacy } : {}),
+        ...(memory.privacyChosen ? { chosen: true } : {}),
+        ...(memory.privacySettings ? { settings: memory.privacySettings } : {}),
+    } : undefined, settings);
 }
 
 /**
@@ -589,20 +593,16 @@ export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: D
     // names the living, should anything still name one.
     const privacy = textPrivacyMode(mode);
     const year = now.getFullYear();
-    const bounds = inferBirthUpperBounds(data);
-    const living = new Set<PersonId>();
-    for (const p of Object.values(data.persons)) {
-        if (!p.isPlaceholder && isLivingPerson(p, year, bounds)) living.add(p.id);
-    }
-    // Only the living lose sources, excerpts and attachments (K2.7), as in the family book.
-    const protectedTree = applyLivingPrivacy(data, privacy, year, { keepDeceasedSources: true });
+    const living = livingIdsOf(data, year);
     const omit = mode === 'omit';
-    let tree = omit ? omitLivingForText(protectedTree, living) : protectedTree;
-    // The research of the deceased names the protected living no more than the page does (spec 163 K1.4), as in Save HTML.
-    if (privacy !== 'full') tree = protectResearchRefs(tree, data, getStringsForLang(lang ?? getCurrentLanguage()).giftTree.trace.omitted);
+    // One protection for the outputs (spec 166 K1.5): the page's row of OUTPUT_STEPS — only the living lose
+    // sources, excerpts and attachments (K2.7), the research's texts name them no more than the page does
+    // (spec 163 K1.4); a story's new version kept aside for the screen before the workshop goes.
     const drafts = new Set<PersonId>();
-    for (const p of Object.values(tree.persons)) if (p.story?.draft) drafts.add(p.id);
-    stripResearchWork(tree);
+    const tree = protectForOutput(data, mode, 'personPage', {
+        year, living, ...(lang ? { lang } : {}),
+        beforeWorkshop: (t) => { for (const p of Object.values(t.persons)) if (p.story?.draft) drafts.add(p.id); },
+    });
     const whole = buildLineages(data);
     const lineages = omit ? buildLineages(omitLivingForText(data, living)) : whole;
     return { tree, privacy, living, drafts, lineages, rodLabels: rodLabels(lineages), ...(omit ? { omit: { whole } } : {}) };

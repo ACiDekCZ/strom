@@ -164,3 +164,43 @@ describe('the living left out of a saved report (spec 151 K1.1, K1.3)', () => {
         for (const mode of ['anonymous', 'omit'] as const) expect(healthLivingReplacements(data, mode, 2026)).toEqual([['Zbyslava Kořínková-Lánská', 'Living person']]);
     });
 });
+
+describe('the report\'s rows of a protected living person (spec 166 K1.5, finding 1 of the check of 4 Dec 2026)', () => {
+    // An invented living woman born 1950 with two findings, and her deceased father.
+    const LIVE: StromData = {
+        persons: Object.fromEntries([
+            { ...person('l1', 'Ysmira', 'Quellbrand', 'female', '1950-04-12'), parentIds: ['f1' as PersonId] },
+            { ...person('f1', 'Oswin', 'Quellbrand', 'male', '1960', '2001'), childIds: ['l1' as PersonId] },
+            person('l2', 'Ysmira', 'Quellbrand', 'female', '1950'),
+        ].map(p => [p.id, p])) as StromData['persons'],
+        partnerships: {},
+    };
+    const FINDINGS: ValidationIssue[] = [
+        issue('j1', 'error', 'parentYoungerThanChild', ['f1', 'l1'], '* 1960 > * 12. 4. 1950'),
+        issue('j2', 'info', 'possibleDuplicate', ['l1', 'l2'], 'Ysmira Quellbrand * 1950 / Ysmira Quellbrand * 1950'),
+    ];
+    const file = (privacy: 'full' | 'initials' | 'minimal' | 'anonymous' | 'omit'): string =>
+        healthErrorsFileHtml({ issues: FINDINGS, data: LIVE, privacy, year: 2026 });
+
+    it('names her as the mode does, without her birth year where the mode leaves none, and without the detail', () => {
+        for (const mode of ['minimal', 'anonymous', 'omit'] as const) {
+            const html = file(mode);
+            expect(html, mode).not.toContain('Ysmira');
+            expect(html, mode).not.toContain('1950');
+        }
+        expect(file('initials')).toContain('Y. Q.');
+        expect(file('initials')).not.toContain('Ysmira');
+        expect(file('initials')).not.toContain('12. 4. 1950');
+        // Full data: the report as before.
+        expect(file('full')).toContain('Ysmira Quellbrand');
+        expect(file('full')).toContain('* 12. 4. 1950');
+    });
+
+    it('under "Leave out the living" a finding of the living alone is not in the file, the deceased keeps his', () => {
+        const html = file('omit');
+        expect(html).toContain('Oswin Quellbrand');
+        expect(count(html, /class="kf-row /g)).toBe(1);
+        expect(html).not.toContain('Living person');
+    });
+});
+
