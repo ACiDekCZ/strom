@@ -14,6 +14,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
+import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { bindOutputSwitches, outputSwitchHtml } from './output-switch.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
 import { collectHouses, hasNumberedHouse } from '../houses.js';
@@ -800,7 +801,7 @@ export const giftTreeMethods = uiModule({
         }
         const g = giftGuideStart({
             data, treeId: TreeManager.getActiveTreeId(), mode, recipients,
-            lang: lang(), signature: SettingsManager.getSenderName(), now: new Date(), othersDefault: SettingsManager.getOutputPrivacy(),
+            lang: lang(), signature: SettingsManager.getSenderName(), now: new Date(), othersDefault: defaultOutputPrivacy('gift', TreeManager.getActiveTreeId()).mode,
         });
         if (opts.depth !== undefined && mode !== 'list') g.settings.cut.depth = opts.depth;
         // The houses' locations and maps (spec 145 T10): remembered for these recipients, else the Settings' default.
@@ -2701,7 +2702,7 @@ export const giftTreeMethods = uiModule({
         const signature = u.g.settings.letter.signature;
         u.g = giftGuideStart({
             data: u.data, treeId: u.g.treeId, mode, recipients, lang: lang(), signature, now: new Date(),
-            othersDefault: SettingsManager.getOutputPrivacy(),
+            othersDefault: defaultOutputPrivacy('gift', u.g.treeId).mode,
         });
         u.g.settings.letter = { ...u.g.settings.letter, signature };
         if (u.carry && !u.g.memory) u.g.settings = giftCarried(u.data, u.g.settings, u.carry);
@@ -2716,7 +2717,7 @@ export const giftTreeMethods = uiModule({
         u.g = giftGuideStart({
             data: u.data, treeId: u.g.treeId, mode: u.g.mode, recipients: u.g.recipients,
             lang: lang(), signature: SettingsManager.getSenderName(), now: new Date(), storage: null,
-            othersDefault: SettingsManager.getOutputPrivacy(),
+            othersDefault: defaultOutputPrivacy('gift', u.g.treeId).mode,
         });
         u.g.settings.houseLocations = SettingsManager.isOutputHouseLocation();
         this.giftRender();
@@ -2823,7 +2824,8 @@ export const giftTreeMethods = uiModule({
             // Where the mode came from (spec 151 S11.3): the choice remembered for these recipients, else Settings'
             // default while it is the one chosen; a mode changed here says neither.
             head.append(label);
-            const origin = u.g.memory ? 'tree' : s.privacy.others === SettingsManager.getOutputPrivacy() ? 'settings' : null;
+            const start = defaultOutputPrivacy('gift', u.g.treeId);
+            const origin = u.g.memory ? 'tree' : s.privacy.others === start.mode ? start.origin : null;
             head.insertAdjacentHTML('beforeend', privacyOriginHtml(origin));
             head.querySelector<HTMLButtonElement>('[data-pv-settings]')?.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -2842,6 +2844,8 @@ export const giftTreeMethods = uiModule({
             }
             select.addEventListener('change', () => {
                 s.privacy = { ...s.privacy, others: select.value as PrivacyMode };
+                // The mode a new recipient starts with next time (spec 166 K1.5, as every output's dialog).
+                rememberOutputPrivacy('gift', u.g.treeId, s.privacy.others);
                 this.giftRender();
             });
             field.appendChild(select);

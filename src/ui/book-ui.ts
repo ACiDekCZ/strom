@@ -74,6 +74,7 @@ import { showProgressToast, type ProgressToastHandle } from './toast.js';
 import type { HistoryPayload, PersonHistoryEnv } from '../history.js';
 import { imageLoads } from '../image-loads.js';
 import { SettingsManager } from '../settings.js';
+import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftCutIds, type GiftDepth } from '../gift-tree.js';
 
 type Kind = 'tree' | 'rods' | 'ancestors' | 'descendants' | 'gift' | 'persons' | 'house';
@@ -1167,10 +1168,20 @@ function memoryExtra(s: DialogState): Parameters<typeof saveBookMemory>[3] {
     };
 }
 
+/**
+ * Remember the options and, with living people in the tree, the mode of their
+ * protection the same way as every output's dialog (output-privacy-default.ts):
+ * a tree without the living offers no choice and remembers none.
+ */
+function rememberBook(s: DialogState, options: BookOptions = currentOptions(s)): void {
+    saveBookMemory(storage(), s.treeId, options, memoryExtra(s));
+    if (s.living > 0) rememberOutputPrivacy(s.output === 'pages' ? 'familyPages' : 'book', s.treeId, options.privacy, storage());
+}
+
 /** A change: remember the options (not the selection's person or the title) and refresh. */
 function changed(s: DialogState): void {
     if (s.kind === 'house' && !s.house) s.house = defaultHouse(s);
-    saveBookMemory(storage(), s.treeId, currentOptions(s), memoryExtra(s));
+    rememberBook(s);
     // A file made for other options is not the one to save.
     if (s.phase === 'result') { s.phase = 'options'; s.file = null; }
     if (s.output === 'pages') scheduleEstimate(s);
@@ -1277,9 +1288,11 @@ export const bookUiMethods = uiModule({
             ? { ...reuse.options, parts: { ...reuse.options.parts } }
             : bookOptionsFromMemory(appLang, memory, over?.selection ?? bookEntrySelection(entry, index, memory?.lastRods),
                 bookHouseDefaults({ finishedHouses }));
-        // The protection of the living (spec 151 K1.3): remembered for this tree, else the Settings' default.
-        const privacyRemembered = !!reuse || !!memory?.privacy;
-        if (!privacyRemembered) opts.privacy = SettingsManager.getOutputPrivacy();
+        // The protection of the living (spec 151 K1.3, spec 166 K1.5): chosen for this tree, else the Settings' default;
+        // a stricter Settings set after the choice wins (the rule of every output's dialog).
+        const privacyStart = reuse ? null : defaultOutputPrivacy(over?.output === 'pages' ? 'familyPages' : 'book', treeId, storage());
+        if (privacyStart) opts.privacy = privacyStart.mode;
+        const privacyRemembered = !privacyStart || privacyStart.origin === 'tree';
         // The houses' locations and maps (spec 145 T10): remembered for this tree, else the Settings' default.
         if (!reuse && memory?.houseMaps === undefined) opts.houseMaps = SettingsManager.isOutputHouseLocation();
         const sel = opts.selection;
@@ -1722,7 +1735,7 @@ export const bookUiMethods = uiModule({
         if (s.estTimer !== null) scheduleEstimate(s, true);
         if (!s.est) return;
         const zip = savesZip(s);
-        saveBookMemory(storage(), s.treeId, currentOptions(s), memoryExtra(s));
+        rememberBook(s);
         // The research's results of the set's houses (spec 145 T6), read before it is built as the book's.
         const houseResearch = await this.pagesHouseResearch(s.est.set);
         // The cuts of the map of its houses (spec 145 T3): pictures in the file, made once and kept.
@@ -2137,7 +2150,7 @@ export const bookUiMethods = uiModule({
             return;
         }
         const options = currentOptions(s);
-        saveBookMemory(storage(), s.treeId, options, memoryExtra(s));
+        rememberBook(s, options);
         const open = (): void => {
             // The window first (a popup must open in the click), then the book.
             const reused = s.win && !s.win.closed ? s.win : null;

@@ -25,7 +25,8 @@ import { HouseId, PartnershipId, PersonId, StromData } from '../types.js';
 import { BookSelectionSpec } from '../book-options.js';
 import { PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, SetPage, buildPageSet, pageSetFileName, pageSetImages, pageSetLivingNames } from '../family-pages.js';
 import type { PrivacyMode } from '../privacy.js';
-import { loadBookMemory, type StorageLike } from '../book-memory.js';
+import type { StorageLike } from '../book-memory.js';
+import { defaultOutputPrivacy } from '../output-privacy-default.js';
 import { SettingsManager } from '../settings.js';
 import { webPictureEmbedder } from '../web-pictures.js';
 import { ZipBlobSink, ZipWriter } from '../zip.js';
@@ -118,7 +119,8 @@ function historyKey(h: SetHistory): string {
 
 /**
  * The window's protection of the living (spec 151 §5, B3): prefilled from the
- * tree's book and pages (`strom.book.{treeId}`), else the Settings' default;
+ * mode chosen for the tree's book and pages (defaultOutputPrivacy, spec 166
+ * K1.5), else the Settings' default;
  * a change in the window's bar is the window's alone (never written there).
  * The window and its print show the pages under it.
  */
@@ -126,8 +128,7 @@ let winPrivacy: PrivacyMode = 'initials';
 
 /** The mode a new window starts with, and where it came from. */
 export function windowPagesPrivacyPreset(storage: StorageLike | null, treeId: string | null): { mode: PrivacyMode; origin: 'tree' | 'settings' } {
-    const kept = loadBookMemory(storage, treeId)?.privacy;
-    return kept ? { mode: kept, origin: 'tree' } : { mode: SettingsManager.getOutputPrivacy(), origin: 'settings' };
+    return defaultOutputPrivacy('familyPages', treeId, storage);
 }
 
 /** The window's mode (the person page window sets it before it draws a set's page). */

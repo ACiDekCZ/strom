@@ -22,6 +22,7 @@ import { PrivacyMode, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, closePrivacyPopover, openPrivacyPopover, privacyBlockHtml, privacyCompactButton, setPrivacyCompactMode, windowPrintFooterCss, type PrivacyOrigin } from './privacy-block.js';
 import { placeKey, isMapKind } from '../places.js';
 import { SettingsManager } from '../settings.js';
+import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { researchPersonRef } from '../research-link.js';
 import { scopedWaiting, waitingNames } from '../research-waiting.js';
 import { personSourceRows } from '../person-sources.js';
@@ -32,7 +33,7 @@ import {
     PERSON_PAGE_ALL_GROUPS, PersonPageGroups, PersonPageOptions, PersonPageContext, PersonPageData,
     preparePersonPageData, protectPersonPageTree, buildPersonPageBody, buildPersonPageDocument, personPageTocItems, pdfPageCount,
     personPageFileName, estimatePersonPageSize, personPageSizeMb, personPageLivingNames, personPageTocCurrent,
-    personPageExportPrivacy, rememberedPersonPagePrivacy, personPageChartInput, personPageFileToggles,
+    personPageExportPrivacy, personPageChartInput, personPageFileToggles,
     personPageFanModel, personPageFanSvg,
 } from '../person-page.js';
 import { selectMapPlace, placeOrderKey, PlacePoint, KEY_SEP } from '../person-page-map.js';
@@ -806,10 +807,10 @@ export const personPageMethods = uiModule({
     /** The protection a new window starts with (spec 151 §5, §6). */
     windowPrivacyPreset(): WindowPrivacy {
         const treeId = DataManager.getCurrentTreeId();
-        const saved = treeId ? rememberedPersonPagePrivacy(TreeManager.getPersonPageExport(treeId), SettingsManager.getOutputPrivacy()) : undefined;
+        const person = defaultOutputPrivacy('personPage', treeId);
         const pages = this.windowPagesPrivacyPreset();
         return {
-            person: saved ?? SettingsManager.getOutputPrivacy(), personOrigin: saved ? 'tree' : 'settings',
+            person: person.mode, personOrigin: person.origin,
             pages: pages.mode, pagesOrigin: pages.origin,
         };
     },
@@ -1513,8 +1514,9 @@ export const personPageMethods = uiModule({
             ? estimatePersonPageSize(full, fileOpts({ ...PERSON_PAGE_ALL_GROUPS }, 'full')).images : 0;
         const living = full.living.size > 0;
         const groups: PersonPageGroups = { ...PERSON_PAGE_ALL_GROUPS, ...(saved?.groups ?? {}) };
-        // Remembered for this tree (personPageExport), else the Settings' default (spec 151 §6, K1.3).
-        let privacy: PrivacyMode = personPageExportPrivacy(living, rememberedPersonPagePrivacy(saved, SettingsManager.getOutputPrivacy()), SettingsManager.getOutputPrivacy());
+        // Chosen for this tree, else the Settings' default (spec 151 §6, K1.3; spec 166 K1.5: as every output's dialog).
+        const start = defaultOutputPrivacy('personPage', treeId);
+        let privacy: PrivacyMode = personPageExportPrivacy(living, start.origin === 'tree' ? start.mode : undefined, SettingsManager.getOutputPrivacy());
         const shareOk = share && canShareFiles() && !isDesktop();
         const deviceShare = canShareFiles() && !isDesktop();
 
@@ -1619,6 +1621,7 @@ export const personPageMethods = uiModule({
                 ...(living ? { privacy, privacyChosen: true }
                     : saved?.privacy ? { privacy: saved.privacy, ...(saved.privacyChosen ? { privacyChosen: true } : {}) } : {}),
             });
+            if (treeId && living) rememberOutputPrivacy('personPage', treeId, privacy);
         };
         const build = (): { html: string; name: string; title: string } | null => {
             if (!current || current.page.omitted) return null;

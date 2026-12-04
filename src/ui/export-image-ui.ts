@@ -27,6 +27,7 @@ import { LayoutConfig, Person, PersonId, StromData, TreeSpacing, ViewMode } from
 import { layoutConfigFor, personCardHeight } from '../layout-config.js';
 import { PrivacyMode, protectedPersonIds } from '../privacy.js';
 import { protectForOutput } from '../output-privacy.js';
+import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { bindPrivacyBlock, privacyBlockHtml } from './privacy-block.js';
 import { MQ_MOBILE } from '../breakpoints.js';
 import { classifyBranches, BranchSet } from '../branch-colors.js';
@@ -61,9 +62,11 @@ function posterFilename(ext: string): string {
 }
 
 /**
- * The poster's protection of the living (spec 151 §4): the Settings' default
- * at the first opening of the page, then kept while the page is open (null:
- * not opened yet); `posterPrivacyTouched`: chosen by hand.
+ * The poster's protection of the living (spec 151 §4, spec 166 K1.5): at each
+ * opening the mode chosen for the tree, else the Settings' default
+ * (defaultOutputPrivacy, as every output's dialog); a choice is remembered for
+ * the tree (null: not opened yet); `posterPrivacyTouched`: not Settings' own
+ * default (chosen for the tree or by hand).
  */
 let posterPrivacyChoice: PrivacyMode | null = null;
 let posterPrivacyTouched = false;
@@ -718,8 +721,10 @@ export const exportImageMethods = uiModule({
         document.querySelectorAll<HTMLInputElement>('input[name="poster-spacing"]').forEach(radio => {
             radio.checked = radio.value === current;
         });
-        // The protection of the living (spec 151 §4): the Settings' default at the page's first opening, then kept.
-        posterPrivacyChoice ??= SettingsManager.getOutputPrivacy();
+        // The protection of the living (spec 151 §4, spec 166 K1.5): chosen for the tree, else the Settings' default.
+        const privacyStart = defaultOutputPrivacy('poster', TreeManager.getActiveTreeId());
+        posterPrivacyChoice = privacyStart.mode;
+        posterPrivacyTouched = privacyStart.origin === 'tree';
         this.renderPosterPrivacyBlock();
         this.updatePosterSheets();
     },
@@ -735,12 +740,13 @@ export const exportImageMethods = uiModule({
         const mode = posterPrivacyMode();
         const fromSettings = !posterPrivacyTouched && mode === SettingsManager.getOutputPrivacy();
         host.innerHTML = privacyBlockHtml({
-            name: 'poster-privacy', mode, origin: fromSettings ? 'settings' : null, heading: 'field',
+            name: 'poster-privacy', mode, origin: fromSettings ? 'settings' : posterPrivacyTouched ? 'tree' : null, heading: 'field',
             living: posterLivingCount(), short: window.matchMedia(MQ_MOBILE).matches,
         });
         bindPrivacyBlock(host, (m) => {
             posterPrivacyChoice = m;
             posterPrivacyTouched = true;
+            rememberOutputPrivacy('poster', TreeManager.getActiveTreeId(), m);
             host.querySelector('.pv-origin')?.remove();
             this.updatePosterSheets();
         });
