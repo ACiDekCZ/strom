@@ -413,6 +413,9 @@ test('fan view: printing shows the whole fan without the toolbar, then the zoom 
     const bounds = await page.evaluate(() => window.Strom.TreeRenderer.getFanView()?.getModel()?.bounds ?? null);
     expect(bounds).not.toBeNull();
 
+    // The print layout of the view itself: under Full details (a tree with living people under a protecting mode
+    // prints one sentence instead, spec 166 C7, e2e/view-print-protection.spec.ts).
+    await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
     // The browser's order: beforeprint, then the print layout (its new size alone would start from the whole fan, §1.6).
     await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
     await page.emulateMedia({ media: 'print' });

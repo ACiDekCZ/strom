@@ -446,6 +446,9 @@ test('fan family lines: print and the poster carry the highlight (spec 114 §7)'
     });
     const screen = await look();
     expect(screen.opacity).toBe('0.45');
+    // The print layout of the view itself: under Full details (a tree with living people under a protecting mode
+    // prints one sentence instead, spec 166 C7, e2e/view-print-protection.spec.ts).
+    await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
     await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
     await page.emulateMedia({ media: 'print' });
     await expect.poll(async () => (await look()).edge).toBe('rgb(138, 85, 40)');
