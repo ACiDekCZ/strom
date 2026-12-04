@@ -11,6 +11,9 @@ import { buildTableModel } from '../ui/table-view/table-model.js';
 import { catalogColumns } from '../ui/table-view/table-state.js';
 import { columnById } from '../ui/table-view/table-columns.js';
 import { getStringsForLang, setLanguage } from '../strings.js';
+import { buildTableCsv } from '../ui/table-view/table-export.js';
+import { protectTableExport } from '../ui/table-view/table-privacy.js';
+import type { PrivacyMode } from '../privacy.js';
 
 afterEach(() => setLanguage('en'));
 
@@ -69,5 +72,34 @@ describe('the Table\'s relationship to the parents (spec 166 C27)', () => {
             expect(col.mRel, l).not.toBe(col.fRel);
         }
         expect(getStringsForLang('cs').table.col.fRel).toBe('Vztah k otci');
+    });
+});
+
+describe('the columns in a protected export (spec 151 §8, spec 166 C27)', () => {
+    /** Hroznata Ondrava † 1950 adopted Vlastimíra Ondrava (living, * 1984 — invented). */
+    function living(): StromData {
+        return {
+            version: 7,
+            persons: {
+                h: P('h', 'Hroznata', 'male', { lastName: 'Ondrava', birthDate: '1890', deathDate: '1950', childIds: ['v'] }),
+                v: P('v', 'Vlastimíra', 'female', { lastName: 'Ondrava', birthDate: '1984', parentIds: ['h'], parentRelTypes: { h: 'adoptive' } }),
+            },
+            partnerships: {},
+        } as unknown as StromData;
+    }
+
+    it('a living person\'s row writes no kind of link; shown everything, it does', () => {
+        setLanguage('en');
+        const model = buildTableModel(living(), { rev: 1, homeId: null, lang: 'en', year: 2026 });
+        const input = {
+            model, type: 'persons' as const, rows: ['h', 'v'].map(id => model.personRows.get(id as PersonId)!),
+            columns: ['name', 'fRel', 'mRel'].map(id => columnById('persons', id)!), pass: null,
+        };
+        expect(buildTableCsv(input).csv).toContain('Adoptive');
+        for (const mode of ['initials', 'minimal', 'anonymous', 'omit'] as PrivacyMode[]) {
+            const csv = buildTableCsv(protectTableExport(input, mode, 2026)).csv;
+            expect(csv, mode).not.toContain('Adoptive');
+            expect(csv, mode).not.toContain('Vlastimíra');
+        }
     });
 });
