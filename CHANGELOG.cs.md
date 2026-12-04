@@ -7,10 +7,12 @@
 *Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
 
 - **Rodokmen pro další výzkum**: *Darovat rodokmen* a *Export › Rodokmen osoby…* nabízejí *Rozšířený – i osoby mimo strom pro další výzkum*, když výzkum našel rodiny, které ještě nejsou napojené na strom. Přijdou s hypotézou, jak se napojují, v náhledu jsou přerušovaně a dají se vynechat po jednotlivých rodinách. Berou je jen soubory pro další výzkum: aplikace s daty, *Poslat rodině*, záloha JSON a GEDCOM, který si hypotézu výzkumu ponechá i jako poznámku; kniha, stránky, vějíř, plakát a tabulka mají rodokmen beze změny.
-- **Žijící v textech výzkumu**: chráněný výstup teď chrání žijící i v textech hypotéz výzkumu: jména a čísla chráněných žijících osob se v nich nahradí stejně jako ve zbytku souboru, takže je takový text už neprozradí.
-- **Rodina osoby na časové ose**: detail osoby má místo Současníků oddíl *Rodina* s kruhy příbuznosti (od nejbližší rodiny po celou pokrevní rodinu); rodinu lze dát na osu, řádek osoby je nahoře a čára každého příbuzného ukazuje léta společná s osobou.
-- **Rodina osoby jako výběr**: *Výběr › Rodina osoby* v okně i v nabídce rozsahu na telefonu vybere rodinu osoby podle kruhu příbuznosti, také z nabídky osoby; osy rodiny se dají upravit a uložit.
+- **Hledání v celém stromu**: *Hledat ve stromu…* najde nejen osoby, ale i svazky, poznámky, vyprávění, domy, místa, prameny, materiály, linie a seznamy, seskupené podle typu; hledání lze omezit na zvolené typy a s připojeným výzkumem prohledá i jeho texty. Osoby se najdou hned i ve stromu s 20 000 osobami.
+- **Dějiny za života**: detail osoby na časové ose má oddíl *Dějiny za života* s událostmi doby, ve které osoba žila.
+- **Rodina osoby na časové ose**: detail osoby má místo Současníků oddíl *Rodina* s kruhy příbuznosti (od nejbližší rodiny po celou pokrevní rodinu); rodinu lze dát na osu, řádek osoby je nahoře a čára každého příbuzného ukazuje léta společná s osobou. *Výběr › Rodina osoby* v okně i v nabídce rozsahu na telefonu vybere rodinu osoby podle kruhu příbuznosti, také z nabídky osoby; osy rodiny se dají upravit a uložit.
 - **Vztah v chronologii**: události příbuzných uvádějí vztah k osobě („Narodil se syn Josef“), dva příbuzní stejného jména se rozliší rokem narození a partner v manželství je manžel nebo manželka.
+- **Ochrana žijících ve všech výstupech**: chráněný výstup zachází se žijícími všude stejně: svědci a kmotři, titulek knihy, texty hypotéz výzkumu, tisk *Kontroly stromu* i balíček změn při *Sdílet*; *Iniciály* vynechají rok svazku dvou žijících.
+- **Jednotné výstupy**: odhad roku je všude „~1798“, svazek bez sňatku je vztah, ne sňatek, ruční pořadí manželství se zachová a rodina osoby nebo seznam osob může být rozsahem knihy i rodinných stránek.
 - **Plynulý zoom na telefonu**: přiblížení velkého rodokmenu prsty, kolečkem nebo tlačítky zůstává plynulé.
 
 ## 3.35.0
