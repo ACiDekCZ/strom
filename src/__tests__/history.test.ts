@@ -176,18 +176,20 @@ describe('where a person lived', () => {
         deathDate: '1900', deathPlace: 'Lhotka',
     })]);
     const pts = residencePoints(computePersonLifeline(d, 'a'), 'Lhota');
-    it('takes the nearest dated point; a tie takes the earlier one', () => {
-        expect(placesInYear(pts, 1850)).toEqual(['Lhota']);
-        expect(placesInYear(pts, 1854)).toEqual(['Lhota']);     // 16 vs 16 → earlier
-        expect(placesInYear(pts, 1855)).toEqual(['Horní Lhota']);
-        expect(placesInYear(pts, 1830)).toEqual(['Lhota']);
-        // After the death (the last point) only LIVED_MARGIN years; the life's bounds cut it anyway.
+    it('each place from its first record − LIVED_MARGIN to its last + LIVED_MARGIN (the research\'s rule)', () => {
+        expect(placesInYear(pts, 1833)).toEqual(['Lhota']);      // 1838 − 5
+        expect(placesInYear(pts, 1832)).toEqual([]);
+        expect(placesInYear(pts, 1843)).toEqual(['Lhota']);      // 1838 + 5
+        expect(placesInYear(pts, 1850)).toEqual([]);             // no record near: nowhere
+        expect(placesInYear(pts, 1865)).toEqual(['Horní Lhota']);
+        // After the death (the last point) only LIVED_MARGIN years without the life's end; the life's bounds cut it anyway.
         expect(placesInYear(pts, 1905)).toEqual(['Lhotka']);
-        expect(placesInYear(pts, 1950)).toEqual([]);
+        expect(placesInYear(pts, 1906)).toEqual([]);
+        expect(placesInYear(pts, 1905, { death: 1900, deceased: true })).toEqual([]);
     });
-    it('a year right on a move gives both places', () => {
-        expect(placesInYear(pts, 1870)).toEqual(['Lhota', 'Horní Lhota']);
-        expect(placesInYear(pts, 1900)).toEqual(['Lhotka']);    // same place, no move
+    it('the margins of two places may meet: both places', () => {
+        expect(placesInYear(pts, 1875)).toEqual(['Horní Lhota', 'Lhotka']);
+        expect(placesInYear(pts, 1890)).toEqual(['Lhotka']);    // between two records at the same place
     });
 });
 

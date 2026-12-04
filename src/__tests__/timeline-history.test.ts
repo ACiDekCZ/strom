@@ -591,7 +591,8 @@ describe('the history row on a large tree', () => {
         const r = computeTimelineHistory(tree, ids, p, 'cs');
         // The data is a real load: hundreds of events on the row, each concerning many persons.
         expect(r.events.length).toBeGreaterThan(300);
-        expect(r.events.reduce((n, e) => n + e.persons.length, 0)).toBeGreaterThan(5000);
+        // (A place holds LIVED_MARGIN years around its records, the research's rule: fewer than the nearest record gave.)
+        expect(r.events.reduce((n, e) => n + e.persons.length, 0)).toBeGreaterThan(3000);
         expect(r.local.size).toBeGreaterThan(100);
         expect(r.events.some(e => e.regionId === 'xx-r5')).toBe(false);
         // Each run computes the residences again (a changed tree): the cold path.

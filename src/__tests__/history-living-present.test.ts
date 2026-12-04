@@ -74,10 +74,12 @@ describe('a living person\'s history reaches this year', () => {
         expect(shown(person({ birthDate: '2000', birthPlace: 'Lhota', isDeceased: true }))).toEqual([]);
     });
 
-    it('placesInYear: until keeps the last place to that year', () => {
+    it('placesInYear: a living person keeps a recent last place to this year', () => {
         const pts = residencePoints(computePersonLifeline(data(person({ birthDate: '2000', birthPlace: 'Lhota' })), 'a'), 'Lhota');
         expect(placesInYear(pts, 2020)).toEqual([]);
-        expect(placesInYear(pts, 2020, 2026)).toEqual(['Lhota']);
-        expect(placesInYear(pts, 2027, 2026)).toEqual([]);
+        expect(placesInYear(pts, 2020, { death: null, deceased: false, now: 2026 })).toEqual(['Lhota']);
+        expect(placesInYear(pts, 2027, { death: null, deceased: false, now: 2026 })).toEqual([]);
+        // Marked deceased without a date: LIVED_MARGIN after the last record only.
+        expect(placesInYear(pts, 2020, { death: null, deceased: true, now: 2026 })).toEqual([]);
     });
 });
