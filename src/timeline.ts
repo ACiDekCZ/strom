@@ -781,8 +781,9 @@ export interface LifelinePoint {
      */
     detail?: string;
     /**
-     * Ends a relationship (kind === 'divorce', or a child's 'divorce'): true for a
-     * couple that never married — the row says the relationship ended, not divorce.
+     * Starts or ends a relationship (kind === 'marriage' or 'divorce', or a child's
+     * 'marriage' or 'divorce'): true for a couple that never married — the row says
+     * the relationship began or ended, not a wedding or a divorce.
      */
     unmarried?: boolean;
     /** A child's event on the parent's timeline (kind === 'childEvent'). */
@@ -908,6 +909,7 @@ export function computePersonLifeline(
             sortKey: y + yearFraction(u.startDate),
             kind: 'marriage',
             partnershipId: u.id,
+            ...(isUnmarried(u.status) ? { unmarried: true } : {}),
             ...related(data, otherId),
             ...(u.startPlace ? { place: u.startPlace } : {}),
             ...detailsOf({ address: u.address, age: u.ages?.[personId] }),
@@ -1050,7 +1052,10 @@ function childLifelinePoints(data: StromData, childIds: readonly string[]): Life
             const u = data.partnerships[unionId];
             if (!u) continue;
             const wy = yearOf(u.startDate);
-            if (wy !== null) out.push(base(wy, wy + yearFraction(u.startDate), 'marriage', u.startPlace));
+            if (wy !== null) {
+                out.push({ ...base(wy, wy + yearFraction(u.startDate), 'marriage', u.startPlace),
+                    ...(isUnmarried(u.status) ? { unmarried: true } : {}) });
+            }
             const dy = yearOf(u.endDate);
             if (dy !== null) {
                 out.push({ ...base(dy, dy + yearFraction(u.endDate), 'divorce', u.endPlace),

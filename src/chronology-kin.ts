@@ -233,11 +233,12 @@ export function kinPointHtml(k: KinRowCtx, pt: LifelinePoint, merged = false): s
             const fn = ev === 'born' ? pm.kinBorn
                 : death ? (merged ? pm.kinDiedBuried : pm.kinDied)
                 : ev === 'burial' ? pm.kinBuried
-                : ev === 'marriage' ? pm.kinMarried
+                : ev === 'marriage' ? (pt.unmarried ? pm.kinPartnered : pm.kinMarried)
                 : pt.unmarried ? pm.kinParted : pm.kinDivorced;
             return fillKin(k.esc, fn(g, rel, WHO), whoHtml(k, id, pt.relatedName || '?', death));
         }
         case 'marriage':
+            if (pt.unmarried) return pt.relatedName ? withPartner(k, pm.lifelinePartnership, pt) : k.esc(pm.lifelinePartnershipUnknown);
             return pt.relatedName ? withPartner(k, pm.lifelineMarried, pt) : k.esc(pm.lifelineMarriedUnknown);
         case 'divorce':
             if (pt.unmarried) return pt.relatedName ? withPartner(k, pm.lifelineRelationEnded, pt) : k.esc(pm.lifelineRelationEndedUnknown);

@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { buildFamilyBook, bookTitlePage } from '../book.js';
 import { defaultBookOptions } from '../book-options.js';
+import { buildPersonPageBody, preparePersonPageData, PERSON_PAGE_ALL_GROUPS, type PersonPageOptions } from '../person-page.js';
 import { joinYearSpans, widenYearSpan, yearSpanOf, yearSpanText } from '../dates.js';
 import type { Gender, Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
 
@@ -179,5 +180,26 @@ describe('"more children until" in the book\'s chronology (spec 166 D1, C19, X2 
         expect(personSection(en, 'Taddeo Quastlinger')).toContain('· 1 more child until 1853</span>');
         const cs = buildFamilyBook(quastTree(), { ...defaultBookOptions('cs'), privacy: 'full' }, ENV);
         expect(personSection(cs, 'Brunhart Quastlinger')).toContain('· dál 2 děti do ~1829</span>');
+    });
+});
+
+describe('a couple that never married in the person page\'s chronology (spec 166 D2, X2 §6)', () => {
+    it('her own row and her father\'s: a relationship began, no wedding', () => {
+        const data = quastTree();
+        const page = (personId: string): string => {
+            const op: PersonPageOptions = {
+                personId: personId as PersonId, lang: 'de', mode: 'app', links: 'app', groups: { ...PERSON_PAGE_ALL_GROUPS },
+                privacy: 'full', toggles: { history: false, childEvents: true }, research: false, now: ENV.now,
+            };
+            return buildPersonPageBody(preparePersonPageData(data, op), op).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ');
+        };
+        const own = page('jorinde');
+        expect(own).toContain('Beginn der Beziehung — Partner Kasimiro Brunhart');
+        expect(own).not.toContain('Heirat — Partner');
+        const father = page('brunhart');
+        expect(father).toContain('Tochter Jorinde Quastlinger ging eine Beziehung ein');
+        expect(father).not.toContain('Jorinde Quastlinger hat geheiratet');
+        // Her brother's wedding stays a wedding.
+        expect(father).toContain('Sohn Taddeo Quastlinger hat geheiratet');
     });
 });

@@ -214,6 +214,32 @@ describe('kin rows (spec 164 §12)', () => {
         expect(plain(kinPointHtml(ctx('pl', LIFE), m)!)).toBe('Ślub – mąż Kvido Lísek');
     });
 
+    it('a couple that never married begins a relationship, no wedding, in every language (spec 166 D2)', () => {
+        // Vlkodav (*1869) and Jitka Kubátová: partners from 1899. His mother's row and his own say no wedding.
+        const kidStart = row(pt => pt.kind === 'childEvent' && pt.childEvent === 'marriage' && pt.relatedId === 'son2' && pt.year === 1899);
+        expect(kidStart.unmarried).toBe(true);
+        const SON2 = computePersonLifeline(DATA, 'son2', { childEvents: true });
+        const own = SON2.find(pt => pt.kind === 'marriage' && pt.partnershipId === 'u5')!;
+        expect(own.unmarried).toBe(true);
+        const want: Record<Language, [string, string]> = {
+            cs: ['Navázal vztah syn Vlkodav Lísek (*\u00a01869)', 'Začátek vztahu — partnerka Jitka Kubátová'],
+            en: ['Son Vlkodav Lísek (*\u00a01869) began a relationship', 'Relationship began — partner Jitka Kubátová'],
+            de: ['Sohn Vlkodav Lísek (*\u00a01869) ging eine Beziehung ein', 'Beginn der Beziehung — Partnerin Jitka Kubátová'],
+            pl: ['Związał się syn Vlkodav Lísek (*\u00a01869)', 'Początek związku – partnerka Jitka Kubátová'],
+        };
+        for (const lang of LANGS) {
+            expect([plain(kinPointHtml(ctx(lang, LIFE), kidStart)!), plain(kinPointHtml(ctx(lang, SON2, 'son2'), own)!)]).toEqual(want[lang]);
+        }
+        // The marriage of the same son stays a wedding.
+        const wed = SON2.find(pt => pt.kind === 'marriage' && pt.partnershipId === 'u3')!;
+        expect(wed.unmarried).toBeUndefined();
+        expect(plain(kinPointHtml(ctx('de', SON2, 'son2'), wed)!)).toBe('Heirat — Ehefrau Věnceslava Kubátová');
+        const pm = (lang: Language) => getStringsForLang(lang).personModal;
+        expect(pm('cs').kinPartnered('f', 'dcera', 'Hvězdoslava')).toBe('Navázala vztah dcera Hvězdoslava');
+        expect(pm('cs').kinPartnered('u', 'dítě', 'Šiška')).toBe('Začátek vztahu: dítě Šiška');
+        expect(pm('de').lifelinePartnershipUnknown).toBe('Beginn der Beziehung');
+    });
+
     it('an unknown sex: the neuter forms of wedding, divorce and separation', () => {
         const texts = (lang: Language) => getStringsForLang(lang).personModal;
         expect(texts('cs').kinMarried('u', 'dítě', 'Šiška')).toBe('Sňatek: dítě Šiška');
@@ -252,7 +278,7 @@ describe('kin rows (spec 164 §12)', () => {
     it('the texts address nobody', () => {
         for (const lang of LANGS) {
             const pm = getStringsForLang(lang).personModal;
-            const all = (['m', 'f', 'u'] as const).flatMap(g => [pm.kinBorn, pm.kinDied, pm.kinDiedBuried, pm.kinBuried, pm.kinMarried, pm.kinDivorced, pm.kinParted]
+            const all = (['m', 'f', 'u'] as const).flatMap(g => [pm.kinBorn, pm.kinDied, pm.kinDiedBuried, pm.kinBuried, pm.kinMarried, pm.kinPartnered, pm.kinDivorced, pm.kinParted]
                 .map(fn => fn(g, 'R', 'W')));
             for (const t of all) {
                 expect(t).toContain('R');
