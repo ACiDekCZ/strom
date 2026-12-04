@@ -2887,7 +2887,7 @@ function historyNoPlaceHtml(c: Ctx): string {
 
 /** What the book's person block takes from the timeline (§4.4). */
 export interface PersonBookTimelineOptions {
-    /** 'main': birth, baptism, marriages, the children's births (merged), moves, occupations, death, burial; 'all': every row. */
+    /** 'main': birth, baptism, marriages, the children's births (merged), moves, occupations, the parts at others' events, death, burial; 'all': every row. */
     rows: 'main' | 'all';
     /** The main excerpts (birth, marriage, death) under their rows. */
     figures: boolean;
@@ -2915,7 +2915,9 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
     if (!c || shielded(c, c.person.id)) return '';
     c.book = { people: o.people };
     const { P } = c;
-    const points = computePersonLifeline(page.tree, page.personId, { childEvents: false });
+    // The parts at others' events (godparent, witness; spec 166 C25) as on the person page's timeline: from the
+    // protected tree, a living person's events gone with the privacy, a wedding with a living partner left out.
+    const points = computePersonLifeline(page.tree, page.personId, { childEvents: false, participations: page.participations });
     const hist = o.historyMax > 0 ? page.history.slice(0, o.historyMax) : [];
     let segs = personPageTimeline(points, hist, { childEvents: false, history: hist.length > 0, living: page.living.has(c.person.id) });
     c.kin = kinCtxOf(c, points);
@@ -2932,7 +2934,7 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
             const pt = r.point;
             if (pt.kind === 'child') return pt === first?.point;
             if (pt.kind === 'event') return BOOK_MAIN_EVENTS.has(pt.eventType ?? '');
-            return pt.kind === 'birth' || pt.kind === 'death' || pt.kind === 'marriage' || pt.kind === 'divorce';
+            return pt.kind === 'birth' || pt.kind === 'death' || pt.kind === 'marriage' || pt.kind === 'divorce' || pt.kind === 'participation';
         };
         segs = segs.map(s => ({ ...s, rows: s.rows.filter(keep) })).filter(s => s.rows.length > 0);
     }
