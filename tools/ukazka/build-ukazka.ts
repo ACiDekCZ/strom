@@ -306,6 +306,10 @@ async function build(lang: SampleLang): Promise<void> {
   const port = new URL(base).port;
   let status: J, log: J, material: J, queue: J, ged: string;
   try {
+    // the tree with its images in it, as the app imports it (src/research-link.ts: tree.ged, media=app; no images=ref).
+    // Asked first: the bridge's clock runs on from the sample's moment (STROM_SAMPLE_CLOCK) and the export writes its
+    // time into the file (_STROM_ASOF); asked after the queue's pages on a busy computer it said 09:00:01 (1204).
+    ged = (await ask(`${base}/tree.ged?media=app`, "text")) as string;
     status = (await ask(`${base}/status`, "json")) as J;
     log = (await ask(`${base}/log`, "json")) as J;
     material = (await ask(`${base}/material`, "json")) as J;
@@ -320,8 +324,6 @@ async function build(lang: SampleLang): Promise<void> {
     queue = { ...first, items, from: 0 };
     delete queue.next;
     if (typeof first.total === "number" && items.length !== first.total) throw new Error(`queue: ${items.length} items of ${first.total}`);
-    // the tree with its images in it, as the app imports it (src/research-link.ts: tree.ged, media=app; no images=ref)
-    ged = (await ask(`${base}/tree.ged?media=app`, "text")) as string;
   } finally {
     strom("live", "stop");
   }
