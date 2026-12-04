@@ -852,10 +852,11 @@ export function smallRodsHtml(list: readonly Rod[], ctx: BookCtx): string {
         const shown = rodPeriodShown(rod, ctx);
         const period = shown ? yearSpanText(shown) : '';
         const head = [`<strong>${esc(rodLabelOf(ctx, rod.id) || '?')}</strong>`, esc(period), esc(B.persons(rod.realMemberCount))].filter(Boolean).join(' · ');
-        const year = founder && !shielded(ctx, rod.founderId) ? (yearOf(founder.birthDate) ?? rod.founderYear) : null;
+        // The founder's birth year as shown ("~1805"), else the year of the earliest record, an estimate (spec 166 C19).
+        const year = !founder || shielded(ctx, rod.founderId) ? ''
+            : shownYear(founder.birthDate) || (rod.founderYear === null ? '' : `${rod.founderYearApprox ? '~' : ''}${rod.founderYear}`);
         // A name ending with a dot ("J. H.") ends the sentence itself: no second dot (spec 166 B2).
-        const oldest = founder ? esc(B.smallRodOldest('\u0000', year !== null && year !== undefined ? String(year) : ''))
-            .replace('\u0000', bookName(ctx, rod.founderId)).replace(/\.\.$/, '.') : '';
+        const oldest = founder ? esc(B.smallRodOldest('\u0000', year)).replace('\u0000', bookName(ctx, rod.founderId)).replace(/\.\.$/, '.') : '';
         let linked = '';
         for (const id of rod.memberIds) {
             if (!rodShown(ctx, id)) continue;

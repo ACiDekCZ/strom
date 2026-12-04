@@ -149,3 +149,12 @@ describe('the life chart\'s lines keep the estimate of a death (spec 166 C19, X2
         expect(chart).not.toContain('† 1850');
     });
 });
+
+describe('"Other families" keeps the estimates (spec 166 C19, X2 §4)', () => {
+    it('the small lineage\'s period and its oldest person\'s year: "~1775–<1850", "(~1775)"', () => {
+        const html = buildFamilyBook(quastTree(), { ...defaultBookOptions('de'), privacy: 'full' }, ENV);
+        const small = html.slice(html.indexOf('<p class="book-small-rod"><strong>Fenchelmoor'));
+        expect(small).toMatch(/^<p class="book-small-rod"><strong>Fenchelmoor<\/strong> · ~1775–&lt;1850 · /);
+        expect(small).toMatch(/Älteste Person: [^]*?Ansgarius Fenchelmoor[^]*? \(~1775\)\./);
+    });
+});

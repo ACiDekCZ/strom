@@ -3,7 +3,7 @@
 exports[`outputs unchanged by the family pages > family books of the sample tree 1`] = `
 {
   "branch": "229275:9ef7e2ac6239de7b38fbf0cb6b44000611b5cc16",
-  "demo": "220824:3522a5541e4506b5a3b342582ca6c822eefe6e5d",
+  "demo": "220825:82f96925c3260862f60813cc190d8a9cace7e2ba",
   "rods": "573270:b93f743b4b5392cc1da4d3ca4a07ce722e9b4bfa",
   "rodsSave": "372798:d8e94c22dcd1b7e6c7575d8e3b39f3e3832eb7b1",
 }
