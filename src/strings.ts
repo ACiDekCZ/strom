@@ -11110,6 +11110,9 @@ const stringsEN = {
         stateNoPlace: 'Neither this person nor the parents have a place with a year in the data; no history can be chosen by place.',
         byParents: 'by the parents\' places',
         byParentsNote: 'No place with a year for this person in the data; the history follows the parents\' places.',
+        // The Timeline's detail when the axis's kind filter leaves out some of the person's history (spec 166 C24).
+        axisFilterHides: 'The timeline\'s history filter hides part of this person\'s history; the person card shows all of it.',
+        axisFilterOpen: 'History filter',
         // History of places — the manager (#history-modal, spec 1028 part A).
         manage: 'History of places',
         manageOpen: 'Manage history of places',
@@ -25279,6 +25282,8 @@ const stringsCZ: StringsType = {
         stateNoPlace: 'Osoba ani její rodiče nemají v údajích místo s rokem, dějiny podle míst nejdou vybrat.',
         byParents: 'podle míst rodičů',
         byParentsNote: 'Osoba nemá v údajích místo s rokem, dějiny jsou podle míst rodičů.',
+        axisFilterHides: 'Část dějin osoby skrývá filtr dějin na časové ose, karta osoby je ukazuje všechny.',
+        axisFilterOpen: 'Filtr dějin',
         // Dějiny míst — správa (#history-modal, spec 1028 část A).
         manage: 'Dějiny míst',
         manageOpen: 'Spravovat dějiny míst',
@@ -39226,6 +39231,8 @@ const stringsDE: StringsType = {
         stateNoPlace: 'Weder diese Person noch ihre Eltern haben in den Daten einen Ort mit Jahr; Geschichte nach Orten lässt sich nicht auswählen.',
         byParents: 'nach den Orten der Eltern',
         byParentsNote: 'Für diese Person ist kein Ort mit Jahr erfasst; die Geschichte folgt den Orten der Eltern.',
+        axisFilterHides: 'Der Geschichtsfilter der Zeitleiste blendet einen Teil der Geschichte dieser Person aus; die Personenkarte zeigt sie ganz.',
+        axisFilterOpen: 'Geschichtsfilter',
         // Geschichte der Orte — Verwaltung (#history-modal, Spezifikation 1028 Teil A).
         manage: 'Geschichte der Orte',
         manageOpen: 'Geschichte der Orte verwalten',

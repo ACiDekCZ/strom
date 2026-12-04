@@ -609,11 +609,18 @@ export const timelineDetailMethods = uiModule({
         const fam = familyHtml(d);
         out.fam = sectionHtml('fam', D.secFam, fam.n, fam.html, open('fam'));
         // Not the person's own places: one line says what the history goes by (spec 128 N10.4, Milan 4 Dec 2026).
+        // The axis's kind filter left out some of what the person card shows (spec 166 C24): one sentence, and the
+        // filter's options when the axis has its History label to open them from.
+        const filterBtn = document.querySelector('#timeline-container .tl-hist-btn')
+            ? `<button type="button" class="link-button tld-sec-act tld-hist-filter-open" data-tld-act="hist-filter">${esc(strings.history.axisFilterOpen)}</button>` : '';
+        const filtered = d.historyAxisHidden ? `<p class="tld-note tld-hist-filter">${esc(strings.history.axisFilterHides)}</p>${filterBtn}` : '';
         if (d.history.length) {
             const by = d.historyBy === 'parents' ? `<p class="tld-note tld-hist-by">${esc(strings.history.byParentsNote)}</p>` : '';
-            out.hist = sectionHtml('hist', D.secHist, d.history.length, by + historyHtml(d), open('hist'));
+            out.hist = sectionHtml('hist', D.secHist, d.history.length, by + filtered + historyHtml(d), open('hist'));
         } else if (d.historyBy === 'noPlace') {
             out.hist = sectionHtml('hist', D.secHist, 0, `<p class="tld-note tld-hist-by">${esc(strings.history.stateNoPlace)}</p>`, open('hist'));
+        } else if (filtered) {
+            out.hist = sectionHtml('hist', D.secHist, 0, filtered, open('hist'));
         }
         const places = placesHtml(d, this.eventHouseFinder(), !this.showOnMapState().disabled);
         if (places.n) out.places = sectionHtml('places', D.secPlaces, places.n, places.html, open('places'));
@@ -899,6 +906,17 @@ export const timelineDetailMethods = uiModule({
                     ZoomPan.highlightPerson(personId);
                 });
                 return;
+            case 'hist-filter': {
+                // The history row's options (spec 166 C24): over the axis, so the larger detail and the phone's
+                // sheet give way first (the panel beside the axis stays).
+                if (TreeRenderer.getTimelineDetail()?.big) this.closeTimelineBigDetail();
+                else if (sheetMode()) TreeRenderer.closeTimelineDetail();
+                requestAnimationFrame(() => {
+                    const btn = document.querySelector<HTMLElement>('#timeline-container .tl-hist-btn');
+                    if (btn) this.showTimelineHistoryOptions(btn);
+                });
+                return;
+            }
             case 'map':
                 if (this.showOnMapState().disabled) return;
                 this.setDisplayViewMode('map');

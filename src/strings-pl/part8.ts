@@ -104,6 +104,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         stateNoPlace: 'Ani ta osoba, ani jej rodzice nie mają w danych miejsca z rokiem; historii według miejsc nie da się wybrać.',
         byParents: 'według miejsc rodziców',
         byParentsNote: 'Ta osoba nie ma w danych miejsca z rokiem; historia według miejsc rodziców.',
+        axisFilterHides: 'Część historii tej osoby ukrywa filtr historii na osi czasu; karta osoby pokazuje ją całą.',
+        axisFilterOpen: 'Filtr historii',
         // Local history management (#history-modal, spec 1028 part A).
         manage: 'Historia miejsc',
         manageOpen: 'Zarządzaj historią miejsc',

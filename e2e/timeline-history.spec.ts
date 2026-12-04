@@ -427,11 +427,45 @@ test.describe('Timeline: the history row\'s options (spec 121 §5, §10)', () =>
         await set({ region: 'at-empire' });
         await expect.poll(() => drawnIds(page)).toEqual(['E3']);
         await expect(hist.locator('.tld-sec-n')).toHaveText('3');
-        // The kinds: the detail follows them.
+        // A region filter hides nothing of the person's: no sentence.
+        await expect(hist.locator('.tld-hist-filter')).toHaveCount(0);
+        // The kinds: the detail follows them, one sentence says so and opens the filter (spec 166 C24).
         await set({ kinds: ['war'] });
         await expect(hist.locator('.tld-sec-n')).toHaveText('1');
         await expect(hist.locator('.tld-hev .tl-pop-text')).toHaveText(['Austro-Prussian War; fighting around Čapkov.']);
+        await expect(hist.locator('.tld-hist-filter')).toHaveText('The timeline\'s history filter hides part of this person\'s history; the person card shows all of it.');
+        await hist.locator('.tld-hist-filter-open').click();
+        await expect(page.locator('.tl-pop.tl-pop-opts')).toHaveCount(1);
+        await expect(page.locator('#tree-container > aside.tld')).toHaveCount(1);
+        await set({ kinds: undefined });
+        await expect(hist.locator('.tld-hist-filter')).toHaveCount(0);
     });
+
+    for (const [width, height] of [[390, 844], [1024, 768], [1440, 900]] as const) {
+        for (const dark of [false, true]) {
+            test(`${width} × ${height}, ${dark ? 'dark' : 'light'}, German: the sentence of the axis's filter fits; its button opens the filter (spec 166 C24)`, async ({ page }) => {
+                await setup(page, { width, height });
+                await page.evaluate((dark) => {
+                    window.Strom.UI.setLanguage('de' as never);
+                    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+                    window.Strom.SettingsManager.setTimelineHistory(window.Strom.DataManager.getCurrentTreeId(), { kinds: ['war'] });
+                }, dark);
+                await focusOn(page, 'Jan');
+                await timelineView(page);
+                await page.locator('#timeline-container .timeline-bar:not(.is-pinned)', { hasText: 'Josef' }).first().locator('.tl-bar-rect').click();
+                const hist = page.locator('#tl-detail .tld-sec[data-sec="hist"], aside.tld .tld-sec[data-sec="hist"]').first();
+                await expect(hist).toHaveCount(1);
+                if ((await hist.getAttribute('class'))!.includes('is-open') === false) await hist.locator('.tld-sec-btn').click();
+                await expect(hist.locator('.tld-hist-filter')).toHaveText(/^Der Geschichtsfilter der Zeitleiste/);
+                await hist.locator('.tld-hist-filter-open').scrollIntoViewIfNeeded();
+                expect(await overflowing(page, '.tld, .tld *')).toEqual([]);
+                await hist.locator('.tld-hist-filter-open').click();
+                await expect(page.locator('.tl-pop.tl-pop-opts, .bottom-sheet .hd-chips[role="group"]').first()).toBeVisible();
+                // The phone's sheet of the detail gave way to the filter's.
+                if (width === 390) await expect(page.locator('.bottom-sheet.tld-sheet')).toHaveCount(0);
+            });
+        }
+    }
 
     test('the Table view closes the history popover; back on the Timeline it stays closed', async ({ page }) => {
         await setup(page, { width: 1440, height: 900 });

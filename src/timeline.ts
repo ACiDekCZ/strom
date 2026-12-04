@@ -1289,6 +1289,8 @@ export interface TimelineDetail {
      * says so in one sentence).
      */
     historyBy?: 'parents' | 'noPlace';
+    /** The axis's kind filter leaves out so many of the person's history events (one sentence says so). */
+    historyAxisHidden?: number;
 }
 
 /** The person's history for the detail: the events of the person, the own local ones, and what they go by. */
@@ -1296,6 +1298,8 @@ export interface TimelineDetailHistoryInput {
     events?: readonly TimelineHistoryItem[];
     local?: readonly TimelineLocalItem[];
     by?: 'parents' | 'noPlace';
+    /** How many of the person's events the axis's kind filter leaves out (the card shows them; spec 166 C24). */
+    axisHidden?: number;
 }
 
 export interface TimelineDetailOptions {
@@ -1444,6 +1448,7 @@ export function computeTimelineDetail(data: StromData, personId: string, opts: T
         ...(age ? { age } : {}),
         chronology, history,
         ...(opts.history?.by ? { historyBy: opts.history.by } : {}),
+        ...(opts.history?.axisHidden ? { historyAxisHidden: opts.history.axisHidden } : {}),
     };
 }
 

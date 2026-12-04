@@ -155,6 +155,21 @@ describe('the person\'s detail on the Timeline (computeTimelineDetailHistory)', 
         expect(ids(h.events ?? [])).toEqual(['cz-2', 'cz-4']);
     });
 
+    it('says how many of the card\'s events the axis\'s kind filter leaves out (spec 166 C24)', () => {
+        const card = computePersonHistory(d, 'cz', P, 'cs').items.length;
+        const narrowed = computeTimelineDetailHistory(d, 'cz', P, 'cs', { axisKinds: ['state'] });
+        expect(narrowed.axisHidden).toBe(3);
+        expect((narrowed.events ?? []).length + narrowed.axisHidden!).toBe(card);
+        expect(computeTimelineDetailHistory(d, 'cz', P, 'cs').axisHidden).toBeUndefined();
+        // A filter of no kind: nothing on the detail, all of it hidden by the filter.
+        const none = computeTimelineDetailHistory(d, 'cz', P, 'cs', { axisKinds: [] });
+        expect(none.events).toEqual([]);
+        expect(none.axisHidden).toBe(card);
+        const det = computeTimelineDetail(d, 'cz', { now: NOW, history: narrowed })!;
+        expect(det.historyAxisHidden).toBe(3);
+        expect(computeTimelineDetail(d, 'cz', { now: NOW, history: computeTimelineDetailHistory(d, 'cz', P, 'cs') })!.historyAxisHidden).toBeUndefined();
+    });
+
     it('a person with no place and no parents: one state, no events', () => {
         expect(computeTimelineDetailHistory(d, 'lone', P, 'cs')).toEqual({ by: 'noPlace' });
     });

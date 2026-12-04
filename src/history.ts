@@ -1795,11 +1795,15 @@ export function computeTimelineDetailHistory(
     if (r.noPlace.has(personId)) return { by: 'noPlace' };
     const kinds = axisKinds ? new Set<string>(axisKinds) : null;
     const events = r.events.filter(e => !kinds || kinds.has(e.kind));
-    const local = localOn ? (r.local.get(personId) ?? []).filter(e => !kinds || kinds.has(e.kind)) : [];
+    const allLocal = localOn ? (r.local.get(personId) ?? []) : [];
+    const local = allLocal.filter(e => !kinds || kinds.has(e.kind));
+    // The axis's kind filter left out some of what the person card shows (spec 166 C24): the detail says so.
+    const axisHidden = r.events.length - events.length + allLocal.length - local.length;
     return {
         events,
         ...(local.length ? { local } : {}),
         ...(r.byParents.has(personId) ? { by: 'parents' as const } : {}),
+        ...(axisHidden > 0 ? { axisHidden } : {}),
     };
 }
 

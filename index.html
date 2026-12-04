@@ -12225,6 +12225,9 @@
         .tld-hev-a { font-size: 12px; color: var(--text-light); }
         .tld-places li { display: grid; grid-template-columns: 82px minmax(0, 1fr); column-gap: 8px; padding: 4px 0; }
         .tld-sec-act { margin-top: 4px; padding: 0; font-size: 13px; }
+        /* The axis's kind filter hides some of the person's history (spec 166 C24): the sentence, then its filter. */
+        .tld-hist-filter-open { display: block; margin-bottom: 6px; text-align: left; }
+        @media (pointer: coarse) { .tld-hist-filter-open { min-height: 44px; } }
         /* The Family section (spec 164 §2): the circle − / +, the relatives by circle and group, its two actions. */
         .tld-fam-top { display: flex; align-items: flex-start; gap: 6px 10px; padding: 2px 0 6px; }
         .tld-fam-top .ring { flex: 1 1 auto; }
