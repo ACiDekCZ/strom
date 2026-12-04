@@ -21,6 +21,7 @@ import { shownName } from './person-name.js';
 import { computeFamilyStats } from './stats.js';
 import { findRelationship } from './kinship.js';
 import { yearOf } from './dates.js';
+import { marriagesLatestFirst } from './marriage-order.js';
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -57,12 +58,17 @@ export function giftHasFamily(data: StromData, id: PersonId | null | undefined):
         });
 }
 
-/** The partner a couple's second person is suggested from: the person's last partner in the tree (§7), or null. */
+/**
+ * The partner a couple's second person is suggested from: the person's last
+ * partner in the tree (§7) — the last marriage (marriagesLatestFirst, spec
+ * 152: set by hand, else by dates), then the other unions from the last in
+ * the data — or null.
+ */
 export function giftSuggestedPartner(data: StromData, id: PersonId): PersonId | null {
     const p = data.persons[id];
     if (!p) return null;
-    for (let i = p.partnerships.length - 1; i >= 0; i--) {
-        const u = data.partnerships[p.partnerships[i]];
+    for (const uid of [...marriagesLatestFirst(data, id), ...[...p.partnerships].reverse()]) {
+        const u = data.partnerships[uid];
         const other = u ? (u.person1Id === id ? u.person2Id : u.person1Id) : null;
         if (other && data.persons[other] && !data.persons[other].isPlaceholder) return other;
     }

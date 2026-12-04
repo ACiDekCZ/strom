@@ -8,6 +8,7 @@
 
 import { StromData, Person, PersonId } from './types.js';
 import { parentSlots } from './model-values.js';
+import { unionsInOrder } from './marriage-order.js';
 import { strings } from './strings.js';
 
 const SEP = ';';
@@ -38,8 +39,13 @@ function personName(p?: Person | null): string {
     return `${p.firstName} ${p.lastName}`.trim();
 }
 
-/** Build the CSV text for every non-placeholder person of the tree. */
-export function buildPersonsCsv(data: StromData): string {
+/**
+ * Build the CSV text for every non-placeholder person of the tree. The
+ * partners stand in the order of the marriages (spec 152, as the Table);
+ * `orderSource`: the tree before protection the order is read on (spec 166
+ * C16), when `data` is a protected copy that may lack the wedding dates.
+ */
+export function buildPersonsCsv(data: StromData, orderSource: StromData = data): string {
     const s = strings.csv;
     const header = [
         s.firstName, s.lastName, s.marriedSurname, s.primaryName, s.gender, s.birthDate, s.birthPlace, s.birthAddress,
@@ -59,7 +65,7 @@ export function buildPersonsCsv(data: StromData): string {
             .filter((x): x is Person => !!x && !x.isPlaceholder);
         // A parent of unknown sex in the column the other one leaves free.
         const [father, mother] = parentSlots(parents.slice(0, 2));
-        const partnerNames = p.partnerships
+        const partnerNames = unionsInOrder(data, p.id, orderSource)
             .map(uid => {
                 const u = data.partnerships[uid];
                 if (!u) return null;

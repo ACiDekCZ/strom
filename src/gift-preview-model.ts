@@ -15,6 +15,7 @@
 
 import type { PersonId, StromData } from './types.js';
 import { ancestorGenerations, descentParentIds, descentSiblingsOf, partnersOf, sortByBirth } from './lineage.js';
+import { partnersInMarriageOrder } from './marriage-order.js';
 import type { GiftBranch } from './gift-tree.js';
 
 /** A card's size in the preview (px at 100 %). */
@@ -250,7 +251,8 @@ function layoutOnce(input: GiftPreviewInput, keep: { main: number; side: number 
     /** A person with partners in one row and the children below them, packed and centred. */
     const desc = (x: PersonId, row: number): Block => {
         placed.add(x);
-        const partners = partnersOf(data, x).filter(p => free(p) && real(p));
+        // The partners in the order of the marriages (spec 152), as the gift's tree draws them.
+        const partners = partnersInMarriageOrder(data, x).filter(p => free(p) && real(p));
         const couple = cards([x, ...partners], row);
         return hangChildren(couple, childrenOf([x, ...partners]), row, x);
     };
@@ -280,7 +282,7 @@ function layoutOnce(input: GiftPreviewInput, keep: { main: number; side: number 
 
     /** A line person's other partners in the cut (not the other parent of the line). */
     const otherPartners = (id: PersonId, not: PersonId | null): PersonId[] =>
-        partnersOf(data, id).filter(p => p !== not && free(p) && real(p));
+        partnersInMarriageOrder(data, id).filter(p => p !== not && free(p) && real(p));
 
     /**
      * Two halves side by side with the couple F (right end of `upF`) and M

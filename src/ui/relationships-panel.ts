@@ -60,13 +60,22 @@ import { busySpinHtml } from './busy.js';
 import { imgSrcAttr } from '../image-src.js';
 import { unionPhotoCaption } from '../union-photo.js';
 import { dialogScopeSource } from './search-scope-ui.js';
-import { marriageOrder, type MarriageDateOverrides } from '../marriage-order.js';
+import { inBirthOrder, marriageOrder, type MarriageDateOverrides } from '../marriage-order.js';
 import {
     moveInOrder, marriageOrderMoveHtml, marriageOrderStateHtml, marriageOrderNoteHtml, marriageOrderDotHtml, marriageOrderLiveHtml,
     marriageOrderShown, marriageOrderChange, saveMarriageOrder, clashingUnions, wireMarriageOrder, arrangeMarriageRows,
     afterMarriageOrderMove, afterMarriageOrderByDates, type MarriageOrderDir, type MarriageOrderState,
 } from './marriage-order-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
+
+/**
+ * The dialog's children and siblings (`siblingIds`) by birth (inBirthOrder: "about 1840" before 1845, the data
+ * order on a tie), as everywhere (spec 166 C17); the dialog has no order of children of its own.
+ */
+export function relKinInOrder(data: StromData, personId: PersonId, siblingIds: readonly PersonId[]): { children: PersonId[]; siblings: PersonId[] } {
+    return { children: inBirthOrder(data, data.persons[personId]?.childIds ?? []), siblings: inBirthOrder(data, siblingIds) };
+}
+
 export const relationshipsPanelMethods = uiModule({
     showRelationshipsPanel(personId: PersonId, returnToEdit: boolean = false, preservePending: boolean = false): void {
         // View mode (spec 153 §0): the tree does not change.
@@ -124,11 +133,14 @@ export const relationshipsPanelMethods = uiModule({
                 return union ? DataManager.getPerson(union.person1Id === personId ? union.person2Id : union.person1Id) : null;
             })
             .filter((p): p is import('../types.js').Person => p !== null);
-        const children = person.childIds
+        const kin = relKinInOrder(DataManager.getData(), personId, DataManager.getSiblings(personId).map(p => p.id));
+        const children = kin.children
             .map(id => DataManager.getPerson(id))
             .filter((p): p is import('../types.js').Person => p !== null);
 
-        const siblings = DataManager.getSiblings(personId);
+        const siblings = kin.siblings
+            .map(id => DataManager.getPerson(id))
+            .filter((p): p is import('../types.js').Person => p !== null);
 
         const isLocked = DataManager.isPersonLocked(personId);
 

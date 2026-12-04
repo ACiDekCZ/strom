@@ -12,6 +12,7 @@ import { Person, PersonId, StromData } from './types.js';
 import { strings } from './strings.js';
 import { normalizeSearchText } from './name-search.js';
 import { displayYear, dateSortKey } from './dates.js';
+import { marriagesLatestFirst } from './marriage-order.js';
 import { shownNameParts, birthNoteText, titlesShown, surnameDisplay } from './person-name.js';
 import type { SurnameDisplay } from './types.js';
 
@@ -62,11 +63,17 @@ function relatedName(person: Person | undefined, show: boolean, display: Surname
     return `${given} ${surname}`.trim() || null;
 }
 
-/** The names of a person's partners, in the order of the partnerships. */
+/**
+ * The names of a person's partners, the last marriage first
+ * (marriagesLatestFirst, spec 152: set by hand, else by dates), then the
+ * other unions in data order.
+ */
 export function partnerNames(person: Person, data: StromData | null, show = titlesShown(), display: SurnameDisplay = surnameDisplay()): string[] {
     if (!data) return [];
     const names: string[] = [];
-    for (const uid of person.partnerships ?? []) {
+    const listed = person.partnerships ?? [];
+    const latest = data.persons?.[person.id] ? marriagesLatestFirst(data, person.id).filter(uid => listed.includes(uid)) : [];
+    for (const uid of [...latest, ...listed.filter(uid => !latest.includes(uid))]) {
         const u = data.partnerships?.[uid];
         if (!u) continue;
         const otherId = u.person1Id === person.id ? u.person2Id : u.person1Id;

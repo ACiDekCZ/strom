@@ -19,6 +19,7 @@ import { uiModule } from './module.js';
 import { shownName, shownNameFull } from '../person-name.js';
 import { preparePersonPageData, personPageHeaderHtml, PersonPageGroups } from '../person-page.js';
 import { imageLoads } from '../image-loads.js';
+import { inBirthOrder, unionsInOrder } from '../marriage-order.js';
 import { startImageHydrator } from '../image-src.js';
 import { POOL_REF, POOL_REF_ATTR } from '../image-ref.js';
 import { openImageViewer } from './image-viewer.js';
@@ -138,7 +139,7 @@ function relativeLink(p: Person): string {
 }
 
 /** Parents, each spouse (Husband / Wife / Partner) and the children, as the design's list of links. */
-function familyHtml(person: Person): string {
+export function familyHtml(person: Person): string {
     const P = strings.personPage;
     const real = (id: PersonId | undefined): Person | undefined => {
         const p = id ? DataManager.getPerson(id) : undefined;
@@ -148,7 +149,8 @@ function familyHtml(person: Person): string {
     const parents = person.parentIds.map(real).filter((p): p is Person => !!p);
     if (parents.length) rows.push([P.parents, parents.map(relativeLink).join(' · ')]);
     const data = DataManager.getData();
-    for (const uid of person.partnerships) {
+    // The spouses in the order of the marriages (spec 152: set by hand, else by dates).
+    for (const uid of unionsInOrder(data, person.id)) {
         const u = data.partnerships[uid];
         if (!u) continue;
         const partner = real(u.person1Id === person.id ? u.person2Id : u.person1Id);
@@ -157,7 +159,8 @@ function familyHtml(person: Person): string {
         const label = unmarried ? P.partner : partner.gender === 'male' ? P.husband : partner.gender === 'female' ? P.wife : P.partner;
         rows.push([label, relativeLink(partner)]);
     }
-    const children = person.childIds.map(real).filter((p): p is Person => !!p);
+    // The children by birth (inBirthOrder), as everywhere.
+    const children = inBirthOrder(data, person.childIds).map(real).filter((p): p is Person => !!p);
     if (children.length) rows.push([P.children(children.length), children.map(relativeLink).join(' · ')]);
     if (rows.length === 0) return '';
     return `<dl class="vw-fam">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
