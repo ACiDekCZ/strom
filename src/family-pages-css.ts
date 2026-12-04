@@ -172,7 +172,14 @@ button.sp-clip { margin: 0; padding: 0; border: 0; background: none; font: inher
 .sp-kidcard--young { background: var(--card-bg-2); color: var(--text-light); }
 .sp-kid-name { font-size: 15px; font-weight: 600; }
 .sp-kid-note { font-size: 13px; color: var(--text-light); }
+.sp-kid-rel { font-size: 13px; font-style: italic; color: var(--text-light); }
 .sp-aka { font-size: 13.5px; color: var(--text-faint); overflow-wrap: anywhere; }
+.sp-together-note { color: var(--text-light); }
+.sp-couple-photo { margin: 0; max-width: 420px; display: flex; flex-direction: column; gap: 6px; }
+.sp-couple-img { display: block; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+img.sp-couple-img { height: auto; }
+span.sp-couple-img { aspect-ratio: var(--pp-ar, 4 / 3); background-size: contain; }
+.sp-couple-photo figcaption { font-size: 12.5px; color: var(--text-light); }
 .sp-story .pp-couple-story { margin: 0; }
 .sp-pfam { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 .sp-pfam-none { margin: 0; font-size: 14px; color: var(--text-light); }
@@ -216,6 +223,7 @@ button.sp-clip { margin: 0; padding: 0; border: 0; background: none; font: inher
   .sp-fam-page { gap: 24px; }
   .sp-partner { padding: 14px 14px; }
   .sp-clipbox { flex-basis: 100%; }
+  .sp-couple-photo { max-width: 100%; }
 }
 /* A phone held sideways: the phone's margins, partners' cards beside each other (8c). */
 @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
@@ -584,7 +592,7 @@ ${PRINT_ROOT_CSS}  body { background: #fff; }
   details.sp-ix-more::details-content, details.sp-anc-more::details-content { content-visibility: visible; display: contents; }
   .sp-anc-sum { display: none !important; }
   .sp-on .sp-print-foot { display: block; margin-top: 24px; padding-top: 8px; border-top: 1px solid #cfcfcf; font-size: 11px; color: #4d4d4d; }
-  .sp-card, .sp-row, .sp-union, .sp-partner, .sp-kidcard, .sp-mar { break-inside: avoid; }
+  .sp-card, .sp-row, .sp-union, .sp-partner, .sp-kidcard, .sp-mar, .sp-couple-photo { break-inside: avoid; }
   .sp-tl-ctl, .sp-tl-go, .sp-card-tl { display: none !important; }
   .sp-tl-c > summary .sp-tl-cc::after { content: none; }
   details.sp-tl-c::details-content { content-visibility: visible; display: contents; }

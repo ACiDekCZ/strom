@@ -214,6 +214,18 @@ export function familyTogetherLineHtml(
 }
 
 /**
+ * The note of a family's shared event as a sentence after its line (spec 166
+ * N2): the household's description at a census, with the people outside the
+ * tree (spec 106 K3.2), as the person page shows it at the event; '' without
+ * one. `clean` takes the research's ids out (stripResearchIds).
+ */
+export function familyTogetherNote(ft: FamilyTogetherEvent, clean: (text: string) => string): string {
+    const note = clean(ft.event.note?.trim() ?? '').trim();
+    if (!note) return '';
+    return /[.!?…]$/.test(note) ? note : `${note}.`;
+}
+
+/**
  * The index of a tree that is never changed once made (a protected copy for
  * an export, the person page, the book): built on first use, kept with it.
  * The open tree's own index is DataManager.getSharedEventIndex.

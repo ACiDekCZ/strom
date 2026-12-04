@@ -27,11 +27,12 @@ import { BOOK_PART_KEYS, BookParts } from './book-options.js';
 import {
     BookCtx, BookLinkTarget, BookSourceNumbers, bookName, bookYears, birthRodNamed, diedYoung, founderNote, branchPageLine,
     occupationOf, PageLine, pageLineGenerationsHtml, pageLineHeadHtml, pageLinePeriod, pairFirstNames, rodLabelOf, rodLineageHtml, rodOverviewHtml,
-    rodPageLine, roman,
+    rodPageLine, roman, childRelation,
 } from './book-blocks.js';
 import {
     PERSON_PAGE_ALL_GROUPS, PersonPageContext, PersonPageGroups, buildPersonPageBody, coupleChapterData, coupleChapterHtml, createdWithStromHtml,
     personPageDocumentShell, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage, shownExcerpt,
+    stripResearchIds,
 } from './person-page.js';
 import {
     PageSet, PageSetIndexKind, SetPage, SetPlaceRow, familyFirstNames, familyIndexLetter, familyIndexSort, familyTitle, indexLetter, indexPageOf,
@@ -44,7 +45,7 @@ import { buildHousePage } from './house-page.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput, type HousePrivacyContext } from './house-privacy.js';
 import { houseOfAddress } from './person-houses.js';
 import { houseLabel, houseTitle } from './houses.js';
-import { FamilyTogetherEvent, familyTogetherEvents, familyTogetherLineHtml, sharedIndexOf } from './shared-with-line.js';
+import { FamilyTogetherEvent, familyTogetherEvents, familyTogetherLineHtml, familyTogetherNote, sharedIndexOf } from './shared-with-line.js';
 import { RodPickerItem, rodPickKey, rodPickerHtml, rodPickerItems } from './rod-picker.js';
 import { pluralTemplates, searchPageSetIndex } from './family-pages-search.js';
 import {
@@ -1041,6 +1042,27 @@ function waitTile(r: Render, src: string, cls: string, size: number, note = fals
     return `<span class="${cls} sp-img-wait"${imgStateAttr(state)}${ar} role="img" aria-label="${esc(state === 'loading' ? ph.ariaLoading : ph.ariaFailed)}">${glyph}</span>`;
 }
 
+/**
+ * The couple's photo (spec 107 §8) under the partners, as the book's chapter of the family has it (spec 166
+ * B-N4): captioned by the union's kind and the wedding's date; none without the set's photos, nor for a
+ * couple with a protected living partner (the privacy took it; checked here too).
+ */
+function couplePhotoHtml(r: Render, u: Partnership, ps: readonly Person[]): string {
+    const src = r.set.options.photos === 'none' ? null : safeImage(u.photo);
+    if (!src || ps.some(p => isProtectedPerson(r.set.protectedTree, p.id))) return '';
+    const kind = u.status === 'partners' ? r.S.book.partners : r.S.fields.marriageRow;
+    const caption = [kind, u.startDate ? formatFlexDate(u.startDate, r.set.options.lang) : ''].filter(Boolean).join(', ');
+    let img: string;
+    if (r.mode === 'file') {
+        const cls = r.set.images.add(src, 'photo');
+        if (!cls) return '';
+        img = `<span class="pp-img sp-couple-img ${cls}" role="img" aria-label="${esc(caption)}"></span>`;
+    } else {
+        img = waitTile(r, src, 'sp-couple-img', 24) || `<img class="sp-couple-img" src="${esc(src)}" alt="${esc(caption)}" loading="lazy">`;
+    }
+    return `<figure class="sp-couple-photo">${img}<figcaption>${esc(caption)}</figcaption></figure>`;
+}
+
 function partnerCardHtml(r: Render, ctx: BookCtx, u: Partnership, p: Person, famRod: RodId | null): string {
     const F = r.S.familyPages;
     const P = F.fam;
@@ -1052,7 +1074,8 @@ function partnerCardHtml(r: Render, ctx: BookCtx, u: Partnership, p: Person, fam
     const fact = (k: string, v: string): void => { if (v) facts.push(`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`); };
     if (!prot) {
         fact(P.born, dateAndPlace(r, p.birthDate, p.birthPlace));
-        fact(P.died, dateAndPlace(r, p.deathDate, p.deathPlace));
+        // The cause of death after the date and the place, as the person page's row of the death (spec 166 C26).
+        fact(P.died, [dateAndPlace(r, p.deathDate, p.deathPlace), p.deathCause?.trim() ?? ''].filter(Boolean).join(' · '));
         fact(P.occupation, occupationOf(p));
         const note = birthSurnameNote(r, p);
         if (note) facts.push(`<dt></dt><dd>${esc(note)}</dd>`);
@@ -1150,6 +1173,8 @@ function marriageHtml(r: Render, ctx: BookCtx, u: Partnership, slug: string): st
             return who ? (x.note?.trim() ? `${who}, ${x.note.trim()}` : who) : '';
         }).filter(Boolean);
         fact(P.witnesses, witnesses.join('; '));
+        // The couple's note, as the person page's row of the wedding (spec 166 C26).
+        fact(P.note, stripResearchIds(u.note?.trim() ?? '').text.trim());
     }
     const clip = r.set.options.clips === 'none' ? null : marriageClip(r, u);
     let clipHtml = '';
@@ -1193,7 +1218,7 @@ function residenceHtml(r: Render, u: Partnership): string {
     return `<section class="sp-block"><h2 class="sp-h2">${esc(r.S.familyPages.fam.residence)}</h2>${rows.map(x => `<p class="sp-res">${x}</p>`).join('')}</section>`;
 }
 
-function childCardHtml(r: Render, ctx: BookCtx, c: Person): string {
+function childCardHtml(r: Render, ctx: BookCtx, c: Person, u: Partnership): string {
     const F = r.S.familyPages;
     const tree = r.set.protectedTree.tree;
     const prot = isProtectedPerson(r.set.protectedTree, c.id);
@@ -1211,8 +1236,11 @@ function childCardHtml(r: Render, ctx: BookCtx, c: Person): string {
         // Nothing else (§9.2): a marriage missing from the data is no fact, so no "unmarried".
     }
     const yrs = bookYears(c);
+    // Not the couple's own child: "adopted", "stepchild of …", as the book's list of children (spec 166 C26).
+    const rel = childRelation(ctx, c, u);
     return `<div class="sp-kidcard${young ? ' sp-kidcard--young' : ''}"><span class="sp-kid-name">${personLinkHtml(r, ctx, c.id)}</span>`
         + yearsTagHtml(r, c.id, yrs, 'sp-yrs')
+        + (rel ? `<span class="sp-kid-rel">${esc(rel)}</span>` : '')
         + (note ? `<span class="sp-kid-note">${note}</span>` : '') + '</div>';
 }
 
@@ -1232,7 +1260,12 @@ function familyTogetherHtml(r: Render, list: readonly FamilyTogetherEvent[]): st
         const slug = r.set.personSlug.get(n.personId);
         return slug ? pageLink(r, slug, esc(n.text)) : esc(n.text);
     };
-    const rows = list.map(ft => `<p class="sp-res sp-together">${familyTogetherLineHtml(ft, r.S, r.set.options.lang, esc, nameHtml)}.</p>`);
+    const rows = list.map(ft => {
+        // The event's note (the household's description) after it, as on the person page (spec 166 N2).
+        const note = familyTogetherNote(ft, t => stripResearchIds(t).text);
+        return `<p class="sp-res sp-together">${familyTogetherLineHtml(ft, r.S, r.set.options.lang, esc, nameHtml)}.`
+            + `${note ? ` <span class="sp-together-note">${esc(note)}</span>` : ''}</p>`;
+    });
     return `<section class="sp-block"><h2 class="sp-h2">${esc(r.S.book.familyTogether)}</h2>${rows.join('')}</section>`;
 }
 
@@ -1282,10 +1315,10 @@ function familyPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
         + `<p class="sp-sub">${esc(sub)}</p>${otherMarriagesHtml(r, ctx, u, ps)}</header>`;
     const partners = `<div class="sp-partners">${ps.map(p => partnerCardHtml(r, ctx, u, p, famRod)).join('')}</div>`;
     const children = kids.length
-        ? `<section class="sp-block"><h2 class="sp-h2">${esc(F.fam.kidsOf(kids.length))}</h2><div class="sp-kids-grid">${kids.map(c => childCardHtml(r, ctx, c)).join('')}</div></section>`
+        ? `<section class="sp-block"><h2 class="sp-h2">${esc(F.fam.kidsOf(kids.length))}</h2><div class="sp-kids-grid">${kids.map(c => childCardHtml(r, ctx, c, u)).join('')}</div></section>`
         : '';
     const together = familyTogetherOf(r, u, [...ps.map(p => p.id), ...kids.map(c => c.id)]);
-    return `<div class="sp-fam-page">${head}${partners}${marriageHtml(r, ctx, u, page.slug)}${residenceHtml(r, u)}${familyTogetherHtml(r, together)}${children}`
+    return `<div class="sp-fam-page">${head}${partners}${couplePhotoHtml(r, u, ps)}${marriageHtml(r, ctx, u, page.slug)}${residenceHtml(r, u)}${familyTogetherHtml(r, together)}${children}`
         + `${familyStoryHtml(r, u, ps, page.slug)}${familySourcesHtml(r, u, together)}</div>`;
 }
 

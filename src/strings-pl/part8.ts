@@ -893,7 +893,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             born: 'Urodzenie', died: 'Śmierć', occupation: 'Zawód',
             parentsFam: 'rodzina rodziców',
             personPage: 'Strona osoby →',
-            marriage: 'Ślub', date: 'Data', place: 'Miejsce', witnesses: 'Świadkowie',
+            marriage: 'Ślub', date: 'Data', place: 'Miejsce', witnesses: 'Świadkowie', note: 'Uwaga',
             clip: 'Akt ślubu',
             residence: 'Wspólne miejsce zamieszkania',
             story: 'Opowieść',

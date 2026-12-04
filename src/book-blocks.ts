@@ -32,7 +32,7 @@ import {
     preparePersonPageData, stripResearchIds,
 } from './person-page.js';
 import { BookChapter, BookModel } from './book-model.js';
-import { familyTogetherEvents, familyTogetherLineHtml, sharedIndexOf } from './shared-with-line.js';
+import { familyTogetherEvents, familyTogetherLineHtml, familyTogetherNote, sharedIndexOf } from './shared-with-line.js';
 import { BookDetail, BookLang, BookParts } from './book-options.js';
 import { houseLabel, type HouseFact, type HouseNumber, type TreeHouse } from './houses.js';
 import type { HouseOutput } from './house-privacy.js';
@@ -692,14 +692,20 @@ export function familyTogetherHtml(ctx: BookCtx, u: Partnership): { html: string
     });
     const list = familyTogetherEvents(ctx.tree, sharedIndexOf(ctx.tree), members, { hidden: id => shielded(ctx, id) });
     if (!list.length) return { html: '', skip: new Set() };
-    const rows = list.map(ft => `<p class="book-together-line">${familyTogetherLineHtml(ft, S, ctx.lang, esc)}.${ctx.sources.citeAll(ft.event.sourceIds)}</p>`);
+    const rows = list.map(ft => {
+        // The event's note (the household's description) after it, as on the person page (spec 166 N2).
+        const note = familyTogetherNote(ft, t => stripResearchIds(t).text);
+        return `<p class="book-together-line">${familyTogetherLineHtml(ft, S, ctx.lang, esc)}.${ctx.sources.citeAll(ft.event.sourceIds)}`
+            + `${note ? ` <span class="book-together-note">${esc(note)}</span>` : ''}</p>`;
+    });
     return {
         html: `<div class="book-section book-together"><h3 class="book-sub">${esc(S.book.familyTogether)}</h3>${rows.join('')}</div>`,
         skip: new Set(list.map(ft => ft.shareId)),
     };
 }
 
-function childRelation(ctx: BookCtx, c: Person, u: Partnership): string {
+/** A child's relation to the couple when not their own ("adopted", "stepchild of Jan Novák"); '' for their own child. */
+export function childRelation(ctx: BookCtx, c: Person, u: Partnership): string {
     const B = T(ctx).book;
     const out: string[] = [];
     for (const type of ['adoptive', 'step', 'foster'] as const) {
