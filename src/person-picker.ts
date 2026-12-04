@@ -385,6 +385,8 @@ export class PersonPicker {
     private ftHits = new Map<string, FtHit>();
     private ftChips: HTMLElement | null = null;
     private ftFoot: HTMLElement | null = null;
+    /** The visual viewport is followed (the keyboard of a phone, spec 165 §6). */
+    private ftKeyboardWired = false;
     private ftLive: HTMLElement | null = null;
     private ftLiveTimer: ReturnType<typeof setTimeout> | null = null;
     /** Nothing in the scope (people and their texts), something in the whole tree (Enter searches there). */
@@ -556,6 +558,9 @@ export class PersonPicker {
             // 8px under the field: the 44px hit areas of the field's × and funnel reach below it.
             this.dropdown.style.top = `${inputRect.bottom + 8}px`;
             const upright = window.innerWidth <= 640;
+            // The search of the tree (spec 165 §6): upright the list takes the screen under the bar (its bottom over the
+            // keyboard); sideways it stays under the field, as tall as the window leaves it.
+            this.placeFtPhone(upright, inputRect.bottom);
             const left = upright ? margin : Math.max(margin, inputRect.left);
             const width = upright ? window.innerWidth - margin * 2 : Math.min(440, window.innerWidth - margin - left);
             this.dropdown.style.minWidth = '';
@@ -581,12 +586,43 @@ export class PersonPicker {
     }
 
     /**
+     * The search of the tree on a phone (spec 165 §6): upright `ft-full`, the
+     * list over the whole screen from under the bar (`--ft-top`) to the
+     * on-screen keyboard (`--ft-bottom`, from `visualViewport`); sideways
+     * `ft-land`, under the field, at most the window's height minus the bar
+     * and 16 px (`--ft-max`).
+     */
+    private placeFtPhone(upright: boolean, top: number): void {
+        if (!this.options.fulltext) return;
+        this.dropdown.classList.toggle('ft-full', upright);
+        this.dropdown.classList.toggle('ft-land', !upright);
+        this.dropdown.style.setProperty('--ft-top', `${Math.round(top + 8)}px`);
+        this.dropdown.style.setProperty('--ft-max', `${Math.max(120, Math.round(window.innerHeight - top - 8 - 16))}px`);
+        this.followFtKeyboard();
+    }
+
+    /** The list's bottom over the on-screen keyboard while it is open (the chips and "All results" stay seen). */
+    private followFtKeyboard(): void {
+        const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+        const place = () => {
+            const covered = vv && this.isOpen ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+            if (covered) this.dropdown.style.setProperty('--ft-bottom', `${Math.round(covered)}px`);
+            else this.dropdown.style.removeProperty('--ft-bottom');
+        };
+        place();
+        if (!vv || this.ftKeyboardWired) return;
+        this.ftKeyboardWired = true;
+        vv.addEventListener('resize', place);
+        vv.addEventListener('scroll', place);
+    }
+
+    /**
      * Hide dropdown
      */
     hide(): void {
         const wasOpen = this.isOpen;
         this.isOpen = false;
-        this.dropdown.classList.remove('active');
+        this.dropdown.classList.remove('active', 'ft-full', 'ft-land');
         this.selectedIndex = -1;
         // A search of the tree still running stops; the next opening searches anew.
         if (this.ft) { this.ft.abort?.abort(); this.ft = null; }

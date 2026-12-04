@@ -141,9 +141,10 @@ test.describe('search of the tree (spec 165 §1–§4)', () => {
         await panel.locator('.person-picker-types [data-type="story"]').click();
         await expect(panel.locator('.person-picker-group')).toHaveText(['Stories · 1']);
 
-        // Esc closes the panel.
+        // Esc closes the panel; the focus is back in the search field.
         await page.keyboard.press('Escape');
         await expect(panel).toHaveCount(0);
+        await expect(input(page)).toBeFocused();
 
         // "Show all (4)" of a group opens the panel with that type chosen.
         await page.evaluate(() => window.Strom.UI.clearSearchText());
@@ -153,5 +154,107 @@ test.describe('search of the tree (spec 165 §1–§4)', () => {
         await expect(panel.locator('.person-picker-group')).toHaveText(['Notes · 4']);
         await panel.locator('.ft-results-close').click();
         await expect(panel).toHaveCount(0);
+
+        // A row of the panel opens where it was found: the story with the match marked.
+        await input(page).click();
+        await picker(page).locator('.person-picker-all').click();
+        await panel.locator('.person-picker-types [data-type="all"]').click();
+        await panel.locator('.person-picker-hit[data-hit^="story|"]').click();
+        await expect(panel).toHaveCount(0);
+        await expect(page.locator('#person-story-modal mark.ft-hit').first()).toHaveText('mlynář');
+    });
+});
+
+test.describe('a result opened where it was found (spec 165 §5)', () => {
+    test('a story with the match marked, a note in the editor tinted, "Edit ›" on the field of the fact', async ({ page }) => {
+        await seedMillers(page);
+        await input(page).click();
+        await input(page).fill('mlynar');
+        await picker(page).locator('.person-picker-hit[data-hit^="story|"]').click();
+        const story = page.locator('#person-story-modal');
+        await expect(story).toBeVisible();
+        await expect(story.locator('mark.ft-hit')).toHaveCount(1);
+        await expect(story.locator('mark.ft-hit')).toHaveText('mlynář');
+        // The list closed, the query stayed (another result can be opened).
+        await expect(picker(page).locator('.person-picker-dropdown')).toBeHidden();
+        await expect(input(page)).toHaveValue('mlynar');
+        await page.keyboard.press('Escape');
+        await expect(story).toBeHidden();
+
+        // A person's note: the editor, the field tinted for a while (no mark can go into a field).
+        await input(page).click();
+        await picker(page).locator('.person-picker-hit[data-hit^="note|"]', { hasText: 'Jáchym' }).click();
+        await expect(page.locator('#person-modal')).toBeVisible();
+        await expect(page.locator('#input-notes')).toHaveClass(/\bft-found\b/);
+        await expect(page.locator('#input-notes')).not.toHaveClass(/\bft-found\b/, { timeout: 5000 });
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#person-modal')).toBeHidden();
+
+        // A person found by the place of birth: "Edit ›" opens the editor on that field.
+        await page.evaluate(() => window.Strom.UI.clearSearchText());
+        await input(page).click();
+        await input(page).fill('brodec');
+        const edit = picker(page).locator('.person-picker-edit[data-edit="vavrinec"]');
+        await expect(edit).toBeVisible();
+        await edit.click();
+        await expect(page.locator('#person-modal')).toBeVisible();
+        await expect(page.locator('#input-birthplace')).toHaveClass(/\bft-found\b/);
+    });
+
+    test('view mode: no "Edit ›", a note opens on the person\'s page with the match marked', async ({ page }) => {
+        await seedMillers(page);
+        await page.locator('.actions-menu-btn').click();
+        await page.locator('#actions-browse-row').click();
+        await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+        await input(page).click();
+        await input(page).fill('brodec');
+        await expect(picker(page).locator('.person-picker-item').first()).toBeVisible();
+        await expect(picker(page).locator('.person-picker-edit')).toHaveCount(0);
+        await input(page).fill('mlynar');
+        await picker(page).locator('.person-picker-hit[data-hit^="note|"]', { hasText: 'Jáchym' }).click();
+        await expect(page.locator('#person-page-modal mark.ft-hit').first()).toBeVisible();
+        await expect(page.locator('#person-modal')).toBeHidden();
+    });
+});
+
+test.describe('search of the tree on a phone (spec 165 §6)', () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test('390: the list over the whole width, the chips in one scrolling row, the panel on the whole screen', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openApp(page);
+        await seedTree(page, PEOPLE, 'Hrotek');
+        const open = page.locator('#search-open-btn');
+        if (await open.isVisible()) await open.tap();
+        await input(page).fill('mlynar');
+        const dd = picker(page).locator('.person-picker-dropdown');
+        await expect(picker(page).locator('.person-picker-group[data-group="note"]')).toBeVisible();
+        await expect(dd).toHaveClass(/\bft-full\b/);
+        const box = (await dd.boundingBox())!;
+        expect(Math.round(box.x)).toBe(0);
+        expect(Math.round(box.width)).toBe(390);
+        // Down to the bottom bar (its tabs stay usable).
+        const bar = await page.locator('#bottom-bar').boundingBox();
+        expect(Math.round(box.y + box.height)).toBeLessThanOrEqual(Math.round(bar ? bar.y : 844));
+        const chips = picker(page).locator('.person-picker-types');
+        await expect(chips).toHaveCSS('flex-wrap', 'nowrap');
+        for (const row of await picker(page).locator('.person-picker-hit').all()) {
+            expect(Math.round((await row.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+        }
+        // "All results" stays in sight under the list.
+        const all = picker(page).locator('.person-picker-all');
+        await expect(all).toBeInViewport();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+        await all.tap();
+        const panel = page.locator('#ft-results-modal');
+        await expect(panel.locator('.person-picker-group[data-group="note"]')).toHaveText('Notes · 4');
+        const sheet = (await panel.locator('.modal').boundingBox())!;
+        expect(Math.round(sheet.x)).toBe(0);
+        expect(Math.round(sheet.width)).toBe(390);
+        expect(Math.round(sheet.height)).toBe(844);
+        await expect(panel.locator('.person-picker-types')).toHaveCSS('flex-wrap', 'nowrap');
+        await panel.locator('.person-picker-hit[data-hit^="story|"]').tap();
+        await expect(page.locator('#person-story-modal mark.ft-hit').first()).toBeVisible();
     });
 });

@@ -2,8 +2,10 @@
  * The panel of all results of the search of the tree (spec 165 §2): the
  * frame of the Sources dialog, the query in a field that can be changed, the
  * type chips (the same choice as the toolbar's list), every group without a
- * limit (the people 50 at a time as they scroll), "Results to a list ›" for
- * the people and Close.
+ * limit (drawn 50 rows at a time as the panel scrolls), "Results to a list ›"
+ * for the people and Close. On a phone it takes the whole screen (§6). Esc,
+ * × and Close give the focus back to where the panel was opened from (the
+ * toolbar's field); a result opened closes it where it was found (§5).
  */
 
 import { DataManager } from '../data.js';
@@ -23,10 +25,11 @@ import { toolbarScopeIds } from './search-scope-ui.js';
 import { openHeadMenu } from './table-view/table-headmenu.js';
 import { listMenuEntries } from './person-list-add.js';
 import { uiModule } from './module.js';
+import { isPhoneBar } from '../breakpoints.js';
 
 const MODAL_ID = 'ft-results-modal';
-/** The people drawn at a time (as the toolbar's list). */
-const PERSON_BATCH = 50;
+/** The rows drawn at a time (as the toolbar's list draws its people). */
+export const FT_PANEL_BATCH = 50;
 
 interface PanelState {
     query: string;
@@ -36,8 +39,13 @@ interface PanelState {
     houses: TreeHouse[];
     groups: Map<FtType, FtHit[]>;
     hits: Map<string, FtHit>;
-    shownPersons: number;
+    /** Rows drawn so far (every group's together; more as the panel scrolls). */
+    shown: number;
+    /** Rows there are in the chosen groups. */
+    rows: number;
     selected: number;
+    /** Where the focus goes back when the panel closes (the toolbar's field). */
+    back: HTMLElement | null;
     abort: AbortController | null;
     timer: ReturnType<typeof setTimeout> | null;
     offTypes: () => void;
@@ -57,11 +65,15 @@ function modalEl(): HTMLElement | null {
 export const fulltextResultsMethods = uiModule({
     /** Open the panel of all results for a query; `types`: the chips chosen (the list's "Show all (n)" of a group). */
     showFtResults(query: string, opts: { types?: readonly FtType[] | null } = {}): void {
-        this.closeFtResults();
+        const active = document.activeElement;
+        const back = modalEl()?.contains(active) ? panel?.back ?? null
+            : active instanceof HTMLElement && active !== document.body ? active
+            : document.querySelector<HTMLElement>('#toolbar-search-picker .person-picker-input');
+        this.closeFtResults({ restore: false });
         if (opts.types !== undefined) setFtTypes(opts.types);
         const S = strings.search;
         const overlay = document.createElement('div');
-        overlay.className = 'modal-overlay active';
+        overlay.className = `modal-overlay active${isPhoneBar() ? ' ft-full' : ''}`;
         overlay.id = MODAL_ID;
         overlay.innerHTML = `<div class="modal modal--lg ft-results" role="dialog" aria-modal="true" aria-labelledby="ft-results-title" data-dialog-kind="info" data-skeleton="done">`
             + `<div class="modal-header"><div class="audit-log-heading"><h2 id="ft-results-title">${esc(S.ft.panelTitle)}</h2>`
@@ -103,14 +115,15 @@ export const fulltextResultsMethods = uiModule({
         });
         const list = overlay.querySelector<HTMLElement>('.person-picker-list')!;
         list.addEventListener('click', (e) => {
-            const row = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]');
-            if (row) this.activateFtResultRow(row);
+            const target = e.target as HTMLElement;
+            const row = target.closest<HTMLElement>('[role="option"]');
+            if (row) this.activateFtResultRow(row, { edit: !!target.closest('.person-picker-edit') });
         });
         overlay.querySelector('.modal-content')?.addEventListener('scroll', (e) => {
             const box = e.currentTarget as HTMLElement;
-            if (!panel || box.scrollTop + box.clientHeight < box.scrollHeight - 80) return;
-            if (panel.shownPersons >= panel.persons.length) return;
-            panel.shownPersons += PERSON_BATCH;
+            if (!panel || box.scrollTop + box.clientHeight < box.scrollHeight - 160) return;
+            if (panel.shown >= panel.rows) return;
+            panel.shown += FT_PANEL_BATCH;
             this.drawFtResults();
         });
         input.addEventListener('input', () => {
@@ -132,6 +145,11 @@ export const fulltextResultsMethods = uiModule({
                     r.setAttribute('aria-selected', String(i === panel!.selected));
                 });
                 rows[panel.selected]?.scrollIntoView({ block: 'nearest' });
+                // The last row drawn: the next ones come (the arrows walk every result).
+                if (panel.selected === rows.length - 1 && panel.shown < panel.rows) {
+                    panel.shown += FT_PANEL_BATCH;
+                    this.drawFtResults();
+                }
             } else if (e.key === 'Enter') {
                 e.preventDefault();
                 const row = rows[panel.selected] ?? rows[0];
@@ -140,7 +158,7 @@ export const fulltextResultsMethods = uiModule({
         });
         panel = {
             query: '', toks: [], persons: [], personHits: new Map(), houses: [], groups: new Map(), hits: new Map(),
-            shownPersons: PERSON_BATCH, selected: -1, abort: null, timer: null,
+            shown: FT_PANEL_BATCH, rows: 0, selected: -1, back, abort: null, timer: null,
             offTypes: onFtTypes(() => this.drawFtResults()),
         };
         this.clearDialogStack();
@@ -149,16 +167,20 @@ export const fulltextResultsMethods = uiModule({
         input.focus();
     },
 
-    /** Close the panel (Esc, ×, Close, a result opened). */
-    closeFtResults(): void {
+    /** Close the panel (Esc, ×, Close; `restore: false`: a result opened, the focus goes to it). */
+    closeFtResults(opts: { restore?: boolean } = {}): void {
+        const back = panel?.back ?? null;
         if (panel) {
             panel.abort?.abort();
             if (panel.timer) clearTimeout(panel.timer);
             panel.offTypes();
             panel = null;
         }
+        const had = !!modalEl();
         modalEl()?.remove();
         this.dialogStack = this.dialogStack.filter(id => id !== MODAL_ID);
+        // The focus back to the field the panel came from (a phone keeps its keyboard closed).
+        if (had && opts.restore !== false && back?.isConnected && !isPhoneBar()) back.focus({ preventScroll: true });
     },
 
     /** Search the whole query anew: the people, the houses, then every other group at once. */
@@ -173,7 +195,7 @@ export const fulltextResultsMethods = uiModule({
         const narrow = toolbarScopeIds();
         st.query = query;
         st.toks = toks;
-        st.shownPersons = PERSON_BATCH;
+        st.shown = FT_PANEL_BATCH;
         st.selected = -1;
         st.groups = new Map();
         st.personHits = new Map();
@@ -240,24 +262,32 @@ export const fulltextResultsMethods = uiModule({
         }
         st.hits.clear();
         let html = '';
+        // Every group whole, drawn as the panel scrolls: `left` rows more now.
+        let left = st.shown;
+        let rows = 0;
         for (const t of FT_TYPES) {
             const n = counts.get(t) ?? 0;
             if (!n || !ftTypeShown(t, chosen)) continue;
+            rows += n;
+            if (left <= 0) continue;
             html += ftGroupHeadHtml(t, n);
+            const take = Math.min(n, left);
+            left -= take;
             if (t === 'person') {
-                html += st.persons.slice(0, st.shownPersons).map(p => this.ftResultPersonRow(p)).join('');
-                if (st.shownPersons < st.persons.length) html += '<div class="person-picker-loading">…</div>';
+                html += st.persons.slice(0, take).map(p => this.ftResultPersonRow(p)).join('');
             } else if (t === 'house') {
-                html += st.houses.map(h => `<div class="person-picker-house sel-opt" data-sel-form="row" role="option" aria-selected="false" data-house="${esc(h.id)}">`
+                html += st.houses.slice(0, take).map(h => `<div class="person-picker-house sel-opt" data-sel-form="row" role="option" aria-selected="false" data-house="${esc(h.id)}">`
                     + `<span class="person-picker-name">${esc(houseTitle(h))}</span>`
                     + `<div class="person-picker-dist">${esc(strings.houses.integration.statsPeople(h.persons))}</div></div>`).join('');
             } else {
-                for (const hit of st.groups.get(t) ?? []) {
+                for (const hit of (st.groups.get(t) ?? []).slice(0, take)) {
                     st.hits.set(ftHitKey(hit), hit);
                     html += ftHitRowHtml(hit, data, st.toks);
                 }
             }
         }
+        st.rows = rows;
+        if (st.shown < rows) html += '<div class="person-picker-loading" aria-hidden="true">…</div>';
         if (!html && st.query) {
             let others = 0;
             for (const [t, n] of counts) if (!ftTypeShown(t, chosen)) others += n;
@@ -266,7 +296,12 @@ export const fulltextResultsMethods = uiModule({
                 : `<div class="person-picker-empty">${esc(F.nothing(st.query))}</div>`;
         }
         const list = overlay.querySelector<HTMLElement>('.person-picker-list');
-        if (list) list.innerHTML = html;
+        if (list) {
+            list.innerHTML = html;
+            // The row chosen with the arrows stays chosen as more rows come.
+            const sel = st.selected >= 0 ? list.querySelectorAll<HTMLElement>('[role="option"]')[st.selected] : undefined;
+            if (sel) { sel.classList.add('selected'); sel.setAttribute('aria-selected', 'true'); }
+        }
         const toList = overlay.querySelector<HTMLElement>('.ft-results-tolist');
         if (toList) toList.hidden = !st.persons.length || !ftTypeShown('person', chosen) || DataManager.listsReadOnly();
     },
@@ -281,19 +316,25 @@ export const fulltextResultsMethods = uiModule({
             const snip = snippet(hit.snippetSource, panel.toks);
             if (snip) match = `<div class="person-picker-match">${label ? `${esc(label)} · ` : ''}${snip}</div>`;
         }
+        // Found by a fact: "Edit ›" opens the editor on that field (spec 165 §5), never in a copy to read only.
+        const edit = hit && !DataManager.isReadOnly()
+            ? `<button type="button" class="link-button person-picker-houseact person-picker-edit" data-edit="${esc(p.id)}" tabindex="-1">${esc(strings.search.ft.edit)}</button>` : '';
         return `<div class="person-picker-item sel-opt" data-sel-form="row" role="option" aria-selected="false" data-id="${esc(p.id)}">`
             + `<span class="person-picker-name"><span class="person-picker-nm">${nameHtml(p)}</span>`
-            + `${year ? ` <span class="birth-year">(*${esc(year)})</span>` : ''}</span>${match}</div>`;
+            + `${year ? ` <span class="birth-year">(*${esc(year)})</span>` : ''}</span>${match}${edit}</div>`;
     },
 
     /** A row of the panel chosen: the panel closes and the result opens where it was found. */
-    activateFtResultRow(row: HTMLElement): void {
+    activateFtResultRow(row: HTMLElement, how: { edit?: boolean } = {}): void {
         const hit = row.dataset.hit ? panel?.hits.get(row.dataset.hit) : undefined;
         const personId = row.dataset.id as PersonId | undefined;
         const house = row.dataset.house;
-        this.closeFtResults();
-        if (hit) this.openFtHit(hit);
+        const toks = panel?.toks ?? [];
+        const personHit = personId ? panel?.personHits.get(personId) : undefined;
+        this.closeFtResults({ restore: false });
+        if (hit) this.openFtHit(hit, { toks });
         else if (house) this.openHouse(house);
+        else if (personId && how.edit) this.openFtPersonDetails(personId, personHit ?? null, toks);
         else if (personId) this.revealFtPerson(personId);
     },
 
@@ -304,7 +345,7 @@ export const fulltextResultsMethods = uiModule({
         const ids = st.persons.map(p => p.id);
         const query = st.query;
         const menu = openHeadMenu(anchor, '', '', listMenuEntries(this, ids, () => {
-            this.closeFtResults();
+            this.closeFtResults({ restore: false });
             this.showNewPersonList({ source: 'search', personIds: ids, name: strings.lists.save.searchName(query) });
         }, strings.search.newFromResults(ids.length), true));
         menu.setAttribute('aria-label', strings.search.toList);
