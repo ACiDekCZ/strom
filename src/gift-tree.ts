@@ -582,6 +582,20 @@ export function giftProtectedLivingIds(
 }
 
 /**
+ * The living of the cut as the package shows them (the pages' footer, spec 166 D4): how many in full (the
+ * recipients' households, the exceptions, everyone under 'full') and how many by the others' mode.
+ */
+export function giftLivingShown(
+    source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, currentYear: number = new Date().getFullYear(),
+): { full: number; others: number; mode: PrivacyMode } {
+    const sub = giftCutData(source, cut);
+    const bounds = inferBirthUpperBounds(sub);
+    const living = Object.values(sub.persons).filter(p => !p.isPlaceholder && isLivingPerson(p, currentYear, bounds)).length;
+    const others = giftProtectedLivingIds(source, cut, privacy, currentYear).size;
+    return { full: living - others, others, mode: privacy.others };
+}
+
+/**
  * Whether the protection shortens anything of a living person in the cut (the
  * cover page's "some details of the living are shortened", §6): a living
  * person outside the household and the exceptions under a mode other than

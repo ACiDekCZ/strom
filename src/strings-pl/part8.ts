@@ -943,6 +943,13 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             anonymous: 'Osoby żyjące bez imion i nazwisk.',
             omit: 'Osoby żyjące są pominięte; ich miejsca pozostają puste.',
         } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
+        privacyNoteSplit: (full: number, rest: string) => `Pełne dane ${nPl(full, 'osoby żyjącej', 'osób żyjących', 'osób żyjących')}; ${rest}`,
+        privacyNoteRest: {
+            initials: (n: number) => `${nPl(n, 'inna osoba żyjąca', 'inne osoby żyjące', 'innych osób żyjących')}: inicjały i rok urodzenia.`,
+            minimal: (n: number) => `${nPl(n, 'inna osoba żyjąca', 'inne osoby żyjące', 'innych osób żyjących')}: tylko nazwisko.`,
+            anonymous: (n: number) => `${nPl(n, 'inna osoba żyjąca', 'inne osoby żyjące', 'innych osób żyjących')}: bez imion i nazwisk.`,
+            omit: (n: number) => `pominięto ${nPl(n, 'inną osobę żyjącą', 'inne osoby żyjące', 'innych osób żyjących')}.`,
+        },
         // Dialog, window and inputs (spec 026 §6, §7).
         outBook: 'Księga do druku',
         what: 'Wybór',

@@ -11979,6 +11979,14 @@ const stringsEN = {
             anonymous: 'Living people without names.',
             omit: 'Living people are left out; their places stay empty.',
         } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
+        /** Living people shown partly in full, partly protected (a gift's pages, spec 166 D4): "<in full>; <the others>". */
+        privacyNoteSplit: (full: number, rest: string) => `Full details of ${nEn(full, 'living person', 'living people')}; ${rest}`,
+        privacyNoteRest: {
+            initials: (n: number) => `${nEn(n, 'other living person', 'other living people')}: initials and year of birth.`,
+            minimal: (n: number) => `${nEn(n, 'other living person', 'other living people')}: surname only.`,
+            anonymous: (n: number) => `${nEn(n, 'other living person', 'other living people')}: without names.`,
+            omit: (n: number) => `${nEn(n, 'other living person', 'other living people')} left out.`,
+        },
         // The dialog, the window and the entries (spec 026 §6, §7).
         outBook: 'Printed book',
         what: 'Selection',
@@ -26144,6 +26152,13 @@ const stringsCZ: StringsType = {
             anonymous: 'Žijící osoby bez jmen.',
             omit: 'Žijící osoby jsou vynechané; jejich místa zůstávají prázdná.',
         } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
+        privacyNoteSplit: (full: number, rest: string) => `Plné údaje ${nCs(full, 'žijící osoby', 'žijících osob', 'žijících osob')}; ${rest}`,
+        privacyNoteRest: {
+            initials: (n: number) => `${nCs(n, 'další žijící osoba', 'další žijící osoby', 'dalších žijících osob')}: iniciály a rok narození.`,
+            minimal: (n: number) => `${nCs(n, 'další žijící osoba', 'další žijící osoby', 'dalších žijících osob')}: jen příjmení.`,
+            anonymous: (n: number) => `${nCs(n, 'další žijící osoba', 'další žijící osoby', 'dalších žijících osob')}: bez jmen.`,
+            omit: (n: number) => `${plural('cs', n, 'vynechána', 'vynechány', 'vynecháno')} ${nCs(n, 'další žijící osoba', 'další žijící osoby', 'dalších žijících osob')}.`,
+        },
         // Dialog, okno a vstupy (spec 026 §6, §7).
         outBook: 'Kniha k tisku',
         what: 'Výběr',
@@ -40100,6 +40115,13 @@ const stringsDE: StringsType = {
             anonymous: 'Lebende Personen ohne Namen.',
             omit: 'Lebende Personen sind weggelassen; ihre Plätze bleiben leer.',
         } as Record<'full' | 'initials' | 'anonymous' | 'minimal' | 'omit', string>,
+        privacyNoteSplit: (full: number, rest: string) => `Vollständige Angaben zu ${nDe(full, 'lebenden Person', 'lebenden Personen')}; ${rest}`,
+        privacyNoteRest: {
+            initials: (n: number) => `${nDe(n, 'weitere lebende Person', 'weitere lebende Personen')}: Initialen und Geburtsjahr.`,
+            minimal: (n: number) => `${nDe(n, 'weitere lebende Person', 'weitere lebende Personen')}: nur Familienname.`,
+            anonymous: (n: number) => `${nDe(n, 'weitere lebende Person', 'weitere lebende Personen')}: ohne Namen.`,
+            omit: (n: number) => `${nDe(n, 'weitere lebende Person', 'weitere lebende Personen')} ${n === 1 ? 'ist' : 'sind'} weggelassen.`,
+        },
         // Dialog, Fenster und Einstiege (Spec 026 §6, §7).
         outBook: 'Buch zum Drucken',
         what: 'Auswahl',

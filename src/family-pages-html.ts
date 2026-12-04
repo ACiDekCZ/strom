@@ -13,7 +13,7 @@
  */
 
 import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } from './types.js';
-import { getStringsForLang, Language } from './strings.js';
+import { getStringsForLang, Language, type StringsType } from './strings.js';
 import { sourceEntryText } from './source-location.js';
 import { formatFlexDate, shownYear, yearOf } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
@@ -304,7 +304,8 @@ function makeRender(set: PageSet, mode: 'file' | 'app', opts: PageSetHtmlOptions
         } : {}),
     };
     const lines = [`<p>${createdWithStromHtml(lang, formatFlexDate(localDay(set.options.now), lang))}</p>`];
-    if (pageSetLivingNames(set).length) lines.push(`<p>${esc(S.familyPages.privacyNote[set.options.privacy])}</p>`);
+    const livingNote = pageSetLivingNote(set, S);
+    if (livingNote) lines.push(`<p>${esc(livingNote)}</p>`);
     const r: Render = { set, mode, S, model, base, opts, foot: `<footer class="sp-foot">${lines.join('')}</footer>`, gens: new Map() };
     // A place of a lineage's header leads to the map with the place selected (§3.7), else to its row of the index of places (§3.5).
     base.placeLink = (key: string): string | null => {
@@ -2279,4 +2280,18 @@ export async function buildPageSetFilesAsync(set: PageSet, opts: PageSetHtmlOpti
 /** The name of the set of files: the file's name with .zip (`Rod-Fisek.zip`). */
 export function pageSetZipName(set: PageSet): string {
     return pageSetFileName(set).replace(/\.html$/, '') + '.zip';
+}
+
+/**
+ * The footer's sentence about the living (spec 026 §9.3): the set's mode when it names living people; a gift's
+ * pages say how the package shows them, those in full and the others by its mode (spec 166 D4), never "full
+ * details" while some are protected.
+ */
+export function pageSetLivingNote(set: PageSet, S: StringsType = getStringsForLang(set.options.lang)): string {
+    const g = set.options.livingShown;
+    const F = S.familyPages;
+    if (!g) return pageSetLivingNames(set).length ? F.privacyNote[set.options.privacy] : '';
+    if (g.mode === 'full' || g.others <= 0) return g.full + Math.max(0, g.others) > 0 ? F.privacyNote.full : '';
+    if (g.full <= 0) return F.privacyNote[g.mode];
+    return F.privacyNoteSplit(g.full, F.privacyNoteRest[g.mode](g.others));
 }

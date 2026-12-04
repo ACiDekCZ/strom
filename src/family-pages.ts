@@ -128,6 +128,12 @@ export interface PageSetOptions {
     /** A fact's main citation ★ on the person pages (PersonPageOptions.citationMain, spec 166 B-N5); default none. */
     citationMain?: boolean;
     /**
+     * The living as a gift's package shows them (spec 166 D4): its pages are built on data the package already
+     * protected, `full` living people in full and `others` by the package's mode for the other living. The
+     * footer then says that, not the sentence of the set's own mode.
+     */
+    livingShown?: { full: number; others: number; mode: PrivacyMode };
+    /**
      * The houses (spec 145 T6): pages of their own linked with the people
      * (default), only a mention of the house without its pages, or none at all.
      */
@@ -171,7 +177,7 @@ export interface PageSetContext {
 export interface PageSet {
     spec: BookSelectionSpec;
     options: Required<Pick<PageSetOptions, 'lang' | 'privacy' | 'families' | 'clips' | 'photos' | 'map' | 'sources' | 'stories' | 'timelines' | 'minimal' | 'houses'>> & { now: Date; groups: PageSetGroups }
-        & Pick<PageSetOptions, 'imageWait' | 'citationMain'>;
+        & Pick<PageSetOptions, 'imageWait' | 'citationMain' | 'livingShown'>;
     /** The research's history for the timelines (null: none). */
     history: { payload: HistoryPayload; env?: PersonHistoryEnv } | null;
     selection: Selection;
@@ -556,6 +562,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         now: opts.now ?? new Date(),
         ...(opts.imageWait ? { imageWait: opts.imageWait } : {}),
         ...(opts.citationMain ? { citationMain: true } : {}),
+        ...(opts.livingShown ? { livingShown: opts.livingShown } : {}),
     };
     // Ancestors without a depth: the dialog's default (§4.1).
     if (spec.kind === 'ancestors' && spec.generations == null) spec = { ...spec, generations: PAGE_SET_ANCESTOR_GENERATIONS };

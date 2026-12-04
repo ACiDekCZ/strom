@@ -30,7 +30,7 @@ import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
-    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftTreeCut,
+    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftTreeCut,
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
@@ -592,6 +592,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 houseStoriesLiving: settings.houseStoriesLiving === true,
                 ...(history ? { history } : {}),
                 ...(env.citationMain ? { citationMain: true } : {}),
+                // The footer says how the package shows the living, not "full details" of all (spec 166 D4).
+                livingShown: giftLivingShown(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
             const total = pageSetRenderedPages(set).length;
