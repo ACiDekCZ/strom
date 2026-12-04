@@ -119,6 +119,28 @@ test.describe('search of the tree (spec 165 §1–§4)', () => {
         await expect(chips.locator('[data-type="all"]')).toHaveAttribute('aria-checked', 'true');
     });
 
+    test('a chosen type chip under the pointer stays light with its frame, light and dark (spec 165 §3)', async ({ page }) => {
+        await seedMillers(page);
+        // The toolbar's buttons fade their fill: compare the colours, not a frame of the fade.
+        await page.addStyleTag({ content: '*, *::before { transition: none !important; }' });
+        for (const theme of ['light', 'dark']) {
+            await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+            await input(page).click();
+            await input(page).fill('mlynar');
+            const chip = picker(page).locator('.person-picker-types [data-type="story"]');
+            if (await chip.getAttribute('aria-checked') !== 'true') await chip.click();
+            await expect(chip).toHaveAttribute('aria-checked', 'true');
+            const look = () => chip.evaluate(e => { const c = getComputedStyle(e); return { bg: c.backgroundColor, fg: c.color }; });
+            await page.mouse.move(1300, 850);
+            const away = await look();
+            await chip.hover();
+            // Under the pointer the same light (dark) fill and the text's colour: never the toolbar buttons' dark green.
+            expect(await look()).toEqual(away);
+            const surface = await page.evaluate(() => { const d = document.createElement('div'); d.style.background = 'var(--surface)'; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
+            expect(away.bg).toBe(surface);
+        }
+    });
+
     test('"All results (n) ›" opens the panel of every result; a row opens where it was found', async ({ page }) => {
         await seedMillers(page);
         await input(page).click();
@@ -258,5 +280,32 @@ test.describe('search of the tree on a phone (spec 165 §6)', () => {
         await expect(panel.locator('.person-picker-types')).toHaveCSS('flex-wrap', 'nowrap');
         await panel.locator('.person-picker-hit[data-hit^="story|"]').tap();
         await expect(page.locator('#person-story-modal mark.ft-hit').first()).toBeVisible();
+    });
+
+    test('390: a story with a long title keeps its owner\'s name, the title cut with "…" (spec 165 §2, §6)', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openApp(page);
+        const long = 'Mlýn na Talvě a jeho dlouhá historie od roku 1700 až do zániku mlýnského kola za první republiky';
+        await seedTree(page, { ...PEOPLE, vavrinec: { ...PEOPLE.vavrinec, story: { title: long, text: 'Vavřinec převzal mlýn po otci a byl mlynářem čtyřicet let.' } } }, 'Hrotek');
+        const open = page.locator('#search-open-btn');
+        if (await open.isVisible()) await open.tap();
+        await input(page).fill('mlynar');
+        const story = picker(page).locator('.person-picker-hit[data-hit^="story|"]');
+        await expect(story).toContainText('Vavřinec');
+        await story.scrollIntoViewIfNeeded();
+        const m = await story.evaluate((row) => {
+            const nm = row.querySelector('.person-picker-nm')!.getBoundingClientRect();
+            const t = row.querySelector('.person-picker-name > .birth-year') as HTMLElement;
+            return { nm: nm.width, nmRight: nm.right, title: t.getBoundingClientRect().left, cut: t.scrollWidth > t.clientWidth, ellipsis: getComputedStyle(t).textOverflow,
+                rowOver: row.scrollWidth - row.clientWidth, right: row.getBoundingClientRect().right };
+        });
+        // The owner's name whole, the title after it, cut with "…" inside the row.
+        const nameW = await story.locator('.person-picker-nm').evaluate(e => e.scrollWidth);
+        expect(m.nm).toBeGreaterThanOrEqual(nameW - 1);
+        expect(m.title).toBeGreaterThanOrEqual(m.nmRight - 1);
+        expect(m.cut).toBe(true);
+        expect(m.ellipsis).toBe('ellipsis');
+        expect(m.rowOver).toBeLessThanOrEqual(0);
+        expect(m.right).toBeLessThanOrEqual(390);
     });
 });

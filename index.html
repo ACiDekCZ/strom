@@ -32453,6 +32453,9 @@
         /* The search of the tree (spec 165 §1–§3): groups under the people, a snippet under a result, the type chips, the foot. */
         .person-picker-snip { white-space: normal; max-width: 58ch; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .person-picker-hit .person-picker-nm mark { background: var(--warning-soft); color: inherit; border-radius: 2px; padding: 0 1px; }
+        /* A result's complement (a story's own title, a source's repository…) gives way first, cut with "…":
+           the owner's name before it stays (a long title on a phone, 390). */
+        .person-picker-hit .person-picker-name > .birth-year { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .person-picker-more { display: block; margin: 0 12px 8px; font-size: 12.5px; }
         .person-picker-note { padding: 6px 12px 8px; font-size: 12px; line-height: 1.4; color: var(--text-faint); white-space: normal; }
         .person-picker-note + .person-picker-note { padding-top: 0; }
@@ -32490,6 +32493,10 @@
         .person-picker-types > .research-overview__filter { height: 28px; min-height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-light); font-size: 12px; font-weight: 400; line-height: normal; text-decoration: none; box-shadow: none; }
         .person-picker-types > .research-overview__filter[aria-checked="true"] { border-color: var(--sel-border); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--sel-border); }
         .person-picker-types > .research-overview__filter.research-overview__filter--empty { border-style: dashed; color: var(--text-faint); }
+        /* A chosen chip under the pointer stays light with its frame (the toolbar's ".toolbar button:hover" fill would paint it dark green). */
+        @media (hover: hover) {
+            .person-picker-types > .research-overview__filter[aria-checked="true"]:hover { background: var(--surface); }
+        }
         /* The list's links read as links: in the toolbar ".toolbar button" would fill them (also "House ›"). */
         .toolbar .person-picker-dropdown .link-button, .ft-results .person-picker-list .link-button { background: none; border: 0; border-radius: 0; padding: 0; height: auto; min-height: 0; color: var(--primary); font-size: 12.5px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; box-shadow: none; }
         .toolbar .person-picker-dropdown .person-picker-houseact, .ft-results .person-picker-houseact { margin-top: 4px; }
