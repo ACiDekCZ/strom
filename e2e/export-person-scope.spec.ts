@@ -123,7 +123,8 @@ test('the book from For the family: the tile Person\'s family tree, the depth ch
     const at2 = await n();
     await book.locator('#book-gift-depth').selectOption('all');
     expect(await n()).toBeGreaterThanOrEqual(at2);
-    await expect(book.locator('#book-title-input')).toHaveValue(/Family tree of Daniel Berg|^$/);
+    // Daniel is living: the title as the book's mode (Initials) names him (spec 151 C1).
+    await expect(book.locator('#book-title-input')).toHaveValue(/Family tree of D\. B\.|^$/);
 });
 
 test('on a phone: the scope as a grid, the person row fits', async ({ page }) => {
