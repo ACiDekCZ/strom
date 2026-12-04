@@ -8427,6 +8427,10 @@
             text-align: left; font: inherit; font-size: 14px; color: var(--text); cursor: pointer;
         }
         .modal button.pm-rod-item[aria-disabled="true"] { color: var(--text-faint); cursor: default; }
+        /* "Family" with its count on the right (spec 166 C30), as on the person page. */
+        .modal button.pm-rod-item--fam { display: flex; align-items: baseline; gap: 12px; }
+        .pm-rod-item--fam .pm-rod-item-t { flex: 1 1 auto; min-width: 0; }
+        .pm-rod-item--fam .pm-rod-item-n { flex: none; font-size: 12.5px; color: var(--text-light); font-variant-numeric: tabular-nums; }
         .pm-rod-menu-note { margin: 4px 10px 6px; font-size: 12px; line-height: 1.4; color: var(--text-faint); }
         .modal button.pm-rod-item--sub::after { content: ' ▸'; color: var(--text-faint); }
         .modal button.pm-rod-item--sub[aria-expanded="true"]::after { content: ' ▾'; }

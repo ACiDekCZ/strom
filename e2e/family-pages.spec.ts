@@ -485,7 +485,7 @@ test.describe('family pages: the entries', () => {
         await setup(page);
         const menu = await openCardRodMenu(page, 'b16');
         await expect(menu.getByRole('menuitem')).toHaveText([
-            'Person page', 'Show family line in tree', 'Family line page', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
+            'Person page', /^Family\d+$/, 'Show family line in tree', 'Family line page', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
         ]);
         await menu.locator('[data-rod-act="page"]').click();
         await expect(page.locator('#person-modal')).not.toHaveClass(/active/);
@@ -744,7 +744,7 @@ test.describe('family pages: the families in the app', () => {
         await fullDataWindows(page);
         const menu = await openCardRodMenu(page, 'b14');
         await expect(menu.getByRole('menuitem')).toHaveText([
-            'Person page', 'Show family line in tree', 'Family line page', 'Family page (Karl and Ester)', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
+            'Person page', /^Family\d+$/, 'Show family line in tree', 'Family line page', 'Family page (Karl and Ester)', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
         ]);
         await menu.locator('[data-rod-act="family"][data-fam="bu8"]').click();
         await expect(page.locator('#person-modal')).not.toHaveClass(/active/);
@@ -788,7 +788,7 @@ test.describe('family pages: the families in the app', () => {
         let menu = await openCardRodMenu(page, 'b14');
         const many = menu.locator('[data-rod-act="families"]');
         await expect(menu.getByRole('menuitem')).toHaveText([
-            'Person page', 'Show family line in tree', 'Family line page', 'Family pages', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
+            'Person page', /^Family\d+$/, 'Show family line in tree', 'Family line page', 'Family pages', 'Family line book…', 'Pages for selected people…', 'Edit family line…', 'Start a family line from this person…',
         ]);
         await expect(many).toHaveAttribute('aria-expanded', 'false');
         await many.click();

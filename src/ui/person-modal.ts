@@ -88,6 +88,8 @@ import {
     photoChanged, canRecropPhoto, personPhotoKey,
 } from './person-photo-model.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { selectionPersonIds } from '../view-selection.js';
+import { selectionIndex } from './view-selection-ui.js';
 
 /**
  * Delete person sits in the footer, except on a phone (T24): there the footer
@@ -460,7 +462,7 @@ export const personModalMethods = uiModule({
             + `<div class="pm-rod-menu" role="menu" aria-label="${esc(menuLabel)}" hidden>`
             // Person page first (1 Dec 2026), the person's houses when more than one, then 026 §7, 1102 §3.2:
             // Show in tree · Family line page · Family page (…) · Family book… · Pages for selected people… · Edit… · Start…
-            + item('person', strings.personPage.menu) + houseItems
+            + item('person', strings.personPage.menu) + this.personModalFamilyItem(saved ? person!.id : null) + houseItems
             + (value ? item('show', getSelectedRod() === value.row.rodId ? strings.selection.clear : R.showInTree) + item('page', strings.familyPages.rodPage) + famHtml + item('book', R.book)
                 + item('selpages', strings.familyPages.selPersonsAction)
                 + item('edit', R.edit, locked) + item('split', R.split, locked)
@@ -472,6 +474,21 @@ export const personModalMethods = uiModule({
             el.addEventListener('click', (e) => this.onPersonModalRodClick(e));
             el.addEventListener('keydown', (e) => this.onPersonModalRodKey(e));
         }
+    },
+
+    /**
+     * "Family" under the person page in ⋯ (spec 166 C30): the card menu's and
+     * the person page's action, selecting the person's family (circle 1) in
+     * the view under the dialog; only when there is someone besides the person.
+     */
+    personModalFamilyItem(personId: PersonId | null): string {
+        if (!personId) return '';
+        const { index } = selectionIndex();
+        const ids = selectionPersonIds(index.data, index, { kind: 'family', personId });
+        if (!ids || ids.size - (ids.has(personId) ? 1 : 0) <= 0) return '';
+        return `<button type="button" role="menuitem" class="pm-rod-item pm-rod-item--fam" data-rod-act="person-family">`
+            + `<span class="pm-rod-item-t">${this.escapeHtml(strings.personPage.familySel)}</span>`
+            + `<span class="pm-rod-item-n" aria-hidden="true">${ids.size}</span></button>`;
     },
 
     /** A click in the row: a lineage's name, the ⋯ button or an item of its menu. */
@@ -507,6 +524,12 @@ export const personModalMethods = uiModule({
             this.closePersonModalRodMenu();
             const house = itemEl.dataset.house;
             this.leavePersonModalThen(() => house ? this.openHouse(house) : this.showPersonPage(personId));
+            return;
+        }
+        if (itemEl.dataset.rodAct === 'person-family') {
+            // As the card's menu and the person page (spec 166 C30): the dialog closes, the family selected in the view under it.
+            this.closePersonModalRodMenu();
+            this.leavePersonModalThen(() => this.selectPersonFamily(personId, { ring: 1 }, 'person'));
             return;
         }
         const rodId = el.dataset.rod as RodId | undefined;
