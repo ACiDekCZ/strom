@@ -1016,7 +1016,9 @@ const SMALL_UNKNOWN_RATIO = 0.35;
 export interface PageSetImage { dataUrl: string; kind: RegistryImageKind; w?: number; h?: number; chars?: number }
 
 /**
- * The images the set's pages show, each once: portraits and image attachments (photos), excerpts of the cited sources (clips).
+ * The images the set's pages show, each once: portraits and image attachments (photos), the couples' photos of the
+ * family pages (spec 166 D-a: as family-pages-html shows them, none for a couple with a protected living partner),
+ * excerpts of the cited sources (clips).
  * A pooled image (its reference, or its stand-in) by its catalog entry: its volume and size, not the reference's few
  * characters (1127: a tree with its photos in the pool was estimated without them).
  */
@@ -1047,6 +1049,13 @@ export function pageSetImages(set: PageSet): PageSetImage[] {
             const u = tree.partnerships[uid];
             for (const s of [...(u?.sourceIds ?? []), ...(u?.divorceSourceIds ?? [])]) sources.add(s);
         }
+    }
+    for (const uid of set.familySlug.keys()) {
+        const u = tree.partnerships[uid];
+        if (!u?.photo) continue;
+        const partners = [u.person1Id, u.person2Id].filter(pid => !!realPerson(tree, pid));
+        if (partners.some(pid => isProtectedPerson(set.protectedTree, pid))) continue;
+        add(u.photo, 'photo');
     }
     for (const sid of sources) for (const x of tree.sources?.[sid]?.excerpts ?? []) add(x.dataUrl, 'clip', x.width, x.height);
     return out;
