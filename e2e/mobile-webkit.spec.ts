@@ -1,7 +1,7 @@
-import { test, expect, devices } from '@playwright/test';
+import { test, expect, devices, Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
-import { openApp, card, controlCardComesBack } from './helpers.js';
+import { openApp, card, controlCardComesBack, seedTree, SeedPerson } from './helpers.js';
 import { expectFits, phoneScreens, sampleTree } from './mobile-screens.js';
 import { poll, openResearchMenu, researchGed, HEAD, UUID, BRIDGE, dropFile, block } from './research-bridge.js';
 
@@ -28,6 +28,54 @@ test.describe('iPhone (WebKit)', () => {
     test.use(screenOf('iPhone 14'));
     test('the main screens fit; a card opens its sheet; no minimap; the new-version prompt fits', async ({ page }) => {
         await phoneScreens(page);
+    });
+});
+
+test.describe('iPhone 13 (WebKit): the search of the tree by touch (spec 165 §6)', () => {
+    test.use(screenOf('iPhone 13'));
+    // Invented family: the Hroteks of Brodec, millers on the Talva.
+    const MILLERS: Record<string, SeedPerson> = {
+        vavrinec: { firstName: 'Vavřinec', lastName: 'Hrotek', birthDate: '1801', deathDate: '1866', partners: ['ludmila'],
+            story: { title: 'Mlýn na Talvě', text: 'Vavřinec převzal mlýn po otci a byl mlynářem čtyřicet let.' } },
+        ludmila: { firstName: 'Ludmila', lastName: 'Hrotková', gender: 'female', birthDate: '1805', deathDate: '1870', partners: ['vavrinec'], notes: 'Dcera mlynáře z Talvína.' },
+        bohumil: { firstName: 'Bohumil', lastName: 'Mlynárek', birthDate: '1830', deathDate: '1899', parents: ['vavrinec', 'ludmila'] },
+        jachym: { firstName: 'Jáchym', lastName: 'Hrotek', birthDate: '1833', deathDate: '1901', parents: ['vavrinec', 'ludmila'], notes: 'Syn mlynáře, odešel do Kvělína.' },
+        dorota: { firstName: 'Dorota', lastName: 'Hrotková', gender: 'female', birthDate: '1836', deathDate: '1910', parents: ['vavrinec', 'ludmila'], notes: 'Provdaná za mlynáře v Olšinkách.' },
+        kristof: { firstName: 'Kryštof', lastName: 'Hrotek', birthDate: '1839', deathDate: '1915', parents: ['vavrinec', 'ludmila'], notes: 'Pomocník mlynáře, pak tesař.' },
+    };
+    const picker = (page: Page) => page.locator('#toolbar-search-picker');
+    async function search(page: Page): Promise<void> {
+        await openApp(page);
+        await seedTree(page, MILLERS, 'Hrotek');
+        const open = page.locator('#search-open-btn');
+        if (await open.isVisible()) await open.tap();
+        await picker(page).locator('.person-picker-input').fill('mlynar');
+        await expect(picker(page).locator('.person-picker-all')).toBeVisible();
+    }
+
+    // A cancelled pointerdown made WebKit drop the tap's click: these did nothing on an iPhone (beta 3).
+    test('a tap chooses a type chip and a scope segment, and opens "All results"', async ({ page }) => {
+        await search(page);
+        const chip = picker(page).locator('.person-picker-types [data-type="story"]');
+        await chip.tap();
+        await expect(chip).toHaveAttribute('aria-checked', 'true');
+        await expect(picker(page).locator('.person-picker-group')).toHaveText(['Stories · 1']);
+        await picker(page).locator('.person-picker-types [data-type="all"]').tap();
+        await expect(picker(page).locator('.person-picker-types [data-type="all"]')).toHaveAttribute('aria-checked', 'true');
+        const seg = picker(page).locator('[data-scope]:not([hidden])').nth(1);
+        await seg.tap();
+        await expect(seg).toHaveAttribute('aria-checked', 'true');
+        await picker(page).locator('[data-scope="tree"]').tap();
+        await picker(page).locator('.person-picker-all').tap();
+        await expect(page.locator('#ft-results-modal .person-picker-group[data-group="note"]')).toHaveText('Notes · 4');
+    });
+
+    test('a tap on "Show all (4)" of a group opens the panel with that type', async ({ page }) => {
+        await search(page);
+        const more = picker(page).locator('.person-picker-more[data-type="note"]');
+        await more.scrollIntoViewIfNeeded();
+        await more.tap();
+        await expect(page.locator('#ft-results-modal .person-picker-group')).toHaveText(['Notes · 4']);
     });
 });
 

@@ -133,14 +133,24 @@ function renderScopeHead(head: HTMLElement, st: ScopeHeadState): void {
 }
 
 /**
+ * A press on a control of the list keeps the focus in the field (a blur would
+ * fold the toolbar's search or close a dialog's list). Only the mouse's
+ * pointerdown is cancelled: WebKit on a touch screen (iPhone, iPad) drops the
+ * tap's click with a cancelled pointerdown, so there the compatibility
+ * mousedown keeps the focus and the tap still clicks.
+ */
+export function keepFocusOnPress(el: HTMLElement, when: (e: Event) => boolean = () => true): void {
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && when(e)) e.preventDefault(); });
+    el.addEventListener('mousedown', (e) => { if (when(e)) e.preventDefault(); });
+}
+
+/**
  * Wire a scope head: a press keeps the focus in the field (a blur would fold
  * the toolbar's search or close a dialog's list), a click chooses, ←/→ walk
  * the segments, Esc goes back to the field.
  */
 function wireScopeHead(head: HTMLElement, input: HTMLInputElement, sets: () => ScopeSets): void {
-    const keep = (e: Event) => { if ((e.target as HTMLElement).closest('.person-picker-head')) e.preventDefault(); };
-    head.addEventListener('pointerdown', keep);
-    head.addEventListener('mousedown', keep);
+    keepFocusOnPress(head, e => !!(e.target as HTMLElement).closest('.person-picker-head'));
     head.addEventListener('click', (e) => {
         const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-scope]');
         if (!btn) return;
@@ -896,8 +906,7 @@ export class PersonPicker {
             this.list.innerHTML = `<div class="person-picker-narrow-empty">${escHtml(text)}<br>`
                 + `<button type="button" class="link-button person-picker-whole">${escHtml(S.searchWhole)}</button></div>`;
             const btn = this.list.querySelector<HTMLButtonElement>('.person-picker-whole');
-            btn?.addEventListener('pointerdown', e => e.preventDefault());
-            btn?.addEventListener('mousedown', e => e.preventDefault());
+            if (btn) keepFocusOnPress(btn);
             btn?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 setSearchScope('tree');
@@ -949,8 +958,7 @@ export class PersonPicker {
     private wireRows(): void {
         // A house's row and a person's "House ›" open the house's page (spec 030 §15).
         this.list.querySelectorAll<HTMLElement>('.person-picker-house, .person-picker-houseact').forEach(el => {
-            el.addEventListener('pointerdown', e => e.preventDefault());
-            el.addEventListener('mousedown', e => e.preventDefault());
+            keepFocusOnPress(el);
             el.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const id = el.dataset.house;
@@ -1000,8 +1008,7 @@ export class PersonPicker {
                 this.ftResNote.className = 'person-picker-resnote';
                 this.ftResNote.hidden = true;
                 this.head.appendChild(this.ftResNote);
-                this.ftResNote.addEventListener('pointerdown', e => e.preventDefault());
-                this.ftResNote.addEventListener('mousedown', e => e.preventDefault());
+                keepFocusOnPress(this.ftResNote);
                 this.ftResNote.addEventListener('click', (e) => {
                     if (!(e.target as HTMLElement).closest('.person-picker-retry')) return;
                     e.stopPropagation();
@@ -1047,8 +1054,7 @@ export class PersonPicker {
         this.ftFoot.innerHTML = '<button type="button" class="link-button person-picker-all"></button>';
         this.dropdown.appendChild(this.ftFoot);
         const all = this.ftFoot.querySelector<HTMLButtonElement>('.person-picker-all')!;
-        all.addEventListener('pointerdown', e => e.preventDefault());
-        all.addEventListener('mousedown', e => e.preventDefault());
+        keepFocusOnPress(all);
         all.addEventListener('click', (e) => {
             e.stopPropagation();
             const query = this.input.value.trim();
@@ -1112,10 +1118,7 @@ export class PersonPicker {
 
     /** The search of the tree's own rows: results, "Show all (n)", "Edit ›", "Search all types". */
     private wireFtRows(): void {
-        const keep = (el: HTMLElement) => {
-            el.addEventListener('pointerdown', e => e.preventDefault());
-            el.addEventListener('mousedown', e => e.preventDefault());
-        };
+        const keep = (el: HTMLElement) => keepFocusOnPress(el);
         this.list.querySelectorAll<HTMLElement>('.person-picker-hit').forEach(row => {
             row.addEventListener('click', () => {
                 if (row.dataset.hit) this.openHit(row.dataset.hit);
