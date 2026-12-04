@@ -469,6 +469,9 @@ export const shareUiMethods = uiModule({
         if (summary.mediaCount) chips.push(strings.shareDiff.media(summary.mediaCount));
         if (summary.placeCount) chips.push(strings.shareDiff.placesChip(summary.placeCount));
         if (summary.surnameGroupCount) chips.push(strings.shareDiff.surnameGroups(summary.surnameGroupCount));
+        if (summary.houseCount) chips.push(strings.shareDiff.houses(summary.houseCount));
+        if (summary.lineageCount) chips.push(strings.shareDiff.lineageFixes(summary.lineageCount));
+        if (summary.listCount) chips.push(strings.shareDiff.personLists(summary.listCount));
         if (summary.removedPersonCount) chips.push(strings.shareDiff.removed(summary.removedPersonCount));
 
         let html = `<div class="share-packet-stats">${chips.map(c => `<span class="share-packet-chip">${esc(c)}</span>`).join('')}</div>`;

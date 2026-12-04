@@ -22,10 +22,17 @@
  * version are deliberately NOT carried — the recipient's merge starts fresh and
  * re-stamps the version, exactly as executeMerge/migrateData do. If you add a
  * new StromData registry, decide here whether it belongs in the packet.
+ *
+ * The houses (what was said about them), the lineages' corrections and the
+ * lists of people travel too (spec 166 C3), as optional fields without a new
+ * format version: an older recipient ignores fields it does not know, a
+ * packet carrying nothing else it reads as empty. Houses and lists apply per
+ * field like persons (three-way), the lineages' corrections as set additions
+ * and removals.
  */
 
 import { moveLegacyAttachments, personMediaCount, pruneMedia } from './media.js';
-import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId, PartnershipId } from './types.js';
+import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId, PartnershipId, HouseId, HouseUserData, LineageOverrides, PersonList } from './types.js';
 import { STROM_DATA_VERSION } from './version.js';
 import { addSurnameGroup } from './surnames.js';
 import type { PrivacyMode } from './privacy.js';
@@ -68,7 +75,21 @@ export interface ChangePacket {
     places?: KeyedChanges<PlaceGeo>;
     /** Surname-equivalence groups the sender added since the baseline (unioned on apply). */
     surnameVariants?: string[][];
+    /** What was said about houses (StromData.houses), each entry with its house's id as `id`. */
+    houses?: EntityChanges<HouseEntry>;
+    /** The lineages' corrections the sender added or took back (StromData.lineageOverrides). */
+    lineageOverrides?: LineageChanges;
+    /** The lists of people (StromData.personLists). */
+    personLists?: EntityChanges<PersonList>;
 }
+
+/** A house's entry as the packet carries it: its id beside what was said about it. */
+export type HouseEntry = HouseUserData & { id: string };
+
+/** Additions and removals of a lineage correction's people, by kind. */
+export type LineageChanges = Partial<Record<keyof LineageOverrides, { added: string[]; removed: string[] }>>;
+
+const LINEAGE_KINDS: readonly (keyof LineageOverrides)[] = ['founders', 'notCarriers'];
 
 export interface ChangePacketMeta {
     baseExportId: string;
@@ -133,6 +154,69 @@ function diffKeyed<T>(base: Record<string, T>, current: Record<string, T>): Keye
     return { changed, removedKeys };
 }
 
+/** The houses' entries keyed by their house, each with its id. */
+function houseEntries(houses: StromData['houses']): Record<string, HouseEntry> {
+    const out: Record<string, HouseEntry> = {};
+    for (const [id, entry] of Object.entries(houses ?? {})) out[id] = { ...entry, id };
+    return out;
+}
+
+/** The lists of people keyed by their id. */
+function listsById(lists: PersonList[] | undefined): Record<string, PersonList> {
+    const out: Record<string, PersonList> = {};
+    for (const list of lists ?? []) out[list.id] = list;
+    return out;
+}
+
+/** The lineages' corrections the sender added or took back. */
+function diffLineage(base: LineageOverrides | undefined, current: LineageOverrides | undefined): LineageChanges {
+    const out: LineageChanges = {};
+    for (const kind of LINEAGE_KINDS) {
+        const b = new Set(base?.[kind] ?? []);
+        const c = new Set(current?.[kind] ?? []);
+        const added = [...c].filter(id => !b.has(id));
+        const removed = [...b].filter(id => !c.has(id));
+        if (added.length || removed.length) out[kind] = { added, removed };
+    }
+    return out;
+}
+
+/** A lineage's corrections with the packet's applied (set operations: a correction made here as well stays once). */
+function applyLineage(current: LineageOverrides | undefined, changes: LineageChanges): LineageOverrides | undefined {
+    const out: LineageOverrides = {};
+    for (const kind of LINEAGE_KINDS) {
+        const ids = new Set(current?.[kind] ?? []);
+        for (const id of changes[kind]?.removed ?? []) ids.delete(id);
+        for (const id of changes[kind]?.added ?? []) ids.add(id);
+        if (ids.size) out[kind] = [...ids];
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+const emptyChanges = (c: EntityChanges<unknown> | undefined): boolean =>
+    !c || (c.added.length === 0 && c.changed.length === 0 && c.removedIds.length === 0);
+
+/** The houses back as StromData keeps them (without the entries' ids); undefined when none. */
+function housesOf(entries: Record<string, HouseEntry>): StromData['houses'] {
+    const out: Record<string, HouseUserData> = {};
+    for (const [key, { id: _id, ...entry }] of Object.entries(entries)) if (Object.keys(entry).length) out[key] = entry;
+    return Object.keys(out).length ? out as Record<HouseId, HouseUserData> : undefined;
+}
+
+/** The lists in the current order, the new ones after them in the packet's order; undefined when none. */
+function listsOf(order: PersonList[] | undefined, byId: Record<string, PersonList>, added: PersonList[]): PersonList[] | undefined {
+    const out: PersonList[] = [];
+    const seen = new Set<string>();
+    for (const list of [...(order ?? []), ...added]) {
+        const now = byId[list.id];
+        if (!now || seen.has(list.id)) continue;
+        out.push(now);
+        seen.add(list.id);
+    }
+    for (const [id, list] of Object.entries(byId)) if (!seen.has(id)) out.push(list);
+    return out.length ? out : undefined;
+}
+
 /** Order-independent signature of a surname group (for comparing groups). */
 function surnameGroupSig(group: string[]): string {
     return [...group].map(n => n.trim().toLowerCase()).sort().join('|');
@@ -154,6 +238,9 @@ export function buildChangePacket(base: StromData, current: StromData, meta: Cha
         Object.keys(places.changed).length > 0 || places.removedKeys.length > 0 || surnameVariants.length > 0;
     const media = diffCollection(base.media ?? {}, current.media ?? {});
     const hasMedia = media.added.length > 0 || media.changed.length > 0 || media.removedIds.length > 0;
+    const houses = diffCollection(houseEntries(base.houses), houseEntries(current.houses));
+    const lineage = diffLineage(base.lineageOverrides, current.lineageOverrides);
+    const personLists = diffCollection(listsById(base.personLists), listsById(current.personLists));
     return {
         kind: 'strom-changes',
         formatVersion: hasMedia ? 3 : hasRegistryChanges ? 2 : 1,
@@ -166,6 +253,9 @@ export function buildChangePacket(base: StromData, current: StromData, meta: Cha
         sources: diffCollection(base.sources ?? {}, current.sources ?? {}),
         ...(hasMedia ? { media } : {}),
         ...(hasRegistryChanges ? { places, surnameVariants } : {}),
+        ...(emptyChanges(houses) ? {} : { houses }),
+        ...(Object.keys(lineage).length ? { lineageOverrides: lineage } : {}),
+        ...(emptyChanges(personLists) ? {} : { personLists }),
     };
 }
 
@@ -229,6 +319,16 @@ export function applyChangePacket(base: StromData, packet: ChangePacket): StromD
         if (acc.surnameVariants && acc.surnameVariants.length > 0) out.surnameVariants = acc.surnameVariants;
     }
 
+    // Houses, the lineages' corrections, the lists of people (spec 166 C3): the baseline's with the packet's.
+    const houses = packet.houses ? housesOf(applyChanges(houseEntries(base.houses), packet.houses)) : base.houses;
+    if (houses && Object.keys(houses).length) out.houses = houses;
+    const lineage = packet.lineageOverrides ? applyLineage(base.lineageOverrides, packet.lineageOverrides) : base.lineageOverrides;
+    if (lineage && Object.keys(lineage).length) out.lineageOverrides = lineage;
+    const lists = packet.personLists
+        ? listsOf(base.personLists, applyChanges(listsById(base.personLists), packet.personLists), packet.personLists.added)
+        : base.personLists;
+    if (lists?.length) out.personLists = lists;
+
     // A packet of an older app carries its files on its persons (data v23).
     moveLegacyAttachments(out);
     pruneMedia(out);
@@ -251,9 +351,14 @@ export function isEmptyPacket(packet: ChangePacket): boolean {
     const placesEmpty = !packet.places
         || (Object.keys(packet.places.changed).length === 0 && packet.places.removedKeys.length === 0);
     const surnamesEmpty = !packet.surnameVariants || packet.surnameVariants.length === 0;
+    const lineageEmpty = !packet.lineageOverrides || LINEAGE_KINDS.every(k => {
+        const c = packet.lineageOverrides?.[k];
+        return !c || (c.added.length === 0 && c.removed.length === 0);
+    });
     return empty(packet.persons) && empty(packet.partnerships) && empty(packet.sources)
         && (!packet.media || empty(packet.media))
-        && placesEmpty && surnamesEmpty;
+        && placesEmpty && surnamesEmpty
+        && emptyChanges(packet.houses) && lineageEmpty && emptyChanges(packet.personLists);
 }
 
 // ==================== RECIPIENT-SIDE SUMMARY & DIRECT APPLY ====================
@@ -284,6 +389,12 @@ export interface PacketSummary {
     mediaCount: number;
     placeCount: number;
     surnameGroupCount: number;
+    /** Houses whose entry the packet adds, changes or removes (spec 166 C3). */
+    houseCount: number;
+    /** Lineages' corrections the packet adds or takes back. */
+    lineageCount: number;
+    /** Lists of people the packet adds, changes or removes. */
+    listCount: number;
     hasEffect: boolean;
 }
 
@@ -376,14 +487,26 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
 
     const surnameGroupCount = diffSurnameVariants(current.surnameVariants ?? [], packet.surnameVariants ?? []).length;
 
+    // Houses, the lineages' corrections and the lists as Accept leaves them against what is here now.
+    const changedCount = <T>(before: Record<string, T>, now: Record<string, T>): number => {
+        let n = 0;
+        for (const [id, x] of Object.entries(now)) if (!before[id] || !same(before[id], x)) n++;
+        return n + Object.keys(before).filter(id => !(id in now)).length;
+    };
+    const houseCount = changedCount(houseEntries(current.houses), houseEntries(after.houses));
+    const lineageChanges = diffLineage(current.lineageOverrides, after.lineageOverrides);
+    const lineageCount = LINEAGE_KINDS.reduce((n, k) => n + (lineageChanges[k]?.added.length ?? 0) + (lineageChanges[k]?.removed.length ?? 0), 0);
+    const listCount = changedCount(listsById(current.personLists), listsById(after.personLists));
+
     const hasEffect = newPersons.length > 0 || modifiedPersons.length > 0 || removedPersonCount > 0
         || newPartnershipCount > 0 || modifiedPartnershipCount > 0 || removedPartnershipCount > 0
-        || sourceChangeCount > 0 || placeCount > 0 || surnameGroupCount > 0;
+        || sourceChangeCount > 0 || placeCount > 0 || surnameGroupCount > 0
+        || houseCount > 0 || lineageCount > 0 || listCount > 0;
 
     return {
         newPersons, modifiedPersons, removedPersonCount,
         newPartnershipCount, modifiedPartnershipCount, removedPartnershipCount,
-        sourceChangeCount, mediaCount, placeCount, surnameGroupCount, hasEffect,
+        sourceChangeCount, mediaCount, placeCount, surnameGroupCount, houseCount, lineageCount, listCount, hasEffect,
     };
 }
 
@@ -439,6 +562,21 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
         };
         for (const group of packet.surnameVariants) acc.surnameVariants = addSurnameGroup(acc, group);
         if (acc.surnameVariants && acc.surnameVariants.length > 0) out.surnameVariants = acc.surnameVariants;
+    }
+
+    // Houses and lists per field (a location kept home stays here); the lineages' corrections as set operations.
+    if (packet.houses) {
+        const houses = housesOf(applyThreeWay(houseEntries(out.houses), packet.houses, base?.houses ? houseEntries(base.houses) : undefined));
+        if (houses) out.houses = houses; else delete out.houses;
+    }
+    if (packet.lineageOverrides) {
+        const lineage = applyLineage(out.lineageOverrides, packet.lineageOverrides);
+        if (lineage) out.lineageOverrides = lineage; else delete out.lineageOverrides;
+    }
+    if (packet.personLists) {
+        const byId = applyThreeWay(listsById(out.personLists), packet.personLists, base?.personLists ? listsById(base.personLists) : undefined);
+        const lists = listsOf(out.personLists, byId, packet.personLists.added);
+        if (lists) out.personLists = lists; else delete out.personLists;
     }
 
     reconcileRelations(out);

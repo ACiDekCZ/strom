@@ -11,7 +11,8 @@
  * 2. "Leave out the living" as the kind leaves them out: a file without them
  *    and their links, a drawing with blank stand-ins, a text written from the
  *    tree without them (omitLivingForText), a list of names naming them as
- *    "Hide names" does;
+ *    "Hide names" does; a file's lists of people naming them as the file
+ *    does (protectTreeLists, spec 166 C3);
  * 3. the research's texts naming the protected living no more than the output
  *    does (protectResearchRefs, spec 163 K1.4), a cut not even the living of
  *    the tree outside it;
@@ -27,7 +28,7 @@ import {
     omitLivingForText, privacyMarkFor, privacyMarkJson, stripResearchWork, textPrivacyMode,
     type LivingPrivacyOptions, type PrivacyMode,
 } from './privacy.js';
-import { protectResearchRefs } from './gift-research-trace.js';
+import { livingNames, protectResearchRefs } from './gift-research-trace.js';
 
 /** An output that leaves the tree. */
 export type OutputKind =
@@ -127,6 +128,24 @@ export function livingIdsOf(data: StromData, year: number): Set<PersonId> {
 }
 
 /**
+ * The lists of people of a protected file (`out`, `source` before the
+ * protection; mutates `out`): a list's name and the person its rule is about
+ * name the living as the file does. (People left out are out of the lists and
+ * the lineages' corrections already: omitLivingPersons keeps them for the
+ * people who stay.)
+ */
+function protectTreeLists(out: StromData, source: StromData, omittedLabel: string): void {
+    if (!out.personLists?.length) return;
+    const scrub = livingNames(out, source, omittedLabel);
+    out.personLists = out.personLists.map(list => {
+        const rule = list.rule;
+        const named = rule && (rule.kind === 'ancestors' || rule.kind === 'descendants') && rule.personName
+            ? { ...rule, personName: scrub(rule.personName) } : rule;
+        return { ...list, name: scrub(list.name), ...(named ? { rule: named } : {}) };
+    });
+}
+
+/**
  * `data` protected for the output `kind` under `mode` (OUTPUT_STEPS): a new
  * tree, `data` untouched.
  */
@@ -159,6 +178,8 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     }
     // 2. A text without the living (judged on `data`: judged again on a tree without them, a parent dated only by a living child would count as living).
     if (mode === 'omit' && steps.omit === 'textNames') out = omitLivingForText(out, livingNow());
+    // 2b. A file's lists of people name the living as the file does (spec 166 C3).
+    if (steps.omit === 'file' && mode !== 'full') protectTreeLists(out, data, S.giftTree.trace.omitted);
     // 3. The research's texts.
     if (steps.researchRefs === 'always' || (steps.researchRefs === 'protected' && mode !== 'full')) {
         const whole = opts.whole && opts.whole !== data ? opts.whole : null;
