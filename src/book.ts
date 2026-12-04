@@ -15,6 +15,7 @@ import { applyLivingPrivacy, inferBirthUpperBounds, isLivingPerson, isRecentPers
 import { stripMedia } from './attachments.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { getStringsForLang } from './strings.js';
+import { protectResearchRefs } from './gift-research-trace.js';
 import { researchOpenSvg } from './history-symbols.js';
 import { researchLinkMark } from './research-link.js';
 import { proseHtml } from './story-text.js';
@@ -193,7 +194,9 @@ function protectedBookTree(data: StromData, opts: BookOptions, year: number, liv
         const S = getStringsForLang(opts.lang);
         for (const id of living) { const p = tree.persons[id]; if (p) p.firstName = S.privacy.livingPerson; }
     }
-    return omit ? omitLivingForText(tree, living) : tree;
+    const out = omit ? omitLivingForText(tree, living) : tree;
+    // The research of the deceased names the protected living no more than the book does (spec 163 K1.4), as in Save HTML.
+    return opts.privacy === 'full' ? out : protectResearchRefs(out, data, getStringsForLang(opts.lang).giftTree.trace.omitted);
 }
 
 /** The tree without the living a book under "Leave out the living" tells (its families, lineages, people). */
@@ -223,8 +226,7 @@ function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model:
         return { title, period: protectedPeriod(tree, model) };
     }
     // A house's name after the farm stays out under privacy where people of the last ~100 years lived (spec 030 §10).
-    const titleData = ((opts.selection.kind === 'ancestors' || opts.selection.kind === 'descendants')
-        && living.has(opts.selection.person) || opts.selection.kind === 'house') && opts.privacy !== 'full' ? tree : data;
+    const titleData = (start && living.has(start) || opts.selection.kind === 'house') && opts.privacy !== 'full' ? tree : data;
     const title = autoBookTitle(titleData, opts.selection, opts.lang, { ...(titleData === data ? { index } : {}), ...(treeName ? { treeName } : {}) });
     return { title, period: protectedPeriod(tree, model) };
 }

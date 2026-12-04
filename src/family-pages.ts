@@ -556,7 +556,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     };
     // Ancestors without a depth: the dialog's default (§4.1).
     if (spec.kind === 'ancestors' && spec.generations == null) spec = { ...spec, generations: PAGE_SET_ANCESTOR_GENERATIONS };
-    const prot = protectPersonPageTree(data, options.privacy, options.now);
+    const prot = protectPersonPageTree(data, options.privacy, options.now, options.lang);
     if (!options.stories) {
         // Without stories: the protected copy loses them (the tree itself is untouched).
         for (const [id, p] of Object.entries(prot.tree.persons)) if (p.story) prot.tree.persons[id as PersonId] = { ...p, story: undefined };

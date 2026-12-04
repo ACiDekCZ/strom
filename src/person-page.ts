@@ -16,6 +16,7 @@ import { mediaSourceId, personMedia, personMediaById, placePersonId } from './me
 import { unionPhotoCaption } from './union-photo.js';
 import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo, FactStatus } from './types.js';
 import { applyLivingPrivacy, stripResearchWork, isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForText, textPrivacyMode } from './privacy.js';
+import { protectResearchRefs } from './gift-research-trace.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
 import { kinPointHtml, kinCoupleEventHtml, kinNamesHtml, twinNames, type KinRowCtx } from './chronology-kin.js';
 import {
@@ -583,7 +584,7 @@ function sortByBirth(ids: readonly PersonId[], tree: StromData): PersonId[] {
 // ─── Preparing the data ─────────────────────────────────────────────────────
 
 /** Protect the whole tree once: privacy of living people, then no research workshop. */
-export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: Date): ProtectedPersonPageTree {
+export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: Date, lang?: Language): ProtectedPersonPageTree {
     // Pages are text: "Leave out the living" leaves them out (spec 151 P2, story 4), named as "Hide names"
     // names the living, should anything still name one.
     const privacy = textPrivacyMode(mode);
@@ -596,7 +597,9 @@ export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: D
     // Only the living lose sources, excerpts and attachments (K2.7), as in the family book.
     const protectedTree = applyLivingPrivacy(data, privacy, year, { keepDeceasedSources: true });
     const omit = mode === 'omit';
-    const tree = omit ? omitLivingForText(protectedTree, living) : protectedTree;
+    let tree = omit ? omitLivingForText(protectedTree, living) : protectedTree;
+    // The research of the deceased names the protected living no more than the page does (spec 163 K1.4), as in Save HTML.
+    if (privacy !== 'full') tree = protectResearchRefs(tree, data, getStringsForLang(lang ?? getCurrentLanguage()).giftTree.trace.omitted);
     const drafts = new Set<PersonId>();
     for (const p of Object.values(tree.persons)) if (p.story?.draft) drafts.add(p.id);
     stripResearchWork(tree);
@@ -647,7 +650,7 @@ function participantIds(list: readonly EventParticipant[] | undefined): PersonId
  */
 export function preparePersonPageData(data: StromData, opts: PersonPageOptions, ctx: PersonPageContext = {}): PersonPageData {
     const prot = ctx.protected && (ctx.protected.omit ? 'omit' : ctx.protected.privacy) === opts.privacy
-        ? ctx.protected : protectPersonPageTree(data, opts.privacy, opts.now);
+        ? ctx.protected : protectPersonPageTree(data, opts.privacy, opts.now, opts.lang);
     const full = prot.tree;
     const id = opts.personId;
     const S = getStringsForLang(opts.lang);
