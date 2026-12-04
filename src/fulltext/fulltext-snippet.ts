@@ -55,7 +55,10 @@ export function snippet(text: string, toks: readonly FtToken[], max = FT_SNIPPET
     const ranges = matchRanges(text, toks);
     const len = text.length;
     let from = 0;
-    if (ranges.length) {
+    // A text that fits whole is shown whole (a title, a short note): never cut before its match.
+    if (len <= max) {
+        while (from < len && /\s/.test(text[from])) from++;
+    } else if (ranges.length) {
         const first = ranges[0][0];
         const firstEnd = ranges[0][1];
         // About a third of the room before the match (the match itself fits whole when it can).

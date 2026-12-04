@@ -34698,7 +34698,7 @@ const stringsDE: StringsType = {
                 occupation: 'Beruf', text: 'Text', title: 'Titel', note: 'Notiz', transcript: 'Abschrift', repository: 'Archiv',
                 callNumber: 'Signatur', caption: 'Ausschnitt', mediaNote: 'Beschreibung', why: 'Grund', place: 'Ort',
                 address: 'Haus / Adresse', cause: 'Ursache',
-                what: 'was', question: 'Frage', story: 'Erzählung', timeline: 'Geschichte',
+                what: 'Was', question: 'Frage', story: 'Erzählung', timeline: 'Geschichte',
             },
             hypo: (id: string) => `Hypothese ${id}`,
             conflict: (id: string) => `Widerspruch ${id}`,

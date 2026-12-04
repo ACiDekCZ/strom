@@ -17,6 +17,12 @@ describe('snippet', () => {
         expect(snippet('aus Großhof bei Talvín', parseQuery('grosshof'))).toBe('aus <mark>Großhof</mark> bei Talvín');
         expect(snippet('Großhof', parseQuery('gros'))).toBe('<mark>Groß</mark>hof');
     });
+    it('shows a text that fits whole, never cut before its match', () => {
+        const title = 'Přepis: oddací matrika Čapkov 1838–1861 (Fíšek, Hrotek)';
+        expect(snippet(title, parseQuery('fisek'), title.length))
+            .toBe('Přepis: oddací matrika Čapkov 1838–1861 (<mark>Fíšek</mark>, Hrotek)');
+        expect(plain(snippet(title, parseQuery('hrotek')))).toBe(title);
+    });
     it('escapes HTML', () => {
         expect(snippet('<b>mlýn</b> & "řeka"', parseQuery('mlyn'))).toBe('&lt;b&gt;<mark>mlýn</mark>&lt;/b&gt; &amp; &quot;řeka&quot;');
     });

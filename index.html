@@ -32474,6 +32474,8 @@
         @media (max-width: 640px) {
             .person-picker-dropdown.ft-full { position: fixed; left: 0 !important; right: 0; top: var(--ft-top, 56px) !important; bottom: max(var(--ft-bottom, 0px), var(--bottom-bar-h, 0px)) !important; height: auto !important; width: auto !important; min-width: 0 !important; max-width: none !important; max-height: none; border-radius: 0; border-left: 0; border-right: 0; flex-direction: column; }
             .person-picker-dropdown.ft-full.active { display: flex; }
+            /* The map's zoom block floats over the canvas (z 100): the list over the whole screen hides it. */
+            body:has(.person-picker-dropdown.ft-full.active) .control-block { visibility: hidden; }
             .person-picker-dropdown.ft-full .person-picker-list, .toolbar .person-picker-dropdown.ft-full.has-groups .person-picker-list { flex: 1 1 auto; min-height: 0; max-height: none !important; overflow-y: auto; }
             .ft-full .person-picker-head, .ft-full .person-picker-foot { flex: none; }
             .ft-full .person-picker-group { position: sticky; top: 0; z-index: 1; background: var(--surface); }

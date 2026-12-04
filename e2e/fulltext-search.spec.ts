@@ -238,6 +238,8 @@ test.describe('search of the tree on a phone (spec 165 §6)', () => {
         expect(Math.round(box.y + box.height)).toBeLessThanOrEqual(Math.round(bar ? bar.y : 844));
         const chips = picker(page).locator('.person-picker-types');
         await expect(chips).toHaveCSS('flex-wrap', 'nowrap');
+        // The map's zoom block never floats over the list.
+        await expect(page.locator('.control-block').first()).toHaveCSS('visibility', 'hidden');
         for (const row of await picker(page).locator('.person-picker-hit').all()) {
             expect(Math.round((await row.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
         }
