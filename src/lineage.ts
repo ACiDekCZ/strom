@@ -59,7 +59,7 @@ import {
 import { parseFlexDate, yearOf } from './dates.js';
 import { placeKey } from './places.js';
 import { findHouse } from './houses.js';
-import { marriagesLatestFirst } from './marriage-order.js';
+import { inBirthOrder, marriagesLatestFirst, partnersInMarriageOrder, unionsInOrder } from './marriage-order.js';
 
 /** A lineage's id: the id of the person at the top of its line. */
 export type RodId = string & { readonly __brand: 'RodId' };
@@ -191,16 +191,17 @@ export function siblingsOf(data: StromData, id: PersonId): PersonId[] {
     return [...out];
 }
 
-/** Deterministic order: birthdate as written, then id, so nothing ever wobbles. */
+/**
+ * Deterministic order: by birth as inBirthOrder reads it (the year, month and
+ * day where known, "about 1840" before 1845, those without a birth date
+ * last), then id, so nothing ever wobbles.
+ */
 export function sortByBirth(data: StromData, ids: PersonId[]): PersonId[] {
-    return ids.slice().sort((a, b) => compareByBirth(data, a, b));
+    return inBirthOrder(data, ids.slice().sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 function compareByBirth(data: StromData, a: PersonId, b: PersonId): number {
-    const ba = data.persons[a]?.birthDate ?? '9999';
-    const bb = data.persons[b]?.birthDate ?? '9999';
-    if (ba !== bb) return ba < bb ? -1 : 1;
-    return a < b ? -1 : a > b ? 1 : 0;
+    return a === b ? 0 : sortByBirth(data, [a, b])[0] === a ? -1 : 1;
 }
 
 /**
@@ -548,12 +549,10 @@ function rodFamilies(
     const out: PartnershipId[] = [];
     const seen = new Set<PartnershipId>();
     for (const id of ordered) {
-        const p = data.persons[id];
-        const unions = p.partnerships
+        // The member's unions in the order of the marriages (spec 152: set by hand, else by dates).
+        const unions = unionsInOrder(data, id)
             .map(uid => data.partnerships[uid])
-            .filter((u): u is Partnership => !!u)
-            .sort((x, y) => (x.startDate ?? '9999') < (y.startDate ?? '9999') ? -1
-                : (x.startDate ?? '9999') > (y.startDate ?? '9999') ? 1 : 0);
+            .filter((u): u is Partnership => !!u);
         for (const u of unions) {
             if (seen.has(u.id)) continue;
             const carrier = lineCarrier(data, u);
@@ -1492,12 +1491,12 @@ function makeSelection(data: StromData, memberIds: PersonId[], familyIds: Partne
     return { memberIds, spouseIds: spouses, personIds: [...memberIds, ...spouses], familyIds };
 }
 
-/** Unions with a member partner, in the members' order (each union once). */
+/** Unions with a member partner, in the members' order, each member's in the order of the marriages (each union once). */
 function unionsOfMembers(data: StromData, ordered: PersonId[]): PartnershipId[] {
     const out: PartnershipId[] = [];
     const seen = new Set<PartnershipId>();
     for (const id of ordered) {
-        for (const uid of data.persons[id]?.partnerships ?? []) {
+        for (const uid of unionsInOrder(data, id)) {
             if (data.partnerships[uid] && !seen.has(uid)) { seen.add(uid); out.push(uid); }
         }
     }
@@ -2053,7 +2052,8 @@ export function groupByRing(source: StromData | LineageIndex, personId: PersonId
     for (const [key, , ] of RING_GROUPS) {
         const list = byKey.get(key);
         if (!list?.length) continue;
-        const sorted = sortByBirth(data, list);
+        // The partners in the order of the marriages (spec 152), the others by birth.
+        const sorted = key === 'partners' ? partnersInMarriageOrder(data, personId, sortByBirth(data, list)) : sortByBirth(data, list);
         // The (a, b) of a group sets its circle; a person in it has exactly that circle.
         circle(rings.get(sorted[0])!.ring).groups.push({ key, ids: sorted });
     }

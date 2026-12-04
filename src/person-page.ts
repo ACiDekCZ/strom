@@ -38,7 +38,7 @@ import { isPendingImageUrl } from './research-image-refs.js';
 import { imageMetaOf } from './image-meta.js';
 import { imgGlyphHtml, imgStateAttr, type ImgState } from './ui/image-slot.js';
 import { nameSourceCodes, storyBasisBodyHtml, storyBasisEmpty, storyBasisHead, storyBasisShown, storyBasisWords, storyFactText } from './story-sources.js';
-import { marriageOrderClash } from './marriage-order.js';
+import { holdMarriageOrder, inBirthOrder, marriageOrderClash } from './marriage-order.js';
 import { storyProseHtml, coupleStories, coupleStoryYears, splitProseLead, partnershipsInOrder, partnershipSortKey } from './story-text.js';
 import { excerptImageUrl } from './excerpts.js';
 import { personSourceRows, lifeEventLabel, coupleEventLabelIn, PersonSourceRow } from './person-sources.js';
@@ -577,12 +577,9 @@ function utf8Length(s: string): number {
     return n;
 }
 
+/** By birth as everywhere (inBirthOrder: the year, month and day where known, "about 1840" before 1845). */
 function sortByBirth(ids: readonly PersonId[], tree: StromData): PersonId[] {
-    return [...ids].sort((a, b) => {
-        const ya = yearOf(tree.persons[a]?.birthDate) ?? Infinity;
-        const yb = yearOf(tree.persons[b]?.birthDate) ?? Infinity;
-        return ya - yb || String(a).localeCompare(String(b));
-    });
+    return inBirthOrder(tree, ids);
 }
 
 // ─── Preparing the data ─────────────────────────────────────────────────────
@@ -673,6 +670,8 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         };
     }
     const person: Person = structuredClone(src);
+    // The order of the marriages as the tree before protection has it (spec 166 C16): privacy may have taken the dates.
+    holdMarriageOrder(person, prot.lineages.data);
     // The person's own files only, at the person alone (data v24: StromData.media).
     for (const a of personMedia(full, id)) {
         if (!(isPdfAttachment(a) ? groups.pdf : groups.materials)) continue;

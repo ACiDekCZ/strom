@@ -15,7 +15,7 @@ import { PrivacyMode } from './privacy.js';
 import { getStringsForLang } from './strings.js';
 import { sourceEntryText, sourcePlaceParts } from './source-location.js';
 import { formatFlexDate, parseFlexDate, yearOf } from './dates.js';
-import { marriageOrder } from './marriage-order.js';
+import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { sortCoupleEvents } from './events.js';
 import { CitationRef, shownCitationsOn } from './citation-order.js';
 import { shownNameOrEmpty } from './person-name.js';
@@ -441,7 +441,9 @@ export function rodLineageHtml(rod: Rod, ctx: BookCtx, opts: { breakBefore?: boo
         const gen = ctx.model.rodGeneration(id);
         const name = bookName(ctx, id);
         const years = esc(bookYears(p));
-        const own = p.partnerships.filter(uid => families.has(uid)).map(uid => ctx.tree.partnerships[uid]).filter((u): u is Partnership => !!u);
+        // The member's families in the order of the marriages (spec 152), as the tree before protection has it (C16).
+        const own = unionsInOrder(ctx.tree, id, index.data).filter(uid => families.has(uid)).map(uid => ctx.tree.partnerships[uid])
+            .filter((u): u is Partnership => !!u);
         if (!own.length && diedYoung(p)) {
             const parent = index.lineParent.get(id) ?? null;
             const item = `${esc(p.firstName?.trim() || shownNameOrEmpty(p) || '?')} ${years}`;
@@ -1107,12 +1109,12 @@ export function branchPageLine(ctx: BookCtx, rootId: PersonId, memberIds: readon
     };
 }
 
-/** The unions of the line's members, each once, in the members' order. */
+/** The unions of the line's members, each once, in the members' order, each member's in the order of the marriages. */
 function lineUnions(line: PageLine, ctx: BookCtx): Partnership[] {
     const out: Partnership[] = [];
     const seen = new Set<PartnershipId>();
     for (const id of line.memberIds) {
-        for (const uid of person(ctx, id)?.partnerships ?? []) {
+        for (const uid of person(ctx, id) ? unionsInOrder(ctx.tree, id, ctx.model.index.data) : []) {
             const u = ctx.tree.partnerships[uid];
             if (u && !seen.has(uid)) { seen.add(uid); out.push(u); }
         }
@@ -1356,8 +1358,9 @@ function lineRowHtml(id: PersonId, line: PageLine, ctx: BookCtx, members: Readon
         sub += `<p class="sp-row-sub">${esc(F.childWord[gKey(p)])} · ${fam}</p>`;
     }
     if (young) sub += `<p class="sp-row-note">${esc(F.diedChild[gKey(p)])}</p>`;
-    // The valid order of the marriages (marriageOrder, spec 152), stand-in families after them.
-    const unions = marriageOrder(ctx.tree, id, { standIns: 'last' }).map(uid => ctx.tree.partnerships[uid])
+    // The valid order of the marriages (marriageOrder, spec 152), stand-in families after them; read on the
+    // tree before protection, which keeps the wedding dates privacy takes (spec 166 C16).
+    const unions = marriageOrderFrom(ctx.model.index.data, ctx.tree, id, { standIns: 'last' }).map(uid => ctx.tree.partnerships[uid])
         .filter((u): u is Partnership => !!u)
         .map(u => lineUnionHtml(u, id, ctx)).filter(Boolean);
     return `<div class="sp-row${young ? ' sp-row--young' : ''}"><p class="sp-row-main">${name}${yrs}${meta ? `<span class="sp-meta"> · ${esc(meta)}</span>` : ''}</p>`

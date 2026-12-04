@@ -16,7 +16,7 @@ import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } fro
 import { getStringsForLang, Language } from './strings.js';
 import { sourceEntryText } from './source-location.js';
 import { formatFlexDate, yearOf } from './dates.js';
-import { marriageOrder } from './marriage-order.js';
+import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
 import { surnameKey } from './surnames.js';
@@ -857,7 +857,8 @@ function otherFamiliesHtml(r: Render, page: SetPage): string {
                 if (y !== null) { from = Math.min(from, y); to = Math.max(to, y); }
             }
             const y = yearsOf(p);
-            const unions = (p.partnerships ?? []).map(uid => tree.partnerships[uid]).filter((u): u is Partnership => !!u).map(u => {
+            // The person's families in the order of the marriages (spec 152), read before protection (spec 166 C16).
+            const unions = unionsInOrder(tree, id, prot.lineages.data).map(uid => tree.partnerships[uid]).filter((u): u is Partnership => !!u).map(u => {
                 const other = u.person1Id === id ? u.person2Id : u.person1Id;
                 const o = realIn(tree, other);
                 const yr = isWedding(u) ? yearOf(u.startDate) : null;
@@ -986,10 +987,12 @@ function parentUnionOf(tree: StromData, p: Person): Partnership | undefined {
 /**
  * A person's unions with both partners recorded, in the valid order of the
  * marriages (marriageOrder, spec 152: set by hand, else by dates): "2nd
- * marriage" is the place in it.
+ * marriage" is the place in it. The order is read on `source`, the tree
+ * before protection (spec 166 C16): privacy takes wedding dates the order
+ * reads, the number stays the one of the poster's pill.
  */
-function datedUnions(tree: StromData, p: Person): Partnership[] {
-    return marriageOrder(tree, p.id).map(id => tree.partnerships[id])
+function datedUnions(tree: StromData, p: Person, source: StromData): Partnership[] {
+    return marriageOrderFrom(source, tree, p.id).map(id => tree.partnerships[id])
         .filter((u): u is Partnership => !!u && coupleOf(tree, u).length === 2);
 }
 
@@ -1081,7 +1084,7 @@ function otherMarriagesHtml(r: Render, ctx: BookCtx, u: Partnership, ps: readonl
     const F = r.S.familyPages;
     const out: string[] = [];
     for (const p of ps) {
-        const all = datedUnions(tree, p);
+        const all = datedUnions(tree, p, r.set.protectedTree.lineages.data);
         if (all.length < 2) continue;
         all.forEach((o, k) => {
             if (o.id === u.id || !r.set.familySlug.has(o.id)) return;
@@ -1190,7 +1193,7 @@ function childCardHtml(r: Render, ctx: BookCtx, c: Person): string {
     let note = '';
     if (young) note = esc(F.diedChild[gKey(c)]);
     else if (!prot) {
-        const first = datedUnions(tree, c)[0];
+        const first = datedUnions(tree, c, r.set.protectedTree.lineages.data)[0];
         const into = marriedInto(r.model.index, c.id)[0];
         if (first && r.set.familySlug.has(first.id)) {
             note = familyLinkHtml(r, first.id, `→ ${esc(F.familyRef(familyFirstNames(tree, first, r.set.options.lang)))}`);
