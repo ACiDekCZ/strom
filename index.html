@@ -11577,7 +11577,7 @@
         #export-modal.scope-view .menu-option:not([data-view-ok]) .option-desc { display: none; }
         #export-modal.scope-view .menu-option:not([data-view-ok]) .option-scope-note { display: block; }
         #export-modal.scope-view .menu-option:disabled { opacity: 0.55; cursor: default; }
-        /* A list of people (spec 084 §12): GEDCOM and the JSON backup narrowed to the list, the rest as in the view scope. */
+        /* A list of people (spec 084 §12, spec 166 N10): every format the view scope has, GEDCOM and the JSON backup with their lines for the list. */
         #export-modal.scope-list .option-desc-list { display: block; }
         #export-modal.scope-list .menu-option:has(.option-desc-list) .option-desc-tree { display: none; }
         #export-modal.scope-list .menu-option:not([data-list-ok]) .option-desc { display: none; }
@@ -41728,7 +41728,7 @@
             <div class="menu-options menu-options-grouped">
                 <div class="menu-group active-tree-only" role="group" aria-labelledby="export-group-share">
                     <div class="menu-group-title" id="export-group-share" data-i18n="exportMenu.groupShare"></div>
-                    <button class="menu-option active-tree-only" data-view-ok data-person-ok onclick="window.Strom.UI.shareFromExportDialog()">
+                    <button class="menu-option active-tree-only" data-view-ok data-list-ok data-person-ok onclick="window.Strom.UI.shareFromExportDialog()">
                         <span class="option-text">
                             <span class="option-title" data-i18n="exportMenu.share"></span>
                             <span class="option-desc option-desc-tree" data-i18n="share.menuDesc"></span>
@@ -41749,7 +41749,7 @@
                             <span class="option-title" data-i18n="fileAccess.unlink"></span>
                         </span>
                     </button>
-                    <button class="menu-option" data-view-ok data-person-ok onclick="window.Strom.UI.exportTargetTreeApp()">
+                    <button class="menu-option" data-view-ok data-list-ok data-person-ok onclick="window.Strom.UI.exportTargetTreeApp()">
                         <span class="option-text">
                             <span class="option-title" data-i18n="exportMenu.app"></span>
                             <span class="option-desc option-desc-tree" data-i18n="exportMenu.appDesc"></span>
@@ -41768,21 +41768,21 @@
                 </div>
                 <div class="menu-group active-tree-only" role="group" aria-labelledby="export-group-print">
                     <div class="menu-group-title" id="export-group-print" data-i18n="exportMenu.groupPrint"></div>
-                    <button class="menu-option active-tree-only" data-view-ok data-person-ok onclick="window.Strom.UI.posterFromExportDialog()">
+                    <button class="menu-option active-tree-only" data-view-ok data-list-ok data-person-ok onclick="window.Strom.UI.posterFromExportDialog()">
                         <span class="option-text">
                             <span class="option-title" data-i18n="exportMenu.poster"></span>
                             <span class="option-desc option-desc-tree" data-i18n="exportMenu.posterDesc"></span>
                             <span class="option-desc option-desc-person" data-i18n="exportMenu.posterPersonDesc"></span>
                         </span>
                     </button>
-                    <button class="menu-option active-tree-only" data-view-ok data-person-ok onclick="window.Strom.UI.bookFromExportDialog('book')">
+                    <button class="menu-option active-tree-only" data-view-ok data-list-ok data-person-ok onclick="window.Strom.UI.bookFromExportDialog('book')">
                         <span class="option-text">
                             <span class="option-title" data-i18n="exportMenu.book"></span>
                             <span class="option-desc option-desc-tree" data-i18n="book.menuDesc"></span>
                             <span class="option-desc option-desc-person" data-i18n="exportMenu.bookPersonDesc"></span>
                         </span>
                     </button>
-                    <button class="menu-option active-tree-only" id="export-pages-btn" data-view-ok data-person-ok onclick="window.Strom.UI.bookFromExportDialog('pages')">
+                    <button class="menu-option active-tree-only" id="export-pages-btn" data-view-ok data-list-ok data-person-ok onclick="window.Strom.UI.bookFromExportDialog('pages')">
                         <span class="option-text">
                             <span class="option-title" data-i18n="familyPages.exportPages"></span>
                             <span class="option-desc option-desc-tree" data-i18n="familyPages.menuDesc"></span>
@@ -41800,7 +41800,7 @@
                             <span class="option-desc option-desc-person" data-i18n="exportMenu.gedcomPersonDesc"></span>
                         </span>
                     </button>
-                    <button class="menu-option" data-view-ok data-person-ok onclick="window.Strom.UI.exportTargetTreeCsv()">
+                    <button class="menu-option" data-view-ok data-list-ok data-person-ok onclick="window.Strom.UI.exportTargetTreeCsv()">
                         <span class="option-text">
                             <span class="option-title" data-i18n="exportMenu.csv"></span>
                             <span class="option-desc option-desc-tree" data-i18n="exportMenu.csvDesc"></span>

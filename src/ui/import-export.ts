@@ -40,6 +40,7 @@ import {
 import { LAST_FOCUSED } from '../model-values.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { extractSubtree, scopedExportData } from '../subtree.js';
+import { setSelection } from './view-selection-ui.js';
 import { GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftCutIds, giftIslandCount, giftIslandsIn, type GiftCut, type GiftDepth } from '../gift-tree.js';
 import { giftPersonKey, loadGiftMemory } from '../gift-memory.js';
 import { openPersonPopover } from './person-popover.js';
@@ -367,7 +368,7 @@ export const importExportMethods = uiModule({
      * person's family tree), with the person the output opens on; null: the
      * whole tree.
      */
-    exportScoped(opts: { byBlood?: boolean } = {}): { kind: 'view' | 'list' | 'person'; ids: Set<PersonId>; defaultPersonId?: PersonId; name: string; extended?: boolean } | null {
+    exportScoped(opts: { byBlood?: boolean } = {}): { kind: 'view' | 'list' | 'person'; ids: Set<PersonId>; defaultPersonId?: PersonId; name: string; extended?: boolean; listId?: string } | null {
         const modal = document.getElementById('export-modal');
         if (!modal?.classList.contains('active')) return null;
         if (modal.classList.contains('scope-person') && this.exportPersonId) {
@@ -379,7 +380,7 @@ export const importExportMethods = uiModule({
             return ids.size ? { kind: 'person', ids, defaultPersonId: this.exportPersonId, name: p ? shownName(p) : '', ...(extended ? { extended } : {}) } : null;
         }
         const list = this.exportScopeList();
-        if (list) return { kind: 'list', ids: new Set(list.ids), name: listDisplayName(list.list) };
+        if (list) return { kind: 'list', ids: new Set(list.ids), name: listDisplayName(list.list), listId: list.list.id };
         if (modal.classList.contains('scope-view')) {
             const ids = TreeRenderer.getVisiblePersonIds();
             const focus = TreeRenderer.getFocusPersonId();
@@ -394,16 +395,26 @@ export const importExportMethods = uiModule({
         return loadViewLinks(treeId).filter(l => l.on).map(l => ({ hypo: l.hypo, variant: l.variant }));
     },
 
-    /** Send to a relative from the export dialog: the view as the view's branch, a person's family tree as its own scope. */
+    /** Send to a relative from the export dialog: the view as the view's branch, a person's family tree and a list (spec 166 N10) as their own scope. */
     shareFromExportDialog(): void {
         const scoped = this.exportScoped();
         this.closeExportDialog();
-        this.showShareDialog(undefined, scoped && scoped.kind !== 'list' ? scoped : undefined);
+        this.showShareDialog(undefined, scoped ?? undefined);
     },
 
-    /** The poster from the export dialog: for a person's family tree the view goes to the person first (an ancestor fan, or their tree). */
+    /**
+     * The poster from the export dialog: for a person's family tree the view goes to the person first (an ancestor fan, or their tree);
+     * a list (spec 166 N10) becomes the window's selection first, the poster of the view as it shows the list.
+     */
     posterFromExportDialog(): void {
         const scoped = this.exportScoped();
+        if (scoped?.kind === 'list' && scoped.listId) {
+            this.closeExportDialog();
+            setSelection({ kind: 'list', listId: scoped.listId }, 'list');
+            // The view draws the selection (and moves the focus to it when none of its people is drawn) before the poster reads it.
+            requestAnimationFrame(() => this.showPosterDialog());
+            return;
+        }
         if (scoped?.kind === 'person' && scoped.defaultPersonId && TreeRenderer.getFocusPersonId() !== scoped.defaultPersonId) {
             const id = scoped.defaultPersonId;
             this.closeExportDialog();
@@ -413,10 +424,12 @@ export const importExportMethods = uiModule({
         this.showPosterDialog();
     },
 
-    /** The book or the pages from the export dialog: a person's family tree as its choice, the view's people as chosen people. */
+    /** The book or the pages from the export dialog: a person's family tree and a list (spec 166 N10) as their choice, the view's people as chosen people. */
     bookFromExportDialog(output: 'book' | 'pages'): void {
         const scoped = this.exportScoped();
-        if (scoped?.kind === 'person' && scoped.defaultPersonId) {
+        if (scoped?.kind === 'list' && scoped.listId) {
+            this.openBookDialog({ kind: 'menu' }, undefined, { output, selection: { kind: 'list', listId: scoped.listId } });
+        } else if (scoped?.kind === 'person' && scoped.defaultPersonId) {
             this.openBookDialog({ kind: 'menu' }, undefined, { output, selection: { kind: 'gift', personId: scoped.defaultPersonId, depth: this.exportPersonDepth } });
         } else if (scoped?.kind === 'view') {
             this.openBookDialog({ kind: 'menu' }, undefined, { output, selection: { kind: 'persons', ids: [...scoped.ids] }, personsBook: true });
@@ -585,15 +598,17 @@ export const importExportMethods = uiModule({
         // Show export password dialog
         this.showExportPasswordDialog(async (password: string | null) => {
             const { AppExporter } = await import('../export.js');
-            if (scoped && scoped.kind !== 'list') {
+            if (scoped) {
                 const treeName = TreeManager.getTreeMetadata(treeId)?.name || 'Family Tree';
                 const data = scopedExportData(DataManager.getData(), scoped);
-                const stem = scoped.kind === 'person' ? `${safeFileName(treeName, 'family-tree')}-${safeFileName(scoped.name, 'person')}` : safeFileName(treeName, 'family-tree');
+                // A person's family tree and a list (spec 166 N10) by their name, as their JSON backup and GEDCOM.
+                const stem = scoped.kind === 'person' ? `${safeFileName(treeName, 'family-tree')}-${safeFileName(scoped.name, 'person')}`
+                    : scoped.kind === 'list' ? `${safeFileName(treeName, 'family-tree')}-${safeFileName(scoped.name, 'list')}` : safeFileName(treeName, 'family-tree');
                 await AppExporter.exportFocusAsApp(data, `strom-${stem}.html`, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { treeName, trackTreeId: treeId, viewMode: this.readExportViewMode(), whole: DataManager.getData() });
                 return;
             }
             await AppExporter.exportApp(treeId, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { viewMode: this.readExportViewMode() });
-        }, false, { format: 'html', treeId, ...(scoped && scoped.kind !== 'list' ? { scopeIds: scoped.ids } : {}) });
+        }, false, { format: 'html', treeId, ...(scoped ? { scopeIds: scoped.ids } : {}) });
     },
 
     /**
@@ -691,7 +706,7 @@ export const importExportMethods = uiModule({
             const stored = await storedTreeForExport(treeId);
             const metadata = TreeManager.getTreeMetadata(treeId);
             if (!stored) return;
-            const data: StromData = scoped && scoped.kind !== 'list' ? scopedExportData(stored, scoped) : stored;
+            const data: StromData = scoped ? scopedExportData(stored, scoped) : stored;
 
             // The deceased keep their sources under every mode (spec 151 §12).
             const filtered = protectForOutput(data, this.readExportPrivacyMode(), 'csv');
@@ -702,11 +717,12 @@ export const importExportMethods = uiModule({
             a.href = url;
             a.download = scoped?.kind === 'person'
                 ? `${safeFileName(metadata?.name, 'family-tree')}-${safeFileName(scoped.name, 'person')}.csv`
-                : `${safeFileName(metadata?.name, 'family-tree')}.csv`;
+                : scoped?.kind === 'list' ? `${safeFileName(metadata?.name, 'family-tree')}-${safeFileName(scoped.name, 'list')}.csv`
+                    : `${safeFileName(metadata?.name, 'family-tree')}.csv`;
             a.click();
             URL.revokeObjectURL(url);
             return a.download;
-        }, false, { passwordless: true, format: 'csv', treeId, ...(scoped && scoped.kind !== 'list' ? { scopeIds: scoped.ids } : {}) });
+        }, false, { passwordless: true, format: 'csv', treeId, ...(scoped ? { scopeIds: scoped.ids } : {}) });
     },
 
     /**

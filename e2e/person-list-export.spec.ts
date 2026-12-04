@@ -4,7 +4,8 @@
  * the dialog Export on the list; the dialog's third scope List of people
  * with its list (remembered, a list gone falls back to the whole tree),
  * GEDCOM and the JSON backup narrowed to the list's people (the lists in
- * the file narrowed too), the other formats disabled; the Table's export in
+ * the file narrowed too), the book, the pages, CSV, sending and the poster
+ * taking the list as the view scope does (spec 166 N10); the Table's export in
  * a work list's scope with # and Done; a phone. Invented names only; the
  * clock is fixed.
  */
@@ -130,14 +131,19 @@ test.describe('Export of a list: a computer', () => {
         await expect(m.locator('#export-list-select')).toHaveValue(await listId(page, 'Letters to write'));
         await expect(m.locator('#export-list-select option:checked')).toHaveText('Letters to write · 3 people');
         await expect(m.locator('#export-list-kind svg')).toHaveCount(1);
-        // GEDCOM and the backup narrowed to the list; the rest export the whole tree only.
+        // GEDCOM and the backup narrowed to the list with their lines; every format of the view scope offered (spec 166 N10),
+        // linking a file (the whole tree) not.
         await expect(m.locator('#export-gedcom-btn')).toBeEnabled();
         await expect(m.locator('#export-gedcom-btn .option-desc:visible')).toHaveText('The people of the list and the families between them');
         await expect(m.locator('#export-backup-btn .option-desc:visible')).toHaveText('The tree’s data narrowed to the people of the list');
-        const poster = m.locator('.menu-option', { hasText: 'Poster' });
-        await expect(poster).toBeDisabled();
-        await expect(poster.locator('.option-desc:visible')).toHaveText('This format exports the whole tree');
-        await expect(m.locator('.menu-option', { hasText: 'App with data' })).toBeDisabled();
+        for (const format of ['Send to a relative', 'App with data', 'Poster', 'Family book', 'Linked pages', 'Person table (CSV)']) {
+            await expect(m.locator('.menu-option', { hasText: format }).first()).toBeEnabled();
+        }
+        const link = m.locator('.menu-option', { hasText: 'Link to a file' });
+        if (await link.isVisible()) {
+            await expect(link).toBeDisabled();
+            await expect(link.locator('.option-desc:visible')).toHaveText('This format exports the whole tree');
+        }
 
         await m.locator('#export-gedcom-btn').click();
         const ged = await confirmExport(page);
@@ -185,6 +191,62 @@ test.describe('Export of a list: a computer', () => {
         await expect(m.locator('.export-scope .segment-btn[data-scope="tree"]')).toHaveAttribute('aria-checked', 'true');
         await expect(m.locator('#export-list-pick')).toBeHidden();
         await expect(m.locator('.menu-option', { hasText: 'Poster' })).toBeEnabled();
+    });
+
+    test('the dialog Export\'s List of people goes to the book, the pages, CSV, sending and the poster as the view does (spec 166 N10)', async ({ page }) => {
+        await family(page);
+        const letters = await listId(page, 'Letters to write');
+        const m = exportModal(page);
+        const openOnList = async () => {
+            await page.evaluate((id) => window.Strom.UI.showExportDialogForList(id), letters);
+            await expect(m.locator('#export-scope-list')).toHaveAttribute('aria-checked', 'true');
+        };
+
+        // The book: the kind List of people with the list.
+        await openOnList();
+        await m.locator('.menu-option', { hasText: 'Family book' }).click();
+        const book = page.locator('#book-modal');
+        await expect(book).toHaveClass(/active/);
+        await expect(book.locator('input[name="book-kind"][value="list"]')).toBeChecked();
+        await expect(book.locator('#book-list')).toHaveValue(letters);
+        await expect(book.locator('.book-list-n')).toHaveText('3 people');
+        await page.evaluate(() => window.Strom.UI.closeBookDialog());
+        // The pages the same.
+        await openOnList();
+        await m.locator('#export-pages-btn').click();
+        await expect(book).toHaveClass(/active/);
+        await expect(book.locator('input[name="book-kind"][value="list"]')).toBeChecked();
+        await page.evaluate(() => window.Strom.UI.closeBookDialog());
+
+        // CSV: the list's people only, the living (Tamsel, 1921) protected as the Settings' default says.
+        await openOnList();
+        await m.locator('.menu-option', { hasText: 'Person table (CSV)' }).click();
+        const pwd = page.locator('#export-password-modal');
+        await expect(pwd).toBeVisible();
+        await expect(pwd.locator('#export-privacy-section[data-pending]')).toHaveCount(0);
+        const [csv] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+        expect(csv.suggestedFilename()).toBe('varnholm-letters-to-write.csv');
+        const text = readFileSync((await csv.path())!, 'utf-8');
+        for (const name of ['Corvin', 'Yselda']) expect(text).toContain(name);
+        for (const name of ['Tamsel', 'Quillon', 'Wendrel', 'Ilvara']) expect(text).not.toContain(name);
+
+        // Sending: the list as its own choice of what to send.
+        await openOnList();
+        await m.locator('.menu-option', { hasText: 'Send to a relative' }).click();
+        const share = page.locator('#share-modal');
+        await expect(share).toHaveClass(/active/);
+        await expect(share.locator('#share-scope')).toHaveValue('person');
+        await expect(share.locator('#share-scope option:checked')).toHaveText('List “Letters to write”');
+        await page.evaluate(() => window.Strom.UI.closeShareDialog());
+
+        // The poster: the list becomes the window's selection, the poster of the view.
+        await openOnList();
+        await m.locator('.menu-option', { hasText: 'Poster' }).click();
+        await expect(page.locator('#poster-modal')).toHaveClass(/active/);
+        expect(await page.evaluate(() => {
+            const S = window.Strom;
+            return (S.SettingsManager.getSelectionForTree(S.DataManager.getCurrentTreeId()) as { ref: Record<string, unknown> } | null)?.ref ?? null;
+        })).toEqual({ kind: 'list', listId: letters });
     });
 
     test('the Table\'s export in a work list\'s scope writes # and Done first', async ({ page }) => {

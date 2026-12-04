@@ -47,8 +47,8 @@ export const shareUiMethods = uiModule({
     pendingChangePacket: null as import('../share-diff.js').ChangePacket | null,
     /** The baseline the pending packet was built against (for the merge path). */
     pendingChangePacketBase: null as StromData | null,
-    /** The person's family tree the share dialog sends (opened from Export's person scope, spec 093 §10). */
-    sharePersonScope: null as { ids: Set<PersonId>; defaultPersonId?: PersonId; name: string } | null,
+    /** The person's family tree (Export's person scope, spec 093 §10) or the list (its list scope, spec 166 N10) the share dialog sends. */
+    sharePersonScope: null as { kind: 'person' | 'list'; ids: Set<PersonId>; defaultPersonId?: PersonId; name: string } | null,
     /** The protection of the living the share dialog has (spec 151 §3): the Settings' default until chosen by hand. */
     sharePrivacyMode: 'initials' as PrivacyMode,
     sharePrivacyTouched: false,
@@ -63,8 +63,9 @@ export const shareUiMethods = uiModule({
         const modal = document.getElementById('share-modal');
         if (!modal) return;
         this.shareReplyToExportId = replyToExportId ?? null;
-        // A person's family tree from the export dialog (spec 093 §10): its own choice of what to send.
-        this.sharePersonScope = scoped?.kind === 'person' ? { ids: new Set(scoped.ids), defaultPersonId: scoped.defaultPersonId, name: scoped.name } : null;
+        // A person's family tree (spec 093 §10) or a list (spec 166 N10) from the export dialog: its own choice of what to send.
+        this.sharePersonScope = scoped?.kind === 'person' || scoped?.kind === 'list'
+            ? { kind: scoped.kind, ids: new Set(scoped.ids), ...(scoped.defaultPersonId ? { defaultPersonId: scoped.defaultPersonId } : {}), name: scoped.name } : null;
 
         const nameInput = document.getElementById('share-sender-name') as HTMLInputElement | null;
         if (nameInput) nameInput.value = SettingsManager.getSenderName();
@@ -82,7 +83,8 @@ export const shareUiMethods = uiModule({
         if (personOpt) {
             personOpt.hidden = !this.sharePersonScope;
             personOpt.disabled = !this.sharePersonScope;
-            personOpt.textContent = this.sharePersonScope ? strings.exportMenu.personShare(this.sharePersonScope.name) : '';
+            const own = this.sharePersonScope;
+            personOpt.textContent = !own ? '' : own.kind === 'list' ? strings.exportMenu.listShare(own.name) : strings.exportMenu.personShare(own.name);
         }
         if (scope) scope.value = this.sharePersonScope ? 'person' : scoped?.kind === 'view' ? 'branch' : 'whole';
         // Reveal "send only changes" only when a baseline exists for this tree.
@@ -226,7 +228,7 @@ export const shareUiMethods = uiModule({
                     const treeName = TreeManager.getActiveTreeMetadata()?.name || 'Family Tree';
                     if (focusedData) {
                         const safe = treeName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                        const stem = person ? `${safe || 'strom'}-${safeFileName(person.name, 'person')}` : safe || 'strom';
+                        const stem = person ? `${safe || 'strom'}-${safeFileName(person.name, person.kind)}` : safe || 'strom';
                         await AppExporter.exportFocusAsApp(focusedData, `${stem}-share.html`, password, privacyMode, false,
                             { ...share, treeName, trackTreeId: treeId, whole: DataManager.getData() });
                     }
