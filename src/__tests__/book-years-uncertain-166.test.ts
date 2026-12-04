@@ -138,3 +138,14 @@ describe('the book\'s chronology keeps the estimates (spec 166 C19, X2 §2)', ()
         expect(peter).toContain('<span class="pp-y"><span class="pp-yr"><small>um</small><b>1829</b></span></span>');
     });
 });
+
+describe('the life chart\'s lines keep the estimate of a death (spec 166 C19, X2 §3)', () => {
+    it('"Lisandra · † <1850", a line going on "Jorinde · † >1880 →"', () => {
+        const html = buildFamilyBook(quastTree(), { ...defaultBookOptions('de'), privacy: 'full' }, ENV);
+        const at = html.indexOf('Brunhart Quastlinger</');
+        const chart = html.slice(html.indexOf('pp-ch-', at), html.indexOf('class="pp-seg', at));
+        expect(chart).toContain('<span class="pp-ch-lb">Lisandra · † &lt;1850</span>');
+        expect(chart).toContain('<span class="pp-ch-lb">Jorinde · † &gt;1880 →</span>');
+        expect(chart).not.toContain('† 1850');
+    });
+});

@@ -88,6 +88,8 @@ export interface ChartLine {
     /** The end of the line (death); missing: the life goes on past the axis or is unknown. */
     to?: number;
     deathYear?: number;
+    /** The death year as shown, its uncertainty kept ("<1850", ">1950"; spec 166 C19). */
+    deathLabel?: string;
     /** A child who died in childhood (under 15): age in whole years. */
     childAge?: number;
     /** The start is only the first known point (an undated union: the first common child's birth): it fades in. */
@@ -332,7 +334,7 @@ export function lifeChartInput(tree: StromData, personId: PersonId, opts: LifeCh
         const parted = x.u.status === 'divorced' || x.u.status === 'separated' ? chartDate(x.u.endDate, true) : undefined;
         const split = parted && parted.at > from && (!d || parted.at < d.at) ? parted.at : undefined;
         lines.push({ kind: 'partner', name: x.other.firstName?.trim() || '', from,
-            ...(split !== undefined ? { to: split, fadeEnd: true } : d ? { to: d.at, deathYear: d.year } : {}),
+            ...(split !== undefined ? { to: split, fadeEnd: true } : d ? { to: d.at, deathYear: d.year, ...(d.label ? { deathLabel: d.label } : {}) } : {}),
             ...(fade ? { fadeStart: true } : {}),
             anchor: fade ? anchorOf(p => p.kind === 'child' && !!p.relatedId && x.u.childIds.includes(p.relatedId as PersonId))
                 : anchorOf(p => p.kind === 'marriage' && p.partnershipId === x.u.id) });
@@ -347,7 +349,7 @@ export function lifeChartInput(tree: StromData, personId: PersonId, opts: LifeCh
         const d = chartDate(c.deathDate, true);
         const age = d ? Math.max(0, Math.floor(d.at - b!.at)) : undefined;
         lines.push({ kind: 'child', name: c.firstName?.trim() || '', from: b!.at,
-            ...(d ? { to: d.at, deathYear: d.year } : {}),
+            ...(d ? { to: d.at, deathYear: d.year, ...(d.label ? { deathLabel: d.label } : {}) } : {}),
             ...(age !== undefined && age < CHILDHOOD ? { childAge: age } : {}),
             anchor: anchorOf(p => p.kind === 'child' && p.relatedId === c.id) });
     }
@@ -654,10 +656,10 @@ function lineRow(l: ChartLine, input: LifeChartInput, S: CS, xpx: (y: number) =>
         // The life goes on past the axis: to the right edge, fading out.
         to = input.end;
         cls += ' pp-ch-ln--on';
-        label = narrow || l.deathYear === undefined ? `${l.name} →` : `${l.name} · † ${l.deathYear} →`;
+        label = narrow || l.deathYear === undefined ? `${l.name} →` : `${l.name} · † ${l.deathLabel ?? l.deathYear} →`;
     } else {
         to = l.to;
-        label = narrow || l.deathYear === undefined ? l.name : `${l.name} · † ${l.deathYear}`;
+        label = narrow || l.deathYear === undefined ? l.name : `${l.name} · † ${l.deathLabel ?? l.deathYear}`;
     }
     if (l.fadeStart) cls += ' pp-ch-ln--fs';
     const left = xpx(from);
