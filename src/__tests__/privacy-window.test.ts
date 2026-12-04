@@ -18,7 +18,7 @@ import {
 } from '../ui/family-pages-ui.js';
 import { personPageMethods } from '../ui/person-page-ui.js';
 import {
-    PERSON_PAGE_ALL_GROUPS, buildPersonPageBody, preparePersonPageData, personPageExportPrivacy, type PersonPageOptions,
+    PERSON_PAGE_ALL_GROUPS, buildPersonPageBody, preparePersonPageData, personPageExportPrivacy, rememberedPersonPagePrivacy, type PersonPageOptions,
 } from '../person-page.js';
 
 /** A deceased grandfather and his living granddaughter (invented). */
@@ -125,6 +125,24 @@ describe('the person page\'s window and print follow the remembered choice (spec
     it('the remembered choice of saving a person page, else the Settings\' default; the pages\' own from the book', () => {
         expect(preset('minimal')).toEqual({ person: 'minimal', personOrigin: 'tree', pages: 'anonymous', pagesOrigin: 'tree' });
         expect(preset(undefined)).toEqual({ person: 'initials', personOrigin: 'settings', pages: 'anonymous', pagesOrigin: 'tree' });
+    });
+
+    it('an Initials of 3.35 nobody chose does not stand over a stricter Settings; a chosen mode does (spec 151 N11)', () => {
+        vi.spyOn(DataManager, 'getCurrentTreeId').mockReturnValue('t1' as never);
+        vi.spyOn(TreeManager, 'getPersonPageExport').mockReturnValue({ privacy: 'initials' } as never);
+        vi.spyOn(SettingsManager, 'getOutputPrivacy').mockReturnValue('anonymous');
+        const self = { windowPagesPrivacyPreset: () => ({ mode: 'anonymous' as const, origin: 'settings' as const }) };
+        expect(personPageMethods.windowPrivacyPreset.call(self as never)).toMatchObject({ person: 'anonymous', personOrigin: 'settings' });
+        expect(rememberedPersonPagePrivacy({ privacy: 'initials' }, 'anonymous')).toBeUndefined();
+        expect(rememberedPersonPagePrivacy({ privacy: 'initials' }, 'omit')).toBeUndefined();
+        // Not stricter: the entry stands (Initials over Full data of Settings, as it always did).
+        expect(rememberedPersonPagePrivacy({ privacy: 'initials' }, 'initials')).toBe('initials');
+        expect(rememberedPersonPagePrivacy({ privacy: 'initials' }, 'full')).toBe('initials');
+        // Chosen by hand, or a mode no page without the living ever wrote: the tree's choice.
+        expect(rememberedPersonPagePrivacy({ privacy: 'initials', privacyChosen: true }, 'anonymous')).toBe('initials');
+        expect(rememberedPersonPagePrivacy({ privacy: 'full' }, 'anonymous')).toBe('full');
+        expect(rememberedPersonPagePrivacy({}, 'anonymous')).toBeUndefined();
+        expect(rememberedPersonPagePrivacy(undefined, 'anonymous')).toBeUndefined();
     });
 
     it('the save dialog starts from the remembered choice, else the given default; full data without the living', () => {

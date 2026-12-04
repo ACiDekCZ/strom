@@ -32,7 +32,7 @@ import {
     PERSON_PAGE_ALL_GROUPS, PersonPageGroups, PersonPageOptions, PersonPageContext, PersonPageData,
     preparePersonPageData, protectPersonPageTree, buildPersonPageBody, buildPersonPageDocument, personPageTocItems, pdfPageCount,
     personPageFileName, estimatePersonPageSize, personPageSizeMb, personPageLivingNames, personPageTocCurrent,
-    PERSON_PAGE_DEFAULT_PRIVACY, personPageExportPrivacy, personPageChartInput, personPageFileToggles,
+    personPageExportPrivacy, rememberedPersonPagePrivacy, personPageChartInput, personPageFileToggles,
     personPageFanModel, personPageFanSvg,
 } from '../person-page.js';
 import { selectMapPlace, placeOrderKey, PlacePoint, KEY_SEP } from '../person-page-map.js';
@@ -806,7 +806,7 @@ export const personPageMethods = uiModule({
     /** The protection a new window starts with (spec 151 §5, §6). */
     windowPrivacyPreset(): WindowPrivacy {
         const treeId = DataManager.getCurrentTreeId();
-        const saved = treeId ? TreeManager.getPersonPageExport(treeId)?.privacy : undefined;
+        const saved = treeId ? rememberedPersonPagePrivacy(TreeManager.getPersonPageExport(treeId), SettingsManager.getOutputPrivacy()) : undefined;
         const pages = this.windowPagesPrivacyPreset();
         return {
             person: saved ?? SettingsManager.getOutputPrivacy(), personOrigin: saved ? 'tree' : 'settings',
@@ -1514,7 +1514,7 @@ export const personPageMethods = uiModule({
         const living = full.living.size > 0;
         const groups: PersonPageGroups = { ...PERSON_PAGE_ALL_GROUPS, ...(saved?.groups ?? {}) };
         // Remembered for this tree (personPageExport), else the Settings' default (spec 151 §6, K1.3).
-        let privacy: PrivacyMode = personPageExportPrivacy(living, saved?.privacy, SettingsManager.getOutputPrivacy());
+        let privacy: PrivacyMode = personPageExportPrivacy(living, rememberedPersonPagePrivacy(saved, SettingsManager.getOutputPrivacy()), SettingsManager.getOutputPrivacy());
         const shareOk = share && canShareFiles() && !isDesktop();
         const deviceShare = canShareFiles() && !isDesktop();
 
@@ -1612,9 +1612,12 @@ export const personPageMethods = uiModule({
             overlay.querySelectorAll<HTMLButtonElement>('[data-ppx="save"], [data-ppx="share"]').forEach(b => { b.disabled = off; });
         };
         const remember = (): void => {
-            // A page without living people offers no choice: keep the one remembered before.
+            // A page without living people offers no choice: keep the one remembered before, never write one
+            // (a default written here would later stand over a stricter mode of Settings, spec 151 N11).
             if (treeId) TreeManager.setPersonPageExport(treeId, {
-                groups: { ...groups }, privacy: living ? privacy : saved?.privacy ?? PERSON_PAGE_DEFAULT_PRIVACY, toc,
+                groups: { ...groups }, toc,
+                ...(living ? { privacy, privacyChosen: true }
+                    : saved?.privacy ? { privacy: saved.privacy, ...(saved.privacyChosen ? { privacyChosen: true } : {}) } : {}),
             });
         };
         const build = (): { html: string; name: string; title: string } | null => {

@@ -2822,7 +2822,10 @@ export interface TreeMetadata {
     /** The last choice of "Save as HTML" on a person page (spec 025): content groups and privacy. */
     personPageExport?: {
         groups: import('./person-page.js').PersonPageGroups;
-        privacy: import('./privacy.js').PrivacyMode;
+        /** Missing: none remembered (a page without living people offers no choice and remembers none, spec 151 N11). */
+        privacy?: import('./privacy.js').PrivacyMode;
+        /** The mode was chosen with living people on the page (since 3.36); missing on an older entry (rememberedPersonPagePrivacy). */
+        privacyChosen?: boolean;
         /** The contents "On this page" in the file (missing = on). */
         toc?: boolean;
     };

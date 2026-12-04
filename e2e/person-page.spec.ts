@@ -391,6 +391,41 @@ test.describe('desktop', () => {
         await expect(dlg.locator('input[name="ppx-privacy"][value="full"]')).toBeChecked();
     });
 
+    test('privacy memory: a page without living people remembers no mode; a stricter Settings wins over an old unchosen Initials (spec 151 N11)', async ({ page }) => {
+        await openApp(page);
+        await seedFisek(page);
+        await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('anonymous'));
+        const memory = () => page.evaluate(() => window.Strom.TreeManager.getPersonPageExport(window.Strom.DataManager.getCurrentTreeId()!));
+        const dlg = page.locator('#person-page-export-modal');
+        // Vaclav's page has no living person: no choice offered, none remembered by saving it.
+        await page.evaluate(() => window.Strom.UI.showPersonPage('otec' as never));
+        await win(page).locator('.pp-save').click();
+        await expect(dlg).toBeVisible();
+        await expect(dlg.locator('input[name="ppx-privacy"]')).toHaveCount(0);
+        await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
+        await expect.poll(memory).toBeTruthy();
+        expect((await memory())?.privacy).toBeUndefined();
+        // Rosa's page (Evelina living): the stricter Settings, not an Initials nobody chose.
+        await page.evaluate(() => window.Strom.UI.showPersonPage('rosa' as never));
+        await win(page).locator('.pp-save').click();
+        await expect(dlg.locator('input[name="ppx-privacy"][value="anonymous"]')).toBeChecked();
+        await page.keyboard.press('Escape');
+        await expect(dlg).toHaveCount(0);
+        // An entry of 3.35 (Initials written by a page without living people, not marked as chosen): Settings still win.
+        await page.evaluate(() => window.Strom.TreeManager.setPersonPageExport(window.Strom.DataManager.getCurrentTreeId()!, {
+            groups: { history: true, childEvents: true, excerpts: true, materials: true, pdf: true, sources: true, research: true }, privacy: 'initials',
+        }));
+        await win(page).locator('.pp-save').click();
+        await expect(dlg.locator('input[name="ppx-privacy"][value="anonymous"]')).toBeChecked();
+        await expect(dlg.locator('.ppx-pv .pv-origin')).toBeVisible();
+        // Initials chosen by hand with a living person on the page: remembered, and they win next time.
+        await dlg.locator('input[name="ppx-privacy"][value="initials"]').check();
+        await Promise.all([page.waitForEvent('download'), dlg.locator('[data-ppx="save"]').click()]);
+        expect(await memory()).toMatchObject({ privacy: 'initials', privacyChosen: true });
+        await win(page).locator('.pp-save').click();
+        await expect(dlg.locator('input[name="ppx-privacy"][value="initials"]')).toBeChecked();
+    });
+
     test('a story in draft is on the page, marked as a draft, and in the file as the story', async ({ page }) => {
         await openApp(page);
         await seedFisek(page);

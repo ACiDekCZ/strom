@@ -470,7 +470,12 @@ class TreeManagerClass {
     setPersonPageExport(id: TreeId, value: NonNullable<TreeMetadata['personPageExport']>): void {
         const tree = this.index.trees.find(t => t.id === id);
         if (!tree) return;
-        tree.personPageExport = { groups: { ...value.groups }, privacy: value.privacy, ...(value.toc === false ? { toc: false } : {}) };
+        tree.personPageExport = {
+            groups: { ...value.groups },
+            ...(value.privacy ? { privacy: value.privacy } : {}),
+            ...(value.privacy && value.privacyChosen ? { privacyChosen: true } : {}),
+            ...(value.toc === false ? { toc: false } : {}),
+        };
         this.saveIndex();
     }
 

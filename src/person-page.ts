@@ -116,6 +116,28 @@ export const PERSON_PAGE_ALL_GROUPS: Readonly<PersonPageGroups> = Object.freeze(
 /** The export's privacy of living people when no choice is remembered (K2.4). */
 export const PERSON_PAGE_DEFAULT_PRIVACY: PrivacyMode = 'initials';
 
+/** A remembered choice of the person page's export (TreeMetadata.personPageExport). */
+export interface PersonPagePrivacyMemory {
+    privacy?: PrivacyMode;
+    /** Chosen in the dialog with living people on the page (since 3.36): the remembered mode is the person's. */
+    privacyChosen?: boolean;
+}
+
+/**
+ * The remembered protection of a tree's person pages that still applies
+ * (spec 151 K1.3; N11 of the review of 4 Dec 2026). Up to 3.35 saving a page
+ * without living people wrote the default "Initials" no one had chosen; such
+ * an entry (no `privacyChosen`) is not taken over a stricter mode of Settings.
+ * A mode chosen with living people on the page is the tree's, as the book's.
+ */
+export function rememberedPersonPagePrivacy(memory: PersonPagePrivacyMemory | undefined, settings: PrivacyMode): PrivacyMode | undefined {
+    const saved = memory?.privacy;
+    if (!saved || !PRIVACY_ORDER.includes(saved)) return undefined;
+    if (!memory.privacyChosen && saved === PERSON_PAGE_DEFAULT_PRIVACY
+        && PRIVACY_ORDER.indexOf(saved) < PRIVACY_ORDER.indexOf(settings)) return undefined;
+    return saved;
+}
+
 /**
  * The privacy the export dialog starts with: full data when nobody on the
  * page is living (there is nothing to protect), else the remembered choice,
