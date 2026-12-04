@@ -28,7 +28,7 @@ import { researchOpenSvg, historyKindSvg, HISTORY_KIND_OPTICAL_DY } from './hist
 import { researchLinkMark, type ResearchActionMark } from './research-link.js';
 import { lifelineGlyphOrDot } from './lifeline-glyphs.js';
 import { getStringsForLang, getCurrentLanguage, setLanguage, joinAnd, Language, PersonPageCaptionEvent, PersonPageRegister } from './strings.js';
-import { parseFlexDate, formatFlexDate, yearOf, ageBetween, toCanonical } from './dates.js';
+import { parseFlexDate, formatFlexDate, yearOf, ageBetween, toCanonical, shownYear, yearSpanText } from './dates.js';
 import { nameHtml, shownInitials, shownName, shownNameOrEmpty } from './person-name.js';
 import { asciiSlug, safeFileName } from './filenames.js';
 import { isSafeExcerptDataUrl, safeHttpUrl, isOriginalOnlyAttachment } from './validation.js';
@@ -2522,13 +2522,46 @@ function yearCell(label: string): string {
     return `<span class="pp-y">${worded ? `<span class="pp-yr"><small>${esc(worded[1])}</small><b>${esc(worded[2])}</b></span>` : esc(label)}</span>`;
 }
 
-/** A timeline row's year: an event's date keeps its precision ("před 1965", "1950–1960"), as in the header. */
+/**
+ * A timeline row's year: the row's date keeps its precision ("před 1965", "um 1798", "1950–1960"), as in the
+ * header; a birth, a wedding or a child's birth as an event (spec 166 C19).
+ */
 function rowYearText(c: Ctx, pt: LifelinePoint): string {
-    if (pt.kind === 'event') {
-        const precise = personPageYear(pointDate(c, pt), c.page.lang);
+    const date = pointDate(c, pt);
+    if (yearOf(date) === pt.year) {
+        const precise = personPageYear(date, c.page.lang);
         if (precise && precise !== String(pt.year)) return precise;
     }
     return pt.yearLabel ?? String(pt.year);
+}
+
+/** Rows of a moment: a range of their date is how uncertain it is, not how long it lasted. */
+const MOMENT_KINDS = new Set<LifelinePoint['kind']>(['birth', 'death', 'marriage', 'divorce', 'child']);
+
+/**
+ * A row's year short as a bound of its segment, its uncertainty kept ("~1798", "<1850"; spec 166 C19). A range
+ * stays whole at a moment ("1802–1804": born then); an event's range or period (a teacher 1902–1944) gives the
+ * year it began, as a bound of a span is no span.
+ */
+function rowShortYear(c: Ctx, r: PersonPageTimelineRow): string {
+    if (r.kind === 'hist') return String(r.item.year);
+    const date = pointDate(c, r.point);
+    const d = parseFlexDate(date);
+    if (!d || d.year !== r.point.year) return String(r.point.year);
+    if (d.end && (d.period || !MOMENT_KINDS.has(r.point.kind))) return d.period ? `${d.qualifier}${d.year}` : String(d.year);
+    return shownYear(date);
+}
+
+/**
+ * A titled segment's years ("vor der Heirat ~1798", "1823–<1850"): its first and last year as the person's rows
+ * of that year show it (an exact one first); a history row gives the bare year.
+ */
+function segYearsText(c: Ctx, s: PersonPageTimelineSegment): string {
+    const label = (y: number): string => {
+        const labels = s.rows.filter(r => r.kind !== 'hist' && rowYear(r) === y).map(r => rowShortYear(c, r));
+        return labels.find(l => l === String(y)) ?? labels[0] ?? String(y);
+    };
+    return yearSpanText({ from: s.from, to: s.to, fromLabel: label(s.from), toLabel: label(s.to) });
 }
 
 function eventOf(c: Ctx, pt: LifelinePoint): LifeEvent | undefined {
@@ -2853,7 +2886,7 @@ function timelineHtml(c: Ctx): string {
         const has = new Set(s.rows.map(r => r.kind));
         const cls = ['pp-seg', ...[...has].map(k => `pp-seg--${k}`)].join(' ');
         const title = s.titled
-            ? `<div class="pp-seg-title">${esc(P.seg[s.key])}<span class="pp-seg-years">${s.from === s.to ? s.from : `${s.from}–${s.to}`}</span></div>`
+            ? `<div class="pp-seg-title">${esc(P.seg[s.key])}<span class="pp-seg-years">${esc(segYearsText(c, s))}</span></div>`
             : '';
         return `<div class="${cls}">${title}${s.rows.map(rowHtml).join('')}</div>`;
     }).join('');
@@ -2934,6 +2967,8 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
     let segs = personPageTimeline(points, hist, { childEvents: false, history: hist.length > 0, living: page.living.has(c.person.id) });
     c.kin = kinCtxOf(c, points);
     const suffix = new Map<LifelinePoint, string>();
+    // The segments' years from all their rows, before the book leaves some out (spec 166 C19).
+    const segYears = new Map(segs.map(s => [s.key, segYearsText(c, s)]));
     if (o.rows === 'main') {
         const kids = segs.flatMap(s => s.rows).filter((r): r is Extract<PersonPageTimelineRow, { kind: 'own' }> => r.kind === 'own' && r.point.kind === 'child');
         const first = kids[0];
@@ -2987,7 +3022,7 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
     };
     return segs.map(s => {
         const title = s.titled
-            ? `<div class="pp-seg-title">${esc(P.seg[s.key])}<span class="pp-seg-years">${s.from === s.to ? s.from : `${s.from}–${s.to}`}</span></div>`
+            ? `<div class="pp-seg-title">${esc(P.seg[s.key])}<span class="pp-seg-years">${esc(segYears.get(s.key) ?? segYearsText(c, s))}</span></div>`
             : '';
         return `<div class="pp-seg">${title}${s.rows.map(rowHtml).join('')}</div>`;
     }).join('') + (o.historyMax > 0 ? historyNoPlaceHtml(c) : '');

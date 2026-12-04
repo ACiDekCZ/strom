@@ -102,3 +102,39 @@ describe('the book\'s title page, cover and lineage keep the estimates (spec 166
         expect(html).not.toMatch(/<div class="book-place-years"><span>1798</);
     });
 });
+
+/** The text of a person's chronology in the book: the segments' titles with their years, the year cells. */
+function chronology(html: string, name: string): string {
+    const at = html.indexOf(`${name}</`);
+    const start = html.indexOf('class="pp-seg', at);
+    const end = html.indexOf('</article>', start);
+    return html.slice(start, end);
+}
+
+describe('the book\'s chronology keeps the estimates (spec 166 C19, X2 §2)', () => {
+    const options = { ...defaultBookOptions('de'), privacy: 'full' as const };
+
+    it('a birth about 1798: "vor der Heirat ~1798", the row "um 1798"', () => {
+        const html = buildFamilyBook(quastTree(), options, ENV);
+        const peter = chronology(html, 'Brunhart Quastlinger');
+        expect(peter).toMatch(/<span class="pp-seg-years">~1798<\/span>/);
+        expect(peter).toContain('<span class="pp-y"><span class="pp-yr"><small>um</small><b>1798</b></span></span>');
+        expect(peter).not.toMatch(/<span class="pp-y">1798<\/span>/);
+        expect(peter).toMatch(/<span class="pp-seg-years">1823–1861<\/span>/);
+    });
+
+    it('a birth between 1802 and 1804, a death before 1850', () => {
+        const html = buildFamilyBook(quastTree(), options, ENV);
+        const lisandra = chronology(html, 'Lisandra Fenchelmoor');
+        expect(lisandra).toMatch(/<span class="pp-seg-years">1802–1804<\/span>/);
+        expect(lisandra).toMatch(/<span class="pp-seg-years">1823–&lt;1850<\/span>/);
+        expect(lisandra).toContain('<small>vor</small><b>1850</b>');
+    });
+
+    it('a child born about 1829 in the parent\'s rows', () => {
+        // Rows 'all': every child's birth has its row; the year cell of Jorinde's says "um 1829".
+        const html = buildFamilyBook(quastTree(), { ...options, detail: 'all' }, ENV);
+        const peter = chronology(html, 'Brunhart Quastlinger');
+        expect(peter).toContain('<span class="pp-y"><span class="pp-yr"><small>um</small><b>1829</b></span></span>');
+    });
+});
