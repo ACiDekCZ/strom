@@ -2939,8 +2939,8 @@ export interface PersonBookTimelineOptions {
     people: boolean;
     /** History rows at most (0: none). */
     historyMax: number;
-    /** "and 4 more children until 1857" after the first child's row ('main'). */
-    moreChildren: (n: number, until: number) => string;
+    /** "and 4 more children until 1857" after the first child's row ('main'); the year as shown ("~1857"). */
+    moreChildren: (n: number, until: string) => string;
     /** A marker after a figure's caption (the book's source number). */
     cite?: (sourceId: string) => string;
     /** Shared events the family's "Family together" block already tells (spec 085 §2h): their rows are left out. */
@@ -2974,7 +2974,7 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
         const first = kids[0];
         if (first && first.kind === 'own' && kids.length > 1) {
             const last = kids[kids.length - 1];
-            suffix.set(first.point, o.moreChildren(kids.length - 1, last.kind === 'own' ? last.point.year : first.point.year));
+            suffix.set(first.point, o.moreChildren(kids.length - 1, rowShortYear(c, last)));
         }
         const keep = (r: PersonPageTimelineRow): boolean => {
             if (r.kind !== 'own') return r.kind === 'hist';

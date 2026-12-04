@@ -319,7 +319,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         smallRodOldest: (name: string, year: string) => year ? `Najstarsza osoba: ${name} (${year}).` : `Najstarsza osoba: ${name}.`,
         smallRodLinked: (label: string) => `Połączone małżeństwem z rodem ${label}`,
         noSurname: 'Bez nazwiska',
-        moreChildren: (n: number, until: number) => `dalej ${nPl(n, 'dziecko', 'dzieci', 'dzieci')} do ${until}`,
+        moreChildren: (n: number, until: string) => `dalej ${nPl(n, 'dziecko', 'dzieci', 'dzieci')} do ${until}`,
         chapterRef: (n: number) => `rozdz. ${n}`,
         chaptersRef: (list: string) => `rozdz. ${list}`,
         generationsShort: (n: number) => `${n}. pok.`,

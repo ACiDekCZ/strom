@@ -158,3 +158,26 @@ describe('"Other families" keeps the estimates (spec 166 C19, X2 §4)', () => {
         expect(small).toMatch(/Älteste Person: [^]*?Ansgarius Fenchelmoor[^]*? \(~1775\)\./);
     });
 });
+
+/** A person's section of the book, from the heading with the name to the section's end. */
+function personSection(html: string, name: string): string {
+    const start = html.indexOf(`<h3>${name} `);
+    return start < 0 ? '' : html.slice(start, html.indexOf('</section>', start));
+}
+
+describe('"more children until" in the book\'s chronology (spec 166 D1, C19, X2 §5)', () => {
+    it('German says one more child in the singular, the last child\'s year with its estimate', () => {
+        const html = buildFamilyBook(quastTree(), { ...defaultBookOptions('de'), privacy: 'full' }, ENV);
+        expect(personSection(html, 'Brunhart Quastlinger')).toContain('· 2 weitere Kinder bis ~1829</span>');
+        expect(personSection(html, 'Taddeo Quastlinger')).toContain('· 1 weiteres Kind bis 1853</span>');
+        expect(html).not.toContain('weitere 1 Kind');
+    });
+
+    it('English and Czech the same way', () => {
+        const en = buildFamilyBook(quastTree(), { ...defaultBookOptions('en'), privacy: 'full' }, ENV);
+        expect(personSection(en, 'Brunhart Quastlinger')).toContain('· 2 more children until ~1829</span>');
+        expect(personSection(en, 'Taddeo Quastlinger')).toContain('· 1 more child until 1853</span>');
+        const cs = buildFamilyBook(quastTree(), { ...defaultBookOptions('cs'), privacy: 'full' }, ENV);
+        expect(personSection(cs, 'Brunhart Quastlinger')).toContain('· dál 2 děti do ~1829</span>');
+    });
+});
