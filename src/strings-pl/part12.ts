@@ -173,6 +173,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
             total: 'Razem',
             desc: (t: string, s: string, tree: string, d: string) => `Statystyki: ${t} · Zakres: ${s} · Drzewo: ${tree} · ${d}`,
             search: (q: string) => `wyszukiwanie „${q}”`,
+            livingLeftOut: (n: number, mode: string, origin: string) => `Żyjące osoby niewliczone: ${n} · ${mode} · ${origin}`,
             toast: (f: string) => `Zapisano: ${f}`,
         },
         phone: {

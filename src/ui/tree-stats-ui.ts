@@ -46,6 +46,9 @@ import { directLineIds } from '../search-scope.js';
 import { shownName } from '../person-name.js';
 import { displayYear } from '../dates.js';
 import { uiModule } from './module.js';
+import { SettingsManager } from '../settings.js';
+import { privacyModeLabel } from '../privacy.js';
+import { statsExport } from '../tree-stats-privacy.js';
 
 const OVERLAY_ID = 'tree-stats-modal';
 /** The search waits as the Table's does. */
@@ -214,15 +217,16 @@ function scopeName(r: Runtime): string {
 }
 
 /** The scope inside a sentence, with the period ("Ostrožný line, born 1800–1900"). */
-function scopeDescText(r: Runtime): string {
+/** The scope in words; `data`: the tree to name its person from (a protected copy in the CSV, spec 151 C8). */
+function scopeDescText(r: Runtime, data: StromData = r.data): string {
     const ref = r.win.scope.ref;
     const t = strings.treeStats.scopeDesc;
     let s: string;
     if (!ref) s = t.tree;
     else if (ref.kind === 'rod') s = t.rod(r.labels.get(ref.rodId) ?? ref.rodId);
-    else if (ref.kind === 'direct') { const p = realPerson(r.data, ref.personId); s = t.direct(p ? shownName(p) : '?'); }
-    else if (ref.kind === 'list') { const l = listOf(r.data, ref.listId); s = t.list(l ? listDisplayName(l) : ref.listId); }
-    else s = selectionLabelText(selectionLabel(ref, r.data, r.labels));
+    else if (ref.kind === 'direct') { const p = realPerson(data, ref.personId); s = t.direct(p ? shownName(p) : '?'); }
+    else if (ref.kind === 'list') { const l = listOf(data, ref.listId); s = t.list(l ? listDisplayName(l) : ref.listId); }
+    else s = selectionLabelText(selectionLabel(ref, data, r.labels));
     const period = periodText(r.win.scope);
     return period ? `${s}, ${period}` : s;
 }
@@ -1186,15 +1190,21 @@ export const statsWindowMethods = uiModule({
         const l = lang();
         const qs = r.win.search.trim();
         const what = topicWithOpts(r, tab.topic, tab) + (qs ? `, ${t.export.search(qs)}` : '');
-        const desc = t.export.desc(what, scopeDescText(r), r.treeName, new Date().toLocaleDateString(l));
+        // The file leaves the app: the living of the scope by the mode of Settings (spec 151 C8).
+        const mode = SettingsManager.getOutputPrivacy();
+        const out = statsExport(r.data, r.scoped?.ids ?? [], tab, r.win.opts, r.ctx, mode, new Date().getFullYear());
+        const shown = out.living ? searchRows(sortRows(out.table.rows, sortOf(r, tab.topic), l), qs) : r.shown;
+        const P = strings.privacy;
+        const desc = t.export.desc(what, scopeDescText(r, out.names), r.treeName, new Date().toLocaleDateString(l));
+        const note = out.living ? t.export.livingLeftOut(out.living, privacyModeLabel(mode), P.originSettings(P.originSettingsLink)) : undefined;
         const I = strings.houses.integration;
         const hg = houseGridOf(r, tab.topic);
         // Houses (spec 145 T9): House, Period, Count, Share – or Town, Houses, Count, Share.
         const head: readonly [string, string, string] = hg ? [valueColumn(r, tab.topic), t.export.head[1], t.export.head[2]] : t.export.head;
         const extra = hg === 'ds-grid' ? { head: I.colPeriod, cell: (row: StatsRow) => housePeriodText(row.house?.period) }
             : hg ? { head: I.statsHouses, cell: (row: StatsRow) => row.town ? String(row.town.houses) : '' } : undefined;
-        const csv = statsCsv(tab, r.shown, {
-            desc, head, none: t.export.none, total: t.export.total, searching: !!qs, ...(extra ? { extra } : {}),
+        const csv = statsCsv(out.table, shown, {
+            desc, ...(note ? { note } : {}), head, none: t.export.none, total: t.export.total, searching: !!qs, ...(extra ? { extra } : {}),
         }, l);
         const file = tableCsvFileName(r.treeName, t.export.view(t.topics[tab.topic]), new Date());
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });

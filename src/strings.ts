@@ -13535,6 +13535,7 @@ const stringsEN = {
             total: 'Total',
             desc: (t: string, s: string, tree: string, d: string) => `Statistics: ${t} · Scope: ${s} · Tree: ${tree} · ${d}`,
             search: (q: string) => `search “${q}”`,
+            livingLeftOut: (n: number, mode: string, origin: string) => `Living people not counted: ${n} · ${mode} · ${origin}`,
             toast: (f: string) => `Saved: ${f}`,
         },
         phone: {
@@ -27549,6 +27550,7 @@ const stringsCZ: StringsType = {
             total: 'Celkem',
             desc: (t: string, s: string, tree: string, d: string) => `Statistiky: ${t} · Rozsah: ${s} · Strom: ${tree} · ${d}`,
             search: (q: string) => `hledání „${q}“`,
+            livingLeftOut: (n: number, mode: string, origin: string) => `Žijící osoby nezapočteny: ${n} · ${mode} · ${origin}`,
             toast: (f: string) => `Uloženo: ${f}`,
         },
         phone: {
@@ -41425,6 +41427,7 @@ const stringsDE: StringsType = {
             total: 'Insgesamt',
             desc: (t: string, s: string, tree: string, d: string) => `Statistik: ${t} · Umfang: ${s} · Stammbaum: ${tree} · ${d}`,
             search: (q: string) => `Suche „${q}“`,
+            livingLeftOut: (n: number, mode: string, origin: string) => `Lebende Personen nicht mitgezählt: ${n} · ${mode} · ${origin}`,
             toast: (f: string) => `Gespeichert: ${f}`,
         },
         phone: {

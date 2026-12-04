@@ -917,6 +917,8 @@ export function shareText(share: number, lang: string): string {
 export interface StatsCsvTexts {
     /** The first line: what the table is ("Statistics: First names – men, first name · Scope: … · Tree: … · 23. 11. 2026"). */
     desc: string;
+    /** A line under it: the living left out of the counts (spec 151 C8). */
+    note?: string;
     /** Value, Count, Share %. */
     head: readonly [string, string, string];
     none: string;
@@ -940,7 +942,7 @@ const BOM = '\uFEFF';
 export function statsCsv(table: StatsTable, rows: readonly StatsRow[], t: StatsCsvTexts, lang: string): string {
     const extra = t.extra;
     const withExtra = (cells: string[], value: string): string[] => extra ? [cells[0], value, ...cells.slice(1)] : cells;
-    const lines: string[][] = [[tableCsvField(t.desc)], withExtra(t.head.map(tableCsvField), extra ? tableCsvField(extra.head) : '')];
+    const lines: string[][] = [[tableCsvField(t.desc)], ...(t.note ? [[tableCsvField(t.note)]] : []), withExtra(t.head.map(tableCsvField), extra ? tableCsvField(extra.head) : '')];
     for (const r of rows) {
         const share = rowShare(table, r);
         lines.push(withExtra([tableCsvField(r.label), String(r.count), share === null ? '' : shareText(share, lang)], extra ? tableCsvField(extra.cell(r)) : ''));

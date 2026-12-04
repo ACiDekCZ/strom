@@ -308,6 +308,31 @@ test.describe('Statistics window', () => {
         await expect(page.locator('.toast, .toast-container').filter({ hasText: `Saved: ${name}` }).first()).toBeVisible();
     });
 
+    test('Export CSV of a scope with a living person: counted without them by the mode of Settings, the file says so (spec 151 C8)', async ({ page }) => {
+        await setup(page);
+        await page.evaluate(() => {
+            const p = window.Strom.DataManager.getData().persons['noname' as never] as { firstName: string; birthDate: string };
+            p.firstName = 'Kazimír';
+            p.birthDate = '1990-05-05';
+        });
+        const win = await openStats(page);
+        // The screen counts everyone.
+        expect(await values(win)).toEqual(['Jan=3', 'Josef=3', 'Kazimír=1']);
+        const save = async (): Promise<string[]> => {
+            const [download] = await Promise.all([page.waitForEvent('download'), win.locator('.stv-btn[data-stv="export"]').click()]);
+            return readFileSync(await download.path(), 'utf8').replace(/^﻿/, '').split('\r\n');
+        };
+        const lines = await save();
+        expect(lines[0]).not.toContain('Kazimír');
+        expect(lines.slice(1)).toEqual([
+            'Living people not counted: 1 · Initials + birth year · default from Settings',
+            'Value;Count;Share %', 'Jan;3;50.0', 'Josef;3;50.0', 'Total;6;', '',
+        ]);
+        // Full details: the table as shown.
+        await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
+        expect((await save()).slice(1)).toEqual(['Value;Count;Share %', 'Jan;3;42.9', 'Josef;3;42.9', 'Kazimír;1;14.3', 'Total;7;', '']);
+    });
+
     test('a row’s click sends its people and the way back, and closes the window; keyboard on rows and topics', async ({ page }) => {
         await setup(page);
         const win = await openStats(page);
