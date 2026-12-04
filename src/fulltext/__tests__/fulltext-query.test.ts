@@ -40,5 +40,9 @@ describe('ftQueryReady', () => {
         expect(ftQueryReady(parseQuery('"ml"'))).toBe(true);
         expect(ftQueryReady(parseQuery('P1'))).toBe(true);
         expect(ftQueryReady([])).toBe(false);
+        // Punctuation does not count: a house number is the houses' and the people's.
+        expect(ftQueryReady(parseQuery('čp. 9'))).toBe(false);
+        expect(ftQueryReady(parseQuery('čp. 12'))).toBe(false);
+        expect(ftQueryReady(parseQuery('čp. 123'))).toBe(true);
     });
 });

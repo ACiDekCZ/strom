@@ -711,6 +711,65 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         cancel: 'Anuluj',
         clear: 'Wyczyść wyszukiwanie',
         resultCount: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
+        /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
+        placeholderTree: 'Szukaj w drzewie…',
+        shortcutAriaTree: 'Naciśnij /, aby szukać w drzewie',
+        fulltextHint: 'Szuka w osobach, opowieściach, notatkach, domach, źródłach…',
+        fulltextSyntax: 'Kilka słów = wszystkie. "Wyrażenie" w cudzysłowie.',
+        filtersPersonsOnly: 'Filtry dotyczą osób',
+        scopeNote: 'Zakres dotyczy osób i ich tekstów',
+        ft: {
+            group: {
+                person: 'Osoby', house: 'Domy', story: 'Opowieści', note: 'Notatki', couple: 'Związki', source: 'Źródła',
+                media: 'Materiały', research: 'Hipotezy i sprzeczności', place: 'Miejsca', list: 'Linie i listy', inres: 'W badaniach',
+            },
+            groupHead: (l: string, n: number) => `${l} · ${n}`,
+            more: (n: number) => `Pokaż wszystkie (${n})`,
+            all: (n: number) => `Wszystkie wyniki (${n}) ›`,
+            pending: 'Trwa dalsze wyszukiwanie…',
+            edit: 'Edytuj ›',
+            panelTitle: 'Wyniki wyszukiwania',
+            panelSub: (q: string, n: number) => `„${q}” · ${nPl(n, 'wynik', 'wyniki', 'wyników')}`,
+            searchAll: 'Szukaj wszędzie ›',
+            resultsSummary: (p: string, n: number) => `${p} · łącznie ${n}`,
+            field: {
+                occupation: 'Zawód', text: 'tekst', title: 'tytuł', note: 'notatka', transcript: 'transkrypcja', repository: 'archiwum',
+                callNumber: 'sygnatura', caption: 'wycinek', mediaNote: 'opis', why: 'dlaczego', place: 'miejsce',
+                address: 'dom / adres', cause: 'przyczyna',
+            },
+            hypo: (id: string) => `Hipoteza ${id}`,
+            conflict: (id: string) => `Sprzeczność ${id}`,
+            searched: 'Przeszukano',
+            waiting: 'Czeka',
+            line: 'Linia',
+            list: (n: number) => `Lista · ${n}`,
+            pair: (a: string, b: string) => `${a} i ${b}`,
+            allTypes: 'Wszystko',
+            typesAria: 'Szukaj w typach',
+            typesNone: (n: number) => `W wybranych typach nic. W pozostałych: ${n}`,
+            searchAllTypes: 'Szukaj we wszystkich typach',
+            typesBadge: (n: number) => nPl(n, 'typ', 'typy', 'typów'),
+            typesBadgeTitle: (list: string) => `Szukane tylko w: ${list}`,
+            min3: 'Pozostałe typy od 3 znaków',
+            nothing: (q: string) => `Nic nie znaleziono dla „${q}”`,
+            narrowElsewhere: (s: string, parts: string) => `${s} nic. W całym drzewie: ${parts}.`,
+            scopeLine: 'W linii prostej',
+            scopeView: 'W widoku',
+            countOf: (type: string, n: number): string => {
+                switch (type) {
+                    case 'house': return nPl(n, 'dom', 'domy', 'domów');
+                    case 'story': return nPl(n, 'opowieść', 'opowieści', 'opowieści');
+                    case 'note': return nPl(n, 'notatka', 'notatki', 'notatek');
+                    case 'couple': return nPl(n, 'związek', 'związki', 'związków');
+                    case 'source': return nPl(n, 'źródło', 'źródła', 'źródeł');
+                    case 'media': return nPl(n, 'materiał', 'materiały', 'materiałów');
+                    case 'research': return nPl(n, 'hipoteza lub sprzeczność', 'hipotezy lub sprzeczności', 'hipotez lub sprzeczności');
+                    case 'place': return nPl(n, 'miejsce', 'miejsca', 'miejsc');
+                    case 'list': return nPl(n, 'linia lub lista', 'linie lub listy', 'linii lub list');
+                    default: return nPl(n, 'osoba', 'osoby', 'osób');
+                }
+            },
+        },
     },
 
     // Search scope (spec 137 K1): the whole tree, a person's direct line, the people in view.

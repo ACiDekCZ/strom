@@ -73,5 +73,6 @@ export const FT_MIN_WORD = 3;
  * People are searched from the first character.
  */
 export function ftQueryReady(toks: readonly FtToken[]): boolean {
-    return toks.some(t => t.k === 'q' || !!t.num || t.t.length >= FT_MIN_WORD);
+    // Letters and digits count: "čp." is two characters (a house number "čp. 9" is the houses' and the people's).
+    return toks.some(t => t.k === 'q' || !!t.num || t.t.replace(/[^\p{L}\p{N}]/gu, '').length >= FT_MIN_WORD);
 }

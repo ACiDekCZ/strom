@@ -2076,7 +2076,7 @@ const stringsEN = {
         step5Bar: 'Switch views: Family, Descendants and Table are here; the ancestor Fan, the Map and the Timeline are under More.',
         step6: 'Zoom in, zoom out, reset the view or fit the whole tree — the canvas can also be dragged and zoomed with the mouse wheel; the 0 key resets the view.',
         step6Touch: 'Zoom in, zoom out, reset the view or fit the whole tree — the canvas can also be dragged with a finger and pinched to zoom.',
-        step7: 'Search for anyone by name, and use the funnel to filter by surname, place, birth years, gender or living status.',
+        step7: 'Search for anyone by name and in the texts of the tree, and use the funnel to filter by surname, place, birth years, gender or living status.',
         step8: 'Anniversaries, export, things for the family, settings and How Strom works are here. Strom exports as a single self-contained file that can be emailed to a relative.',
     },
 
@@ -6376,6 +6376,68 @@ const stringsEN = {
         cancel: 'Cancel',
         clear: 'Clear search',
         resultCount: (n: number) => nEn(n, 'person', 'people'),
+        /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
+        placeholderTree: 'Search the tree…',
+        shortcutAriaTree: 'Press / to search the tree',
+        fulltextHint: 'Searches people, stories, notes, houses, sources…',
+        fulltextSyntax: 'Several words = all of them. "A phrase" in quotes.',
+        filtersPersonsOnly: 'Filters apply to people',
+        scopeNote: 'The scope applies to people and their texts',
+        /** Search of the tree (spec 165 §2–§4): the groups, the type chips, the panel of all results. */
+        ft: {
+            group: {
+                person: 'People', house: 'Houses', story: 'Stories', note: 'Notes', couple: 'Couples', source: 'Sources',
+                media: 'Materials', research: 'Hypotheses and conflicts', place: 'Places', list: 'Lines and lists', inres: 'In the research',
+            },
+            groupHead: (l: string, n: number) => `${l} · ${n}`,
+            more: (n: number) => `Show all (${n})`,
+            all: (n: number) => `All results (${n}) ›`,
+            pending: 'Still searching…',
+            edit: 'Edit ›',
+            panelTitle: 'Search results',
+            panelSub: (q: string, n: number) => `“${q}” · ${nEn(n, 'result', 'results')}`,
+            searchAll: 'Search everything ›',
+            resultsSummary: (p: string, n: number) => `${p} · ${n} in total`,
+            field: {
+                occupation: 'Occupation', text: 'text', title: 'title', note: 'note', transcript: 'transcript', repository: 'archive',
+                callNumber: 'call number', caption: 'clipping', mediaNote: 'description', why: 'why', place: 'place',
+                address: 'house / address', cause: 'cause',
+            },
+            hypo: (id: string) => `Hypothesis ${id}`,
+            conflict: (id: string) => `Conflict ${id}`,
+            searched: 'Searched',
+            waiting: 'Waiting',
+            line: 'Line',
+            list: (n: number) => `List · ${n}`,
+            /** A couple's names in a row of the results. */
+            pair: (a: string, b: string) => `${a} and ${b}`,
+            allTypes: 'All',
+            typesAria: 'Search in types',
+            typesNone: (n: number) => `Nothing in the chosen types. In the others: ${n}`,
+            searchAllTypes: 'Search all types',
+            typesBadge: (n: number) => nEn(n, 'type', 'types'),
+            typesBadgeTitle: (list: string) => `Searching only in: ${list}`,
+            min3: 'Other types from 3 characters',
+            nothing: (q: string) => `Nothing found for “${q}”`,
+            /** {s} = scopeLine / scopeView. */
+            narrowElsewhere: (s: string, parts: string) => `Nothing ${s}. In the whole tree: ${parts}.`,
+            scopeLine: 'in the direct line',
+            scopeView: 'in view',
+            countOf: (type: string, n: number): string => {
+                switch (type) {
+                    case 'house': return nEn(n, 'house', 'houses');
+                    case 'story': return nEn(n, 'story', 'stories');
+                    case 'note': return nEn(n, 'note', 'notes');
+                    case 'couple': return nEn(n, 'couple', 'couples');
+                    case 'source': return nEn(n, 'source', 'sources');
+                    case 'media': return nEn(n, 'material', 'materials');
+                    case 'research': return nEn(n, 'hypothesis or conflict', 'hypotheses and conflicts');
+                    case 'place': return nEn(n, 'place', 'places');
+                    case 'list': return nEn(n, 'line or list', 'lines and lists');
+                    default: return nEn(n, 'person', 'people');
+                }
+            },
+        },
     },
 
     // Search scope (spec 137 K1): the whole tree, a person's direct line, the people in view.
@@ -16416,7 +16478,7 @@ const stringsCZ: StringsType = {
         step5Bar: 'Přepínání pohledů: Rodina, Potomci a Tabulka jsou tady; Vějíř předků, Mapa a Časová osa jsou ve Více.',
         step6: 'Přiblížit, oddálit, výchozí pohled nebo celý strom na obrazovku — plátno jde také táhnout myší a přibližovat kolečkem; klávesa 0 vrátí výchozí pohled.',
         step6Touch: 'Přiblížit, oddálit, výchozí pohled nebo celý strom na obrazovku — plátno jde také posouvat prstem a přibližovat roztažením dvou prstů.',
-        step7: 'Hledání kohokoli podle jména; trychtýř filtruje podle příjmení, místa, let narození, pohlaví nebo žijící/zemřelí.',
+        step7: 'Hledání kohokoli podle jména, v osobách i textech stromu; trychtýř filtruje podle příjmení, místa, let narození, pohlaví nebo žijící/zemřelí.',
         step8: 'Výročí, export, věci pro rodinu, nastavení a Jak Strom funguje jsou tady. Strom se exportuje jako jeden samostatný soubor, který jde poslat rodině.',
     },
 
@@ -20585,6 +20647,68 @@ const stringsCZ: StringsType = {
         cancel: 'Zrušit',
         clear: 'Smazat hledání',
         resultCount: (n: number) => nCs(n, 'osoba', 'osoby', 'osob'),
+        /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
+        placeholderTree: 'Hledat ve stromu…',
+        shortcutAriaTree: 'Hledání ve stromu klávesou /',
+        fulltextHint: 'Hledá v osobách, vyprávěních, poznámkách, domech, pramenech…',
+        fulltextSyntax: 'Víc slov = všechna. "Spojení" v uvozovkách.',
+        filtersPersonsOnly: 'Filtry platí pro osoby',
+        scopeNote: 'Rozsah platí pro osoby a jejich texty',
+        /** Search of the tree (spec 165 §2–§4): the groups, the type chips, the panel of all results. */
+        ft: {
+            group: {
+                person: 'Osoby', house: 'Domy', story: 'Vyprávění', note: 'Poznámky', couple: 'Svazky', source: 'Prameny',
+                media: 'Materiály', research: 'Hypotézy a rozpory', place: 'Místa', list: 'Linie a seznamy', inres: 'Ve výzkumu',
+            },
+            groupHead: (l: string, n: number) => `${l} · ${n}`,
+            more: (n: number) => `Zobrazit vše (${n})`,
+            all: (n: number) => `Všechny výsledky (${n}) ›`,
+            pending: 'Hledá se dál…',
+            edit: 'Upravit ›',
+            panelTitle: 'Výsledky hledání',
+            panelSub: (q: string, n: number) => `„${q}“ · ${nCs(n, 'nález', 'nálezy', 'nálezů')}`,
+            searchAll: 'Hledat ve všem ›',
+            resultsSummary: (p: string, n: number) => `${p} · celkem ${n}`,
+            field: {
+                occupation: 'Povolání', text: 'text', title: 'název', note: 'poznámka', transcript: 'přepis', repository: 'archiv',
+                callNumber: 'signatura', caption: 'výstřižek', mediaNote: 'popis', why: 'proč', place: 'místo',
+                address: 'dům / adresa', cause: 'příčina',
+            },
+            hypo: (id: string) => `Hypotéza ${id}`,
+            conflict: (id: string) => `Rozpor ${id}`,
+            searched: 'Prohledáno',
+            waiting: 'Čeká',
+            line: 'Linie',
+            list: (n: number) => `Seznam · ${n}`,
+            /** A couple's names in a row of the results. */
+            pair: (a: string, b: string) => `${a} a ${b}`,
+            allTypes: 'Vše',
+            typesAria: 'Hledat v typech',
+            typesNone: (n: number) => `Ve zvolených typech nic. V ostatních: ${n}`,
+            searchAllTypes: 'Hledat ve všech typech',
+            typesBadge: (n: number) => nCs(n, 'typ', 'typy', 'typů'),
+            typesBadgeTitle: (list: string) => `Hledá se jen v typech: ${list}`,
+            min3: 'Další typy od 3 znaků',
+            nothing: (q: string) => `Nic nenalezeno pro „${q}“`,
+            /** {s} = scopeLine / scopeView. */
+            narrowElsewhere: (s: string, parts: string) => `${s} nic. V celém stromu: ${parts}.`,
+            scopeLine: 'V přímé linii',
+            scopeView: 'V pohledu',
+            countOf: (type: string, n: number): string => {
+                switch (type) {
+                    case 'house': return nCs(n, 'dům', 'domy', 'domů');
+                    case 'story': return nCs(n, 'vyprávění', 'vyprávění', 'vyprávění');
+                    case 'note': return nCs(n, 'poznámka', 'poznámky', 'poznámek');
+                    case 'couple': return nCs(n, 'svazek', 'svazky', 'svazků');
+                    case 'source': return nCs(n, 'pramen', 'prameny', 'pramenů');
+                    case 'media': return nCs(n, 'materiál', 'materiály', 'materiálů');
+                    case 'research': return nCs(n, 'hypotéza či rozpor', 'hypotézy či rozpory', 'hypotéz či rozporů');
+                    case 'place': return nCs(n, 'místo', 'místa', 'míst');
+                    case 'list': return nCs(n, 'linie či seznam', 'linie či seznamy', 'linií či seznamů');
+                    default: return nCs(n, 'osoba', 'osoby', 'osob');
+                }
+            },
+        },
     },
 
     // Search scope (spec 137 K1): the whole tree, a person's direct line, the people in view.
@@ -30375,7 +30499,7 @@ const stringsDE: StringsType = {
         step5Bar: 'Ansichten wechseln: Familie, Nachkommen und Tabelle sind hier; der Ahnen-Fächer, die Karte und die Zeitleiste stehen unter Mehr.',
         step6: 'Vergrößern, verkleinern, Ansicht zurücksetzen oder den ganzen Stammbaum einpassen — die Arbeitsfläche lässt sich auch mit der Maus ziehen und mit dem Mausrad zoomen; die Taste 0 setzt die Ansicht zurück.',
         step6Touch: 'Vergrößern, verkleinern, Ansicht zurücksetzen oder den ganzen Stammbaum einpassen — die Arbeitsfläche lässt sich auch mit dem Finger verschieben und mit zwei Fingern zoomen.',
-        step7: 'Jemanden nach Namen suchen und mit dem Trichter nach Nachname, Ort, Geburtsjahren, Geschlecht oder Lebendstatus filtern.',
+        step7: 'Jemanden nach Namen suchen, auch in Personen und Texten des Stammbaums, und mit dem Trichter nach Nachname, Ort, Geburtsjahren, Geschlecht oder Lebendstatus filtern.',
         step8: 'Jahrestage, Export, Dinge für die Familie, Einstellungen und So funktioniert Strom sind hier. Strom exportiert sich als eine einzige, in sich geschlossene Datei, die sich an Verwandte per E-Mail schicken lässt.',
     },
 
@@ -34524,6 +34648,68 @@ const stringsDE: StringsType = {
         cancel: 'Abbrechen',
         clear: 'Suche löschen',
         resultCount: (n: number) => nDe(n, 'Person', 'Personen'),
+        /** The toolbar's field searches the whole tree (spec 165 §1); `placeholder` stays the dialogs' person picker. */
+        placeholderTree: 'Im Stammbaum suchen…',
+        shortcutAriaTree: 'Zum Suchen im Stammbaum / drücken',
+        fulltextHint: 'Sucht in Personen, Erzählungen, Notizen, Häusern, Quellen…',
+        fulltextSyntax: 'Mehrere Wörter = alle. "Wortfolge" in Anführungszeichen.',
+        filtersPersonsOnly: 'Filter gelten für Personen',
+        scopeNote: 'Der Bereich gilt für Personen und ihre Texte',
+        /** Search of the tree (spec 165 §2–§4): the groups, the type chips, the panel of all results. */
+        ft: {
+            group: {
+                person: 'Personen', house: 'Häuser', story: 'Erzählungen', note: 'Notizen', couple: 'Paare', source: 'Quellen',
+                media: 'Materialien', research: 'Hypothesen und Widersprüche', place: 'Orte', list: 'Linien und Listen', inres: 'In der Forschung',
+            },
+            groupHead: (l: string, n: number) => `${l} · ${n}`,
+            more: (n: number) => `Alle anzeigen (${n})`,
+            all: (n: number) => `Alle Ergebnisse (${n}) ›`,
+            pending: 'Es wird weiter gesucht…',
+            edit: 'Bearbeiten ›',
+            panelTitle: 'Suchergebnisse',
+            panelSub: (q: string, n: number) => `„${q}“ · ${n} Treffer`,
+            searchAll: 'Überall suchen ›',
+            resultsSummary: (p: string, n: number) => `${p} · insgesamt ${n}`,
+            field: {
+                occupation: 'Beruf', text: 'Text', title: 'Titel', note: 'Notiz', transcript: 'Abschrift', repository: 'Archiv',
+                callNumber: 'Signatur', caption: 'Ausschnitt', mediaNote: 'Beschreibung', why: 'Grund', place: 'Ort',
+                address: 'Haus / Adresse', cause: 'Ursache',
+            },
+            hypo: (id: string) => `Hypothese ${id}`,
+            conflict: (id: string) => `Widerspruch ${id}`,
+            searched: 'Durchsucht',
+            waiting: 'Wartet',
+            line: 'Linie',
+            list: (n: number) => `Liste · ${n}`,
+            /** A couple's names in a row of the results. */
+            pair: (a: string, b: string) => `${a} und ${b}`,
+            allTypes: 'Alle',
+            typesAria: 'In Typen suchen',
+            typesNone: (n: number) => `In den gewählten Typen nichts. In den anderen: ${n}`,
+            searchAllTypes: 'In allen Typen suchen',
+            typesBadge: (n: number) => nDe(n, 'Typ', 'Typen'),
+            typesBadgeTitle: (list: string) => `Nur gesucht in: ${list}`,
+            min3: 'Weitere Typen ab 3 Zeichen',
+            nothing: (q: string) => `Nichts gefunden für „${q}“`,
+            /** {s} = scopeLine / scopeView. */
+            narrowElsewhere: (s: string, parts: string) => `${s} nichts. Im ganzen Stammbaum: ${parts}.`,
+            scopeLine: 'In der direkten Linie',
+            scopeView: 'In der Ansicht',
+            countOf: (type: string, n: number): string => {
+                switch (type) {
+                    case 'house': return nDe(n, 'Haus', 'Häuser');
+                    case 'story': return nDe(n, 'Erzählung', 'Erzählungen');
+                    case 'note': return nDe(n, 'Notiz', 'Notizen');
+                    case 'couple': return nDe(n, 'Paar', 'Paare');
+                    case 'source': return nDe(n, 'Quelle', 'Quellen');
+                    case 'media': return nDe(n, 'Material', 'Materialien');
+                    case 'research': return nDe(n, 'Hypothese oder Widerspruch', 'Hypothesen und Widersprüche');
+                    case 'place': return nDe(n, 'Ort', 'Orte');
+                    case 'list': return nDe(n, 'Linie oder Liste', 'Linien und Listen');
+                    default: return nDe(n, 'Person', 'Personen');
+                }
+            },
+        },
     },
 
     // Search scope (spec 137 K1): the whole tree, a person's direct line, the people in view.

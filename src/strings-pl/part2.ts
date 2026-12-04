@@ -305,7 +305,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         step5Bar: 'Przełączanie widoków: Rodzina, Potomkowie i Tabela są tutaj; Wachlarz przodków, Mapa i Oś czasu są w Więcej.',
         step6: 'Powiększanie, pomniejszanie, widok domyślny lub całe drzewo na ekranie – obszar drzewa można też przeciągać myszą i powiększać kółkiem; klawisz 0 przywraca widok domyślny.',
         step6Touch: 'Powiększanie, pomniejszanie, widok domyślny lub całe drzewo na ekranie – obszar drzewa można też przesuwać palcem i powiększać, rozsuwając dwa palce.',
-        step7: 'Wyszukiwanie dowolnej osoby po imieniu i nazwisku; lejek filtruje według nazwiska, miejsca, lat urodzenia, płci lub statusu żyjący/zmarły.',
+        step7: 'Wyszukiwanie dowolnej osoby po imieniu i nazwisku, w osobach i tekstach drzewa; lejek filtruje według nazwiska, miejsca, lat urodzenia, płci lub statusu żyjący/zmarły.',
         step8: 'Tutaj są rocznice, eksport, rzeczy dla rodziny, ustawienia i Jak działa Strom. Strom eksportuje drzewo jako jeden samodzielny plik, który można wysłać rodzinie.',
     },
 
