@@ -469,7 +469,10 @@ function personsHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     const famHtml = fams.length
         ? `<section class="sp-cross"><h2 class="sp-h2">${esc(F.families)}</h2><p class="sp-row-sub">${esc(F.selFamsNote)}</p>${famRows}</section>`
         : '';
-    return `<header class="sp-head"><div class="sp-kicker">${esc(F.selKicker)}</div><h1 class="sp-h1">${esc(page.title)}</h1><p class="sp-sub">${esc(sub)}</p></header>`
+    // Chosen people under protection get no page: the introduction says so (spec 166 B, Milan 4 Dec 2026).
+    const living = set.selection.personIds.some(id => isProtectedPerson(prot, id))
+        ? `<p class="sp-sub sp-sel-living">${esc(F.selLivingNote)}</p>` : '';
+    return `<header class="sp-head"><div class="sp-kicker">${esc(F.selKicker)}</div><h1 class="sp-h1">${esc(page.title)}</h1><p class="sp-sub">${esc(sub)}</p>${living}</header>`
         + `<div class="sp-sel">${groupHtml}</div>${famHtml}${teaserHtml(r, false)}`;
 }
 

@@ -1098,6 +1098,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         selMoved: 'Wybrane osoby dotyczą tylko stron, wybrano całe drzewo.',
         selKicker: 'Wybór osób',
         selFamsNote: 'Rodzina ma stronę, gdy wybrano oboje partnerów.',
+        selLivingNote: 'Strony osób żyjących nie są uwzględnione.',
         selSub: (n: number, tree: string) => tree ? `${nPl(n, 'osoba', 'osoby', 'osób')} z drzewa ${tree}` : nPl(n, 'osoba', 'osoby', 'osób'),
         selPick: 'Szukaj osoby…',
         selMore: (n: number) => `+ ${nPl(n, 'kolejna', 'kolejne', 'kolejnych')}`,

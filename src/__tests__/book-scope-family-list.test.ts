@@ -12,6 +12,7 @@ import { bookTitlePage, buildFamilyBookSteps } from '../book.js';
 import { autoBookTitle, defaultBookOptions, listOutputTitle } from '../book-options.js';
 import { buildBookModel, lineageSpec, type BookSelectionSpec } from '../book-model.js';
 import { buildPageSet, pageSetFileName } from '../family-pages.js';
+import { buildPageSetHtml } from '../family-pages-html.js';
 import { buildLineages, familySet } from '../lineage.js';
 import { familySpecOf } from '../view-selection.js';
 import type { PrivacyMode } from '../privacy.js';
@@ -134,5 +135,29 @@ describe('the scope of a person\'s family and a list of people (spec 166 O7, C29
             .toBe('Family of Tavrinel Brindlecott');
         const set = buildPageSet(tree(), { kind: 'list', listId: 'pl_letters' }, { lang: 'en', now: NOW, privacy: 'full' });
         expect(set.bySlug.get(set.introSlug)!.title).toBe('Letters about Tavrinel Brindlecott');
+    });
+});
+
+describe('the pages of a list with the living under protection (spec 166, Milan 4 Dec 2026)', () => {
+    const hub = (privacy: PrivacyMode, listId: string, lang: 'en' | 'de' | 'cs' | 'pl' = 'en') => {
+        const set = buildPageSet(tree(), { kind: 'list', listId }, { lang, now: NOW, privacy });
+        const html = buildPageSetHtml(set);
+        const at = html.indexOf('data-sp-intro');
+        return { set, intro: html.slice(at, html.indexOf('</header>', at)) };
+    };
+
+    it('Initials: the introduction says the living have no page, and she has none', () => {
+        const { set, intro } = hub('initials', 'pl_letters');
+        expect(intro).toContain('<p class="sp-sub sp-sel-living">Pages of living people are not included.</p>');
+        expect(set.pages.some(p => p.kind === 'person' && p.id === id('wyn'))).toBe(false);
+        expect(set.pages.some(p => p.kind === 'person' && p.id === id('orr'))).toBe(true);
+        expect(hub('initials', 'pl_letters', 'de').intro).toContain('Seiten lebender Personen sind nicht enthalten.');
+        expect(hub('initials', 'pl_letters', 'cs').intro).toContain('Stránky žijících osob nejsou součástí.');
+        expect(hub('initials', 'pl_letters', 'pl').intro).toContain('Strony osób żyjących nie są uwzględnione.');
+    });
+
+    it('no sentence when the list has nobody living, or at Full data', () => {
+        expect(hub('initials', 'pl_graves').intro).not.toContain('sp-sel-living');
+        expect(hub('full', 'pl_letters').intro).not.toContain('sp-sel-living');
     });
 });
