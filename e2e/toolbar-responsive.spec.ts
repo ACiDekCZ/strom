@@ -568,9 +568,10 @@ test.describe('the search field beside the view tabs (de-DE, no research)', () =
 const FULL_PLACEHOLDER: Record<string, string> = { 'de-DE': 'Im Stammbaum suchen…', 'pl-PL': 'Szukaj w drzewie…' };
 /**
  * The search of the tree's de "Im Stammbaum suchen…" (spec 165 §1) needs 151 px: beside the Sample tag
- * at 1440 px the field has 131 px with ＋ alone, so its short form shows there (a research tree folds more and has it).
+ * at 1440 px the field has 131 px with ＋ alone, so its short form shows there. A research tree's field
+ * does not have it either with every step but the magnifier: its short form shows, the field stays (spec 166).
  */
-const SAMPLE_1440_PLACEHOLDER: Record<string, string> = { 'de-DE': 'Suchen…', 'pl-PL': 'Szukaj w drzewie…' };
+const SHORT_1440_PLACEHOLDER: Record<string, string> = { 'de-DE': 'Suchen…', 'pl-PL': 'Szukaj w drzewie…' };
 for (const locale of ['de-DE', 'pl-PL']) {
     test.describe(`the search field keeps its minimum (${locale})`, () => {
         test.use({ locale });
@@ -647,7 +648,7 @@ for (const locale of ['de-DE', 'pl-PL']) {
                     // In the wider font beside the Sample tag and its longer name ("Beispiel: Familie …", spec 143)
                     // the full one does not fit even with the name capped and ＋ alone: only its short form, whole.
                     if (width === 1440 && !what.includes('wider font')) {
-                        expect(s.ph, `${at}: the full placeholder`).toBe((what === 'sample' ? SAMPLE_1440_PLACEHOLDER : FULL_PLACEHOLDER)[locale]);
+                        expect(s.ph, `${at}: the full placeholder`).toBe((what === 'sample' || what === 'research' ? SHORT_1440_PLACEHOLDER : FULL_PLACEHOLDER)[locale]);
                     }
                 }
             }
@@ -671,6 +672,8 @@ for (const locale of ['de-DE', 'pl-PL']) {
         test('a research tree: the field keeps 80 px or folds into the magnifier', async ({ page }) => {
             await page.setViewportSize({ width: 1440, height: 900 });
             await openConnectedResearch(page, locale);
+            // A computer's width keeps the field: the magnifier is not taken for the full placeholder alone (spec 166).
+            expect((await searchFit(page)).magnifier, '1440px: the field, not the magnifier').toBe(false);
             await checkWidths(page, 'research');
         });
     });
