@@ -203,7 +203,8 @@ test.describe('the custom card', () => {
 
         // The age after the death, without a mark; none without a birth date (Marie).
         await expect(lines(page, 'Jan')).toHaveText(['*1862 Horní Lhota', '†1919 Horní Lhota', 'age 56', 'mlynář']);
-        await expect(lines(page, 'Marie')).toHaveText(['≈1869 Dolní Lhota', '†after 1919']);
+        // An estimated year short as every other year (spec 166 C18).
+        await expect(lines(page, 'Marie')).toHaveText(['≈1869 Dolní Lhota', '†>1919']);
         await expect(lines(page, 'Anna')).toHaveText(['*1890', '†1912 Horní Lhota', 'age 22']);
         // The box itself, not as zoomed on screen: one width, each card as tall as its own
         // details (U02 V3, the default): Jan's four 133, Anna's three 113, Marie's two 56 + 2 × 17 + 3.
@@ -270,7 +271,7 @@ test.describe('the custom card', () => {
         const { readFileSync } = await import('fs');
         const svg = readFileSync(await download.path(), 'utf-8');
         // The date and the place of a line are two texts (the place at the view's date column).
-        for (const text of ['>1862<', '>1919<', '>Horní Lhota<', '>mlynář<', '>after 1919<', '>1869<', '>Dolní Lhota<', '>age 56<']) {
+        for (const text of ['>1862<', '>1919<', '>Horní Lhota<', '>mlynář<', '>&gt;1919<', '>1869<', '>Dolní Lhota<', '>age 56<']) {
             expect(svg).toContain(text);
         }
         // The card's height as on screen (each card by its content: Jan's four details).

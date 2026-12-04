@@ -448,7 +448,7 @@ test.describe('family pages file: the indexes (§3.5)', () => {
         // Places: folded; a row unfolds its people.
         await page.locator('#rejstrik-rodiny .sp-tab', { hasText: 'Obce' }).click();
         const capkov = page.locator('#rejstrik-obce--o-1');
-        await expect(capkov.locator('.sp-ix-sum')).toContainText(/Čapkov · \d{4}–\d{4} · \d+ osob/);
+        await expect(capkov.locator('.sp-ix-sum')).toContainText(/Čapkov · ~?\d{4}–\d{4} · \d+ osob/);
         await expect(capkov).not.toHaveAttribute('open', '');
         await capkov.locator('.sp-ix-sum').click();
         await expect(capkov.locator('.sp-ix-sub a', { hasText: 'Josef Fíšek' }).first()).toBeVisible();
