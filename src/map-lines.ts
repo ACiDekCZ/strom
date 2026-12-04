@@ -386,6 +386,8 @@ export interface PathSegment {
     eighth: number;
     parentIds: PersonId[];
     childIds: PersonId[];
+    /** The parent's group when the lines are grouped (the family line, spec 166 C34): its routes merge only within it. */
+    group?: string | null;
     /** Rough length in km (the cut prefers longer lines). */
     length: number;
 }
@@ -403,7 +405,9 @@ function routeLength(a: PlaceGeo, b: PlaceGeo): number {
  * from → to + class, the newest year wins). `total` = all such routes; over
  * `limit` (400) the kept ones are, in this order: the trunk, lines added in
  * the last ten years, a smaller generation, an end inside the viewport, a
- * longer line. The result is in that priority order.
+ * longer line. The result is in that priority order. `groupOf`: the group of
+ * a line outside the trunk (the parent's family line); routes of different
+ * groups stay apart.
  */
 export function pathSegments(
     model: PathModel,
@@ -411,12 +415,14 @@ export function pathSegments(
     mode: LineMode,
     viewport?: (geo: PlaceGeo) => boolean,
     limit = PATH_LINE_CAP,
+    groupOf?: (link: PathLink) => string | null,
 ): { segs: PathSegment[]; total: number } {
     const byKey = new Map<string, PathSegment>();
     for (const l of model.links) {
         if (l.year > year) continue;
         const cls = lineClassOf(l.gen, l.quarter, l.eighth, mode);
-        const key = `${l.fromKey}->${l.toKey}|${cls}`;
+        const group = groupOf && cls !== 'trunk' ? groupOf(l) : undefined;
+        const key = `${l.fromKey}->${l.toKey}|${cls}${group !== undefined ? `|${group ?? ''}` : ''}`;
         const s = byKey.get(key);
         if (s) {
             if (l.year > s.year) s.year = l.year;
@@ -432,6 +438,7 @@ export function pathSegments(
             cls, fromKey: l.fromKey, toKey: l.toKey, from, to, year: l.year, age: 0, fresh: false, gen: l.gen,
             quarter: trunk ? -1 : l.quarter, eighth: trunk ? -1 : l.eighth,
             parentIds: [l.parentId], childIds: [l.childId], length: routeLength(from, to),
+            ...(group !== undefined ? { group } : {}),
         });
     }
     const all = [...byKey.entries()].map(([key, s]) => {

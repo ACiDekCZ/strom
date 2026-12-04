@@ -193,6 +193,8 @@ export const CARD_SIGNALS_KEY = 'strom-card-signals';
 export const MAP_KINDS_KEY = 'strom.map.kinds';
 /** The Map tab's Family houses layer switched on or off on this device (spec 030 §9); absent: on. */
 export const MAP_HOUSES_KEY = 'strom.map.houses';
+/** The ancestors' path on the map coloured by every family line (spec 166 C34) on this device; absent: the grandparent lines. */
+export const MAP_LINE_RODS_KEY = 'strom.map.lineRods';
 /** The person page's fan as last switched on this device (1. 12. 2026): shape and colours; absent: the page's default. */
 export const PERSON_PAGE_FAN_KEY = 'strom.personPage.fan';
 /** The Timeline detail's sections open or folded on this device (spec 128 §2): section key → open. */
@@ -242,6 +244,7 @@ class SettingsManagerClass {
 
     /** The Family houses layer switched in a read-only window: kept here, never stored. */
     private localMapHouses: boolean | null = null;
+    private localMapLineRods: boolean | null = null;
 
     /** The person page's fan switched in a read-only window: kept here, never stored. */
     private localPersonPageFan: PersonPageFanSetting | null = null;
@@ -268,7 +271,7 @@ class SettingsManagerClass {
     setReadOnly(on: boolean): void {
         this.readOnly = on;
         if (!on) {
-            this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localKnowsGroups = null;
+            this.localCardSignals = null; this.localMapKinds = null; this.localMapHouses = null; this.localMapLineRods = null; this.localKnowsGroups = null;
             this.localDiaryDefaults = null; this.localPersonPageFan = null; this.localTimelineDetailOpen = null;
         }
     }
@@ -285,13 +288,14 @@ class SettingsManagerClass {
     watchOtherWindows(onChange: (change: SettingsChange) => void): () => void {
         const handler = (e: StorageEvent): void => {
             if (e.key !== null && e.key !== SETTINGS_KEY && e.key !== CARD_SIGNALS_KEY && e.key !== MAP_KINDS_KEY && e.key !== MAP_HOUSES_KEY
-                && e.key !== PERSON_PAGE_FAN_KEY) return;
+                && e.key !== MAP_LINE_RODS_KEY && e.key !== PERSON_PAGE_FAN_KEY) return;
             const languageBefore = this.settings.language;
             this.settings = { ...DEFAULT_SETTINGS };
             // What the main window stores wins over a change made here, as for the other settings.
             this.localCardSignals = null;
             this.localMapKinds = null;
             this.localMapHouses = null;
+            this.localMapLineRods = null;
             this.localPersonPageFan = null;
             this.localKnowsGroups = null;
             this.localDiaryDefaults = null;
@@ -1256,6 +1260,18 @@ class SettingsManagerClass {
     setMapHouses(on: boolean): void {
         if (this.readOnly) { this.localMapHouses = on; return; }
         try { localStorage.setItem(MAP_HOUSES_KEY, on ? '1' : '0'); } catch { /* not kept */ }
+    }
+
+    /** The path's lines coloured by every family line (the legend's "All") on this device; default off (the grandparent lines). */
+    getMapLineRods(): boolean {
+        if (this.localMapLineRods !== null) return this.localMapLineRods;
+        try { return localStorage.getItem(MAP_LINE_RODS_KEY) === '1'; } catch { return false; }
+    }
+
+    /** Remember the path's colours by every family line on or off for this device. */
+    setMapLineRods(on: boolean): void {
+        if (this.readOnly) { this.localMapLineRods = on; return; }
+        try { localStorage.setItem(MAP_LINE_RODS_KEY, on ? '1' : '0'); } catch { /* not kept */ }
     }
 
     /** Toolbar "Add family" button default OFF (opt-in). */

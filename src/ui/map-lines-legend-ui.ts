@@ -25,6 +25,8 @@ import { shownName } from '../person-name.js';
 import { yearOf } from '../dates.js';
 import { branchClass, pointClassOf, type BranchInfo, type LineClass, type LineMode, type PathModel } from '../map-lines.js';
 import { lineSwatch, lineColorVar, pointFill, sortLineClasses } from '../map-line-colors.js';
+import { MAP_ROD_ROWS, mapRodColorOf, mapRodOf, mapRodPointFill, mapRodVar, type MapRods } from '../map-rod-colors.js';
+import { SettingsManager } from '../settings.js';
 import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
 import { uiModule } from './module.js';
 
@@ -93,6 +95,7 @@ export const mapLinesLegendMethods = uiModule({
         const esc = (t: string): string => this.escapeHtml(t);
         const mode = this.mapLineMode;
         const colors = this.mapLineColors;
+        const rods = this.mapPathRods();
         const hi = colors ? this.mapLineHighlight() : null;
         const knownE = model.eighths.filter(Boolean).length;
         const eighthsOff = knownE < 2;
@@ -100,12 +103,16 @@ export const mapLinesLegendMethods = uiModule({
         const close = opts.sheet
             ? `<button type="button" class="map-lines-collapse" data-act="collapse" aria-label="${esc(strings.buttons.close)}" title="${esc(strings.buttons.close)}">×</button>`
             : `<button type="button" class="map-lines-collapse" data-act="collapse" aria-expanded="true" aria-label="${esc(m.linesCollapse)}" title="${esc(m.linesCollapse)}">▴</button>`;
-        const seg = (value: LineMode, label: string, off: boolean): string =>
-            `<button type="button" class="map-lines-mode-btn sel-opt${mode === value ? ' is-on' : ''}" data-sel-form="seg" data-act="mode" data-mode="${value}"`
-            + ` aria-pressed="${mode === value}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
+        // Quarters, eighths, or every family line (spec 166 C34; remembered on this device).
+        const allOn = SettingsManager.getMapLineRods();
+        const seg = (value: LineMode | 'rod', label: string, off: boolean, title = ''): string => {
+            const on = value === 'rod' ? allOn : !allOn && mode === value;
+            return `<button type="button" class="map-lines-mode-btn sel-opt${on ? ' is-on' : ''}" data-sel-form="seg" data-act="mode" data-mode="${value}"`
+                + ` aria-pressed="${on}"${off ? ' aria-disabled="true"' : ''}${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`;
+        };
         const head = `<div class="map-lines-head">
                 <h3 class="map-lines-title">${esc(m.linesTitle)}</h3>
-                <div class="map-lines-mode sel-seg" role="group" aria-label="${esc(m.linesTitle)}">${seg('quarter', m.linesQuarters, false)}${seg('eighth', m.linesEighths, eighthsOff)}</div>
+                <div class="map-lines-mode sel-seg" role="group" aria-label="${esc(m.linesTitle)}">${seg('quarter', m.linesQuarters, false)}${seg('eighth', m.linesEighths, eighthsOff)}${seg('rod', m.linesAll, false, m.linesAllTitle)}</div>
                 ${close}
             </div>`;
 
@@ -130,7 +137,8 @@ export const mapLinesLegendMethods = uiModule({
         let rows = '';
         if (colors) {
             const parts: string[] = [];
-            if (mode === 'quarter') {
+            if (rods) parts.push(...this.mapRodRowsHtml(rods, hi));
+            else if (mode === 'quarter') {
                 model.quarters.forEach((q, i) => {
                     const rel = quarterRel(i);
                     parts.push(!q ? unknown(m.linesUnknown(rel, i % 2 === 1))
@@ -161,7 +169,7 @@ export const mapLinesLegendMethods = uiModule({
 
         // The foot: implex, the cut, the ancestors off the timeline, no line colours.
         const foot: string[] = [];
-        const implex = colors ? this.mapLinesImplexText(model, mode) : '';
+        const implex = colors && !rods ? this.mapLinesImplexText(model, mode) : '';
         if (implex) foot.push(`<p class="map-lines-implex">${esc(implex)}</p>`);
         foot.push(`<p class="map-lines-cut"${this.mapLinesCutKey() ? '' : ' hidden'}>${this.mapLinesCutHtml()}</p>`);
         if (model.missing.length > 0) {
@@ -268,11 +276,13 @@ export const mapLinesLegendMethods = uiModule({
             if (pathChip) { if (pathChip.nextElementSibling !== chip) pathChip.after(chip); }
             else if (chip.parentElement !== container) container.appendChild(chip);
             const known = knownLines(model, this.mapLineMode);
-            const bars = this.mapLineColors
-                ? known.slice(0, 8).map(i => lineColorVar(branchClass(this.mapLineMode, i)))
-                : ['var(--primary)'];
+            const rods = this.mapPathRods();
+            const bars = rods ? rods.rows.slice(0, 8).map(r => mapRodVar(r.slot))
+                : this.mapLineColors
+                    ? known.slice(0, 8).map(i => lineColorVar(branchClass(this.mapLineMode, i)))
+                    : ['var(--primary)'];
             chip.innerHTML = `<span class="map-lines-chip-bars" aria-hidden="true">${bars.map(c => `<span style="background: ${c};"></span>`).join('')}</span>`
-                + `<span class="map-lines-chip-text">${this.escapeHtml(strings.map.linesChip(known.length))}</span>`
+                + `<span class="map-lines-chip-text">${this.escapeHtml(strings.map.linesChip(rods ? rods.rows.length : known.length))}</span>`
                 + `<span class="map-lines-chip-caret" aria-hidden="true">${layout === 'phone' ? '▴' : '▾'}</span>`;
             chip.hidden = phone && sheetOpen;
         } else {
@@ -409,6 +419,7 @@ export const mapLinesLegendMethods = uiModule({
             switch (btn.dataset.act) {
                 case 'mode': {
                     if (btn.getAttribute('aria-disabled') === 'true') return;
+                    if (btn.dataset.mode === 'rod') { this.setMapLineRods(true); return; }
                     this.setMapLineMode(btn.dataset.mode === 'eighth' ? 'eighth' : 'quarter');
                     return;
                 }
@@ -464,13 +475,60 @@ export const mapLinesLegendMethods = uiModule({
         this.refreshMapPath();
     },
 
-    /** Quarters or eighths: the pinned line goes (its number means another line). */
+    /** Quarters or eighths: the pinned line goes (its number means another line); every family line's colours go. */
     setMapLineMode(mode: LineMode): void {
-        if (this.mapLineMode === mode) return;
+        const rods = SettingsManager.getMapLineRods();
+        if (this.mapLineMode === mode && !rods) return;
+        if (rods) SettingsManager.setMapLineRods(false);
         this.mapLineMode = mode;
         this.mapLineFocus = null;
         this.mapLineHover = null;
         this.refreshMapPath();
+    },
+
+    /** A colour for each family line (the legend's "All", spec 166 C34), remembered on this device; the pinned line goes. */
+    setMapLineRods(on: boolean): void {
+        if (SettingsManager.getMapLineRods() === on) return;
+        SettingsManager.setMapLineRods(on);
+        this.mapLineFocus = null;
+        this.mapLineHover = null;
+        this.refreshMapPath();
+    },
+
+    /**
+     * The legend's rows of the family lines: the largest MAP_ROD_ROWS lines
+     * (a press highlights one), the rest under one "Other" row with their
+     * colours, then the ancestors without a line. `hi`: the highlighted row.
+     */
+    mapRodRowsHtml(rods: MapRods, hi: number | null): string[] {
+        const m = strings.map;
+        const esc = (t: string): string => this.escapeHtml(t);
+        const dim = hi !== null ? ' is-dim' : '';
+        const parts = rods.rows.slice(0, MAP_ROD_ROWS).map((r, i) => {
+            const pinned = this.mapLineFocus === i;
+            const state = hi === null ? '' : hi === i ? ' is-focus' : ' is-dim';
+            const sub = m.linesAncestors(r.count);
+            return `<button type="button" class="map-lines-row${state}" data-line="${i}" data-rod="${esc(r.id)}" aria-pressed="${pinned}" aria-label="${esc(`${r.label} · ${sub}`)}">`
+                + `<span class="map-lines-swatch" aria-hidden="true" style="background: ${mapRodVar(r.slot)};"></span>`
+                + `<span class="map-lines-text"><span class="map-lines-name">${esc(r.label)}</span><span class="map-lines-sub">${esc(sub)}</span></span></button>`;
+        });
+        const rest = rods.rows.slice(MAP_ROD_ROWS);
+        if (rest.length > 0) {
+            const cols = rest.slice(0, 6).map(r => mapRodVar(r.slot));
+            const pct = (i: number) => `${+(i / cols.length * 100).toFixed(3)}%`;
+            const swatch = cols.length === 1 ? cols[0] : `linear-gradient(90deg, ${cols.map((c, i) => `${c} ${pct(i)} ${pct(i + 1)}`).join(', ')})`;
+            const count = rest.reduce((n, r) => n + r.count, 0);
+            parts.push(`<div class="map-lines-row is-other${dim}" title="${esc(rest.map(r => r.label).join(', '))}">`
+                + `<span class="map-lines-swatch" aria-hidden="true" style="background: ${swatch};"></span>`
+                + `<span class="map-lines-text"><span class="map-lines-name">${esc(strings.fan.legendOther(rest.length))}</span>`
+                + `<span class="map-lines-sub">${esc(m.linesAncestors(count))}</span></span></div>`);
+        }
+        if (rods.noRod > 0) {
+            parts.push(`<div class="map-lines-row is-norod${dim}"><span class="map-lines-swatch" aria-hidden="true" style="background: ${mapRodVar(null)};"></span>`
+                + `<span class="map-lines-text"><span class="map-lines-name">${esc(m.linesNoRod)}</span>`
+                + `<span class="map-lines-sub">${esc(m.linesAncestors(rods.noRod))}</span></span></div>`);
+        }
+        return parts;
     },
 
     /** "No line colours": everything in --primary, the rows hidden; the chosen person stays. */
@@ -639,7 +697,19 @@ export const mapLinesLegendMethods = uiModule({
 
         // The lines met here (not the parents' trunk).
         const tags: string[] = [];
-        if (colors) {
+        const rods = this.mapPathRods();
+        if (rods) {
+            const labels = new Map(rods.rows.map(r => [r.id as string, r.label]));
+            const seen = new Set<string>();
+            for (const a of here) {
+                if (pointClassOf(a, mode) === 'trunk') continue;
+                const id = mapRodOf(rods, a.personId);
+                const label = id ? labels.get(id) : undefined;
+                if (!id || !label || seen.has(id)) continue;
+                seen.add(id);
+                tags.push(`<span class="map-popup-line"><span class="map-popup-line-swatch" aria-hidden="true" style="background: ${mapRodColorOf(rods, a)};"></span>${esc(label)}</span>`);
+            }
+        } else if (colors) {
             const seen = new Set<LineClass>();
             for (const a of here) {
                 const cls = pointClassOf(a, mode);
@@ -657,12 +727,14 @@ export const mapLinesLegendMethods = uiModule({
 
         // One row per person (an implex person once, its dot split, ↻ after the name).
         const byPerson = new Map<PersonId, LineClass[]>();
+        const records = new Map<PersonId, typeof here>();
         const firstYear = new Map<PersonId, number>();
         for (const a of here) {
             const list = byPerson.get(a.personId) ?? [];
             const cls = pointClassOf(a, mode);
             if (!list.includes(cls)) list.push(cls);
             byPerson.set(a.personId, list);
+            records.set(a.personId, [...(records.get(a.personId) ?? []), a]);
             firstYear.set(a.personId, Math.min(firstYear.get(a.personId) ?? Infinity, a.year!));
         }
         const implexIds = new Set(model.implex.map(i => i.personId));
@@ -673,7 +745,8 @@ export const mapLinesLegendMethods = uiModule({
             if (!p) return '';
             const twice = implexIds.has(id) && sortLineClasses(classes).length > 1;
             if (twice && !implex) implex = `${shownName(p)} ${strings.map.linesImplexShort}`;
-            return this.mapPopupPathRow(id, shownName(p) + (twice ? ' ↻' : ''), firstYear.get(id)!, pointFill(classes, colors), false);
+            const dot = rods ? mapRodPointFill(rods, records.get(id) ?? []) : pointFill(classes, colors);
+            return this.mapPopupPathRow(id, shownName(p) + (twice ? ' ↻' : ''), firstYear.get(id)!, dot, false);
         });
         if (targetHere) {
             const name = this.mapPathName();

@@ -38,6 +38,11 @@ import {
     type LineClass, type PathLocate, type PathModel,
 } from '../map-lines.js';
 import { LINE_FOCUS_DIM, lineStyle, lineSwatch, pointFill, pointSize, lineColorVar } from '../map-line-colors.js';
+import {
+    mapRodColorOf, mapRodCss, mapRodLineStyle, mapRodOf, mapRodPointFill, mapRodPointHas, mapRodVar, mapRods, type MapRods,
+} from '../map-rod-colors.js';
+import type { RodId } from '../lineage.js';
+import { SettingsManager } from '../settings.js';
 import { uiModule } from './module.js';
 import { declutterMapLabels, MAP_DIM, type MapScope } from './map-ui.js';
 
@@ -53,6 +58,16 @@ let selModelCache: { ids: ReadonlySet<PersonId>; models: Map<PersonId, PathModel
 /** The open picker, its host and what opened it. */
 let picker: { ui: PathPersonPicker; host: HTMLElement; anchor: 'bar' | 'chip' } | null = null;
 let pickerOutsideBound = false;
+/** The family lines of a path model and their colours (the legend's "All"). */
+let rodsCache = new WeakMap<PathModel, MapRods>();
+/** The page's variables of the family lines' colours, added once. */
+function ensureRodCss(): void {
+    if (document.getElementById('map-rod-colors')) return;
+    const style = document.createElement('style');
+    style.id = 'map-rod-colors';
+    style.textContent = mapRodCss();
+    document.head.appendChild(style);
+}
 /** What the last draw showed: lines kept (at most 400) of all lines at that year. */
 let lastDrawn = { shown: 0, total: 0 };
 /**
@@ -175,6 +190,31 @@ export const mapPathMethods = uiModule({
     mapPathFocusClass(): LineClass | null {
         const i = this.mapLineHover ?? this.mapLineFocus;
         return i === null ? null : branchClass(this.mapLineMode, i);
+    },
+
+    /** The path coloured by every family line (the legend's "All", remembered on this device), with the colours on. */
+    mapRodsOn(): boolean {
+        return this.mapLineColors && SettingsManager.getMapLineRods();
+    },
+
+    /** The family lines of the shown path and their colours, null unless the path is coloured by them. */
+    mapPathRods(): MapRods | null {
+        const model = this.mapPathModel();
+        if (!model || !this.mapRodsOn()) return null;
+        let rods = rodsCache.get(model);
+        if (!rods) {
+            rods = mapRods(model, DataManager.getLineageIndex());
+            rodsCache.set(model, rods);
+        }
+        ensureRodCss();
+        return rods;
+    },
+
+    /** The family line the legend highlights (a hovered row, else a pinned one), null for none. */
+    mapPathFocusRod(): RodId | null {
+        const rods = this.mapPathRods();
+        const i = this.mapLineHover ?? this.mapLineFocus;
+        return rods && i !== null ? rods.rows[i]?.id ?? null : null;
     },
 
     /** Lines of the last draw: kept (≤ 400) and all at that year (the legend's "400 of 1,250 lines shown"). */
@@ -452,14 +492,18 @@ export const mapPathMethods = uiModule({
         const year = this.mapTimeYear;
         const mode = this.mapLineMode;
         const colors = this.mapLineColors;
-        const focus = colors ? this.mapPathFocusClass() : null;
+        const rods = this.mapPathRods();
+        const focus = colors && !rods ? this.mapPathFocusClass() : null;
+        const focusRod = rods ? this.mapPathFocusRod() : null;
         const esc = (t: string): string => this.escapeHtml(t);
         const { display } = this.mapPathLocate();
         // The window's selection highlighted (spec 098 §11d): lines and points of people outside it dimmed.
         const hl = this.mapHighlightIds();
 
         // Lines.
-        const { segs, total } = pathSegments(model, year, mode, geo => visible(at(geo)));
+        const { segs, total } = rods
+            ? pathSegments(model, year, mode, geo => visible(at(geo)), undefined, l => mapRodOf(rods, l.parentId))
+            : pathSegments(model, year, mode, geo => visible(at(geo)));
         lastDrawn = { shown: segs.length, total };
         const casing: string[] = [], strokes: string[] = [];
         const longest = new Map<number, { mx: number; my: number; len: number; cls: LineClass }>();
@@ -468,13 +512,13 @@ export const mapPathMethods = uiModule({
             const s = segs[i];
             const a = at(s.from), b = at(s.to);
             const bw = bow(a, b, bowSide(`${s.fromKey}->${s.toKey}`));
-            const st = lineStyle(s.cls, { age: s.age, colors, focus });
+            const st = rods ? mapRodLineStyle(s, rods, focusRod) : lineStyle(s.cls, { age: s.age, colors, focus });
             const out = !!hl && !s.childIds.some(id => hl.has(id));
             const op = (st.opacity * (out ? MAP_DIM : 1)).toFixed(3);
             casing.push(`<path d="${bw.d}" fill="none" stroke="${st.casing}" stroke-width="${st.casingWidth}" stroke-linecap="round" opacity="${op}"/>`);
             strokes.push(`<path class="map-path-line" data-cls="${s.cls}" d="${bw.d}" fill="none" stroke="${st.stroke}" stroke-width="${st.width}"`
                 + `${st.dash ? ` stroke-dasharray="${st.dash}"` : ''} stroke-linecap="${st.cap}" opacity="${op}"/>`);
-            if (mode === 'eighth' && colors && s.eighth >= 0 && (visible(a) || visible(b))) {
+            if (mode === 'eighth' && colors && !rods && s.eighth >= 0 && (visible(a) || visible(b))) {
                 const best = longest.get(s.eighth);
                 if (!best || bw.len > best.len) longest.set(s.eighth, { mx: bw.mx, my: bw.my, len: bw.len, cls: s.cls });
             }
@@ -495,9 +539,10 @@ export const mapPathMethods = uiModule({
         for (const p of pathPoints(model, year, mode)) {
             const xy = at(p.geo);
             if (!visible(xy, 200)) continue;
-            const size = pointSize(colors ? p.classes.length : 1, p.fresh);
-            const fill = pointFill(p.classes, colors);
-            const dim = focus && !p.classes.includes(focus) ? LINE_FOCUS_DIM.point : 1;
+            const fill = rods ? mapRodPointFill(rods, p.ancestors) : pointFill(p.classes, colors);
+            const size = pointSize(!colors ? 1 : rods ? (fill.startsWith('conic') ? 2 : 1) : p.classes.length, p.fresh);
+            const dim = focusRod ? (mapRodPointHas(rods!, p.ancestors, focusRod) ? 1 : LINE_FOCUS_DIM.point)
+                : focus && !p.classes.includes(focus) ? LINE_FOCUS_DIM.point : 1;
             const out = !!hl && !p.personIds.some(id => hl.has(id));
             const name = display.get(p.key) ?? '';
             html.push(`<button type="button" class="map-marker map-path-point${p.fresh ? ' is-fresh' : ''}${out ? ' evidence-dim' : ''}" data-key="${esc(p.key)}" data-classes="${p.classes.join(' ')}"`
@@ -609,9 +654,13 @@ export const mapPathMethods = uiModule({
                 + ` style="left: calc(var(--map-thumb) / 2 + (100% - var(--map-thumb)) * ${+f.toFixed(4)}); background: ${color};"></button>`;
         };
         const html: string[] = [];
+        const rods = this.mapPathRods();
         model.quarters.forEach((q, i) => {
             if (!q || q.firstYear === undefined) return;
-            html.push(mark(q.firstYear, lineColorVar(branchClass('quarter', i), this.mapLineColors), strings.map.timeMarkTitle(q.surname, q.firstYear), `q${i}`));
+            // Coloured by every family line: the grandparent's line's colour.
+            const rod = rods ? mapRodOf(rods, q.rootId) : null;
+            const color = rods ? mapRodVar(rod ? rods.slotOf.get(rod) : null) : lineColorVar(branchClass('quarter', i), this.mapLineColors);
+            html.push(mark(q.firstYear, color, strings.map.timeMarkTitle(q.surname, q.firstYear), `q${i}`));
         });
         const name = this.mapPathName();
         const goal = model.target.kind ? strings.map.pathGoalEnd(name, bounds.max, model.target.kind) : `${name} · ${bounds.max}`;
@@ -669,11 +718,13 @@ export const mapPathMethods = uiModule({
         const from = item.fromKey ? display.get(item.fromKey) : undefined;
         const where = from && from !== place ? `${from} → ${place}` : place;
         const text = [String(last.year), name, where].filter(Boolean).join(' · ');
-        const swatch = item.isTarget ? 'var(--text)' : lineSwatch(pointClassOf(item, this.mapLineMode), this.mapLineColors);
+        const rods = this.mapPathRods();
+        const swatch = item.isTarget ? 'var(--text)'
+            : rods ? mapRodColorOf(rods, item) : lineSwatch(pointClassOf(item, this.mapLineMode), this.mapLineColors);
         show(`<span class="map-time-added${item.isTarget ? ' is-target' : ''}">`
             + `<span class="map-time-added-swatch" aria-hidden="true" style="background: ${swatch};"></span>`
             + `<span class="map-time-added-text" title="${esc(text)}">${esc(text)}</span></span>`,
-        `added:${this.mapLineMode}:${this.mapLineColors}:${text}`,
+        `added:${this.mapLineMode}:${this.mapLineColors}:${rods ? 'rods' : ''}:${text}`,
         last.year === year ? text : `${year} · ${text}`);
     },
 });

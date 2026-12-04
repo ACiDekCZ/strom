@@ -466,6 +466,59 @@ test('the legend lists the quarters with an unknown grandparent and the eighths,
     await expect(page.locator('.map-lines-legend, .map-lines-chip')).toHaveCount(0);
 });
 
+test('"All" in the legend colours every line by its family line, lists the lines, highlights one and is remembered on the device (spec 166 C34)', async ({ page }) => {
+    await stubTiles(page);
+    await seedPathTree(page);
+    await choosePerson(page, 'Quillfen', /Tamsin/);
+    await setYear(page, 1950);
+    const legend = page.locator('.map-lines-legend');
+    await expect(legend).toBeVisible();
+    // Today's colours by default: the quarters.
+    await expect(legend.getByRole('button', { name: 'Quarters' })).toHaveAttribute('aria-pressed', 'true');
+    const all = legend.getByRole('button', { name: 'All' });
+    await expect(all).toHaveAttribute('aria-pressed', 'false');
+    await expect(all).toHaveAttribute('title', 'A colour for each family line');
+
+    await all.click();
+    await expect(legend.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(legend.getByRole('button', { name: 'Quarters' })).toHaveAttribute('aria-pressed', 'false');
+    // A row per family line (grandparents and further), the trunk last.
+    const rows = legend.locator('button.map-lines-row');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).locator('.map-lines-name')).toHaveText('Quillfen');
+    await expect(rows.nth(1).locator('.map-lines-name')).toHaveText('Zandmeer');
+    await expect(rows.nth(0).locator('.map-lines-sub')).toHaveText('2 ancestors');
+    await expect(legend.locator('.map-lines-row').last()).toHaveText('Trunk: parents and grandparents');
+    // The lines in the family lines' colours (the page's variables, both themes), the trunk in the text colour.
+    const strokes = () => page.locator('path.map-path-line').evaluateAll(els => els.map(e => `${e.getAttribute('data-cls')}=${e.getAttribute('stroke')}`).sort());
+    const drawn = await strokes();
+    expect(drawn.filter(s => !s.startsWith('trunk')).every(s => /=var\(--map-rod-[PMD][ST]\d+\)$/.test(s))).toBe(true);
+    expect(drawn.filter(s => s.startsWith('trunk')).every(s => s.endsWith('=var(--text)'))).toBe(true);
+    const own = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--map-rod-PS0').trim());
+    expect(own).toMatch(/^#[0-9a-f]{6}$/);
+    await page.evaluate(() => window.Strom.SettingsManager.setTheme('dark'));
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--map-rod-PS0').trim())).not.toBe(own);
+    await page.evaluate(() => window.Strom.SettingsManager.setTheme('light'));
+
+    // A press pins a line: the other line fades, the trunk less.
+    const opacities = () => page.locator('path.map-path-line').evaluateAll(els => els.map(e => [e.getAttribute('stroke'), Number(e.getAttribute('opacity'))] as const));
+    await rows.nth(1).click();
+    await page.mouse.move(400, 400);
+    await expect(rows.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows.nth(0)).toHaveClass(/is-dim/);
+    const pinned = await opacities();
+    expect(pinned.some(([, o]) => o < 0.2)).toBe(true);
+    expect(pinned.some(([s, o]) => s !== 'var(--text)' && o > 0.5)).toBe(true);
+
+    // Remembered on this device: a new start keeps it; Quarters brings today's colours back.
+    expect(await page.evaluate(() => localStorage.getItem('strom.map.lineRods'))).toBe('1');
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => window.Strom.UI.mapRodsOn())).toBe(true);
+    await page.evaluate(() => window.Strom.UI.setMapLineMode('quarter'));
+    expect(await page.evaluate(() => window.Strom.UI.mapRodsOn())).toBe(false);
+    expect(await page.evaluate(() => localStorage.getItem('strom.map.lineRods'))).toBe('0');
+});
+
 test('the ancestors off the timeline are counted under the legend and listed with what is missing and their person page', async ({ page }) => {
     await stubTiles(page);
     await seedPathTree(page, {
