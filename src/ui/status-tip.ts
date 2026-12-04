@@ -22,6 +22,7 @@
  */
 
 import { strings } from '../strings.js';
+import { DataManager } from '../data.js';
 import { formatFlexDate } from '../dates.js';
 import { sourceEntryText } from '../source-location.js';
 import { FactCitation, FactHolder, factCitations, isPartnership } from '../import-origin.js';
@@ -537,6 +538,8 @@ function runExtensions(el: HTMLElement, ctx: StatusTipContext): void {
     for (const ext of extensions) {
         try { ext(ctx, { reason, actions }); } catch (e) { console.error(e); }
     }
+    // View mode (spec 166 K2.7): the reliability and its reason to read, without the research's actions (Verify, 153 K1.3).
+    if (DataManager.isBrowse()) actions.replaceChildren();
     reason.hidden = reason.childNodes.length === 0;
     actions.hidden = actions.childNodes.length === 0;
 }

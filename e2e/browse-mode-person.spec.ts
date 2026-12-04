@@ -35,13 +35,25 @@ test('desktop: the card opens the detail to read, the person page and the story 
     await openApp(page);
     await seedTree(page, PEOPLE);
     await expect(page.locator('.person-card.placeholder')).toHaveCount(1);
+    // A cited birth: the tree has sources, so its cards carry the reliability mark.
+    await page.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        DM.citePerson('jan' as never, DM.addSource({ title: 'Parish register Example', quality: 3 })!.id);
+        window.Strom.TreeRenderer.render();
+    });
+    await expect(card(page, 'Jan').locator(':scope > .card-status-mark')).toBeVisible();
     const janHeight = (await card(page, 'Jan').boundingBox())!.height;
+    const marks = await page.locator('#tree-canvas .person-card:not(.placeholder) > .card-status-mark').count();
     const before = await storedTree(page);
 
     await browseOn(page);
     // The drawing: no "?" card, no add tabs or relations tab, the cards of their size.
     await expect(page.locator('.person-card.placeholder')).toHaveCount(0);
-    await expect(page.locator('.person-card .add-btn, .person-card .rel-link-icon, .person-card .card-status-mark')).toHaveCount(0);
+    await expect(page.locator('.person-card .add-btn, .person-card .rel-link-icon')).toHaveCount(0);
+    // The reliability mark is no check: it stays, seen and read (spec 166 K2.7).
+    expect(marks).toBeGreaterThan(0);
+    await expect(page.locator('#tree-canvas .person-card > .card-status-mark')).toHaveCount(marks);
+    await expect(card(page, 'Jan').locator(':scope > .card-status-mark')).toBeVisible();
     expect((await card(page, 'Jan').boundingBox())!.height).toBeCloseTo(janHeight, 0);
 
     // A click: the detail (a dialog), the person, the story's lead, the family; no edit rows.
@@ -140,7 +152,7 @@ test('phone: a tap opens the detail as a sheet, without tiles or Add', async ({ 
     expect(await storedTree(page)).toBe(before);
 });
 
-test('an open Sources dialog follows view mode: the reliability tags and Cite go, and come back with Edit', async ({ page }) => {
+test('an open Sources dialog follows view mode: Cite goes and comes back with Edit, the reliability tags stay', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
     await seedTree(page, PEOPLE);
@@ -159,8 +171,9 @@ test('an open Sources dialog follows view mode: the reliability tags and Cite go
     await page.evaluate(async () => { await window.Strom.UI.setBrowse(true); });
     await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
     await expect(dialog.locator('.person-source-row')).toHaveCount(1);
-    await expect(dialog.locator('.source-quality-tag')).toHaveCount(0);
+    // Reliability is no check (spec 166 K2.7): the tags stay in view mode.
     await expect(dialog.locator('#person-sources-cite')).toBeHidden();
+    await expect(dialog.locator('.source-quality-tag')).not.toHaveCount(0);
     expect(await storedTree(page)).toBe(before);
 
     await page.evaluate(async () => { await window.Strom.UI.setBrowse(false); });
@@ -191,6 +204,8 @@ test('the Sources catalog in view mode only reads: no edit, delete or add, the e
     await expect(page.locator('#source-viewer-edit')).toBeHidden();
     await expect(page.locator('#source-viewer-same-book')).toBeHidden();
     await expect(viewer.locator('.viewer-add-excerpt')).toHaveCount(0);
+    // Its reliability is read as when editing (spec 166 K2.7).
+    await expect(page.locator('#source-viewer-meta .source-quality-tag')).toBeVisible();
     await page.evaluate(() => window.Strom.UI.closeSourceViewer());
     // Nothing gets past the hidden controls: the editor does not open, deleting asks nothing and keeps the source.
     await page.evaluate((sid) => { window.Strom.UI.showEditSourceModal(sid); window.Strom.UI.showAddSourceModal(); }, id);

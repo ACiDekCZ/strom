@@ -11039,10 +11039,10 @@
         /* ===== View mode (spec 153 §0): one class on the root, body.browse-mode (src/ui/browse-mode-ui.ts).
            It hides every edit, check mark and research action the page or the renderer draws; what the code
            builds (menus, sheets, dialogs) is never built in it. A card keeps its size: the marks' room
-           classes stay, only the marks go. The story's fold stays (unlike body.view-mode-print). ===== */
+           classes stay, only the marks go. The story's fold and the reliability mark stay (spec 166 K2.7). ===== */
         body.browse-mode :is(.edit-only, .toolbar-buttons, #toolbar-family-btn, #research-menu-wrap, #add-person-btn, .add-person-round, .bottom-bar-fab) { display: none !important; }
         body.browse-mode .person-card :is(.add-btn, .rel-link-icon) { display: none !important; }
-        body.browse-mode #tree-canvas .person-card > :is(.lock-icon, .card-status-mark) { display: none !important; }
+        body.browse-mode #tree-canvas .person-card > .lock-icon { display: none !important; }
         body.browse-mode :is(.card-signal, .card-signal-stack, .card-signal-dot, .card-signal-dot--back, .card-agent, .card-agent-mark, .card-agent-dot, .card-done) { display: none !important; }
         /* A gift or a file in view mode: no "only in the browser" pill or file link (the own app keeps its ⋯ row). */
         body.browse-mode.browse-file :is(#unsaved-copy-indicator, #file-link-indicator) { display: none !important; }
@@ -11194,11 +11194,10 @@
             body.browse-mode:not(.data-locked) #empty-state > .vw-empty { padding: 24px 16px; }
         }
         @media (pointer: coarse) { .vw-empty button.vw-edit-plain { height: 44px; padding: 0 18px; } }
-        /* §6 Print in view mode (body.view-mode-print, put on at beforeprint): what the screen shows — no check's status mark
-           (today's print keeps it), no agent, research or lock mark, no control of editing or of the mode. */
-        body.browse-mode.view-mode-print #tree-canvas .person-card > .card-status-mark { display: none !important; }
+        /* §6 Print in view mode (body.view-mode-print, put on at beforeprint): what the screen shows — the reliability mark
+           as on the screen (spec 166 K2.7), no agent, research or lock mark, no control of editing or of the mode. */
         @media print {
-            body.browse-mode :is(#vw-mode-group, #vw-edit-btn, .vw-why, .vw-follow, .vw-edit-plain, #live-panel, .card-done, .card-status-mark,
+            body.browse-mode :is(#vw-mode-group, #vw-edit-btn, .vw-why, .vw-follow, .vw-edit-plain, #live-panel, .card-done,
                 .card-signal, .card-signal-stack, .card-signal-dot, .card-agent, .card-agent-mark, .card-agent-dot, .add-btn, .rel-link-icon,
                 .tv-legend-btn, .edit-only) { display: none !important; }
         }

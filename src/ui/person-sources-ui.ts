@@ -203,7 +203,7 @@ export const personSourcesMethods = uiModule({
         }
         const cite = document.getElementById('person-sources-cite');
         if (cite) cite.hidden = !this.canCiteOnPerson(personId);
-        // View mode (spec 153 §3): the list to read, without Find a source and the reliability tags.
+        // View mode (spec 153 §3): the list to read, without Find a source; the reliability tags stay (spec 166 K2.7).
         const browse = DataManager.isBrowse();
         const find = document.getElementById('person-sources-find');
         if (find) find.hidden = browse || rows.length > 0 || !this.personFindSourceUrl(personId);
@@ -223,9 +223,9 @@ export const personSourcesMethods = uiModule({
         list.innerHTML = rows.map((r, i) => {
             // One reliability for the row, or each citation its own where they differ (spec 077).
             const whole = rowQuality(r);
-            const q = whole === null || browse ? '' : qualityLabel(whole);
+            const q = whole === null ? '' : qualityLabel(whole);
             const tag = (quality: number | undefined): string => {
-                const label = browse ? '' : qualityLabel(quality);
+                const label = qualityLabel(quality);
                 return label ? ` <span class="source-quality-tag">${esc(label)}</span>` : '';
             };
             const labels = r.cites.map(c => {

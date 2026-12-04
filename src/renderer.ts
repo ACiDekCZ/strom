@@ -5508,7 +5508,8 @@ class TreeRendererClass {
             // The one mark of sources and reliability (spec 066 P4 §1), bottom right inside the card.
             const statusMark = signals.showStatus ? statusMarkHtml(signals.status, { mark: true }) : '';
             if (statusMark) classes += ' has-status';
-            const statusHtml = browse ? '' : statusMark;
+            // View mode keeps it: reliability is no check (spec 166 K2.7).
+            const statusHtml = statusMark;
             if (statusHtml && signals.status) this.statusAriaShown.set(id, cardStatusAria(signals.status));
             else this.statusAriaShown.delete(id);
             // A narrow card (compact): the bottom-right edge's pills take their short forms (spec 066 P4 §2).
@@ -7242,7 +7243,7 @@ class TreeRendererClass {
         const browse = DataManager.isBrowse();
         const head = [shownNameFull(person)];
         if (extra.years) head.push(extra.years);
-        if (s.showStatus && s.status && !browse) head.push(cardStatusAria(s.status));
+        if (s.showStatus && s.status) head.push(cardStatusAria(s.status));
         const tail: string[] = [];
         if (s.showStory && s.story) tail.push(storySignalText(s.story, c.story));
         if (browse) {

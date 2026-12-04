@@ -681,7 +681,7 @@ export const sourcesMethods = uiModule({
         if (!src || !body) return;
         const s = strings.sources;
         const editable = this.canEditSources() && !this.sourceViewerReadOnly;
-        // View mode (spec 153 §3): the entry to read, without its reliability and the fact's citation bar.
+        // View mode (spec 153 §3): the entry to read with its reliability (spec 166 K2.7), without the fact's citation bar.
         const browse = DataManager.isBrowse();
 
         const titleEl = document.getElementById('source-viewer-title');
@@ -691,7 +691,7 @@ export const sourcesMethods = uiModule({
             // The archive and the location moved to the place rows under the excerpts (spec 075 §2).
             const parts = [src.recordDate ? s.recordedOn(formatFlexDate(src.recordDate)) : ''].filter(Boolean).map(t => esc(t!));
             const q = qualityLabel(src.quality);
-            if (q && !browse) parts.push(`<span class="source-quality-tag">${esc(q)}</span>`);
+            if (q) parts.push(`<span class="source-quality-tag">${esc(q)}</span>`);
             metaEl.innerHTML = parts.join(' · ');
             // Neither date nor reliability: no empty line under the title.
             metaEl.hidden = parts.length === 0;
