@@ -89,4 +89,16 @@ describe('a protected output takes its periods from what it shows (spec 166 B1, 
         expect(shown).not.toMatch(/19[48]\d/);
     });
 
+    it('B4: the title page\'s period follows the same rule for every choice', () => {
+        const list: BookSelectionSpec = { kind: 'list', listId: 'pl_k' };
+        const period = (selection: BookSelectionSpec, privacy: PrivacyMode): string =>
+            bookTitlePage(tree(), { ...defaultBookOptions('en'), selection, privacy }, { now: NOW }).period;
+        expect(period(list, 'full')).toBe('1798–1950');
+        expect(period(list, 'initials')).toBe('1798–1890');
+        expect(period({ kind: 'tree' }, 'full')).toBe('1798–2015');
+        expect(period({ kind: 'tree' }, 'initials')).toBe('1798–2015');
+        // The book's title page says what its dialog says.
+        expect(sheet(book('initials', list), 'book-title-page')).toContain('1798–1890');
+        expect(sheet(book('initials', list), 'book-title-page')).not.toContain('1950');
+    });
 });

@@ -157,7 +157,7 @@ export function tocHtml(ctx: BookCtx, parts: BookParts): string {
 }
 
 /** The span of the book's dated records over the protected tree ('' without dates). */
-function protectedPeriod(tree: StromData, model: BookModel): string {
+function protectedPeriod(tree: StromData, model: BookModel, hidden: ReadonlySet<PersonId>): string {
     let from = Infinity, to = -Infinity;
     const see = (date: string | undefined): void => {
         const y = yearOf(date);
@@ -165,13 +165,18 @@ function protectedPeriod(tree: StromData, model: BookModel): string {
         if (y < from) from = y;
         if (y > to) to = y;
     };
+    // A protected living person's years and a union with one say nothing (spec 166 B4: the rule of a line's
+    // period, the same for every choice): the period ends with the last unprotected record.
     for (const id of model.personIds) {
         const p = tree.persons[id];
-        if (!p || p.isPlaceholder) continue;
+        if (!p || p.isPlaceholder || hidden.has(id)) continue;
         see(p.birthDate);
         see(p.deathDate);
     }
-    for (const ch of model.chapters) see(tree.partnerships[ch.unionId]?.startDate);
+    for (const ch of model.chapters) {
+        const u = tree.partnerships[ch.unionId];
+        if (u && !hidden.has(u.person1Id) && !(u.person2Id && hidden.has(u.person2Id))) see(u.startDate);
+    }
     if (from === Infinity) return '';
     return from === to ? String(from) : `${from}–${to}`;
 }
@@ -218,12 +223,13 @@ function startPerson(spec: BookOptions['selection']): PersonId | null {
 function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model: BookModel, living: ReadonlySet<PersonId>,
     index: LineageIndex, treeName: string | undefined, omit = false): { title: string; period: string } {
     const start = startPerson(opts.selection);
+    const hidden: ReadonlySet<PersonId> = opts.privacy !== 'full' || omit ? living : new Set();
     if (omit && start && living.has(start)) {
         const B = getStringsForLang(opts.lang).book;
         const kind = opts.selection.kind;
         const title = kind === 'ancestors' ? B.titleAncestorsOnly : kind === 'descendants' ? B.titleDescendantsOnly
             : kind === 'family' ? B.titleFamilyOnly : B.titleGiftOnly;
-        return { title, period: protectedPeriod(tree, model) };
+        return { title, period: protectedPeriod(tree, model, hidden) };
     }
     // A house's name after the farm stays out under privacy where people of the last ~100 years lived (spec 030 §10).
     const titleData = (start && living.has(start) || opts.selection.kind === 'house') && opts.privacy !== 'full' ? tree : data;
@@ -232,7 +238,7 @@ function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model:
         // A list's name names the living as the book does (spec 166 C29); a lineage's takes nothing of theirs (D-b).
         ...(opts.privacy !== 'full' ? { shown: tree, hidden: living } : {}),
     });
-    return { title, period: protectedPeriod(tree, model) };
+    return { title, period: protectedPeriod(tree, model, hidden) };
 }
 
 /**
