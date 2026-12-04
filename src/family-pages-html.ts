@@ -1245,9 +1245,10 @@ function childCardHtml(r: Render, ctx: BookCtx, c: Person, u: Partnership): stri
 }
 
 /**
- * The family's shared events everyone of which is on this page (spec 085
- * §2h): the couple and the children the reader may see, one line each with
- * the ages, the given names leading to their pages.
+ * The family's shared events most of whose persons are on this page (spec
+ * 085 §2h, K-D3): the couple and the children the reader may see, one line
+ * each with the ages, the names leading to their pages (a person outside the
+ * family by the whole name).
  */
 function familyTogetherOf(r: Render, u: Partnership, members: readonly PersonId[]): FamilyTogetherEvent[] {
     const tree = r.set.protectedTree.tree;

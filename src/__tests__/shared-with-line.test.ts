@@ -134,8 +134,15 @@ describe('familyTogetherEvents (§2h)', () => {
         expect(out[0].persons.map(p => `${p.text} ${p.age}`)).toEqual(['Sudivoj 42', 'Radegunda 38', 'Bohuchval 15', 'Zbyhněv 11']);
     });
 
-    it('leaves out an event with a person who is not on the page', () => {
-        expect(familyTogetherEvents(data, sharedIndexOf(data), ids('p_sudivoj', 'p_radegunda', 'p_bohuchval'))).toEqual([]);
+    it('lists an event most of whose persons are on the page, one outside by the whole name (K-D3)', () => {
+        const out = familyTogetherEvents(data, sharedIndexOf(data), ids('p_sudivoj', 'p_radegunda', 'p_bohuchval'));
+        expect(out).toHaveLength(1);
+        expect(out[0].persons.map(p => `${p.text} ${p.age}`)).toEqual(['Sudivoj 42', 'Radegunda 38', 'Bohuchval 15', 'Zbyhněv Hurdálek 11']);
+    });
+
+    it('leaves out an event only half of whose persons are on the page', () => {
+        expect(familyTogetherEvents(data, sharedIndexOf(data), ids('p_sudivoj', 'p_radegunda'))).toEqual([]);
+        expect(familyTogetherEvents(data, sharedIndexOf(data), ids('p_sudivoj'))).toEqual([]);
     });
 
     it('counts only the persons the reader may see', () => {

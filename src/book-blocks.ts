@@ -679,10 +679,11 @@ function coupleEventsHtml(ctx: BookCtx, u: Partnership): string {
 }
 
 /**
- * "Family together" (spec 085 §2h): the shared events everyone of which is
- * in this family (the couple and their children, as far as the reader may
- * see them), one line each with the ages and the footnote; the partners'
- * timelines then leave these events out (`skip`).
+ * "Family together" (spec 085 §2h): the shared events most of whose persons
+ * are in this family (the couple and their children, as far as the reader may
+ * see them; K-D3: a household with a farmhand too), one line each with the
+ * ages and the footnote; the partners' timelines then leave these events out
+ * (`skip`).
  */
 export function familyTogetherHtml(ctx: BookCtx, u: Partnership): { html: string; skip: ReadonlySet<string> } {
     const S = T(ctx);

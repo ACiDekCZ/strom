@@ -626,12 +626,26 @@ describe('Family together (spec 085 §2h)', () => {
         expect(ch).not.toContain('class="shared-line');
     });
 
-    it('a person outside the family: no block, each partner gets the "with" line with whole names', () => {
+    it('a person outside the family among most of it: the block names that person whole (K-D3), the partners do not repeat it', () => {
         const cizi = p('cizi', 'Ctimír', 'Pokusník', 'male', { birthDate: '1830', deathDate: '1900' });
         const html = buildFamilyBook(census(cizi), { lang: 'cs', privacy: 'full', detail: 'all' }, ENV);
         const ch = chapterOf(html, 1);
+        expect(ch).toContain('book-together');
+        expect(ch).toMatch(/Bohumil 40 let, Ludmila 35, Vojtěch 10, Anna 7, Ctimír Pokusník 60\./);
+        expect(ch).not.toContain('class="shared-line');
+    });
+
+    it('a household most of which is outside the family: no block, each partner gets the "with" line with whole names', () => {
+        const d = census();
+        // Four more outside: four of the family among eight is only half.
+        for (const [id, name] of [['cizi1', 'Ctimír'], ['cizi2', 'Radimír'], ['cizi3', 'Florentýn'], ['cizi4', 'Ingomar']] as const) {
+            d.persons[id as PersonId] = p(id, name, 'Pokusník', 'male', { birthDate: '1830', deathDate: '1900' });
+            d.persons[id as PersonId].events = [{ id: `c_${id}`, type: 'census', date: '1890-12-31', place: 'Lhota', address: 'č. 12', age: '60', shareId: 'sh_c1890' }];
+        }
+        const html = buildFamilyBook(d, { lang: 'cs', privacy: 'full', detail: 'all' }, ENV);
+        const ch = chapterOf(html, 1);
         expect(ch).not.toContain('book-together');
-        expect(ch.replace(/<span class="shared-line-item">([^<]*)<\/span>/g, '$1')).toContain('spolu: Ludmila Sejková, Vojtěch Ostružník <span class="shared-line-more">a další 2</span>');
+        expect(ch.replace(/<span class="shared-line-item">([^<]*)<\/span>/g, '$1')).toContain('spolu: Ludmila Sejková, Vojtěch Ostružník <span class="shared-line-more">a další 5</span>');
         expect(ch).not.toContain('shared-line-mark');
     });
 });

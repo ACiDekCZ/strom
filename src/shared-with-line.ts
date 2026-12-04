@@ -140,20 +140,26 @@ export function sharedWithLineHtml(line: SharedWithLine, o: SharedWithLineHtmlOp
     return `<span class="shared-line${o.open ? ' shared-line--open' : ''}"${o.attrs ?? ''}>${mark}<span class="shared-line-text">${o.esc(o.lead)} ${names}${more}</span></span>`;
 }
 
-/** One shared event of a family: everyone in it is on the family's page (the book's "Family together", §2h). */
+/** One shared event of a family: most of its persons are on the family's page (the book's "Family together", §2h, K-D3). */
 export interface FamilyTogetherEvent {
     shareId: string;
     /** The copy the common fields are read from (the first person's). */
     event: LifeEvent;
-    /** Everyone of the event, in the order of its "Shared with", with the age in their copy. */
+    /**
+     * Everyone of the event, in the order of its "Shared with", with the age in their copy; a person
+     * outside the family by the whole name (the family's own by the given name, as sharedNames gives it).
+     */
     persons: SharedWithName[];
 }
 
 /**
- * The shared events all of whose persons (as far as the reader sees them)
- * are on one page: the members' events whose every other person is a member
- * too, each once, in the order of the members' lives (the first member's
- * events first). Only events of at least two persons.
+ * The shared events most of whose persons (as far as the reader sees them)
+ * are on one page (spec 085 K-D3: a census of a household with a farmhand or
+ * a grandmother belongs to the family that is most of it): the members'
+ * events of which more than half of the persons are members, each once, in
+ * the order of the members' lives (the first member's events first). Only
+ * events of at least two persons; two families sharing members may both
+ * have one.
  */
 export function familyTogetherEvents(
     data: StromData, index: SharedEventIndex, memberIds: readonly PersonId[],
@@ -175,11 +181,12 @@ export function familyTogetherEvents(
                 if (!p || p.isPlaceholder || opts.hidden?.(c.personId) || ids.includes(c.personId)) continue;
                 ids.push(c.personId);
             }
-            if (ids.length < 2 || !ids.every(id => members.has(id))) continue;
+            const inFamily = ids.filter(id => members.has(id)).length;
+            if (ids.length < 2 || inFamily * 2 <= ids.length) continue;
             const first = copies.find(c => c.personId === ids[0]);
             const event = data.persons[ids[0]]?.events?.find(e => e.id === first?.eventId) ?? ev;
             const persons = sharedNames(data, ids, opts.fullNames)
-                .map(n => ({ ...n, age: copyAge(data, index, n.personId, shareId) }));
+                .map(n => ({ ...n, ...(members.has(n.personId) ? {} : { text: n.full }), age: copyAge(data, index, n.personId, shareId) }));
             out.push({ shareId, event, persons });
         }
     }
