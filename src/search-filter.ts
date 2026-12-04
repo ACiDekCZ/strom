@@ -11,6 +11,7 @@ import { normalizeName } from './merge/matching.js';
 import { nameMatchesQuery, surnameMatchesQuery } from './name-search.js';
 import { coupleEventLabel } from './events.js';
 import { withSurnameRules } from './surnames.js';
+import { strings } from './strings.js';
 
 export interface SearchCriteria {
     /** Free text matched against the full name. */
@@ -54,7 +55,10 @@ export interface DetailMatch {
  * The first cause or house of a person's events that contains `query`
  * (normalized, see normalizeName) — "cholera" finds everyone who died of it.
  * With `data`, the person's couples' events count too: their name, place,
- * house and note ("ohlášky", "čp. 13" find both partners).
+ * house and note ("ohlášky", "čp. 13" find both partners). Then the
+ * occupation, a custom event's name, what another program wrote on an
+ * event's line, the open question, the reference number and the given names
+ * after marriage (spec 165 §2, spec 166 C22) — "mlynar" finds the miller.
  * Null when nothing matches or the query is shorter than three letters.
  */
 export function detailMatch(person: Person, query: string, data?: StromData | null): DetailMatch | null {
@@ -76,7 +80,30 @@ export function detailMatch(person: Person, query: string, data?: StromData | nu
             if (value) return { type: 'custom', label, date: ev.date, place: ev.place, value: value.trim() };
         }
     }
+    for (const ev of person.events ?? []) {
+        if (ev.type === 'occupation' && hit(ev.note)) return { type: 'occupation', date: ev.date, place: ev.place, value: lineWith(ev.note!, query) };
+        if (ev.type === 'custom' && hit(ev.customLabel)) {
+            const label = ev.customLabel!.trim();
+            return { type: 'custom', label, date: ev.date, place: ev.place, value: label };
+        }
+        if (hit(ev.gedcomValue)) {
+            const m: DetailMatch = { type: ev.type, date: ev.date, place: ev.place, value: lineWith(ev.gedcomValue!, query) };
+            if (ev.type === 'custom' && ev.customLabel?.trim()) m.label = ev.customLabel.trim();
+            return m;
+        }
+    }
+    if (hit(person.question)) return { type: 'custom', label: strings.labels.question, value: lineWith(person.question!, query) };
+    if (hit(person.refn)) return { type: 'custom', label: strings.labels.refn, value: person.refn!.trim() };
+    if (hit(person.marriedFirstName)) {
+        return { type: 'custom', label: strings.mergeWizard.fieldNames.marriedFirstName, value: person.marriedFirstName!.trim() };
+    }
     return null;
+}
+
+/** The line of a text that holds the query (the found-by row shows one line), else the first. */
+function lineWith(text: string, query: string): string {
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    return lines.find(l => normalizeName(l).includes(query)) ?? lines[0] ?? text.trim();
 }
 
 /** True when at least one criterion is set (i.e. the search is "active"). */
