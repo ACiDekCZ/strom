@@ -127,6 +127,23 @@ a { color: inherit; }
 .book-clip { break-inside: avoid; margin: 8px 0; }
 .book-clip img { display: block; max-width: 100%; max-height: 60mm; object-fit: contain; }
 .book-clip figcaption { font-size: 9.5pt; color: #4a4438; margin-top: 3px; }
+/* The person's own images and documents (spec 166 C33): a grid of three, a tile never split over two pages */
+.book-mats-block { margin-top: 10px; }
+.book-mats-block .book-sub { break-after: avoid; page-break-after: avoid; }
+.book-mats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 6px; align-items: start; }
+.book-mat { margin: 0; break-inside: avoid; page-break-inside: avoid; min-width: 0; }
+.book-mat--wide { grid-column: span 2; }
+.book-mat img { display: block; max-width: 100%; max-height: 60mm; object-fit: contain; border-radius: 2px; }
+.book-mat figcaption { font-size: 9.5pt; color: #4a4438; margin-top: 3px; overflow-wrap: anywhere; }
+.book-mat .pp-gal-kind { display: block; font: 600 8pt ${SANS}; letter-spacing: .04em; text-transform: uppercase; color: #8a5528; }
+.book-mat .pp-gal-cap { display: block; }
+.book-mat .pp-gal-sub { display: block; color: #5c5546; font-size: 9pt; }
+.book-docs { list-style: none; margin: 6px 0 0; padding: 0; font-size: 10.5pt; }
+.book-doc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0 0 3px; break-inside: avoid; page-break-inside: avoid; overflow-wrap: anywhere; min-width: 0; }
+.book-doc-ic { font: 700 7.5pt ${SANS}; color: #fff; background: #8a5528; border-radius: 2px; padding: 1px 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.book-doc-name { min-width: 0; }
+.book-doc-meta { color: #5c5546; font-size: 9.5pt; }
+.book-pair .book-mats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .book-photo { width: 34mm; float: right; margin: 0 0 6px 12px; border-radius: 4px; }
 /* The couple's photo (spec 107 §8): the column's width above the couple's events. */
 .book-photo--couple { width: auto; float: none; margin: 4mm 0; break-inside: avoid; page-break-inside: avoid; }
@@ -275,6 +292,8 @@ ${STORY_COMPARE_CSS}
     .book-lineage-text { padding-left: calc(var(--lv, 0) * 12px) !important; }
     .book-pair { grid-template-columns: minmax(0, 1fr); }
     .book-clips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .book-mats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .book-mat--wide { grid-column: 1 / -1; }
     .book-index, .book-sources.is-long { column-count: 1; }
     .book-house-person, .book-house-history { padding-left: 6px; margin-left: 0; }
     .book-house-rows { grid-template-columns: 64px minmax(0, 1fr); gap: 1px 8px; }

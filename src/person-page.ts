@@ -3224,6 +3224,21 @@ function galleryItems(c: Ctx, rows: PersonSourceRow[]): GalleryItem[] {
             }
         }
     }
+    out.push(...attachmentImageItems(c));
+    return [...couplePhotoItems(c), ...byYear(out)];
+}
+
+/** Items by year, none last, the order kept within a year. */
+function byYear(items: GalleryItem[]): GalleryItem[] {
+    return items
+        .map((it, i) => ({ it, i }))
+        .sort((x, y) => (x.it.year ?? Infinity) - (y.it.year ?? Infinity) || x.i - y.i)
+        .map(x => x.it);
+}
+
+/** The person's image attachments the file carries (not a PDF, not one kept only as the research's original), in the tree's order. */
+function attachmentImageItems(c: Ctx): GalleryItem[] {
+    const out: GalleryItem[] = [];
     for (const a of personMedia(c.tree, c.person.id)) {
         if (isPdfAttachment(a) || isOriginalOnlyAttachment(a) || !a.mimeType.startsWith('image/')) continue;
         const src = safeImage(a.dataUrl);
@@ -3241,11 +3256,38 @@ function galleryItems(c: Ctx, rows: PersonSourceRow[]): GalleryItem[] {
         const size = waitSize(c, src) ?? imageSize(src);
         out.push({ src, kind, caption, sub, year, wide: !!size && isWide(kind, size.w, size.h) });
     }
-    const sorted = out
-        .map((it, i) => ({ it, i }))
-        .sort((x, y) => (x.it.year ?? Infinity) - (y.it.year ?? Infinity) || x.i - y.i)
-        .map(x => x.it);
-    return [...couplePhotoItems(c), ...sorted];
+    return out;
+}
+
+/**
+ * The person's own images and PDF documents for the family book (spec 166
+ * C33): the person page gallery's files under the same rules (the page's
+ * groups `materials` and `pdf`, a protected living person's files gone with
+ * the privacy), by year; the images in a grid of three with their kind,
+ * caption and year, the documents as a list of names with their pages and
+ * year. The couples' photos and the excerpts are not here: the book shows
+ * them with the couple and under the timeline. '' for a shielded person or
+ * without files.
+ */
+export function personBookMaterialsHtml(page: PersonPageData, opts: PersonPageOptions): string {
+    const c = makeCtx(page, opts);
+    if (!c || shielded(c, c.person.id)) return '';
+    const { P } = c;
+    const images = c.page.groups.materials ? byYear(attachmentImageItems(c)) : [];
+    const docs = pdfItems(c);
+    if (!images.length && !docs.length) return '';
+    const fig = (it: GalleryItem): string =>
+        `<figure class="book-mat book-mat--${it.kind}${it.wide ? ' book-mat--wide' : ''}"><img ${imageAddrAttr(it.src)} alt="${esc(it.caption)}">`
+        + `<figcaption>${galleryCaption(it, P)}</figcaption></figure>`;
+    const doc = (f: PdfItem): string => {
+        const meta = P.gal.pdf(f.pages, f.year);
+        return `<li class="book-doc"><span class="book-doc-ic" aria-hidden="true">PDF</span><span class="book-doc-name">${esc(f.name)}</span>`
+            + (meta ? ` <span class="book-doc-meta">${esc(meta)}</span>` : '') + '</li>';
+    };
+    return `<div class="book-mats-block"><h4 class="book-sub">${esc(P.sec.materials)}</h4>`
+        + (images.length ? `<div class="book-mats">${images.map(fig).join('')}</div>` : '')
+        + (docs.length ? `<ul class="book-docs">${docs.map(doc).join('')}</ul>` : '')
+        + '</div>';
 }
 
 /** An image's pixel size: a data URL's header, a pooled image's catalog entry (turned or not: as stored). */

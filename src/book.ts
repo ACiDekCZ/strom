@@ -13,7 +13,7 @@
 import { HouseId, Partnership, Person, PersonId, PartnershipId, StromData, Story, StoryDraft } from './types.js';
 import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, omitLivingForText, textPrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
-import { stripMedia } from './attachments.js';
+import { stripMedia, stripPhotosKeepFiles } from './attachments.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { getStringsForLang } from './strings.js';
 import { researchOpenSvg } from './history-symbols.js';
@@ -355,7 +355,8 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         for (const p of Object.values(t.persons)) if (p.story?.draft) personDrafts.set(p.id, p.story.draft);
         for (const u of Object.values(t.partnerships)) if (u.story?.draft) coupleDrafts.set(u.id, u.story.draft);
     });
-    if (!parts.media) tree = stripMedia(tree);
+    // Without the photos and clippings the people's own images and documents stay for the Materials (spec 166 C33).
+    if (!parts.media) tree = parts.materials ? stripPhotosKeepFiles(tree) : stripMedia(tree);
 
     // Research controls (compare a new version, approve a draft): on the screen only, never in a saved file.
     // Both are the research's story links (keep, final, approve): the mark of their group (RESEARCH_LINK_MARKS).

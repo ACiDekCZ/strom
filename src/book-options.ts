@@ -5,7 +5,9 @@
  * or `lifelineDefaults` (§4.3).
  */
 
-import { HouseId, PersonId, StromData } from './types.js';
+import { Attachment, HouseId, PersonId, StromData } from './types.js';
+import { personMediaIndex } from './media.js';
+import { isOriginalOnlyAttachment } from './validation.js';
 import { personSourceIds, partnershipSourceIds } from './model-values.js';
 import { PrivacyMode, countLivingAmong, omitLivingForText, protectedPersonIds } from './privacy.js';
 import { getStringsForLang } from './strings.js';
@@ -27,9 +29,10 @@ export type BookPreset = 'family' | 'research' | 'custom';
 
 /**
  * The parts in the order of the dialog and the book: `houses` (spec 030 §8, K7.3) is the Houses chapter after
- * the other families, `houseIndex` the index of houses after the index of people.
+ * the other families, `houseIndex` the index of houses after the index of people; `materials` (spec 166 C33) the
+ * people's own images and PDF documents in their chapters, on by default.
  */
-export const BOOK_PART_KEYS = ['toc', 'tree', 'families', 'story', 'chart', 'history', 'sources', 'media', 'smallRods', 'houses', 'index', 'houseIndex'] as const;
+export const BOOK_PART_KEYS = ['toc', 'tree', 'families', 'story', 'chart', 'history', 'sources', 'media', 'materials', 'smallRods', 'houses', 'index', 'houseIndex'] as const;
 export type BookPartKey = typeof BOOK_PART_KEYS[number];
 export type BookParts = Record<BookPartKey, boolean>;
 
@@ -55,7 +58,7 @@ export function bookHouseDefaults(env: Pick<BookEnv, 'finishedHouses'>): boolean
 }
 
 /** Parts that can be unavailable, with the reason the dialog shows (§4.3). */
-export type BookPartReasonKey = 'story' | 'chart' | 'history' | 'sources' | 'media' | 'smallRods' | 'houses' | 'houseIndex' | 'houseIndexChapter';
+export type BookPartReasonKey = 'story' | 'chart' | 'history' | 'sources' | 'media' | 'materials' | 'smallRods' | 'houses' | 'houseIndex' | 'houseIndexChapter';
 
 export interface BookOptions {
     selection: BookSelectionSpec;
@@ -263,6 +266,8 @@ export function bookPartAvailability(data: StromData, options: BookOptions, env:
     const hasMedia = Object.values(data.persons).some(p => !!p.photo)
         || unions.some(u => !!u.photo)
         || Object.values(catalog).some(s => (s.excerpts ?? []).length > 0);
+    const media = personMediaIndex(data);
+    const hasMaterials = persons.some(p => { const m = bookMaterialCounts(media.get(p.id)); return m.images + m.docs > 0; });
     const state = (available: boolean, key: BookPartReasonKey): BookPartState =>
         ({ available, reason: available ? '' : B.unavailable[key] });
     // The Houses chapter (K7.3): the book's houses with history or above the threshold, with its page estimate.
@@ -288,11 +293,26 @@ export function bookPartAvailability(data: StromData, options: BookOptions, env:
         history: state(!!env.hasHistory, 'history'),
         sources: state(hasSources, 'sources'),
         media: state(hasMedia, 'media'),
+        materials: state(hasMaterials, 'materials'),
         smallRods: state(options.selection.kind === 'tree', 'smallRods'),
         houses,
         index: { available: true, reason: '' },
         houseIndex,
     };
+}
+
+/**
+ * A person's files the book's Materials show (spec 166 C33), as the person page's gallery takes them: the images
+ * the file carries, every PDF document (one kept only as the research's original by its name).
+ */
+export function bookMaterialCounts(files: readonly Attachment[] | undefined): { images: number; docs: number } {
+    let images = 0;
+    let docs = 0;
+    for (const a of files ?? []) {
+        if (a.mimeType === 'application/pdf') docs++;
+        else if (a.mimeType?.startsWith('image/') && !isOriginalOnlyAttachment(a)) images++;
+    }
+    return { images, docs };
 }
 
 /** The parts the book is built with: ticked and available; `families` always. */
@@ -410,6 +430,7 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
         if (parts.tree) pages += g.rod.memberIds.length / 32;
     }
     const described = new Set<PersonId>();
+    const media = parts.materials ? personMediaIndex(data) : null;
     let prose = 0;
     let notes = 0;
     const catalog = data.sources ?? {};
@@ -425,6 +446,8 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
             if (parts.story) prose += p.story?.text?.length ?? 0;
             if (options.notes) notes += p.notes?.length ?? 0;
             if (parts.sources) for (const s of personSourceIds(p)) if (catalog[s]) cited.add(s);
+            // The person's images three to a row, about nine a page; a document a line.
+            if (media) { const m = bookMaterialCounts(media.get(p.id)); if (m.images + m.docs) pages += 0.05 + m.images / 9 + m.docs / 40; }
         }
         if (parts.story) prose += u.story?.text?.length ?? 0;
         if (parts.sources) for (const s of partnershipSourceIds(u)) if (catalog[s]) cited.add(s);

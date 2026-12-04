@@ -26,9 +26,10 @@ import { proseHtml, coupleStoryYears } from './story-text.js';
 import { nameSourceCodes, storyBasisSourceIds } from './story-sources.js';
 import { marriedInto, placeSpans, Rod, RodId, rodGenerations, rodNameForms, rodPlaceSpans, sortByBirth } from './lineage.js';
 import { placeKey } from './places.js';
+import { personMedia } from './media.js';
 import {
     PERSON_PAGE_ALL_GROUPS, PersonPageContext, PersonPageOptions, ProtectedPersonPageTree,
-    cleanWorkNote, personBookChartHtml, personBookClipsHtml, personBookResearchHtml, personBookTimelineHtml, personPageDate,
+    cleanWorkNote, personBookChartHtml, personBookClipsHtml, personBookMaterialsHtml, personBookResearchHtml, personBookTimelineHtml, personPageDate,
     preparePersonPageData, stripResearchIds,
 } from './person-page.js';
 import { BookChapter, BookModel } from './book-model.js';
@@ -564,7 +565,7 @@ function factsHtml(ctx: BookCtx, p: Person, skipShares?: ReadonlySet<string>): s
 function pageOptions(ctx: BookCtx, id: PersonId): PersonPageOptions {
     return {
         personId: id, lang: ctx.lang, mode: 'print', links: 'plain',
-        groups: { ...PERSON_PAGE_ALL_GROUPS, history: ctx.parts.history, childEvents: false, excerpts: ctx.parts.media, materials: false, pdf: false, research: ctx.research },
+        groups: { ...PERSON_PAGE_ALL_GROUPS, history: ctx.parts.history, childEvents: false, excerpts: ctx.parts.media, materials: ctx.parts.materials, pdf: ctx.parts.materials, research: ctx.research },
         privacy: ctx.privacy, toggles: { history: ctx.parts.history, childEvents: false },
         research: ctx.parts.history || ctx.research, now: ctx.now, chartWidth: BOOK_TEXT_WIDTH,
     };
@@ -597,7 +598,9 @@ export function personBookHtml(
     if (ctx.parts.media && p.photo && /^data:image\//.test(p.photo)) parts.unshift(`<img class="book-photo" src="${esc(p.photo)}" alt="">`);
     parts.push(factsHtml(ctx, p, opts.skipShares));
     const all = ctx.detail === 'all';
-    const needPage = ctx.detail !== 'brief' && (ctx.parts.chart || (all && (ctx.research || ctx.parts.media)));
+    // The person's own images and documents (spec 166 C33) at every detail, from the person page's data as its gallery.
+    const files = ctx.parts.materials && personMedia(ctx.tree, id).length > 0;
+    const needPage = files || (ctx.detail !== 'brief' && (ctx.parts.chart || (all && (ctx.research || ctx.parts.media))));
     if (needPage) {
         const history = ctx.parts.history ? ctx.personHistory?.(id) : undefined;
         const page = preparePersonPageData(ctx.tree, pageOptions(ctx, id), { protected: ctx.protectedTree, ...(history ? { history } : {}) });
@@ -618,6 +621,10 @@ export function personBookHtml(
         if (all && ctx.parts.media) {
             const clips = personBookClipsHtml(page, pageOptions(ctx, id), sid => ctx.sources.cite(sid));
             if (clips) parts.push(clips);
+        }
+        if (files) {
+            const mats = personBookMaterialsHtml(page, pageOptions(ctx, id));
+            if (mats) parts.push(mats);
         }
         if (ctx.research && all) {
             const r = personBookResearchHtml(page, pageOptions(ctx, id));

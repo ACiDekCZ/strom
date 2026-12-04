@@ -504,20 +504,22 @@ const stringsEN = {
         parts: {
             toc: 'Contents', tree: 'Family line tree', families: 'Families', story: 'Stories',
             chart: 'Life chart and timeline', history: 'The times (history)', sources: 'Sources',
-            media: 'Record clippings and photos', smallRods: 'Other families', index: 'Index of people',
+            media: 'Record clippings and photos', materials: 'Materials', smallRods: 'Other families', index: 'Index of people',
             houses: 'Houses', houseIndex: 'Index of houses',
-        } as Record<'toc' | 'tree' | 'families' | 'story' | 'chart' | 'history' | 'sources' | 'media' | 'smallRods' | 'houses' | 'index' | 'houseIndex', string>,
+        } as Record<'toc' | 'tree' | 'families' | 'story' | 'chart' | 'history' | 'sources' | 'media' | 'materials' | 'smallRods' | 'houses' | 'index' | 'houseIndex', string>,
         unavailable: {
             story: 'The selection has no stories.',
             chart: 'Only with the Normal and All detail.',
             history: 'The tree has no history.',
             sources: 'The selection has no sources.',
             media: 'The tree has no photos or record clippings.',
+            // The people's own attachments (spec 166 C33): images and PDF documents, as the person page's gallery.
+            materials: 'The selection’s people have no images or documents.',
             smallRods: 'Only in a book of the whole tree.',
             houses: 'The tree has no house with history or above the threshold.',
             houseIndex: 'No house with a number among the book’s people.',
             houseIndexChapter: 'Only with the Houses chapter.',
-        } as Record<'story' | 'chart' | 'history' | 'sources' | 'media' | 'smallRods' | 'houses' | 'houseIndex' | 'houseIndexChapter', string>,
+        } as Record<'story' | 'chart' | 'history' | 'sources' | 'media' | 'materials' | 'smallRods' | 'houses' | 'houseIndex' | 'houseIndexChapter', string>,
         // ── The index of houses (spec 030 §8, §10) ──
         houseIndexNote: (houses: number) => `${nEn(houses, 'house', 'houses')} → people, years`,
         houseIndexProtected: (year: number) => `Events after ${year} are not given in the book.`,
@@ -14984,7 +14986,7 @@ const stringsCZ: StringsType = {
         parts: {
             toc: 'Obsah', tree: 'Rodokmen rodu', families: 'Rodiny', story: 'Vyprávění',
             chart: 'Graf a časová osa života', history: 'Doba (dějiny)', sources: 'Prameny',
-            media: 'Výřezy zápisů a fotky', smallRods: 'Další rodiny (malé rody)', index: 'Rejstřík osob',
+            media: 'Výřezy zápisů a fotky', materials: 'Materiály', smallRods: 'Další rodiny (malé rody)', index: 'Rejstřík osob',
             houses: 'Domy', houseIndex: 'Rejstřík domů',
         },
         unavailable: {
@@ -14993,6 +14995,7 @@ const stringsCZ: StringsType = {
             history: 'Strom nemá žádné dějiny.',
             sources: 'Ve výběru nejsou prameny.',
             media: 'Ve stromu nejsou fotky ani výřezy zápisů.',
+            materials: 'Lidé ve výběru nemají obrázky ani dokumenty.',
             smallRods: 'Jen u knihy celého stromu.',
             houses: 'Strom nemá dům s historií ani nad prahem.',
             houseIndex: 'Lidé knihy nemají dům s číslem.',
@@ -29025,7 +29028,7 @@ const stringsDE: StringsType = {
         parts: {
             toc: 'Inhalt', tree: 'Stammbaum der Linie', families: 'Familien', story: 'Erzählungen',
             chart: 'Lebensgrafik und Zeitleiste', history: 'Die Zeit (Geschichte)', sources: 'Quellen',
-            media: 'Ausschnitte und Fotos', smallRods: 'Weitere Familien', index: 'Personenregister',
+            media: 'Ausschnitte und Fotos', materials: 'Materialien', smallRods: 'Weitere Familien', index: 'Personenregister',
             houses: 'Häuser', houseIndex: 'Häuserverzeichnis',
         },
         unavailable: {
@@ -29034,6 +29037,7 @@ const stringsDE: StringsType = {
             history: 'Der Stammbaum hat keine Geschichte.',
             sources: 'Die Auswahl enthält keine Quellen.',
             media: 'Der Stammbaum hat keine Fotos und keine Ausschnitte.',
+            materials: 'Die Personen der Auswahl haben keine Bilder oder Dokumente.',
             smallRods: 'Nur im Buch des ganzen Stammbaums.',
             houses: 'Der Stammbaum hat kein Haus mit Geschichte oder über der Schwelle.',
             houseIndex: 'Die Personen des Buches haben kein Haus mit Nummer.',

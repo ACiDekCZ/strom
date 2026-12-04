@@ -73,7 +73,7 @@ test.describe('family book: the options dialog', () => {
         await expect(dialog.locator('.book-kind[data-kind="tree"] .book-kind-h')).toHaveText('41 people · 3 family lines and 2 other families');
 
         // The parts: Families always in; what the tree lacks greyed with its reason.
-        await expect(dialog.locator('.book-part')).toHaveCount(12);
+        await expect(dialog.locator('.book-part')).toHaveCount(13);
         await expect(part(dialog, 'families').locator('input')).toBeChecked();
         await expect(part(dialog, 'families').locator('input')).toBeDisabled();
         await expect(part(dialog, 'history')).toHaveClass(/is-off/);
@@ -81,6 +81,8 @@ test.describe('family book: the options dialog', () => {
         await expect(part(dialog, 'story').locator('.book-part-r')).toHaveText('The selection has no stories.');
         await expect(part(dialog, 'sources').locator('.book-part-r')).toHaveText('The selection has no sources.');
         await expect(part(dialog, 'media').locator('.book-part-r')).toHaveText('The tree has no photos or record clippings.');
+        // The people's own images and documents (spec 166 C33), after the photos and clippings.
+        await expect(part(dialog, 'materials').locator('.book-part-r')).toHaveText('The selection’s people have no images or documents.');
         await expect(part(dialog, 'story').locator('input')).not.toBeChecked();
         await expect(part(dialog, 'smallRods').locator('input')).toBeChecked();
         await expect(part(dialog, 'chart').locator('.book-part-r')).toHaveText('');

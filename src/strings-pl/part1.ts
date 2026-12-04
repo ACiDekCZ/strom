@@ -231,7 +231,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         parts: {
             toc: 'Spis treści', tree: 'Drzewo rodu', families: 'Rodziny', story: 'Opowieści',
             chart: 'Wykres i oś czasu życia', history: 'Epoka (historia)', sources: 'Źródła',
-            media: 'Wycinki zapisów i zdjęcia', smallRods: 'Inne rodziny (małe rody)', index: 'Indeks osób',
+            media: 'Wycinki zapisów i zdjęcia', materials: 'Materiały', smallRods: 'Inne rodziny (małe rody)', index: 'Indeks osób',
             houses: 'Domy', houseIndex: 'Indeks domów',
         },
         unavailable: {
@@ -240,6 +240,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             history: 'Drzewo nie ma żadnej historii.',
             sources: 'W wyborze nie ma źródeł.',
             media: 'W drzewie nie ma zdjęć ani wycinków zapisów.',
+            materials: 'Osoby wyboru nie mają obrazów ani dokumentów.',
             smallRods: 'Tylko w księdze całego drzewa.',
             houses: 'Drzewo nie ma domu z historią ani powyżej progu.',
             houseIndex: 'Osoby księgi nie mają domu z numerem.',

@@ -175,6 +175,17 @@ export function stripAttachments(data: StromData): StromData {
     return copy;
 }
 
+/**
+ * Deep copy without the portraits, the couples' photos and the source excerpts, every attachment kept: a book
+ * without its photos and clippings that shows the people's own materials (spec 166 C33).
+ */
+export function stripPhotosKeepFiles(data: StromData): StromData {
+    const copy = stripPhotos(data);
+    if (data.media) copy.media = structuredClone(data.media);
+    dropExcerptsInPlace(copy);
+    return copy;
+}
+
 /** Deep copy with all images (photos, attachments, excerpts) removed, for lean files. */
 export function stripMedia(data: StromData): StromData {
     const copy = stripPhotos(data);
