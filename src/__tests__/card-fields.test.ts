@@ -57,8 +57,8 @@ describe('the custom card', () => {
 
     it('lets the baptism stand in for a missing birth, unless it has a line of its own', () => {
         expect(texts(MARIE, fields({}))[0]).toBe('≈ 1869 Dolní Lhota');
-        expect(texts(MARIE, fields({ on: ['birth', 'baptism', 'death'] }))).toEqual(['≈ 1869 Dolní Lhota', '† po 1919']);
-        expect(texts(MARIE, fields({ baptismFallback: false }))).toEqual(['† po 1919']);
+        expect(texts(MARIE, fields({ on: ['birth', 'baptism', 'death'] }))).toEqual(['≈ 1869 Dolní Lhota', '† >1919']);
+        expect(texts(MARIE, fields({ baptismFallback: false }))).toEqual(['† >1919']);
     });
 
     it('writes no line for what the person lacks', () => {
@@ -99,12 +99,15 @@ describe('the custom card', () => {
         expect(age('1800-03-01', '<1850')).toEqual(['Alter höchstens 50']);
     });
 
-    it('says estimates in words and ranges with a dash', () => {
-        expect(cardDate('~1855', false)).toBe('kolem 1855');
+    it('says an estimate short as every year does, a full date long as the person page, ranges with a dash (spec 166 C18)', () => {
+        expect(cardDate('~1855', false)).toBe('~1855');
+        expect(cardDate('<1798', false)).toBe('<1798');
         expect(cardDate('<1919-03-12', true)).toBe('před 12. 3. 1919');
+        expect(cardDate('~1855', true)).toBe('kolem 1855');
         expect(cardDate('1850..1855', false)).toBe('1850–1855');
         setLanguage('en');
-        expect(cardDate('~1855', false)).toBe('c. 1855');
+        expect(cardDate('~1855', false)).toBe('~1855');
+        expect(cardDate('~1855', true)).toBe('about 1855');
     });
 
     it('repairs stored settings and sizes the card by its lines, all eight of them', () => {

@@ -189,10 +189,11 @@ describe('sizes (§4.1)', () => {
 });
 
 describe('dates', () => {
-    it('writes approximate years as the language does', () => {
-        expect(fanFullDate('~1712')).toBe('c. 1712');
+    it('writes approximate dates in the long form of the person card (spec 166 C18)', () => {
+        expect(fanFullDate('~1712')).toBe('about 1712');
+        expect(fanFullDate('<1798')).toBe('before 1798');
         setLanguage('cs');
-        expect(fanFullDate('~1712')).toBe('asi 1712');
+        expect(fanFullDate('~1712')).toBe('kolem 1712');
         setLanguage('de');
         expect(fanFullDate('~1712')).toBe('um 1712');
     });

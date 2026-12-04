@@ -391,6 +391,29 @@ export function displayYear(value?: string): string {
 }
 
 /**
+ * A year to show, its uncertainty kept (displayYear: '1880', '~1880',
+ * '<1798', '1872–1875'), '' for a value that is no date: the one short form
+ * of a date wherever a year is shown (spec 166 C19); yearOf is for counting.
+ */
+export function shownYear(value?: string): string {
+    return parseFlexDate(value) ? displayYear(value) : '';
+}
+
+/**
+ * A life's years as the short places show them (spec 166 C19): '1824–1890',
+ * '~1880–1921', '* <1798' born only, '† 1890' died only, '' without either;
+ * a year that is a range itself spaces the dash between them ('1872–1875 –
+ * 1930').
+ */
+export function lifeYears(birth?: string, death?: string): string {
+    const b = shownYear(birth), d = shownYear(death);
+    if (b && d) return b.includes('–') || d.includes('–') ? `${b} – ${d}` : `${b}–${d}`;
+    if (b) return `* ${b}`;
+    if (d) return `† ${d}`;
+    return '';
+}
+
+/**
  * The year ranges of a card's years written short where the century is
  * shared ('1650–1655 – 1720–1725' → '1650–55 – 1720–25'), for a card row too
  * narrow for them whole. A range across centuries ('1698–1702') or running

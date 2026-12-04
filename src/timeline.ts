@@ -58,6 +58,8 @@ export interface TimelineRow {
     endKnown: boolean;
     /** The birth only estimated ("about 1782"): an age read on the axis is "about 23" (spec 128 §8). */
     birthApprox?: true;
+    /** The estimated birth date as recorded ("~1782", "<1798"), with birthApprox: the row says it as the person's card does. */
+    birthDate?: string;
     events: TimelineEvent[];
     /** Local history on the line (spec 121 §6), only with the option on; sorted by year. */
     local?: TimelineLocalItem[];
@@ -283,7 +285,7 @@ export function computeTimelineModel(
             endYear: Math.max(endYear, startYear),
             isLiving: living,
             endKnown: living || deathYear !== null,
-            ...((parseFlexDate(p.birthDate)?.qualifier ?? '') !== '' ? { birthApprox: true as const } : {}),
+            ...((parseFlexDate(p.birthDate)?.qualifier ?? '') !== '' ? { birthApprox: true as const, birthDate: p.birthDate } : {}),
             events,
         });
     }

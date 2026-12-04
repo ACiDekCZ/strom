@@ -11,7 +11,7 @@
  */
 
 import type { Person } from './types.js';
-import { parseFlexDate, displayYear, formatFlexDate } from './dates.js';
+import { formatFlexDate, lifeYears } from './dates.js';
 import { shownNameParts, birthNoteText } from './person-name.js';
 import { strings } from './strings.js';
 
@@ -272,11 +272,12 @@ export function fanRadialRotation(mid: number): number {
 
 // ---------------------------------------------------------------- text
 
-/** A date as the fan writes it in full: "24. 8. 1762", an approximate year "asi 1712". */
+/**
+ * A date as the fan writes it in full: as the person's card does
+ * (formatFlexDate, spec 166 C18): "24. 8. 1762", an approximate year
+ * "kolem 1712".
+ */
 export function fanFullDate(value?: string): string {
-    const d = parseFlexDate(value);
-    if (!d) return value ?? '';
-    if (d.qualifier === '~' && d.day === undefined && d.month === undefined && !d.end) return `${strings.fan.about} ${d.year}`;
     return formatFlexDate(value);
 }
 
@@ -292,12 +293,7 @@ export function fanFullDates(p: Person): string {
 
 /** Years: "1762–1821", "~1712–1771", born only "* 1988", died only "† 1821"; '' without dates. */
 export function fanYears(p: Person): string {
-    const b = displayYear(p.birthDate);
-    const d = displayYear(p.deathDate);
-    if (b && d) return b.includes('–') || d.includes('–') ? `${b} – ${d}` : `${b}–${d}`;
-    if (b) return `* ${b}`;
-    if (d) return `† ${d}`;
-    return '';
+    return lifeYears(p.birthDate, p.deathDate);
 }
 
 /**

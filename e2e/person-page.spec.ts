@@ -1877,7 +1877,7 @@ test.describe('a phone', () => {
         const rail = w.locator('.pp-rail');
         await expect(rail).toBeVisible();
         await expect(w.locator('.pp-ft')).toBeHidden();
-        await expect(rail.locator('.pp-rail-lab').first()).toHaveText('⚭ 2 February 1888, Capkov');
+        await expect(rail.locator('.pp-rail-lab').first()).toHaveText('⚭ 2 Feb 1888, Capkov');
         await expect(rail.locator('[data-pp-person="marie"]')).toBeVisible();
         await expect(rail.locator('[data-pp-person="petr"]')).toBeVisible();
         // A card is a 44 px target that opens the relative's page.

@@ -166,9 +166,9 @@ describe('the labels style\'s rows (U02)', () => {
 describe('the years under the name and the name in two rows (U02)', () => {
     beforeEach(() => setLanguage('en'));
 
-    it('says the years as the detailed card: a range, estimates in words, the living, nothing without a year', () => {
+    it('says the years as the detailed card: a range, estimates short (spec 166 C18), the living, nothing without a year', () => {
         expect(cardYears(person({ birthDate: '1841', deathDate: '1922' }))).toBe('1841 – 1922');
-        expect(cardYears(person({ birthDate: '~1855', deathDate: '>1919' }))).toBe('c. 1855 – after 1919');
+        expect(cardYears(person({ birthDate: '~1855', deathDate: '>1919' }))).toBe('~1855 – >1919');
         expect(cardYears(person({ deathDate: '1919' }))).toBe('? – 1919');
         expect(cardYears(person({ birthDate: '1958' }))).toBe('* 1958');
         expect(cardYears(person({ birthDate: '1841' }), true)).toBe('1841 †');

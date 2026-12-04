@@ -345,7 +345,7 @@ describe('family', () => {
     });
     it('the rail (narrow pages): the union\'s date and place, the partner, the children', () => {
         const r = rail(body(fiskTree()));
-        expect(r).toContain('⚭ 2. února 1888, Čapkov');
+        expect(r).toContain('⚭ 2. 2. 1888, Čapkov');
         expect(r).toContain('Děti (2)');
         expect(r.indexOf('data-pp-person="marie"')).toBeLessThan(r.indexOf('data-pp-person="petr"'));
     });
@@ -555,10 +555,10 @@ describe('family', () => {
         delete d.persons['karel' as PersonId].deathDate;
         d.partnerships['u1' as PartnershipId].startDate = '~1888';
         const html = body(d);
-        expect(html).toContain('<span class="pp-ft-years" title="asi 1798 – 1890">asi 1798 – 1890</span>');
+        expect(html).toContain('<span class="pp-ft-years" title="kolem 1798 – 1890">kolem 1798 – 1890</span>');
         expect(html).toContain('<span class="pp-ft-years" title="1802–1804 – před 1850">1802–1804 – před 1850</span>');
         expect(html).toContain('<span class="pp-chip-years">* po 1862</span>');
-        expect(html).toContain('<span>⚭ asi 1888</span>');
+        expect(html).toContain('<span>⚭ kolem 1888</span>');
         expect(withoutFan(html)).not.toContain('1798–1890');
         expect(withoutFan(html)).not.toContain('1802–1850');
         // Plain years stay as they were; the English page in its words.
@@ -618,18 +618,20 @@ describe('default folds', () => {
 
 describe('header', () => {
     const html = body(fiskTree());
-    it('writes dates in words, the age at death and the baptism when it differs', () => {
-        expect(html).toContain('<dt>Narozen</dt><dd>12. března 1860');
-        expect(html).toContain('<dt>Pokřtěn</dt><dd>13. března 1860');
+    it('writes dates as the person card (spec 166 C18), the age at death and the baptism when it differs', () => {
+        expect(html).toContain('<dt>Narozen</dt><dd>12. 3. 1860');
+        expect(html).toContain('<dt>Pokřtěn</dt><dd>13. 3. 1860');
         // The number and its unit never part at a line break.
         expect(html).toContain('ve věku 50\u00a0let');
         expect(body(fiskTree(), { lang: 'en' })).toContain('aged\u00a050');
         expect(body(fiskTree(), { lang: 'de' })).toContain('im Alter von 50\u00a0Jahren');
     });
     it('approximate dates and English', () => {
-        expect(personPageDate('~1835', 'cs')).toBe('asi 1835');
-        expect(personPageDate('1860-03-12', 'en')).toContain('1860');
-        expect(personPageDate('1860-03-12', 'en')).toMatch(/March/);
+        expect(personPageDate('~1835', 'cs')).toBe('kolem 1835');
+        expect(personPageDate('<1798', 'cs')).toBe('před 1798');
+        expect(personPageDate('~1835', 'pl')).toBe('ok. 1835');
+        expect(personPageDate('1860-03-12', 'en')).toBe('12 Mar 1860');
+        expect(personPageDate('1860-03-12', 'de')).toBe('12.3.1860');
     });
     it('an occupation keeps the precision of its date: before, after, about, a period (round 3, finding 3)', () => {
         const d = fiskTree();
@@ -640,7 +642,7 @@ describe('header', () => {
             { id: 'o4', type: 'occupation', date: '1908-04-01', note: 'starosta' },
         );
         const html = body(d);
-        expect(html).toContain('zámečník (před 1895), hostinský (1896–1901), rolník (asi 1905), starosta (1908)');
+        expect(html).toContain('zámečník (před 1895), hostinský (1896–1901), rolník (kolem 1905), starosta (1908)');
         expect(html).not.toContain('zámečník (1895)');
         expect(personPageYear('>1880', 'cs')).toBe('po 1880');
         expect(personPageYear('<1965', 'en')).toBe('before 1965');
@@ -2029,7 +2031,7 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         d.persons['otec' as PersonId].birthDate = '~1830';
         const html = anc(body(d, { lang: 'de' }));
         expect(html).toContain('um 1830');
-        expect(anc(body(d))).toContain('asi 1830');
+        expect(anc(body(d))).toContain('kolem 1830');
     });
 });
 

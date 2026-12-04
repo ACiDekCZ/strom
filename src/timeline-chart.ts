@@ -21,6 +21,7 @@ import {
     layoutTimelineLocal, timelineDetailLevel, placeTimelineLabels,
 } from './timeline.js';
 import { strings } from './strings.js';
+import { formatFlexDate } from './dates.js';
 import { historyKindSvg } from './history-symbols.js';
 import { graphemes } from './text-clip.js';
 import {
@@ -578,7 +579,8 @@ export function timelineRowAria(r: TimelineRow): string {
     if (r.noBirth) {
         return [r.name, strings.timeline.noBirth, r.deathYear !== undefined ? `† ${r.deathYear}` : '', T.events(r.events.length)].filter(Boolean).join(', ');
     }
-    const life = r.birthApprox ? T.rowBornAbout(r.startYear) : r.isLiving ? `${r.startYear}–` : r.endKnown ? `${r.startYear}–${r.endYear}` : `${r.startYear}–?`;
+    // An estimated birth in the long form of the person's card, by the person's gender (spec 166 C18).
+    const life = r.birthApprox ? T.rowBorn(r.gender === 'male' ? 'm' : r.gender === 'female' ? 'f' : 'u', formatFlexDate(r.birthDate ?? `~${r.startYear}`)) : r.isLiving ? `${r.startYear}–` : r.endKnown ? `${r.startYear}–${r.endYear}` : `${r.startYear}–?`;
     const age = r.isLiving || r.endKnown ? T.age(Math.max(0, r.endYear - r.startYear)) : '';
     return [r.name, life, r.isLiving ? T.rowLiving : '', age, T.events(r.events.length)].filter(Boolean).join(', ');
 }

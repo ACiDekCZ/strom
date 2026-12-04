@@ -5205,7 +5205,6 @@ const stringsEN = {
         generations: 'Generations',
         descGenerations: 'Descendants',
         living: 'Living person',
-        about: 'c.',
         repeatsFirstAs: (n: number) => `Repeats, first as no. ${n}`,
         repeatsShownBefore: 'Repeats, shown before',
         unknownPartner: 'Unknown partner',
@@ -5394,7 +5393,8 @@ const stringsEN = {
             onMap: 'On the map',
             /** A row as a reader says it (spec 128 §10): its events, an estimated birth, the living. */
             events: (n: number) => nEn(n, 'event', 'events'),
-            rowBornAbout: (y: number) => `born about ${y}`,
+            // The person's card's word of birth, an estimated date in its long form ("born about 1880").
+            rowBorn: (_g: 'm' | 'f' | 'u', date: string) => `born ${date}`,
             rowLiving: 'living',
             /** The larger detail (spec 128 §4). */
             bigRegion: (name: string) => `Larger detail: ${name}`,
@@ -5727,9 +5727,6 @@ const stringsEN = {
     // Buttons
     card: {
         // The custom card's lines (src/card-fields.ts).
-        dateAbout: 'c.',
-        dateAfter: 'after',
-        dateBefore: 'before',
         moreMarriages: (n: number) => `+${n}`,
         ttBaptized: (d: string, _sex: string | undefined) => `baptized ${d}`,
         // At-a-glance signals (tooltip, aria): evidence, story, what waits.
@@ -11669,7 +11666,6 @@ const stringsEN = {
         alive: 'Living',
         living: (n: number) => `aged\u00a0${n}`,
         aged: (n: number) => (n === 0 ? 'in the first year of life' : `aged\u00a0${n}`),
-        about: 'about',
         alsoKnown: 'also',
         parents: 'Parents',
         husband: 'Husband',
@@ -11776,11 +11772,6 @@ const stringsEN = {
             saved: (f: string) => `Saved: ${f}`,
             error: 'The file could not be saved.',
             retry: 'Try again',
-        },
-        date: {
-            months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-            /** "12 March 1860" / "March 1860". */
-            words: (day: number | undefined, month: string, year: number) => `${day !== undefined ? `${day} ` : ''}${month} ${year}`,
         },
         // Person page, 2nd round (§0, §3, §4)
         summary: {
@@ -19563,7 +19554,6 @@ const stringsCZ: StringsType = {
         generations: 'Generace',
         descGenerations: 'Potomci',
         living: 'Žijící osoba',
-        about: 'asi',
         repeatsFirstAs: (n: number) => `Opakuje se, poprvé jako č. ${n}`,
         repeatsShownBefore: 'Opakuje se, už zobrazeno',
         unknownPartner: 'Neznámý partner',
@@ -19737,7 +19727,7 @@ const stringsCZ: StringsType = {
             unproven: 'nedoloženo',
             onMap: 'Na mapě',
             events: (n: number) => nCs(n, 'událost', 'události', 'událostí'),
-            rowBornAbout: (y: number) => `narozen asi ${y}`,
+            rowBorn: (g: 'm' | 'f' | 'u', date: string) => `${g === 'f' ? 'narozena' : g === 'm' ? 'narozen' : 'narození'} ${date}`,
             rowLiving: 'žije',
             bigRegion: (name: string) => `Větší detail: ${name}`,
             backTitle: 'Zpět na osu (Esc)',
@@ -20060,9 +20050,6 @@ const stringsCZ: StringsType = {
     // Buttons
     card: {
         // The custom card's lines (src/card-fields.ts).
-        dateAbout: 'kolem',
-        dateAfter: 'po',
-        dateBefore: 'před',
         moreMarriages: (n: number) => `+${n}`,
         ttBaptized: (d: string, sex: string | undefined) => `${sex === 'female' ? 'pokřtěna' : sex === 'male' ? 'pokřtěn' : 'pokřtěn/a'} ${d}`,
         // At-a-glance signals (tooltip, aria): evidence, story, what waits.
@@ -25837,7 +25824,6 @@ const stringsCZ: StringsType = {
         alive: 'Žije',
         living: (n: number) => `${n}\u00a0${plural('cs', n, 'rok', 'roky', 'let')}`,
         aged: (n: number) => (n === 0 ? 'v prvním roce života' : n === 1 ? 've věku 1\u00a0roku' : `ve věku ${n}\u00a0let`),
-        about: 'asi',
         alsoKnown: 'též',
         parents: 'Rodiče',
         husband: 'Manžel',
@@ -25939,10 +25925,6 @@ const stringsCZ: StringsType = {
             saved: (f: string) => `Uloženo: ${f}`,
             error: 'Soubor se nepodařilo uložit.',
             retry: 'Zkusit znovu',
-        },
-        date: {
-            months: ['ledna', 'února', 'března', 'dubna', 'května', 'června', 'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'],
-            words: (day: number | undefined, month: string, year: number) => `${day !== undefined ? `${day}. ` : ''}${month} ${year}`,
         },
         // Person page, 2nd round (§0, §3, §4)
         summary: {
@@ -33589,7 +33571,6 @@ const stringsDE: StringsType = {
         generations: 'Generationen',
         descGenerations: 'Nachkommen',
         living: 'Lebende Person',
-        about: 'um',
         repeatsFirstAs: (n: number) => `Wiederholt, zuerst als Nr. ${n}`,
         repeatsShownBefore: 'Wiederholt, bereits gezeigt',
         unknownPartner: 'Unbekannter Partner',
@@ -33762,7 +33743,7 @@ const stringsDE: StringsType = {
             unproven: 'nicht belegt',
             onMap: 'Auf der Karte',
             events: (n: number) => nDe(n, 'Ereignis', 'Ereignisse'),
-            rowBornAbout: (y: number) => `geboren ca. ${y}`,
+            rowBorn: (_g: 'm' | 'f' | 'u', date: string) => `geboren ${date}`,
             rowLiving: 'lebt',
             bigRegion: (name: string) => `Größere Detailansicht: ${name}`,
             backTitle: 'Zurück zur Zeitleiste (Esc)',
@@ -34079,9 +34060,6 @@ const stringsDE: StringsType = {
     // Buttons
     card: {
         // The custom card's lines (src/card-fields.ts).
-        dateAbout: 'um',
-        dateAfter: 'nach',
-        dateBefore: 'vor',
         moreMarriages: (n: number) => `+${n}`,
         ttBaptized: (d: string, _sex: string | undefined) => `getauft ${d}`,
         // At-a-glance signals (tooltip, aria): evidence, story, what waits.
@@ -39789,7 +39767,6 @@ const stringsDE: StringsType = {
         alive: 'Lebt',
         living: (n: number) => `${n}\u00a0${plural('de', n, 'Jahr', 'Jahre')}`,
         aged: (n: number) => (n === 0 ? 'im ersten Lebensjahr' : n === 1 ? 'im Alter von 1\u00a0Jahr' : `im Alter von ${n}\u00a0Jahren`),
-        about: 'um',
         alsoKnown: 'auch',
         parents: 'Eltern',
         husband: 'Ehemann',
@@ -39891,10 +39868,6 @@ const stringsDE: StringsType = {
             saved: (f: string) => `Gespeichert: ${f}`,
             error: 'Die Datei konnte nicht gespeichert werden.',
             retry: 'Erneut versuchen',
-        },
-        date: {
-            months: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
-            words: (day: number | undefined, month: string, year: number) => `${day !== undefined ? `${day}. ` : ''}${month} ${year}`,
         },
         // Person page, 2nd round (§0, §3, §4)
         summary: {

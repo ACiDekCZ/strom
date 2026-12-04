@@ -508,16 +508,14 @@ function genderKey(p: Person | undefined): 'm' | 'f' | 'u' {
     return p?.gender === 'male' ? 'm' : p?.gender === 'female' ? 'f' : 'u';
 }
 
-/** "12. března 1860" / "12 March 1860"; "asi 1835"; other qualified dates as the app writes them. */
+/**
+ * A date as the person's card says it (formatFlexDate in the page's language,
+ * spec 166 C18): "12. 3. 1860", "12 Mar 1860", "kolem 1835", "před 1798";
+ * the family pages of the same set say it alike.
+ */
 export function personPageDate(value: string | undefined, lang: Language): string {
-    const d = parseFlexDate(value);
-    if (!d) return value?.trim() ?? '';
-    const P = getStringsForLang(lang).personPage;
-    if (d.end || d.period || d.qualifier === '<' || d.qualifier === '>') return formatFlexDate(value, lang);
-    const core = d.month !== undefined
-        ? P.date.words(d.day, P.date.months[d.month - 1] ?? String(d.month), d.year)
-        : String(d.year);
-    return d.qualifier === '~' ? `${P.about} ${core}` : core;
+    if (!parseFlexDate(value)) return value?.trim() ?? '';
+    return formatFlexDate(value, lang);
 }
 
 /**

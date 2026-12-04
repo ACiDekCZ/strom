@@ -316,8 +316,11 @@ export interface CardLine {
 }
 
 /**
- * A date for a card line: the year (or the whole date), an estimate in words
- * ("about 1855", "after 1919"), a range with a dash ("1850–1855").
+ * A date for a card line, in the app's two forms of a date (spec 166 C18):
+ * the year as every short place writes it (displayYear: "1855", "~1855",
+ * "<1919"), the whole date as the person's card says it (formatFlexDate:
+ * "12. 3. 1919", "kolem 1855", "před 12. 3. 1919"); a range with a dash
+ * ("1850–1855", "22. 11. 1830–28. 12. 1831").
  */
 export function cardDate(value: string | undefined, full: boolean): string {
     const d = parseFlexDate(value);
@@ -325,9 +328,8 @@ export function cardDate(value: string | undefined, full: boolean): string {
     const core = (x: { year: number; month?: number; day?: number }): string =>
         full ? formatFlexDate(toCanonical({ year: x.year, month: x.month, day: x.day, qualifier: '' })) : String(x.year);
     if (d.end) return `${core(d)}–${core(d.end)}`;
-    const c = strings.card;
-    const word = d.qualifier === '~' ? c.dateAbout : d.qualifier === '<' ? c.dateBefore : d.qualifier === '>' ? c.dateAfter : '';
-    return word ? `${word} ${core(d)}` : core(d);
+    if (!d.qualifier) return core(d);
+    return full ? formatFlexDate(value) : `${d.qualifier}${d.year}`;
 }
 
 /**
@@ -375,8 +377,8 @@ export function cardDateReferences(full: boolean): string[] {
 
 /**
  * The life years under the name (the option "Years under the name"), as the
- * detailed card says them: "1841 – 1922", estimates in words ("c. 1855 –
- * after 1919"), "* 1958" for the living, "1841 †" for one presumed dead
+ * detailed card says them: "1841 – 1922", estimates short ("~1855 –
+ * >1919"), "* 1958" for the living, "1841 †" for one presumed dead
  * without a death date; '' without any year (no such row).
  */
 export function cardYears(person: Person, presumedDead = false): string {

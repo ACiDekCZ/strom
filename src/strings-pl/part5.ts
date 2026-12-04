@@ -109,9 +109,6 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
     // Buttons
     card: {
         // The custom card's lines (src/card-fields.ts).
-        dateAbout: 'ok.',
-        dateAfter: 'po',
-        dateBefore: 'przed',
         moreMarriages: (n: number) => `+${n}`,
         ttBaptized: (d: string, sex: string | undefined) => `${sex === 'female' ? 'ochrzczona' : sex === 'male' ? 'ochrzczony' : 'chrz.'} ${d}`,
         // At-a-glance signals (tooltip, aria): evidence, story, what waits.

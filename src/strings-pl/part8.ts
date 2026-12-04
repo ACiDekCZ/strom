@@ -1,11 +1,6 @@
 import type { StringsType, PersonPageCaptionEvent, PersonPageRegister } from '../strings.js';
 import { nPl, plPl, numPl, capFirstPl, langNamePl, joinAndPl, joinOrPl, pluralCategoryPl } from './helpers.js';
 
-/** Polish month names: genitive (with a day, "2 listopada 1890") and nominative (month and year, "listopad 1890"). */
-const PL_MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
-const PL_MONTHS_NOM = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
-/** A month given in the genitive, in the nominative (other strings as they are). */
-const monthNomPl = (m: string): string => { const i = PL_MONTHS_GEN.indexOf(m); return i >= 0 ? PL_MONTHS_NOM[i] : m; };
 /** A century in Roman numerals, as Polish writes it ("XIX wiek"); out of range as digits. */
 function romanPl(n: number): string {
     if (!Number.isInteger(n) || n < 1 || n > 39) return String(n);
@@ -653,7 +648,6 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         alive: 'Żyje',
         living: (n: number) => `${n} ${plPl(n, 'rok', 'lata', 'lat')}`,
         aged: (n: number) => (n === 0 ? 'w pierwszym roku życia' : `w wieku ${n} ${plPl(n, 'roku', 'lat', 'lat')}`),
-        about: 'ok.',
         alsoKnown: 'także',
         parents: 'Rodzice',
         husband: 'Mąż',
@@ -756,12 +750,6 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             saved: (f: string) => `Zapisano: ${f}`,
             error: 'Nie udało się zapisać pliku.',
             retry: 'Spróbuj ponownie',
-        },
-        date: {
-            months: PL_MONTHS_GEN,
-            /** "12 marca 1860" (genitive with a day) / "marzec 1860" (nominative without one). */
-            words: (day: number | undefined, month: string, year: number) =>
-                day !== undefined ? `${day} ${month} ${year}` : `${monthNomPl(month)} ${year}`,
         },
         // Person page, 2nd round (§0, §3, §4)
         summary: {
