@@ -126,6 +126,12 @@ export interface BookCtx {
     living: ReadonlySet<PersonId>;
     /** People of the last ~100 years kept to their name and role (a book of a house, spec 030 K1.4a). */
     recent?: ReadonlySet<PersonId>;
+    /**
+     * People a package protects before the book sees the tree (the gift's book is built under Full details over
+     * the package's protected data): their records say nothing in a period, as a protected living person's
+     * (spec 166 B1, B2).
+     */
+    periodHidden?: ReadonlySet<PersonId>;
     model: BookModel;
     sources: BookSourceNumbers;
     now: Date;
@@ -207,6 +213,11 @@ export function founderNote(ctx: BookCtx, id: PersonId): string {
 /** A living person under a privacy other than full: no details. */
 function shielded(ctx: BookCtx, id: PersonId): boolean {
     return (ctx.living.has(id) && ctx.privacy !== 'full') || !!ctx.recent?.has(id);
+}
+
+/** Do the person's records stay out of a period (shielded, or protected by the package the book is part of)? */
+function periodShielded(ctx: BookCtx, id: PersonId): boolean {
+    return shielded(ctx, id) || !!ctx.periodHidden?.has(id);
 }
 
 /** May the person's lineage be named (§3.4: not for the living under initials or hidden names)? */
@@ -853,7 +864,7 @@ export function smallRodsHtml(list: readonly Rod[], ctx: BookCtx): string {
         const period = shown ? yearSpanText(shown) : '';
         const head = [`<strong>${esc(rodLabelOf(ctx, rod.id) || '?')}</strong>`, esc(period), esc(B.persons(rod.realMemberCount))].filter(Boolean).join(' · ');
         // The founder's birth year as shown ("~1805"), else the year of the earliest record, an estimate (spec 166 C19).
-        const year = !founder || shielded(ctx, rod.founderId) ? ''
+        const year = !founder || periodShielded(ctx, rod.founderId) ? ''
             : shownYear(founder.birthDate) || (rod.founderYear === null ? '' : `${rod.founderYearApprox ? '~' : ''}${rod.founderYear}`);
         // A name ending with a dot ("J. H.") ends the sentence itself: no second dot (spec 166 B2).
         const oldest = founder ? esc(B.smallRodOldest('\u0000', year)).replace('\u0000', bookName(ctx, rod.founderId)).replace(/\.\.$/, '.') : '';
@@ -1216,14 +1227,14 @@ export function rodPeriodShown(rod: Rod, ctx: BookCtx): YearSpan | null {
     const note = (date: string | undefined): void => { dates.push(date); };
     for (const id of rod.memberIds) {
         const p = person(ctx, id);
-        if (!p || p.isPlaceholder || shielded(ctx, id)) continue;
+        if (!p || p.isPlaceholder || periodShielded(ctx, id)) continue;
         note(p.birthDate);
         note(p.deathDate);
         for (const ev of p.events ?? []) note(ev.date);
     }
     for (const fid of rod.familyIds) {
         const u = ctx.tree.partnerships[fid];
-        if (!u || shielded(ctx, u.person1Id) || (u.person2Id && shielded(ctx, u.person2Id))) continue;
+        if (!u || periodShielded(ctx, u.person1Id) || (u.person2Id && periodShielded(ctx, u.person2Id))) continue;
         note(u.startDate);
         for (const ev of u.events ?? []) note(ev.date);
     }

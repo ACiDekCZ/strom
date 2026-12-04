@@ -637,6 +637,9 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             let since = 0;
             const html = await buildFamilyBookAsync(data, options, {
                 treeName: input.treeName, dateLabel, forSave: true, now,
+                // The book runs under Full details over the package's protected data: the living the package protects
+                // still say nothing in a period (spec 166 B1, B2, as a book under the same mode).
+                periodHidden: shielded ?? giftProtectedLivingIds(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
                 ...(env.fonts?.book ? { fontCss: env.fonts.book } : {}),
                 ...(history ? { hasHistory: true, personHistory } : {}),
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),

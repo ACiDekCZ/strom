@@ -48,6 +48,11 @@ export type BookBuildOptions = Partial<BookOptions> & { lang: BookLang };
 export interface BookBuildEnv {
     /** The tree's name: the title of a whole-tree book. */
     treeName?: string;
+    /**
+     * People the caller protected before the book (the gift's package under Full details over its protected
+     * data): their records stay out of the title page's and the lineages' periods (spec 166 B1, B2).
+     */
+    periodHidden?: ReadonlySet<PersonId>;
     /** "compiled …" on the title page (supplied so the output is deterministic). */
     dateLabel?: string;
     /** The @font-face rules of the book's serif (the app's embedded faces + the italic). */
@@ -217,9 +222,10 @@ function startPerson(spec: BookOptions['selection']): PersonId | null {
  * A book of a living person under "Leave out the living" (`omit`) is named without the person: "Ancestors".
  */
 function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model: BookModel, living: ReadonlySet<PersonId>,
-    index: LineageIndex, treeName: string | undefined, omit = false): { title: string; period: string } {
+    index: LineageIndex, treeName: string | undefined, omit = false, periodHidden?: ReadonlySet<PersonId>): { title: string; period: string } {
     const start = startPerson(opts.selection);
-    const hidden: ReadonlySet<PersonId> = opts.privacy !== 'full' || omit ? living : new Set();
+    const own: ReadonlySet<PersonId> = opts.privacy !== 'full' || omit ? living : new Set();
+    const hidden: ReadonlySet<PersonId> = periodHidden?.size ? new Set([...own, ...periodHidden]) : own;
     if (omit && start && living.has(start)) {
         const B = getStringsForLang(opts.lang).book;
         const kind = opts.selection.kind;
@@ -437,6 +443,7 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         mode: 'book', lang, privacy: opts.privacy, detail: opts.detail, parts, notes: opts.notes, research: opts.research,
         linkTo, tree, living, model, now,
         ...(byName ? { recent } : {}),
+        ...(env.periodHidden?.size ? { periodHidden: env.periodHidden } : {}),
         sources: new BookSourceNumbers(tree.sources ?? {}, parts.sources),
         ...(env.personHistory ? { personHistory: byName ? (id: PersonId) => (recent.has(id) ? undefined : env.personHistory!(id)) : env.personHistory } : {}),
         ...(extras ? { extras } : {}),
@@ -506,7 +513,7 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
 
     // ── The front: the title page and the contents ──
     // The title page's title and period from the protected tree, as the dialog shows them (bookTitlePage).
-    const titlePage = titlePageOf(data, tree, opts, model, living, index, env.treeName, omit);
+    const titlePage = titlePageOf(data, tree, opts, model, living, index, env.treeName, omit, env.periodHidden);
     const title = opts.title?.trim() || titlePage.title;
     const period = titlePage.period;
     // The people the book is about: the chosen ones of a book of chosen people, as its dialog counts them (spec 166 C29).
