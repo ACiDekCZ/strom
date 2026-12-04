@@ -6,6 +6,9 @@
  * for the people and Close. On a phone it takes the whole screen (§6). Esc,
  * × and Close give the focus back to where the panel was opened from (the
  * toolbar's field); a result opened closes it where it was found (§5).
+ * The research (§7) is asked beside the tree, its rows under the tree's
+ * groups when it answers, every row it sent (FIND_LIMIT_PANEL of a type) and
+ * its counts as it has them; its state a quiet line under the chips.
  */
 
 import { DataManager } from '../data.js';
@@ -16,7 +19,9 @@ import { searchFtAsync, searchFtType, type FtHit } from '../fulltext/fulltext-se
 import { ftQueryReady, parseQuery, type FtToken } from '../fulltext/fulltext-query.js';
 import { snippet } from '../fulltext/fulltext-snippet.js';
 import { getFtTypes, onFtTypes, setFtTypes, toggleFtType, ftTypeShown } from '../fulltext/fulltext-choice.js';
-import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftHitKey, ftHitRowHtml } from '../fulltext/fulltext-rows.js';
+import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftGroupLabel, ftHitKey, ftHitRowHtml } from '../fulltext/fulltext-rows.js';
+import { FtResearchQuery, FIND_LIMIT_PANEL, findTotals, sortFindReply, type FindRow, type FindSorted } from '../research-find.js';
+import { ftGroupHeadResHtml, ftResInresHtml, ftResKey, ftResNoteHtml, ftResRowHtml } from '../fulltext/fulltext-research-rows.js';
 import { filterAndSort } from '../person-picker.js';
 import { findHousesByQuery, searchHousesOf } from '../house-search.js';
 import { houseTitle, type TreeHouse } from '../houses.js';
@@ -49,6 +54,9 @@ interface PanelState {
     abort: AbortController | null;
     timer: ReturnType<typeof setTimeout> | null;
     offTypes: () => void;
+    /** The research's query (spec 165 §7; null: the panel asks none) and its rows drawn, by their key. */
+    res: FtResearchQuery | null;
+    resRows: Map<string, FindRow>;
 }
 
 let panel: PanelState | null = null;
@@ -83,6 +91,7 @@ export const fulltextResultsMethods = uiModule({
             + `<input type="text" class="source-picker-search ft-results-query" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"`
             + ` aria-label="${esc(S.placeholderTree)}" placeholder="${esc(S.placeholderTree)}">`
             + `<div class="research-overview__filters person-picker-types" role="group" aria-label="${esc(S.ft.typesAria)}"></div>`
+            + `<div class="person-picker-resnote" hidden></div>`
             + `<div class="person-picker-list" role="listbox" aria-label="${esc(S.ft.panelTitle)}"></div>`
             + `</div>`
             + `<div class="buttons"><button type="button" class="link-button ft-results-tolist" aria-haspopup="menu" hidden>${esc(S.toList)} ›</button>`
@@ -113,9 +122,21 @@ export const fulltextResultsMethods = uiModule({
             chips.forEach(c => { c.tabIndex = c === next ? 0 : -1; });
             next.focus();
         });
+        overlay.querySelector('.person-picker-resnote')?.addEventListener('click', (e) => {
+            if (!(e.target as HTMLElement).closest('.person-picker-retry')) return;
+            panel?.res?.retry();
+            input.focus();
+        });
         const list = overlay.querySelector<HTMLElement>('.person-picker-list')!;
         list.addEventListener('click', (e) => {
             const target = e.target as HTMLElement;
+            // The line of the research's files: its terminal searches them for the query.
+            if (target.closest('.person-picker-files')) {
+                const query = panel?.query ?? '';
+                this.closeFtResults({ restore: false });
+                this.openFtResearchFiles(query);
+                return;
+            }
             const row = target.closest<HTMLElement>('[role="option"]');
             if (row) this.activateFtResultRow(row, { edit: !!target.closest('.person-picker-edit') });
         });
@@ -160,7 +181,11 @@ export const fulltextResultsMethods = uiModule({
             query: '', toks: [], persons: [], personHits: new Map(), houses: [], groups: new Map(), hits: new Map(),
             shown: FT_PANEL_BATCH, rows: 0, selected: -1, back, abort: null, timer: null,
             offTypes: onFtTypes(() => this.drawFtResults()),
+            res: null, resRows: new Map(),
         };
+        const st = panel;
+        // The research's answer (or none) draws the panel again; the tree's groups never wait for it.
+        st.res = new FtResearchQuery({ limit: FIND_LIMIT_PANEL, onChange: () => { if (panel === st) this.drawFtResults(); } });
         this.clearDialogStack();
         this.pushDialog(MODAL_ID);
         void this.searchFtResults(query);
@@ -174,6 +199,7 @@ export const fulltextResultsMethods = uiModule({
             panel.abort?.abort();
             if (panel.timer) clearTimeout(panel.timer);
             panel.offTypes();
+            panel.res?.stop();
             panel = null;
         }
         const had = !!modalEl();
@@ -209,6 +235,9 @@ export const fulltextResultsMethods = uiModule({
         const ctrl = new AbortController();
         st.abort = ctrl;
         st.persons = narrow ? persons.filter(p => narrow.has(p.id)) : persons;
+        // The research beside the tree (spec 165 §7): from a word of three characters, as the other types.
+        const ready = !!query && ftQueryReady(toks);
+        st.res?.set(ready ? query : '', ready ? this.ftResearchBase() : null);
         this.drawFtResults();
         if (!query) return;
         try {
@@ -249,6 +278,26 @@ export const fulltextResultsMethods = uiModule({
         if (st.persons.length) counts.set('person', st.persons.length);
         if (st.houses.length) counts.set('house', st.houses.length);
         for (const [t, hits] of st.groups) counts.set(t, hits.length);
+        // The research's rows: a house's story and history under Stories and Houses, its own records in "In the research".
+        const sorted = this.ftResearchSorted();
+        const resStory = sorted?.story ?? [];
+        const shownHouses = new Set(st.houses.map(h => h.id as string));
+        const resHouse = (sorted?.house ?? []).filter(r => !shownHouses.has(r.treeHouse!.id));
+        const withRes = new Set<FtType>();
+        for (const [t, rows] of [['story', resStory], ['house', resHouse]] as const) {
+            if (!rows.length) continue;
+            counts.set(t, (counts.get(t) ?? 0) + rows.length);
+            withRes.add(t);
+        }
+        const totals = sorted && st.res?.reply ? findTotals(st.res.reply, sorted) : null;
+        if (sorted && totals && (totals.inres || sorted.files)) counts.set('inres', totals.inres);
+        const note = overlay.querySelector<HTMLElement>('.person-picker-resnote');
+        if (note) {
+            const phase = st.res && st.res.query === st.query && (st.res.phase === 'pending' || st.res.phase === 'failed') ? st.res.phase : null;
+            const noteHtml = st.query ? ftResNoteHtml(phase) : '';
+            note.hidden = !noteHtml;
+            if (note.innerHTML !== noteHtml) note.innerHTML = noteHtml;
+        }
         let total = 0;
         for (const n of counts.values()) total += n;
         const sub = overlay.querySelector<HTMLElement>('.ft-results-sub');
@@ -261,29 +310,48 @@ export const fulltextResultsMethods = uiModule({
             if (chips.innerHTML !== html) chips.innerHTML = html;
         }
         st.hits.clear();
+        st.resRows.clear();
         let html = '';
         // Every group whole, drawn as the panel scrolls: `left` rows more now.
         let left = st.shown;
         let rows = 0;
         for (const t of FT_TYPES) {
             const n = counts.get(t) ?? 0;
-            if (!n || !ftTypeShown(t, chosen)) continue;
+            // "In the research" with only the line of its files still shows it.
+            if ((!n && !(t === 'inres' && counts.has(t))) || !ftTypeShown(t, chosen)) continue;
+            if (t === 'inres') {
+                // Every row the research sent, at once (at most FIND_LIMIT_PANEL of a type), under the tree's groups.
+                if (left <= 0 || !sorted) { rows += n; continue; }
+                const before = st.resRows.size;
+                html += ftResInresHtml(sorted, st.toks, null, st.resRows, totals ?? undefined).html;
+                const drawn = st.resRows.size - before;
+                rows += drawn;
+                left -= drawn;
+                continue;
+            }
             rows += n;
             if (left <= 0) continue;
-            html += ftGroupHeadHtml(t, n);
+            html += withRes.has(t) ? ftGroupHeadResHtml(t, ftGroupLabel(t), n, true) : ftGroupHeadHtml(t, n);
             const take = Math.min(n, left);
             left -= take;
+            // The research's rows of a group come under the tree's own.
+            const resRows: readonly FindRow[] = t === 'story' ? resStory : t === 'house' ? resHouse : [];
+            const ownTake = Math.min(take, n - resRows.length);
             if (t === 'person') {
                 html += st.persons.slice(0, take).map(p => this.ftResultPersonRow(p)).join('');
             } else if (t === 'house') {
-                html += st.houses.slice(0, take).map(h => `<div class="person-picker-house sel-opt" data-sel-form="row" role="option" aria-selected="false" data-house="${esc(h.id)}">`
+                html += st.houses.slice(0, ownTake).map(h => `<div class="person-picker-house sel-opt" data-sel-form="row" role="option" aria-selected="false" data-house="${esc(h.id)}">`
                     + `<span class="person-picker-name">${esc(houseTitle(h))}</span>`
                     + `<div class="person-picker-dist">${esc(strings.houses.integration.statsPeople(h.persons))}</div></div>`).join('');
             } else {
-                for (const hit of (st.groups.get(t) ?? []).slice(0, take)) {
+                for (const hit of (st.groups.get(t) ?? []).slice(0, ownTake)) {
                     st.hits.set(ftHitKey(hit), hit);
                     html += ftHitRowHtml(hit, data, st.toks);
                 }
+            }
+            for (const row of resRows.slice(0, take - ownTake)) {
+                st.resRows.set(ftResKey(row), row);
+                html += ftResRowHtml(row, st.toks);
             }
         }
         st.rows = rows;
@@ -326,6 +394,14 @@ export const fulltextResultsMethods = uiModule({
 
     /** A row of the panel chosen: the panel closes and the result opens where it was found. */
     activateFtResultRow(row: HTMLElement, how: { edit?: boolean } = {}): void {
+        // A row of the research (spec 165 §7): opened where it is (the queue, the overview, the house, the terminal).
+        const res = row.dataset.res ? panel?.resRows.get(row.dataset.res) : undefined;
+        if (res) {
+            const query = panel?.query ?? '';
+            this.closeFtResults({ restore: false });
+            this.openFtResearchHit(res, query);
+            return;
+        }
         const hit = row.dataset.hit ? panel?.hits.get(row.dataset.hit) : undefined;
         const personId = row.dataset.id as PersonId | undefined;
         const house = row.dataset.house;
@@ -336,6 +412,14 @@ export const fulltextResultsMethods = uiModule({
         else if (house) this.openHouse(house);
         else if (personId && how.edit) this.openFtPersonDetails(personId, personHit ?? null, toks);
         else if (personId) this.revealFtPerson(personId);
+    },
+
+    /** The research's answer for the panel's query, sorted (null: none yet, or not this query's). */
+    ftResearchSorted(): FindSorted | null {
+        const st = panel;
+        const res = st?.res;
+        if (!st || !res || res.phase !== 'done' || !res.reply || res.query !== st.query) return null;
+        return sortFindReply(res.reply, key => this.ftResearchTreeHouse(key));
     },
 
     /** "Results to a list ›": the people of the results (spec 084), the lists' menu. */

@@ -115,6 +115,7 @@
   {"method": "POST", "route": "device/x", "body": {}, "device": "gateway"},
   {"method": "GET", "route": "device/events", "device": "gateway"},
   {"method": "PUT", "route": "device/media/<sha>", "body": {}, "device": "gateway"},
+  {"method": "GET", "route": "find", "device": "computer"},
   {"method": "GET", "route": "houses", "device": "device"},
   {"method": "POST", "route": "houses", "body": {"on": true}, "device": "computer"},
   {"method": "GET", "route": "houses/<key>", "device": "device"},

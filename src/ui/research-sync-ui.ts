@@ -21,6 +21,7 @@
  */
 
 import { inShowcase, researchMarkNone, showcaseResearchKnown, showcaseWhy } from '../research-link.js';
+import { forgetFindAnswered } from '../research-find.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { canvasBusy } from './canvas-busy.js';
 import { researchActionLabel, researchMarkFlags, researchLinkFlags } from './research-open-mark.js';
@@ -1261,6 +1262,8 @@ export const researchSyncMethods = uiModule({
             const downSince = status ? 0 : (prev?.up || !prev?.downSince ? Date.now() : prev.downSince);
             runtime.set(researchId, { up: !!status, checkedAt: Date.now(), status, blocked: !status && blocked, downSince,
                 busyUntil: busyFor ? Date.now() + busyFor : 0, why: status ? '' : why });
+            // Down: the research builds its search index again when it comes back, its first query waits longer (spec 165 §7).
+            if (!status) forgetFindAnswered(bridge.base);
             // A showcase (spec 143 K4): its snapshot, read as any status; nothing of it kept as this computer's
             // research's links or what waits there.
             if (status && showcaseResearchKnown(researchId)) tellBridgeStatus(researchId, status);

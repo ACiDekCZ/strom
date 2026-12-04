@@ -124,7 +124,7 @@ describe('the bridge\'s routes the app calls have a decision for a device (spec 
     it('reads the calls of the bridge from the sources (the scan itself works)', () => {
         const routes = new Set(called.map(c => c.route));
         expect(routes.size).toBeGreaterThan(60);
-        for (const r of ['status', 'houses/request', 'runs/stop', 'queue/<x>', 'waiting/<x>', 'books/aside', 'history/kinds', 'experiments']) {
+        for (const r of ['status', 'houses/request', 'runs/stop', 'queue/<x>', 'waiting/<x>', 'books/aside', 'history/kinds', 'experiments', 'find']) {
             expect([...routes].some(x => sameRoute(x, r)), r).toBe(true);
         }
     });

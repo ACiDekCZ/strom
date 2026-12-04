@@ -74,6 +74,7 @@ import { marriageOrderDialogMethods } from './marriage-order-ui.js';
 import { searchMethods } from './search.js';
 import { fulltextRevealMethods } from './fulltext-reveal.js';
 import { fulltextResultsMethods } from './fulltext-results-ui.js';
+import { fulltextResearchMethods } from './fulltext-research-ui.js';
 import { importExportMethods, type AfterImportOptions } from './import-export.js';
 import { mergeUiMethods } from './merge-ui.js';
 import { mergeHistoryMethods } from './merge-history-ui.js';
@@ -780,6 +781,10 @@ Object.assign(UIClass.prototype, fulltextRevealMethods);
 type FulltextResultsMethods = typeof fulltextResultsMethods;
 export interface UIClass extends FulltextResultsMethods {}
 Object.assign(UIClass.prototype, fulltextResultsMethods);
+
+type FulltextResearchMethods = typeof fulltextResearchMethods;
+export interface UIClass extends FulltextResearchMethods {}
+Object.assign(UIClass.prototype, fulltextResearchMethods);
 
 type ImportExportMethods = typeof importExportMethods;
 export interface UIClass extends ImportExportMethods {}

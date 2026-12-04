@@ -32433,6 +32433,19 @@
         .person-picker-types[hidden] { display: none; }
         .person-picker-head .person-picker-types { padding: 6px 0 2px; }
         .person-picker-scopenote { color: var(--text-faint); }
+        /* The research in the search of the tree (spec 165 §7): its subgroups, "· including the research", its actions, its state under the chips. */
+        .person-picker-group--sub { padding-left: 20px; font-weight: 500; }
+        .person-picker-group-note { font-weight: 400; color: var(--text-faint); }
+        .person-picker-resact { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12.5px; }
+        .person-picker-res .person-picker-resact { display: flex; width: fit-content; }
+        .person-picker-resnote { font-size: 12px; line-height: 1.4; color: var(--text-faint); white-space: normal; }
+        .person-picker-resnote[hidden] { display: none; }
+        .person-picker-head .person-picker-resnote { padding: 2px 0 4px; }
+        .ft-results .person-picker-resnote { padding: 0 0 8px; }
+        .person-picker-resnote .person-picker-retry { margin-top: 0; }
+        .toolbar .person-picker-dropdown .person-picker-resact { display: inline-flex; text-decoration: underline; }
+        .toolbar .person-picker-dropdown .person-picker-res .person-picker-resact { display: flex; }
+        @media (pointer: coarse) { .person-picker-resact, .person-picker-resnote .person-picker-retry { min-height: 44px; } }
         .person-picker-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         .search-types-badge { margin: 0 4px 0 0; flex: none; }
         /* The funnel while the chosen types leave out People: the filters apply to people only (spec 165 §1). */

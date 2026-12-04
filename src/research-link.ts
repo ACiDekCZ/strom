@@ -831,6 +831,25 @@ export function workingWithFamilyPersons<T extends { person?: string; family?: s
     });
 }
 
+/** A record of the research by its id, any type ("T0815", "I0031", "A0003"; spec 165 §7 `open&show=`), or null. */
+export function researchShowRef(id: unknown): string | null {
+    return typeof id === 'string' && /^[A-Za-z]\d{1,9}$/.test(id) ? id.toUpperCase() : null;
+}
+
+/** The most characters of a search of the research's files (`open&grep=`) and of a query of `GET /find` (spec 165 §7). */
+export const RESEARCH_QUERY_MAX = 200;
+
+/**
+ * A query for the research (`open&grep=`, `GET /find`): the text trimmed and in NFC, 1–200 characters, no control
+ * characters (the research refuses them); null otherwise.
+ */
+export function researchGrepQuery(q: unknown): string | null {
+    if (typeof q !== 'string') return null;
+    const t = q.normalize('NFC').trim();
+    // eslint-disable-next-line no-control-regex
+    return t && t.length <= RESEARCH_QUERY_MAX && !/[\u0000-\u001f\u007f-\u009f]/.test(t) ? t : null;
+}
+
 /** A task's id in the research ("T0003"), or null. */
 export function researchTaskRef(id: unknown): string | null {
     return typeof id === 'string' && /^T\d{1,7}$/.test(id.trim()) ? id.trim() : null;
@@ -986,6 +1005,16 @@ export interface ResearchLinkParams {
     /** `book` (spec 105): the book of the research ("B0003") and what to do with it (only its folder for now). */
     book?: string;
     bookDo?: 'folder';
+    /**
+     * `open` (spec 165 §7, feature `find`): the terminal shows one record of the research (`strom show <ID>`, any
+     * type's id: "T0815", "I0031") — never with `grep`.
+     */
+    show?: string;
+    /**
+     * `open` (spec 165 §7, feature `find`): the terminal searches the research's files for the query (`strom grep`,
+     * one argument): the search field's text, at most 200 characters, no control characters — never with `show`.
+     */
+    grep?: string;
 }
 
 /** What a `work` link asks (spec 052 §5): automatic work, or only a number of tasks. */
@@ -1133,9 +1162,20 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
     if (!tree) return null;
     const base = `${researchLinkScheme(scheme)}://${action}?tree=${tree}`;
     switch (action) {
+        case 'open': {
+            // spec 165 §7: a record shown (`show`) or the research's files searched (`grep`), one of them; plain without.
+            if (p.show !== undefined) {
+                const id = researchShowRef(p.show);
+                return id && p.grep === undefined ? `${base}&show=${id}` : null;
+            }
+            if (p.grep !== undefined) {
+                const q = researchGrepQuery(p.grep);
+                return q ? `${base}&grep=${encodeURIComponent(q)}` : null;
+            }
+            return base;
+        }
         case 'send':
         case 'app':
-        case 'open':
         case 'update':
         case 'sessions':
         case 'setup':
@@ -4193,6 +4233,21 @@ export function houseDeviceAllows(name: HouseFeature): boolean {
 }
 /** `/status.features`: the houses' reads, `/status.houses` and the task kind `house` (`kind=house`, `known=house`). */
 export const HOUSE_FEATURE: HouseFeature = 'house';
+
+/**
+ * `/status.features` (spec 165 §7): `GET /find` (the research's records searched as `strom find --json`) and the
+ * links `open&show=<ID>` / `open&grep=<query>`.
+ */
+export const FIND_FEATURE = 'find';
+
+/**
+ * Whether the search of the tree asks the research too (spec 165 §7): the research says `find` and this is not a
+ * device of the home network (the gateway answers 403 `device.computer-only`: the results carry the full names and
+ * texts of the research, the device's tree protects the living).
+ */
+export function findFeature(features: readonly string[] | null | undefined): boolean {
+    return !!features?.includes(FIND_FEATURE) && !deviceState;
+}
 
 /** The house tasks by their state (`/status.houses.counts`). */
 export interface LiveHouseCounts {

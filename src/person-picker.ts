@@ -25,7 +25,9 @@ import { ftGroupLimit, searchFtAsync, searchFtType, type FtHit } from './fulltex
 import { ftQueryReady, parseQuery, type FtToken } from './fulltext/fulltext-query.js';
 import { snippet } from './fulltext/fulltext-snippet.js';
 import { getFtTypes, onFtTypes, setFtTypes, toggleFtType, ftTypeShown } from './fulltext/fulltext-choice.js';
-import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftHitKey, ftHitRowHtml } from './fulltext/fulltext-rows.js';
+import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftHitKey, ftHitRowHtml, ftGroupLabel } from './fulltext/fulltext-rows.js';
+import { FtResearchQuery, FIND_LIMIT_LIST, sortFindReply, type FindRow, type FindSorted } from './research-find.js';
+import { FT_RES_SUB_LIMIT, ftGroupHeadResHtml, ftResInresHtml, ftResNoteHtml, ftResRowHtml, ftResKey } from './fulltext/fulltext-research-rows.js';
 
 /**
  * Where a picker's scope comes from (spec 137 §1.5): the person whose direct
@@ -331,6 +333,20 @@ export interface PickerFulltext {
     canEdit(): boolean;
     /** The list opened or closed (the badge of the chosen types). */
     onOpen?(open: boolean): void;
+    /** The research asked through its bridge (spec 165 §7): the group "In the research", a house's story and history. */
+    research?: PickerFtResearch;
+}
+
+/** What the group "In the research" needs from its host (spec 165 §7). */
+export interface PickerFtResearch {
+    /** The bridge's address when the research may be asked now (running, `find`, not a device, not view mode); null: no group, quietly. */
+    base(): string | null;
+    /** The tree's house of a research's house key (null: the tree does not know it). */
+    treeHouse(key: string): { id: string; title: string } | null;
+    /** Open a row of the research: the queue at its task, the overview's waiting, the house's page, the terminal. */
+    open(row: FindRow, query: string): void;
+    /** "In the research files: n lines › strom grep": the terminal with the query. */
+    openFiles(query: string): void;
 }
 
 /** The state of one query of the search of the tree. */
@@ -397,6 +413,10 @@ export class PersonPicker {
     private listPrefix = '';
     private listSuffix = '';
     private offTypes: (() => void) | null = null;
+    /** The research's query (spec 165 §7), its rows by their key, its status line under the chips. */
+    private ftRes: FtResearchQuery | null = null;
+    private ftResRows = new Map<string, FindRow>();
+    private ftResNote: HTMLElement | null = null;
 
     constructor(options: PersonPickerOptions) {
         this.options = {
@@ -626,6 +646,7 @@ export class PersonPicker {
         this.selectedIndex = -1;
         // A search of the tree still running stops; the next opening searches anew.
         if (this.ft) { this.ft.abort?.abort(); this.ft = null; }
+        this.ftRes?.stop();
         if (wasOpen) this.options.fulltext?.onOpen?.(false);
     }
 
@@ -973,6 +994,21 @@ export class PersonPicker {
             this.ftChips.setAttribute('aria-label', strings.search.ft.typesAria);
             this.ftChips.hidden = true;
             this.head.appendChild(this.ftChips);
+            if (this.options.fulltext?.research) {
+                // The research's state under the chips, seen without scrolling (spec 165 §7, frames 7.3, 7.4).
+                this.ftResNote = document.createElement('div');
+                this.ftResNote.className = 'person-picker-resnote';
+                this.ftResNote.hidden = true;
+                this.head.appendChild(this.ftResNote);
+                this.ftResNote.addEventListener('pointerdown', e => e.preventDefault());
+                this.ftResNote.addEventListener('mousedown', e => e.preventDefault());
+                this.ftResNote.addEventListener('click', (e) => {
+                    if (!(e.target as HTMLElement).closest('.person-picker-retry')) return;
+                    e.stopPropagation();
+                    this.ftRes?.retry();
+                    this.input.focus();
+                });
+            }
             this.ftLive = document.createElement('span');
             this.ftLive.className = 'person-picker-sr';
             this.ftLive.setAttribute('aria-live', 'polite');
@@ -1020,6 +1056,13 @@ export class PersonPicker {
             this.hide();
             this.options.fulltext?.showAll(query, chosen ? [...chosen] : null);
         });
+        if (this.options.fulltext?.research) {
+            this.ftRes = new FtResearchQuery({
+                limit: FIND_LIMIT_LIST,
+                // An answer (or none) draws the list again, the scroll and the row chosen kept; the tree's groups never wait for it.
+                onChange: () => { if (this.isOpen && this.ft) this.drawFt(true); },
+            });
+        }
         // The index is built on the field's first focus after a change of the data, not at the start.
         this.input.addEventListener('focus', () => { this.ensureFtIndex(); });
         this.offTypes = onFtTypes(() => {
@@ -1044,6 +1087,7 @@ export class PersonPicker {
     /** Enter on a row: a person (focus), a house (its page) or a result of another type (opened where it was found). */
     private activateRow(row: HTMLElement): void {
         if (row.dataset.hit) this.openHit(row.dataset.hit);
+        else if (row.dataset.res) this.openRes(row.dataset.res);
         else if (row.dataset.house) this.openHouse(row.dataset.house);
         else if (row.dataset.id) this.selectPerson(row.dataset.id as PersonId);
     }
@@ -1056,6 +1100,16 @@ export class PersonPicker {
         this.options.fulltext?.open(hit, how);
     }
 
+    /** A row of the research opened (spec 165 §7): the list closes, the query stays. */
+    private openRes(key: string): void {
+        const row = this.ftResRows.get(key);
+        const research = this.options.fulltext?.research;
+        if (!row || !research) return;
+        const query = this.input.value.trim();
+        this.hide();
+        research.open(row, query);
+    }
+
     /** The search of the tree's own rows: results, "Show all (n)", "Edit ›", "Search all types". */
     private wireFtRows(): void {
         const keep = (el: HTMLElement) => {
@@ -1063,7 +1117,27 @@ export class PersonPicker {
             el.addEventListener('mousedown', e => e.preventDefault());
         };
         this.list.querySelectorAll<HTMLElement>('.person-picker-hit').forEach(row => {
-            row.addEventListener('click', () => { if (row.dataset.hit) this.openHit(row.dataset.hit); });
+            row.addEventListener('click', () => {
+                if (row.dataset.hit) this.openHit(row.dataset.hit);
+                else if (row.dataset.res) this.openRes(row.dataset.res);
+            });
+        });
+        this.list.querySelectorAll<HTMLElement>('.person-picker-res .person-picker-resact').forEach(btn => {
+            keep(btn);
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const key = btn.closest<HTMLElement>('[data-res]')?.dataset.res;
+                if (key) this.openRes(key);
+            });
+        });
+        this.list.querySelectorAll<HTMLElement>('.person-picker-files').forEach(btn => {
+            keep(btn);
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const query = this.input.value.trim();
+                this.hide();
+                this.options.fulltext?.research?.openFiles(query);
+            });
         });
         this.list.querySelectorAll<HTMLElement>('.person-picker-edit').forEach(btn => {
             keep(btn);
@@ -1164,8 +1238,30 @@ export class PersonPicker {
                 this.drawFt(true);
             });
         }
+        // The research (spec 165 §7): asked beside the tree's search, 300 ms after the last character; its answer
+        // comes under the tree's groups and never holds them up.
+        this.ftRes?.set(ready ? query : '', ready ? ftOpts.research?.base() ?? null : null);
         st.sync = false;
         this.drawFt(false);
+    }
+
+    /** The research's answer for the query of `st`, sorted (null: none, or not this query's). */
+    private ftResSorted(st: FtState): FindSorted | null {
+        const res = this.ftRes;
+        const research = this.options.fulltext?.research;
+        if (!res || !research || res.phase !== 'done' || !res.reply || res.query !== st.query || !st.ready) return null;
+        return sortFindReply(res.reply, key => research.treeHouse(key));
+    }
+
+    /** The research's status line under the chips: searching, or did not answer with "Try again". */
+    private drawResNote(st: FtState): void {
+        const note = this.ftResNote;
+        if (!note) return;
+        const res = this.ftRes;
+        const phase = res && res.query === st.query && (res.phase === 'pending' || res.phase === 'failed') ? res.phase : null;
+        const html = ftResNoteHtml(phase);
+        note.hidden = !html;
+        if (note.innerHTML !== html) note.innerHTML = html;
     }
 
     /**
@@ -1195,6 +1291,22 @@ export class PersonPicker {
         if (this.filteredPersons.length) { order.push('person'); counts.set('person', this.filteredPersons.length); }
         if (this.houseHits.length) { order.push('house'); counts.set('house', this.houseHits.length); }
         for (const [t, hits] of st.groups) { order.push(t); counts.set(t, hits.length); }
+        // The research's rows (spec 165 §7): a house's story and history in Stories and Houses, its own records last;
+        // a group that was not there comes under the others, never between them.
+        const sorted = this.ftResSorted(st);
+        this.ftResRows.clear();
+        const resStory = sorted?.story ?? [];
+        const shownHouses = new Set(this.houseHits.map(h => h.id as string));
+        const resHouse = (sorted?.house ?? []).filter(r => !shownHouses.has(r.treeHouse!.id));
+        const withRes = new Set<FtType>();
+        for (const [t, rows] of [['story', resStory], ['house', resHouse]] as const) {
+            if (!rows.length) continue;
+            if (!counts.has(t)) order.push(t);
+            counts.set(t, (counts.get(t) ?? 0) + rows.length);
+            withRes.add(t);
+        }
+        if (sorted && (sorted.inres || sorted.files)) { order.push('inres'); counts.set('inres', sorted.inres); }
+        this.drawResNote(st);
         let total = 0;
         for (const n of counts.values()) total += n;
         const shown = order.filter(t => ftTypeShown(t, chosen));
@@ -1210,7 +1322,7 @@ export class PersonPicker {
             // The empty field: the hint and the syntax over today's list of people.
             this.listPrefix = `<div class="person-picker-note">${esc(strings.search.fulltextHint)}<br>${esc(strings.search.fulltextSyntax)}</div>`;
             this.drawPlain(scrollTop);
-        } else if (!total && st.done) {
+        } else if (!total && st.done && !sorted?.files?.lines) {
             const scope = this.head ? effectiveScope(getSearchScope(), this.currentSets()) : 'tree';
             let wholeOther = 0;
             for (const n of st.whole.values()) wholeOther += n;
@@ -1235,7 +1347,7 @@ export class PersonPicker {
                 + (st.done ? '' : `<div class="person-picker-note">${esc(F.pending)}</div>`);
             foot = true;
             this.wireFtRows();
-        } else if (shown.length <= 1 && shown[0] !== 'house' && (st.done || !st.ready) && !(chosen && !chosen.has('person'))) {
+        } else if ((!shown.length || (shown.length === 1 && shown[0] === 'person')) && (st.done || !st.ready) && !(chosen && !chosen.has('person'))) {
             // People alone: today's list, all of them as they scroll.
             if (!st.ready) this.listSuffix = `<div class="person-picker-note">${esc(F.min3)}</div>`;
             this.drawPlain(scrollTop);
@@ -1246,16 +1358,32 @@ export class PersonPicker {
             for (const t of shown) {
                 const n = counts.get(t) ?? 0;
                 const limit = ftGroupLimit(t);
-                html += ftGroupHeadHtml(t, n);
+                if (t === 'inres' && sorted) {
+                    const inres = ftResInresHtml(sorted, st.toks, FT_RES_SUB_LIMIT, this.ftResRows);
+                    html += inres.html;
+                    if (inres.collapsed) foot = true;
+                    continue;
+                }
+                html += withRes.has(t) ? ftGroupHeadResHtml(t, ftGroupLabel(t), n, true) : ftGroupHeadHtml(t, n);
+                let room = limit;
                 if (t === 'person') {
                     html += this.filteredPersons.slice(0, limit).map((p, i) => this.renderItem(p, i - 1000)).join('');
                 } else if (t === 'house') {
-                    html += this.houseRowsHtml(this.houseHits.slice(0, limit));
+                    const own = this.houseHits.slice(0, limit);
+                    html += this.houseRowsHtml(own);
+                    room -= own.length;
                 } else {
                     for (const hit of (st.groups.get(t) ?? []).slice(0, limit)) {
                         this.ftHits.set(ftHitKey(hit), hit);
                         html += ftHitRowHtml(hit, data, st.toks);
+                        room--;
                     }
+                }
+                // The research's rows of the group under the tree's own.
+                const resRows: readonly FindRow[] = t === 'story' ? resStory : t === 'house' ? resHouse : [];
+                for (const row of resRows.slice(0, Math.max(0, room))) {
+                    this.ftResRows.set(ftResKey(row), row);
+                    html += ftResRowHtml(row, st.toks);
                 }
                 if (n > limit) {
                     foot = true;

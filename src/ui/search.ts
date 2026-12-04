@@ -138,6 +138,8 @@ export const searchMethods = uiModule({
                 showAll: (query, types) => this.showFtResults(query, { types }),
                 canEdit: () => !DataManager.isReadOnly(),
                 onOpen: (open) => { ftListOpen = open; this.updateFtBadge(); },
+                // The research through its bridge (spec 165 §7): the group "In the research", a house's story and history.
+                research: this.ftResearchHost(),
             },
         });
         container.querySelector('.person-picker-input')?.setAttribute('aria-label', strings.search.placeholderTree);
