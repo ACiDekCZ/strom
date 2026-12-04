@@ -212,7 +212,8 @@ test.describe('family book: the options dialog', () => {
             const all: Record<string, string> = {};
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i)!;
-                if (!k.startsWith('strom.book.')) all[k] = localStorage.getItem(k)!;
+                // The book's memory and the tree's chosen protection of the outputs (spec 166 K1.5) are the dialog's own.
+                if (!k.startsWith('strom.book.') && !k.startsWith('strom.outputPrivacy.')) all[k] = localStorage.getItem(k)!;
             }
             return { all, lifeline: window.Strom.SettingsManager.getLifelineDefaults(id) };
         }, treeId);
