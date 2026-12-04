@@ -611,7 +611,8 @@ export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: D
     });
     const whole = buildLineages(data);
     const lineages = omit ? buildLineages(omitLivingForText(data, living)) : whole;
-    return { tree, privacy, living, drafts, lineages, rodLabels: rodLabels(lineages), ...(omit ? { omit: { whole } } : {}) };
+    // The lineages' names take nothing of a protected living person (spec 166 D-b).
+    return { tree, privacy, living, drafts, lineages, rodLabels: rodLabels(lineages, privacy === 'full' ? undefined : living), ...(omit ? { omit: { whole } } : {}) };
 }
 
 /** The page's family: parents, partners, children, siblings (ids in the tree). */

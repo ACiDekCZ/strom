@@ -2253,8 +2253,9 @@ export const bookUiMethods = uiModule({
         const share = doc.querySelector<HTMLElement>('[data-book-act="share"]');
         if (share) share.hidden = !canShareFiles(win);
         const title = (): string => options.title?.trim()
-            // A person's family and a list (spec 166 O7, C29): named as their title page, never by a person the book protects.
-            || (options.selection.kind === 'family' || options.selection.kind === 'list'
+            // A person's family, a list and lineages (spec 166 O7, C29, D-b): named as their title page, never by a person
+            // the book protects.
+            || (options.selection.kind === 'family' || options.selection.kind === 'list' || options.selection.kind === 'rods'
                 ? bookTitlePage(DataManager.getData(), options, { treeName: TreeManager.getActiveTreeMetadata()?.name }).title
                 : autoBookTitle(DataManager.getData(), options.selection, options.lang, { treeName: TreeManager.getActiveTreeMetadata()?.name }));
         doc.addEventListener('click', (e) => {

@@ -148,15 +148,18 @@ export interface BookTextTree {
  * made on the whole tree (a living person's ancestors are reached through
  * the person) and keeps only what `text.data` has (withoutLeftOut).
  */
-export function buildBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex, text?: BookTextTree): BookModel {
+export function buildBookModel(
+    data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex, text?: BookTextTree, hidden?: ReadonlySet<PersonId>,
+): BookModel {
     if (text && (spec.kind === 'tree' || spec.kind === 'rods')) return buildBookModel(text.data, spec, text.index);
-    const model = buildWholeBookModel(data, spec, prebuilt);
+    const model = buildWholeBookModel(data, spec, prebuilt, hidden);
     return text ? withoutLeftOut(model, text) : model;
 }
 
-function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex): BookModel {
+/** `hidden`: the living the book protects; the lineages' names take nothing of theirs (rodLabels, spec 166 D-b). */
+function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex, hidden?: ReadonlySet<PersonId>): BookModel {
     const index = prebuilt && prebuilt.data === data ? prebuilt : buildLineages(data);
-    const labels = rodLabels(index);
+    const labels = rodLabels(index, hidden);
     const sel = selection(index, lineageSpec(spec, index));
     const chapters: BookChapter[] = [];
     const chapterOf = new Map<PartnershipId, BookChapter>();

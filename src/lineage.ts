@@ -616,33 +616,19 @@ function summarise(
 
     // Period and places from the members' own records and the families'.
     const years: number[] = [];
-    const placeCounts = new Map<string, Map<string, number>>();
     const addYear = (v?: string): void => { const y = yearOf(v); if (y != null) years.push(y); };
-    const addPlace = (raw?: string): void => {
-        const v = raw?.trim();
-        if (!v) return;
-        const key = placeKey(v);
-        if (!key) return;
-        const spellings = placeCounts.get(key) ?? new Map<string, number>();
-        spellings.set(v, (spellings.get(v) ?? 0) + 1);
-        placeCounts.set(key, spellings);
-    };
     for (const m of d.ordered) {
         const p = data.persons[m];
         if (p.isPlaceholder) continue;
         addYear(p.birthDate); addYear(p.deathDate);
-        addPlace(p.birthPlace); addPlace(p.deathPlace);
-        for (const ev of p.events ?? []) { addYear(ev.date); addPlace(ev.place); }
+        for (const ev of p.events ?? []) addYear(ev.date);
     }
     for (const uid of familyIds) {
         const u = data.partnerships[uid];
-        addYear(u.startDate); addPlace(u.startPlace);
-        for (const ev of u.events ?? []) { addYear(ev.date); addPlace(ev.place); }
+        addYear(u.startDate);
+        for (const ev of u.events ?? []) addYear(ev.date);
     }
-    const places: RodPlace[] = [...placeCounts.values()].map(spellings => {
-        const sorted = [...spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-        return { name: sorted[0][0], count: sorted.reduce((s, [, n]) => s + n, 0) };
-    }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    const places = rodPlacesOf(data, d.ordered, familyIds);
 
     const realMemberCount = d.ordered.filter(m => !data.persons[m].isPlaceholder).length;
     const fy = founderYearOf(founder);
@@ -670,6 +656,40 @@ function summarise(
 }
 
 /** The founder's year for labels: birth, else baptism, else the earliest own record (approx). */
+/**
+ * The places of a lineage's members' own records and of its families, the
+ * most records first (Rod.places). `skip`: people whose records are not
+ * counted, nor the families with one of them as a partner.
+ */
+function rodPlacesOf(data: StromData, members: readonly PersonId[], familyIds: readonly PartnershipId[], skip?: ReadonlySet<PersonId>): RodPlace[] {
+    const placeCounts = new Map<string, Map<string, number>>();
+    const addPlace = (raw?: string): void => {
+        const v = raw?.trim();
+        if (!v) return;
+        const key = placeKey(v);
+        if (!key) return;
+        const spellings = placeCounts.get(key) ?? new Map<string, number>();
+        spellings.set(v, (spellings.get(v) ?? 0) + 1);
+        placeCounts.set(key, spellings);
+    };
+    for (const m of members) {
+        const p = data.persons[m];
+        if (!p || p.isPlaceholder || skip?.has(m)) continue;
+        addPlace(p.birthPlace); addPlace(p.deathPlace);
+        for (const ev of p.events ?? []) addPlace(ev.place);
+    }
+    for (const uid of familyIds) {
+        const u = data.partnerships[uid];
+        if (!u || skip?.has(u.person1Id) || skip?.has(u.person2Id)) continue;
+        addPlace(u.startPlace);
+        for (const ev of u.events ?? []) addPlace(ev.place);
+    }
+    return [...placeCounts.values()].map(spellings => {
+        const sorted = [...spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        return { name: sorted[0][0], count: sorted.reduce((s, [, n]) => s + n, 0) };
+    }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
 function founderYearOf(p: Person): { year: number | null; approx: boolean } {
     const exactOf = (v?: string): boolean => {
         const d = parseFlexDate(v);
@@ -971,48 +991,78 @@ export function rodOfPersonForCrumbs(index: LineageIndex, personId: PersonId): C
 export function rodLabel(rod: Rod, all: readonly Rod[], data?: StromData): string {
     const key = surnameKey(rod.surname);
     const peers = all.filter(r => r.id !== rod.id && surnameKey(r.surname) === key && (rod.small || !r.small));
-    return labelAmong(rod, peers, data, rodPlaceKey, r => founderFirstName(r, data));
+    return labelAmong(rod, peers, wholeQualifiers(data));
 }
 
-/** The key of the place a lineage lived most ('' with no place). */
-function rodPlaceKey(r: Rod): string {
-    return r.places[0] ? placeKey(r.places[0].name) : '';
+/** What tells lineages of one name apart: the place lived most, the founder's year and first name. */
+interface RodQualifiers {
+    place(r: Rod): { name: string; key: string } | null;
+    year(r: Rod): number | null;
+    first(r: Rod): string;
 }
 
-/** The founder's first name as the labels compare it. */
-function founderFirstName(r: Rod, data?: StromData): string {
-    return (data?.persons[r.founderId]?.firstName ?? '').trim();
+/** The qualifiers from the whole tree. */
+function wholeQualifiers(data?: StromData): RodQualifiers {
+    return {
+        place: (r) => {
+            const name = r.places[0]?.name;
+            const key = name ? placeKey(name) : '';
+            return name && key ? { name, key } : null;
+        },
+        year: (r) => r.founderYear,
+        first: (r) => (data?.persons[r.founderId]?.firstName ?? '').trim(),
+    };
 }
 
-/** rodLabel's rule over the peers already found (`placeOf`, `firstOf`: the peers' keys, possibly remembered). */
-function labelAmong(
-    rod: Rod,
-    peers: readonly Rod[],
-    data: StromData | undefined,
-    placeOf: (r: Rod) => string,
-    firstOf: (r: Rod) => string,
-): string {
+/**
+ * The qualifiers an output may show (spec 166 D-b): with `hidden` people (the
+ * living an output protects) none comes from them — the place from the
+ * records of the others only, no founder's year or first name of a hidden
+ * founder. A place known only from a living person's birth would else name
+ * the lineage in a book or on the pages that hide that birth.
+ */
+function shownQualifiers(data: StromData, hidden: ReadonlySet<PersonId>): RodQualifiers {
+    const whole = wholeQualifiers(data);
+    const touches = (r: Rod): boolean => r.memberIds.some(id => hidden.has(id)) || r.familyIds.some(uid => {
+        const u = data.partnerships[uid];
+        return !!u && (hidden.has(u.person1Id) || hidden.has(u.person2Id));
+    });
+    return {
+        place: (r) => {
+            if (!touches(r)) return whole.place(r);
+            const name = rodPlacesOf(data, r.memberIds, r.familyIds, hidden)[0]?.name;
+            const key = name ? placeKey(name) : '';
+            return name && key ? { name, key } : null;
+        },
+        year: (r) => (hidden.has(r.founderId) ? null : r.founderYear),
+        first: (r) => (hidden.has(r.founderId) ? '' : whole.first(r)),
+    };
+}
+
+/** rodLabel's rule over the peers already found (`q`: the qualifiers, possibly remembered). */
+function labelAmong(rod: Rod, peers: readonly Rod[], q: RodQualifiers): string {
     if (!peers.length || !rod.surname) return rod.surname;
-    const place = rod.places[0]?.name;
-    const pk = place ? placeKey(place) : '';
-    if (pk && !peers.some(r => placeOf(r) === pk)) return `${rod.surname} (${place})`;
-    const year = rod.founderYear;
-    if (year != null && !peers.some(r => r.founderYear === year)) return `${rod.surname} (${year})`;
-    const first = (data ?? null)?.persons[rod.founderId]?.firstName?.trim() ?? '';
+    const place = q.place(rod);
+    if (place && !peers.some(r => q.place(r)?.key === place.key)) return `${rod.surname} (${place.name})`;
+    const year = q.year(rod);
+    if (year != null && !peers.some(r => q.year(r) === year)) return `${rod.surname} (${year})`;
+    const first = q.first(rod);
     if (first) {
-        if (!peers.some(r => firstOf(r) === first) || year == null) return `${rod.surname} (${first})`;
+        if (!peers.some(r => q.first(r) === first) || year == null) return `${rod.surname} (${first})`;
         return `${rod.surname} (${first}, ${year})`;
     }
     if (year != null) return `${rod.surname} (${year})`;
-    return pk ? `${rod.surname} (${place})` : rod.surname;
+    return place ? `${rod.surname} (${place.name})` : rod.surname;
 }
 
 /**
  * Every lineage's label, by id (see rodLabel). The same rule with each
  * surname's lineages found once and each lineage's keys computed once: a tree
  * of a thousand lineages no longer compares every one with every other.
+ * `hidden`: the people an output protects (the living under any mode but
+ * Full details); no qualifier comes from them (shownQualifiers).
  */
-export function rodLabels(index: LineageIndex): Map<RodId, string> {
+export function rodLabels(index: LineageIndex, hidden?: ReadonlySet<PersonId>): Map<RodId, string> {
     const all = rods(index);
     const data = index.data;
     // The lineages of each surname key, in the order of `all` (as rodLabel's filter keeps them).
@@ -1023,19 +1073,20 @@ export function rodLabels(index: LineageIndex): Map<RodId, string> {
         if (group) group.push(r);
         else byKey.set(keys[i], [r]);
     });
-    const remembered = (f: (r: Rod) => string): ((r: Rod) => string) => {
-        const seen = new Map<Rod, string>();
+    const remembered = <T>(f: (r: Rod) => T): ((r: Rod) => T) => {
+        const seen = new Map<Rod, T>();
         return (r) => {
-            let v = seen.get(r);
-            if (v === undefined) { v = f(r); seen.set(r, v); }
+            if (seen.has(r)) return seen.get(r)!;
+            const v = f(r);
+            seen.set(r, v);
             return v;
         };
     };
-    const placeOf = remembered(rodPlaceKey);
-    const firstOf = remembered(r => founderFirstName(r, data));
+    const base = hidden?.size ? shownQualifiers(data, hidden) : wholeQualifiers(data);
+    const q: RodQualifiers = { place: remembered(base.place), year: base.year, first: remembered(base.first) };
     return new Map(all.map((rod, i) => {
         const peers = byKey.get(keys[i])!.filter(r => r.id !== rod.id && (rod.small || !r.small));
-        return [rod.id, labelAmong(rod, peers, data, placeOf, firstOf)];
+        return [rod.id, labelAmong(rod, peers, q)];
     }));
 }
 

@@ -348,12 +348,16 @@ export function listOutputTitle(source: StromData, listId: string, shown?: Strom
  * / "Předci: {name}" / "Potomci: {name}" in the book's language; a house by its
  * town, number and name ("Bělokamen čp. 16 · U Prouzalů").
  */
-export function autoBookTitle(data: StromData, spec: BookSelectionSpec, lang: BookLang, env: BookEnv & { treeName?: string; shown?: StromData } = {}): string {
+export function autoBookTitle(
+    data: StromData, spec: BookSelectionSpec, lang: BookLang,
+    env: BookEnv & { treeName?: string; shown?: StromData; hidden?: ReadonlySet<PersonId> } = {},
+): string {
     const B = getStringsForLang(lang).book;
     switch (spec.kind) {
         case 'tree': return env.treeName?.trim() || B.title;
         case 'rods': {
-            const labels = rodLabels(indexOf(data, env));
+            // `hidden`: the living the book protects; a lineage's name takes nothing of theirs (spec 166 D-b).
+            const labels = rodLabels(indexOf(data, env), env.hidden);
             const names = spec.rods.map(id => labels.get(id)).filter((l): l is string => !!l);
             if (!names.length) return env.treeName?.trim() || B.title;
             return names.length === 1 ? B.titleRod(names[0]) : B.titleRods(names);

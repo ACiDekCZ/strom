@@ -228,8 +228,8 @@ function titlePageOf(data: StromData, tree: StromData, opts: BookOptions, model:
     const titleData = (start && living.has(start) || opts.selection.kind === 'house') && opts.privacy !== 'full' ? tree : data;
     const title = autoBookTitle(titleData, opts.selection, opts.lang, {
         ...(titleData === data ? { index } : {}), ...(treeName ? { treeName } : {}),
-        // A list's name names the living as the book does (spec 166 C29).
-        ...(opts.privacy !== 'full' ? { shown: tree } : {}),
+        // A list's name names the living as the book does (spec 166 C29); a lineage's takes nothing of theirs (D-b).
+        ...(opts.privacy !== 'full' ? { shown: tree, hidden: living } : {}),
     });
     return { title, period: protectedPeriod(tree, model) };
 }
@@ -244,7 +244,7 @@ export function bookTitlePage(data: StromData, bookOptions: BookOptions, env: Pi
     const year = (env.now ?? new Date()).getFullYear();
     const index = env.index && env.index.data === data ? env.index : buildLineages(data);
     const living = bookLiving(data, year);
-    const model = buildBookModel(data, options.selection, index, omit ? bookTextTree(data, living) : undefined);
+    const model = buildBookModel(data, options.selection, index, omit ? bookTextTree(data, living) : undefined, options.privacy !== 'full' ? living : undefined);
     return titlePageOf(data, protectedBookTree(data, options, year, living, omit), options, model, living, index, env.treeName, omit);
 }
 
@@ -337,7 +337,8 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
     // and on the whole tree: never again on the tree without the living.
     const bounds = inferBirthUpperBounds(data);
     const living = bookLiving(data, year);
-    const model = buildBookModel(data, opts.selection, index, omit ? bookTextTree(data, living) : undefined);
+    // The lineages' names take nothing of a protected living person (spec 166 D-b).
+    const model = buildBookModel(data, opts.selection, index, omit ? bookTextTree(data, living) : undefined, opts.privacy !== 'full' ? living : undefined);
     // Nothing left once the living are left out (spec 151 P2, story 4): a sentence instead of the chapters, no indexes.
     const nothingLeft = omit && ![...model.personIds].some(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
     const parts: BookParts = nothingLeft ? { ...asked, index: false, houseIndex: false } : asked;
