@@ -21,7 +21,8 @@ import type {
     DiaryAwaits, DiaryDay, DiaryEntry, DiaryFact, DiaryHouse, DiaryHouseFact, DiaryLine, DiarySearch, DiaryWho,
 } from './research-diary.js';
 import { DIARY_HOUSE_NOT_FOUND } from './research-diary.js';
-import { foldSearch2, matchDoc, tokenize, type SearchToken } from './section-search-match.js';
+import { matchDoc, tokenize, type SearchToken } from './section-search-match.js';
+import { foldSearch2 } from './fulltext/fulltext-fold.js';
 import { researchPersonRef } from './verify.js';
 import { gedcomDateWhole } from './gedcom-date-read.js';
 import { formatFlexDate } from './dates.js';

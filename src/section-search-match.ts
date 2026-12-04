@@ -7,18 +7,10 @@
  * of five letters or more forgives its last letter ("bialy" finds "Białe").
  */
 
-import { foldSearch } from './history-manage.js';
+import { foldSearch2 } from './fulltext/fulltext-fold.js';
 
-/** Letters NFD does not take apart, spelled the way they are typed on a plain keyboard. */
-const SPELLED: Record<string, string> = {
-    'ß': 'ss', 'ẞ': 'ss', 'ł': 'l', 'Ł': 'l', 'đ': 'd', 'Đ': 'd',
-    'ø': 'o', 'Ø': 'o', 'æ': 'ae', 'Æ': 'ae', 'œ': 'oe', 'Œ': 'oe',
-};
-
-/** Lower case without diacritics, ß ł đ ø æ œ spelled out ("Großhof" → "grosshof", "Białe" → "biale"). */
-export function foldSearch2(s: string): string {
-    return foldSearch(s.replace(/[ßẞłŁđĐøØæÆœŒ]/g, c => SPELLED[c] ?? c));
-}
+/** The folding of the search (moved to src/fulltext/fulltext-fold.ts, spec 165), kept here for its callers. */
+export { foldSearch2 };
 
 /** One word of a query: a person's (p), task's (t) or hypothesis's (h) number, a bare number (n) or text (s). */
 export interface SearchToken {

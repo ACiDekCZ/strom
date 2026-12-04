@@ -1,0 +1,93 @@
+/**
+ * The snippet of a result (spec 165 §2): a piece of the text around the
+ * first match, every occurrence of a word and every whole phrase marked
+ * (`<mark>`), HTML escaped. It starts at a word's beginning about a third of
+ * its length before the first match, "…" where it cuts the text; white space
+ * reads as one space. The match is found in the folded text and marked in
+ * the original (`foldWithMap`: ß → ss changes the length).
+ */
+
+import { foldWithMap } from './fulltext-fold.js';
+import type { FtToken } from './fulltext-query.js';
+
+/** Longest snippet (characters of the text, without "…"). */
+export const FT_SNIPPET_MAX = 120;
+
+const ELLIPSIS = '…';
+
+function esc(s: string): string {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/** The ranges of the original text that match a word or a phrase, sorted and joined where they touch. */
+export function matchRanges(text: string, toks: readonly FtToken[]): [number, number][] {
+    if (!text || !toks.length) return [];
+    const { folded, start, end } = foldWithMap(text);
+    const ranges: [number, number][] = [];
+    for (const tok of toks) {
+        if (!tok.t) continue;
+        for (let i = folded.indexOf(tok.t); i >= 0; i = folded.indexOf(tok.t, i + 1)) {
+            ranges.push([start[i], end[i + tok.t.length - 1]]);
+        }
+    }
+    ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const out: [number, number][] = [];
+    for (const r of ranges) {
+        const last = out[out.length - 1];
+        if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+        else out.push([r[0], r[1]]);
+    }
+    return out;
+}
+
+/** The text between two indexes escaped, white space one space. */
+function piece(text: string, from: number, to: number): string {
+    return esc(text.slice(from, to).replace(/\s+/g, ' '));
+}
+
+/**
+ * The snippet of `text` for the query: HTML with `<mark>`. No match: the
+ * text's beginning. At most `max` characters of the text.
+ */
+export function snippet(text: string, toks: readonly FtToken[], max = FT_SNIPPET_MAX): string {
+    if (!text) return '';
+    const ranges = matchRanges(text, toks);
+    const len = text.length;
+    let from = 0;
+    if (ranges.length) {
+        const first = ranges[0][0];
+        const firstEnd = ranges[0][1];
+        // About a third of the room before the match (the match itself fits whole when it can).
+        const before = Math.max(0, Math.min(Math.floor(max / 3), max - (firstEnd - first)));
+        from = Math.max(0, first - before);
+        if (from > 0) {
+            // Begin with a whole word: after the white space before it (never past the match).
+            const ws = text.slice(from, first).search(/\s/);
+            if (ws >= 0) from += ws;
+        }
+        while (from < first && /\s/.test(text[from])) from++;
+    } else {
+        while (from < len && /\s/.test(text[from])) from++;
+    }
+    let to = Math.min(len, from + max);
+    if (to < len) {
+        // End with a whole word, unless it would cut the first match.
+        const cut = text.slice(from, to).search(/\s\S*$/);
+        const minEnd = ranges.length ? Math.min(ranges[0][1], to) : from;
+        if (cut > 0 && from + cut >= minEnd) to = from + cut;
+    }
+    while (to > from && /\s/.test(text[to - 1])) to--;
+    let out = text.slice(0, from).trim() ? ELLIPSIS : '';
+    let at = from;
+    for (const [a, b] of ranges) {
+        if (b <= from || a >= to) continue;
+        const s = Math.max(a, from);
+        const e = Math.min(b, to);
+        out += piece(text, at, s) + `<mark>${piece(text, s, e)}</mark>`;
+        at = e;
+    }
+    out += piece(text, at, to);
+    if (to < len && text.slice(to).trim()) out += ELLIPSIS;
+    return out;
+}

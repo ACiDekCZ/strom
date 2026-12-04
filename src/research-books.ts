@@ -8,7 +8,8 @@
 
 import { strings } from './strings.js';
 import type { LiveBook, LiveBooks } from './research-link.js';
-import { foldSearch2, matchDoc, type SearchToken } from './section-search-match.js';
+import { matchDoc, type SearchToken } from './section-search-match.js';
+import { foldSearch2 } from './fulltext/fulltext-fold.js';
 
 /** The texts of the books (`strings.live.books` of a language). */
 export type BooksTexts = typeof strings.live.books;
