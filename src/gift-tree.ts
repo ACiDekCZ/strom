@@ -564,6 +564,24 @@ export function giftProtectedData(
 }
 
 /**
+ * The living people of the cut the package protects (shown by the others' mode, not in full): no history during
+ * their life in its pages and book (spec 166 O3), as a person page under a protection gives them none.
+ */
+export function giftProtectedLivingIds(
+    source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, currentYear: number = new Date().getFullYear(),
+): Set<PersonId> {
+    const out = new Set<PersonId>();
+    if (privacy.others === 'full') return out;
+    const sub = giftCutData(source, cut);
+    const bounds = inferBirthUpperBounds(sub);
+    const full = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
+    for (const p of Object.values(sub.persons)) {
+        if (!p.isPlaceholder && !full.has(p.id) && isLivingPerson(p, currentYear, bounds)) out.add(p.id);
+    }
+    return out;
+}
+
+/**
  * Whether the protection shortens anything of a living person in the cut (the
  * cover page's "some details of the living are shortened", §6): a living
  * person outside the household and the exceptions under a mode other than

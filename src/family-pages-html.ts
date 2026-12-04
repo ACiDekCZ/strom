@@ -69,7 +69,10 @@ export interface PageSetHtmlOptions {
     fontCss?: string;
     /** The person pages' groups (default: all but the researchers' section, which never goes into a file). */
     groups?: Partial<PersonPageGroups>;
-    /** What the app knows about a person besides the tree (history layer…); the protected tree is the set's. */
+    /**
+     * What the app knows about a person besides the tree (history layer…); the protected tree is the set's.
+     * Given: its `history` alone is the person page's (none: no history); missing: the set's history for all.
+     */
     personContext?: (id: PersonId) => Omit<PersonPageContext, 'protected'>;
 }
 
@@ -1927,16 +1930,18 @@ export function pageSetRenderedPages(set: PageSet): SetPage[] {
 
 function personPageOpts(r: Render, page: SetPage): PersonPageOptions {
     const set = r.set;
+    const groups: PersonPageGroups = {
+        ...PERSON_PAGE_ALL_GROUPS, research: false, sources: set.options.sources,
+        // The dialog's "Person pages" (1102 §4.4); stories are the protected copy's (buildPageSet).
+        history: set.options.groups.history, childEvents: set.options.groups.childEvents,
+        materials: set.options.groups.materials, pdf: set.options.groups.pdf,
+        ...(r.opts.groups ?? {}),
+    };
     return {
-        personId: page.id as PersonId, lang: set.options.lang, mode: r.mode,
-        groups: {
-            ...PERSON_PAGE_ALL_GROUPS, research: false, sources: set.options.sources,
-            // The dialog's "Person pages" (1102 §4.4); stories are the protected copy's (buildPageSet).
-            history: set.options.groups.history, childEvents: set.options.groups.childEvents,
-            materials: set.options.groups.materials, pdf: set.options.groups.pdf,
-            ...(r.opts.groups ?? {}),
-        },
-        privacy: set.options.privacy, toggles: { history: true, childEvents: true }, research: false,
+        personId: page.id as PersonId, lang: set.options.lang, mode: r.mode, groups,
+        // The history during a life is no part of the research's workshop (spec 166 N1): on with the dialog's
+        // "History", as the book has it; the researchers' section stays out (its group is off).
+        privacy: set.options.privacy, toggles: { history: true, childEvents: true }, research: groups.history,
         ...(set.options.houses === 'none' ? { noHouses: true } : {}),
         // Under a person's story, the houses whose page here shows their story (spec 145 T4).
         ...(setStoryHouses(set).size ? { houseStory: (id: string) => setStoryHouses(set).has(id) } : {}),
@@ -1971,7 +1976,11 @@ function pageInnerHtml(r: Render, page: SetPage): string {
     if (page.kind === 'house') return `${crumbs}${housePageHtml(r, page)}`;
     if (page.kind === 'person') {
         const o = personPageOpts(r, page);
-        const ctx = { ...(r.opts.personContext?.(o.personId) ?? {}), protected: r.set.protectedTree };
+        // The set's history (the lines' timelines') for every person page (spec 166 N1), unless the caller
+        // says per person (the gift: none for a protected living person, O3).
+        const own = r.opts.personContext?.(o.personId);
+        const history = own ? own.history : r.set.history ?? undefined;
+        const ctx = { ...(own ?? {}), ...(history ? { history } : {}), protected: r.set.protectedTree };
         const data = r.set.protectedTree.lineages.data;
         return `${crumbs}${buildPersonPageBody(preparePersonPageData(data, o, ctx), o)}`;
     }

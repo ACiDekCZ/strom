@@ -324,7 +324,7 @@ function giftCardsView(cards: GiftCards): { cardDensity: CardDensity; cardFields
 
 /** What the making needs from the app: the app's file, PNG drawing, fonts, the book's and pages' remembered choices, the fan's look. */
 function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: (html: string) => void,
-    houseShots?: GiftPackageEnv['houseShots'], houseResearch?: GiftPackageEnv['houseResearch']): GiftPackageEnv {
+    houseShots?: GiftPackageEnv['houseShots'], houseResearch?: GiftPackageEnv['houseResearch'], history?: GiftPackageEnv['history']): GiftPackageEnv {
     // Web photos in outputs and Embed in file (Settings › Data), as the family pages and the book follow them (prod 3.33.0 N6).
     const webPhotos = SettingsManager.isOutputWebPhotos();
     const embedWeb = SettingsManager.isOutputWebPhotosEmbed(webPhotos) ? webPictureEmbedder() : null;
@@ -362,6 +362,7 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
         ...(houseResearch ? { houseResearch } : {}),
         ...(webPhotos ? {} : { webPhotos: false }),
         ...(embedWeb ? { embedWeb } : {}),
+        ...(history ? { history } : {}),
     };
 }
 
@@ -773,6 +774,15 @@ export const giftTreeMethods = uiModule({
     },
 
     /**
+     * The research's history layer for the package's pages and book (spec 166 O3), as the book's and the
+     * pages' dialogs read it (personPageHistory: the tree's layer, not one person's); none without it.
+     */
+    giftHistory(): GiftPackageEnv['history'] {
+        const first = Object.keys(DataManager.getData().persons)[0] as PersonId | undefined;
+        return (first && this.personPageHistory(first)) || null;
+    },
+
+    /**
      * Open the guide (`window.Strom.UI.showGiftTree`): for a person (default:
      * the person in focus), a couple or a list; it starts from what was
      * remembered for them (§9) or from the defaults.
@@ -943,7 +953,7 @@ export const giftTreeMethods = uiModule({
                     if (p.size !== undefined) run.sizes.set(p.step, p.size);
                     this.giftRunTick(run);
                 },
-                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d, r) => this.giftHouseShots(d, settings.letter.lang, r), (d) => this.giftHouseResearch(d)),
+                env: giftPackageEnv(treeId, settings, (html) => { run.coverHtml = html; }, (d, r) => this.giftHouseShots(d, settings.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory()),
             });
             if (ui !== u || u.run !== run) return;
             run.phase = 'done';
@@ -1032,7 +1042,7 @@ export const giftTreeMethods = uiModule({
                 onProgress: (p) => { info.progress = p; this.giftRunTick(run); },
                 onPersonDone: (row) => { info.done.push(row); this.giftRunTick(run); },
                 ...(folder ? { onPersonZip: async (name: string, blob: Blob) => { await writeToFolder(folder, name, blob); info.written.push(name); } } : {}),
-                env: giftPackageEnv(treeId, common, () => undefined, (d, r) => this.giftHouseShots(d, common.letter.lang, r), (d) => this.giftHouseResearch(d)),
+                env: giftPackageEnv(treeId, common, () => undefined, (d, r) => this.giftHouseShots(d, common.letter.lang, r), (d) => this.giftHouseResearch(d), this.giftHistory()),
             });
             if (ui !== u || u.run !== run) return;
             run.ctrl = null;

@@ -30,7 +30,7 @@ import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
-    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftProtectedData, giftShortensLiving, giftTreeCut,
+    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftTreeCut,
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
@@ -41,6 +41,7 @@ import { shownName } from './person-name.js';
 import { unicodeFileName } from './filenames.js';
 import { ZipBlobSink, ZipWriter, type ZipAdded } from './zip.js';
 import type { Spool } from './spool.js';
+import type { PersonPageContext } from './person-page.js';
 import { buildPageSet, type PageSetOptions } from './family-pages.js';
 import { buildPageSetFilesAsync, pageSetRenderedPages } from './family-pages-html.js';
 import { buildFamilyBookAsync, defaultBookOptions, type BookOptions } from './book.js';
@@ -301,6 +302,11 @@ export interface GiftPackageEnv {
     webPhotos?: boolean;
     /** Embed in file (Settings › Data): each page's and the book's web pictures put in (webPictureEmbedder). */
     embedWeb?: (html: string) => Promise<string>;
+    /**
+     * The research's history layer (personPageHistory, spec 166 O3): the history during a life on the pages'
+     * person pages and in the book, the lines' timelines' history; none: without history.
+     */
+    history?: PersonPageContext['history'] | null;
 }
 
 export interface GiftPackageInput {
@@ -524,6 +530,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         const beyond = cutData && settings.privacy.others !== 'full' ? cutOutside(whole, cutData, now.getFullYear()) : undefined;
         const trace = cutData ? giftResearchTrace(withRefs, lang, input.shownJoins, cutData, beyond) : null;
         const dateLabel = dateLabelOf(lang, now);
+        // The history during a life (spec 166 O3): never for a living person the package protects.
+        const history = env.history ?? undefined;
+        const shielded = history ? giftProtectedLivingIds(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()) : null;
+        const personHistory = (id: PersonId): PersonPageContext['history'] => (shielded?.has(id) ? undefined : history);
         end();
 
         // 2. The app with the tree, opening on the recipient with the sender's message.
@@ -578,6 +588,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(webPhotos ? {} : { webPhotos: false }),
                 // A house's story naming a living person only when the package says so (spec 145 T8; off by default).
                 houseStoriesLiving: settings.houseStoriesLiving === true,
+                ...(history ? { history } : {}),
             };
             const set = buildPageSet(data, { kind: 'tree' }, opts, { treeName: input.treeName });
             const total = pageSetRenderedPages(set).length;
@@ -585,6 +596,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             let since = 0;
             await buildPageSetFilesAsync(set, {
                 ...(env.fonts?.pages ? { fontCss: env.fonts.pages } : {}),
+                ...(history ? { personContext: (id: PersonId) => ({ history: personHistory(id) }) } : {}),
                 pause: async () => {
                     if (++since >= BATCH_PAGES) { since = 0; await hold(); } else checkAbort(signal);
                 },
@@ -621,6 +633,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             const html = await buildFamilyBookAsync(data, options, {
                 treeName: input.treeName, dateLabel, forSave: true, now,
                 ...(env.fonts?.book ? { fontCss: env.fonts.book } : {}),
+                ...(history ? { hasHistory: true, personHistory } : {}),
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
                 ...(houseResearch?.size ? { houseResearch: (house: { id: HouseId }) => houseResearch?.get(house.id) ?? null } : {}),
                 ...(webPhotos ? {} : { webPhotos: false }),
