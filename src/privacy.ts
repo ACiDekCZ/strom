@@ -607,10 +607,12 @@ function stripKeepingNames(person: Person): void {
  * Drop a couple's details when either partner is living: when and where they
  * married (or split), the note and the witnesses. The union itself (partners,
  * status, children) is structure and stays. 'initials' keeps the start YEAR,
- * mirroring the birth year it keeps on the person.
+ * mirroring the birth year it keeps on the person, while a partner is not
+ * protected: a union of two protected living people loses its year too
+ * (spec 166 B3, Milan 4 Dec 2026), it would date them both.
  */
-function stripPartnershipDetails(partnership: Partnership, mode: PrivacyMode): void {
-    const startYear = mode === 'initials' ? yearOf(partnership.startDate) : null;
+function stripPartnershipDetails(partnership: Partnership, mode: PrivacyMode, keepYear = true): void {
+    const startYear = mode === 'initials' && keepYear ? yearOf(partnership.startDate) : null;
     delete partnership.startDate;
     delete partnership.startPlace;
     delete partnership.endDate;
@@ -1014,7 +1016,10 @@ export function applyLivingPrivacy(
     for (const partnership of Object.values(copy.partnerships)) {
         if (obscured.has(partnership.person1Id) || obscured.has(partnership.person2Id)) {
             const byName = recent && (recent.has(partnership.person1Id) || recent.has(partnership.person2Id));
-            stripPartnershipDetails(partnership, byName ? 'anonymous' : mode);
+            // Both partners protected living: no year of their union (spec 166 B3).
+            const bothProtected = obscured.has(partnership.person1Id)
+                && !!partnership.person2Id && obscured.has(partnership.person2Id);
+            stripPartnershipDetails(partnership, byName ? 'anonymous' : mode, !bothProtected);
             forgetHiddenImports(partnership, true);
         } else if (shown.has(partnership.person1Id) || shown.has(partnership.person2Id)) {
             const mask = coupleMask(partnership);
