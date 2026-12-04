@@ -25,6 +25,7 @@ import type { FtHit } from '../fulltext/fulltext-search.js';
 import type { FtFieldKey } from '../fulltext/fulltext-index.js';
 import { parseQuery, type FtToken } from '../fulltext/fulltext-query.js';
 import { matchRanges } from '../fulltext/fulltext-snippet.js';
+import { storyPlainText } from '../story-text.js';
 import { attachmentItem } from '../materials.js';
 import { uiModule } from './module.js';
 import { openImageViewer } from './image-viewer.js';
@@ -127,7 +128,8 @@ function whenShown(find: () => HTMLElement | null | undefined, then: (el: HTMLEl
 
 /** Does a text hold a match of the query? */
 function textMatches(text: string | undefined | null, toks: readonly FtToken[]): boolean {
-    return !!text && matchRanges(text, toks).length > 0;
+    // Read as the index reads it: a note's "**14. ledna**" holds "narodila 14. ledna".
+    return !!text && matchRanges(storyPlainText(text), toks).length > 0;
 }
 
 /** Does a field's value hold a match of the query? */

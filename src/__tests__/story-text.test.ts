@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storyProseHtml } from '../story-text.js';
+import { storyProseHtml, storyPlainText } from '../story-text.js';
 
 describe('storyProseHtml', () => {
     it('paragraphs, line breaks and bold as before', () => {
@@ -53,5 +53,34 @@ describe('storyProseHtml', () => {
 
     it('Windows line ends', () => {
         expect(storyProseHtml('## A\r\nB\r\n\r\nC')).toBe('<h4 class="story-subhead">A</h4><p>B</p><p>C</p>');
+    });
+});
+
+describe('storyPlainText (spec 165 §2: the search reads a story without markdown)', () => {
+    it('bold, italic and their underscore forms lose their marks', () => {
+        expect(storyPlainText('Marie se narodila **14. ledna 1931** v *Brodci*, __mlynářka__ _z rodu_.'))
+            .toBe('Marie se narodila 14. ledna 1931 v Brodci, mlynářka z rodu.');
+    });
+    it('a link is its label, an autolink its address', () => {
+        expect(storyPlainText('Viz [matriku Brodec](https://example.org/m?id=1 "Matrika") a <https://example.org/x>.'))
+            .toBe('Viz matriku Brodec a https://example.org/x.');
+        expect(storyPlainText('[](https://example.org/a)')).toBe('https://example.org/a');
+    });
+    it('headings and list marks go, the lines stay', () => {
+        expect(storyPlainText('## Dětství\n- první\n  - druhá\nkonec ##')).toBe('Dětství\nprvní\ndruhá\nkonec ##');
+    });
+    it('the birth mark, a Czech date, a word with an underscore and a lone star stay', () => {
+        const t = '* 1831 v Brodci\n1. ledna 1850 foto_1924_svatba.jpg, 3 * 4';
+        expect(storyPlainText(t)).toBe(t);
+        expect(storyPlainText('#12 čp. 5')).toBe('#12 čp. 5');
+    });
+    it('a ** left unpaired by a cut goes', () => {
+        expect(storyPlainText('se narodila **14. ledna')).toBe('se narodila 14. ledna');
+        expect(storyPlainText('1931** v Brodci')).toBe('1931 v Brodci');
+    });
+    it('a text without marks is the same string', () => {
+        const t = 'Prostý text bez značek.';
+        expect(storyPlainText(t)).toBe(t);
+        expect(storyPlainText('')).toBe('');
     });
 });

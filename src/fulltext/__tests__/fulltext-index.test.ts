@@ -114,6 +114,18 @@ describe('buildFtIndex: the other types', () => {
     });
 });
 
+describe('a story read without markdown (spec 165 §2)', () => {
+    it('a phrase over a bold run finds the story, the field keeps the text as written', () => {
+        const data = hrotekTree();
+        data.persons[MARIE].story = { title: 'Marie', text: 'Marie se narodila **14. ledna 1931** v [Brodci](https://example.org/b).' };
+        const index = buildFtIndex(data, 1);
+        expect(find(index, '"narodila 14. ledna 1931 v brodci"', 'story')).toEqual([`person:${MARIE}`]);
+        const doc = index.byType.get('story')!.find(d => d.id === `person:${MARIE}`)!;
+        expect(doc.fields.find(f => f.key === 'text')!.text).toContain('**14. ledna 1931**');
+        expect(find(index, 'example', 'story')).toEqual([]);
+    });
+});
+
 describe('the protection of the living (spec 165 K1.6)', () => {
     // What a copy holds (an HTML export, a gift): the data protected by the export.
     const own = buildFtIndex(hrotekTree(), 1);

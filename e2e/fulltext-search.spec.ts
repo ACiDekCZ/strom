@@ -187,6 +187,56 @@ test.describe('search of the tree (spec 165 §1–§4)', () => {
     });
 });
 
+test.describe('a snippet without markdown (spec 165 §2)', () => {
+    // Invented: the Hroteks of Brodec; the story and the note written with markdown as the research writes them.
+    const MD_PEOPLE: Record<string, SeedPerson> = {
+        marie: {
+            firstName: 'Marie', lastName: 'Hrotková', gender: 'female', birthDate: '1931', birthPlace: 'Brodec',
+            story: { title: 'Dětství v Brodci', text: '## Dětství\n- Marie se narodila **14. ledna 1931** v [Brodci](https://example.org/brodec), *u mlýna*.' },
+            notes: 'Pokřtěna **16. ledna** v kostele v [Talvíně](https://example.org/talvin).',
+        },
+        // Four notes: the list shows three, so "All results (n) ›" is there.
+        jan: { firstName: 'Jan', lastName: 'Hrotek', birthDate: '1933', notes: 'Odešel **2. ledna 1950** do Kvělína.' },
+        eliska: { firstName: 'Eliška', lastName: 'Hrotková', gender: 'female', birthDate: '1935', notes: 'Svatba *10. ledna 1960*.' },
+        karel: { firstName: 'Karel', lastName: 'Hrotek', birthDate: '1937', notes: 'Mlynář od **ledna 1962**.' },
+    };
+
+    test('the list and the panel show the story and the note as plain text, the match marked', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openApp(page);
+        await seedTree(page, MD_PEOPLE, 'Hrotková');
+        await input(page).click();
+        await input(page).fill('ledna');
+
+        const story = picker(page).locator('.person-picker-hit[data-hit^="story|"]');
+        await expect(story).toContainText('Marie se narodila 14. ledna 1931 v Brodci, u mlýna.');
+        await expect(story.locator('mark').first()).toHaveText('ledna');
+        // The notes by their owners' names: Eliška, Jan, Karel shown (Marie's in the panel).
+        const note = picker(page).locator('.person-picker-hit[data-hit^="note|"]', { hasText: 'Odešel' });
+        await expect(note).toContainText('Odešel 2. ledna 1950 do Kvělína.');
+        await expect(picker(page).locator('.person-picker-hit[data-hit^="note|"]', { hasText: 'Svatba' })).toContainText('Svatba 10. ledna 1960.');
+        for (const row of [story, note]) {
+            const text = await row.textContent();
+            expect(text).not.toMatch(/\*|\[|\]\(|example\.org|##/);
+        }
+
+        // The panel of every result reads them the same way.
+        await picker(page).locator('.person-picker-all').click();
+        const panel = page.locator('#ft-results-modal');
+        await expect(panel.locator('.person-picker-hit[data-hit^="story|"]')).toContainText('Marie se narodila 14. ledna 1931 v Brodci');
+        await expect(panel.locator('.person-picker-hit[data-hit^="note|"]', { hasText: 'Pokřtěna' })).toContainText('Pokřtěna 16. ledna v kostele v Talvíně.');
+        await expect(panel.locator('.person-picker-hit[data-hit^="note|"]', { hasText: 'Odešel' })).toContainText('Odešel 2. ledna 1950 do Kvělína.');
+        expect(await panel.locator('.person-picker-hit').allTextContents()).not.toContainEqual(expect.stringMatching(/\*|example\.org/));
+        await panel.locator('.ft-results-close').click();
+
+        // A phrase over the bold run finds the story.
+        await page.evaluate(() => window.Strom.UI.clearSearchText());
+        await input(page).click();
+        await input(page).fill('"narodila 14. ledna 1931 v Brodci"');
+        await expect(picker(page).locator('.person-picker-hit[data-hit^="story|"] mark').first()).toHaveText('narodila 14. ledna 1931 v Brodci');
+    });
+});
+
 test.describe('a result opened where it was found (spec 165 §5)', () => {
     test('a story with the match marked, a note in the editor tinted, "Edit ›" on the field of the fact', async ({ page }) => {
         await seedMillers(page);

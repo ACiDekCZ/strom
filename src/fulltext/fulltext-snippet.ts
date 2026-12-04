@@ -4,11 +4,14 @@
  * (`<mark>`), HTML escaped. It starts at a word's beginning about a third of
  * its length before the first match, "…" where it cuts the text; white space
  * reads as one space. The match is found in the folded text and marked in
- * the original (`foldWithMap`: ß → ss changes the length).
+ * the original (`foldWithMap`: ß → ss changes the length). A story or a note
+ * is read without the marks of its markdown (`storyPlainText`: bold, italic,
+ * links, headings, list marks), as the index folds it.
  */
 
 import { foldWithMap } from './fulltext-fold.js';
 import type { FtToken } from './fulltext-query.js';
+import { storyPlainText } from '../story-text.js';
 
 /** Longest snippet (characters of the text, without "…"). */
 export const FT_SNIPPET_MAX = 120;
@@ -48,10 +51,12 @@ function piece(text: string, from: number, to: number): string {
 
 /**
  * The snippet of `text` for the query: HTML with `<mark>`. No match: the
- * text's beginning. At most `max` characters of the text.
+ * text's beginning. At most `max` characters of the plain text (markdown's
+ * marks left out).
  */
-export function snippet(text: string, toks: readonly FtToken[], max = FT_SNIPPET_MAX): string {
-    if (!text) return '';
+export function snippet(source: string, toks: readonly FtToken[], max = FT_SNIPPET_MAX): string {
+    if (!source) return '';
+    const text = storyPlainText(source);
     const ranges = matchRanges(text, toks);
     const len = text.length;
     let from = 0;

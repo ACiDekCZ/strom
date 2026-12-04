@@ -23,9 +23,10 @@
  * data here first with the outputs' own function (`applyOutputPrivacy`), for
  * a screen that shows the tree protected.
  *
- * The index keeps the folded text and the original string (the same string
- * as the data, no copy) — never a map of indexes: the snippet makes one for
- * a shown row only (`foldWithMap`), which spares a phone's memory.
+ * The index keeps the folded text (folded without markdown's marks,
+ * `storyPlainText`, as the snippet shows it) and the original string (the
+ * same string as the data, no copy) — never a map of indexes: the snippet
+ * makes one for a shown row only (`foldWithMap`), which spares a phone's memory.
  */
 
 import type {
@@ -33,6 +34,7 @@ import type {
     EventParticipant, PlaceRecord,
 } from '../types.js';
 import { foldText } from './fulltext-fold.js';
+import { storyPlainText } from '../story-text.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { surnameForms, withSurnameRules } from '../surnames.js';
 import { coupleEventLabel } from '../events.js';
@@ -74,7 +76,7 @@ export interface FtField {
     key: FtFieldKey;
     /** As written (the data's own string, or a few of them joined by a space). */
     text: string;
-    /** `text` folded (`foldText`). */
+    /** `text` without markdown's marks (`storyPlainText`), folded (`foldText`). */
     fold: string;
     /** Where in the object: the event's / couple's / excerpt's / variant's id, 'birth', 'death', 'notes'… */
     ref?: string;
@@ -137,7 +139,8 @@ export interface FtIndexOptions {
 
 function field(out: FtField[], key: FtFieldKey, text: string | undefined | null, ref?: string, title?: boolean): void {
     if (!text) return;
-    const fold = foldText(text);
+    // Folded without markdown's marks, as the snippet shows it: "narodila **14. ledna**" is found by "narodila 14. ledna".
+    const fold = foldText(storyPlainText(text));
     if (!fold) return;
     const f: FtField = { key, text, fold };
     if (ref !== undefined) f.ref = ref;

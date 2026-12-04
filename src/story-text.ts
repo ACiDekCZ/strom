@@ -150,6 +150,35 @@ function inline(text: string): string {
         .replace(/(^|[^*\p{L}\p{N}])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\p{L}\p{N}])/gu, '$1<em>$2</em>');
 }
 
+/** Something in a text that may be a mark of markdown (a quick test before the work of `storyPlainText`). */
+const MD_HINT = /[*_[<]|^\s*(?:#|-\s)/m;
+
+/**
+ * A story's or a note's text as plain text, without the marks of its markdown:
+ * the set `storyProseHtml` renders (a `#` heading's marks, a `- ` list mark,
+ * `**bold**` and `*italic*`), the same emphasis with underscores, a link
+ * `[label](url)` as its label and `<https://…>` as its address; a `**` left
+ * unpaired (a text cut inside a bold run) goes too. Lines and the rest of the
+ * text stay as written, so `* 1831` (the birth mark) and `1. ledna` stay.
+ * The search of the tree reads and shows a text this way (spec 165 §2).
+ */
+export function storyPlainText(text: string): string {
+    if (!text || !MD_HINT.test(text)) return text;
+    return text.replace(/\r\n?/g, '\n').split('\n').map(line => {
+        const heading = HEADING.exec(line.trim());
+        if (heading) return heading[2];
+        const bullet = BULLET.exec(line);
+        return bullet ? bullet[1] : line;
+    }).join('\n')
+        .replace(/!?\[([^\]\n]*)\]\(\s*([^)\s]*)(?:\s+"[^"\n]*")?\s*\)/g, (_m, label: string, url: string) => label.trim() || url)
+        .replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1')
+        .replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '$1')
+        .replace(/__(?=\S)([^_\n]+?)__/g, '$1')
+        .replace(/(^|[^*\p{L}\p{N}])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\p{L}\p{N}])/gu, '$1$2')
+        .replace(/(^|[^_\p{L}\p{N}])_(?=[^\s_])([^_\n]*?[^\s_])_(?![_\p{L}\p{N}])/gu, '$1$2')
+        .replace(/\*\*/g, '');
+}
+
 /** Compare a heading with the title: case, emphasis marks and edge punctuation aside. */
 export function sameText(a: string, b: string): boolean {
     const norm = (s: string): string => s.replace(/[*_]/g, '').replace(/\s+/g, ' ')

@@ -47,6 +47,18 @@ describe('snippet', () => {
         expect(snippet('  Krátký text', parseQuery('nic'))).toBe('Krátký text');
         expect(snippet('', parseQuery('nic'))).toBe('');
     });
+    it('a story\'s markdown is left out, the match marked in the plain text (spec 165 §2)', () => {
+        expect(snippet('Marie se narodila **14. ledna 1931** v [Brodci](https://example.org/brodec).', parseQuery('ledna')))
+            .toBe('Marie se narodila 14. <mark>ledna</mark> 1931 v Brodci.');
+        expect(snippet('## Dětství\n- narodila se **v Brodci**', parseQuery('"narodila se v brodci"')))
+            .toBe('Dětství <mark>narodila se v Brodci</mark>');
+        // A long story: the snippet's place counts in the plain text, no mark is cut into it.
+        const long = `${'**Slovo** '.repeat(40)}a **mlýn vyhořel** roku 1842.${' Další věta.'.repeat(20)}`;
+        const out = snippet(long, parseQuery('"mlyn vyhorel"'));
+        expect(out).toContain('<mark>mlýn vyhořel</mark>');
+        expect(out).not.toContain('*');
+        expect(out.startsWith('…Slovo')).toBe(true);
+    });
     it('matchRanges joins touching and overlapping matches', () => {
         expect(matchRanges('mlynarka', parseQuery('mlyn nark'))).toEqual([[0, 7]]);
     });
