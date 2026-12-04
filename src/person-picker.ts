@@ -19,6 +19,13 @@ import {
     SEARCH_SCOPES, type ScopeSets, type SearchScope,
 } from './search-scope.js';
 import { isPhoneBar } from './breakpoints.js';
+import type { FtIndex, FtType } from './fulltext/fulltext-index.js';
+import { FT_TYPES } from './fulltext/fulltext-index.js';
+import { ftGroupLimit, searchFtAsync, searchFtType, type FtHit } from './fulltext/fulltext-search.js';
+import { ftQueryReady, parseQuery, type FtToken } from './fulltext/fulltext-query.js';
+import { snippet } from './fulltext/fulltext-snippet.js';
+import { getFtTypes, onFtTypes, setFtTypes, toggleFtType, ftTypeShown } from './fulltext/fulltext-choice.js';
+import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftHitKey, ftHitRowHtml } from './fulltext/fulltext-rows.js';
 
 /**
  * Where a picker's scope comes from (spec 137 §1.5): the person whose direct
@@ -43,6 +50,8 @@ interface ScopeHeadState {
     viewLabel: string;
     /** The rows after the narrowing. */
     count: number;
+    /** A line under the scope's line (the search of the tree: what the scope narrows, spec 165 §1). */
+    note?: string;
 }
 
 function escHtml(text: string): string {
@@ -114,6 +123,7 @@ function renderScopeHead(head: HTMLElement, st: ScopeHeadState): void {
     } else if (scope === 'view' && st.sets.view) {
         html = S.viewRef(escHtml(st.viewLabel), st.sets.view.size);
     }
+    if (html && st.note) html += `<br><span class="person-picker-scopenote">${escHtml(st.note)}</span>`;
     // A phone has no room beside the segments: the count ends the line under them.
     if (isPhoneBar()) html = html ? `${html} · <b>${escHtml(countText)}</b>` : `<b>${escHtml(countText)}</b>`;
     ref.hidden = !html;
@@ -297,6 +307,50 @@ export interface PersonPickerOptions {
      * house number. `of` gives the tree's houses (null: none).
      */
     houses?: { of(data: StromData): SearchHouses | null; open(id: HouseId): void };
+    /**
+     * The search of the tree (spec 165, the toolbar only): under the people
+     * the groups of the other types, the type chips in the head, the panel of
+     * all results. Without it the picker searches people only.
+     */
+    fulltext?: PickerFulltext;
+}
+
+/** What the search of the tree needs from its host (spec 165, `src/ui/search.ts`). */
+export interface PickerFulltext {
+    /** The index of the tree now, when it is built (null: not yet). */
+    peek(): FtIndex | null;
+    /** Build the index of the tree now (or take the one built): the field's first focus after a change of the data. */
+    build(): Promise<FtIndex>;
+    /** Is a type there to open in this copy (a type that is not has no group). */
+    available?(type: FtType): boolean;
+    /** Open a result (the list closes, the query stays); `edit`: a person's "Edit ›". */
+    open(hit: FtHit, how?: { edit?: boolean }): void;
+    /** The panel of all results, with these types chosen (null: every type). */
+    showAll(query: string, types: readonly FtType[] | null): void;
+    /** May a row offer "Edit ›" (not in a copy to read only). */
+    canEdit(): boolean;
+    /** The list opened or closed (the badge of the chosen types). */
+    onOpen?(open: boolean): void;
+}
+
+/** The state of one query of the search of the tree. */
+interface FtState {
+    query: string;
+    toks: FtToken[];
+    /** A word of 3 characters or a phrase: the other types are searched. */
+    ready: boolean;
+    /** The scope's people (null: the whole tree). */
+    narrow: ReadonlySet<PersonId> | null;
+    /** The groups found so far in the scope, in the order they came. */
+    groups: Map<FtType, FtHit[]>;
+    /** The results of each type in the whole tree (what the narrowing hid). */
+    whole: Map<FtType, number>;
+    /** The people the index found and filterAndSort did not: the field it was in. */
+    personHits: Map<PersonId, FtHit>;
+    done: boolean;
+    abort: AbortController | null;
+    /** onGroup inside the search's first synchronous part: drawn once after it. */
+    sync: boolean;
 }
 
 const BATCH_SIZE = 50;
@@ -326,6 +380,21 @@ export class PersonPicker {
     /** The matches in the whole tree before the narrowing. */
     private wholeCount = 0;
     private offScope: (() => void) | null = null;
+    /** The search of the tree (spec 165): the query's state, the results by their key, the chips, the foot. */
+    private ft: FtState | null = null;
+    private ftHits = new Map<string, FtHit>();
+    private ftChips: HTMLElement | null = null;
+    private ftFoot: HTMLElement | null = null;
+    private ftLive: HTMLElement | null = null;
+    private ftLiveTimer: ReturnType<typeof setTimeout> | null = null;
+    /** Nothing in the scope (people and their texts), something in the whole tree (Enter searches there). */
+    private ftNarrowEmpty = false;
+    /** The rows are groups (no lazy loading of the people). */
+    private ftGrouped = false;
+    /** Rows before and after the people of a plain list (the hint of an empty field, "Other types from 3 characters"). */
+    private listPrefix = '';
+    private listSuffix = '';
+    private offTypes: (() => void) | null = null;
 
     constructor(options: PersonPickerOptions) {
         this.options = {
@@ -405,6 +474,7 @@ export class PersonPicker {
         }
         this.list.setAttribute('role', 'listbox');
         this.list.setAttribute('aria-label', this.options.placeholder || strings.personPicker.placeholder);
+        if (this.options.fulltext) this.initFulltext();
         this.container.appendChild(this.dropdown);
 
         // Event listeners
@@ -456,7 +526,9 @@ export class PersonPicker {
     show(): void {
         // The narrowed sets are worked out on opening, not on every keystroke (spec 137 §0.2).
         if (!this.isOpen || !this.scopeSets) this.computeScopeSets();
+        const opening = !this.isOpen;
         this.isOpen = true;
+        if (opening) this.options.fulltext?.onOpen?.(true);
         // Render first so the dropdown has content: its width is content-driven
         // (see positionDropdown), which requires the items to be in the DOM and
         // the dropdown to be visible before we can measure it.
@@ -512,9 +584,13 @@ export class PersonPicker {
      * Hide dropdown
      */
     hide(): void {
+        const wasOpen = this.isOpen;
         this.isOpen = false;
         this.dropdown.classList.remove('active');
         this.selectedIndex = -1;
+        // A search of the tree still running stops; the next opening searches anew.
+        if (this.ft) { this.ft.abort?.abort(); this.ft = null; }
+        if (wasOpen) this.options.fulltext?.onOpen?.(false);
     }
 
     /**
@@ -549,6 +625,8 @@ export class PersonPicker {
      */
     private handleInput(): void {
         this.selectedPersonId = null;  // Clear selection when typing
+        // The query erased: the choice of types ends with it (spec 165 §3).
+        if (this.options.fulltext && !this.input.value.trim()) setFtTypes(null);
         this.show();
     }
 
@@ -573,6 +651,13 @@ export class PersonPicker {
                     setSearchScope('tree');
                     break;
                 }
+                if (this.options.fulltext) {
+                    // The selected row, else the list's first (spec 165 §2).
+                    const opts = this.optionRows();
+                    const row = opts[this.selectedIndex] ?? opts[0];
+                    if (row) this.activateRow(row);
+                    break;
+                }
                 if (this.selectedIndex >= 0 && this.selectedIndex < this.houseHits.length) {
                     this.openHouse(this.houseHits[this.selectedIndex].id);
                 } else if (this.selectedIndex >= 0 && this.filteredPersons[this.selectedIndex - this.houseHits.length]) {
@@ -584,6 +669,8 @@ export class PersonPicker {
                 }
                 break;
             case 'Escape':
+                // Esc in an empty field closes the search: the choice of types ends (spec 165 §3).
+                if (this.options.fulltext && !this.input.value.trim()) setFtTypes(null);
                 // If dropdown is open, close it and stop propagation
                 // Otherwise, let ESC propagate to document handler for modal closing
                 if (this.isOpen) {
@@ -594,6 +681,14 @@ export class PersonPicker {
             case 'Tab':
                 // Open with a scope head: Tab goes to the segment in effect (spec 137 §1.4).
                 if (this.head && this.isOpen && !e.shiftKey) {
+                    // The search of the tree: the type chips first (spec 165 §2 Keyboard).
+                    const chip = this.ftChips && !this.ftChips.hidden
+                        ? this.ftChips.querySelector<HTMLButtonElement>('[tabindex="0"]') : null;
+                    if (chip) {
+                        e.preventDefault();
+                        chip.focus();
+                        break;
+                    }
                     const seg = this.head.querySelector<HTMLButtonElement>('[data-scope][aria-checked="true"]');
                     if (seg) {
                         e.preventDefault();
@@ -647,6 +742,7 @@ export class PersonPicker {
 
     /** Nobody in the narrowed scope while the whole tree has matches. */
     private narrowedEmpty(): boolean {
+        if (this.options.fulltext && this.ft) return this.ftNarrowEmpty;
         return !!this.head && this.filteredPersons.length === 0 && this.wholeCount > 0
             && effectiveScope(getSearchScope(), this.currentSets()) !== 'tree';
     }
@@ -655,7 +751,9 @@ export class PersonPicker {
      * Navigate through list items
      */
     private navigateList(direction: number): void {
-        const maxIndex = this.houseHits.length + this.filteredPersons.length - 1;
+        const maxIndex = this.options.fulltext
+            ? this.optionRows().length - 1
+            : this.houseHits.length + this.filteredPersons.length - 1;
         if (maxIndex < 0) return;
 
         let newIndex = this.selectedIndex + direction;
@@ -670,7 +768,9 @@ export class PersonPicker {
      * Update visual selection in dropdown
      */
     private updateSelection(): void {
-        const items = this.dropdown.querySelectorAll('.person-picker-house, .person-picker-item');
+        const items = this.options.fulltext
+            ? this.optionRows()
+            : this.dropdown.querySelectorAll('.person-picker-house, .person-picker-item');
         items.forEach((item, index) => {
             item.classList.toggle('selected', index === this.selectedIndex);
             item.setAttribute('aria-selected', String(index === this.selectedIndex));
@@ -714,6 +814,7 @@ export class PersonPicker {
      * Render dropdown items
      */
     private renderDropdown(): void {
+        if (this.options.fulltext) { this.renderFt(); return; }
         const query = this.input.value.trim();
         const data = this.searchData();
         const whole = filterAndSort(query, this.allPersons, data, !!this.options.searchDetails);
@@ -770,6 +871,7 @@ export class PersonPicker {
             refKind: src.refKind(),
             viewLabel: src.viewLabel(),
             count: this.filteredPersons.length,
+            note: this.options.fulltext ? strings.search.scopeNote : undefined,
         });
     }
 
@@ -780,10 +882,14 @@ export class PersonPicker {
         const itemsToShow = this.filteredPersons.slice(0, this.displayedCount);
         const hasMore = this.displayedCount < this.filteredPersons.length;
 
-        this.list.innerHTML = this.housesHtml() + itemsToShow
+        this.list.innerHTML = this.listPrefix + this.housesHtml() + itemsToShow
             .map((person, index) => this.renderItem(person, index))
-            .join('') + (hasMore ? '<div class="person-picker-loading">…</div>' : '');
+            .join('') + (hasMore ? '<div class="person-picker-loading">…</div>' : this.listSuffix);
+        this.wireRows();
+    }
 
+    /** The rows' clicks: a person, a house, "House ›", a row's link (and the search of the tree's own rows). */
+    private wireRows(): void {
         // A house's row and a person's "House ›" open the house's page (spec 030 §15).
         this.list.querySelectorAll<HTMLElement>('.person-picker-house, .person-picker-houseact').forEach(el => {
             el.addEventListener('pointerdown', e => e.preventDefault());
@@ -815,6 +921,377 @@ export class PersonPicker {
                 }
             });
         });
+        if (this.options.fulltext) this.wireFtRows();
+    }
+
+    // -----------------------------------------------------------------------
+    // The search of the tree (spec 165 §1–§4): the toolbar's list only.
+
+    /** The chips under the scope's segments, the foot under the list, the summary read out. */
+    private initFulltext(): void {
+        this.dropdown.classList.add('has-groups');
+        if (this.head) {
+            this.ftChips = document.createElement('div');
+            this.ftChips.className = 'research-overview__filters person-picker-types';
+            this.ftChips.setAttribute('role', 'group');
+            this.ftChips.setAttribute('aria-label', strings.search.ft.typesAria);
+            this.ftChips.hidden = true;
+            this.head.appendChild(this.ftChips);
+            this.ftLive = document.createElement('span');
+            this.ftLive.className = 'person-picker-sr';
+            this.ftLive.setAttribute('aria-live', 'polite');
+            this.head.appendChild(this.ftLive);
+            this.ftChips.addEventListener('click', (e) => {
+                const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-type]');
+                if (!chip) return;
+                e.stopPropagation();
+                const keyboard = document.activeElement === chip;
+                const type = chip.dataset.type!;
+                if (type === 'all') setFtTypes(null); else toggleFtType(type as FtType);
+                if (keyboard) this.ftChips?.querySelector<HTMLButtonElement>(`[data-type="${type}"]`)?.focus();
+                else this.input.focus();
+            });
+            this.ftChips.addEventListener('keydown', (e) => {
+                const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-type]');
+                if (!chip || !this.ftChips) return;
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const chips = [...this.ftChips.querySelectorAll<HTMLButtonElement>('[data-type]')];
+                    const at = chips.indexOf(chip);
+                    const next = chips[(at + (e.key === 'ArrowLeft' ? -1 : 1) + chips.length) % chips.length];
+                    chips.forEach(c => { c.tabIndex = c === next ? 0 : -1; });
+                    next.focus();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.input.focus();
+                }
+            });
+        }
+        this.ftFoot = document.createElement('div');
+        this.ftFoot.className = 'person-picker-foot';
+        this.ftFoot.hidden = true;
+        this.ftFoot.innerHTML = '<button type="button" class="link-button person-picker-all"></button>';
+        this.dropdown.appendChild(this.ftFoot);
+        const all = this.ftFoot.querySelector<HTMLButtonElement>('.person-picker-all')!;
+        all.addEventListener('pointerdown', e => e.preventDefault());
+        all.addEventListener('mousedown', e => e.preventDefault());
+        all.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const query = this.input.value.trim();
+            const chosen = getFtTypes();
+            this.hide();
+            this.options.fulltext?.showAll(query, chosen ? [...chosen] : null);
+        });
+        // The index is built on the field's first focus after a change of the data, not at the start.
+        this.input.addEventListener('focus', () => { this.ensureFtIndex(); });
+        this.offTypes = onFtTypes(() => {
+            if (this.isOpen && this.ft) this.drawFt(false);
+        });
+    }
+
+    /** Build the index (the cached one when the data did not change); an open list with a query draws again with it. */
+    private ensureFtIndex(): void {
+        const ft = this.options.fulltext;
+        if (!ft || ft.peek()) return;
+        ft.build().then(() => {
+            if (this.isOpen && this.input.value.trim() && (!this.ft || !this.ft.done)) this.renderFt();
+        }, () => { /* no index: the people alone */ });
+    }
+
+    /** The rows a press of an arrow walks: every option of every group. */
+    private optionRows(): HTMLElement[] {
+        return [...this.list.querySelectorAll<HTMLElement>('[role="option"]')];
+    }
+
+    /** Enter on a row: a person (focus), a house (its page) or a result of another type (opened where it was found). */
+    private activateRow(row: HTMLElement): void {
+        if (row.dataset.hit) this.openHit(row.dataset.hit);
+        else if (row.dataset.house) this.openHouse(row.dataset.house);
+        else if (row.dataset.id) this.selectPerson(row.dataset.id as PersonId);
+    }
+
+    /** A result opened: the list closes, the query stays (another result can be opened, spec 165 §5). */
+    private openHit(key: string, how?: { edit?: boolean }): void {
+        const hit = this.ftHits.get(key);
+        if (!hit) return;
+        this.hide();
+        this.options.fulltext?.open(hit, how);
+    }
+
+    /** The search of the tree's own rows: results, "Show all (n)", "Edit ›", "Search all types". */
+    private wireFtRows(): void {
+        const keep = (el: HTMLElement) => {
+            el.addEventListener('pointerdown', e => e.preventDefault());
+            el.addEventListener('mousedown', e => e.preventDefault());
+        };
+        this.list.querySelectorAll<HTMLElement>('.person-picker-hit').forEach(row => {
+            row.addEventListener('click', () => { if (row.dataset.hit) this.openHit(row.dataset.hit); });
+        });
+        this.list.querySelectorAll<HTMLElement>('.person-picker-edit').forEach(btn => {
+            keep(btn);
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = btn.dataset.edit as PersonId | undefined;
+                if (!id) return;
+                const hit: FtHit = this.ft?.personHits.get(id) ?? {
+                    type: 'person', id, title: '', titleOwn: false, fieldKey: 'name', snippetSource: '', byTitle: false, byNumber: false,
+                };
+                this.ftHits.set(ftHitKey(hit), hit);
+                this.openHit(ftHitKey(hit), { edit: true });
+            });
+        });
+        this.list.querySelectorAll<HTMLElement>('.person-picker-more').forEach(btn => {
+            keep(btn);
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const query = this.input.value.trim();
+                const type = btn.dataset.type as FtType;
+                this.hide();
+                this.options.fulltext?.showAll(query, [type]);
+            });
+        });
+        this.list.querySelectorAll<HTMLElement>('.person-picker-whole').forEach(btn => {
+            keep(btn);
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (btn.dataset.types === 'all') setFtTypes(null);
+                else setSearchScope('tree');
+                this.input.focus();
+            });
+        });
+    }
+
+    /** A query typed (or the scope changed): the people now, the other groups as the search finds them. */
+    private renderFt(): void {
+        const ftOpts = this.options.fulltext!;
+        const query = this.input.value.trim();
+        const data = this.searchData();
+        const toks = query ? parseQuery(query) : [];
+        const ready = !!query && ftQueryReady(toks);
+        this.ft?.abort?.abort();
+        const index = query ? ftOpts.peek() : null;
+        if (query && !index) this.ensureFtIndex();
+        // People: today's search, then the people the index finds by what it does not read, appended (spec 165 §2);
+        // only from a word of three characters (a "9" or a "čp" is in nearly every record of the index).
+        const whole = filterAndSort(query, this.allPersons, data, !!this.options.searchDetails);
+        const personHits = new Map<PersonId, FtHit>();
+        if (index && ready && (!ftOpts.available || ftOpts.available('person'))) {
+            const found = searchFtType(index, 'person', toks);
+            if (found.length) {
+                const have = new Set<string>(whole.map(p => p.id));
+                const allowed = new Map(this.allPersons.map(p => [p.id as string, p]));
+                for (const hit of found) {
+                    const p = allowed.get(hit.id);
+                    if (!p || have.has(hit.id)) continue;
+                    personHits.set(p.id, hit);
+                    whole.push(p);
+                }
+            }
+        }
+        this.wholeCount = whole.length;
+        const narrow = this.head ? narrowIds(getSearchScope(), this.currentSets()) : null;
+        this.filteredPersons = narrow ? whole.filter(p => narrow.has(p.id)) : whole;
+        const houses = this.options.houses && data && query && (!ftOpts.available || ftOpts.available('house'))
+            ? this.options.houses.of(data) : null;
+        this.houseHits = houses ? findHousesByQuery(houses.houses, query) : [];
+        this.distinguisher = new PickerDistinguisher(this.filteredPersons, data, !!this.options.showBirthYear,
+            person => htmlToText(this.matchHtml(person)));
+        const st: FtState = {
+            query, toks, ready, narrow, groups: new Map(), whole: new Map(), personHits,
+            done: !ready, abort: null, sync: true,
+        };
+        this.ft = st;
+        if (ready && index) {
+            const ctrl = new AbortController();
+            st.abort = ctrl;
+            searchFtAsync(index, toks, {
+                signal: ctrl.signal,
+                available: t => t !== 'person' && t !== 'house' && (!ftOpts.available || ftOpts.available(t)),
+                onGroup: (g) => {
+                    if (this.ft !== st) return;
+                    st.whole.set(g.type, g.hits.length);
+                    const hits = narrow && FT_NARROWED.has(g.type)
+                        ? g.hits.filter(h => h.owners?.some(id => narrow.has(id)))
+                        : g.hits;
+                    if (hits.length) st.groups.set(g.type, hits);
+                    if (!st.sync) this.drawFt(true);
+                },
+            }).then(() => {
+                if (this.ft !== st) return;
+                st.done = true;
+                this.drawFt(true);
+            }, (err: unknown) => {
+                if (this.ft !== st || (err as { name?: string })?.name === 'AbortError') return;
+                st.done = true;
+                this.drawFt(true);
+            });
+        }
+        st.sync = false;
+        this.drawFt(false);
+    }
+
+    /**
+     * Draw the list of the search of the tree: the groups in their order,
+     * each below the ones drawn before; `keep` (a group came): the scroll and
+     * the row chosen by the arrows stay.
+     */
+    private drawFt(keep: boolean): void {
+        const st = this.ft;
+        if (!st) return;
+        const F = strings.search.ft;
+        const chosen = getFtTypes();
+        const scrollTop = keep ? this.list.scrollTop : 0;
+        const selected = keep ? this.selectedIndex : -1;
+        this.ftHits.clear();
+        this.selectedIndex = -1;
+        this.displayedCount = BATCH_SIZE;
+        this.listPrefix = '';
+        this.listSuffix = '';
+        this.ftGrouped = false;
+        this.ftNarrowEmpty = false;
+        const data = this.searchData();
+
+        // What the query found in the scope, by type, in the groups' order (the other groups as they came).
+        const order: FtType[] = [];
+        const counts = new Map<FtType, number>();
+        if (this.filteredPersons.length) { order.push('person'); counts.set('person', this.filteredPersons.length); }
+        if (this.houseHits.length) { order.push('house'); counts.set('house', this.houseHits.length); }
+        for (const [t, hits] of st.groups) { order.push(t); counts.set(t, hits.length); }
+        let total = 0;
+        for (const n of counts.values()) total += n;
+        const shown = order.filter(t => ftTypeShown(t, chosen));
+        let hiddenByChoice = 0;
+        for (const t of order) if (!ftTypeShown(t, chosen)) hiddenByChoice += counts.get(t) ?? 0;
+
+        this.renderHead();
+        this.renderChips(st, counts, chosen);
+        let foot = false;
+
+        const esc = (t: string) => this.escapeHtml(t);
+        if (!st.query) {
+            // The empty field: the hint and the syntax over today's list of people.
+            this.listPrefix = `<div class="person-picker-note">${esc(strings.search.fulltextHint)}<br>${esc(strings.search.fulltextSyntax)}</div>`;
+            this.drawPlain(scrollTop);
+        } else if (!total && st.done) {
+            const scope = this.head ? effectiveScope(getSearchScope(), this.currentSets()) : 'tree';
+            let wholeOther = 0;
+            for (const n of st.whole.values()) wholeOther += n;
+            if (scope !== 'tree' && this.wholeCount + wholeOther > 0) {
+                // Nothing in the scope, something in the whole tree (spec 165 §4, frame 4.5).
+                this.ftNarrowEmpty = true;
+                const parts = [this.wholeCount ? F.countOf('person', this.wholeCount) : '']
+                    .concat(FT_TYPES.filter(t => t !== 'person' && (st.whole.get(t) ?? 0) > 0).map(t => F.countOf(t, st.whole.get(t)!)))
+                    .filter(Boolean).join(', ');
+                const text = F.narrowElsewhere(scope === 'line' ? F.scopeLine : F.scopeView, parts);
+                this.list.innerHTML = `<div class="person-picker-narrow-empty">${esc(text)}<br>`
+                    + `<button type="button" class="link-button person-picker-whole">${esc(strings.searchScope.searchWhole)}</button></div>`;
+            } else {
+                this.list.innerHTML = `<div class="person-picker-empty">${esc(F.nothing(st.query))}</div>`
+                    + (st.ready ? '' : `<div class="person-picker-note">${esc(F.min3)}</div>`);
+            }
+            this.wireFtRows();
+        } else if (!shown.length && hiddenByChoice > 0 && (st.done || chosen)) {
+            // The choice hides everything (spec 165 §3, frame 3.2).
+            this.list.innerHTML = `<div class="person-picker-narrow-empty">${esc(F.typesNone(hiddenByChoice))}<br>`
+                + `<button type="button" class="link-button person-picker-whole" data-types="all">${esc(F.searchAllTypes)}</button></div>`
+                + (st.done ? '' : `<div class="person-picker-note">${esc(F.pending)}</div>`);
+            foot = true;
+            this.wireFtRows();
+        } else if (shown.length <= 1 && shown[0] !== 'house' && (st.done || !st.ready) && !(chosen && !chosen.has('person'))) {
+            // People alone: today's list, all of them as they scroll.
+            if (!st.ready) this.listSuffix = `<div class="person-picker-note">${esc(F.min3)}</div>`;
+            this.drawPlain(scrollTop);
+            foot = hiddenByChoice > 0;
+        } else {
+            this.ftGrouped = true;
+            let html = '';
+            for (const t of shown) {
+                const n = counts.get(t) ?? 0;
+                const limit = ftGroupLimit(t);
+                html += ftGroupHeadHtml(t, n);
+                if (t === 'person') {
+                    html += this.filteredPersons.slice(0, limit).map((p, i) => this.renderItem(p, i - 1000)).join('');
+                } else if (t === 'house') {
+                    html += this.houseRowsHtml(this.houseHits.slice(0, limit));
+                } else {
+                    for (const hit of (st.groups.get(t) ?? []).slice(0, limit)) {
+                        this.ftHits.set(ftHitKey(hit), hit);
+                        html += ftHitRowHtml(hit, data, st.toks);
+                    }
+                }
+                if (n > limit) {
+                    foot = true;
+                    html += `<button type="button" class="link-button person-picker-more" data-type="${t}">${esc(F.more(n))}</button>`;
+                }
+            }
+            if (!st.done) html += `<div class="person-picker-note">${esc(F.pending)}</div>`;
+            if (!st.ready) html += `<div class="person-picker-note">${esc(F.min3)}</div>`;
+            if (hiddenByChoice > 0) foot = true;
+            this.list.innerHTML = html;
+            this.wireRows();
+            this.list.scrollTop = scrollTop;
+        }
+
+        if (this.ftFoot) {
+            this.ftFoot.hidden = !foot;
+            const btn = this.ftFoot.querySelector<HTMLButtonElement>('.person-picker-all');
+            const text = F.all(total);
+            if (btn && btn.textContent !== text) btn.textContent = text;
+        }
+        if (selected >= 0 && selected < this.optionRows().length) {
+            this.selectedIndex = selected;
+            this.updateSelection();
+        }
+        this.announceFt(st, total);
+        if (this.isOpen) this.positionDropdown();
+    }
+
+    /** Today's list of people (lazy, as it scrolls), with the rows before and after it. */
+    private drawPlain(scrollTop: number): void {
+        if (!this.filteredPersons.length && !this.houseHits.length) {
+            this.list.innerHTML = this.listPrefix + this.listSuffix;
+            return;
+        }
+        this.renderItems();
+        this.attachScrollListener();
+        this.list.scrollTop = scrollTop;
+    }
+
+    /** The chips of the types (only with a query long enough for the other types and something found, or a choice). */
+    private renderChips(st: FtState, counts: ReadonlyMap<FtType, number>, chosen: ReadonlySet<FtType> | null): void {
+        const box = this.ftChips;
+        if (!box) return;
+        let total = 0;
+        for (const n of counts.values()) total += n;
+        const show = st.ready && (total > 0 || !!chosen);
+        box.hidden = !show;
+        if (!show) { if (box.innerHTML) box.innerHTML = ''; return; }
+        const html = ftChipsHtml(counts, chosen, FT_TYPES);
+        if (box.innerHTML === html) return;
+        const focused = box.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.type : undefined;
+        box.innerHTML = html;
+        if (focused) {
+            const again = box.querySelector<HTMLButtonElement>(`[data-type="${focused}"]`);
+            if (again) {
+                box.querySelectorAll<HTMLButtonElement>('[data-type]').forEach(c => { c.tabIndex = c === again ? 0 : -1; });
+                again.focus();
+            } else this.input.focus();
+        }
+    }
+
+    /** "6 people · 19 in total" read out 500 ms after the search of a query ends (spec 165 §2 Screen reader). */
+    private announceFt(st: FtState, total: number): void {
+        if (!this.ftLive) return;
+        if (this.ftLiveTimer) clearTimeout(this.ftLiveTimer);
+        this.ftLiveTimer = null;
+        if (!st.done || !st.query) return;
+        this.ftLiveTimer = setTimeout(() => {
+            this.ftLiveTimer = null;
+            if (this.ft !== st || !this.ftLive) return;
+            this.ftLive.textContent = strings.search.ft.resultsSummary(strings.search.resultCount(this.filteredPersons.length), total);
+        }, 500);
     }
 
     /**
@@ -834,7 +1311,7 @@ export class PersonPicker {
      * Load more items
      */
     private loadMore(): void {
-        if (this.displayedCount >= this.filteredPersons.length) return;
+        if (this.ftGrouped || this.displayedCount >= this.filteredPersons.length) return;
 
         this.displayedCount += BATCH_SIZE;
         this.renderItems();
@@ -844,7 +1321,15 @@ export class PersonPicker {
     private housesHtml(): string {
         if (!this.houseHits.length) return '';
         const I = strings.houses.integration;
-        const rows = this.houseHits.map((h, i) => {
+        const rows = this.houseRowsHtml(this.houseHits);
+        return `<div class="person-picker-group" role="presentation">${this.escapeHtml(I.searchGroup)}</div>${rows}`
+            + (this.filteredPersons.length ? `<div class="person-picker-group" role="presentation">${this.escapeHtml(strings.houses.integration.searchPeople)}</div>` : '');
+    }
+
+    /** The rows of houses: a house's title, its years, surnames and people, and "House page ›". */
+    private houseRowsHtml(hits: TreeHouse[]): string {
+        const I = strings.houses.integration;
+        return hits.map((h, i) => {
             const selected = i === this.selectedIndex;
             const title = houseTitle(h);
             const meta = [
@@ -859,8 +1344,6 @@ export class PersonPicker {
                 + `<div class="person-picker-dist">${this.escapeHtml(meta)}</div>`
                 + `<span class="link-button person-picker-houselink" aria-hidden="true">${this.escapeHtml(strings.houses.familyHouses.page)}</span></div>`;
         }).join('');
-        return `<div class="person-picker-group" role="presentation">${this.escapeHtml(I.searchGroup)}</div>${rows}`
-            + (this.filteredPersons.length ? `<div class="person-picker-group" role="presentation">${this.escapeHtml(strings.houses.integration.searchPeople)}</div>` : '');
     }
 
     /** The house a person was found by (a house number on a fact), for "House ›"; null: none. */
@@ -909,10 +1392,16 @@ export class PersonPicker {
         const act = note?.action
             ? `<button type="button" class="map-link person-picker-rowact">${this.escapeHtml(note.action.label)}</button>` : '';
         const house = this.houseOfPerson(person);
-        const houseAct = house
+        let houseAct = house
             ? `<button type="button" class="link-button person-picker-houseact" data-house="${this.escapeHtml(house.id)}" tabindex="-1"`
                 + ` aria-label="${this.escapeHtml(strings.houses.integration.searchHouseAria(houseTitle(house)))}">${this.escapeHtml(strings.houses.integration.searchHouse)}</button>`
             : '';
+        // The search of the tree: a person found by a fact, not the name, has "Edit ›" (spec 165 §5).
+        if (!houseAct && this.ft?.query && this.options.fulltext?.canEdit()
+            && (this.ft.personHits.has(person.id) || this.detailMatchHtml(person))) {
+            houseAct = `<button type="button" class="link-button person-picker-houseact person-picker-edit" data-edit="${this.escapeHtml(person.id)}" tabindex="-1">`
+                + `${this.escapeHtml(strings.search.ft.edit)}</button>`;
+        }
 
         return `
             <div class="person-picker-item sel-opt${selected ? ' selected' : ''}${dist ? ' has-dist' : ''}${note ? ' has-note' : ''}" data-sel-form="row" role="option" aria-selected="${selected}"${labelAttrs}
@@ -924,7 +1413,13 @@ export class PersonPicker {
 
     /** The row's found-by line (a hidden surname, a cause or a house), '' for none. */
     private matchHtml(person: Person): string {
-        return this.hiddenSurnameMatchHtml(person) + this.detailMatchHtml(person);
+        const own = this.hiddenSurnameMatchHtml(person) + this.detailMatchHtml(person);
+        const hit = own ? undefined : this.ft?.personHits.get(person.id);
+        if (!hit) return own;
+        // Found by the index in what the people's search does not read: the field and its snippet (spec 165 §2).
+        const label = ftFieldLabel(hit.fieldKey);
+        const snip = snippet(hit.snippetSource, this.ft!.toks);
+        return snip ? `<div class="person-picker-match">${label ? `${this.escapeHtml(label)} · ` : ''}${snip}</div>` : '';
     }
 
     /** Found by the surname the shown name leaves out (hiddenSurnameMatchHtml). */
@@ -985,6 +1480,10 @@ export class PersonPicker {
         }
         this.offScope?.();
         this.offScope = null;
+        this.offTypes?.();
+        this.offTypes = null;
+        if (this.ft) { this.ft.abort?.abort(); this.ft = null; }
+        if (this.ftLiveTimer) clearTimeout(this.ftLiveTimer);
         this.container.innerHTML = '';
     }
 }

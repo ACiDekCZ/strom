@@ -34,6 +34,9 @@ import {
 } from '../merge/index.js';
 import { PersonPicker } from '../person-picker.js';
 import { searchHousesOf } from '../house-search.js';
+import { ftIndexFor, peekFtIndex, FT_TYPES } from '../fulltext/fulltext-index.js';
+import { getFtTypes, onFtTypes, setFtTypes } from '../fulltext/fulltext-choice.js';
+import { ftGroupLabel } from '../fulltext/fulltext-rows.js';
 import { AppExporter } from '../export.js';
 import { SettingsManager } from '../settings.js';
 import { filterPersons, hasSearchCriteria, SearchCriteria } from '../search-filter.js';
@@ -54,6 +57,14 @@ import { VIEW_STEP_EVENT } from '../windows/window-focus.js';
 /** The toolbar follows the search scope and the view's changes once per page (initSearch runs again on a refresh). */
 let scopeWired = false;
 let scopeTimer: ReturnType<typeof setTimeout> | null = null;
+/** The badge of the chosen types follows the choice once per page; it shows only while the list is closed. */
+let typesWired = false;
+let ftListOpen = false;
+
+/** The data's revision (0 where the data manager has none yet). */
+function dataRevision(): number {
+    try { return DataManager.getRevision(); } catch { return 0; }
+}
 
 /** The phone top bar (≤640px, or a phone sideways): the search folds to a magnifier there. */
 export function isPhoneToolbar(): boolean {
@@ -80,6 +91,7 @@ export const searchMethods = uiModule({
             this.toolbarSearchPicker.destroy();
         }
 
+        ftListOpen = false;
         this.toolbarSearchPicker = new PersonPicker({
             containerId: 'toolbar-search-picker',
             openOnFocus: true,
@@ -102,7 +114,7 @@ export const searchMethods = uiModule({
                 if (this.searchFilterTimer) clearTimeout(this.searchFilterTimer);
                 this.applySearchFilter();
             },
-            placeholder: strings.search.placeholder,
+            placeholder: strings.search.placeholderTree,
             filter: (p) => !p.isPlaceholder,
             searchDetails: true,
             // The map with the scope Selection: a person outside it says so, with a way to the whole tree.
@@ -118,13 +130,27 @@ export const searchMethods = uiModule({
                 },
                 open: (id) => this.openHouse(id),
             },
+            // The search of the tree: the other types under the people (spec 165 §1–§4).
+            fulltext: {
+                peek: () => peekFtIndex(DataManager.getData(), dataRevision()),
+                build: () => ftIndexFor(DataManager.getData(), dataRevision()),
+                open: (hit, how) => this.openFtHit(hit, how),
+                showAll: (query, types) => this.showFtResults(query, { types }),
+                canEdit: () => !DataManager.isReadOnly(),
+                onOpen: (open) => { ftListOpen = open; this.updateFtBadge(); },
+            },
         });
+        container.querySelector('.person-picker-input')?.setAttribute('aria-label', strings.search.placeholderTree);
         this.wireSearchScope();
+        if (!typesWired) {
+            typesWired = true;
+            onFtTypes(() => this.updateFtBadge());
+        }
 
         // Live-highlight matches in the tree as the name query changes.
         const input = container.querySelector('.person-picker-input') as HTMLInputElement | null;
         if (input) {
-            input.addEventListener('input', () => this.scheduleSearchFilter());
+            input.addEventListener('input', () => { this.scheduleSearchFilter(); this.updateFtBadge(); });
             // Phone: the focused field takes the whole bar (with Cancel); a
             // blur folds it back unless a query or a filter holds.
             input.addEventListener('focus', () => {
@@ -206,8 +232,50 @@ export const searchMethods = uiModule({
     /** × in the field: the text only; the filters stay. */
     clearSearchText(): void {
         this.toolbarSearchPicker?.clear();
+        // The choice of types holds until the search closes (spec 165 §3).
+        setFtTypes(null);
         if (this.searchFilterTimer) clearTimeout(this.searchFilterTimer);
         this.applySearchFilter();
+        this.updateFtBadge();
+    },
+
+    /**
+     * The chosen types (spec 165 §3): "2 types" before the funnel and the
+     * number on the magnifier while the list is closed and a query holds; the
+     * funnel is off while the choice leaves People out (filters are for people).
+     */
+    updateFtBadge(): void {
+        const chosen = getFtTypes();
+        const query = document.querySelector<HTMLInputElement>('#toolbar-search-picker .person-picker-input')?.value.trim() ?? '';
+        const show = !!chosen && !!query && !ftListOpen;
+        const F = strings.search.ft;
+        const badge = document.getElementById('search-types-badge');
+        if (badge) {
+            badge.hidden = !show;
+            if (show && chosen) {
+                badge.textContent = F.typesBadge(chosen.size);
+                badge.title = F.typesBadgeTitle(FT_TYPES.filter(t => chosen.has(t)).map(t => ftGroupLabel(t)).join(', '));
+            } else {
+                badge.textContent = '';
+                badge.removeAttribute('title');
+            }
+        }
+        const mag = document.getElementById('search-open-badge');
+        if (mag) {
+            mag.hidden = !show;
+            mag.textContent = show && chosen ? String(chosen.size) : '';
+        }
+        const funnel = document.getElementById('search-filter-toggle');
+        if (funnel) {
+            const off = !!chosen && !chosen.has('person');
+            if (off) {
+                funnel.setAttribute('aria-disabled', 'true');
+                funnel.title = strings.search.filtersPersonsOnly;
+            } else if (funnel.getAttribute('aria-disabled') === 'true') {
+                funnel.removeAttribute('aria-disabled');
+                funnel.title = strings.searchFilters.toggle;
+            }
+        }
     },
 
     /**
@@ -260,6 +328,8 @@ export const searchMethods = uiModule({
         const toggle = document.getElementById('search-filter-toggle');
         if (!panel) return;
         const show = panel.style.display === 'none';
+        // The chosen types leave People out: the filters (for people) do not open.
+        if (show && toggle?.getAttribute('aria-disabled') === 'true') return;
         panel.style.display = show ? '' : 'none';
         toggle?.classList.toggle('active', show);
         // Phone: the panel is a sheet from below (CSS) over a backdrop.
@@ -378,6 +448,7 @@ export const searchMethods = uiModule({
             if (el) el.value = '';
         }
         this.toolbarSearchPicker?.clear();
+        setFtTypes(null);
         TreeRenderer.setHighlight(null);
         const countEl = document.getElementById('search-result-count');
         if (countEl) countEl.textContent = '';
@@ -485,6 +556,18 @@ export const searchMethods = uiModule({
                 menu.setAttribute('aria-label', strings.search.toList);
             };
             buttons.prepend(link);
+        }
+        // Search everything › (spec 165 §2): the same query in the panel of all results of the tree.
+        if (buttons && query.trim()) {
+            const all = document.createElement('button');
+            all.type = 'button';
+            all.className = 'link-button search-everything';
+            all.textContent = strings.search.ft.searchAll;
+            all.onclick = () => {
+                close();
+                this.showFtResults(query.trim());
+            };
+            buttons.prepend(all);
         }
 
         modal.classList.add('active');

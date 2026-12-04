@@ -1191,6 +1191,10 @@ export const miscMethods = uiModule({
 
                     // Dynamic overlays (built per-open): full close removes the
                     // element + its stack entry, not just the 'active' class.
+                    if (currentDialog === 'ft-results-modal') {
+                        this.closeFtResults();
+                        return;
+                    }
                     if (currentDialog === 'tree-stats-modal') {
                         if (this.closeTreeStatsPopover()) return;
                         this.dismissTreeStats();

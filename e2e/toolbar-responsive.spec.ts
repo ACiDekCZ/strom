@@ -565,7 +565,12 @@ test.describe('the search field beside the view tabs (de-DE, no research)', () =
  * phone the magnifier opens the field over the bar as well. Nothing runs
  * over the bar and its controls do not overlap.
  */
-const FULL_PLACEHOLDER: Record<string, string> = { 'de-DE': 'Person suchen…', 'pl-PL': 'Szukaj osoby…' };
+const FULL_PLACEHOLDER: Record<string, string> = { 'de-DE': 'Im Stammbaum suchen…', 'pl-PL': 'Szukaj w drzewie…' };
+/**
+ * The search of the tree's de "Im Stammbaum suchen…" (spec 165 §1) needs 151 px: beside the Sample tag
+ * at 1440 px the field has 131 px with ＋ alone, so its short form shows there (a research tree folds more and has it).
+ */
+const SAMPLE_1440_PLACEHOLDER: Record<string, string> = { 'de-DE': 'Suchen…', 'pl-PL': 'Szukaj w drzewie…' };
 for (const locale of ['de-DE', 'pl-PL']) {
     test.describe(`the search field keeps its minimum (${locale})`, () => {
         test.use({ locale });
@@ -595,7 +600,7 @@ for (const locale of ['de-DE', 'pl-PL']) {
                         overlaps.push(`${parts[i][0]} × ${parts[j][0]}`);
                     }
                 }
-                // The placeholder ("Person suchen…") against the field's room for text.
+                // The placeholder ("Im Stammbaum suchen…") against the field's room for text.
                 let phShort = 0;
                 const ph = (input as HTMLInputElement | null)?.placeholder ?? '';
                 if (shown(input)) {
@@ -641,7 +646,9 @@ for (const locale of ['de-DE', 'pl-PL']) {
                     expect(s.phShort, `${at}: the placeholder (${s.ph}) fits the field`).toBeLessThanOrEqual(0);
                     // In the wider font beside the Sample tag and its longer name ("Beispiel: Familie …", spec 143)
                     // the full one does not fit even with the name capped and ＋ alone: only its short form, whole.
-                    if (width === 1440 && !what.includes('wider font')) expect(s.ph, `${at}: the full placeholder`).toBe(FULL_PLACEHOLDER[locale]);
+                    if (width === 1440 && !what.includes('wider font')) {
+                        expect(s.ph, `${at}: the full placeholder`).toBe((what === 'sample' ? SAMPLE_1440_PLACEHOLDER : FULL_PLACEHOLDER)[locale]);
+                    }
                 }
             }
         }

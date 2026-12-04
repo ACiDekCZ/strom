@@ -1,0 +1,312 @@
+/**
+ * The panel of all results of the search of the tree (spec 165 §2): the
+ * frame of the Sources dialog, the query in a field that can be changed, the
+ * type chips (the same choice as the toolbar's list), every group without a
+ * limit (the people 50 at a time as they scroll), "Results to a list ›" for
+ * the people and Close.
+ */
+
+import { DataManager } from '../data.js';
+import { strings } from '../strings.js';
+import type { Person, PersonId } from '../types.js';
+import { FT_TYPES, ftIndexFor, type FtType } from '../fulltext/fulltext-index.js';
+import { searchFtAsync, searchFtType, type FtHit } from '../fulltext/fulltext-search.js';
+import { ftQueryReady, parseQuery, type FtToken } from '../fulltext/fulltext-query.js';
+import { snippet } from '../fulltext/fulltext-snippet.js';
+import { getFtTypes, onFtTypes, setFtTypes, toggleFtType, ftTypeShown } from '../fulltext/fulltext-choice.js';
+import { FT_NARROWED, ftChipsHtml, ftFieldLabel, ftGroupHeadHtml, ftHitKey, ftHitRowHtml } from '../fulltext/fulltext-rows.js';
+import { filterAndSort } from '../person-picker.js';
+import { findHousesByQuery, searchHousesOf } from '../house-search.js';
+import { houseTitle, type TreeHouse } from '../houses.js';
+import { nameHtml } from '../person-name.js';
+import { toolbarScopeIds } from './search-scope-ui.js';
+import { openHeadMenu } from './table-view/table-headmenu.js';
+import { listMenuEntries } from './person-list-add.js';
+import { uiModule } from './module.js';
+
+const MODAL_ID = 'ft-results-modal';
+/** The people drawn at a time (as the toolbar's list). */
+const PERSON_BATCH = 50;
+
+interface PanelState {
+    query: string;
+    toks: FtToken[];
+    persons: Person[];
+    personHits: Map<PersonId, FtHit>;
+    houses: TreeHouse[];
+    groups: Map<FtType, FtHit[]>;
+    hits: Map<string, FtHit>;
+    shownPersons: number;
+    selected: number;
+    abort: AbortController | null;
+    timer: ReturnType<typeof setTimeout> | null;
+    offTypes: () => void;
+}
+
+let panel: PanelState | null = null;
+
+function esc(s: string): string {
+    return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function modalEl(): HTMLElement | null {
+    return document.getElementById(MODAL_ID);
+}
+
+export const fulltextResultsMethods = uiModule({
+    /** Open the panel of all results for a query; `types`: the chips chosen (the list's "Show all (n)" of a group). */
+    showFtResults(query: string, opts: { types?: readonly FtType[] | null } = {}): void {
+        this.closeFtResults();
+        if (opts.types !== undefined) setFtTypes(opts.types);
+        const S = strings.search;
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.id = MODAL_ID;
+        overlay.innerHTML = `<div class="modal modal--lg ft-results" role="dialog" aria-modal="true" aria-labelledby="ft-results-title" data-dialog-kind="info" data-skeleton="done">`
+            + `<div class="modal-header"><div class="audit-log-heading"><h2 id="ft-results-title">${esc(S.ft.panelTitle)}</h2>`
+            + `<div class="audit-log-subtitle ft-results-sub"></div></div>`
+            + `<button type="button" class="close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`
+            + `<div class="modal-content">`
+            + `<input type="text" class="source-picker-search ft-results-query" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"`
+            + ` aria-label="${esc(S.placeholderTree)}" placeholder="${esc(S.placeholderTree)}">`
+            + `<div class="research-overview__filters person-picker-types" role="group" aria-label="${esc(S.ft.typesAria)}"></div>`
+            + `<div class="person-picker-list" role="listbox" aria-label="${esc(S.ft.panelTitle)}"></div>`
+            + `</div>`
+            + `<div class="buttons"><button type="button" class="link-button ft-results-tolist" aria-haspopup="menu" hidden>${esc(S.toList)} ›</button>`
+            + `<button type="button" class="secondary ft-results-close">${esc(strings.buttons.close)}</button></div>`
+            + `</div>`;
+        document.body.appendChild(overlay);
+        const input = overlay.querySelector<HTMLInputElement>('.ft-results-query')!;
+        input.value = query;
+        overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) this.closeFtResults(); });
+        overlay.querySelector('.close-btn')?.addEventListener('click', () => this.closeFtResults());
+        overlay.querySelector('.ft-results-close')?.addEventListener('click', () => this.closeFtResults());
+        overlay.querySelector('.ft-results-tolist')?.addEventListener('click', (e) => this.ftResultsToList(e.currentTarget as HTMLElement));
+        overlay.querySelector('.person-picker-types')?.addEventListener('click', (e) => {
+            const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-type]');
+            if (!chip) return;
+            const type = chip.dataset.type!;
+            if (type === 'all') setFtTypes(null); else toggleFtType(type as FtType);
+            overlay.querySelector<HTMLButtonElement>(`.person-picker-types [data-type="${type}"]`)?.focus();
+        });
+        overlay.querySelector('.person-picker-types')?.addEventListener('keydown', (e) => {
+            const ev = e as KeyboardEvent;
+            if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+            const chips = [...overlay.querySelectorAll<HTMLButtonElement>('.person-picker-types [data-type]')];
+            const at = chips.indexOf(ev.target as HTMLButtonElement);
+            if (at < 0) return;
+            ev.preventDefault();
+            const next = chips[(at + (ev.key === 'ArrowLeft' ? -1 : 1) + chips.length) % chips.length];
+            chips.forEach(c => { c.tabIndex = c === next ? 0 : -1; });
+            next.focus();
+        });
+        const list = overlay.querySelector<HTMLElement>('.person-picker-list')!;
+        list.addEventListener('click', (e) => {
+            const row = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]');
+            if (row) this.activateFtResultRow(row);
+        });
+        overlay.querySelector('.modal-content')?.addEventListener('scroll', (e) => {
+            const box = e.currentTarget as HTMLElement;
+            if (!panel || box.scrollTop + box.clientHeight < box.scrollHeight - 80) return;
+            if (panel.shownPersons >= panel.persons.length) return;
+            panel.shownPersons += PERSON_BATCH;
+            this.drawFtResults();
+        });
+        input.addEventListener('input', () => {
+            if (!panel) return;
+            if (panel.timer) clearTimeout(panel.timer);
+            panel.timer = setTimeout(() => { if (panel) { panel.timer = null; void this.searchFtResults(input.value.trim()); } }, 150);
+        });
+        input.addEventListener('keydown', (e) => {
+            if (!panel) return;
+            const rows = [...list.querySelectorAll<HTMLElement>('[role="option"]')];
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!rows.length) return;
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                panel.selected = (panel.selected + step + rows.length) % rows.length;
+                if (panel.selected < 0) panel.selected = rows.length - 1;
+                rows.forEach((r, i) => {
+                    r.classList.toggle('selected', i === panel!.selected);
+                    r.setAttribute('aria-selected', String(i === panel!.selected));
+                });
+                rows[panel.selected]?.scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const row = rows[panel.selected] ?? rows[0];
+                if (row) this.activateFtResultRow(row);
+            }
+        });
+        panel = {
+            query: '', toks: [], persons: [], personHits: new Map(), houses: [], groups: new Map(), hits: new Map(),
+            shownPersons: PERSON_BATCH, selected: -1, abort: null, timer: null,
+            offTypes: onFtTypes(() => this.drawFtResults()),
+        };
+        this.clearDialogStack();
+        this.pushDialog(MODAL_ID);
+        void this.searchFtResults(query);
+        input.focus();
+    },
+
+    /** Close the panel (Esc, ×, Close, a result opened). */
+    closeFtResults(): void {
+        if (panel) {
+            panel.abort?.abort();
+            if (panel.timer) clearTimeout(panel.timer);
+            panel.offTypes();
+            panel = null;
+        }
+        modalEl()?.remove();
+        this.dialogStack = this.dialogStack.filter(id => id !== MODAL_ID);
+    },
+
+    /** Search the whole query anew: the people, the houses, then every other group at once. */
+    async searchFtResults(query: string): Promise<void> {
+        const st = panel;
+        if (!st) return;
+        st.abort?.abort();
+        const data = DataManager.getData();
+        let rev = 0;
+        try { rev = DataManager.getRevision(); } catch { rev = 0; }
+        const toks = query ? parseQuery(query) : [];
+        const narrow = toolbarScopeIds();
+        st.query = query;
+        st.toks = toks;
+        st.shownPersons = PERSON_BATCH;
+        st.selected = -1;
+        st.groups = new Map();
+        st.personHits = new Map();
+        const all = Object.values(data.persons).filter(p => !p.isPlaceholder);
+        const persons = query ? filterAndSort(query, all, data, true) : [];
+        st.houses = [];
+        if (query) {
+            const houses = searchHousesOf(data, rev);
+            if (houses) st.houses = findHousesByQuery(houses.houses, query);
+        }
+        const ctrl = new AbortController();
+        st.abort = ctrl;
+        st.persons = narrow ? persons.filter(p => narrow.has(p.id)) : persons;
+        this.drawFtResults();
+        if (!query) return;
+        try {
+            const index = await ftIndexFor(data, rev);
+            if (panel !== st || ctrl.signal.aborted) return;
+            const have = new Set<string>(persons.map(p => p.id));
+            // The index's people only from a word of three characters, as the toolbar's list.
+            for (const hit of ftQueryReady(toks) ? searchFtType(index, 'person', toks) : []) {
+                const p = data.persons[hit.id as PersonId];
+                if (!p || p.isPlaceholder || have.has(p.id)) continue;
+                st.personHits.set(p.id, hit);
+                persons.push(p);
+            }
+            st.persons = narrow ? persons.filter(p => narrow.has(p.id)) : persons;
+            if (ftQueryReady(toks)) {
+                const groups = await searchFtAsync(index, toks, { signal: ctrl.signal, available: t => t !== 'person' && t !== 'house' });
+                if (panel !== st) return;
+                for (const g of groups) {
+                    const hits = narrow && FT_NARROWED.has(g.type) ? g.hits.filter(h => h.owners?.some(id => narrow.has(id))) : g.hits;
+                    if (hits.length) st.groups.set(g.type, hits);
+                }
+            }
+        } catch {
+            if (panel !== st) return;
+        }
+        this.drawFtResults();
+    },
+
+    /** Draw the panel: the subtitle, the chips, the groups of the chosen types, "Results to a list ›". */
+    drawFtResults(): void {
+        const st = panel;
+        const overlay = modalEl();
+        if (!st || !overlay) return;
+        const F = strings.search.ft;
+        const data = DataManager.getData();
+        const chosen = getFtTypes();
+        const counts = new Map<FtType, number>();
+        if (st.persons.length) counts.set('person', st.persons.length);
+        if (st.houses.length) counts.set('house', st.houses.length);
+        for (const [t, hits] of st.groups) counts.set(t, hits.length);
+        let total = 0;
+        for (const n of counts.values()) total += n;
+        const sub = overlay.querySelector<HTMLElement>('.ft-results-sub');
+        if (sub) sub.textContent = st.query ? F.panelSub(st.query, total) : '';
+        const chips = overlay.querySelector<HTMLElement>('.person-picker-types');
+        if (chips) {
+            const show = !!st.query && (total > 0 || !!chosen);
+            chips.hidden = !show;
+            const html = show ? ftChipsHtml(counts, chosen, FT_TYPES) : '';
+            if (chips.innerHTML !== html) chips.innerHTML = html;
+        }
+        st.hits.clear();
+        let html = '';
+        for (const t of FT_TYPES) {
+            const n = counts.get(t) ?? 0;
+            if (!n || !ftTypeShown(t, chosen)) continue;
+            html += ftGroupHeadHtml(t, n);
+            if (t === 'person') {
+                html += st.persons.slice(0, st.shownPersons).map(p => this.ftResultPersonRow(p)).join('');
+                if (st.shownPersons < st.persons.length) html += '<div class="person-picker-loading">…</div>';
+            } else if (t === 'house') {
+                html += st.houses.map(h => `<div class="person-picker-house sel-opt" data-sel-form="row" role="option" aria-selected="false" data-house="${esc(h.id)}">`
+                    + `<span class="person-picker-name">${esc(houseTitle(h))}</span>`
+                    + `<div class="person-picker-dist">${esc(strings.houses.integration.statsPeople(h.persons))}</div></div>`).join('');
+            } else {
+                for (const hit of st.groups.get(t) ?? []) {
+                    st.hits.set(ftHitKey(hit), hit);
+                    html += ftHitRowHtml(hit, data, st.toks);
+                }
+            }
+        }
+        if (!html && st.query) {
+            let others = 0;
+            for (const [t, n] of counts) if (!ftTypeShown(t, chosen)) others += n;
+            html = others
+                ? `<div class="person-picker-narrow-empty">${esc(F.typesNone(others))}</div>`
+                : `<div class="person-picker-empty">${esc(F.nothing(st.query))}</div>`;
+        }
+        const list = overlay.querySelector<HTMLElement>('.person-picker-list');
+        if (list) list.innerHTML = html;
+        const toList = overlay.querySelector<HTMLElement>('.ft-results-tolist');
+        if (toList) toList.hidden = !st.persons.length || !ftTypeShown('person', chosen) || DataManager.listsReadOnly();
+    },
+
+    /** A person's row of the panel: the name, the birth year, the field the index found it in. */
+    ftResultPersonRow(p: Person): string {
+        const year = p.birthDate ? p.birthDate.split('-')[0] : '';
+        const hit = panel?.personHits.get(p.id);
+        let match = '';
+        if (hit && panel) {
+            const label = ftFieldLabel(hit.fieldKey);
+            const snip = snippet(hit.snippetSource, panel.toks);
+            if (snip) match = `<div class="person-picker-match">${label ? `${esc(label)} · ` : ''}${snip}</div>`;
+        }
+        return `<div class="person-picker-item sel-opt" data-sel-form="row" role="option" aria-selected="false" data-id="${esc(p.id)}">`
+            + `<span class="person-picker-name"><span class="person-picker-nm">${nameHtml(p)}</span>`
+            + `${year ? ` <span class="birth-year">(*${esc(year)})</span>` : ''}</span>${match}</div>`;
+    },
+
+    /** A row of the panel chosen: the panel closes and the result opens where it was found. */
+    activateFtResultRow(row: HTMLElement): void {
+        const hit = row.dataset.hit ? panel?.hits.get(row.dataset.hit) : undefined;
+        const personId = row.dataset.id as PersonId | undefined;
+        const house = row.dataset.house;
+        this.closeFtResults();
+        if (hit) this.openFtHit(hit);
+        else if (house) this.openHouse(house);
+        else if (personId) this.revealFtPerson(personId);
+    },
+
+    /** "Results to a list ›": the people of the results (spec 084), the lists' menu. */
+    ftResultsToList(anchor: HTMLElement): void {
+        const st = panel;
+        if (!st || !st.persons.length) return;
+        const ids = st.persons.map(p => p.id);
+        const query = st.query;
+        const menu = openHeadMenu(anchor, '', '', listMenuEntries(this, ids, () => {
+            this.closeFtResults();
+            this.showNewPersonList({ source: 'search', personIds: ids, name: strings.lists.save.searchName(query) });
+        }, strings.search.newFromResults(ids.length), true));
+        menu.setAttribute('aria-label', strings.search.toList);
+    },
+});

@@ -79,8 +79,11 @@ export const TABLET_NAME_MIN_PX = 64;
 export const SEARCH_MIN_PX = 80;
 /** The tablet's search input keeps at least this width beside the "Children & siblings" switch. */
 export const TABLET_SEARCH_MIN_PX = SEARCH_MIN_PX;
-/** The search input never asks for more room than this (a long placeholder may be cut). */
-export const SEARCH_ROOM_CAP_PX = 120;
+/**
+ * The search input never asks for more room than this (a long placeholder may be cut).
+ * 160: de "Im Stammbaum suchen…" (spec 165 §1) is 151 px in the bar's font; the others stay under 120.
+ */
+export const SEARCH_ROOM_CAP_PX = 160;
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 const placeholderWidths = new Map<string, number>();
@@ -89,7 +92,7 @@ const placeholderWidths = new Map<string, number>();
 function placeholderWidth(input: HTMLInputElement, cs: CSSStyleDeclaration): number {
     const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     // Measured in full even while the field shows the short form (fitSearchPlaceholder).
-    const text = input.placeholder === strings.search.placeholderShort ? strings.search.placeholder : input.placeholder;
+    const text = input.placeholder === strings.search.placeholderShort ? strings.search.placeholderTree : input.placeholder;
     const key = `${font}|${text}`;
     const known = placeholderWidths.get(key);
     if (known !== undefined) return known;
@@ -140,7 +143,7 @@ function switcherSqueezed(toolbar: HTMLElement, nameCap: boolean): boolean {
  * True when the toolbar, as laid out now, does not hold its content. The
  * first step ("＋ Add person" → ＋) is taken also when the search field of a
  * tree without a research cannot hold its full placeholder: a computer's
- * width then keeps "Person suchen…" whole, whatever the line picker's label
+ * width then keeps "Im Stammbaum suchen…" whole, whatever the line picker's label
  * ("Wybór ▾" is wider than "Rody ▾" was, spec 098 §1.1). The later steps
  * still ask such a field for SEARCH_MIN_PX alone (it has its short form).
  */
@@ -241,14 +244,14 @@ export function updateToolbarFit(): void {
 
 /**
  * The search field's placeholder in full where it fits, else its short form
- * ("Person suchen…" → "Suchen…"): over a tree without a research the field
+ * ("Im Stammbaum suchen…" → "Suchen…"): over a tree without a research the field
  * keeps only SEARCH_MIN_PX before the steps fold the bar, and de showed
  * "Person suche" (verification of 3.30.0). Only the placeholder changes, the
  * layout does not.
  */
 function fitSearchPlaceholder(toolbar: HTMLElement): void {
     const input = toolbar.querySelector<HTMLInputElement>('#toolbar-search-picker .person-picker-input');
-    const { placeholder: full, placeholderShort: short } = strings.search;
+    const { placeholderTree: full, placeholderShort: short } = strings.search;
     if (!input || (input.placeholder !== full && input.placeholder !== short)) return;
     if (input.getClientRects().length === 0) return;
     const cs = getComputedStyle(input);
