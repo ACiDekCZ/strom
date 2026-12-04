@@ -50,6 +50,8 @@ export type P = {
   deathCause?: string;
   /** Relative to the day of the screenshots: born this many days later (an anniversary soon), keeping the year of `born`. */
   birthdaySoon?: number;
+  /** The order of the person's marriages set by hand (Strom 3.34, spec 152: Person.marriageOrderManual), as UNIONS lists them. */
+  marriageOrderManual?: true;
 };
 
 export type U = {
@@ -95,8 +97,9 @@ export const FAMILY: Record<string, P> = {
 
   // ── generation 3: Václav and his emigrant brother, the Krejčís, the Malýs
   vaclav: { sex: "male", born: "1865-10-01", bornAt: "home", died: "1931-03-12", diedAt: "home", deathCause: "stroke", events: [{ type: "baptism", date: "1865-10-02", place: "home" }, { type: "occupation", word: "farmer", source: "josef" }, { type: "census", dateOf: "census", place: "home", house: "house12", source: "census", share: "census1921", age: true }, { type: "burial", date: "1931-03-15", place: "home" }] },
+  // his two marriages in their order set by hand (spec 152; the same order as their dates)
   frantisekH: {
-    sex: "male", born: "1868-05-14", bornAt: "home", died: "1934-12-02", diedAt: "emigrant", deathCause: "pneumonia",
+    sex: "male", born: "1868-05-14", marriageOrderManual: true, bornAt: "home", died: "1934-12-02", diedAt: "emigrant", deathCause: "pneumonia",
     events: [{ type: "baptism", date: "1868-05-15", place: "home" }, { type: "occupation", word: "farmhand" }, { type: "emigration", date: "1891-04-18", place: "home", word: "ship", source: "emig" }, { type: "immigration", date: "1891-05-02", place: "emigrant", source: "emig" }, { type: "occupation", word: "factory" }, { type: "burial", date: "1934-12-05", place: "emigrant" }],
   },
   // the emigrant's two marriages over the ocean: a widower who married again (marriage order, app-32)
@@ -214,6 +217,8 @@ export interface Text {
   /** Register entries: title, repository, reference, recorded, transcript, and the scan page of gen-scans.mjs it is cut from. */
   sources: Record<string, { title: string; repository: string; reference?: string; date?: string; transcript: string; scan?: string }>;
   notes: Record<string, string>;
+  /** Stories of the family's own (beside Anna's and Josef's of the demo research): key → title and text (Markdown). */
+  stories: Record<string, { title: string; text: string }>;
   question: string;
   nameVariants: Record<string, string[]>;
   surnameVariants: string[][];
@@ -277,6 +282,13 @@ const cs: Text = {
     katerina: "Podle rodinné paměti pocházela z mlýna v Horní Lhotě.",
     frantisekH: "Vystěhoval se v roce 1891 do Chicaga. Dopisy domů se zachovaly do roku 1912.",
     vera: "V roce 1968 odešla do Vídně, kde se provdala.",
+    jakub: "Tesař. Roku 1902 dělal nové mlýnské kolo pro mlýn v Horní Lhotě; za práci dostal pytel mouky a sud piva.",
+  },
+  stories: {
+    katerina: {
+      title: "Kateřina z mlýna",
+      text: "Kateřina vyrůstala ve mlýně v Horní Lhotě, kde její otec mlel pro celé údolí. Od dětství nosila mouku do vsi a znala každou cestu mezi oběma Lhotami.\n\nV lednu 1896 se provdala za Václava Horáka a odešla do Dolní Lhoty, do statku čp. 12. Na mlýn nezapomněla: o žních tam chodila pomáhat a vnukům vyprávěla o velké vodě, která jednou vzala mlýnské kolo.\n\nPři sčítání lidu roku 1921 žila s mužem, synem a dcerou v čp. 12. Zemřela v Dolní Lhotě v lednu 1944.",
+    },
   },
   question: "Ví někdo, ze které rodiny Vlků Kateřina pocházela? Babička říkala, že z mlýna.",
   nameVariants: { josef: ["Josephus Horák"], vaclav: ["Wenceslaus Horák"] },
@@ -341,6 +353,13 @@ const en: Text = {
     katerina: "The family says she came from the mill at Oakley.",
     frantisekH: "Sailed for New York in 1891. His letters home survive up to 1912.",
     vera: "Emigrated to Toronto in 1968, where she married.",
+    jakub: "Carpenter. In 1902 he made the new water wheel for the mill at Oakley; he was paid with a sack of flour and a barrel of ale.",
+  },
+  stories: {
+    katerina: {
+      title: "Sarah of the mill",
+      text: "Sarah grew up at the mill at Oakley, where her father ground the corn of the whole valley. As a girl she carried the flour to the village and knew every path between the two villages.\n\nIn January 1896 she married William Hartley and moved to Thornbury, to the farm at No. 12. She never forgot the mill: at harvest she went back to help, and she told her grandchildren of the great flood that once took the water wheel.\n\nAt the census of 1921 she lived at No. 12 with her husband, her son and her daughter. She died at Thornbury in January 1944.",
+    },
   },
   question: "Does anyone know which Fletchers Sarah came from? Grandma always said the mill.",
   nameVariants: { josef: ["Thos. Hartley"], vaclav: ["Wm. Hartley"] },
@@ -405,6 +424,13 @@ const de: Text = {
     katerina: "Nach der Erinnerung der Familie stammte sie von der Mühle in Unterdorf.",
     frantisekH: "Wanderte 1891 nach Chicago aus. Seine Briefe nach Hause sind bis 1912 erhalten.",
     vera: "Ging 1968 nach New York und heiratete dort.",
+    jakub: "Zimmermann. 1902 baute er das neue Mühlrad für die Mühle in Unterdorf; als Lohn bekam er einen Sack Mehl und ein Fass Bier.",
+  },
+  stories: {
+    katerina: {
+      title: "Katharina von der Mühle",
+      text: "Katharina wuchs auf der Mühle in Unterdorf auf, wo ihr Vater für das ganze Tal mahlte. Schon als Kind trug sie das Mehl ins Dorf und kannte jeden Weg zwischen den beiden Dörfern.\n\nIm Januar 1896 heiratete sie Georg Weber und zog nach Oberndorf, auf den Hof Haus Nr. 12. Die Mühle vergaß sie nicht: zur Ernte half sie dort aus, und den Enkeln erzählte sie vom großen Hochwasser, das einmal das Mühlrad mitnahm.\n\nBei der Volkszählung 1921 lebte sie mit ihrem Mann, dem Sohn und der Tochter in Haus Nr. 12. Sie starb im Januar 1944 in Oberndorf.",
+    },
   },
   question: "Weiß jemand, aus welcher Familie Vogel Katharina stammte? Die Großmutter sagte immer: von der Mühle.",
   nameVariants: { josef: ["Joannes Weber"], vaclav: ["Georgius Weber"] },
@@ -470,6 +496,13 @@ const pl: Text = {
     katerina: "Według pamięci rodzinnej pochodziła z młyna w Wierzbnie Górnym.",
     frantisekH: "Wyemigrował w 1891 roku do Chicago. Listy do domu zachowały się do 1912 roku.",
     vera: "W 1968 roku wyjechała do Sztokholmu, gdzie wyszła za mąż.",
+    jakub: "Cieśla. W 1902 roku zrobił nowe koło młyńskie dla młyna w Wierzbnie Górnym; za pracę dostał worek mąki i beczkę piwa.",
+  },
+  stories: {
+    katerina: {
+      title: "Katarzyna z młyna",
+      text: "Katarzyna wychowała się w młynie w Wierzbnie Górnym, gdzie jej ojciec mełł zboże dla całej doliny. Już jako dziewczynka nosiła mąkę do wsi i znała każdą drogę między obiema wsiami.\n\nW styczniu 1896 roku wyszła za Wacława Jaworskiego i zamieszkała w Wierzbnie Dolnym, w gospodarstwie pod numerem 12. O młynie nie zapomniała: w żniwa chodziła tam pomagać, a wnukom opowiadała o wielkiej wodzie, która kiedyś zabrała koło młyńskie.\n\nW spisie ludności z 1921 roku mieszkała z mężem, synem i córką pod numerem 12. Zmarła w Wierzbnie Dolnym w styczniu 1944 roku.",
+    },
   },
   question: "Czy ktoś wie, z której rodziny Wilków pochodziła Katarzyna? Babcia zawsze mówiła, że z młyna.",
   nameVariants: { josef: ["Josephus Jaworski"], vaclav: ["Venceslaus Jaworski"] },

@@ -107,6 +107,8 @@ for (const [key, f] of Object.entries(FAMILY)) {
     });
   }
   if (t.notes[key]) p.notes = t.notes[key];
+  if (t.stories[key]) p.story = { title: t.stories[key]!.title, status: "final", text: t.stories[key]!.text };
+  if (f.marriageOrderManual) p.marriageOrderManual = true;
   if (t.nameVariants[key]) p.nameVariants = t.nameVariants[key];
   if (pages[key]) p.attachments = [pages[key]];
   persons[p.id] = p;

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { register } from "tsx/esm/api";
-import { FAMILY, TEXT } from "./family-data.ts";
+import { FAMILY, TEXT, UNIONS } from "./family-data.ts";
 import { HOUSE_MILL } from "./demo-houses.ts";
 
 // the app's own key of a house (src/places.ts imports with .js, so through tsx)
@@ -48,3 +48,23 @@ for (const lang of LANGS) {
     for (const [word, number] of houses) assert.equal(researchHouseOf!(word), number, word);
   });
 }
+
+// Search of the tree (Strom 3.36, spec 165): the same texts to find in every language, a story beside the demo's two
+test("every language has the same notes and stories, each story with a title and paragraphs", () => {
+  const keys = (lang: (typeof LANGS)[number]) => [Object.keys(TEXT[lang].notes).sort(), Object.keys(TEXT[lang].stories).sort()];
+  for (const lang of LANGS) {
+    assert.deepEqual(keys(lang), keys("cs"), lang);
+    for (const [key, s] of Object.entries(TEXT[lang].stories)) {
+      assert.ok(FAMILY[key], `${lang}: no person ${key}`);
+      assert.ok(s.title && s.text.split("\n\n").length >= 2, `${lang}: ${key}`);
+    }
+    for (const key of Object.keys(TEXT[lang].notes)) assert.ok(FAMILY[key], `${lang}: no person ${key}`);
+  }
+});
+
+// A person's marriages in their order set by hand (Strom 3.34, spec 152): only someone with more than one
+test("the order of marriages set by hand belongs to a person married more than once", () => {
+  const manual = Object.entries(FAMILY).filter(([, p]) => p.marriageOrderManual).map(([k]) => k);
+  assert.ok(manual.length > 0);
+  for (const key of manual) assert.ok(UNIONS.filter((u) => u.a === key || u.b === key).length >= 2, key);
+});

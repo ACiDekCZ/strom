@@ -115,10 +115,14 @@ function stromExit(exit: number, ...args: string[]): J {
  * person may say there (a consent). At the research's clock like any command. Its output as the terminal showed it.
  */
 function personTerminal(...args: string[]): string {
+  return personTty("", ...args);
+}
+/** personTerminal with what the person types to strom's questions (`|` between answers, tty_run.py). */
+function personTty(inputs: string, ...args: string[]): string {
   const moment = sampleClock ? sampleClock.next(clock) : NOW - clock * 60_000;
   const when = new Date(moment).toISOString();
   const started = Date.now();
-  const r = spawnSync("python3", [path.join(here, "tty_run.py"), dir, "", ...args], {
+  const r = spawnSync("python3", [path.join(here, "tty_run.py"), dir, inputs, ...args], {
     env: { ...process.env, STROM_CLI: cli, TTY_ENV: JSON.stringify({ GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, ...(AS_OF ? { STROM_SAMPLE_CLOCK: when } : {}) }) },
     encoding: "utf8",
   });
@@ -387,6 +391,22 @@ at(85);
 session(P.tStory!, () => {
   strom("story", "set", P.anna!, "--text", d.story.anna, "--title", d.story.annaTitle);
 }, d.results.story, d.summaries.story, d.nexts.story);
+
+// The history of the demo's places (Strom 3.18, research 1.21; demo-history.ts): only a person switches it on for the
+// tree, in their own terminal — so only in a person's run (SHOWCASE_NO_ACCEPT=0, as the houses and archives); the
+// research then writes its regions, places, events and the local finding. In the sample with "History during the life".
+if (SAMPLE && process.env.SHOWCASE_NO_ACCEPT === "0") {
+  const { addHistory } = await import("./demo-history.ts");
+  addHistory({
+    lang, strom, at, from: 80, to: 57,
+    moment: (minutesAgo) => new Date(NOW - minutesAgo * 60_000),
+    personSets: (key) => {
+      const said = personTty("y|1", "config", "set", key, "on");
+      const now = strom("config", "get", key).value;
+      if (now !== "on" && now !== true) throw new Error(`config set ${key} on: ${said}`);
+    },
+  });
+}
 
 // The marriage of Václav and Kateřina: the portal allows no program, the user saves the images
 at(55);
