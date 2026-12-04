@@ -9,7 +9,7 @@
  */
 
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
-import { StromData, Person, PersonId, Partnership, SourceExcerpt } from './types.js';
+import { StromData, Person, PersonId, Partnership, SourceExcerpt, type EventParticipant } from './types.js';
 import { strings } from './strings.js';
 import { latestYearOf, yearOf } from './dates.js';
 import { collectHouses } from './houses.js';
@@ -1064,6 +1064,14 @@ export function applyLivingPrivacy(
             }
         }
     }
+    // A godparent or witness linked to a protected living person (spec 151, O1) keeps the role and the
+    // link, which now leads to the protected record: never the name the register gives them nor what
+    // the record says about them, which the person's own record no longer shows.
+    forEachParticipant(copy, part => {
+        if (!part.personId || !obscured.has(part.personId)) return;
+        delete part.name;
+        delete part.note;
+    });
     tidyShares(copy);
     // A "?" of a loaded file (a spouse the file names without a name) goes out
     // as its record, with nothing of its own to hide but its ids there, which
@@ -1117,11 +1125,12 @@ export function applyLivingPrivacy(
  * to stand beside goes too. Takes the protected copy (`applyLivingPrivacy`,
  * whose details of the omitted are gone already); returns a new tree.
  */
-export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>, opts: { dropParticipants?: boolean } = {}): StromData {
+export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>): StromData {
     if (omitted.size === 0) return data;
     const src = structuredClone(data);
     const gone = (id: string): boolean => omitted.has(id);
-    if (opts.dropParticipants) dropParticipantsOf(src, gone);
+    // A godparent or witness left out goes from the event, never kept there by name (spec 151, O1).
+    dropParticipantsOf(src, gone);
     for (const union of Object.values(src.partnerships)) {
         const out1 = gone(union.person1Id), out2 = gone(union.person2Id);
         if (out1 === out2) continue;
@@ -1182,22 +1191,31 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>,
  */
 export function omitLivingForText(tree: StromData, living: ReadonlySet<string>): StromData {
     if (living.size === 0) return structuredClone(tree);
-    return omitLivingPersons(tree, living, { dropParticipants: true });
+    return omitLivingPersons(tree, living);
 }
 
 /** The participants of every event and wedding who are `gone`, left out (not kept by name). Mutates. */
 function dropParticipantsOf(data: StromData, gone: (id: string) => boolean): void {
-    const keep = <T extends { participants?: { personId?: PersonId }[] }>(holder: T): void => {
+    forEachParticipantHolder(data, holder => {
         if (!holder.participants) return;
         const left = holder.participants.filter(part => !part.personId || !gone(part.personId));
         if (left.length === holder.participants.length) return;
         if (left.length) holder.participants = left; else delete holder.participants;
-    };
-    for (const p of Object.values(data.persons)) for (const ev of p.events ?? []) keep(ev);
+    });
+}
+
+/** Every holder of participants: the people's events, the couples (their wedding) and the couples' events. */
+function forEachParticipantHolder(data: StromData, fn: (holder: { participants?: EventParticipant[] }) => void): void {
+    for (const p of Object.values(data.persons)) for (const ev of p.events ?? []) fn(ev);
     for (const u of Object.values(data.partnerships)) {
-        keep(u);
-        for (const ev of u.events ?? []) keep(ev);
+        fn(u);
+        for (const ev of u.events ?? []) fn(ev);
     }
+}
+
+/** Every participant of the people's events, the couples' weddings and the couples' events. */
+function forEachParticipant(data: StromData, fn: (part: EventParticipant) => void): void {
+    forEachParticipantHolder(data, holder => { for (const part of holder.participants ?? []) fn(part); });
 }
 
 /**
