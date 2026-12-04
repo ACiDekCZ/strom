@@ -204,6 +204,8 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         dialogTitle: 'Księga i strony',
         subtitle: 'Księga rodu',
         families: 'Rodziny',
+        otherPersons: 'Inne osoby',
+        otherPersonsIntro: 'Osoby z wyboru, których rodzina nie ma w księdze rozdziału.',
         children: 'Dzieci',
         index: 'Indeks osób',
         tree: 'Drzewo genealogiczne',

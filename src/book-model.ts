@@ -66,6 +66,14 @@ export interface BookModel {
     smallRods: Rod[];
     /** The people the book names (its index). */
     personIds: Set<PersonId>;
+    /**
+     * The chosen people no chapter tells, neither as one of the couple nor as a child (a book of chosen people:
+     * a list, a person's family or family tree, a house, spec 166 C29): their place is "Other people" after the
+     * chapters, by birth. Empty for the other choices.
+     */
+    otherIds: PersonId[];
+    /** The people the book is about, as its title page and estimate count them: the chosen ones, else everyone it names. */
+    toldIds: PersonId[];
     /** A member's generation within its lineage (1 = the root). */
     rodGeneration: (personId: PersonId) => number;
 }
@@ -224,7 +232,7 @@ function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?
             const toldIds = new Set(told.map(r => r.id));
             smallRods = otherFamilyRods(index).filter(r => !toldIds.has(r.id) && r.realMemberCount > 0);
         }
-    } else if (spec.kind === 'persons' || spec.kind === 'gift' || spec.kind === 'house' || spec.kind === 'family' || spec.kind === 'list') {
+    } else if (isChosenBook(spec)) {
         // Chosen people (a person's family tree, a person's family, a list and a house too): the families of two chosen partners, oldest first.
         const members = new Set(sel.memberIds);
         // A person's family tree and family count their generations from the oldest ancestors (spec 093 §10), a house from its oldest people.
@@ -262,8 +270,29 @@ function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?
     if (spec.kind !== 'tree' && spec.kind !== 'rods') for (const id of sel.memberIds) refs.personIds.add(id);
 
     return {
-        index, labels, spec, selection: sel, groups, chapters, chapterOf, ...refs, smallRods, rodGeneration,
+        index, labels, spec, selection: sel, groups, chapters, chapterOf, ...refs, ...chosenPlaces(data, spec, sel.memberIds, refs), smallRods, rodGeneration,
     };
+}
+
+/** A book of chosen people (persons, a list, a person's family or family tree, a house): its people are the chosen ones. */
+export function isChosenBook(spec: BookSelectionSpec): spec is Extract<BookSelectionSpec, { kind: 'persons' | 'gift' | 'house' | 'family' | 'list' }> {
+    return spec.kind === 'persons' || spec.kind === 'gift' || spec.kind === 'house' || spec.kind === 'family' || spec.kind === 'list';
+}
+
+/**
+ * Where the chosen people stand (spec 166 C29): every chosen person has a place in the book, as one of a
+ * chapter's couple, as a chapter's child, else among "Other people"; the book counts the chosen ones. Any other
+ * choice counts everyone it names and has no other people.
+ */
+function chosenPlaces(
+    data: StromData, spec: BookSelectionSpec, memberIds: readonly PersonId[],
+    refs: Pick<BookModel, 'ownChapters' | 'birthChapter' | 'personIds'>,
+): Pick<BookModel, 'otherIds' | 'toldIds'> {
+    const real = (id: PersonId): boolean => !!data.persons[id] && !data.persons[id].isPlaceholder;
+    if (!isChosenBook(spec)) return { otherIds: [], toldIds: [...refs.personIds].filter(real) };
+    const toldIds = memberIds.filter(real);
+    const otherIds = toldIds.filter(id => !refs.ownChapters.has(id) && !refs.birthChapter.has(id));
+    return { otherIds, toldIds };
 }
 
 /** Who is in which chapter: as one of the couple, as a child; the people the chapters name. */
@@ -319,6 +348,7 @@ function withoutLeftOut(model: BookModel, text: BookTextTree): BookModel {
         familyIds: sel.familyIds.filter(uid => !!t.partnerships[uid]),
     };
     return {
-        ...model, index: text.index, labels: rodLabels(text.index), selection, groups: [], chapters, chapterOf, ...refs, smallRods: [],
+        ...model, index: text.index, labels: rodLabels(text.index), selection, groups: [], chapters, chapterOf, ...refs,
+        ...chosenPlaces(t, model.spec, memberIds, refs), smallRods: [],
     };
 }

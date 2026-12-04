@@ -425,7 +425,8 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
     const chapters = model.chapters.length;
     // The people the book describes (not the "?" put in the place of a partner left out).
     const told = text ? text.data : data;
-    const persons = [...model.personIds].filter(id => !!told.persons[id] && !told.persons[id].isPlaceholder).length;
+    // The book of chosen people counts the chosen ones, as its title page and the dialog do (spec 166 C29).
+    const persons = model.toldIds.filter(id => !!told.persons[id] && !told.persons[id].isPlaceholder).length;
 
     let pages = 1; // the title page
     if (parts.toc) pages += 1 + (chapters + model.groups.length) / 38;
@@ -456,6 +457,18 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
         if (parts.story) prose += u.story?.text?.length ?? 0;
         if (parts.sources) for (const s of partnershipSourceIds(u)) if (catalog[s]) cited.add(s);
     }
+    // "Other people" (spec 166 C29): each chosen person no chapter tells, described as one of a couple.
+    if (model.otherIds.length) pages += 0.3;
+    for (const id of model.otherIds) {
+        const p = data.persons[id];
+        if (!p || p.isPlaceholder || described.has(id)) continue;
+        described.add(id);
+        pages += PERSON_PAGES[options.detail] + (parts.chart ? 0.12 : 0);
+        if (parts.story) prose += p.story?.text?.length ?? 0;
+        if (options.notes) notes += p.notes?.length ?? 0;
+        if (parts.sources) for (const s of personSourceIds(p)) if (catalog[s]) cited.add(s);
+        if (media) { const m = bookMaterialCounts(media.get(p.id)); if (m.images + m.docs) pages += 0.05 + m.images / 9 + m.docs / 40; }
+    }
     pages += prose / 2800 + notes / 3500;
     if (parts.smallRods && model.smallRods.length) pages += 0.5 + model.smallRods.length / 14;
     if (parts.sources) pages += cited.size / 28;
@@ -475,6 +488,7 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
     } else if (model.chapters.length) {
         outline.push(B.outlineFamilies(range(model.chapters)));
     }
+    if (model.otherIds.length) outline.push(B.otherPersons);
     if (parts.smallRods && model.smallRods.length) outline.push(B.parts.smallRods);
     if (chapterHouses.length) outline.push(B.parts.houses);
     if (parts.sources && cited.size) outline.push(B.parts.sources);

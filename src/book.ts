@@ -32,7 +32,7 @@ import { houseOutputFilter, housePrivacyContext, houseStoryForOutput } from './h
 import { bookHouseAnchor, housesChapterHtml, type BookHouseChapterEntry } from './book-houses.js';
 import type { HouseMapShot } from './house-map-shot.js';
 import {
-    BookCtx, BookHouseEntry, BookLinkTarget, BookSourceNumbers, BookStoryExtras, familyChapterHtml, houseIndexHtml, indexHtml, pairFirstNames, pairName,
+    BookCtx, BookHouseEntry, BookLinkTarget, BookSourceNumbers, BookStoryExtras, familyChapterHtml, houseIndexHtml, indexHtml, pairFirstNames, pairName, personBookHtml,
     rodHasMaleLine, rodLabelOf, rodLineageHtml, rodOverviewHtml, smallRodsHtml, sourcesHtml,
 } from './book-blocks.js';
 import { BOOK_CSS, rodPagesCss } from './book-css.js';
@@ -147,6 +147,7 @@ export function tocHtml(ctx: BookCtx, parts: BookParts): string {
         for (const ch of ctx.model.chapters) rows.push(tocFamilyHtml(ctx, ch));
     }
     const back = (id: string, label: string): string => `<li class="book-toc-rod"><a href="#${id}">${esc(label)}</a></li>`;
+    if (ctx.model.otherIds.length) rows.push(back('book-others', B.otherPersons));
     if (parts.smallRods && ctx.model.smallRods.length) rows.push(back('book-small-rods', B.parts.smallRods));
     if (parts.houses) rows.push(back('book-houses', B.parts.houses));
     if (parts.sources && ctx.sources.no.size) rows.push(back('book-sources', B.sources));
@@ -270,6 +271,7 @@ function bookSideEntries(ctx: BookCtx, parts: BookParts): BookSideEntry[] {
     } else {
         for (const ch of ctx.model.chapters) { const e = chapter(ch, 'link'); if (e) out.push(e); }
     }
+    if (ctx.model.otherIds.length) out.push({ kind: 'link', href: '#book-others', label: esc(B.otherPersons) });
     if (parts.smallRods && ctx.model.smallRods.length) out.push({ kind: 'link', href: '#book-small-rods', label: esc(B.parts.smallRods) });
     if (parts.houses) out.push({ kind: 'link', href: '#book-houses', label: esc(B.parts.houses) });
     if (parts.sources && ctx.sources.no.size) out.push({ kind: 'link', href: '#book-sources', label: esc(B.sources) });
@@ -471,6 +473,12 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
     } else if (nothingLeft) {
         body.push(`<section class="book-sheet book-families"><p class="book-omit-empty">${esc(B.omitNothing)}</p></section>`);
     }
+    // The chosen people no chapter tells (spec 166 C29): each described after the chapters.
+    if (model.otherIds.length) {
+        const people = model.otherIds.map(id => personBookHtml(id, ctx, { chapter: 0 })).join('');
+        body.push(`<section class="book-sheet book-families book-others" id="book-others"><h2>${esc(B.otherPersons)}</h2>`
+            + `<p class="book-muted">${esc(B.otherPersonsIntro)}</p><div class="book-section book-partners">${people}</div></section>`);
+    }
     // Named pages need a name for every index, even of a group without chapters.
     const rodCss = rodPagesCss(model.groups.map((g, i) => heads[i] ?? B.rodName(g.label)));
 
@@ -499,7 +507,8 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
     const titlePage = titlePageOf(data, tree, opts, model, living, index, env.treeName, omit);
     const title = opts.title?.trim() || titlePage.title;
     const period = titlePage.period;
-    const persons = [...model.personIds].filter(id => tree.persons[id] && !tree.persons[id].isPlaceholder).length;
+    // The people the book is about: the chosen ones of a book of chosen people, as its dialog counts them (spec 166 C29).
+    const persons = model.toldIds.filter(id => tree.persons[id] && !tree.persons[id].isPlaceholder).length;
     const meta = nothingLeft ? [] : [B.persons(persons)];
     const front = `<section class="book-sheet book-front book-title-page" id="book-title-page"><div class="book-kicker">${esc(B.subtitle)}</div>`
         + `<h1>${esc(title)}</h1>${period ? `<div class="book-title-sub">${esc(period)}</div>` : ''}<hr class="book-rule">`

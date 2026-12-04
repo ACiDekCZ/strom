@@ -895,7 +895,9 @@ export function sourcesHtml(ctx: BookCtx): string {
 }
 
 /** A person's chapters as the index gives them: "3, <b>5</b>" (their own family bold), linked. */
-function chapterRefsOf(ctx: BookCtx, id: PersonId): string {
+function chapterRefsOf(ctx: BookCtx, id: PersonId, others: ReadonlySet<PersonId>): string {
+    // A chosen person no chapter tells: "Other people" (spec 166 C29).
+    if (others.has(id)) return `<a href="#book-others">${esc(T(ctx).book.otherPersons)}</a>`;
     const own = ctx.model.ownChapters.get(id) ?? [];
     const all = [...new Set([...own, ...(ctx.model.birthChapter.has(id) ? [ctx.model.birthChapter.get(id)!] : [])])].sort((a, b) => a - b);
     return all.map(n => own.includes(n) ? `<b>${link(ctx, { chapter: n }, String(n))}</b>` : link(ctx, { chapter: n }, String(n))).join(', ');
@@ -931,6 +933,7 @@ export function indexHtml(ctx: BookCtx): string {
     const letterOf = (surname: string): string => (isGapOnlyName(surname) ? '' : indexLetter(surname, ctx.lang));
     const rank = (letter: string): string => (!letter ? '2' : letter === INDEX_UNCERTAIN ? '1' : '0');
     const entries: { key: string; letter: string; html: string }[] = [];
+    const others = new Set(ctx.model.otherIds);
     for (const id of ctx.model.personIds) {
         const p = person(ctx, id);
         if (!p || p.isPlaceholder) continue;
@@ -940,7 +943,7 @@ export function indexHtml(ctx: BookCtx): string {
         const years = bookYears(p);
         // Pages of a set (spec 026 §1.7): the name leads to the person's page, no chapters.
         const pages = ctx.mode !== 'book';
-        const refs = pages ? '' : chapterRefsOf(ctx, id);
+        const refs = pages ? '' : chapterRefsOf(ctx, id, others);
         const text = pages
             ? `${link(ctx, { person: id }, esc(name))}${esc(marriedNote)}${years ? ` (${esc(years)})` : ''}`
             : `${esc(name)}${esc(marriedNote)}${years ? ` (${esc(years)})` : ''}`;
@@ -998,6 +1001,7 @@ export function houseIndexHtml(ctx: BookCtx, entries: readonly BookHouseEntry[],
     const B = S.book;
     const H = S.houses;
     const inBook = new Set(ctx.model.personIds);
+    const others = new Set(ctx.model.otherIds);
     const pages = ctx.mode !== 'book';
     // A number's years; those of the last ~100 years stay out (a span reaching them is left open: "1853–").
     const span = (a: number | undefined, b: number | undefined): string => {
@@ -1050,7 +1054,7 @@ export function houseIndexHtml(ctx: BookCtx, entries: readonly BookHouseEntry[],
                 what = bits.join(', ');
             }
             const text = `${pages ? link(ctx, { person: op.personId }, esc(name)) : esc(name)}${what ? `, ${esc(what)}` : ''}`;
-            const refs = pages ? '' : chapterRefsOf(ctx, op.personId);
+            const refs = pages ? '' : chapterRefsOf(ctx, op.personId, others);
             rows.push(refs
                 ? `<div class="book-index-row book-house-person"><span class="book-index-name">${text}</span><span class="book-index-dots"></span><span class="book-index-refs">${refs}</span></div>`
                 : `<div class="book-index-row book-house-person"><span class="book-index-name">${text}</span></div>`);
