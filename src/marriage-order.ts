@@ -778,6 +778,15 @@ export function inBirthOrder(data: StromData, ids: readonly PersonId[]): PersonI
         .map(e => e.id);
 }
 
+/** Each child's first partnership in the data's order holding it (siblingGroups' own family, for a whole render). */
+export function firstUnionOfChild(data: StromData): Map<PersonId, Partnership> {
+    const out = new Map<PersonId, Partnership>();
+    for (const u of Object.values(data.partnerships)) {
+        for (const c of u.childIds) if (!out.has(c)) out.set(c, u);
+    }
+    return out;
+}
+
 /**
  * `ids` (siblings of the person) by the union they were born to: the full
  * siblings first, then for each parent (the person's order of parents) the
@@ -785,12 +794,14 @@ export function inBirthOrder(data: StromData, ids: readonly PersonId[]): PersonI
  * Empty groups are left out; siblings of no such union close the list in a
  * group of their own (no parent). Each group by birth (inBirthOrder).
  */
-export function siblingGroups(data: StromData, personId: PersonId, ids: readonly PersonId[]): SiblingGroup[] {
+export function siblingGroups(data: StromData, personId: PersonId, ids: readonly PersonId[],
+    childUnions?: ReadonlyMap<PersonId, Partnership>): SiblingGroup[] {
     const person = data.persons[personId];
-    if (!person) return [];
+    // No siblings, no groups (without a pass over the tree's partnerships, spec 160 U2).
+    if (!person || ids.length === 0) return [];
     const left = new Set(ids);
     const take = (kids: readonly PersonId[]): PersonId[] => inBirthOrder(data, ids.filter(id => kids.includes(id) && left.delete(id)));
-    const own = Object.values(data.partnerships).find(u => u.childIds.includes(personId));
+    const own = childUnions ? childUnions.get(personId) : Object.values(data.partnerships).find(u => u.childIds.includes(personId));
     const out: SiblingGroup[] = [];
     const full = take(own?.childIds ?? []);
     if (full.length) out.push({ full: true, parentId: null, partnerId: null, ids: full });

@@ -220,6 +220,11 @@ function pickerMarkup(): SelectionPickerMarkup {
     };
 }
 
+/** The closed choice before it first opens (no selection): its button, an empty list. */
+function shellMarkup(): SelectionPickerMarkup {
+    return { label: null, current: '', treeCount: 0, rods: null, focus: [], lines: [], lists: [], block: null, canSave: false, texts: pickerTexts() };
+}
+
 /**
  * A few selections to change to at once (the phone's map scope sheet, §10
  * 10e): the family lines, the family and the ancestors of the person in
@@ -446,14 +451,17 @@ export const selectionPickerMethods = uiModule({
         if (!reopen && el.querySelector('details[open]')) return;
         if (hostTimer) { clearTimeout(hostTimer); hostTimer = null; }
         hostKey = currentHostKey();
-        hostGeneration = selectionIndexGeneration();
+        // Closed without a selection, the button names nothing of the tree: the list (the family lines,
+        // the counts: the whole tree read) is built as it opens (spec 160 U2), the shell marked stale.
+        const shell = !reopen && !getSelection().ref;
+        hostGeneration = shell ? -1 : selectionIndexGeneration();
         hostFocus = TreeRenderer.getFocusPersonId();
         // A query typed before the open's toggle came (it arrives as a task of its own) stays.
         const typed = reopen ? el.querySelector<HTMLInputElement>('.sp-rodpick-q')?.value ?? '' : '';
         hostAbort?.abort();
         hostAbort = null;
         ensureFamilyPagesAppCss();
-        const m = pickerMarkup();
+        const m = shell ? shellMarkup() : pickerMarkup();
         el.innerHTML = selectionPickerHtml(m);
         const pick = el.querySelector<HTMLDetailsElement>('details.sp-rodpick');
         if (!pick) return;

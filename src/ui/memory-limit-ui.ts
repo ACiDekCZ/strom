@@ -79,7 +79,9 @@ function measureNow(): number {
     const treeId = DataManager.getCurrentTreeId();
     let bytes = 0;
     try {
-        bytes = jsonBytesWithoutImages(DataManager.getData());
+        // Once per state of the tree (any save, the focus remembered too): a check repeated over the same
+        // data does not walk the whole tree again (spec 160 U2).
+        bytes = DataManager.derived('json-bytes-without-images', String(DataManager.getRevision()), jsonBytesWithoutImages);
     } catch {
         bytes = 0;
     }

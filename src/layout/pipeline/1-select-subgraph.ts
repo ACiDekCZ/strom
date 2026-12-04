@@ -21,6 +21,10 @@ import { marriagesInOrder } from '../../marriage-order.js';
  * Select visible subgraph based on focus person and policy.
  */
 export function selectSubgraph(input: SelectSubgraphInput): GraphSelection {
+    return withParentUnionIndex(input.data, () => selectSubgraphIndexed(input));
+}
+
+function selectSubgraphIndexed(input: SelectSubgraphInput): GraphSelection {
     const {
         data,
         focusPersonId,
@@ -243,11 +247,51 @@ function addDescendantsRecursive(
 }
 
 /**
+ * Each child's parent partnership (findParentPartnership) for one selection:
+ * set while a selection is worked out (withParentUnionIndex), built at the
+ * first lookup in one pass over the partnerships, instead of a pass over all
+ * of them for each ancestor drawn (spec 160 U2: 2.6 s of a render at 100 000).
+ */
+let parentUnionScope: { data: StromData; index: Map<PersonId, Partnership> | null } | null = null;
+
+/** Run `fn` (one selection worked out over `data`, no change of it meanwhile) with the parent partnerships indexed. */
+function withParentUnionIndex<T>(data: StromData, fn: () => T): T {
+    if (parentUnionScope?.data === data) return fn();
+    const prev = parentUnionScope;
+    parentUnionScope = { data, index: null };
+    try {
+        return fn();
+    } finally {
+        parentUnionScope = prev;
+    }
+}
+
+/** The first partnership (in the data's order) holding each child with one of its partners among the child's parents. */
+function buildParentUnionIndex(data: StromData): Map<PersonId, Partnership> {
+    const index = new Map<PersonId, Partnership>();
+    for (const partnershipId in data.partnerships) {
+        const p = data.partnerships[partnershipId as PartnershipId];
+        for (const childId of p.childIds) {
+            if (index.has(childId)) continue;
+            const child = data.persons[childId];
+            if (child && (child.parentIds.includes(p.person1Id) || child.parentIds.includes(p.person2Id))) index.set(childId, p);
+        }
+    }
+    return index;
+}
+
+/**
  * Find parent partnership that contains this child.
  */
 function findParentPartnership(data: StromData, childId: PersonId): Partnership | null {
     const child = data.persons[childId];
     if (!child) return null;
+
+    const scope = parentUnionScope;
+    if (scope && scope.data === data) {
+        scope.index ??= buildParentUnionIndex(data);
+        return scope.index.get(childId) ?? null;
+    }
 
     for (const partnershipId in data.partnerships) {
         const p = data.partnerships[partnershipId as PartnershipId];
@@ -485,6 +529,15 @@ function addPartnersShown(data: StromData, selection: GraphSelection, personId: 
  * Returns the persons extended, in the order of the list as reached.
  */
 export function extendAncestorDepth(
+    data: StromData,
+    selection: GraphSelection,
+    personIds: readonly PersonId[],
+    drawnWithout: () => ReadonlySet<PersonId>
+): PersonId[] {
+    return withParentUnionIndex(data, () => extendAncestorDepthIndexed(data, selection, personIds, drawnWithout));
+}
+
+function extendAncestorDepthIndexed(
     data: StromData,
     selection: GraphSelection,
     personIds: readonly PersonId[],

@@ -443,6 +443,13 @@ export function sanitizeMediaRecords(raw: unknown): Record<string, Attachment> |
     return Object.keys(out).length ? out : undefined;
 }
 
+/** How many files each person has (personMediaCount for every person; absent = 0), for the cards of a whole view at once. */
+export function personMediaCounts(data: Pick<StromData, 'media'>): Map<PersonId, number> {
+    const out = new Map<PersonId, number>();
+    for (const [pid, list] of personMediaIndex(data)) out.set(pid, list.length);
+    return out;
+}
+
 /** Each person's files at once (personMedia for every person), for code that goes through all people. */
 export function personMediaIndex(data: Pick<StromData, 'media'>): Map<PersonId, Attachment[]> {
     const out = new Map<PersonId, Attachment[]>();

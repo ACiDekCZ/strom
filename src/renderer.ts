@@ -42,6 +42,7 @@ import { treeKnowsOrigin, CardStatusClass } from './reliability.js';
 import { cardActionMarksHtml, actionSignalText, clipText, markTipHtml } from './card-signal-marks.js';
 import { AGENT_DONE_MS, AGENT_DONE_FADE_MS, AGENT_SPIN_MS, CardSignalContext, CardSignalInfo, cardSignalInfo, researchCardInfoNow, sharedPhaseDelay, storyFoldHtml, storySignalText, StoryMark } from './card-signals.js';
 import { EvidenceLevel, treeHasAnySource, unionsByPerson } from './evidence-level.js';
+import { personMediaCounts } from './media.js';
 import { EdgeHypoFamilyLink, EdgeView, edgeHypoFamilies, edgeMoves, edgeNamedOptions, edgeView } from './research-edge.js';
 import {
     computeLayout,
@@ -97,7 +98,7 @@ import {
     unionOrderBadges, UnionOrderBadge, hiddenRelativesTabs, hiddenChildIds, newlyShownChildIds, BranchTab, lineLinksOf, lineLinkTabs, LineLinks, placeUnionOrderPill, PillPlacement, REL_LINK_ICON_WIDTH,
     viewLineSegments, segmentsNearCard, EDGE_INSET, PillLabel, PillLabelForm, PillSegment, pillLabelForms, pillLabelWidths, unionSummaries,
     childrenDrawnElsewhere, siblingOrderMark, SiblingOrderMark,
-    siblingsTabState, SiblingsTabState, newlyShownSiblingIds, siblingGroups, ShownChildrenContext, HiddenRelativesTab, unionChildIdSet, branchTabsInOrder,
+    siblingsTabState, SiblingsTabState, newlyShownSiblingIds, siblingGroups, firstUnionOfChild, ShownChildrenContext, HiddenRelativesTab, unionChildIdSet, branchTabsInOrder,
     offeredPartners, OfferedPartner, childrenByUnion, childrenComeWithPartners, otherFamilyChildrenElsewhere, marriagesInOrder,
 } from './marriage-order.js';
 import { BulkFamily, bulkAddedKeys, bulkBroughtInByParent, bulkKeysShown, bulkNewIds, bulkParents, bulkStepWhole, collectBulkFamily } from './bulk-family.js';
@@ -764,6 +765,7 @@ class TreeRendererClass {
     private renderSeq = 0;
     /** Signature of the last places datalist, to skip rebuilding it unchanged. */
     private placesDatalistSig: string | null = null;
+    private placesDatalistQueued = false;
     private placesDatalistOf: { data: StromData; revision: number; count: number } | null = null;
 
     /** Fan chart: how many ancestor rings to draw (3–10, persisted on the device; older 4–8 values stay). */
@@ -1010,7 +1012,7 @@ class TreeRendererClass {
         } else delete document.body.dataset.cardSpouseLine;
         // The custom card's height follows how many lines it shows.
         document.body.style.setProperty('--card-custom-h', `${this.config.cardHeight}px`);
-        this.updatePlacesDatalist();
+        this.schedulePlacesDatalist();
         // Links "linked in the view only": the Family and Descendants views lay them out as if real.
         const viewLinks = this.currentViewLinks();
         // The button of a family outside the tree gets its room under the family's top couple.
@@ -3642,7 +3644,7 @@ class TreeRendererClass {
 
     /** The groups of siblingGroupsHtml: each group's line (none when there is one group) and its names. */
     private siblingNameGroups(personId: PersonId, ids: readonly PersonId[]): BubbleNameGroup[] {
-        const groups = siblingGroups(DataManager.getData(), personId, ids);
+        const groups = siblingGroups(DataManager.getData(), personId, ids, ids.length ? DataManager.derived('first-union-of-child', '', firstUnionOfChild) : undefined);
         const nameOf = (id: PersonId | null) => {
             const p = id ? DataManager.getPerson(id) : null;
             return p ? shownName(p, '?') : '?';
@@ -4737,6 +4739,22 @@ class TreeRendererClass {
      * a place offers what this family already uses (see src/places.ts — nothing
      * is downloaded). Most-used first: the browser keeps datalist order.
      */
+    /**
+     * The place suggestions after a render, on the idle time: they read the
+     * whole tree, and only a place field typed into needs them (spec 160 U2).
+     */
+    schedulePlacesDatalist(): void {
+        if (this.placesDatalistQueued) return;
+        this.placesDatalistQueued = true;
+        const run = (): void => {
+            this.placesDatalistQueued = false;
+            this.updatePlacesDatalist();
+        };
+        const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+        if (idle) idle(run, { timeout: 2000 });
+        else setTimeout(run, 0);
+    }
+
     updatePlacesDatalist(): void {
         const list = document.getElementById('places-datalist');
         if (!list) return;
@@ -5340,7 +5358,9 @@ class TreeRendererClass {
      */
     private computePresumedDeceased(): Set<PersonId> {
         // Shared with the poster export (single source of the † rule).
-        return presumedDeceasedSet(DataManager.getData()) as Set<PersonId>;
+        // Once per state of the tree and year (spec 160 U2); the set is shared, never changed.
+        const year = new Date().getFullYear();
+        return DataManager.derived('presumed-deceased', String(year), data => presumedDeceasedSet(data, year)) as Set<PersonId>;
     }
 
     /**
@@ -6879,10 +6899,12 @@ class TreeRendererClass {
     /** What every card's signals are evaluated against (once per render). */
     private signalContext(): CardSignalContext {
         const data = DataManager.getData();
+        // What reads the whole tree is worked out once per state of its content, not at each render (spec 160 U2).
         return {
             data,
-            unions: unionsByPerson(data),
-            treeHasSources: treeHasAnySource(data),
+            unions: DataManager.derived('unions-by-person', '', unionsByPerson),
+            treeHasSources: DataManager.derived('tree-has-sources', '', treeHasAnySource),
+            mediaCounts: DataManager.derived('person-media-counts', '', personMediaCounts),
             reliability: getUI().reliabilityOptionsNow(),
             settings: SettingsManager.getCardSignals(),
             research: researchCardInfoNow(),

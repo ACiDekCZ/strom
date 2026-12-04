@@ -43,8 +43,33 @@ function readSeen(treeId: string | null): AnniversariesSeen | null {
     } catch { return null; }
 }
 
-function soonAnniversaries(today: Date): Anniversary[] {
-    return upcomingAnniversaries(DataManager.getData(), today, ANNIVERSARY_SOON_DAYS, SettingsManager.isDeathAnniversariesEnabled());
+/** At the start the menu's anniversaries wait for the first render (spec 160 U2): none counted until then. */
+let countHeld = false;
+
+/** Hold the menu's anniversaries until releaseAnniversaryCount (the start, before the first render). */
+export function holdAnniversaryCount(): void {
+    countHeld = true;
+}
+
+/**
+ * The first render done: the anniversaries are counted whenever asked again,
+ * and `after` (showing them) runs on the idle time.
+ */
+export function releaseAnniversaryCount(after: () => void): void {
+    if (!countHeld) return;
+    countHeld = false;
+    const run = (): void => { after(); };
+    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+    if (idle) idle(run, { timeout: 2000 });
+    else setTimeout(run, 0);
+}
+
+function soonAnniversaries(today: Date): readonly Anniversary[] {
+    // The menu's count and dot ask on every refresh: worked out once per day,
+    // setting and state of the tree, not over the whole tree each time (spec 160 U2).
+    const deaths = SettingsManager.isDeathAnniversariesEnabled();
+    return DataManager.derived('soon-anniversaries', `${localDayKey(today)}|${deaths}`,
+        data => upcomingAnniversaries(data, today, ANNIVERSARY_SOON_DAYS, deaths));
 }
 
 function personName(p?: Person): string {
@@ -279,7 +304,7 @@ export const anniversariesUiMethods = uiModule({
 
     /** Count of anniversaries within ANNIVERSARY_SOON_DAYS, for the menu badge (0 = none). */
     anniversaryBadgeCount(): number {
-        if (DataManager.isViewMode()) return 0;
+        if (DataManager.isViewMode() || countHeld) return 0;
         return soonAnniversaries(new Date()).length;
     },
 
@@ -289,7 +314,7 @@ export const anniversariesUiMethods = uiModule({
      * count on the Anniversaries row does not depend on it.
      */
     anniversaryDotLit(): boolean {
-        if (DataManager.isViewMode()) return false;
+        if (DataManager.isViewMode() || countHeld) return false;
         const today = new Date();
         return anniversaryDotLit(soonAnniversaries(today), today, readSeen(DataManager.getCurrentTreeId()));
     },

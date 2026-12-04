@@ -64,8 +64,17 @@ const MONTH_NAMES: Record<string, number> = {
     dec: 12, december: 12,
 };
 
-function daysInMonth(year: number, month: number): number {
-    return new Date(year, month, 0).getDate();
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/**
+ * Days of a month (1–12) as `new Date(year, month, 0).getDate()` gives them
+ * (years 0–99 read as 1900–1999), without a Date: parsed for every date of the
+ * tree at a render (spec 160 U2).
+ */
+export function daysInMonth(year: number, month: number): number {
+    if (month !== 2) return MONTH_DAYS[month - 1] ?? new Date(year, month, 0).getDate();
+    const y = year >= 0 && year <= 99 ? year + 1900 : year;
+    return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28;
 }
 
 /**

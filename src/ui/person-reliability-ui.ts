@@ -72,7 +72,10 @@ export const personReliabilityMethods = uiModule({
      * asks the bridge itself.
      */
     reliabilityOptionsNow(): ReliabilityOptions {
-        const opts = reliabilityOptionsOf(DataManager.getData(), this.researchShowsOriginNow(), !!this.activeResearchId());
+        const live = this.researchShowsOriginNow();
+        const researchTree = !!this.activeResearchId();
+        // The tree's origin words read every person: once per state of the tree (spec 160 U2).
+        const opts = DataManager.derived('reliability-options', `${live}|${researchTree}`, data => reliabilityOptionsOf(data, live, researchTree));
         // A confirmation the research's bridge took shows at once (spec 065, src/ui/verify-ui.ts).
         return { ...opts, evidence: verifyLocalEvidence };
     },

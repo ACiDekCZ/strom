@@ -1786,6 +1786,27 @@ class DataManagerClass {
         return this.contentRevision;
     }
 
+    private derivedValues = new Map<string, { data: StromData; revision: number; key: string; value: unknown }>();
+
+    /**
+     * A value worked out from the whole open tree (the anniversaries, each
+     * person's files, the lineages' labels…), computed once per state of the
+     * tree's content (spec 160 U2): `compute` runs again only when the
+     * content changed (contentRevision: a remembered focus or the default
+     * person changes none of it), the tree was swapped, or `key` (the other
+     * inputs: the day, a setting) differs. One value per `slot`. The value is
+     * shared: callers never change it.
+     */
+    derived<T>(slot: string, key: string, compute: (data: StromData) => T): T {
+        const c = this.derivedValues.get(slot);
+        if (c && c.data === this.data && c.revision === this.contentRevision && c.key === key) return c.value as T;
+        const data = this.data;
+        const revision = this.contentRevision;
+        const value = compute(data);
+        this.derivedValues.set(slot, { data, revision, key, value });
+        return value;
+    }
+
     /** `state`: a save that changes no content of the tree (see `contentRevision`). */
     private save(kind: 'content' | 'state' = 'content'): void {
         this.revision++;

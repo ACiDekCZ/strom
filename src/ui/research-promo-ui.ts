@@ -88,6 +88,12 @@ function isShown(node: Element | null): node is HTMLElement {
     return !!node && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
 }
 
+/** The open tree has nobody (without listing the whole tree, spec 160 U2). */
+function treeEmpty(): boolean {
+    for (const _ in DataManager.getData().persons) return false;
+    return true;
+}
+
 export const researchPromoMethods = uiModule({
     /** Where the app runs and what it shows (input for the pure gating). */
     researchPromoContext(): ResearchPromoContext {
@@ -154,7 +160,7 @@ export const researchPromoMethods = uiModule({
             this.refreshResearchPromo();
             // A new user (welcome screen at start) is settled right away — a
             // first person added within the delay must not bring the card.
-            if (DataManager.getAllPersons().length === 0) this.maybeShowWhatsNewCard();
+            if (treeEmpty()) this.maybeShowWhatsNewCard();
             else setTimeout(() => this.maybeShowWhatsNewCard(), CARD_DELAY_MS);
         } catch (err) {
             console.warn('Research promo unavailable', err);
@@ -429,7 +435,7 @@ export const researchPromoMethods = uiModule({
             const decision = decideWhatsNewCard(SettingsManager.getResearchPromoState(), {
                 ...this.researchPromoContext(),
                 treeReady: promoReady && !!DataManager.getCurrentTreeId(),
-                emptyTree: DataManager.getAllPersons().length === 0,
+                emptyTree: treeEmpty(),
                 busy: this.isWhatsNewBlocked(),
                 tourActive: this.tourActive,
                 importNextOpen: this.importNextThisRun(),

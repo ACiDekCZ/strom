@@ -36,6 +36,7 @@ import { imageCacheStats, setImageCacheLimits, releaseImageUrls } from './image-
 import { expandedData } from './image-expand.js';
 import { satellitesHolding } from './windows/window-images.js';
 import { MemoryLimit, initMemoryLimitNotice } from './ui/memory-limit-ui.js';
+import { holdAnniversaryCount, releaseAnniversaryCount } from './ui/anniversaries-ui.js';
 import { sweepGoneSpools } from './spool.js';
 import { keepLifelineChipsFor } from './lifeline-view.js';
 import { parseDeepLink, stripDeepLinkParams } from './deep-link.js';
@@ -895,6 +896,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     UI.initSearch();
 
     // Initialize tree switcher
+    // The menu's anniversaries read the whole tree: counted after the first render (spec 160 U2).
+    holdAnniversaryCount();
     UI.initTreeSwitcher();
 
     // "History of places": its static dialog's handlers
@@ -1036,6 +1039,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Strom Research: light the "New" marker, maybe the one-time 3.0 card.
         UI.researchPromoAfterFirstRender();
+        releaseAnniversaryCount(() => UI.refreshActionMenuBadges());
 
         // "What's new" at the first start of a new version, once the app is free.
         UI.initReleaseNotes();

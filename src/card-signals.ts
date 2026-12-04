@@ -97,6 +97,8 @@ export interface CardSignalContext {
     settings: CardSignals;
     /** The research's word per person REFN. */
     research: Map<string, ResearchCardInfo>;
+    /** Each person's number of files (personMediaCounts), when the context serves many cards; else counted per person. */
+    mediaCounts?: ReadonlyMap<string, number>;
 }
 
 export interface CardSignalInfo {
@@ -193,7 +195,7 @@ export function cardSignalInfo(p: Person, ctx: CardSignalContext): CardSignalInf
         status,
         evidence,
         story,
-        attachments: personMediaCount(ctx.data, p.id),
+        attachments: ctx.mediaCounts ? ctx.mediaCounts.get(p.id) ?? 0 : personMediaCount(ctx.data, p.id),
         materials: materialsCountProvider?.(p) ?? null,
         waiting: research?.waiting ?? null,
         waitingStory: !!research?.waitingStory,
