@@ -406,6 +406,33 @@ test.describe('Timeline: the history row\'s options (spec 121 §5, §10)', () =>
         await expect(histBtn(page)).toBeFocused();
     });
 
+    test('the person\'s detail: only the person\'s events; the axis\'s kind filter applies, its region filter does not (Milan 4 Dec 2026)', async ({ page }) => {
+        await setup(page, { width: 1440, height: 900 });
+        await focusOn(page, 'Jan');
+        await timelineView(page);
+        const josef = page.locator('#timeline-container .timeline-bar:not(.is-pinned)', { hasText: 'Josef' }).first();
+        await josef.locator('.tl-bar-rect').click();
+        const hist = page.locator('#tree-container > aside.tld .tld-sec[data-sec="hist"]');
+        await expect(hist).toHaveCount(1);
+        if ((await hist.getAttribute('class'))!.includes('is-open') === false) await hist.locator('.tld-sec-btn').click();
+        // Josef (Čapkov 1830–1869): the war and the cholera of 1866, the Empire of 1867; never Jan's 1873.
+        await expect(hist.locator('.tld-sec-n')).toHaveText('3');
+        await expect(hist.locator('.tld-hev .tl-pop-y')).toHaveText([/^1866/, /^1866/, /^1867/]);
+        await expect(hist.locator('.tld-hist-by')).toHaveCount(0);
+        // The axis narrowed to the Austrian Empire: the row has its one event, the detail keeps Josef's three.
+        const set = (o: Record<string, unknown>) => page.evaluate((o) => {
+            window.Strom.SettingsManager.setTimelineHistory(window.Strom.DataManager.getCurrentTreeId(), o);
+            window.Strom.UI.historyChanged();
+        }, o);
+        await set({ region: 'at-empire' });
+        await expect.poll(() => drawnIds(page)).toEqual(['E3']);
+        await expect(hist.locator('.tld-sec-n')).toHaveText('3');
+        // The kinds: the detail follows them.
+        await set({ kinds: ['war'] });
+        await expect(hist.locator('.tld-sec-n')).toHaveText('1');
+        await expect(hist.locator('.tld-hev .tl-pop-text')).toHaveText(['Austro-Prussian War; fighting around Čapkov.']);
+    });
+
     test('one region on the row: no region part; local history off in Settings: the option unavailable, saying why', async ({ page }) => {
         await setup(page, { edit: (h) => { h.payload.events = (h.payload.events as { id: string }[]).filter(e => e.id !== 'E3'); } });
         await focusOn(page, 'Jan');
