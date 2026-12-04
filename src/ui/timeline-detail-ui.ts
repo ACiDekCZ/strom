@@ -481,14 +481,6 @@ function sectionHtml(key: SectionKey, title: string, n: number, body: string, op
         + `<span class="tld-sec-n">${n}</span></button></h3><div class="tld-sec-body">${body}</div></section>`;
 }
 
-/** The input of the history shown during the life: the history row's events (filtered), the person's own local ones. */
-function historyInput(personId: PersonId): { events?: readonly import('../timeline.js').TimelineHistoryItem[]; local?: readonly import('../timeline.js').TimelineLocalItem[] } | null {
-    const model = TreeRenderer.getTimelineModel();
-    if (!model?.history) return null;
-    const row = model.rows.find(r => r.personId === personId);
-    return { events: model.history.events, ...(row?.local ? { local: row.local } : {}) };
-}
-
 export const timelineDetailMethods = uiModule({
     /**
      * The panel, the phone's sheet and the chips after the Timeline was drawn
@@ -514,7 +506,8 @@ export const timelineDetailMethods = uiModule({
         const key = JSON.stringify([det.personId, det.ev ?? null, DataManager.getContentRevision(), getCurrentLanguage(),
             TreeRenderer.getFocusPersonId() ?? null, TreeRenderer.isTimelineFocusShown(), JSON.stringify(familySelOf(det.personId)),
             DataManager.listsReadOnly(),
-            TreeRenderer.getTimelineModel()?.history?.events.length ?? -1, sheetMode(), !!det.big, sheetMode() ? sheetHeight : '',
+            TreeRenderer.getTimelineModel()?.history?.events.length ?? -1,
+            JSON.stringify(SettingsManager.getTimelineHistory(DataManager.getCurrentTreeId())), sheetMode(), !!det.big, sheetMode() ? sheetHeight : '',
             big ? window.innerWidth : 0, TreeRenderer.getTimelineBranchSigns()?.marker ?? null]);
         let root: HTMLElement | null;
         if (sheetMode()) {
@@ -615,7 +608,13 @@ export const timelineDetailMethods = uiModule({
         if (d.chronology.length) out.chron = sectionHtml('chron', D.secChron, d.chronology.length, chronologyHtml(d, ev), open('chron') || !!ev);
         const fam = familyHtml(d);
         out.fam = sectionHtml('fam', D.secFam, fam.n, fam.html, open('fam'));
-        if (d.history.length) out.hist = sectionHtml('hist', D.secHist, d.history.length, historyHtml(d), open('hist'));
+        // Not the person's own places: one line says what the history goes by (spec 128 N10.4, Milan 4 Dec 2026).
+        if (d.history.length) {
+            const by = d.historyBy === 'parents' ? `<p class="tld-note tld-hist-by">${esc(strings.history.byParentsNote)}</p>` : '';
+            out.hist = sectionHtml('hist', D.secHist, d.history.length, by + historyHtml(d), open('hist'));
+        } else if (d.historyBy === 'noPlace') {
+            out.hist = sectionHtml('hist', D.secHist, 0, `<p class="tld-note tld-hist-by">${esc(strings.history.stateNoPlace)}</p>`, open('hist'));
+        }
         const places = placesHtml(d, this.eventHouseFinder(), !this.showOnMapState().disabled);
         if (places.n) out.places = sectionHtml('places', D.secPlaces, places.n, places.html, open('places'));
         return out;
@@ -624,7 +623,7 @@ export const timelineDetailMethods = uiModule({
     /** The panel's markup for a person: the head with the actions, the sections. */
     timelineDetailHtml(personId: PersonId, ev?: { year: number; type?: string }): string {
         const D = strings.timeline.detail;
-        const d = computeTimelineDetail(DataManager.getData(), personId, { history: historyInput(personId) });
+        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId) });
         if (!d || !DataManager.getPerson(personId)) return '';
         const head = `<div class="tld-top"><div class="tld-head">${this.timelineDetailHeadHtml(d)}`
             + `<button type="button" class="tl-pop-x tld-x" aria-label="${esc(D.close)}" title="${esc(D.closeTitle)}">×</button></div>`
@@ -641,7 +640,7 @@ export const timelineDetailMethods = uiModule({
     timelineSheetHtml(personId: PersonId, ev?: { year: number; type?: string }): string {
         const D = strings.timeline.detail;
         const A = strings.timeline.actions;
-        const d = computeTimelineDetail(DataManager.getData(), personId, { history: historyInput(personId) });
+        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId) });
         if (!d || !DataManager.getPerson(personId)) return '';
         const item = (act: string, label: string, disabled = false, note = ''): string =>
             `<button type="button" class="bottom-sheet-item" data-tld-act="${act}"${disabled ? ' disabled aria-disabled="true"' : ''}>`
@@ -698,7 +697,7 @@ export const timelineDetailMethods = uiModule({
     timelineBigHtml(personId: PersonId, ev?: { year: number; type?: string }): string {
         const D = strings.timeline.detail;
         const A = strings.timeline.actions;
-        const d = computeTimelineDetail(DataManager.getData(), personId, { history: historyInput(personId) });
+        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId) });
         if (!d || !DataManager.getPerson(personId)) return '';
         const head = `<div class="tld-big-head"><button type="button" class="secondary tld-back" aria-label="${esc(D.backTitle)}" title="${esc(D.backTitle)}">${esc(A.back)}</button>`
             + `<div class="tld-head">${this.timelineDetailHeadHtml(d)}</div>`

@@ -22,10 +22,10 @@ import { yearOf } from '../dates.js';
 import {
     timelineHistoryYears, timelineConcernPersons, timelineClusterPersons, placeTimelinePop,
     timelineHistoryFacets, toggleTimelineKind, clearTimelineFilter, timelineLocalOptionState,
-    type TimelineHistoryItem, type TimelineHistoryInput, type TimelineHistory, type TimelineHistoryChoice, type TimelineLocalItem,
+    type TimelineDetailHistoryInput, type TimelineHistoryItem, type TimelineHistoryInput, type TimelineHistory, type TimelineHistoryChoice, type TimelineLocalItem,
 } from '../timeline.js';
 import {
-    computeTimelineHistory, timelineHistoryRegion, isHistoryKind,
+    computeTimelineHistory, computeTimelineDetailHistory, timelineHistoryRegion, isHistoryKind,
     type HistoryPayload, type PersonResidence, type TimelineHistoryComputed,
 } from '../history.js';
 import { historyKindSvg } from '../history-symbols.js';
@@ -177,6 +177,25 @@ export const timelineHistoryMethods = uiModule({
             ...(Object.keys(filter).length ? { filter } : {}),
             ...(focusId ? { focusId } : {}),
         };
+    },
+
+    /**
+     * The history of one person's detail on the Timeline
+     * (computeTimelineDetailHistory: the person's places, else the parents';
+     * the axis's kind filter, not its region filter). Null: the history is
+     * not shown (the row would not be drawn).
+     */
+    timelineDetailHistory(personId: string): TimelineDetailHistoryInput | null {
+        const src = this.historyTimelineSource();
+        if (!src) return null;
+        const data = DataManager.getData();
+        const rev = DataManager.getContentRevision();
+        if (!residences || residences.data !== data || residences.rev !== rev) residences = { data, rev, map: new Map() };
+        const opts = SettingsManager.getTimelineHistory(DataManager.getCurrentTreeId());
+        return computeTimelineDetailHistory(data, personId, src.payload, getCurrentLanguage(), {
+            queue: src.queue, kinds: src.kinds, residences: residences.map,
+            ...(opts.kinds ? { axisKinds: opts.kinds } : {}), local: !!opts.local,
+        });
     },
 
     /** The regions of the row's events, the most events first (the options' list). */

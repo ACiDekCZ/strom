@@ -732,7 +732,11 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     let history: LifelineHistoryItem[] = [];
     let historyPending = false;
     if (ctx.history && opts.research) {
-        const h = computePersonHistory(tree, id, ctx.history.payload, opts.lang, ctx.history.env ?? {});
+        // No place of the own: the parents' places from the whole protected tree (the page keeps a parent's
+        // birth and death only); a living person under privacy gets none (the places are gone on purpose).
+        const h = computePersonHistory(tree, id, ctx.history.payload, opts.lang, {
+            ...(ctx.history.env ?? {}), parentsData: full, parents: opts.privacy === 'full' || !prot.living.has(id),
+        });
         historyPending = h.state.kind === 'searching' || (h.state.kind === 'events' && h.state.somePending) || h.placesPending;
         if (groups.history) history = h.items;
     }
@@ -2723,6 +2727,7 @@ function histRowHtml(c: Ctx, item: LifelineHistoryItem): string {
     // "age 24–39" is one piece: the footer wraps it whole to the next line (round 3 §2.8).
     if (item.age) meta.push(`<span class="pp-nw">${esc(item.age)}</span>`);
     if (item.regionLabel) meta.push(esc(item.regionLabel));
+    if (item.byParents) meta.push(esc(S.history.byParents));
     if (ev.source) {
         const link = extLink(ev.source.url, historySourceLabel(ev.source));
         if (link) meta.push(`${esc(S.history.source)} ${link}`);
@@ -2913,7 +2918,8 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
             const ev = r.item.ev;
             return `<div class="pp-row pp-row--hist">${yearCell(r.item.yearLabel ?? String(r.item.year))}`
                 + `<span class="pp-m"><span class="pp-mk pp-mk-h" aria-hidden="true">${historyKindSvg(ev.kind, 14)}</span></span>`
-                + `<div class="pp-t"><p class="pp-hist-text">${esc(stripResearchIds(r.item.text).text)}</p></div></div>`;
+                + `<div class="pp-t"><p class="pp-hist-text">${esc(stripResearchIds(r.item.text).text)}</p>`
+                + (r.item.byParents ? `<div class="pp-hist-meta">${esc(c.S.history.byParents)}</div>` : '') + '</div></div>';
         }
         const pt = r.point;
         let fig = '';

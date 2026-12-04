@@ -11033,7 +11033,9 @@ const stringsEN = {
         hiddenEmpty: 'Nothing is hidden in this tree.',
         stateSearching: 'The research is still looking for events for the places of this tree.',
         stateNone: 'The research found no events for the places of this person.',
-        stateNoPlace: 'Without a place with a year, no events of the time can be matched to this person.',
+        stateNoPlace: 'Neither this person nor the parents have a place with a year in the data; no history can be chosen by place.',
+        byParents: 'by the parents\' places',
+        byParentsNote: 'No place with a year for this person in the data; the history follows the parents\' places.',
         // History of places — the manager (#history-modal, spec 1028 part A).
         manage: 'History of places',
         manageOpen: 'Manage history of places',
@@ -25133,7 +25135,9 @@ const stringsCZ: StringsType = {
         hiddenEmpty: 'V tomto stromu není nic skrytého.',
         stateSearching: 'Výzkum události k místům tohoto stromu ještě hledá.',
         stateNone: 'Pro místa této osoby výzkum žádné události nenašel.',
-        stateNoPlace: 'Bez místa s rokem nejde události doby k osobě přiřadit.',
+        stateNoPlace: 'Osoba ani její rodiče nemají v údajích místo s rokem, dějiny podle míst nejdou vybrat.',
+        byParents: 'podle míst rodičů',
+        byParentsNote: 'Osoba nemá v údajích místo s rokem, dějiny jsou podle míst rodičů.',
         // Dějiny míst — správa (#history-modal, spec 1028 část A).
         manage: 'Dějiny míst',
         manageOpen: 'Spravovat dějiny míst',
@@ -39011,7 +39015,9 @@ const stringsDE: StringsType = {
         hiddenEmpty: 'In diesem Stammbaum ist nichts ausgeblendet.',
         stateSearching: 'Die Forschung sucht noch Ereignisse zu den Orten dieses Stammbaums.',
         stateNone: 'Für die Orte dieser Person hat die Forschung keine Ereignisse gefunden.',
-        stateNoPlace: 'Ohne Ort mit Jahr lassen sich dieser Person keine Ereignisse der Zeit zuordnen.',
+        stateNoPlace: 'Weder diese Person noch ihre Eltern haben in den Daten einen Ort mit Jahr; Geschichte nach Orten lässt sich nicht auswählen.',
+        byParents: 'nach den Orten der Eltern',
+        byParentsNote: 'Für diese Person ist kein Ort mit Jahr erfasst; die Geschichte folgt den Orten der Eltern.',
         // Geschichte der Orte — Verwaltung (#history-modal, Spezifikation 1028 Teil A).
         manage: 'Geschichte der Orte',
         manageOpen: 'Geschichte der Orte verwalten',

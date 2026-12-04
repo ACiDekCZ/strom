@@ -1281,13 +1281,26 @@ export interface TimelineDetail {
     age?: { years: number; approx: boolean };
     chronology: TimelineDetailEntry[];
     history: TimelineDetailHistory[];
+    /**
+     * What the history goes by when it is not the person's own places: the
+     * parents' places (the person has none), or no place at all (the section
+     * says so in one sentence).
+     */
+    historyBy?: 'parents' | 'noPlace';
+}
+
+/** The person's history for the detail: the events of the person, the own local ones, and what they go by. */
+export interface TimelineDetailHistoryInput {
+    events?: readonly TimelineHistoryItem[];
+    local?: readonly TimelineLocalItem[];
+    by?: 'parents' | 'noPlace';
 }
 
 export interface TimelineDetailOptions {
     /** Today (the age of the living); default the clock. */
     now?: Date;
-    /** The history to show (after the 121 filter): the row's events, the person's own local ones. */
-    history?: { events?: readonly TimelineHistoryItem[]; local?: readonly TimelineLocalItem[] } | null;
+    /** The history to show: the events that concern the person (the kind filter of the axis applied, not its region). */
+    history?: TimelineDetailHistoryInput | null;
 }
 
 function isoDay(d: Date): string {
@@ -1337,7 +1350,7 @@ function provenOf(data: StromData, personId: string, pt: LifelinePoint): boolean
  * an estimated birth, a last record), the chronology (the person's lifeline with
  * the children's events, and the family seen from the person: siblings born,
  * parents, partners and siblings dead during the life) and the history during
- * the life (the input is already filtered as the history row is); the family
+ * the life (the input: the events that concern the person); the family
  * by circles is computeTimelineFamily. Pure — no DOM, no texts.
  */
 export function computeTimelineDetail(data: StromData, personId: string, opts: TimelineDetailOptions = {}): TimelineDetail | null {
@@ -1428,6 +1441,7 @@ export function computeTimelineDetail(data: StromData, personId: string, opts: T
         ...(!living && deathYear === undefined && lastOwn !== undefined ? { lastRecord: lastOwn } : {}),
         ...(age ? { age } : {}),
         chronology, history,
+        ...(opts.history?.by ? { historyBy: opts.history.by } : {}),
     };
 }
 

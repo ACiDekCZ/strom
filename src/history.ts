@@ -13,7 +13,7 @@
 
 import type { StromData, Person } from './types.js';
 import { placeKey } from './places.js';
-import { computePersonLifeline, type LifelinePoint, type TimelineHistoryItem, type TimelineLocalItem } from './timeline.js';
+import { computePersonLifeline, type LifelinePoint, type TimelineDetailHistoryInput, type TimelineHistoryItem, type TimelineLocalItem } from './timeline.js';
 import { yearOf } from './dates.js';
 import { isResidenceEventType } from './events.js';
 import { getStringsForLang, type Language } from './strings.js';
@@ -921,6 +921,8 @@ export function matchHistoryPlace(p: HistoryPayload, treePlace: string | undefin
 /** A dated point of a person's life with a place. */
 export interface ResidencePoint {
     year: number;
+    /** A period's last year (resided FROM 1901 TO 1910): the last record there. */
+    endYear?: number;
     sortKey: number;
     place: string;
 }
@@ -939,7 +941,9 @@ const RESIDENCE_KINDS: ReadonlySet<LifelinePoint['kind']> = new Set(['birth', 'd
 export function residencePoints(points: readonly LifelinePoint[], birthPlace: string | undefined): ResidencePoint[] {
     const placed = (pt: LifelinePoint): boolean => RESIDENCE_KINDS.has(pt.kind) && typeof pt.place === 'string' && !!pt.place.trim();
     const kept = points.filter(pt => placed(pt) && (pt.kind !== 'event' || isResidenceEventType(pt.eventType)));
-    const out = kept.map(pt => ({ year: pt.year, sortKey: pt.sortKey, place: pt.place!.trim() }))
+    const out: ResidencePoint[] = kept.map(pt => ({
+        year: pt.year, ...(pt.endYear !== undefined && pt.endYear > pt.year ? { endYear: pt.endYear } : {}), sortKey: pt.sortKey, place: pt.place!.trim(),
+    }))
         .sort((a, b) => a.sortKey - b.sortKey);
     if (!kept.some(pt => pt.kind === 'birth')) {
         const born = birthPlace?.trim();
@@ -953,9 +957,18 @@ export function residencePoints(points: readonly LifelinePoint[], birthPlace: st
 }
 
 /**
+ * A person lived at the last place known so many years after its last record
+ * there and no longer (the research's LIVED_MARGIN, strom-research
+ * src/core/pastevents.ts): a place of death, or a later record there, is the
+ * last record itself and keeps the place to the end of the life.
+ */
+export const LIVED_MARGIN = 5;
+
+/**
  * Where the person lived in year Y: the place of the dated point nearest to Y
  * (an equal distance takes the earlier point). Y right on points that change
- * the place (a move) gives both places: the old one and the new one.
+ * the place (a move) gives both places: the old one and the new one. After
+ * the last point the place holds LIVED_MARGIN years, then no place.
  */
 export function placesInYear(points: readonly ResidencePoint[], y: number): string[] {
     if (!points.length) return [];
@@ -978,8 +991,33 @@ export function placesInYear(points: readonly ResidencePoint[], y: number): stri
         else if (p.year > y && !after) after = p;
     }
     if (before && after) add(y - before.year <= after.year - y ? before.place : after.place);
-    else if (before) add(before.place);
+    else if (before) { if (y - Math.max(before.year, before.endYear ?? before.year) <= LIVED_MARGIN) add(before.place); }
     else if (after) add(after.place);
+    return out;
+}
+
+/**
+ * The parents' dated points with a place, each parent's apart (the history of
+ * a person with no place of the own: by the parents' places; only the
+ * parents, not the grandparents). Parents without such a point are left out.
+ */
+export function parentResidences(data: StromData, person: Person): ResidencePoint[][] {
+    const out: ResidencePoint[][] = [];
+    for (const pid of person.parentIds ?? []) {
+        const parent = data.persons[pid as keyof typeof data.persons] as Person | undefined;
+        if (!parent || parent.isPlaceholder) continue;
+        const pts = residencePoints(computePersonLifeline(data, pid), parent.birthPlace);
+        if (pts.length) out.push(pts);
+    }
+    return out;
+}
+
+/** Where any of the parents lived in year Y (placesInYear of each, once per place). */
+export function parentsPlacesInYear(parents: readonly (readonly ResidencePoint[])[], y: number): string[] {
+    const out: string[] = [];
+    for (const pts of parents) {
+        for (const place of placesInYear(pts, y)) if (!out.some(p => placeKey(p) === placeKey(place))) out.push(place);
+    }
     return out;
 }
 
@@ -1101,6 +1139,8 @@ export interface LifelineHistoryItem {
     textLang: string;
     tip?: string;
     tipLang?: string;
+    /** The person has no place of the own: the event comes through a parent's place. */
+    byParents?: true;
 }
 
 /** A hidden item of the person (for "Hidden: n" in the card). */
@@ -1161,6 +1201,10 @@ export interface PersonHistoryEnv {
     searchOn?: boolean;
     /** `tree.state` of the research (`research`, `archive`, …) when known. */
     treeState?: string;
+    /** A person with no place of the own takes the parents' places (default true; false: a protected living person). */
+    parents?: boolean;
+    /** Where the parents' places are read (default the data given; the person page: the whole protected tree). */
+    parentsData?: StromData;
 }
 
 export interface PersonHistory {
@@ -1172,8 +1216,10 @@ export interface PersonHistory {
     placesPending: boolean;
     /** A place of the person is not in the payload at all. */
     placesMissing: boolean;
-    /** The person has dated points with a place. */
+    /** The person has dated points with a place (or, with `byParents`, a parent has). */
     hasPlaces: boolean;
+    /** The person has no place of the own: the history follows the parents' places. */
+    byParents?: true;
     /** The research search state the card goes by. */
     state: HistoryCardState;
     /** §5: regions not searched yet to offer instead of "still looking" (set by the caller: feature, bridge). */
@@ -1228,8 +1274,14 @@ export function computePersonHistory(
         ({ items: [], hidden: [], placesPending: false, placesMissing: false, hasPlaces: false, state });
     if (!person) return empty({ kind: 'noPlace' });
     const points = computePersonLifeline(data, personId);
-    const residence = residencePoints(points, person.birthPlace);
-    if (!residence.length) return empty({ kind: 'noPlace' });
+    let residence = residencePoints(points, person.birthPlace);
+    // No place of the own: the parents' places within the person's life; none either: no place.
+    const parents = !residence.length && env.parents !== false ? parentResidences(env.parentsData ?? data, person) : [];
+    if (!residence.length) {
+        if (!parents.length) return empty({ kind: 'noPlace' });
+        residence = parents.flat();
+    }
+    const byParents = parents.length > 0;
 
     const { birth, death, lo, hi } = lifeBounds(person, points);
     const hiddenList = effectiveHidden(p, env.queue ?? []);
@@ -1267,7 +1319,7 @@ export function computePersonHistory(
     const yearPlaces = new Map<number, string[]>();
     const lived = (y: number) => {
         let v = yearPlaces.get(y);
-        if (!v) { v = placesInYear(residence, y).map(placeKey); yearPlaces.set(y, v); }
+        if (!v) { v = (byParents ? parentsPlacesInYear(parents, y) : placesInYear(residence, y)).map(placeKey); yearPlaces.set(y, v); }
         return v;
     };
     const byEvent = new Map<string, { ev: HistoryEvent; place: string; key: string }[]>();
@@ -1292,6 +1344,7 @@ export function computePersonHistory(
             if (c.ev.to !== undefined && c.ev.to > c.ev.from) item.yearLabel = `${c.ev.from}–${c.ev.to}`;
             const tip = pickHistoryText(c.ev.tip?.text, lang, p.lang);
             if (tip) { item.tip = tip.text; item.tipLang = tip.lang; }
+            if (byParents) item.byParents = true;
             return item;
         };
         const open = list.find(c => !hidingFor(hiddenList, p, c.ev, c.key, person));
@@ -1321,7 +1374,7 @@ export function computePersonHistory(
     }
 
     const state = cardState(p, env, { items: items.length, hidden: hidden.length, placesPending, placesMissing, kindOff: kindOff > 0 });
-    return { items, hidden, placesPending, placesMissing, hasPlaces: true, state };
+    return { items, hidden, placesPending, placesMissing, hasPlaces: true, ...(byParents ? { byParents: true as const } : {}), state };
 }
 
 // ─── The Timeline's history row (spec 121 §0) ──────────────────────────────
@@ -1367,6 +1420,11 @@ export interface TimelineHistoryEnv {
     kinds?: HistoryKinds;
     /** The persons' residences by id, kept by the caller while the data stays (filled here). */
     residences?: Map<string, PersonResidence>;
+    /**
+     * A person with no place of the own takes the parents' places (the
+     * person's detail; the history row of the whole axis does not).
+     */
+    parents?: boolean;
 }
 
 export interface TimelineHistoryComputed {
@@ -1376,6 +1434,10 @@ export interface TimelineHistoryComputed {
     local: Map<string, TimelineLocalItem[]>;
     /** The regions of the row's events, the most events first (the options' list). */
     regionList: { id: string; name: string; count: number }[];
+    /** The persons whose events come through the parents' places (`parents` on). */
+    byParents: Set<string>;
+    /** The persons with no place to go by: none of the own (nor, with `parents`, of the parents). */
+    noPlace: Set<string>;
 }
 
 /**
@@ -1423,6 +1485,8 @@ export function computeTimelineHistory(
     const residences = env.residences ?? new Map<string, PersonResidence>();
     const row = new Map<string, { ev: HistoryEvent; persons: string[] }>();
     const local = new Map<string, TimelineLocalItem[]>();
+    const byParents = new Set<string>();
+    const noPlace = new Set<string>();
     const placeEvents = new Map<string, Set<string>>();
     const eventsOf = (key: string): Set<string> => {
         let set = placeEvents.get(key);
@@ -1435,8 +1499,15 @@ export function computeTimelineHistory(
         if (!person || person.isPlaceholder) continue;
         let res = residences.get(pid);
         if (!res) { res = personResidence(data, pid); residences.set(pid, res); }
-        const { residence, lo, hi } = res;
-        if (!residence.length) continue;
+        const { lo, hi } = res;
+        let residence = res.residence;
+        // No place of the own: the parents' places (only when asked), else nothing to go by.
+        const parents = !residence.length && env.parents ? parentResidences(data, person) : [];
+        if (!residence.length) {
+            if (!parents.length) { noPlace.add(pid); continue; }
+            residence = parents.flat();
+            byParents.add(pid);
+        }
 
         // The person's places matched to the payload, each key with the tree's spellings that lead to it.
         const keys = new Map<string, string[]>();
@@ -1454,7 +1525,7 @@ export function computeTimelineHistory(
         const yearPlaces = new Map<number, string[]>();
         const lived = (y: number): string[] => {
             let v = yearPlaces.get(y);
-            if (!v) { v = placesInYear(residence, y).map(keyOf); yearPlaces.set(y, v); }
+            if (!v) { v = (parents.length ? parentsPlacesInYear(parents, y) : placesInYear(residence, y)).map(keyOf); yearPlaces.set(y, v); }
             return v;
         };
         // The first year of the event the person lived in the place (within the life), or null.
@@ -1536,7 +1607,40 @@ export function computeTimelineHistory(
     for (const list of local.values()) list.sort((a, b) => a.year - b.year || order.get(a.id)! - order.get(b.id)!);
     const regionList = [...counts].map(([id, c]) => ({ id, ...c }))
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    return { events, local, regionList };
+    return { events, local, regionList, byParents, noPlace };
+}
+
+/** What the person's detail on the Timeline takes from the axis's history options. */
+export interface TimelineDetailHistoryEnv extends Omit<TimelineHistoryEnv, 'parents'> {
+    /** The axis's kind filter (spec 121 §5); its region filter is never passed: the detail goes by the person. */
+    axisKinds?: readonly string[];
+    /** The local history "on the life lines" is on. */
+    local?: boolean;
+}
+
+/**
+ * The history of one person's detail on the Timeline (Milan 4 Dec 2026): the
+ * events that concern the person — of the places the person lived in, in the
+ * years lived there, as the card picks them; with no place of the own, the
+ * parents' places (`by: 'parents'`); with none either, `by: 'noPlace'` alone.
+ * The axis's kind filter applies, its region filter does not (an axis
+ * narrowed to one country keeps the detail of a person of another); the
+ * local history only with the option "on the life lines". Pure.
+ */
+export function computeTimelineDetailHistory(
+    data: StromData, personId: string, p: HistoryPayload, lang: Language, env: TimelineDetailHistoryEnv = {},
+): TimelineDetailHistoryInput {
+    const { axisKinds, local: localOn, ...rest } = env;
+    const r = computeTimelineHistory(data, [personId], p, lang, { ...rest, parents: true });
+    if (r.noPlace.has(personId)) return { by: 'noPlace' };
+    const kinds = axisKinds ? new Set<string>(axisKinds) : null;
+    const events = r.events.filter(e => !kinds || kinds.has(e.kind));
+    const local = localOn ? (r.local.get(personId) ?? []).filter(e => !kinds || kinds.has(e.kind)) : [];
+    return {
+        events,
+        ...(local.length ? { local } : {}),
+        ...(r.byParents.has(personId) ? { by: 'parents' as const } : {}),
+    };
 }
 
 /**

@@ -319,6 +319,8 @@ export const historyCardMethods = uiModule({
             + `<span class="pm-lifeline-desc">${esc(text)}${extra}</span></div>`;
         const st = history.state;
         const find = this.lifelineHistoryFindRow(history.find ?? [], stateRow, !!history.placeRow);
+        // No place of the own: the events come through the parents' places (Milan 4 Dec 2026).
+        if (history.byParents && st.kind !== 'noPlace') tail += stateRow(h.byParentsNote);
         switch (st.kind) {
             case 'events': if (st.somePending) tail += find || stateRow(h.stateSomePending); break;
             case 'noPlace': tail += stateRow(h.stateNoPlace); break;

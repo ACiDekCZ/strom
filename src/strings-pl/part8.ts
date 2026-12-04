@@ -106,7 +106,9 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         hiddenEmpty: 'W tym drzewie nic nie jest ukryte.',
         stateSearching: 'Badanie jeszcze szuka wydarzeń do miejsc tego drzewa.',
         stateNone: 'Dla miejsc tej osoby badanie nie znalazło żadnych wydarzeń.',
-        stateNoPlace: 'Bez miejsca z rokiem nie można przypisać osobie wydarzeń epoki.',
+        stateNoPlace: 'Ani ta osoba, ani jej rodzice nie mają w danych miejsca z rokiem; historii według miejsc nie da się wybrać.',
+        byParents: 'według miejsc rodziców',
+        byParentsNote: 'Ta osoba nie ma w danych miejsca z rokiem; historia według miejsc rodziców.',
         // Local history management (#history-modal, spec 1028 part A).
         manage: 'Historia miejsc',
         manageOpen: 'Zarządzaj historią miejsc',

@@ -378,7 +378,7 @@ test.describe('History in the life timeline: the person card', () => {
         await openCard(page, 'Anna');
         await expect(chip(page)).toBeVisible();
         const state = body(page).locator('.k-historyState');
-        await expect(state).toHaveText('Without a place with a year, no events of the time can be matched to this person.');
+        await expect(state).toHaveText('Neither this person nor the parents have a place with a year in the data; no history can be chosen by place.');
         await expect(historyRows(page)).toHaveCount(0);
     });
 

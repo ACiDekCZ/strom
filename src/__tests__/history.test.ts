@@ -181,7 +181,9 @@ describe('where a person lived', () => {
         expect(placesInYear(pts, 1854)).toEqual(['Lhota']);     // 16 vs 16 → earlier
         expect(placesInYear(pts, 1855)).toEqual(['Horní Lhota']);
         expect(placesInYear(pts, 1830)).toEqual(['Lhota']);
-        expect(placesInYear(pts, 1950)).toEqual(['Lhotka']);
+        // After the death (the last point) only LIVED_MARGIN years; the life's bounds cut it anyway.
+        expect(placesInYear(pts, 1905)).toEqual(['Lhotka']);
+        expect(placesInYear(pts, 1950)).toEqual([]);
     });
     it('a year right on a move gives both places', () => {
         expect(placesInYear(pts, 1870)).toEqual(['Lhota', 'Horní Lhota']);
@@ -558,7 +560,7 @@ describe('history manager payload (1028)', () => {
     });
 
     it('hides a whole region and an event in the whole tree', () => {
-        const anna = person('anna', { birthDate: '1838', birthPlace: 'Lhota', deathDate: '1890' });
+        const anna = person('anna', { birthDate: '1838', birthPlace: 'Lhota', deathDate: '1890', deathPlace: 'Lhota' });
         const d = data([anna]);
         const base = {
             events: [regionEvent('cz-bohemia-0001', 1866), regionEvent('cz-bohemia-0002', 1870), localEvent('L0001', 1866)],
