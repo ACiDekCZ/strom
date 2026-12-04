@@ -30,6 +30,7 @@ import { satelliteResearchMenu, WIN_RESEARCH_PREFIX } from '../windows/window-re
 import { isBulkBubbleOpen, runBulkFamily } from './bulk-family-ui.js';
 import { personListMenuRows } from './person-list-add.js';
 import { canGiftTree, giftMenuMeta } from './gift-tree-ui.js';
+import type { FanMenuSpec } from './fan-view.js';
 
 /** The menu action of a row that moves the view to a child drawn elsewhere (+ the child's id). */
 const CHILD_ELSEWHERE_ACTION = 'child-elsewhere:';
@@ -604,6 +605,24 @@ export const contextMenuMethods = uiModule({
         if (items.length !== 1 || items[0].action !== 'research-knows') return items;
         const signals = TreeRenderer.cardSignalsFor(personId);
         return signals && (signals.conflicts > 0 || signals.question) ? [] : items;
+    },
+
+    /**
+     * The Fan's "Select ›" (spec 166 N7): the rows of the tree's person menu
+     * (selectionMenuRows, spec 098 §2, spec 164 §8) with their actions, the
+     * same code: the flyout's rows and "Clear the selection" after it.
+     */
+    fanSelectionMenuItems(personId: PersonId): FanMenuSpec['items'] {
+        const { index, labels } = rodIndex();
+        const run = (action: string) => () => this.runPersonMenuAction(personId, action);
+        return selectionMenuRows(index, labels, personId, getSelection().ref).map(a => ({
+            id: a.action === SELECT_CLEAR_ACTION ? 'select-clear' as const : 'select' as const,
+            label: a.label,
+            run: run(a.action),
+            ...(a.submenu ? {
+                submenu: a.submenu.map(r => ({ label: r.label, run: run(r.action), ...(r.meta ? { meta: r.meta } : {}), ...(r.divider ? { divider: true } : {}) })),
+            } : {}),
+        }));
     },
 
     /** Run a person menu action (shared by context menu + bottom sheet). */

@@ -7916,6 +7916,7 @@ class TreeRendererClass {
                 },
                 pinnedCenter: () => getUI().liveFollowPinned?.() ?? null,
                 menuExtra: (id, isCentre) => getUI().fanFollowMenuItems?.(id, isCentre) ?? [],
+                selectMenu: id => getUI().fanSelectionMenuItems?.(id) ?? [],
                 unpinCenter: () => getUI().unpinFanCenter?.(),
                 homeChanged: () => updateDefaultFocusButtons(),
                 menuClosed: () => getUI().fanFollowMenuClosed?.(),
@@ -7928,7 +7929,13 @@ class TreeRendererClass {
                 personDetail: id => (DataManager.isBrowse() ? getUI().showPersonReadDetail(id, null) : getUI().runPersonMenuAction(id, 'edit')),
                 personPage: id => getUI().runPersonMenuAction(id, 'page'),
                 menuSheet: (menu, onClose) => getUI().presentMenuSheet(menu.title, [
-                    { rows: menu.items.map(it => ({ label: it.label, run: it.run, id: `fan-menu-${it.id}` })) },
+                    {
+                        rows: menu.items.map(it => ({
+                            label: it.label, run: it.run, id: `fan-menu-${it.id}`,
+                            // "Select ›" (spec 166 N7): its rows on a second page of the sheet, as the tree's person sheet.
+                            ...(it.submenu ? { page: { title: it.label, rows: it.submenu.map(r => ({ label: r.label, run: r.run, ...(r.meta ? { value: r.meta } : {}) })) } } : {}),
+                        })),
+                    },
                     { divider: true, rows: [{ label: strings.fan.menuCancel, run: () => { /* closes */ }, id: 'fan-menu-cancel' }] },
                 ], { subtitle: menu.sub, overlayClass: 'fan-menu-sheet', onClose }),
                 hideMenuSheet: () => getUI().hideBottomSheet(),

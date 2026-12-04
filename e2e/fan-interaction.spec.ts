@@ -47,6 +47,12 @@ async function openSampleFan(page: Page): Promise<void> {
 const focusDisc = (page: Page) => page.locator('#fan-chart [data-fan-key="f"]');
 const pill = (page: Page) => page.locator('#fan-origin-pill');
 
+/** The main window's selection as its tree remembers it. */
+const selRef = (page: Page) => page.evaluate(() => {
+    const S = window.Strom;
+    return (S.SettingsManager.getSelectionForTree(S.DataManager.getCurrentTreeId()) as { ref: Record<string, unknown> } | null)?.ref ?? null;
+});
+
 /** A screen point inside a sector (by its key), clear of its labels. */
 async function keyPoint(page: Page, key: string): Promise<{ x: number; y: number }> {
     const p = await page.evaluate((k) => {
@@ -203,7 +209,7 @@ test('fan: the right click menu re-centres, opens the detail and the page; Esc p
     await expect(menu).toBeVisible();
     await expect(menu.locator('.fan-menu-head')).toContainText('Rosa Brakel');
     await expect(menu.locator('.fan-menu-head')).toContainText('no. 3');
-    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Re-centreEnter', 'Person details', 'Person page']);
+    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Re-centreEnter', 'Person details', 'Person page', 'Select›']);
     // At the cursor (+10 px).
     const left = await menu.evaluate(el => parseFloat(el.style.left));
     expect(Math.abs(left - (p.x + 10))).toBeLessThan(2);
@@ -226,7 +232,7 @@ test('fan: the right click menu re-centres, opens the detail and the page; Esc p
     // The focus disc has no "Re-centre"; a click outside closes the menu without a tap.
     p = await keyPoint(page, 'f');
     await page.mouse.click(p.x, p.y, { button: 'right' });
-    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Person details', 'Person page']);
+    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Person details', 'Person page', 'Select›']);
     await expect(menu.locator('.fan-menu-head')).toContainText('no. 1');
     const a2 = await keyPoint(page, 'a2');
     await page.mouse.click(a2.x, a2.y);
@@ -251,7 +257,7 @@ test('fan: a left click opens the menu at the cursor with Re-centre preselected;
     await expect(menu).toBeVisible();
     await expect(menu.locator('.fan-menu-name')).toHaveText('Rosa Brakel');
     await expect(menu.locator('.fan-menu-sub')).toHaveText('mother · no. 3');
-    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Re-centreEnter', 'Person details', 'Person page']);
+    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Re-centreEnter', 'Person details', 'Person page', 'Select›']);
     await expect(menu.locator('[data-fan-menu="recenter"]')).toBeFocused();
     // Preselected is seen too (not only after a key).
     expect(await menu.locator('[data-fan-menu="recenter"]').evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
@@ -292,7 +298,7 @@ test('fan: a left click opens the menu at the cursor with Re-centre preselected;
     p = await keyPoint(page, 'f');
     await page.mouse.click(p.x, p.y);
     await expect(menu.locator('.fan-menu-name')).toHaveText('Rosa Brakel');
-    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Back: Oskar VeldenEnter', 'Person details', 'Person page']);
+    await expect(menu.locator('[role="menuitem"]')).toHaveText(['Back: Oskar VeldenEnter', 'Person details', 'Person page', 'Select›']);
     await expect(menu.locator('[data-fan-menu="back"]')).toBeFocused();
     await menu.locator('[data-fan-menu="back"]').click();
     await expect(focusDisc(page)).toContainText('Oskar');
@@ -441,6 +447,51 @@ test('fan: with reduced motion the fans swap at once (1031)', async ({ page }) =
     await expect(focusDisc(page)).toContainText('Johan');
 });
 
+test('fan: Select › of a sector\'s menu has the tree\'s rows; Family selects the person\'s family, Clear the selection then stands below it (spec 166 N7)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openImplexFan(page);
+    const menu = page.locator('.fan-menu:not(.fan-submenu)');
+    const flyout = page.locator('.fan-submenu');
+
+    let p = await keyPoint(page, 'a3');
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    const select = menu.locator('[data-fan-menu="select"]');
+    await expect(select).toHaveAttribute('aria-haspopup', 'menu');
+    // The keys: → opens the flyout on its first row, ← closes it back onto "Select".
+    await select.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(flyout).toBeVisible();
+    await expect(select).toHaveAttribute('aria-expanded', 'true');
+    await expect(flyout.locator('[role="menuitem"]').first()).toBeFocused();
+    // The same rows as the tree's person menu: family lines, ancestors, descendants, the person's family with its count.
+    await expect(flyout.locator('[role="menuitem"]')).toContainText(['Ancestors', 'Descendants', 'Family']);
+    await expect(flyout.locator('[role="menuitem"]').last()).toContainText('5');
+    // Beside the menu, inside the window.
+    const mb = (await menu.boundingBox())!, fb = (await flyout.boundingBox())!;
+    expect(fb.x >= mb.x + mb.width || fb.x + fb.width <= mb.x).toBe(true);
+    expect(fb.x + fb.width).toBeLessThanOrEqual(1440);
+    await page.keyboard.press('ArrowLeft');
+    await expect(flyout).toHaveCount(0);
+    await expect(select).toBeFocused();
+    await expect(menu).toBeVisible();
+
+    // A click opens it again; Family selects Rosa's family and closes both.
+    await select.click();
+    await flyout.locator('[role="menuitem"]', { hasText: 'Family' }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(flyout).toHaveCount(0);
+    expect(await selRef(page)).toEqual({ kind: 'family', personId: 'rosa' });
+
+    // Rosa in the selection: "Clear the selection" after Select ›.
+    p = await keyPoint(page, 'a3');
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    const clear = menu.locator('[data-fan-menu="select-clear"]');
+    await expect(clear).toBeVisible();
+    await clear.click();
+    await expect(menu).toHaveCount(0);
+    expect(await selRef(page)).toBeNull();
+});
+
 test.describe('phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -465,7 +516,7 @@ test.describe('phone', () => {
         await expect(page.locator('.fan-menu')).toHaveCount(0);
         await expect(sheet.locator('.bottom-sheet-menu-title')).toHaveText('Emil Velden');
         await expect(sheet.locator('.bottom-sheet-menu-sub')).toContainText('father');
-        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Re-centre', 'Person details', 'Person page', 'Cancel']);
+        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Re-centre', 'Person details', 'Person page', 'Select›', 'Cancel']);
         await sheet.locator('#fan-menu-cancel').click();
         await expect(sheet).toHaveCount(0);
         await page.waitForTimeout(400);
@@ -481,9 +532,23 @@ test.describe('phone', () => {
         await page.waitForTimeout(500);
         p = await keyPoint(page, 'f');
         await page.touchscreen.tap(p.x, p.y);
-        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Back: Oskar Velden', 'Person details', 'Person page', 'Cancel']);
+        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Back: Oskar Velden', 'Person details', 'Person page', 'Select›', 'Cancel']);
         await page.locator('#fan-menu-back').click();
         await expect(focusDisc(page)).toContainText('Oskar');
+    });
+
+    test('fan: Select › on the sheet opens its second page; Family there selects the person\'s family (spec 166 N7)', async ({ page }) => {
+        await openImplexFan(page);
+        const sheet = page.locator('.fan-menu-sheet .bottom-sheet');
+        const p = await keyPoint(page, 'a3');
+        await page.touchscreen.tap(p.x, p.y);
+        await expect(sheet).toBeVisible();
+        await sheet.locator('#fan-menu-select').click();
+        const sub = sheet.locator('.bottom-sheet-subpage');
+        await expect(sub).toBeVisible();
+        await sub.getByRole('menuitem', { name: /Family/ }).click();
+        await expect(sheet).toHaveCount(0);
+        expect(await selRef(page)).toEqual({ kind: 'family', personId: 'rosa' });
     });
 
     test('fan: a long press opens the sector sheet; Details and Page open the person (1031)', async ({ page }) => {
@@ -492,7 +557,7 @@ test.describe('phone', () => {
         const sheet = page.locator('.fan-menu-sheet .bottom-sheet');
         await expect(sheet.locator('.bottom-sheet-menu-title')).toHaveText('Emil Velden');
         await expect(sheet.locator('.bottom-sheet-menu-sub')).toContainText('no. 2');
-        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Re-centre', 'Person details', 'Person page', 'Cancel']);
+        await expect(sheet.locator('.bottom-sheet-item')).toHaveText(['Re-centre', 'Person details', 'Person page', 'Select›', 'Cancel']);
         await expect(page.locator('.fan-press-ring')).toBeVisible();
 
         await sheet.locator('#fan-menu-cancel').click();

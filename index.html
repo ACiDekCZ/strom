@@ -15921,6 +15921,10 @@
         .fan-menu .context-menu-item > span { min-width: 0; overflow-wrap: anywhere; }
         /* The item with the focus is marked after a click too (spec 158: Re-centre preselected, Enter runs it); the pointer moves the focus. */
         .fan-menu .context-menu-item:focus { background: var(--hover-bg); }
+        /* "Select ›" (spec 166 N7): the row tinted while its flyout is open; the flyout above the menu, scrolling when long. */
+        .fan-menu .context-menu-item.submenu-open { background: var(--surface-2); }
+        .fan-menu .context-menu-item .menu-item-chev { margin-left: 10px; }
+        .context-menu.fan-submenu { z-index: 301; overflow-y: auto; }
         /* Keys: one sector in the tab order; its outline instead of the browser's ring. */
         #fan-chart [data-fan-key]:focus { outline: none; }
         #fan-chart .fan-key-ring { stroke: var(--primary); stroke-width: 2.5px; }

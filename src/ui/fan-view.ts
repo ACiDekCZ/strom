@@ -144,6 +144,11 @@ export interface FanViewHost {
     pinnedCenter?(): PersonId | null;
     /** Extra items of a person's menu (pin / release the centre while following), after re-centring. */
     menuExtra?(id: PersonId, isCentre: boolean): Array<{ id: FanMenuItemId; label: string; run: () => void }>;
+    /**
+     * "Select ›" of a person (spec 166 N7): the tree's own rows (family lines, ancestors, descendants, the person's
+     * family, spec 164 §8) as its flyout, and "Clear the selection" when the person is in it; none: not offered.
+     */
+    selectMenu?(id: PersonId): FanMenuSpec['items'];
     /** "Release" on the pinned centre's label. */
     unpinCenter?(): void;
     /** The centre shown or its pin changed: ⌂ "Focus default person" takes its state again (spec 111 §7). */
@@ -176,10 +181,18 @@ export interface FanMenuSpec {
     title: string;
     /** Years and the number ("1781–1840 · no. 6"). */
     sub: string;
-    items: Array<{ id: FanMenuItemId; label: string; kbd?: string; run: () => void }>;
+    items: Array<{ id: FanMenuItemId; label: string; kbd?: string; run: () => void; submenu?: FanMenuSubItem[] }>;
 }
 
-export type FanMenuItemId = 'recenter' | 'back' | 'pin' | 'unpin' | 'detail' | 'page' | 'rod' | 'first' | 'add';
+/** A row of an item's second level ("Select ›"): a quiet count at its end, a divider before it. */
+export interface FanMenuSubItem {
+    label: string;
+    meta?: string;
+    divider?: boolean;
+    run: () => void;
+}
+
+export type FanMenuItemId = 'recenter' | 'back' | 'pin' | 'unpin' | 'detail' | 'page' | 'select' | 'select-clear' | 'rod' | 'first' | 'add';
 
 /**
  * The re-centring swap: a short cross-fade without any change of size, the
@@ -1033,6 +1046,8 @@ export class FanViewController {
             items.push(...(this.host.menuExtra?.(pid, kind === 'focus') ?? []));
             items.push({ id: 'detail', label: S.personDetail, run: () => this.host.personDetail(pid) });
             items.push({ id: 'page', label: S.personPage, run: () => this.host.personPage(pid) });
+            // "Select ›" as in the tree's person menu (spec 166 N7), the person's family among it (spec 164).
+            items.push(...(this.host.selectMenu?.(pid) ?? []));
             const rod = this.rodMenuItem(pid);
             if (rod) items.push(rod);
             const first = el.getAttribute('data-fan-repeat-of');
@@ -1109,10 +1124,12 @@ export class FanViewController {
     private showContextMenu(spec: FanMenuSpec, at: { x: number; y: number }): void {
         const menu = openFanContextMenu(spec, at, {
             esc: this.host.esc,
-            run: (i) => {
+            run: (i, sub) => {
                 const it = spec.items[i];
+                const chosen = sub === undefined ? it : it.submenu?.[sub];
+                if (!chosen) return;
                 this.closeMenu(it.id !== 'detail' && it.id !== 'page' && it.id !== 'add');
-                it.run();
+                chosen.run();
             },
             dismiss: (refocus, target) => {
                 // A press on the fan closes the menu, and is no tap of its own (spec 158 K1.4).
