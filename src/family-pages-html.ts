@@ -19,6 +19,7 @@ import { formatFlexDate, yearOf } from './dates.js';
 import { marriageOrder } from './marriage-order.js';
 import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
+import { surnameKey } from './surnames.js';
 import { shownCitationsOn } from './citation-order.js';
 import { shownNameOrEmpty, shownNameParts, shownSurnameIsBirth } from './person-name.js';
 import { buildBookModel, BookModel } from './book-model.js';
@@ -1488,6 +1489,21 @@ function foldRowHtml(r: Render, id: string, head: string, people: readonly Perso
     return `<details class="sp-ix-more"${id ? ` id="${esc(id)}"` : ''} open><summary class="sp-ix-sum">${head}</summary><ul class="sp-ix-sub">${sub}</ul></details>`;
 }
 
+/**
+ * A spelling of a lineage's name only protected living people carry (spec 166 K1.5): the forms come from the
+ * lineages worked out on the tree before protection, so such a form would name them where their surname is
+ * hidden ("Initials", "Hide names"). A form of the tree's spelling groups or one another member carries stays.
+ */
+function protectedOnlyForm(r: Render, rod: Rod, form: string): boolean {
+    const prot = r.set.protectedTree;
+    if (prot.privacy === 'full' || prot.privacy === 'minimal') return false;
+    const key = surnameKey(form);
+    const whole = prot.lineages.data;
+    if ((whole.surnameVariants ?? []).some(g => g.some(n => surnameKey(n) === key))) return false;
+    const carriers = rod.memberIds.filter(id => surnameKey(whole.persons[id]?.lastName ?? '') === key);
+    return carriers.length > 0 && carriers.every(id => isProtectedPerson(prot, id));
+}
+
 /** Surnames: a row per lineage with its forms, then the birth surnames of those who married in. */
 function surnamesIndexHtml(r: Render): string {
     const { set, S } = r;
@@ -1504,7 +1520,8 @@ function surnamesIndexHtml(r: Render): string {
         const n = rod.memberIds.filter(id => inSel.has(id) && realIn(tree, id) && !(whole && isProtectedPerson(set.protectedTree, id))).length;
         if (!n) return '';
         const nf = label ? rodNameForms(rod, tree) : { forms: [], feminine: [] };
-        const forms = nf.forms.length ? nf.forms.join(' · ') : label || F.rodGeneric;
+        const shownForms = nf.forms.filter((f, i) => i === 0 || !protectedOnlyForm(r, rod, f));
+        const forms = shownForms.length ? shownForms.join(' · ') : label || F.rodGeneric;
         const fem = nf.feminine.length ? ` <span class="sp-ix-y">${esc(F.feminine(nf.feminine.join(', ')))}</span>` : '';
         return `<li class="sp-ix-row">${rodLinkHtml(r, rid, `<span class="sp-ix-n">${esc(forms)}</span>`)}${fem}`
             + ` <span class="sp-ix-t">${esc(`${F.rodRef(label || F.rodGeneric)} · ${F.nPersons(n)}`)}</span></li>`;
