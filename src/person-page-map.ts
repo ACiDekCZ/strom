@@ -30,6 +30,7 @@ import { placeKey, MAP_KINDS, lifeEventKind, coupleEventKind, type MapKind } fro
 import { KIND_MARK } from './map-bubble.js';
 import { yearOf, yearFraction, parseFlexDate } from './dates.js';
 import { isLivingPerson } from './privacy.js';
+import { shownNameOrEmpty } from './person-name.js';
 import { lifeEventLabel, coupleEventLabelIn } from './person-sources.js';
 import {
     mercator, unmercator, outlinePaths, outlineResolution, outlineLengthInView, viewBounds, linesPath, ringsPath, lengthInView,
@@ -296,8 +297,9 @@ export function rodPlacePointSize(people: number): number {
     return Math.round(Math.min(40, 18 + 4 * Math.sqrt(Math.max(1, people))));
 }
 
+/** A relative's name as every name is shown (person-name.ts: married surname, primary name, titles; spec 166 B-N10). */
 function personName(p: Person): string {
-    return `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim();
+    return shownNameOrEmpty(p);
 }
 
 // ─── Plan (pure geometry) ───────────────────────────────────────────────────

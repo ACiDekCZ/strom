@@ -18,7 +18,7 @@ import { formatFlexDate, lifeYears, parseFlexDate, shownYear, yearOf } from './d
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { sortCoupleEvents } from './events.js';
 import { CitationRef, shownCitationsOn } from './citation-order.js';
-import { shownNameOrEmpty } from './person-name.js';
+import { shownGivenOrSurname, shownNameOrEmpty } from './person-name.js';
 import { feminineFormIn, isGapOnlyName } from './surnames.js';
 import { INDEX_UNCERTAIN, TRANSCRIPTION_GAP, indexLetter, orderIndexKeys } from './family-pages.js';
 import { safeHttpUrl } from './validation.js';
@@ -300,12 +300,12 @@ function couple(ctx: BookCtx, u: Partnership): PersonId[] {
     return ids.sort((a, b) => (ctx.tree.persons[a].gender === 'female' ? 1 : 0) - (ctx.tree.persons[b].gender === 'female' ? 1 : 0));
 }
 
-/** "{first name} and {first name}" from the protected tree, escaped (the book window's side contents). */
+/** "{first name} and {first name}" from the protected tree, escaped (the book window's side contents): the shown given names (spec 166 C20). */
 export function pairFirstNames(ctx: BookCtx, u: Partnership): string {
     const ids = couple(ctx, u);
     const first = (id: PersonId): string => {
         const p = ctx.tree.persons[id];
-        return esc(p?.firstName?.trim() || p?.lastName?.trim() || '?');
+        return esc(p ? shownGivenOrSurname(p) : '?');
     };
     return ids.length ? ids.map(first).join(` ${esc(T(ctx).book.and)} `) : '?';
 }
@@ -441,7 +441,7 @@ export function rodLineageHtml(rod: Rod, ctx: BookCtx, opts: { breakBefore?: boo
             .filter((u): u is Partnership => !!u);
         if (!own.length && diedYoung(p)) {
             const parent = index.lineParent.get(id) ?? null;
-            const item = `${esc(p.firstName?.trim() || shownNameOrEmpty(p) || '?')} ${years}`;
+            const item = `${esc(shownGivenOrSurname(p))} ${years}`;
             if (young && young.parent === parent && young.gen === gen) young.items.push(item);
             else { flushYoung(); young = { gen, parent, items: [item] }; }
             continue;
@@ -871,7 +871,27 @@ function chapterRefsOf(ctx: BookCtx, id: PersonId): string {
     return all.map(n => own.includes(n) ? `<b>${link(ctx, { chapter: n }, String(n))}</b>` : link(ctx, { chapter: n }, String(n))).join(', ');
 }
 
-/** The index of people (§5.10): birth surnames, married-name cross-references, chapters (own family bold). */
+/**
+ * BOOK_INDEX_BY_BIRTH_SURNAME (spec 166 C20): the book's index of people
+ * lists everyone under the BIRTH surname and the given name of birth,
+ * whatever Settings → Surname display shows elsewhere; a married surname is a
+ * note after it ("provd. Nováková", "dříve …" for a person back at her birth
+ * surname) and a cross-reference of its own ("Nováková Marie → Dvořáková
+ * Marie"). Deliberate: a reader looks a woman up under the name she was born
+ * with, as registers and indexes of genealogy do, and a married name still
+ * finds her through the cross-reference. Every other place of the book names
+ * people as shownName does.
+ */
+export const BOOK_INDEX_BY_BIRTH_SURNAME = true;
+
+/** A person's entry name in the book's index: birth surname first (BOOK_INDEX_BY_BIRTH_SURNAME), plain text. */
+export function bookIndexName(p: Pick<Person, 'firstName' | 'lastName'>): { surname: string; given: string; name: string } {
+    const surname = p.lastName?.trim() ?? '';
+    const given = p.firstName?.trim() ?? '';
+    return { surname, given, name: [surname, given].filter(Boolean).join(' ') || '?' };
+}
+
+/** The index of people (§5.10): birth surnames (BOOK_INDEX_BY_BIRTH_SURNAME), married-name cross-references, chapters (own family bold). */
 export function indexHtml(ctx: BookCtx): string {
     const B = T(ctx).book;
     // The letters as the tree pages' index has them (1102): Czech "Ch" its own, a surname starting with an
@@ -884,9 +904,7 @@ export function indexHtml(ctx: BookCtx): string {
     for (const id of ctx.model.personIds) {
         const p = person(ctx, id);
         if (!p || p.isPlaceholder) continue;
-        const last = p.lastName?.trim() ?? '';
-        const first = p.firstName?.trim() ?? '';
-        const name = [last, first].filter(Boolean).join(' ') || '?';
+        const { surname: last, given: first, name } = bookIndexName(p);
         const married = p.marriedSurname?.trim();
         const marriedNote = married && married !== last ? `, ${(p.primaryName === 'birth' ? B.indexFormer : B.indexMarried)(married)}` : '';
         const years = bookYears(p);

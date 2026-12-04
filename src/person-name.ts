@@ -38,6 +38,7 @@
 import { Person, SurnameDisplay } from './types.js';
 import { SettingsManager } from './settings.js';
 import { strings } from './strings.js';
+import { personInitials } from './initials.js';
 
 type Named = Pick<Person, 'firstName' | 'lastName' | 'titleBefore' | 'titleAfter' | 'marriedSurname' | 'primaryName'>
     & Partial<Pick<Person, 'marriedFirstName'>> & { isPlaceholder?: boolean };
@@ -145,6 +146,25 @@ export function shownNameFull(person: Named, emptyGiven = '', show = titlesShown
 export function shownNameOrEmpty(person: Named, show = titlesShown(), display = surnameDisplay()): string {
     const { given, surname } = shownNameParts(person, '', show, display);
     return `${given} ${surname}`.trim();
+}
+
+/**
+ * The initials of a portrait as the cards draw them: the given name and the
+ * shown surname (a married woman's married one by Settings, spec 166 C20),
+ * '' for none.
+ */
+export function shownInitials(person: Named, display = surnameDisplay()): string {
+    return personInitials(person.firstName, shownNameParts(person, '', false, display).surname);
+}
+
+/**
+ * The given names a name shows, titles aside ("Jana Kateřina" with her
+ * married name's own given names), else its shown surname, else '?': a couple
+ * named by first names ("Josef and Anna").
+ */
+export function shownGivenOrSurname(person: Named, display = surnameDisplay()): string {
+    const { given, surname } = shownNameParts(person, '', false, display);
+    return given.trim() || surname.trim() || '?';
 }
 
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, c =>

@@ -12,6 +12,8 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { PersonId } from '../types.js';
+import { lifeYears } from '../dates.js';
+import { shownNameOrEmpty } from '../person-name.js';
 import { sha256OfBlob } from '../sha256.js';
 import { originalTargets, mediaReplyId } from '../originals.js';
 import { parseLiveBridge, withAppVersion, researchSchemeUrl, sanitizeLiveStatus, BATCH_KEPT_FEATURE, INTAKE_AUTO_FEATURE, researchLinkMark, researchDeviceState, parseDeviceBridge } from '../research-link.js';
@@ -362,12 +364,10 @@ export const batchMethods = uiModule({
         const held = TreeManager.findTreeByResearchId(researchId);
         if (!held || DataManager.getCurrentTreeId() !== held.id) return null;
         const data = DataManager.getData();
-        const year = (d?: string): string => /\b(\d{3,4})\b/.exec(d ?? '')?.[1] ?? '';
+        // The years with their uncertainty and the name as shown (spec 166 C19, C20), as the tree's other lists.
         return filterAndSort(q, Object.values(data.persons).filter(p => !p.isPlaceholder && !!p.refn), data).slice(0, 8).map(p => {
-            const b = year(p.birthDate);
-            const dd = year(p.deathDate);
-            const span = b && dd ? `${b}–${dd}` : b ? `*${b}` : dd ? `†${dd}` : '';
-            return { id: p.refn!, name: `${p.firstName} ${p.lastName}`.trim(), ...(span ? { span } : {}), ...(p.birthPlace ? { place: p.birthPlace } : {}) };
+            const span = lifeYears(p.birthDate, p.deathDate);
+            return { id: p.refn!, name: shownNameOrEmpty(p), ...(span ? { span } : {}), ...(p.birthPlace ? { place: p.birthPlace } : {}) };
         });
     },
 

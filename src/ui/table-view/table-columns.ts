@@ -12,7 +12,7 @@ import type { EventParticipant, LifeEvent, LifeEventType, ParticipantRole, Partn
 import { parentSlots, partnershipSourceIds, personSourceIds } from '../../model-values.js';
 import { ageRangeBetween, approxAgeBetween, flexDateParts, parseFlexDate, type DateQualifier } from '../../dates.js';
 import { recordedAgeGap } from '../../recorded-age.js';
-import { shownNameOrEmpty } from '../../person-name.js';
+import { shownNameOrEmpty, shownNameParts } from '../../person-name.js';
 import { findRelationship } from '../../kinship.js';
 import { rodOf, siblingsOf, sortByBirth } from '../../lineage.js';
 import { branchesOf } from '../../branch-colors.js';
@@ -254,8 +254,15 @@ function nameOf(p: Person | null | undefined): CellValue {
     if (!p) return emptyCell();
     const text = shownNameOrEmpty(p);
     if (!text) return emptyCell();
-    const key = `${(p.lastName ?? '').toLocaleLowerCase()}\u0000${(p.firstName ?? '').toLocaleLowerCase()}`;
+    // Sorted by what it shows (spec 166 C20): the shown surname, then the shown given name, titles aside.
+    const parts = shownNameParts(p, '', false);
+    const key = `${parts.surname.toLocaleLowerCase()}\u0000${parts.given.toLocaleLowerCase()}`;
     return { ...EMPTY, text, sortKey: key, empty: false, personId: p.id };
+}
+
+/** The surname a name shows (person-name.ts: Settings' surname display, the person's primary name), titles aside (spec 166 C20). */
+function shownSurnameCell(p: Person): CellValue {
+    return textCell(shownNameParts(p, '', false).surname);
 }
 
 // ---------------------------------------------------------------------------
@@ -508,7 +515,7 @@ export const PERSON_COLUMNS: readonly ColumnDef[] = cols('persons', [
     { id: 'name', group: 'person', label: 'name', width: 250, get: (_c, r) => nameOf(asPerson(r)) },
     // The given name alone (T54 G10): offered, not shown by default; edited in place as the dialog's field.
     { id: 'firstName', group: 'person', label: 'firstName', width: 150, get: (_c, r) => textCell(asPerson(r).firstName) },
-    { id: 'surname', group: 'person', label: 'surname', width: 150, get: (_c, r) => textCell(asPerson(r).marriedSurname || asPerson(r).lastName) },
+    { id: 'surname', group: 'person', label: 'surname', width: 150, get: (_c, r) => shownSurnameCell(asPerson(r)) },
     { id: 'birthSurname', group: 'person', label: 'birthSurname', width: 150, get: (_c, r) => textCell(asPerson(r).lastName) },
     { id: 'marriedSurname', group: 'person', label: 'marriedSurname', width: 150, get: (_c, r) => textCell(asPerson(r).marriedSurname) },
     { id: 'titles', group: 'person', label: 'titles', width: 110, get: (_c, r) => textCell([asPerson(r).titleBefore, asPerson(r).titleAfter].filter(Boolean).join(' ')) },

@@ -29,7 +29,7 @@ import { researchLinkMark, type ResearchActionMark } from './research-link.js';
 import { lifelineGlyphOrDot } from './lifeline-glyphs.js';
 import { getStringsForLang, getCurrentLanguage, setLanguage, joinAnd, Language, PersonPageCaptionEvent, PersonPageRegister } from './strings.js';
 import { parseFlexDate, formatFlexDate, yearOf, ageBetween, toCanonical } from './dates.js';
-import { nameHtml, shownName, shownNameOrEmpty } from './person-name.js';
+import { nameHtml, shownInitials, shownName, shownNameOrEmpty } from './person-name.js';
 import { asciiSlug, safeFileName } from './filenames.js';
 import { isSafeExcerptDataUrl, safeHttpUrl, isOriginalOnlyAttachment } from './validation.js';
 import { dataUrlImageSize } from './photo.js';
@@ -42,7 +42,6 @@ import { holdMarriageOrder, inBirthOrder, marriageOrderClash } from './marriage-
 import { storyProseHtml, coupleStories, coupleStoryYears, splitProseLead, partnershipsInOrder, partnershipSortKey } from './story-text.js';
 import { excerptImageUrl } from './excerpts.js';
 import { personSourceRows, lifeEventLabel, coupleEventLabelIn, PersonSourceRow } from './person-sources.js';
-import { personInitials } from './initials.js';
 import { recordedAgeGap, readRecordedAge, ageBirthDate } from './recorded-age.js';
 import { clipText } from './text-clip.js';
 import { PERSON_PAGE_SCRIPT, PERSON_PAGE_STORY_SCRIPT, personPageFileCss } from './person-page-css.js';
@@ -1444,7 +1443,7 @@ function headerHtml(c: Ctx, differs: { birth: boolean; death: boolean } | null):
         const ph = c.S.photos;
         const loading = wait.state === 'loading';
         avatar = `<span class="pp-portrait pp-portrait--wait"${imgStateAttr(loading ? 'loading' : 'none')} role="img" aria-label="${esc(loading ? ph.ariaLoading : ph.ariaFailed)}">`
-            + `<span class="pp-initials-text" aria-hidden="true">${esc(personInitials(person.firstName, person.lastName))}</span></span>`;
+            + `<span class="pp-initials-text" aria-hidden="true">${esc(shownInitials(person))}</span></span>`;
         if (!loading) {
             avatar = `<div class="pp-portrait-col">${avatar}<div class="busy-msg pp-img-msg" role="status"><span>${esc(ph.failed)}</span>`
                 + `<button type="button" class="link" data-pp-img-retry="person:${esc(person.id)}:photo">${esc(c.S.busy.retry)}</button></div></div>`;
@@ -1458,7 +1457,7 @@ function headerHtml(c: Ctx, differs: { birth: boolean; death: boolean } | null):
     } else {
         // A poor person (a name and a year at most) gets the smaller initials.
         const small = facts.length <= 1 && !(person.nameVariants ?? []).length;
-        const initials = esc(personInitials(person.firstName, person.lastName));
+        const initials = esc(shownInitials(person));
         if (c.app && c.opts.mode === 'app' && c.opts.links === 'app' && c.opts.portraitPick && !c.page.readOnly) {
             // Photos at the person to cut a portrait from (spec 107 §2): the initials and a link under them open the picker.
             const label = esc(c.S.portrait.fromPhoto);
@@ -2324,8 +2323,8 @@ export function coupleChapterData(tree: StromData, person: Person, u: Partnershi
         unionId: u.id,
         selfName: shownNameOrEmpty(person), partnerName: real ? shownNameOrEmpty(real) : '',
         selfShort: short(person), partnerShort: real ? short(real) : '',
-        selfInitials: personInitials(person.firstName, person.lastName),
-        partnerInitials: real ? personInitials(real.firstName, real.lastName) : '',
+        selfInitials: shownInitials(person),
+        partnerInitials: real ? shownInitials(real) : '',
         ...(real ? { partnerId: real.id } : {}),
         years: coupleStoryYears(tree, u, getStringsForLang(lang).personPage.story.until),
         title,

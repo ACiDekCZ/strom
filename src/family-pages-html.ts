@@ -21,7 +21,7 @@ import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedIn
 import { sortCoupleEvents } from './events.js';
 import { surnameKey } from './surnames.js';
 import { shownCitationsOn } from './citation-order.js';
-import { shownNameOrEmpty, shownNameParts, shownSurnameIsBirth } from './person-name.js';
+import { shownNameOrEmpty, shownNameParts } from './person-name.js';
 import { buildBookModel, BookModel } from './book-model.js';
 import { BOOK_PART_KEYS, BookParts } from './book-options.js';
 import {
@@ -1000,12 +1000,14 @@ function dateAndPlace(r: Render, date: string | undefined, place: string | undef
     return [date ? formatFlexDate(date, r.set.options.lang) : '', place?.trim() ?? ''].filter(Boolean).join(', ');
 }
 
-/** The note after a married-in name: "née Kvapilová" ('' when the shown surname is the birth one). */
+/**
+ * The note after a married-in name: "née Kvapilová", as every name says it
+ * (person-name.ts: only with Settings' "both", spec 166 C20); '' when the
+ * shown surname is the birth one or the setting shows the married one alone.
+ */
 function birthSurnameNote(r: Render, p: Person): string {
-    const birth = p.lastName?.trim() ?? '';
-    const parts = shownNameParts(p);
-    if (!birth || !p.marriedSurname?.trim() || shownSurnameIsBirth(p) || parts.surname.trim() === birth) return '';
-    return `${r.S.name.birthAbbr} ${birth}`;
+    const { birthNote } = shownNameParts(p);
+    return birthNote ? `${r.S.name.birthAbbr} ${birthNote}` : '';
 }
 
 /** A portrait 64×80: the set's image in the file, an <img> in the window ('' without one). */

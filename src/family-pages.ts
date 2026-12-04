@@ -21,7 +21,7 @@ import { letterAtStart } from './index-letter.js';
 import { placeAliasMap, variantGroupKey } from './place-groups.js';
 import { placeKey } from './places.js';
 import { findHouse, houseNamedTitle } from './houses.js';
-import { shownNameOrEmpty, shownNameParts } from './person-name.js';
+import { shownGivenOrSurname, shownNameOrEmpty, shownNameParts } from './person-name.js';
 import { feminineForm, isGapOnlyName } from './surnames.js';
 export { isGapOnlyName };
 import { asciiSlug } from './filenames.js';
@@ -451,11 +451,15 @@ export function surnameFirst(p: Person): string {
     return [parts.surname.trim(), parts.given.trim()].filter(Boolean).join(' ') || shownNameOrEmpty(p) || '?';
 }
 
-/** "Josef and Anna": the first names, husband first (§3.2), plain text. */
+/**
+ * "Josef and Anna": the first names, husband first (§3.2), plain text — the
+ * given names the shown name has (a married name's own, spec 166 C20), titles
+ * aside; without one the shown surname.
+ */
 export function familyFirstNames(tree: StromData, u: Partnership, lang: Language): string {
     const and = getStringsForLang(lang).book.and;
     const ps = partnersOf(tree, u);
-    return ps.length ? ps.map(p => p.firstName?.trim() || p.lastName?.trim() || '?').join(` ${and} `) : '?';
+    return ps.length ? ps.map(p => shownGivenOrSurname(p)).join(` ${and} `) : '?';
 }
 
 /** "Josef Fíšek and Anna Kvapilová": the family page's title (§2.1), plain text. */
