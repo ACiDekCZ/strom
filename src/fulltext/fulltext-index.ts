@@ -17,11 +17,13 @@
  * own events. Every note goes to Notes (the occupation is no note: Persons),
  * a couple by its places, house and events without the notes.
  *
- * What the index reads is what the open tree holds: a copy (an HTML export, a
- * gift) carries the protection of the living in its data already, so a
- * protected person is found by nothing the copy hides. `privacy` protects the
- * data here first with the outputs' own function (`applyOutputPrivacy`), for
- * a screen that shows the tree protected.
+ * What the index reads is what the open tree holds: the app builds it from
+ * the tree's data as they are (`ftIndexFor(data, rev)`, no `privacy`). A copy
+ * (an HTML export, a gift) carries the protection of the living in its data
+ * already, so a protected person is found by nothing the copy hides. The
+ * `privacy` option (the outputs' own `applyOutputPrivacy` first) is called by
+ * nothing in the app; tests use it to show that a copy's index and the
+ * protected tree's index find the same.
  *
  * The index keeps the folded text (folded without markdown's marks,
  * `storyPlainText`, as the snippet shows it) and the original string (the
