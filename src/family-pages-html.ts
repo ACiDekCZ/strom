@@ -12,6 +12,7 @@
  * are `data-sp-open` buttons in the app's window (pageSetSectionHtml).
  */
 
+import { unionSign } from './union-sign.js';
 import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } from './types.js';
 import { getStringsForLang, Language, type StringsType } from './strings.js';
 import { sourceEntryText } from './source-location.js';
@@ -661,7 +662,7 @@ function pairsHtml(r: Render, pairs: readonly LinePair[], foldFrom: number): str
             const u = tree.partnerships[fid];
             const y = isWedding(u) ? shownYear(u.startDate) : '';
             const slug = set.familySlug.get(fid);
-            return `<li class="sp-pair-r"><span class="sp-sym">⚭</span>${y ? ` <span class="sp-nw">${esc(y)}</span>` : ''} ${esc(familyTitle(tree, u, set.options.lang))}`
+            return `<li class="sp-pair-r"><span class="sp-sym">${unionSign(u)}</span>${y ? ` <span class="sp-nw">${esc(y)}</span>` : ''} ${esc(familyTitle(tree, u, set.options.lang))}`
                 + `${slug ? ` · ${pageLink(r, slug, esc(F.famLink))}` : ''}</li>`;
         }).join('');
         return `<details class="sp-pair" open${i >= foldFrom ? ' data-sp-fold' : ''}><summary class="sp-pair-s"><span class="sp-pair-n">${esc(p.label)}</span>`
@@ -858,7 +859,7 @@ function otherFamiliesHtml(r: Render, page: SetPage): string {
                 const yr = isWedding(u) ? shownYear(u.startDate) : '';
                 const fam = set.familySlug.get(u.id);
                 if (!o && !fam) return '';
-                return `<span class="sp-ofam-u"><span class="sp-sym">⚭</span>${yr ? ` ${esc(yr)}` : ''}${o ? ` ${personNameLink(r, o.id, esc(shownNameOrEmpty(o) || '?'))}` : ''}`
+                return `<span class="sp-ofam-u"><span class="sp-sym">${unionSign(u)}</span>${yr ? ` ${esc(yr)}` : ''}${o ? ` ${personNameLink(r, o.id, esc(shownNameOrEmpty(o) || '?'))}` : ''}`
                     + `${fam ? ` · ${pageLink(r, fam, esc(F.famLink))}` : ''}</span>`;
             }).filter(Boolean).join('');
             const under = set.bySlug.get(set.personSlug.get(id) ?? '')?.under;

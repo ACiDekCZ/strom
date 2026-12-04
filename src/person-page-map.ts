@@ -63,7 +63,7 @@ export interface PlacePoint {
     eventId?: string;
     /** Marriage / divorce / couple event: the partner's name. */
     partnerName?: string;
-    /** A divorce of a couple that never married ("end of the relationship"). */
+    /** A union of a couple that never married: its start is "relationship began", its end "end of the relationship" (spec 166 X2). */
     unmarried?: boolean;
     /** A relative's place. */
     rel?: { role: RelativeRole; name: string; id: PersonId; ev: RelativeEvent };
@@ -173,11 +173,11 @@ export function collectPersonPlacePoints(tree: StromData, personId: PersonId, op
         const other = otherId ? tree.persons[otherId as PersonId] : undefined;
         const partnerName = other ? personName(other) : '';
         const named = partnerName ? { partnerName } : {};
-        undated(u.startDate, u.startPlace, { kind: 'marriage', ...named });
+        const unmarried = u.status === 'partners' || u.status === 'separated' ? { unmarried: true } : {};
+        undated(u.startDate, u.startPlace, { kind: 'marriage', ...named, ...unmarried });
         if (u.endDate || u.endPlace) {
             if (yearOf(u.endDate) === null && u.endPlace?.trim()) {
-                undated(u.endDate, u.endPlace, { kind: 'divorce', ...named,
-                    ...(u.status === 'partners' || u.status === 'separated' ? { unmarried: true } : {}) });
+                undated(u.endDate, u.endPlace, { kind: 'divorce', ...named, ...unmarried });
             }
         }
         for (const ev of u.events ?? []) {
@@ -1342,7 +1342,7 @@ function ownEventLabel(p: PlacePoint, S: MapStrings, lang: Language): string {
     switch (p.kind) {
         case 'birth': return M.ev.birth;
         case 'death': return M.ev.death;
-        case 'marriage': return M.ev.marriage(p.partnerName ?? '');
+        case 'marriage': return p.unmarried ? M.ev.partnership(p.partnerName ?? '') : M.ev.marriage(p.partnerName ?? '');
         case 'divorce': return p.unmarried ? M.ev.relationEnded : M.ev.divorce;
         case 'coupleEvent': return lowerFirst(coupleEventLabelIn({ type: p.coupleType ?? 'custom', customLabel: p.customLabel }, S), lang);
         default: return lowerFirst(lifeEventLabel({ type: p.eventType ?? 'custom', customLabel: p.customLabel }, S), lang);

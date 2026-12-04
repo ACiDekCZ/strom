@@ -83,6 +83,8 @@ export interface ChartMark {
     anchor: string;
     /** Birth / death: "~1798". */
     label?: string;
+    /** A union of partners who never married (spec 166 X2): "⚯", "relationship began", no wedding. */
+    unmarried?: boolean;
 }
 
 export interface ChartLine {
@@ -100,6 +102,8 @@ export interface ChartLine {
     fadeStart?: boolean;
     /** A former partner: the line stops at the dated divorce or separation (`to`) and fades out there. */
     fadeEnd?: boolean;
+    /** A partner of a union without a marriage (spec 166 X2): the legend says "partners", not "spouses". */
+    unmarried?: boolean;
     anchor: string;
 }
 
@@ -332,7 +336,8 @@ export function lifeChartInput(tree: StromData, personId: PersonId, opts: LifeCh
         else if (p.kind === 'marriage') {
             // A union with a living partner: the year alone (the family tree's "⚭ 1974 L. Ž.").
             const shieldedAt = hiddenUnion(p.partnershipId) ? p.year + 0.05 : undefined;
-            marks.push({ ...base, ...(shieldedAt !== undefined ? { at: shieldedAt } : {}), kind: 'marriage', title: partnerNameOf(p.partnershipId) });
+            marks.push({ ...base, ...(shieldedAt !== undefined ? { at: shieldedAt } : {}), kind: 'marriage', title: partnerNameOf(p.partnershipId),
+                ...(p.unmarried ? { unmarried: true } : {}) });
         }
         else if (p.kind === 'divorce' && !p.unmarried && !hiddenUnion(p.partnershipId)) marks.push({ ...base, kind: 'divorce', title: partnerNameOf(p.partnershipId) });
         else if (p.kind === 'event' && p.eventType && p.eventType !== 'birth' && p.eventType !== 'death') {
@@ -355,6 +360,7 @@ export function lifeChartInput(tree: StromData, personId: PersonId, opts: LifeCh
         const parted = x.u.status === 'divorced' || x.u.status === 'separated' ? chartDate(x.u.endDate, true) : undefined;
         const split = parted && parted.at > from && (!d || parted.at < d.at) ? parted.at : undefined;
         lines.push({ kind: 'partner', name: x.other.firstName?.trim() || '', from,
+            ...(x.u.status === 'partners' || x.u.status === 'separated' ? { unmarried: true } : {}),
             ...(split !== undefined ? { to: split, fadeEnd: true } : d ? { to: d.at, deathYear: d.year, ...(d.label ? { deathLabel: d.label } : {}) } : {}),
             ...(fade ? { fadeStart: true } : {}),
             anchor: fade ? anchorOf(p => p.kind === 'child' && !!p.relatedId && x.u.childIds.includes(p.relatedId as PersonId))
@@ -579,6 +585,7 @@ function periodLabel(p: ChartPeriod, S: CS, gender: Gender, narrow: boolean): st
     }
 }
 
+const UNMARRIED_SIGN = '⚯';
 const GLYPH: Record<ChartMarkKind, string> = { birth: '*', death: '†', marriage: '⚭', divorce: '⚮', emigration: '→', event: '' };
 
 function markTitle(m: ChartMark, S: CS): string {
@@ -586,7 +593,7 @@ function markTitle(m: ChartMark, S: CS): string {
     switch (m.kind) {
         case 'birth': return `${C.mk.birth} ${m.label ?? m.year}`;
         case 'death': return `${C.mk.death} ${m.label ?? m.year}`;
-        case 'marriage': return `${C.mk.marriage(m.title)} ${m.year}`;
+        case 'marriage': return `${m.unmarried ? C.mk.partnership(m.title) : C.mk.marriage(m.title)} ${m.year}`;
         case 'divorce': return `${C.mk.divorce(m.title)} ${m.year}`;
         default: {
             const label = m.title || lifeEventLabel({ type: (m.eventType ?? 'custom') as never }, S);
@@ -642,7 +649,8 @@ function marksRow(input: LifeChartInput, S: CS, xpx: (y: number) => number, x: (
     groups.forEach((g, i) => {
         const lead = [...g.marks].sort((a, b) => prio(a) - prio(b))[0];
         const title = g.marks.map(m => markTitle(m, S)).join(' · ');
-        const glyph = GLYPH[lead.kind];
+        // A union without a marriage: the unmarried partnership's sign, no rings (spec 166 X2).
+        const glyph = lead.kind === 'marriage' && lead.unmarried ? UNMARRIED_SIGN : GLYPH[lead.kind];
         const label = labelOf.get(i);
         const edge = g.px < 30 ? ' pp-ch-mk--s' : g.px > W - 30 ? ' pp-ch-mk--e' : '';
         html += `<a class="pp-ch-mk pp-ch-mk--${lead.kind}${edge}" href="#${lead.anchor}" data-pp-osa="${lead.anchor}" style="left:${x(lead.at)}" title="${esc(title)}">`
@@ -910,13 +918,16 @@ function legendHtml(input: LifeChartInput, S: CS): string {
     if (kinds.has('life') && (input.periods.length > 1 || input.periodsUnknown)) items.push(sw('pp-ch-p--life', L.life));
     if (input.periods.length > 1) {
         if (kinds.has('youth')) items.push(sw('pp-ch-p--youth', L.youth));
-        if (kinds.has('marriage') || kinds.has('partnership')) items.push(sw('pp-ch-p--marriage', L.married));
+        // A union without a marriage is a partnership, not a marriage (spec 166 X2).
+        if (kinds.has('marriage')) items.push(sw('pp-ch-p--marriage', L.married));
+        if (kinds.has('partnership')) items.push(sw('pp-ch-p--marriage', L.partnership));
         if (kinds.has('widowed') || kinds.has('divorced')) items.push(sw('pp-ch-p--widowed', L.widowed));
     }
     if (input.residence.length) items.push(sw('pp-ch-res--1', L.residence));
-    if (input.lines.some(l => l.kind === 'partner')) {
+    const partners = input.lines.filter(l => l.kind === 'partner');
+    if (partners.length) {
         const g = input.gender === 'male' ? 'm' : input.gender === 'female' ? 'f' : 'u';
-        items.push(sw('pp-ch-sw--partner', L.spouses[g]));
+        items.push(sw('pp-ch-sw--partner', partners.some(l => l.unmarried) ? L.partners[g] : L.spouses[g]));
     }
     if (input.lines.some(l => l.kind === 'child')) items.push(`<span class="pp-ch-kid-lg">${sw('pp-ch-sw--child', L.children)}</span>`);
     return items.length ? `<p class="pp-legend pp-chart-legend">${items.join('')}</p>` : '';

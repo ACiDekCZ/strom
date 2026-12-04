@@ -574,6 +574,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             ev: {
                 birth: 'urodzenie', birthBaptism: 'urodzenie i chrzest', death: 'śmierć', deathBurial: 'śmierć i pochówek',
                 marriage: (name: string) => (name ? `ślub – ${name}` : 'ślub'),
+                partnership: (name: string) => (name ? `początek związku – ${name}` : 'początek związku'),
                 divorce: 'rozwód', relationEnded: 'koniec związku',
             },
             rel: { son: 'syn', daughter: 'córka', child: 'dziecko', husband: 'mąż', wife: 'żona', partner: 'partner', partnerF: 'partnerka' },
@@ -602,11 +603,12 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             mk: {
                 birth: 'urodzenie', death: 'śmierć',
                 marriage: (name: string) => (name ? `ślub – ${name}` : 'ślub'),
+                partnership: (name: string) => (name ? `początek związku – ${name}` : 'początek związku'),
                 divorce: (name: string) => (name ? `rozwód – ${name}` : 'rozwód'),
             },
             legend: {
-                youth: 'dzieciństwo i młodość', life: 'życie (okresy nieznane)', married: 'małżeństwo', widowed: 'wdowieństwo', residence: 'miejsce zamieszkania',
-                spouses: { m: 'żony', f: 'mężowie', u: 'partnerzy' }, children: 'dzieci',
+                youth: 'dzieciństwo i młodość', life: 'życie (okresy nieznane)', married: 'małżeństwo', partnership: 'związek', widowed: 'wdowieństwo', residence: 'miejsce zamieszkania',
+                spouses: { m: 'żony', f: 'mężowie', u: 'partnerzy' }, partners: { m: 'partnerki', f: 'partnerzy', u: 'partnerzy' }, children: 'dzieci',
             },
         },
         sec: {
@@ -664,6 +666,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         toggle: { history: 'Historia', childEvents: 'Wydarzenia dzieci' },
         legend: { region: 'Historia regionu', place: 'Historia miejsca', local: 'Ze źródeł' },
         seg: { before: 'Przed ślubem', married: 'Od ślubu', after: 'Po śmierci' },
+        segRel: { before: 'Przed związkiem', married: 'Od początku związku' },
         ev: { birthBaptism: 'Urodzenie i chrzest', deathBurial: 'Śmierć i pochówek' },
         detail: {
             baptism: (d: string) => `chrzest ${d}`,

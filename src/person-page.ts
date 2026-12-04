@@ -983,6 +983,8 @@ export interface PersonPageTimelineSegment {
     key: 'before' | 'married' | 'after';
     /** A titled segment (there is a marriage, or it is the time after death). */
     titled: boolean;
+    /** The first union never was a marriage (spec 166 X2): "before the relationship", not "before marriage". */
+    unmarried?: boolean;
     from: number;
     to: number;
     rows: PersonPageTimelineRow[];
@@ -1009,6 +1011,11 @@ function rowYear(r: PersonPageTimelineRow): number {
  * year inclusive) and "after death" (> the death year). Without a marriage
  * the one segment before has no title; empty segments are left out.
  */
+/** A segment's title: "before marriage", or "before the relationship" when the first union never was a marriage (spec 166 X2). */
+function segTitle(P: Pick<S['personPage'], 'seg' | 'segRel'>, s: PersonPageTimelineSegment): string {
+    return s.unmarried && s.key !== 'after' ? P.segRel[s.key] : P.seg[s.key];
+}
+
 export function personPageTimeline(
     points: readonly LifelinePoint[], layer: readonly LifelineHistoryItem[], opts: PersonPageTimelineOptions,
 ): PersonPageTimelineSegment[] {
@@ -1053,6 +1060,8 @@ export function personPageTimeline(
         .map(slot => ('point' in slot ? ownRows[slot.point] : { kind: 'hist', item: hist[slot.group] } as PersonPageTimelineRow));
 
     const marriageYear = points.filter(p => p.kind === 'marriage').map(p => p.year).sort((a, b) => a - b)[0];
+    const firstUnions = points.filter(p => p.kind === 'marriage' && p.year === marriageYear);
+    const unmarried = firstUnions.length > 0 && firstUnions.every(p => p.unmarried);
     const deathYear = !opts.living && death ? death.year : undefined;
     const segOf = (y: number): PersonPageTimelineSegment['key'] => {
         if (deathYear !== undefined && y > deathYear) return 'after';
@@ -1064,7 +1073,8 @@ export function personPageTimeline(
         const key = segOf(rowYear(r));
         let seg = out[out.length - 1];
         if (!seg || seg.key !== key) {
-            seg = { key, titled: key !== 'before' || marriageYear !== undefined, from: rowYear(r), to: rowYear(r), rows: [] };
+            seg = { key, titled: key !== 'before' || marriageYear !== undefined, ...(unmarried && key !== 'after' ? { unmarried: true } : {}),
+                from: rowYear(r), to: rowYear(r), rows: [] };
             out.push(seg);
         }
         seg.rows.push(r);
@@ -2886,7 +2896,7 @@ function timelineHtml(c: Ctx): string {
         const has = new Set(s.rows.map(r => r.kind));
         const cls = ['pp-seg', ...[...has].map(k => `pp-seg--${k}`)].join(' ');
         const title = s.titled
-            ? `<div class="pp-seg-title">${esc(P.seg[s.key])}<span class="pp-seg-years">${esc(segYearsText(c, s))}</span></div>`
+            ? `<div class="pp-seg-title">${esc(segTitle(P, s))}<span class="pp-seg-years">${esc(segYearsText(c, s))}</span></div>`
             : '';
         return `<div class="${cls}">${title}${s.rows.map(rowHtml).join('')}</div>`;
     }).join('');
@@ -3022,7 +3032,7 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
     };
     return segs.map(s => {
         const title = s.titled
-            ? `<div class="pp-seg-title">${esc(P.seg[s.key])}<span class="pp-seg-years">${esc(segYears.get(s.key) ?? segYearsText(c, s))}</span></div>`
+            ? `<div class="pp-seg-title">${esc(segTitle(P, s))}<span class="pp-seg-years">${esc(segYears.get(s.key) ?? segYearsText(c, s))}</span></div>`
             : '';
         return `<div class="pp-seg">${title}${s.rows.map(rowHtml).join('')}</div>`;
     }).join('') + (o.historyMax > 0 ? historyNoPlaceHtml(c) : '');

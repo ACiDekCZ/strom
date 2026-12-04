@@ -11603,6 +11603,7 @@ const stringsEN = {
             ev: {
                 birth: 'birth', birthBaptism: 'birth and baptism', death: 'death', deathBurial: 'death and burial',
                 marriage: (name: string) => (name ? `marriage to ${name}` : 'marriage'),
+                partnership: (name: string) => (name ? `relationship began with ${name}` : 'relationship began'),
                 divorce: 'divorce', relationEnded: 'end of the relationship',
             },
             rel: { son: 'son', daughter: 'daughter', child: 'child', husband: 'husband', wife: 'wife', partner: 'partner', partnerF: 'partner' },
@@ -11632,11 +11633,12 @@ const stringsEN = {
             mk: {
                 birth: 'birth', death: 'death',
                 marriage: (name: string) => (name ? `marriage to ${name}` : 'marriage'),
+                partnership: (name: string) => (name ? `relationship began with ${name}` : 'relationship began'),
                 divorce: (name: string) => (name ? `divorce from ${name}` : 'divorce'),
             },
             legend: {
-                youth: 'childhood and youth', life: 'life (periods unknown)', married: 'marriage', widowed: 'widowhood', residence: 'residence',
-                spouses: { m: 'wives', f: 'husbands', u: 'partners' }, children: 'children',
+                youth: 'childhood and youth', life: 'life (periods unknown)', married: 'marriage', partnership: 'partnership', widowed: 'widowhood', residence: 'residence',
+                spouses: { m: 'wives', f: 'husbands', u: 'partners' }, partners: { m: 'partners', f: 'partners', u: 'partners' }, children: 'children',
             },
         },
         sec: {
@@ -11698,6 +11700,7 @@ const stringsEN = {
         toggle: { history: 'History', childEvents: 'Children’s events' },
         legend: { region: 'Regional history', place: 'Local history', local: 'From records' },
         seg: { before: 'Before marriage', married: 'Married life', after: 'After death' },
+        segRel: { before: 'Before the relationship', married: 'Since the relationship began' },
         ev: { birthBaptism: 'Birth and baptism', deathBurial: 'Death and burial' },
         detail: {
             baptism: (d: string) => `baptised ${d}`,
@@ -25790,6 +25793,7 @@ const stringsCZ: StringsType = {
             ev: {
                 birth: 'narození', birthBaptism: 'narození a křest', death: 'úmrtí', deathBurial: 'úmrtí a pohřeb',
                 marriage: (name: string) => (name ? `sňatek – ${name}` : 'sňatek'),
+                partnership: (name: string) => (name ? `začátek vztahu – ${name}` : 'začátek vztahu'),
                 divorce: 'rozvod', relationEnded: 'konec vztahu',
             },
             rel: { son: 'syn', daughter: 'dcera', child: 'dítě', husband: 'manžel', wife: 'manželka', partner: 'partner', partnerF: 'partnerka' },
@@ -25818,11 +25822,12 @@ const stringsCZ: StringsType = {
             mk: {
                 birth: 'narození', death: 'úmrtí',
                 marriage: (name: string) => (name ? `sňatek – ${name}` : 'sňatek'),
+                partnership: (name: string) => (name ? `začátek vztahu – ${name}` : 'začátek vztahu'),
                 divorce: (name: string) => (name ? `rozvod – ${name}` : 'rozvod'),
             },
             legend: {
-                youth: 'dětství a mládí', life: 'život (období neznámá)', married: 'manželství', widowed: 'vdovství', residence: 'bydliště',
-                spouses: { m: 'manželky', f: 'manželé', u: 'partneři' }, children: 'děti',
+                youth: 'dětství a mládí', life: 'život (období neznámá)', married: 'manželství', partnership: 'vztah', widowed: 'vdovství', residence: 'bydliště',
+                spouses: { m: 'manželky', f: 'manželé', u: 'partneři' }, partners: { m: 'partnerky', f: 'partneři', u: 'partneři' }, children: 'děti',
             },
         },
         sec: {
@@ -25880,6 +25885,7 @@ const stringsCZ: StringsType = {
         toggle: { history: 'Dějiny', childEvents: 'Události dětí' },
         legend: { region: 'Dějiny regionu', place: 'Dějiny místa', local: 'Z pramenů' },
         seg: { before: 'Do sňatku', married: 'Od sňatku', after: 'Po smrti' },
+        segRel: { before: 'Před vztahem', married: 'Od začátku vztahu' },
         ev: { birthBaptism: 'Narození a křest', deathBurial: 'Úmrtí a pohřeb' },
         detail: {
             baptism: (d: string) => `křest ${d}`,
@@ -39758,6 +39764,7 @@ const stringsDE: StringsType = {
             ev: {
                 birth: 'Geburt', birthBaptism: 'Geburt und Taufe', death: 'Tod', deathBurial: 'Tod und Begräbnis',
                 marriage: (name: string) => (name ? `Heirat mit ${name}` : 'Heirat'),
+                partnership: (name: string) => (name ? `Beginn der Beziehung mit ${name}` : 'Beginn der Beziehung'),
                 divorce: 'Scheidung', relationEnded: 'Ende der Beziehung',
             },
             rel: { son: 'Sohn', daughter: 'Tochter', child: 'Kind', husband: 'Ehemann', wife: 'Ehefrau', partner: 'Partner', partnerF: 'Partnerin' },
@@ -39786,11 +39793,12 @@ const stringsDE: StringsType = {
             mk: {
                 birth: 'Geburt', death: 'Tod',
                 marriage: (name: string) => (name ? `Heirat mit ${name}` : 'Heirat'),
+                partnership: (name: string) => (name ? `Beginn der Beziehung mit ${name}` : 'Beginn der Beziehung'),
                 divorce: (name: string) => (name ? `Scheidung von ${name}` : 'Scheidung'),
             },
             legend: {
-                youth: 'Kindheit und Jugend', life: 'Leben (Abschnitte unbekannt)', married: 'Ehe', widowed: 'Witwenschaft', residence: 'Wohnort',
-                spouses: { m: 'Ehefrauen', f: 'Ehemänner', u: 'Partner' }, children: 'Kinder',
+                youth: 'Kindheit und Jugend', life: 'Leben (Abschnitte unbekannt)', married: 'Ehe', partnership: 'Partnerschaft', widowed: 'Witwenschaft', residence: 'Wohnort',
+                spouses: { m: 'Ehefrauen', f: 'Ehemänner', u: 'Partner' }, partners: { m: 'Partnerinnen', f: 'Partner', u: 'Partner' }, children: 'Kinder',
             },
         },
         sec: {
@@ -39846,6 +39854,7 @@ const stringsDE: StringsType = {
         toggle: { history: 'Geschichte', childEvents: 'Ereignisse der Kinder' },
         legend: { region: 'Geschichte der Region', place: 'Ortsgeschichte', local: 'Aus Quellen' },
         seg: { before: 'Vor der Heirat', married: 'Nach der Heirat', after: 'Nach dem Tod' },
+        segRel: { before: 'Vor der Beziehung', married: 'Seit Beginn der Beziehung' },
         ev: { birthBaptism: 'Geburt und Taufe', deathBurial: 'Tod und Begräbnis' },
         detail: {
             baptism: (d: string) => `getauft ${d}`,

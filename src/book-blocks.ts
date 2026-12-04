@@ -9,6 +9,7 @@
  * person's lineage is not mentioned under initials or hidden names (§3.4).
  */
 
+import { unionSign } from './union-sign.js';
 import { Partnership, PartnershipId, Person, PersonId, Source, StromData, Story } from './types.js';
 import { personSourceIds } from './model-values.js';
 import { PrivacyMode } from './privacy.js';
@@ -471,7 +472,7 @@ export function rodLineageHtml(rod: Rod, ctx: BookCtx, opts: { breakBefore?: boo
                 // An unknown partner is left out (no "⚭ ?"); the wedding year alone still says there was one.
                 const known = !!op && !op.isPlaceholder;
                 if (!known && !y) return '';
-                return `<span class="book-marr">⚭ ${[esc(y), known ? `${bookName(ctx, other)}${rodTxt}` : ''].filter(Boolean).join(' ')}</span>`;
+                return `<span class="book-marr">${unionSign(u)} ${[esc(y), known ? `${bookName(ctx, other)}${rodTxt}` : ''].filter(Boolean).join(' ')}</span>`;
             }).join('');
             const ch = ctx.model.chapterOf.get(own[0].id);
             rows.push(row(gen, `<span class="is-family">${name}${years ? ` ${years}` : ''}</span>${marr}`, ch ? chapterRef(ctx, ch.no) : ''));
@@ -1471,7 +1472,8 @@ function lineUnionHtml(u: Partnership, memberId: PersonId, ctx: BookCtx): string
     const bits: string[] = [];
     if (known) {
         const y = shownYear(u.startDate);
-        const head = y ? `⚭ ${esc(y)}` : isWedding(u) ? '⚭' : '';
+        // Partners who never married: their sign, not the rings (spec 166 X2).
+        const head = y ? `${unionSign(u)} ${esc(y)}` : isWedding(u) ? '⚭' : '';
         const other = person(ctx, otherId)!;
         const oy = bookYears(other);
         const partner = `${link(ctx, { person: otherId }, bookName(ctx, otherId))}${oy ? ` <span class="sp-yrs">(${esc(oy)})</span>` : ''}${ctx.markLiving?.(otherId) ?? ''}`;
