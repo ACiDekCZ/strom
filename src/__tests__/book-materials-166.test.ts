@@ -47,11 +47,11 @@ function tree(): StromData {
         p('k', 'Kunibert', 'Kardamon', 'male', { birthDate: '1982', partnerships: [id('u2') as never] }),
     ];
     const media = [
-        file('m1', 'e', 'oznameni.png', 'image/png', PNG, { title: 'Svatební oznámení Ermolaje', date: '1878', kind: 'document' }),
-        file('m2', 'e', 'predavaci-list-1901.pdf', 'application/pdf', PDF, { title: 'Předávací list statku' , date: '1901' }),
-        file('m3', 'e', 'velky-sken.tif', 'image/tiff', '', { originalOnly: true, original: { sha256: 'a'.repeat(64) } as never, title: 'Velký sken mapy' }),
-        file('m4', 'z', 'vysvedceni.png', 'image/png', PNG, { title: 'Vysvědčení Zbyslavy', date: '2002' }),
-        file('m5', 'z', 'smlouva.pdf', 'application/pdf', PDF, { title: 'Smlouva Zbyslavy', date: '2010' }),
+        file('m1', 'e', 'oznameni.png', 'image/png', PNG, { title: 'Ermolajův kozí rejstřík', date: '1878', kind: 'document' }),
+        file('m2', 'e', 'predavaci-list-1901.pdf', 'application/pdf', PDF, { title: 'Soupis chmelnice u Pastvinky' , date: '1901' }),
+        file('m3', 'e', 'velky-sken.tif', 'image/tiff', '', { originalOnly: true, original: { sha256: 'a'.repeat(64) } as never, title: 'Obří sken lučin' }),
+        file('m4', 'z', 'vysvedceni.png', 'image/png', PNG, { title: 'Zbyslavin kvítkový herbář', date: '2002' }),
+        file('m5', 'z', 'smlouva.pdf', 'application/pdf', PDF, { title: 'Zbyslavina úmluva o kozách', date: '2010' }),
         file('m6', 'k', 'diplom.png', 'image/png', PNG, { title: 'Diplom Kuniberta', date: '2005' }),
     ];
     return {
@@ -85,22 +85,22 @@ describe('the book\'s Materials (spec 166 C33)', () => {
     it('the person\'s images in a grid with kind, caption and year, the documents as names; not a file kept only as the original', () => {
         const e = personOf(book(), 'Ermolaj Šalvějník');
         expect(e).toContain('<div class="book-mats-block"><h4 class="book-sub">Obrázky a dokumenty</h4>');
-        expect(e).toMatch(/<div class="book-mats"><figure class="book-mat book-mat--document"><img src="data:image\/png;base64,[^"]+" alt="Svatební oznámení Ermolaje">/);
-        expect(e).toContain('<span class="pp-gal-cap">Svatební oznámení Ermolaje</span><span class="pp-gal-sub">1878</span>');
-        expect(e).toMatch(/<ul class="book-docs"><li class="book-doc"><span class="book-doc-ic" aria-hidden="true">PDF<\/span><span class="book-doc-name">Předávací list statku<\/span> <span class="book-doc-meta">PDF · 1 strana · 1901<\/span><\/li><\/ul>/);
-        expect(e).not.toContain('Velký sken mapy');
+        expect(e).toMatch(/<div class="book-mats"><figure class="book-mat book-mat--document"><img src="data:image\/png;base64,[^"]+" alt="Ermolajův kozí rejstřík">/);
+        expect(e).toContain('<span class="pp-gal-cap">Ermolajův kozí rejstřík</span><span class="pp-gal-sub">1878</span>');
+        expect(e).toMatch(/<ul class="book-docs"><li class="book-doc"><span class="book-doc-ic" aria-hidden="true">PDF<\/span><span class="book-doc-name">Soupis chmelnice u Pastvinky<\/span> <span class="book-doc-meta">PDF · 1 strana · 1901<\/span><\/li><\/ul>/);
+        expect(e).not.toContain('Obří sken lučin');
         // Not a link to download: a printed book.
         expect(e).not.toContain('download=');
     });
 
     it('at every detail; the part off: none; the photos and clippings off: the materials still', () => {
-        for (const detail of ['brief', 'normal', 'all'] as const) expect(personOf(book({ detail }), 'Ermolaj Šalvějník')).toContain('Svatební oznámení Ermolaje');
+        for (const detail of ['brief', 'normal', 'all'] as const) expect(personOf(book({ detail }), 'Ermolaj Šalvějník')).toContain('Ermolajův kozí rejstřík');
         const off = book({ parts: { ...defaultBookParts(), materials: false } });
         expect(off).not.toContain('class="book-mats-block"');
-        expect(off).not.toContain('Svatební oznámení Ermolaje');
+        expect(off).not.toContain('Ermolajův kozí rejstřík');
         const noPhotos = book({ parts: { ...defaultBookParts(), media: false } });
-        expect(personOf(noPhotos, 'Ermolaj Šalvějník')).toContain('Svatební oznámení Ermolaje');
-        expect(personOf(noPhotos, 'Ermolaj Šalvějník')).toContain('Předávací list statku');
+        expect(personOf(noPhotos, 'Ermolaj Šalvějník')).toContain('Ermolajův kozí rejstřík');
+        expect(personOf(noPhotos, 'Ermolaj Šalvějník')).toContain('Soupis chmelnice u Pastvinky');
     });
 
     it('the print layout: a grid of three, a tile never split over two pages, two on a phone', () => {
@@ -129,19 +129,19 @@ describe('the book\'s Materials (spec 166 C33)', () => {
 describe('the Materials protect the living (spec 151)', () => {
     it('Full details: the living daughter\'s files too', () => {
         const html = book({ privacy: 'full' });
-        expect(html).toContain('Vysvědčení Zbyslavy');
-        expect(html).toContain('Smlouva Zbyslavy');
+        expect(html).toContain('Zbyslavin kvítkový herbář');
+        expect(html).toContain('Zbyslavina úmluva o kozách');
     });
 
     for (const privacy of ['initials', 'anonymous', 'omit'] as PrivacyMode[]) {
         it(`${privacy}: none of the living daughter\'s files, the dead father\'s all`, () => {
             const html = book({ privacy });
-            expect(html).not.toContain('Vysvědčení Zbyslavy');
-            expect(html).not.toContain('Smlouva Zbyslavy');
+            expect(html).not.toContain('Zbyslavin kvítkový herbář');
+            expect(html).not.toContain('Zbyslavina úmluva o kozách');
             expect(html).not.toContain('vysvedceni.png');
             expect(html).not.toContain('Diplom Kuniberta');
-            expect(html).toContain('Svatební oznámení Ermolaje');
-            expect(html).toContain('Předávací list statku');
+            expect(html).toContain('Ermolajův kozí rejstřík');
+            expect(html).toContain('Soupis chmelnice u Pastvinky');
         });
     }
 });
@@ -169,11 +169,11 @@ describe('the gift\'s book inherits the Materials (spec 166 C33)', () => {
         // The package's rule: the recipient's household (his daughter) in full, the son-in-law protected.
         expect([...giftProtectedLivingIds(tree(), settings(true).cut, settings(true).privacy, 2026)]).toEqual(['k']);
         const html = await bookOf(true);
-        expect(html).toContain('Svatební oznámení Ermolaje');
-        expect(html).toContain('Předávací list statku');
-        expect(html).toContain('Vysvědčení Zbyslavy');
+        expect(html).toContain('Ermolajův kozí rejstřík');
+        expect(html).toContain('Soupis chmelnice u Pastvinky');
+        expect(html).toContain('Zbyslavin kvítkový herbář');
         expect(html).not.toContain('Diplom Kuniberta');
         const lean = await bookOf(false);
-        expect(lean).not.toContain('Svatební oznámení Ermolaje');
+        expect(lean).not.toContain('Ermolajův kozí rejstřík');
     });
 });
