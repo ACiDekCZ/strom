@@ -32455,7 +32455,8 @@
         .person-picker-hit .person-picker-nm mark { background: var(--warning-soft); color: inherit; border-radius: 2px; padding: 0 1px; }
         /* A result's complement (a story's own title, a source's repository…) gives way first, cut with "…":
            the owner's name before it stays (a long title on a phone, 390). */
-        .person-picker-hit .person-picker-name > .birth-year { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .person-picker-hit .person-picker-nm { flex: 0 0 auto; max-width: 100%; }
+        .person-picker-hit .person-picker-name > .birth-year { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .person-picker-more { display: block; margin: 0 12px 8px; font-size: 12.5px; }
         .person-picker-note { padding: 6px 12px 8px; font-size: 12px; line-height: 1.4; color: var(--text-faint); white-space: normal; }
         .person-picker-note + .person-picker-note { padding-top: 0; }

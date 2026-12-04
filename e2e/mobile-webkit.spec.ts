@@ -36,7 +36,7 @@ test.describe('iPhone 13 (WebKit): the search of the tree by touch (spec 165 §6
     // Invented family: the Hroteks of Brodec, millers on the Talva.
     const MILLERS: Record<string, SeedPerson> = {
         vavrinec: { firstName: 'Vavřinec', lastName: 'Hrotek', birthDate: '1801', deathDate: '1866', partners: ['ludmila'],
-            story: { title: 'Mlýn na Talvě', text: 'Vavřinec převzal mlýn po otci a byl mlynářem čtyřicet let.' } },
+            story: { title: 'Mlýn na Talvě a jeho dlouhá historie od roku 1700 až do zániku mlýnského kola', text: 'Vavřinec převzal mlýn po otci a byl mlynářem čtyřicet let.' } },
         ludmila: { firstName: 'Ludmila', lastName: 'Hrotková', gender: 'female', birthDate: '1805', deathDate: '1870', partners: ['vavrinec'], notes: 'Dcera mlynáře z Talvína.' },
         bohumil: { firstName: 'Bohumil', lastName: 'Mlynárek', birthDate: '1830', deathDate: '1899', parents: ['vavrinec', 'ludmila'] },
         jachym: { firstName: 'Jáchym', lastName: 'Hrotek', birthDate: '1833', deathDate: '1901', parents: ['vavrinec', 'ludmila'], notes: 'Syn mlynáře, odešel do Kvělína.' },
@@ -68,6 +68,17 @@ test.describe('iPhone 13 (WebKit): the search of the tree by touch (spec 165 §6
         await picker(page).locator('[data-scope="tree"]').tap();
         await picker(page).locator('.person-picker-all').tap();
         await expect(page.locator('#ft-results-modal .person-picker-group[data-group="note"]')).toHaveText('Notes · 4');
+    });
+
+    test('a story with a long title: the owner\'s name whole, the title cut with "…" in the row', async ({ page }) => {
+        await search(page);
+        const story = picker(page).locator('.person-picker-hit[data-hit^="story|"]');
+        const m = await story.evaluate((row) => {
+            const nm = row.querySelector<HTMLElement>('.person-picker-nm')!;
+            const t = row.querySelector<HTMLElement>('.person-picker-name > .birth-year')!;
+            return { nm: nm.scrollWidth - nm.clientWidth, cut: t.scrollWidth > t.clientWidth, row: row.scrollWidth - row.clientWidth };
+        });
+        expect(m).toEqual({ nm: 0, cut: true, row: 0 });
     });
 
     test('a tap on "Show all (4)" of a group opens the panel with that type', async ({ page }) => {
