@@ -345,6 +345,36 @@ test.describe('a desktop (1440)', () => {
     });
 });
 
+test.describe('the Table view closes the detail (Milan 4 Dec 2026)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('the panel and the larger detail go with a switch to the Table; back on the Timeline no detail opens again', async ({ page }) => {
+        await openTimeline(page);
+        await row(page, 'Hanna').locator('.tl-bar-rect').click();
+        await expect(panelOf(page)).toBeVisible();
+        await page.locator('#view-mode-table').click();
+        await expect(page.locator('#table-container')).toBeVisible();
+        await expect(page.locator('#tl-detail')).toHaveCount(0);
+        expect(await detailId(page)).toBeNull();
+        await page.evaluate(() => window.Strom.UI.setDisplayViewMode('timeline'));
+        await expect(row(page, 'Hanna')).toBeVisible();
+        await expect(page.locator('#tl-detail')).toHaveCount(0);
+
+        // The larger detail.
+        await row(page, 'Hanna').locator('.tl-bar-rect').click();
+        await panelOf(page).locator('[data-tld-act="big"]').click();
+        await expect(bigOf(page)).toBeVisible();
+        await page.locator('#view-mode-table').click();
+        await expect(page.locator('#table-container')).toBeVisible();
+        await expect(page.locator('#tl-detail')).toHaveCount(0);
+        await expect(page.locator('body.tl-big-on')).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.setDisplayViewMode('timeline'));
+        await expect(row(page, 'Hanna')).toBeVisible();
+        await expect(page.locator('#tl-detail')).toHaveCount(0);
+        expect(await detailId(page)).toBeNull();
+    });
+});
+
 test.describe('a tablet (1024)', () => {
     test.use({ viewport: { width: 1024, height: 768 } });
 
@@ -468,6 +498,21 @@ test.describe('a phone upright (390, touch)', () => {
         expect(await detailId(page)).toBeNull();
         // Nothing wider than the phone.
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    });
+
+    test('a switch to the Table closes the sheet; back on the Timeline no detail', async ({ page }) => {
+        await openTimeline(page);
+        await row(page, 'Hanna').locator('.tl-bar-rect').tap();
+        const sheet = page.locator('.bottom-sheet.tld-sheet');
+        await expect(sheet).toBeVisible();
+        await page.evaluate(() => window.Strom.UI.setDisplayViewMode('table'));
+        await expect(page.locator('#table-container')).toBeVisible();
+        await expect(sheet).toHaveCount(0);
+        expect(await detailId(page)).toBeNull();
+        await page.evaluate(() => window.Strom.UI.setDisplayViewMode('timeline'));
+        await expect(row(page, 'Hanna')).toBeVisible();
+        await expect(sheet).toHaveCount(0);
+        await expect(page.locator('#tl-detail')).toHaveCount(0);
     });
 
     test('the bar on a phone: the chips under Scope, a long name cut, the chips\' × a 44 px target', async ({ page }) => {

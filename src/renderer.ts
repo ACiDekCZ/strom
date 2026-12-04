@@ -852,6 +852,27 @@ class TreeRendererClass {
         getUI().updateViewLinksIndicator?.();
     }
 
+    /**
+     * What a view leaves behind when another one is drawn: the Fan's way back
+     * (§5.2), the Timeline's history popover (spec 121 §2), its zoom column and
+     * the wheel's hint (the zoom itself stays, spec 128 §7) and the person's
+     * detail on the axis (spec 128 §1: the panel, the larger detail, the
+     * phone's sheet). Called before any early return, the Table view's too:
+     * back on the Timeline the detail does not open again.
+     */
+    private leaveOtherViews(): void {
+        if (this.viewMode !== 'fan') this.fanView?.deactivate();
+        if (this.viewMode === 'timeline') return;
+        getUI().closeTimelinePopover?.();
+        this.timelineCursor = null;
+        getUI().resetTimelineZoomVisit?.();
+        getUI().syncTimelineZoom?.();
+        if (this.timelineDetail) {
+            this.timelineDetail = null;
+            getUI().syncTimelineDetail?.();
+        }
+    }
+
     private async renderInternal(liveLoad: { previous: StromData; quiet: boolean } | null = null): Promise<void> {
         // Sequence token: a newer render started while this one awaited must
         // win, or both append their cards to the same canvas (duplicates).
@@ -911,6 +932,8 @@ class TreeRendererClass {
         this.outputLayoutCache.clear();
 
         const persons = DataManager.getAllPersons();
+        // Before any view returns early (the Table view, an empty tree): what the views left behind goes.
+        this.leaveOtherViews();
         // The first render knows whether the tree is empty: the welcome may show now.
         document.documentElement.classList.remove('app-booting');
         if (persons.length === 0) {
@@ -1083,17 +1106,6 @@ class TreeRendererClass {
             map: { id: 'map-container', display: 'block', draw: el => getUI().renderMapView?.(el) },
         };
         const active = standalone[this.viewMode];
-        // §5.2: leaving the Fan view forgets its way back.
-        if (this.viewMode !== 'fan') this.fanView?.deactivate();
-        // The Timeline's history popover (spec 121 §2) belongs to that view only.
-        if (this.viewMode !== 'timeline') getUI().closeTimelinePopover?.();
-        // The zoom stays (spec 128 §7); its floating column and the wheel's hint do not.
-        if (this.viewMode !== 'timeline') { this.timelineCursor = null; getUI().resetTimelineZoomVisit?.(); getUI().syncTimelineZoom?.(); }
-        // So does the person's detail on the axis (spec 128 §1).
-        if (this.viewMode !== 'timeline' && this.timelineDetail) {
-            this.timelineDetail = null;
-            getUI().syncTimelineDetail?.();
-        }
         // Chrome that belongs to some views only (the evidence pill) reads it here.
         // A followed research's card stood below the Fan's, the Timeline's or the Table view's bar: back at the top it is placed again.
         const was = document.body.dataset.viewMode;

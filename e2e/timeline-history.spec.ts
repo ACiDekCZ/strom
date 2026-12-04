@@ -433,6 +433,21 @@ test.describe('Timeline: the history row\'s options (spec 121 §5, §10)', () =>
         await expect(hist.locator('.tld-hev .tl-pop-text')).toHaveText(['Austro-Prussian War; fighting around Čapkov.']);
     });
 
+    test('the Table view closes the history popover; back on the Timeline it stays closed', async ({ page }) => {
+        await setup(page, { width: 1440, height: 900 });
+        await focusOn(page, 'Josef');
+        await timelineView(page);
+        await clusters(page).and(page.locator('[aria-label^="1866"]')).click();
+        const pop = page.locator('.tl-pop[role="dialog"]');
+        await expect(pop).toHaveCount(1);
+        await page.locator('#view-mode-table').click();
+        await expect(page.locator('#table-container')).toBeVisible();
+        await expect(pop).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.setDisplayViewMode('timeline'));
+        await expect(histRow(page)).toHaveCount(1);
+        await expect(pop).toHaveCount(0);
+    });
+
     test('one region on the row: no region part; local history off in Settings: the option unavailable, saying why', async ({ page }) => {
         await setup(page, { edit: (h) => { h.payload.events = (h.payload.events as { id: string }[]).filter(e => e.id !== 'E3'); } });
         await focusOn(page, 'Jan');
