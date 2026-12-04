@@ -1375,7 +1375,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             gender: 'Płeć', living: 'Żyjący', researchId: 'ID badania', refn: 'Nr ref.', gen: 'Pokolenie', kin: 'Pokrewieństwo z osobą główną', rod: 'Ród', lineage: 'Linia',
             bDate: 'Data urodzenia', bPlace: 'Miejsce urodzenia', bAddr: 'Adres urodzenia', house: 'Dom', bapDate: 'Data chrztu', bapPlace: 'Miejsce chrztu',
             fAge: 'Wiek ojca przy urodzeniu', mAge: 'Wiek matki przy urodzeniu', bComp: 'Kompletność urodzenia',
-            father: 'Ojciec', mother: 'Matka', sibs: 'Liczba rodzeństwa', sibOrder: 'Kolejność wśród rodzeństwa',
+            father: 'Ojciec', mother: 'Matka', fRel: 'Relacja z ojcem', mRel: 'Relacja z matką', sibs: 'Liczba rodzeństwa', sibOrder: 'Kolejność wśród rodzeństwa',
             uCount: 'Liczba związków', partner: 'Partner', wDate: 'Data ślubu', wPlace: 'Miejsce ślubu', wHouse: 'Dom ślubu',
             wAge: 'Wiek przy ślubie', wAgeRec: 'Wiek zapisany przy ślubie', wAgeDiff: 'Różnica wieku zapisanego',
             pAge: 'Wiek partnera przy ślubie', pAgeRec: 'Wiek zapisany partnera', pAgeDiff: 'Różnica wieku partnera',

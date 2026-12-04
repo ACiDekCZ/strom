@@ -294,6 +294,12 @@ function parentsOf(ctx: TableContext, p: Person): [Person | null, Person | null]
 
 const asPerson = (row: TableRow): Person => (row as PersonRow).person;
 
+/** The kind of a child's link to one parent (spec 166 C27): biological unless the person dialog says otherwise. */
+function parentRelCell(child: Person, parent: Person | null): CellValue {
+    if (!parent) return naCell();
+    return textCell(strings.parentRelType[child.parentRelTypes?.[parent.id] ?? 'biological']);
+}
+
 function otherPartner(ctx: TableContext, u: Partnership | null, self: PersonId): Person | null {
     if (!u) return null;
     return ctx.person(u.person1Id === self ? u.person2Id : u.person1Id);
@@ -607,6 +613,9 @@ export const PERSON_COLUMNS: readonly ColumnDef[] = cols('persons', [
     // Parents
     { id: 'father', group: 'parents', label: 'father', width: 190, get: (c, r) => nameOf(parentsOf(c, asPerson(r))[0]) },
     { id: 'mother', group: 'parents', label: 'mother', width: 190, get: (c, r) => nameOf(parentsOf(c, asPerson(r))[1]) },
+    // The kind of the link to each parent (spec 166 C27): the person dialog's choice, "does not apply" without that parent.
+    { id: 'fRel', group: 'parents', label: 'fRel', width: 150, get: (c, r) => parentRelCell(asPerson(r), parentsOf(c, asPerson(r))[0]) },
+    { id: 'mRel', group: 'parents', label: 'mRel', width: 150, get: (c, r) => parentRelCell(asPerson(r), parentsOf(c, asPerson(r))[1]) },
     {
         id: 'sibs', group: 'parents', label: 'sibs', width: 104, kind: 'number', computed: true, get: (c, r) => {
             const p = asPerson(r);

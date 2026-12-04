@@ -710,6 +710,12 @@ export const relationshipsPanelMethods = uiModule({
                         ${opt('foster', strings.parentRelType.foster)}
                     </select>
                 `;
+            } else if (type === 'parents' || type === 'children') {
+                // A locked person reads the link's kind as text (spec 166 C27); a biological link needs no word.
+                const childId = type === 'parents' ? currentPersonId : p.id;
+                const parentId = type === 'parents' ? p.id : currentPersonId;
+                const kind = DataManager.getPerson(childId)?.parentRelTypes?.[parentId];
+                if (kind && kind !== 'biological') relTypeHtml = `<span class="parent-rel-type-text">${this.escapeHtml(strings.parentRelType[kind])}</span>`;
             }
             if (type === 'partners') {
                 const partnership = DataManager.getPartnershipBetween(currentPersonId, p.id);
