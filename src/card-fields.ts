@@ -17,6 +17,7 @@ import { parseFlexDate, formatFlexDate, toCanonical, ageReached, AgeReached } fr
 import { newestLifeEvent, sortLifeEvents } from './events.js';
 import { strings } from './strings.js';
 import { isLivingPerson } from './privacy.js';
+import { unionsInOrder } from './marriage-order.js';
 import type { CardLineRows, CardRow } from './card-width.js';
 import { CARD_REFERENCE_YEAR } from './card-width.js';
 
@@ -396,17 +397,20 @@ const firstOf = (person: Person, types: LifeEvent['type'][]): LifeEvent | undefi
 };
 
 /**
- * The marriage a card speaks of: the primary one, else the oldest. Only a
- * marriage — a relationship without one has no wedding to show. `count` is how
- * many marriages the person has in all (the line says "+1" for the rest).
+ * The marriage a card speaks of: the one marked primary ("Primary
+ * relationship"), else the first in the order of the marriages (marriageOrder,
+ * spec 152: set by hand, else by dates, "about 1840" before 1845), as the
+ * "1. ∞" pill counts. Only a marriage — a relationship without one has no
+ * wedding to show. `count` is how many marriages the person has in all (the
+ * line says "+1" for the rest).
  */
 export function cardMarriage(person: Person, data: StromData): { union: Partnership; count: number } | null {
-    const unions = person.partnerships
+    const ids = data.persons[person.id] ? unionsInOrder(data, person.id).filter(id => person.partnerships.includes(id)) : person.partnerships;
+    const unions = ids
         .map(id => data.partnerships[id])
         .filter((u): u is Partnership => !!u && (u.status === 'married' || u.status === 'divorced'));
     if (unions.length === 0) return null;
-    const primary = unions.find(u => u.isPrimary)
-        ?? [...unions].sort((a, b) => (a.startDate || '9999').localeCompare(b.startDate || '9999'))[0];
+    const primary = unions.find(u => u.isPrimary) ?? unions[0];
     return { union: primary, count: unions.length };
 }
 
