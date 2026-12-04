@@ -138,8 +138,8 @@ export function matchContentPreset(opts: ContentOptions): ContentPreset | null {
 
 /**
  * Deep copy with every free-text note removed: person notes, partnership notes,
- * life-event notes, event-participant notes and the narratives (which are the
- * longest free text in the tree). Identity, structure and all other fields are
+ * life-event notes, event-participant notes, the narratives (which are the
+ * longest free text in the tree) and the open question about a person. Identity, structure and all other fields are
  * preserved. Does not mutate the input.
  */
 export function stripNotes(data: StromData): StromData {
@@ -147,6 +147,8 @@ export function stripNotes(data: StromData): StromData {
     for (const person of Object.values(copy.persons)) {
         delete person.notes;
         delete person.story;
+        // The open question is free text about the person too (GEDCOM _QUESTION).
+        delete person.question;
         // What the research knows is free text too (hypotheses, searches).
         delete person.research;
         for (const ev of person.events ?? []) {

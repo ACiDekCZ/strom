@@ -23,6 +23,7 @@ import {
 import { stripPhotos } from '../photo.js';
 import { stripAttachments } from '../attachments.js';
 import { personMedia, mediaSourceId } from '../media.js';
+import { exportToGedcom } from '../ged-exporter.js';
 import {
     StromData, Person, Partnership, PersonId, PartnershipId,
 } from '../types.js';
@@ -44,6 +45,7 @@ function richTree(): StromData {
         isPlaceholder: false, partnerships: [UNION], parentIds: [], childIds: [],
         birthDate: '1900', birthPlace: 'Kolín',
         notes: 'Kept bees.',
+        question: 'Who were her godparents?',
         photo: 'data:image/jpeg;base64,AAAA',
         photoOriginalName: 'alice.jpg',
         sourceIds: ['s1'],
@@ -84,6 +86,7 @@ describe('stripNotes', () => {
         const src = richTree();
         const out = stripNotes(src);
         expect(alice(out).notes).toBeUndefined();
+        expect(alice(out).question).toBeUndefined();
         expect(alice(out).events?.[0].note).toBeUndefined();
         expect(alice(out).events?.[0].participants?.[0].note).toBeUndefined();
         expect(union(out).note).toBeUndefined();
@@ -96,10 +99,19 @@ describe('stripNotes', () => {
         expect(alice(out).events?.[0].participants?.[0].name).toBe('Neighbour');
     });
 
+    it('leaves the open question out of a GEDCOM written without notes (spec 166 C31)', () => {
+        const src = richTree();
+        expect(exportToGedcom(src).content).toContain('_QUESTION Who were her godparents?');
+        const out = exportToGedcom(src, undefined, { content: { ...ALL_CONTENT, notes: false } }).content;
+        expect(out).not.toContain('_QUESTION');
+        expect(out).not.toContain('godparents');
+    });
+
     it('does not mutate the input', () => {
         const src = richTree();
         stripNotes(src);
         expect(alice(src).notes).toBe('Kept bees.');
+        expect(alice(src).question).toBe('Who were her godparents?');
         expect(union(src).note).toBe('Married in spring.');
     });
 });
