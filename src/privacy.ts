@@ -682,6 +682,8 @@ export interface LivingPrivacyOptions {
      * are left out with their links (`omitLivingPersons`).
      */
     omitAsBlank?: boolean;
+    /** The name of a living person under "Hide names" and "Surname only": "Living person" in the output's language (default: the app's). */
+    livingLabel?: string;
 }
 
 /**
@@ -1041,7 +1043,7 @@ export function applyLivingPrivacy(
             continue;
         }
 
-        obscureLiving(person, mode);
+        obscureLiving(person, mode, options.livingLabel);
         // Initials keep the birth year: not of a person kept to their name (K1.4a).
         if (recent?.has(person.id)) delete person.birthDate;
         // The file's values of what was just hidden must not stay behind.

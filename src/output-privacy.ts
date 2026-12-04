@@ -53,8 +53,6 @@ export interface OutputSteps {
     researchWork: boolean;
     /** A protected result carries the file's mark (`privacy`). */
     mark: boolean;
-    /** "Living person" in the output's language (`lang`), not the app's, under "Hide names" and "Surname only". */
-    livingLabel: boolean;
 }
 
 /**
@@ -66,7 +64,8 @@ export interface OutputSteps {
  * - table: a table's file is cells, its research columns are read from the
  *   protected data (spec 151 C4), so the workshop stays for them;
  * - book: a book of a house names people of the last ~100 years by name
- *   (`houseRecent`); its "Living person" in the book's language;
+ *   (`houseRecent`); its "Living person" in the book's language (as every
+ *   output with a `lang`, a gift's package too);
  * - personPage, familyPages: a page is text ("Leave out the living" names them
  *   as "Hide names", then leaves them out);
  * - poster, print: a drawing keeps the places of the living blank, its
@@ -82,28 +81,28 @@ export interface OutputSteps {
  *   (its findings of the living alone left out under "Leave out the living").
  */
 export const OUTPUT_STEPS: Readonly<Record<OutputKind, Readonly<OutputSteps>>> = {
-    html: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: true, mark: true, livingLabel: false },
-    share: { omit: 'file', shared: true, researchRefs: 'protected', researchWork: true, mark: true, livingLabel: false },
-    sharePacket: { omit: 'file', shared: true, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: false },
-    table: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: false, mark: false, livingLabel: false },
-    book: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: true },
-    personPage: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: false },
-    familyPages: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false, livingLabel: false },
-    poster: { omit: 'blank', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
-    print: { omit: 'blank', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
-    gedcom: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: false, mark: false, livingLabel: false },
-    csv: { omit: 'file', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
-    gift: { omit: 'file', shared: true, researchRefs: 'always', researchWork: true, mark: false, livingLabel: false },
-    housePage: { omit: 'names', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
-    statsCsv: { omit: 'names', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
-    treeHealth: { omit: 'textNames', shared: false, researchRefs: false, researchWork: false, mark: false, livingLabel: false },
+    html: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: true, mark: true },
+    share: { omit: 'file', shared: true, researchRefs: 'protected', researchWork: true, mark: true },
+    sharePacket: { omit: 'file', shared: true, researchRefs: 'protected', researchWork: true, mark: false },
+    table: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: false, mark: false },
+    book: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false },
+    personPage: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false },
+    familyPages: { omit: 'textNames', shared: false, researchRefs: 'protected', researchWork: true, mark: false },
+    poster: { omit: 'blank', shared: false, researchRefs: false, researchWork: false, mark: false },
+    print: { omit: 'blank', shared: false, researchRefs: false, researchWork: false, mark: false },
+    gedcom: { omit: 'file', shared: false, researchRefs: 'protected', researchWork: false, mark: false },
+    csv: { omit: 'file', shared: false, researchRefs: false, researchWork: false, mark: false },
+    gift: { omit: 'file', shared: true, researchRefs: 'always', researchWork: true, mark: false },
+    housePage: { omit: 'names', shared: false, researchRefs: false, researchWork: false, mark: false },
+    statsCsv: { omit: 'names', shared: false, researchRefs: false, researchWork: false, mark: false },
+    treeHealth: { omit: 'textNames', shared: false, researchRefs: false, researchWork: false, mark: false },
 };
 
 /** What an output adds to its kind's protection. */
 export interface ProtectOptions {
     /** The year the living are judged by (default: this year). */
     year?: number;
-    /** The output's language: its "Living person" (livingLabel) and the research's "left out". Default: the app's. */
+    /** The output's language: its "Living person" and the research's "left out". Default: the app's. */
     lang?: Language;
     /** A cut: the whole tree it is from (its research's texts name no living person of the tree outside it either). */
     whole?: StromData;
@@ -156,16 +155,14 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     const livingNow = (): ReadonlySet<string> => (living ??= livingIdsOf(data, year));
 
     // 1. The living as the mode shows them; the deceased whole with their sources.
+    // "Living person" in the output's language (`lang`), not the app's: a book, a gift's package (spec 166 C32).
     let out = applyLivingPrivacy(data, applied, year, {
-        keepDeceasedSources: true,
+        keepDeceasedSources: true, livingLabel: S.privacy.livingPerson,
         ...(steps.shared ? { shared: true } : {}),
         ...(steps.omit === 'blank' && mode === 'omit' ? { omitAsBlank: true } : {}),
         ...(opts.houseRecent ? { recentByName: true } : {}),
         ...(opts.gift ?? {}),
     });
-    if (steps.livingLabel && (applied === 'anonymous' || applied === 'minimal')) {
-        for (const id of livingNow()) { const p = out.persons[id as PersonId]; if (p) p.firstName = S.privacy.livingPerson; }
-    }
     if (opts.recentNamed && applied !== 'full') {
         const { isRecent, label } = opts.recentNamed;
         for (const p of Object.values(data.persons)) {

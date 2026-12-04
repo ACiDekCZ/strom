@@ -352,6 +352,16 @@ describe('giftProtectedData (D4, K6)', () => {
         expect(json(full)).not.toContain(EMAIL);
     });
 
+    it('C32: a living person without a name is "Living person" in the package\'s language, not the app\'s (as the book)', () => {
+        for (const others of ['anonymous', 'minimal'] as const) {
+            const de = giftProtectedData(sensitiveTree(), cutOf(['daniel']), { ...defaultGiftPrivacy(), others }, { photos: true, currentYear: YEAR, lang: 'de' });
+            expect(de.persons[P('eva')].firstName).toBe('Lebende Person');
+            expect(de.persons[P('daniel')].firstName).toBe('Daniel');
+            const cs = giftProtectedData(sensitiveTree(), cutOf(['daniel']), { ...defaultGiftPrivacy(), others }, { photos: true, currentYear: YEAR, lang: 'cs' });
+            expect(cs.persons[P('eva')].firstName).toBe('Žijící osoba');
+        }
+    });
+
     it('K6.5 others full: the other living by their own set (birth dates and photos only), the household by its set', () => {
         const privacy = { ...defaultGiftPrivacy(), others: 'full' as const };
         const out = giftProtectedData(sensitiveTree(), cutOf(['daniel']), privacy, { photos: true, currentYear: YEAR });
