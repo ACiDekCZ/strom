@@ -12,7 +12,7 @@ import { findHousesByQuery, houseOfDetailMatch, type SearchHouses } from './hous
 import { houseTitle, type TreeHouse } from './houses.js';
 import { displayYear, shownYear } from './dates.js';
 import { nameHtml, surnameDisplay, shownName, shownNameParts, shownSurnameIsBirth, titlesShown, birthNoteText } from './person-name.js';
-import { surnameForms } from './surnames.js';
+import { surnameForms, withSurnameRules } from './surnames.js';
 import { PickerDistinguisher } from './picker-distinguish.js';
 import {
     directLineIds, effectiveScope, getSearchScope, narrowIds, offeredScopes, onSearchScope, setSearchScope, stepScope,
@@ -235,12 +235,14 @@ export function filterAndSort(query: string, persons: Person[], data: StromData 
         return [...persons].sort(sortByName);
     }
 
-    // Score and filter matching persons
-    return persons
-        .map(p => ({
-            person: p,
-            score: calculateMatchScore(p, normalized, data, details)
-        }))
+    // Score and filter matching persons, as one pass over the tree: the
+    // tree's surname rules are worked out once, not per person (counting the
+    // tree's people for every scored person took 11-18 s a keystroke at 20 000).
+    const score = () => persons.map(p => ({
+        person: p,
+        score: calculateMatchScore(p, normalized, data, details)
+    }));
+    return (data ? withSurnameRules(data, score) : score())
         .filter(item => item.score > 0)
         .sort((a, b) => {
             // Higher score first
