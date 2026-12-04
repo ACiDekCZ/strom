@@ -670,3 +670,42 @@ describe('a person’s family tree as the book’s choice (spec 093 §10)', () =
         expect(gens[0]).toBe(1);
     });
 });
+
+describe('the book\'s Normal detail knows a census, military service, naturalization (spec 166 B-N3)', () => {
+    /** Vojtěch's census, service, naturalization, and a fire brigade's feast shared with Hostivít Pečivál, a neighbour outside the family. */
+    function data(): StromData {
+        const d = ostruznik();
+        d.persons['h' as PersonId] = p('h', 'Hostivít', 'Pečivál', 'male', { birthDate: '1878', deathDate: '1945' });
+        d.persons['v' as PersonId].events = [
+            { id: 'vc', type: 'census', date: '1910-12-31', place: 'Kapradinov' },
+            { id: 'vm', type: 'military', date: '1914', place: 'Hrbolatov', note: 'pěší pluk' },
+            { id: 'vn', type: 'naturalization', date: '1921', place: 'Vídeň' },
+            { id: 'vf', type: 'custom', customLabel: 'Hasičská slavnost', date: '1912', place: 'Lhota', shareId: 'sh_f' },
+            { id: 'vs', type: 'education', date: '1894', place: 'Škola Šťovíkov' },
+        ] as never;
+        d.persons['h' as PersonId].events = [{ id: 'hf', type: 'custom', customLabel: 'Hasičská slavnost', date: '1912', place: 'Lhota', shareId: 'sh_f' }] as never;
+        return d;
+    }
+    const chapterOfV = (html: string): string => {
+        const a = html.indexOf('<h3>Vojtěch Ostružník');
+        return html.slice(a, html.indexOf('</section>', a));
+    };
+
+    it('the facts list them as "place (year)"', () => {
+        const v = chapterOfV(buildFamilyBook(data(), { lang: 'en', privacy: 'full', detail: 'brief' }, ENV));
+        expect(v).toContain('<dt>Census</dt><dd>Kapradinov (1910)</dd>');
+        expect(v).toContain('<dt>Military service</dt><dd>Hrbolatov (1914)</dd>');
+        expect(v).toContain('<dt>Naturalization</dt><dd>Vídeň (1921)</dd>');
+    });
+
+    it('the Normal timeline keeps them and an event shared with someone outside the family; schooling stays for All', () => {
+        const normal = chapterOfV(buildFamilyBook(data(), { lang: 'en', privacy: 'full', detail: 'normal' }, ENV));
+        for (const place of ['Kapradinov', 'Hrbolatov', 'Vídeň']) expect(normal).toMatch(new RegExp(`class="pp-row pp-row--own">[\\s\\S]*?${place}`));
+        expect(normal).toContain('Hasičská slavnost');
+        expect(normal).toContain('Hostivít Pečivál');
+        // The chart above the timeline draws every move; the timeline's rows leave the schooling out.
+        expect(normal.slice(normal.indexOf('<div class="pp-seg">'))).not.toContain('Škola Šťovíkov');
+        const all = chapterOfV(buildFamilyBook(data(), { lang: 'en', privacy: 'full', detail: 'all' }, ENV));
+        expect(all.slice(all.indexOf('<div class="pp-seg">'))).toContain('Škola Šťovíkov');
+    });
+});

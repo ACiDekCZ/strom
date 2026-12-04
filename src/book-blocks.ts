@@ -509,7 +509,7 @@ function evidenceMark(ctx: BookCtx, p: Person, fact: keyof typeof CONFLICT_FACTS
         : `<span class="book-mark">${bookDot('empty')}${esc(B.evidence.unproven)}</span>`;
 }
 
-function factsHtml(ctx: BookCtx, p: Person): string {
+function factsHtml(ctx: BookCtx, p: Person, skipShares?: ReadonlySet<string>): string {
     const S = T(ctx);
     const P = S.personPage;
     const g = gKey(p);
@@ -546,6 +546,18 @@ function factsHtml(ctx: BookCtx, p: Person): string {
         return `${esc(e.place!.trim())}${y ? ` (${esc(y)})` : ''}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}`;
     });
     if (homes.length) rows.push([S.events.types.residence, homes.join(', ')]);
+    // A census, military service, naturalization (spec 166 B-N3): "place (year)", else the note, else the year, as a home;
+    // not one the family's "Family together" block tells (spec 085 §2h).
+    for (const type of ['census', 'military', 'naturalization'] as const) {
+        const items = events.filter(e => e.type === type && !(e.shareId && skipShares?.has(e.shareId))).map(e => {
+            const what = e.place?.trim() || stripResearchIds(e.note?.trim() ?? '').text.trim();
+            const y = shownYear(e.date);
+            // A note that names the year already ("Served in France in 1918") is not followed by it again.
+            const text = what ? `${esc(what)}${y && !what.includes(y) ? ` (${esc(y)})` : ''}` : y ? esc(y) : '';
+            return text ? `${text}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}` : '';
+        }).filter(Boolean);
+        if (items.length) rows.push([S.events.types[type], items.join(', ')]);
+    }
     return rows.length ? `<dl class="book-grid">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>` : '';
 }
 
@@ -583,7 +595,7 @@ export function personBookHtml(
     const aka = (p.nameVariants ?? []).map(v => v.trim()).filter(Boolean);
     if (aka.length) parts.push(`<p class="book-aka">${esc(T(ctx).personPage.alsoKnown)} ${esc(aka.join(', '))}</p>`);
     if (ctx.parts.media && p.photo && /^data:image\//.test(p.photo)) parts.unshift(`<img class="book-photo" src="${esc(p.photo)}" alt="">`);
-    parts.push(factsHtml(ctx, p));
+    parts.push(factsHtml(ctx, p, opts.skipShares));
     const all = ctx.detail === 'all';
     const needPage = ctx.detail !== 'brief' && (ctx.parts.chart || (all && (ctx.research || ctx.parts.media)));
     if (needPage) {

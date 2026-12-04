@@ -2887,7 +2887,10 @@ function historyNoPlaceHtml(c: Ctx): string {
 
 /** What the book's person block takes from the timeline (§4.4). */
 export interface PersonBookTimelineOptions {
-    /** 'main': birth, baptism, marriages, the children's births (merged), moves, occupations, the parts at others' events, death, burial; 'all': every row. */
+    /**
+     * 'main': birth, baptism, marriages, the children's births (merged), moves, occupations, censuses, military service,
+     * naturalization, the events shared with others, the parts at others' events, death, burial; 'all': every row.
+     */
     rows: 'main' | 'all';
     /** The main excerpts (birth, marriage, death) under their rows. */
     figures: boolean;
@@ -2903,7 +2906,8 @@ export interface PersonBookTimelineOptions {
     skipShares?: ReadonlySet<string>;
 }
 
-const BOOK_MAIN_EVENTS = new Set(['baptism', 'burial', 'residence', 'occupation', 'emigration', 'immigration']);
+/** The person's own events of the book's main rows; any event shared with others is one too (spec 166 B-N3). */
+const BOOK_MAIN_EVENTS = new Set(['baptism', 'burial', 'residence', 'occupation', 'emigration', 'immigration', 'census', 'military', 'naturalization']);
 
 /**
  * The person's timeline for the family book: the segments with their titles
@@ -2933,7 +2937,7 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
             if (r.kind !== 'own') return r.kind === 'hist';
             const pt = r.point;
             if (pt.kind === 'child') return pt === first?.point;
-            if (pt.kind === 'event') return BOOK_MAIN_EVENTS.has(pt.eventType ?? '');
+            if (pt.kind === 'event') return BOOK_MAIN_EVENTS.has(pt.eventType ?? '') || !!eventOf(c, pt)?.shareId;
             return pt.kind === 'birth' || pt.kind === 'death' || pt.kind === 'marriage' || pt.kind === 'divorce' || pt.kind === 'participation';
         };
         segs = segs.map(s => ({ ...s, rows: s.rows.filter(keep) })).filter(s => s.rows.length > 0);
