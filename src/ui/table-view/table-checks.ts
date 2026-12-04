@@ -162,7 +162,7 @@ export function issueTargets(issue: ValidationIssue, data: StromData,
 /** The Events table's column of a common field of a shared event (4b). */
 const SHARED_FIELD_COLUMN: Readonly<Record<SharedEventCommonField, string>> = {
     type: 'evType', customLabel: 'evType', date: 'evDate', place: 'evPlace', address: 'evPlace',
-    note: 'evValue', sourceIds: 'evSource', citationQuay: 'evSource', citationMain: 'evSource',
+    note: 'evNote', sourceIds: 'evSource', citationQuay: 'evSource', citationMain: 'evSource',
 };
 
 /**
@@ -226,7 +226,7 @@ function eventCellKeys(row: EventRow, colId: string): string[] {
 }
 
 /** The Events table's cells a finding can name on a person's event besides its date. */
-const LIFE_EVENT_CELLS: ReadonlySet<string> = new Set(['evType', 'evPlace', 'evValue', 'evSource']);
+const LIFE_EVENT_CELLS: ReadonlySet<string> = new Set(['evType', 'evPlace', 'evValue', 'evNote', 'evSource']);
 
 /** A participant's name as recurringGodparent names it: a linked person's full name, else the written name's key. */
 function participantKeys(data: StromData, x: { personId?: string; name?: string }): string[] {

@@ -30,6 +30,7 @@
 import type { Gender, LifeEvent, PartnershipId, PartnershipStatus, PartnershipUpdates, Person, PersonId, StromData } from '../../types.js';
 import { GENDERS } from '../../model-values.js';
 import { formatDateForInput, normalizeDateInput } from '../../dates.js';
+import { eventValueIsOnTag } from '../../events.js';
 import { strings } from '../../strings.js';
 import { unionPartners, unionWithoutWedding, type ColumnDef } from './table-columns.js';
 import type { RowType, TableContext } from './table-model.js';
@@ -42,7 +43,7 @@ export type EditField =
     | 'baptismDate' | 'baptismPlace' | 'burialDate' | 'burialPlace'
     | 'occupation' | 'gender' | 'refn' | 'deathCause' | 'deathAge'
     | 'marriageDate' | 'marriagePlace' | 'marriageAge' | 'divorceDate' | 'divorcePlace' | 'unionStatus'
-    | 'eventDate' | 'eventPlace';
+    | 'eventDate' | 'eventPlace' | 'eventNote';
 
 /** The field's kind: a date is read as the dialog reads it, a place offers the tree's places, a choice offers its values. */
 export type EditInput = 'text' | 'date' | 'place' | 'select';
@@ -136,9 +137,11 @@ export function editTargetOf(type: RowType, line: GridLine, col: ColumnDef, ctx?
         if (row.kind !== 'event' || row.source !== 'life' || !row.refs.length) return null;
         // Copies matched by their content only (older data) are not one event: each is edited in its dialog.
         if (row.refs.length > 1 && !row.shareId) return null;
-        const field: EditField | null = col.id === 'evDate' ? 'eventDate' : col.id === 'evPlace' ? 'eventPlace' : null;
+        const field: EditField | null = col.id === 'evDate' ? 'eventDate' : col.id === 'evPlace' ? 'eventPlace' : col.id === 'evNote' ? 'eventNote' : null;
         if (!field) return null;
         const ref = row.refs[0];
+        // The note of an occupation or a title is its value (the Value column): no Note cell to edit.
+        if (field === 'eventNote' && eventValueIsOnTag(row.type as LifeEvent['type'])) return null;
         return { field, input: inputOf(field), personId: ref.personId, unionId: null, eventId: ref.eventId };
     }
     if (type !== 'persons' || row.kind !== 'person') return null;
@@ -198,6 +201,7 @@ function storedOf(data: StromData, t: EditTarget): string {
         case 'deathAge': return p.deathAge ?? '';
         case 'eventDate': return lifeEventOf(p, t)?.date ?? '';
         case 'eventPlace': return lifeEventOf(p, t)?.place ?? '';
+        case 'eventNote': return lifeEventOf(p, t)?.note ?? '';
         default: return '';
     }
 }
@@ -214,7 +218,7 @@ export type EditChange =
     | { kind: 'event'; personId: PersonId; type: 'baptism' | 'burial'; eventId: string | null; updates: Partial<Omit<LifeEvent, 'id'>> }
     | { kind: 'occupation'; personId: PersonId; value: string }
     /** An Events table's life event: one common field, written to every copy of a shared event. */
-    | { kind: 'lifeEvent'; personId: PersonId; eventId: string; field: 'date' | 'place'; value: string | undefined }
+    | { kind: 'lifeEvent'; personId: PersonId; eventId: string; field: 'date' | 'place' | 'note'; value: string | undefined }
     | { kind: 'union'; unionId: PartnershipId; updates: PartnershipUpdates };
 
 /** A save: the change (null: nothing changed), or what stops it. */
@@ -285,9 +289,9 @@ export function editChangeOf(data: StromData, t: EditTarget, text: string, lang?
         case 'refn': return { ok: true, change: { kind: 'person', personId, updates: { refn: value } } };
         case 'deathCause': return { ok: true, change: { kind: 'person', personId, updates: { deathCause: value } } };
         case 'deathAge': return { ok: true, change: { kind: 'person', personId, updates: { deathAge: value } } };
-        case 'eventDate': case 'eventPlace':
+        case 'eventDate': case 'eventPlace': case 'eventNote':
             if (!t.eventId || !lifeEventOf(p, t)) return { ok: true, change: null };
-            return { ok: true, change: { kind: 'lifeEvent', personId, eventId: t.eventId, field: t.field === 'eventDate' ? 'date' : 'place', value: value || undefined } };
+            return { ok: true, change: { kind: 'lifeEvent', personId, eventId: t.eventId, field: t.field === 'eventDate' ? 'date' : t.field === 'eventPlace' ? 'place' : 'note', value: value || undefined } };
         default: return { ok: true, change: null };
     }
 }

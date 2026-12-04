@@ -165,13 +165,13 @@ describe('the Events table (4b)', () => {
         const issue = validateTreeData(data).issues.find(i => i.type === 'sharedCopiesDiffer')!;
         expect(issue.shareId).toBe(SHARE);
         const cols = issueTargets(issue, data).map(t => `${t.id}|${t.col}`).sort();
-        expect(cols).toEqual([`l:${ZBYHNEV}:c_z|evDate`, `l:${ZBYHNEV}:c_z|evPlace`, `l:${ZBYHNEV}:c_z|evValue`]);
+        expect(cols).toEqual([`l:${ZBYHNEV}:c_z|evDate`, `l:${ZBYHNEV}:c_z|evNote`, `l:${ZBYHNEV}:c_z|evPlace`]);
 
         const index = buildCheckIndex(data, [issue]);
         const m = buildTableModel(data, { rev: 1, homeId: HOSTIVIT, lang: 'en', year: 2026, reliability: { researchTree: false, originFeature: false } });
         const row = [...m.eventRows.values()].find(r => r.source === 'life' && r.refs.length === 3)!;
         expect(row).toBeTruthy();
-        for (const col of ['evDate', 'evPlace', 'evValue']) {
+        for (const col of ['evDate', 'evPlace', 'evNote']) {
             expect(index.cellAll(row, col, null).map(f => f.issue.type)).toEqual(['sharedCopiesDiffer']);
         }
         expect(index.cellAll(row, 'evType', null)).toEqual([]);

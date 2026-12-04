@@ -991,6 +991,18 @@ function eventValueCell(row: TableRow): CellValue {
 }
 
 /**
+ * The event's note (spec 085 K-D1): a census's household, a residence's
+ * comment, whatever the note says; none where the note is the event's value
+ * (an occupation, a title: the Value column shows it).
+ */
+function eventNoteCell(row: TableRow): CellValue {
+    const r = asEvent(row);
+    const e = r.event;
+    if (!e || (r.source === 'life' && eventValueIsOnTag((e as LifeEvent).type))) return emptyCell();
+    return textCell(e.note);
+}
+
+/**
  * The sources cited on the event: "title, call number, folio, image, other
  * location" (an older source: "title, location"), several joined by "; " (§14.1).
  */
@@ -1028,6 +1040,7 @@ export const EVENT_COLUMNS: readonly ColumnDef[] = cols('events', [
     { id: 'evHouse', group: 'event', label: 'evHouse', width: 190, computed: true, get: (c, r) => houseCell(eventHouse(c, asEvent(r))) },
     { id: 'evAge', group: 'event', label: 'evAge', width: 110, kind: 'age', computed: true, get: (c, r) => eventAgeCell(c, r) },
     { id: 'evValue', group: 'event', label: 'evValue', width: 180, get: (_c, r) => eventValueCell(r) },
+    { id: 'evNote', group: 'event', label: 'evNote', width: 260, get: (_c, r) => eventNoteCell(r) },
     { id: 'godparents', group: 'participants', label: 'godparents', width: 250, get: (c, r) => participantsCell(c, r, 'godparent') },
     // Witnesses of any event (a baptism's, a burial's), not only a wedding's: the label says so (de Zeugen, not Trauzeugen).
     { id: 'witnesses', group: 'participants', label: 'evWitnesses', width: 200, get: (c, r) => participantsCell(c, r, 'witness') },
