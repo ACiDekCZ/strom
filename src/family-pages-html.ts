@@ -1992,6 +1992,8 @@ function personPageOpts(r: Render, page: SetPage): PersonPageOptions {
         idPrefix: page.slug,
         ...(r.mode === 'file' ? { images: set.images } : {}),
         ...(r.mode === 'app' && set.options.imageWait ? { imageWait: set.options.imageWait } : {}),
+        // A fact's main citation ★ as the person page has it (spec 166 B-N5).
+        ...(set.options.citationMain ? { citationMain: true } : {}),
     };
 }
 

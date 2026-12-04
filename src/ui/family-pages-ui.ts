@@ -24,6 +24,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { HouseId, PartnershipId, PersonId, StromData } from '../types.js';
 import { BookSelectionSpec } from '../book-options.js';
 import { PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, SetPage, buildPageSet, pageSetFileName, pageSetImages, pageSetLivingNames } from '../family-pages.js';
+import { citationMainShown } from '../citation-gates.js';
 import type { PrivacyMode } from '../privacy.js';
 import type { StorageLike } from '../book-memory.js';
 import { defaultOutputPrivacy } from '../output-privacy-default.js';
@@ -224,6 +225,8 @@ export function windowPageSet(spec: BookSelectionSpec): PageSet {
     const set = buildPageSet(treeWithStandIns(shown), spec, {
         lang: getCurrentLanguage(), privacy: winPrivacy, families: 'pages', timelines: true, history, houseResearch: winHouses.research,
         ...(shown !== data ? { imageWait: pageImageWait } : {}),
+        // A fact's main citation ★ as the person page has it (spec 166 B-N5).
+        ...(citationMainShown() ? { citationMain: true } : {}),
     }, { treeName: treeName() });
     if (shown !== data) waitingSets.add(set);
     cache.set(key, set);

@@ -41,7 +41,7 @@ import { nameSourceCodes, storyBasisBodyHtml, storyBasisEmpty, storyBasisHead, s
 import { holdMarriageOrder, inBirthOrder, marriageOrderClash } from './marriage-order.js';
 import { storyProseHtml, coupleStories, coupleStoryYears, splitProseLead, partnershipsInOrder, partnershipSortKey } from './story-text.js';
 import { excerptImageUrl } from './excerpts.js';
-import { personSourceRows, lifeEventLabel, coupleEventLabelIn, PersonSourceRow } from './person-sources.js';
+import { personSourceRows, lifeEventLabel, coupleEventLabelIn, rowQuality, PersonSourceRow, PersonSourceCite } from './person-sources.js';
 import { recordedAgeGap, readRecordedAge, ageBirthDate } from './recorded-age.js';
 import { clipText } from './text-clip.js';
 import { PERSON_PAGE_SCRIPT, PERSON_PAGE_STORY_SCRIPT, personPageFileCss } from './person-page-css.js';
@@ -238,6 +238,13 @@ export interface PersonPageOptions {
      * never have it.
      */
     portraitPick?: boolean;
+    /**
+     * A main citation may be marked in the tree (spec 095 R6, citationMainShown;
+     * spec 166 B-N5): the Sources section marks a fact's main citation with ★,
+     * and the app's window offers "Mark as main" where a fact has two or more.
+     * Missing: no ★ (a page made without the app's gate).
+     */
+    citationMain?: boolean;
 }
 
 /** An image of the page while the tree's images come: its state, the size it will have (a tile's ratio, §1.4). */
@@ -3626,13 +3633,62 @@ function peekTitle(title: string): string {
     return `${(space > SOURCES_PEEK_TITLE / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.(–-]+$/, '')}…`;
 }
 
+/** A citation of a fact (an event, birth, death, a marriage, a divorce), not the person's own nor a story's. */
+function isFactCite(x: PersonSourceCite): boolean {
+    return !x.story && !('personId' in x.ctx && !x.ctx.eventId && !x.ctx.fact);
+}
+
+/** The fact a citation stands at, as one key (sources citing the same fact share it). */
+function citeFactKey(x: PersonSourceCite): string {
+    const ctx = x.ctx;
+    return `${'personId' in ctx ? `p:${ctx.personId}` : `u:${ctx.partnershipId}`}|${ctx.eventId ?? ''}|${ctx.fact ?? ''}`;
+}
+
+/** The fact of a citation as the window's "Mark as main" carries it (runPersonPageAction reads it back). */
+function citeCtxAttrs(x: PersonSourceCite): string {
+    const ctx = x.ctx;
+    return ('personId' in ctx ? ` data-pp-cite-person="${esc(ctx.personId)}"` : ` data-pp-cite-union="${esc(ctx.partnershipId)}"`)
+        + (ctx.eventId ? ` data-pp-cite-event="${esc(ctx.eventId)}"` : '')
+        + (ctx.fact ? ` data-pp-cite-fact="${esc(ctx.fact)}"` : '');
+}
+
+/** A citation's reliability (spec 077) as the person's sources name it, in the page's language. */
+function qualityTag(c: Ctx, q: number | undefined): string {
+    if (q === undefined) return '';
+    const S = c.S.sources;
+    const word = q >= 3 ? S.quality3 : q === 2 ? S.quality2 : S.quality1;
+    return ` <span class="pp-src-q">${esc(word)}</span>`;
+}
+
 function sourcesHtml(c: Ctx, rows: PersonSourceRow[]): string {
     if (!c.page.groups.sources || !rows.length) return '';
     const { P } = c;
+    // As the person's sources (spec 166 B-N5): a fact's main citation ★ where one may be marked (spec 095 R6, R12),
+    // the reliability once for the row or at each fact where they differ (spec 077), in view mode too (spec 166 C11).
+    const mainShown = !!c.opts.citationMain;
+    // "Mark as main" in the app's window only, where the person may be edited (not in view mode), and only at a
+    // fact with two citations or more (as the viewer's citation bar, spec 095 §2).
+    const offerMain = mainShown && c.app && c.page.canEdit && !c.page.readOnly && !c.page.browse;
+    const perFact = new Map<string, number>();
+    if (offerMain) {
+        for (const row of rows) {
+            for (const k of new Set(row.cites.filter(isFactCite).map(citeFactKey))) perFact.set(k, (perFact.get(k) ?? 0) + 1);
+        }
+    }
     const cards = rows.map(row => {
         const s = row.source;
         const title = stripResearchIds(s.title || '?').text;
-        const sup = row.cites.length ? `${P.sources.supports}: ${row.cites.map(x => x.label).join(' · ')}` : '';
+        const whole = rowQuality(row);
+        const supCites = row.cites.map(x => {
+            const star = x.main && mainShown
+                ? `&nbsp;<span class="pp-src-main" role="img" aria-label="${esc(c.S.sources.mainMark)}">\u2605\uFE0E</span>` : '';
+            const label = esc(x.label) + star;
+            const own = whole === null && !x.story ? qualityTag(c, x.quality) : '';
+            // A fact and its own reliability wrap as one, never apart on a narrow screen.
+            return own ? `<span class="pp-src-cite">${label}${own}</span>` : label;
+        });
+        const sup = row.cites.length
+            ? `${esc(P.sources.supports)}: ${supCites.join(' · ')}${whole !== null ? qualityTag(c, whole) : ''}` : '';
         // Archive · call number · folio · image · the rest (an older source: archive · location), spec 075 §4.
         const ref = sourcePlaceLine(s, 'long', c.opts.lang);
         const body: string[] = [];
@@ -3661,9 +3717,23 @@ function sourcesHtml(c: Ctx, rows: PersonSourceRow[]): string {
         const pageUrl = [s.url, ...(s.excerpts ?? []).map(e => e.pageUrl)].map(safeHttpUrl).find(u => u && !linked.has(u));
         const page = extLink(pageUrl ?? undefined, P.sources.archivePage);
         if (page) body.push(`<p>${page}</p>`);
-        if (c.app) body.push(`<button type="button" class="pp-act" data-pp-action="source" data-pp-source="${esc(s.id)}">${esc(P.sources.open)} ›</button>`);
+        if (c.app) {
+            // "Open source" first, then "Mark as main" at each fact that may get it.
+            const acts = [`<button type="button" class="pp-act" data-pp-action="source" data-pp-source="${esc(s.id)}">${esc(P.sources.open)} ›</button>`];
+            if (offerMain) {
+                const facts = row.cites.filter(isFactCite);
+                for (const x of facts) {
+                    if (x.main || (perFact.get(citeFactKey(x)) ?? 0) < 2) continue;
+                    // A source at several facts: each button names its fact.
+                    const what = facts.length > 1 ? ` · ${esc(x.label)}` : '';
+                    acts.push(`<button type="button" class="pp-act pp-src-setmain" data-pp-action="cite-main" data-pp-source="${esc(s.id)}"${citeCtxAttrs(x)}>`
+                        + `<span aria-hidden="true">\u2606\uFE0E </span>${esc(c.S.sources.setMain)}${what}</button>`);
+                }
+            }
+            body.push(acts.length > 1 ? `<div class="pp-src-acts">${acts.join('')}</div>` : acts[0]);
+        }
         const head = `<span class="pp-src-lines"><span class="pp-src-title">${esc(title)}</span>`
-            + (sup ? `<span class="pp-src-sup">${esc(sup)}</span>` : '')
+            + (sup ? `<span class="pp-src-sup">${sup}</span>` : '')
             + (ref ? `<span class="pp-src-ref">${esc(ref)}</span>` : '') + `</span>`
             + foldState('▸', '▾');
         return `<li class="pp-src">${fold(c, { key: `s:${s.id}`, id: `pp-src-${asciiSlug(s.id) || 'x'}`, cls: 'pp-src-card', head, body: `<div class="pp-src-body">${body.join('')}</div>` })}</li>`;

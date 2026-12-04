@@ -26,6 +26,9 @@ import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-d
 import { researchPersonRef } from '../research-link.js';
 import { scopedWaiting, waitingNames } from '../research-waiting.js';
 import { personSourceRows } from '../person-sources.js';
+import { citationMainShown } from '../citation-gates.js';
+import { citationFact, type CitationRef } from '../citation-order.js';
+import { citationFactWords, citeMainToast } from '../citation-bar.js';
 import { shownName, shownNameFull } from '../person-name.js';
 import { isDesktop, isTablet, isMobile, MQ_PHONE_BAR } from '../breakpoints.js';
 import { appFontFaceCss, POSTER_SERIF_FACES, POSTER_LINE_FACES } from '../poster-fonts.js';
@@ -69,6 +72,20 @@ const metaAsked = new Set<string>();
 /** The pages of the pooled PDF files shown, by reference (null: not readable); the ones being read. */
 const pdfPageCounts = new Map<string, number | null>();
 const pdfReading = new Set<string>();
+
+/** The fact a source card's "Mark as main" names (person-page.ts citeCtxAttrs). */
+function citeRefOf(el: HTMLElement): CitationRef | null {
+    const d = el.dataset;
+    const eventId = d.ppCiteEvent || undefined;
+    if (d.ppCitePerson) {
+        const fact = d.ppCiteFact === 'birth' || d.ppCiteFact === 'death' ? d.ppCiteFact : undefined;
+        return { personId: d.ppCitePerson as PersonId, ...(eventId ? { eventId } : {}), ...(fact ? { fact } : {}) };
+    }
+    if (d.ppCiteUnion) {
+        return { partnershipId: d.ppCiteUnion as PartnershipId, ...(eventId ? { eventId } : {}), ...(d.ppCiteFact === 'divorce' ? { fact: 'divorce' as const } : {}) };
+    }
+    return null;
+}
 
 /** The pages of a pooled PDF (person-page.ts PersonPageOptions.pdfPages): read once, `redraw` when known. */
 function pooledPdfPages(ref: string, redraw: () => void): number | null {
@@ -707,6 +724,8 @@ export const personPageMethods = uiModule({
             mapKinds: SettingsManager.getMapKinds(),
             // The fan's shape and colours (a device setting): the window's, the file's and print's.
             fan: SettingsManager.getPersonPageFan(),
+            // A fact's main citation ★ (spec 166 B-N5) where the tree keeps one (spec 095 R6): the window, the file, print.
+            citationMain: citationMainShown(),
             ...over,
         };
         // The window's link to the ancestors' path on the map (a saved page has none).
@@ -1125,6 +1144,21 @@ export const personPageMethods = uiModule({
             const row = personSourceRows(DataManager.getData(), personId, strings).find(r => r.source.id === id);
             // Over the window, which stays open under the viewer.
             this.showSourceViewer(id, row?.cites[0]?.ctx ?? null);
+            return;
+        }
+        if (action === 'cite-main') {
+            // "Mark as main" at a fact of a source card (spec 166 B-N5): one undo step with its toast, as the viewer's bar.
+            const id = el.dataset.ppSource ?? '';
+            const ref = citeRefOf(el);
+            const data = DataManager.getData();
+            const info = ref ? citationFact(data, ref) : null;
+            const src = data.sources?.[id];
+            if (!ref || !info?.isFact || !src || DataManager.isBrowse() || !citationMainShown()) return;
+            if (!DataManager.setCitationMain(ref, id, citeMainToast(citationFactWords(data, info).of, src.title))) return;
+            // The page is drawn again (strom:user-change); the focus on the card's head, where its ★ is now.
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                bodyEl()?.querySelector<HTMLElement>(`[data-pp-toggle="${CSS.escape(`s:${id}`)}"]`)?.focus();
+            }));
             return;
         }
         if (action === 'shared-event') {

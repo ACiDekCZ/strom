@@ -391,6 +391,13 @@ span.pp-gal-thumb { cursor: default; }
 .pp-src-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .pp-src-sup { font-size: 13.5px; color: var(--text-light); overflow-wrap: anywhere; }
 .pp-src-ref { font-size: 12.5px; color: var(--text-faint); overflow-wrap: anywhere; }
+/* The person's sources (spec 166 B-N5): a fact's main citation ★, the reliability as a tag, "Mark as main" after "Open source". */
+.pp-src-main { color: var(--accent-text); }
+.pp-src-q { display: inline-block; padding: 0 6px; border-radius: var(--r-tag, 3px); background: var(--surface-2); color: var(--text-light); font-size: 11.5px; font-weight: 600; line-height: 1.5; vertical-align: 1px; overflow-wrap: normal; }
+.pp-src-cite { white-space: nowrap; }
+.pp-src-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
+.pp-src-acts .pp-act { margin-top: 0; text-align: left; }
+@media (pointer: coarse) { .pp-src-acts .pp-act { min-height: 44px; } }
 .pp-src-body { padding: 0 0 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .pp-transcript { font-family: var(--font-serif); font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; }
 .pp-translation > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; width: fit-content; max-width: 100%; list-style: none; cursor: pointer; }

@@ -125,6 +125,8 @@ export interface PageSetOptions {
     now?: Date;
     /** The app's window while the tree's images come (spec 116 §5, PersonPageOptions.imageWait); never a file. */
     imageWait?: PersonPageOptions['imageWait'];
+    /** A fact's main citation ★ on the person pages (PersonPageOptions.citationMain, spec 166 B-N5); default none. */
+    citationMain?: boolean;
     /**
      * The houses (spec 145 T6): pages of their own linked with the people
      * (default), only a mention of the house without its pages, or none at all.
@@ -169,7 +171,7 @@ export interface PageSetContext {
 export interface PageSet {
     spec: BookSelectionSpec;
     options: Required<Pick<PageSetOptions, 'lang' | 'privacy' | 'families' | 'clips' | 'photos' | 'map' | 'sources' | 'stories' | 'timelines' | 'minimal' | 'houses'>> & { now: Date; groups: PageSetGroups }
-        & Pick<PageSetOptions, 'imageWait'>;
+        & Pick<PageSetOptions, 'imageWait' | 'citationMain'>;
     /** The research's history for the timelines (null: none). */
     history: { payload: HistoryPayload; env?: PersonHistoryEnv } | null;
     selection: Selection;
@@ -553,6 +555,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         sources, stories, groups, timelines: opts.timelines ?? false, minimal: opts.minimal ?? false, houses: opts.houses ?? 'pages',
         now: opts.now ?? new Date(),
         ...(opts.imageWait ? { imageWait: opts.imageWait } : {}),
+        ...(opts.citationMain ? { citationMain: true } : {}),
     };
     // Ancestors without a depth: the dialog's default (§4.1).
     if (spec.kind === 'ancestors' && spec.generations == null) spec = { ...spec, generations: PAGE_SET_ANCESTOR_GENERATIONS };

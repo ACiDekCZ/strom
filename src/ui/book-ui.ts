@@ -79,6 +79,7 @@ import { imageLoads } from '../image-loads.js';
 import { SettingsManager } from '../settings.js';
 import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftCutIds, type GiftDepth } from '../gift-tree.js';
+import { citationMainShown } from '../citation-gates.js';
 
 type Kind = 'tree' | 'rods' | 'ancestors' | 'descendants' | 'gift' | 'persons' | 'house' | 'family' | 'list';
 type PersonKind = 'ancestors' | 'descendants';
@@ -1087,6 +1088,8 @@ function pageSetOptionsOf(s: DialogState): PageSetOptions {
         lang: getCurrentLanguage(), privacy: s.opts.privacy, families: p.families, clips: p.clips, photos: p.photos,
         map: p.include.map, groups: { ...p.groups }, timelines: p.include.timelines, history: s.history,
         minimal: s.est?.minimal ?? false, houses: p.houses,
+        // A fact's main citation ★ on the person pages, as the person page has it (spec 166 B-N5).
+        ...(citationMainShown() ? { citationMain: true } : {}),
         // Web photos in outputs (spec 145 T8): the app's setting.
         ...(SettingsManager.isOutputWebPhotos() ? {} : { webPhotos: false }),
         ...(p.houseStoriesLiving === false ? { houseStoriesLiving: false } : {}),
