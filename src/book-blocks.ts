@@ -14,7 +14,7 @@ import { personSourceIds } from './model-values.js';
 import { PrivacyMode } from './privacy.js';
 import { getStringsForLang } from './strings.js';
 import { sourceEntryText, sourcePlaceParts } from './source-location.js';
-import { formatFlexDate, parseFlexDate, yearOf } from './dates.js';
+import { formatFlexDate, lifeYears, parseFlexDate, shownYear, yearOf } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { sortCoupleEvents } from './events.js';
 import { CitationRef, shownCitationsOn } from './citation-order.js';
@@ -183,14 +183,9 @@ export function bookName(ctx: BookCtx, id: PersonId | undefined | null): string 
     return esc(p && !p.isPlaceholder ? shownNameOrEmpty(p) || '?' : '?');
 }
 
-/** "1824–1890", "* 1952", "† 1890" or ''. */
+/** "1824–1890", "~1880–1921", "* 1952", "† <1890" or '' (plain text): the years with their uncertainty (spec 166 C19). */
 export function bookYears(p: Person | undefined): string {
-    if (!p) return '';
-    const b = yearOf(p.birthDate), d = yearOf(p.deathDate);
-    if (b !== null && d !== null) return `${b}–${d}`;
-    if (b !== null) return `* ${b}`;
-    if (d !== null) return `† ${d}`;
-    return '';
+    return p ? lifeYears(p.birthDate, p.deathDate) : '';
 }
 
 /** A founder's year as the overview writes it: "1810", "asi 1810" for an approximate date or a span, '' without a date. */
@@ -456,13 +451,13 @@ export function rodLineageHtml(rod: Rod, ctx: BookCtx, opts: { breakBefore?: boo
             const marr = own.map(u => {
                 const other = u.person1Id === id ? u.person2Id : u.person1Id;
                 const op = person(ctx, other);
-                const y = yearOf(u.startDate);
+                const y = shownYear(u.startDate);
                 const otherRod = other && rodShown(ctx, other) ? birthRodNamed(ctx, other) : null;
                 const rodTxt = otherRod && otherRod !== rod.id ? ` ${esc(B.spouseRod(rodLabelOf(ctx, otherRod)))}` : '';
                 // An unknown partner is left out (no "⚭ ?"); the wedding year alone still says there was one.
                 const known = !!op && !op.isPlaceholder;
-                if (!known && y === null) return '';
-                return `<span class="book-marr">⚭ ${[y !== null ? String(y) : '', known ? `${bookName(ctx, other)}${rodTxt}` : ''].filter(Boolean).join(' ')}</span>`;
+                if (!known && !y) return '';
+                return `<span class="book-marr">⚭ ${[esc(y), known ? `${bookName(ctx, other)}${rodTxt}` : ''].filter(Boolean).join(' ')}</span>`;
             }).join('');
             const ch = ctx.model.chapterOf.get(own[0].id);
             rows.push(row(gen, `<span class="is-family">${name}${years ? ` ${years}` : ''}</span>${marr}`, ch ? chapterRef(ctx, ch.no) : ''));
@@ -542,13 +537,13 @@ function factsHtml(ctx: BookCtx, p: Person): string {
     }
     const jobs = events.filter(e => e.type === 'occupation').map(e => {
         const what = stripResearchIds(e.note?.trim() ?? '').text.trim();
-        const y = yearOf(e.date);
-        return what ? `${esc(what)}${y !== null ? ` (${y})` : ''}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}` : '';
+        const y = shownYear(e.date);
+        return what ? `${esc(what)}${y ? ` (${esc(y)})` : ''}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}` : '';
     }).filter(Boolean);
     if (jobs.length) rows.push([P.occupation, jobs.join(', ')]);
     const homes = events.filter(e => e.type === 'residence' && e.place?.trim()).map(e => {
-        const y = yearOf(e.date);
-        return `${esc(e.place!.trim())}${y !== null ? ` (${y})` : ''}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}`;
+        const y = shownYear(e.date);
+        return `${esc(e.place!.trim())}${y ? ` (${esc(y)})` : ''}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}`;
     });
     if (homes.length) rows.push([S.events.types.residence, homes.join(', ')]);
     return rows.length ? `<dl class="book-grid">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>` : '';
@@ -1018,8 +1013,7 @@ export function houseIndexHtml(ctx: BookCtx, entries: readonly BookHouseEntry[],
             ? `<span class="book-house-numbers">${e.numbers.map(n => esc([houseLabel(n.house), span(n.from, n.to)].filter(Boolean).join(' '))).join(' → ')}</span>` : '';
         const head = `<div class="book-house-head"><strong>${esc(houseLabel(h.text))}</strong>${e.name ? ` <em>${esc(e.name)}</em>` : ''}${numbers}</div>`;
         const events = e.out.timeline.map(ev => {
-            const y = yearOf(ev.date);
-            return esc([y !== null ? String(y) : '', ev.text].filter(Boolean).join(' '));
+            return esc([shownYear(ev.date), ev.text].filter(Boolean).join(' '));
         });
         const history = events.length ? `<p class="book-house-history"><em>${esc(B.houseIndexHistory)}:</em> ${events.join('; ')}</p>` : '';
         const html = `<div class="book-house" id="${esc(bookId(ctx, `dum-${h.id.replace(/[^a-z0-9]+/gi, '-')}`))}">${head}${rows.join('')}${history}</div>`;
@@ -1374,8 +1368,8 @@ function lineUnionHtml(u: Partnership, memberId: PersonId, ctx: BookCtx): string
     const known = realIn(ctx, otherId);
     const bits: string[] = [];
     if (known) {
-        const y = yearOf(u.startDate);
-        const head = y !== null ? `⚭ ${y}` : isWedding(u) ? '⚭' : '';
+        const y = shownYear(u.startDate);
+        const head = y ? `⚭ ${esc(y)}` : isWedding(u) ? '⚭' : '';
         const other = person(ctx, otherId)!;
         const oy = bookYears(other);
         const partner = `${link(ctx, { person: otherId }, bookName(ctx, otherId))}${oy ? ` <span class="sp-yrs">(${esc(oy)})</span>` : ''}${ctx.markLiving?.(otherId) ?? ''}`;

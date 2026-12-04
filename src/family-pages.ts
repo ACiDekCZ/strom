@@ -16,7 +16,7 @@ import { HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from
 import { personSourceIds } from './model-values.js';
 import { PrivacyMode } from './privacy.js';
 import { getStringsForLang, Language } from './strings.js';
-import { yearOf } from './dates.js';
+import { lifeYears, yearOf } from './dates.js';
 import { letterAtStart } from './index-letter.js';
 import { placeAliasMap, variantGroupKey } from './place-groups.js';
 import { placeKey } from './places.js';
@@ -465,14 +465,9 @@ export function familyTitle(tree: StromData, u: Partnership, lang: Language): st
     return ps.length ? ps.map(p => shownNameOrEmpty(p) || '?').join(` ${and} `) : '?';
 }
 
-/** "1820–1894", "* 1952", "† 1890" or '' (from the protected tree). */
+/** "1820–1894", "~1880–1921", "* 1952", "† <1890" or '' (from the protected tree): the years with their uncertainty (spec 166 C19). */
 function yearsOf(p: Person | undefined): string {
-    if (!p) return '';
-    const b = yearOf(p.birthDate), d = yearOf(p.deathDate);
-    if (b !== null && d !== null) return `${b}–${d}`;
-    if (b !== null) return `* ${b}`;
-    if (d !== null) return `† ${d}`;
-    return '';
+    return p ? lifeYears(p.birthDate, p.deathDate) : '';
 }
 
 function roman(n: number): string {

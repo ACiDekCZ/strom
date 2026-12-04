@@ -15,7 +15,7 @@
 import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } from './types.js';
 import { getStringsForLang, Language } from './strings.js';
 import { sourceEntryText } from './source-location.js';
-import { formatFlexDate, yearOf } from './dates.js';
+import { formatFlexDate, shownYear, yearOf } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
@@ -458,9 +458,9 @@ function personsHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     }).join('');
     const famRows = fams.map(fid => {
         const u = tree.partnerships[fid];
-        const year = isWedding(u) ? yearOf(u.startDate) : null;
+        const year = isWedding(u) ? shownYear(u.startDate) : '';
         return `<div class="sp-cross-row">${familyLinkHtml(r, fid, esc(familyTitle(tree, u, set.options.lang)))}`
-            + `${year !== null ? `<span class="sp-cross-rods">${year}</span>` : ''}</div>`;
+            + `${year ? `<span class="sp-cross-rods">${esc(year)}</span>` : ''}</div>`;
     }).join('');
     const famHtml = fams.length
         ? `<section class="sp-cross"><h2 class="sp-h2">${esc(F.families)}</h2><p class="sp-row-sub">${esc(F.selFamsNote)}</p>${famRows}</section>`
@@ -531,7 +531,7 @@ function ancestorsPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
             const p = tree.persons[id];
             const shielded = isProtectedPerson(prot, id);
             const yrs = g === 0 && !shielded
-                ? [yearOf(p.birthDate) !== null ? `* ${yearOf(p.birthDate)}` : '', p.birthPlace?.trim() ?? ''].filter(Boolean).join(', ')
+                ? [shownYear(p.birthDate) ? `* ${shownYear(p.birthDate)}` : '', p.birthPlace?.trim() ?? ''].filter(Boolean).join(', ')
                 : bookYears(p);
             rows.push(`<div class="sp-anc-row"><span class="sp-anc-rel">${rel}</span><span class="sp-anc-main">`
                 + `<span class="sp-anc-n">${personLinkHtml(r, ctx, id)}</span>${yearsTagHtml(r, id, yrs, 'sp-yrs')}`
@@ -659,9 +659,9 @@ function pairsHtml(r: Render, pairs: readonly LinePair[], foldFrom: number): str
     return pairs.map((p, i) => {
         const rows = p.fams.map(fid => {
             const u = tree.partnerships[fid];
-            const y = isWedding(u) ? yearOf(u.startDate) : null;
+            const y = isWedding(u) ? shownYear(u.startDate) : '';
             const slug = set.familySlug.get(fid);
-            return `<li class="sp-pair-r"><span class="sp-sym">⚭</span>${y !== null ? ` <span class="sp-nw">${y}</span>` : ''} ${esc(familyTitle(tree, u, set.options.lang))}`
+            return `<li class="sp-pair-r"><span class="sp-sym">⚭</span>${y ? ` <span class="sp-nw">${esc(y)}</span>` : ''} ${esc(familyTitle(tree, u, set.options.lang))}`
                 + `${slug ? ` · ${pageLink(r, slug, esc(F.famLink))}` : ''}</li>`;
         }).join('');
         return `<details class="sp-pair" open${i >= foldFrom ? ' data-sp-fold' : ''}><summary class="sp-pair-s"><span class="sp-pair-n">${esc(p.label)}</span>`
@@ -861,10 +861,10 @@ function otherFamiliesHtml(r: Render, page: SetPage): string {
             const unions = unionsInOrder(tree, id, prot.lineages.data).map(uid => tree.partnerships[uid]).filter((u): u is Partnership => !!u).map(u => {
                 const other = u.person1Id === id ? u.person2Id : u.person1Id;
                 const o = realIn(tree, other);
-                const yr = isWedding(u) ? yearOf(u.startDate) : null;
+                const yr = isWedding(u) ? shownYear(u.startDate) : '';
                 const fam = set.familySlug.get(u.id);
                 if (!o && !fam) return '';
-                return `<span class="sp-ofam-u"><span class="sp-sym">⚭</span>${yr !== null ? ` ${yr}` : ''}${o ? ` ${personNameLink(r, o.id, esc(shownNameOrEmpty(o) || '?'))}` : ''}`
+                return `<span class="sp-ofam-u"><span class="sp-sym">⚭</span>${yr ? ` ${esc(yr)}` : ''}${o ? ` ${personNameLink(r, o.id, esc(shownNameOrEmpty(o) || '?'))}` : ''}`
                     + `${fam ? ` · ${pageLink(r, fam, esc(F.famLink))}` : ''}</span>`;
             }).filter(Boolean).join('');
             const under = set.bySlug.get(set.personSlug.get(id) ?? '')?.under;
@@ -1089,8 +1089,8 @@ function otherMarriagesHtml(r: Render, ctx: BookCtx, u: Partnership, ps: readonl
         all.forEach((o, k) => {
             if (o.id === u.id || !r.set.familySlug.has(o.id)) return;
             const other = coupleOf(tree, o).find(x => x.id !== p.id);
-            const y = isWedding(o) ? yearOf(o.startDate) : null;
-            const label = `${y !== null ? `⚭ ${y} ` : ''}${other ? bookName(ctx, other.id) : '?'}`;
+            const y = isWedding(o) ? shownYear(o.startDate) : '';
+            const label = `${y ? `⚭ ${esc(y)} ` : ''}${other ? bookName(ctx, other.id) : '?'}`;
             out.push(`<div class="sp-other"><span class="sp-other-pre">${bookName(ctx, p.id)} · ${esc(F.nth(k + 1))}:</span>${familyLinkHtml(r, o.id, label)}</div>`);
         });
     }
@@ -1464,14 +1464,14 @@ function familiesIndexHtml(r: Render, page: SetPage): string {
         && (!split || familyIndexLetter(tree, tree.partnerships[fid], lang) === page.letter)).map(fid => {
         const u = tree.partnerships[fid];
         const ps = coupleOf(tree, u);
-        return { u, ps, sort: familyIndexSort(tree, u), year: isWedding(u) ? yearOf(u.startDate) : null };
+        return { u, ps, sort: familyIndexSort(tree, u), year: isWedding(u) ? yearOf(u.startDate) : null, shown: isWedding(u) ? shownYear(u.startDate) : '' };
     }).sort((a, b) => a.sort.localeCompare(b.sort, lang) || (a.year ?? 9999) - (b.year ?? 9999));
     if (!fams.length) return emptyIndex(r);
-    const rows = fams.map(({ u, ps, year }) => {
+    const rows = fams.map(({ u, ps, year, shown }) => {
         const names = ps.map(p => esc(shownNameOrEmpty(p) || '?')).join(year !== null || isWedding(u) ? ' ⚭ ' : ` ${esc(S.book.and)} `);
         const kids = (u.childIds ?? []).filter(id => realIn(tree, id)).length;
         return `<li class="sp-ix-row">${pageLink(r, set.familySlug.get(u.id)!, names, 'pp-link sp-ix-n')}`
-            + `${year !== null ? ` <span class="sp-ix-y">${year}</span>` : ''} <span class="sp-ix-t">${esc(kids ? F.nKids(kids) : F.noKids)}</span></li>`;
+            + `${shown ? ` <span class="sp-ix-y">${esc(shown)}</span>` : ''} <span class="sp-ix-t">${esc(kids ? F.nKids(kids) : F.noKids)}</span></li>`;
     }).join('');
     // The whole tree: all the marriages between lines by pairs (the introduction shows six, §1.5); a split index on its first page.
     const pairs = set.spec.kind === 'tree' && page.slug === set.indexSlug.families ? linePairs(r) : [];

@@ -10,7 +10,7 @@ import { normalizeSearchText as normalizeText, alternateNames, nameMatchesQuery 
 import { detailMatch } from './search-filter.js';
 import { findHousesByQuery, houseOfDetailMatch, type SearchHouses } from './house-search.js';
 import { houseTitle, type TreeHouse } from './houses.js';
-import { displayYear } from './dates.js';
+import { displayYear, shownYear } from './dates.js';
 import { nameHtml, surnameDisplay, shownName, shownNameParts, shownSurnameIsBirth, titlesShown, birthNoteText } from './person-name.js';
 import { surnameForms } from './surnames.js';
 import { PickerDistinguisher } from './picker-distinguish.js';
@@ -63,13 +63,13 @@ function escHtml(text: string): string {
 
 /** "Jan Ostrožný (*1871)": the name and the birth year as the picker's rows give it. */
 function refPlain(p: Person): string {
-    const year = p.birthDate ? p.birthDate.split('-')[0] : '';
+    const year = shownYear(p.birthDate);
     return `${shownName(p)}${year ? ` (*${year})` : ''}`;
 }
 
 /** The same with the name in bold (HTML). */
 function refHtml(p: Person): string {
-    const year = p.birthDate ? p.birthDate.split('-')[0] : '';
+    const year = shownYear(p.birthDate);
     return `<b>${escHtml(shownName(p))}</b>${year ? ` (*${escHtml(year)})` : ''}`;
 }
 
@@ -1529,7 +1529,7 @@ export class PersonPicker {
     private renderItem(person: Person, index: number): string {
         // The list shows the name with its titles; the input keeps the bare
         // name (formatPersonName), which is what the search matches.
-        const year = this.options.showBirthYear && person.birthDate ? person.birthDate.split('-')[0] : '';
+        const year = this.options.showBirthYear ? shownYear(person.birthDate) : '';
         const birthYear = year ? `<span class="birth-year">(*${this.escapeHtml(year)})</span>` : '';
         const match = this.matchHtml(person);
         const dist = this.distinguisher?.line(person) ?? null;
@@ -1899,7 +1899,7 @@ export class MultiPersonPicker {
                 const fixed = !why && !!this.options.fixed?.(p);
                 const on = fixed || this.chosen.includes(p.id);
                 const off = !!why || fixed || (full && !on);
-                const year = p.birthDate ? ` <span class="birth-year">(*${this.esc(p.birthDate.split('-')[0])})</span>` : '';
+                const year = shownYear(p.birthDate) ? ` <span class="birth-year">(*${this.esc(shownYear(p.birthDate))})</span>` : '';
                 const cls = `ppm-row${why ? ' is-blocked' : ''}${fixed ? ' is-fixed' : ''}`;
                 const title = fixed && this.options.fixedLabel ? ` title="${this.esc(this.options.fixedLabel)}"` : '';
                 return `<label class="${cls}" data-id="${this.esc(p.id)}"${title}>
@@ -2056,7 +2056,7 @@ export class PathPersonPicker {
         this.rows = found.map(person => ({ person, count: this.options.onMapCount(person.id) }));
         const head = query ? `${m.pathPickFound} (${this.rows.length})` : m.pathPickRecent;
         const rowsHtml = this.rows.map(({ person, count }) => {
-            const year = person.birthDate ? person.birthDate.split('-')[0] : '';
+            const year = shownYear(person.birthDate);
             const off = count === 0;
             const sub = [year ? `* ${year}` : '', off ? m.pathPickNone : m.pathPickOnMap(count)].filter(Boolean).join(' · ');
             const chosen = person.id === this.options.selectedId;

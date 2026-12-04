@@ -13,7 +13,7 @@ import { ancestorGenerations, buildLineages, descentParentIds, isMarriedInOnly, 
 import { founderPlace, rodLivingCount, romanNumeral } from './rods-overview.js';
 import { computeCompleteness, computeFamilyStats } from './stats.js';
 import { assignGenerations } from './generations.js';
-import { formatFlexDate, parseFlexDate, yearOf } from './dates.js';
+import { formatFlexDate, parseFlexDate, shownYear, yearOf } from './dates.js';
 import { formatTreeSize } from './format.js';
 import { inferBirthUpperBounds, isLivingPerson } from './privacy.js';
 import { shownName } from './person-name.js';
@@ -426,7 +426,7 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
     const subParts: string[] = [];
     if (recipients.length === 1) {
         const p = recipients[0];
-        const born = [yearOf(p.birthDate), placeHead(p.birthPlace)].filter(x => x !== null && x !== '').join(', ');
+        const born = [shownYear(p.birthDate), placeHead(p.birthPlace)].filter(Boolean).join(', ');
         if (born) subParts.push(`* ${born}`);
     }
     if (facts.oldest?.year != null) subParts.push(C.ancestorsTo(facts.oldest.year));

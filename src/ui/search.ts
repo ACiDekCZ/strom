@@ -48,6 +48,7 @@ import { AuditLogManager } from '../audit-log.js';
 import { uiModule } from './module.js';
 import { isPhoneBar } from '../breakpoints.js';
 import { shownName } from '../person-name.js';
+import { shownYear } from '../dates.js';
 import { openHeadMenu } from './table-view/table-headmenu.js';
 import { listMenuEntries } from './person-list-add.js';
 import { getSearchScope, onSearchScope } from '../search-scope.js';
@@ -497,7 +498,7 @@ export const searchMethods = uiModule({
         // Build options from results
         options.innerHTML = '';
         for (const person of results.slice(0, 10)) {  // Max 10 in modal
-            const birthYear = person.birthDate?.split('-')[0] || '';
+            const birthYear = shownYear(person.birthDate);
             const opt = document.createElement('div');
             opt.className = 'confirm-option sel-opt';
             opt.dataset.selForm = 'tile';

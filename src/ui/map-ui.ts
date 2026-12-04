@@ -39,7 +39,7 @@ import { PERSON_CHOSEN_EVENT } from '../windows/window-selection.js';
 import { KIND_MARK, houseMatches, kindMarks } from '../map-bubble.js';
 import { MQ_MOBILE, MQ_PHONE_BAR } from '../breakpoints.js';
 import { collectDatedPlacePoints, DatedPlaceHarvest, datedRowCount } from '../map-time.js';
-import { yearOf } from '../dates.js';
+import { shownYear, yearOf } from '../dates.js';
 import { pickMapLabels, type LabelBox } from '../map-labels.js';
 import { mapSpellingPlaces } from '../place-groups.js';
 import {
@@ -1852,14 +1852,14 @@ export const mapMethods = uiModule({
         return [...rows].sort((a, b) => year(a) - year(b)).map(r => {
             const names = sharedNames(data, r.personIds);
             if (names.length === 0) return '';
-            const y = yearOf(r.event.date);
+            const y = shownYear(r.event.date);
             const what = lifeEventLabel(r.event);
             const last = names.length - 1;
             const who = names.map((n, i) => `<span class="map-popup-share-item"><button type="button" class="map-popup-share-name" data-person-id="${esc(n.personId)}" title="${esc(n.full)}">${esc(n.text)}</button>${i < last ? ',' : ''}</span>`).join(' ');
             const marks = kindMarks(new Set([r.kind]), on);
             return `<div class="map-popup-share" data-share="${esc(r.shareId)}">`
                 + (marks ? `<span class="map-popup-marks" aria-hidden="true">${marks}</span>` : '')
-                + `<span class="map-popup-share-year">${y !== null ? y : ''}</span>`
+                + `<span class="map-popup-share-year">${esc(y)}</span>`
                 + `<span class="map-popup-share-text"><span class="map-popup-share-what">${esc(what)} ·</span> ${who}</span></div>`;
         }).join('');
     },
