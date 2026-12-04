@@ -12,6 +12,7 @@ import {
     personPageTimeline, personPageSections, protectPersonPageTree, stripResearchIds, registerKindOf, personPageDate,
     PERSON_PAGE_ALL_GROUPS, PersonPageOptions, personPageFileToggles, personPageSizeMb, personPageLivingNames, personPageExportPrivacy,
     personPageTocCurrent, dataUrlImageSize, personPageChartInput, personPageYear, CHILD_GAP, personPageFanModel, personPageFanLook,
+    personBookTimelineHtml,
 } from '../person-page.js';
 import { buildFanModel, fanDefaultColorMode } from '../fan-chart.js';
 import { PERSON_PAGE_CSS } from '../person-page-css.js';
@@ -955,6 +956,38 @@ describe('history layer', () => {
         const plain = preparePersonPageData(fiskTree(), opts({ research: false }), { history: { payload } });
         expect(plain.history).toEqual([]);
         expect(plain.groups.history).toBe(false);
+    });
+
+    it('a person with no place, nor the parents: one sentence under the timeline, the book\'s too; none for a protected living person (spec 166 D7)', () => {
+        const S = getStringsForLang('cs');
+        const sentence = `<p class="pp-hist-none">${S.history.stateNoPlace}</p>`;
+        for (const mode of ['app', 'file'] as const) {
+            const op = opts({ mode, links: mode === 'app' ? 'app' : 'plain', personId: 'karel' as PersonId });
+            const page = preparePersonPageData(fiskTree(), op, { history: { payload } });
+            expect(page.historyNoPlace).toBe(true);
+            const html = mode === 'app' ? buildPersonPageBody(page, op) : buildPersonPageDocument(page, op);
+            const timeline = html.match(/<section class="pp-sec[^"]*" id="pp-sec-timeline"[\s\S]*?<\/section>/)?.[0] ?? '';
+            expect(timeline).toContain(sentence);
+            expect(personBookTimelineHtml(page, op, { rows: 'all', figures: false, people: false, historyMax: 3, moreChildren: () => '' })).toContain(sentence);
+            expect(personBookTimelineHtml(page, op, { rows: 'all', figures: false, people: false, historyMax: 0, moreChildren: () => '' })).not.toContain(sentence);
+        }
+        // A person with places: no sentence.
+        expect(preparePersonPageData(fiskTree(), opts(), { history: { payload } }).historyNoPlace).toBeUndefined();
+        // Without the history group: none.
+        const off = opts({ personId: 'karel' as PersonId, groups: { ...PERSON_PAGE_ALL_GROUPS, history: false } });
+        expect(buildPersonPageBody(preparePersonPageData(fiskTree(), off, { history: { payload } }), off)).not.toContain(S.history.stateNoPlace);
+        // A living person (no place) under privacy: the places are gone on purpose, no sentence; full data: the sentence.
+        const d = fiskTree();
+        d.persons['lida' as PersonId] = p('lida', 'Lída', 'Fíšková', 'female', { birthDate: '1995', parentIds: ids('karel') });
+        d.persons['karel' as PersonId].childIds = ids('lida');
+        for (const privacy of ['initials', 'anonymous', 'minimal'] as const) {
+            const op = opts({ personId: 'lida' as PersonId, privacy, mode: 'file', links: 'plain' });
+            const page = preparePersonPageData(d, op, { history: { payload } });
+            expect(page.historyNoPlace).toBeUndefined();
+            expect(buildPersonPageDocument(page, op)).not.toContain(S.history.stateNoPlace);
+        }
+        const fullOp = opts({ personId: 'lida' as PersonId });
+        expect(buildPersonPageBody(preparePersonPageData(d, fullOp, { history: { payload } }), fullOp)).toContain(sentence);
     });
 
     it('the legend names only the kinds of history the rows carry, in the window and the file', () => {

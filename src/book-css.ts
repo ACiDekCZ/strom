@@ -152,6 +152,7 @@ a { color: inherit; }
 .pp-row--hist { color: #6a5a3f; }
 .pp-row--hist .pp-m { color: #6a5a3f; }
 .pp-hist-text { margin: 0; font-size: 10.5pt; }
+.pp-hist-none { margin: 4pt 0 0; font-size: 9.5pt; color: #6a5a3f; }
 .pp-fig { margin: 6px 0; }
 .pp-fig img { display: block; max-width: 100%; max-height: 60mm; object-fit: contain; }
 .pp-fig figcaption { font-size: 9.5pt; color: #4a4438; }

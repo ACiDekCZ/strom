@@ -315,6 +315,11 @@ export interface PersonPageData {
     history: readonly LifelineHistoryItem[];
     /** The research is still looking for a place's history. */
     historyPending: boolean;
+    /**
+     * Neither the person nor the parents have a place with a year: the timeline says so in one sentence, as the
+     * card and the Timeline's detail (spec 166 D7). Never for a protected living person (the places are gone on purpose).
+     */
+    historyNoPlace?: true;
     waiting: readonly string[];
     /** "Awaiting action · N ›" in the app (spec 150 K2.3); 0: not drawn. */
     waitingOpen: number;
@@ -752,6 +757,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     // History over the protected data: a living person's places are gone with the rest.
     let history: LifelineHistoryItem[] = [];
     let historyPending = false;
+    let historyNoPlace = false;
     if (ctx.history && opts.research) {
         // No place of the own: the parents' places from the whole protected tree (the page keeps a parent's
         // birth and death only); a living person under privacy gets none (the places are gone on purpose).
@@ -760,6 +766,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         });
         historyPending = h.state.kind === 'searching' || (h.state.kind === 'events' && h.state.somePending) || h.placesPending;
         if (groups.history) history = h.items;
+        historyNoPlace = groups.history && h.state.kind === 'noPlace' && (opts.privacy === 'full' || !prot.living.has(id));
     }
 
     // The parts at others' events (spec 085 §5): the timeline's derived rows and "Godparent and
@@ -796,7 +803,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     const houseList = houseIndex.houses.length && !opts.noHouses ? personHouses(houseIndex, id) : [];
     const page: PersonPageData = {
         personId: id, lang: opts.lang, privacy: opts.privacy, groups, research: opts.research, tree, living,
-        history, historyPending: groups.research && historyPending,
+        history, historyPending: groups.research && historyPending, ...(historyNoPlace ? { historyNoPlace: true as const } : {}),
         waiting: groups.research ? [...(ctx.waiting ?? [])] : [],
         waitingOpen: groups.research && !ctx.browse ? ctx.waitingOpen ?? 0 : 0,
         health: groups.research && opts.mode === 'app' && !ctx.browse && ctx.health ? ctx.health : null,
@@ -2868,7 +2875,12 @@ function timelineHtml(c: Ctx): string {
     const chartHtml = chart
         ? `<div class="pp-chart-host pp-wide">${lifeChartHtml(chart, { lang: c.page.lang, mode: c.app ? 'app' : 'file', ...(c.opts.chartWidth ? { width: c.opts.chartWidth } : {}) })}</div>`
         : '';
-    return section('timeline', P.sec.timeline, chartHtml + legend + segHtml, head);
+    return section('timeline', P.sec.timeline, chartHtml + legend + segHtml + historyNoPlaceHtml(c), head);
+}
+
+/** "Neither this person nor the parents have a place with a year…" under the rows (spec 166 D7; the card's sentence). */
+function historyNoPlaceHtml(c: Ctx): string {
+    return c.page.historyNoPlace && c.page.groups.history ? `<p class="pp-hist-none">${esc(c.S.history.stateNoPlace)}</p>` : '';
 }
 
 // ── The family book's print blocks (1031 §5.5): the same rows, set for paper ──
@@ -2964,7 +2976,7 @@ export function personBookTimelineHtml(page: PersonPageData, opts: PersonPageOpt
             ? `<div class="pp-seg-title">${esc(P.seg[s.key])}<span class="pp-seg-years">${s.from === s.to ? s.from : `${s.from}–${s.to}`}</span></div>`
             : '';
         return `<div class="pp-seg">${title}${s.rows.map(rowHtml).join('')}</div>`;
-    }).join('');
+    }).join('') + (o.historyMax > 0 ? historyNoPlaceHtml(c) : '');
 }
 
 /**

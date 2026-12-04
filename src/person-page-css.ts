@@ -319,6 +319,7 @@ button.pp-chip, a.pp-chip { cursor: pointer; }
 /* The page's border-box would shrink the drawn sizes (the diamond's 5 px are its inside, as in the card). */
 .pp-mk-o::before { box-sizing: content-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pp-hist { padding: 8px 12px; border-radius: 8px; background: var(--hist-bg); font-size: 14.5px; }
+.pp .pp-hist-none { margin: 10px 0 0; font-size: 13px; color: var(--text-faint); }
 .pp-hist-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12px; color: var(--text-faint); }
 .pp-hist-kind { text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
 .pp-hist-meta a { color: inherit; }
@@ -337,7 +338,7 @@ button.pp-chip, a.pp-chip { cursor: pointer; }
 .pp .ev-rel { color: var(--text-light); font-family: var(--font-sans); font-weight: 400; }
 .pp .pp-part-open { font: inherit; font-weight: 500; color: var(--text-light); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
 @media (hover: hover) { .pp .pp-part-open:hover { color: var(--primary); } }
-.pp-no-history .pp-row--hist, .pp-no-history .pp-legend, .pp-no-history .pp-legend-kinds, .pp-no-kids .pp-row--kid { display: none; }
+.pp-no-history .pp-row--hist, .pp-no-history .pp-hist-none, .pp-no-history .pp-legend, .pp-no-history .pp-legend-kinds, .pp-no-kids .pp-row--kid { display: none; }
 .pp-no-kids .pp-seg:not(.pp-seg--own):not(.pp-seg--hist), .pp-no-history .pp-seg:not(.pp-seg--own):not(.pp-seg--kid),
 .pp-no-history.pp-no-kids .pp-seg:not(.pp-seg--own) { display: none; }
 .pp-fig { display: grid; grid-template-columns: minmax(0, 1fr); margin: 10px 0 4px; max-width: 460px; }
@@ -509,7 +510,7 @@ span.pp-gal-thumb { cursor: default; }
   .pp-body { overflow: visible !important; height: auto !important; }
   .pp { font-size: 11pt; gap: 18pt; max-width: none; }
   .pp .shared-line { font-size: 10pt; }
-  .pp-aka, .pp-dt, .pp-hist-meta, .pp-src-sup, .pp-src-ref, .pp-foot, .pp-fig figcaption, .pp-fig-scan { font-size: 10pt; }
+  .pp-aka, .pp-dt, .pp-hist-meta, .pp-hist-none, .pp-src-sup, .pp-src-ref, .pp-foot, .pp-fig figcaption, .pp-fig-scan { font-size: 10pt; }
   #pp-sec-timeline { break-before: page; }
   .pp-ft-link .pp-ft-name, .pp-chip-link .pp-chip-name { color: var(--text); }
   .pp-row, .pp-fig, .pp-src { break-inside: avoid; }
