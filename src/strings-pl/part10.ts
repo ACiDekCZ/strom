@@ -157,6 +157,7 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
             book: 'Księga rodu',
             backup: 'Kopia danych',
             gedcom: 'Eksport GEDCOM',
+            gift: 'Drzewo w prezencie',
         },
     },
 };

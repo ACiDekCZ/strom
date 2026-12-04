@@ -13412,6 +13412,7 @@ const stringsEN = {
             book: 'Family book',
             backup: 'Data backup',
             gedcom: 'GEDCOM export',
+            gift: 'Family tree gift',
         },
     },
     /** The notice at the bottom of the main window's tree about another window's choice (spec 110, src/ui/window-notice.ts). */
@@ -27510,6 +27511,7 @@ const stringsCZ: StringsType = {
             book: 'Kniha rodu',
             backup: 'Záloha dat',
             gedcom: 'Export GEDCOM',
+            gift: 'Dárek rodokmenu',
         },
     },
     /** The notice at the bottom of the main window's tree about another window's choice (spec 110, src/ui/window-notice.ts). */
@@ -41463,6 +41465,7 @@ const stringsDE: StringsType = {
             book: 'Familienbuch',
             backup: 'Datensicherung',
             gedcom: 'GEDCOM-Export',
+            gift: 'Stammbaum als Geschenk',
         },
     },
     /** The notice at the bottom of the main window's tree about another window's choice (spec 110, src/ui/window-notice.ts). */

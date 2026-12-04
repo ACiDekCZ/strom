@@ -11,6 +11,8 @@
 import type { CardDensity, HouseId, Person, PersonId, StromData, TreeId } from '../types.js';
 import type { CardFieldSettings } from '../card-fields.js';
 import { DataManager } from '../data.js';
+import { imagesBeforeOutput } from './output-images.js';
+import { imagesToAwait } from '../image-loads.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
@@ -917,6 +919,7 @@ export const giftTreeMethods = uiModule({
         if (!u || u.run?.phase === 'making' || !canGo(u)) return;
         if (u.batch && !u.batch.edit) { await this.giftBatchCreate(null); return; }
         const s = u.g.settings;
+        if (!await this.giftImagesFirst(u, s.photos, document.getElementById('gift-next'))) return;
         // Near the browser's limit: the question first; "Leave the photos out" makes it without them.
         const answer = await confirmMemoryForOutput({
             what: 'gift', canLeaveOut: s.photos, data: giftCutData(u.data, s.cut), streamed: true,
@@ -924,6 +927,21 @@ export const giftTreeMethods = uiModule({
         if (ui !== u || answer === 'cancel') return;
         if (answer === 'without') s.photos = false;
         await this.giftRunPackage();
+    },
+
+    /**
+     * The tree's photos still on their way (spec 116 §8, K1.7; spec 166 B-N11): the package waits for them, as
+     * the book and the files do, so none goes without them unless "Continue without" says so. A package without
+     * photos does not wait. False: cancelled, or the guide closed meanwhile.
+     */
+    async giftImagesFirst(u: GiftUi, photos: boolean, el: HTMLElement | null): Promise<boolean> {
+        if (!photos) return true;
+        const treeId = TreeManager.getActiveTreeId();
+        const waits = imagesToAwait(treeId);
+        if (await imagesBeforeOutput(strings.photos.out.gift, { el, treeId }) === 'cancelled' || ui !== u) return false;
+        // The tree as it is now, with the photos that came (the open tree takes them in).
+        if (waits) u.data = DataManager.getData() ?? u.data;
+        return true;
     },
 
     /** Make the package now: the progress in the pane, then done (the download), cancelled or the error. */
@@ -982,6 +1000,9 @@ export const giftTreeMethods = uiModule({
         const b = u?.batch;
         if (!u || !b || b.edit || u.run?.phase === 'making' || !canGo(u)) return;
         const common = u.g.settings;
+        const photos = common.photos || [...b.own.values()].some(own => own.photos === true);
+        const asked = folder ? document.querySelector<HTMLElement>(`#${GIFT_MODAL_ID} .gift-to-folder`) : document.getElementById('gift-next');
+        if (!await this.giftImagesFirst(u, photos, asked)) return;
         const stats = batchStats(u);
         const rows = giftBatchActive(b);
         const largest = rows.reduce<GiftRecipientRow | null>((m, r) => !m || (stats.get(r.key)?.bytes ?? 0) > (stats.get(m.key)?.bytes ?? 0) ? r : m, null);

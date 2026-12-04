@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 import { chooseExportPrivacy } from './helpers.js';
 
 /**
@@ -123,6 +124,30 @@ async function follow(page: Page, imgs: Img[], o: { phone?: boolean; fail?: bool
     await expect(page.locator('#live-panel')).toBeVisible();
     await expect(page.locator('#tree-canvas .person-card[aria-label^="Hostivít"]')).toBeVisible();
     return bridge;
+}
+
+/** The entries of a ZIP (stored or deflated). */
+function readZip(buf: Buffer): Map<string, Buffer> {
+    const out = new Map<string, Buffer>();
+    let eocd = buf.length - 22;
+    while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+    if (eocd < 0) throw new Error('not a ZIP');
+    const count = buf.readUInt16LE(eocd + 10);
+    let at = buf.readUInt32LE(eocd + 16);
+    for (let i = 0; i < count; i++) {
+        const method = buf.readUInt16LE(at + 10);
+        const csize = buf.readUInt32LE(at + 20);
+        const nameLen = buf.readUInt16LE(at + 28);
+        const extraLen = buf.readUInt16LE(at + 30);
+        const commentLen = buf.readUInt16LE(at + 32);
+        const local = buf.readUInt32LE(at + 42);
+        const name = buf.subarray(at + 46, at + 46 + nameLen).toString('utf8');
+        const dataAt = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+        const raw = buf.subarray(dataAt, dataAt + csize);
+        out.set(name, method === 8 ? inflateRawSync(raw) : Buffer.from(raw));
+        at += 46 + nameLen + extraLen + commentLen;
+    }
+    return out;
 }
 
 const photos = (page: Page) => page.evaluate(() => window.Strom.DataManager.getAllPersons().filter(p => !!p.photo).length);
@@ -291,5 +316,36 @@ test.describe('outputs wait for the photos (spec 116 §8)', () => {
         expect(await photos(page)).toBe(3);
         await expect(toast).toHaveCount(0);
         await expect(page.locator('.toast[data-kind="images-failed"]')).toHaveCount(0);
+    });
+
+    test('the gift: Create package waits for the photos, the package carries them (spec 166 B-N11)', async ({ page }) => {
+        const imgs = await makeImages(page);
+        const bridge = await follow(page, imgs);
+        await page.evaluate(() => {
+            const p = window.Strom.DataManager.getAllPersons().find(x => x.firstName === 'Velislava')!;
+            window.Strom.UI.showGiftTree({ personId: p.id, step: 6 });
+        });
+        const dialog = page.locator('#gift-modal');
+        await expect(dialog).toHaveClass(/active/);
+        await expect(dialog.locator('.gift-review')).toBeVisible();
+        await dialog.locator('#gift-next').click();
+        const toast = page.locator('.toast', { has: page.locator('.toast-title', { hasText: 'Family tree gift' }) });
+        await expect(toast).toBeVisible();
+        await expect(toast).toContainText('Waiting for photos');
+        await expect(toast).toContainText('0 of 3');
+        // Nothing made while the photos are on their way.
+        await expect(dialog.locator('.gift-run')).toHaveCount(0);
+        expect(await photos(page)).toBe(0);
+
+        const [download] = await Promise.all([page.waitForEvent('download'), (async () => { bridge.release(); })()]);
+        expect(await photos(page)).toBe(3);
+        await expect(toast).toHaveCount(0);
+        // The package's app carries the three portraits, no stand-in.
+        const zip = readZip(readFileSync(await download.path()));
+        const app = [...zip].find(([name]) => name.endsWith('(app).html'))?.[1].toString('utf8') ?? '';
+        const embedded = /window\.STROM_EMBEDDED_DATA = (\{[\s\S]*?\});<\/script>/.exec(app)?.[1] ?? '';
+        expect(embedded).not.toBe('');
+        for (const img of imgs) expect(embedded).toContain(img.b64.slice(0, 60));
+        expect(embedded).not.toContain('strom-image:');
     });
 });
