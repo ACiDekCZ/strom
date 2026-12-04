@@ -1075,9 +1075,12 @@ function partnerCardHtml(r: Render, ctx: BookCtx, u: Partnership, p: Person, fam
     const slug = prot ? '' : r.set.personSlug.get(p.id) ?? '';
     const go = slug ? pageLink(r, slug, esc(P.personPage), 'sp-go') : '';
     const portrait = prot ? '' : portraitHtml(r, p);
+    // Other spellings, an alias, the name after the farm, under the name as on the person page (spec 166 C21).
+    const aka = prot ? [] : (p.nameVariants ?? []).map(v => v.trim()).filter(Boolean);
     return `<div class="sp-partner">`
         + `<div class="sp-partner-top">${portrait}<div class="sp-partner-id"><span class="sp-role">${esc(role)}</span>`
-        + `<span class="sp-partner-name">${personLinkHtml(r, ctx, p.id)}</span>${yearsTagHtml(r, p.id, yrs, 'sp-yrs')}</div></div>`
+        + `<span class="sp-partner-name">${personLinkHtml(r, ctx, p.id)}</span>${yearsTagHtml(r, p.id, yrs, 'sp-yrs')}`
+        + `${aka.length ? `<span class="pp-aka sp-aka">${esc(r.S.personPage.alsoKnown)} ${esc(aka.join(', '))}</span>` : ''}</div></div>`
         + (facts.length ? `<dl class="sp-pfacts">${facts.join('')}</dl>` : '')
         + rows.map(x => `<span class="sp-prow">${x}</span>`).join('')
         + go + '</div>';

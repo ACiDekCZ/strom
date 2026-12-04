@@ -12785,7 +12785,7 @@ const stringsEN = {
         },
         col: {
             num: '#', done: 'Done', added: 'Added',
-            name: 'Full name', firstName: 'First name', surname: 'Surname', birthSurname: 'Birth surname', marriedSurname: 'Married surname', titles: 'Titles',
+            name: 'Full name', firstName: 'First name', surname: 'Surname', birthSurname: 'Birth surname', marriedSurname: 'Married surname', aka: 'Other spellings of the name', titles: 'Titles',
             gender: 'Sex', living: 'Living', researchId: 'Research ID', refn: 'Ref. number', gen: 'Generation', kin: 'Relationship to home person', rod: 'Family line', lineage: 'Lineage',
             bDate: 'Birth date', bPlace: 'Birthplace', bAddr: 'Birth address', house: 'House', bapDate: 'Baptism date', bapPlace: 'Baptism place',
             fAge: 'Father’s age at birth', mAge: 'Mother’s age at birth', bComp: 'Birth completeness',
@@ -26920,7 +26920,7 @@ const stringsCZ: StringsType = {
         },
         col: {
             num: '#', done: 'Hotovo', added: 'Přidáno',
-            name: 'Celé jméno', firstName: 'Křestní jméno', surname: 'Příjmení', birthSurname: 'Rodné příjmení', marriedSurname: 'Příjmení po sňatku', titles: 'Tituly',
+            name: 'Celé jméno', firstName: 'Křestní jméno', surname: 'Příjmení', birthSurname: 'Rodné příjmení', marriedSurname: 'Příjmení po sňatku', aka: 'Další tvary jména', titles: 'Tituly',
             gender: 'Pohlaví', living: 'Žijící', researchId: 'ID výzkumu', refn: 'Ref. číslo', gen: 'Generace', kin: 'Vztah k hlavní osobě', rod: 'Rod', lineage: 'Linie',
             bDate: 'Datum narození', bPlace: 'Místo narození', bAddr: 'Adresa narození', house: 'Dům', bapDate: 'Datum křtu', bapPlace: 'Místo křtu',
             fAge: 'Věk otce při narození', mAge: 'Věk matky při narození', bComp: 'Úplnost narození',
@@ -40865,7 +40865,7 @@ const stringsDE: StringsType = {
         },
         col: {
             num: '#', done: 'Erledigt', added: 'Hinzugefügt',
-            name: 'Vollständiger Name', firstName: 'Vorname', surname: 'Nachname', birthSurname: 'Geburtsname', marriedSurname: 'Ehename', titles: 'Titel',
+            name: 'Vollständiger Name', firstName: 'Vorname', surname: 'Nachname', birthSurname: 'Geburtsname', marriedSurname: 'Ehename', aka: 'Andere Schreibweisen des Namens', titles: 'Titel',
             gender: 'Geschlecht', living: 'Lebend', researchId: 'Forschungs-ID', refn: 'Ref.-Nummer', gen: 'Generation', kin: 'Beziehung zur Hauptperson', rod: 'Stamm', lineage: 'Linie',
             bDate: 'Geburtsdatum', bPlace: 'Geburtsort', bAddr: 'Geburtsadresse', house: 'Haus', bapDate: 'Taufdatum', bapPlace: 'Taufort',
             fAge: 'Alter des Vaters bei der Geburt', mAge: 'Alter der Mutter bei der Geburt', bComp: 'Vollständigkeit Geburt',

@@ -97,6 +97,7 @@ a { color: inherit; }
 .book-person h3 .book-years { font-weight: 400; color: #4a4438; }
 .book-person h3 .book-from { font-weight: 400; font-size: 11pt; color: #5c5546; }
 .book-person .book-grid { margin-top: 6px; }
+.book-aka { margin: 0 0 4px; font-size: 10.5pt; color: #5c5546; overflow-wrap: anywhere; }
 .book-person-see { color: #4a4438; font-size: 11pt; }
 .book-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .book-mark { font: 10pt ${SANS}; color: #5c5546; margin-left: 6px; white-space: nowrap; }

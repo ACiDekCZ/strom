@@ -1895,9 +1895,15 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             pushStatus(lines, person.marriedNameStatus);
         }
         // Other spellings as further NAME lines — the first one above stays the
-        // primary, which is what every reader expects.
+        // primary, which is what every reader expects. Each is "also known as"
+        // (NAME_TYPE aka, spec 166 C21): the tree keeps no kind of a variant (a
+        // register's spelling, a nickname, a name after the farm are one list),
+        // and without a TYPE another program may read it as a second person's
+        // name or the birth one. The import reads it back into the variants.
         for (const variant of person.nameVariants ?? []) {
+            if (!variant.trim()) continue;
             pushWrapped(lines, 1, 'NAME', variant);
+            lines.push('2 TYPE aka');
         }
 
         // Sex: M, F, or U for a sex the records do not give.

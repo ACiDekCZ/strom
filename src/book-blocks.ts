@@ -578,6 +578,10 @@ export function personBookHtml(
     const h3 = `<h3>${head}${shielded(ctx, id) ? '' : ctx.sources.citeAt(p, { personId: p.id }, p.sourceIds)}${from}</h3>`;
     if (shielded(ctx, id)) return `<section class="book-person">${h3}</section>`;
     const parts: string[] = [h3];
+    // Other spellings, an alias, the name after the farm, under the name as on the person page (spec 166 C21);
+    // a protected living person has none (the privacy took them).
+    const aka = (p.nameVariants ?? []).map(v => v.trim()).filter(Boolean);
+    if (aka.length) parts.push(`<p class="book-aka">${esc(T(ctx).personPage.alsoKnown)} ${esc(aka.join(', '))}</p>`);
     if (ctx.parts.media && p.photo && /^data:image\//.test(p.photo)) parts.unshift(`<img class="book-photo" src="${esc(p.photo)}" alt="">`);
     parts.push(factsHtml(ctx, p));
     const all = ctx.detail === 'all';

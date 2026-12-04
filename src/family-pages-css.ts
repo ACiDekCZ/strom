@@ -172,6 +172,7 @@ button.sp-clip { margin: 0; padding: 0; border: 0; background: none; font: inher
 .sp-kidcard--young { background: var(--card-bg-2); color: var(--text-light); }
 .sp-kid-name { font-size: 15px; font-weight: 600; }
 .sp-kid-note { font-size: 13px; color: var(--text-light); }
+.sp-aka { font-size: 13.5px; color: var(--text-faint); overflow-wrap: anywhere; }
 .sp-story .pp-couple-story { margin: 0; }
 .sp-pfam { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 .sp-pfam-none { margin: 0; font-size: 14px; color: var(--text-light); }

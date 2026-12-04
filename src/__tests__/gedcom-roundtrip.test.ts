@@ -788,9 +788,17 @@ describe('name variants survive the round-trip (K3)', () => {
         expect(person.nameVariants).toEqual(['Fischek', 'u Kovare']);
     });
 
-    it('writes them back as further NAME lines', () => {
+    it('writes them back as further NAME lines, each "also known as" (spec 166 C21)', () => {
         const ged = exportGed(importGed(GED));
-        expect(ged).toMatch(/1 NAME Josef \/Fisek\/\n1 NAME Fischek\n1 NAME u Kovare/);
+        expect(ged).toMatch(/1 NAME Josef \/Fisek\/\n1 NAME Fischek\n2 TYPE aka\n1 NAME u Kovare\n2 TYPE aka\n/);
+    });
+
+    it('reads variants typed "aka" back as variants, never as the name after marriage or the birth one (spec 166 C21)', () => {
+        const once = importGed(GED);
+        const again = Object.values(importGed(exportGed(once)).persons)[0];
+        expect(again.nameVariants).toEqual(['Fischek', 'u Kovare']);
+        expect(again.lastName).toBe('Fisek');
+        expect(again.marriedSurname).toBeUndefined();
     });
 
     it('survives import → export → import unchanged', () => {

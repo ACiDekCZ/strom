@@ -518,6 +518,8 @@ export const PERSON_COLUMNS: readonly ColumnDef[] = cols('persons', [
     { id: 'surname', group: 'person', label: 'surname', width: 150, get: (_c, r) => shownSurnameCell(asPerson(r)) },
     { id: 'birthSurname', group: 'person', label: 'birthSurname', width: 150, get: (_c, r) => textCell(asPerson(r).lastName) },
     { id: 'marriedSurname', group: 'person', label: 'marriedSurname', width: 150, get: (_c, r) => textCell(asPerson(r).marriedSurname) },
+    // Other spellings, aliases, the name after the farm (Person.nameVariants, spec 166 C21): offered, not shown by default.
+    { id: 'aka', group: 'person', label: 'aka', width: 180, get: (_c, r) => textCell((asPerson(r).nameVariants ?? []).map(v => v.trim()).filter(Boolean).join(', ')) },
     { id: 'titles', group: 'person', label: 'titles', width: 110, get: (_c, r) => textCell([asPerson(r).titleBefore, asPerson(r).titleAfter].filter(Boolean).join(' ')) },
     {
         id: 'gender', group: 'person', label: 'gender', width: 100, get: (_c, r) => {

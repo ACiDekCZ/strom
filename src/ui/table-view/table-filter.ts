@@ -758,11 +758,18 @@ export function searchQuery(text: string): string {
     return q.length >= 2 ? q : '';
 }
 
+/** The People table's columns of a name: shown, the search finds a person by the name's other spellings too. */
+const NAME_SEARCH_COLUMNS: ReadonlySet<string> = new Set(['name', 'firstName', 'surname', 'birthSurname', 'marriedSurname']);
+
 /**
  * Whether a row matches the search (§8.3) in the text of the shown columns;
  * a person also in their unions' cells (sub-rows included).
  */
 export function rowMatches(model: TableModel, row: TableRow, columns: readonly ColumnDef[], q: string): boolean {
+    // A person is found by the other spellings of the name too while a name column is shown, as the app's
+    // search finds them (spec 166 C21); their own column ("Other spellings of the name") shows them.
+    if (row.kind === 'person' && columns.some(c => NAME_SEARCH_COLUMNS.has(c.id))
+        && (row.person.nameVariants ?? []).some(v => foldText(v).includes(q))) return true;
     for (const c of columns) {
         if (c.unionScoped && row.kind === 'person') {
             for (let i = 0; i < row.unions.length; i++) if (foldedCell(cellOf(model, row, c, i)).includes(q)) return true;

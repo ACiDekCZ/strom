@@ -1371,7 +1371,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         },
         col: {
             num: '#', done: 'Gotowe', added: 'Dodano',
-            name: 'Imię i nazwisko', firstName: 'Imię', surname: 'Nazwisko', birthSurname: 'Nazwisko rodowe', marriedSurname: 'Nazwisko po ślubie', titles: 'Tytuły',
+            name: 'Imię i nazwisko', firstName: 'Imię', surname: 'Nazwisko', birthSurname: 'Nazwisko rodowe', marriedSurname: 'Nazwisko po ślubie', aka: 'Inne formy imienia i nazwiska', titles: 'Tytuły',
             gender: 'Płeć', living: 'Żyjący', researchId: 'ID badania', refn: 'Nr ref.', gen: 'Pokolenie', kin: 'Pokrewieństwo z osobą główną', rod: 'Ród', lineage: 'Linia',
             bDate: 'Data urodzenia', bPlace: 'Miejsce urodzenia', bAddr: 'Adres urodzenia', house: 'Dom', bapDate: 'Data chrztu', bapPlace: 'Miejsce chrztu',
             fAge: 'Wiek ojca przy urodzeniu', mAge: 'Wiek matki przy urodzeniu', bComp: 'Kompletność urodzenia',
