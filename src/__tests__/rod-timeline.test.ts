@@ -15,6 +15,7 @@ import { FAMILY_PAGES_BODY_CSS } from '../family-pages-css.js';
 import { HISTORY_KINDS, HistoryPayload } from '../history.js';
 import { historyKindSvg } from '../history-symbols.js';
 import { PersonId, StromData } from '../types.js';
+import { placeKey } from '../places.js';
 import { timelineFixture, TP_NOW } from './helpers/tree-pages-fixture.js';
 
 const F = timelineFixture();
@@ -141,6 +142,23 @@ describe('the history layer (§5.2, §5.5)', () => {
         // On the same year a history row comes first.
         const i = lhotak.events.findIndex(e => e.year === 1831);
         expect(lhotak.events[i].kind).toBe('history');
+    });
+
+    it('a place by the years the line\'s people lived there, not over the whole period (spec 166 N8, livedSpan)', () => {
+        // Václav's only record in Smrkov is 1879: Smrkov holds 1874–1884 (LIVED_MARGIN), not the line's 1800–2019.
+        const smr = placeKey('Smrkov čp. 7');
+        const at = (id: string, from: number) => ({ ...F.history.events.find(e => e.id === 'lop-1831')!, id, from, place: { key: smr } });
+        const payload: HistoryPayload = {
+            ...F.history,
+            events: [...F.history.events, at('smr-1873', 1873), at('smr-1880', 1880), at('smr-1900', 1900)],
+            places: { ...F.history.places, [smr]: { events: ['smr-1873', 'smr-1880', 'smr-1900'] } },
+        };
+        const tl = buildRodTimeline({ prot: full.protectedTree, rodId: full.protectedTree.lineages.rodByPerson.get(F.ids.vaclav)!, lang: 'cs', now: TP_NOW, history: { payload } })!;
+        const ids = tl.events.filter(e => e.history).map(e => e.history!.id);
+        expect(ids).toContain('smr-1880');
+        expect(ids).not.toContain('smr-1873');
+        expect(ids).not.toContain('smr-1900');
+        expect(tl.events.find(e => e.history?.id === 'smr-1880')?.history?.place).toBe('Smrkov čp. 7');
     });
 
     it('without the history group: no bands, no rows', () => {

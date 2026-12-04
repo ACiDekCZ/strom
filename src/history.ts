@@ -1180,13 +1180,13 @@ export interface ParentResidence {
  * a person with no place of the own: by the parents' places; only the
  * parents, not the grandparents). Parents without such a point are left out.
  */
-export function parentResidences(data: StromData, person: Person): ParentResidence[] {
+export function parentResidences(data: StromData, person: Person, now?: number): ParentResidence[] {
     const out: ParentResidence[] = [];
     for (const pid of person.parentIds ?? []) {
         const parent = data.persons[pid as keyof typeof data.persons] as Person | undefined;
         if (!parent || parent.isPlaceholder) continue;
         const pts = residencePoints(computePersonLifeline(data, pid), parent.birthPlace);
-        if (pts.length) out.push({ points: pts, end: lifeEndOf(parent) });
+        if (pts.length) out.push({ points: pts, end: lifeEndOf(parent, now) });
     }
     return out;
 }
@@ -1398,7 +1398,7 @@ export interface PersonHistory {
     placeRow?: HistoryPlaceRow;
 }
 
-function lifeBounds(person: Person, points: readonly LifelinePoint[]): { birth: number | null; death: number | null; lo: number | null; hi: number | null; end: LifeEnd } {
+function lifeBounds(person: Person, points: readonly LifelinePoint[], now?: number): { birth: number | null; death: number | null; lo: number | null; hi: number | null; end: LifeEnd } {
     const birth = yearOf(person.birthDate);
     const death = yearOf(person.deathDate);
     // A period (resided FROM 1901 TO 1910) counts up to its last year.
@@ -1406,9 +1406,9 @@ function lifeBounds(person: Person, points: readonly LifelinePoint[]): { birth: 
     const first = years.length ? Math.min(...years) : null;
     const last = years.length ? Math.max(...years) : null;
     const living = hasNoDeath(person);
-    const hi = death ?? lifeEndYear(null, last, !living);
+    const hi = death ?? lifeEndYear(null, last, !living, now);
     // The years at each place by livedSpan: a living person keeps a recent last place to this year.
-    return { birth, death, lo: birth ?? first, hi, end: lifeEndOf(person) };
+    return { birth, death, lo: birth ?? first, hi, end: lifeEndOf(person, now) };
 }
 
 function ageLabel(lang: Language, ev: HistoryEvent, birth: number | null, death: number | null): string {
@@ -1555,11 +1555,11 @@ export interface PersonResidence {
 }
 
 /** A person's residence and life bounds (what computePersonHistory reads first). */
-export function personResidence(data: StromData, personId: string): PersonResidence {
+export function personResidence(data: StromData, personId: string, now?: number): PersonResidence {
     const person = data.persons[personId as keyof typeof data.persons] as Person | undefined;
     if (!person) return { residence: [], lo: null, hi: null, end: { death: null, deceased: false } };
     const points = computePersonLifeline(data, personId);
-    const { lo, hi, end } = lifeBounds(person, points);
+    const { lo, hi, end } = lifeBounds(person, points, now);
     return { residence: residencePoints(points, person.birthPlace), lo, hi, end };
 }
 
@@ -1593,6 +1593,8 @@ export interface TimelineHistoryEnv {
      * person's detail; the history row of the whole axis does not).
      */
     parents?: boolean;
+    /** This year (default the clock): a living person's recent last place reaches it (livedSpan). */
+    now?: number;
 }
 
 export interface TimelineHistoryComputed {
@@ -1666,11 +1668,11 @@ export function computeTimelineHistory(
         const person = data.persons[pid as keyof typeof data.persons] as Person | undefined;
         if (!person || person.isPlaceholder) continue;
         let res = residences.get(pid);
-        if (!res) { res = personResidence(data, pid); residences.set(pid, res); }
+        if (!res) { res = personResidence(data, pid, env.now); residences.set(pid, res); }
         const { lo, hi } = res;
         const own = res.residence;
         // No place of the own: the parents' places (only when asked), else nothing to go by.
-        const parents = !own.length && env.parents ? parentResidences(data, person) : [];
+        const parents = !own.length && env.parents ? parentResidences(data, person, env.now) : [];
         if (!own.length && !parents.length) { noPlace.add(pid); continue; }
         if (parents.length) byParents.add(pid);
         const residence = own.length ? own : parents.flatMap(x => x.points);

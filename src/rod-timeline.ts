@@ -9,9 +9,10 @@
  * the place left, with an immigration record that follows it as the
  * destination; an immigration record, whose place is the place reached; or a
  * move between two located places in different countries). The history
- * layer adds the events of the line's places within the line's period: of a
- * place of the line or of its whole region; an event of the kind "other" only
- * with a place of the line.
+ * layer adds, within the line's period, the events of the places the line's
+ * people lived at in the years they lived there (the rule of a person's
+ * history, livedSpan in history.ts): of such a place or of its whole region;
+ * an event of the kind "other" only with a place.
  *
  * A protected person (living, privacy other than full) has no event and does
  * not count: the generation bars end at the last unprotected record. Pure.
@@ -22,7 +23,7 @@ import { yearOf, yearFraction } from './dates.js';
 import { placeKey, townOfPlace } from './places.js';
 import { Rod, RodId, RodPlaceSpan, placeSpans, rodGenerations } from './lineage.js';
 import { NOT_RESIDENCE_EVENT_TYPES } from './events.js';
-import { HISTORY_KINDS, HistoryKind, HistoryPayload, HistoryScope, PersonHistoryEnv, effectiveHidden, matchHistoryPlace, pickHistoryText } from './history.js';
+import { HISTORY_KINDS, HistoryKind, HistoryPayload, HistoryScope, PersonHistoryEnv, computeTimelineHistory, pickHistoryText } from './history.js';
 import { ProtectedPersonPageTree, protectedHouseOutputs } from './person-page.js';
 import type { HouseLifeEvent } from './house-events.js';
 import { countryIdAt } from './map-context.js';
@@ -375,49 +376,42 @@ export function buildRodTimeline(input: RodTimelineInput): RodTimeline | null {
 
     const allPlaces = placeSpans(tree, [...rod.memberIds, ...rod.spouses.map(s => s.personId)], rod.familyIds, memberSet, id => shielded(id));
 
-    // The history layer (§5.1, §5.5).
+    // The history layer (§5.1, §5.5): the events of the places the line's people lived at in the years they
+    // lived there (spec 166 N8: the rule of a person's history, livedSpan, not every place of the line over its
+    // whole period), each once; hidden as each person's history hides it. A protected person counts for none.
     const hist = input.history && input.historyOn !== false ? input.history : null;
     if (hist && period) {
         const p = hist.payload;
-        const hidden = effectiveHidden(p, hist.env?.queue ?? []);
         const byId = new Map(p.events.map(e => [e.id, e]));
-        const keys = new Map<string, string>();
-        for (const s of allPlaces) {
-            const key = matchHistoryPlace(p, s.name);
-            if (key && !keys.has(key)) keys.set(key, s.name);
-        }
+        const people = [...new Set<PersonId>([...rod.memberIds, ...rod.spouses.map(s => s.personId)])].filter(id => !!real(id));
+        const lived = computeTimelineHistory(tree, people, p, lang, {
+            ...(hist.env?.queue ? { queue: hist.env.queue } : {}), ...(hist.env?.kinds ? { kinds: hist.env.kinds } : {}), now: nowYear,
+        });
         const done = new Set<string>();
         // The regions of the region events kept: named on their rows only when there are two or more.
         const regionNames = new Map<string, string>();
         const regionOf = new Map<RodTimelineHistory, string>();
-        for (const [key, name] of keys) {
-            for (const evId of p.places[key]?.events ?? []) {
-                if (done.has(evId)) continue;
-                const ev = byId.get(evId);
-                if (!ev) continue;
-                if (hist.env?.kinds && !hist.env.kinds[ev.scope]) continue;
-                if (ev.from < period.from || ev.from > period.to) continue;
-                // "Other" says something only of a place of the line, not of the whole region.
-                if (ev.kind === 'other' && ev.scope === 'region') continue;
-                const wide = hidden.some(h => (!h.event && !!h.region && ev.scope === 'region' && ev.region?.id === h.region) || (h.tree && h.event === ev.id));
-                if (wide) { done.add(evId); continue; }
-                const here = hidden.some(h => h.event === ev.id && !h.tree && !!h.place
-                    && (placeKey(h.place) === placeKey(key) || matchHistoryPlace(p, h.place) === key));
-                if (here) continue;
-                const t = pickHistoryText(ev.text, lang, p.lang);
-                if (!t) continue;
-                done.add(evId);
-                const history: RodTimelineHistory = {
-                    id: ev.id, from: ev.from, ...(ev.to !== undefined && ev.to > ev.from ? { to: ev.to } : {}), kind: ev.kind,
-                    text: t.text, textLang: t.lang, scope: ev.scope, ...(ev.scope !== 'region' ? { place: name } : {}),
-                };
-                if (ev.scope === 'region' && ev.region) {
-                    regionOf.set(history, ev.region.id);
-                    if (!regionNames.has(ev.region.id)) regionNames.set(ev.region.id, pickHistoryText(ev.region.name, lang, p.lang)?.text ?? ev.region.id);
-                }
-                events.push({ kind: 'history', year: ev.from, sort: ev.from, history });
+        const add = (id: string, place?: string): void => {
+            const ev = byId.get(id);
+            if (!ev || done.has(id)) return;
+            if (ev.from < period.from || ev.from > period.to) return;
+            // "Other" says something only of a place of the line, not of the whole region.
+            if (ev.kind === 'other' && ev.scope === 'region') return;
+            const t = pickHistoryText(ev.text, lang, p.lang);
+            if (!t) return;
+            done.add(id);
+            const history: RodTimelineHistory = {
+                id: ev.id, from: ev.from, ...(ev.to !== undefined && ev.to > ev.from ? { to: ev.to } : {}), kind: ev.kind,
+                text: t.text, textLang: t.lang, scope: ev.scope, ...(ev.scope !== 'region' && place ? { place } : {}),
+            };
+            if (ev.scope === 'region' && ev.region) {
+                regionOf.set(history, ev.region.id);
+                if (!regionNames.has(ev.region.id)) regionNames.set(ev.region.id, pickHistoryText(ev.region.name, lang, p.lang)?.text ?? ev.region.id);
             }
-        }
+            events.push({ kind: 'history', year: ev.from, sort: ev.from, history });
+        };
+        for (const e of lived.events) add(e.id);
+        for (const id of people) for (const e of lived.local.get(id) ?? []) add(e.id, e.place);
         if (regionNames.size >= 2) for (const [h, id] of regionOf) h.region = regionNames.get(id);
     }
 
