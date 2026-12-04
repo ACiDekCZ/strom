@@ -83,6 +83,6 @@ export function hrotekTree(): StromData {
         placeRefs: { brodec: 'L1' },
         placeAliases: { brodec: ['Brodecz'] },
         researchDirections: { complete: false, lines: [{ id: 'l1', name: 'Hrotkové mlynáři' }], branches: [] },
-        personLists: [{ id: 'pl1', name: 'Mlynáři z Brodce', dynamic: false, personIds: [VAVRINEC], sort: 'name', updated: '2026-01-01' }],
+        personLists: [{ id: 'pl1', name: 'Mlynáři od řeky', dynamic: false, personIds: [VAVRINEC], sort: 'name', updated: '2026-01-01' }],
     } as StromData;
 }
