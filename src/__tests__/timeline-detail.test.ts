@@ -4,7 +4,10 @@
  */
 
 import { describe, it, expect, afterEach } from 'vitest';
-import { computeTimelineDetail, computeTimelineFamily, type TimelineHistoryItem, type TimelineLocalItem } from '../timeline.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { computeTimelineDetail, computeTimelineFamily, type TimelineHistoryItem, type TimelineLiving, type TimelineLocalItem } from '../timeline.js';
+import { livingPersonIds } from '../privacy.js';
 import { buildLineages } from '../lineage.js';
 import { setLanguage, strings } from '../strings.js';
 import { timelineRowTops, timelineRowAt } from '../timeline-chart.js';
@@ -164,14 +167,44 @@ describe('computeTimelineFamily (spec 164 §2)', () => {
         expect(calls).toBe(6);
     });
 
-    it('a protected living relative: no years, no shared time', () => {
+    it('a protected file\'s living relative: no years, no shared time; by the file\'s word, not the name (spec 166 K2.8)', () => {
         const d = family();
         const kid = person('k', 'K.', 'female', { lastName: 'L.', birthDate: '1990' });
         link([d.persons['c' as PersonId]], [kid]);
         d.persons[kid.id] = kid;
-        const k = fam(d, 2).rings[1].groups.find(g => g.key === 'grandchildren')!.members.find(m => m.personId === 'k')!;
+        const living = livingPersonIds(d, NOW.getFullYear());
+        const kOf = (who?: TimelineLiving) => fam(d, 2, who ? { who } : {}).rings[1].groups.find(g => g.key === 'grandchildren')!.members.find(m => m.personId === 'k')!;
+        const k = kOf({ living, protectedFile: true });
         expect(k).toMatchObject({ shielded: true, shared: null, living: true });
         expect(k.startYear).toBeUndefined();
+        // The same initials in the own tree: a person like any other.
+        const own = kOf();
+        expect(own).toMatchObject({ shielded: false, living: true, startYear: 1990 });
+        expect(own.shared).not.toBeNull();
+        // A protected file with a full name ("Living person" under Hide names): protected all the same.
+        kid.firstName = 'Žijící osoba';
+        kid.lastName = '';
+        expect(kOf({ living, protectedFile: true })).toMatchObject({ shielded: true, shared: null });
+    });
+
+    it('no guess from the shape of a name decides "protected living" anywhere on the Timeline (spec 166 K2.8)', () => {
+        for (const file of ['timeline.ts', join('ui', 'timeline-detail-ui.ts')]) {
+            const src = readFileSync(join(__dirname, '..', file), 'utf-8');
+            expect(src, file).not.toContain('/^\\p{L}\\.?$/u');
+            expect(src, file).not.toMatch(/isLivingPerson\(/);
+        }
+    });
+
+    it('a relative without dates of their own but a child born long ago is not living (the bounds of the tree, spec 166 K2.8)', () => {
+        const d = family();
+        // No dates; a child born 1870 → born by 1858 at the latest.
+        const h = person('h', 'Ondřej', 'male');
+        const ch = person('hc', 'Vavřinec', 'male', { birthDate: '1870' });
+        link([h], [ch]);
+        d.persons[h.id] = h;
+        d.persons[ch.id] = ch;
+        expect(livingPersonIds(d, NOW.getFullYear()).has('h' as PersonId)).toBe(false);
+        expect(computeTimelineDetail(d, 'h', { now: NOW })!.living).toBe(false);
     });
 
     it('nobody else in the tree: no rings', () => {

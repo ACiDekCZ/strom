@@ -339,6 +339,19 @@ export function isLivingPerson(
 }
 
 /**
+ * The living of the tree (spec 151 K1.1): the one set the outputs, the cards'
+ * † and the Timeline share (spec 166 K2.8) — isLivingPerson with the tree's
+ * birth bounds (inferBirthUpperBounds), so a person without dates of their own
+ * but with a child born in 1880 is not living anywhere. No placeholders.
+ */
+export function livingPersonIds(data: StromData, currentYear: number = new Date().getFullYear()): Set<PersonId> {
+    const bounds = inferBirthUpperBounds(data);
+    const out = new Set<PersonId>();
+    for (const p of Object.values(data.persons)) if (!p.isPlaceholder && isLivingPerson(p, currentYear, bounds)) out.add(p.id);
+    return out;
+}
+
+/**
  * Infer, for every person, the LATEST year they can have been born — from
  * their own dates and events, their weddings, and (propagated up through the
  * generations) their descendants' bounds: a parent is at least MIN_PARENT_AGE
@@ -1304,6 +1317,11 @@ export function privacyMarkOf(mode: unknown, living: unknown): PrivacyMark | nul
     return m ? { mode: m, living: markCount(living) } : null;
 }
 
+/** Whether a file's own word on its protection (a mark's or an envelope's mode) protects its living. */
+export function protectsLiving(mode: unknown): boolean {
+    return parsePrivacyFileMode(mode) !== null;
+}
+
 /** The mark of a JSON file (its `privacy` field); null: not a protected file. */
 export function readPrivacyMark(parsed: unknown): PrivacyMark | null {
     if (!parsed || typeof parsed !== 'object') return null;
@@ -1384,29 +1402,16 @@ export function droppedSources(
 }
 
 /**
- * Presumed-deceased set for the † marker (renderer + poster export share this):
- * a recorded death or isDeceased, or an age beyond 120. A person with a birth
- * year is judged by it alone; one without by the latest year they can have
- * been born (inferBirthUpperBounds: their own events, weddings, children's
- * births), unless marked as alive. A descendant's death alone never marks an
- * ancestor (T35: a parent born in 1937 of a child who died is not †). Looser
- * than the privacy heuristic above on purpose — it only drives a display marker.
+ * The people drawn with † (the renderer's cards; the poster has its own
+ * protected copy): everyone the rule of the living (livingPersonIds, 110 years
+ * with the tree's birth bounds) does not keep living — the same line the
+ * Table, the Timeline and every output draw (spec 166 K2.8). A descendant's
+ * death alone never marks an ancestor (T35): it bounds the ancestor's birth
+ * only by the child's own dates. No placeholders.
  */
 export function presumedDeceasedSet(data: StromData, currentYear: number = new Date().getFullYear()): Set<string> {
-    const MARKER_MAX_AGE = 120;
+    const living = livingPersonIds(data, currentYear);
     const out = new Set<string>();
-    let bounds: Map<string, number> | null = null;
-    for (const p of Object.values(data.persons)) {
-        if (p.deathDate || p.isDeceased === true) { out.add(p.id); continue; }
-        const birthYear = yearOf(p.birthDate);
-        if (birthYear !== null) {
-            if (currentYear - birthYear > MARKER_MAX_AGE) out.add(p.id);
-            continue;
-        }
-        if (p.isDeceased === false) continue;
-        bounds ??= inferBirthUpperBounds(data);
-        const latestBirth = bounds.get(p.id);
-        if (latestBirth !== undefined && currentYear - latestBirth > MARKER_MAX_AGE) out.add(p.id);
-    }
+    for (const p of Object.values(data.persons)) if (!p.isPlaceholder && !living.has(p.id)) out.add(p.id);
     return out;
 }

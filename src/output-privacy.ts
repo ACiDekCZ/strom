@@ -24,7 +24,7 @@
 import { strings, getStringsForLang, type Language } from './strings.js';
 import type { PersonId, StromData } from './types.js';
 import {
-    PRIVACY_MARK_FIELD, PRIVACY_ORDER, applyLivingPrivacy, cutOutside, inferBirthUpperBounds, isLivingPerson, namedAsLiving,
+    PRIVACY_MARK_FIELD, PRIVACY_ORDER, applyLivingPrivacy, cutOutside, livingPersonIds, namedAsLiving,
     omitLivingForText, privacyMarkFor, privacyMarkJson, stripResearchWork, textPrivacyMode,
     type LivingPrivacyOptions, type PrivacyMode,
 } from './privacy.js';
@@ -121,10 +121,7 @@ export interface ProtectOptions {
 
 /** The people `data` holds for living (K1.1), judged on the data before any protection. */
 export function livingIdsOf(data: StromData, year: number): Set<PersonId> {
-    const bounds = inferBirthUpperBounds(data);
-    const out = new Set<PersonId>();
-    for (const p of Object.values(data.persons)) if (!p.isPlaceholder && isLivingPerson(p, year, bounds)) out.add(p.id);
-    return out;
+    return livingPersonIds(data, year);
 }
 
 /**

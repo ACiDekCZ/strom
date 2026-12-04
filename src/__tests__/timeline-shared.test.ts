@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { sharedTime } from '../timeline.js';
+import { livingPersonIds } from '../privacy.js';
 import type { Person, PersonId, StromData } from '../types.js';
 
 const NOW = new Date('2026-06-15T10:30:00.000Z');
@@ -91,12 +92,23 @@ describe('sharedTime (spec 164 §4)', () => {
         expect(st({ born: '1870', died: '1944' }, { born: '~1895', died: '1980' })).toEqual({ kind: 'born', age: 25, approx: true });
     });
 
-    it('nothing without a birth year, for a protected living person or someone not in the tree', () => {
+    it('nothing without a birth year, for a protected file\'s living person or someone not in the tree', () => {
         expect(st({ born: '1870', died: '1944' }, { died: '1901' })).toBeNull();
         expect(st({ died: '1944' }, { born: '1843', died: '1901' })).toBeNull();
-        expect(st({ born: '1950' }, { born: '1980', first: 'K.', last: 'L.' })).toBeNull();
-        expect(st({ born: '1950', first: 'K', last: '' }, { born: '1920', died: '1990' })).toBeNull();
         expect(sharedTime(data({ x: { born: '1900' } }), 'x', 'nobody', NOW)).toBeNull();
+        // A protected file (its own word, spec 166 K2.8): its living get no shared time, whatever their names.
+        const prot = (x: Life, y: Life) => {
+            const d = data({ x, y });
+            return sharedTime(d, 'x', 'y', NOW, { living: livingPersonIds(d, NOW.getFullYear()), protectedFile: true });
+        };
+        expect(prot({ born: '1950' }, { born: '1980', first: 'K.', last: 'L.' })).toBeNull();
+        expect(prot({ born: '1950', first: 'Living person', last: '' }, { born: '1920', died: '1990' })).toBeNull();
+        expect(prot({ born: '1870', died: '1944' }, { born: '1843', died: '1901' })).toEqual({ kind: 'died', age: 31, approx: false });
+    });
+
+    it('the own tree: a real "K. L." is a person like any other (no guess from the name, spec 166 K2.8)', () => {
+        expect(st({ born: '1950' }, { born: '1980', first: 'K.', last: 'L.' })).toEqual({ kind: 'bothLiving' });
+        expect(st({ born: '1950', first: 'K', last: '' }, { born: '1920', died: '1990' })).toEqual({ kind: 'died', age: 40, approx: false });
     });
 
     it('reads the clock when no day is given', () => {

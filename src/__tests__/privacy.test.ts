@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { applyLivingPrivacy, isLivingPerson, inferBirthUpperBounds, presumedDeceasedSet, type LivingSensitive } from '../privacy.js';
+import { applyLivingPrivacy, isLivingPerson, inferBirthUpperBounds, livingPersonIds, presumedDeceasedSet, type LivingSensitive } from '../privacy.js';
 import { strings } from '../strings.js';
 import { addPersonMedia, personMedia, putMedia, treeMedia } from '../media.js';
 import { StromData, Person, PersonId, PartnershipId } from '../types.js';
@@ -325,8 +325,8 @@ describe('narratives are the most personal text in the file', () => {
 
 /**
  * T35: the † marker. A person with their own death or the Deceased switch,
- * or an age beyond 120 is †; a descendant's death alone never marks an
- * ancestor.
+ * or beyond the rule of the living (110 years, spec 166 K2.8) is †; a
+ * descendant's death alone never marks an ancestor.
  */
 describe('presumedDeceasedSet (T35)', () => {
     const tree = (persons: Person[]): StromData => ({
@@ -344,11 +344,11 @@ describe('presumedDeceasedSet (T35)', () => {
         const set = presumedDeceasedSet(data, NOW);
         expect(set.has('child')).toBe(true);
         expect(set.has('mother')).toBe(false);
-        // Her mother has no dates; born at the latest 1937 − 12 = 1925: not past 120.
+        // Her mother has no dates; born at the latest 1937 − 12 = 1925: not past 110.
         expect(set.has('gm')).toBe(false);
     });
 
-    it('own death data, the Deceased switch and an age beyond 120 still mark', () => {
+    it('own death data, the Deceased switch and an age beyond 110 still mark', () => {
         const data = tree([
             person('dated', { birthDate: '1950', deathDate: '2000' }),
             person('switch', { birthDate: '1950', isDeceased: true }),
@@ -359,7 +359,7 @@ describe('presumedDeceasedSet (T35)', () => {
         expect([...set].sort()).toEqual(['dated', 'old', 'switch']);
     });
 
-    it('an ancestor without a birth year is † when a descendant’s birth puts them past 120', () => {
+    it('an ancestor without a birth year is † when a descendant’s birth puts them past 110', () => {
         const data = tree([
             person('ggp', { childIds: ['gp' as PersonId] }),
             person('gp', { parentIds: ['ggp' as PersonId], childIds: ['kid' as PersonId] }),
@@ -371,6 +371,25 @@ describe('presumedDeceasedSet (T35)', () => {
         expect(set.has('gp')).toBe(true);     // born 1888 at the latest
         expect(set.has('ggp')).toBe(true);    // born 1876 at the latest
         expect(set.has('alive')).toBe(false); // marked as alive
+    });
+
+    it('one line with the living of the outputs and the Table (spec 166 K2.8): 110 years, a burial, the bounds', () => {
+        const year = NOW;
+        const data = tree([
+            // 115 years without a death: † on the card as in the Table and every output (the card once said 120).
+            person('old', { birthDate: String(year - 115) }),
+            person('young', { birthDate: String(year - 105) }),
+            // A burial of record without a date of death.
+            person('buried', { birthDate: '1950', events: [{ id: 'e1', type: 'burial', date: '2010' }] as Person['events'] }),
+            person('ph', { isPlaceholder: true }),
+        ]);
+        const set = presumedDeceasedSet(data, year);
+        expect([...set].sort()).toEqual(['buried', 'old']);
+        const living = livingPersonIds(data, year);
+        for (const id of Object.keys(data.persons)) {
+            if (id === 'ph') { expect(set.has(id) || living.has(id as PersonId)).toBe(false); continue; }
+            expect(set.has(id), id).toBe(!living.has(id as PersonId));
+        }
     });
 });
 

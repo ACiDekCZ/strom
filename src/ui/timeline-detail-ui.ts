@@ -36,13 +36,13 @@ import { houseLabel, type TreeHouse } from '../houses.js';
 import { branchSignLines, branchSignsHtml } from '../branch-sign.js';
 import { branchLineText } from '../branch-marker-attrs.js';
 import {
-    computeTimelineDetail, computeTimelineFamily, sharedTime,
-    type SharedTime, type TimelineDetail, type TimelineDetailEntry, type TimelineDetailHistory, type TimelineFamilyMember, type TimelineRow,
+    computeTimelineDetail, computeTimelineFamily, sharedTime, shieldedLiving,
+    type SharedTime, type TimelineLiving, type TimelineDetail, type TimelineDetailEntry, type TimelineDetailHistory, type TimelineFamilyMember, type TimelineRow,
 } from '../timeline.js';
 import { FAMILY_RINGS, ringSet, stepRing, type FamilyAxes, type FamilyRing, type RingGroupKey } from '../lineage.js';
 import type { KinshipTerm } from '../kinship.js';
 import { kinPointHtml, kinCoupleEventHtml, kinFamilyHtml, twinNames, familyRelTerm, type KinRowCtx } from '../chronology-kin.js';
-import { isLivingPerson } from '../privacy.js';
+import { livingPersonIds, protectsLiving } from '../privacy.js';
 import { familyRingOf, sanitizeFamilyAxes, type SelectionRef } from '../view-selection-ref.js';
 import type { ViewScope } from '../view-scope.js';
 import { clearSelection, getSelection, selectionIds, selectionIndex, selectionText, setSelection } from './view-selection-ui.js';
@@ -111,10 +111,27 @@ const HOVER_DELAY = 300;
 /** The card's distance from the pointer (px). */
 const HOVER_GAP = 14;
 
-/** A protected file's living person: initials only (spec 151). */
-function shieldedPerson(personId: string, living: boolean): boolean {
-    const p = DataManager.getPerson(personId as PersonId);
-    return !!p && living && /^\p{L}\.?$/u.test(p.firstName.trim()) && /^\p{L}?\.?$/u.test(p.lastName.trim());
+/** The living and the file's word on them, for this tree, its revision and this year. */
+let whoCache: { data: object; rev: number; year: number; who: TimelineLiving } | null = null;
+
+/**
+ * Who the Timeline takes for living (the one set of the cards and the outputs,
+ * spec 166 K2.8) and whether the open file protects them (its privacy, spec
+ * 151): a protected file's living person gets no years and no shared time.
+ */
+function timelineWho(): TimelineLiving {
+    const data = DataManager.getData();
+    const rev = DataManager.getContentRevision();
+    const year = new Date().getFullYear();
+    if (whoCache?.data !== data || whoCache.rev !== rev || whoCache.year !== year) {
+        whoCache = { data, rev, year, who: { living: livingPersonIds(data, year), protectedFile: protectsLiving(DataManager.getEmbeddedEnvelope()?.privacy) } };
+    }
+    return whoCache.who;
+}
+
+/** A protected file's living person (spec 151): no years, no shared time. */
+function shieldedPerson(personId: string): boolean {
+    return shieldedLiving(timelineWho(), personId);
 }
 
 /** A point's full date as written (the birth, the death, the wedding, an event); '' when only the year is known. */
@@ -233,15 +250,11 @@ function kinCtx(d: TimelineDetail): KinRowCtx {
     const data = DataManager.getData();
     const points = d.chronology.flatMap(e => (e.point ? [e.point] : []));
     const family = d.chronology.flatMap(e => (e.family ? [e.family.personId] : []));
-    const year = new Date().getFullYear();
     return {
         data, xId: d.personId, lang: getCurrentLanguage(), S: strings, esc,
         twins: twinNames(points, data, family),
         nameHtml: (id, name) => personLink(id, name),
-        shielded: id => {
-            const p = DataManager.getPerson(id as PersonId);
-            return !!p && shieldedPerson(id, isLivingPerson(p, year));
-        },
+        shielded: id => shieldedPerson(id),
     };
 }
 
@@ -392,7 +405,7 @@ function familyMoreHtml(key: RingGroupKey, rest: number): string {
 function familyOf(personId: PersonId, shown: (key: RingGroupKey) => number): ReturnType<typeof computeTimelineFamily> {
     const { index } = selectionIndex();
     return computeTimelineFamily(DataManager.getData(), index, personId, familySelOf(personId), {
-        shown, relOf: (x, y, compute) => relOf(x, y, compute),
+        shown, relOf: (x, y, compute) => relOf(x, y, compute), who: timelineWho(),
     });
 }
 
@@ -630,7 +643,7 @@ export const timelineDetailMethods = uiModule({
     /** The panel's markup for a person: the head with the actions, the sections. */
     timelineDetailHtml(personId: PersonId, ev?: { year: number; type?: string }): string {
         const D = strings.timeline.detail;
-        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId) });
+        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId), living: timelineWho().living });
         if (!d || !DataManager.getPerson(personId)) return '';
         const head = `<div class="tld-top"><div class="tld-head">${this.timelineDetailHeadHtml(d)}`
             + `<button type="button" class="tl-pop-x tld-x" aria-label="${esc(D.close)}" title="${esc(D.closeTitle)}">×</button></div>`
@@ -647,7 +660,7 @@ export const timelineDetailMethods = uiModule({
     timelineSheetHtml(personId: PersonId, ev?: { year: number; type?: string }): string {
         const D = strings.timeline.detail;
         const A = strings.timeline.actions;
-        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId) });
+        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId), living: timelineWho().living });
         if (!d || !DataManager.getPerson(personId)) return '';
         const item = (act: string, label: string, disabled = false, note = ''): string =>
             `<button type="button" class="bottom-sheet-item" data-tld-act="${act}"${disabled ? ' disabled aria-disabled="true"' : ''}>`
@@ -704,7 +717,7 @@ export const timelineDetailMethods = uiModule({
     timelineBigHtml(personId: PersonId, ev?: { year: number; type?: string }): string {
         const D = strings.timeline.detail;
         const A = strings.timeline.actions;
-        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId) });
+        const d = computeTimelineDetail(DataManager.getData(), personId, { history: this.timelineDetailHistory(personId), living: timelineWho().living });
         if (!d || !DataManager.getPerson(personId)) return '';
         const head = `<div class="tld-big-head"><button type="button" class="secondary tld-back" aria-label="${esc(D.backTitle)}" title="${esc(D.backTitle)}">${esc(A.back)}</button>`
             + `<div class="tld-head">${this.timelineDetailHeadHtml(d)}</div>`
@@ -726,10 +739,7 @@ export const timelineDetailMethods = uiModule({
         if (!box) return;
         const input = lifeChartInput(DataManager.getData(), personId);
         if (!input) {
-            const p = DataManager.getPerson(personId);
-            const row = TreeRenderer.getTimelineModel()?.rows.find(r => r.personId === personId);
-            const shielded = !!p && !!row?.isLiving && /^\p{L}\.?$/u.test(p.firstName.trim()) && /^\p{L}?\.?$/u.test(p.lastName.trim());
-            if (shielded) box.innerHTML = `<p class="tl-chart-note">${esc(strings.timeline.detail.protectedLiving)}</p>`;
+            if (shieldedPerson(personId)) box.innerHTML = `<p class="tl-chart-note">${esc(strings.timeline.detail.protectedLiving)}</p>`;
             else box.remove();
             return;
         }
@@ -1091,7 +1101,7 @@ export const timelineDetailMethods = uiModule({
         for (const id of ids) {
             if (id === xId || byId.has(id)) continue;
             const rel = relWord(relOf(xId, id, () => familyRelTerm(data, xId, id)));
-            const t = sharedTime(data, xId, id, now);
+            const t = sharedTime(data, xId, id, now, timelineWho());
             byId.set(id, { rel, text: t ? sharedShort(t, pg) : '' });
         }
         return { xId, byId, ids };
@@ -1204,7 +1214,7 @@ export const timelineDetailMethods = uiModule({
         const id = row.personId as PersonId;
         const key = JSON.stringify([id, o.plotW, o.axis, o.rowH, o.narrow, DataManager.getContentRevision(), getCurrentLanguage()]);
         if (chartCache?.key === key) return chartCache.row;
-        const d = computeTimelineDetail(data, id);
+        const d = computeTimelineDetail(data, id, { living: timelineWho().living });
         const own = d?.chronology.filter(e => e.point).length ?? row.events.length;
         const age = d?.age ? `${d.age.approx ? '~' : ''}${D.age(d.age.years)}` : '';
         const meta = D.meta(age, own);
@@ -1212,9 +1222,8 @@ export const timelineDetailMethods = uiModule({
         let chartHtml: string;
         let chartH: number;
         if (!input) {
-            const p = data.persons[id];
-            // A protected file's living person carries initials only (spec 151): said so, quietly.
-            const shielded = !!p && row.isLiving && /^\p{L}\.?$/u.test(p.firstName.trim()) && /^\p{L}?\.?$/u.test(p.lastName.trim());
+            // A protected file's living person (spec 151): said so, quietly.
+            const shielded = shieldedPerson(id);
             chartHtml = shielded ? `<p class="tl-chart-note">${esc(D.protectedLiving)}</p>` : '';
             chartH = shielded ? 28 : 0;
         } else {
@@ -1461,7 +1470,7 @@ export const timelineDetailMethods = uiModule({
             const year = Number(parts[2]);
             const type = parts[3] || undefined;
             const ev = r.events.find(e => e.year === year && (!type || e.type === type));
-            const d = computeTimelineDetail(DataManager.getData(), id);
+            const d = computeTimelineDetail(DataManager.getData(), id, { living: timelineWho().living });
             const exact = d?.chronology.some(e => isClicked(e, { year, type }, false)) ?? false;
             const entry = d?.chronology.find(e => isClicked(e, { year, type }, !exact));
             const title = ev ? eventLabelFor(ev) : String(year);
@@ -1476,7 +1485,7 @@ export const timelineDetailMethods = uiModule({
         let withLine = '';
         if (shared && id !== shared.xId && shared.byId.get(id)?.text) {
             const data = DataManager.getData();
-            const t = sharedTime(data, shared.xId, id);
+            const t = sharedTime(data, shared.xId, id, new Date(), timelineWho());
             const x = data.persons[shared.xId as PersonId];
             if (t && x) withLine = strings.timeline.shared.hover(shared.byId.get(id)!.rel, personName(shared.xId), sharedText(t, genderKey(data.persons[id]?.gender), genderKey(x.gender)));
         }
@@ -1485,7 +1494,7 @@ export const timelineDetailMethods = uiModule({
             return line('tl-hover-t', r.name) + line('tl-hover-m', [strings.timeline.noBirth, r.deathYear !== undefined ? `† ${r.deathYear}` : ''].filter(Boolean).join(' · '));
         }
         // A line: the life, then the age in the year under the pointer.
-        const shielded = shieldedPerson(id, r.isLiving);
+        const shielded = shieldedPerson(id);
         const start = r.birthApprox ? T.about(r.startYear) : String(r.startYear);
         const life = r.isLiving ? `* ${r.startYear} · ${shielded ? D.hoverProtected : D.rowLiving}`
             : r.endKnown ? `${start}–${r.endYear}${r.birthApprox ? ` · ${D.estimatedBirth}` : ''}`
