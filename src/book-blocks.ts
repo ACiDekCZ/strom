@@ -374,7 +374,8 @@ export function rodOverviewHtml(rod: Rod, ctx: BookCtx, page: { title?: string }
         }
         rows.push([B.founder[gKey(founder)], `${bookName(ctx, rod.founderId)}${bits.length ? ` (${esc(bits.join(', '))})` : ''}`]);
     }
-    if (rod.period) rows.push([B.period, esc(B.periodValue(rod.period.from, rod.period.to))]);
+    const period = rodPeriodShown(rod, ctx);
+    if (period) rows.push([B.period, esc(B.periodValue(period.from, period.to))]);
     if (rodShown(ctx, rod.founderId)) {
         const forms = rod.forms.length ? rod.forms : [rod.surname];
         let text = esc(forms.join(', '));
@@ -1198,6 +1199,36 @@ export function pageLinePeriod(line: PageLine, ctx: BookCtx): { from: number; to
         if (shielded(ctx, u.person1Id) || (u.person2Id && shielded(ctx, u.person2Id))) continue;
         note(u.startDate);
         note(u.endDate);
+    }
+    return from <= to ? { from, to } : null;
+}
+
+/**
+ * A lineage's period as an output shows it (spec 166 B1, B2): the years the lineage's own period counts (its
+ * members' records, its families' weddings and events), read from the told tree and by the rule of a line's
+ * period: a protected person's records and a union with a protected partner say nothing, so the period ends
+ * with the last unprotected record.
+ */
+export function rodPeriodShown(rod: Rod, ctx: BookCtx): { from: number; to: number } | null {
+    let from = Infinity, to = -Infinity;
+    const note = (date: string | undefined): void => {
+        const y = yearOf(date);
+        if (y === null) return;
+        from = Math.min(from, y);
+        to = Math.max(to, y);
+    };
+    for (const id of rod.memberIds) {
+        const p = person(ctx, id);
+        if (!p || p.isPlaceholder || shielded(ctx, id)) continue;
+        note(p.birthDate);
+        note(p.deathDate);
+        for (const ev of p.events ?? []) note(ev.date);
+    }
+    for (const fid of rod.familyIds) {
+        const u = ctx.tree.partnerships[fid];
+        if (!u || shielded(ctx, u.person1Id) || (u.person2Id && shielded(ctx, u.person2Id))) continue;
+        note(u.startDate);
+        for (const ev of u.events ?? []) note(ev.date);
     }
     return from <= to ? { from, to } : null;
 }
