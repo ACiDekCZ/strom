@@ -251,20 +251,21 @@ describe('computePersonHistory', () => {
         expect(r.items.every(i => i.age === '')).toBe(true);
     });
 
-    it('without a death year the life ends at the last dated point', () => {
+    it('without a death year the life ends LIVED_MARGIN after an old last dated point (lifeEndYear)', () => {
         const living = person('y', { birthDate: '1850', birthPlace: 'Lhota', events: [residence('1867', 'Lhota')] });
         const r = computePersonHistory(data([living]), 'y', payload(base), 'cs');
-        expect(r.items.map(i => i.ev.id)).toEqual(['cz-bohemia-0002', 'L0001']);
+        expect(r.items.map(i => i.ev.id)).toEqual(['cz-bohemia-0002', 'L0001', 'cz-bohemia-0004']);
     });
 
-    it('without a death year the life ends at the last year of a period (resided FROM … TO …), not at its start', () => {
+    it('without a death year the life counts from the last year of a period (resided FROM … TO …), not from its start', () => {
         const vaclav = person('v', { birthDate: '1880', birthPlace: 'Ves', events: [residence('1901/1910', 'Horní Lhota')] });
         const p = payload({
             events: [regionEvent('cz-bohemia-0005', 1907), regionEvent('cz-bohemia-0006', 1914)],
             places: { 'Horní Lhota': { events: ['cz-bohemia-0005', 'cz-bohemia-0006'] } },
         });
         const r = computePersonHistory(data([vaclav]), 'v', p, 'cs');
-        expect(r.items.map(i => i.ev.id)).toEqual(['cz-bohemia-0005']);
+        // The life ends 1915 (1910 + LIVED_MARGIN): 1914 is in it, so is the place.
+        expect(r.items.map(i => i.ev.id)).toEqual(['cz-bohemia-0005', 'cz-bohemia-0006']);
         expect(r.items[0].age).toBe('věk 27');
     });
 

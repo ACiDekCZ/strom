@@ -965,12 +965,43 @@ export function residencePoints(points: readonly LifelinePoint[], birthPlace: st
 export const LIVED_MARGIN = 5;
 
 /**
+ * A living person's last record in so many recent years: the person lives
+ * there still, the life reaches this year (the research's PRESENT_YEARS,
+ * strom-research src/core/pastevents.ts). The records of the living are mostly
+ * a birth or a marriage, often decades back; one generation holds those of the
+ * youngest people of a tree.
+ */
+export const PRESENT_YEARS = 30;
+
+/**
+ * The last year of a life (spec 166 K2.6, the research's rule): the year of
+ * death; for a person without a death (no date, not marked deceased) this
+ * year when the last record is one of the last PRESENT_YEARS, else the last
+ * record + LIVED_MARGIN (never after this year); a person marked deceased
+ * without a date ends at the last record. Null without any year.
+ */
+export function lifeEndYear(
+    death: number | null, last: number | null, deceased: boolean, now: number = new Date().getFullYear(),
+): number | null {
+    if (death !== null) return death;
+    if (last === null) return null;
+    if (deceased) return last;
+    return last >= now - PRESENT_YEARS ? Math.max(now, last) : Math.min(now, last + LIVED_MARGIN);
+}
+
+/** The person has no death: no date and not marked deceased (the life may reach this year, lifeEndYear). */
+export function hasNoDeath(person: Pick<Person, 'deathDate' | 'isDeceased'>): boolean {
+    return !person.deathDate?.trim() && person.isDeceased !== true;
+}
+
+/**
  * Where the person lived in year Y: the place of the dated point nearest to Y
  * (an equal distance takes the earlier point). Y right on points that change
  * the place (a move) gives both places: the old one and the new one. After
- * the last point the place holds LIVED_MARGIN years, then no place.
+ * the last point the place holds LIVED_MARGIN years, then no place; for a
+ * living person (`until`: the life's last year, lifeEndYear) up to that year.
  */
-export function placesInYear(points: readonly ResidencePoint[], y: number): string[] {
+export function placesInYear(points: readonly ResidencePoint[], y: number, until?: number): string[] {
     if (!points.length) return [];
     const out: string[] = [];
     const add = (place: string) => {
@@ -991,7 +1022,7 @@ export function placesInYear(points: readonly ResidencePoint[], y: number): stri
         else if (p.year > y && !after) after = p;
     }
     if (before && after) add(y - before.year <= after.year - y ? before.place : after.place);
-    else if (before) { if (y - Math.max(before.year, before.endYear ?? before.year) <= LIVED_MARGIN) add(before.place); }
+    else if (before) { if (y - Math.max(before.year, before.endYear ?? before.year) <= LIVED_MARGIN || (until !== undefined && y <= until)) add(before.place); }
     else if (after) add(after.place);
     return out;
 }
@@ -1228,14 +1259,17 @@ export interface PersonHistory {
     placeRow?: HistoryPlaceRow;
 }
 
-function lifeBounds(person: Person, points: readonly LifelinePoint[]): { birth: number | null; death: number | null; lo: number | null; hi: number | null } {
+function lifeBounds(person: Person, points: readonly LifelinePoint[]): { birth: number | null; death: number | null; lo: number | null; hi: number | null; until?: number } {
     const birth = yearOf(person.birthDate);
     const death = yearOf(person.deathDate);
     // A period (resided FROM 1901 TO 1910) counts up to its last year.
     const years = points.map(p => Math.max(p.year, p.endYear ?? p.year));
     const first = years.length ? Math.min(...years) : null;
     const last = years.length ? Math.max(...years) : null;
-    return { birth, death, lo: birth ?? first, hi: death ?? last };
+    const living = hasNoDeath(person);
+    const hi = death ?? lifeEndYear(null, last, !living);
+    // A living person keeps the last place to the life's end (to this year while the records are recent).
+    return { birth, death, lo: birth ?? first, hi, ...(living && hi !== null ? { until: hi } : {}) };
 }
 
 function ageLabel(lang: Language, ev: HistoryEvent, birth: number | null, death: number | null): string {
@@ -1283,7 +1317,7 @@ export function computePersonHistory(
     }
     const byParents = parents.length > 0;
 
-    const { birth, death, lo, hi } = lifeBounds(person, points);
+    const { birth, death, lo, hi, until } = lifeBounds(person, points);
     const hiddenList = effectiveHidden(p, env.queue ?? []);
     const byId = new Map(p.events.map(e => [e.id, e]));
 
@@ -1319,7 +1353,7 @@ export function computePersonHistory(
     const yearPlaces = new Map<number, string[]>();
     const lived = (y: number) => {
         let v = yearPlaces.get(y);
-        if (!v) { v = (byParents ? parentsPlacesInYear(parents, y) : placesInYear(residence, y)).map(placeKey); yearPlaces.set(y, v); }
+        if (!v) { v = (byParents ? parentsPlacesInYear(parents, y) : placesInYear(residence, y, until)).map(placeKey); yearPlaces.set(y, v); }
         return v;
     };
     const byEvent = new Map<string, { ev: HistoryEvent; place: string; key: string }[]>();
@@ -1384,6 +1418,8 @@ export interface PersonResidence {
     residence: ResidencePoint[];
     lo: number | null;
     hi: number | null;
+    /** A living person: the last place holds to this year (lifeEndYear). */
+    until?: number;
 }
 
 /** A person's residence and life bounds (what computePersonHistory reads first). */
@@ -1391,8 +1427,8 @@ export function personResidence(data: StromData, personId: string): PersonReside
     const person = data.persons[personId as keyof typeof data.persons] as Person | undefined;
     if (!person) return { residence: [], lo: null, hi: null };
     const points = computePersonLifeline(data, personId);
-    const { lo, hi } = lifeBounds(person, points);
-    return { residence: residencePoints(points, person.birthPlace), lo, hi };
+    const { lo, hi, until } = lifeBounds(person, points);
+    return { residence: residencePoints(points, person.birthPlace), lo, hi, ...(until !== undefined ? { until } : {}) };
 }
 
 /**
@@ -1499,7 +1535,7 @@ export function computeTimelineHistory(
         if (!person || person.isPlaceholder) continue;
         let res = residences.get(pid);
         if (!res) { res = personResidence(data, pid); residences.set(pid, res); }
-        const { lo, hi } = res;
+        const { lo, hi, until } = res;
         let residence = res.residence;
         // No place of the own: the parents' places (only when asked), else nothing to go by.
         const parents = !residence.length && env.parents ? parentResidences(data, person) : [];
@@ -1525,7 +1561,7 @@ export function computeTimelineHistory(
         const yearPlaces = new Map<number, string[]>();
         const lived = (y: number): string[] => {
             let v = yearPlaces.get(y);
-            if (!v) { v = (parents.length ? parentsPlacesInYear(parents, y) : placesInYear(residence, y)).map(keyOf); yearPlaces.set(y, v); }
+            if (!v) { v = (parents.length ? parentsPlacesInYear(parents, y) : placesInYear(residence, y, until)).map(keyOf); yearPlaces.set(y, v); }
             return v;
         };
         // The first year of the event the person lived in the place (within the life), or null.
@@ -1801,12 +1837,12 @@ export function historyMainPlace(data: StromData, personId: string, p: HistoryPa
         else out.set(key, { key, name: r.place, years: 0, facts: 1, first: i });
     });
     if (!out.size) return null;
-    const { lo, hi } = lifeBounds(person, points);
+    const { lo, hi, until } = lifeBounds(person, points);
     if (lo !== null && hi !== null) {
         const end = Math.min(hi, lo + MAIN_PLACE_MAX_YEARS);
         for (let y = lo; y <= end; y++) {
             const seen = new Set<string>();
-            for (const place of placesInYear(residence, y)) {
+            for (const place of placesInYear(residence, y, until)) {
                 const key = keyOf(place);
                 if (!key || seen.has(key)) continue;
                 seen.add(key);
