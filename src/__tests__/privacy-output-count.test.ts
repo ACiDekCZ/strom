@@ -10,7 +10,7 @@ import { getDemoTree } from '../demo-tree.js';
 import type { PersonId, StromData } from '../types.js';
 import { countLivingAmong, countLivingPersons } from '../privacy.js';
 import { defaultBookOptions, estimateBook } from '../book-options.js';
-import { privacyBlockHtml, setPrivacyCount } from '../ui/privacy-block.js';
+import { giftPrivacyCountText, privacyBlockHtml, setPrivacyCount } from '../ui/privacy-block.js';
 import { giftGuideStart, giftSummary } from '../gift-guide.js';
 import { setLanguage, strings } from '../strings.js';
 import { buildFamilyBook } from '../book.js';
@@ -138,5 +138,21 @@ describe('the count line follows what goes out', () => {
         expect(omit.living).toBeGreaterThan(0);
         expect(omit.living + omit.omitted).toBe(initials.living);
         expect(omit.persons).toBe(initials.persons - omit.omitted);
+    });
+
+    it('the gift\'s step 3 has the same line: the living its mode applies to, those in full aside (spec 166 A-N14)', () => {
+        setLanguage('en');
+        const plain = (h: string) => h.replace(/<[^>]+>/g, '');
+        // 9 living, 4 of them in full: the other 5 under the mode.
+        expect(plain(giftPrivacyCountText(9, 4, 'initials'))).toBe('The output includes 5 living people: Initials + birth year');
+        expect(plain(giftPrivacyCountText(9, 4, 'omit'))).toBe('5 living people left out');
+        // Full details for the others: every living person in full.
+        expect(plain(giftPrivacyCountText(9, 4, 'full'))).toBe('The output includes 9 living people: Full details');
+        // Every living person chosen in full: no "0 living people".
+        expect(plain(giftPrivacyCountText(4, 4, 'anonymous'))).toBe('The output includes 4 living people: Full details');
+        expect(giftPrivacyCountText(6, 1, 'minimal')).toContain('<b>5 living people</b>');
+        setLanguage('de');
+        expect(plain(giftPrivacyCountText(3, 2, 'initials'))).toBe('In der Ausgabe ist 1 lebende Person: Initialen + Geburtsjahr');
+        setLanguage('en');
     });
 });

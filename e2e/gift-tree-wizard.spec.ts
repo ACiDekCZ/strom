@@ -75,6 +75,9 @@ test('from the person menu: steps 1 to 3, an exception in full changes the numbe
         await expect(livingRow(dialog, name).locator('input')).toBeDisabled();
         await expect(livingRow(dialog, name).locator('input')).toBeChecked();
     }
+    // The check every output has under its modes (spec 166 A-N14): the living the mode applies to.
+    const count = dialog.locator('.gift-protect .pv-count');
+    await expect(count).toHaveText(`The output includes ${short} living ${short === 1 ? 'person' : 'people'}: Initials + birth year`);
     const sarah = livingRow(dialog, 'Sarah Walsh');
     await expect(sarah.locator('.gift-lv-v')).toHaveText('S. W., 1948');
     await expect(sarah.locator('input')).not.toBeChecked();
@@ -83,6 +86,7 @@ test('from the person menu: steps 1 to 3, an exception in full changes the numbe
     await sarah.locator('input').check();
     await expect.poll(() => livingStats(dialog)).toEqual([living, full + 1, short - 1]);
     await expect(livingRow(dialog, 'Sarah Walsh').locator('.gift-lv-v')).toHaveText('in full');
+    await expect(count).toHaveText(`The output includes ${short - 1} living ${short - 1 === 1 ? 'person' : 'people'}: Initials + birth year`);
     await expect(dialog.locator('.gift-sum')).toContainText(`${living} living`);
 
     // K6.5: one table, a column per set; the other living's column only under "Full data".
@@ -99,7 +103,10 @@ test('from the person menu: steps 1 to 3, an exception in full changes the numbe
     await expect(dialog.locator('.gift-others .pv-origin')).toHaveText('default from Settings');
     await expect(dialog.locator('.gift-others .pv-origin button')).toHaveText('Settings');
     await expect(dialog.locator('.gift-others .help-mark')).toBeVisible();
+    await dialog.locator('[data-gk="others"]').selectOption('omit');
+    await expect(count).toHaveText(`${short - 1} living ${short - 1 === 1 ? 'person' : 'people'} left out`);
     await dialog.locator('[data-gk="others"]').selectOption('full');
+    await expect(count).toHaveText(`The output includes ${living} living people: Full details`);
     await expect(sens.locator('[data-gk="osens-sources"]')).toBeEnabled();
     await expect(sens.locator('[data-gk="osens-sources"]')).not.toBeChecked();
     await expect(sens.locator('[data-gk="osens-photos"]')).toBeChecked();

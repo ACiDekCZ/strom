@@ -33,7 +33,7 @@ import { formatTreeSize } from '../format.js';
 import { iconSvg } from '../icons.js';
 import { COFFEE_URL } from '../about-links.js';
 import { helpMark } from './help-mark.js';
-import { openPrivacySettings, privacyOriginHtml } from './privacy-block.js';
+import { giftPrivacyCountText, openPrivacySettings, privacyOriginHtml } from './privacy-block.js';
 import { inferBirthUpperBounds, isLivingPerson, PRIVACY_ORDER, privacyModeLabel, type PrivacyMode } from '../privacy.js';
 import { giftPersonKey, loadGiftMemory, saveGiftMemory } from '../gift-memory.js';
 import {
@@ -2861,6 +2861,11 @@ export const giftTreeMethods = uiModule({
             field.appendChild(select);
             right.appendChild(field);
             right.appendChild(el('p', 'gift-faint gift-mode-desc', G.modeDesc[s.privacy.others]));
+            // The check every output's block has under its modes (spec 151 P2.5, spec 166 A-N14).
+            const count = el('p', 'pv-count gift-pv-count');
+            count.setAttribute('aria-live', 'polite');
+            count.innerHTML = giftPrivacyCountText(living, full.size, s.privacy.others);
+            right.appendChild(count);
 
             right.appendChild(el('h3', 'gift-h3 gift-sens-h', G.sensitiveH));
             right.appendChild(this.giftSensTable());

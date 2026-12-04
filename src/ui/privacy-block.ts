@@ -86,6 +86,17 @@ export function privacyCountText(living: number, mode: PrivacyMode): string {
     return strings.privacy.outputCount(living, esc(privacyModeLabel(mode)), t => `<b>${esc(t)}</b>`);
 }
 
+/**
+ * The line "The output includes N living people: <mode>" of the gift's step 3
+ * (spec 166 A-N14), as under every output's modes: the living the mode of the
+ * other living applies to (those chosen in full aside); when every living
+ * person goes in full, all of them in full.
+ */
+export function giftPrivacyCountText(living: number, inFull: number, others: PrivacyMode): string {
+    const rest = others === 'full' ? living : living - inFull;
+    return rest > 0 ? privacyCountText(rest, others) : privacyCountText(living, 'full');
+}
+
 /** The line of privacyCountText (`pv-count`), live under the radios. */
 function privacyCountHtml(living: number, mode: PrivacyMode): string {
     return `<p class="pv-count" aria-live="polite" data-pv-living="${living}">${privacyCountText(living, mode)}</p>`;
