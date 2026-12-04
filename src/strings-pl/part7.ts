@@ -454,6 +454,8 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         viewTimelineNoName: 'Oś czasu',
         viewMapBlocked: 'Mapy nie można wydrukować jako plakatu – druk wymaga przełączenia na widok drzewa.',
         viewTableBlocked: 'Tabeli nie można wydrukować jako plakatu; plakat drukuje widok drzewa.',
+        printLiving: 'Osoby żyjące są w druku chronione: ten widok drukuje się przez Eksport plakatu › Druk / PDF.',
+        printLivingOther: 'Osoby żyjące są w druku chronione: ten widok nie drukuje się z nimi. Drzewo, wachlarz i oś czasu drukują się przez Eksport plakatu › Druk / PDF.',
         svg: 'SVG (wektor)',
         svgDesc: 'Skalowalny wektor, otwiera się w przeglądarce lub w Inkscape',
         png: 'PNG (obraz)',

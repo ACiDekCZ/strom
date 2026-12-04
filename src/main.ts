@@ -979,6 +979,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Linked in the view only: the live bridge's say, other windows' changes of the shown links.
     UI.initViewLinks();
+    // A view's print with protected living people goes through the poster's print (spec 166 C7).
+    UI.initViewPrint();
 
     // The family line chosen in the tree view (spec 039): remembered per tree.
     UI.initRodView();

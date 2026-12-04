@@ -2497,6 +2497,16 @@
         @media print {
             [data-img-state]::after { display: none; }
         }
+        /* The browser's print of a view with protected living people (spec 166 C7, view-print-ui.ts): one sentence
+           instead of the view; put on at beforeprint only (the app's own prints and an emulated print never get it). */
+        #print-living-note { display: none; }
+        @media print {
+            body.print-living-note > :not(#print-living-note) { display: none !important; }
+            body.print-living-note > #print-living-note {
+                display: block !important; margin: 20mm; color: #000; background: #fff;
+                font: 14pt/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+            }
+        }
         /* Body column: name + meta, ellipsized within the remaining width. */
         .card-body {
             flex: 1 1 auto;

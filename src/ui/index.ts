@@ -171,6 +171,7 @@ import { researchEdgeUiMethods } from './research-edge-ui.js';
 import { viewLinksUiMethods } from './view-links-ui.js';
 import { viewLinksListMethods } from './view-links-list-ui.js';
 import { exportImageMethods } from './export-image-ui.js';
+import { viewPrintMethods } from './view-print-ui.js';
 import { bookUiMethods } from './book-ui.js';
 import { familyPagesMethods } from './family-pages-ui.js';
 import { bookRodsUiMethods } from './book-rods-ui.js';
@@ -1205,6 +1206,10 @@ Object.assign(UIClass.prototype, viewLinksListMethods);
 type ExportImageMethods = typeof exportImageMethods;
 export interface UIClass extends ExportImageMethods {}
 Object.assign(UIClass.prototype, exportImageMethods);
+
+type ViewPrintMethods = typeof viewPrintMethods;
+export interface UIClass extends ViewPrintMethods {}
+Object.assign(UIClass.prototype, viewPrintMethods);
 
 type BookUiMethods = typeof bookUiMethods;
 export interface UIClass extends BookUiMethods {}
