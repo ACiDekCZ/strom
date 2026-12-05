@@ -65,15 +65,42 @@ async function labels(page: Page): Promise<{ labelW: number; rows: Label[] }> {
     });
 }
 
-/** No name cut or past the column, every surname whole, the years under a name with no note whole. */
-function readable(l: { rows: Label[] }): void {
+/**
+ * No name cut or past the column, the years under a name with no note whole; every surname whole
+ * (no ellipsis) where its pieces fit the column (`surnameFits`; all of them when not given).
+ */
+function readable(l: { rows: Label[] }, surnameFits?: Set<string>): void {
     for (const r of l.rows) {
         expect.soft(r.cut, `${r.id} cut: ${r.text}`).toBe(false);
         expect.soft(r.out, `${r.id} past the column`).toBe(false);
         expect.soft(r.subCut, `${r.id} years cut`).toBe(false);
+        if (surnameFits && !surnameFits.has(r.id)) continue;
         expect.soft(r.text, r.id).toContain(SURNAME[r.id]);
         expect.soft(r.text).not.toContain('…');
     }
+}
+
+/**
+ * What fits the column in this platform's font (the canvas, as the app measures): each person's whole
+ * name on one line, and each piece of the surname broken at its hyphen. The column's bounds, padding
+ * and sign slot as in timeline-names.ts. A Linux font draws a semibold name some pixels wider than a
+ * Mac's: a name at the edge is whole on one and shortened on the other, by the same rule.
+ */
+async function fitting(page: Page, narrow: boolean, width: number): Promise<{ whole: Set<string>; surname: Set<string> }> {
+    const people = Object.entries(PEOPLE).map(([id, p]) => ({ id, whole: `${p.firstName} ${p.lastName}`, pieces: p.lastName.replace(/-/g, '-\n').split('\n') }));
+    const r = await page.evaluate(({ people, narrow, width }) => {
+        const family = getComputedStyle(document.getElementById('timeline-container')!).fontFamily;
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = `600 12px ${family}`;
+        const w = (t: string): number => Math.ceil(ctx.measureText(t).width) + 1;
+        const max = narrow ? Math.max(96, Math.floor(width / 3)) : Math.min(300, Math.max(220, Math.floor(width / 4)));
+        const avail = max - 10 - 24 - (narrow ? 6 : 0);
+        return {
+            whole: people.filter(p => w(p.whole) <= avail).map(p => p.id),
+            surname: people.filter(p => p.pieces.every(x => w(x) <= avail)).map(p => p.id),
+        };
+    }, { people, narrow, width });
+    return { whole: new Set(r.whole), surname: new Set(r.surname) };
 }
 
 const SIZES = [
@@ -94,12 +121,18 @@ for (const s of SIZES) {
                 if (mode === 'de') await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
                 await expect(bars(page).first()).toBeVisible();
                 const l = await labels(page);
-                readable(l);
+                const fit = await fitting(page, s.touch, s.viewport.width);
+                // The edge person's surname fits on a Mac; elsewhere at least the others must.
+                expect(fit.surname.size).toBeGreaterThanOrEqual(Object.keys(PEOPLE).length - 1);
+                readable(l, fit.surname);
                 if (s.tag === '390') expect(l.labelW).toBeLessThanOrEqual(130);
-                // A wide screen: every name whole, nothing shortened.
+                // A wide screen: every name whole that fits whole, nothing shortened.
                 if (wide) {
                     const names = await page.evaluate(() => Object.fromEntries((window.Strom.TreeRenderer.getTimelineModel()?.rows ?? []).map(r => [r.personId, r.name])));
-                    for (const r of l.rows) expect.soft(r.text, r.id).toBe(names[r.id]);
+                    for (const r of l.rows) {
+                        if (fit.whole.has(r.id)) expect.soft(r.text, r.id).toBe(names[r.id]);
+                        else expect.soft(r.text, r.id).toContain(SURNAME[r.id]);
+                    }
                 }
             }
             // The phone's long name on two lines at its hyphen, the years under it.
@@ -228,9 +261,8 @@ test.describe('Timeline names: 1440', () => {
 
 test.describe('Timeline names: the web font in late', () => {
     test.use({ viewport: { width: 1024, height: 768 } });
-    // CI's Linux drew the axis before the embedded font was in: the canvas measured a wider fallback
-    // face, and the plan kept "B. Kedlubnová-Bramborníková" (and a cut "Bramborníko…" on a phone);
-    // here the wider face shortens or breaks the name until the font comes.
+    // An axis drawn before the embedded font is in measures a fallback face: here a wider one,
+    // which shortens or breaks the name until the font comes and the column is planned again.
     test('planned with a wider fallback face, drawn again with the names whole once the font is in', async ({ page }) => {
         await page.addInitScript(() => {
             const w = window as unknown as { __fontGate: { open: boolean; release: () => void } };
@@ -254,15 +286,15 @@ test.describe('Timeline names: the web font in late', () => {
         await page.evaluate(() => window.Strom.UI.setDisplayViewMode('timeline'));
         await page.evaluate(() => window.Strom.UI.setViewScope('timeline', 'tree'));
         await expect(bars(page).first()).toBeVisible();
-        const whole = 'Bedřiška Kedlubnová-Bramborníková';
-        // The label as drawn: its text and its lines ("a|b" for two lines).
+        const whole = 'Maximiliána Novotná-Habsburská';
+        // The label as drawn: its text, or how many lines it takes.
         const name = async (): Promise<string> => {
-            const r = (await labels(page)).rows.find(x => x.id === 'bedriska');
+            const r = (await labels(page)).rows.find(x => x.id === 'max');
             return r ? (r.lines > 1 ? `${r.lines} lines` : r.text) : '';
         };
         expect(await name()).not.toBe(whole);
         await page.evaluate(() => (window as unknown as { __fontGate: { release: () => void } }).__fontGate.release());
         await expect.poll(name).toBe(whole);
-        readable(await labels(page));
+        readable(await labels(page), (await fitting(page, false, 1024)).surname);
     });
 });
