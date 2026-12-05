@@ -186,6 +186,13 @@ describe('the map of research actions to their marks', () => {
         expect(RESEARCH_BRIDGE_MARKS['audit-decide']).toBe('none');
         expect(researchBridgeActionLabel(strings.health.runStop, 'health-stop')).toBe(strings.health.runStop);
         expect(researchBridgeActionLabel(strings.health.fAccept, 'audit-decide')).toBe(strings.health.fAccept);
+        // Places queued for the research to look up or check (DEV mista-dohledani §4): the AI badge alone; out of the queue: nothing.
+        expect(RESEARCH_BRIDGE_MARKS['places-queue']).toBe('bridgeAgent');
+        expect(RESEARCH_BRIDGE_MARKS['places-check']).toBe('bridgeAgent');
+        expect(RESEARCH_BRIDGE_MARKS['places-unqueue']).toBe('none');
+        const look = researchBridgeActionLabel(strings.places.onMap.lookResearchShort, 'places-queue');
+        expect(look).toContain('research-ai-badge');
+        expect(look).not.toContain('research-open-mark');
     });
 
     it('marks the search of the tree\'s ways into the research (spec 165 §7): a record shown and its files searched open its terminal', () => {
