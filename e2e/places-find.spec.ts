@@ -146,11 +146,12 @@ async function shown(page: Page, message: Locator): Promise<void> {
     }, { timeout: 10_000, intervals: [20] }).toBe(true);
 }
 
-/** Opened on a place without a location: Find on the map searches at once (DEV mista-dohledani §4), no click on Search. */
+/** Opened on a place, its search opens; the map is asked only by Search (an open never asks it by itself, §4). */
 async function search(page: Page, name: string): Promise<Locator> {
     await openOn(page, name);
     const r = row(page, name);
     await expect(r.locator('.place-search')).toBeVisible();
+    await r.locator('.place-search-go').click();
     await answered(page);
     return r;
 }

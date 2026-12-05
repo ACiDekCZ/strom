@@ -184,7 +184,7 @@ export const placesManagerMethods = uiModule({
      * would mean nothing, so it covers the whole tree.
      */
     showPlacesManager(focusKey?: string, parentDialogId?: string, scope?: MapScope,
-        opts: { keepFilter?: boolean; unplaced?: boolean; focus?: PlaceFocus } = {}): void {
+        opts: { keepFilter?: boolean; unplaced?: boolean; focus?: PlaceFocus; run?: boolean } = {}): void {
         // View mode (spec 153 §6): Places is not offered.
         if (!guardEdit('edit')) return;
         // Opened from the map (it follows the map's scope), the dialog shows that scope and changes it;
@@ -343,8 +343,9 @@ export const placesManagerMethods = uiModule({
         this.refreshPlacesHistoryRows();
         this.showPendingOffer();
 
-        // A redraw reopens a row's search as it was; only an open on a place runs Find on the map (§4).
-        if (focusKey) this.focusPlaceInManager(focusKey, opts.focus, !opts.keepFilter);
+        // Opened on a place, its row's search opens; only Find on the map (`run`, the place menu) searches at once (§4, §7):
+        // an open from the search of the tree, the history or the follow never asks the map by itself. A redraw never runs.
+        if (focusKey) this.focusPlaceInManager(focusKey, opts.focus, !!opts.run && !opts.keepFilter);
         // The research's live states (a fresh open; a redraw has them already).
         if (!opts.keepFilter) void this.refreshPlacesLive();
 
@@ -1088,9 +1089,9 @@ export const placesManagerMethods = uiModule({
 
     /**
      * Open the dialog at a place: its row (search open, "Why here" open, or as it is), or a town's group opened.
-     * `run`: a place without a location searches the map at once (Find on the map); a redraw only reopens its search.
+     * `run`: a place without a location searches the map at once (Find on the map); otherwise its search only opens.
      */
-    focusPlaceInManager(focusKey: string, mode: PlaceFocus = 'search', run = true): void {
+    focusPlaceInManager(focusKey: string, mode: PlaceFocus = 'search', run = false): void {
         const modal = document.getElementById('places-modal');
         if (!modal) return;
         const townKey = focusKey.startsWith(TOWN_POINT_PREFIX) ? focusKey.slice(TOWN_POINT_PREFIX.length) : focusKey;

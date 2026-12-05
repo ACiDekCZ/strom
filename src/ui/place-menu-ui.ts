@@ -154,7 +154,8 @@ export const placeMenuMethods = uiModule({
                 this.leavePersonModalThen(() => this.openWaitingPlaces(id.waitingId));
                 return;
             case 'find':
-                this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree'));
+                // Find on the map: the row opened and its search run at once (§7).
+                this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree', { run: true }));
                 return;
             case 'places':
                 this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree', { focus: id.state === 'undet' ? 'why' : 'row' }));
