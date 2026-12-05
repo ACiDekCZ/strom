@@ -60,6 +60,12 @@ import {
 import { treeImages, settleStoredImages, imagesInterned, pooledImageChars } from './image-intern.js';
 import { POOL_REF } from './image-ref.js';
 import type { ImageMetaRecord } from './image-meta.js';
+import {
+    partsHeadKey, partsBodyKey, partKey, viewStateKey, treeSideRange, isTreePartKey, treeIdOfHeadKey,
+    isPartsHead, partLimits, wantsParts, planParts, updatePlan, planFromParts, splitTree, parsePart,
+    assembleTree, partHash, bodyText, splitBodyText, applyViewState, PARTS_DATA_VERSION,
+    type PartsHead, type BodyRecord, type PartRecord, type ViewStateRecord, type ViewState, type PartPlan,
+} from './tree-parts.js';
 
 /** People in a tree, without the "?" stand-ins (as the focus bar counts them). */
 function realPersonCount(data: StromData): number {
@@ -194,6 +200,36 @@ function isPooledTree(raw: unknown): raw is PooledTreeRecord {
     return !!raw && typeof raw === 'object' && (raw as { pooled?: unknown }).pooled === 1;
 }
 
+/**
+ * What this window knows of a tree stored in parts as it last read or wrote
+ * it (spec 160 U3a): which person is in which part, each part's and the
+ * body's fingerprint as stored, how and under which key they were
+ * encrypted, and the head's generation then. A part whose fingerprint is
+ * unchanged is not written again; another generation stored (another
+ * window wrote) or another key rewrites them all.
+ */
+interface PartsState {
+    plan: PartPlan;
+    partSize: number;
+    hashes: string[];
+    bodyHash: string;
+    encrypted: boolean;
+    key: object | null;
+    gen: number;
+}
+
+/** About how many bytes the tree's JSON takes without the images about to go to the pool. */
+function treeJsonBytes(data: StromData, images: ReturnType<typeof treeImages>): number {
+    let n = estimateJsonBytes(data);
+    for (const url of images.urls) n -= url.length + 2;
+    return Math.max(0, n);
+}
+
+/** The storage can keep a tree in parts (a test's stand-in storage may not). */
+function storageKeepsParts(): boolean {
+    return typeof StorageManager.setTogether === 'function' && typeof StorageManager.getRange === 'function';
+}
+
 /** The encrypted payload of a stored tree record, if it is encrypted. */
 function encryptedPart(raw: unknown): EncryptedData | null {
     if (isPooledTree(raw)) return raw.encrypted && isEncrypted(raw.encrypted) ? raw.encrypted : null;
@@ -254,6 +290,7 @@ class TreeManagerClass {
         if (storedIndex) {
             this.index = storedIndex;
             this.initialized = true;
+            await this.notePartsTrees();
             // Self-heal: an earlier bug could persist a hidden ACTIVE tree.
             this.ensureActiveVisible();
             // Before anything can send: no two trees of this browser write to one research.
@@ -297,6 +334,20 @@ class TreeManagerClass {
         // Save the index
         this.saveIndex();
         this.initialized = true;
+    }
+
+    /**
+     * Learn which trees are stored in parts (their heads' keys): a write of
+     * such a tree as one record takes its parts away in the same transaction.
+     */
+    private async notePartsTrees(): Promise<void> {
+        if (typeof StorageManager.keys !== 'function') return;
+        try {
+            for (const key of await StorageManager.keys('trees')) {
+                const id = treeIdOfHeadKey(key);
+                if (id) this.partsTrees.add(id as TreeId);
+            }
+        } catch { /* learnt when they are read */ }
     }
 
     /** Rescue saves still under way when the page goes away (see rescueUnsettledSaves). */
@@ -568,8 +619,15 @@ class TreeManagerClass {
         await this.flush(id);
         forgetRescues(id);
 
-        // Remove tree data from IDB
+        // Remove tree data from IDB (one record, or its head, body, parts and view state).
         await StorageManager.delete('trees', id);
+        if (typeof StorageManager.deleteRange === 'function') {
+            const side = treeSideRange(id);
+            await StorageManager.deleteRange('trees', side.lower, side.upper).catch(() => undefined);
+        }
+        this.partsTrees.delete(id);
+        this.partStates.delete(id);
+        this.pendingViews.delete(id);
         // The research base stored beside it goes with it.
         await StorageManager.delete('trees', researchBaseKey(id)).catch(() => undefined);
         // The research's events of the time (spec 020), unless another tree of the same research still shows them.
@@ -818,15 +876,16 @@ class TreeManagerClass {
      * failed" notice), the state stays kept and the next write tries the
      * backup again. Any other tree is written as before, its backup best-effort.
      */
-    private async takePreMigrationBackup(id: TreeId, writing: StromData): Promise<void> {
+    private async takePreMigrationBackup(id: TreeId, writing: StromData): Promise<boolean> {
         const kept = this.preMigrationStates.get(id);
-        if (!kept || (writing.version ?? 1) <= kept.version) return;
+        if (!kept || (writing.version ?? 1) <= kept.version) return false;
         this.preMigrationStates.delete(id);
         try {
             await createSnapshot(id, kept.data, 'pre-migration', Date.now(), kept.base);
+            return true;
         } catch (err) {
             console.warn('The backup before the data update could not be written', err);
-            if (!needsDataUpdate(kept.data, kept.version)) return;
+            if (!needsDataUpdate(kept.data, kept.version)) return false;
             if (!this.preMigrationStates.has(id)) this.preMigrationStates.set(id, kept);
             throw err;
         }
@@ -948,9 +1007,14 @@ class TreeManagerClass {
     private async readStoredRecord(id: TreeId): Promise<TreeReadResult> {
         const raw = await StorageManager.get<StromData | EncryptedData | PooledTreeRecord>('trees', id);
         if (!raw) {
+            const side = storageKeepsParts() ? await this.readSideRecords(id) : null;
+            const head = side?.get(partsHeadKey(id));
+            if (side && isPartsHead(head)) return this.readPartsTree(id, head, side);
             this.unreadableTrees.delete(id);
             return { status: 'missing' };
         }
+        // One record wins (an older app's state after the parts, never expected).
+        this.partStates.delete(id);
 
         if (isPooledTree(raw)) return this.readPooledTree(id, raw);
 
@@ -1006,6 +1070,79 @@ class TreeManagerClass {
         return { status: 'ok', data };
     }
 
+    /** Every record of a tree stored in parts (head, body, parts, view state), read in one transaction. */
+    private readSideRecords(id: TreeId): Promise<Map<string, unknown>> {
+        const side = treeSideRange(id);
+        return StorageManager.getRange<unknown>('trees', side.lower, side.upper);
+    }
+
+    /**
+     * The texts of a tree stored in parts: its body's and each part's, as
+     * stored or decrypted with `decryptText`. Null: a record is missing.
+     */
+    private async partsTexts(id: TreeId, head: PartsHead, side: Map<string, unknown>, decryptText: (e: EncryptedData) => Promise<string>): Promise<{ body: string; parts: string[] } | null> {
+        const body = side.get(partsBodyKey(id)) as BodyRecord | undefined;
+        if (!body) return null;
+        const records: PartRecord[] = [];
+        for (let k = 0; k < head.parts; k++) {
+            const rec = side.get(partKey(id, k)) as PartRecord | undefined;
+            if (!rec || (rec.json === undefined && !rec.encrypted)) return null;
+            records.push(rec);
+        }
+        const bodyPlain = body.encrypted ? await decryptText(body.encrypted) : bodyText(body.order ?? '', body.head ?? '{}');
+        const parts = await Promise.all(records.map(r => r.encrypted ? decryptText(r.encrypted) : Promise.resolve(r.json as string)));
+        return { body: bodyPlain, parts };
+    }
+
+    /**
+     * readTreeData for a tree stored in parts (spec 160 U3a): the whole tree
+     * put together from its body and parts, the view state over it. A missing
+     * record leaves the tree unreadable (never saved over as a stand-in).
+     */
+    private async readPartsTree(id: TreeId, head: PartsHead, side: Map<string, unknown>): Promise<TreeReadResult> {
+        this.partsTrees.add(id);
+        const sealed = head.sealed === 1;
+        if (sealed && !CryptoSession.isUnlocked()) {
+            this.unreadableTrees.add(id);
+            return { status: 'locked' };
+        }
+        let texts: { body: string; parts: string[] } | null;
+        try {
+            texts = await this.partsTexts(id, head, side, enc => CryptoSession.decrypt(enc));
+        } catch (err) {
+            console.error('Failed to decrypt tree data:', id, err);
+            this.unreadableTrees.add(id);
+            return { status: 'undecryptable' };
+        }
+        if (!texts) {
+            console.error('A part of the tree is missing:', id);
+            this.unreadableTrees.add(id);
+            return { status: 'undecryptable' };
+        }
+        const { order, head: headJson } = splitBodyText(texts.body);
+        const parsed = texts.parts.map(parsePart);
+        const data = assembleTree(headJson, order, parsed);
+        const view = side.get(viewStateKey(id)) as ViewStateRecord | undefined;
+        if (view) {
+            try {
+                const state = view.encrypted ? JSON.parse(await CryptoSession.decrypt(view.encrypted)) as ViewState : view.state;
+                if (state) applyViewState(data, state);
+            } catch { /* the focus stored with the tree stays */ }
+        }
+        const limits = partLimits();
+        this.partStates.set(id, {
+            plan: planFromParts(parsed), partSize: limits.partSize,
+            hashes: texts.parts.map(partHash), bodyHash: partHash(texts.body),
+            encrypted: sealed, key: sealed ? CryptoSession.keyToken() : null, gen: head.gen,
+        });
+        notePoolSizes(head.media);
+        await unpackImageMeta(head.imageMeta);
+        const { missing } = await settleStoredImages(data);
+        if (missing > 0) console.error('Tree images missing from the pool:', id, missing);
+        this.unreadableTrees.delete(id);
+        return { status: 'ok', data };
+    }
+
     /**
      * Rescue a tree encrypted with a DIFFERENT key than the session (created
      * under another password before a password change, or imported): decrypt
@@ -1026,6 +1163,28 @@ class TreeManagerClass {
         if (current.status === 'locked' || !CryptoSession.isUnlocked()) return 'locked';
 
         const raw = await StorageManager.get<unknown>('trees', id);
+        if (!raw && storageKeepsParts()) {
+            const side = await this.readSideRecords(id);
+            const head = side.get(partsHeadKey(id));
+            if (!isPartsHead(head) || head.sealed !== 1) return 'missing';
+            let whole: StromData;
+            try {
+                const texts = await this.partsTexts(id, head, side, enc => decrypt(enc, password));
+                if (!texts) return 'missing';
+                const parts = [];
+                for (const text of texts.parts) parts.push(parsePart((await unpoolJson(text, enc => decrypt(enc, password))).json));
+                const { order, head: headJson } = splitBodyText(texts.body);
+                whole = assembleTree((await unpoolJson(headJson, enc => decrypt(enc, password))).json, order, parts);
+            } catch (err) {
+                return classifyCryptoError(err);
+            }
+            // Every part written again under the session key.
+            this.unreadableTrees.delete(id);
+            this.partStates.delete(id);
+            this.saveTreeData(id, whole, { asStored: true });
+            await this.flush(id);
+            return 'ok';
+        }
         if (isPooledTree(raw)) {
             if (!raw.encrypted) return 'missing';
             let pooled: StromData;
@@ -1080,18 +1239,23 @@ class TreeManagerClass {
      * Check if tree data is encrypted
      */
     async isTreeDataEncrypted(id: TreeId): Promise<boolean> {
+        return (await this.storedEncryptedPart(id)) !== null;
+    }
+
+    /** The encrypted payload of the stored tree (of a tree in parts: its body's), or null. */
+    private async storedEncryptedPart(id: TreeId): Promise<EncryptedData | null> {
         const raw = await StorageManager.get<unknown>('trees', id);
-        if (!raw) return false;
-        return encryptedPart(raw) !== null;
+        if (raw) return encryptedPart(raw);
+        if (!this.partsTrees.has(id)) return null;
+        const body = await StorageManager.get<BodyRecord>('trees', partsBodyKey(id));
+        return body?.encrypted && isEncrypted(body.encrypted) ? body.encrypted : null;
     }
 
     /**
      * Get raw encrypted data for password validation
      */
     async getEncryptedData(id: TreeId): Promise<EncryptedData | null> {
-        const raw = await StorageManager.get<unknown>('trees', id);
-        if (!raw) return null;
-        return encryptedPart(raw);
+        return this.storedEncryptedPart(id);
     }
 
     /**
@@ -1114,13 +1278,20 @@ class TreeManagerClass {
         return (await this.getFirstEncryptedData()) !== null;
     }
 
+    /** Trees stored in parts (spec 160 U3a), as this window last learnt. */
+    private partsTrees = new Set<TreeId>();
+    /** What this window knows of each tree in parts as stored (PartsState). */
+    private partStates = new Map<TreeId, PartsState>();
+    /** The newest view state waiting to be written per tree in parts (saveViewState). */
+    private pendingViews = new Map<TreeId, ViewState>();
+
     /** Per-tree write queue: keeps saves ordered (see saveTreeData). */
     private saveQueues = new Map<TreeId, Promise<void>>();
     /** The newest state waiting to be written per tree (coalesced saves), with the research base it builds on. */
-    private pendingSaves = new Map<TreeId, { data: StromData; base: ResearchBase | null }>();
+    private pendingSaves = new Map<TreeId, { data: StromData; base: ResearchBase | null; single?: boolean }>();
 
     /** The newest state handed to the queue per tree until its write lands (see rescueUnsettledSaves). */
-    private unsettledSaves = new Map<TreeId, { data: StromData; base: ResearchBase | null }>();
+    private unsettledSaves = new Map<TreeId, { data: StromData; base: ResearchBase | null; single?: boolean }>();
     /** The research base this window last read or wrote with each tree (researchBaseKnownMatches). */
     private storedBases = new Map<TreeId, ResearchBase & { researchId: string }>();
 
@@ -1351,8 +1522,8 @@ class TreeManagerClass {
         return this.failedWrites.has(id);
     }
 
-    /** Put a state on the tree's write queue (see saveTreeData). */
-    private queueWrite(id: TreeId, entry: { data: StromData; base: ResearchBase | null }): void {
+    /** Put a state on the tree's write queue (see saveTreeData); `single`: stored as one record whatever its size (joinTreeParts). */
+    private queueWrite(id: TreeId, entry: { data: StromData; base: ResearchBase | null; single?: boolean }): void {
         this.queuedWrites.set(id, (this.queuedWrites.get(id) ?? 0) + 1);
         // Not stored until its write lands: a page left before that keeps it in a rescue copy (rescueUnsettledSaves).
         this.unsettledSaves.set(id, entry);
@@ -1376,9 +1547,11 @@ class TreeManagerClass {
                 this.settle(id, pending);
                 return;
             }
-            await this.takePreMigrationBackup(id, latest);
+            const backedUp = await this.takePreMigrationBackup(id, latest);
             const images = treeImages(latest);
-            if (images.urls.size > 0 || images.refIds.size > 0) {
+            if (!pending.single && this.storesInParts(id, latest, images) && await this.backupBeforeParts(id, backedUp)) {
+                await this.writePartsTree(id, latest, images, pending.base);
+            } else if (images.urls.size > 0 || images.refIds.size > 0) {
                 await this.writePooledTree(id, latest, images, pending.base);
             } else if (SettingsManager.isEncryptionEnabled()) {
                 if (!CryptoSession.isUnlocked()) throw new Error('locked');
@@ -1444,6 +1617,19 @@ class TreeManagerClass {
      */
     private async writeTreeRecord(id: TreeId, record: unknown, base: ResearchBase | null): Promise<void> {
         const link = this.index.trees.find(t => t.id === id)?.research;
+        if (this.partsTrees.has(id) && storageKeepsParts()) {
+            // Back to one record (spec 160 U3a, the way back): the head, body,
+            // parts and view state go in the same transaction.
+            const writes: { store: 'trees'; key: string; value: unknown }[] = [{ store: 'trees', key: id, value: record }];
+            if (base && link) {
+                writes.push({ store: 'trees', key: researchBaseKey(id), value: { researchId: link.id, head: base.head, fingerprint: base.fingerprint, at: Date.now() } satisfies StoredResearchBase });
+            }
+            await StorageManager.setTogether(writes, [{ store: 'trees', key: treeSideRange(id) }]);
+            this.partsTrees.delete(id);
+            this.partStates.delete(id);
+            if (base && link) this.storedBases.set(id, { researchId: link.id, head: base.head, fingerprint: base.fingerprint });
+            return;
+        }
         if (!base || !link) {
             await StorageManager.set('trees', id, record);
             return;
@@ -1459,6 +1645,182 @@ class TreeManagerClass {
             await StorageManager.set('trees', researchBaseKey(id), stored);
         }
         this.storedBases.set(id, { researchId: link.id, head: base.head, fingerprint: base.fingerprint });
+    }
+
+    // ==================== A TREE IN PARTS (spec 160 U3a) ====================
+
+    /**
+     * Whether the tree's next write stores it in parts: above 20 000 people
+     * or 40 MB of JSON, and back to one record only under 15 000 and 30 MB
+     * (tree-parts.ts). A small tree is decided by its count and the size its
+     * last save stored, without measuring it again.
+     */
+    private storesInParts(id: TreeId, data: StromData, images: ReturnType<typeof treeImages>): boolean {
+        if (!storageKeepsParts()) return false;
+        const inParts = this.partsTrees.has(id);
+        const persons = Object.keys(data.persons ?? {}).length;
+        const limits = partLimits();
+        if (inParts ? persons >= limits.backPersons : persons > limits.persons) return true;
+        const known = this.index.trees.find(t => t.id === id)?.sizeBytes;
+        if (!inParts && typeof known === 'number' && known < limits.bytes / 2) return false;
+        return wantsParts(inParts, persons, treeJsonBytes(data, images));
+    }
+
+    /**
+     * Before a tree stored as one record is first split into parts: a backup
+     * of it as stored ("Before the data update"), unless the write's own
+     * backup of a data update was just taken. Outside the image pool's lock
+     * (the backup takes it). False: the backup could not be written, the
+     * tree stays one record.
+     */
+    private async backupBeforeParts(id: TreeId, backedUp: boolean): Promise<boolean> {
+        if (this.partsTrees.has(id) || backedUp) return true;
+        try {
+            const stored = await this.readStoredRecord(id);
+            if (stored.status === 'missing') return true;
+            if (stored.status !== 'ok') return false;
+            if (Object.keys(stored.data.persons ?? {}).length === 0) return true;
+            await createSnapshot(id, stored.data, 'pre-migration', Date.now(), this.backupResearchBase(id, this.researchBaseOf(id)));
+            return true;
+        } catch (err) {
+            console.warn('The backup before storing the tree in parts could not be written: it stays one record', id, err);
+            return false;
+        }
+    }
+
+    /**
+     * Write a tree in parts: only the parts (and the body) whose JSON changed
+     * since this window read or wrote them, a new head, the research base —
+     * one transaction, which also takes away the one-record form, parts no
+     * longer used and the view state. Each encrypted part has its own IV;
+     * nothing of the tree is stored readable. With images under the pool's
+     * lock, as writePooledTree.
+     */
+    private writePartsTree(id: TreeId, data: StromData, images: ReturnType<typeof treeImages>, base: ResearchBase | null): Promise<void> {
+        const hasImages = images.urls.size > 0 || images.refIds.size > 0;
+        const run = async (): Promise<void> => {
+            if (!this.index.trees.some(t => t.id === id)) return;
+            const encrypted = SettingsManager.isEncryptionEnabled();
+            if (encrypted && !CryptoSession.isUnlocked()) throw new Error('locked');
+            const pooled = hasImages
+                ? await poolImages(images.urls, images.refIds, encrypted, id)
+                : { ids: new Map<string, string>(), media: {}, meta: {} };
+            const imageMeta = await packImageMeta(pooled.meta, encrypted);
+            const limits = partLimits();
+            const stored = await StorageManager.get<PartsHead>('trees', partsHeadKey(id));
+            const storedHead = isPartsHead(stored) ? stored : null;
+            const known = this.partStates.get(id);
+            const key = encrypted ? CryptoSession.keyToken() : null;
+            const fresh = !known || !storedHead || storedHead.gen !== known.gen || known.partSize !== limits.partSize;
+            const plan = fresh ? planParts(data, limits.partSize) : known.plan;
+            if (!fresh) updatePlan(plan, data, limits.partSize);
+            const all = fresh || known.encrypted !== encrypted || known.key !== key;
+            const split = splitTree(data, plan, v => stringifyPooled(v, pooled.ids));
+            const writes: { store: 'trees'; key: string; value: unknown }[] = [];
+            const hashes: string[] = [];
+            let chars = 0;
+            for (let k = 0; k < split.parts.length; k++) {
+                const json = split.parts[k];
+                const hash = partHash(json);
+                hashes.push(hash);
+                chars += json.length;
+                if (!all && known.hashes[k] === hash) continue;
+                const value: PartRecord = encrypted ? { encrypted: await CryptoSession.encrypt(json) } : { json };
+                writes.push({ store: 'trees', key: partKey(id, k), value });
+            }
+            const body = bodyText(split.order, split.head);
+            const bodyHash = partHash(body);
+            chars += body.length;
+            if (all || known.bodyHash !== bodyHash) {
+                const value: BodyRecord = encrypted ? { encrypted: await CryptoSession.encrypt(body) } : { head: split.head, order: split.order };
+                writes.push({ store: 'trees', key: partsBodyKey(id), value });
+            }
+            const gen = (storedHead?.gen ?? 0) + 1;
+            const head: PartsHead = {
+                pooled: 1, chunked: 1, version: data.version ?? STROM_DATA_VERSION, gen,
+                parts: split.parts.length, media: pooled.media,
+                ...(encrypted ? { sealed: 1 as const } : {}),
+                ...(imageMeta ? { imageMeta } : {}),
+            };
+            writes.push({ store: 'trees', key: partsHeadKey(id), value: head });
+            const link = this.index.trees.find(t => t.id === id)?.research;
+            if (base && link) {
+                writes.push({ store: 'trees', key: researchBaseKey(id), value: { researchId: link.id, head: base.head, fingerprint: base.fingerprint, at: Date.now() } satisfies StoredResearchBase });
+            }
+            const deletes: { store: 'trees'; key: string }[] = [{ store: 'trees', key: id }, { store: 'trees', key: viewStateKey(id) }];
+            for (let k = split.parts.length; k < (storedHead?.parts ?? 0); k++) deletes.push({ store: 'trees', key: partKey(id, k) });
+            await StorageManager.setTogether(writes, deletes);
+            this.partsTrees.add(id);
+            this.partStates.set(id, { plan, partSize: limits.partSize, hashes, bodyHash, encrypted, key, gen });
+            if (base && link) this.storedBases.set(id, { researchId: link.id, head: base.head, fingerprint: base.fingerprint });
+            this.updateMetadata(id, data, chars + (encrypted ? Object.values(pooled.media).reduce((a, b) => a + b, 0) : pooledImageChars(data)));
+            if (hasImages) {
+                const interned = new Map<string, string>();
+                for (const [value, poolId] of pooled.ids) interned.set(value, POOL_REF + poolId);
+                imagesInterned(id, interned);
+            }
+        };
+        return hasImages ? withPoolLock(run) : run();
+    }
+
+    /**
+     * The way back (spec 160 U3a): a tree stored in parts written as one
+     * record again, whatever its size, so an older app on this device reads
+     * it. The data are those of the version before parts, and the record is
+     * stamped so (an older app opens and edits it); a newer data version in
+     * them stays (the older app opens the tree read-only). Its next save here
+     * splits a big tree again, with its backup. False: not a tree in parts,
+     * or it cannot be read or written now.
+     */
+    async joinTreeParts(id: TreeId): Promise<boolean> {
+        await this.flush(id);
+        if (!this.partsTrees.has(id) || this.isTreeNewer(id) || isTreeStale(id)) return false;
+        const read = await this.readStoredRecord(id);
+        if (read.status !== 'ok') return false;
+        const data = read.data;
+        if (data.version === PARTS_DATA_VERSION) data.version = PARTS_DATA_VERSION - 1;
+        this.queueWrite(id, { data, base: this.researchBaseOf(id), single: true });
+        await this.flush(id);
+        return !this.failedWrites.has(id) && !this.partsTrees.has(id);
+    }
+
+    /** The tree is stored in parts (as this window last learnt). */
+    isStoredInParts(id: TreeId): boolean {
+        return this.partsTrees.has(id);
+    }
+
+    /**
+     * Store where a tree in parts was last looked at (the remembered focus)
+     * without writing the tree (spec 160 U3a item 5): a small record of its
+     * own, on the tree's queue, put over the tree when it is read; the next
+     * save of the tree takes it in. False: not a tree in parts, or one this
+     * window may not write — the caller saves the tree as before.
+     */
+    saveViewState(id: TreeId, state: ViewState): boolean {
+        if (!this.partsTrees.has(id) || !storageKeepsParts()) return false;
+        if (this.unreadableTrees.has(id) || this.isTreeNewer(id) || isTreeStale(id)) return false;
+        const waiting = this.pendingViews.has(id);
+        this.pendingViews.set(id, { ...state });
+        if (waiting) return true;
+        const prev = this.saveQueues.get(id) ?? Promise.resolve();
+        const next = prev.then(async () => {
+            const view = this.pendingViews.get(id);
+            this.pendingViews.delete(id);
+            if (!view || !this.partsTrees.has(id) || !this.index.trees.some(t => t.id === id)) return;
+            let record: ViewStateRecord;
+            if (SettingsManager.isEncryptionEnabled()) {
+                if (!CryptoSession.isUnlocked()) return;
+                record = { encrypted: await CryptoSession.encrypt(JSON.stringify(view)) };
+            } else {
+                record = { state: view };
+            }
+            await StorageManager.set('trees', viewStateKey(id), record);
+        }).catch((err) => {
+            // Only the focus remembered: the next save of the tree stores it.
+            console.warn('The view state of the tree could not be stored', id, err);
+        });
+        this.saveQueues.set(id, next);
+        return true;
     }
 
     // ==================== RESEARCH BASE ====================
@@ -1840,7 +2202,8 @@ class TreeManagerClass {
             data.lastFocusPersonId = personId;
             data.lastFocusDepthUp = depthUp;
             data.lastFocusDepthDown = depthDown;
-            this.saveTreeData(treeId, data);
+            const view = { lastFocusPersonId: personId, lastFocusDepthUp: depthUp, lastFocusDepthDown: depthDown };
+            if (!this.saveViewState(treeId, view)) this.saveTreeData(treeId, data);
         }
     }
 
@@ -2133,8 +2496,8 @@ class TreeManagerClass {
     /** The backup before the tie repair: best-effort, never reading a tree that cannot be read now. */
     private async backupBeforeTieRepair(id: TreeId): Promise<void> {
         try {
-            const raw = await StorageManager.get<unknown>('trees', id);
-            if (!raw || (encryptedPart(raw) && !CryptoSession.isUnlocked()) || this.isTreeNewer(id)) return;
+            const raw = (await StorageManager.get<unknown>('trees', id)) ?? (this.partsTrees.has(id) ? await StorageManager.get<unknown>('trees', partsHeadKey(id)) : null);
+            if (!raw || ((await this.storedEncryptedPart(id)) && !CryptoSession.isUnlocked()) || this.isTreeNewer(id)) return;
             const read = await this.readStoredRecord(id);
             if (read.status !== 'ok' || Object.keys(read.data.persons ?? {}).length === 0) return;
             await createSnapshot(id, read.data, 'pre-migration', Date.now(), this.backupResearchBase(id, this.researchBaseOf(id)));
@@ -2308,7 +2671,7 @@ export const TreeManager = new TreeManagerClass();
 registerPoolReferences('trees', async () => {
     const ids: string[] = [];
     for (const key of await StorageManager.keys('trees')) {
-        if (key === INDEX_KEY || isHistoryKey(key)) continue;
+        if (key === INDEX_KEY || isHistoryKey(key) || isTreePartKey(key)) continue;
         const raw = await StorageManager.get<unknown>('trees', key);
         if (isPooledTree(raw)) ids.push(...Object.keys(raw.media ?? {}));
     }

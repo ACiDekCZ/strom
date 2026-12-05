@@ -238,16 +238,24 @@ class StorageManagerClass {
     /**
      * Write several values, possibly in different stores, in ONE transaction:
      * all land or none (a tree and the research head it builds on must never
-     * be stored apart). Tracked like set() for flush().
+     * be stored apart), and delete keys or key ranges in the same
+     * transaction (before the writes). Tracked like set() for flush().
      */
-    setTogether(writes: readonly { store: StoreName; key: string; value: unknown }[]): Promise<void> {
-        const stores = [...new Set(writes.map(w => w.store))];
+    setTogether(
+        writes: readonly { store: StoreName; key: string; value: unknown }[],
+        deletes: readonly { store: StoreName; key: string | { lower: string; upper: string } }[] = [],
+    ): Promise<void> {
+        const stores = [...new Set([...writes.map(w => w.store), ...deletes.map(d => d.store)])];
         // One transaction is one database: the stores must all live in it.
         const db = stores.length ? this.dbFor(stores[0]) : this.db;
         if (!db) return Promise.reject(new Error('StorageManager not initialized'));
         if (stores.some(st => this.dbFor(st) !== db)) return Promise.reject(new Error('setTogether across databases'));
         const promise = new Promise<void>((resolve, reject) => {
             const tx = db.transaction(stores, 'readwrite');
+            // Deletes first: a key both deleted (a range) and written stays written.
+            for (const d of deletes) {
+                tx.objectStore(d.store).delete(typeof d.key === 'string' ? d.key : IDBKeyRange.bound(d.key.lower, d.key.upper));
+            }
             for (const w of writes) tx.objectStore(w.store).put(w.value, w.key);
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
@@ -332,6 +340,47 @@ class StorageManagerClass {
                 req.onsuccess = () => { out.set(key, (req.result as T) ?? null); };
             }
             tx.oncomplete = () => resolve(out);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+        });
+    }
+
+    /**
+     * Every record whose key lies in [lower, upper], read in one transaction
+     * (a tree's head and parts are never read half before and half after a
+     * write).
+     */
+    async getRange<T>(store: StoreName, lower: string, upper: string): Promise<Map<string, T>> {
+        const db = this.dbFor(store);
+        if (!db) throw new Error('StorageManager not initialized');
+        return new Promise<Map<string, T>>((resolve, reject) => {
+            const tx = db.transaction(store, 'readonly');
+            const os = tx.objectStore(store);
+            const range = IDBKeyRange.bound(lower, upper);
+            let keys: IDBValidKey[] = [];
+            let values: unknown[] = [];
+            const kr = os.getAllKeys(range);
+            kr.onsuccess = () => { keys = kr.result; };
+            const vr = os.getAll(range);
+            vr.onsuccess = () => { values = vr.result; };
+            tx.oncomplete = () => {
+                const out = new Map<string, T>();
+                keys.forEach((k, i) => out.set(String(k), values[i] as T));
+                resolve(out);
+            };
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+        });
+    }
+
+    /** Delete every record whose key lies in [lower, upper]. */
+    async deleteRange(store: StoreName, lower: string, upper: string): Promise<void> {
+        const db = this.dbFor(store);
+        if (!db) throw new Error('StorageManager not initialized');
+        return new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(store, 'readwrite');
+            tx.objectStore(store).delete(IDBKeyRange.bound(lower, upper));
+            tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
         });

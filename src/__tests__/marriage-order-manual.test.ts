@@ -343,8 +343,8 @@ describe('DataManager (spec 152 §0, §6)', () => {
 });
 
 describe('JSON (data v28)', () => {
-    it('is the current data version', () => {
-        expect(STROM_DATA_VERSION).toBe(28);
+    it('is out (v29 since spec 160 U3a)', () => {
+        expect(STROM_DATA_VERSION).toBeGreaterThanOrEqual(28);
     });
 
     it('a load keeps the mark true and the order, drops any other value, rewrites nothing', () => {

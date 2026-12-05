@@ -22,6 +22,7 @@ import {
     collectPoolGarbageLocked, registerPoolReferences, bytesToBase64, base64ToBytes,
 } from './media-pool.js';
 import { treeImages, settleStoredImages } from './image-intern.js';
+import { partsHeadKey } from './tree-parts.js';
 
 /** `other-window`: this window's state when another window (an older app too) saved over its tree. */
 /** `pre-research-load` / `pre-first-send`: before the research's version replaced the tree, before its first send. */
@@ -420,7 +421,9 @@ export async function listSnapshots(treeId: string): Promise<SnapshotMeta[]> {
  * they take no space on the backups' account.
  */
 export async function treeImageIds(treeId: string): Promise<string[]> {
-    const raw = await StorageManager.get<{ pooled?: number; media?: Record<string, number> }>('trees', treeId);
+    const raw = (await StorageManager.get<{ pooled?: number; media?: Record<string, number> }>('trees', treeId))
+        // A tree stored in parts: its head names them (spec 160 U3a).
+        ?? await StorageManager.get<{ pooled?: number; media?: Record<string, number> }>('trees', partsHeadKey(treeId));
     return raw?.pooled === 1 ? Object.keys(raw.media ?? {}) : [];
 }
 

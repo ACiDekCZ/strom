@@ -362,6 +362,15 @@ class CryptoSessionClass {
     getSalt(): Uint8Array | null {
         return this.currentSalt;
     }
+
+    /**
+     * The session's key as an opaque token (null: locked): records encrypted
+     * under another token (another password, another unlock) are encrypted
+     * again on their next write (a tree stored in parts, spec 160 U3a).
+     */
+    keyToken(): object | null {
+        return this.derivedKey;
+    }
 }
 
 // Export singleton instance

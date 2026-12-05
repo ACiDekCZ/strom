@@ -57,6 +57,7 @@ import {
 import { generatePersonId, generateLifeEventId, generateSourceId, generateParticipantId, generateAttachmentId, generatePartnershipId } from './ids.js';
 import { partnershipParticipants, LAST_FOCUSED, PERSON_CITATION_FIELDS, PARTNERSHIP_CITATION_FIELDS, isGender, oppositeGender, isPrimaryName, mergedPrimaryName, isEmbeddedEnvelope } from './model-values.js';
 import { STROM_DATA_VERSION } from './version.js';
+import { viewStateOf } from './tree-parts.js';
 import { marriageOrder, tidyMarriageOrderMark } from './marriage-order.js';
 import { sanitizeMergeRecords } from './merge/record.js';
 import { isHouseId, sanitizeHouseUserData, sanitizeHouses } from './houses.js';
@@ -1811,8 +1812,13 @@ class DataManagerClass {
         return value;
     }
 
-    /** `state`: a save that changes no content of the tree (see `contentRevision`). */
-    private save(kind: 'content' | 'state' = 'content'): void {
+    /**
+     * `state`: a save that changes no content of the tree (see `contentRevision`).
+     * `viewOnly`: only where the tree was last looked at changed (the
+     * remembered focus): a tree stored in parts keeps it in a small record of
+     * its own instead of being written (spec 160 U3a).
+     */
+    private save(kind: 'content' | 'state' = 'content', opts: { viewOnly?: boolean } = {}): void {
         this.revision++;
         if (kind === 'content') this.contentRevision++;
         // A satellite window never stores: its undoable edits go to the main
@@ -1829,7 +1835,9 @@ class DataManagerClass {
 
         if (this.currentTreeId) {
             this.refreshCustomSnapshots();
-            TreeManager.saveTreeData(this.currentTreeId, this.data);
+            if (!opts.viewOnly || !TreeManager.saveViewState(this.currentTreeId, viewStateOf(this.data))) {
+                TreeManager.saveTreeData(this.currentTreeId, this.data);
+            }
             this.notifySaved();
         }
     }
@@ -6054,7 +6062,7 @@ class DataManagerClass {
             this.data.lastFocusPersonId = personId;
             this.data.lastFocusDepthUp = depthUp;
             this.data.lastFocusDepthDown = depthDown;
-            this.save('state');
+            this.save('state', { viewOnly: true });
         }
     }
 
