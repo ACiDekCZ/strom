@@ -11,7 +11,10 @@ import {
 import { factCitationIds, factsOf } from '../import-origin.js';
 import { factMarkHtml, glyphsHtml, outputLegendHtml, reliabilityLabel, reliabilityTitle } from '../ui/fact-status.js';
 import { getStringsForLang, setLanguage, strings } from '../strings.js';
-import type { Partnership, Person } from '../types.js';
+import type { Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
+import {
+    PERSON_PAGE_ALL_GROUPS, PersonPageOptions, buildPersonPageBody, buildPersonPageDocument, glueMark, preparePersonPageData, protectPersonPageTree,
+} from '../person-page.js';
 import {
     JILMOVI_IDS, JILMOVI_PLAIN_OPTS, JILMOVI_RESEARCH_OPTS, JILMOVI_UNION, jilmoviPlainTree, jilmoviResearchTree,
 } from './helpers/jilmovi-167.js';
@@ -212,5 +215,122 @@ describe('outputLegendHtml', () => {
 
     it('nothing to say: no legend', () => {
         expect(outputLegendHtml([], 'cs', { conflict: false, cls: 'x' })).toBe('');
+    });
+});
+
+describe('the person page draws the outputs\' mark of each fact (spec 167 §2)', () => {
+    const NOW = new Date('2026-12-05T12:00:00Z');
+    const opts = (o: Partial<PersonPageOptions> = {}): PersonPageOptions => ({
+        personId: JILMOVI_IDS.josef, lang: 'cs', mode: 'app', links: 'app', groups: { ...PERSON_PAGE_ALL_GROUPS },
+        privacy: 'full', toggles: { history: true, childEvents: true }, research: true, now: NOW, ...o,
+    });
+    const page = (data: StromData, o: Partial<PersonPageOptions>, mode: 'app' | 'out', on = true): string => {
+        const file = mode === 'out';
+        const op = opts({
+            ...(file ? { mode: 'file', links: 'plain' } : {}), ...o,
+            ...(on ? { marks: { options: o.research === false ? JILMOVI_PLAIN_OPTS : JILMOVI_RESEARCH_OPTS, mode, legend: true } } : {}),
+        } as Partial<PersonPageOptions>);
+        const prep = preparePersonPageData(data, op);
+        return file ? buildPersonPageDocument(prep, op) : buildPersonPageBody(prep, op);
+    };
+    /** Each drawn mark: its step (and dots) and fact, as `fact=step`. */
+    const drawn = (html: string): string[] => [...html.matchAll(/data-fact-status="([a-z]+)"(?: data-dots="(\d)")?(?: data-fact="([^"]+)")?/g)]
+        .map(m => `${m[3] ?? '?'}=${m[1]}${m[2] ?? ''}`);
+    const expected = (data: StromData, opts2: typeof JILMOVI_RESEARCH_OPTS): string[] => {
+        const josef = data.persons[JILMOVI_IDS.josef];
+        const union = data.partnerships[JILMOVI_UNION];
+        const want = (h: Person | Partnership, f: string): string => {
+            const m = outputFactMark(data, h, f, opts2)!;
+            return `${f}=${m.step}${m.step === 'proven' ? m.dots ?? 1 : ''}`;
+        };
+        return [
+            ...factsOf(josef).filter(f => outputFactMark(data, josef, f, opts2)).map(f => want(josef, f)),
+            ...factsOf(union).filter(f => outputFactMark(data, union, f, opts2)).map(f => want(union, f)),
+        ].sort();
+    };
+
+    it('in the window and in the saved file the same step as outputFactMark, each fact once', () => {
+        const data = jilmoviResearchTree();
+        const want = expected(data, JILMOVI_RESEARCH_OPTS);
+        expect(want).toEqual(['birth=proven2', 'death=import', 'event:e_josef_burial=import', 'marriage=human', 'name=import']);
+        for (const mode of ['app', 'out'] as const) {
+            const html = page(data, {}, mode);
+            expect(drawn(html.slice(0, html.indexOf('id="pp-sec-marks"'))).sort()).toEqual(want);
+            expect(html).toContain('<p class="pp-origin">');
+            // The key lists the steps the page drew and the open conflict.
+            const legend = html.slice(html.indexOf('id="pp-sec-marks"'));
+            expect(drawn(legend).map(d => d.split('=')[1]).sort()).toEqual(['human', 'import', 'proven2']);
+            expect(legend).toContain('fs-legend-conflict');
+        }
+        // The window: the marks are buttons with their tip, the wedding's inside its family card a span; the key for print only.
+        const app = page(data, {}, 'app');
+        expect(app).toMatch(/<button[^>]*data-fact-status="proven"[^>]*data-fact="birth"/);
+        expect(app).toContain('id="pp-sec-marks"');
+        expect(app).toMatch(/class="pp-sec pp-sec--marks pp-print-only"/);
+        // The file: inert spans.
+        const out = page(data, {}, 'out');
+        expect(out).not.toMatch(/<button[^>]*data-fact-status/);
+        expect(out).toContain('fact-status--out');
+        expect(out).toMatch(/class="pp-sec pp-sec--marks"/);
+    });
+
+    it('a tree without the origin: cited and none, no origin row', () => {
+        const data = jilmoviPlainTree();
+        const html = page(data, { research: false }, 'out');
+        expect(drawn(html.slice(0, html.indexOf('id="pp-sec-marks"'))).sort()).toEqual(expected(data, JILMOVI_PLAIN_OPTS));
+        expect(html).not.toContain('class="pp-origin"');
+    });
+
+    it('all facts from the family tree: one pill, in the origin row', () => {
+        const data = jilmoviResearchTree();
+        const matej = data.persons[JILMOVI_IDS.matej];
+        // His sex from the family tree too (else it is a fact without a mark, and the row says "mixed").
+        matej.researchOrigins = { ...matej.researchOrigins, sex: { kind: 'import', importId: 'I1' } };
+        expect(personOriginSummary(data, matej, JILMOVI_RESEARCH_OPTS).allSameStep).toEqual({ step: 'import' });
+        const html = page(data, { personId: JILMOVI_IDS.matej }, 'out');
+        const row = html.slice(html.indexOf('<p class="pp-origin">'));
+        expect(drawn(html.slice(0, html.indexOf('id="pp-sec-marks"')))).toHaveLength(1);
+        expect(drawn(row.slice(0, row.indexOf('</p>')))).toHaveLength(1);
+        expect(row).toContain('Family Tree Maker');
+    });
+
+    it('the setting off: no mark, no origin row, no key', () => {
+        for (const mode of ['app', 'out'] as const) {
+            const html = page(jilmoviResearchTree(), {}, mode, false);
+            expect(html).not.toContain('data-fact-status');
+            expect(html).not.toContain('class="pp-origin"');
+            expect(html).not.toContain('id="pp-sec-marks"');
+        }
+    });
+
+    it('a living person the output protects: no mark of hers, nor of the marriage to her (151)', () => {
+        const data = jilmoviResearchTree();
+        Object.assign(data.persons[JILMOVI_IDS.bozena], { birthDate: '1950', deathDate: undefined, childIds: [] });
+        data.partnerships[JILMOVI_UNION].childIds = [];
+        // Nothing dates her long ago: a later marriage and husband.
+        data.partnerships[JILMOVI_UNION].startDate = '1975-02-02';
+        Object.assign(data.persons[JILMOVI_IDS.josef], { birthDate: '1948-05-02', deathDate: '2010-03-11', events: [] });
+        data.persons[JILMOVI_IDS.vaclav].parentIds = [JILMOVI_IDS.josef];
+        expect(protectPersonPageTree(data, 'initials', NOW, 'cs').living.has(JILMOVI_IDS.bozena)).toBe(true);
+        const josef = page(data, { privacy: 'initials' }, 'out');
+        expect(drawn(josef)).not.toContain('marriage=human');
+        expect(drawn(josef).length).toBeGreaterThan(0);
+        const bozena = page(data, { privacy: 'initials', personId: JILMOVI_IDS.bozena }, 'out');
+        expect(bozena).not.toContain('data-fact-status');
+        expect(bozena).not.toContain('class="pp-origin"');
+        // With the full output the marriage has its mark again.
+        expect(drawn(page(data, {}, 'out'))).toContain('marriage=human');
+    });
+
+    it('glueMark keeps the last word (or link) and the pill together', () => {
+        expect(glueMark('14. 3. 1878, <a href="#">Bělokamen čp. 16</a>', '<i>m</i>'))
+            .toBe('14. 3. 1878, <span class="pp-nw"><a href="#">Bělokamen čp. 16</a><i>m</i></span>');
+        expect(glueMark('⚭ 1903', '<i>m</i>')).toBe('⚭ <span class="pp-nw">1903<i>m</i></span>');
+        expect(glueMark('rolník (kolem 1905)', '')).toBe('rolník (kolem 1905)');
+        expect(glueMark('<span class="pn-main">Josef Kedlubna</span>', '<i>m</i>'))
+            .toBe('<span class="pn-main">Josef <span class="pp-nw">Kedlubna<i>m</i></span></span>');
+        // A double surname breaks after its hyphen; its last part keeps the mark.
+        expect(glueMark('Božena Kedlubnová-Bramborníková', '<i>m</i>'))
+            .toBe('Božena Kedlubnová-<span class="pp-nw">Bramborníková<i>m</i></span>');
     });
 });

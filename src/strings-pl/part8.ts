@@ -708,7 +708,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             tips: 'Podpowiedzi do dalszych poszukiwań',
             pending: 'Trwa uzupełnianie',
             hypotheses: 'Przypuszczenia',
-            certainty: 'Pewność danych',
+            certainty: 'Udokumentowanie danych',
             sourced: (n: number, m: number) => `Potwierdzone źródłami: ${n} z ${m} ${plPl(m, 'informacji', 'informacji', 'informacji')}`,
             ids: 'Identyfikatory w danych',
         },

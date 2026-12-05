@@ -532,6 +532,8 @@ export const personPageMethods = uiModule({
             portraitPick: this.personPagePortraitPick(entry.personId),
             // The houses with an approved story (spec 145 T4): the page draws again when one is read.
             houseStory: (id) => this.houseHasStory(id, redraw),
+            // Each fact's mark (spec 167 §2): the person card's setting rules the dialog and the window alike; the key for print.
+            ...(SettingsManager.isReliabilityCardEnabled() ? { marks: { options: this.outputMarkOptionsNow(), mode: 'app' as const, legend: true } } : {}),
         });
         // The images still on their way are the page's too: their places wait for them (spec 116 §5).
         imagesFailedShown = imageLoads.snapshot().failed;
@@ -1534,14 +1536,20 @@ export const personPageMethods = uiModule({
         const saved = treeId ? TreeManager.getPersonPageExport(treeId) : undefined;
         // The contents "On this page" (round 3 §0.7): on unless switched off before.
         let toc = saved?.toc !== false;
-        const fileOpts = (groups: PersonPageGroups, privacy: PrivacyMode): PersonPageOptions => this.personPageOptions(personId, {
+        // "Fact reliability" (spec 167 §2): as chosen for this tree, else the Settings' default for outputs.
+        let reliability = saved?.reliability ?? SettingsManager.isOutputReliability();
+        const markOptions = this.outputMarkOptionsNow();
+        const fileOpts = (groups: PersonPageGroups, privacy: PrivacyMode, marks = reliability): PersonPageOptions => this.personPageOptions(personId, {
             mode: 'file', links: 'plain', groups, privacy, now, fontCss, open: new Set(), toc,
+            ...(marks ? { marks: { options: markOptions, mode: 'out' as const, legend: true } } : {}),
             // Every switch as the window shows it when saving: what is visible is what gets saved.
             toggles: personPageFileToggles(state?.current.toggles ?? { history: true, childEvents: true, kidPlaces: true }),
         });
         // The groups, their counts and the living people come from the full page.
         let fullProt = protectPersonPageTree(data, 'full', now);
-        const full = preparePersonPageData(data, fileOpts({ ...PERSON_PAGE_ALL_GROUPS }, 'full'), { ...ctx, protected: fullProt });
+        const full = preparePersonPageData(data, fileOpts({ ...PERSON_PAGE_ALL_GROUPS }, 'full', true), { ...ctx, protected: fullProt });
+        // The row only where the page has a mark to show (as a group with nothing is not offered).
+        const hasMarks = !!full.marks && (full.marks.person.size > 0 || full.marks.unions.size > 0);
         const shown = GROUP_ORDER.filter(g => full.counts[g] > 0);
         // The images "Attach images" adds, counted as the size line counts them (the portrait aside).
         const imageCount = full.counts.excerpts + full.counts.materials
@@ -1562,7 +1570,12 @@ export const personPageMethods = uiModule({
                 <input type="checkbox" data-ppx-group="${g}"${groups[g] ? ' checked' : ''}>
                 <span class="ppx-check-label">${esc(X.group[g])}</span>
                 <span class="ppx-count">${full.counts[g]}</span>
-            </label>`).join('');
+            </label>`).join('') + (hasMarks ? `
+            <label class="ppx-check" data-ppx-row="reliability">
+                <input type="checkbox" data-ppx-group="reliability"${reliability ? ' checked' : ''}>
+                <span class="ppx-check-label">${esc(strings.outputReliability.label)}</span>
+                <span class="ppx-count"></span>
+            </label>` : '');
         // The protection of the living leads (after the file name, spec 151 §6): the block and the names it covers
         // stay in view at the dialog's first height; a page without living people says so in one sentence.
         const privacyHtml = `<div class="ppx-sec ppx-pv">${privacyBlockHtml({
@@ -1651,7 +1664,7 @@ export const personPageMethods = uiModule({
             // A page without living people offers no choice: keep the one remembered before, never write one
             // (a default written here would later stand over a stricter mode of Settings, spec 151 N11).
             if (treeId) TreeManager.setPersonPageExport(treeId, {
-                groups: { ...groups }, toc,
+                groups: { ...groups }, toc, ...(hasMarks ? { reliability } : saved?.reliability !== undefined ? { reliability: saved.reliability } : {}),
                 ...(living ? { privacy, privacyChosen: true }
                     : saved?.privacy ? { privacy: saved.privacy, ...(saved.privacyChosen ? { privacyChosen: true } : {}) } : {}),
             });
@@ -1724,6 +1737,7 @@ export const personPageMethods = uiModule({
             }
             const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-ppx-group]');
             if (!input) return;
+            if (input.dataset.ppxGroup === 'reliability') { reliability = input.checked; refresh(); return; }
             groups[input.dataset.ppxGroup as keyof PersonPageGroups] = input.checked;
             refresh();
         });

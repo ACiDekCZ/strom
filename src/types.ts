@@ -2867,6 +2867,8 @@ export interface TreeMetadata {
         privacyChosen?: boolean;
         /** The contents "On this page" in the file (missing = on). */
         toc?: boolean;
+        /** "Fact reliability" (spec 167 §2): the facts' marks and their key in the file; missing: the Settings' default for outputs. */
+        reliability?: boolean;
     };
 }
 

@@ -527,6 +527,7 @@ class TreeManagerClass {
             ...(value.privacy ? { privacy: value.privacy } : {}),
             ...(value.privacy && value.privacyChosen ? { privacyChosen: true } : {}),
             ...(value.toc === false ? { toc: false } : {}),
+            ...(value.reliability !== undefined ? { reliability: value.reliability } : {}),
         };
         this.saveIndex();
     }

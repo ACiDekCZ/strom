@@ -271,29 +271,30 @@ export function factStatusHtml(status: FactStatus | undefined, opts: Reliability
  * only partly from the file) the row (when any fact is from a family tree)
  * explains the mark and each fact has its own.
  */
-export function personMarksLayout(summary: PersonOriginSummary): {
+export function personMarksLayout(summary: PersonOriginSummary, lang?: Lang): {
     row: null | { text: string; step?: MarkStep };
     atFacts: boolean;
 } {
     const rec = summary.importRecord;
     if (!rec) return { row: null, atFacts: true };
-    const o = importOriginParts(rec);
+    const o = importOriginParts(rec, lang ?? uiLang());
+    const r = wordsOf(lang).reliability;
     // A fact partly changed since says so at itself, so the facts then keep their own pills.
     const partial = summary.facts.some(f => f.changedParts.length > 0);
     if (summary.allSameStep && !partial) {
-        return { row: { text: strings.reliability.originAll(o.prog, o.date, o.loaded), step: summary.allSameStep }, atFacts: false };
+        return { row: { text: r.originAll(o.prog, o.date, o.loaded), step: summary.allSameStep }, atFacts: false };
     }
     // The facts came from the family tree, but none is from it alone any more
     // (each documented or confirmed since): the row says so as history (066 K6.3).
     if (!partial && !summary.facts.some(f => f.step === 'import')) {
-        return { row: { text: strings.reliability.originHistory(o.prog, o.date, o.loaded) }, atFacts: true };
+        return { row: { text: r.originHistory(o.prog, o.date, o.loaded) }, atFacts: true };
     }
-    return { row: { text: strings.reliability.originMixed(o.prog, o.date, o.loaded) }, atFacts: true };
+    return { row: { text: r.originMixed(o.prog, o.date, o.loaded) }, atFacts: true };
 }
 
 /** The pill of the person-origin row: the step every fact shares, said with the record. */
 export function originRowPillHtml(summary: PersonOriginSummary, step: MarkStep,
-    opts: ReliabilityTitleOptions & Pick<ReliabilityHtmlOptions, 'personId'> = {}): string {
+    opts: ReliabilityTitleOptions & Pick<ReliabilityHtmlOptions, 'personId' | 'out'> = {}): string {
     const sharing = summary.facts.filter(f => sameStep(f, step));
     const first = sharing[0];
     const facts = sharing.map(f => f.fact);

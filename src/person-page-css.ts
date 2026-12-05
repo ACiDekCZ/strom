@@ -13,7 +13,7 @@ import { SEL_LIGHT_DECLS, SEL_RULES_CSS } from './ui/sel-css.js';
 export const PERSON_PAGE_LIGHT_TOKENS = [
     '--surface: #fffdf8', '--surface-2: #f6f2ea', '--surface-modal: #fbf8f1', '--card-bg-2: #f6f1e6',
     '--text: #2b2822', '--text-light: #5c5546', '--text-faint: #746c5c',
-    '--border: #ddd4c2', '--divider: #ece5d6',
+    '--border: #ddd4c2', '--divider: #ece5d6', '--line-color: #b8ae99',
     '--primary: #3f6b4f', '--primary-soft: #e6efe8', '--on-primary: #ffffff',
     '--accent-text: #8a5528', '--hover-bg: #f3eee2',
     '--hist-bg: #f5f1e7', '--hist-mark: #746c5c', '--hist-place: #3d7a8c', '--hist-local: #b5772a',
@@ -395,6 +395,25 @@ span.pp-gal-thumb { cursor: default; }
 .pp-src-main { color: var(--accent-text); }
 .pp-src-q { display: inline-block; padding: 0 6px; border-radius: var(--r-tag, 3px); background: var(--surface-2); color: var(--text-light); font-size: 11.5px; font-weight: 600; line-height: 1.5; vertical-align: 1px; overflow-wrap: normal; }
 .pp-src-cite { white-space: nowrap; }
+/* Each fact's mark (spec 167 §2): the pill after the value, glued to its last word (.pp-nw); the whole wraps when it does not fit. */
+.pp .fact-status { margin: 0 0 0 6px; vertical-align: 2px; font-family: var(--font-sans); letter-spacing: 0; text-transform: none; }
+.pp .pp-name .fact-status { vertical-align: 0.35em; margin-left: 10px; font: 600 11px/1 var(--font-sans); }
+.pp .sp-famcard-t .fact-status { margin-left: 6px; vertical-align: 1px; }
+.pp-nw { white-space: nowrap; }
+@media (max-width: 640px) { .pp .pp-facts .pp-nw, .pp .pp-name .pp-nw { white-space: normal; } }
+.pp .pp-origin { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-light); }
+.pp .pp-origin .fact-status { margin: 0 6px 0 0; }
+/* The key of the marks at the end of a saved page; in the window for print only. */
+.pp .pp-marks { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
+.pp .pp-marks-items { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pp .pp-marks-items li { display: inline-flex; align-items: center; gap: 6px; }
+.pp .pp-marks-items .fact-status { margin: 0; }
+.pp .pp-marks-items .fs-legend-conflict { margin: 6px 0 0; }
+.pp .pp-print-only { display: none; }
+@media print {
+  .pp .pp-print-only { display: block; }
+  .pp .pp-sec--marks { break-inside: avoid; }
+}
 .pp-src-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
 .pp-src-acts .pp-act { margin-top: 0; text-align: left; }
 @media (pointer: coarse) { .pp-src-acts .pp-act { min-height: 44px; } }
@@ -629,6 +648,28 @@ html.no-js .pp-fig { max-width: 100%; }
 `;
 
 /**
+ * The fact's pill of a saved page (spec 167 §1): the app's rules (index.html, `.fact-status`), an
+ * inert span without fill, dark tones on paper. The window has them from the app.
+ */
+const FACT_STATUS_FILE_CSS = `
+.fact-status { display: inline-flex; align-items: center; gap: 4px; position: relative; box-sizing: border-box; height: 20px; margin: 0 0 0 6px; padding: 0 7px; border-radius: var(--r-tag, 3px); font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; white-space: nowrap; background: var(--surface-2); color: var(--text-light); border: 1px solid var(--border); }
+.fact-status-import { border: 1px dashed var(--text-light); }
+.fact-status-human { border: 1px solid var(--text-light); color: var(--text); }
+.fact-status-none { border: 1px dotted var(--line-color); background: transparent; color: var(--text-faint); }
+.fact-status .fs-check { font-size: 10px; line-height: 1; }
+.fact-status .fs-dots { display: inline-flex; gap: 2px; }
+.fact-status .fs-dots i { display: block; width: 6px; height: 6px; box-sizing: border-box; border-radius: 50%; border: 1px solid currentColor; background: transparent; }
+.fact-status .fs-dots i.on { background: currentColor; }
+.fact-status--out { background: transparent; }
+@media (max-width: 640px) { .fact-status { font-size: 10.5px; height: 18px; padding: 0 6px; } }
+@media (min-width: 641px) and (max-width: 1024px) { .fact-status { margin-left: 5px; } }
+@media print {
+  .fact-status { background: transparent !important; color: var(--text) !important; border-color: var(--text-light) !important; }
+  .fact-status-none { border-color: var(--text-faint) !important; color: var(--text-light) !important; }
+}
+`;
+
+/**
  * The whole <style> content of the saved file: the embedded font faces (as the
  * app supplies them; empty = the fallback fonts), the light tokens on :root
  * (no prefers-color-scheme: the file is always "paper"), the frame and the page,
@@ -638,7 +679,7 @@ html.no-js .pp-fig { max-width: 100%; }
 export function personPageFileCss(fontCss = '', moreCss = ''): string {
     // A font face never ends the <style> element early.
     const fonts = fontCss.replace(/<\//g, '<\\/');
-    return `${fonts}\n:root { ${PERSON_PAGE_LIGHT_TOKENS} ${PERSON_PAGE_VIZ_LIGHT_TOKENS} ${FONT_STACKS} ${SEL_LIGHT_DECLS} color-scheme: light; }\n${FILE_FRAME_CSS}${PERSON_PAGE_CSS}${moreCss}${SEL_RULES_CSS}`;
+    return `${fonts}\n:root { ${PERSON_PAGE_LIGHT_TOKENS} ${PERSON_PAGE_VIZ_LIGHT_TOKENS} ${FONT_STACKS} ${SEL_LIGHT_DECLS} color-scheme: light; }\n${FILE_FRAME_CSS}${FACT_STATUS_FILE_CSS}${PERSON_PAGE_CSS}${moreCss}${SEL_RULES_CSS}`;
 }
 
 /**

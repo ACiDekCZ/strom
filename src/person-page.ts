@@ -14,7 +14,11 @@
 
 import { mediaSourceId, personMedia, personMediaById, placePersonId } from './media.js';
 import { unionPhotoCaption } from './union-photo.js';
-import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo, FactStatus } from './types.js';
+import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo } from './types.js';
+import {
+    FactMark, MarkStep, OutputMarkOptions, PersonOriginSummary, partnershipFactMarks, personFactMarks, personOriginSummary, reliabilityCounts,
+} from './reliability.js';
+import { factMarkHtml, originRowPillHtml, outputLegendHtml, personMarksLayout } from './ui/fact-status.js';
 import { isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForText, textPrivacyMode } from './privacy.js';
 import { livingIdsOf, protectForOutput, rememberedOutputPrivacy } from './output-privacy.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
@@ -245,6 +249,34 @@ export interface PersonPageOptions {
      * Missing: no ★ (a page made without the app's gate).
      */
     citationMain?: boolean;
+    /**
+     * Spec 167 §2: each fact's mark (outputFactMark); absent = no marks, no origin row, no legend.
+     * `app`: a button with its status tip (the app's window, view mode too); `out`: an inert span with
+     * the whole sentence as its title (a file, the book, the pages). `legend`: the key "What the marks
+     * mean" at the end (a page saved alone; the window's for print only) — a set or a book has its own.
+     */
+    marks?: PersonPageMarksOptions;
+}
+
+/** How a page marks its facts (PersonPageOptions.marks). */
+export interface PersonPageMarksOptions {
+    options: OutputMarkOptions;
+    mode: 'app' | 'out';
+    legend: boolean;
+}
+
+/** The marks of a page's person and couples, read on the protected tree (spec 167 §2). */
+export interface PersonPageMarks {
+    mode: 'app' | 'out';
+    legend: boolean;
+    /** The tree is the research's with origin (the pills' words leave out "no source yet"). */
+    research: boolean;
+    /** The person's facts by fact (personFactMarks). */
+    person: ReadonlyMap<string, FactMark>;
+    /** The person's couples' facts (partnershipFactMarks), only couples whose partner the page does not protect. */
+    unions: ReadonlyMap<PartnershipId, ReadonlyMap<string, FactMark>>;
+    /** What the person-origin row says (personOriginSummary). */
+    summary: PersonOriginSummary;
 }
 
 /** An image of the page while the tree's images come: its state, the size it will have (a tile's ratio, §1.4). */
@@ -377,6 +409,13 @@ export interface PersonPageData {
      * the protected tree. None: no house of the tree.
      */
     houses?: { list: readonly PersonHouse[]; index: TreeHouseIndex };
+    /** The facts' marks (PersonPageOptions.marks); none for a person the page protects or leaves out. */
+    marks?: PersonPageMarks;
+    /**
+     * "Backed by sources: N of M facts" of the researchers' section: the person's facts and how many cite a
+     * source, by reliabilityCounts (the same numbers as the statistics); none without the section.
+     */
+    sourced?: { facts: number; sourced: number };
 }
 
 /** The people of the Ancestors fan and how many of them the rings show. */
@@ -830,8 +869,35 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
         ...(shared.size ? { shared } : {}),
         ...(houseIndex.byAddress.size && !opts.noHouses ? { houses: { list: houseList, index: houseIndex } } : {}),
     };
+    // The facts' marks and the researchers' count (spec 167 §2), on the protected tree: nothing of a person
+    // the page protects or leaves out, nor of a couple with such a partner.
+    const hidden = (pid: PersonId): boolean => opts.privacy !== 'full' && prot.living.has(pid);
+    if (!hidden(id)) {
+        const unions = fam.unions.filter(u => !hidden(u.person1Id === id ? u.person2Id : u.person1Id));
+        if (opts.marks) page.marks = pageMarks(full, src, unions, opts.marks);
+        if (groups.research) {
+            const own: StromData = { ...full, persons: { ...full.persons, [id]: { ...src, partnerships: unions.map(u => u.id) } } };
+            const counts = reliabilityCounts(own, [id], 'all', opts.marks?.options ?? { researchTree: false, originFeature: false, treeHasSources: false });
+            page.sourced = { facts: counts.facts, sourced: counts.sourced };
+        }
+    }
     page.counts = countGroups(page);
     return page;
+}
+
+/** The marks of a page's person and of the couples it shows (spec 167 §2). */
+function pageMarks(tree: StromData, person: Person, unions: readonly Partnership[], m: PersonPageMarksOptions): PersonPageMarks {
+    const byFact = (list: readonly { fact: string; mark: FactMark }[]): Map<string, FactMark> => new Map(list.map(x => [x.fact, x.mark]));
+    const u = new Map<PartnershipId, Map<string, FactMark>>();
+    for (const ps of unions) {
+        const marks = byFact(partnershipFactMarks(tree, ps, m.options));
+        if (marks.size) u.set(ps.id, marks);
+    }
+    return {
+        mode: m.mode, legend: m.legend, research: m.options.originFeature,
+        person: byFact(personFactMarks(tree, person, m.options)), unions: u,
+        summary: personOriginSummary(tree, person, m.options),
+    };
 }
 
 /** The protected tree's houses with history as outputs show them and their events (spec 030 §13), once per tree. */
@@ -1115,6 +1181,10 @@ interface Ctx {
     clips?: Set<string>;
     /** How the timeline's rows say the relation to the person (spec 164 §12), set with the rows. */
     kin?: KinRowCtx;
+    /** The facts already marked (spec 167 §2: one mark per fact, where the page first names it): `p:<fact>`, `u:<union>:<fact>`. */
+    marked: Set<string>;
+    /** The marks drawn so far, for the legend. */
+    marksShown: MarkStep[];
 }
 
 interface ImgEntry {
@@ -1279,9 +1349,7 @@ interface ResearchItems {
     tips: string[];
     pending: string[];
     hypotheses: string[];
-    /** The research's status of each fact that has one ("Birth 1860: Proven"). */
-    certainty: string[];
-    /** "Backed by sources: 3 of 5 facts" ('' = the person has no facts). */
+    /** "Backed by sources: 3 of 5 facts" ('' = the person has no facts); each fact's mark stands at the fact (spec 167 §2). */
     sourced: string;
     count: number;
     /** Open conflicts about the birth / the death. */
@@ -1312,7 +1380,7 @@ function sourceByRef(tree: StromData, ref: string): Source | undefined {
 function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchItems {
     const S = getStringsForLang(lang);
     const P = S.personPage;
-    const out: ResearchItems = { conflicts: [], tips: [], pending: [], hypotheses: [], certainty: [], sourced: '', count: 0, differsBirth: false, differsDeath: false };
+    const out: ResearchItems = { conflicts: [], tips: [], pending: [], hypotheses: [], sourced: '', count: 0, differsBirth: false, differsDeath: false };
     if (!page.groups.research) return out;
     const person = page.tree.persons[page.personId];
     if (!person) return out;
@@ -1359,59 +1427,128 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
         const note = h.note ? ` — ${esc(stripResearchIds(h.note).text)}` : '';
         out.hypotheses.push(`<strong>${esc(stripResearchIds(h.title).text)}</strong>${note}${h.id ? act('research:open', h.id, P.openResearch, researchLinkMark('review')) : ''}`);
     }
-    const facts = personFacts(page, S);
-    for (const f of facts) if (f.status) out.certainty.push(`<strong>${esc(f.label)}:</strong> ${esc(S.factStatus[f.status])}`);
-    // The count only once the person cites a source or the research rated a fact: else "0 of 1" on every page.
+    // The person's facts and how many cite a source, as the statistics count them (reliabilityCounts, spec 167 §6);
+    // only once the person cites a source or a fact has a mark: else "0 of 1" on every page.
     const anySource = Object.keys(page.tree.sources ?? {}).length > 0;
-    if (facts.length && (anySource || out.certainty.length)) {
-        out.sourced = esc(P.research.sourced(facts.filter(f => f.sourced).length, facts.length));
+    if (page.sourced?.facts && (anySource || (page.marks?.person.size ?? 0) > 0)) {
+        out.sourced = esc(P.research.sourced(page.sourced.sourced, page.sourced.facts));
     }
-    out.count = out.conflicts.length + out.tips.length + out.pending.length + out.hypotheses.length
-        + out.certainty.length + (out.sourced ? 1 : 0);
+    out.count = out.conflicts.length + out.tips.length + out.pending.length + out.hypotheses.length + (out.sourced ? 1 : 0);
     return out;
 }
 
-interface PersonFact { label: string; status?: FactStatus; sourced: boolean }
+// ── The facts' marks (spec 167 §2) ──
 
 /**
- * The person's facts for the researchers' section (§0.6): the birth, the death,
- * each life event, each marriage (and its divorce, the couple's events) with a
- * date or a place — with the research's status and whether a source on the
- * page backs it. A union with a living partner in a protected file is left out.
+ * A fact's mark where the page names it first ('' when it has none, the page draws no marks, or the
+ * fact was marked already): the person's (`uid` absent; none while the origin row's one pill stands
+ * for all of them) or a couple's. In the window a button with its status tip (`inert`: a span, inside
+ * another button), in an output an inert span with the whole sentence as its title.
  */
-function personFacts(page: PersonPageData, S: S): PersonFact[] {
-    const person = page.tree.persons[page.personId];
-    if (!person) return [];
-    const catalog = page.tree.sources ?? {};
-    const cited = (ids: readonly string[] | undefined) => (ids ?? []).some(id => !!catalog[id]);
-    const withYear = (label: string, date: string | undefined) => {
-        const y = yearOf(date);
-        return y !== null ? `${label} ${y}` : label;
-    };
-    const out: PersonFact[] = [];
-    const add = (label: string, status: FactStatus | undefined, sourced: boolean) =>
-        out.push({ label, ...(status ? { status } : {}), sourced });
-    if (person.birthDate || person.birthPlace) add(withYear(S.events.types.birth, person.birthDate), person.birthStatus, cited(person.birthSourceIds));
-    if (person.deathDate || person.deathPlace) add(withYear(S.events.types.death, person.deathDate), person.deathStatus, cited(person.deathSourceIds));
-    for (const ev of person.events ?? []) {
-        if (!ev.date && !ev.place) continue;
-        add(withYear(lifeEventLabel(ev, S), ev.date), ev.status, cited(ev.sourceIds));
-    }
-    const protect = page.privacy !== 'full';
-    for (const uid of person.partnerships) {
-        const u = page.tree.partnerships[uid];
-        if (!u) continue;
-        const other = u.person1Id === person.id ? u.person2Id : u.person1Id;
-        if (protect && page.living.has(other)) continue;
-        if (u.startDate || u.startPlace) add(S.personSources.citeUnion(yearOf(u.startDate)), u.startStatus, cited(u.sourceIds));
-        // The divorce by its own record, else by the couple's as before.
-        if (u.endDate || u.endPlace) add(withYear(S.fields.divorceRow, u.endDate), u.endStatus, cited(u.divorceSourceIds?.length ? u.divorceSourceIds : u.sourceIds));
-        for (const ev of u.events ?? []) {
-            if (!ev.date && !ev.place) continue;
-            add(withYear(coupleEventLabelIn(ev, S), ev.date), ev.status, cited(ev.sourceIds));
+function factMarkAt(c: Ctx, fact: string, uid?: PartnershipId, inert = false): string {
+    const m = c.page.marks;
+    if (!m) return '';
+    if (!uid && personMarksLayout(m.summary).atFacts === false) return '';
+    const mark = uid ? m.unions.get(uid)?.get(fact) : m.person.get(fact);
+    const key = uid ? `u:${uid}:${fact}` : `p:${fact}`;
+    if (!mark || c.marked.has(key)) return '';
+    c.marked.add(key);
+    c.marksShown.push(mark);
+    const where = m.mode !== 'app' ? { out: true }
+        : inert ? { inert: true }
+        : uid ? { partnershipId: uid } : { personId: c.person.id };
+    return factMarkHtml(mark, { lang: c.page.lang, research: m.research, fact, ...where });
+}
+
+/** Elements without an end tag (a value's HTML may hold one). */
+const VOID_TAGS = new Set(['br', 'img', 'wbr', 'input', 'hr']);
+
+/** Where the last word of a value's HTML starts: its last element (a link of a place), else its last word of text. */
+function lastWordStart(html: string): number {
+    if (html.endsWith('>')) {
+        const tags = [...html.matchAll(/<\/?([a-zA-Z][\w-]*)\b[^>]*>/g)];
+        let depth = 0;
+        for (let i = tags.length - 1; i >= 0; i--) {
+            const t = tags[i];
+            if (VOID_TAGS.has(t[1].toLowerCase()) || t[0].endsWith('/>')) {
+                if (depth === 0) return t.index ?? 0;
+                continue;
+            }
+            depth += t[0].startsWith('</') ? 1 : -1;
+            if (depth === 0) return t.index ?? 0;
         }
+        return 0;
     }
-    return out;
+    const after = html.lastIndexOf('>') + 1;
+    const tail = html.slice(after);
+    // A double surname may break after its hyphen: only its last part stays with the mark.
+    const at = Math.max(tail.lastIndexOf(' ') + 1, tail.lastIndexOf('\u00a0') + 1, tail.lastIndexOf('&nbsp;') >= 0 ? tail.lastIndexOf('&nbsp;') + 6 : 0,
+        tail.lastIndexOf('-') + 1, tail.lastIndexOf('\u2010') + 1);
+    return after + at;
+}
+
+/**
+ * A value and its mark as one unbreakable whole (spec 167 §2, `.pp-nw`): the value's last word (or its
+ * last link) and the pill never part; the whole moves to the next line when it does not fit.
+ */
+export function glueMark(valueHtml: string, markHtml: string): string {
+    if (!markHtml) return valueHtml;
+    const at = lastWordStart(valueHtml);
+    const last = valueHtml.slice(at);
+    // A wrapping span (a place's "· …", a name's note): the mark goes to the last word inside it.
+    const wrap = /^(<span\b[^>]*>)([\s\S]*)<\/span>$/.exec(last);
+    if (wrap && wrap[2] && !/^\s*$/.test(wrap[2])) return `${valueHtml.slice(0, at)}${wrap[1]}${glueMark(wrap[2], markHtml)}</span>`;
+    return `${valueHtml.slice(0, at)}<span class="pp-nw">${last}${markHtml}</span>`;
+}
+
+/** The person-origin row under the header's facts: the words of the person card's row, its one pill when all facts share it. */
+function originRowHtml(c: Ctx): string {
+    const m = c.page.marks;
+    if (!m) return '';
+    const row = personMarksLayout(m.summary, c.page.lang).row;
+    if (!row) return '';
+    let pill = '';
+    if (row.step) {
+        pill = originRowPillHtml(m.summary, row.step, {
+            lang: c.page.lang, research: m.research, ...(m.mode === 'app' ? { personId: c.person.id } : { out: true }),
+        });
+        if (pill) c.marksShown.push(row.step);
+    }
+    return `<p class="pp-origin">${pill}${esc(row.text)}</p>`;
+}
+
+/** The fact a timeline row is of, when it is the person's own or one of the person's couples' (none: no mark). */
+function pointFact(c: Ctx, pt: LifelinePoint): { fact: string; uid?: PartnershipId } | null {
+    switch (pt.kind) {
+        case 'birth': return { fact: 'birth' };
+        case 'death': return { fact: 'death' };
+        case 'event': return pt.eventId && eventOf(c, pt) ? { fact: `event:${pt.eventId}` } : null;
+        case 'marriage': return pt.partnershipId ? { fact: 'marriage', uid: pt.partnershipId } : null;
+        case 'divorce': return pt.partnershipId ? { fact: 'divorce', uid: pt.partnershipId } : null;
+        case 'coupleEvent': return pt.partnershipId && pt.eventId ? { fact: `event:${pt.eventId}`, uid: pt.partnershipId } : null;
+        default: return null;
+    }
+}
+
+/** A timeline row's mark ('' for none or one already drawn). */
+function pointMark(c: Ctx, pt: LifelinePoint | undefined): string {
+    if (!pt || !c.page.marks) return '';
+    const f = pointFact(c, pt);
+    return f ? factMarkAt(c, f.fact, f.uid) : '';
+}
+
+/**
+ * The key "What the marks mean" at the end of a page saved alone (spec 167 §2): only the marks the page
+ * has, the conflict's line when it has one. In the window it is there for print only.
+ */
+function marksLegendHtml(c: Ctx, conflict: boolean): string {
+    const m = c.page.marks;
+    if (!m?.legend) return '';
+    const list = outputLegendHtml(c.marksShown, c.page.lang, { conflict, cls: 'pp-marks pp-marks-items' });
+    if (!list) return '';
+    const R = c.S.reliability;
+    return `<section class="pp-sec pp-sec--marks${c.app ? ' pp-print-only' : ''}" id="pp-sec-marks"><h2>${esc(R.help)}</h2>`
+        + `<p class="pp-marks">${esc(R.legendIntro)}</p>${list}</section>`;
 }
 
 // ── Header ──
@@ -1430,17 +1567,20 @@ function headerHtml(c: Ctx, differs: { birth: boolean; death: boolean } | null):
     const facts: [string, string, string?][] = [];
     const withPlace = (date: string, place: string | undefined) =>
         [esc(date), placeLink(c, place)].filter(Boolean).join(', ');
+    // Each fact's mark after its value, glued to its last word (spec 167 §2); the name's in the heading.
+    const nameMark = factMarkAt(c, 'name');
     if (person.birthDate || person.birthPlace) {
-        facts.push([P.born[g], withPlace(personPageDate(person.birthDate, page.lang), person.birthPlace) + badge(!!differs?.birth)]);
+        facts.push([P.born[g], glueMark(withPlace(personPageDate(person.birthDate, page.lang), person.birthPlace), factMarkAt(c, 'birth'))
+            + badge(!!differs?.birth)]);
     }
     const bapt = (person.events ?? []).find(e => e.type === 'baptism' && e.date);
     if (!shield && bapt && bapt.date !== person.birthDate) {
-        facts.push([P.baptised[g], withPlace(personPageDate(bapt.date, page.lang), bapt.place)]);
+        facts.push([P.baptised[g], glueMark(withPlace(personPageDate(bapt.date, page.lang), bapt.place), factMarkAt(c, `event:${bapt.id}`))]);
     }
     const isLiving = page.living.has(person.id);
     if (person.deathDate || person.deathPlace) {
         const age = ageAt(person.birthDate, person.deathDate);
-        facts.push([P.died[g], withPlace(personPageDate(person.deathDate, page.lang), person.deathPlace)
+        facts.push([P.died[g], glueMark(withPlace(personPageDate(person.deathDate, page.lang), person.deathPlace), factMarkAt(c, 'death'))
             + (age !== null ? ` · ${esc(P.aged(age))}` : '') + badge(!!differs?.death)]);
     } else if (isLiving && !shield) {
         const age = ageAt(person.birthDate, isoDay(c.opts.now)) ?? (() => {
@@ -1453,9 +1593,11 @@ function headerHtml(c: Ctx, differs: { birth: boolean; death: boolean } | null):
         // An occupation's name is its note (as the editor stores it).
         const what = stripResearchIds(e.note?.trim() ?? '').text;
         const years = personPageYear(e.date, page.lang);
-        return [what, years ? `(${years})` : ''].filter(Boolean).join(' ');
+        const text = [what, years ? `(${years})` : ''].filter(Boolean).join(' ');
+        // Each occupation is an event of its own: its own mark.
+        return text ? glueMark(esc(text), factMarkAt(c, `event:${e.id}`)) : '';
     }).filter(Boolean);
-    if (jobs.length) facts.push([P.occupation, esc(jobs.join(', '))]);
+    if (jobs.length) facts.push([P.occupation, jobs.join(', ')]);
     // The family line (spec 1031 §3): last; links into the app's overview in the window, plain text in a file.
     if (page.rod) facts.push([page.rod.label, rodRowHtml(c, page.rod), 'pp-fact-rod']);
 
@@ -1496,12 +1638,13 @@ function headerHtml(c: Ctx, differs: { birth: boolean; death: boolean } | null):
     const aka = shield ? [] : (person.nameVariants ?? []).map(v => v.trim()).filter(Boolean);
     return `<header class="pp-hero${photo ? ' pp-hero--photo' : ''}" id="pp-sec-facts">${avatar}<div class="pp-hero-main">`
         + (c.app ? '' : `<p class="pp-eyebrow">${esc(P.eyebrow)}</p>`)
-        + `<h1 class="pp-name">${nameHtml(person, { former: true })}</h1>`
+        + `<h1 class="pp-name">${glueMark(nameHtml(person, { former: true }), nameMark)}</h1>`
         + (aka.length ? `<p class="pp-aka">${esc(P.alsoKnown)} ${esc(aka.join(', '))}</p>` : '')
         + (facts.length ? `<dl class="pp-facts">${facts.map(([k, v, cls]) => {
             const a = cls ? ` class="${cls}"` : '';
             return `<dt${a}>${esc(k)}</dt><dd${a}>${v}</dd>`;
         }).join('')}</dl>` : '')
+        + originRowHtml(c)
         + (shield ? `<p class="pp-living-note">${esc(P.livingNote)}</p>` : '')
         + `</div></header>`;
 }
@@ -1976,10 +2119,13 @@ function familyPageBlocksHtml(c: Ctx): string {
         own++;
         const wedding = u.status === 'married' || u.status === 'divorced';
         const y = wedding ? yearOf(u.startDate) : null;
-        const title = other ? `${y !== null ? `⚭ ${y} ` : ''}${esc(nameOf(c, other.id) || '?')}`
+        const page = hasPage(u.id);
+        // The wedding's mark after its year (spec 167 §2), only where the card is drawn; inside the window's card (a button) a span.
+        const wed = y !== null && (page || set) ? glueMark(`⚭ ${y}`, factMarkAt(c, 'marriage', u.id, page && c.app)) : '';
+        const title = other ? `${wed ? `${wed} ` : ''}${esc(nameOf(c, other.id) || '?')}`
             : esc(p.gender === 'female' ? F.fatherUnknown : F.motherUnknown);
         const meta = kids.length ? F.nKids(kids.length) : F.noKids;
-        if (hasPage(u.id)) out.push(card(u.id, title, meta));
+        if (page) out.push(card(u.id, title, meta));
         else if (set) out.push(block(F.famOddil, `${title} · ${esc(meta)}`, kids.map(line)));
     }
     // No union in the data (§2.4, §9.2): a neutral line, never "unmarried" - a missing record is no fact.
@@ -2630,14 +2776,19 @@ function detailsLine(c: Ctx, pt: LifelinePoint, merged?: LifelinePoint): string 
     const { P } = c;
     const parts: string[] = [];
     const date = exactDate(c, pointDate(c, pt));
-    if (date) parts.push(esc(date));
     // A part at another's event: its date alone, no marks, sources or ages (spec 085 §5).
     if (pt.kind === 'participation') return date ? `<span class="pp-dt">${esc(date)}</span>` : '';
+    // The row's fact's mark after its date (spec 167 §2; without a date it stands after the row's text, rowText).
+    if (date) parts.push(glueMark(esc(date), pointMark(c, pt)));
     if (merged) {
         const md = pointDate(c, merged);
         const label = merged.eventType === 'baptism' ? P.detail.baptism : P.detail.burial;
         const mdText = personPageDate(md, c.page.lang);
-        if (mdText) parts.push(esc(label(mdText)) + (merged.place && merged.place !== pt.place ? `, ${placeLink(c, merged.place)}` : ''));
+        // The merged baptism's or burial's own mark after its date and place.
+        if (mdText) {
+            parts.push(glueMark(esc(label(mdText)) + (merged.place && merged.place !== pt.place ? `, ${placeLink(c, merged.place)}` : ''),
+                pointMark(c, merged)));
+        }
     }
     const ev = eventOf(c, pt);
     const bapt = merged ? eventOf(c, merged) : undefined;
@@ -2685,6 +2836,13 @@ function kinCtxOf(c: Ctx, points: readonly LifelinePoint[]): KinRowCtx {
 }
 
 function rowText(c: Ctx, pt: LifelinePoint, merged?: LifelinePoint): string {
+    const text = rowTextOnly(c, pt, merged);
+    // A row without an exact date: the fact's mark after the row's text (its place); with one, after the date (detailsLine).
+    if (!c.page.marks || pt.kind === 'participation' || exactDate(c, pointDate(c, pt))) return text;
+    return glueMark(text, pointMark(c, pt));
+}
+
+function rowTextOnly(c: Ctx, pt: LifelinePoint, merged?: LifelinePoint): string {
     const { S, P } = c;
     const pm = S.personModal;
     const place = pt.place ? ` <span class="pp-place">· ${placeLink(c, pt.place)}</span>` : '';
@@ -3076,12 +3234,12 @@ export function personBookChartHtml(page: PersonPageData, now: Date, width: numb
 
 /**
  * The researcher's view of a person for the family book (1031 §4.5): open
- * conflicts, hypotheses, the facts' certainty and how many are sourced, as one
+ * conflicts, hypotheses and how many facts are sourced, as one
  * plain list without links into the research ('' when there is nothing).
  */
 export function personBookResearchHtml(page: PersonPageData, _opts: PersonPageOptions): string {
     const items = researchItems(page, page.lang);
-    const list = [...items.conflicts, ...items.hypotheses, ...(items.sourced ? [items.sourced] : []), ...items.certainty];
+    const list = [...items.conflicts, ...items.hypotheses, ...(items.sourced ? [items.sourced] : [])];
     return list.length ? `<ul class="book-research-list">${list.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
 }
 
@@ -3811,10 +3969,9 @@ function researchHtml(c: Ctx, items: ResearchItems, rows: PersonSourceRow[]): st
     }
     const known = new Set(rows.map(r => r.source.refn).filter(Boolean));
     for (const id of c.ids) if (!known.has(id)) ids.push(`<code>${esc(id)}</code>`);
-    const certainty = [...(items.sourced ? [items.sourced] : []), ...items.certainty];
     const body = group(P.research.conflicts, items.conflicts) + group(P.research.tips, items.tips)
         + group(P.research.pending, items.pending) + group(P.research.hypotheses, items.hypotheses)
-        + group(P.research.certainty, certainty)
+        + group(P.research.certainty, items.sourced ? [items.sourced] : [])
         + group(P.research.ids, ids, ' pp-ids');
     // The person's tree check (spec 091 §1): the app's window only, not the saved page (not the person's content).
     const health = c.app && c.page.health
@@ -3865,7 +4022,7 @@ function makeCtx(page: PersonPageData, opts: PersonPageOptions): Ctx | null {
         page, opts, S, P: S.personPage, app: opts.mode === 'app', tree: page.tree, person,
         mainEx: new Map(), ids: new Set(),
         imgs: opts.mode === 'file' ? new Map() : null, gal: [], galIndex: new Map(),
-        placeKeys: new Set(), anchors: new Set(), chart: null,
+        placeKeys: new Set(), anchors: new Set(), chart: null, marked: new Set(), marksShown: [],
     };
 }
 
@@ -4014,7 +4171,9 @@ function personPageBodyHtml(page: PersonPageData, opts: PersonPageOptions): stri
     const content = `${summary}${family}${ancestors}${story}${question}${placesWithHouses}${mapPathRow}${timeline}${gallery}${people}${notes}${sources}${research}`;
     // The file's contents on a phone and in a narrow window (§0.7): a fold under the header.
     const tocM = opts.toc && !c.app ? tocFoldHtml(personPageTocItems(content, page.lang), page.lang) : '';
-    return `${open}${styles}${header}${tocM}${content}${footer}${boxes}</article>`;
+    // The key of the marks the page drew (spec 167 §2): before the footer, not an entry of the contents.
+    const legend = marksLegendHtml(c, items.conflicts.length > 0);
+    return `${open}${styles}${header}${tocM}${content}${legend}${footer}${boxes}</article>`;
 }
 
 /**

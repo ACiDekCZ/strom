@@ -11800,8 +11800,8 @@ const stringsEN = {
             tips: 'Tips for further research',
             pending: 'Still being completed',
             hypotheses: 'Assumptions',
-            /** The research's status of the facts and how many a source backs (spec 025 §0.6). */
-            certainty: 'Certainty of the facts',
+            /** How many of the person's facts a source backs (spec 025 §0.6; spec 167 §2: the marks stand at the facts). */
+            certainty: 'How the facts are backed',
             sourced: (n: number, m: number) => `Backed by sources: ${n} of ${nEn(m, 'fact', 'facts')}`,
             ids: 'Identifiers in the data',
         },
@@ -26037,7 +26037,7 @@ const stringsCZ: StringsType = {
             tips: 'Tipy pro další hledání',
             pending: 'Ještě se doplňuje',
             hypotheses: 'Domněnky',
-            certainty: 'Jistota údajů',
+            certainty: 'Doložení údajů',
             sourced: (n: number, m: number) => `Doloženo prameny: ${n} z ${nCs(m, 'údaje', 'údajů', 'údajů')}`,
             ids: 'Označení v datech',
         },
@@ -40060,7 +40060,7 @@ const stringsDE: StringsType = {
             tips: 'Hinweise für die weitere Suche',
             pending: 'Wird noch ergänzt',
             hypotheses: 'Annahmen',
-            certainty: 'Sicherheit der Angaben',
+            certainty: 'Belege der Angaben',
             sourced: (n: number, m: number) => `Durch Quellen belegt: ${n} von ${nDe(m, 'Angabe', 'Angaben')}`,
             ids: 'Kennungen in den Daten',
         },
