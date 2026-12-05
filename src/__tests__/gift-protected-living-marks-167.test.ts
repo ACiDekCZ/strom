@@ -10,7 +10,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Person, PersonId, StromData } from '../types.js';
-import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftPrivacy, type GiftSettings } from '../gift-tree.js';
+import { defaultGiftFan, defaultGiftOthersSensitive, defaultGiftParts, defaultGiftPrivacy, giftSourcesTakenIds, type GiftPrivacy, type GiftSettings } from '../gift-tree.js';
 import { buildGiftPackage, type GiftPackageEnv } from '../gift-package.js';
 import { markShielded, outputFactMark, personOriginSummary } from '../reliability.js';
 import { buildPageSet } from '../family-pages.js';
@@ -94,10 +94,41 @@ describe('the gift\'s protected living carry no mark (167 §4, finding 1 of 1205
         expect(jirinaPage(m)).toContain('data-fact-status');
     });
 
-    it('the others in full: nobody shielded', { timeout: 30_000 }, async () => {
-        const m = await make({ others: 'full' });
+    it('the others in full keeping their sources: nobody shielded, her marks', { timeout: 30_000 }, async () => {
+        const m = await make({ others: 'full', othersSensitive: { ...defaultGiftOthersSensitive(), sources: true } });
+        expect(m.app.persons[JIRINA].birthSourceIds).toEqual(['S1']);
         expect(m.appOpts.reliability).toEqual({ researchTree: false });
         expect(jirinaPage(m)).toContain('data-fact-status');
+    });
+});
+
+describe('whom the gift took the sources carries no mark (finding 1 of the check 1205-app-167-darek)', () => {
+    it('the others in full by default (no sources kept): shielded and listed, no mark on her page; the deceased keep theirs', { timeout: 30_000 }, async () => {
+        const m = await make({ others: 'full' });
+        expect(m.app.persons[JIRINA].firstName).toBe('Jiřina');
+        expect(m.app.persons[JIRINA].birthSourceIds).toBeUndefined();
+        expect(m.appOpts.reliability).toEqual({ researchTree: false, shielded: [JIRINA] });
+        expect(jirinaPage(m)).not.toContain('data-fact-status');
+        expect(josefPageMarks(m)).toBeGreaterThan(0);
+    });
+
+    it('an exception whose set keeps no sources, and the deceased when none of theirs are kept', { timeout: 30_000 }, async () => {
+        const noSources = { ...defaultGiftPrivacy().sensitive, sources: false };
+        const ex = await make({ fullIds: [JIRINA], sensitive: noSources });
+        expect(ex.appOpts.reliability).toEqual({ researchTree: false, shielded: [JIRINA] });
+        expect(jirinaPage(ex)).not.toContain('data-fact-status');
+        const dead = await make({ dead: { causes: true, notes: true, sources: false } });
+        expect(josefPageMarks(dead)).toBe(0);
+        expect((dead.appOpts.reliability as { shielded: string[] }).shielded).toEqual(expect.arrayContaining([josef, JIRINA]));
+    });
+
+    it('giftSourcesTakenIds: the protected, then by each set\'s sources', () => {
+        const cut = settings().cut;
+        const ids = (privacy: Partial<GiftPrivacy>): string[] => [...giftSourcesTakenIds(plainWithLiving(), cut, { ...defaultGiftPrivacy(), ...privacy }, 2026)].sort();
+        expect(ids({})).toEqual([JIRINA]);
+        expect(ids({ others: 'full' })).toEqual([JIRINA]);
+        expect(ids({ others: 'full', othersSensitive: { ...defaultGiftOthersSensitive(), sources: true } })).toEqual([]);
+        expect(ids({ fullIds: [JIRINA] })).toEqual([]);
     });
 });
 

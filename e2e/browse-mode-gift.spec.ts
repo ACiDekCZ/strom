@@ -427,13 +427,20 @@ async function seedJilmovi(page: Page, sister = false): Promise<void> {
 
 test.describe('a gift\'s "Fact reliability" (spec 167 §4, §5)', () => {
     /** The package for Václav made with the step-4 switch as given; its app saved as a file. */
-    async function giftWithReliability(page: Page, on: boolean, path: string, sister = false): Promise<Map<string, Buffer>> {
+    async function giftWithReliability(page: Page, on: boolean, path: string, sister = false, othersFull = false): Promise<Map<string, Buffer>> {
         await page.setViewportSize({ width: 1440, height: 900 });
         await openApp(page);
         await seedJilmovi(page, sister);
         await cardAction(page, 'Václav', 'gift-tree');
         const dialog = page.locator('#gift-modal');
         await expect(dialog).toHaveClass(/active/);
+        if (othersFull) {
+            // The other living in full, their set as by default: no sources (spec 093 K6.5).
+            await dialog.locator('#gift-nav [data-step="3"]').click();
+            await dialog.locator('[data-gk="others"]').selectOption('full');
+            await expect(dialog.locator('[data-gk="osens-sources"]')).toBeEnabled();
+            await expect(dialog.locator('[data-gk="osens-sources"]')).not.toBeChecked();
+        }
         await dialog.locator('#gift-nav [data-step="4"]').click();
         const row = dialog.locator('.gift-reliability [data-osw-row="gift-reliability"]');
         await expect(row.locator('.osw-t')).toHaveText('Fact reliability');
@@ -518,6 +525,42 @@ test.describe('a gift\'s "Fact reliability" (spec 167 §4, §5)', () => {
         const w = gift.locator('#person-page-modal');
         await expect(w).toBeVisible();
         await expect(w.locator('.pp-name')).toContainText('Josef');
+        await expect(w.locator('.fact-status, [data-fact-status]')).toHaveCount(0);
+        await gift.context().close();
+    });
+
+    test('"Full details" for the other living: the gift took her sources, so no mark on her card, in its bubble nor on her pages', async ({ page, browser }, testInfo) => {
+        test.setTimeout(120_000);
+        const path = testInfo.outputPath('gift-reliability-others-full.html');
+        const zip = await giftWithReliability(page, true, path, true, true);
+        // Her page in the package under her full name: no pill (no "No source" for a birth the tree cites); Josef's keep theirs.
+        const pages = [...zip].filter(([p]) => /\/people\/[^/]+\.html$/.test(p));
+        const hers = pages.filter(([p]) => /\/people\/jaroslava-kedlubnova-1965\.html$/.test(p));
+        expect(hers, pages.map(([p]) => p).join(', ')).toHaveLength(1);
+        expect(hers[0][1].toString('utf8')).not.toContain('data-fact-status');
+        expect(hers[0][1].toString('utf8')).not.toContain('No source');
+        const his = pages.find(([p]) => /\/people\/josef-kedlubna-[^/]+\.html$/.test(p));
+        expect(his?.[1].toString('utf8')).toContain('data-fact-status');
+        // The app's envelope lists her; her data in full, without the sources.
+        const html = readFileSync(path, 'utf8');
+        const head = 'window.STROM_EMBEDDED_DATA = ';
+        const at = html.indexOf(head) + head.length;
+        const env = JSON.parse(html.slice(at, html.indexOf('</script>', at)).replace(/;\s*$/, '')) as
+            { reliability?: { shielded?: string[] }; data: { persons: Record<string, Record<string, unknown>> } };
+        expect(env.reliability?.shielded).toEqual(['jaroslava']);
+        expect(env.data.persons.jaroslava).toMatchObject({ firstName: 'Jaroslava' });
+        expect(env.data.persons.jaroslava.birthSourceIds).toBeUndefined();
+
+        const gift = await openWithMarksOff(browser, path);
+        const sister = gift.locator('#tree-canvas .person-card[data-id="jaroslava"]');
+        await expect(sister).toBeVisible();
+        await expect(card(gift, 'Josef').locator(':scope > .card-status-mark')).toHaveCount(1);
+        await expect(sister.locator(':scope > .card-status-mark')).toHaveCount(0);
+        await expect(sister.locator('.card-tooltip .tt-status')).toHaveCount(0);
+        await gift.evaluate(() => window.Strom.UI.showPersonPage('jaroslava' as never));
+        const w = gift.locator('#person-page-modal');
+        await expect(w).toBeVisible();
+        await expect(w.locator('.pp-name')).toBeVisible();
         await expect(w.locator('.fact-status, [data-fact-status]')).toHaveCount(0);
         await gift.context().close();
     });

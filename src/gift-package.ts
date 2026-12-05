@@ -30,7 +30,7 @@ import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
-    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftTreeCut,
+    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut,
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
@@ -364,15 +364,16 @@ export interface GiftPackageResult {
 const defaultPause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
 
 /**
- * The people whose facts the package never marks (spec 167 §4, 151): the living it protects (shown by the others'
- * mode); a couple with one neither. Null: nobody protected. The cut's and, with families outside the tree
- * (spec 163), the tree's cut's protected living.
+ * The people whose facts the package never marks (spec 167 §4, 151): everyone whose sources its protection takes
+ * (giftSourcesTakenIds: the living it protects, the living shown in full whose set keeps no sources, the deceased
+ * when it keeps none of theirs); a couple with one neither. Null: nobody. The cut's and, with families outside the
+ * tree (spec 163), the tree's cut's.
  */
 function giftReliabilityHidden(
     source: StromData | LineageIndex, settings: GiftSettings, outside: boolean, year: number,
 ): ReadonlySet<PersonId> | null {
-    const hidden = new Set(giftProtectedLivingIds(source, settings.cut, settings.privacy, year));
-    if (outside) for (const id of giftProtectedLivingIds(source, giftTreeCut(settings.cut), settings.privacy, year)) hidden.add(id);
+    const hidden = new Set(giftSourcesTakenIds(source, settings.cut, settings.privacy, year));
+    if (outside) for (const id of giftSourcesTakenIds(source, giftTreeCut(settings.cut), settings.privacy, year)) hidden.add(id);
     return hidden.size ? hidden : null;
 }
 

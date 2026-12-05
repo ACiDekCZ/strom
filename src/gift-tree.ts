@@ -588,6 +588,31 @@ export function giftProtectedLivingIds(
 }
 
 /**
+ * The people of the cut whose sources the package's protection takes (spec 167 §4, the rule of 5 Dec 2026: an
+ * output that took a person's sources gives them no reliability mark, never "No source" for a fact the tree
+ * backs): the living it protects (giftProtectedLivingIds), the living it shows in full whose set keeps no sources
+ * (the recipients' households and the exceptions by `sensitive`, the other living under 'full' by
+ * `othersSensitive`), and the deceased when the package keeps none of their sources (`dead.sources`).
+ */
+export function giftSourcesTakenIds(
+    source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, currentYear: number = new Date().getFullYear(),
+): Set<PersonId> {
+    const out = giftProtectedLivingIds(source, cut, privacy, currentYear);
+    const shownKeep = privacy.sensitive.sources;
+    const othersKeep = privacy.others !== 'full' || (privacy.othersSensitive ?? defaultGiftOthersSensitive()).sources;
+    if (shownKeep && othersKeep && privacy.dead.sources) return out;
+    const sub = giftCutData(source, cut);
+    const bounds = inferBirthUpperBounds(sub);
+    const full = new Set<PersonId>([...giftHouseholdIds(sub, cut.recipients), ...privacy.fullIds]);
+    for (const p of Object.values(sub.persons)) {
+        if (p.isPlaceholder || out.has(p.id)) continue;
+        const keeps = !isLivingPerson(p, currentYear, bounds) ? privacy.dead.sources : full.has(p.id) ? shownKeep : othersKeep;
+        if (!keeps) out.add(p.id);
+    }
+    return out;
+}
+
+/**
  * The living of the cut as the package shows them (the pages' footer, spec 166 D4): how many in full (the
  * recipients' households, the exceptions, everyone under 'full') and how many by the others' mode.
  */
