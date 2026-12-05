@@ -32002,6 +32002,10 @@
            key's words whole on up to two lines (a phone held sideways keeps its own grid). */
         @media (min-width: 641px) and (max-width: 1024px) and (min-height: 501px) {
             .stv-grid.stv-rel-grid { grid-template-columns: minmax(0, 1fr) 60px 56px 80px 28px; column-gap: 8px; }
+        }
+        /* Tablet and desktop: the key's words whole on up to two lines; a desktop font wider than the Mac's (Linux,
+           Windows) does not fit the German key on one line at 1440 (CI of 3.37.0-beta.2). */
+        @media (min-width: 641px) and (min-height: 501px) {
             #tree-stats-modal .modal.stv.stv-rel { --stv-row-h: 44px; }
             .stv-rel-grid .stv-rel-txt {
                 white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.25;
