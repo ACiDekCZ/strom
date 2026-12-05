@@ -98,6 +98,8 @@ export interface GiftStartOptions {
     storage?: StorageLike | null;
     /** The mode the other living start with when nothing is remembered: Settings' default of the outputs (spec 151 S11.3). */
     othersDefault?: PrivacyMode;
+    /** Each fact's reliability when nothing is remembered for it: Settings › Outputs (spec 167 §4, isOutputReliability). */
+    reliabilityDefault?: boolean;
 }
 
 /**
@@ -130,12 +132,14 @@ export function giftGuideStart(o: GiftStartOptions): GiftState {
             cut: { ...memory.settings.cut, recipients: [...chosen] },
             letter: { ...memory.settings.letter, date: giftIsoDate(o.now) },
         };
+        if (settings.reliability === undefined && o.reliabilityDefault !== undefined) settings.reliability = o.reliabilityDefault;
         const done = new Set<number>();
         for (let i = 1; i <= GIFT_GUIDE_STEPS; i++) done.add(i);
         return { treeId: o.treeId, mode: o.mode, recipients: [...o.recipients], settings, step: 1, done, memory };
     }
     const settings = defaultGiftSettings(chosen, giftDefaultLetter(o.data, chosen, o.lang, o.signature, o.now));
     if (o.othersDefault) settings.privacy.others = o.othersDefault;
+    if (o.reliabilityDefault !== undefined) settings.reliability = o.reliabilityDefault;
     return { treeId: o.treeId, mode: o.mode, recipients: [...o.recipients], settings, step: 1, done: new Set(), memory: null };
 }
 

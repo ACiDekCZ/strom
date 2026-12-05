@@ -226,3 +226,60 @@ test('the Sources catalog in view mode only reads: no edit, delete or add, the e
     await confirm.locator('#confirm-ok-btn').click();
     await expect.poll(sources).toEqual([]);
 });
+
+test('view mode shows the same fact marks as editing; their tip reads, without an action (spec 167 §5)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    // The fictional Jilmovi: Josef Kedlubna's birth probable, citing a register; the marriage cited.
+    await page.evaluate(async () => {
+        const P = (id: string, firstName: string, lastName: string, gender: string, extra: Record<string, unknown> = {}) =>
+            ({ id, firstName, lastName, gender, isPlaceholder: false, parentIds: [], childIds: [], partnerships: [], ...extra });
+        const persons = {
+            josef: P('josef', 'Josef', 'Kedlubna', 'male', {
+                birthDate: '1878-03-14', birthPlace: 'Bělokamen čp. 16', deathDate: '1941-02-02', birthStatus: 'probable',
+                partnerships: ['u1'], birthSourceIds: ['s1'],
+            }),
+            bozena: P('bozena', 'Božena', 'Kedlubnová-Bramborníková', 'female', { birthDate: '1881-07-30', deathDate: '1950-01-12', partnerships: ['u1'] }),
+        };
+        const partnerships = { u1: { id: 'u1', person1Id: 'josef', person2Id: 'bozena', childIds: [], status: 'married', startDate: '1903-02-08', startPlace: 'Lipnovice', sourceIds: ['s2'] } };
+        const sources = { s1: { id: 's1', title: 'Matrika narozených Bělokamen 1870–1890' }, s2: { id: 's2', title: 'Matrika oddaných Lipnovice 1890–1910' } };
+        await window.Strom.DataManager.importAsNewTree({ persons, partnerships, sources } as never, 'Jilmovi');
+        await window.Strom.TreeRenderer.setFocus('josef' as never);
+    });
+    await expect(card(page, 'Josef')).toBeVisible();
+    const pp = page.locator('#person-page-modal');
+    /** The marks of the person page and the cards, fact by fact. */
+    const marks = async (): Promise<{ page: string[]; cards: number }> => {
+        await page.evaluate(() => window.Strom.UI.showPersonPage('josef' as never));
+        await expect(pp).toBeVisible();
+        await expect(pp.locator('.pp-facts [data-fact="birth"]')).toBeVisible();
+        const onPage = await pp.locator('.pp [data-fact-status]').evaluateAll(els => els
+            .filter(e => !e.closest('.pp-sec--marks')).map(e => `${e.getAttribute('data-fact')}:${e.getAttribute('data-fact-status')}`));
+        const cards = await page.locator('#tree-canvas .person-card > .card-status-mark').count();
+        return { page: onPage, cards };
+    };
+    const editing = await marks();
+    expect(editing.page).toContain('birth:probable');
+    expect(editing.cards).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(pp).toHaveCount(0);
+
+    await page.evaluate(async () => { await window.Strom.UI.setBrowse(true); });
+    await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+    expect(await marks()).toEqual(editing);
+    // The tip of the birth's mark: the reason and the key's link, no Verify, no "Confirm by scan", no action.
+    await pp.locator('.pp-facts button[data-fact="birth"]').click();
+    const tip = page.locator('#status-tip');
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('Matrika narozených Bělokamen');
+    await expect(tip.locator('.st-help')).toBeVisible();
+    await expect(tip.locator('.st-acts button, .st-v-btn')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    // The card detail shows the marks as the person card does.
+    await card(page, 'Josef').click();
+    const detail = page.locator('.context-menu.vw-detail');
+    await expect(detail).toBeVisible();
+    const detailMarks = await detail.locator('[data-fact-status]').evaluateAll(els => els.map(e => `${e.getAttribute('data-fact')}:${e.getAttribute('data-fact-status')}`));
+    for (const m of detailMarks) expect(editing.page).toContain(m);
+});

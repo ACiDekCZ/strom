@@ -520,9 +520,10 @@ class AppExporterClass {
      * here. Opens on `data.defaultPersonId`. `trackTreeId` keeps the export id
      * and the baseline on the source tree (a reply can be read back). Throws
      * outside the built app (the dev server has no inlined bundle).
-     * `spool`: the file written there (a large tree's, spool.ts).
+     * `spool`: the file written there (a large tree's, spool.ts). `reliability`: the
+     * facts' marks go with the file (spec 167 §4, the envelope's `reliability`).
      */
-    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; view?: EmbeddedDataEnvelope['view']; spool?: Spool | null }): Promise<Blob> {
+    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; view?: EmbeddedDataEnvelope['view']; spool?: Spool | null; reliability?: EmbeddedReliability }): Promise<Blob> {
         if (!this.isBuiltVersion()) throw new Error(strings.export.devModeNotSupported);
         const html = this.getExportHtml();
         const exportId = generateExportId();
@@ -536,6 +537,8 @@ class AppExporterClass {
             ...(opts.senderMessage ? { senderMessage: opts.senderMessage } : {}),
             ...(opts.senderName ? { senderName: opts.senderName } : {}),
             ...(opts.view ? { view: opts.view } : {}),
+            // Each fact's mark goes with the gift's app (spec 167 §4, the package's "Fact reliability").
+            ...(opts.reliability ? { reliability: opts.reliability } : {}),
             // A gift's app always opens in View mode (spec 153 §7, K2.1).
             viewMode: true,
         };

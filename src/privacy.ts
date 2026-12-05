@@ -546,19 +546,42 @@ const STATUS_FIELDS = ['nameStatus', 'marriedNameStatus', 'birthStatus', 'deathS
 export function applyReliability(data: StromData, on: boolean): StromData {
     if (on) return data;
     const holders: (Person | Partnership)[] = [...Object.values(data.persons), ...Object.values(data.partnerships)];
-    for (const h of holders) {
-        const rec = h as unknown as Record<string, unknown>;
-        for (const f of STATUS_FIELDS) delete rec[f];
-        for (const e of h.events ?? []) if (e) delete e.status;
-        delete h.researchOrigins;
-        delete h.confirmed;
-        delete h.researchVerify;
-        delete h.importId;
-        delete h.importedValues;
-        if ('importedParents' in h) delete h.importedParents;
-    }
+    for (const h of holders) forgetReliability(h);
     delete data.imports;
     return data;
+}
+
+/** One person's or couple's facts without all their marks are read from (applyReliability). Mutates the holder and its events. */
+export function forgetReliability(h: Person | Partnership): void {
+    const rec = h as unknown as Record<string, unknown>;
+    for (const f of STATUS_FIELDS) delete rec[f];
+    for (const e of h.events ?? []) if (e) delete e.status;
+    delete h.researchOrigins;
+    delete h.confirmed;
+    delete h.researchVerify;
+    delete h.importId;
+    delete h.importedValues;
+    if ('importedParents' in h) delete h.importedParents;
+}
+
+/**
+ * A copy of `data` whose people and couples carry no reliability (forgetReliability): all of them, or those
+ * `only` picks (a gift's protected living, spec 167 §4); the others and everything else shared with `data`,
+ * which stays as it is. All of them: the imports' records go too, as applyReliability leaves them out.
+ */
+export function withoutReliability(data: StromData, only?: (h: Person | Partnership) => boolean): StromData {
+    const copyOf = <T extends Person | Partnership>(h: T): T => {
+        const c = { ...h, ...(h.events ? { events: h.events.map(e => (e ? { ...e } : e)) } : {}) } as T;
+        forgetReliability(c);
+        return c;
+    };
+    const persons = { ...data.persons };
+    for (const [id, p] of Object.entries(data.persons)) if (p && (!only || only(p))) persons[id as keyof typeof persons] = copyOf(p);
+    const partnerships = { ...data.partnerships };
+    for (const [id, u] of Object.entries(data.partnerships)) if (u && (!only || only(u))) partnerships[id as keyof typeof partnerships] = copyOf(u);
+    const out: StromData = { ...data, persons, partnerships };
+    if (!only) delete out.imports;
+    return out;
 }
 
 /** First letter + '.', e.g. "Jan" -> "J.". Empty stays empty. */

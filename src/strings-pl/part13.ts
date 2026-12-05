@@ -60,6 +60,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             rods: (n: number) => plPl(n, 'ród', 'rody', 'rodów'),
             whatH: 'Co jest w paczce',
             whatLead: 'Wszystko otwiera się w przeglądarce, bez instalacji i bez internetu. Najwięcej pokazuje Drzewo (aplikacja).',
+            marksLead: 'Przy danych w aplikacji, na stronach i w księdze stoi małe oznaczenie: mówi, kto stoi za wartością.',
             printLead: (folder: string) => `Pliki w folderze „${folder}” (po rozpakowaniu ZIP).`,
             unzip: 'Jeśli linki się nie otwierają, paczka nie jest rozpakowana. W Windows: prawym przyciskiem na plik ZIP › Wyodrębnij wszystkie…, na Macu dwuklik; potem ponownie otworzyć Zacznij tutaj.',
             parts: {
@@ -362,6 +363,8 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             withoutPhotos: 'Bez zdjęć',
             smaller: 'mniejsza paczka',
             photosNote: 'Zdjęcia są w aplikacji, na stronach i w księdze; bez nich wszystkie części są mniejsze.',
+            reliability: 'Wiarygodność danych',
+            reliabilityHint: 'Aplikacja, strony i księga pokazują przy danych, kto za nimi stoi; list przewodni wyjaśni oznaczenia. Domyślnie według Ustawień.',
             zipH: 'Zawartość pliku ZIP',
             total: (size: string) => `około ${size}`,
             lessPhotos: (size: string) => `bez zdjęć około ${size}`,

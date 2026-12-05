@@ -21,7 +21,8 @@ import { getStringsForLang, joinAnd, type GiftTemplateFacts } from './strings.js
 import { giftCutData, type GiftCut, type GiftLang, type GiftLetter } from './gift-tree.js';
 import type { GiftCoverFile, GiftCoverInfo } from './gift-package.js';
 import { FAMILY_PAGES_CSS } from './family-pages-css.js';
-import { FONT_STACKS, PERSON_PAGE_LIGHT_TOKENS } from './person-page-css.js';
+import { FONT_STACKS, OUTPUT_MARKS_CSS, PERSON_PAGE_LIGHT_TOKENS } from './person-page-css.js';
+import { outputLegendHtml } from './ui/fact-status.js';
 import { PERSON_PAGE_VIZ_LIGHT_TOKENS } from './person-page-viz-css.js';
 
 /** The cover page's own rules (the design's `.gl-*`), on the family pages' tokens. */
@@ -475,6 +476,13 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
         + (cards ? `<div class="sp-cards">${cards}</div>` : '')
         + `<p class="gl-unzip">${esc(C.unzip)}</p></section>`;
 
+    // 5b. What the marks mean (spec 167 §4): the key of the marks the package's facts have, when it has them.
+    const legend = info.marks?.length ? outputLegendHtml(info.marks, lang, { conflict: false, cls: 'pp-marks pp-marks-items' }) : '';
+    const marks = legend
+        ? `<section class="gl-sec" id="znacky"><h2 class="sp-h2">${esc(getStringsForLang(lang).reliability.help)}</h2>`
+            + `<div class="pp"><p class="sp-sub gl-lead">${esc(C.marksLead)}</p>${legend}</div></section>`
+        : '';
+
     // 6. The family tree in numbers: the facts and the people by generation.
     const dl: string[] = [];
     const fact = (k: string, v: string) => dl.push(`<dt>${esc(k)}</dt><dd>${v}</dd>`);
@@ -525,13 +533,13 @@ export function buildGiftCover(data: StromData, info: GiftCoverInfo): string {
     const footer = `<footer class="sp-foot"><p>${esc(foot.join(' · '))}.</p></footer>`;
 
     const fonts = (info.fontCss ?? '').replace(/<\//g, '<\\/');
-    const css = `${fonts}\n:root { ${PERSON_PAGE_LIGHT_TOKENS} ${PERSON_PAGE_VIZ_LIGHT_TOKENS} ${FONT_STACKS} color-scheme: light; }\n${FAMILY_PAGES_CSS}${GIFT_COVER_CSS}`;
+    const css = `${fonts}\n:root { ${PERSON_PAGE_LIGHT_TOKENS} ${PERSON_PAGE_VIZ_LIGHT_TOKENS} ${FONT_STACKS} color-scheme: light; }\n${FAMILY_PAGES_CSS}${legend ? OUTPUT_MARKS_CSS : ''}${GIFT_COVER_CSS}`;
     return `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8">`
         + `<meta name="viewport" content="width=device-width, initial-scale=1">`
         + `<meta name="color-scheme" content="light dark">`
         + `<title>${esc(info.folder || title)}</title><style>${css}</style></head>`
         + `<body><div class="gl-page${xmas ? ' gl-xmas' : ''}">`
         + (xmas ? TWIG_SVG : '')
-        + `<main class="gl-file">${header}${msg}${orn}${what}${numbers}${printed}${footer}</main>`
+        + `<main class="gl-file">${header}${msg}${orn}${what}${marks}${numbers}${printed}${footer}</main>`
         + `</div></body></html>\n`;
 }

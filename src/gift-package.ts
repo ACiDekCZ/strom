@@ -24,7 +24,7 @@
  * failure (out of memory among them) is noted and the next one follows.
  */
 
-import type { HouseId, Person, PersonId, StromData } from './types.js';
+import type { EmbeddedReliability, HouseId, Partnership, Person, PersonId, StromData } from './types.js';
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
@@ -34,7 +34,9 @@ import {
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
-import { cutOutside } from './privacy.js';
+import { cutOutside, withoutReliability } from './privacy.js';
+import { FACT_MARK_KEYS, reliabilityCounts, reliabilityOptionsOf, type MarkStep, type OutputMarkOptions } from './reliability.js';
+import { treeHasAnySource } from './evidence-level.js';
 import { buildGiftCover, giftMessage } from './gift-cover.js';
 import { giftResearchTrace, type ShownJoin } from './gift-research-trace.js';
 import { shownName } from './person-name.js';
@@ -237,6 +239,11 @@ export interface GiftCoverInfo {
     outsideTree?: number;
     /** The embedded @font-face rules (the pages'). */
     fontCss?: string;
+    /**
+     * The marks the package's facts have (spec 167 §4, "Fact reliability" on), worked out over its protected data:
+     * the cover page's "What the marks mean" explains them; none or empty: no such section.
+     */
+    marks?: MarkStep[];
 }
 
 /** The cover page ("Start here.html") from the very data every part got. */
@@ -261,7 +268,7 @@ export interface GiftFanOptions {
 /** What the making needs from the window (all optional where tests can do without). */
 export interface GiftPackageEnv {
     /** The app with these data embedded, as a Blob (AppExporter.buildFocusAppBlob); required for the app part. `cards` the detail its cards open with (K5.7). */
-    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null }) => Promise<Blob>;
+    app?: (data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; cards: GiftCards; spool?: Spool | null; reliability?: EmbeddedReliability }) => Promise<Blob>;
     /** An SVG (as a Blob, its images whole) drawn to a PNG (svgBlobToPngBlob); none or null: the fan only as SVG. */
     png?: (svg: Blob, widthPx: number, heightPx: number) => Promise<Blob | null>;
     /** The cover page; default: buildGiftCover. */
@@ -309,6 +316,11 @@ export interface GiftPackageEnv {
      * person pages and in the book, the lines' timelines' history; none: without history.
      */
     history?: PersonPageContext['history'] | null;
+    /**
+     * The author's tree is a research's (spec 167 §4, reliabilityEnvelope): the facts' marks of every part read
+     * the research's origin, as the app's file then does; default false.
+     */
+    researchTree?: boolean;
 }
 
 export interface GiftPackageInput {
@@ -350,6 +362,33 @@ export interface GiftPackageResult {
 }
 
 const defaultPause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+
+/**
+ * The people and couples whose facts the package may mark (spec 167 §4, 151): not a living person it protects
+ * (shown by the others' mode), nor a couple with one. Null: everyone (nobody protected). The cut's and, with
+ * families outside the tree (spec 163), the tree's cut's protected living.
+ */
+function giftReliabilityShown(
+    source: StromData | LineageIndex, settings: GiftSettings, outside: boolean, year: number,
+): ((h: Person | Partnership) => boolean) | null {
+    const hidden = new Set(giftProtectedLivingIds(source, settings.cut, settings.privacy, year));
+    if (outside) for (const id of giftProtectedLivingIds(source, giftTreeCut(settings.cut), settings.privacy, year)) hidden.add(id);
+    if (!hidden.size) return null;
+    return (h) => ('person1Id' in h ? hidden.has(h.person1Id) || hidden.has(h.person2Id) : hidden.has(h.id));
+}
+
+/** How the package's facts are marked (spec 167 §1): over its protected data, as its app's file reads them (no bridge). */
+function giftMarkOptions(data: StromData, researchTree: boolean): OutputMarkOptions {
+    return { ...reliabilityOptionsOf(data, false, researchTree), treeHasSources: treeHasAnySource(data) };
+}
+
+/** The shapes of mark the package's facts have (reliabilityCounts over its people), in the order of the marks' table. */
+export function giftPackageMarks(data: StromData, opts: OutputMarkOptions): MarkStep[] {
+    const ids = Object.values(data.persons).filter(p => !p.isPlaceholder).map(p => p.id);
+    const have = new Set(reliabilityCounts(data, ids, 'all', opts).rows.map(r => r.key));
+    return FACT_MARK_KEYS.filter(k => have.has(k)).map((k): MarkStep =>
+        k === 'proven2' ? { step: 'proven', dots: 2 } : k === 'proven1' ? { step: 'proven', dots: 1 } : { step: k });
+}
 
 /** How many pages (or book chapters) are made between two pauses. */
 const BATCH_PAGES = 8;
@@ -517,7 +556,21 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             withRefs = await env.expand(withRefs);
             treeRefs = same ? withRefs : await env.expand(treeRefs);
         }
-        const data = hasPoolRefs(treeRefs) ? await treeWithPoolStandIns(treeRefs) : treeRefs;
+        // Each fact's reliability (spec 167 §4): one choice for the whole package. On: the marks over the protected
+        // data, a living person the package protects carrying none (they say nothing of them, spec 151); off: the
+        // app's file without all a mark is read from (as Export › HTML), the pages and the book without marks.
+        // The GEDCOM and the fan as they were.
+        const reliability = settings.reliability !== false;
+        const shown = reliability ? giftReliabilityShown(input.data, settings, outside > 0, now.getFullYear()) : null;
+        const plain = hasPoolRefs(treeRefs) ? await treeWithPoolStandIns(treeRefs) : treeRefs;
+        const data = shown ? withoutReliability(plain, shown) : plain;
+        // The app's data: the very data of the other parts where they are the same (D4).
+        const appRefs = !parts.app ? withRefs
+            : !reliability ? withoutReliability(withRefs)
+                : withRefs === plain ? data
+                    : shown ? withoutReliability(withRefs, shown) : withRefs;
+        const researchTree = env.researchTree === true;
+        const marks = reliability ? giftMarkOptions(data, researchTree) : null;
         checkAbort(signal);
         const recipients = settings.cut.recipients.filter(id => !!data.persons[id]);
         const people = recipients.map(id => ({ id, name: shownName(data.persons[id]) || shownName(whole.persons[id]) || '?' }));
@@ -545,9 +598,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             if (!env.app) throw new Error('The gift package needs the app builder.');
             const message = giftMessage(settings.letter).trim();
             const signature = (settings.letter.signature ?? '').trim();
-            let blob: Blob | null = await env.app(withRefs, {
+            let blob: Blob | null = await env.app(appRefs, {
                 treeName: input.treeName,
                 cards: settings.cards ?? 'detailed',
+                ...(reliability ? { reliability: { researchTree } } : {}),
                 ...(spool ? { spool } : {}),
                 ...(signature ? { senderName: signature } : {}),
                 ...(message ? { senderMessage: message } : {}),
@@ -583,7 +637,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             const opts: PageSetOptions = {
                 lang, privacy: 'full', families: choices.families,
                 clips: settings.photos ? 'full' : 'none', photos: settings.photos ? 'full' : 'none',
-                map: choices.include.map, groups: { ...choices.groups }, timelines: choices.include.timelines, houses: choices.houses, now,
+                map: choices.include.map, timelines: choices.include.timelines, houses: choices.houses, now,
+                // The facts' marks by the package's choice (spec 167 §4), not the pages' remembered one.
+                groups: { ...choices.groups, reliability },
+                ...(marks ? { marks } : {}),
                 ...(settings.houseLocations === false ? { houseLocations: false } : {}),
                 ...(houseShots?.size ? { houseMapShots: houseShots } : {}),
                 ...(houseResearch?.size ? { houseResearch } : {}),
@@ -632,6 +689,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 // The houses' locations by the package's switch (spec 145 T10), not the book's remembered one.
                 houseMaps: settings.houseLocations !== false,
                 houseStoriesLiving: settings.houseStoriesLiving === true,
+                // The facts' marks by the package's choice (spec 167 §4), not the book's remembered one.
+                reliability,
             };
             delete options.title;
             let since = 0;
@@ -641,6 +700,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 // still say nothing in a period (spec 166 B1, B2, as a book under the same mode).
                 periodHidden: shielded ?? giftProtectedLivingIds(input.data, giftTreeCut(settings.cut), settings.privacy, now.getFullYear()),
                 ...(env.fonts?.book ? { fontCss: env.fonts.book } : {}),
+                ...(marks ? { marks } : {}),
                 ...(history ? { hasHistory: true, personHistory } : {}),
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
                 ...(houseResearch?.size ? { houseResearch: (house: { id: HouseId }) => houseResearch?.get(house.id) ?? null } : {}),
@@ -709,6 +769,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             shortened: giftShortensLiving(input.data, settings.cut, settings.privacy, now.getFullYear()),
             ...(outside > 0 && (parts.app || parts.gedcom) ? { outsideTree: outside } : {}),
             ...(env.fonts?.pages ? { fontCss: env.fonts.pages } : {}),
+            // The key of the marks the package has (spec 167 §4): the app's file has them all, else the pages' and the book's.
+            ...(reliability && (parts.app || parts.pages || parts.book)
+                ? { marks: giftPackageMarks(parts.app ? appRefs : data, parts.app ? giftMarkOptions(appRefs, researchTree) : marks!) }
+                : {}),
         };
         const coverHtml = await (env.cover ?? buildGiftCover)(data, info);
         checkAbort(signal);

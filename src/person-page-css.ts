@@ -105,6 +105,14 @@ const PERSON_PAGE_FAN_CSS = `
 }
 `;
 
+/** The key of the marks (spec 167 §1): a page's, the family pages' introduction's, the gift's cover page's. */
+const PP_MARKS_CSS = `.pp .pp-marks { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
+.pp .pp-marks-items { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pp .pp-marks-items li { display: inline-flex; align-items: center; gap: 6px; }
+.pp .pp-marks-items .fact-status { margin: 0; }
+.pp .pp-marks-items .fs-legend-conflict { margin: 6px 0 0; }
+`;
+
 /** The page's content rules (`.pp-*`), for the window and the file alike. */
 export const PERSON_PAGE_CSS = `
 .pp { flex: 1 1 auto; min-width: 0; max-width: 680px; display: flex; flex-direction: column; gap: 32px; color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.5; }
@@ -404,12 +412,7 @@ span.pp-gal-thumb { cursor: default; }
 .pp .pp-origin { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-light); }
 .pp .pp-origin .fact-status { margin: 0 6px 0 0; }
 /* The key of the marks at the end of a saved page; in the window for print only. */
-.pp .pp-marks { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-light); }
-.pp .pp-marks-items { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0; padding: 0; list-style: none; }
-.pp .pp-marks-items li { display: inline-flex; align-items: center; gap: 6px; }
-.pp .pp-marks-items .fact-status { margin: 0; }
-.pp .pp-marks-items .fs-legend-conflict { margin: 6px 0 0; }
-.pp .pp-print-only { display: none; }
+${PP_MARKS_CSS}.pp .pp-print-only { display: none; }
 @media print {
   .pp .pp-print-only { display: block; }
   .pp .pp-sec--marks { break-inside: avoid; }
@@ -668,6 +671,9 @@ const FACT_STATUS_FILE_CSS = `
   .fact-status-none { border-color: var(--text-faint) !important; color: var(--text-light) !important; }
 }
 `;
+
+/** The pills and the key of the marks for an output outside the person page (the gift's cover page, spec 167 §4). */
+export const OUTPUT_MARKS_CSS = FACT_STATUS_FILE_CSS + PP_MARKS_CSS;
 
 /**
  * The whole <style> content of the saved file: the embedded font faces (as the

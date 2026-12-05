@@ -183,6 +183,12 @@ export interface GiftSettings {
      * true puts every story of a house in the pages and the book; absent or false leaves such a story out.
      */
     houseStoriesLiving?: boolean;
+    /**
+     * Each fact's reliability mark in the whole package (spec 167 §4, "Fact reliability"): the app's file carries
+     * it (its envelope), the pages and the book mark each fact, the cover page explains the marks; false leaves
+     * out all a mark is read from (applyReliability). Absent: on (the guide fills in Settings › Outputs).
+     */
+    reliability?: boolean;
 }
 
 /** What the tree remembers for one person or couple (spec 093 §9). */

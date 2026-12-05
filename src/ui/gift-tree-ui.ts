@@ -43,7 +43,7 @@ import {
     type GiftBatchProgress, type GiftBatchResult, type GiftBatchRow, type GiftPackageEnv, type GiftPackageResult, type GiftPartKey, type GiftProgress, type GiftSizeEstimate, type GiftStep,
 } from '../gift-package.js';
 import { buildGiftCover, giftDefaultSalutation, giftFacts } from '../gift-cover.js';
-import { AppExporter } from '../export.js';
+import { AppExporter, reliabilityEnvelope } from '../export.js';
 import { appFontFaceCss, POSTER_LINE_FACES, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { bookItalicFontCss } from '../book-font.js';
 import { bookOptionsFromMemory, loadBookMemory, pagesChoicesFromMemory } from '../book-memory.js';
@@ -344,6 +344,8 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
         app: (data, { cards, ...o }) => AppExporter.buildFocusAppBlob(data, {
             ...o, view: giftCardsView(cards), ...(treeId ? { trackTreeId: treeId } : {}),
         }),
+        // The facts' marks read as the author's tree reads them (spec 167 §4), the app's file too.
+        researchTree: reliabilityEnvelope(treeId).researchTree,
         png: svgBlobToPngBlob,
         fonts: { pages: lineFonts, book: appFontFaceCss(POSTER_SERIF_FACES) + bookItalicFontCss(), fan: lineFonts },
         book,
@@ -456,6 +458,7 @@ function giftCarried(data: StromData, fresh: GiftSettings, carry: GiftSettings):
         fan: { ...carry.fan, styles: [...carry.fan.styles] },
         cards: carry.cards,
         letter: { ...fresh.letter, lang, motif: carry.letter.motif, date: carry.letter.date, salutation, message: '' },
+        ...(carry.reliability !== undefined ? { reliability: carry.reliability } : {}),
     };
 }
 
@@ -817,6 +820,8 @@ export const giftTreeMethods = uiModule({
         const g = giftGuideStart({
             data, treeId: TreeManager.getActiveTreeId(), mode, recipients,
             lang: lang(), signature: SettingsManager.getSenderName(), now: new Date(), othersDefault: defaultOutputPrivacy('gift', TreeManager.getActiveTreeId()).mode,
+            // Each fact's reliability (spec 167 §4): remembered for these recipients, else Settings › Outputs.
+            reliabilityDefault: SettingsManager.isOutputReliability(),
         });
         if (opts.depth !== undefined && mode !== 'list') g.settings.cut.depth = opts.depth;
         // The houses' locations and maps (spec 145 T10): remembered for these recipients, else the Settings' default.
@@ -1445,6 +1450,17 @@ export const giftTreeMethods = uiModule({
             this.giftRender();
         }));
         left.appendChild(el('p', 'gift-note', K.photosNote));
+        // Each fact's reliability (spec 167 §4): one choice for the app, the pages and the book; a batch's for every row.
+        {
+            const box = el('div', 'gift-reliability');
+            box.innerHTML = outputSwitchHtml('gift-reliability', K.reliability, K.reliabilityHint, s.reliability !== false);
+            bindOutputSwitches(box, (_key, on) => {
+                s.reliability = on;
+                if (u.batch?.common) u.batch.common.reliability = on;
+                this.giftRender();
+            });
+            left.appendChild(box);
+        }
         // The houses' locations and maps (spec 145 T10): only for a tree with a house whose location may go out.
         if (Object.values(u.data.houses ?? {}).some(h => !!h.location && !h.hideLocation)) {
             const L = strings.outputHouseLocation;
@@ -2736,7 +2752,7 @@ export const giftTreeMethods = uiModule({
         const signature = u.g.settings.letter.signature;
         u.g = giftGuideStart({
             data: u.data, treeId: u.g.treeId, mode, recipients, lang: lang(), signature, now: new Date(),
-            othersDefault: defaultOutputPrivacy('gift', u.g.treeId).mode,
+            othersDefault: defaultOutputPrivacy('gift', u.g.treeId).mode, reliabilityDefault: SettingsManager.isOutputReliability(),
         });
         u.g.settings.letter = { ...u.g.settings.letter, signature };
         if (u.carry && !u.g.memory) u.g.settings = giftCarried(u.data, u.g.settings, u.carry);
@@ -2751,7 +2767,7 @@ export const giftTreeMethods = uiModule({
         u.g = giftGuideStart({
             data: u.data, treeId: u.g.treeId, mode: u.g.mode, recipients: u.g.recipients,
             lang: lang(), signature: SettingsManager.getSenderName(), now: new Date(), storage: null,
-            othersDefault: defaultOutputPrivacy('gift', u.g.treeId).mode,
+            othersDefault: defaultOutputPrivacy('gift', u.g.treeId).mode, reliabilityDefault: SettingsManager.isOutputReliability(),
         });
         u.g.settings.houseLocations = SettingsManager.isOutputHouseLocation();
         this.giftRender();
