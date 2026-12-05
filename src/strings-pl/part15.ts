@@ -65,7 +65,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         stepAncestorsWhy: 'Najbliższe pokolenie, w którym brakuje przodków.',
         stepAncestorsAct: 'Pokaż przodków',
         stepPlaces: (n: number) => `${nPl(n, 'miejsce', 'miejsca', 'miejsc')} bez położenia`,
-        stepPlacesWhy: 'Miejsc bez współrzędnych brakuje na mapie.',
+        stepPlacesWhy: 'Miejsc bez położenia brakuje na mapie.',
         stepPlacesAct: 'Określ miejsca',
         moreSteps: (n: number) => `i ${n} ${plPl(n, 'kolejny krok', 'kolejne kroki', 'kolejnych kroków')} ›`,
         srcErrorsValue: (counts: string) => `${counts} (bez „to nie błąd”)`,
