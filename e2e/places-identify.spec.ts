@@ -1,15 +1,17 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, seedSetting, seedTree } from './helpers.js';
+import { openApp, reloadApp, seedSetting, seedTree } from './helpers.js';
 import { fakeBridge, fakePlaces, openResearch, poll, researchGed, HEAD, FakeBridge, FakePlaces } from './research-bridge.js';
 
 /**
- * Place identification in the Places dialog (spec 034 §1–§3, §5): each
- * place's state from the research's `GET /places` and the app's own check,
- * the summary with its state chips, ◆ Look up for a row (Undo takes it out
- * of the queue again), a selection, "Look up all not on the map" after its
- * preview, a refusal of the bridge, "Why here", "Keep" on a Check mark, and
- * no ◆ step without the research here or on a phone. Invented places and
- * people (the Brindak family).
+ * Place identification in the Places dialog (spec 034 §1–§3, §5; DEV
+ * mista-dohledani §1–§4, §9): each place's state and the source of its
+ * location from the research's `GET /places` and the app's own check, the
+ * summary with its chips by whose turn it is and the list's groups, Look up
+ * for a row (AI badge; Undo takes it out of the queue again), a selection,
+ * "Look up all off the map" after its preview, a refusal of the bridge, "Why
+ * here", "Keep" on a suspicious location, and no research step without the
+ * research here or on a phone (one sentence in the steps). Invented places
+ * and people (the Brindak family).
  */
 
 const L1 = 'L0001';
@@ -101,13 +103,13 @@ async function research(page: Page, opts: { features?: string[] } = {}): Promise
     return b;
 }
 
-/** The tree's own locations: Lhota as the research has it, Lhotov by hand, Lhotínek and Jinov from the map. */
+/** The tree's own locations: Lhota as the research has it, Lhotov by hand, Lhotínek from the map, Jinov from before sources were kept. */
 async function setGeos(page: Page): Promise<void> {
     await page.evaluate(({ lhota }) => {
         const S = window.Strom;
         S.DataManager.getData().places = {
             lhota: { ...lhota, label: 'Lhota' },
-            lhotinek: { lat: 49.63, lon: 15.46, label: 'Lhotínek' },
+            lhotinek: { lat: 49.63, lon: 15.46, label: 'Lhotínek', origin: 'map' },
             lhotov: { lat: 49.57, lon: 15.36, label: 'Lhotov', origin: 'hand' },
             jinov: { lat: 50.3, lon: 16.9, label: 'Jinov' },
         };
@@ -124,6 +126,20 @@ const toast = (page: Page): Locator => page.locator('.toast');
 const shownKeys = (page: Page): Promise<string[]> => page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('#places-modal .place-row[data-key]')]
         .filter(r => r.offsetParent !== null).map(r => r.dataset.key ?? ''));
+/** A label's own words, without the hidden ", AI" and the badge. */
+const words = (l: Locator): Promise<string> => l.evaluate(el => {
+    const c = el.cloneNode(true) as HTMLElement;
+    c.querySelectorAll('.research-open-sr, .research-ai-badge, .research-open-mark').forEach(x => x.remove());
+    return (c.textContent ?? '').replace(/\s+/g, ' ').trim();
+});
+/** A research action asked through the bridge: the AI badge alone, no terminal mark (§4). */
+async function aiAlone(l: Locator): Promise<void> {
+    await expect(l.locator('.research-ai-badge')).toHaveCount(1);
+    await expect(l.locator('.research-open-mark')).toHaveCount(0);
+}
+const turns = (page: Page): Promise<string[][]> => modal(page).locator('.places-list > .places-turn').evaluateAll(hs => hs
+    .filter(h => !(h as HTMLElement).hidden)
+    .map(h => [(h as HTMLElement).dataset.turn ?? '', h.querySelector('.places-turn-n')?.textContent ?? '']));
 const open = (page: Page): Promise<void> => page.evaluate(() => window.Strom.UI.showPlacesManager(undefined, undefined, 'tree'));
 
 /** The dialog open with the research's places read. */
@@ -137,70 +153,95 @@ async function openLive(page: Page, b: FakeBridge): Promise<void> {
 test.describe('place identification in the Places dialog', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('the states from the research and the app\'s check: badges, the summary with its counts, a chip filters and lets go', async ({ page }) => {
+    test('the states from the research and the app\'s check: state and source badges, the chips and groups by whose turn, a chip filters and lets go', async ({ page }) => {
         const b = await research(page);
         await openLive(page, b);
 
         await expect(row(page, 'Lhota')).toHaveAttribute('data-state', 'placed');
+        // The state and the source side by side (§1, §2): On the map · Identified by the research.
+        await expect(row(page, 'Lhota').locator('.place-pin-state .place-state')).toContainText('On the map');
         await expect(row(page, 'Lhota').locator('.place-origin[data-origin="research"]')).toContainText('Identified by the research');
         await expect(row(page, 'Lhota').locator('.place-pin-label')).toContainText('Lhota, Jinov District, Czechia');
-        await expect(row(page, 'Lhotínek').locator('.place-origin[data-origin="map"]')).toBeVisible();
+        await expect(row(page, 'Lhota').locator('.place-pin-label')).not.toContainText('⌖');
+        await expect(row(page, 'Lhotínek').locator('.place-origin[data-origin="map"]')).toHaveText(/Map \(OpenStreetMap\)/);
+        await expect(row(page, 'Lhotínek').locator('.place-sure')).toHaveText('The map picked it by itself by the name; nobody confirmed it.');
         await expect(row(page, 'Lhotov').locator('.place-origin[data-origin="hand"]')).toHaveText(/Placed by hand/);
+        await expect(row(page, 'Lhotov').locator('.place-sure')).toHaveText(/Nothing overwrites a location set by hand\.$/);
         await expect(row(page, 'H. Lhota')).toHaveAttribute('data-state', 'queued');
         await expect(row(page, 'H. Lhota').locator('.place-state')).toContainText('Queued in the research');
         await expect(row(page, 'Łotów').locator('.place-state')).toContainText('Not identified');
         await expect(row(page, 'Łotów').locator('.place-pin-text')).toHaveText('Three villages of this name in the region.');
-        // The app's own check: Jinov lies far from the family's other places.
+        // The app's own check: Jinov lies far from the family's other places; its location has no source kept (D3).
         await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'check');
         await expect(row(page, 'Jinov')).toHaveClass(/is-check/);
-        await expect(row(page, 'Jinov').locator('.place-pin-text'))
+        await expect(row(page, 'Jinov').locator('.place-state')).toContainText('Suspicious location');
+        await expect(row(page, 'Jinov').locator('.place-origin[data-origin="unknown"]')).toHaveText('Source of the location unknown');
+        await expect(row(page, 'Jinov').locator('.place-sure')).toHaveText('An older location: it is not known who picked it; nobody confirmed it.');
+        await expect(row(page, 'Jinov').locator('.place-pin-text:not(.place-sure)'))
             .toHaveText(/^\d+ km from the other places of the Brindak family in 1860–1878\. Possibly another place of the same name\.$/);
         await expect(row(page, 'Horní Lhota')).toHaveAttribute('data-state', 'none');
+        await expect(row(page, 'Horní Lhota').locator('.place-state')).toContainText('Not looked up yet');
 
-        // By state: Check first, then not identified, without a location, queued, placed.
+        // By state: to decide (suspicious, not identified), not looked up, at the research, done.
         expect(await shownKeys(page)).toEqual(['jinov', 'łotow', 'horni lhota', 'h lhota', 'lhota', 'lhotinek', 'lhotov']);
+        expect(await turns(page)).toEqual([['decide', '2'], ['none', '4'], ['research', '1'], ['done', '3']]);
+        const heads = modal(page).locator('.places-list > .places-turn');
+        await expect(heads.locator('.places-turn-head')).toHaveText(['Waiting for a decision2', 'Not looked up4', 'Waiting for the research1', 'Done3']);
+        await expect(heads.nth(0).locator('.places-turn-sub')).toHaveText('The map or the research found no sure location. A person decides.');
+        await expect(heads.nth(1).locator('.places-turn-sub')).toHaveText('Nobody has looked yet.');
+        await expect(heads.nth(2).locator('.places-turn-sub > span').first()).toHaveText('Starts at the next run of the research.');
+        await expect(heads.nth(3).locator('.places-turn-sub')).toHaveCount(0);
 
-        // The summary: all places, the chips with their counts (none for "To confirm").
+        // The summary: all places, the four chips by whose turn with their counts.
         await expect(modal(page).locator('.places-total')).toHaveText('10 places');
         const counts = await modal(page).locator('.places-chip').evaluateAll(cs => cs.map(c =>
             [(c as HTMLElement).dataset.filter, c.querySelector('.places-chip-n')?.textContent]));
-        expect(counts).toEqual([['map', '4'], ['check', '1'], ['undet', '1'], ['research', '1'], ['none', '4']]);
+        expect(counts).toEqual([['decide', '2'], ['research', '1'], ['none', '4'], ['done', '3']]);
+        await expect(modal(page).locator('.places-chip')).toContainText(['To decide', 'At the research', 'Not looked up', 'Done']);
+        // No context line over the list any more, no intro sentence.
+        await expect(modal(page).locator('.places-context, .places-intro')).toHaveCount(0);
 
-        // A chip: only its places, the context line says what it means; again: the whole list.
-        await chip(page, 'check').click();
-        await expect(chip(page, 'check')).toHaveAttribute('aria-pressed', 'true');
-        await expect.poll(() => shownKeys(page)).toEqual(['jinov']);
-        await expect(modal(page).locator('.places-context')).toHaveAttribute('data-context', 'check');
-        await chip(page, 'check').click();
-        await expect(chip(page, 'check')).toHaveAttribute('aria-pressed', 'false');
+        // A chip: only its places and its own heading; again: the whole list.
+        await chip(page, 'decide').click();
+        await expect(chip(page, 'decide')).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(() => shownKeys(page)).toEqual(['jinov', 'łotow']);
+        expect(await turns(page)).toEqual([['decide', '2']]);
+        await chip(page, 'decide').click();
+        await expect(chip(page, 'decide')).toHaveAttribute('aria-pressed', 'false');
         await expect.poll(() => shownKeys(page)).toHaveLength(7);
-        // Without a chip the line says the queue (H. Lhota waits in it), with Run now.
-        await expect(modal(page).locator('.places-context')).toHaveAttribute('data-context', 'queue');
+        expect(await turns(page)).toHaveLength(4);
 
-        // "No location": the houses of Lhoták open in their group.
+        // "Not looked up": the houses of Lhoták open in their group.
         await chip(page, 'none').click();
         await expect.poll(() => shownKeys(page)).toEqual(['horni lhota', 'lhotak cp 3', 'lhotak cp 5', 'lhotak cp 7']);
-        await expect(modal(page).locator('.places-context')).toHaveAttribute('data-context', 'none');
+        expect(await turns(page)).toEqual([['none', '4']]);
         // Another chip takes its place.
         await chip(page, 'research').click();
         await expect(chip(page, 'none')).toHaveAttribute('aria-pressed', 'false');
         await expect.poll(() => shownKeys(page)).toEqual(['h lhota']);
-        await expect(modal(page).locator('.places-context')).toHaveAttribute('data-context', 'queue');
+        expect(await turns(page)).toEqual([['research', '1']]);
+        await chip(page, 'done').click();
+        await expect.poll(() => shownKeys(page)).toEqual(['lhota', 'lhotinek', 'lhotov']);
+        expect(await turns(page)).toEqual([['done', '3']]);
     });
 
-    test('◆ Look up on a row: queued with a toast; Undo takes it out of the queue again', async ({ page }) => {
+    test('Look up in the research on a row (AI badge): queued with a toast; Undo takes it out of the queue again', async ({ page }) => {
         const b = await research(page);
         await openLive(page, b);
         const r = row(page, 'Horní Lhota');
+        expect(await words(r.locator('.place-look'))).toBe('Look up in the research');
+        await aiAlone(r.locator('.place-look'));
+        // A place with a location: Check in the research, the AI badge alone too.
+        expect(await words(row(page, 'Lhotínek').locator('.place-check'))).toBe('Check in the research');
+        await aiAlone(row(page, 'Lhotínek').locator('.place-check'));
         await r.locator('.place-look').click();
         await expect.poll(() => b.places!.identify).toEqual([{ do: 'queue', forms: ['Horní Lhota'] }]);
         await expect(r).toHaveAttribute('data-state', 'queued');
         await expect(r.locator('.place-state')).toContainText('Queued in the research');
         await expect(r.locator('.place-unqueue')).toBeVisible();
         await expect(toast(page)).toContainText('1 place queued for the research.');
-        // The queue line over the list counts both queued places.
-        await expect(modal(page).locator('.places-context')).toHaveAttribute('data-context', 'queue');
-        await expect(modal(page).locator('.places-context-text')).toHaveText('2 places queued in the research. They run with the next research run.');
+        // The heading of the research's group counts both queued places.
+        await expect.poll(() => turns(page)).toContainEqual(['research', '2']);
 
         await toast(page).getByRole('button', { name: 'Undo' }).click();
         await expect.poll(() => b.places!.identify.at(-1)).toEqual({ do: 'cancel', forms: ['Horní Lhota'] });
@@ -223,9 +264,11 @@ test.describe('place identification in the Places dialog', () => {
         await row(page, 'Łotów').locator('.place-select').click();
         await row(page, 'Jinov').locator('.place-select').click();
         await expect(bar.locator('.places-selbar-count')).toHaveText('2 selected');
-        await expect(bar.locator('.places-selbar-look')).toHaveText('Look up selected (2)');
+        expect(await words(bar.locator('.places-selbar-look'))).toBe('Look up selected (2)');
+        await aiAlone(bar.locator('.places-selbar-look'));
         // Jinov has a location: it can be checked too; Łotów cannot.
-        await expect(bar.locator('.places-selbar-check')).toHaveText('Check selected (1)');
+        expect(await words(bar.locator('.places-selbar-check'))).toBe('Check selected (1)');
+        await aiAlone(bar.locator('.places-selbar-check'));
 
         // One house of Lhoták: its group's head is mixed; the head takes the whole group.
         const group = modal(page).locator(`.place-group[data-town="${key('Lhoták')}"]`);
@@ -237,7 +280,7 @@ test.describe('place identification in the Places dialog', () => {
         await expect(head).toHaveAttribute('aria-checked', 'true');
         await expect(row(page, 'Lhoták čp. 5').locator('.place-select')).toHaveAttribute('aria-checked', 'true');
         await expect(bar.locator('.places-selbar-count')).toHaveText('5 selected');
-        await expect(bar.locator('.places-selbar-look')).toHaveText('Look up selected (5)');
+        await expect.poll(() => words(bar.locator('.places-selbar-look'))).toBe('Look up selected (5)');
 
         await bar.locator('.places-selbar-look').click();
         await expect.poll(() => b.places!.identify).toHaveLength(1);
@@ -273,15 +316,16 @@ test.describe('place identification in the Places dialog', () => {
         expect(b.places!.identify).toHaveLength(1);
     });
 
-    test('⋯ Look up all not on the map: the preview first, then Queue', async ({ page }) => {
+    test('⋯ Look up all off the map: the preview first, then Queue', async ({ page }) => {
         const b = await research(page);
         await openLive(page, b);
         await modal(page).locator('.places-more-btn').click();
         const menu = modal(page).locator('.places-more');
         await expect(menu).toBeVisible();
         const look = menu.locator('[data-bulk="look"]');
-        await expect(look.locator('.places-more-title')).toHaveText('Look up all not on the map (5)');
-        await expect(menu.locator('[data-bulk="check"] .places-more-title')).toHaveText('Check all locations (4)');
+        expect(await words(look.locator('.places-more-title'))).toBe('Look up all off the map (5)');
+        expect(await words(menu.locator('[data-bulk="check"] .places-more-title'))).toBe('Check all locations (4)');
+        for (const item of await menu.locator('.places-more-item.is-research').all()) await aiAlone(item);
         await look.click();
         await expect(menu).toBeHidden();
 
@@ -303,6 +347,7 @@ test.describe('place identification in the Places dialog', () => {
         // Nothing is sent before Queue; Queue says "Sending…" while the bridge answers, a double click queues once.
         expect(b.places!.identify).toEqual([]);
         const go = preview.locator('.places-bulk-go');
+        await aiAlone(go);
         await go.evaluate((el: HTMLButtonElement) => { el.click(); el.click(); });
         await expect.poll(() => b.places!.identify).toEqual([{ do: 'queue', all: 'offmap' }]);
         await expect(toast(page)).toContainText('5 places queued for the research.');
@@ -356,7 +401,7 @@ test.describe('place identification in the Places dialog', () => {
         await expect(toggle).toHaveText('Why here ▾');
     });
 
-    test('Keep on a row marked Check: the mark goes, the location stays; Undo brings the mark back', async ({ page }) => {
+    test('Keep on a suspicious location: the mark goes, the location stays; Undo brings the mark back', async ({ page }) => {
         const b = await research(page);
         await openLive(page, b);
         const r = row(page, 'Jinov');
@@ -364,7 +409,10 @@ test.describe('place identification in the Places dialog', () => {
         await r.locator('.place-keep').click();
         await expect(r).toHaveAttribute('data-state', 'placed');
         await expect(r).not.toHaveClass(/is-check/);
-        await expect(chip(page, 'check')).toHaveCount(0);
+        // Łotów alone is left to decide; Jinov is done, kept by a person.
+        await expect(chip(page, 'decide').locator('.places-chip-n')).toHaveText('1');
+        await expect(chip(page, 'done').locator('.places-chip-n')).toHaveText('4');
+        await expect(r.locator('.place-sure')).toHaveText('Kept by a person after the check.');
         const geo = await page.evaluate(() => window.Strom.DataManager.getData().places?.jinov);
         expect(geo).toMatchObject({ lat: 50.3, lon: 16.9, label: 'Jinov' });
         expect(typeof geo?.keptAt).toBe('string');
@@ -372,7 +420,7 @@ test.describe('place identification in the Places dialog', () => {
         await page.evaluate(() => window.Strom.UI.performUndo());
         await expect.poll(() => page.evaluate(() => window.Strom.DataManager.getData().places?.jinov?.keptAt)).toBeUndefined();
         await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'check');
-        await expect(chip(page, 'check').locator('.places-chip-n')).toHaveText('1');
+        await expect(chip(page, 'decide').locator('.places-chip-n')).toHaveText('2');
     });
 
     test('Check: the location as it stands on the small map among the tree\'s places, before Keep or Change; only a place with a location', async ({ page }) => {
@@ -388,12 +436,13 @@ test.describe('place identification in the Places dialog', () => {
         await expect(row(page, 'Lhota').locator('.place-checkmap-toggle')).toHaveCount(0);
         const toggle = r.locator('.place-pin-acts .place-checkmap-toggle');
         await expect(r.locator('.place-pin-acts button').first()).toHaveText('Keep');
-        await expect(r.locator('.place-pin-acts button').last()).toHaveText('⌖ Show on the map');
+        // ⌖ is the map's mark only (§1): not on Show on the map.
+        await expect(r.locator('.place-pin-acts button').last()).toHaveText('Show on the map');
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(r.locator('.place-check-map')).toHaveCount(0);
 
         await toggle.click();
-        await expect(toggle).toHaveText('⌖ Hide the map');
+        await expect(toggle).toHaveText('Hide the map');
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
         await expect(toggle).toBeFocused();
         const map = r.locator('.place-check-map');
@@ -429,7 +478,7 @@ test.describe('place identification in the Places dialog', () => {
         await expect(row(page, 'Jinov').locator('.place-check-map .place-mini-marks .place-mini-pin.is-now')).toHaveCount(1);
         await row(page, 'Jinov').locator('.place-checkmap-toggle').click();
         await expect(row(page, 'Jinov').locator('.place-check-map')).toHaveCount(0);
-        await expect(row(page, 'Jinov').locator('.place-checkmap-toggle')).toHaveText('⌖ Show on the map');
+        await expect(row(page, 'Jinov').locator('.place-checkmap-toggle')).toHaveText('Show on the map');
 
         // Keep after looking: the mark goes and the toggle with it.
         await row(page, 'Jinov').locator('.place-checkmap-toggle').click();
@@ -438,7 +487,7 @@ test.describe('place identification in the Places dialog', () => {
         await expect(modal(page).locator('.place-checkmap-toggle, .place-check-map')).toHaveCount(0);
     });
 
-    test('a place the research confirmed live at the same spot: Verified, no Check mark; a district named with its title gets no second one', async ({ page }) => {
+    test('a place the research confirmed live at the same spot: Confirmed by the research, not suspicious; a district named with its title gets no second one', async ({ page }) => {
         const b = await research(page);
         const reply = b.places!.reply;
         b.places!.reply = {
@@ -457,26 +506,31 @@ test.describe('place identification in the Places dialog', () => {
         await expect(r).toHaveAttribute('data-state', 'verified');
         await expect(r).not.toHaveClass(/is-check/);
         await expect(r.locator('.place-keep')).toHaveCount(0);
-        await expect(chip(page, 'check')).toHaveCount(0);
+        await expect(r.locator('.place-state')).toContainText('Confirmed by the research');
+        // Only Łotów is left to decide.
+        await expect(chip(page, 'decide').locator('.places-chip-n')).toHaveText('1');
         await expect(r.locator('.place-pin-label')).toContainText('Jinov, okresní hejtmanství Jinov, Czechia');
     });
 
-    test('a research without place identification: the states, but no ◆ step, Select or ⋯', async ({ page }) => {
+    test('a research without place identification: the states, but no research action, Select or ⋯; step 2 says why, once', async ({ page }) => {
         const b = await research(page, { features: [] });
         await open(page);
         await expect(modal(page)).toBeVisible();
         await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'check');
         await expect(row(page, 'Horní Lhota')).toHaveAttribute('data-state', 'none');
         await expect(modal(page).locator('.is-research')).toHaveCount(0);
-        await expect(modal(page).locator('.places-select-btn, .places-more-btn, .place-select')).toHaveCount(0);
+        await expect(modal(page).locator('.place-look, .place-check, .places-select-btn, .places-more-btn, .place-select')).toHaveCount(0);
         expect(b.places!.reads).toBe(0);
-        // "No location": the research cannot look them up yet, it says so.
-        await chip(page, 'none').click();
-        await expect(modal(page).locator('.places-context')).toHaveAttribute('data-context', 'old');
+        // The research cannot look them up yet: one sentence, at step 2 of the steps, nowhere in the rows (§9).
+        const old = 'This version of the research does not look up places yet; the states of places from the research are shown.';
+        await expect(modal(page).locator('.places-steps > li')).toHaveCount(3);
+        await expect(modal(page).locator('.places-steps > li').nth(1).locator('.places-step-note')).toHaveText(old);
+        await expect(modal(page).getByText(old)).toHaveCount(1);
+        await expect(modal(page).locator('.places-list')).not.toContainText(old);
     });
 });
 
-test('a tree without a research: no ◆ step, Select or ⋯; the app\'s check still marks', async ({ page }) => {
+test('a tree without a research: no research action, Select or ⋯, two steps; the app\'s check still marks', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
     await seedTree(page, {
@@ -489,25 +543,32 @@ test('a tree without a research: no ◆ step, Select or ⋯; the app\'s check st
     await expect(modal(page)).toBeVisible();
     await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'check');
     await expect(row(page, 'Horní Lhota').locator('.place-find')).toBeVisible();
-    await expect(modal(page).locator('.is-research')).toHaveCount(0);
+    await expect(modal(page).locator('.is-research, .place-look, .place-check, .research-ai-badge')).toHaveCount(0);
     await expect(modal(page).locator('.places-select-btn, .places-more-btn, .place-select')).toHaveCount(0);
-    // Without a research only the app's own chips.
+    // Without a research no chip "At the research".
     expect(await modal(page).locator('.places-chip').evaluateAll(cs => cs.map(c => (c as HTMLElement).dataset.filter)))
-        .toEqual(['map', 'check', 'none']);
-    await expect(modal(page).locator('.places-intro')).not.toContainText('the research');
+        .toEqual(['decide', 'none', 'done']);
+    // The steps: the map and a person, nothing about the research.
+    await expect(modal(page).locator('.places-steps > li > .places-step-g')).toHaveText(['⌖', '✛']);
+    await expect(modal(page).locator('.places-steps')).not.toContainText('research');
 });
 
-/** A phone, upright and sideways: the research is on the computer; no ◆ step, nothing wider than the screen. */
+/** A phone, upright and sideways: the research is on the computer; no research action, step 2 says why, nothing wider than the screen. */
 for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
-    test(`a phone at ${size.width}×${size.height}: no ◆ step, no horizontal scroll`, async ({ page }) => {
+    test(`a phone at ${size.width}×${size.height}: no research action, no horizontal scroll`, async ({ page }) => {
         await page.setViewportSize(size);
         const b = await research(page);
         await open(page);
         await expect(modal(page)).toBeVisible();
         await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'check');
-        await expect(modal(page).locator('.places-context')).toHaveAttribute('data-context', 'phone');
+        // Why the research's actions are not here: one sentence, at step 2 (§9).
+        const away = 'Look up and check work on the computer where the research runs; questions can be answered from here too, in Waiting.';
+        await expect(modal(page).locator('.places-steps > li').nth(1).locator('.places-step-note')).toHaveText(away);
+        await expect(modal(page).getByText(away)).toHaveCount(1);
+        // Upright the steps stand open the first time; sideways they are folded (§10).
+        await expect(modal(page).locator('.places-steps')).toBeVisible({ visible: size.width < size.height });
         await expect(modal(page).locator('.is-research')).toHaveCount(0);
-        await expect(modal(page).locator('.places-select-btn, .places-more-btn, .place-select')).toHaveCount(0);
+        await expect(modal(page).locator('.place-look, .place-check, .places-select-btn, .places-more-btn, .place-select')).toHaveCount(0);
         expect(b.places!.identify).toEqual([]);
         // Why here opens inside the row.
         await row(page, 'Lhota').locator('.place-why-toggle').click();
@@ -532,3 +593,240 @@ for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         expect(box.over).toBeLessThanOrEqual(0);
     });
 }
+
+// ==================== WHOSE TURN, THE STEPS, A PICK, NOT FOUND (DEV mista-dohledani §2, §3, §5, §9, §10) ====================
+
+type Hit = { lat: string; lon: string; display_name: string; addresstype: string };
+const LHOTKA: Hit = { lat: '49.62', lon: '15.44', display_name: 'Lhotka, okres Jinov, Česko', addresstype: 'village' };
+
+/** Answer the map's geocoder here (never the real one): by the query, anything else finds nothing. Returns what was asked. */
+async function stubGeocoder(page: Page, answers: Record<string, Hit[]>): Promise<string[]> {
+    const asked: string[] = [];
+    await page.route('**://nominatim.openstreetmap.org/**', route => {
+        const q = new URL(route.request().url()).searchParams.get('q') ?? '';
+        asked.push(q);
+        void route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answers[q] ?? []) });
+    });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await page.route('**://tile.openstreetmap.org/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
+    await seedSetting(page, 'geocoding', true);
+    return asked;
+}
+
+/** A search of the open row (its forms go out 1.1 s apart) has ended. */
+const searchDone = (page: Page): Promise<void> => expect.poll(() => page.evaluate(() =>
+    (window.Strom.UI as unknown as { placeSearchBusy: boolean }).placeSearchBusy), { timeout: 15_000 }).toBe(false);
+
+/** The tree without a research: the Brindak family with Lhota, Lhotínek, Lhotov and Jinov on the map (Jinov suspicious). */
+async function ownTree(page: Page, extra: Record<string, Record<string, unknown>> = {}): Promise<void> {
+    await openApp(page);
+    await seedTree(page, {
+        a: { firstName: 'Zorbin', lastName: 'Brindak', birthDate: '1860', birthPlace: 'Lhota', deathDate: '1878', deathPlace: 'Lhotínek' },
+        b: { firstName: 'Quilla', lastName: 'Brindak', birthDate: '1865', birthPlace: 'Lhotov', deathDate: '1875', deathPlace: 'Jinov' },
+        ...extra,
+    } as never, 'Brindak');
+    await setGeos(page);
+}
+
+/** Nothing in the dialog wider than its box: the page, the dialog's body, each row, each state and source badge. */
+async function overflow(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+        const out: string[] = [];
+        const doc = document.documentElement;
+        if (doc.scrollWidth > doc.clientWidth) out.push(`page ${doc.scrollWidth} > ${doc.clientWidth}`);
+        const content = document.querySelector<HTMLElement>('#places-modal .modal-content')!;
+        if (content.scrollWidth > content.clientWidth) out.push(`dialog ${content.scrollWidth} > ${content.clientWidth}`);
+        for (const e of document.querySelectorAll<HTMLElement>('#places-modal .place-row, #places-modal .places-top, #places-modal .place-state, #places-modal .place-origin')) {
+            if (!e.offsetParent) continue;
+            if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.className} ${e.closest<HTMLElement>('[data-key]')?.dataset.key ?? ''}: ${e.scrollWidth} > ${e.clientWidth}`);
+        }
+        return out;
+    });
+}
+
+/** "Verify" is gone from Places (§2): not in the text, a title or a label (in Czech "Ověřit"; "Prověřit" stays). */
+async function noVerify(page: Page): Promise<void> {
+    const said = await modal(page).evaluate(el => [el.textContent ?? '',
+        ...[...el.querySelectorAll('[title], [aria-label]')].flatMap(e => [e.getAttribute('title') ?? '', e.getAttribute('aria-label') ?? ''])].join(' | '));
+    expect(said).not.toMatch(/Verif/);
+    expect(said).not.toMatch(/(?<![Pp]r)[Oo]věř/);
+}
+
+for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const phone = size.width < 641;
+    test.describe(`whose turn and the steps at ${size.width}×${size.height}`, () => {
+        test.use({ viewport: size });
+
+        test('the groups in their order, the four chips with counts, three steps open the first time, no "Verify", nothing overflows', async ({ page }) => {
+            await stubGeocoder(page, {});
+            const b = await research(page);
+            await open(page);
+            await expect(modal(page)).toBeVisible();
+            if (!phone) await expect.poll(() => b.places!.reads).toBeGreaterThan(0);
+            await expect(row(page, 'Łotów')).toHaveAttribute('data-state', 'undet');
+            expect(await turns(page)).toEqual([['decide', '2'], ['none', '4'], ['research', '1'], ['done', '3']]);
+            expect(await modal(page).locator('.places-chip').evaluateAll(cs => cs.map(c =>
+                [(c as HTMLElement).dataset.filter, c.querySelector('.places-chip-n')?.textContent])))
+                .toEqual([['decide', '2'], ['research', '1'], ['none', '4'], ['done', '3']]);
+
+            // The steps: the map, the research (AI), a person; open the first time Places open on this device.
+            const toggle = modal(page).locator('.places-steps-toggle');
+            await expect(toggle).toHaveText(/^How a place gets onto the map/);
+            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            const steps = modal(page).locator('.places-steps > li');
+            await expect(steps).toHaveCount(3);
+            await expect(steps.nth(0).locator('.places-step-g')).toHaveText('⌖');
+            await expect(steps.nth(1).locator('.places-step-g .research-ai-badge')).toHaveText('AI');
+            await expect(steps.nth(2).locator('.places-step-g')).toHaveText('✛');
+            await expect(steps.nth(0)).toContainText('The map (OpenStreetMap) searches by name');
+            await expect(modal(page).locator('.places-steps')).toBeVisible();
+            expect(await page.evaluate(() => localStorage.getItem('strom.places.stepsOpen'))).toBe('seen');
+
+            await noVerify(page);
+            expect(await overflow(page)).toEqual([]);
+            // Every row's "Why here" open: still inside.
+            for (const t of await modal(page).locator('.place-why-toggle:visible').all()) await t.click();
+            expect(await overflow(page)).toEqual([]);
+            await noVerify(page);
+        });
+
+        test('without a research: two steps, three chips, no research action; the steps remembered on this device', async ({ page }) => {
+            await stubGeocoder(page, {});
+            await ownTree(page);
+            await open(page);
+            await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'check');
+            expect(await modal(page).locator('.places-chip').evaluateAll(cs => cs.map(c => (c as HTMLElement).dataset.filter)))
+                .toEqual(['decide', 'done']);
+            expect(await turns(page)).toEqual([['decide', '1'], ['done', '3']]);
+            await expect(modal(page).locator('.research-ai-badge, .research-open-mark, .is-research, .place-look, .place-check, .places-select-btn, .places-more-btn')).toHaveCount(0);
+            const toggle = modal(page).locator('.places-steps-toggle');
+            const list = modal(page).locator('.places-steps');
+            await expect(list.locator('> li > .places-step-g')).toHaveText(['⌖', '✛']);
+            await expect(list.locator('> li').nth(1)).toContainText('picked from its results or placed by hand');
+            // The first open: open.
+            await expect(list).toBeVisible();
+            await noVerify(page);
+            expect(await overflow(page)).toEqual([]);
+
+            // Folded by hand: kept on the device, folded at the next open.
+            await toggle.click();
+            await expect(list).toBeHidden();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            expect(await page.evaluate(() => localStorage.getItem('strom.places.stepsOpen'))).toBe('closed');
+            await page.evaluate(() => window.Strom.UI.closePlacesManager());
+            await open(page);
+            await expect(list).toBeHidden();
+            // Opened by hand: open at the next open.
+            await toggle.click();
+            await expect(list).toBeVisible();
+            expect(await page.evaluate(() => localStorage.getItem('strom.places.stepsOpen'))).toBe('open');
+            await page.evaluate(() => window.Strom.UI.closePlacesManager());
+            await open(page);
+            await expect(list).toBeVisible();
+            // A redraw keeps them as they stand.
+            await page.evaluate(() => window.Strom.UI.refreshPlacesManager());
+            await expect(list).toBeVisible();
+            // The choice is the device's, never the tree's.
+            expect(JSON.stringify(await page.evaluate(() => window.Strom.DataManager.getData()))).not.toContain('stepsOpen');
+
+            // Everything on the map (Jinov kept): folded on a computer, so they take no room; a phone keeps its choice.
+            await row(page, 'Jinov').locator('.place-keep').click();
+            await page.evaluate(() => window.Strom.UI.closePlacesManager());
+            await open(page);
+            await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'placed');
+            await expect(list).toBeVisible({ visible: phone });
+        });
+
+        test('a result picked: On the map · Picked from the map, the sentence how sure, Undo says what was picked', async ({ page }) => {
+            const asked = await stubGeocoder(page, { Lhotka: [LHOTKA] });
+            await ownTree(page, { c: { firstName: 'Yarek', lastName: 'Brindak', birthDate: '1870', birthPlace: 'Lhotka' } });
+            // Find on the map on the row searches at once.
+            await open(page);
+            const r = row(page, 'Lhotka');
+            await expect(r).toHaveAttribute('data-state', 'none');
+            await r.locator('.place-find').click();
+            await expect(r.locator('.place-search-who')).toBeVisible();
+            await expect(r.locator('.place-result')).toHaveCount(1, { timeout: 15_000 });
+            expect(asked[0]).toBe('Lhotka');
+            await r.locator('.place-result').click();
+            await expect(page.locator('.toast', { hasText: 'Matched to Lhotka, okres Jinov, Česko' })).toBeVisible();
+            await expect(page.locator('.undo-toast-msg, .toast')).toContainText(['picked from the map: Lhotka']);
+            const picked = row(page, 'Lhotka');
+            await expect(picked).toHaveAttribute('data-state', 'placed');
+            await expect(picked.locator('.place-state')).toContainText('On the map');
+            await expect(picked.locator('.place-origin[data-origin="pick"]')).toHaveText('⌖ Picked from the map');
+            await expect(picked.locator('.place-sure')).toHaveText(/^Picked from the map's results on .+\.$/);
+            expect(await page.evaluate(() => window.Strom.DataManager.getData().places?.lhotka?.origin)).toBe('pick');
+            expect(await overflow(page)).toEqual([]);
+        });
+
+        test('Not found by the map: kept after a reload of the page, to decide, its ways without the research', async ({ page }) => {
+            const asked = await stubGeocoder(page, {});
+            await ownTree(page, { c: { firstName: 'Yarek', lastName: 'Brindak', birthDate: '1870', birthPlace: 'Lhotka' } });
+            await page.evaluate(() => window.Strom.UI.showPlacesManager('lhotka', undefined, 'tree'));
+            const r = row(page, 'Lhotka');
+            const empty = r.locator('.place-empty');
+            await expect(empty).toBeVisible({ timeout: 15_000 });
+            await searchDone(page);
+            expect(asked).toContain('Lhotka');
+            // No research here: the map differently and a person, then the one mention of a research.
+            await expect(empty.locator('.places-steps--empty > li > .places-step-g')).toHaveText(['⌖', '✛']);
+            await expect(empty.locator('.place-empty-look, .research-ai-badge')).toHaveCount(0);
+            await expect(empty.locator('.place-empty-research')).toContainText('What is a research ›');
+            expect(await overflow(page)).toEqual([]);
+
+            await reloadApp(page);
+            await open(page);
+            const again = row(page, 'Lhotka');
+            await expect(again).toHaveAttribute('data-state', 'missed');
+            await expect(again.locator('.place-state')).toContainText('Not found by the map');
+            await expect(again.locator('.place-find')).toHaveText('Search differently');
+            await expect(again.locator('.place-hand-open')).toHaveText('✛ Place by hand');
+            await expect(again.locator('.place-look, .research-ai-badge')).toHaveCount(0);
+            // To decide: with the suspicious Jinov under "Waiting for a decision".
+            expect(await turns(page)).toEqual([['decide', '2'], ['done', '3']]);
+            expect(await shownKeys(page)).toEqual(['jinov', 'lhotka', 'lhota', 'lhotinek', 'lhotov']);
+            await noVerify(page);
+            expect(await overflow(page)).toEqual([]);
+        });
+    });
+}
+
+test.describe('nothing found with the research here (1440×900)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('three ways in the order of the steps: the map differently, the research (AI), a person', async ({ page }) => {
+        await stubGeocoder(page, {});
+        const b = await research(page);
+        await openLive(page, b);
+        const r = row(page, 'Horní Lhota');
+        await r.locator('.place-find').click();
+        const empty = r.locator('.place-empty');
+        await expect(empty).toBeVisible({ timeout: 15_000 });
+        await expect(empty.locator('.places-steps--empty > li')).toHaveCount(3);
+        await expect(empty.locator('.places-steps--empty > li').nth(0).locator('.places-step-g')).toHaveText('⌖');
+        await expect(empty.locator('.places-steps--empty > li').nth(1).locator('.places-step-g .research-ai-badge')).toHaveCount(1);
+        await expect(empty.locator('.places-steps--empty > li').nth(2).locator('.places-step-g')).toHaveText('✛');
+        const look = empty.locator('.place-empty-look');
+        expect(await words(look)).toBe('Look up in the research');
+        await aiAlone(look);
+        await expect(empty.locator('.place-empty-more')).toHaveCount(0);
+    });
+
+    test('a redraw of the dialog (the research\'s places changed) does not ask the map again', async ({ page }) => {
+        const asked = await stubGeocoder(page, { 'Horní Lhota': [LHOTKA] });
+        const b = await research(page);
+        await openLive(page, b);
+        const r = row(page, 'Horní Lhota');
+        await r.locator('.place-find').click();
+        await expect(r.locator('.place-result').first()).toBeVisible({ timeout: 15_000 });
+        await searchDone(page);
+        const n = asked.length;
+        expect(n).toBeGreaterThan(0);
+        await page.evaluate(() => (window.Strom.UI as unknown as { redrawPlacesKeepingSearch(): void }).redrawPlacesKeepingSearch());
+        await expect(row(page, 'Horní Lhota').locator('.place-search')).toBeVisible();
+        await page.waitForTimeout(1500);
+        expect(asked).toHaveLength(n);
+        expect(await page.evaluate(() => (window.Strom.UI as unknown as { placeSearchBusy: boolean }).placeSearchBusy)).toBe(false);
+    });
+});

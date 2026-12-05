@@ -114,10 +114,10 @@ test('the places manager cleans up orphaned coordinates (undoable)', async ({ pa
 
 /**
  * The Places dialog (1028): alphabetical as the UI language sorts, a search over
- * the list (no diacritics needed), a "No location" chip so places without
+ * the list (no diacritics needed), a "Not looked up" chip so places without
  * coordinates do not get lost, and opening on a place still works with a filter.
  */
-test.describe('the Places dialog: order, search and the "No location" chip', () => {
+test.describe('the Places dialog: order, search and the "Not looked up" chip', () => {
     async function setup(page: Page): Promise<void> {
         await openApp(page);
         await createFirstPerson(page, 'Jan', 'Lhoták');
@@ -154,8 +154,9 @@ test.describe('the Places dialog: order, search and the "No location" chip', () 
         await expect.poll(() => shownKeys(page)).toEqual(['cetkovice', 'capkov', 'hlinsko', 'chmelnik', 'chvojkov', 'ivancice']);
         // Without coordinates still marked, by the state's badge.
         await expect(modal(page).locator('.place-row-unplaced')).toHaveCount(4);
-        await expect(modal(page).locator('.place-row[data-key="capkov"] .place-state[data-state="none"]')).toHaveText('○ Zatím není na mapě');
-        await expect(modal(page).locator('.place-row[data-key="hlinsko"] .place-origin[data-origin="map"]')).toBeVisible();
+        await expect(modal(page).locator('.place-row[data-key="capkov"] .place-state[data-state="none"]')).toHaveText('○ Zatím nehledáno');
+        // A location without its source (set before sources were kept): said so, not "Map" (D3).
+        await expect(modal(page).locator('.place-row[data-key="hlinsko"] .place-origin[data-origin="unknown"]')).toHaveText('Zdroj polohy neuveden');
     });
 
     test('the search finds a place without diacritics, counts and says when nothing matches', async ({ page }) => {
@@ -189,11 +190,11 @@ test.describe('the Places dialog: order, search and the "No location" chip', () 
         await expect(modal(page)).toHaveCount(0);
     });
 
-    test('the "No location" chip shows only the places without coordinates, with their count', async ({ page }) => {
+    test('the "Not looked up" chip shows only the places without coordinates, with their count', async ({ page }) => {
         await setup(page);
         await open(page);
         const chip = noneChip(page);
-        await expect(chip).toContainText('Bez polohy');
+        await expect(chip).toContainText('Nehledáno');
         await expect(chip.locator('.places-chip-n')).toHaveText('4');
         await expect(chip).toHaveAttribute('aria-pressed', 'false');
         await chip.click();

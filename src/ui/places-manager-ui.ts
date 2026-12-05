@@ -230,6 +230,11 @@ export const placesManagerMethods = uiModule({
         const orphanCount = orphanedPlaceKeys(data).length;
         this.closeMapPopup();
 
+        // A redraw keeps the steps as they stand: the rule of §3 decides once per open (a phone's first open stays open).
+        const stepsWere = opts.keepFilter
+            ? document.querySelector('#places-modal .places-steps-toggle')?.getAttribute('aria-expanded') ?? null
+            : null;
+        const stepsOpen = stepsWere !== null ? stepsWere === 'true' : this.placesStepsOpenNow();
         document.getElementById('places-modal')?.remove();
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
@@ -276,7 +281,7 @@ export const placesManagerMethods = uiModule({
         // The steps "How a place gets onto the map", the summary with its chips and the preview of a step for all.
         const top = document.createElement('div');
         top.className = 'places-top';
-        top.innerHTML = `${managerFromMap ? this.placesScopeHtml() : ''}${this.placesStepsHtml(research.stepAccess, this.placesStepsOpenNow())}${this.placesSummaryHtml(summary)}<div class="places-bulk-host"></div>`;
+        top.innerHTML = `${managerFromMap ? this.placesScopeHtml() : ''}${this.placesStepsHtml(research.stepAccess, stepsOpen)}${this.placesSummaryHtml(summary)}<div class="places-bulk-host"></div>`;
         modal.insertBefore(top, modal.querySelector(':scope > .modal-content'));
         if (managerFromMap) this.bindPlacesScope(top);
         if (managerCanResearch) modal.insertAdjacentHTML('beforeend', this.placesSelbarHtml());
@@ -338,7 +343,8 @@ export const placesManagerMethods = uiModule({
         this.refreshPlacesHistoryRows();
         this.showPendingOffer();
 
-        if (focusKey) this.focusPlaceInManager(focusKey, opts.focus);
+        // A redraw reopens a row's search as it was; only an open on a place runs Find on the map (§4).
+        if (focusKey) this.focusPlaceInManager(focusKey, opts.focus, !opts.keepFilter);
         // The research's live states (a fresh open; a redraw has them already).
         if (!opts.keepFilter) void this.refreshPlacesLive();
 
@@ -1080,8 +1086,11 @@ export const placesManagerMethods = uiModule({
         input.select();
     },
 
-    /** Open the dialog at a place: its row (search open, "Why here" open, or as it is), or a town's group opened. */
-    focusPlaceInManager(focusKey: string, mode: PlaceFocus = 'search'): void {
+    /**
+     * Open the dialog at a place: its row (search open, "Why here" open, or as it is), or a town's group opened.
+     * `run`: a place without a location searches the map at once (Find on the map); a redraw only reopens its search.
+     */
+    focusPlaceInManager(focusKey: string, mode: PlaceFocus = 'search', run = true): void {
         const modal = document.getElementById('places-modal');
         if (!modal) return;
         const townKey = focusKey.startsWith(TOWN_POINT_PREFIX) ? focusKey.slice(TOWN_POINT_PREFIX.length) : focusKey;
@@ -1119,7 +1128,14 @@ export const placesManagerMethods = uiModule({
         // then bring the whole, now taller row into view.
         const own = (sel: string): HTMLButtonElement | null => row?.querySelector<HTMLButtonElement>(`:scope > .place-line ${sel}`) ?? null;
         const why = own('.place-why-toggle');
-        if (mode === 'search') own('.place-change')?.click();
+        const change = own('.place-change');
+        if (mode === 'search' && change && !run && change.dataset.run) {
+            const search = row?.querySelector<HTMLElement>('.place-search');
+            const query = row?.querySelector<HTMLInputElement>('.place-query');
+            if (search) search.hidden = false;
+            query?.focus();
+            query?.select();
+        } else if (mode === 'search') change?.click();
         else if (mode === 'why' && why && why.getAttribute('aria-expanded') !== 'true') why.click();
         row?.scrollIntoView({ block: 'center' });
         if (mode !== 'search') (why ?? own('button'))?.focus({ preventScroll: true });

@@ -5,9 +5,10 @@ import { openApp, seedSetting, seedTree } from './helpers.js';
  * Find on the map in the Places dialog (spec 034 §6): every form of the name
  * asked ("Also searched as"), the results with the form that found them, a
  * warned result at the bottom with its reason and picked without a Check
- * mark, a pick with Undo, nothing found → a town nearby, placing by hand
- * with the arrow keys, the one mention of a research in a tree without one,
- * and a phone. The geocoder and the tiles are answered locally; invented
+ * mark, a pick "Picked from the map" with Undo, nothing found kept as "Not
+ * found by the map" with the other ways as steps → a town nearby, placing by
+ * hand with the arrow keys, the one mention of a research in a tree without
+ * one, and a phone (DEV mista-dohledani §1, §5). The geocoder and the tiles are answered locally; invented
  * places and people (the Lhoták family).
  */
 
@@ -145,11 +146,11 @@ async function shown(page: Page, message: Locator): Promise<void> {
     }, { timeout: 10_000, intervals: [20] }).toBe(true);
 }
 
+/** Opened on a place without a location: Find on the map searches at once (DEV mista-dohledani §4), no click on Search. */
 async function search(page: Page, name: string): Promise<Locator> {
     await openOn(page, name);
     const r = row(page, name);
     await expect(r.locator('.place-search')).toBeVisible();
-    await r.locator('.place-search-go').click();
     await answered(page);
     return r;
 }
@@ -178,7 +179,8 @@ test.describe('Find on the map', () => {
         await expect(a.locator('.place-candidate-sub')).toHaveText('town · okres Lhotov, Česko');
         // Measured by the family's places around 1850 (Lhotov, Jinov), as the check measures.
         await expect(a.locator('.place-result-km')).toContainText('5 km from Jinov');
-        await expect(a.locator('.place-result-near')).toHaveText('⌖ near the other places');
+        // ⌖ is the map's own mark only (§1): not on "near the other places".
+        await expect(a.locator('.place-result-near')).toHaveText('near the other places');
         await expect(a.locator('.place-result-as')).toHaveText('found as Horní Lhota');
 
         // B: the far one, at the bottom with the check's reason.
@@ -196,17 +198,20 @@ test.describe('Find on the map', () => {
         await expect(r.locator('.place-mini-pin')).toHaveText(['A', 'B']);
         await expect(r.locator('.place-mini-pin[data-tone="warn"]')).toHaveText('B');
         await expect(r.locator('.place-mini-toggle')).toBeHidden();
-        await expect(r.locator('.place-none-fits')).toHaveText('None fits? Place by hand on the map');
+        await expect(r.locator('.place-none-fits-line')).toHaveText('None fits? ✛ Place by hand on the map');
+        // Who searches, in one quiet sentence; no attach note.
+        await expect(r.locator('.place-search-who')).toHaveText('⌖ The OpenStreetMap map searches by the name only. After a pick the location is “Picked from the map”; the entry in the tree does not change.');
+        await expect(r.locator('.place-attach-note')).toHaveCount(0);
 
-        // Picked knowingly: by hand, the warning answered, no Check mark.
+        // Picked knowingly: picked from the map (D1), the warning answered, no Check mark.
         await b.click();
         await shown(page, toast(page, 'Matched to Horní Lhota, okres Jinov, Česko'));
         const geo = await geoOf(page, 'H. Lhota');
-        expect(geo).toMatchObject({ lat: 50.68, origin: 'hand' });
+        expect(geo).toMatchObject({ lat: 50.68, origin: 'pick' });
         expect(geo?.keptAt).toBeTruthy();
         expect(geo?.at).toMatch(/^\d{4}-\d\d-\d\d$/);
         await expect(row(page, 'H. Lhota')).not.toHaveAttribute('data-state', 'check');
-        await expect(row(page, 'H. Lhota').locator('.place-pin-state')).toContainText('Placed by hand');
+        await expect(row(page, 'H. Lhota').locator('.place-pin-state .place-origin[data-origin="pick"]')).toHaveText('⌖ Picked from the map');
     });
 
     test('beside another branch’s village: measured by the family’s places, grey with its legend, not near (1106)', async ({ page }) => {
@@ -280,7 +285,7 @@ test.describe('Find on the map', () => {
         await expect(r.locator('.place-mini-pin.is-away')).toHaveCount(0);
     });
 
-    test('a pick: the location by hand, a toast with Undo', async ({ page }) => {
+    test('a pick: Picked from the map, on the map, how sure in one sentence, a toast with Undo', async ({ page }) => {
         await stubGeocoder(page, { 'Horní Lhota': [NEAR] });
         await seed(page);
         const r = await search(page, 'H. Lhota');
@@ -290,8 +295,16 @@ test.describe('Find on the map', () => {
         const t = toast(page, 'Matched to Horní Lhota, okres Lhotov, Česko');
         await shown(page, t);
         const geo = await geoOf(page, 'H. Lhota');
-        expect(geo).toMatchObject({ lat: 49.612, lon: 15.215, origin: 'hand' });
+        expect(geo).toMatchObject({ lat: 49.612, lon: 15.215, origin: 'pick' });
         expect(geo?.keptAt).toBeUndefined();
+        // The row: the state and the source side by side, the sentence how sure under the label (§1, §5).
+        const picked = row(page, 'H. Lhota');
+        await expect(picked).toHaveAttribute('data-state', 'placed');
+        await expect(picked.locator('.place-pin-state .place-state')).toContainText('On the map');
+        await expect(picked.locator('.place-pin-state .place-origin')).toHaveAttribute('data-origin', 'pick');
+        await expect(picked.locator('.place-pin-state .place-origin')).toHaveText('⌖ Picked from the map');
+        await expect(picked.locator('.place-sure')).toHaveText(/^Picked from the map's results on .+\.$/);
+        await expect(picked.locator('.place-pin-label')).not.toContainText('⌖');
         await t.getByRole('button', { name: 'Undo' }).click();
         await expect.poll(() => geoOf(page, 'H. Lhota')).toBeNull();
     });
@@ -304,12 +317,23 @@ test.describe('Find on the map', () => {
         await expect(empty).toBeVisible(SEARCH);
         await expect(empty.locator('.place-empty-head')).toHaveText('The map found nothing under Lhotínek (also searched as Lhotinek).');
         expect(asked).toEqual(['Lhotínek', 'Lhotinek']);
+        // Kept in the tree (D2): what was asked and when.
+        const missed = await page.evaluate(() => window.Strom.DataManager.getData().placesMissed?.lhotinek);
+        expect(missed).toMatchObject({ q: ['Lhotínek', 'Lhotinek'] });
+        expect(missed?.at).toMatch(/^\d{4}-\d\d-\d\d$/);
+        // The other ways in the order of the steps: the map differently, a person (no research here).
+        await expect(empty.locator('.place-empty-next')).toHaveText('Other ways, in this order:');
+        await expect(empty.locator('.places-steps--empty > li > .places-step-g')).toHaveText(['⌖', '✛']);
+        await expect(empty.locator('.places-steps--empty > li').nth(0).locator('.place-search-other')).toHaveText('Search differently');
+        await expect(empty.locator('.places-steps--empty > li').nth(1).locator('.place-pin-open')).toBeVisible();
         await expect(empty.locator('.place-near-note')).toHaveText('The location is attached by that town and the place is marked “located by the town”.');
 
         await empty.locator('.place-near-town').fill('Jinov');
         await empty.locator('.place-near-go').click();
-        await expect(row(page, 'Lhotínek').locator('.place-bytown')).toHaveText('⌖ Located by the town of Jinov');
-        expect(await geoOf(page, 'Lhotínek')).toMatchObject({ lat: 49.654, byTown: 'Jinov', origin: 'hand' });
+        await expect(row(page, 'Lhotínek').locator('.place-bytown')).toHaveText('● Located by the town of Jinov');
+        // A town nearby is picked from the map too (D1); the place is no longer "not found by the map" (D2).
+        expect(await geoOf(page, 'Lhotínek')).toMatchObject({ lat: 49.654, byTown: 'Jinov', origin: 'pick' });
+        await expect.poll(() => page.evaluate(() => window.Strom.DataManager.getData().placesMissed?.lhotinek)).toBeUndefined();
     });
 
     test('nothing found: Search differently goes back to the query, its words chosen', async ({ page }) => {
@@ -332,9 +356,9 @@ test.describe('Find on the map', () => {
             return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
         });
         await seed(page);
+        // Opened on the place: it searches at once (§4).
         await openOn(page, 'Lhotínek');
         const r = row(page, 'Lhotínek');
-        await r.locator('.place-search-go').click();
         await answered(page);
         const failed = r.locator('.place-results .busy-msg.is-err[role="alert"]');
         await expect(failed.locator('.busy-msg__text')).toHaveText('The service is not available (network error).', SEARCH);
@@ -366,9 +390,9 @@ test.describe('Find on the map', () => {
         const map = r.locator('.place-hand-map');
         await expect(map).toBeVisible();
         await expect(map).toBeFocused();
-        await expect(r.locator('.place-card-head')).toHaveText('The place goes under the cross in the middle of the map.');
-        // The sentence about what is attached stays above it all.
-        await expect(r.locator('.place-attach-note')).toBeVisible();
+        await expect(r.locator('.place-card-head')).toHaveText('✛ Placed by a person: the place goes under the cross in the middle of the map.');
+        // Who searches stays above it all.
+        await expect(r.locator('.place-search-who')).toBeVisible();
         const at = r.locator('.place-hand-at');
         await expect(at).toHaveText(/^Cross: /);
         const before = await at.textContent();
@@ -409,10 +433,10 @@ for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await expect(r.locator('.place-result')).toHaveCount(2, SEARCH);
         await expect(r.locator('.place-mini')).toBeHidden();
         const toggle = r.locator('.place-mini-toggle');
-        await expect(toggle).toHaveText('⌖ Show on the map');
+        await expect(toggle).toHaveText('Show on the map');
         await toggle.click();
         await expect(r.locator('.place-mini')).toBeVisible();
-        await expect(toggle).toHaveText('⌖ Hide the map');
+        await expect(toggle).toHaveText('Hide the map');
         await expect(r.locator('.place-mini-pin')).toHaveCount(2);
         const overflow = await page.evaluate(() => {
             const m = document.querySelector('#places-modal .modal-content, #places-modal .modal') as HTMLElement | null;

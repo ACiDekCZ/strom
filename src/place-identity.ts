@@ -271,7 +271,10 @@ export function identityHead(groupKey: string, members: readonly { key: string; 
  * up), nobody looked yet (none), or it is done (on the map).
  */
 export type PlaceTurn = 'decide' | 'research' | 'none' | 'done';
+/** The groups of the list, top to bottom (§2): to decide, not looked up, at the research, done. */
 export const PLACE_TURNS: readonly PlaceTurn[] = ['decide', 'none', 'research', 'done'];
+/** The chips of the summary, left to right (§2, §10): To decide · At the research · Not looked up · Done. */
+const PLACE_CHIPS: readonly PlaceTurn[] = ['decide', 'research', 'none', 'done'];
 
 export function placeTurn(state: PlaceState): PlaceTurn {
     switch (state) {
@@ -317,13 +320,14 @@ export function placeStateSummary(ids: Iterable<PlaceIdentity>): PlaceStateSumma
 }
 
 /**
- * The chips to show, in the order of the groups: To decide · Not looked up ·
- * At the research · Done — each only with a count, "At the research" only with
- * the tree's research. "Done" stays even at 0 (nothing on the map yet).
+ * The chips to show: To decide · At the research · Not looked up · Done (the
+ * design's order; the list's groups put "Not looked up" before the research)
+ * — each only with a count, "At the research" only with the tree's research.
+ * "Done" stays even at 0 (nothing on the map yet).
  */
 export function placeSummaryChips(s: PlaceStateSummary, hasResearch: boolean): PlaceTurn[] {
     const out: PlaceTurn[] = [];
-    for (const f of PLACE_TURNS) {
+    for (const f of PLACE_CHIPS) {
         if (f === 'research' && !hasResearch) continue;
         if (s[f] > 0 || f === 'done') out.push(f);
     }

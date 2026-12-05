@@ -88,6 +88,14 @@ async function shown(page: Page, what: Locator): Promise<void> {
         return false;
     }, { timeout: 15_000, intervals: [20] }).toBe(true);
 }
+/** A search running (opened on a place without a location it searches at once): its waits pushed on the page's clock until it ends. */
+async function searched(page: Page): Promise<void> {
+    await expect.poll(async () => {
+        if (!await page.evaluate(() => (window.Strom.UI as unknown as { placeSearchBusy: boolean }).placeSearchBusy)) return true;
+        await page.clock.runFor(250);
+        return false;
+    }, { timeout: 15_000, intervals: [20] }).toBe(true);
+}
 const visibleSubKeys = (page: Page): Promise<string[]> => group(page).locator('.place-row-sub:visible')
     .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.key ?? ''));
 
@@ -145,20 +153,20 @@ test.describe('the Places dialog with towns and houses', () => {
         await expect(row(page, 'hlinsko')).toBeVisible();
     });
 
-    test('Find on the map: the attach note, the town when the house is not found, the offer for the other numbers, one undo', async ({ page }) => {
+    test('Find on the map: who searches, the town when the house is not found, the offer for the other numbers, one undo', async ({ page }) => {
         const asked = await stubGeocoder(page, { [TOWN]: [VILLAGE] });
         await seedTowns(page);
-        // Opened on a house of the group: the group opens and that row's search is ready.
+        // Opened on a house of the group without a location: the group opens and the map searches at once (§4).
         await open(page, key(`${TOWN} čp. 4`));
         const r = row(page, key(`${TOWN} čp. 4`));
         await expect(r.locator('.place-search')).toBeVisible();
-        await expect(r.locator('.place-attach-note')).toContainText('Only the location is attached; the entry in the tree stays as it is.');
+        await expect(r.locator('.place-search-who')).toContainText('the entry in the tree does not change.');
+        await expect(r.locator('.place-attach-note')).toHaveCount(0);
         await expect(r.locator('.place-query')).toHaveValue(`${TOWN} čp. 4`);
-        await r.locator('.place-search-go').click();
 
         // Nothing under the whole name: the town is asked for and attached by the town.
         await shown(page, r.locator('.place-bytown'));
-        await expect(r.locator('.place-bytown')).toHaveText(`⌖ Located by the town of ${TOWN}`);
+        await expect(r.locator('.place-bytown')).toHaveText(`● Located by the town of ${TOWN}`);
         // Every form of the name first (here: without diacritics), then the town.
         expect(asked).toEqual([`${TOWN} čp. 4`, 'Belokamen cp. 4', TOWN]);
         const offer = r.locator('.place-offer');
@@ -186,15 +194,18 @@ test.describe('the Places dialog with towns and houses', () => {
 
     test('a hand search lists kind and region; a town for a single house place says so and the card goes by itself', async ({ page }) => {
         // The sentence's time runs on Playwright's clock (installed by `seedTowns`).
-        await stubGeocoder(page, {
-            'Kopřivná': [
-                { lat: '49.3', lon: '16.2', display_name: 'Kopřivná, Okres Testov, Kraj Testov, Česko', addresstype: 'village' },
-                { lat: '49.31', lon: '16.21', display_name: 'Kopřivná, Malá Strana, Okres Testov, Česko', addresstype: 'road' },
-            ],
-        });
+        const answers: Record<string, Hit[]> = {};
+        await stubGeocoder(page, answers);
         await seedTowns(page);
         await open(page, key('Kopřivná čp. 7'));
         const r = row(page, key('Kopřivná čp. 7'));
+        // Opened on it, the map searched its whole name at once; then by hand under the town's name.
+        // (The map knows the town only from now on: the whole name found nothing, the search stays open.)
+        await searched(page);
+        answers['Kopřivná'] = [
+            { lat: '49.3', lon: '16.2', display_name: 'Kopřivná, Okres Testov, Kraj Testov, Česko', addresstype: 'village' },
+            { lat: '49.31', lon: '16.21', display_name: 'Kopřivná, Malá Strana, Okres Testov, Česko', addresstype: 'road' },
+        ];
         await r.locator('.place-query').fill('Kopřivná');
         await r.locator('.place-search-go').click();
         const hits = r.locator('.place-candidate');
@@ -204,7 +215,7 @@ test.describe('the Places dialog with towns and houses', () => {
         await expect(hits.nth(1).locator('.place-candidate-sub')).toContainText('street');
         await hits.nth(0).click();
 
-        await expect(r.locator('.place-bytown')).toHaveText('⌖ Located by the town of Kopřivná');
+        await expect(r.locator('.place-bytown')).toHaveText('● Located by the town of Kopřivná');
         // No other house of Kopřivná: only the first sentence, and it goes by itself.
         const offer = r.locator('.place-offer');
         await expect(offer).toHaveText('✓ Location attached to Kopřivná čp. 7, by town.');
@@ -433,7 +444,9 @@ for (const theme of ['light', 'dark'] as const) {
                 await open(page, `town:${key(BIG_TOWN)}`);
                 // Two towns of the name, the nearest taken: the app's check marks it, with that sentence in the row.
                 await expect(row(page, k('čp. 1'))).toHaveAttribute('data-state', 'check');
-                await expect(row(page, k('čp. 1')).locator('.place-pin-text')).toBeVisible();
+                await expect(row(page, k('čp. 1')).locator('.place-pin-text:not(.place-sure)')).toBeVisible();
+                // How sure, under the label (§1): an older location, nobody confirmed it.
+                await expect(row(page, k('čp. 1')).locator('.place-sure')).toBeVisible();
 
                 // The offer card (as after a hand search found the town).
                 await page.evaluate(({ k2, town }) => {
@@ -456,6 +469,11 @@ for (const theme of ['light', 'dark'] as const) {
                             if (!e.offsetParent) continue;
                             if (e.scrollWidth - e.clientWidth > 0) out.push(`${s} ${e.closest<HTMLElement>('[data-key]')?.dataset.key ?? ''}: ${e.scrollWidth} > ${e.clientWidth}`);
                         }
+                    }
+                    // The state and source badges wrap inside themselves (§10).
+                    for (const e of document.querySelectorAll<HTMLElement>('#places-modal .place-state, #places-modal .place-origin')) {
+                        if (!e.offsetParent) continue;
+                        if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.className} ${e.closest<HTMLElement>('[data-key]')?.dataset.key ?? ''}: ${e.scrollWidth} > ${e.clientWidth}`);
                     }
                     const m = document.querySelector('#places-modal .places-modal')!.getBoundingClientRect();
                     if (m.left < -0.5 || m.right > window.innerWidth + 0.5) out.push(`dialog ${m.left}..${m.right} of ${window.innerWidth}`);

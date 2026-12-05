@@ -138,7 +138,7 @@ describe('summary, filter and order', () => {
     it('counts whose turn it is and shows the chips that apply', () => {
         const s = placeStateSummary(all);
         expect(s).toEqual({ total: 11, decide: 3, research: 3, none: 2, done: 3, map: 5 });
-        expect(placeSummaryChips(s, true)).toEqual(['decide', 'none', 'research', 'done']);
+        expect(placeSummaryChips(s, true)).toEqual(['decide', 'research', 'none', 'done']);
         expect(placeSummaryChips(s, false)).toEqual(['decide', 'none', 'done']);
         expect(placeSummaryChips(placeStateSummary([id('placed')]), true)).toEqual(['done']);
         expect(placeStateMatches(id('check'), 'decide')).toBe(true);
