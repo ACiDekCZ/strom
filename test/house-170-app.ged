@@ -1,0 +1,90 @@
+0 HEAD
+1 SOUR STROM
+2 VERS 3.37.0-beta.1
+2 NAME Strom Family Tree
+1 DEST ANSTFILE
+1 DATE 5 DEC 2026
+1 SUBM @SUBM1@
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+1 _STROM_SEX_U Y
+0 @SUBM1@ SUBM
+1 NAME Strom User
+0 @I1@ INDI
+1 NAME Svatobor /Prouzal/
+1 SEX M
+1 BIRT
+2 DATE 2 MAR 1820
+2 PLAC Bělokamen
+2 ADDR čp. 9
+1 DEAT
+2 DATE 1 NOV 1890
+2 PLAC Bělokamen
+2 ADDR čp. 16
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Hostivít /Prouzal/
+1 SEX M
+1 BIRT
+2 DATE 1848
+2 PLAC Bělokamen
+2 ADDR čp. 9
+1 DEAT
+2 DATE 1910
+2 PLAC Bělokamen
+2 ADDR čp. 16
+1 FAMC @F1@
+0 @I3@ INDI
+1 NAME Drahoslav /Kořínek/
+1 SEX M
+1 BIRT
+2 DATE 1852
+2 PLAC Bělokamen
+2 ADDR čp. 61
+1 DEAT
+2 DATE 1911
+0 @I4@ INDI
+1 NAME Kapradin /Trnovec/
+1 SEX M
+1 BIRT
+2 DATE 1880
+2 PLAC Hvozdnice
+2 ADDR čp. 3
+1 DEAT
+2 DATE 1931
+0 @F1@ FAM
+1 HUSB @I1@
+1 CHIL @I2@
+0 @H1@ _HOUSE
+1 PLAC Bělokamen
+1 _NUM čp. 16
+2 DATE FROM 1890 TO 1910
+1 NAME U Prouzalů 家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族家族
+2 CONC 👨‍👩‍👧ạ̈𠮷 na návsi
+1 _SAME @H2@
+1 _NOTSAME belokamen|61
+1 _LOC
+2 LATI N49.5
+2 LONG E15.2
+2 _HOW manual
+1 _HIDE_LOC Y
+1 _REVEAL E3
+1 _REVEAL E7
+1 _STROM_KEY belokamen|16
+0 @H2@ _HOUSE
+1 PLAC Bělokamen
+1 _NUM čp. 9
+2 DATE FROM 1820 TO 1848
+1 _STROM_KEY belokamen|9
+0 @H3@ _HOUSE
+1 PLAC Hvozdnice
+1 _NUM čp. 3
+2 DATE FROM 1880 TO 1880
+1 _LOC
+2 LATI N49.612345
+2 LONG E15.654321
+2 _HOW confirmed
+1 _STROM_KEY hvozdnice|3
+0 TRLR

@@ -645,20 +645,36 @@ export function sanitizeHouses(value: unknown): Record<HouseId, HouseUserData> |
 /**
  * What was said about houses is the tree's own, not the research's: a
  * version the research sends keeps the previous state's. A GEDCOM file
- * carries only a house's name and the houses joined to it (`_HOUSE`,
- * src/ged-houses.ts): those of a house the file names come from the file,
- * everything else (houses told apart, the location, events revealed, the
- * houses the file does not name) stays as it was. Returns `next` itself when
- * nothing is carried.
+ * carries (`_HOUSE`, src/ged-houses.ts; spec 170 U3) only what a person
+ * said: of a house the file names, its name and location come from the file
+ * (the person's newer word, from wherever it was said), the houses joined,
+ * told apart and the events revealed add to the previous ones, a location
+ * hidden stays hidden; a house told apart on either side is never joined.
+ * Nothing the file leaves out is taken away (a name left out under a privacy
+ * mode, an older app's or research's file without the new lines). Returns
+ * `next` itself when nothing is carried.
  */
 export function keepHouses(next: StromData, previous: StromData): StromData {
     if (!previous.houses || !Object.keys(previous.houses).length) return next;
     const out = structuredClone(previous.houses) as Record<HouseId, HouseUserData>;
+    const union = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): T[] => [...new Set([...(a ?? []), ...(b ?? [])])];
     for (const [id, theirs] of Object.entries(next.houses ?? {})) {
         const entry: HouseUserData = out[id] ?? {};
         if (theirs.name) entry.name = theirs.name;
-        if (theirs.merged?.length) entry.merged = [...new Set([...(entry.merged ?? []), ...theirs.merged])].filter(m => !entry.split?.includes(m));
+        if (theirs.merged?.length) entry.merged = union(entry.merged, theirs.merged);
+        if (theirs.split?.length) entry.split = union(entry.split, theirs.split);
+        if (theirs.location) entry.location = { ...theirs.location };
+        if (theirs.hideLocation) entry.hideLocation = true;
+        if (theirs.revealInOutputs?.length) entry.revealInOutputs = union(entry.revealInOutputs, theirs.revealInOutputs);
         if (Object.keys(entry).length) out[id] = entry;
+    }
+    // Told apart wins over joined, whichever side said which.
+    const apart = (a: string, b: string): boolean => !!(out[a]?.split?.includes(b) || out[b]?.split?.includes(a));
+    for (const [id, entry] of Object.entries(out)) {
+        if (!entry.merged) continue;
+        const merged = entry.merged.filter(m => !apart(id, m));
+        if (merged.length) entry.merged = merged; else delete entry.merged;
+        if (!Object.keys(entry).length) delete out[id];
     }
     return { ...next, houses: out };
 }

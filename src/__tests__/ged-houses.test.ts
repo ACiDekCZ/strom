@@ -65,6 +65,12 @@ describe('_HOUSE in the GEDCOM export', () => {
             '2 DATE FROM 1890 TO 1910',
             '1 NAME U Prouzalů',
             '1 _SAME @H2@',
+            '1 _NOTSAME belokamen|61',
+            '1 _LOC',
+            '2 LATI N49.5',
+            '2 LONG E15.2',
+            '2 _HOW manual',
+            '1 _REVEAL E3',
             '1 _STROM_KEY belokamen|16',
             '0 @H2@ _HOUSE',
             '1 PLAC Bělokamen',
@@ -72,22 +78,31 @@ describe('_HOUSE in the GEDCOM export', () => {
             '2 DATE FROM 1820 TO 1848',
             '1 _STROM_KEY belokamen|9',
         ]);
-        // The trailer stays last; nothing else of the house data goes into the file.
+        // The trailer stays last; a house told apart needs no record of its own.
         expect(ged.trimEnd().endsWith('0 TRLR')).toBe(true);
-        expect(ged).not.toMatch(/belokamen\|61|49\.5|E3/);
+        expect(ged).not.toContain('_STROM_KEY belokamen|61');
+    });
+
+    it('spec 170 U3: a house with only a new word has its record, each line in the shape the research confirmed', () => {
+        const only = (entry: HouseUserData): string[] => houseLines(exportToGedcom(village({ 'hvozdnice|3': entry })).content);
+        const head = ['0 @H1@ _HOUSE', '1 PLAC Hvozdnice', '1 _NUM čp. 3', '2 DATE FROM 1880 TO 1880'];
+        expect(only({ split: ['hvozdnice|30', 'hvozdnice|33'] })).toEqual([...head, '1 _NOTSAME hvozdnice|30', '1 _NOTSAME hvozdnice|33', '1 _STROM_KEY hvozdnice|3']);
+        expect(only({ location: { lat: -33.8675, lng: -151.207, how: 'confirmed' } }))
+            .toEqual([...head, '1 _LOC', '2 LATI S33.8675', '2 LONG W151.207', '2 _HOW confirmed', '1 _STROM_KEY hvozdnice|3']);
+        expect(only({ hideLocation: true })).toEqual([...head, '1 _HIDE_LOC Y', '1 _STROM_KEY hvozdnice|3']);
+        expect(only({ revealInOutputs: ['E3', 'E12'] })).toEqual([...head, '1 _REVEAL E3', '1 _REVEAL E12', '1 _STROM_KEY hvozdnice|3']);
     });
 
     it('writes no record for houses nothing was said about, nor "Back to {prog}"', () => {
         expect(exportToGedcom(village()).content).not.toContain('_HOUSE');
-        expect(exportToGedcom(village({ 'hvozdnice|3': { location: { lat: 49, lng: 15, how: 'confirmed' } } })).content).not.toContain('_HOUSE');
         expect(exportToGedcom(village(PROUZALS), undefined, { backTo: 'imp1' }).content).not.toContain('_HOUSE');
     });
 
     it('a joined house the tree has no fact of still has its record, so _SAME points at one', () => {
         const records = gedcomHouseRecords(village({ 'belokamen|16': { merged: ['belokamen|7'] } }));
         expect(records).toEqual([
-            { key: 'belokamen|16', town: 'Bělokamen', numbers: [{ house: 'čp. 16', from: 1890, to: 1910 }], same: ['belokamen|7'] },
-            { key: 'belokamen|7', town: 'Bělokamen', numbers: [], same: [] },
+            { key: 'belokamen|16', town: 'Bělokamen', numbers: [{ house: 'čp. 16', from: 1890, to: 1910 }], same: ['belokamen|7'], notSame: [], reveal: [] },
+            { key: 'belokamen|7', town: 'Bělokamen', numbers: [], same: [], notSame: [], reveal: [] },
         ]);
     });
 
@@ -98,6 +113,9 @@ describe('_HOUSE in the GEDCOM export', () => {
         const ged = exportToGedcom(applyLivingPrivacy(data, 'initials', 2026)).content;
         expect(ged).toContain('1 _STROM_KEY belokamen|16');
         expect(ged).not.toContain('U Prouzalů');
+        // What tells houses apart and the location (not personal data, spec 145 T10) stay, as in JSON.
+        expect(ged).toContain('1 _NOTSAME belokamen|61');
+        expect(ged).toContain('2 LATI N49.5');
         // Only a name, protected: no record at all.
         const named = village({ 'belokamen|16': { name: 'U Prouzalů' } });
         named.persons['hostivit' as PersonId].deathDate = '1990';
@@ -106,9 +124,9 @@ describe('_HOUSE in the GEDCOM export', () => {
 });
 
 describe('_HOUSE in the GEDCOM import', () => {
-    it('round-trip: the name and the houses joined come back, the rest is the app\'s own', () => {
+    it('round-trip: everything said comes back (spec 170 U3)', () => {
         const back = importGed(exportToGedcom(village(PROUZALS)).content);
-        expect(back.houses).toEqual({ 'belokamen|16': { name: 'U Prouzalů', merged: ['belokamen|9'] } });
+        expect(back.houses).toEqual(PROUZALS);
         // Export → import → export gives the same records.
         expect(houseLines(exportToGedcom(back).content)).toEqual(houseLines(exportToGedcom(village(PROUZALS)).content));
     });
@@ -155,6 +173,115 @@ describe('_HOUSE in the GEDCOM import', () => {
         });
         // A file without any word about houses keeps the previous state whole.
         expect(keepHouses(village(), previous).houses).toEqual(PROUZALS);
+    });
+});
+
+describe('_HOUSE new lines (spec 170 U3)', () => {
+    const file = (...house: string[]): string => [
+        '0 HEAD', '1 SOUR STROM_RESEARCH', '1 GEDC', '2 VERS 5.5.1', '1 CHAR UTF-8',
+        '0 @I1@ INDI', '1 NAME Svatobor /Prouzal/', ...house, '0 TRLR',
+    ].join('\n');
+
+    it('reads _NOTSAME, _LOC, _HIDE_LOC and _REVEAL as the research writes them', () => {
+        const ged = file(
+            '0 @H1@ _HOUSE', '1 PLAC Bělokamen', '1 _NUM čp. 16', '2 DATE FROM 1890 TO 1910', '1 NAME U Prouzalů', '1 _SAME @H2@',
+            '1 _NOTSAME belokamen|61', '1 _NOTSAME belokamen|', '2 CONC 62',
+            '1 _LOC', '2 LATI N49.5', '2 LONG E15.25', '2 _HOW confirmed',
+            '1 _HIDE_LOC Y', '1 _REVEAL E3', '1 _REVEAL E3', '1 _REVEAL E7', '1 _STROM_KEY belokamen|16',
+            '0 @H2@ _HOUSE', '1 PLAC Bělokamen', '1 _NUM čp. 9', '1 _STROM_KEY belokamen|9',
+            '0 @H3@ _HOUSE', '1 PLAC Hvozdnice', '1 _NUM čp. 3', '1 _LOC', '2 LATI S12.5', '2 LONG W7', '1 _STROM_KEY hvozdnice|3',
+        );
+        expect(importGed(ged).houses).toEqual({
+            'belokamen|16': {
+                name: 'U Prouzalů', merged: ['belokamen|9'], split: ['belokamen|61', 'belokamen|62'],
+                location: { lat: 49.5, lng: 15.25, how: 'confirmed' }, hideLocation: true, revealInOutputs: ['E3', 'E7'],
+            },
+            // No _HOW: the person's point placed by hand.
+            'hvozdnice|3': { location: { lat: -12.5, lng: -7, how: 'manual' } },
+        });
+        expect(parseGedcom(ged).droppedTags.has('_HOUSE')).toBe(false);
+    });
+
+    it('a file without the new lines reads as before (an older app\'s or research\'s)', () => {
+        const ged = file('0 @H1@ _HOUSE', '1 PLAC Bělokamen', '1 _NUM čp. 16', '1 NAME U Prouzalů', '1 _STROM_KEY belokamen|16');
+        expect(importGed(ged).houses).toEqual({ 'belokamen|16': { name: 'U Prouzalů' } });
+    });
+
+    it('half a location, a hide that is not Y and a second _LOC say nothing more', () => {
+        const ged = file(
+            '0 @H1@ _HOUSE', '1 PLAC Bělokamen', '1 _NUM čp. 16', '1 _LOC', '2 LATI N49.5', '1 _HIDE_LOC N', '1 _STROM_KEY belokamen|16',
+            '0 @H2@ _HOUSE', '1 PLAC Bělokamen', '1 _NUM čp. 9', '1 _LOC', '2 LATI N49', '2 LONG E15', '1 _LOC', '2 LATI N1', '2 LONG E1', '1 _STROM_KEY belokamen|9',
+        );
+        expect(importGed(ged).houses).toEqual({ 'belokamen|9': { location: { lat: 49, lng: 15, how: 'manual' } } });
+    });
+
+    it('told apart wins over joined, whichever record says which', () => {
+        const ged = file(
+            '0 @H1@ _HOUSE', '1 PLAC Bělokamen', '1 _NUM čp. 16', '1 _SAME @H2@', '1 _STROM_KEY belokamen|16',
+            '0 @H2@ _HOUSE', '1 PLAC Bělokamen', '1 _NUM čp. 9', '1 _NOTSAME belokamen|16', '1 _STROM_KEY belokamen|9',
+        );
+        expect(importGed(ged).houses).toEqual({ 'belokamen|9': { split: ['belokamen|16'] } });
+    });
+
+    it('a point placed by hand comes back with every digit', () => {
+        const loc = { lat: 50.08804123456789, lng: -0.000000123, how: 'manual' as const };
+        const ged = exportToGedcom(village({ 'hvozdnice|3': { location: loc } })).content;
+        expect(ged).toContain('2 LONG W0.000000123');
+        expect(importGed(ged).houses).toEqual({ 'hvozdnice|3': { location: loc } });
+    });
+
+    it('a version from the research brings a house told apart, a location, a hide and events revealed; leaving them out takes nothing', () => {
+        const previous = village(PROUZALS);
+        const next = village({
+            'belokamen|16': { split: ['belokamen|9'], location: { lat: 49.51, lng: 15.21, how: 'confirmed' }, hideLocation: true, revealInOutputs: ['E5'] },
+            'hvozdnice|3': { split: ['hvozdnice|30'] },
+        });
+        expect(keepHouses(next, previous).houses).toEqual({
+            'belokamen|16': {
+                name: 'U Prouzalů', split: ['belokamen|61', 'belokamen|9'],
+                location: { lat: 49.51, lng: 15.21, how: 'confirmed' }, revealInOutputs: ['E3', 'E5'], hideLocation: true,
+            },
+            'hvozdnice|3': { split: ['hvozdnice|30'] },
+        });
+        // A file of a privacy mode or an older version (no name, no new lines) takes nothing away.
+        expect(keepHouses(village({ 'belokamen|16': { merged: ['belokamen|9'] } }), previous).houses).toEqual(PROUZALS);
+    });
+});
+
+describe('the key of a house told apart is cut and joined back whole (fuzz)', () => {
+    const HARD = ['👨‍👩‍👧', '👍🏽', '🇨🇿🇩🇪', 'é', 'ạ̈', '각', '家族', '𠮷', '@', 'ř', ' '];
+    let seed = 1703;
+    const rand = (n: number): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const utf8 = (s: string): number => new TextEncoder().encode(s).length;
+    let conc = 0;
+    const roundTrip = (town: string, number = '16'): void => {
+        const other = `${town.trim()}|${number}`;
+        const ged = exportToGedcom(village({ 'belokamen|16': { split: [other] } })).content;
+        const lines = houseLines(ged);
+        if (lines.some(l => l.startsWith('2 CONC '))) conc++;
+        for (const line of lines) {
+            expect(utf8(line)).toBeLessThanOrEqual(255);
+            expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(line)).toBe(false);
+            expect(/^\d+ (?:CONC|CONT) [\p{M}‍\u{1F3FB}-\u{1F3FF}]/u.test(line)).toBe(false);
+        }
+        expect(importGed(ged).houses).toEqual({ 'belokamen|16': { split: [other] } });
+    };
+
+    it('CJK right at the line\'s byte limit', () => {
+        for (let lead = 0; lead < 6; lead++) roundTrip('a'.repeat(lead) + '家'.repeat(66));
+        roundTrip('家'.repeat(66) + '𠮷');
+        roundTrip('각'.repeat(65) + 'é', '각'.repeat(70));
+    });
+
+    it('emoji, combining marks and CJK at the cut', () => {
+        for (let round = 0; round < 80; round++) {
+            let town = 'horni belokamen '.repeat(1 + rand(12)).slice(0, 120 + rand(60));
+            while (town.length < 200) town += HARD[rand(HARD.length)] + (rand(3) ? 'z' : '');
+            let cut = 200;
+            while (cut > 0 && /[\uDC00-\uDFFF]/.test(town[cut])) cut--;
+            roundTrip(town.slice(0, cut).replace(/\|/g, ''));
+        }
+        expect(conc).toBeGreaterThan(40);
     });
 });
 

@@ -41,7 +41,7 @@ import { gedcomAge } from './recorded-age.js';
 import { isGedcomDateFormOf } from './gedcom-date-form.js';
 import { canonicalDate } from './dates.js';
 import { applyContentOptions, ContentOptions, privacyFileMode, type PrivacyMark } from './privacy.js';
-import { gedcomHouseRecords, gedcomHouseSpan } from './ged-houses.js';
+import { gedcomHouseLat, gedcomHouseLong, gedcomHouseRecords, gedcomHouseSpan } from './ged-houses.js';
 import { lineageOverridesOf } from './lineage.js';
 import { citeLines, ExtraHolder, FactHolder, factImportTags, gedcomHtmlText, importedValueOf, IMPORT_TAG, joinedEventKey, joinedNoteBack, type JoinedRecord, joinedRecords, mediaDateValue, notedBack, NotedStructure, notedStructures, withoutCiteLines, withoutJoinedNotes, withoutNotedLines, XID_TAG } from './import-origin.js';
 import { CONFIRMED_TAG, EID_TAG, factResearchEid, factVerifyInfo } from './verify.js';
@@ -2737,6 +2737,13 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             }
             if (r.name) pushWrapped(lines, 1, 'NAME', r.name);
             for (const s of r.same) lines.push(`1 _SAME ${xrefOf.get(s)}`);
+            // Spec 170 U3: what else a person said, in the shape Strom Research confirmed.
+            for (const k of r.notSame) pushWrapped(lines, 1, '_NOTSAME', k);
+            if (r.location) {
+                lines.push('1 _LOC', `2 LATI ${gedcomHouseLat(r.location.lat)}`, `2 LONG ${gedcomHouseLong(r.location.lng)}`, `2 _HOW ${r.location.how}`);
+            }
+            if (r.hideLocation) lines.push('1 _HIDE_LOC Y');
+            for (const id of r.reveal) lines.push(`1 _REVEAL ${id}`);
             pushWrapped(lines, 1, '_STROM_KEY', r.key);
         }
     }
