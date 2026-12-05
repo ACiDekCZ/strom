@@ -35,7 +35,7 @@ import {
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
 import { cutOutside, withoutReliability } from './privacy.js';
-import { FACT_MARK_KEYS, reliabilityCounts, reliabilityOptionsOf, type MarkStep, type OutputMarkOptions } from './reliability.js';
+import { FACT_MARK_KEYS, markShielded, reliabilityCounts, reliabilityOptionsOf, type MarkStep, type OutputMarkOptions } from './reliability.js';
 import { treeHasAnySource } from './evidence-level.js';
 import { buildGiftCover, giftMessage } from './gift-cover.js';
 import { giftResearchTrace, type ShownJoin } from './gift-research-trace.js';
@@ -364,22 +364,35 @@ export interface GiftPackageResult {
 const defaultPause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
 
 /**
- * The people and couples whose facts the package may mark (spec 167 §4, 151): not a living person it protects
- * (shown by the others' mode), nor a couple with one. Null: everyone (nobody protected). The cut's and, with
- * families outside the tree (spec 163), the tree's cut's protected living.
+ * The people whose facts the package never marks (spec 167 §4, 151): the living it protects (shown by the others'
+ * mode); a couple with one neither. Null: nobody protected. The cut's and, with families outside the tree
+ * (spec 163), the tree's cut's protected living.
  */
-function giftReliabilityShown(
+function giftReliabilityHidden(
     source: StromData | LineageIndex, settings: GiftSettings, outside: boolean, year: number,
-): ((h: Person | Partnership) => boolean) | null {
+): ReadonlySet<PersonId> | null {
     const hidden = new Set(giftProtectedLivingIds(source, settings.cut, settings.privacy, year));
     if (outside) for (const id of giftProtectedLivingIds(source, giftTreeCut(settings.cut), settings.privacy, year)) hidden.add(id);
-    if (!hidden.size) return null;
-    return (h) => ('person1Id' in h ? hidden.has(h.person1Id) || hidden.has(h.person2Id) : hidden.has(h.id));
+    return hidden.size ? hidden : null;
 }
 
-/** How the package's facts are marked (spec 167 §1): over its protected data, as its app's file reads them (no bridge). */
-function giftMarkOptions(data: StromData, researchTree: boolean): OutputMarkOptions {
-    return { ...reliabilityOptionsOf(data, false, researchTree), treeHasSources: treeHasAnySource(data) };
+/** The people and couples withoutReliability strips: a person `hidden` names, or a couple with one. */
+function strippedBy(hidden: ReadonlySet<PersonId>): (h: Person | Partnership) => boolean {
+    return (h) => markShielded(h, hidden);
+}
+
+/**
+ * How the package's facts are marked (spec 167 §1): over its protected data, as its app's file reads them (no bridge).
+ * The living it protects carry no mark (`shielded`): their data name them though the protection took their reliability.
+ */
+function giftMarkOptions(data: StromData, researchTree: boolean, hidden: ReadonlySet<PersonId> | null): OutputMarkOptions {
+    return { ...reliabilityOptionsOf(data, false, researchTree), treeHasSources: treeHasAnySource(data), ...(hidden ? { shielded: hidden } : {}) };
+}
+
+/** The envelope's list of the protected living the app's data name (EmbeddedReliability.shielded). */
+function giftShieldedIn(data: StromData, hidden: ReadonlySet<PersonId> | null): { shielded?: PersonId[] } {
+    const ids = hidden ? [...hidden].filter(id => !!data.persons[id]).sort() : [];
+    return ids.length ? { shielded: ids } : {};
 }
 
 /** The shapes of mark the package's facts have (reliabilityCounts over its people), in the order of the marks' table. */
@@ -561,16 +574,17 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         // app's file without all a mark is read from (as Export › HTML), the pages and the book without marks.
         // The GEDCOM and the fan as they were.
         const reliability = settings.reliability !== false;
-        const shown = reliability ? giftReliabilityShown(input.data, settings, outside > 0, now.getFullYear()) : null;
+        const hidden = reliability ? giftReliabilityHidden(input.data, settings, outside > 0, now.getFullYear()) : null;
+        const stripped = hidden ? strippedBy(hidden) : null;
         const plain = hasPoolRefs(treeRefs) ? await treeWithPoolStandIns(treeRefs) : treeRefs;
-        const data = shown ? withoutReliability(plain, shown) : plain;
+        const data = stripped ? withoutReliability(plain, stripped) : plain;
         // The app's data: the very data of the other parts where they are the same (D4).
         const appRefs = !parts.app ? withRefs
             : !reliability ? withoutReliability(withRefs)
                 : withRefs === plain ? data
-                    : shown ? withoutReliability(withRefs, shown) : withRefs;
+                    : stripped ? withoutReliability(withRefs, stripped) : withRefs;
         const researchTree = env.researchTree === true;
-        const marks = reliability ? giftMarkOptions(data, researchTree) : null;
+        const marks = reliability ? giftMarkOptions(data, researchTree, hidden) : null;
         checkAbort(signal);
         const recipients = settings.cut.recipients.filter(id => !!data.persons[id]);
         const people = recipients.map(id => ({ id, name: shownName(data.persons[id]) || shownName(whole.persons[id]) || '?' }));
@@ -601,7 +615,8 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             let blob: Blob | null = await env.app(appRefs, {
                 treeName: input.treeName,
                 cards: settings.cards ?? 'detailed',
-                ...(reliability ? { reliability: { researchTree } } : {}),
+                // The living it protects named in the file carry no mark there either (cards, bubbles, pages).
+                ...(reliability ? { reliability: { researchTree, ...giftShieldedIn(appRefs, hidden) } } : {}),
                 ...(spool ? { spool } : {}),
                 ...(signature ? { senderName: signature } : {}),
                 ...(message ? { senderMessage: message } : {}),
@@ -771,7 +786,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             ...(env.fonts?.pages ? { fontCss: env.fonts.pages } : {}),
             // The key of the marks the package has (spec 167 §4): the app's file has them all, else the pages' and the book's.
             ...(reliability && (parts.app || parts.pages || parts.book)
-                ? { marks: giftPackageMarks(parts.app ? appRefs : data, parts.app ? giftMarkOptions(appRefs, researchTree) : marks!) }
+                ? { marks: giftPackageMarks(parts.app ? appRefs : data, parts.app ? giftMarkOptions(appRefs, researchTree, hidden) : marks!) }
                 : {}),
         };
         const coverHtml = await (env.cover ?? buildGiftCover)(data, info);

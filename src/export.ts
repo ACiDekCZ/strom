@@ -206,7 +206,11 @@ function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool
  * shared file sent on) keeps what it came with. The gift writes it the same way.
  */
 export function reliabilityEnvelope(treeId: TreeId | null | undefined): EmbeddedReliability {
-    if (!treeId) return { researchTree: DataManager.fileReliability()?.researchTree ?? false };
+    if (!treeId) {
+        // A gift's app sent on keeps the living it protects without a mark (spec 167 §4).
+        const shielded = DataManager.getEmbeddedEnvelope()?.reliability?.shielded;
+        return { researchTree: DataManager.fileReliability()?.researchTree ?? false, ...(shielded?.length ? { shielded: [...shielded] } : {}) };
+    }
     return { researchTree: TreeManager.canSendToResearch(treeId) && !!TreeManager.getTreeMetadata(treeId)?.research?.id };
 }
 

@@ -345,7 +345,9 @@ describe('one package', () => {
     it('the app gets the sender and the message with the salutation in place', async () => {
         const c = fresh();
         await buildGiftPackage({ data: sensitiveTree(), settings: settingsFor(['daniel'], 'en', { pages: false, book: false }), treeName: 'Berg', env: testEnv(c) });
-        expect(c.appOpts[0]).toEqual({ treeName: 'Berg', cards: 'detailed', senderName: 'Grandma', senderMessage: 'Dear Daniel, merry Christmas.', reliability: { researchTree: false } });
+        expect(c.appOpts[0]).toEqual({ treeName: 'Berg', cards: 'detailed', senderName: 'Grandma', senderMessage: 'Dear Daniel, merry Christmas.',
+            // The living the package protects carry no mark in the app (spec 167 §4).
+            reliability: { researchTree: false, shielded: ['demo_eva', 'demo_jonas', 'demo_sarah'] } });
     });
 
     it('K6.4: no hidden detail of a living person in any output; the deceased keep sources and photos; the household in full', async () => {

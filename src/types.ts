@@ -2546,6 +2546,12 @@ export interface EmbeddedDataEnvelope {
 /** The envelope's reliability (EmbeddedDataEnvelope.reliability). */
 export interface EmbeddedReliability {
     researchTree: boolean;
+    /**
+     * The living the file protects though its data name them (a gift's app: the living shown by the others'
+     * mode, spec 167 §4): their facts and the couples with one carry no mark in the file (cards, bubbles,
+     * pages). Absent: none listed (a file with `privacy` shields its living by that).
+     */
+    shielded?: PersonId[];
 }
 
 /** A tree's own default of how names show (spec 166 C23): what the author's file carried; a field absent is Settings'. */

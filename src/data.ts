@@ -87,7 +87,7 @@ import { isPortraitSourceShape } from './photo.js';
 import { cloneTreeData, cloneTreeDataAsJson } from './clone.js';
 import { sanitizeMediaRecords, moveLegacyAttachments, givePortraitsRecords, pruneMedia, findMedia, treeMedia, personMedia, mediaOf, mediaAt, placeKey as mediaPlaceKey, putMedia, dropMediaPlaces, deleteMedia, placePersonId } from './media.js';
 import { UndoManager, type UndoMark } from './undo.js';
-import { applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
+import { applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode, livingPersonIds, protectsLiving } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { safeFileName } from './filenames.js';
 import { cleanTreeNameDisplay, setTreeNameDisplaySource, shownName } from './person-name.js';
@@ -839,6 +839,21 @@ class DataManagerClass {
         if (!this.viewMode || this.currentTreeId !== null) return null;
         const r = this.embeddedEnvelope?.reliability;
         return r ? { on: true, researchTree: r.researchTree === true } : null;
+    }
+
+    /**
+     * The living the open file protects though its data name them (spec 167 §4): their facts carry no mark
+     * on the cards, in the bubbles nor in the pages. The people its reliability lists (a gift's app), else
+     * every living person of a file that protects its living (`privacy`). Null: none (no file, or nobody protected).
+     */
+    fileShielded(): ReadonlySet<string> | null {
+        if (!this.viewMode || this.currentTreeId !== null || !this.embeddedEnvelope) return null;
+        const listed = this.embeddedEnvelope.reliability?.shielded;
+        if (Array.isArray(listed) && listed.length) {
+            return this.derived('file-shielded', listed.join(','), () => new Set<string>(listed.filter(id => typeof id === 'string')));
+        }
+        if (!protectsLiving(this.embeddedEnvelope.privacy)) return null;
+        return this.derived('living-ids', String(new Date().getFullYear()), d => livingPersonIds(d));
     }
 
     /**

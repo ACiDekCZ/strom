@@ -75,7 +75,7 @@ import { TIMELINE_HISTORY_OPTIONS_EVENT } from './ui/timeline-history-ui.js';
 import { sortLifeEvents } from './events.js';
 import { classifyBranches, BranchSet } from './branch-colors.js';
 import { applyBranchMarkerAttrs, branchAriaId } from './branch-marker-attrs.js';
-import { livingPersonIds, presumedDeceasedSet, protectsLiving } from './privacy.js';
+import { presumedDeceasedSet } from './privacy.js';
 import { placeList } from './places.js';
 import { SettingsManager } from './settings.js';
 import { chooseStartView, readLastView, recordLastView, recordReloadPoint, takeReloadPoint } from './resume-view.js';
@@ -6901,6 +6901,7 @@ class TreeRendererClass {
     /** What every card's signals are evaluated against (once per render). */
     private signalContext(): CardSignalContext {
         const data = DataManager.getData();
+        const fileShielded = DataManager.fileShielded();
         // What reads the whole tree is worked out once per state of its content, not at each render (spec 160 U2).
         return {
             data,
@@ -6911,9 +6912,8 @@ class TreeRendererClass {
             // A file that carries its facts' reliability shows the cards' marks, whatever the Settings say (spec 167 §4).
             settings: DataManager.fileReliability() ? { ...SettingsManager.getCardSignals(), status: true } : SettingsManager.getCardSignals(),
             research: researchCardInfoNow(),
-            // A file that protects its living marks none of them, whatever it carries (spec 167 §4).
-            ...(DataManager.isViewMode() && DataManager.getCurrentTreeId() === null && protectsLiving(DataManager.getEmbeddedEnvelope()?.privacy)
-                ? { shielded: DataManager.derived('living-ids', String(new Date().getFullYear()), d => livingPersonIds(d)) } : {}),
+            // A file that protects its living (or a gift's app listing them) marks none of them, whatever it carries (spec 167 §4).
+            ...(fileShielded ? { shielded: fileShielded } : {}),
         };
     }
 

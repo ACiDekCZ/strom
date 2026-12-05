@@ -96,10 +96,15 @@ export const personReliabilityMethods = uiModule({
     /**
      * The marks' options of the active tree for every place that draws a fact's mark (spec 167 §1):
      * reliabilityOptionsNow and whether the tree has any source (a tree without the origin marks
-     * a fact by its citations then).
+     * a fact by its citations then); in an open file, the living it protects (DataManager.fileShielded).
      */
     outputMarkOptionsNow(): OutputMarkOptions {
-        return { ...this.reliabilityOptionsNow(), treeHasSources: DataManager.derived('tree-has-sources', '', treeHasAnySource) };
+        // An open file's protected living carry no mark anywhere (spec 167 §4): the person card, the pages, the book.
+        const shielded = DataManager.fileShielded();
+        return {
+            ...this.reliabilityOptionsNow(), treeHasSources: DataManager.derived('tree-has-sources', '', treeHasAnySource),
+            ...(shielded ? { shielded } : {}),
+        };
     },
 
     /** The person card's marks (null: the setting is off). */

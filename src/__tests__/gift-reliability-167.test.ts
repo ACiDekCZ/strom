@@ -109,7 +109,8 @@ describe('the default and the memory (spec 167 §4)', () => {
 describe('the package (spec 167 §4)', () => {
     it('on: the app\'s envelope, the pages\' and the book\'s marks, "Start here" explains those the package has', { timeout: 30_000 }, async () => {
         const m = await make(undefined);
-        expect(m.appOpts.reliability).toEqual({ researchTree: true });
+        // Jiřina is protected: the app's file lists her, her facts carry no mark there (finding 1 of 1205-app-167-opravy).
+        expect(m.appOpts.reliability).toEqual({ researchTree: true, shielded: [JIRINA] });
         // The app keeps what its marks are read from.
         expect(m.app.persons[josef].birthStatus).toBe('proven');
         expect(m.app.persons[josef].researchOrigins).toBeDefined();
@@ -129,7 +130,7 @@ describe('the package (spec 167 §4)', () => {
         // read as the app's file will (no word `tree` in Jilmovi, so the marriage's `user` is the family tree's).
         const keys = m.cover.info.marks!.map(x => (x.step === 'proven' ? `proven${x.dots}` : x.step));
         expect(keys).toEqual(['proven2', 'probable', 'import']);
-        expect(m.cover.info.marks).toEqual(giftPackageMarks(m.app, { researchTree: true, originFeature: true, treeHasSources: true }));
+        expect(m.cover.info.marks).toEqual(giftPackageMarks(m.app, { researchTree: true, originFeature: true, treeHasSources: true, shielded: new Set([JIRINA]) }));
         const html = m.cover.html;
         const at = html.indexOf('id="znacky"');
         expect(at).toBeGreaterThan(html.indexOf('Co je v balíčku'));
@@ -185,8 +186,8 @@ describe('the package (spec 167 §4)', () => {
 
     it('not a research\'s tree: the envelope says so and the marks read the tree as the app\'s file will', { timeout: 30_000 }, async () => {
         const m = await make(true, false);
-        expect(m.appOpts.reliability).toEqual({ researchTree: false });
-        expect(m.cover.info.marks).toEqual(giftPackageMarks(m.app, { researchTree: false, originFeature: false, treeHasSources: true }));
+        expect(m.appOpts.reliability).toEqual({ researchTree: false, shielded: [JIRINA] });
+        expect(m.cover.info.marks).toEqual(giftPackageMarks(m.app, { researchTree: false, originFeature: false, treeHasSources: true, shielded: new Set([JIRINA]) }));
     });
 
     it('"Start here" without a mark in the package: no section, no pill rules', { timeout: 30_000 }, async () => {

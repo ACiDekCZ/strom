@@ -261,6 +261,19 @@ export interface FactMark extends Omit<FactReliability, 'step'> {
 export interface OutputMarkOptions extends ReliabilityOptions {
     /** Any source anywhere in the tree (evidence-level.ts treeHasAnySource). */
     treeHasSources: boolean;
+    /**
+     * The living an output or an open file protects though its data name them (a gift's living shown by the
+     * others' mode, an open file that protects its living): their facts and those of a couple with one carry
+     * no mark (spec 167 §4), not even "No source" for the reliability the protection took away.
+     */
+    shielded?: ReadonlySet<string>;
+}
+
+/** The holder is a person `shielded` names, or a couple with one (OutputMarkOptions.shielded). */
+export function markShielded(holder: FactHolder, shielded: ReadonlySet<string> | undefined): boolean {
+    if (!shielded?.size) return false;
+    if ('person1Id' in holder) return shielded.has(holder.person1Id) || (!!holder.person2Id && shielded.has(holder.person2Id));
+    return shielded.has(holder.id);
 }
 
 /** What a mark reads of the tree: the import records, and the sources a citation must name to count. */
@@ -280,8 +293,10 @@ export function factIsCited(data: Partial<Pick<StromData, 'sources'>>, holder: F
  * 2. otherwise, only in a tree that does not know the origin and has sources: a fact with a value
  *    that cites a source the tree has → `cited`, without one → `none`;
  * 3. otherwise null (a tree that knows the origin does not mark a fact without a step).
+ * Never a mark for a person the options shield, nor for a couple with one (OutputMarkOptions.shielded).
  */
 export function outputFactMark(data: MarkData, holder: FactHolder, fact: string, opts: OutputMarkOptions): FactMark | null {
+    if (markShielded(holder, opts.shielded)) return null;
     const r = factReliability(data, holder, fact, opts);
     if (r) return r;
     if (!opts.treeHasSources || treeKnowsOrigin(data, opts) || !factHasValue(holder, fact)) return null;
@@ -348,7 +363,7 @@ export interface PersonOriginSummary {
  * `reliability.originMixed` and marks at the facts).
  */
 export function personOriginSummary(data: MarkData, person: Person,
-    opts: ReliabilityOptions & Partial<Pick<OutputMarkOptions, 'treeHasSources'>>): PersonOriginSummary {
+    opts: ReliabilityOptions & Partial<Pick<OutputMarkOptions, 'treeHasSources' | 'shielded'>>): PersonOriginSummary {
     const facts: PersonFactOrigin[] = [];
     const shown: (FactMark | null)[] = [];
     const openConflicts = (person.research?.conflicts ?? []).filter(c => c.status === 'open' && c.kind);
