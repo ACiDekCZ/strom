@@ -34,13 +34,14 @@ import { foldText, KnownStreets } from '../streets.js';
 import { stampedGeo } from '../place-find.js';
 import { fixText, STREET_PLACES_FIX } from '../research-fixes.js';
 import { researchDevice, researchHere } from './research-ui.js';
-import { researchActionLabel } from './research-open-mark.js';
+import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { researchLinkMark } from '../research-link.js';
 import { SettingsManager } from '../settings.js';
 import { scopePersonIds as mapScopePersonIds } from '../view-scope.js';
 import { selectionIds } from './view-selection-ui.js';
 import {
-    placeStateBadge, placeStateMatches, placeStateRank, placeStateSummary, type PlaceIdentity,
+    placeStateBadge, placeStateMatches, placeStateRank, placeStateSummary, placeSureText, placeTurn,
+    type PlaceIdentity, type PlaceTurn,
 } from '../place-identity.js';
 import {
     checkFindingText, formatYearSpan, hasWhyHere, languageName, placeFormerLine, placeLocationLabel, placeRowActions, placeYearSpans,
@@ -239,7 +240,6 @@ export const placesManagerMethods = uiModule({
                     <h2>${m.placesTitle}</h2>
                     <button class="close-btn" id="places-close-x" aria-label="${strings.buttons.close}">&times;</button>
                 </div>
-                <p class="places-intro">${research.researchId ? d.introResearch : m.placesIntro}</p>
                 <div class="places-list">
                     ${this.renderPlacesList(places)}
                 </div>
@@ -273,10 +273,10 @@ export const placesManagerMethods = uiModule({
                     .map(([v, label]) => `<option value="${v}"${this.placesSort === v ? ' selected' : ''}>${this.escapeHtml(label)}</option>`).join('')}
             </select>`;
         modal.insertBefore(bar, modal.querySelector(':scope > .modal-content'));
-        // The summary with its state chips, the context line and the preview of a step for all.
+        // The steps "How a place gets onto the map", the summary with its chips and the preview of a step for all.
         const top = document.createElement('div');
         top.className = 'places-top';
-        top.innerHTML = `${managerFromMap ? this.placesScopeHtml() : ''}${this.placesSummaryHtml(summary)}<div class="places-context-host"></div><div class="places-bulk-host"></div>`;
+        top.innerHTML = `${managerFromMap ? this.placesScopeHtml() : ''}${this.placesStepsHtml(research.stepAccess, this.placesStepsOpenNow())}${this.placesSummaryHtml(summary)}<div class="places-bulk-host"></div>`;
         modal.insertBefore(top, modal.querySelector(':scope > .modal-content'));
         if (managerFromMap) this.bindPlacesScope(top);
         if (managerCanResearch) modal.insertAdjacentHTML('beforeend', this.placesSelbarHtml());
@@ -300,6 +300,7 @@ export const placesManagerMethods = uiModule({
             setQuery('');
             input.focus();
         };
+        this.bindPlacesSteps(top);
         this.bindPlacesSummary(top);
         this.refreshPlacesTop();
 
@@ -327,6 +328,11 @@ export const placesManagerMethods = uiModule({
         overlay.querySelectorAll<HTMLElement>('.place-row[data-key]:not(.place-row-same)').forEach(row => this.bindPlaceRow(row));
         overlay.querySelectorAll<HTMLElement>('.place-row-same').forEach(row => this.bindVariantRow(row));
         overlay.querySelectorAll<HTMLElement>('.place-group').forEach(group => this.bindPlaceGroup(group));
+        const listEl = overlay.querySelector<HTMLElement>('.places-list');
+        if (listEl) {
+            this.drawPlaceTurns(listEl);
+            this.bindPlacesTurns(listEl);
+        }
         this.bindPlacesSelection(modal);
         // History lines and the search texts last: they end in applyPlacesFilter.
         this.refreshPlacesHistoryRows();
@@ -696,18 +702,17 @@ export const placesManagerMethods = uiModule({
         const esc = (t: string): string => this.escapeHtml(t);
         const open = placesView.why.has(key);
         switch (action) {
-            case 'find': return `<button type="button" class="place-change place-find">${m.findOnMap}</button>`;
-            case 'findQuiet': return `<button type="button" class="place-change place-link-btn is-quiet">${m.findOnMap}</button>`;
-            case 'look': return `<button type="button" class="place-look is-research" title="${esc(r.lookTitle)}">${esc(r.look)}</button>`;
-            case 'lookAgain': return `<button type="button" class="place-look is-research" title="${esc(r.lookTitle)}">${esc(r.lookAgain)}</button>`;
+            case 'find': return `<button type="button" class="place-change place-find" data-run="1">${m.findOnMap}</button>`;
+            case 'findAgain': return `<button type="button" class="place-change place-find">${esc(d.findAgain)}</button>`;
+            case 'look': return `<button type="button" class="place-look is-research">${researchBridgeActionLabel(r.look, 'places-queue')}</button>`;
+            case 'lookAgain': return `<button type="button" class="place-look is-research">${researchBridgeActionLabel(r.lookAgain, 'places-queue')}</button>`;
             case 'unqueue': return `<button type="button" class="place-unqueue place-link-btn is-quiet">${esc(r.unqueue)}</button>`;
             case 'answer': return `<button type="button" class="place-answer">${esc(d.answer)}</button>`;
-            case 'why':
-            case 'whyQuiet': return `<button type="button" class="place-why-toggle place-link-btn${action === 'whyQuiet' ? ' is-quiet' : ''}"
-                aria-expanded="${open}">${esc(d.why)} ▾</button>`;
+            case 'why': return `<button type="button" class="place-why-toggle place-link-btn" aria-expanded="${open}">${esc(d.why)} ▾</button>`;
             case 'keep': return `<button type="button" class="place-keep">${esc(d.keep)}</button>`;
-            case 'change': return `<button type="button" class="place-change place-link-btn">${m.changePin}</button>`;
-            case 'check': return `<button type="button" class="place-check is-research">${esc(r.check)}</button>`;
+            case 'change': return `<button type="button" class="place-change place-link-btn">${esc(d.change)}</button>`;
+            case 'check': return `<button type="button" class="place-check is-research">${researchBridgeActionLabel(r.check, 'places-check')}</button>`;
+            case 'hand': return `<button type="button" class="place-hand-open place-link-btn"><span aria-hidden="true">✛</span> ${esc(d.hand)}</button>`;
             case 'remove': return `<button type="button" class="place-remove place-link-btn is-quiet">${m.removePin}</button>`;
         }
     },
@@ -739,6 +744,9 @@ export const placesManagerMethods = uiModule({
             const former = placeFormerLine(id, p.usage.display, lang);
             if (former) line = `<p class="place-pin-text place-former">${this.escapeHtml(former)}</p>`;
         }
+        // How sure the location is (§1): under its label, before the state's own sentence.
+        const sure = placeSureText(id, lang, geo);
+        if (sure) line = `<p class="place-pin-text place-sure">${this.escapeHtml(sure)}</p>${line}`;
         const actions = placeRowActions(id, { canResearch: managerCanResearch, hasGeo: !!geo, byTown: !!geo?.byTown });
         // Check: the location as it stands, on the small map among the tree's places, before Keep or Change.
         const checkMap = id.state === 'check' && !!geo;
@@ -748,7 +756,7 @@ export const placesManagerMethods = uiModule({
         return `
             <div class="place-pin${id.state === 'none' ? ' place-pin-none' : ''}" data-state="${id.state}">
                 <div class="place-pin-state">${badge}</div>
-                ${label ? `<span class="place-pin-label"><span class="place-pin-mark" aria-hidden="true">⌖</span> ${this.escapeHtml(label)}</span>` : ''}
+                ${label ? `<span class="place-pin-label">${this.escapeHtml(label)}</span>` : ''}
                 ${line}
                 ${acts.length ? `<span class="place-pin-acts">${acts.join('')}</span>` : ''}
                 ${mapOpen ? this.placeCheckMapHtml(label || p.usage.display) : ''}
@@ -821,7 +829,7 @@ export const placesManagerMethods = uiModule({
                             <button type="button" class="place-search-go">${m.search}</button>
                         </span>
                     </label>
-                    <div class="place-attach-note"><span class="place-attach-mark" aria-hidden="true">ⓘ</span><span>${m.attachOnly}</span></div>
+                    <p class="place-card-note place-search-who">${this.escapeHtml(strings.places.dialog.searchWho)}</p>
                     <div class="place-results"></div>
                 </div>
                 <div class="place-offer" hidden></div>
@@ -851,8 +859,14 @@ export const placesManagerMethods = uiModule({
             [...row.querySelectorAll<T>(`:scope > .place-line ${sel}`)];
         for (const change of own<HTMLButtonElement>('.place-change')) change.onclick = () => {
             search.hidden = false;
+            // "Find on the map" searches at once (§4); "Search differently" and "Change location" wait for another name.
+            if (change.dataset.run) { query.value = managerPlaceUsage(key)?.display ?? query.value; run(); return; }
             query.focus();
             query.select();
+        };
+        for (const b of own<HTMLButtonElement>('.place-hand-open')) b.onclick = () => {
+            search.hidden = false;
+            this.openPlaceByHand(key, row);
         };
         for (const b of own<HTMLButtonElement>('.place-remove')) b.onclick = () => this.removePlacePin(key);
         // A research step from the row (B147): its button works until the bridge answers, a refusal said under the row.
@@ -1162,6 +1176,40 @@ export const placesManagerMethods = uiModule({
             const el = 'group' in item ? groups.get(item.group.townKey) : rows.get(item.key);
             if (el) list.appendChild(el);
         }
+        this.drawPlaceTurns(list);
+        this.applyPlacesFilter();
+    },
+
+    /** Whose turn a top-level row or group is (§2): a group by its most pressing place; null without a state. */
+    placeItemTurn(el: HTMLElement): PlaceTurn | null {
+        const keys = el.classList.contains('place-group')
+            ? [...el.querySelectorAll<HTMLElement>('.place-group-head[data-key], .place-row-sub[data-key]:not(.place-row-same)')].map(r => r.dataset.key ?? '')
+            : [el.dataset.key ?? ''];
+        let best: PlaceIdentity | undefined;
+        for (const k of keys) {
+            const id = placesView.ids.get(k);
+            if (id && (!best || placeStateRank(id) < placeStateRank(best))) best = id;
+        }
+        return best ? placeTurn(best.state) : null;
+    },
+
+    /**
+     * The headings of the groups by whose turn it is (§2), only in the order
+     * "By state": before the first row of each turn, with the turn's count as
+     * the chips count it.
+     */
+    drawPlaceTurns(list: HTMLElement): void {
+        list.querySelectorAll(':scope > .places-turn').forEach(h => h.remove());
+        if (this.placesSort !== 'state') return;
+        const counted = this.placesCountedIds();
+        const summary = placeStateSummary(counted);
+        let last: PlaceTurn | null = null;
+        for (const el of [...list.querySelectorAll<HTMLElement>(':scope > .place-row[data-key], :scope > .place-group')]) {
+            const turn = this.placeItemTurn(el);
+            if (!turn || turn === last) continue;
+            last = turn;
+            el.insertAdjacentHTML('beforebegin', this.placesTurnHtml(turn, summary[turn], counted.filter(id => placeTurn(id.state) === turn)));
+        }
     },
 
     /**
@@ -1240,6 +1288,14 @@ export const placesManagerMethods = uiModule({
                 caret.firstElementChild!.textContent = open ? '▾' : '▸';
             }
         }
+        // A heading stands only over rows shown under it.
+        for (const head of modal.querySelectorAll<HTMLElement>('.places-list > .places-turn')) {
+            let shown = false;
+            for (let el = head.nextElementSibling as HTMLElement | null; el && !el.classList.contains('places-turn'); el = el.nextElementSibling as HTMLElement | null) {
+                if (!el.hidden) { shown = true; break; }
+            }
+            head.hidden = !shown;
+        }
         const filtering = !!f.query.trim() || f.state !== 'all';
         const count = modal.querySelector('#places-filter-count');
         if (count) count.textContent = filtering ? strings.map.filterCount(found, all) : '';
@@ -1306,8 +1362,8 @@ export const placesManagerMethods = uiModule({
     },
 
     /** Attach a location found by the town and offer it for the town's other house places without one. */
-    attachPlaceByTown(key: string, geo: PlaceGeo, town: string): void {
-        DataManager.setPlaceGeos(new Map([[key, geo]]));
+    attachPlaceByTown(key: string, geo: PlaceGeo, town: string, description?: string): void {
+        DataManager.setPlaceGeos(new Map([[key, geo]]), description);
         pendingOffer = { key, town, others: otherUnplacedOfTown(town, key), geo };
         this.refreshPlacesManager(undefined, true);
     },

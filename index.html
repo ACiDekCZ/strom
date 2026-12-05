@@ -6885,7 +6885,46 @@
         .modal.modal--lg.places-modal { width: 860px; max-width: min(860px, 94vw); }
         /* Rename, split and "use for the others" answer with a toast and its Undo: above the dialog's overlay (200). */
         body:has(#places-modal) .toast:not([data-kind="materials"]) { z-index: 250; }
-        .places-intro { margin: 4px 0 6px; font-size: 13px; color: var(--text-light); line-height: 1.5; }
+        /* How a place gets onto the map (DEV mista-dohledani §3): numbered quiet lines, no frame. */
+        .places-steps-box { margin: 4px 0 8px; }
+        .places-modal button.places-steps-toggle {
+            min-height: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600;
+            color: var(--text-light); text-align: left; white-space: normal; cursor: pointer;
+        }
+        .places-steps { margin: 6px 0 0; padding: 0; list-style: none; counter-reset: pstep; display: flex; flex-direction: column; gap: 4px; }
+        .places-steps[hidden] { display: none; }
+        .places-steps > li {
+            counter-increment: pstep; display: grid; grid-template-columns: 14px 16px minmax(0, 1fr); gap: 0 6px; align-items: baseline;
+            font-size: 13px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere;
+        }
+        .places-steps > li::before { content: counter(pstep); font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+        .places-step-g { font-weight: 700; color: var(--text-muted); text-align: center; }
+        .places-step-g .research-ai-badge { margin-left: 0; }
+        .places-steps--empty { gap: 10px; margin: 4px 0 6px; }
+        .places-steps--empty > li { color: var(--text); }
+        .places-step-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+        .places-step-body .place-near { align-self: stretch; }
+        .place-empty-next { margin: 0; font-size: 13px; color: var(--text-light); }
+        .place-search-who { margin: 0; }
+        .place-none-fits-line { margin: 0; font-size: 13px; color: var(--text-light); }
+        /* The groups of the list by whose turn it is (§2). */
+        .places-turn { padding: 14px 0 2px; }
+        .places-turn:first-child { padding-top: 4px; }
+        .places-turn[hidden] { display: none; }
+        .places-turn-head {
+            margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text);
+            overflow-wrap: anywhere;
+        }
+        .places-turn-n { margin-left: 4px; letter-spacing: 0; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .places-turn-sub {
+            display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 2px 0 0;
+            font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere;
+        }
+        .places-modal button.places-turn-act {
+            min-height: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+            color: var(--primary-dark); text-align: left; white-space: normal;
+        }
+        .places-modal button.places-turn-act.is-research { color: var(--research); }
         .places-list { display: flex; flex-direction: column; }
         /* Footer: housekeeping (clean orphans) on the left, Close on the right. */
         .modal .places-footer { justify-content: space-between; flex-wrap: wrap; }
@@ -6966,7 +7005,6 @@
         }
         .place-pin-none { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
         .place-pin-label { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-        .place-pin-mark { color: var(--primary-dark); }
                 .place-nearest { font-size: 12px; line-height: 1.4; color: var(--text-light); }
         /* Place identification (spec 034): the state badge and the origin badge, anywhere a place is shown. */
         .place-state, .place-origin {
@@ -6989,17 +7027,22 @@
         .place-state[data-state="check"] { background: var(--warn-soft); color: var(--warn-text); border: 1.5px solid var(--warn-text); }
         .place-state[data-state="verified"] { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary); }
         .place-state[data-state="town"] { background: var(--primary-soft); color: var(--primary-dark); }
+        .place-state[data-state="placed"] { background: var(--surface); color: var(--text); border-color: var(--border); }
+        .place-state[data-state="missed"] { background: var(--surface); color: var(--text); border: 1px dashed var(--text-faint); }
         .place-origin[data-origin="research"] { background: var(--research-soft); color: var(--research); }
         .place-origin[data-origin="hand"] { background: var(--surface-2); color: var(--text); }
         .place-origin[data-origin="map"] { background: var(--primary-soft); color: var(--primary-dark); }
         .place-origin[data-origin="other"] { background: var(--surface-2); color: var(--text); }
+        .place-origin[data-origin="pick"] { background: var(--primary-soft); color: var(--primary-dark); }
+        .place-origin[data-origin="decided"] { background: var(--research-soft); color: var(--research); }
+        .place-origin[data-origin="unknown"] { background: var(--surface-2); color: var(--text-light); font-weight: 500; }
         .place-pin-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
         .place-pin-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
         .place-pin-text { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .place-pin-text[data-tone="warn"] { color: var(--warn-text); }
         .place-pin[data-state="check"] { border: 1px solid var(--warn-line); background: var(--surface); }
         .place-pin[data-state="confirm"] { border: 1px solid var(--warn-line); }
-        .place-pin[data-state="queued"], .place-pin[data-state="running"] { background: var(--research-soft); }
+        .place-pin[data-state="queued"], .place-pin[data-state="running"] { background: var(--surface-2); }
         /* The research's steps: the research's colour, never the app's primary. */
         .places-modal button.place-look, .places-modal button.place-check {
             min-height: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600;
@@ -7067,9 +7110,9 @@
             border-radius: var(--sel-r); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
         }
         .places-chip-icon { font-weight: 700; color: var(--text-light); }
-        .places-chip[data-filter="check"] .places-chip-icon, .places-chip[data-filter="confirm"] .places-chip-icon { color: var(--warn-text); }
+        .places-chip[data-filter="decide"] .places-chip-icon { color: var(--warn-text); }
         .places-chip[data-filter="research"] .places-chip-icon { color: var(--research); }
-        .places-chip[data-filter="map"] .places-chip-icon { color: var(--primary-dark); }
+        .places-chip[data-filter="done"] .places-chip-icon { color: var(--primary-dark); }
         .places-chip-n { font-weight: 600; color: var(--text-light); }
         .places-modal button.places-select-btn, .places-modal button.places-more-btn {
             flex: none; min-height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--sel-r);
@@ -7090,20 +7133,9 @@
         .places-more-item.is-research .places-more-title { color: var(--research); font-weight: 600; }
         .places-more-sub { font-size: 12px; line-height: 1.4; color: var(--text-light); }
         .places-more-sep { height: 1px; margin: 4px 6px; background: var(--divider); }
-        .places-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; line-height: 1.45; }
-        .places-context-icon { font-weight: 700; color: var(--text-light); }
-        .places-context-icon[data-tone="warn"] { color: var(--warn-text); }
-        .places-context-icon[data-tone="research"] { color: var(--research); }
-        .places-context-icon[data-tone="faint"] { color: var(--text-faint); }
-        .places-context-text { flex: 1 1 240px; min-width: 0; color: var(--text-light); overflow-wrap: anywhere; }
-        .places-modal button.places-context-act {
-            min-height: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
-            color: var(--primary-dark); text-align: left; white-space: normal;
-        }
-        .places-modal button.places-context-act.is-research { color: var(--research); }
         .places-bulk {
-            display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-lg);
-            border: 1px solid var(--research-line); background: var(--research-soft);
+            display: flex; flex-direction: column; gap: 8px; padding: 12px 0 4px;
+            border: 0; border-top: 1px solid var(--divider); border-radius: 0; background: none;
         }
         .places-bulk p { margin: 0; }
         .places-bulk-head { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -7172,11 +7204,6 @@
         .place-search-row { display: flex; gap: 8px; min-width: 0; }
         .place-search-row .place-query { flex: 1 1 auto; }
         .places-modal button.place-search-go { flex: none; height: 36px; padding: 0 14px; font-size: 13.5px; font-weight: 600; }
-        .place-attach-note {
-            display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px;
-            background: var(--primary-soft); color: var(--primary-dark); font-size: 13px; line-height: 1.45;
-        }
-        .place-attach-mark { font-weight: 700; }
         .place-results { display: flex; flex-direction: column; }
         .places-modal button.place-candidate {
             display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; width: 100%; min-width: 0;
@@ -7520,7 +7547,7 @@
             .places-modal button.place-find:hover { background: var(--primary-soft); }
             .places-modal button.places-more-btn:hover, .places-modal button.places-more-item:not(:disabled):hover { background: var(--surface-2); }
             .places-modal button.place-look:hover, .places-modal button.place-check:hover,
-            .places-modal button.places-context-act:hover { text-decoration: underline; }
+            .places-modal button.places-turn-act:hover, .places-modal button.places-steps-toggle:hover { text-decoration: underline; }
         }
         .map-popup-fix {
             width: 100%;
@@ -7554,7 +7581,7 @@
             .modal select.places-sort { max-width: 45%; }
             /* Nothing to clean: no stacked disabled button over Close. */
             .modal .places-footer .places-clean-orphans:disabled { display: none; }
-            .places-intro { display: none; }
+            .places-steps > li { font-size: 12.5px; }
             .places-top { padding: 8px 16px 10px; }
             .places-selbar { padding: 12px 16px; }
             .places-selbar-count { flex: 1 0 100%; }
@@ -7574,20 +7601,20 @@
             .places-modal > .modal-header h2 { font-size: 16px; }
             .places-bar { padding: 4px 16px; }
             .place-row { padding: 8px 0; gap: 6px; }
-            .places-intro { display: none; }
-            /* The summary and the context sentence share one line that scrolls sideways. */
+            /* The folded steps and the summary share one line that scrolls sideways. */
             .places-top {
                 flex-direction: row; align-items: center; gap: 12px; padding: 4px 16px;
                 overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
             }
             .places-top::-webkit-scrollbar { display: none; }
-            .places-top > .places-summary, .places-top > .places-context-host { flex: none; }
+            .places-top > .places-summary, .places-top > .places-steps-box { flex: none; }
+            .places-top > .places-steps-box { margin: 0; }
+            .places-modal .places-top button.places-steps-toggle { white-space: nowrap; }
             .places-top .places-chips { flex-wrap: nowrap; overflow: visible; }
-            .places-top .places-context { flex-wrap: nowrap; white-space: nowrap; }
-            .places-top .places-context-text { flex: none; overflow-wrap: normal; }
-            .places-top > .places-bulk-host:empty, .places-top > .places-context-host:empty { display: none; }
-            /* An open ⋯ menu or a preview of a step for all needs the room below: back to a column. */
-            .places-top:has(.places-more:not([hidden])), .places-top:has(> .places-bulk-host:not(:empty)) {
+            .places-top > .places-bulk-host:empty { display: none; }
+            /* An open ⋯ menu, opened steps or a preview of a step for all need the room below: back to a column. */
+            .places-top:has(.places-more:not([hidden])), .places-top:has(> .places-bulk-host:not(:empty)),
+            .places-top:has(.places-steps:not([hidden])) {
                 flex-direction: column; align-items: stretch; overflow: visible;
             }
             .modal .places-footer { padding: 4px 16px; }
@@ -7611,7 +7638,8 @@
             .places-modal input.place-near-town { height: 44px; font-size: 16px; }
             .places-modal .place-hand-zoom button { width: 44px; height: 44px; }
             .places-modal button.places-chip, .places-modal button.places-select-btn, .places-modal button.places-more-btn,
-            .places-modal button.places-context-act, .places-modal button.places-more-item { min-height: 44px; }
+            .places-modal button.places-turn-act, .places-modal button.places-more-item,
+            .places-modal button.places-steps-toggle, .places-modal button.place-pin-open { min-height: 44px; }
             .places-modal button.places-more-btn { min-width: 44px; }
             .places-modal button.place-look, .places-modal button.place-check, .places-modal button.place-answer,
             .places-modal button.place-keep, .places-modal .places-selbar button, .places-modal button.places-bulk-go,

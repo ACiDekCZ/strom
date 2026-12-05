@@ -16,8 +16,10 @@
  * (or moved with the arrow keys) under the cross and the cross is described
  * by the tree's nearest place.
  *
- * Every location written here says who put it there: a pick, a town nearby
- * and a cross are `hand`, the app's own fallback to a town is `map`.
+ * Every location written here says who put it there (DEV mista-dohledani
+ * D1): a result picked and a town nearby are `pick`, the cross is `hand`,
+ * the app's own fallback to a town is `map`. A name the map does not know is
+ * kept as "Not found by the map" (D2).
  */
 
 import { DataManager } from '../data.js';
@@ -38,6 +40,7 @@ import { loadMapTile, mapTilesBlocked, mapTilesFailedIn, onMapTilesChange, relea
 import { managerKnownStreets, managerPlaceUsage, managerResearchActions } from './places-manager-ui.js';
 import { placesView, PLACES_STEP_MS } from './places-identify-ui.js';
 import { runBusy, serviceFailText } from './busy.js';
+import { researchBridgeActionLabel } from './research-open-mark.js';
 import { uiModule } from './module.js';
 
 /** The small map beside the results (CSS px; on a phone it takes the panel's width). */
@@ -216,6 +219,8 @@ export const placesFindMethods = uiModule({
         const tree = this.placeFindTree(key);
         const also2 = otherForms(forms, text);
         if (found.length === 0) {
+            // Kept in the tree (D2): the place stands "Not found by the map" after a reload too.
+            DataManager.markPlacesMissed([key], DATE_NOW().toISOString().slice(0, 10), new Map([[key, forms]]));
             const show = (): void => this.renderPlaceFindEmpty(key, text, also2, row);
             lastFind.set(row, show);
             show();
@@ -247,7 +252,7 @@ export const placesFindMethods = uiModule({
                         ${t.sub ? `<span class="place-candidate-sub">${esc(t.sub)}</span>` : ''}
                         ${t.distance || r.near || t.foundAs ? `<span class="place-result-km">${[
                             t.distance ? `<span>${esc(t.distance)}</span>` : '',
-                            r.near && !r.warnings.length ? `<span class="place-result-near">⌖ ${esc(d.near)}</span>` : '',
+                            r.near && !r.warnings.length ? `<span class="place-result-near">${esc(d.near)}</span>` : '',
                             t.foundAs ? `<em class="place-result-as">${esc(t.foundAs)}</em>` : '',
                         ].join('')}</span>` : ''}
                         ${t.warning ? `<span class="place-result-warn">! ${esc(t.warning)}</span>` : ''}
@@ -270,7 +275,7 @@ export const placesFindMethods = uiModule({
         results.innerHTML = `
             <div class="place-found">
                 ${tried}
-                <button type="button" class="link place-mini-toggle" aria-expanded="false">⌖ ${esc(d.showOnMap)}</button>
+                <button type="button" class="link place-mini-toggle" aria-expanded="false">${esc(d.showOnMap)}</button>
                 <div class="place-found-body">
                     <div class="place-found-list">${rows}${legend}</div>
                     <div class="place-mini" role="group" aria-label="${esc(d.miniLabel)}">
@@ -279,7 +284,7 @@ export const placesFindMethods = uiModule({
                         ${fold ? `<span class="place-mini-legend"><span class="place-mini-away is-legend" aria-hidden="true"></span>${esc(d.miniAway)}</span>` : ''}
                     </div>
                 </div>
-                <button type="button" class="link place-none-fits">${esc(d.noneFits)}</button>
+                <p class="place-none-fits-line">${esc(d.noneFits)} <button type="button" class="link place-none-fits">✛ ${esc(d.pinBtn)}</button></p>
             </div>`;
         results.querySelectorAll<HTMLButtonElement>('.place-result').forEach(btn => {
             btn.onclick = () => this.pickPlaceResult(key, list[Number(btn.dataset.index)]!);
@@ -293,7 +298,7 @@ export const placesFindMethods = uiModule({
             const open = !found.classList.contains('is-map-open');
             found.classList.toggle('is-map-open', open);
             toggle.setAttribute('aria-expanded', String(open));
-            toggle.textContent = `⌖ ${open ? d.hideMap : d.showOnMap}`;
+            toggle.textContent = open ? d.hideMap : d.showOnMap;
             if (open) this.drawPlaceMini(mini, key, list, tree);
         };
         (results.querySelector('.place-none-fits') as HTMLButtonElement).onclick = () => this.openPlaceByHand(key, row);
@@ -348,7 +353,7 @@ export const placesFindMethods = uiModule({
     /** Check: "Show on the map" beside Keep / Change (only for a place with a location). */
     placeCheckMapToggleHtml(open: boolean): string {
         const d = strings.places.dialog;
-        return `<button type="button" class="place-checkmap-toggle place-link-btn" aria-expanded="${open}">⌖ ${this.escapeHtml(open ? d.hideMap : d.showOnMap)}</button>`;
+        return `<button type="button" class="place-checkmap-toggle place-link-btn" aria-expanded="${open}">${this.escapeHtml(open ? d.hideMap : d.showOnMap)}</button>`;
     },
 
     /** Check: the small map of the location as it stands (drawn once laid out), the point named in its legend. */
@@ -374,10 +379,10 @@ export const placesFindMethods = uiModule({
         if (open) placesView.checkMap.add(key);
         else placesView.checkMap.delete(key);
         toggle.setAttribute('aria-expanded', String(open));
-        toggle.textContent = `⌖ ${open ? d.hideMap : d.showOnMap}`;
+        toggle.textContent = open ? d.hideMap : d.showOnMap;
         pin.querySelector('.place-check-map')?.remove();
         if (!open) return;
-        const label = pin.querySelector('.place-pin-label')?.textContent?.replace('⌖', '').trim() || managerPlaceUsage(key)?.display || '';
+        const label = pin.querySelector('.place-pin-label')?.textContent?.trim() || managerPlaceUsage(key)?.display || '';
         pin.insertAdjacentHTML('beforeend', this.placeCheckMapHtml(label));
         this.drawPlaceCheckMap(pin.querySelector('.place-check-map .place-mini-map') as HTMLElement, key);
     },
@@ -399,21 +404,23 @@ export const placesFindMethods = uiModule({
     },
 
     /**
-     * A result picked: its location, put there by hand. A town for a place
-     * with a house stands "by the town". A result the check warned about was
+     * A result picked: its location, "Picked from the map" (D1). A town for a
+     * place with a house stands "by the town". A result the check warned about was
      * picked knowingly: its warning is answered (no Check mark).
      */
     pickPlaceResult(key: string, r: FindResult): void {
         const c = r.candidate;
-        const geo = stampedGeo(c.geo, 'hand', { keep: r.warnings.length > 0, now: DATE_NOW() });
+        const geo = stampedGeo(c.geo, 'pick', { keep: r.warnings.length > 0, now: DATE_NOW() });
         const usage = managerPlaceUsage(key);
+        // Undo says what was picked (§4): "picked from the map: Horní Lhota".
+        const undo = strings.places.dialog.picked(usage?.display ?? r.name);
         const parsed = c.settlement && usage ? townOfPlace(usage.display, managerKnownStreets()) : null;
         if (parsed) {
-            this.attachPlaceByTown(key, { ...geo, byTown: parsed.town }, parsed.town);
+            this.attachPlaceByTown(key, { ...geo, byTown: parsed.town }, parsed.town, undo);
             return;
         }
         // An exact point: no longer "by the town".
-        DataManager.setPlaceGeos(new Map([[key, geo]]));
+        DataManager.setPlaceGeos(new Map([[key, geo]]), undo);
         this.showToast(strings.map.matched(c.geo.label ?? r.name));
         this.refreshPlacesManager();
     },
@@ -429,40 +436,51 @@ export const placesFindMethods = uiModule({
         };
     },
 
-    /** Nothing found: what was asked, a town nearby, placing by hand and the research's way. */
+    /**
+     * Nothing found: what was asked, then the other ways in the order of the
+     * steps (§3, §5): the map differently (another name, a town nearby), the
+     * research (only with its actions here), a person by hand. A tree without
+     * a research keeps its one mention of it under them (§9).
+     */
     renderPlaceFindEmpty(key: string, query: string, also: readonly string[], row: HTMLElement): void {
         const results = row.querySelector('.place-results') as HTMLElement;
         const d = strings.places.dialog;
         const esc = (s: string): string => this.escapeHtml(s);
         const researchId = this.placesResearchContext().researchId;
-        let research = '';
-        if (managerResearchActions()) {
-            research = `
-                <div class="place-empty-research">
-                    <button type="button" class="place-empty-look">${esc(strings.places.research.look)}</button>
-                    <p class="place-card-note">${esc(d.twoWays)}</p>
-                </div>`;
-        } else if (!researchId) {
-            // A tree without a research: its one mention (§10).
-            research = `
+        const ai = `<span class="research-open-sr">${esc(`, ${strings.research.aiBadge}`)}</span>`
+            + `<span class="research-ai-badge" aria-hidden="true">${esc(strings.research.aiBadge)}</span>`;
+        const step = (glyph: string, body: string): string =>
+            `<li><span class="places-step-g" aria-hidden="true">${glyph}</span><div class="places-step-body">${body}</div></li>`;
+        const research = managerResearchActions() ? step(ai, `
+                    <span>${esc(d.emptyResearch)}</span>
+                    <button type="button" class="place-empty-look">${researchBridgeActionLabel(strings.places.research.look, 'places-queue')}</button>`) : '';
+        // A tree without a research: its one mention (§9).
+        const mention = researchId ? '' : `
                 <p class="place-empty-research place-card-note">${esc(d.resLine)}
                     <button type="button" class="link place-empty-more">${esc(d.resMore)} ›</button></p>`;
-        }
         results.innerHTML = `
             <div class="place-empty">
                 <p class="place-empty-head">${esc(d.emptyHead(query, [...also]))}</p>
-                <button type="button" class="place-search-other">${esc(strings.busy.searchOther)}</button>
-                <div class="place-near">
-                    <label class="place-field-label">${esc(d.nearTown)}
-                        <span class="place-search-row">
-                            <input type="text" class="place-near-town" placeholder="${esc(d.nearTownPh)}" autocomplete="off" spellcheck="false">
-                            <button type="button" class="place-near-go">${esc(strings.map.search)}</button>
-                        </span>
-                    </label>
-                    <p class="place-card-note place-near-note">${esc(d.nearNote)}</p>
-                </div>
-                <div class="place-card-buttons"><button type="button" class="secondary place-pin-open">✛ ${esc(d.pinBtn)}</button></div>
+                <p class="place-empty-next">${esc(d.emptyNext)}</p>
+                <ol class="places-steps places-steps--empty">
+                ${step('⌖', `
+                    <span>${esc(d.emptyMap)}</span>
+                    <button type="button" class="place-search-other">${esc(d.findAgain)}</button>
+                    <div class="place-near">
+                        <label class="place-field-label">${esc(d.nearTown)}
+                            <span class="place-search-row">
+                                <input type="text" class="place-near-town" placeholder="${esc(d.nearTownPh)}" autocomplete="off" spellcheck="false">
+                                <button type="button" class="place-near-go">${esc(strings.map.search)}</button>
+                            </span>
+                        </label>
+                        <p class="place-card-note place-near-note">${esc(d.nearNote)}</p>
+                    </div>`)}
                 ${research}
+                ${step('✛', `
+                    <span>${esc(d.emptyHand)}</span>
+                    <button type="button" class="secondary place-pin-open">✛ ${esc(d.pinBtn)}</button>`)}
+                </ol>
+                ${mention}
             </div>`;
         const input = results.querySelector('.place-near-town') as HTMLInputElement;
         const run = (): void => { void this.attachNearTown(key, input.value, row); };
@@ -515,7 +533,8 @@ export const placesFindMethods = uiModule({
             return;
         }
         const by = geo.byTown ?? name;
-        this.attachPlaceByTown(key, stampedGeo({ ...geo, byTown: by }, 'hand', { now: DATE_NOW() }), by);
+        const display = managerPlaceUsage(key)?.display ?? name;
+        this.attachPlaceByTown(key, stampedGeo({ ...geo, byTown: by }, 'pick', { now: DATE_NOW() }), by, strings.places.dialog.picked(display));
     },
 
     /**

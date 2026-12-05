@@ -1,14 +1,14 @@
 /**
  * The Places dialog's rules (spec 034 §1–§5), without the DOM: which actions
- * a row offers in each state, which places a bulk step takes, the context
- * line over the list, the years a place was used in, the texts of the app's
- * own check and the rows of "Why here". The dialog (ui/places-manager-ui.ts)
+ * a row offers in each state, which places a bulk step takes, the years a place was used in, the texts of the app's
+ * own check, the rows of "Why here" and when the steps "How a place gets
+ * onto the map" stand open. The dialog (ui/places-manager-ui.ts)
  * only draws what these say.
  */
 
 import type { PlaceGeo, PlaceRecordName, StromData } from './types.js';
 import type { CheckFinding } from './place-check.js';
-import { isPersonOrigin, type PlaceIdentity, type PlaceOrigin, type PlaceStateFilter, type PlaceStateSummary } from './place-identity.js';
+import { formatPlaceDate, isPersonOrigin, type PlaceIdentity, type PlaceOrigin } from './place-identity.js';
 import type { PlacesResearchAccess } from './places-bridge.js';
 import type { PlaceMemberTag, PlaceVariantGroup } from './place-groups.js';
 import { forEachPlaceFact, placeKey } from './places.js';
@@ -19,14 +19,18 @@ import { getStringsForLang, type Language } from './strings.js';
 // ==================== ROW ACTIONS ====================
 
 /**
- * What a row's state frame offers:
- * find / findQuiet: Find on the map (a button / a muted link); look / lookAgain: Look up;
- * unqueue: Remove from the queue; answer: Answer in Waiting; why / whyQuiet: Why here ▾;
- * keep: Keep (a check mark); change: Change (the search); check: Check; remove: Remove.
+ * What a row's state frame offers (DEV mista-dohledani §2, §4): one verb per
+ * way — "Find" is the map's, "Look up" and "Check" the research's, "Place",
+ * "Keep" and "Change" a person's.
+ * find: Find on the map; findAgain: Search differently (the map, another name);
+ * look / lookAgain: Look up in the research; unqueue: Remove from the queue;
+ * answer: Answer in Waiting; why: Why here ▾; keep: Keep; change: Change
+ * location (the search); check: Check in the research; hand: Place by hand;
+ * remove: Remove.
  */
 export type PlaceRowAction =
-    | 'find' | 'findQuiet' | 'look' | 'lookAgain' | 'unqueue' | 'answer'
-    | 'why' | 'whyQuiet' | 'keep' | 'change' | 'check' | 'remove';
+    | 'find' | 'findAgain' | 'look' | 'lookAgain' | 'unqueue' | 'answer'
+    | 'why' | 'keep' | 'change' | 'check' | 'hand' | 'remove';
 
 export interface RowActionContext {
     /** The research's actions go (placesResearchContext().canResearch). */
@@ -41,14 +45,14 @@ export interface RowActionContext {
 export function placeRowActions(id: PlaceIdentity, ctx: RowActionContext): PlaceRowAction[] {
     const res = ctx.canResearch;
     switch (id.state) {
-        case 'none':
-        case 'missed': return res ? ['find', 'look'] : ['find'];
+        case 'none': return res ? ['find', 'look'] : ['find'];
+        case 'missed': return res ? ['findAgain', 'look', 'hand'] : ['findAgain', 'hand'];
         case 'queued': return res ? ['unqueue'] : [];
         case 'running': return [];
-        case 'confirm': return ['answer', 'findQuiet'];
-        case 'undet': return res ? ['why', 'lookAgain', 'findQuiet'] : ['why', 'findQuiet'];
-        case 'check': return res ? ['keep', 'change', 'check', 'whyQuiet'] : ['keep', 'change', 'whyQuiet'];
-        case 'town': return res ? ['change', 'look'] : ['change'];
+        case 'confirm': return ['answer'];
+        case 'undet': return res ? ['why', 'lookAgain', 'find', 'hand'] : ['why', 'find', 'hand'];
+        case 'check': return res ? ['keep', 'change', 'check', 'why'] : ['keep', 'change', 'why'];
+        case 'town':
         case 'placed':
         case 'verified': {
             const out: PlaceRowAction[] = ['why', 'change'];
@@ -61,17 +65,17 @@ export function placeRowActions(id: PlaceIdentity, ctx: RowActionContext): Place
 
 /** Can "Look up" take this place (a single row, a selection, the bulk step)? */
 export function canLookUp(id: PlaceIdentity): boolean {
-    return id.state === 'none' || id.state === 'undet' || id.state === 'town' || id.state === 'check';
+    return id.state === 'none' || id.state === 'missed' || id.state === 'undet' || id.state === 'town' || id.state === 'check';
 }
 
-/** Can "Check" take this place? Located, and not placed by hand. */
+/** Can "Check" take this place? Located, and not placed or picked by a person. */
 export function canCheck(id: PlaceIdentity): boolean {
-    return (id.state === 'placed' || id.state === 'verified' || id.state === 'check') && !isPersonOrigin(id.origin);
+    return (id.state === 'placed' || id.state === 'verified' || id.state === 'town' || id.state === 'check') && !isPersonOrigin(id.origin);
 }
 
 /** Does "Why here" have anything to say for this state? */
 export function hasWhyHere(id: PlaceIdentity): boolean {
-    return id.state === 'undet' || id.state === 'check' || id.state === 'placed' || id.state === 'verified';
+    return id.state === 'undet' || id.state === 'check' || id.state === 'placed' || id.state === 'verified' || id.state === 'town';
 }
 
 // ==================== SELECTION ====================
@@ -195,16 +199,38 @@ export function variantGroupView(o: VariantGroupFilterInput): VariantGroupFilter
     return { hidden: shown === 0 && !head, open: shown > 0, head: shown > 0 || head, members, more: false, found: shown + (head ? 1 : 0) };
 }
 
-// ==================== CONTEXT LINE ====================
+// ==================== STEPS (§3) ====================
 
-export type PlaceContextKind = 'elsewhere' | 'phone' | 'confirm' | 'none' | 'check' | 'queue' | 'old';
+/** The screen the steps are drawn on: a phone held sideways has no room for them. */
+export type PlacesStepsScreen = 'wide' | 'phone' | 'landscape';
 
-export interface PlaceContextInput {
-    access: PlacesResearchAccess;
-    filter: PlaceStateFilter;
-    summary: PlaceStateSummary;
-    /** Places queued in the research (not yet running). */
-    queued: number;
+export interface PlacesStepsInput {
+    /** Places counted in the summary, and those of them done (on the map). */
+    total: number;
+    done: number;
+    /** Places not looked up yet or not found by the map (`none`, `missed`). */
+    unlooked: number;
+    /** Places were never opened on this device. */
+    firstOpen: boolean;
+    /** The choice remembered on this device (null: none made). */
+    stored: boolean | null;
+    screen: PlacesStepsScreen;
+}
+
+/**
+ * Do the steps "How a place gets onto the map" stand open (DEV
+ * mista-dohledani §3, §10)? Folded on a phone held sideways; open the first
+ * time Places open; on a phone otherwise folded unless opened before; open
+ * while a place waits for anyone to look it up; folded when all is on the
+ * map; else as last chosen (open by default).
+ */
+export function placesStepsOpen(o: PlacesStepsInput): boolean {
+    if (o.screen === 'landscape') return false;
+    if (o.firstOpen) return true;
+    if (o.screen === 'phone') return o.stored === true;
+    if (o.unlooked > 0) return true;
+    if (o.total > 0 && o.done === o.total) return false;
+    return o.stored ?? true;
 }
 
 /**
@@ -219,22 +245,6 @@ export function placesOfferStep(armed: boolean, access: PlacesResearchAccess): '
     if (!armed) return 'idle';
     if (access === 'ok') return 'ask';
     return access === 'none' || access === 'old' ? 'drop' : 'wait';
-}
-
-/**
- * The one sentence over the list, by priority: another computer → phone →
- * the "To confirm" filter → "No location" (with the research here) → "Check"
- * → the queue. An old research says so only where a step of the research would be offered.
- */
-export function placeContextLine(o: PlaceContextInput): PlaceContextKind | null {
-    const can = o.access === 'ok';
-    if (o.access === 'elsewhere') return 'elsewhere';
-    if (o.access === 'phone') return 'phone';
-    if (o.filter === 'decide') return 'confirm';
-    if (o.filter === 'none' && can) return 'none';
-    if (o.filter === 'none' && o.access === 'old') return 'old';
-    if (can && o.queued > 0) return 'queue';
-    return null;
 }
 
 // ==================== YEARS ====================
@@ -382,7 +392,11 @@ export function placeWhyRows(id: PlaceIdentity, geo: PlaceGeo | undefined, lang:
     if (id.spellings?.length) out.push({ kind: 'form', label: d.dForm, text: id.spellings.map(n => n.name).join(' · ') });
     if (id.origin) {
         out.push({ kind: 'who', label: d.dWho, text: '', origin: id.origin, ...(id.at ? { at: id.at } : {}) });
-        if (id.origin === 'hand') out.push({ kind: 'who', label: '', text: d.whoHand, tone: 'muted' });
+        const whoText = id.origin === 'hand' ? d.whoHand
+            : id.origin === 'map' ? d.whoMap(geo?.townChoices ?? 0)
+            : id.origin === 'pick' ? getStringsForLang(lang).places.sure.pick(formatPlaceDate(id.at, lang))
+            : '';
+        if (whoText) out.push({ kind: 'who', label: '', text: whoText, tone: 'muted' });
     }
     const why = id.why ?? id.checkWhy;
     if (why) out.push({ kind: 'why', label: d.dWhy, text: why });

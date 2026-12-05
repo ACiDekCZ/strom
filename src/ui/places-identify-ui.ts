@@ -1,8 +1,9 @@
 /**
  * Place identification in the Places dialog (spec 034 §1–§5, §10): each
  * place's state from the tree, the app's own check and — with the research
- * on this computer — its live bridge; the summary with its state chips, the
- * context line, the research's steps (one place, a selection, all of them after a
+ * on this computer — its live bridge; the steps "How a place gets onto the
+ * map", the summary with its chips, the headings of the groups by whose turn
+ * it is, the research's steps (one place, a selection, all of them after a
  * preview) with their Undo, "Keep" on a check mark and "Why here".
  *
  * The dialog itself (rows, search, rename, split, towns) is
@@ -28,11 +29,15 @@ import { checkPlacesCached } from '../place-check.js';
 import { placeGeoHash } from '../place-records.js';
 import { patchResearchAutoState, researchAutoState, storedResearchWaiting } from '../research-device.js';
 import {
-    canCheck, canLookUp, groupCheckState, placeContextLine, placesOfferStep, placeWhyRows, selectionCounts,
+    canCheck, canLookUp, groupCheckState, placesOfferStep, placesStepsOpen, placeWhyRows, selectionCounts,
+    type PlacesStepsScreen,
 } from '../places-dialog.js';
 import { placeAliasMap, placeVariantGroups } from '../place-groups.js';
-import { researchLinkMark, type ResearchActionMark } from '../research-link.js';
-import { researchActionLabel, researchLinkFlags } from './research-open-mark.js';
+import { researchLinkMark } from '../research-link.js';
+import { researchActionLabel, researchBridgeActionLabel, researchLinkFlags } from './research-open-mark.js';
+import type { PlacesResearchAccess } from '../places-bridge.js';
+import type { PlaceTurn } from '../place-identity.js';
+import { isMobile, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
 import { uiModule } from './module.js';
 import { helpMark } from './help-mark.js';
 import { runBusy, type BusyCtl, type BusyEnd } from './busy.js';
@@ -107,6 +112,21 @@ export const placesView = {
     /** Rows in Check with their location shown on the small map. */
     checkMap: new Set<string>(),
 };
+
+/** The device's choice for the steps "How a place gets onto the map" (§3): never synced with the tree. */
+const STEPS_KEY = 'strom.places.stepsOpen';
+type StepsChoice = 'open' | 'closed' | 'seen';
+
+function readStepsChoice(): StepsChoice | null {
+    try {
+        const v = localStorage.getItem(STEPS_KEY);
+        return v === 'open' || v === 'closed' || v === 'seen' ? v : null;
+    } catch { return 'seen'; }
+}
+
+function writeStepsChoice(v: StepsChoice): void {
+    try { localStorage.setItem(STEPS_KEY, v); } catch { /* the rule decides next time */ }
+}
 
 /** A fresh open: no selection, menu, preview or open "Why here". */
 export function resetPlacesView(): void {
@@ -266,11 +286,11 @@ export const placesIdentifyMethods = uiModule({
                 title="${this.escapeHtml(d.more)}" aria-label="${this.escapeHtml(d.more)}"><span aria-hidden="true">⋯</span></button>
             <div class="places-more" role="menu"${placesView.menu ? '' : ' hidden'}>
                 <button type="button" role="menuitem" class="places-more-item is-research" data-bulk="look"${counts.offMap ? '' : ' disabled'}>
-                    <span class="places-more-title">${this.escapeHtml(r.lookAll(counts.offMap))}</span>
+                    <span class="places-more-title">${researchBridgeActionLabel(r.lookAll(counts.offMap), 'places-queue')}</span>
                     <span class="places-more-sub">${this.escapeHtml(d.menuLookSub)}</span>
                 </button>
                 <button type="button" role="menuitem" class="places-more-item is-research" data-bulk="check"${counts.placed ? '' : ' disabled'}>
-                    <span class="places-more-title">${this.escapeHtml(r.checkAll(counts.placed))}</span>
+                    <span class="places-more-title">${researchBridgeActionLabel(r.checkAll(counts.placed), 'places-check')}</span>
                     <span class="places-more-sub">${this.escapeHtml(d.menuCheckSub)}</span>
                 </button>
                 <span class="places-more-sep" role="separator"></span>
@@ -317,7 +337,7 @@ export const placesIdentifyMethods = uiModule({
             const r = strings.places.research;
             this.showToast(r.offer(n), OFFER_MS, {
                 kind: 'places-offer', closable: true, hold: true, notice: true,
-                action: { label: r.offerGo, run: () => this.openPlacesLookAll() },
+                action: { label: r.offerGo, run: () => this.openPlacesLookAll(), ai: true },
             });
         } finally {
             offerBusy = false;
@@ -348,33 +368,99 @@ export const placesIdentifyMethods = uiModule({
         return id && placesView.live?.researchId === id ? placesView.live.payload : null;
     },
 
-    /** The context line over the list (§1, §10), '' when there is nothing to say. */
-    placesContextHtml(summary: PlaceStateSummary): string {
+    /**
+     * The steps "How a place gets onto the map" (DEV mista-dohledani §3, §9)
+     * over the summary: the map, the research (with the research only), a
+     * person. Without the research here (another computer, a phone, an old
+     * research) step 2 carries the one sentence why its actions are not here.
+     */
+    placesStepsHtml(access: PlacesResearchAccess, open: boolean): string {
+        const t = strings.places.dialog.steps;
+        const ai = `<span class="research-open-sr">${this.escapeHtml(`, ${strings.research.aiBadge}`)}</span>`
+            + `<span class="research-ai-badge" aria-hidden="true">${this.escapeHtml(strings.research.aiBadge)}</span>`;
+        const step = (glyph: string, text: string, note = ''): string => `
+                <li><span class="places-step-g" aria-hidden="true">${glyph}</span><span>${this.escapeHtml(text)}${note ? ` <span class="places-step-note">${this.escapeHtml(note)}</span>` : ''}</span></li>`;
+        const note = access === 'old' ? t.old : access === 'phone' || access === 'elsewhere' ? t.away : '';
+        const steps = access === 'none'
+            ? step('⌖', t.map) + step('✛', t.handNoResearch)
+            : step('⌖', t.map) + step(ai, t.research, note) + step('✛', t.hand);
+        return `
+            <div class="places-steps-box">
+                <button type="button" class="places-steps-toggle" aria-expanded="${open}" aria-controls="places-steps">${this.escapeHtml(t.head)} <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>
+                <ol class="places-steps" id="places-steps"${open ? '' : ' hidden'}>${steps}
+                </ol>
+            </div>`;
+    },
+
+    /** Are the steps open now (the rule of §3 with the device's choice)? Marks Places as opened on this device. */
+    placesStepsOpenNow(): boolean {
+        const raw = readStepsChoice();
+        const counted = this.placesCountedIds();
+        const summary = placeStateSummary(counted);
+        const screen: PlacesStepsScreen = window.matchMedia?.(MQ_PHONE_LANDSCAPE).matches ? 'landscape' : isMobile() ? 'phone' : 'wide';
+        const open = placesStepsOpen({
+            total: summary.total, done: summary.done,
+            unlooked: counted.filter(id => id.state === 'none' || id.state === 'missed').length,
+            firstOpen: raw === null, stored: raw === 'open' ? true : raw === 'closed' ? false : null, screen,
+        });
+        if (raw === null) writeStepsChoice('seen');
+        return open;
+    },
+
+    /** Wire the steps' toggle; the choice is kept on this device only (never synced). */
+    bindPlacesSteps(top: HTMLElement): void {
+        const btn = top.querySelector<HTMLButtonElement>('.places-steps-toggle');
+        const list = top.querySelector<HTMLElement>('.places-steps');
+        if (!btn || !list) return;
+        btn.onclick = () => {
+            const open = list.hidden;
+            list.hidden = !open;
+            btn.setAttribute('aria-expanded', String(open));
+            const arrow = btn.querySelector('span');
+            if (arrow) arrow.textContent = open ? '▴' : '▾';
+            writeStepsChoice(open ? 'open' : 'closed');
+        };
+    },
+
+    /**
+     * A group's heading in the list sorted by state (§2): whose turn it is,
+     * the count, and the sentence under it — with "Handle in Waiting (N) ›"
+     * for the places to confirm and "Run now" for the research's queue.
+     */
+    placesTurnHtml(turn: PlaceTurn, n: number, ids: readonly PlaceIdentity[]): string {
         const d = strings.places.dialog;
         const r = strings.places.research;
-        const ctx = this.placesResearchContext();
-        const queued = this.placesCountedIds().filter(id => id.state === 'queued').length;
-        const kind = placeContextLine({ access: ctx.stepAccess, filter: this.placesFilter.state, summary, queued });
-        if (!kind) return '';
-        const counts = bulkCounts(this.placesCountedIds(), this.placesLivePayload());
-        // An action of the research carries its group's mark (Run now: the terminal and the agent); the bridge's steps none.
-        const line = (icon: string, tone: string, text: string, act?: { label: string; cls: string; title?: string; mark?: ResearchActionMark }): string => `
-            <div class="places-context" data-context="${kind}">
-                <span class="places-context-icon ${placeGlyphClass(icon)}" data-tone="${tone}" aria-hidden="true">${icon}</span>
-                <span class="places-context-text">${this.escapeHtml(text)}</span>
-                ${act ? `<button type="button" class="places-context-act ${act.cls}"${act.title ? ` title="${this.escapeHtml(act.title)}"` : ''}>${researchActionLabel(act.label, act.mark ?? 'none')}</button>` : ''}
-            </div>`;
-        switch (kind) {
-            case 'elsewhere': return line('ⓘ', 'muted', this.placesResearchNote('elsewhere'));
-            case 'phone': return line('ⓘ', 'muted', d.phoneLine);
-            case 'old': return line('ⓘ', 'muted', r.oldResearch);
-            case 'confirm': return line('?', 'warn', d.ctxConfirm, { label: d.openWaiting(this.placesCountedIds().filter(id => id.state === 'confirm').length), cls: 'is-primary' });
-            case 'none': return line('○', 'faint', d.ctxNone(summary.none), { label: r.lookAll(counts.offMap), cls: 'is-research' });
-            case 'check': return line('!', 'warn', d.ctxCheck,
-                ctx.canResearch ? { label: r.checkAll(counts.placed), cls: 'is-research' } : undefined);
-            case 'queue': return line('◌', 'research', r.queueNote(queued),
-                this.placesRunLink() ? { label: r.runNow, cls: 'is-research', title: r.runNowTitle, mark: researchLinkMark('places') } : undefined);
+        let sub = '';
+        if (turn === 'decide') {
+            const confirm = ids.filter(id => id.state === 'confirm').length;
+            sub = `<span>${this.escapeHtml(d.turnSub.decide)}</span>`
+                + (confirm ? `<button type="button" class="link places-turn-act" data-act="waiting">${this.escapeHtml(d.openWaiting(confirm))}</button>` : '');
+        } else if (turn === 'research') {
+            const queued = ids.some(id => id.state === 'queued');
+            const run = queued && this.placesResearchContext().canResearch && this.placesRunLink();
+            sub = `<span>${this.escapeHtml(d.turnSub.research)}</span>`
+                + (run ? `<button type="button" class="link places-turn-act is-research" data-act="run" title="${this.escapeHtml(r.runNowTitle)}">${researchActionLabel(r.runNow, researchLinkMark('places'))}</button>` : '');
+        } else if (turn === 'none') {
+            sub = `<span>${this.escapeHtml(d.turnSub.none)}</span>`;
         }
+        return `
+            <div class="places-turn" data-turn="${turn}">
+                <h3 class="places-turn-head">${this.escapeHtml(d.turn[turn])}<span class="places-turn-n">${n}</span></h3>
+                ${sub ? `<p class="places-turn-sub">${sub}</p>` : ''}
+            </div>`;
+    },
+
+    /** Wire the headings' actions (one listener on the list). */
+    bindPlacesTurns(list: HTMLElement): void {
+        list.addEventListener('click', (e) => {
+            const act = (e.target as HTMLElement).closest<HTMLElement>('.places-turn-act');
+            if (!act) return;
+            if (act.dataset.act === 'waiting') { this.closePlacesManager(); this.openWaitingPlaces(); return; }
+            if (act.dataset.act === 'run') {
+                const url = this.placesRunLink();
+                if (url) this.launchPlacesLink(url);
+            }
+        });
     },
 
     /** The preview of "Look up all" / "Check all" (§2), '' when closed. */
@@ -391,7 +477,7 @@ export const placesIdentifyMethods = uiModule({
             const p = bulkLookPreview(ids);
             n = p.total;
             head = d.bulkLookHead(n);
-            go = d.bulkLookGo(n);
+            go = researchBridgeActionLabel(d.bulkLookGo(n), 'places-queue');
             lines.push({ icon: PLACE_STATE_GLYPHS.queued, tone: 'research', text: d.bulkLook(p.queue, p.again) });
             if (p.skipConfirm) lines.push({ icon: '–', tone: 'faint', text: d.bulkSkipConfirm(p.skipConfirm) });
             if (p.skipResearch) lines.push({ icon: '–', tone: 'faint', text: d.bulkSkipResearch(p.skipResearch) });
@@ -399,7 +485,7 @@ export const placesIdentifyMethods = uiModule({
             const p = bulkCheckPreview(ids);
             n = p.total;
             head = d.bulkCheckHead(n);
-            go = d.bulkCheckGo(n);
+            go = researchBridgeActionLabel(d.bulkCheckGo(n), 'places-check');
             if (p.first) lines.push({ icon: '!', tone: 'warn', text: d.bulkCheckFirst(p.first) });
             if (p.hand) lines.push({ icon: '✛', tone: 'muted', text: d.bulkCheckHand(p.hand) });
             if (p.skipConfirm) lines.push({ icon: '–', tone: 'faint', text: d.bulkSkipConfirm(p.skipConfirm) });
@@ -413,23 +499,20 @@ export const placesIdentifyMethods = uiModule({
                 </div>
                 <p class="places-bulk-note">${this.escapeHtml(d.bulkNote)}</p>
                 <div class="places-bulk-buttons">
-                    <button type="button" class="places-bulk-go"${n ? '' : ' disabled'}>${this.escapeHtml(go)}</button>
+                    <button type="button" class="places-bulk-go"${n ? '' : ' disabled'}>${go}</button>
                     <button type="button" class="places-bulk-cancel secondary">${this.escapeHtml(strings.buttons.cancel)}</button>
                 </div>
             </div>`;
     },
 
-    /** Draw the context line and the preview again (a chip, the menu, a step). */
+    /** Draw the chips' states and the preview again (a chip, the menu, a step). */
     refreshPlacesTop(): void {
         const modal = document.getElementById('places-modal');
         const top = modal?.querySelector<HTMLElement>('.places-top');
         if (!modal || !top) return;
-        const summary = placeStateSummary(this.placesCountedIds());
         for (const chip of top.querySelectorAll<HTMLElement>('.places-chip')) {
             chip.setAttribute('aria-pressed', String(chip.dataset.filter === this.placesFilter.state));
         }
-        const ctxHost = top.querySelector<HTMLElement>('.places-context-host');
-        if (ctxHost) ctxHost.innerHTML = this.placesContextHtml(summary);
         const bulkHost = top.querySelector<HTMLElement>('.places-bulk-host');
         if (bulkHost) bulkHost.innerHTML = this.placesBulkHtml();
         // Looking up places off the map in the research: its rule (A6.5.2), "?" last in the preview's heading row.
@@ -466,19 +549,8 @@ export const placesIdentifyMethods = uiModule({
         this.bindPlacesTopDynamic(top);
     },
 
-    /** Wire the context line's action and the preview's buttons. */
+    /** Wire the preview's buttons. */
     bindPlacesTopDynamic(top: HTMLElement): void {
-        const act = top.querySelector<HTMLButtonElement>('.places-context-act');
-        if (act) act.onclick = () => {
-            const kind = top.querySelector<HTMLElement>('.places-context')?.dataset.context;
-            if (kind === 'confirm') { this.closePlacesManager(); this.openWaitingPlaces(); return; }
-            if (kind === 'none') { this.openPlacesBulk('look'); return; }
-            if (kind === 'check') { this.openPlacesBulk('check'); return; }
-            if (kind === 'queue') {
-                const url = this.placesRunLink();
-                if (url) this.launchPlacesLink(url);
-            }
-        };
         const go = top.querySelector<HTMLButtonElement>('.places-bulk-go');
         // "Queue N places": one working state from the click (B149), a second click queues nothing more.
         if (go) go.onclick = () => void runBusy(go, ctl => this.runPlacesBulk(ctl), { label: strings.busy.sending, timeoutMs: PLACES_STEP_MS });
@@ -507,7 +579,7 @@ export const placesIdentifyMethods = uiModule({
         if (!kind) return;
         const ids = placesView.ids;
         const keys = [...ids].filter(([, id]) => kind === 'look'
-            ? id.state === 'none' || id.state === 'undet'
+            ? id.state === 'none' || id.state === 'missed' || id.state === 'undet'
             : id.located && (id.state === 'placed' || id.state === 'verified' || id.state === 'check' || id.state === 'town'))
             .map(([k]) => k);
         const body: PlacesIdentifyBody = kind === 'look'
@@ -818,8 +890,8 @@ export const placesIdentifyMethods = uiModule({
         (bar.querySelector('.places-selbar-count') as HTMLElement).textContent = d.selected(placesView.selected.size);
         const look = bar.querySelector<HTMLButtonElement>('.places-selbar-look')!;
         const check = bar.querySelector<HTMLButtonElement>('.places-selbar-check')!;
-        look.textContent = d.lookSelected(n.look);
-        check.textContent = d.checkSelected(n.check);
+        look.innerHTML = researchBridgeActionLabel(d.lookSelected(n.look), 'places-queue');
+        check.innerHTML = researchBridgeActionLabel(d.checkSelected(n.check), 'places-check');
         look.disabled = n.look === 0;
         check.disabled = n.check === 0;
     },
