@@ -47,7 +47,7 @@ async function stubGeocoder(page: Page, answers: Record<string, [number, number]
 
 /**
  * Toasts and the "add family" offer sit bottom-centre, right over the map's
- * status bar (Look up, Places): a click there would wait them out, the undo
+ * status bar (Find on the map, Places): a click there would wait them out, the undo
  * toast even longer (hovering it pauses its countdown). Clear the ones the
  * test's own seeding or a previous step raised before clicking the bar.
  */
@@ -121,7 +121,7 @@ test('the sample tree is on the map the moment it loads', { tag: '@smoke' }, asy
     await expect(page.locator('.map-marker').first()).toBeVisible();
     expect(await page.locator('.map-marker').count()).toBeGreaterThanOrEqual(8);
     expect(asked).toBe(0);
-    await expect(page.getByRole('button', { name: /Look up/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeHidden();
 });
 
 test('first open shows the tiles notice and fetches nothing until it is read', async ({ page }) => {
@@ -165,11 +165,11 @@ test('the map offers to look up places after consent, plots them, never scrolls 
     await expect(page.locator('#map-container')).toBeVisible();
     await clearToasts(page);
     // Nothing has coordinates yet, so the map says so and offers the lookup.
-    const lookUp = page.getByRole('button', { name: /Look up \d+ places?/ });
+    const lookUp = page.getByRole('button', { name: /Find \d+ places? on the map/ });
     await expect(lookUp).toBeVisible();
     await lookUp.click();
     // Consent is asked for before anything is sent.
-    await expect(page.getByText(/place names.*will be sent/i)).toBeVisible();
+    await expect(page.getByText(/gets \d+ place names? .*and searches by them only/)).toBeVisible();
     expect(asked).toEqual([]);
     // The second place waits until the progress is seen (a route added later is asked first).
     let release!: () => void;
@@ -178,10 +178,10 @@ test('the map offers to look up places after consent, plots them, never scrolls 
         if (asked.length > 0) await held;
         await route.fallback();
     });
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.locator('#confirm-ok-btn').click();
     // While it looks up (2h): what runs with "k of n" at the right, the one 4 px bar, Cancel at the right.
     const geo = page.locator('#map-status .map-geo-prog');
-    await expect(geo.locator('.prog-t')).toHaveText('Looking up places…');
+    await expect(geo.locator('.prog-t')).toHaveText('Finding places on the map…');
     await expect(geo.locator('.prog-k')).toHaveText(/^[01] of 2$/);
     // The bar is drawn anew with each step: read on the bar as it is now, not on a copy just replaced.
     await expect(geo.locator('.bar')).toHaveCSS('height', '4px');
@@ -219,7 +219,7 @@ test('the map offers to look up places after consent, plots them, never scrolls 
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await expect(page.locator('.map-marker')).toHaveCount(2);
     expect(asked.length).toBe(firstRound);
-    await expect(page.getByRole('button', { name: /Look up \d+ places?/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeHidden();
 });
 
 test('a lookup without an answer (§10.3): the network down stops the run with its sentence and Try again, nothing counted as not found', async ({ page }) => {
@@ -239,8 +239,8 @@ test('a lookup without an answer (§10.3): the network down stops the run with i
     await seedPlaces(page);
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: /Look up \d+ places?/ }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: /Find \d+ places? on the map/ }).click();
+    await page.locator('#confirm-ok-btn').click();
     const failed = page.locator('#map-status .busy-msg.is-err[role="alert"]');
     await expect(failed.locator('.busy-msg__text')).toHaveText('The service is not available (network error).');
     // The run stopped at the first place; no "not found" toast.
@@ -267,8 +267,8 @@ test('the service\'s request limit (429) and no answer in 10 s are said as such'
     await seedPlaces(page);
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: /Look up \d+ places?/ }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: /Find \d+ places? on the map/ }).click();
+    await page.locator('#confirm-ok-btn').click();
     const failed = page.locator('#map-status .busy-msg.is-err');
     await expect(failed.locator('.busy-msg__text')).toHaveText('The service refuses more requests right now (request limit). Another attempt is possible later.');
     reply = 'silent';
@@ -302,9 +302,24 @@ test('of several towns of the same name the lookup takes the one nearest the tre
 
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: /Look up 1 place/ }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: /Find 1 place on the map/ }).click();
+    // The consent names the map and its service, how the location is kept and who decides the rest (§6).
+    const consent = page.locator('#confirmation-modal');
+    await expect(consent).toContainText('Find places on the map online?');
+    await expect(consent).toContainText('The OpenStreetMap map (the Nominatim service) gets 1 place name');
+    await expect(consent).toContainText('“Map (OpenStreetMap)”');
+    await expect(page.locator('#confirm-ok-btn')).toHaveText('Find on the map');
+    await page.locator('#confirm-ok-btn').click();
     await expect(page.locator('.map-marker')).toHaveCount(2, { timeout: 15000 });
+    // Picked by itself of three towns: the toast says so, Review › opens Places on what is to decide.
+    const toast = page.locator('.toast', { hasText: 'The map found 1 place and picked it from several towns of the same name.' });
+    await expect(toast).toBeVisible();
+    await expect(page.locator('.map-marker[data-key="lhota"]')).toHaveClass(/is-unconfirmed/);
+    await expect(page.locator('.map-marker[data-key="brno"]')).not.toHaveClass(/is-unconfirmed/);
+    await expect(page.locator('.map-attribution')).toContainText('© OpenStreetMap contributors');
+    await toast.getByRole('button', { name: 'Review ›' }).click();
+    await expect(page.locator('#places-modal .places-chip[data-filter="decide"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.evaluate(() => window.Strom.UI.closePlacesManager());
 
     // One request for Lhota, with room for several hits.
     expect(urls.map(u => u.searchParams.get('q'))).toEqual(['Lhota']);
@@ -329,8 +344,8 @@ test('coordinates survive a reload — they are part of the tree', async ({ page
 
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: /Look up \d+ places?/ }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: /Find \d+ places? on the map/ }).click();
+    await page.locator('#confirm-ok-btn').click();
     await expect(page.locator('.map-marker')).toHaveCount(1, { timeout: 15000 });
     expect(asked).toEqual(['Kolín']);
 
@@ -360,7 +375,7 @@ test('a marker tells you who belongs to the place and takes you to them', async 
     await clearToasts(page);
     await expect(page.locator('.map-marker')).toHaveCount(2);
     // Known coordinates: nothing to look up, nothing asked.
-    await expect(page.getByRole('button', { name: /Look up \d+ places?/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeHidden();
     expect(asked).toEqual([]);
 
     await page.locator('.map-marker[data-key="greenwich"] .map-marker-dot').click();
@@ -389,7 +404,7 @@ test('two places close together stay separately clickable', async ({ page }) => 
     await clearToasts(page);
     await expect(page.locator('.map-marker')).toHaveCount(2);
     // Known coordinates: nothing to look up, nothing asked.
-    await expect(page.getByRole('button', { name: /Look up \d+ places?/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeHidden();
     expect(asked).toEqual([]);
 
     for (const key of ['greenwich', 'westminster']) {
@@ -473,7 +488,7 @@ test('offline, the map says so instead of showing a blank canvas', async ({ page
     await clearToasts(page);
     await expect(page.locator('.map-marker')).toHaveCount(2);
     // Known coordinates: nothing to look up, nothing asked.
-    await expect(page.getByRole('button', { name: /Look up \d+ places?/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeHidden();
     expect(asked).toEqual([]);
 
     await context.setOffline(true);
@@ -677,11 +692,11 @@ test('a place the map cannot find can be matched by hand', async ({ page }) => {
 
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: 'Look up 1 place', exact: true }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: 'Find 1 place on the map', exact: true }).click();
+    await page.locator('#confirm-ok-btn').click();
 
     // The automatic run cannot find it and leaves it behind.
-    await expect(page.locator('.toast', { hasText: '1 place not found.' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'The map did not find 1 place.' })).toBeVisible();
     await expect(page.locator('.map-marker')).toHaveCount(1);
     expect(asked).toEqual(['Kravaře u Č. Lípy']);
 
@@ -690,8 +705,8 @@ test('a place the map cannot find can be matched by hand', async ({ page }) => {
     const row = page.locator('.place-row[data-key="kravare u c lipy"]');
     await expect(row).toBeVisible();
 
-    // Search under a name the map does know.
-    await row.getByRole('button', { name: 'Find on the map' }).click();
+    // Search under a name the map does know (not found by the map, kept in the tree: Search differently).
+    await row.getByRole('button', { name: 'Search differently' }).click();
     await row.locator('.place-query').fill('Kravaře');
     await row.locator('.place-search-go').click();
     await row.locator('.place-candidate').first().click();
@@ -708,7 +723,7 @@ test('a place the map cannot find can be matched by hand', async ({ page }) => {
     expect(stored.keys).toContain('kravare u c lipy');
 
     // Nothing is left unplaced, so the lookup offer is gone.
-    await expect(page.getByRole('button', { name: /Look up \d+ places?/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeHidden();
 });
 
 test('a hand search that finds nothing says so and keeps the place', async ({ page }) => {
@@ -726,7 +741,7 @@ test('a hand search that finds nothing says so and keeps the place', async ({ pa
     const row = page.locator('.place-row[data-key="lhota u nikde"]');
     // The row's Find on the map asks the map at once (DEV mista-dohledani §4): the consent first.
     await row.getByRole('button', { name: 'Find on the map' }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.locator('#confirm-ok-btn').click();
 
     await expect(row.getByText(/The map found nothing under Lhota u Nikde/)).toBeVisible({ timeout: 10000 });
     // A failed search must not invent coordinates.
@@ -748,8 +763,8 @@ test('a pin in the wrong place can be fixed from the map', async ({ page }) => {
 
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: /Look up \d+ places?/ }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: /Find \d+ places? on the map/ }).click();
+    await page.locator('#confirm-ok-btn').click();
     await expect(page.locator('.map-marker')).toHaveCount(1, { timeout: 15000 });
     expect(await page.evaluate(() => window.Strom.DataManager.getData().places?.boston?.lon))
         .toBeCloseTo(-71.06, 1);  // wrong Boston
@@ -827,7 +842,7 @@ test('a pin can be removed, and the place stays', async ({ page }) => {
     await clearToasts(page);
     await expect(page.locator('.map-marker')).toHaveCount(2);
     // Known coordinates: nothing to look up, nothing asked.
-    await expect(page.getByRole('button', { name: /Look up \d+ places?/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeHidden();
     expect(asked).toEqual([]);
 
     await clearToasts(page);
@@ -857,8 +872,8 @@ test('renaming a place fixes it everywhere and keeps its pin', async ({ page }) 
 
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: /Look up \d+ places?/ }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: /Find \d+ places? on the map/ }).click();
+    await page.locator('#confirm-ok-btn').click();
     await expect(page.locator('.map-marker')).toHaveCount(1, { timeout: 15000 });
 
     await clearToasts(page);
@@ -893,13 +908,13 @@ test('nothing is sent when the user declines', async ({ page }) => {
 
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: /Look up \d+ places?/ }).click();
+    await page.getByRole('button', { name: /Find \d+ places? on the map/ }).click();
     await page.getByRole('button', { name: 'Cancel' }).click();
 
     await expect(page.locator('.map-marker')).toHaveCount(0);
     expect(asked).toEqual([]);
     // The offer is still there — declining is not a permanent no.
-    await expect(page.getByRole('button', { name: /Look up \d+ places?/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeVisible();
 });
 
 for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
@@ -916,7 +931,7 @@ for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) 
         });
         await page.evaluate(() => window.Strom.UI.setDisplayViewMode('map'));
         const status = page.locator('#map-status');
-        await expect(status.getByRole('button', { name: /Look up/ })).toBeVisible();
+        await expect(status.getByRole('button', { name: /Find \d+ places? on the map/ })).toBeVisible();
 
         const statusTop = (await status.boundingBox())!.y;
         for (const sel of ['.undo-toast.show', '.family-offer.show']) {
@@ -928,8 +943,8 @@ for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) 
             }, { message: `${sel} bottom edge` }).toBeLessThanOrEqual(statusTop);
         }
         // So the bar's button takes the click at once, nothing cleared first.
-        await status.getByRole('button', { name: /Look up/ }).click({ timeout: 2000 });
-        await expect(page.getByRole('button', { name: 'Look them up' })).toBeVisible();
+        await status.getByRole('button', { name: /Find \d+ places? on the map/ }).click({ timeout: 2000 });
+        await expect(page.locator('#confirm-ok-btn')).toBeVisible();
     });
 }
 
@@ -958,8 +973,8 @@ test('the scope switch covers the whole tree, not just the view', async ({ page 
     // place is asked about.
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await clearToasts(page);
-    await page.getByRole('button', { name: 'Look up 1 place', exact: true }).click();
-    await page.getByRole('button', { name: 'Look them up' }).click();
+    await page.getByRole('button', { name: 'Find 1 place on the map', exact: true }).click();
+    await page.locator('#confirm-ok-btn').click();
     await expect(page.locator('.map-marker')).toHaveCount(1, { timeout: 15000 });
     expect(asked).toEqual(['Kolín']);
 
@@ -968,12 +983,12 @@ test('the scope switch covers the whole tree, not just the view', async ({ page 
     await page.getByRole('button', { name: 'Whole tree' }).click();
     await expect(page.locator('.map-marker')).toHaveCount(1);
     await clearToasts(page);
-    await page.getByRole('button', { name: 'Look up 1 place', exact: true }).click();
+    await page.getByRole('button', { name: 'Find 1 place on the map', exact: true }).click();
     await expect(page.locator('.map-marker')).toHaveCount(2, { timeout: 15000 });
     expect(asked).toEqual(['Kolín', 'Beroun']);
 
     // Consent already given, so the second lookup went ahead without re-asking.
-    await expect(page.getByRole('button', { name: 'Look them up' })).toBeHidden();
+    await expect(page.locator('#confirm-ok-btn')).toBeHidden();
 
     // Back to the view: Beroun keeps its coordinates but is out of scope.
     await page.getByRole('button', { name: 'This view' }).click();

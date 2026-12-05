@@ -152,7 +152,7 @@ async function noSideScroll(page: Page): Promise<void> {
 test.describe('places on the map with the research here', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('after the map\'s lookup: "N not found by the map", ◆ Look up in the research opens Places with its preview, "N to confirm" opens Waiting', async ({ page }) => {
+    test('after the map\'s lookup: "N not found by the map", Look up in the research (AI) opens Places with its preview, "N to confirm" opens Waiting', async ({ page }) => {
         const asked = await stubMap(page);
         const b = await research(page);
         await mapOn(page, 'Lhota');
@@ -160,14 +160,15 @@ test.describe('places on the map with the research here', () => {
         await expect.poll(() => b.places!.reads).toBeGreaterThan(0);
         await clearToasts(page);
         const bar = page.locator('#map-status');
-        // Before the lookup: the map's lookup, the research's beside it (spec 058), Places.
-        await expect(bar).toContainText('4 places on the map, 3 without coordinates.');
-        await expect(bar.getByRole('button', { name: 'Look up 3 places' })).toBeVisible();
-        await expect(bar.getByRole('button', { name: 'In the research, AI' })).toBeVisible();
+        // Before the lookup: the map's lookup, the research's beside it (spec 058), Places; one line how they differ (§6).
+        await expect(bar).toContainText('4 places on the map, 3 without a location.');
+        await expect(bar.getByRole('button', { name: 'Find 3 places on the map' })).toBeVisible();
+        await expect(bar.getByRole('button', { name: 'Look up in the research, AI' })).toBeVisible();
         await expect(bar.locator('.map-status-confirm')).toHaveCount(0);
+        await expect(bar.locator('.map-status-sub')).toHaveText('The map searches at once and free, the research when it runs.');
 
-        await bar.getByRole('button', { name: 'Look up 3 places' }).click();
-        await page.getByRole('button', { name: 'Look them up' }).click();
+        await bar.getByRole('button', { name: 'Find 3 places on the map' }).click();
+        await page.locator('#confirm-ok-btn').click();
         await expect(bar).toContainText('4 places on the map · 3 not found by the map', { timeout: 20000 });
         expect(asked.length).toBeGreaterThan(0);
         await clearToasts(page);
@@ -175,14 +176,17 @@ test.describe('places on the map with the research here', () => {
         // (Lhoták čp. 3 waits for an answer), with the AI badge alone (queued through the bridge, no terminal).
         const names = await bar.locator('button').evaluateAll(bs => bs.map(b => (b.textContent ?? '').replace(/\s+/g, ' ').trim()));
         expect(names).toEqual(['Look up in the research (2), AIAI', '? 1 to confirm ›', 'Places']);
+        // After the lookup no line of how they differ: what is left is the research's.
+        await expect(bar.locator('.map-status-sub')).toHaveCount(0);
         await expect(bar.locator('.map-status-research .research-ai-badge')).toHaveText('AI');
         await expect(bar.locator('.map-status-research .research-open-mark')).toHaveCount(0);
 
-        // Look up: Places with the "No location" chip and the preview of looking them up.
+        // Look up: Places where the places without a location are now (not found by the map: to decide, D2)
+        // and the preview of looking them up.
         await bar.locator('.map-status-research').click();
         const modal = page.locator('#places-modal');
         await expect(modal).toBeVisible();
-        await expect(modal.locator('.places-chip[data-filter="none"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(modal.locator('.places-chip[data-filter="decide"]')).toHaveAttribute('aria-pressed', 'true');
         await expect(modal.locator('.places-bulk')).toBeVisible();
         expect(b.places!.identify).toEqual([]);
         await page.evaluate(() => window.Strom.UI.closePlacesManager());
@@ -198,7 +202,7 @@ test.describe('places on the map with the research here', () => {
         expect(await page.evaluate(() => (window.Strom.UI as unknown as { __waiting: number }).__waiting)).toBe(1);
     });
 
-    test('before the map\'s lookup "In the research" (AI) opens Places with the preview; nothing goes before Queue, nothing twice after it (spec 058)', async ({ page }) => {
+    test('before the map\'s lookup "Look up in the research" (AI) opens Places with the preview; nothing goes before Queue, nothing twice after it (spec 058)', async ({ page }) => {
         await stubMap(page);
         const b = await research(page);
         await mapOn(page, 'Lhota');
@@ -207,7 +211,7 @@ test.describe('places on the map with the research here', () => {
         await clearToasts(page);
         const bar = page.locator('#map-status');
         const look = bar.locator('.map-status-research');
-        await expect(look).toHaveAccessibleName('In the research, AI');
+        await expect(look).toHaveAccessibleName('Look up in the research, AI');
         await expect(look.locator('.research-ai-badge')).toBeVisible();
         await expect(look.locator('.research-open-mark')).toHaveCount(0);
         await look.click();
@@ -222,11 +226,11 @@ test.describe('places on the map with the research here', () => {
         expect(b.places!.identify[0]).toMatchObject({ do: 'queue', all: 'offmap' });
         await page.evaluate(() => window.Strom.UI.closePlacesManager());
         // Queued in the research now: the bar does not offer them again.
-        await expect(bar.getByRole('button', { name: 'Look up 3 places' })).toBeVisible();
+        await expect(bar.getByRole('button', { name: 'Find 3 places on the map' })).toBeVisible();
         await expect(look).toHaveCount(0);
     });
 
-    test('the research on another computer: "In the research" stays, a click says where it goes, nothing opens (spec 058)', async ({ page }) => {
+    test('the research on another computer: no step of the research, one line says where it looks places up (§6, §9)', async ({ page }) => {
         await stubMap(page);
         await openResearch(page, { ged: GED, bridge: false });
         await setGeos(page);
@@ -234,12 +238,13 @@ test.describe('places on the map with the research here', () => {
         await page.evaluate(() => { window.Strom.UI.closeMapPopup(); window.Strom.UI.setMapScope('tree'); });
         await clearToasts(page);
         const bar = page.locator('#map-status');
-        await bar.locator('.map-status-research').click();
-        await expect(page.locator('.toast')).toContainText('Look up and check work in the research on the computer where it runs.');
+        await expect(bar.getByRole('button', { name: 'Find 3 places on the map' })).toBeVisible();
+        await expect(bar.locator('.map-status-research')).toHaveCount(0);
+        await expect(bar.locator('.map-status-sub')).toHaveText('The research looks up on the computer where it runs.');
         await expect(page.locator('#places-modal')).toBeHidden();
     });
 
-    test('a map in a window of its own: "In the research" opens Places with the preview in the main window, nothing said of another computer there', async ({ page, context }) => {
+    test('a map in a window of its own: "Look up in the research" opens Places with the preview in the main window, nothing said of another computer there', async ({ page, context }) => {
         await stubMap(page);
         const b = await research(page);
         const treeId = await page.evaluate(() => window.Strom.DataManager.getCurrentTreeId()!);
@@ -252,7 +257,7 @@ test.describe('places on the map with the research here', () => {
         await expect(sat.locator('#map-container')).toBeVisible();
         await sat.evaluate(() => window.Strom.UI.setMapScope('tree'));
         const look = sat.locator('#map-status .map-status-research');
-        await expect(look).toHaveAccessibleName('In the research, AI');
+        await expect(look).toHaveAccessibleName('Look up in the research, AI');
         await clearToasts(sat);
         await clearToasts(page);
         await look.click();
@@ -281,7 +286,7 @@ test.describe('places on the map with the research here', () => {
         await setGeos(sat);
         await mapOn(sat, 'Jinov');
         const checkres = popup(sat).locator('.map-popup-check .map-popup-checkres');
-        await expect(checkres).toHaveText('Check in the research');
+        await expect(checkres).toHaveAccessibleName('Check in the research, AI');
         await clearToasts(sat);
         await checkres.click();
         await expect.poll(() => b.places!.identify.length).toBe(1);
@@ -296,15 +301,19 @@ test.describe('places on the map with the research here', () => {
         await mapOn(page, 'Jinov');
         const mark = marker(page, 'Jinov').locator('.map-marker-check');
         await expect(mark).toBeVisible();
-        await expect(mark).toHaveAttribute('title', /^Check: \d+ km from the other places of the Brindak family/);
+        await expect(mark).toHaveAttribute('title', /^Suspicious location: \d+ km from the other places of the Brindak family/);
         await expect(marker(page, 'Lhotínek').locator('.map-marker-check')).toHaveCount(0);
 
         const check = popup(page).locator('.map-popup-check');
         await expect(check).toContainText(/\d+ km from the other places/);
-        await expect(popup(page).locator('.map-popup-origin')).toContainText('From the map (OpenStreetMap)');
+        // Jinov has a location of no recorded source (written before sources were kept): unknown, an outline dot.
+        await expect(popup(page).locator('.map-popup-origin')).toContainText('Source of the location unknown');
+        await expect(marker(page, 'Jinov')).toHaveClass(/is-unconfirmed/);
         await expect(check.getByRole('button', { name: 'Keep' })).toBeVisible();
         await expect(check.getByRole('button', { name: 'Change' })).toBeVisible();
-        await expect(check.locator('.map-popup-checkres')).toHaveText('Check in the research');
+        await expect(check.locator('.map-popup-checkres')).toHaveAccessibleName('Check in the research, AI');
+        await expect(check.locator('.map-popup-checkres .research-ai-badge')).toHaveText('AI');
+        await expect(check.locator('.map-popup-checkres .research-open-mark')).toHaveCount(0);
 
         await check.getByRole('button', { name: 'Keep' }).click();
         await expect(mark).toHaveCount(0);
@@ -446,9 +455,102 @@ test('a tree without a research: the map\'s bar as before, no step of the resear
     await mapOn(page, 'Lhota');
     await page.evaluate(() => { window.Strom.UI.closeMapPopup(); window.Strom.UI.setMapScope('tree'); });
     const bar = page.locator('#map-status');
-    await expect(bar).toContainText('1 place on the map, 1 without coordinates.');
-    expect((await bar.locator('button').allTextContents()).map(t => t.trim())).toEqual(['Look up 1 place', 'Places']);
+    await expect(bar).toContainText('1 place on the map, 1 without a location.');
+    expect((await bar.locator('button').allTextContents()).map(t => t.replace(/\s+/g, ' ').trim())).toEqual(['⌖ Find 1 place on the map', 'Places']);
     await expect(bar).not.toContainText('research');
+    await expect(bar.locator('.map-status-sub')).toHaveCount(0);
+});
+
+/**
+ * A tree without a research, its places of every source the tree itself keeps (§6): the map picked Lhota by
+ * itself, Lhotínek is older than sources (unknown), Lhotov placed by hand, Lhotka picked from the map's
+ * results; Horní Lhota without a location. All close together (no check mark).
+ */
+async function sourcesTree(page: Page): Promise<void> {
+    await openApp(page);
+    await seedTree(page, {
+        a: { firstName: 'Yarek', lastName: 'Brindak', birthDate: '1870', birthPlace: 'Lhota', deathDate: '1880', deathPlace: 'Lhotínek' },
+        b: { firstName: 'Orvel', lastName: 'Brindak', birthDate: '1872', birthPlace: 'Lhotov', deathDate: '1890', deathPlace: 'Lhotka' },
+        c: { firstName: 'Quilla', lastName: 'Brindak', birthDate: '1875', birthPlace: 'Horní Lhota' },
+    } as never, 'Brindak');
+    await page.evaluate(() => {
+        window.Strom.DataManager.getData().places = {
+            lhota: { lat: 49.6, lon: 15.4, label: 'Lhota', origin: 'map', at: '2026-11-02' },
+            lhotinek: { lat: 49.63, lon: 15.46, label: 'Lhotínek' },
+            lhotov: { lat: 49.57, lon: 15.36, label: 'Lhotov', origin: 'hand', at: '2026-11-12' },
+            lhotka: { lat: 49.61, lon: 15.33, label: 'Lhotka', origin: 'pick', at: '2026-11-20' },
+        };
+    });
+}
+
+for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    test.describe(`the map's points and bubbles by the source of the location, ${vp.width} px (§6)`, () => {
+        test.use({ viewport: vp });
+
+        test('outline dots for the map\'s own and unknown locations, the legend in the bar; each bubble: state, source, how sure, Why here ›', async ({ page }) => {
+            await stubMap(page);
+            await sourcesTree(page);
+            await mapOn(page, 'Lhota');
+            await page.evaluate(() => { window.Strom.UI.closeMapPopup(); window.Strom.UI.setMapScope('tree'); });
+            for (const place of ['Lhota', 'Lhotínek']) await expect(marker(page, place)).toHaveClass(/is-unconfirmed/);
+            for (const place of ['Lhotov', 'Lhotka']) await expect(marker(page, place)).not.toHaveClass(/is-unconfirmed/);
+
+            const bar = page.locator('#map-status');
+            const legend = bar.locator('.map-status-legend');
+            await expect(legend).toHaveAttribute('aria-label', 'Points on the map');
+            expect((await legend.locator('.map-status-legend-item').allTextContents()).map(t => t.trim()))
+                .toEqual(['confirmed location', 'picked by the map itself']);
+            await expect(legend.locator('.map-marker-dot.is-unconfirmed')).toHaveCount(1);
+            // Without a research: the map's own verb, no line of the research.
+            await expect(bar.getByRole('button', { name: 'Find 1 place on the map' })).toBeVisible();
+            await expect(bar.locator('.map-status-sub')).toHaveCount(0);
+            expect(await bar.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+            await noSideScroll(page);
+
+            const bubbles: [string, string, string][] = [
+                ['Lhota', 'map', 'The map picked it by itself by the name; nobody confirmed it.'],
+                ['Lhotínek', 'unknown', 'An older location: it is not known who picked it; nobody confirmed it.'],
+                ['Lhotov', 'hand', 'Placed on the map on 12 Nov 2026. Nothing overwrites a location set by hand.'],
+                ['Lhotka', 'pick', 'Picked from the map\'s results on 20 Nov 2026.'],
+            ];
+            for (const [place, origin, sure] of bubbles) {
+                await page.evaluate((k) => window.Strom.UI.showPlaceOnMap(k), key(place));
+                const head = popup(page).locator('.map-popup-origin');
+                await expect(head.locator('.place-state')).toHaveAttribute('data-state', 'placed');
+                await expect(head.locator('.place-origin')).toHaveAttribute('data-origin', origin);
+                await expect(popup(page).locator('.map-popup-why p')).toHaveText(sure);
+                await expect(popup(page).getByRole('button', { name: 'Why here ›' })).toBeVisible();
+                // No research: no step of it in the bubble.
+                await expect(popup(page).locator('.research-ai-badge')).toHaveCount(0);
+                await noSideScroll(page);
+            }
+            await popup(page).getByRole('button', { name: 'Why here ›' }).click();
+            await expect(page.locator('#places-modal .place-row[data-key="lhotka"]')).toBeVisible();
+        });
+    });
+}
+
+test('what the map did not find is kept in the tree: "not found by the map" after a reload (D2)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stubMap(page);
+    await sourcesTree(page);
+    await mapOn(page, 'Lhota');
+    await page.evaluate(() => { window.Strom.UI.closeMapPopup(); window.Strom.UI.setMapScope('tree'); });
+    await clearToasts(page);
+    const bar = page.locator('#map-status');
+    await bar.getByRole('button', { name: 'Find 1 place on the map' }).click();
+    await page.locator('#confirm-ok-btn').click();
+    await expect(bar).toContainText('4 places on the map · 1 not found by the map', { timeout: 20000 });
+    await expect(page.locator('.toast')).toContainText('The map did not find 1 place.');
+    const missed = await page.evaluate(() => window.Strom.DataManager.getData().placesMissed);
+    expect(missed?.[key('Horní Lhota')]).toMatchObject({ q: ['Horní Lhota'] });
+
+    await page.reload();
+    await expect(page.locator('html')).not.toHaveClass(/app-loading/);
+    await mapOn(page, 'Lhota');
+    await page.evaluate(() => { window.Strom.UI.closeMapPopup(); window.Strom.UI.setMapScope('tree'); });
+    await expect(bar).toContainText('4 places on the map · 1 not found by the map');
+    await expect(bar.getByRole('button', { name: 'Find 1 place on the map' })).toHaveCount(0);
 });
 
 test.describe('on a phone', () => {
@@ -484,7 +586,7 @@ test.describe('on a phone', () => {
         expect(b.places!.identify).toEqual([]);
     });
 
-    test('the map\'s bar: "In the research" only says where looking up goes, nothing is queued (spec 058)', async ({ page }) => {
+    test('the map\'s bar: no step of the research, one line says where it looks places up; nothing is queued (§6, §9)', async ({ page }) => {
         await stubMap(page);
         const b = await research(page);
         await mapOn(page, 'Lhota');
@@ -492,10 +594,12 @@ test.describe('on a phone', () => {
         await page.evaluate(() => window.Strom.UI.setMapScope('tree'));
         await clearToasts(page);
         const bar = page.locator('#map-status');
-        await bar.locator('.map-status-research').click();
-        await expect(page.locator('.toast')).toContainText('Look up and check work on the computer with the research.');
+        await expect(bar.locator('.map-status-research')).toHaveCount(0);
+        await expect(bar.locator('.map-status-sub')).toHaveText('The research looks up on the computer where it runs.');
+        await expect(bar.locator('.map-status-legend')).toBeVisible();
         await expect(page.locator('#places-modal')).toBeHidden();
         expect(b.places!.identify).toEqual([]);
         await noSideScroll(page);
+        expect(await bar.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     });
 });

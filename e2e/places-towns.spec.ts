@@ -335,7 +335,7 @@ test.describe('the Places dialog with towns and houses', () => {
         })).toEqual(['Kopřivná', '7']);
     });
 
-    test('the geocoding run attaches a house place by its town and its toast opens the places without a location', async ({ page }) => {
+    test('the geocoding run attaches a house place by its town and its toast opens what is to decide', async ({ page }) => {
         await page.route('**://tile.openstreetmap.org/**', route => route.fulfill({
             status: 200, contentType: 'image/png',
             body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
@@ -358,14 +358,15 @@ test.describe('the Places dialog with towns and houses', () => {
             window.Strom.UI.dismissUndoToast();
             document.querySelectorAll('.toast, .family-offer').forEach(t => t.remove());
         });
-        await page.getByRole('button', { name: 'Look up 2 places', exact: true }).click();
+        await page.getByRole('button', { name: 'Find 2 places on the map', exact: true }).click();
 
-        const t = toast(page, 'Found 1 place, 1 of them by town. 1 place not found.');
+        const t = toast(page, 'The map found 1 place, 1 of them by town. It did not find 1 place.');
         await shown(page, t);
         expect((await geos(page))[key(`${TOWN} čp. 4`)]?.byTown).toBe(TOWN);
-        await t.getByRole('button', { name: 'Places' }).click();
+        // Not found by the map: a person's turn (§6), Review › opens Places on what is to decide.
+        await t.getByRole('button', { name: 'Review ›' }).click();
         await expect(modal(page)).toBeVisible();
-        await expect(modal(page).locator('.places-chip[data-filter="none"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(modal(page).locator('.places-chip[data-filter="decide"]')).toHaveAttribute('aria-pressed', 'true');
         await expect(row(page, 'lhota u nikde')).toBeVisible();
         await expect(row(page, key(`${TOWN} čp. 4`))).toBeHidden();
     });

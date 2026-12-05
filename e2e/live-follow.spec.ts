@@ -1593,7 +1593,7 @@ test.describe('follow the agent on the map (spec 043 §5, §6)', () => {
         expect(errs).toEqual([]);
     });
 
-    test('a place without a position: a notice at the top with Find position; a record without one: the notice alone', async ({ page }) => {
+    test('a place without a position: a notice at the top with Open in Places; a record without one: the notice alone', async ({ page }) => {
         await stubTiles(page);
         const bridge = await follow(page, { idle: 60_000, on: true, quick: true });
         bridge.features = ['working.place'];
@@ -1623,8 +1623,10 @@ test.describe('follow the agent on the map (spec 043 §5, §6)', () => {
         await expect(look).toHaveAccessibleName('Look up in the research, AI');
         await expect(look.locator('.research-open-mark')).toHaveCount(0);
         await look.click();
-        await expect(page.locator('.toast')).toContainText('This version of the research does not look up places yet.');
+        await expect(page.locator('.toast')).toContainText('This version of the research does not look up places yet;');
         await expect(page.locator('#places-modal')).toBeHidden();
+        // Opens Places on the place, no lookup of its own (§6): a step that stays in the app, no mark.
+        await expect(notice.locator('.map-follow-locate')).toHaveText('Open in Places');
         await notice.locator('.map-follow-locate').click();
         await expect(page.locator('#places-modal')).toBeVisible();
         await page.locator('#places-close-x').click();
