@@ -26,7 +26,7 @@ import { factConfirmation, factConfirmMark, factPendingPosition, factSourceIds, 
 import { confirmRefusalText, verifyRefusalText } from '../verify-refusal.js';
 import { VERIFY_TIMEOUT_MS, postFactConfirm, postVerify, type FactConfirmResult, type VerifyFact, type VerifyResult } from '../research-verify.js';
 import { verifyFeaturesHere, type VerifyResearch } from '../verify-offer.js';
-import type { FactReliability, ReliabilityInput, ReliabilityStepName } from '../reliability.js';
+import type { FactMark, ReliabilityInput, ReliabilityStepName } from '../reliability.js';
 import { type FactOffer, factOffer, verifyFactKind, verifyRecordText, verifyTogetherKind } from '../verify-ui-model.js';
 import { type FactPillTarget, importOriginParts, reliabilityLabel, setFactPendingResolver } from './fact-status.js';
 import {
@@ -325,7 +325,7 @@ interface FactView {
     info: FactVerifyInfo;
     step: ReliabilityStepName | null;
     /** The fact's reliability as the tip read it (its import record while the value is the file's). */
-    reliability: FactReliability | null;
+    reliability: FactMark | null;
     key: string;
 }
 
@@ -364,7 +364,8 @@ export const verifyUiMethods = uiModule({
         const holder = holderOf(target);
         if (!holder) return null;
         const info = infoWithLocal(holder, fact);
-        const step = ctx.step ?? null;
+        // `cited` is no step of the research's (spec 167 §1): the fact offers what one without a mark does.
+        const step = ctx.step && ctx.step !== 'cited' ? ctx.step : null;
         const data = DataManager.getData();
         // What the tip lists under Sources: the fact's citations and, at a fact's pill, the record
         // the research read its value from. A fact listed "No source" has no scan to confirm against.

@@ -429,6 +429,8 @@ export const miscMethods = uiModule({
         document.querySelectorAll<HTMLInputElement>('input[name="output-web-photos"]').forEach(r => { r.checked = r.value === webPhotos; });
         const houseLocation = SettingsManager.isOutputHouseLocation() ? 'show' : 'hide';
         document.querySelectorAll<HTMLInputElement>('input[name="output-house-location"]').forEach(r => { r.checked = r.value === houseLocation; });
+        const outputReliability = document.getElementById('output-reliability-toggle') as HTMLInputElement | null;
+        if (outputReliability) outputReliability.checked = SettingsManager.isOutputReliability();
         const outputPrivacy = SettingsManager.getOutputPrivacy();
         document.querySelectorAll<HTMLInputElement>('input[name="output-privacy"]').forEach(r => { r.checked = r.value === outputPrivacy; });
         // The help mark of the row (spec 151 §10): made once, named again in the language of the day.

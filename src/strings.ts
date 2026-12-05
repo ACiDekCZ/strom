@@ -1247,6 +1247,8 @@ const stringsEN = {
         /** `{prog}` of a merged tree of the app with its name (1128): "Strom “Jilmovi”". */
         mergedTreeProg: (prog: string, name: string) => `${prog} “${name}”`,
         titleNone: 'No source',
+        /** A fact with no step that cites a source, in a tree that does not know the origin (spec 167 §1). */
+        titleCited: 'Backed by sources: the fact cites a source',
         fromImport: (prog: string, date: string) => `· taken from the family tree ${prog}, ${date}`,
         originMixed: (prog: string, date: string, loaded: string) => `Facts marked “from family tree” come from ${prog} (file ${date}, loaded ${loaded}).`,
         originAll: (prog: string, date: string, loaded: string) => `All of this person's facts come from ${prog} (file ${date}, loaded ${loaded}).`,
@@ -1268,7 +1270,7 @@ const stringsEN = {
         srcPerson: (n: number) => `Person's sources (${n}) ›`,
         readersAgree: 'two readers agree',
         settingCard: 'Reliability at facts in the person card',
-        settingCardSub: 'Pills at the facts in the person dialog. Tree cards follow “Sources and reliability”.',
+        settingCardSub: 'Pills at the facts in the person dialog and on the person page in the app. Cards in the tree follow “Sources and reliability”.',
         /** The tree card's mini mark: which of its facts have the weakest step. */
         cardFacts: (facts: string) => `Weakest fact on the card: ${facts}`,
         cardFact: { name: 'name', birth: 'birth', death: 'death' },
@@ -1285,6 +1287,19 @@ const stringsEN = {
             partial: 'partly documented',
             trace: 'only a trace',
         },
+        /** The key of the marks in the outputs (spec 167 §1): one word per shape of the pill. */
+        legend: {
+            human: 'confirmed by a person',
+            proven2: 'proven by AI from a record, two readers agree',
+            proven1: 'proven by AI from a record, one reader',
+            research: 'not proven by the research yet',
+            import: 'from the family tree, unverified',
+            none: 'no source',
+            cited: 'backed by sources',
+            unmarked: 'no mark',
+            conflict: 'Conflict: the sources disagree; the other value and its source stand at the fact.',
+        },
+        legendIntro: 'The mark at a fact says who stands behind the value.',
     },
 
     // "Verify facts" (spec 065, kolo 3): the status tip's actions, the person's and the tree's verification.
@@ -1862,6 +1877,13 @@ const stringsEN = {
         housesSwitchHint: 'A cut of today’s map with the point of each house, its coordinates and how sure the number’s match is; off: the town only. A house hidden by hand stays without it.',
         dataSwitchHint: 'The coordinates of houses go in the file; off: the town only. A house hidden by hand stays without them.',
         handHidden: 'The house location is hidden by hand; the file gives the town only.',
+    },
+
+    // Fact reliability in outputs (spec 167 §4): Settings › Data and privacy, and each output's switch.
+    outputReliability: {
+        setting: 'Fact reliability in outputs',
+        settingHint: 'The book, family pages, saved HTML and the Gift show who stands behind each fact. It can be switched off in each output.',
+        label: 'Fact reliability',
     },
 
     // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.
@@ -15768,6 +15790,7 @@ const stringsCZ: StringsType = {
         titleImport: (prog: string, date: string) => `Z rodokmenu (neověřeno): převzato z rodokmenu ${prog}, soubor ${date}`,
         mergedTreeProg: (prog: string, name: string) => `${prog} „${name}“`,
         titleNone: 'Bez pramene',
+        titleCited: 'Doloženo prameny: údaj má citaci pramene',
         fromImport: (prog: string, date: string) => `· převzato z rodokmenu ${prog}, ${date}`,
         originMixed: (prog: string, date: string, loaded: string) => `Údaje se značkou z rodokmenu jsou z ${prog} (soubor ${date}, načteno ${loaded}).`,
         originAll: (prog: string, date: string, loaded: string) => `Všechny údaje osoby jsou z ${prog} (soubor ${date}, načteno ${loaded}).`,
@@ -15788,7 +15811,7 @@ const stringsCZ: StringsType = {
         srcPerson: (n: number) => `Prameny osoby (${n}) ›`,
         readersAgree: 'dva čtenáři shodně',
         settingCard: 'Spolehlivost u údajů v kartě osoby',
-        settingCardSub: 'Pilulky u údajů v dialogu osoby. Kartičky ve stromu řídí „Doložení a spolehlivost“.',
+        settingCardSub: 'Pilulky u údajů v dialogu a na stránce osoby v aplikaci. Kartičky ve stromu řídí „Doložení a spolehlivost“.',
         cardFacts: (facts: string) => `Nejslabší údaj kartičky: ${facts}`,
         cardFact: { name: 'jméno', birth: 'narození', death: 'úmrtí' },
         titleImportShort: 'Z rodokmenu (neověřeno)',
@@ -15802,6 +15825,18 @@ const stringsCZ: StringsType = {
             partial: 'doloženo zčásti',
             trace: 'jen stopa',
         },
+        legend: {
+            human: 'potvrdil člověk',
+            proven2: 'doloženo AI ze záznamu, dva čtenáři shodně',
+            proven1: 'doloženo AI ze záznamu, jeden čtenář',
+            research: 'výzkum zatím nedoložil',
+            import: 'z rodokmenu, neověřeno',
+            none: 'bez pramene',
+            cited: 'doloženo prameny',
+            unmarked: 'bez značky',
+            conflict: 'Rozpor: prameny se neshodují; u údaje stojí druhá hodnota a její pramen.',
+        },
+        legendIntro: 'Značka u údaje říká, kdo za hodnotou stojí.',
     },
 
     verify: {
@@ -16342,6 +16377,12 @@ const stringsCZ: StringsType = {
         housesSwitchHint: 'Výřez dnešní mapy s bodem každého domu, souřadnice a jistota shody čísla; vypnuto: jen obec. Dům s ručně skrytou polohou zůstává bez ní.',
         dataSwitchHint: 'Souřadnice domů jdou do souboru; vypnuto: jen obec. Dům s ručně skrytou polohou zůstává bez nich.',
         handHidden: 'Poloha domu je skrytá ručně; soubor uvede jen obec.',
+    },
+
+    outputReliability: {
+        setting: 'Spolehlivost údajů ve výstupech',
+        settingHint: 'Kniha, rodinné stránky, uložené HTML a Dárek ukazují u údajů, kdo za nimi stojí. Ve výstupu se to dá vypnout.',
+        label: 'Spolehlivost údajů',
     },
 
     // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.
@@ -29854,6 +29895,7 @@ const stringsDE: StringsType = {
         titleImport: (prog: string, date: string) => `Aus dem Stammbaum (ungeprüft): übernommen aus ${prog}, Datei vom ${date}`,
         mergedTreeProg: (prog: string, name: string) => `${prog} „${name}“`,
         titleNone: 'Ohne Quelle',
+        titleCited: 'Durch Quellen belegt: die Angabe zitiert eine Quelle',
         fromImport: (prog: string, date: string) => `· übernommen aus ${prog}, ${date}`,
         originMixed: (prog: string, date: string, loaded: string) => `Angaben mit der Marke „aus dem Stammbaum“ stammen aus ${prog} (Datei vom ${date}, geladen am ${loaded}).`,
         originAll: (prog: string, date: string, loaded: string) => `Alle Angaben der Person stammen aus ${prog} (Datei vom ${date}, geladen am ${loaded}).`,
@@ -29874,7 +29916,7 @@ const stringsDE: StringsType = {
         srcPerson: (n: number) => `Quellen der Person (${n}) ›`,
         readersAgree: 'zwei Leser übereinstimmend',
         settingCard: 'Verlässlichkeit bei Angaben in der Personenkarte',
-        settingCardSub: 'Pillen bei den Angaben im Personendialog. Die Kärtchen im Baum folgen „Belege und Verlässlichkeit“.',
+        settingCardSub: 'Marken bei den Angaben im Personendialog und auf der Personenseite in der App. Die Kärtchen im Baum folgen „Belege und Verlässlichkeit“.',
         cardFacts: (facts: string) => `Schwächste Angabe des Kärtchens: ${facts}`,
         cardFact: { name: 'Name', birth: 'Geburt', death: 'Tod' },
         titleImportShort: 'Aus dem Stammbaum (ungeprüft)',
@@ -29888,6 +29930,18 @@ const stringsDE: StringsType = {
             partial: 'teilweise belegt',
             trace: 'nur eine Spur',
         },
+        legend: {
+            human: 'von einem Menschen bestätigt',
+            proven2: 'von KI aus einem Eintrag belegt, zwei Leser übereinstimmend',
+            proven1: 'von KI aus einem Eintrag belegt, ein Leser',
+            research: 'von der Forschung noch nicht belegt',
+            import: 'aus dem Stammbaum, ungeprüft',
+            none: 'ohne Quelle',
+            cited: 'durch Quellen belegt',
+            unmarked: 'ohne Marke',
+            conflict: 'Widerspruch: die Quellen stimmen nicht überein; der andere Wert und seine Quelle stehen bei der Angabe.',
+        },
+        legendIntro: 'Die Marke bei einer Angabe sagt, wer hinter dem Wert steht.',
     },
 
     verify: {
@@ -30428,6 +30482,12 @@ const stringsDE: StringsType = {
         housesSwitchHint: 'Ein Ausschnitt der heutigen Karte mit dem Punkt jedes Hauses, die Koordinaten und wie sicher die Nummer zugeordnet ist; aus: nur der Ort. Ein Haus mit von Hand ausgeblendeter Lage bleibt ohne sie.',
         dataSwitchHint: 'Die Koordinaten der Häuser kommen in die Datei; aus: nur der Ort. Ein Haus mit von Hand ausgeblendeter Lage bleibt ohne sie.',
         handHidden: 'Die Lage des Hauses ist von Hand ausgeblendet; die Datei nennt nur den Ort.',
+    },
+
+    outputReliability: {
+        setting: 'Verlässlichkeit der Angaben in Ausgaben',
+        settingHint: 'Buch, Familienseiten, gespeichertes HTML und Geschenk zeigen bei den Angaben, wer dahintersteht. In jeder Ausgabe abschaltbar.',
+        label: 'Verlässlichkeit der Angaben',
     },
 
     // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.

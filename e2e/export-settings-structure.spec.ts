@@ -299,6 +299,30 @@ test('House location in outputs (Data and privacy, spec 145 T10): Show by defaul
     await expect(row.locator('input[value="show"]')).not.toBeChecked();
 });
 
+test('Fact reliability in outputs (Data and privacy, spec 167 §4): on by default, off remembered after a reload', async ({ page }) => {
+    await openApp(page);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('strom-settings') ?? '{}').outputReliability);
+    expect(await stored()).toBeUndefined();
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+    const row = page.locator('#settings-modal #output-reliability-setting');
+    // Right after the house location in outputs, the same checkbox row as the card's reliability.
+    await expect(page.locator('#settings-modal #output-house-location-setting + #output-reliability-setting')).toHaveCount(1);
+    await expect(row.locator('.settings-name')).toHaveText('Fact reliability in outputs');
+    await expect(row.locator('.settings-desc')).toHaveText(/^The book, family pages, saved HTML and the Gift show who stands behind each fact\./);
+    const toggle = row.locator('#output-reliability-toggle');
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    expect(await stored()).toBe(false);
+    await page.reload();
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+    await expect(toggle).not.toBeChecked();
+    await page.evaluate(() => window.Strom.UI.closeSettingsDialog());
+    await page.evaluate(() => window.Strom.UI.setLanguage('cs' as never));
+    await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+    await expect(row.locator('.settings-name')).toHaveText('Spolehlivost údajů ve výstupech');
+    await page.evaluate(() => window.Strom.UI.setLanguage('en' as never));
+});
+
 test('the JSON export keeps "Encrypt with a password" inside the dialog body after a GEDCOM export closed by Escape (151)', async ({ page }) => {
     await openApp(page);
     await createFirstPerson(page, 'Jan', 'Novak');

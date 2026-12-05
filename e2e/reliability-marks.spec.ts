@@ -152,6 +152,35 @@ test.describe('reliability marks', () => {
         expect(look.color).toBe(look.want);
     });
 
+    test('a tree of the app\'s own with sources: the person card marks a cited fact ●● and one without a citation "No source" (spec 167 §1)', async ({ page }) => {
+        await openApp(page);
+        await page.evaluate(async () => {
+            await window.Strom.DataManager.importAsNewTree({
+                persons: {
+                    a: { id: 'a', firstName: 'Josef', lastName: 'Kedlubna', gender: 'male', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [],
+                        birthDate: '1878', birthPlace: 'Bělokamen čp. 16', birthSourceIds: ['s1'], deathDate: '1941' },
+                },
+                partnerships: {},
+                sources: { s1: { id: 's1', title: 'Matrika narozených Bělokamen 1870–1890' } },
+            } as never, 'Jilmovi');
+        });
+        await cardAction(page, 'Josef', 'edit');
+        const modal = personModal(page);
+        const rows = modal.locator('#events-list .event-row');
+        const birth = rows.filter({ hasText: 'Birth' }).locator('.fact-status');
+        await expect(birth).toHaveAttribute('data-fact-status', 'cited');
+        await expect(birth.locator('.fs-dots i.on')).toHaveCount(2);
+        await expect(birth.locator('.fs-text')).toHaveText('Backed by sources');
+        await expect(rows.filter({ hasText: 'Death' }).locator('.fact-status')).toHaveAttribute('data-fact-status', 'none');
+        // The name has no citation: "No source" at the given name and the surname; the sex takes none.
+        await expect(modal.locator('.form-group > label > .fact-status[data-fact="name"]')).toHaveCount(2);
+        await expect(modal.locator('.fact-status[data-fact="sex"]')).toHaveCount(0);
+        await expect(modal.locator('#pm-origin')).toBeHidden();
+        // The tip says it in words.
+        await birth.click();
+        await expect(page.locator('#status-tip')).toContainText('The fact cites a source');
+    });
+
     test('a research tree with origin: a person\'s confirmation and proven facts', async ({ page }) => {
         await openApp(page);
         await createFirstPerson(page, 'Bonifác', 'Kvapilík');

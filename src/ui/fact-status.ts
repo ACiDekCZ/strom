@@ -12,13 +12,13 @@
  */
 
 import { FactPart, FactStatus, ImportRecord, Person, StromData } from '../types.js';
-import { strings, getCurrentLanguage } from '../strings.js';
+import { strings, getCurrentLanguage, getStringsForLang } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
 import { importDateText, importProgramLabel } from '../import-next.js';
 import { isMergedTreeImport } from '../import-origin.js';
 import {
-    CardStatus, CardStatusClass, CardStatusOptions, FactReliability, PersonOriginSummary, ReliabilityStep, ReliabilityStepName,
-    cardStatus, reliabilityStep, sameStep,
+    CardStatus, CardStatusClass, CardStatusOptions, FACT_MARK_KEYS, FactMark, FactMarkKey, FactMarkStep, FactReliability, MarkStep,
+    PersonOriginSummary, cardStatus, factMarkKey, reliabilityStep, sameStep,
 } from '../reliability.js';
 import { StatusTipHost, closeStatusTip, installStatusTips } from './status-tip.js';
 
@@ -32,19 +32,24 @@ function uiLang(): Lang {
     return l === 'cs' || l === 'de' || l === 'pl' ? l : 'en';
 }
 
+/** The words of a language: an output's (book, pages, a saved file) when it says one, else the UI's. */
+const wordsOf = (lang?: Lang) => (lang ? getStringsForLang(lang) : strings);
+
 /** The status's name in the UI language ('' for none). */
 export function factStatusLabel(status: FactStatus | undefined): string {
     return status ? strings.factStatus[status] : '';
 }
 
-/** The pill's short text of a step. */
-export function reliabilityLabel(step: ReliabilityStepName): string {
-    const r = strings.reliability;
+/** The pill's short text of a step (`cited`: the tree card's "documented by sources"). */
+export function reliabilityLabel(step: FactMarkStep, lang?: Lang): string {
+    const S = wordsOf(lang);
+    const r = S.reliability;
     if (step === 'human') return r.human;
     if (step === 'proven') return r.proven;
     if (step === 'import') return r.import;
     if (step === 'none') return r.none;
-    return strings.factStatus[step];
+    if (step === 'cited') return S.card.evTitle.full;
+    return S.factStatus[step];
 }
 
 /**
@@ -55,21 +60,23 @@ export function importOriginParts(rec: ImportRecord, lang: Lang = uiLang()): { p
     const day = rec.at.slice(0, 10);
     const name = isMergedTreeImport(rec) ? rec.file?.trim() ?? '' : '';
     return {
-        prog: name ? strings.reliability.mergedTreeProg(importProgramLabel(rec), name) : importProgramLabel(rec),
+        prog: name ? getStringsForLang(lang).reliability.mergedTreeProg(importProgramLabel(rec), name) : importProgramLabel(rec),
         date: importDateText(rec, lang),
         loaded: /^\d{4}-\d{2}-\d{2}$/.test(day) ? formatFlexDate(day, lang) : rec.at,
     };
 }
 
 /** "date and place" of a fact's parts. */
-function partsText(parts: readonly FactPart[]): string {
-    const r = strings.reliability;
+function partsText(parts: readonly FactPart[], lang?: Lang): string {
+    const r = wordsOf(lang).reliability;
     return r.joinParts(parts.map(p => r.part[p]));
 }
 
 export interface ReliabilityTitleOptions {
     /** The tree is the research's with origin: no "no source yet" note (the research tells). */
     research?: boolean;
+    /** The output's language (book, pages, a saved file); absent: the UI's. */
+    lang?: Lang;
 }
 
 /**
@@ -78,32 +85,35 @@ export interface ReliabilityTitleOptions {
  * came from. A fact partly from the family tree says which part (and in a
  * tree without the research, that no source backs it yet).
  */
-export function reliabilityTitle(r: ReliabilityStep & Partial<Pick<FactReliability, 'importRecord' | 'fromParts' | 'changedParts'>>,
+export function reliabilityTitle(r: MarkStep & Partial<Pick<FactReliability, 'importRecord' | 'fromParts' | 'changedParts'>>,
     opts: ReliabilityTitleOptions = {}): string {
-    const s = strings.reliability;
-    const origin = r.importRecord ? importOriginParts(r.importRecord) : null;
+    const S = wordsOf(opts.lang);
+    const s = S.reliability;
+    const origin = r.importRecord ? importOriginParts(r.importRecord, opts.lang) : null;
     const withImport = (t: string): string => (origin && r.fromImport ? `${t} ${s.fromImport(origin.prog, origin.date)}` : t);
     switch (r.step) {
         case 'human': return withImport(s.titleHuman);
         case 'proven': return withImport(r.dots === 2 ? s.titleProven2 : s.titleProven1);
         case 'none': return s.titleNone;
+        case 'cited': return s.titleCited;
         case 'import': {
-            if (!origin) return reliabilityLabel('import');
+            if (!origin) return reliabilityLabel('import', opts.lang);
             const from = r.fromParts ?? [];
             const changed = r.changedParts ?? [];
             if (from.length > 0 && changed.length > 0) {
-                const text = s.partial(partsText(from), partsText(changed));
+                const text = s.partial(partsText(from, opts.lang), partsText(changed, opts.lang));
                 return opts.research ? text : `${text} ${s.noSourceYet}`;
             }
             return s.titleImport(origin.prog, origin.date);
         }
-        default: return withImport(strings.factStatus.title(reliabilityLabel(r.step)));
+        default: return withImport(S.factStatus.title(reliabilityLabel(r.step, opts.lang)));
     }
 }
 
-/** The pill's glyphs: ✓ for a person's, dots for proven (by readers) and from the family tree. */
-function glyphsHtml(r: ReliabilityStep): string {
+/** The pill's glyphs: ✓ for a person's, dots for proven (by readers; `cited` as two) and from the family tree. */
+export function glyphsHtml(r: MarkStep): string {
     if (r.step === 'human') return '<span class="fs-check" aria-hidden="true">✓</span>';
+    if (r.step === 'cited') return '<span class="fs-dots" aria-hidden="true"><i class="on"></i><i class="on"></i></span>';
     if (r.step === 'proven') return `<span class="fs-dots" aria-hidden="true"><i class="on"></i><i${r.dots === 2 ? ' class="on"' : ''}></i></span>`;
     if (r.step === 'import') return '<span class="fs-dots" aria-hidden="true"><i></i><i></i></span>';
     return '';
@@ -122,6 +132,13 @@ export interface ReliabilityHtmlOptions {
     partnershipId?: string;
     /** The person-origin row's pill: the facts sharing its step (the tip says what it applies to). */
     facts?: string[];
+    /**
+     * In an output (a saved file, a print, the book, the pages; spec 167 §1): a span with the whole
+     * sentence as its title (as `inert`), no background (`fact-status--out`), never waiting.
+     */
+    out?: boolean;
+    /** The output's language for the pill's word (absent: the UI's). */
+    lang?: Lang;
 }
 
 /** Whose fact a pill marks (a person's or a couple's). */
@@ -154,16 +171,18 @@ function pillPending(opts: ReliabilityHtmlOptions): boolean {
 }
 
 /** A step's pill ('' for none). */
-export function reliabilityHtml(step: ReliabilityStep | null | undefined, title: string, opts: ReliabilityHtmlOptions = {}): string {
+export function reliabilityHtml(step: MarkStep | null | undefined, title: string, opts: ReliabilityHtmlOptions = {}): string {
     if (!step) return '';
-    const label = reliabilityLabel(step.step);
-    const pending = pillPending(opts);
-    const cls = `fact-status fact-status-${step.step}${pending ? ' is-pending' : ''}${opts.className ? ` ${opts.className}` : ''}`;
+    const label = reliabilityLabel(step.step, opts.lang);
+    // An output shows what the tree says, not what this app waits for.
+    const pending = !opts.out && pillPending(opts);
+    const cls = `fact-status fact-status-${step.step}${opts.out ? ' fact-status--out' : ''}${pending ? ' is-pending' : ''}`
+        + `${opts.className ? ` ${opts.className}` : ''}`;
     const attrs = `class="${cls}" data-fact-status="${step.step}"${step.step === 'proven' ? ` data-dots="${step.dots ?? 1}"` : ''}`
         + `${opts.fact ? ` data-fact="${escAttr(opts.fact)}"` : ''}`;
     const inner = `${glyphsHtml(step)}<span class="fs-text">${escText(label)}</span>${pending ? PENDING_CLOCK : ''}`;
     const said = pending ? `, ${strings.verify.pendingAria}` : '';
-    if (opts.inert) return `<span ${attrs} title="${escAttr(`${title}${said}`)}">${inner}</span>`;
+    if (opts.inert || opts.out) return `<span ${attrs} title="${escAttr(`${title}${said}`)}">${inner}</span>`;
     // A button's words are its status tip's (no native title over it).
     const holder = `${opts.personId ? ` data-st-person="${escAttr(opts.personId)}"` : ''}`
         + `${opts.partnershipId ? ` data-st-partnership="${escAttr(opts.partnershipId)}"` : ''}`
@@ -173,7 +192,70 @@ export function reliabilityHtml(step: ReliabilityStep | null | undefined, title:
 
 /** A fact's pill from its reliability ('' for none). */
 export function factReliabilityHtml(r: FactReliability | null | undefined, opts: ReliabilityHtmlOptions & ReliabilityTitleOptions = {}): string {
-    return r ? reliabilityHtml(r, reliabilityTitle(r, opts), opts) : '';
+    return factMarkHtml(r, opts);
+}
+
+/**
+ * A fact's mark (outputFactMark) as its pill, the one way every place draws it (spec 167 §1): the
+ * person dialog and the page in the app as a button with its status tip, an output (`out`) as a
+ * span with the whole sentence as its title. '' for none.
+ */
+export function factMarkHtml(mark: FactMark | null | undefined, opts: ReliabilityHtmlOptions & ReliabilityTitleOptions = {}): string {
+    return mark ? reliabilityHtml(mark, reliabilityTitle(mark, opts), opts) : '';
+}
+
+/** The legend's word of a row of the counts (spec 167 Texts: `reliability.legend.*`). */
+export function factMarkLegendText(key: FactMarkKey, lang?: Lang): string {
+    const l = wordsOf(lang).reliability.legend;
+    switch (key) {
+        case 'probable': case 'possible': case 'lead': return l.research;
+        default: return l[key];
+    }
+}
+
+/** A row's mark: the pill of its shape, as an output draws it (no fact behind it, the legend's title). */
+export function factMarkKeyHtml(key: FactMarkKey, lang?: Lang): string {
+    const step: MarkStep = key === 'proven2' ? { step: 'proven', dots: 2 } : key === 'proven1' ? { step: 'proven', dots: 1 } : { step: key };
+    return reliabilityHtml(step, reliabilityTitle(step, { lang }), { out: true, lang });
+}
+
+export interface OutputLegendOptions {
+    /** The output has an open conflict: one line of text more. */
+    conflict: boolean;
+    /** The list's classes (the book's `book-legend`, the pages' `pp-marks pp-marks-items`). */
+    cls: string;
+    /** `ul` (default): each row a `<li>` of the pill and its word; `dl`: a `<dt>` pill and a `<dd>` word (the book). */
+    form?: 'ul' | 'dl';
+    /** `dl`: the conflict's own mark in its `<dt>` (the book's half dot). */
+    conflictMarkHtml?: string;
+}
+
+/**
+ * The key of an output (spec 167 §1): one row per shape of pill the output has, in the order of the
+ * marks' table (proven by its readers; probable, possible and a lead share one row "not proven by the
+ * research yet"), and the conflict as a line of text when the output has one. '' when nothing to say.
+ */
+export function outputLegendHtml(marks: readonly MarkStep[], lang: Lang, opts: OutputLegendOptions): string {
+    const have = new Set(marks.map(m => factMarkKey(m)));
+    const rows: string[] = [];
+    let researchShown = false;
+    for (const key of FACT_MARK_KEYS) {
+        if (!have.has(key)) continue;
+        const research = key === 'probable' || key === 'possible' || key === 'lead';
+        if (research && researchShown) continue;
+        researchShown ||= research;
+        // The research's row shows the first of its words present (probable, else possible, else a lead).
+        const pill = factMarkKeyHtml(key, lang);
+        const text = escText(factMarkLegendText(key, lang));
+        rows.push(opts.form === 'dl' ? `<dt>${pill}</dt><dd>${text}</dd>` : `<li>${pill}<span>${text}</span></li>`);
+    }
+    if (opts.conflict) {
+        const text = escText(wordsOf(lang).reliability.legend.conflict);
+        rows.push(opts.form === 'dl' ? `<dt>${opts.conflictMarkHtml ?? ''}</dt><dd>${text}</dd>` : `<li class="fs-legend-conflict"><span>${text}</span></li>`);
+    }
+    if (rows.length === 0) return '';
+    const tag = opts.form === 'dl' ? 'dl' : 'ul';
+    return `<${tag} class="${escAttr(opts.cls)}">${rows.join('')}</${tag}>`;
 }
 
 /** The research's status alone as a pill ('' for none): what the research holds of a fact, with no origin known. */
@@ -190,7 +272,7 @@ export function factStatusHtml(status: FactStatus | undefined, opts: Reliability
  * explains the mark and each fact has its own.
  */
 export function personMarksLayout(summary: PersonOriginSummary): {
-    row: null | { text: string; step?: ReliabilityStep };
+    row: null | { text: string; step?: MarkStep };
     atFacts: boolean;
 } {
     const rec = summary.importRecord;
@@ -210,13 +292,13 @@ export function personMarksLayout(summary: PersonOriginSummary): {
 }
 
 /** The pill of the person-origin row: the step every fact shares, said with the record. */
-export function originRowPillHtml(summary: PersonOriginSummary, step: ReliabilityStep,
+export function originRowPillHtml(summary: PersonOriginSummary, step: MarkStep,
     opts: ReliabilityTitleOptions & Pick<ReliabilityHtmlOptions, 'personId'> = {}): string {
     const sharing = summary.facts.filter(f => sameStep(f, step));
     const first = sharing[0];
     const facts = sharing.map(f => f.fact);
     const html = { ...opts, facts: facts.length > 0 ? facts : undefined, fact: facts[0] };
-    return first ? factReliabilityHtml(first, html) : reliabilityHtml(step, reliabilityTitle(step, opts), html);
+    return first ? factMarkHtml(first, html) : reliabilityHtml(step, reliabilityTitle(step, opts), html);
 }
 
 /** The glyphs of the tree card's mark: ✓, two dots (full or hollow), one hollow dot, or none (a dotted frame alone). */
@@ -261,7 +343,7 @@ function cardStatusFactsText(status: CardStatus): string {
 }
 
 /** A step of the research that has not proven the fact yet (one hollow dot on the card). */
-const isResearchStep = (step: ReliabilityStepName): boolean => step === 'probable' || step === 'possible' || step === 'lead';
+const isResearchStep = (step: FactMarkStep): boolean => step === 'probable' || step === 'possible' || step === 'lead';
 
 /**
  * The card's mark in words (spec 066 P4 §5), as the bubble and the person

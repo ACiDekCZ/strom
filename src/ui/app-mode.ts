@@ -753,6 +753,11 @@ export const appModeMethods = uiModule({
         SettingsManager.setOutputHouseLocation(value !== 'hide');
     },
 
+    /** Settings → Data → Fact reliability in outputs (spec 167 §4): the outputs' switch "Fact reliability" starts from it. */
+    setOutputReliability(on: boolean): void {
+        SettingsManager.setOutputReliability(on);
+    },
+
     /** Settings → Data → Protecting living people in outputs (spec 151 §10): the mode the outputs start with. */
     setOutputPrivacy(value: string): void {
         if ((PRIVACY_ORDER as readonly string[]).includes(value)) SettingsManager.setOutputPrivacy(value as PrivacyMode);

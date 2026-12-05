@@ -149,6 +149,25 @@ export function factsOf(holder: FactHolder): string[] {
 }
 
 /**
+ * The source ids cited at one fact (spec 167 §1), as the outputs read them: the name by the
+ * person's own citations, the birth and the death by their fields, an event by its own, a couple's
+ * marriage by the couple's citations, its divorce by its own (else the couple's). Null: a fact that
+ * takes no citation (the sex). Ids the tree no longer has are the caller's to skip.
+ */
+export function factCitationIds(holder: FactHolder, fact: string): readonly string[] | null {
+    if (fact.startsWith('event:')) return eventById(holder, fact.slice(6))?.sourceIds ?? [];
+    if (isPartnership(holder)) {
+        if (fact === 'marriage') return holder.sourceIds ?? [];
+        if (fact === 'divorce') return holder.divorceSourceIds?.length ? holder.divorceSourceIds : holder.sourceIds ?? [];
+        return null;
+    }
+    if (fact === 'name') return holder.sourceIds ?? [];
+    if (fact === 'birth') return holder.birthSourceIds ?? [];
+    if (fact === 'death') return holder.deathSourceIds ?? [];
+    return null;
+}
+
+/**
  * Where a citation sits: on a person (as a whole, or at their birth / death), on one of their
  * events, or on a couple (as a whole, or at one of its events). The same shape as the source
  * viewer's citation context.

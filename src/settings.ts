@@ -811,6 +811,21 @@ class SettingsManagerClass {
     }
 
     /**
+     * "Fact reliability in outputs" (spec 167 §4): the saved person page, the
+     * book (its preset "For the family"), the family pages, the HTML export
+     * and the gift start with the marks at the facts shown (default) or left
+     * out; each output's switch "Fact reliability" starts from it.
+     */
+    isOutputReliability(): boolean {
+        return this.settings.outputReliability !== false;
+    }
+
+    setOutputReliability(on: boolean): void {
+        this.settings.outputReliability = on;
+        this.save();
+    }
+
+    /**
      * "Protecting living people in outputs" (spec 151 K1.3): the mode the
      * outputs leaving the tree start with (export, sharing, the poster, the
      * table, the house page); default Initials + birth year.

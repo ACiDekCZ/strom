@@ -22,12 +22,13 @@
  */
 
 import type {
-    CoupleEvent, LifeEvent, FactPart, FactStatus, FactOriginKind, ImportRecord, Partnership, Person, ResearchFactOrigin, ResearchFactWas, StromData,
+    CoupleEvent, LifeEvent, FactPart, FactStatus, FactOriginKind, ImportRecord, Partnership, PartnershipId, Person, PersonId, ResearchFactOrigin,
+    ResearchFactWas, StromData,
 } from './types.js';
 import { personSourceIds } from './model-values.js';
 import { CitationHolder, citationQuality } from './citation-quality.js';
 import {
-    FactHolder, factImportParts, factParts, factsOf, factValue, importRecordOf, isPartnership,
+    FactHolder, factCitationIds, factImportParts, factParts, factsOf, factValue, importRecordOf, isPartnership,
 } from './import-origin.js';
 import { PersonEvidence, personEvidence } from './evidence-level.js';
 import { factVerifyInfo, factVerifyReaders } from './verify.js';
@@ -97,7 +98,7 @@ export function weakestStep<T extends ReliabilityStep>(steps: readonly (T | null
 }
 
 /** Two marks look the same (step and dots). */
-export function sameStep(a: ReliabilityStep | null | undefined, b: ReliabilityStep | null | undefined): boolean {
+export function sameStep(a: MarkStep | null | undefined, b: MarkStep | null | undefined): boolean {
     if (!a || !b) return a === b;
     return a.step === b.step && (a.step !== 'proven' || (a.dots ?? 1) === (b.dots ?? 1));
 }
@@ -241,6 +242,81 @@ export function factReliability(data: Pick<StromData, 'imports'>, holder: FactHo
         : { ...step, fromParts: [], changedParts: [] };
 }
 
+/**
+ * A fact's mark in every place (spec 167 §1): a step, or `cited` — a fact with no step that cites a
+ * source, in a tree that does not know where its facts came from (the tree card's "documented").
+ */
+export type FactMarkStep = ReliabilityStepName | 'cited';
+
+/** A step as a mark shows it: the steps and `cited`. */
+export interface MarkStep extends Omit<ReliabilityStep, 'step'> {
+    step: FactMarkStep;
+}
+
+/** One fact's mark with what its words need (FactReliability, `cited` too). */
+export interface FactMark extends Omit<FactReliability, 'step'> {
+    step: FactMarkStep;
+}
+
+export interface OutputMarkOptions extends ReliabilityOptions {
+    /** Any source anywhere in the tree (evidence-level.ts treeHasAnySource). */
+    treeHasSources: boolean;
+}
+
+/** What a mark reads of the tree: the import records, and the sources a citation must name to count. */
+export type MarkData = Pick<StromData, 'imports'> & Partial<Pick<StromData, 'sources'>>;
+
+/** The fact cites a source the tree has (null: a fact that takes no citation, the sex). */
+export function factIsCited(data: Partial<Pick<StromData, 'sources'>>, holder: FactHolder, fact: string): boolean | null {
+    const ids = factCitationIds(holder, fact);
+    if (!ids) return null;
+    return ids.some(id => !!data.sources?.[id]);
+}
+
+/**
+ * One fact's mark for every place — the person dialog, the person page, the book, the family pages,
+ * the saved HTML and the gift (spec 167 §1); null: no mark.
+ * 1. the fact's step (factReliability), as it is;
+ * 2. otherwise, only in a tree that does not know the origin and has sources: a fact with a value
+ *    that cites a source the tree has → `cited`, without one → `none`;
+ * 3. otherwise null (a tree that knows the origin does not mark a fact without a step).
+ */
+export function outputFactMark(data: MarkData, holder: FactHolder, fact: string, opts: OutputMarkOptions): FactMark | null {
+    const r = factReliability(data, holder, fact, opts);
+    if (r) return r;
+    if (!opts.treeHasSources || treeKnowsOrigin(data, opts) || !factHasValue(holder, fact)) return null;
+    const cited = factIsCited(data, holder, fact);
+    if (cited === null) return null;
+    return { step: cited ? 'cited' : 'none', fromParts: [], changedParts: [] };
+}
+
+/** One fact with its mark. */
+export interface FactWithMark {
+    fact: string;
+    mark: FactMark;
+}
+
+/** The marks of a holder's facts that have a value and a mark, in the order of factsOf. */
+function holderFactMarks(data: MarkData, holder: FactHolder, opts: OutputMarkOptions): FactWithMark[] {
+    const out: FactWithMark[] = [];
+    for (const fact of factsOf(holder)) {
+        if (!factHasValue(holder, fact)) continue;
+        const mark = outputFactMark(data, holder, fact, opts);
+        if (mark) out.push({ fact, mark });
+    }
+    return out;
+}
+
+/** A person's facts with their marks (name, sex, birth, death, events), as every output shows them. */
+export function personFactMarks(data: MarkData, person: Person, opts: OutputMarkOptions): FactWithMark[] {
+    return holderFactMarks(data, person, opts);
+}
+
+/** A couple's facts with their marks (marriage, divorce, the couple's events). */
+export function partnershipFactMarks(data: MarkData, ps: Partnership, opts: OutputMarkOptions): FactWithMark[] {
+    return holderFactMarks(data, ps, opts);
+}
+
 /** The GEDCOM tag a conflict names for a person's fact. */
 function conflictTagOf(fact: string): string | null {
     if (fact === 'name') return 'NAME';
@@ -250,7 +326,7 @@ function conflictTagOf(fact: string): string | null {
     return null;
 }
 
-export interface PersonFactOrigin extends FactReliability {
+export interface PersonFactOrigin extends FactMark {
     fact: string;
     /** An open conflict of the research on the fact, by whose value it proposes to change (§3g–3j). */
     conflictKind?: 'import' | 'user';
@@ -258,7 +334,7 @@ export interface PersonFactOrigin extends FactReliability {
 
 export interface PersonOriginSummary {
     /** Every fact shown (with a value) has the same mark: shown once in the person-origin row, none at the facts. */
-    allSameStep?: ReliabilityStep;
+    allSameStep?: MarkStep;
     /** The import the person's facts came from (the row's {prog}, {date}, {loaded}); absent: no row. */
     importRecord?: ImportRecord;
     /** The facts with a mark, in the card's order. */
@@ -271,13 +347,16 @@ export interface PersonOriginSummary {
  * all facts shown share one mark (`reliability.originAll`; otherwise
  * `reliability.originMixed` and marks at the facts).
  */
-export function personOriginSummary(data: Pick<StromData, 'imports'>, person: Person, opts: ReliabilityOptions): PersonOriginSummary {
+export function personOriginSummary(data: MarkData, person: Person,
+    opts: ReliabilityOptions & Partial<Pick<OutputMarkOptions, 'treeHasSources'>>): PersonOriginSummary {
     const facts: PersonFactOrigin[] = [];
-    const shown: (FactReliability | null)[] = [];
+    const shown: (FactMark | null)[] = [];
     const openConflicts = (person.research?.conflicts ?? []).filter(c => c.status === 'open' && c.kind);
+    // The same mark as every output gives the fact (spec 167 §1): `cited` / `none` too in a tree without the origin.
+    const markOpts: OutputMarkOptions = { ...opts, treeHasSources: !!opts.treeHasSources };
     for (const fact of factsOf(person)) {
         if (!factHasValue(person, fact)) continue;
-        const r = factReliability(data, person, fact, opts);
+        const r = outputFactMark(data, person, fact, markOpts);
         shown.push(r);
         if (!r) continue;
         const tag = conflictTagOf(fact);
@@ -531,4 +610,97 @@ export function cardStatus(data: StromData, person: Person, opts: CardStatusOpti
     if (!evidence) return null;
     const cls: CardStatusClass = evidence.level === 'full' ? 'cs-p2' : evidence.level === 'partial' ? 'cs-p1' : 'cs-none';
     return { cls, source: 'evidence', evidence, facts: [] };
+}
+
+// ==================== How well the tree is backed (spec 167 §6) ====================
+
+/** One row of the counts: one shape of the pill (proven by its readers). */
+export type FactMarkKey = 'human' | 'proven2' | 'proven1' | 'probable' | 'possible' | 'lead' | 'import' | 'none' | 'cited';
+
+/** The rows in the order of the marks' table (spec 167 §1). */
+export const FACT_MARK_KEYS: readonly FactMarkKey[] = ['human', 'proven2', 'proven1', 'probable', 'possible', 'lead', 'import', 'none', 'cited'];
+
+/** The row of a mark. */
+export function factMarkKey(mark: MarkStep): FactMarkKey {
+    if (mark.step === 'proven') return mark.dots === 2 ? 'proven2' : 'proven1';
+    return mark.step;
+}
+
+/** Which facts the counts take: all of them, or the name, the birth, the death or the marriage alone. */
+export type ReliabilityFactKind = 'all' | 'name' | 'birth' | 'death' | 'marriage';
+
+export interface ReliabilityCountRow {
+    key: FactMarkKey;
+    count: number;
+    /** The people whose facts the row counts (a couple's fact: its partners among the ids), in the order of the ids. */
+    personIds: PersonId[];
+}
+
+export interface ReliabilityCounts {
+    /** Facts with a value (of the kind). */
+    facts: number;
+    /** Of them, those that cite a source the tree has (factCitationIds). */
+    sourced: number;
+    /** Of them, those a person confirmed (step `human`). */
+    human: number;
+    /** Non-zero rows only, in the order of FACT_MARK_KEYS. */
+    rows: ReliabilityCountRow[];
+    /** Facts without a mark (a tree that knows the origin, no step). */
+    unmarked: number;
+    /** The research's open conflicts of the people (of the kind). */
+    conflicts: number;
+}
+
+/** The GEDCOM tag of a conflict each kind counts (all: every open one). */
+const KIND_CONFLICT_TAG: Record<Exclude<ReliabilityFactKind, 'all'>, string> = { name: 'NAME', birth: 'BIRT', death: 'DEAT', marriage: 'MARR' };
+
+/**
+ * How well a set of people is backed (spec 167 §6), the one count the person page, the book and the
+ * statistics share: every fact of the people with a value (`all`: name, birth, death and their events,
+ * not the sex; the marriage, the divorce and the events of each couple with at least one of them,
+ * once a couple), or only the name, the birth, the death or the marriage; each by its mark
+ * (outputFactMark). Placeholders do not count. What the output protects or leaves out is the
+ * caller's: it passes the protected copy of the tree and the people it shows.
+ */
+export function reliabilityCounts(data: StromData, ids: readonly PersonId[], kind: ReliabilityFactKind, opts: OutputMarkOptions): ReliabilityCounts {
+    const out: ReliabilityCounts = { facts: 0, sourced: 0, human: 0, rows: [], unmarked: 0, conflicts: 0 };
+    const rows = new Map<FactMarkKey, { count: number; people: Set<PersonId> }>();
+    const order = new Map<PersonId, number>();
+    ids.forEach((id, i) => { if (!order.has(id)) order.set(id, i); });
+    const count = (holder: FactHolder, fact: string, people: readonly PersonId[]): void => {
+        if (!factHasValue(holder, fact)) return;
+        out.facts++;
+        if (factIsCited(data, holder, fact)) out.sourced++;
+        const mark = outputFactMark(data, holder, fact, opts);
+        if (!mark) { out.unmarked++; return; }
+        const key = factMarkKey(mark);
+        const row = rows.get(key) ?? { count: 0, people: new Set<PersonId>() };
+        row.count++;
+        for (const p of people) row.people.add(p);
+        rows.set(key, row);
+    };
+    const unionsSeen = new Set<PartnershipId>();
+    for (const id of order.keys()) {
+        const person = data.persons?.[id];
+        if (!person || person.isPlaceholder) continue;
+        const facts = kind === 'all' ? factsOf(person).filter(f => f !== 'sex') : kind === 'marriage' ? [] : [kind];
+        for (const fact of facts) count(person, fact, [id]);
+        const tag = kind === 'all' ? null : KIND_CONFLICT_TAG[kind];
+        out.conflicts += (person.research?.conflicts ?? []).filter(c => c.status === 'open' && (!tag || c.fact === tag)).length;
+        if (kind !== 'all' && kind !== 'marriage') continue;
+        for (const uid of person.partnerships ?? []) {
+            const u = data.partnerships?.[uid];
+            if (!u || unionsSeen.has(u.id)) continue;
+            unionsSeen.add(u.id);
+            const partners = [u.person1Id, u.person2Id].filter(p => order.has(p));
+            for (const fact of kind === 'all' ? factsOf(u) : ['marriage']) count(u, fact, partners);
+        }
+    }
+    for (const key of FACT_MARK_KEYS) {
+        const row = rows.get(key);
+        if (!row) continue;
+        out.rows.push({ key, count: row.count, personIds: [...row.people].sort((a, b) => order.get(a)! - order.get(b)!) });
+    }
+    out.human = rows.get('human')?.count ?? 0;
+    return out;
 }

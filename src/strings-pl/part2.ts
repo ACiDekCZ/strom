@@ -7,7 +7,7 @@ const notWrittenPl = (n: number): string =>
 /** Polish past-tense ending by sex: '' (man), 'a' (woman), '(a)' (not given). */
 const sexEndPl = (sex: string | undefined): string => sex === 'female' ? 'a' : sex === 'male' ? '' : '(a)';
 
-export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | 'outputWebPhotos' | 'outputHouseLocation' | 'imageViewer' | 'attachments' | 'duplicates' | 'minimap' | 'legend' | 'bulk'
+export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | 'outputWebPhotos' | 'outputHouseLocation' | 'outputReliability' | 'imageViewer' | 'attachments' | 'duplicates' | 'minimap' | 'legend' | 'bulk'
     | 'name' | 'person' | 'titles' | 'spacing' | 'marriageOrder' | 'genLabels' | 'branchColors' | 'tour' | 'anniversaries' | 'releaseNotes'
     | 'familyWizard' | 'pwa' | 'fileAccess' | 'sync' | 'researchUpdate' | 'researchImages' | 'treeSettings' | 'media'
     | 'mediaQueue' | 'batch'> = {
@@ -91,6 +91,12 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         housesSwitchHint: 'Wycinek dzisiejszej mapy z punktem każdego domu, współrzędne i pewność dopasowania numeru; wyłączone: tylko miejscowość. Dom z ręcznie ukrytym położeniem pozostaje bez niego.',
         dataSwitchHint: 'Współrzędne domów trafiają do pliku; wyłączone: tylko miejscowość. Dom z ręcznie ukrytym położeniem pozostaje bez nich.',
         handHidden: 'Położenie domu jest ukryte ręcznie; plik poda tylko miejscowość.',
+    },
+
+    outputReliability: {
+        setting: 'Wiarygodność danych w wynikach',
+        settingHint: 'Książka, strony rodzinne, zapisany HTML i Prezent pokazują przy danych, kto za nimi stoi. W każdym wyniku można to wyłączyć.',
+        label: 'Wiarygodność danych',
     },
 
     // Web photos in outputs (spec 145 T8, 1129): the houses' and towns' pictures put into the saved file, loaded from the web or only linked.

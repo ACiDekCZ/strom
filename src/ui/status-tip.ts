@@ -28,7 +28,7 @@ import { sourceEntryText } from '../source-location.js';
 import { FactCitation, FactHolder, factCitations, isPartnership } from '../import-origin.js';
 import { citationMainShown } from '../citation-gates.js';
 import {
-    CARD_STATUS_FACTS, CardStatus, CardStatusFact, FactReliability, ReliabilityOptions, ReliabilityStep, ReliabilityStepName, factReliability,
+    CARD_STATUS_FACTS, CardStatus, CardStatusFact, FactMark, FactMarkStep, FactReliability, MarkStep, ReliabilityOptions, factReliability,
 } from '../reliability.js';
 import type { LifeEvent, Partnership, PartnershipId, Person, PersonId, Source, StromData } from '../types.js';
 import type { PersonStoryState } from '../card-signals.js';
@@ -97,9 +97,9 @@ export interface StatusTipContext {
     /** The facts it speaks for (one for a fact's pill). */
     facts: string[];
     /** The step said (absent: the card's facts share none, or the citations' level speaks). */
-    step?: ReliabilityStepName;
+    step?: FactMarkStep;
     /** The fact's reliability (a fact's pill, the origin row's first fact, the card's step). */
-    reliability?: FactReliability | null;
+    reliability?: FactMark | null;
     /** The mark or pill it opened from. */
     trigger: HTMLElement;
 }
@@ -173,12 +173,12 @@ function factName(holder: FactHolder | null, fact: string): string {
 }
 
 /** The step's name in the tip's header (from the family tree: the short title, "(unverified)"). */
-function stepLabel(step: ReliabilityStepName): string {
+function stepLabel(step: FactMarkStep): string {
     return step === 'import' ? strings.reliability.titleImportShort : reliabilityLabel(step);
 }
 
 /** The step's sentence without its name when the sentence begins with it ("Proven — …"). */
-function stepSentence(r: ReliabilityStep & Partial<FactReliability>, label: string, research: boolean): string {
+function stepSentence(r: MarkStep & Partial<FactMark>, label: string, research: boolean): string {
     const title = reliabilityTitle(r, { research });
     if (r.step === 'import' && title === strings.reliability.titleImportShort) return '';
     for (const sep of [' — ', ': ']) {
@@ -196,10 +196,11 @@ function stepSentence(r: ReliabilityStep & Partial<FactReliability>, label: stri
 }
 
 /** The pill's glyphs before the step's name. */
-function stepGlyphHtml(r: ReliabilityStep): string {
+function stepGlyphHtml(r: MarkStep): string {
     const dots = (...on: boolean[]): string => `<span class="fs-dots" aria-hidden="true">${on.map(o => (o ? '<i class="on"></i>' : '<i></i>')).join('')}</span>`;
     const inner = r.step === 'human' ? '<span class="fs-check" aria-hidden="true">✓</span>'
         : r.step === 'proven' ? dots(true, r.dots === 2)
+        : r.step === 'cited' ? dots(true, true)
         : r.step === 'import' ? dots(false, false)
         : '';
     return `<span class="fact-status fact-status-${r.step} st-pill" aria-hidden="true">${inner}</span>`;
@@ -217,7 +218,7 @@ function holderCtx(holder: FactHolder): CitationContextLike {
 }
 
 /** The sources block of one fact's pill (each row's reliability that of its citation at the fact). */
-export function factSourcesModel(data: StromData, holder: FactHolder, fact: string, r: FactReliability | null,
+export function factSourcesModel(data: StromData, holder: FactHolder, fact: string, r: FactMark | FactReliability | null,
     personId: string | undefined): SourcesModel {
     const s = strings.reliability;
     const cited = factCitations(data, holder, fact);
@@ -301,7 +302,8 @@ function contextOf(trigger: HTMLElement): StatusTipContext | null {
     const holder: FactHolder | undefined = partnershipId ? unionIn(data, partnershipId)
         : personId ? personIn(data, personId) : undefined;
     const r = holder && facts[0] ? factReliability(data, holder, facts[0], opts) : null;
-    const step = (r?.step ?? trigger.dataset.factStatus) as ReliabilityStepName | undefined;
+    // A fact without a step: the pill's own (`cited` / `none` of a tree without the origin, spec 167 §1).
+    const step = (r?.step ?? trigger.dataset.factStatus) as FactMarkStep | undefined;
     return { kind: trigger.dataset.stFacts ? 'origin' : 'fact', personId, partnershipId, facts, step, reliability: r, trigger };
 }
 
@@ -335,7 +337,7 @@ function modelOf(ctx: StatusTipContext, touch: boolean): TipModel | null {
     const step = ctx.step;
     if (!step) return null;
     const label = stepLabel(step);
-    const r: ReliabilityStep & Partial<FactReliability> = ctx.reliability ?? { step };
+    const r: MarkStep & Partial<FactMark> = ctx.reliability ?? { step };
     const holder: FactHolder | undefined = ctx.partnershipId ? unionIn(data, ctx.partnershipId)
         : ctx.personId ? personIn(data, ctx.personId) : undefined;
     // A pill that is no fact's (a parent's or a partner's link): its own sentence, no sources.

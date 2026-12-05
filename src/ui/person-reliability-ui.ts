@@ -13,11 +13,12 @@ import { SettingsManager } from '../settings.js';
 import { Partnership, Person, PersonId } from '../types.js';
 import { importRecordOf } from '../import-origin.js';
 import {
-    FactReliability, PersonOriginSummary, ReliabilityOptions, factReliability, personOriginSummary, reliabilityStep,
+    FactMark, OutputMarkOptions, PersonOriginSummary, ReliabilityOptions, outputFactMark, personOriginSummary, reliabilityStep,
     reliabilityOptionsOf,
 } from '../reliability.js';
+import { treeHasAnySource } from '../evidence-level.js';
 import {
-    factReliabilityHtml, installReliabilityTips, originRowPillHtml, personMarksLayout, reliabilityHtml, reliabilityTitle,
+    factMarkHtml, installReliabilityTips, originRowPillHtml, personMarksLayout, reliabilityHtml, reliabilityTitle,
     ReliabilityHtmlOptions,
 } from './fact-status.js';
 import { uiModule } from './module.js';
@@ -31,7 +32,7 @@ export interface PersonReliabilityView {
     summary: PersonOriginSummary;
     /** Pills at the facts (false: the one pill of the origin row stands for them all, or the setting is off). */
     atFacts: boolean;
-    opts: ReliabilityOptions;
+    opts: OutputMarkOptions;
     /** Whose facts (the pills' status tips list the fact's sources). */
     personId: PersonId;
 }
@@ -80,10 +81,19 @@ export const personReliabilityMethods = uiModule({
         return { ...opts, evidence: verifyLocalEvidence };
     },
 
+    /**
+     * The marks' options of the active tree for every place that draws a fact's mark (spec 167 §1):
+     * reliabilityOptionsNow and whether the tree has any source (a tree without the origin marks
+     * a fact by its citations then).
+     */
+    outputMarkOptionsNow(): OutputMarkOptions {
+        return { ...this.reliabilityOptionsNow(), treeHasSources: DataManager.derived('tree-has-sources', '', treeHasAnySource) };
+    },
+
     /** The person card's marks (null: the setting is off). */
     personReliabilityView(person: Person): PersonReliabilityView | null {
         if (!SettingsManager.isReliabilityCardEnabled()) return null;
-        const opts = this.reliabilityOptionsNow();
+        const opts = this.outputMarkOptionsNow();
         const summary = personOriginSummary(DataManager.getData(), person, opts);
         return { summary, atFacts: personMarksLayout(summary).atFacts, opts, personId: person.id };
     },
@@ -92,7 +102,7 @@ export const personReliabilityMethods = uiModule({
     personFactMarkHtml(view: PersonReliabilityView | null, fact: string, extra: ReliabilityHtmlOptions = {}): string {
         if (!view || !view.atFacts) return '';
         const r = view.summary.facts.find(f => f.fact === fact);
-        return r ? factReliabilityHtml(r, { research: view.opts.originFeature, fact, personId: view.personId, ...extra }) : '';
+        return r ? factMarkHtml(r, { research: view.opts.originFeature, fact, personId: view.personId, ...extra }) : '';
     },
 
     /**
@@ -180,10 +190,10 @@ export const personReliabilityMethods = uiModule({
     /** A couple's fact (wedding, divorce, a couple's event) as a pill ('' for none). */
     partnershipFactMarkHtml(ps: Partnership, fact: string, extra: ReliabilityHtmlOptions = {}): string {
         if (!SettingsManager.isReliabilityCardEnabled()) return '';
-        const opts = this.reliabilityOptionsNow();
-        const r: FactReliability | null = factReliability(DataManager.getData(), ps, fact, opts);
+        const opts = this.outputMarkOptionsNow();
+        const r: FactMark | null = outputFactMark(DataManager.getData(), ps, fact, opts);
         if (!r) return '';
         if (!extra.inert) this.installStatusTipHost();
-        return factReliabilityHtml(r, { research: opts.originFeature, fact, partnershipId: ps.id, ...extra });
+        return factMarkHtml(r, { research: opts.originFeature, fact, partnershipId: ps.id, ...extra });
     },
 });

@@ -2659,6 +2659,7 @@ export interface AppSettings {
     importImages?: boolean;          // default: true - imports bring photos, attachments and source excerpts
     outputWebPhotos?: boolean | 'embed'; // default (undefined, 'embed'): saved outputs (house page file, book, family pages, gift) put the houses' and towns' web pictures in the file (1129); true: they load from the web when opened (spec 145 T8); false: link only
     outputHouseLocation?: boolean;   // default: true - outputs (house page file, book, family pages, gift, HTML export) show the houses' locations and maps (spec 145 T10); false: left out
+    outputReliability?: boolean;     // default: true - outputs (person page file, book, family pages, saved HTML, gift) show the reliability marks at the facts (spec 167 §4); false: none
     outputPrivacy?: import('./privacy.js').PrivacyMode; // default: 'initials' - the protection of the living the outputs leaving the tree start with (spec 151 K1.3)
     recentSourceIds?: Record<string, string[]>;  // per tree id: last cited sources, newest first (source picker)
     mergeRules?: Record<string, SavedMergeRule>;  // per program (mergeRuleKey): the import guide's saved scope and rule (spec 134 K10.4)

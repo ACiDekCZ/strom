@@ -33451,6 +33451,12 @@
             border: 1px solid currentColor; background: transparent;
         }
         .fact-status .fs-dots i.on { background: currentColor; }
+        /* In an output (a span, not a button; spec 167 §1): no fill, only the shape, legible in black and white. */
+        .fact-status--out { background: transparent; }
+        @media print {
+            .fact-status { background: transparent !important; color: var(--text) !important; border-color: var(--text-light) !important; }
+            .fact-status-none { border-color: var(--text-faint) !important; color: var(--text-light) !important; }
+        }
         button.fact-status:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
         /* A pill opens its tip (the step, the sources, Verify): a ring under the mouse says it is a control. */
         @media (hover: hover) { button.fact-status:hover, .modal button.fact-status:hover { color: var(--text); box-shadow: 0 0 0 1px var(--primary); } }
@@ -41518,6 +41524,14 @@
                         </div>
                         <span class="settings-desc" id="output-house-location-desc" data-i18n="outputHouseLocation.settingHint"></span>
                     </div>
+                    <!-- Fact reliability in outputs (spec 167 §4): the outputs' switch "Fact reliability" starts from it (on by default). -->
+                    <label class="settings-checkbox settings-row" id="output-reliability-setting">
+                        <input type="checkbox" id="output-reliability-toggle" onchange="window.Strom.UI.setOutputReliability(this.checked)">
+                        <span class="settings-text">
+                            <span class="settings-name" data-i18n="outputReliability.setting"></span>
+                            <span class="settings-desc" data-i18n="outputReliability.settingHint"></span>
+                        </span>
+                    </label>
                     <!-- The import guide's rules saved per program (spec 134 K10.4, renderMergeRulesSetting); hidden while none is saved. -->
                     <div class="settings-row settings-row-stacked" id="merge-rules-row" hidden>
                         <span class="settings-text">
