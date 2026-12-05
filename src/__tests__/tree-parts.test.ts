@@ -4,6 +4,7 @@
  * as JSON and in the order of its people and couples ("whole = parts", K1.4),
  * at 20 000 and 50 000 people; an edit changes one or two parts; the limits
  * keep a tree at the edge in one form. All data are invented (bigTree).
+ * The big trees take seconds under a full parallel run: their own timeouts.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import {
@@ -37,14 +38,14 @@ describe('whole = parts', () => {
             expect(Object.keys(whole.partnerships)).toEqual(Object.keys(data.partnerships));
             expect(Object.keys(whole)).toEqual(Object.keys(data));
             expect(contentFingerprint(whole)).toBe(contentFingerprint(data));
-        });
+        }, 60_000);
     }
 
     it('the GEDCOM for the research is the same from the parts', () => {
         const data = bigTree(4000);
         const { whole } = roundTrip(data, 300);
         expect(exportToGedcom(whole, 'Tree').content).toBe(exportToGedcom(data, 'Tree').content);
-    });
+    }, 60_000);
 
     it('a part holds people who are family of each other (a walk through the family)', () => {
         const data = bigTree(20_000);
@@ -58,7 +59,7 @@ describe('whole = parts', () => {
             }
         }
         expect(same / all).toBeGreaterThan(0.7);
-    });
+    }, 60_000);
 
     it('a couple goes with its first partner, the order of a tree without people is kept too', () => {
         const empty = { version: 29, persons: {}, partnerships: {}, places: { x: 1 } } as unknown as StromData;
@@ -95,7 +96,7 @@ describe('an edit changes one or two parts', () => {
         updatePlan(plan, data, 2000);
         const after = hashes(data, plan);
         expect(after.filter((h, k) => h !== before[k]).length).toBe(1);
-    });
+    }, 60_000);
 
     it('a new child of a couple: its part and the parents\' (at most two)', () => {
         const data = bigTree(20_000);
@@ -113,7 +114,7 @@ describe('an edit changes one or two parts', () => {
         expect(after.length).toBe(before.length);
         expect(after.filter((h, k) => h !== before[k]).length).toBeLessThanOrEqual(2);
         expect(uid).toBeTruthy();
-    });
+    }, 60_000);
 
     it('a removed person leaves the plan; the plan read from the parts is the plan written', () => {
         const data = bigTree(5000);
