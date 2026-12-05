@@ -20,7 +20,6 @@ import {
     CardStatus, CardStatusClass, CardStatusOptions, FACT_MARK_KEYS, FactMark, FactMarkKey, FactMarkStep, FactReliability, MarkStep,
     PersonOriginSummary, cardStatus, factMarkKey, reliabilityStep, sameStep,
 } from '../reliability.js';
-import { StatusTipHost, closeStatusTip, installStatusTips } from './status-tip.js';
 
 const escText = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escAttr = (s: string): string => escText(s).replace(/"/g, '&quot;');
@@ -436,18 +435,4 @@ export function cardStatusLegendLabel(cls: CardStatusClass): string {
 /** The tree card's one mark of a person ('' for none: a placeholder, the switch off, or nothing to say). */
 export function cardStatusMarkHtml(data: StromData, person: Person, opts: CardStatusOptions): string {
     return statusMarkHtml(cardStatus(data, person, opts));
-}
-
-/** Close the open status tip, if any. */
-export function closeReliabilityTip(): void {
-    closeStatusTip();
-}
-
-/**
- * The status tip of every pill and card mark (listeners on the document,
- * installed once, status-tip.ts); the UI gives it the host once, later calls
- * from the dialogs only make sure it is there.
- */
-export function installReliabilityTips(host?: StatusTipHost): void {
-    if (host) installStatusTips(host);
 }

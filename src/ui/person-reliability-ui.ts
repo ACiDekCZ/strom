@@ -18,9 +18,10 @@ import {
 } from '../reliability.js';
 import { treeHasAnySource } from '../evidence-level.js';
 import {
-    factMarkHtml, installReliabilityTips, originRowPillHtml, personMarksLayout, reliabilityHtml, reliabilityTitle,
+    factMarkHtml, originRowPillHtml, personMarksLayout, reliabilityHtml, reliabilityTitle,
     ReliabilityHtmlOptions,
 } from './fact-status.js';
+import { installStatusTips } from './status-tip.js';
 import { uiModule } from './module.js';
 import { TreeRenderer } from '../renderer.js';
 import { HELP_TOPICS } from '../help/topics.js';
@@ -52,7 +53,7 @@ export const personReliabilityMethods = uiModule({
      */
     installStatusTipHost(): void {
         const ui = this;
-        installReliabilityTips({
+        installStatusTips({
             data: () => DataManager.getData(),
             options: () => ui.reliabilityOptionsNow(),
             cardStatus: (id) => TreeRenderer.cardSignalsFor(id as PersonId)?.status ?? null,
