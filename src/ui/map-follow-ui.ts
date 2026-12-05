@@ -29,6 +29,7 @@ import { FollowTarget, leadFirst } from '../live-follow-targets.js';
 import { GeoPoint, WorkPlace, mapTrailDots, mapTrailLines, workPlaceId } from '../live-follow-map.js';
 import { getFollowTrail } from '../live-follow-prefs.js';
 import { uiModule } from './module.js';
+import type { PlacesResearchAccess } from '../places-bridge.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { liveSession, timeEl } from './research-ui.js';
 import {
@@ -288,9 +289,11 @@ export const mapFollowMethods = uiModule({
         }
         const m = strings.map;
         const readOnly = DataManager.isViewMode();
-        // With a research, a place it could look up (no location or not identified, not queued
-        // twice) also offers Look up in the research (spec 058).
-        const access = readOnly ? 'none' : this.placesResearchContext().stepAccess;
+        // With the research here, a place it could look up (no location or not identified, not queued
+        // twice) also offers Look up in the research (spec 058); where its steps do not go from here
+        // (another computer, a phone, an older research) one quiet line says where, as in the map's bar (§9).
+        const research = this.placesResearchContext();
+        const access = readOnly ? 'none' : research.stepAccess;
         const keys = missing.flatMap(({ place }) => place.kind === 'noCoords' && place.key ? [place.key] : []);
         const ids = access !== 'none' && keys.length ? this.placeIdentitiesNow(keys) : null;
         const lookable = (key: string): boolean => { const st = ids?.get(key)?.state; return st === 'none' || st === 'missed' || st === 'undet'; };
@@ -303,16 +306,22 @@ export const mapFollowMethods = uiModule({
                 + `<span class="map-follow-notice-mark${numbered && target.label.length > 2 ? ' is-wide' : ''}" aria-hidden="true">${numbered ? esc(target.label) : ''}</span>`
                 + `<span class="map-follow-notice-text"><b>${esc(name)}</b>${esc(rest)}</span>`
                 + (known ? `<button type="button" class="map-follow-locate" data-key="${esc(known)}">${esc(m.locate)}</button>` : '')
-                + (known && lookable(known)
+                + (known && access === 'ok' && lookable(known)
                     ? `<button type="button" class="map-follow-research" data-key="${esc(known)}">${researchBridgeActionLabel(strings.places.research.look, 'places-queue')}</button>`
                     : '')
                 + '</div>';
-        }).join('');
+        }).join('') + this.mapFollowAwayHtml(access, research.mainClosed, keys.some(lookable));
         if (host.dataset.html !== html) {
             host.innerHTML = html;
             host.dataset.html = html;
         }
         placeMapChrome(container);
+    },
+
+    /** The quiet line under the notices where the research's steps do not go from here ('' when they do, or nothing to look up). */
+    mapFollowAwayHtml(access: PlacesResearchAccess, mainClosed: boolean, any: boolean): string {
+        const line = any && access !== 'ok' && access !== 'none' ? this.mapBarAwayLine(access, mainClosed) : '';
+        return line ? `<p class="map-follow-away">${esc(line)}</p>` : '';
     },
 
     /**

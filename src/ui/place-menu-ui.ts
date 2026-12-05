@@ -1,20 +1,23 @@
 /**
- * A place without a location on the person card (spec 034 §8): its small
- * state badge after the name in the life timeline, and the place menu a
- * click on it opens — a popover by the place (300 px), a bottom sheet on a
- * phone. What the menu offers is place-actions.ts' placeMenu (by state and
- * by where the research is); a place with a location still opens the map.
+ * A place of a fact on the person card (spec 034 §8, DEV mista-dohledani §7):
+ * without a location its small state badge after the name in the life
+ * timeline; with one only a muted mark of who gave it (and "! suspicious"
+ * before it for a location to check). The place menu a badge opens — a
+ * popover by the place (300 px), a bottom sheet on a phone — offers
+ * place-actions.ts' placeMenu (by state and by where the research is); the
+ * name of a place with a location still opens the map.
  */
 
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { collectPlaces, placeKey } from '../places.js';
-import { placeStateBadge, placeStateText, PLACE_STATE_GLYPHS, placeGlyphClass, type PlaceIdentity } from '../place-identity.js';
+import { placeStateBadge, placeOriginText, PLACE_ORIGIN_GLYPHS, type PlaceIdentity } from '../place-identity.js';
 import { placeMenu, placeMenuBadge, type PlaceMenuAction } from '../place-actions.js';
 import { MQ_MOBILE } from '../breakpoints.js';
 import { uiModule } from './module.js';
 import { PLACES_STEP_MS, PLACES_UNQUEUE_MS } from './places-identify-ui.js';
 import { runBusy, type BusyCtl } from './busy.js';
+import { researchBridgeActionLabel } from './research-open-mark.js';
 
 /** A place of the open card's timeline: the map point it is drawn as, its location, its state. */
 interface LifePlace {
@@ -35,22 +38,23 @@ function esc(text: string): string {
 
 export const placeMenuMethods = uiModule({
     /**
-     * Before the timeline is drawn: its places with their states (a spelling
-     * joined to a place on the map counts as located), and the research's
-     * places read when they are older than a moment.
+     * Before the timeline is drawn: its places with their states and sources
+     * (a spelling joined to a place on the map counts as located, with that
+     * place's state), and the research's places read when they are older
+     * than a moment.
      */
     prepareLifelinePlaces(places: readonly (string | undefined)[]): void {
         const data = DataManager.getData();
         const keys = [...new Set(places.filter((p): p is string => !!p?.trim()).map(p => placeKey(p)))];
         const own = (k: string): boolean => !!data.places?.[k];
         const keyOf = keys.some(k => !own(k)) ? this.mapSpellings(collectPlaces(data)).keyOf : new Map<string, string>();
-        const unlocated = keys.filter(k => !own(keyOf.get(k) ?? k));
-        const ids = unlocated.length ? this.placeIdentitiesNow(unlocated) : new Map<string, PlaceIdentity>();
+        const points = [...new Set(keys.map(k => keyOf.get(k) ?? k))];
+        const ids = points.length ? this.placeIdentitiesNow(points) : new Map<string, PlaceIdentity>();
         lifePlaces = new Map(keys.map(k => {
             const point = keyOf.get(k) ?? k;
-            return [k, { key: point, hasGeo: own(point), id: ids.get(k) }];
+            return [k, { key: point, hasGeo: own(point), id: ids.get(point) }];
         }));
-        if (unlocated.length) void this.refreshPlacesLive(LIVE_MAX_AGE_MS);
+        if (points.some(k => !own(k))) void this.refreshPlacesLive(LIVE_MAX_AGE_MS);
     },
 
     /** A place of the timeline as drawn (worked out on its own when it was not prepared). */
@@ -61,11 +65,25 @@ export const placeMenuMethods = uiModule({
         return { key, hasGeo: !!DataManager.getData().places?.[key] };
     },
 
-    /** The small state badge of a place without a location ('' none). */
+    /**
+     * What follows a place's name in the timeline (§7): without a location its small state badge; with one the
+     * muted mark of its source (none for an unknown source), "! suspicious" before it for a location to check —
+     * a button that opens the place menu (a plain badge in a locked tree). '' for nothing.
+     */
     lifelinePlaceBadge(place: string): string {
-        const id = this.lifelinePlace(place).id;
-        if (!id || !placeMenuBadge(id)) return '';
-        return placeStateBadge(id, getCurrentLanguage(), { small: true, className: 'pm-place-badge' });
+        const info = this.lifelinePlace(place);
+        const id = info.id;
+        if (!id) return '';
+        const lang = getCurrentLanguage();
+        if (!info.hasGeo) return placeMenuBadge(id) ? placeStateBadge(id, lang, { small: true, className: 'pm-place-badge' }) : '';
+        const glyph = id.origin ? PLACE_ORIGIN_GLYPHS[id.origin] : '';
+        const word = id.origin ? placeOriginText(id.origin, lang, id.state === 'verified' ? undefined : id.at) : '';
+        const mark = glyph ? `<span class="pm-place-origin" data-origin="${id.origin}" role="img" aria-label="${esc(word)}" title="${esc(word)}">${glyph}</span>` : '';
+        if (id.state !== 'check') return mark;
+        const badge = placeStateBadge(id, lang, { small: true, className: 'pm-place-badge' });
+        const check = DataManager.isTreeLocked() ? badge
+            : `<button type="button" class="pm-place-menu-btn" data-place="${esc(place)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(strings.places.menu.label(place))}">${badge}</button>`;
+        return mark ? `${check} ${mark}` : check;
     },
 
     /** The research's places changed: an open card redraws its places' badges (not under an open menu). */
@@ -78,9 +96,10 @@ export const placeMenuMethods = uiModule({
     },
 
     /**
-     * The place menu of a place without a location: by its state, by the
-     * place on the card; a phone opens it as a sheet. Without a state to
-     * show (an older tree read), the Places dialog on the place as before.
+     * The place menu (§7) of a place without a location or of a location to check: by its state, by the place on
+     * the card; a phone opens it as a sheet. Its head says the place's state and source; the research's steps only
+     * where they go from here, else one sentence of where they go (§9). Without a state to show (an older tree read),
+     * the Places dialog on the place as before.
      */
     openPlaceMenu(place: string, anchor: HTMLElement): void {
         if (anchor.getAttribute('aria-expanded') === 'true') { this.closeLifelineHistoryPopups(); return; }
@@ -96,16 +115,23 @@ export const placeMenuMethods = uiModule({
         const houseId = anchor.closest('.pm-lifeline-row')?.querySelector<HTMLElement>('.pm-house-link')?.dataset.house;
         const menu = placeMenu(id, this.placesResearchContext().stepAccess, !!houseId && !!this.treeHouseOf(houseId));
         const s = strings.places;
-        const labels: Record<PlaceMenuAction, string> = {
-            answer: s.dialog.answer, find: strings.map.findOnMap, look: s.research.look,
-            lookAgain: s.research.lookAgain, unqueue: s.research.unqueue, places: s.menu.openPlaces, house: '',
+        // One verb per way (§4); the research's steps carry the AI badge alone (the agent's work through the bridge).
+        const labels: Record<Exclude<PlaceMenuAction, 'house'>, string> = {
+            answer: esc(s.dialog.answer), find: esc(strings.map.findOnMap),
+            look: researchBridgeActionLabel(s.research.look, 'places-queue'),
+            lookAgain: researchBridgeActionLabel(s.research.lookAgain, 'places-queue'),
+            check: researchBridgeActionLabel(s.research.check, 'places-check'),
+            unqueue: esc(s.research.unqueue), places: esc(s.menu.openPlaces), show: esc(s.dialog.showOnMap),
+            keep: esc(s.dialog.keep), change: esc(s.dialog.change), hand: `<span aria-hidden="true">✛</span> ${esc(s.dialog.hand)}`,
         };
-        const stateLine = placeStateText(id, lang) + (id.state === 'undet' && id.why ? `: ${id.why}` : '');
+        const why = id.state === 'undet' && id.why ? `<span class="place-menu-why">${esc(id.why)}</span>` : '';
         const head = `<div class="place-menu-head" role="presentation"><strong class="place-menu-name">${esc(place)}</strong>`
-            + `<span class="place-menu-state" data-state="${id.state}"><span class="${placeGlyphClass(PLACE_STATE_GLYPHS[id.state])}" aria-hidden="true">${PLACE_STATE_GLYPHS[id.state]}</span> ${esc(stateLine)}</span></div>`;
-        const items = menu.items.map(it => it.action === 'house' && houseId ? this.placeMenuHouseHtml(houseId) : `<button type="button" role="menuitem" class="place-menu-item${it.primary ? ' is-primary' : ''}" data-action="${it.action}">`
-            + `${esc(labels[it.action])}</button>`).join('');
-        const note = menu.note ? `<p class="place-menu-note">${esc(s.menu.note)}</p>` : '';
+            + `<span class="place-menu-state" data-state="${id.state}">${placeStateBadge(id, lang, { small: true, origin: true })}</span>${why}</div>`;
+        const items = menu.items.map(it => it.action === 'house' ? (houseId ? this.placeMenuHouseHtml(houseId) : '')
+            : `<button type="button" role="menuitem" class="place-menu-item${it.primary ? ' is-primary' : ''}${it.research ? ' is-research' : ''}" data-action="${it.action}">`
+            + `${labels[it.action]}</button>`).join('');
+        const noteText = menu.note ? this.placesResearchNote(this.placesResearchContext().stepAccess) : '';
+        const note = noteText ? `<p class="place-menu-note">${esc(noteText)}</p>` : '';
         const label = s.menu.label(place);
         const run = (action: PlaceMenuAction, item?: HTMLElement): void => this.runPlaceMenu(action, info.key, id, item, anchor);
 
@@ -158,7 +184,28 @@ export const placeMenuMethods = uiModule({
                 this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree', { run: true }));
                 return;
             case 'places':
-                this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree', { focus: id.state === 'undet' ? 'why' : 'row' }));
+                this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree',
+                    { focus: id.state === 'undet' || id.state === 'check' ? 'why' : 'row' }));
+                return;
+            case 'hand':
+                // Place by hand: the row's map with the cross, at once.
+                this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree', { focus: 'hand' }));
+                return;
+            case 'change':
+                // Change location: the row's search open for another name.
+                this.leavePersonModalThen(() => this.showPlacesManager(key, undefined, 'tree', { focus: 'search' }));
+                return;
+            case 'show':
+                this.leavePersonModalThen(() => this.showPlaceOnMap(key));
+                return;
+            case 'keep':
+                // The location stays and the "!" goes until the location changes (undoable); the timeline says it at once.
+                this.keepPlaceLocation(key);
+                this.showToast(strings.places.dialog.kept);
+                if (this.currentId) this.renderPersonLifeline(this.currentId, true);
+                return;
+            case 'check':
+                step(ctl => this.queuePlaces([key], true, ctl), PLACES_STEP_MS);
                 return;
             case 'look':
             case 'lookAgain':

@@ -32,7 +32,7 @@ import {
 import { checkCandidate } from '../place-check.js';
 import { checkFindingText } from '../places-dialog.js';
 import { findTreePoints } from '../place-find.js';
-import { formatPlaceDate } from '../place-identity.js';
+import { isPersonOrigin, placeOriginBadge, PLACE_ORIGIN_GLYPHS } from '../place-identity.js';
 import { collectPlaces } from '../places.js';
 import { pointInViewport } from '../map.js';
 import { distanceKm } from '../person-page-map.js';
@@ -97,6 +97,12 @@ export interface WaitingPlacesAccess {
     features: readonly string[];
     /** The research takes Don't know for a conflict and a form too. */
     unknownAll: boolean;
+}
+
+/** "◆ Suggested by the research" under a candidate (§8): the research suggests, a person decides. */
+function waitingCandBadge(): string {
+    const text = strings.places.waiting.candBadge.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<span class="place-origin is-small waiting-place-cand-badge" data-origin="research"><span aria-hidden="true">${PLACE_ORIGIN_GLYPHS.research}</span> ${text}</span>`;
 }
 
 function geos(): Record<string, import('../types.js').PlaceGeo> | undefined {
@@ -396,13 +402,14 @@ export const waitingPlacesMethods = uiModule({
                 </div>
                 <h3 class="waiting-place-title" id="${esc(titleId)}">${esc(w.what)}</h3>
                 ${sub ? `<p class="waiting-place-sub">${esc(sub)}</p>` : ''}
+                ${w.question === 'propose' ? `<p class="waiting-place-who">${esc(W.who)}</p>` : ''}
             </header>
             ${w.question === 'form' ? this.waitingPlaceFormHtml(w) : `
             <div class="waiting-place-body${view.mapOpen.has(w.place) ? ' is-map-open' : ''}">
                 <div class="waiting-place-cands">${w.question === 'conflict'
                     ? this.waitingPlaceConflictHtml(w, sel)
                     : pickableCandidates(w).map(c => this.waitingPlaceCandHtml(w, c, sel === c.id, access.canAnswer)).join('')}</div>
-                <button type="button" class="link waiting-place-maptoggle" aria-expanded="${view.mapOpen.has(w.place)}">⌖ ${esc(view.mapOpen.has(w.place) ? W.hideMap : W.showMap)}</button>
+                <button type="button" class="link waiting-place-maptoggle" aria-expanded="${view.mapOpen.has(w.place)}">${esc(view.mapOpen.has(w.place) ? W.hideMap : W.showMap)}</button>
                 <div class="waiting-place-mapbox">
                     <div class="place-mini-map waiting-place-map" role="group" aria-label="${esc(W.mapLabel)}"><div class="place-mini-tiles"></div><div class="place-mini-marks"></div></div>
                     <span class="place-mini-legend"><span class="place-mini-dot is-legend" aria-hidden="true"></span>${esc(W.legend)}</span>
@@ -451,6 +458,7 @@ export const waitingPlacesMethods = uiModule({
             <div class="waiting-place-cand-text">
                 <span class="waiting-place-cand-name">${esc(c.name)}</span>
                 ${where ? `<span class="waiting-place-cand-where">${esc(where)}</span>` : ''}
+                ${waitingCandBadge()}
                 ${c.why ? `<span class="waiting-place-cand-why">${esc(c.why)}</span>` : ''}
                 ${warn ? `<span class="waiting-place-cand-warn">! ${esc(warn)}</span>` : ''}
                 ${this.waitingSourceHtml(c)}
@@ -463,9 +471,10 @@ export const waitingPlacesMethods = uiModule({
     waitingPlaceConflictHtml(w: PlaceQuestion, sel: string): string {
         const W = strings.places.waiting;
         const esc = (s: string): string => this.escapeHtml(s);
+        // Who gave the location now, in the one word of its source (§1, §8); a person's location: the research only asks.
         const origin = conflictOrigin(w, geos());
-        const src = origin.origin === 'map' ? W.nowMap(formatPlaceDate(origin.at, getCurrentLanguage()))
-            : origin.origin === 'hand' ? W.nowHand : origin.origin === 'research' ? W.nowResearch : W.nowOther;
+        const src = placeOriginBadge(origin.origin, getCurrentLanguage(), origin.at, { small: true });
+        const hand = isPersonOrigin(origin.origin) ? `<span class="waiting-place-hand">${esc(W.handNote)}</span>` : '';
         const now = w.current?.label || w.forms?.[0] || w.place;
         const c = w.candidates?.[0];
         const where = c ? [c.district, c.country].filter(Boolean).join(' · ') : '';
@@ -476,7 +485,8 @@ export const waitingPlacesMethods = uiModule({
                 <div class="waiting-place-cand-text">
                     <span class="waiting-place-cand-name">${esc(W.now(now))}</span>
                     ${nowWhere ? `<span class="waiting-place-cand-where waiting-place-now-where">${esc(nowWhere)}</span>` : ''}
-                    <span class="waiting-place-cand-where">${esc(src)}</span>
+                    <span class="waiting-place-cand-origin">${src}</span>
+                    ${hand}
                 </div>
             </div>
             ${c ? `<div class="waiting-place-cand${sel === c.id ? ' is-selected' : ''}" data-cand="${c.id}" data-tone="plain">
@@ -484,6 +494,7 @@ export const waitingPlacesMethods = uiModule({
                 <div class="waiting-place-cand-text">
                     <span class="waiting-place-cand-name">${esc(W.suggested(c.name))}</span>
                     ${where ? `<span class="waiting-place-cand-where">${esc(where)}</span>` : ''}
+                    ${waitingCandBadge()}
                     ${c.why ? `<span class="waiting-place-cand-why">${esc(c.why)}</span>` : ''}
                     ${this.waitingSourceHtml(c)}
                 </div>

@@ -1618,12 +1618,12 @@ test.describe('follow the agent on the map (spec 043 §5, §6)', () => {
             });
         });
         expect(overlap).toBe(false);
-        // The research beside it (spec 058): this one does not look places up yet, it says so.
-        const look = notice.locator('.map-follow-research');
-        await expect(look).toHaveAccessibleName('Look up in the research, AI');
-        await expect(look.locator('.research-open-mark')).toHaveCount(0);
-        await look.click();
-        await expect(page.locator('.toast')).toContainText('This version of the research does not look up places yet;');
+        // The research beside it (spec 058): this one does not look places up yet. No step, one quiet line says so,
+        // as in the map's bar (DEV mista-dohledani §9).
+        await expect(notice.locator('.map-follow-research')).toHaveCount(0);
+        const away = page.locator('#map-container .map-follow-notices .map-follow-away');
+        await expect(away).toHaveCount(1);
+        await expect(away).toHaveText('This version of the research does not look up places yet; the states of places from the research are shown.');
         await expect(page.locator('#places-modal')).toBeHidden();
         // Opens Places on the place, no lookup of its own (§6): a step that stays in the app, no mark.
         await expect(notice.locator('.map-follow-locate')).toHaveText('Open in Places');
@@ -1634,6 +1634,7 @@ test.describe('follow the agent on the map (spec 043 §5, §6)', () => {
         await nextStatus(bridge);
         await expect(notice.locator('b')).toHaveText('Horní Mez');
         await expect(notice.locator('.map-follow-locate, .map-follow-research')).toHaveCount(0);
+        await expect(away).toHaveCount(0);
     });
 
     test('a place without a position, the research looking places up: Look up in the research queues it (nothing runs), then is not offered again (spec 058)', async ({ page }) => {

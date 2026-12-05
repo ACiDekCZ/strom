@@ -1242,7 +1242,7 @@ export const personModalMethods = uiModule({
         }
         // A name or a place inside a row is its own link (T17); it must not
         // also open the row's couple event.
-        const fromLink = (e: Event): boolean => !!(e.target as HTMLElement).closest('.pm-lifeline-link, .pm-place-badge, .pm-house-link');
+        const fromLink = (e: Event): boolean => !!(e.target as HTMLElement).closest('.pm-lifeline-link, .pm-place-badge, .pm-place-menu-btn, .pm-house-link');
         body.querySelectorAll<HTMLElement>('.pm-lifeline-row.is-link').forEach(row => {
             const open = () => this.showEditCoupleEventModal(
                 row.dataset.partnershipId as PartnershipId, row.dataset.eventId ?? '');
@@ -1266,12 +1266,20 @@ export const personModalMethods = uiModule({
                 this.leavePersonModalThen(() => this.openHouse(house));
             });
         });
-        // The state badge of a place without a location opens the same menu as its name.
+        // The state badge of a place without a location opens the same menu as its name; the "!" of a location to
+        // check is its own button that opens the menu (the name opens the map, §7).
+        body.querySelectorAll<HTMLButtonElement>('.pm-lifeline-place .pm-place-menu-btn').forEach(btn => {
+            btn.addEventListener('click', (e: MouseEvent) => {
+                e.stopPropagation();
+                if (btn.dataset.place !== undefined) this.openPlaceMenu(btn.dataset.place, btn);
+            });
+        });
         body.querySelectorAll<HTMLElement>('.pm-lifeline-place .pm-place-badge').forEach(badge => {
+            if (badge.closest('.pm-place-menu-btn')) return;
             badge.addEventListener('click', (e: MouseEvent) => {
                 e.stopPropagation();
                 const btn = badge.closest('.pm-lifeline-place')?.querySelector<HTMLButtonElement>('.pm-lifeline-link.is-place');
-                if (btn?.dataset.place !== undefined) this.openLifelinePlace(btn.dataset.place, btn);
+                if (btn?.dataset.place !== undefined && btn.getAttribute('aria-haspopup')) this.openLifelinePlace(btn.dataset.place, btn);
             });
         });
     },
@@ -1333,16 +1341,18 @@ export const personModalMethods = uiModule({
     /**
      * The "· place" of a life-timeline row: a link to the map, or — while
      * the place has no coordinates — to its menu, with the place's state as
-     * a small badge (§8). In a locked tree, where nothing can change, a place
-     * without coordinates stays plain text.
+     * a small badge (§8); a place with coordinates has the muted mark of its
+     * source after it, a location to check its "!" badge first (§7). In a
+     * locked tree, where nothing can change, a place without coordinates
+     * stays plain text.
      */
     lifelinePlaceHtml(place: string | undefined): string {
         if (!place) return '';
         const esc = this.escapeHtml(place);
         const hasGeo = this.lifelinePlace(place).hasGeo;
         if (!hasGeo && DataManager.isTreeLocked()) return ` <span class="pm-lifeline-place">· ${esc}</span>`;
-        const badge = hasGeo ? '' : this.lifelinePlaceBadge(place);
-        const menu = badge ? ' aria-haspopup="menu" aria-expanded="false"' : '';
+        const badge = this.lifelinePlaceBadge(place);
+        const menu = badge && !hasGeo ? ' aria-haspopup="menu" aria-expanded="false"' : '';
         return ` <span class="pm-lifeline-place">· <button type="button" class="pm-lifeline-link is-place" data-place="${esc}"${menu}>${esc}</button>${badge ? ` ${badge}` : ''}</span>`;
     },
 

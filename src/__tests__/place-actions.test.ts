@@ -92,9 +92,9 @@ describe('mapBubbleResearch', () => {
 });
 
 describe('placeMenu', () => {
-    it('the badge: places without a location in a research state', () => {
-        for (const s of ['none', 'queued', 'running', 'confirm', 'undet'] as const) expect(placeMenuBadge(id(s))).toBe(true);
-        for (const s of ['placed', 'verified', 'check', 'town'] as const) expect(placeMenuBadge(id(s))).toBe(false);
+    it('the badge: places without a location in any state, and a location to check (its "!")', () => {
+        for (const s of ['none', 'missed', 'queued', 'running', 'confirm', 'undet', 'check'] as const) expect(placeMenuBadge(id(s))).toBe(true);
+        for (const s of ['placed', 'verified', 'town'] as const) expect(placeMenuBadge(id(s))).toBe(false);
     });
 
     it('to confirm: answer in Waiting first, never the note', () => {
@@ -104,24 +104,45 @@ describe('placeMenu', () => {
         expect(m.note).toBe(false);
     });
 
-    it('no location: Find on the map first; ◆ only with the research here', () => {
-        expect(actions(placeMenu(id('none'), 'ok'))).toEqual(['find', 'look', 'places']);
+    it('no location (§7): Find on the map first, in the research, by hand, Open in Places; the research only here', () => {
+        expect(actions(placeMenu(id('none'), 'ok'))).toEqual(['find', 'look', 'hand', 'places']);
+        expect(placeMenu(id('none'), 'ok').items[0].primary).toBe(true);
         expect(placeMenu(id('none'), 'ok').items.find(i => i.action === 'look')?.research).toBe(true);
-        const phone = placeMenu(id('none'), 'phone');
-        expect(actions(phone)).toEqual(['find', 'places']);
-        expect(phone.note).toBe(true);
+        expect(actions(placeMenu(id('missed'), 'ok'))).toEqual(['find', 'look', 'hand', 'places']);
+        for (const access of ['phone', 'elsewhere', 'old'] as const) {
+            const m = placeMenu(id('none'), access);
+            expect(actions(m)).toEqual(['find', 'hand', 'places']);
+            expect(m.note).toBe(true);
+        }
     });
 
-    it('without a research: no ◆ and no note', () => {
-        for (const s of ['none', 'queued', 'undet'] as const) {
-            const m = placeMenu(id(s), 'none');
+    it('a location to check (§7): show, keep, change, check in the research, Open in Places', () => {
+        const m = placeMenu(id('check', { origin: 'map' }), 'ok');
+        expect(actions(m)).toEqual(['show', 'keep', 'change', 'check', 'places']);
+        expect(m.items.find(i => i.action === 'check')?.research).toBe(true);
+        expect(m.items.find(i => i.primary)?.action).toBe('keep');
+        // Not here: no research step, the sentence of where it goes.
+        const phone = placeMenu(id('check', { origin: 'map' }), 'phone');
+        expect(actions(phone)).toEqual(['show', 'keep', 'change', 'places']);
+        expect(phone.note).toBe(true);
+        // A location a person decided is never the research's to check: no step and no sentence.
+        for (const origin of ['hand', 'pick', 'decided'] as const) {
+            const own = placeMenu(id('check', { origin }), 'ok');
+            expect(actions(own)).toEqual(['show', 'keep', 'change', 'places']);
+            expect(placeMenu(id('check', { origin }), 'phone').note).toBe(false);
+        }
+    });
+
+    it('without a research: no research step and no note', () => {
+        for (const s of ['none', 'missed', 'queued', 'undet', 'check'] as const) {
+            const m = placeMenu(id(s, { origin: 'map' }), 'none');
             expect(m.items.some(i => i.research)).toBe(false);
             expect(m.note).toBe(false);
         }
     });
 
     it('an event at a house of the tree: its history last, never a step of the research (spec 030 §5)', () => {
-        expect(actions(placeMenu(id('none'), 'ok', true))).toEqual(['find', 'look', 'places', 'house']);
+        expect(actions(placeMenu(id('none'), 'ok', true))).toEqual(['find', 'look', 'hand', 'places', 'house']);
         expect(actions(placeMenu(id('running'), 'none', true))).toEqual(['places', 'house']);
         expect(placeMenu(id('none'), 'ok', true).items.find(i => i.action === 'house')).toEqual({ action: 'house', primary: false, research: false });
         expect(actions(placeMenu(id('none'), 'ok'))).not.toContain('house');
@@ -134,10 +155,10 @@ describe('placeMenu', () => {
         expect(actions(placeMenu(id('running'), 'ok'))).toEqual(['places']);
     });
 
-    it('undetermined: the detail first, ◆ look up again', () => {
+    it('undetermined: the detail first, look up again in the research, find, by hand', () => {
         const m = placeMenu(id('undet'), 'ok');
-        expect(actions(m)).toEqual(['places', 'lookAgain', 'find']);
+        expect(actions(m)).toEqual(['places', 'lookAgain', 'find', 'hand']);
         expect(m.items[0].primary).toBe(true);
-        expect(actions(placeMenu(id('undet'), 'old'))).toEqual(['places', 'find']);
+        expect(actions(placeMenu(id('undet'), 'old'))).toEqual(['places', 'find', 'hand']);
     });
 });

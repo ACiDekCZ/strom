@@ -7405,6 +7405,12 @@
         .waiting-place-cand-name { font-size: 14.5px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
         .waiting-place-cand-where { font-size: 12.5px; color: var(--text-light); overflow-wrap: anywhere; }
         .waiting-place-cand-why { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+        /* Who suggests and who decides (DEV mista-dohledani §8): the candidate's "◆ Suggested by the research",
+           the source of a conflict's location now and, for a person's location, that the research only asks. */
+        .waiting-place-who { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; text-wrap: pretty; }
+        .waiting-place-cand-text > .place-origin { align-self: flex-start; }
+        .waiting-place-cand-origin { display: flex; min-width: 0; }
+        .waiting-place-hand { font-size: 12.5px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; text-wrap: pretty; }
         .waiting-place-cand-warn { font-size: 12.5px; color: var(--warn-text); overflow-wrap: anywhere; }
         .waiting-place-cand-src { font-size: 12px; color: var(--text-light); overflow-wrap: anywhere; }
         a.waiting-place-cand-src { color: var(--primary-dark); }
@@ -8606,6 +8612,18 @@
         /* A place without a location (spec 034 §8): its state as a small badge after it; both open the place menu. */
         .pm-lifeline-place .pm-place-badge { margin-left: 2px; vertical-align: 1px; cursor: pointer; white-space: nowrap; }
         .pm-lifeline-place .pm-place-badge.is-small { font-size: 11px; padding: 0 6px; }
+        /* A place with a location (DEV mista-dohledani §7): only the muted mark of its source; "! suspicious"
+           before it is a button that opens the place menu (the name opens the map). */
+        .pm-place-origin { margin-left: 3px; font-size: 11px; font-weight: 700; color: var(--text-faint); cursor: default; }
+        .pm-place-origin[data-origin="research"], .pm-place-origin[data-origin="decided"] { color: var(--research); }
+        .modal button.pm-place-menu-btn {
+            display: inline; position: relative; min-height: 0; min-width: 0; margin: 0 0 0 2px; padding: 0; border: 0; border-radius: 6px;
+            background: none; font: inherit; line-height: inherit; color: inherit; vertical-align: baseline; cursor: pointer;
+        }
+        .modal button.pm-place-menu-btn .pm-place-badge { margin-left: 0; }
+        .modal button.pm-place-menu-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        /* Touch: a 44 px tall target around the small badge, the row's line height unchanged. */
+        @media (pointer: coarse) { .modal button.pm-place-menu-btn::after { content: ''; position: absolute; inset: -13px -4px; } }
         /* A range of the history layer (round 4 §2.8): the start, "–end" on the line under it; the column stays narrow. */
         .pm-lifeline-year .pp-yr { display: inline-flex; flex-direction: column; align-items: flex-start; white-space: nowrap; }
         .pm-lifeline-year .pp-yr b { font-weight: inherit; }
@@ -8970,9 +8988,9 @@
             border-bottom: 1px solid var(--divider);
         }
         .place-menu-name { font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
-        .place-menu-state { font-size: 12.5px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; text-wrap: pretty; }
-        .place-menu-state[data-state="confirm"] { color: var(--warn-text); }
-        .place-menu-state[data-state="queued"], .place-menu-state[data-state="running"] { color: var(--research); }
+        /* The head says the state and the source in their small badges (§7); an undetermined place its why. */
+        .place-menu-state { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+        .place-menu-why { font-size: 12.5px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; text-wrap: pretty; }
         button.place-menu-item {
             display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; min-height: 0; margin: 0;
             padding: 9px 10px; border: none; border-radius: var(--r-sm); background: none; color: var(--text);
@@ -8989,7 +9007,7 @@
         .place-menu-note { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--divider); font-size: 12px; line-height: 1.45; color: var(--text-faint); text-wrap: pretty; }
         .place-menu-sheet .place-menu-head { padding: 2px 16px 10px; }
         .place-menu-sheet .place-menu-name { font-size: 15px; }
-        .place-menu-sheet .place-menu-state { font-size: 13px; }
+        .place-menu-sheet .place-menu-why { font-size: 13px; }
         .place-menu-sheet button.place-menu-item { min-height: 48px; padding: 10px 16px; font-size: 15px; }
         .place-menu-sheet .place-menu-note { padding: 10px 16px 6px; font-size: 13px; }
         @media (pointer: coarse) { button.place-menu-item { min-height: 44px; } }
@@ -16179,6 +16197,11 @@
             cursor: pointer; white-space: nowrap;
         }
         .map-follow-locate:focus-visible, .map-follow-research:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        /* Where the research looks up instead (another computer, a phone, an older research): one quiet line (§9). */
+        .map-follow-away {
+            margin: 0; padding: 4px 10px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 92%, transparent);
+            color: var(--text-light); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: pretty; box-shadow: var(--shadow-sm);
+        }
         @media (hover: hover) { .map-follow-locate:hover, .map-follow-research:hover { background: var(--hover-bg); } }
         @media (pointer: coarse) { .map-follow-locate, .map-follow-research { min-height: 44px; } }
         @media (max-width: 640px) {

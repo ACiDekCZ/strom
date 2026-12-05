@@ -33,7 +33,7 @@ import {
     type PlacesStepsScreen,
 } from '../places-dialog.js';
 import { placeAliasMap, placeVariantGroups } from '../place-groups.js';
-import { researchLinkMark } from '../research-link.js';
+import { researchBridgeMark, researchLinkMark } from '../research-link.js';
 import { researchActionLabel, researchBridgeActionLabel, researchLinkFlags } from './research-open-mark.js';
 import type { PlacesResearchAccess } from '../places-bridge.js';
 import type { PlaceTurn } from '../place-identity.js';
@@ -337,7 +337,7 @@ export const placesIdentifyMethods = uiModule({
             const r = strings.places.research;
             this.showToast(r.offer(n), OFFER_MS, {
                 kind: 'places-offer', closable: true, hold: true, notice: true,
-                action: { label: r.offerGo, run: () => this.openPlacesLookAll(), ai: true },
+                action: { label: r.offerGo, run: () => this.openPlacesLookAll(), ai: researchBridgeMark('places-queue') === 'bridgeAgent' },
             });
         } finally {
             offerBusy = false;

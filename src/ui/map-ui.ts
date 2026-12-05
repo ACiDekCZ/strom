@@ -1727,7 +1727,9 @@ export const mapMethods = uiModule({
                         + (houses.length > 3 ? ` +${houses.length - 3}` : '');
                     parts.push(`<div class="map-popup-actions">${step('secondary map-popup-look', om.lookHouses(names), 'places-queue', ` data-keys="${esc(JSON.stringify(houses))}"`)}</div>`);
                 } else {
-                    parts.push(note(strings.places.menu.note));
+                    // Where the research's steps go instead: the one sentence of §9.
+                    const away = this.placesResearchNote(access);
+                    if (away) parts.push(note(away));
                 }
             }
         }

@@ -244,7 +244,6 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         menu: {
             label: (place: string) => `${place}: co zrobić z miejscem`,
             openPlaces: 'Otwórz w Miejscach',
-            note: 'Odszukanie w badaniu działa na komputerze z badaniem.',
         },
         research: {
             look: 'Ustal w badaniu',
@@ -287,7 +286,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             pvFirst: 'Zawsze pierwszy kandydat (A); uzasadnienie każdego miejsca jest w Miejscach.',
             pvWill: (places: number, facts: number, persons: number) =>
                 `Na mapę ${plPl(places, 'trafi', 'trafią', 'trafi')} ${nPl(places, 'miejsce', 'miejsca', 'miejsc')}, położenie zmieni się w ${nPl(facts, 'fakcie', 'faktach', 'faktach')}${persons ? ` (${nPl(persons, 'osoba', 'osoby', 'osób')})` : ''}.`,
-            pvHand: (n: number) => `Położenia umieszczone ręcznie (${n}) się nie zmieniają: tylko pojedynczo albo przez „Zachowaj wszystkie”.`,
+            pvHand: (n: number) => `Położenia umieszczone lub wybrane przez człowieka (${n}) się nie zmieniają: tylko pojedynczo albo przez „Zachowaj wszystkie”.`,
             pvKeep: (n: number) => `Zachowaj wszystkie sprzeczne położenia (${n})`,
             pvKeepNames: (names: string, n: number) => `${names} ${n === 1 ? 'zostaje tam, gdzie jest' : 'zostają tam, gdzie są'}. Znacznik „Do sprawdzenia” znika.`,
             pvKeepMany: (n: number) => `${nPl(n, 'miejsce zostaje tam, gdzie jest', 'miejsca zostają tam, gdzie są', 'miejsc zostaje tam, gdzie są')}. Znacznik „Do sprawdzenia” znika.`,
@@ -307,13 +306,12 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             chat: 'Czat',
             source: 'Źródło',
             now: (name: string) => `Teraz: ${name}`,
-            nowMap: (date: string) => date ? `Według mapy · ${date}` : 'Według mapy',
-            nowHand: 'Umieszczone ręcznie',
+            who: 'Badanie proponuje kandydatów, decyduje człowiek.',
+            candBadge: 'Propozycja badania',
+            handNote: 'Badanie nie zmieni położenia ustawionego ręcznie, decyduje człowiek.',
             nowFar: (km: string) => `${km} km od propozycji`,
             nowNear: 'Mniej niż 1 km od propozycji',
             nowAt: (lat: string, lon: string) => `${lat}, ${lon}`,
-            nowResearch: 'Według badania',
-            nowOther: 'Z innego źródła',
             suggested: (name: string) => `Propozycja: ${name}`,
             fixTo: (name: string) => `Popraw na ${name}`,
             keep: 'Zachowaj',

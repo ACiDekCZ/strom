@@ -156,7 +156,7 @@ function otherUnplacedOfTown(town: string, exceptKey: string): string[] {
 }
 
 /** What opens at a place the dialog is opened on (the map's bubble, the person card). */
-export type PlaceFocus = 'search' | 'why' | 'row';
+export type PlaceFocus = 'search' | 'why' | 'row' | 'hand';
 
 /** The open dialog came from the map: its scope is shown and can be changed there (spec 098 §3). */
 let managerFromMap = false;
@@ -1144,9 +1144,15 @@ export const placesManagerMethods = uiModule({
             // and the consent, if asked, gives it back there).
             if (run) change.click();
         } else if (mode === 'search') change?.click();
+        else if (mode === 'hand' && row) {
+            // Place by hand (the place menu, §7): the row's map with the cross, as its own ✛ button opens it.
+            const search = row.querySelector<HTMLElement>('.place-search');
+            if (search) search.hidden = false;
+            this.openPlaceByHand(townKey, row);
+        }
         else if (mode === 'why' && why && why.getAttribute('aria-expanded') !== 'true') why.click();
         row?.scrollIntoView({ block: 'center' });
-        if (mode !== 'search') (why ?? own('button'))?.focus({ preventScroll: true });
+        if (mode !== 'search' && mode !== 'hand') (why ?? own('button'))?.focus({ preventScroll: true });
     },
 
     /**

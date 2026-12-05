@@ -209,15 +209,22 @@ test.describe('questions about places in Awaiting action', () => {
         const b = await research(page);
         await openWin(page);
 
-        // Lhotov placed by hand, Jinov from the research: each says who gave its location now.
-        await expect(cardOf(page, 'L0020').locator('.waiting-place-cand.is-current')).toContainText('Now: Lhotov');
+        // Lhotov placed by hand, Jinov from the research: each says who gave its location now, in the source's badge (§8).
+        const now = cardOf(page, 'L0020').locator('.waiting-place-cand.is-current');
+        await expect(now).toContainText('Now: Lhotov');
         // Where it is now and how far from the suggestion: the geocoder's name without the place's own, else the coordinates.
-        await expect(cardOf(page, 'L0020').locator('.waiting-place-cand.is-current .waiting-place-cand-where'))
-            .toHaveText(['Lhotov District, Czechia · 48 km from the suggestion', 'Placed by hand']);
+        await expect(now.locator('.waiting-place-cand-where')).toHaveText(['Lhotov District, Czechia · 48 km from the suggestion']);
+        await expect(now.locator('.place-origin')).toHaveAttribute('data-origin', 'hand');
+        await expect(now.locator('.place-origin')).toHaveText('✛ Placed by hand');
+        await expect(now.locator('.waiting-place-hand')).toHaveText('The research does not change a location set by hand; a person decides.');
         const j = cardOf(page, 'L0021');
-        await expect(j.locator('.waiting-place-cand.is-current .waiting-place-cand-where'))
-            .toHaveText(['50.3100, 16.9100 · 125 km from the suggestion', 'From the research']);
+        const jNow = j.locator('.waiting-place-cand.is-current');
+        await expect(jNow.locator('.waiting-place-cand-where')).toHaveText(['50.3100, 16.9100 · 125 km from the suggestion']);
+        await expect(jNow.locator('.place-origin')).toHaveAttribute('data-origin', 'research');
+        await expect(jNow.locator('.place-origin')).toHaveText('◆ Identified by the research');
+        await expect(jNow.locator('.waiting-place-hand')).toHaveCount(0);
         await expect(j.locator('.waiting-place-cand[data-cand="c1"] .waiting-place-cand-name')).toHaveText('Suggested: Jinov');
+        await expect(j.locator('.waiting-place-cand[data-cand="c1"] .place-origin')).toHaveText('◆ Suggested by the research');
         await expect(j.locator('.waiting-place-pick')).toHaveCount(0);
         await expect(j.locator('.waiting-place-choice')).toHaveText(['Move to Jinov (Jinov District)', 'Keep', 'Don’t know']);
         await j.getByRole('button', { name: 'Keep', exact: true }).click();
@@ -242,6 +249,32 @@ test.describe('questions about places in Awaiting action', () => {
         expect(b.places!.answers).toHaveLength(3);
     });
 
+    test('who suggests and who decides (§8): the sentence under "Where is", each candidate suggested by the research; a location a person decided in the research', async ({ page }) => {
+        await research(page);
+        // Lhotov no longer in the tree: its location is the research's record of a person's decision (by: person).
+        await page.evaluate(() => { delete window.Strom.DataManager.getData().places!.lhotov; });
+        await openWin(page);
+        for (const id of ['L0012', 'L0013']) {
+            const c = cardOf(page, id);
+            await expect(c.locator('.waiting-place-who')).toHaveText('The research suggests candidates; a person decides.');
+            const cands = c.locator('.waiting-place-cand[data-cand]');
+            const n = await cands.count();
+            expect(n).toBeGreaterThan(0);
+            await expect(c.locator('.waiting-place-cand[data-cand] .place-origin[data-origin="research"]')).toHaveCount(n);
+            await expect(c.locator('.waiting-place-cand[data-cand] .place-origin').first()).toHaveText('◆ Suggested by the research');
+        }
+        // A conflict has no such sentence: its suggestion is badged instead.
+        await expect(cardOf(page, 'L0020').locator('.waiting-place-who')).toHaveCount(0);
+        const now = cardOf(page, 'L0020').locator('.waiting-place-cand.is-current');
+        await expect(now.locator('.place-origin')).toHaveAttribute('data-origin', 'decided');
+        await expect(now.locator('.place-origin')).toHaveText('◆ Decided in the research');
+        await expect(now.locator('.waiting-place-hand')).toHaveText('The research does not change a location set by hand; a person decides.');
+        // The old words of the source are gone.
+        await expect(win(page)).not.toContainText('From the research');
+        await expect(win(page)).not.toContainText('From the map');
+        await noSideScroll(page);
+    });
+
     test('an older research (before 1.26.0-beta.7): no Don\'t know for a conflict and a written place, a suggestion keeps it', async ({ page }) => {
         await research(page, ALL, questions(), '1.26.0-beta.6');
         await openWin(page);
@@ -262,7 +295,7 @@ test.describe('questions about places in Awaiting action', () => {
         await expect(pv.locator('li')).toHaveText([
             'Always the first candidate (A); each place keeps its reasoning in Places.',
             '3 places go on the map; the location changes in 9 facts (2 people).',
-            'Locations placed by hand (1) stay as they are: those only one by one or with Keep all.',
+            'Locations placed or picked by a person (1) stay as they are: those only one by one or with Keep all.',
             'One Undo reverts the whole bulk step.',
         ]);
         expect(await cards(page)).toHaveLength(5);
@@ -471,6 +504,8 @@ for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await openWin(page);
         const c = cardOf(page, 'L0012');
         await expect(c.locator('.waiting-place-pick')).toHaveText(['It is A', 'It is B']);
+        await expect(c.locator('.waiting-place-who')).toHaveText('The research suggests candidates; a person decides.');
+        await expect(c.locator('.waiting-place-cand .place-origin[data-origin="research"]')).toHaveCount(2);
         const mapbox = c.locator('.waiting-place-mapbox');
         const toggle = c.locator('.waiting-place-maptoggle');
         if (size.width < size.height) {
@@ -481,10 +516,10 @@ for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
             expect(mapY).toBeLessThan(listY);
         } else {
             await expect(mapbox).toBeHidden();
-            await expect(toggle).toHaveText('⌖ Show on the map');
+            await expect(toggle).toHaveText('Show on the map');
             await toggle.click();
             await expect(c.locator('.waiting-place-mapbox')).toBeVisible();
-            await expect(c.locator('.waiting-place-maptoggle')).toHaveText('⌖ Hide the map');
+            await expect(c.locator('.waiting-place-maptoggle')).toHaveText('Hide the map');
             await expect(c.locator('.waiting-place-maptoggle')).toHaveAttribute('aria-expanded', 'true');
         }
         await noSideScroll(page);
