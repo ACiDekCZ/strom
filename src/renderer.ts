@@ -8008,6 +8008,32 @@ class TreeRendererClass {
         };
     }
 
+    private timelineFontsWait: Promise<void> | null = null;
+    /** Waited for the faces once: whatever came (a face may fail), the column is planned with what there is. */
+    private timelineFontsSettled = false;
+
+    /**
+     * Null when the name column's faces (semibold names, regular years) are loaded;
+     * otherwise one promise that settles once they are (a face that fails settles it too).
+     */
+    private timelineFontsPending(container: HTMLElement): Promise<void> | null {
+        const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+        if (this.timelineFontsSettled || !fonts?.check || !fonts.load) return null;
+        const family = getComputedStyle(container).fontFamily || 'sans-serif';
+        const faces = [`600 12px ${family}`, `400 11px ${family}`];
+        try {
+            if (faces.every(f => fonts.check(f))) return null;
+        } catch {
+            return null;
+        }
+        if (!this.timelineFontsWait) {
+            this.timelineFontsWait = Promise.all(faces.map(f => fonts.load(f).catch(() => [])))
+                .then(() => undefined)
+                .finally(() => { this.timelineFontsWait = null; this.timelineFontsSettled = true; });
+        }
+        return this.timelineFontsWait;
+    }
+
     /** A shared mark's label width in the timeline's own font (semibold 11.5 px), for placing it beside other marks. */
     private timelineLabelMeasure(container: HTMLElement): ((text: string) => number) | undefined {
         if (this.timelineMeasureCtx === undefined) this.timelineMeasureCtx = document.createElement('canvas').getContext('2d');
@@ -8225,6 +8251,8 @@ class TreeRendererClass {
             measure: this.timelineNameMeasure(container),
             subOf: (r) => timelineRowSub(r, { mode: 'screen', shared: sharedOpt, narrow: isMobile }),
         });
+        // Planned before the name's font was in (the canvas measured a fallback face): drawn again once it is.
+        this.timelineFontsPending(container)?.then(() => this.redrawTimeline());
         const ROW_H = labels.rowH;
         const LABEL_W = labels.labelW;
         // The open row (its life chart in the axis' scale) and the focused person's row pinned on top (spec 128 §1, §6).

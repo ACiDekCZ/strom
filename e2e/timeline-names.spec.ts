@@ -34,6 +34,8 @@ async function treeAxis(page: Page): Promise<void> {
     await expect(page.locator('#timeline-toolbar')).toBeVisible();
     await page.evaluate(() => window.Strom.UI.setViewScope('timeline', 'tree'));
     await expect(bars(page).first()).toBeVisible();
+    // The column is planned again once the web fonts are in: read it after that draw.
+    await page.evaluate(async () => { await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => r(null))); });
 }
 
 interface Label { id: string; text: string; lines: number; sub: string | null; cut: boolean; out: boolean; subCut: boolean }
@@ -221,5 +223,46 @@ test.describe('Timeline names: 1440', () => {
         readable(l);
         expect(l.labelW).toBeLessThanOrEqual(300);
         await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    });
+});
+
+test.describe('Timeline names: the web font in late', () => {
+    test.use({ viewport: { width: 1024, height: 768 } });
+    // CI's Linux drew the axis before the embedded font was in: the canvas measured a wider fallback
+    // face, and the plan kept "B. Kedlubnová-Bramborníková" (and a cut "Bramborníko…" on a phone);
+    // here the wider face shortens or breaks the name until the font comes.
+    test('planned with a wider fallback face, drawn again with the names whole once the font is in', async ({ page }) => {
+        await page.addInitScript(() => {
+            const w = window as unknown as { __fontGate: { open: boolean; release: () => void } };
+            let release = (): void => undefined;
+            const gate = new Promise<void>(r => { release = r; });
+            w.__fontGate = { open: false, release: () => { w.__fontGate.open = true; release(); } };
+            const fonts = document.fonts;
+            const check = fonts.check.bind(fonts);
+            const load = fonts.load.bind(fonts);
+            fonts.check = (font: string, text?: string) => w.__fontGate.open && check(font, text);
+            fonts.load = (font: string, text?: string) => gate.then(() => load(font, text));
+            const measure = CanvasRenderingContext2D.prototype.measureText;
+            CanvasRenderingContext2D.prototype.measureText = function (this: CanvasRenderingContext2D, text: string) {
+                const m = measure.call(this, text);
+                // The fallback face of the names (semibold 12 px) a third wider until the font is in.
+                return !w.__fontGate.open && this.font.startsWith('600 12px') ? ({ width: m.width * 1.3 } as TextMetrics) : m;
+            };
+        });
+        await openApp(page);
+        await seedTree(page, PEOPLE, 'Ječný', 'max');
+        await page.evaluate(() => window.Strom.UI.setDisplayViewMode('timeline'));
+        await page.evaluate(() => window.Strom.UI.setViewScope('timeline', 'tree'));
+        await expect(bars(page).first()).toBeVisible();
+        const whole = 'Bedřiška Kedlubnová-Bramborníková';
+        // The label as drawn: its text and its lines ("a|b" for two lines).
+        const name = async (): Promise<string> => {
+            const r = (await labels(page)).rows.find(x => x.id === 'bedriska');
+            return r ? (r.lines > 1 ? `${r.lines} lines` : r.text) : '';
+        };
+        expect(await name()).not.toBe(whole);
+        await page.evaluate(() => (window as unknown as { __fontGate: { release: () => void } }).__fontGate.release());
+        await expect.poll(name).toBe(whole);
+        readable(await labels(page));
     });
 });
