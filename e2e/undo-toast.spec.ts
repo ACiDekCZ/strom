@@ -101,7 +101,7 @@ test.describe('one toast at a time, the undo pill a message as the others', () =
      * Jan in the tree, his father Haldewin deleted: the undo pill for the deletion stands.
      * The page runs on Playwright's clock: the pill's 3 s to be read and its 6 s pass by `runFor`.
      */
-    async function deleteWithPill(page: Page): Promise<void> {
+    async function deleteWithPill(page: Page, opts: { paused?: boolean } = {}): Promise<void> {
         await page.clock.install();
         await openApp(page);
         await createFirstPerson(page, 'Jan', 'Zwolbrack');
@@ -115,7 +115,12 @@ test.describe('one toast at a time, the undo pill a message as the others', () =
             const o = window.Strom.DataManager.getAllPersons().find((p: { firstName: string }) => p.firstName === 'Haldewin');
             void window.Strom.UI.confirmDelete(o.id);
         });
+        // paused: from the deletion on the page's time moves only by runFor. Installed, the clock runs on with the real
+        // time, and on a machine with coarse timers (a Mac's headless Chromium: ~12 ms a timer, the pill's frame
+        // and the checks below took 1.3 s) a short message is over before the test looks for it.
+        if (opts.paused) await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
         await page.locator('#confirm-ok-btn').click();
+        if (opts.paused) await page.clock.runFor(100);   // the pill's frame (show)
         expect(await hasHaldewin(page)).toBe(false);
         await expect(page.locator('body > .undo-toast.show .undo-toast-msg')).toContainText('Haldewin');
         await page.mouse.move(8, 300);
@@ -173,11 +178,11 @@ test.describe('one toast at a time, the undo pill a message as the others', () =
     });
 
     test('a message gone before the pill\'s time gives the pill back with "Undo"', async ({ page }) => {
-        await deleteWithPill(page);
+        await deleteWithPill(page, { paused: true });
         await page.evaluate(() => window.Strom.UI.showToast('Copied', 800));
         await page.clock.runFor(3000); // the pill stands its 3 s to be read, then the message comes
         await expect(page.locator('body > .toast .undo-toast-btn')).toHaveCount(1);
-        await page.clock.runFor(1000); // the message's 800 ms
+        await page.clock.runFor(1500); // the message's 800 ms and its fade (300 ms); the pill's 6 s are not over
         const pill = page.locator('body > .undo-toast.show');
         await expect(pill).toBeVisible({ timeout: 3000 });
         await expect(page.locator('body > .toast')).toHaveCount(0);

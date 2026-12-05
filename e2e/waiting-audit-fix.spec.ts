@@ -324,31 +324,46 @@ test.describe('Fix at a task\'s finding', () => {
         await fixBtn(page, 'T0377').click();
         const confirm = preview(page, 'T0377').locator('[data-action="audit-confirm"]');
         await expect(confirm).toBeEnabled();
+        // From the Fix on, the page's time (performance.now, the frames) moves only by runFor: the hold's 400 ms are
+        // the page's own. On the real time a Mac's headless Chromium (coarse timers, ~12 ms each, two a frame on the
+        // fixed clock) took ~600 ms to open the other row and reach its Leave as is, after the hold.
+        await page.clock.pauseAt(new Date(NOW.getTime() + 1));
         await confirm.click();
-        // The moment the fixed row moves, a click meant for it lands on the other task's Leave as is.
-        const strayClick = () => page.evaluate(async () => {
-            const q = (sel: string) => document.querySelector<HTMLElement>(sel);
-            const at = performance.now();
-            while (performance.now() - at < 5000) {
-                const keep = q('#research-overview .research-overview__waiting-item[data-id="T0412"] [data-action="audit-keep"]');
-                if (keep) { keep.click(); return true; }
-                q('#research-overview .research-overview__waiting-item[data-id="T0412"] .research-overview__waiting-row')?.click();
-                await new Promise(r => requestAnimationFrame(r));
+        // The moment the fixed row moves, a click meant for it lands on the other task's Leave as is: a frame at a time.
+        const strayClick = async (): Promise<boolean> => {
+            for (let frame = 0; frame < 15; frame++) {
+                const clicked = await page.evaluate(() => {
+                    const q = (sel: string) => document.querySelector<HTMLElement>(sel);
+                    const keep = q('#research-overview .research-overview__waiting-item[data-id="T0412"] [data-action="audit-keep"]');
+                    if (keep) { keep.click(); return true; }
+                    q('#research-overview .research-overview__waiting-item[data-id="T0412"] .research-overview__waiting-row')?.click();
+                    return false;
+                });
+                if (clicked) return true;
+                await page.clock.runFor(16);
             }
             return false;
-        });
+        };
+        const frames = async (until: () => Promise<boolean>): Promise<void> => {
+            for (let frame = 0; frame < 10 && !await until(); frame++) await page.clock.runFor(16);
+        };
+        await frames(() => toast(page, 'waiting-audit-fixed').isVisible());
         await expect(toast(page, 'waiting-audit-fixed')).toBeVisible();
         expect(await strayClick()).toBe(true);
         await page.waitForTimeout(600);
         expect(b.writes.filter(([, body]) => (body as { do: string }).do === 'keep')).toEqual([]);
         // The Undo moves the rows again: held once more.
+        await page.clock.runFor(1000);   // the hold of the Fix is over
         await toast(page, 'waiting-audit-fixed').locator('.toast-action').click();
         await expect.poll(() => b.writes.at(-1)).toEqual(['T0377', { do: 'unfix' }]);
+        await frames(async () => (await toast(page, 'waiting-audit-fixed').textContent() ?? '').includes('Undone'));
         await expect(toast(page, 'waiting-audit-fixed')).toContainText('Undone – the task waits as before.');
         expect(await strayClick()).toBe(true);
         await page.waitForTimeout(600);
         expect(b.writes.filter(([, body]) => (body as { do: string }).do === 'keep')).toEqual([]);
         // Once the rows stand still, Leave as is writes.
+        await page.clock.resume();
+        await page.waitForTimeout(500);
         await openItem(page, 'T0412');
         await finding(page, 'T0412').locator('[data-action="audit-keep"]').click();
         await expect.poll(() => b.writes.filter(([, body]) => (body as { do: string }).do === 'keep').map(([id]) => id)).toEqual(['T0412']);

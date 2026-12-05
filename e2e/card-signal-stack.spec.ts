@@ -341,10 +341,11 @@ test.describe('the stack of badges by touch', () => {
         await expect(items).toHaveCount(2);
         await expect(items.nth(0)).toHaveAttribute('data-action', 'signal-waiting-list');
         await expect(items.nth(0).locator('.menu-act-text')).toHaveText('Waiting · 1 ›Uložte snímek oddací matriky');
-        await page.waitForTimeout(300);
+        // Slid up: `active` comes a frame after the open. Not a fixed wait: on the fixed clock a frame waits for the
+        // clock's own timer, on a Mac's headless Chromium (coarse timers) up to a second (the sheet still below).
+        await expect(page.locator('.bottom-sheet-overlay')).toHaveClass(/\bactive\b/);
         for (const h of await items.evaluateAll(els => els.map(e => e.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(47.5);
-        const box = (await sheet.boundingBox())!;
-        expect(box.y + box.height).toBeCloseTo(844, 0);
+        await expect.poll(async () => { const box = (await sheet.boundingBox())!; return Math.round(box.y + box.height); }).toBe(844);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
         // A tap on the darkened tree: the sheet goes, nothing else opens.
         await page.locator('.bottom-sheet-overlay').click({ position: { x: 20, y: 20 } });
