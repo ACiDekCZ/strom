@@ -1929,11 +1929,14 @@ export interface PlaceGeo {
     /** How many towns of that name the geocoder offered, only when more than one (the nearest was taken). */
     townChoices?: number;
     /**
-     * Who put the place there (spec 034): 'hand' = picked or placed by hand,
-     * 'map' = taken from the geocoder in bulk. Absent on locations written by
-     * older builds — read as 'map', which cannot be told apart anymore.
+     * Who put the place there (spec 034): 'hand' = placed by hand under the
+     * map's cross, 'pick' = a result of the map's search picked by a person,
+     * 'map' = taken from the geocoder by the app itself. Absent on locations
+     * written by older builds — read as "source unknown" (bulk look-ups write
+     * 'map' since spec 034). Builds before 'pick' drop it on load (read as
+     * no source); locations an older build picked stay 'hand'.
      */
-    origin?: 'hand' | 'map';
+    origin?: 'hand' | 'map' | 'pick';
     /** When the location was written (ISO date). */
     at?: string;
     /**
@@ -1941,6 +1944,14 @@ export interface PlaceGeo {
      * "Keep": the check stays silent while the location is the same.
      */
     keptAt?: string;
+}
+
+/** A place the map's search did not find (StromData.placesMissed). */
+export interface PlaceMissed {
+    /** When (ISO date). */
+    at: string;
+    /** The names tried, when another than the place's own. */
+    q?: string[];
 }
 
 /** A name of a research place record, with the language and years it was used in. */
@@ -2178,6 +2189,12 @@ export interface StromData {
      * finds the place under them and a fact written so again joins the place.
      */
     placeAliases?: Record<string, string[]>;
+    /**
+     * Places the map's search did not find, keyed by placeKey(): the day
+     * (ISO date) and the names tried. The tree's own bookkeeping, never sent
+     * to the research; gone when the place gets a location or a new name.
+     */
+    placesMissed?: Record<string, PlaceMissed>;
 
     /**
      * Surnames that mean the same family, written down once for the whole tree:

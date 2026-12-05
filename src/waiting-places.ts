@@ -8,7 +8,8 @@
  */
 
 import type { LiveWaiting, WaitingPlaceCandidate, WaitingPlaceQuestion } from './research-link.js';
-import type { PlaceAnswerTake } from './places-bridge.js';
+import { originOfBy, type PlaceAnswerTake } from './places-bridge.js';
+import { geoOrigin, isPersonOrigin, type PlaceOrigin } from './place-identity.js';
 import type { PlaceGeo, StromData, PersonId } from './types.js';
 import { forEachPlaceFact, placeKey } from './places.js';
 import { sameCoords } from './place-records.js';
@@ -128,28 +129,28 @@ export function placeQuestionsPersons(data: StromData, items: readonly Pick<Live
     return placeQuestionFacts(data, items.flatMap(w => w.forms ?? [])).persons.length;
 }
 
-/** Who gave the location a conflict has now, as the app says it. */
-export type CurrentOrigin = 'hand' | 'map' | 'research' | 'other';
+/** Who gave the location a conflict has now, as the app says it (the dictionary of §1). */
+export type CurrentOrigin = PlaceOrigin;
 
 /**
  * Who gave a conflict's current location: the tree's own location of one of
  * its forms at the same spot wins (a location the app wrote returns from the
- * research as `person`: the geocoder's stays `map`, a pick `hand`), else the
- * research's `by`.
+ * research as `person`: the geocoder's stays `map`, a pick `pick`, one an
+ * older build wrote without a source `unknown`), else the research's `by`.
  */
 export function conflictOrigin(w: PlaceQuestion, geos: Readonly<Record<string, PlaceGeo>> | undefined): { origin: CurrentOrigin; at?: string } {
     for (const key of placeQuestionKeys(w)) {
         const geo = geos?.[key];
         if (geo && w.current && sameCoords(geo, w.current)) {
-            return { origin: geo.origin ?? 'map', ...(geo.at ? { at: geo.at } : {}) };
+            return { origin: geoOrigin(geo), ...(geo.at ? { at: geo.at } : {}) };
         }
     }
-    return { origin: w.by === 'research' ? 'research' : w.by === 'person' ? 'hand' : 'other' };
+    return { origin: originOfBy(w.by) ?? 'other' };
 }
 
-/** A conflict whose location was placed by hand: bulk steps leave it (only one by one). */
+/** A conflict whose location a person decided (by hand, a pick, in the research): bulk steps leave it (only one by one). */
 export function isHandConflict(w: PlaceQuestion, geos: Readonly<Record<string, PlaceGeo>> | undefined): boolean {
-    return w.question === 'conflict' && conflictOrigin(w, geos).origin === 'hand';
+    return w.question === 'conflict' && isPersonOrigin(conflictOrigin(w, geos).origin);
 }
 
 /** "Accept all suggested": suggestions and conflicts with a suggestion, not one placed by hand. */

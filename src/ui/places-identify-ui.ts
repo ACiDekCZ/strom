@@ -83,7 +83,7 @@ const LONG_PRESS_MS = 500;
 
 /** The glyph of each chip (aria-hidden; the label says it). */
 const CHIP_GLYPHS: Readonly<Record<Exclude<PlaceStateFilter, 'all'>, string>> = {
-    map: '⌖', check: '!', confirm: '?', undet: '⊘', research: '◌', none: '○',
+    decide: '?', research: '◌', none: '○', done: '●',
 };
 
 /** What the dialog shows of the places' states, kept over a redraw. */
@@ -368,7 +368,7 @@ export const placesIdentifyMethods = uiModule({
             case 'elsewhere': return line('ⓘ', 'muted', this.placesResearchNote('elsewhere'));
             case 'phone': return line('ⓘ', 'muted', d.phoneLine);
             case 'old': return line('ⓘ', 'muted', r.oldResearch);
-            case 'confirm': return line('?', 'warn', d.ctxConfirm, { label: d.openWaiting(summary.confirm), cls: 'is-primary' });
+            case 'confirm': return line('?', 'warn', d.ctxConfirm, { label: d.openWaiting(this.placesCountedIds().filter(id => id.state === 'confirm').length), cls: 'is-primary' });
             case 'none': return line('○', 'faint', d.ctxNone(summary.none), { label: r.lookAll(counts.offMap), cls: 'is-research' });
             case 'check': return line('!', 'warn', d.ctxCheck,
                 ctx.canResearch ? { label: r.checkAll(counts.placed), cls: 'is-research' } : undefined);

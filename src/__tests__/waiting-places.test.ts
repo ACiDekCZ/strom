@@ -9,7 +9,7 @@ import type { LiveWaiting } from '../research-link.js';
 import type { StromData } from '../types.js';
 import { groupWaiting } from '../research-waiting.js';
 import {
-    PLACES_GROUP, bulkAcceptable, bulkHandConflicts, bulkKeepable, candidateLetter, conflictOrigin,
+    PLACES_GROUP, bulkAcceptable, bulkHandConflicts, bulkKeepable, candidateLetter, conflictOrigin, isHandConflict,
     isPlaceQuestion, pickableCandidates, placeAreas, placeQuestionChoices, placeQuestionFacts, placesUnknownEverywhere,
     type PlaceQuestion,
 } from '../waiting-places.js';
@@ -76,10 +76,14 @@ describe('a place question', () => {
     });
 
     it('says who gave a conflict\'s location: the tree\'s own location at the spot first', () => {
-        expect(conflictOrigin(handConflict, undefined)).toEqual({ origin: 'hand' });
+        // D4: a person's decision in the research is "decided" (a person decided: the hand wins).
+        expect(conflictOrigin(handConflict, undefined)).toEqual({ origin: 'decided' });
         expect(conflictOrigin(researchConflict, undefined)).toEqual({ origin: 'research' });
+        // D3: the tree's own location without a source is "unknown"; a picked one is "pick" (D1).
         const geos = { jinov: { lat: 49.1, lon: 15.1, at: '2026-10-30' } };
-        expect(conflictOrigin(researchConflict, geos)).toEqual({ origin: 'map', at: '2026-10-30' });
+        expect(conflictOrigin(researchConflict, geos)).toEqual({ origin: 'unknown', at: '2026-10-30' });
+        expect(conflictOrigin(researchConflict, { jinov: { lat: 49.1, lon: 15.1, origin: 'pick' as const } })).toEqual({ origin: 'pick' });
+        expect(isHandConflict(researchConflict, { jinov: { lat: 49.1, lon: 15.1, origin: 'pick' as const } })).toBe(true);
         expect(conflictOrigin(researchConflict, { jinov: { lat: 40, lon: 10, origin: 'hand' as const } })).toEqual({ origin: 'research' });
     });
 });

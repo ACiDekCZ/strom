@@ -662,7 +662,7 @@ export function canResearchPlaces(env: PlacesResearchEnv): boolean {
     return placesResearchAccess(env) === 'ok';
 }
 
-/** Who gave a research location, as the app shows it. */
-export function originOfBy(by: PlaceRecordBy | undefined): 'research' | 'hand' | 'other' | undefined {
-    return by === 'research' ? 'research' : by === 'person' ? 'hand' : by === 'adopted' ? 'other' : undefined;
+/** Who gave a research location, as the app shows it: a person's decision in the research is "decided" (D4). */
+export function originOfBy(by: PlaceRecordBy | undefined): 'research' | 'decided' | 'other' | undefined {
+    return by === 'research' ? 'research' : by === 'person' ? 'decided' : by === 'adopted' ? 'other' : undefined;
 }

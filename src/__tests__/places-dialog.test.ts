@@ -14,7 +14,7 @@ const id = (state: PlaceIdentity['state'], extra: Partial<PlaceIdentity> = {}): 
     ({ state, located: ['placed', 'verified', 'check', 'town'].includes(state), ...extra });
 
 const summary = (s: Partial<PlaceStateSummary> = {}): PlaceStateSummary =>
-    ({ total: 10, map: 5, check: 0, confirm: 0, undet: 0, research: 0, none: 0, ...s });
+    ({ total: 10, decide: 0, research: 0, none: 0, done: 5, map: 5, ...s });
 
 describe('placeRowActions', () => {
     const res = { canResearch: true, hasGeo: true };
@@ -70,22 +70,20 @@ describe('selection', () => {
 
 describe('placeContextLine', () => {
     it('another computer and a phone come first', () => {
-        expect(placeContextLine({ access: 'elsewhere', filter: 'confirm', summary: summary(), queued: 3 })).toBe('elsewhere');
+        expect(placeContextLine({ access: 'elsewhere', filter: 'decide', summary: summary(), queued: 3 })).toBe('elsewhere');
         expect(placeContextLine({ access: 'phone', filter: 'none', summary: summary(), queued: 0 })).toBe('phone');
     });
 
     it('then the chip, then the queue', () => {
-        const s = summary({ none: 3, check: 1, confirm: 2 });
-        expect(placeContextLine({ access: 'ok', filter: 'confirm', summary: s, queued: 2 })).toBe('confirm');
+        const s = summary({ none: 3, decide: 3 });
+        expect(placeContextLine({ access: 'ok', filter: 'decide', summary: s, queued: 2 })).toBe('confirm');
         expect(placeContextLine({ access: 'ok', filter: 'none', summary: s, queued: 2 })).toBe('none');
-        expect(placeContextLine({ access: 'ok', filter: 'check', summary: s, queued: 2 })).toBe('check');
         expect(placeContextLine({ access: 'ok', filter: 'all', summary: s, queued: 2 })).toBe('queue');
         expect(placeContextLine({ access: 'ok', filter: 'all', summary: s, queued: 0 })).toBeNull();
     });
 
-    it('without the research: the check line only; an old research says so at No location', () => {
+    it('without the research: nothing; an old research says so at Not looked up', () => {
         expect(placeContextLine({ access: 'none', filter: 'none', summary: summary(), queued: 0 })).toBeNull();
-        expect(placeContextLine({ access: 'none', filter: 'check', summary: summary(), queued: 0 })).toBe('check');
         expect(placeContextLine({ access: 'old', filter: 'none', summary: summary(), queued: 0 })).toBe('old');
         expect(placeContextLine({ access: 'old', filter: 'all', summary: summary(), queued: 4 })).toBeNull();
     });

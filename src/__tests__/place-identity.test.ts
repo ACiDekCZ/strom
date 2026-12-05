@@ -3,9 +3,11 @@ import type { StromData, PlaceGeo, PlaceRecord } from '../types.js';
 import {
     placeIdentity, placeIdentities, identityKey, identityHead, placeStateMatches, placeStateSummary, placeSummaryChips,
     filterPlaceGroup, placeStateRank, sortPlacesByState, bulkCounts, bulkLookPreview, bulkCheckPreview,
-    placeStateBadge, placeOriginBadge, placeStateText, formatPlaceDate, type PlaceIdentity,
+    placeStateBadge, placeOriginBadge, placeStateText, formatPlaceDate, placeTurn, PLACE_STATES, isPersonOrigin,
+    isConfirmedLocation, placeSureText, type PlaceIdentity,
 } from '../place-identity.js';
 import { sanitizeBridgePlaces } from '../places-bridge.js';
+import { placeGeoHash } from '../place-records.js';
 import { placeKey, TOWN_POINT_PREFIX, type PlaceUsage } from '../places.js';
 import type { CheckFinding } from '../place-check.js';
 import type { LiveWaiting } from '../research-link.js';
@@ -20,16 +22,22 @@ const at = { lat: 49.61, lon: 15.23 };
 const elsewhere = { lat: 50.2, lon: 14.1 };
 
 describe('placeIdentity', () => {
-    it('reads the app’s own locations: none, map, hand, town', () => {
+    it('reads the app’s own locations: none, unknown (no source written), map, hand, pick, town', () => {
         const data = tree({
             [k('Lhota')]: { ...at },
+            [k('Lhotka')]: { ...at, origin: 'map' },
+            [k('Lhotice')]: { ...at, origin: 'pick', at: '2026-11-20' },
             [k('Jinov')]: { ...at, origin: 'hand', at: '2026-10-01' },
             [k('Lhota 16')]: { ...at, byTown: 'Lhota' },
         });
         expect(placeIdentity(k('Lhotov'), { data })).toEqual({ state: 'none', located: false });
-        expect(placeIdentity(k('Lhota'), { data })).toMatchObject({ state: 'placed', origin: 'map', located: true });
+        // D3: a location an older build wrote without its source is "unknown", not the map's.
+        expect(placeIdentity(k('Lhota'), { data })).toMatchObject({ state: 'placed', origin: 'unknown', located: true });
+        expect(placeIdentity(k('Lhotka'), { data })).toMatchObject({ state: 'placed', origin: 'map', located: true });
         expect(placeIdentity(k('Jinov'), { data })).toMatchObject({ state: 'placed', origin: 'hand', at: '2026-10-01' });
-        expect(placeIdentity(k('Lhota 16'), { data })).toMatchObject({ state: 'town', town: 'Lhota', origin: 'map' });
+        // D1: a result of the map's search picked by a person.
+        expect(placeIdentity(k('Lhotice'), { data })).toMatchObject({ state: 'placed', origin: 'pick', at: '2026-11-20' });
+        expect(placeIdentity(k('Lhota 16'), { data })).toMatchObject({ state: 'town', town: 'Lhota', origin: 'unknown' });
     });
 
     it('reads the tree’s research records: identified, verified, unlocated, the record’s names', () => {
@@ -59,8 +67,9 @@ describe('placeIdentity', () => {
             .toMatchObject({ state: 'placed', origin: 'map' });
         expect(placeIdentity(k('Lhota'), { data: tree({ [k('Lhota')]: { ...at, origin: 'hand' } }, { L0012: rec }, refs) }))
             .toMatchObject({ state: 'placed', origin: 'hand' });
-        // Without a local origin the record says who: person → hand, adopted → other.
-        expect(placeIdentity(k('Lhota'), { data: tree({ [k('Lhota')]: { ...at } }, { L0012: rec }, refs) })).toMatchObject({ origin: 'hand' });
+        // Without a local origin the record says who: person → decided in the research (D4), adopted → other.
+        expect(placeIdentity(k('Lhota'), { data: tree({ [k('Lhota')]: { ...at } }, { L0012: rec }, refs) })).toMatchObject({ origin: 'decided' });
+        expect(placeIdentity(k('Lhota'), { data: tree({}, { L0012: rec }, refs) })).toMatchObject({ origin: 'decided', at: '2026-11-03' });
         expect(placeIdentity(k('Lhota'), { data: tree({}, { L0012: { ...rec, by: 'adopted' } }, refs) })).toMatchObject({ origin: 'other' });
         // Moved in the app since: the app's location and origin.
         expect(placeIdentity(k('Lhota'), { data: tree({ [k('Lhota')]: { ...elsewhere, origin: 'hand' } }, { L0012: rec }, refs) }))
@@ -126,14 +135,23 @@ describe('summary, filter and order', () => {
     const all = [id('none'), id('none'), id('queued'), id('running'), id('confirm'), id('undet'), id('check', { origin: 'hand' }),
         id('verified'), id('placed', { origin: 'hand' }), id('town'), id('queued', { located: true })];
 
-    it('counts the chips (check also on the map) and shows only the ones that apply', () => {
+    it('counts whose turn it is and shows the chips that apply', () => {
         const s = placeStateSummary(all);
-        expect(s).toEqual({ total: 11, map: 5, check: 1, confirm: 1, undet: 1, research: 3, none: 2 });
-        expect(placeSummaryChips(s, true)).toEqual(['map', 'check', 'confirm', 'undet', 'research', 'none']);
-        expect(placeSummaryChips(s, false)).toEqual(['map', 'check', 'none']);
-        expect(placeSummaryChips(placeStateSummary([id('placed')]), true)).toEqual(['map']);
-        expect(placeStateMatches(id('check'), 'map')).toBe(true);
+        expect(s).toEqual({ total: 11, decide: 3, research: 3, none: 2, done: 3, map: 5 });
+        expect(placeSummaryChips(s, true)).toEqual(['decide', 'none', 'research', 'done']);
+        expect(placeSummaryChips(s, false)).toEqual(['decide', 'none', 'done']);
+        expect(placeSummaryChips(placeStateSummary([id('placed')]), true)).toEqual(['done']);
+        expect(placeStateMatches(id('check'), 'decide')).toBe(true);
+        expect(placeStateMatches(id('town'), 'done')).toBe(true);
         expect(placeStateMatches(id('none'), 'all')).toBe(true);
+    });
+
+    it('placeTurn: a person decides, the research works, nobody looked, done', () => {
+        const turns = Object.fromEntries(PLACE_STATES.map(st => [st, placeTurn(st)]));
+        expect(turns).toEqual({
+            none: 'none', missed: 'decide', queued: 'research', running: 'research', confirm: 'decide', undet: 'decide',
+            placed: 'done', verified: 'done', check: 'decide', town: 'done',
+        });
     });
 
     it('passes a group by its head or by the children that pass', () => {
@@ -149,7 +167,7 @@ describe('summary, filter and order', () => {
         const rows = [row('Lhotov', 'placed'), row('Jinov', 'queued'), row('Lhota', 'none'), row('Horní Lhota', 'check'),
             row('Łotów', 'confirm'), row('Lhotínek', 'undet'), row('Lhoták', 'running'), row('H. Lhota', 'town'), row('Lhota u Jinova', 'verified')];
         expect(sortPlacesByState(rows, 'cs', r => placeStateRank(r.ident)).map(r => r.usage.display))
-            .toEqual(['Horní Lhota', 'Łotów', 'Lhotínek', 'H. Lhota', 'Lhota', 'Lhoták', 'Jinov', 'Lhota u Jinova', 'Lhotov']);
+            .toEqual(['Horní Lhota', 'Łotów', 'Lhotínek', 'Lhota', 'Lhoták', 'Jinov', 'H. Lhota', 'Lhota u Jinova', 'Lhotov']);
     });
 });
 
@@ -171,15 +189,22 @@ describe('bulk look-up and check', () => {
 
 describe('badges', () => {
     it('writes the state badge with its glyph, escaped text and the origin', () => {
-        expect(placeStateBadge(id('none'), 'cs')).toBe('<span class="place-state" data-state="none"><span aria-hidden="true">○</span> Zatím není na mapě</span>');
+        expect(placeStateBadge(id('none'), 'cs')).toBe('<span class="place-state" data-state="none"><span aria-hidden="true">○</span> Zatím nehledáno</span>');
         expect(placeStateBadge(id('queued'), 'de')).toContain('In der Warteschlange');
-        expect(placeStateBadge(id('none'), 'cs', { small: true })).toBe('<span class="place-state is-small" data-state="none"><span aria-hidden="true">○</span> bez polohy</span>');
+        expect(placeStateBadge(id('none'), 'cs', { small: true })).toBe('<span class="place-state is-small" data-state="none"><span aria-hidden="true">○</span> nehledáno</span>');
         expect(placeStateBadge(id('town', { town: 'Lhota <b>' }), 'cs')).toContain('Poloha podle obce Lhota &lt;b&gt;');
         expect(placeStateBadge(id('running'), 'en')).toContain('title="The research is working on it right now."');
         const verified = placeStateBadge(id('verified', { at: '2026-11-03', origin: 'research' }), 'cs', { origin: true });
-        expect(verified).toContain('Ověřeno výzkumem 3. 11. 2026');
+        expect(verified).toContain('Potvrdil výzkum 3. 11. 2026');
         expect(verified).toContain('<span class="place-origin" data-origin="research"><span aria-hidden="true">◆</span> Určil výzkum</span>');
-        expect(placeStateBadge(id('placed', { origin: 'hand' }), 'en')).toBe('<span class="place-origin" data-origin="hand"><span aria-hidden="true">✛</span> Placed by hand</span>');
+        // §2: a placed place says "On the map", its source beside it (state left, source right).
+        expect(placeStateBadge(id('placed', { origin: 'hand' }), 'en')).toBe('<span class="place-state" data-state="placed"><span aria-hidden="true">●</span> On the map</span>');
+        expect(placeStateBadge(id('placed', { origin: 'pick' }), 'cs', { origin: true })).toBe(
+            '<span class="place-state" data-state="placed"><span aria-hidden="true">●</span> Na mapě</span> '
+            + '<span class="place-origin" data-origin="pick"><span aria-hidden="true">⌖</span> Vybráno z mapy</span>');
+        // An unknown source has no glyph.
+        expect(placeOriginBadge('unknown', 'cs')).toBe('<span class="place-origin" data-origin="unknown">Zdroj polohy neuveden</span>');
+        expect(placeOriginBadge('decided', 'cs', '2026-11-03')).toContain('<span aria-hidden="true">◆</span> Rozhodnuto ve výzkumu 3. 11. 2026');
         expect(placeOriginBadge('research', 'en', '2026-11-03T10:12:00Z')).toContain('Identified by the research 3 Nov 2026');
     });
 
@@ -190,5 +215,44 @@ describe('badges', () => {
         expect(placeStateText(id('confirm'), 'en')).toBe('To confirm');
         expect(placeStateText(id('confirm', { candidates: 2 }), 'de')).toBe('Zu bestätigen – 2 Kandidaten');
         expect(formatPlaceDate('bad', 'cs')).toBe('');
+    });
+});
+
+describe('mista-dohledani D1–D4: who gave a location, how sure it is', () => {
+    it('a person decided: hand, pick, decided — the research never moves it, an unlocated record never wins', () => {
+        expect(['hand', 'pick', 'decided'].every(o => isPersonOrigin(o as PlaceIdentity['origin']))).toBe(true);
+        expect(['map', 'research', 'other', 'unknown', undefined].some(o => isPersonOrigin(o as PlaceIdentity['origin']))).toBe(false);
+        const rec: PlaceRecord = { id: 'L0013', names: [{ name: 'Lhotínek' }], unlocated: 'zaniklá ves' };
+        const refs = { [k('Lhotínek')]: 'L0013' };
+        expect(placeIdentity(k('Lhotínek'), { data: tree({ [k('Lhotínek')]: { ...at, origin: 'pick' } }, { L0013: rec }, refs) }))
+            .toMatchObject({ state: 'placed', origin: 'pick' });
+        expect(placeIdentity(k('Lhotínek'), { data: tree({ [k('Lhotínek')]: { ...at, origin: 'map' } }, { L0013: rec }, refs) }).state).toBe('undet');
+        // Check all: picked places count among those the research checks but does not move.
+        expect(bulkCheckPreview([id('placed', { origin: 'pick' }), id('placed', { origin: 'map' })]).hand).toBe(1);
+    });
+
+    it('D2: a place the map did not find is "missed" — a person decides — until it has a location', () => {
+        const data = { ...tree({ [k('Jinov')]: { ...at, origin: 'map' } }), placesMissed: { [k('Lhotka')]: { at: '2026-12-01' }, [k('Jinov')]: { at: '2026-11-01' } } } as StromData;
+        expect(placeIdentity(k('Lhotka'), { data })).toEqual({ state: 'missed', located: false, at: '2026-12-01' });
+        expect(placeIdentity(k('Jinov'), { data }).state).toBe('placed');
+        expect(placeTurn('missed')).toBe('decide');
+        expect(bulkLookPreview([placeIdentity(k('Lhotka'), { data })]).queue).toBe(1);
+        expect(placeStateText(placeIdentity(k('Lhotka'), { data }), 'cs')).toBe('Mapa nenašla');
+    });
+
+    it('confirmed locations (full point) and the quiet sentence under them', () => {
+        const geo = { ...at };
+        expect(isConfirmedLocation(id('placed', { origin: 'map' }))).toBe(false);
+        expect(isConfirmedLocation(id('placed', { origin: 'unknown' }))).toBe(false);
+        for (const o of ['hand', 'pick', 'research', 'decided', 'other'] as const) expect(isConfirmedLocation(id('placed', { origin: o }))).toBe(true);
+        // "Keep" confirms while the location stays where it was kept.
+        const kept = id('check', { origin: 'map', keptAt: placeGeoHash(geo) });
+        expect(isConfirmedLocation(kept, geo)).toBe(true);
+        expect(isConfirmedLocation(kept, { lat: 50, lon: 14 })).toBe(false);
+        expect(placeSureText(id('placed', { origin: 'map' }), 'cs')).toBe('Vybrala mapa sama podle názvu, nikdo nepotvrdil.');
+        expect(placeSureText(id('placed', { origin: 'pick', at: '2026-11-20' }), 'cs')).toBe('Vybráno z výsledků mapy 20. 11. 2026.');
+        expect(placeSureText(id('placed', { origin: 'hand', at: '2026-11-12' }), 'cs')).toBe('Umístěno v mapě 12. 11. 2026. Ruční polohu nic nepřepíše.');
+        expect(placeSureText(id('placed', { origin: 'research' }), 'cs')).toBeNull();
+        expect(placeSureText(id('none'), 'cs')).toBeNull();
     });
 });

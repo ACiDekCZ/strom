@@ -47,6 +47,7 @@ import {
     FamilyWizardSpec,
     FamilyWizardMember,
     PlaceGeo,
+    PlaceMissed,
     PartnershipUpdates,
     ResearchBase,
     QualityDismissal,
@@ -95,7 +96,7 @@ import { mergeNoteText } from './merge/notes.js';
 import { restoreViewLinks } from './view-links.js';
 import { cleanFactVerify, factConfirmation, factValueSignature, researchConfirmation, researchConfirmationWithdrawn } from './verify.js';
 import { maxGenerations, maxGenerationsWithSiblings } from './focus-depth.js';
-import { cleanPlaceGeoMeta, sanitizePlaceRecords, sanitizePlaceRefs } from './place-records.js';
+import { cleanPlaceGeoMeta, sanitizePlaceRecords, sanitizePlaceRefs, sanitizePlacesMissed } from './place-records.js';
 import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
 import {
@@ -470,6 +471,9 @@ export function migrateData(data: unknown): StromData {
     // Other names of places written down by "Unify" (spec 034 §4).
     const placeAliases = sanitizePlaceAliases(d.placeAliases);
     if (placeAliases) result.placeAliases = placeAliases;
+    // What the map's search did not find (the tree's own, never sent to the research).
+    const placesMissed = sanitizePlacesMissed(d.placesMissed);
+    if (placesMissed) result.placesMissed = placesMissed;
 
     if (Array.isArray(d.surnameVariants) && d.surnameVariants.length > 0) {
         result.surnameVariants = d.surnameVariants as StromData['surnameVariants'];
@@ -3122,7 +3126,45 @@ class DataManagerClass {
         this.beginMutation();
         this.data.places = { ...this.data.places };
         for (const [key, geo] of geos) this.data.places[key] = geo;
+        this.dropPlacesMissed(geos.keys());
         this.commitMutation(description ?? strings.undo.geocodePlaces(geos.size));
+    }
+
+    /**
+     * Places the map's search did not find (spec mista-dohledani D2): kept
+     * in the tree so "Not found by the map" survives a reload. The tree's own
+     * bookkeeping, not a user's edit: no undo step, no change-log entry, and
+     * the research never gets it (not in the content fingerprint). Places
+     * with a location are skipped. Ignored while the tree is read-only.
+     */
+    markPlacesMissed(keys: Iterable<string>, at: string, tried?: ReadonlyMap<string, readonly string[]>): void {
+        if (this.isReadOnly()) return;
+        let missed: Record<string, PlaceMissed> | null = null;
+        for (const key of keys) {
+            if (!key || this.data.places?.[key]) continue;
+            const q = tried?.get(key)?.filter(x => x.trim()).slice(0, 5);
+            missed ??= { ...this.data.placesMissed };
+            missed[key] = q?.length ? { at, q: [...q] } : { at };
+        }
+        if (!missed) return;
+        this.data.placesMissed = missed;
+        this.save();
+    }
+
+    /** Forget "not found by the map" for these places (inside a mutation, or followed by a save). */
+    private dropPlacesMissed(keys: Iterable<string>): boolean {
+        const before = this.data.placesMissed;
+        if (!before) return false;
+        let missed: Record<string, PlaceMissed> | null = null;
+        for (const key of keys) {
+            if (!(key in (missed ?? before))) continue;
+            missed ??= { ...before };
+            delete missed[key];
+        }
+        if (!missed) return false;
+        if (Object.keys(missed).length) this.data.placesMissed = missed;
+        else delete this.data.placesMissed;
+        return true;
     }
 
     /**
@@ -3152,6 +3194,8 @@ class DataManagerClass {
             if (!places[newKey]) places[newKey] = geo;
             this.data.places = places;
         }
+        // A new name is a new search: what the map did not find under the old one no longer holds.
+        this.dropPlacesMissed([key, newKey]);
         this.commitMutation(strings.undo.renamePlace(target));
         return changed;
     }
@@ -3182,6 +3226,7 @@ class DataManagerClass {
         let aliases = this.data.placeAliases;
         for (const sp of spellings) aliases = addPlaceAlias(aliases, newKey, sp);
         if (aliases) this.data.placeAliases = aliases;
+        this.dropPlacesMissed([key]);
         this.commitMutation(strings.undo.unifyPlace(target));
         return changed;
     }

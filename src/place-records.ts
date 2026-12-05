@@ -13,7 +13,7 @@
  */
 
 import type {
-    StromData, PlaceGeo, PlaceRecord, PlaceRecordName, PlaceJurisdiction, PlaceJurisdictionKind, PlaceRecordBy,
+    StromData, PlaceGeo, PlaceMissed, PlaceRecord, PlaceRecordName, PlaceJurisdiction, PlaceJurisdictionKind, PlaceRecordBy,
 } from './types.js';
 
 /** A research place id: "L" + 1–7 digits. */
@@ -184,11 +184,34 @@ export function sanitizePlaceRefs(raw: unknown, records?: Record<string, PlaceRe
 /** The app's own fields on a location (who put it there, when, "Keep"), each only when valid. */
 export function cleanPlaceGeoMeta(geo: Record<string, unknown>): Pick<PlaceGeo, 'origin' | 'at' | 'keptAt'> {
     const out: Pick<PlaceGeo, 'origin' | 'at' | 'keptAt'> = {};
-    if (geo.origin === 'hand' || geo.origin === 'map') out.origin = geo.origin;
+    if (geo.origin === 'hand' || geo.origin === 'map' || geo.origin === 'pick') out.origin = geo.origin;
     const at = cleanIsoDate(geo.at);
     if (at) out.at = at;
     if (typeof geo.keptAt === 'string' && /^[a-z0-9]{1,24}$/.test(geo.keptAt)) out.keptAt = geo.keptAt;
     return out;
+}
+
+const MAX_MISSED = 50000;
+const MAX_MISSED_Q = 5;
+
+/** The places the map did not find (StromData.placesMissed), read from outside: valid entries only. */
+export function sanitizePlacesMissed(raw: unknown): Record<string, PlaceMissed> | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const out: Record<string, PlaceMissed> = {};
+    let n = 0;
+    for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (n >= MAX_MISSED) break;
+        if (!key || key.length > PLACE_TEXT_LIMITS.key || !v || typeof v !== 'object') continue;
+        const e = v as Record<string, unknown>;
+        const at = cleanIsoDate(e.at);
+        if (!at) continue;
+        const q = Array.isArray(e.q)
+            ? e.q.filter((x): x is string => typeof x === 'string' && !!x.trim() && x.length <= PLACE_TEXT_LIMITS.name).slice(0, MAX_MISSED_Q)
+            : [];
+        out[key] = q.length ? { at, q } : { at };
+        n++;
+    }
+    return n ? out : undefined;
 }
 
 /** Do two locations stand at the same spot (SAME_COORDS_DEG on each axis)? */

@@ -16,7 +16,7 @@ import type { PlaceGeo, PlaceRecord, PlaceRecordName, StromData } from './types.
 import type { CheckFinding } from './place-check.js';
 import type { LiveWaiting } from './research-link.js';
 import { originOfBy, type BridgePlace, type BridgePlaces, type BridgePlaceState } from './places-bridge.js';
-import { sameCoords } from './place-records.js';
+import { placeGeoHash, sameCoords } from './place-records.js';
 import { recordNameTag, variantGroupKey } from './place-groups.js';
 import { placeKey, sortPlacesByName, townOfPlace, TOWN_POINT_PREFIX, type PlaceUsage } from './places.js';
 import type { KnownStreets } from './streets.js';
@@ -25,6 +25,7 @@ import { getStringsForLang, type Language } from './strings.js';
 
 export type PlaceState =
     | 'none'       // no location, nobody looks for it
+    | 'missed'     // no location, the map's search did not find it (StromData.placesMissed)
     | 'queued'     // in the research's queue
     | 'running'    // the research works on it
     | 'confirm'    // the research has candidates, a question waits
@@ -34,9 +35,25 @@ export type PlaceState =
     | 'check'      // the app's check found something (§5); the location stays
     | 'town';      // located by its town (031)
 
-export type PlaceOrigin = 'research' | 'hand' | 'map' | 'other';
+/**
+ * Who gave a location: the research (identified), a person in the research
+ * (decided), a person here (hand: under the map's cross; pick: a result of the
+ * map's search), the map by itself, another tree (other) — or nobody knows
+ * (unknown: a location an older build wrote without its source).
+ */
+export type PlaceOrigin = 'research' | 'decided' | 'hand' | 'pick' | 'map' | 'other' | 'unknown';
 
-export const PLACE_STATES: readonly PlaceState[] = ['none', 'queued', 'running', 'confirm', 'undet', 'placed', 'verified', 'check', 'town'];
+export const PLACE_STATES: readonly PlaceState[] = ['none', 'missed', 'queued', 'running', 'confirm', 'undet', 'placed', 'verified', 'check', 'town'];
+
+/** A person decided the location (by hand, a picked result, or in the research): the research never moves it, it only asks. */
+export function isPersonOrigin(origin: PlaceOrigin | PlaceGeo['origin'] | undefined): boolean {
+    return origin === 'hand' || origin === 'pick' || origin === 'decided';
+}
+
+/** The origin of a location of the tree: an older build's one without a source is "unknown", never "map" (D3). */
+export function geoOrigin(geo: PlaceGeo): PlaceOrigin {
+    return geo.origin ?? 'unknown';
+}
 
 export interface PlaceIdentity {
     state: PlaceState;
@@ -143,8 +160,8 @@ export function placeIdentity(key: string, ctx: PlaceIdentityContext): PlaceIden
         if (w?.candidates?.length) out.candidates = w.candidates.length;
         return out;
     }
-    // A place placed by hand stays where it was put, whatever the research could not decide.
-    if (state === 'unlocated' && !(geo && geo.origin === 'hand')) {
+    // A place placed or picked by a person stays where it was put, whatever the research could not decide.
+    if (state === 'unlocated' && !(geo && isPersonOrigin(geo.origin))) {
         out.state = 'undet';
         if (rec?.unlocated) out.why = rec.unlocated;
         if (rec?.needs) out.decide = rec.needs;
@@ -155,7 +172,7 @@ export function placeIdentity(key: string, ctx: PlaceIdentityContext): PlaceIden
     if (geo && findings?.length) {
         out.state = 'check';
         out.checks = [...findings];
-        out.origin = geo.origin ?? 'map';
+        out.origin = geoOrigin(geo);
         if (geo.at) out.at = geo.at;
         return out;
     }
@@ -173,8 +190,8 @@ export function placeIdentity(key: string, ctx: PlaceIdentityContext): PlaceIden
         out.state = 'placed';
         out.located = true;
         if (local || coordsDiffer) {
-            // The app's own location: it wins (its origin, or the geocoder's when it has none).
-            out.origin = geo!.origin ?? 'map';
+            // The app's own location: it wins (its origin, or "unknown" when an older build wrote none).
+            out.origin = geoOrigin(geo!);
             if (geo!.at) out.at = geo!.at;
         } else {
             out.origin = originOfBy(rec.by) ?? 'research';
@@ -187,13 +204,18 @@ export function placeIdentity(key: string, ctx: PlaceIdentityContext): PlaceIden
         if (geo.byTown) {
             out.state = 'town';
             out.town = geo.byTown;
-            out.origin = geo.origin ?? 'map';
+            out.origin = geoOrigin(geo);
             return out;
         }
         out.state = 'placed';
-        out.origin = geo.origin ?? 'map';
+        out.origin = geoOrigin(geo);
         if (geo.at) out.at = geo.at;
         return out;
+    }
+    const missed = ctx.data.placesMissed?.[key];
+    if (missed && !rec) {
+        out.state = 'missed';
+        out.at = missed.at;
     }
     return out;
 }
@@ -243,55 +265,68 @@ export function identityHead(groupKey: string, members: readonly { key: string; 
 
 // ==================== SUMMARY, FILTER, ORDER ====================
 
-/** The chips of the summary line: On the map · Check · To confirm · Not identified · In the research · No location. */
-export type PlaceStateFilter = 'all' | 'map' | 'check' | 'confirm' | 'undet' | 'research' | 'none';
-export const PLACE_STATE_FILTERS: readonly PlaceStateFilter[] = ['all', 'map', 'check', 'confirm', 'undet', 'research', 'none'];
+/**
+ * Whose turn a place is (§2): a person decides (check, confirm, not
+ * identified, not found by the map), the research works (queued, being looked
+ * up), nobody looked yet (none), or it is done (on the map).
+ */
+export type PlaceTurn = 'decide' | 'research' | 'none' | 'done';
+export const PLACE_TURNS: readonly PlaceTurn[] = ['decide', 'none', 'research', 'done'];
+
+export function placeTurn(state: PlaceState): PlaceTurn {
+    switch (state) {
+        case 'check': case 'confirm': case 'undet': case 'missed': return 'decide';
+        case 'queued': case 'running': return 'research';
+        case 'none': return 'none';
+        case 'placed': case 'verified': case 'town': return 'done';
+    }
+}
+
+/** The chips of the summary line: To decide · At the research · Not looked up · Done. */
+export type PlaceStateFilter = 'all' | PlaceTurn;
+export const PLACE_STATE_FILTERS: readonly PlaceStateFilter[] = ['all', 'decide', 'research', 'none', 'done'];
 
 export function isPlaceStateFilter(v: unknown): v is PlaceStateFilter {
     return PLACE_STATE_FILTERS.includes(v as PlaceStateFilter);
 }
 
-/** Does a place pass a chip? "Check" places are on the map too. */
+/** Does a place pass a chip? */
 export function placeStateMatches(id: PlaceIdentity, filter: PlaceStateFilter): boolean {
-    switch (filter) {
-        case 'all': return true;
-        case 'map': return id.located;
-        case 'check': return id.state === 'check';
-        case 'confirm': return id.state === 'confirm';
-        case 'undet': return id.state === 'undet';
-        case 'research': return id.state === 'queued' || id.state === 'running';
-        case 'none': return id.state === 'none';
-    }
+    return filter === 'all' || placeTurn(id.state) === filter;
 }
 
 export interface PlaceStateSummary {
     total: number;
-    map: number;
-    check: number;
-    confirm: number;
-    undet: number;
+    decide: number;
     research: number;
     none: number;
+    done: number;
+    /** Places with a location (on the map, a "check" place too). */
+    map: number;
 }
 
 /** The counts of the summary line (houses and variants count as their own places). */
 export function placeStateSummary(ids: Iterable<PlaceIdentity>): PlaceStateSummary {
-    const s: PlaceStateSummary = { total: 0, map: 0, check: 0, confirm: 0, undet: 0, research: 0, none: 0 };
+    const s: PlaceStateSummary = { total: 0, decide: 0, research: 0, none: 0, done: 0, map: 0 };
     for (const id of ids) {
         s.total++;
-        for (const f of ['map', 'check', 'confirm', 'undet', 'research', 'none'] as const) if (placeStateMatches(id, f)) s[f]++;
+        s[placeTurn(id.state)]++;
+        if (id.located) s.map++;
     }
     return s;
 }
 
 /**
- * The chips to show: "On the map" always, the others only with a count —
- * and without the tree's research only the app's own (check, no location).
+ * The chips to show, in the order of the groups: To decide · Not looked up ·
+ * At the research · Done — each only with a count, "At the research" only with
+ * the tree's research. "Done" stays even at 0 (nothing on the map yet).
  */
-export function placeSummaryChips(s: PlaceStateSummary, hasResearch: boolean): Exclude<PlaceStateFilter, 'all'>[] {
-    const out: Exclude<PlaceStateFilter, 'all'>[] = ['map'];
-    const order = hasResearch ? (['check', 'confirm', 'undet', 'research', 'none'] as const) : (['check', 'none'] as const);
-    for (const f of order) if (s[f] > 0) out.push(f);
+export function placeSummaryChips(s: PlaceStateSummary, hasResearch: boolean): PlaceTurn[] {
+    const out: PlaceTurn[] = [];
+    for (const f of PLACE_TURNS) {
+        if (f === 'research' && !hasResearch) continue;
+        if (s[f] > 0 || f === 'done') out.push(f);
+    }
     return out;
 }
 
@@ -305,9 +340,9 @@ export function filterPlaceGroup<T>(head: T, children: readonly T[], passes: (x:
     return { pass: kids.length > 0, children: kids };
 }
 
-/** "By state": check → confirm → not identified → no location / town → being looked up → queued → placed / confirmed. */
+/** "By state", group by group (placeTurn): check → confirm → not identified / not found → not looked up → being looked up → queued → on the map. */
 export const PLACE_STATE_ORDER: Readonly<Record<PlaceState, number>> = {
-    check: 0, confirm: 1, undet: 2, none: 3, town: 3, running: 4, queued: 5, placed: 6, verified: 6,
+    check: 0, confirm: 1, undet: 2, missed: 2, none: 3, running: 4, queued: 5, placed: 6, verified: 6, town: 6,
 };
 
 export function placeStateRank(id: PlaceIdentity): number {
@@ -328,7 +363,7 @@ export function bulkCounts(ids: Iterable<PlaceIdentity>, live?: BridgePlaces | n
     let offMap = 0;
     let placed = 0;
     for (const id of ids) {
-        if (id.state === 'none' || id.state === 'undet') offMap++;
+        if (id.state === 'none' || id.state === 'missed' || id.state === 'undet') offMap++;
         else if (id.located && (id.state === 'placed' || id.state === 'verified' || id.state === 'check' || id.state === 'town')) placed++;
     }
     return { offMap, placed };
@@ -351,7 +386,7 @@ export interface BulkLookPreview {
 export function bulkLookPreview(ids: Iterable<PlaceIdentity>): BulkLookPreview {
     const p: BulkLookPreview = { queue: 0, again: 0, skipConfirm: 0, skipResearch: 0, total: 0 };
     for (const id of ids) {
-        if (id.state === 'none') p.queue++;
+        if (id.state === 'none' || id.state === 'missed') p.queue++;
         else if (id.state === 'undet') p.again++;
         else if (id.state === 'confirm') p.skipConfirm++;
         else if (id.state === 'queued' || id.state === 'running') p.skipResearch++;
@@ -365,7 +400,7 @@ export interface BulkCheckPreview {
     total: number;
     /** Of them flagged by the app's check: they go first. */
     first: number;
-    /** Of them placed by hand: the research checks them but does not move them. */
+    /** Of them placed or picked by a person: the research checks them but does not move them. */
     hand: number;
     /** Already queued or being looked up: skipped. */
     skipResearch: number;
@@ -379,10 +414,10 @@ export function bulkCheckPreview(ids: Iterable<PlaceIdentity>): BulkCheckPreview
     for (const id of ids) {
         if (id.state === 'queued' || id.state === 'running') { p.skipResearch++; continue; }
         if (id.state === 'confirm') { p.skipConfirm++; continue; }
-        if (!id.located || id.state === 'undet' || id.state === 'none') continue;
+        if (!id.located || id.state === 'undet' || id.state === 'none' || id.state === 'missed') continue;
         p.total++;
         if (id.state === 'check') p.first++;
-        if (id.origin === 'hand') p.hand++;
+        if (isPersonOrigin(id.origin)) p.hand++;
     }
     return p;
 }
@@ -394,7 +429,7 @@ const esc = (s: string): string =>
 
 /** The glyph of each state (aria-hidden; the text says it). */
 export const PLACE_STATE_GLYPHS: Readonly<Record<PlaceState, string>> = {
-    none: '○', queued: '◌', running: '◐', confirm: '?', undet: '⊘', check: '!', verified: '✓', placed: '⌖', town: '⌖',
+    none: '○', missed: '⊘', queued: '◌', running: '◐', confirm: '?', undet: '⊘', check: '!', verified: '✓', placed: '●', town: '●',
 };
 
 /**
@@ -405,8 +440,9 @@ export function placeGlyphClass(glyph: string): string {
     return glyph === PLACE_STATE_GLYPHS.queued ? 'place-glyph-queued' : '';
 }
 
+/** ⌖ the map, ✛ a person, ◆ the research, ⇄ elsewhere; an unknown source has none. */
 export const PLACE_ORIGIN_GLYPHS: Readonly<Record<PlaceOrigin, string>> = {
-    research: '◆', hand: '✛', map: '⌖', other: '⇄',
+    research: '◆', decided: '◆', hand: '✛', pick: '⌖', map: '⌖', other: '⇄', unknown: '',
 };
 
 /** An ISO date as the app writes dates ('3. 11. 2026', '3 Nov 2026', '3.11.2026'); '' when it is none. */
@@ -421,6 +457,7 @@ export function placeStateText(id: PlaceIdentity, lang: Language, short = false)
     if (short && id.state in s.stateShort) return s.stateShort[id.state as keyof typeof s.stateShort];
     switch (id.state) {
         case 'none': return s.state.none;
+        case 'missed': return s.state.missed;
         case 'queued': return s.state.queued;
         case 'running': return s.state.running;
         case 'confirm': return id.candidates ? s.state.confirmN(id.candidates) : s.state.confirm;
@@ -428,7 +465,7 @@ export function placeStateText(id: PlaceIdentity, lang: Language, short = false)
         case 'check': return s.state.check;
         case 'verified': return s.state.verified(formatPlaceDate(id.at, lang));
         case 'town': return s.state.town(id.town ?? '');
-        case 'placed': return placeOriginText(id.origin ?? 'map', lang, id.at);
+        case 'placed': return s.state.placed;
     }
 }
 
@@ -437,38 +474,73 @@ export function placeOriginText(origin: PlaceOrigin, lang: Language, at?: string
     const o = getStringsForLang(lang).places.origin;
     switch (origin) {
         case 'research': return o.research(formatPlaceDate(at, lang));
+        case 'decided': return o.decided(formatPlaceDate(at, lang));
         case 'hand': return o.hand;
+        case 'pick': return o.pick;
         case 'map': return o.map;
         case 'other': return o.other;
+        case 'unknown': return o.unknown;
+    }
+}
+
+/**
+ * Is the location confirmed — by a person or the research (a full point on
+ * the map) — or did the map pick it by itself / nobody knows who (an outline
+ * point)? "Keep" of the app's check confirms it while the location stays.
+ */
+export function isConfirmedLocation(id: PlaceIdentity, geo?: PlaceGeo): boolean {
+    if (id.origin !== 'map' && id.origin !== 'unknown') return true;
+    if (!id.keptAt) return false;
+    return !geo || id.keptAt === placeGeoHash(geo);
+}
+
+/**
+ * The quiet sentence under a location (§1): how sure it is. The research's
+ * own why is shown by the caller ("Why here"); null for it and for a place
+ * without a location.
+ */
+export function placeSureText(id: PlaceIdentity, lang: Language, geo?: PlaceGeo): string | null {
+    if (!id.located || !id.origin) return null;
+    const t = getStringsForLang(lang).places.sure;
+    const d = formatPlaceDate(id.at, lang);
+    if ((id.origin === 'map' || id.origin === 'unknown') && isConfirmedLocation(id, geo)) return t.kept;
+    switch (id.origin) {
+        case 'map': return t.map;
+        case 'unknown': return t.unknown;
+        case 'pick': return t.pick(d);
+        case 'hand': return t.hand(d);
+        case 'decided': return t.decided;
+        case 'research': case 'other': return null;
     }
 }
 
 export interface PlaceBadgeOptions {
     /** The small badge (11.5 px, short text) of the person card and the map. */
     small?: boolean;
-    /** Add the origin badge after the state (verified, check, town); placed shows its origin alone. */
+    /** Add the origin badge after the state of a located place (placed, verified, check, town). */
     origin?: boolean;
     /** Another class on the state badge (the Places dialog's hooks). */
     className?: string;
 }
 
-/** The origin badge: `<span class="place-origin" data-origin=…>`. */
+/** The origin badge: `<span class="place-origin" data-origin=…>` (an unknown source without a glyph). */
 export function placeOriginBadge(origin: PlaceOrigin, lang: Language, at?: string, opts: { small?: boolean } = {}): string {
     const cls = opts.small ? 'place-origin is-small' : 'place-origin';
-    return `<span class="${cls}" data-origin="${origin}"><span aria-hidden="true">${PLACE_ORIGIN_GLYPHS[origin]}</span> ${esc(placeOriginText(origin, lang, at))}</span>`;
+    const glyph = PLACE_ORIGIN_GLYPHS[origin];
+    return `<span class="${cls}" data-origin="${origin}">${glyph ? `<span aria-hidden="true">${glyph}</span> ` : ''}${esc(placeOriginText(origin, lang, at))}</span>`;
 }
 
 /**
  * The state badge as HTML (texts escaped): `<span class="place-state"
- * data-state=…><span aria-hidden="true">glyph</span> text</span>`. A placed
- * place is shown by who placed it (the origin badge).
+ * data-state=…><span aria-hidden="true">glyph</span> text</span>`; with
+ * `origin` the source's badge follows for every located place (§2: state
+ * left, source right).
  */
 export function placeStateBadge(id: PlaceIdentity, lang: Language, opts: PlaceBadgeOptions = {}): string {
-    if (id.state === 'placed') return placeOriginBadge(id.origin ?? 'map', lang, id.at, opts);
     const cls = ['place-state', opts.small ? 'is-small' : '', opts.className ?? ''].filter(Boolean).join(' ');
     const title = id.state === 'running' ? ` title="${esc(getStringsForLang(lang).places.state.runningTitle)}"` : '';
     const badge = `<span class="${cls}" data-state="${id.state}"${title}><span${placeGlyphClass(PLACE_STATE_GLYPHS[id.state]) ? ` class="${placeGlyphClass(PLACE_STATE_GLYPHS[id.state])}"` : ''} aria-hidden="true">${PLACE_STATE_GLYPHS[id.state]}</span> ${esc(placeStateText(id, lang, opts.small))}</span>`;
-    const withOrigin = opts.origin && id.origin && (id.state === 'verified' || id.state === 'check' || id.state === 'town');
+    const withOrigin = opts.origin && id.origin && (id.state === 'placed' || id.state === 'verified' || id.state === 'check' || id.state === 'town');
     // A confirmed place says the date in its own badge; its origin badge without it.
     return withOrigin ? `${badge} ${placeOriginBadge(id.origin!, lang, id.state === 'verified' ? undefined : id.at, opts)}` : badge;
 }

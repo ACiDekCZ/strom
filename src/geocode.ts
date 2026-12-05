@@ -211,11 +211,11 @@ export function placesCentroid(places: Readonly<Record<string, PlaceGeo>> | unde
 }
 
 /**
- * Placed by hand or answered "Keep" (while it stays where it was kept): a
+ * Placed by hand, picked from the map's results or answered "Keep" (while it stays where it was kept): a
  * location a person decided on.
  */
 export function isPersonsGeo(geo: PlaceGeo): boolean {
-    return geo.origin === 'hand' || (!!geo.keptAt && geo.keptAt === placeGeoHash(geo));
+    return geo.origin === 'hand' || geo.origin === 'pick' || (!!geo.keptAt && geo.keptAt === placeGeoHash(geo));
 }
 
 /** With at least this many locations a person decided on, those alone make the tree's centre (treeCenter). */

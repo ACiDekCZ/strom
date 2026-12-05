@@ -336,6 +336,12 @@ export function carryOverTreeDecisions(next: StromData, previous: StromData | nu
     }
     // The other names of places are the tree's own (Unify); the research does not carry them.
     if (previous.placeAliases && !next.placeAliases) next.placeAliases = structuredClone(previous.placeAliases);
+    // What the map did not find is the tree's own too; a place the research located drops out.
+    if (previous.placesMissed && !next.placesMissed) {
+        const missed = Object.fromEntries(Object.entries(previous.placesMissed)
+            .filter(([k]) => !next.places?.[k]).map(([k, v]) => [k, structuredClone(v)]));
+        if (Object.keys(missed).length) next.placesMissed = missed;
+    }
     if (previous.qualityDismissed?.length && !next.qualityDismissed?.length) {
         next.qualityDismissed = previous.qualityDismissed.map(d => ({ ...d, persons: [...d.persons] }));
     }

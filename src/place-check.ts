@@ -296,12 +296,12 @@ function findingsFor(
         const d = districtFinding(rec, geo);
         if (d) out.push(d);
     }
-    // A location picked by hand is not the geocoder's guess; a town point is labelled by its town.
-    if (geo.origin !== 'hand' && !geo.byTown) {
+    // A location placed or picked by a person is not the geocoder's guess; a town point is labelled by its town.
+    if (geo.origin !== 'hand' && geo.origin !== 'pick' && !geo.byTown) {
         const l = labelFinding(geo, namesOf(key, facts, data));
         if (l) out.push(l);
     }
-    if (geo.origin !== 'hand' && (geo.townChoices ?? 0) > 1) out.push({ kind: 'multi', count: geo.townChoices });
+    if (geo.origin !== 'hand' && geo.origin !== 'pick' && (geo.townChoices ?? 0) > 1) out.push({ kind: 'multi', count: geo.townChoices });
     return out;
 }
 

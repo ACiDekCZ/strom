@@ -323,12 +323,13 @@ export function crossDescription(at: { lat: number; lon: number }, tree: readonl
 }
 
 /**
- * A location as it is written: who put it there (`hand`: picked or placed by
- * a person, `map`: taken by the app from the geocoder) and the day. A Keep of
+ * A location as it is written: who put it there (`hand`: placed by a person
+ * under the map's cross, `pick`: a result of the map's search picked by a
+ * person, `map`: taken by the app from the geocoder) and the day. A Keep of
  * an earlier location never carries over; `keep` answers the check's warning
  * of this one (the warned result was picked knowingly).
  */
-export function stampedGeo(geo: PlaceGeo, origin: 'hand' | 'map', opts: { keep?: boolean; now?: Date } = {}): PlaceGeo {
+export function stampedGeo(geo: PlaceGeo, origin: NonNullable<PlaceGeo['origin']>, opts: { keep?: boolean; now?: Date } = {}): PlaceGeo {
     const { keptAt: _old, ...rest } = geo;
     const at = (opts.now ?? new Date()).toISOString().slice(0, 10);
     return { ...rest, origin, at, ...(opts.keep ? { keptAt: placeGeoHash(geo) } : {}) };

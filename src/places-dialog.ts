@@ -8,7 +8,7 @@
 
 import type { PlaceGeo, PlaceRecordName, StromData } from './types.js';
 import type { CheckFinding } from './place-check.js';
-import type { PlaceIdentity, PlaceOrigin, PlaceStateFilter, PlaceStateSummary } from './place-identity.js';
+import { isPersonOrigin, type PlaceIdentity, type PlaceOrigin, type PlaceStateFilter, type PlaceStateSummary } from './place-identity.js';
 import type { PlacesResearchAccess } from './places-bridge.js';
 import type { PlaceMemberTag, PlaceVariantGroup } from './place-groups.js';
 import { forEachPlaceFact, placeKey } from './places.js';
@@ -41,7 +41,8 @@ export interface RowActionContext {
 export function placeRowActions(id: PlaceIdentity, ctx: RowActionContext): PlaceRowAction[] {
     const res = ctx.canResearch;
     switch (id.state) {
-        case 'none': return res ? ['find', 'look'] : ['find'];
+        case 'none':
+        case 'missed': return res ? ['find', 'look'] : ['find'];
         case 'queued': return res ? ['unqueue'] : [];
         case 'running': return [];
         case 'confirm': return ['answer', 'findQuiet'];
@@ -51,7 +52,7 @@ export function placeRowActions(id: PlaceIdentity, ctx: RowActionContext): Place
         case 'placed':
         case 'verified': {
             const out: PlaceRowAction[] = ['why', 'change'];
-            if (res && id.origin !== 'hand') out.push('check');
+            if (res && !isPersonOrigin(id.origin)) out.push('check');
             if (ctx.hasGeo && !ctx.byTown) out.push('remove');
             return out;
         }
@@ -65,7 +66,7 @@ export function canLookUp(id: PlaceIdentity): boolean {
 
 /** Can "Check" take this place? Located, and not placed by hand. */
 export function canCheck(id: PlaceIdentity): boolean {
-    return (id.state === 'placed' || id.state === 'verified' || id.state === 'check') && id.origin !== 'hand';
+    return (id.state === 'placed' || id.state === 'verified' || id.state === 'check') && !isPersonOrigin(id.origin);
 }
 
 /** Does "Why here" have anything to say for this state? */
@@ -229,10 +230,9 @@ export function placeContextLine(o: PlaceContextInput): PlaceContextKind | null 
     const can = o.access === 'ok';
     if (o.access === 'elsewhere') return 'elsewhere';
     if (o.access === 'phone') return 'phone';
-    if (o.filter === 'confirm') return 'confirm';
+    if (o.filter === 'decide') return 'confirm';
     if (o.filter === 'none' && can) return 'none';
     if (o.filter === 'none' && o.access === 'old') return 'old';
-    if (o.filter === 'check') return 'check';
     if (can && o.queued > 0) return 'queue';
     return null;
 }
