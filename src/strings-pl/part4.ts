@@ -254,7 +254,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             runNowTitle: 'Otwiera terminal badania, który pokazuje szacunkowy koszt i pyta o zgodę.',
             queueNote: (n: number) => `W kolejce badania: ${nPl(n, 'miejsce', 'miejsca', 'miejsc')}. Wyszukiwanie ruszy przy najbliższym uruchomieniu badania.`,
             lookAll: (n: number) => `Ustal wszystkie poza mapą (${n})`,
-            offer: (n: number) => `${nPl(n, 'miejsce', 'miejsca', 'miejsc')} poza mapą – odszukać w badaniu?`,
+            offer: (n: number) => `${nPl(n, 'miejsce', 'miejsca', 'miejsc')} poza mapą – ustalić w badaniu?`,
             offerGo: 'Ustal',
             checkAll: (n: number) => `Sprawdź wszystkie położenia (${n})`,
             queued: (n: number) => `Dodano do kolejki badania: ${nPl(n, 'miejsce', 'miejsca', 'miejsc')}.`,
