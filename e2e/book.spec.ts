@@ -105,18 +105,27 @@ test.describe('family book: the options dialog', () => {
         await expect(dialog.locator('[data-detail="all"]')).toHaveAttribute('aria-checked', 'true');
         await expect(dialog.locator('[data-switch="notes"]')).toHaveAttribute('aria-checked', 'true');
         await expect(dialog.locator('[data-switch="research"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(dialog.locator('[data-switch="reliability"]')).toHaveAttribute('aria-checked', 'true');
         // Unticking a part, or a switch: Custom again.
         await part(dialog, 'index').locator('input').uncheck();
         await expect(dialog.locator('[data-preset="custom"]')).toHaveAttribute('aria-checked', 'true');
         await dialog.locator('[data-preset="family"]').click();
         await expect(part(dialog, 'index').locator('input')).toBeChecked();
         await expect(dialog.locator('[data-switch="notes"]')).toHaveAttribute('aria-checked', 'false');
+        // The facts' marks (spec 167 §3): "For the family" as Settings say (on by default); a click is Custom.
+        await expect(dialog.locator('[data-switch="reliability"]')).toHaveAttribute('aria-checked', 'true');
+        await dialog.locator('[data-switch="reliability"]').click();
+        await expect(dialog.locator('[data-preset="custom"]')).toHaveAttribute('aria-checked', 'true');
+        await dialog.locator('[data-preset="family"]').click();
+        await expect(dialog.locator('[data-switch="reliability"]')).toHaveAttribute('aria-checked', 'true');
         await dialog.locator('[data-switch="notes"]').click();
         await expect(dialog.locator('[data-preset="custom"]')).toHaveAttribute('aria-checked', 'true');
 
         // The side: title page, outline, estimate; Open book enabled.
         await expect(dialog.locator('.book-cover-title')).toHaveText('Brandvold');
-        await expect(dialog.locator('.book-outline li').first()).toContainText('Brandvold family line');
+        // "How to read this book" first with the facts' marks (spec 167 §3), then the lineages.
+        await expect(dialog.locator('.book-outline li').first()).toHaveText('How to read this book');
+        await expect(dialog.locator('.book-outline li').nth(1)).toContainText('Brandvold family line');
         await expect(dialog.locator('.book-estimate')).toHaveText(/^about \d+ pages · \d+ people · \d+ chapters$/);
         await expect(dialog.locator('#book-open')).toBeEnabled();
         await expect(dialog.locator('.book-open-hint')).toHaveText('The book opens in a new window. From there it can be printed or saved.');
@@ -457,6 +466,9 @@ test.describe('family book: the window', () => {
         const side = book.locator('#book-side');
         await expect(side).toBeVisible();
         await expect(side.locator('a[href="#kap-1"]')).toHaveCount(1);
+        // "How to read this book" after Contents (spec 167 §3).
+        await expect(side.locator('a[href="#book-howto"]')).toHaveText('How to read this book');
+        await expect(book.locator('#book-howto h2')).toHaveText('How to read this book');
         const hrefs = await side.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')!));
         for (const h of hrefs) expect(await book.locator(h).count(), h).toBe(1);
         await side.locator('a[href="#kap-3"]').click();
@@ -536,9 +548,11 @@ test.describe('family book: phone', () => {
         expect(over).toBeLessThanOrEqual(0);
         // The rows with their summaries.
         await expect(dialog.locator('.book-sum-row .book-sum-l')).toHaveText([
-            'Parts of the book', 'Detail per person', 'Notes and researcher data', 'Protecting living people', 'Book language', 'Title',
+            'Parts of the book', 'Detail per person', 'Reliability, notes and research data', 'Protecting living people', 'Book language', 'Title',
         ]);
         await expect(dialog.locator('[data-sum="detail"]')).toHaveText('Normal');
+        // The switches that are on (spec 167 §3: the facts' marks on by default).
+        await expect(dialog.locator('[data-sum="notes"]')).toHaveText('reliability');
         await expect(dialog.locator('[data-sum="privacy"]')).toHaveText('Initials');
         // Protecting the living (spec 151 §5): the row opens a sub-sheet with the block, rows for a finger.
         await dialog.locator('[data-sub-open="privacy"]').click();

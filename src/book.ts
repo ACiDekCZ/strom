@@ -32,10 +32,12 @@ import { houseOutputFilter, housePrivacyContext, houseStoryForOutput } from './h
 import { bookHouseAnchor, housesChapterHtml, type BookHouseChapterEntry } from './book-houses.js';
 import type { HouseMapShot } from './house-map-shot.js';
 import {
-    BookCtx, BookHouseEntry, BookLinkTarget, BookSourceNumbers, BookStoryExtras, familyChapterHtml, houseIndexHtml, indexHtml, pairFirstNames, pairName, personBookHtml,
+    BookCtx, BookHouseEntry, BookLinkTarget, BookSourceNumbers, BookStoryExtras, bookHowtoHtml, familyChapterHtml, houseIndexHtml, indexHtml, pairFirstNames, pairName, personBookHtml,
     rodHasMaleLine, rodLabelOf, rodLineageHtml, rodOverviewHtml, smallRodsHtml, sourcesHtml,
 } from './book-blocks.js';
 import { BOOK_CSS, rodPagesCss } from './book-css.js';
+import { OutputMarkOptions, reliabilityOptionsOf } from './reliability.js';
+import { treeHasAnySource } from './evidence-level.js';
 import { BOOK_WINDOW_CSS, BOOK_WINDOW_SCRIPT, BookSideEntry, bookSideHtml, bookToolbarHtml } from './book-window.js';
 
 export type { BookOptions, BookLang, BookDetail, BookParts, BookPreset, BookSelectionSpec, BookEstimate } from './book-options.js';
@@ -96,6 +98,11 @@ export interface BookBuildEnv {
      * default true): false gives their captions with the links only.
      */
     webPhotos?: boolean;
+    /**
+     * How the facts' marks are worked out when the book has them (spec 167 §3; the app's outputMarkOptionsNow);
+     * none: from the tree alone (no bridge, not the research's tree).
+     */
+    marks?: OutputMarkOptions;
 }
 
 function esc(text: string): string {
@@ -141,6 +148,8 @@ function tocFamilyHtml(ctx: BookCtx, ch: BookChapter): string {
 export function tocHtml(ctx: BookCtx, parts: BookParts): string {
     const B = getStringsForLang(ctx.lang).book;
     const rows: string[] = [];
+    // "How to read this book" first, when the book has the facts' marks (spec 167 §3).
+    if (ctx.marks) rows.push(`<li class="book-toc-rod"><a href="#book-howto">${esc(B.howto)}</a></li>`);
     if (ctx.model.groups.length) {
         ctx.model.groups.forEach((g, i) => {
             if (!g.chapters.length) return;
@@ -265,6 +274,7 @@ function bookSideEntries(ctx: BookCtx, parts: BookParts): BookSideEntry[] {
     const B = getStringsForLang(ctx.lang).book;
     const out: BookSideEntry[] = [{ kind: 'link', href: '#book-title-page', label: esc(B.win.titlePage) }];
     if (parts.toc) out.push({ kind: 'link', href: '#book-toc', label: esc(B.contents) });
+    if (ctx.marks) out.push({ kind: 'link', href: '#book-howto', label: esc(B.howto) });
     const chapter = (ch: BookChapter, kind: 'link' | 'sub'): BookSideEntry | null => {
         const u = ctx.tree.partnerships[ch.unionId];
         return u ? { kind, href: `#kap-${ch.no}`, label: B.win.chapter(ch.no, pairFirstNames(ctx, u)) } : null;
@@ -450,6 +460,11 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         ...(storyHouses.size ? { storyHouses: (id: PersonId) => storyHouses.get(id) ?? [] } : {}),
         described: new Map(),
         protectedTree: { tree, privacy: opts.privacy, living, drafts: new Set(personDrafts.keys()), lineages: model.index, rodLabels: model.labels },
+        // The facts' marks over the protected tree (spec 167 §3); off: nothing of them anywhere in the book.
+        ...(opts.reliability ? {
+            marks: env.marks ?? { ...reliabilityOptionsOf(tree, false, false), treeHasSources: treeHasAnySource(tree) },
+            marksDrawn: { marks: [], conflict: false },
+        } : {}),
     };
 
     // ── The body: lineages (or the families of a book of ancestors / descendants) ──
@@ -523,6 +538,8 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         + `<h1>${esc(title)}</h1>${period ? `<div class="book-title-sub">${esc(period)}</div>` : ''}<hr class="book-rule">`
         + `<div class="book-title-meta">${esc(meta.join(' · '))}${env.dateLabel ? `<br>${esc(env.dateLabel)}` : ''}</div></section>`;
     const toc = parts.toc ? `<nav class="book-sheet book-front book-toc" id="book-toc">${tocHtml(ctx, parts)}</nav>` : '';
+    // "How to read this book" after the contents (after the title page without them), from the marks the body drew.
+    const howto = bookHowtoHtml(ctx);
 
     // ── The window: the toolbar, the side contents (§6.1, §6.2) ──
     const pages = estimateBook(data, opts, partsEnv).pages;
@@ -544,7 +561,7 @@ ${toolbar}
 ${side}
 <main class="book">
 ${front}
-${toc}
+${toc}${howto ? `\n${howto}` : ''}
 ${body.join('\n')}
 ${back.join('\n')}
 </main>

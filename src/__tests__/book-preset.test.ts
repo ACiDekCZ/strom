@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { BookOptions, applyBookPreset, defaultBookOptions } from '../book-options.js';
+import { BookOptions, applyBookPreset, bookPresetOf, defaultBookOptions } from '../book-options.js';
 import {
     BookPresetState, choosePreset, initialPresetState, presetValuesChanged, presetValuesOf,
 } from '../book-preset.js';
@@ -138,7 +138,8 @@ describe('book presets: the memory (§4.8)', () => {
             parts: { ...defaultBookOptions('en').parts, index: false },
         });
         const options = bookOptionsFromMemory('en', old, { kind: 'tree' });
-        expect(presetValuesOf(options)).toEqual(old.custom);
+        // An entry from before the facts' marks: the marks as Settings say (off here).
+        expect(presetValuesOf(options)).toEqual({ ...old.custom, reliability: false });
         // A fixed preset from before: no Custom yet.
         expect(parseBookMemory(JSON.stringify({ preset: 'family', detail: 'normal' }))!.custom).toBeUndefined();
         // Custom stored as null, or damaged: no Custom values.
@@ -147,5 +148,62 @@ describe('book presets: the memory (§4.8)', () => {
         // Stored Custom: the families always in, a missing part ticked.
         const c = parseBookMemory(JSON.stringify({ preset: 'research', custom: { detail: 'brief', notes: true, research: false, parts: { families: false, toc: false } } }))!.custom!;
         expect(c).toEqual({ detail: 'brief', notes: true, research: false, parts: { ...defaultBookOptions('en').parts, toc: false } });
+    });
+});
+
+describe('the facts\' marks in the presets (spec 167 §3)', () => {
+    it('defaultBookOptions takes the marks from Settings; off without them', () => {
+        expect(defaultBookOptions('en').reliability).toBe(false);
+        expect(defaultBookOptions('cs', true).reliability).toBe(true);
+    });
+
+    it('applyBookPreset: "For the family" as Settings say, "For researchers" on', () => {
+        for (const def of [false, true]) {
+            expect(applyBookPreset({ ...base(), reliability: !def }, 'family', def).reliability).toBe(def);
+            expect(applyBookPreset({ ...base(), reliability: false }, 'research', def).reliability).toBe(true);
+        }
+        // Custom changes nothing.
+        expect(applyBookPreset({ ...base(), reliability: true }, 'custom', false).reliability).toBe(true);
+    });
+
+    it('bookPresetOf: the marks against the Settings default turn the preset into Custom', () => {
+        expect(bookPresetOf(defaultBookOptions('en', true), true)).toBe('family');
+        expect(bookPresetOf({ ...defaultBookOptions('en', true), reliability: false }, true)).toBe('custom');
+        expect(bookPresetOf({ ...defaultBookOptions('en'), reliability: true }, false)).toBe('custom');
+        const research = applyBookPreset(base(), 'research', false);
+        expect(bookPresetOf(research, false)).toBe('research');
+        expect(bookPresetOf({ ...research, reliability: false }, false)).toBe('custom');
+        // Options without the switch (an old entry) take the default.
+        const { reliability: _r, ...old } = defaultBookOptions('en');
+        expect(bookPresetOf(old, true)).toBe('family');
+    });
+
+    it('a click on the switch lands in Custom; choosing a preset puts the Settings default back', () => {
+        let { state, options } = fresh();
+        ({ state, options } = change(state, options, { reliability: true }));
+        expect(state).toMatchObject({ preset: 'custom', hint: 'auto' });
+        expect(state.custom?.reliability).toBe(true);
+        const back = choosePreset(state, options, 'family', false);
+        expect(back.options.reliability).toBe(false);
+        expect(choosePreset(back.state, back.options, 'custom', false).options.reliability).toBe(true);
+        expect(initialPresetState(defaultBookOptions('en', true), { preset: 'family' }, true).preset).toBe('family');
+        expect(initialPresetState(defaultBookOptions('en', true), { preset: 'family' }, false).preset).toBe('custom');
+    });
+
+    it('the memory keeps the switch; an entry from before it, or "For the family", takes Settings', () => {
+        const s = fakeStorage();
+        saveBookMemory(s, 't', { ...base(), reliability: true }, { reliabilityDefault: true });
+        expect(loadBookMemory(s, 't')).toMatchObject({ preset: 'family', reliability: true });
+        // "For the family" follows Settings when they change.
+        expect(bookOptionsFromMemory('en', loadBookMemory(s, 't'), { kind: 'tree' }, false, false).reliability).toBe(false);
+        // Custom keeps the remembered switch.
+        saveBookMemory(s, 't', { ...base(), reliability: true }, { reliabilityDefault: false });
+        expect(loadBookMemory(s, 't')!.preset).toBe('custom');
+        expect(bookOptionsFromMemory('en', loadBookMemory(s, 't'), { kind: 'tree' }, false, false).reliability).toBe(true);
+        expect(bookOptionsFromMemory('en', parseBookMemory('{"preset":"research"}'), { kind: 'tree' }, false, false).reliability).toBe(true);
+        for (const def of [false, true]) {
+            expect(bookOptionsFromMemory('en', parseBookMemory('{"detail":"all"}'), { kind: 'tree' }, false, def).reliability).toBe(def);
+            expect(bookOptionsFromMemory('en', null, { kind: 'tree' }, false, def).reliability).toBe(def);
+        }
     });
 });

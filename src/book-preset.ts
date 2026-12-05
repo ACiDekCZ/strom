@@ -2,7 +2,8 @@
  * The family book dialog's presets (1031 §4.7, §4.9): For the family, For
  * researchers and Custom, a choice of its own.
  *
- * Custom keeps its own values (detail, notes, researcher data, parts): the
+ * Custom keeps its own values (detail, notes, researcher data, the facts'
+ * marks, parts): the
  * first click on Custom takes the values on screen, a later click brings the
  * saved ones back, and choosing a preset again never clears them. A change of
  * the detail, a part, the notes or the researcher data while a preset is
@@ -21,6 +22,8 @@ export interface BookPresetValues {
     detail: BookDetail;
     notes: boolean;
     research: boolean;
+    /** The facts' marks (spec 167 §3); missing in an entry remembered before them (the options keep theirs). */
+    reliability?: boolean;
     parts: BookParts;
 }
 
@@ -39,17 +42,20 @@ export interface BookPresetState {
     origin: BookFixedPreset;
 }
 
-export function presetValuesOf(options: Pick<BookOptions, 'detail' | 'notes' | 'research' | 'parts'>): BookPresetValues {
-    return { detail: options.detail, notes: options.notes, research: options.research, parts: { ...options.parts } };
+export function presetValuesOf(options: Pick<BookOptions, 'detail' | 'notes' | 'research' | 'reliability' | 'parts'>): BookPresetValues {
+    return { detail: options.detail, notes: options.notes, research: options.research, reliability: options.reliability, parts: { ...options.parts } };
 }
 
 /** The options with the values put in (a copy; everything else unchanged). */
 export function withPresetValues(options: BookOptions, values: BookPresetValues): BookOptions {
-    return { ...options, detail: values.detail, notes: values.notes, research: values.research, parts: { ...values.parts, families: true } };
+    return {
+        ...options, detail: values.detail, notes: values.notes, research: values.research,
+        reliability: values.reliability ?? options.reliability, parts: { ...values.parts, families: true },
+    };
 }
 
 export function samePresetValues(a: BookPresetValues, b: BookPresetValues): boolean {
-    return a.detail === b.detail && a.notes === b.notes && a.research === b.research
+    return a.detail === b.detail && a.notes === b.notes && a.research === b.research && !!a.reliability === !!b.reliability
         && BOOK_PART_KEYS.every(k => !!a.parts[k] === !!b.parts[k]);
 }
 
@@ -58,14 +64,16 @@ export function samePresetValues(a: BookPresetValues, b: BookPresetValues): bool
  * While Custom is chosen its values are the ones on screen (an old entry
  * without `custom` included) and the hint says they are from before. A fixed
  * preset whose values are not on screen (the options of a book being
- * changed) is Custom.
+ * changed) is Custom. `reliabilityDefault`: the facts' marks as Settings say.
  */
 export function initialPresetState(
     options: BookOptions,
     memory: { preset?: BookPreset; custom?: BookPresetValues | null } | null,
+    reliabilityDefault = false,
 ): BookPresetState {
-    let preset = memory?.preset ?? bookPresetOf(options);
-    if (preset !== 'custom' && bookPresetOf(options) !== preset) preset = 'custom';
+    const matches = bookPresetOf(options, reliabilityDefault);
+    let preset = memory?.preset ?? matches;
+    if (preset !== 'custom' && matches !== preset) preset = 'custom';
     if (preset === 'custom') return { preset, custom: presetValuesOf(options), hint: 'saved', origin: 'family' };
     return { preset, custom: memory?.custom ? clone(memory.custom) : null, hint: null, origin: preset };
 }
@@ -74,20 +82,20 @@ export function initialPresetState(
  * A click on a preset: the new state and the options. Custom the first time
  * takes the values on screen (they stay), later brings its saved values back;
  * a click on the preset already chosen changes nothing. A fixed preset puts
- * its values in and keeps Custom's.
+ * its values in and keeps Custom's. `reliabilityDefault`: the facts' marks as Settings say.
  */
-export function choosePreset(state: BookPresetState, options: BookOptions, preset: BookPreset): { state: BookPresetState; options: BookOptions } {
+export function choosePreset(state: BookPresetState, options: BookOptions, preset: BookPreset, reliabilityDefault = false): { state: BookPresetState; options: BookOptions } {
     if (preset === state.preset) return { state, options };
     if (preset === 'custom') {
         const from = state.preset as BookFixedPreset;
         if (state.custom) return { state: { ...state, preset, hint: 'saved', origin: from }, options: withPresetValues(options, state.custom) };
         return { state: { preset, custom: presetValuesOf(options), hint: 'first', origin: from }, options };
     }
-    return { state: { ...state, preset, hint: null, origin: preset }, options: applyBookPreset(options, preset) };
+    return { state: { ...state, preset, hint: null, origin: preset }, options: applyBookPreset(options, preset, reliabilityDefault) };
 }
 
 /**
- * The detail, a part, the notes or the researcher data changed (`options` as
+ * The detail, a part, the notes, the researcher data or the facts' marks changed (`options` as
  * they are now). On a preset: Custom with these values (the old ones are
  * replaced), the hint says the change switched; on Custom: its values follow,
  * the hint stays. Nothing changed → the same state.

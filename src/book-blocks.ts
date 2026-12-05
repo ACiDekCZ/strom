@@ -30,9 +30,11 @@ import { placeKey } from './places.js';
 import { personMedia } from './media.js';
 import {
     PERSON_PAGE_ALL_GROUPS, PersonPageContext, PersonPageOptions, ProtectedPersonPageTree,
-    cleanWorkNote, personBookChartHtml, personBookClipsHtml, personBookMaterialsHtml, personBookResearchHtml, personBookTimelineHtml, personPageDate,
+    cleanWorkNote, glueMark, personBookChartHtml, personBookClipsHtml, personBookMaterialsHtml, personBookResearchHtml, personBookTimelineHtml, personPageDate,
     preparePersonPageData, stripResearchIds,
 } from './person-page.js';
+import { FactMark, OutputMarkOptions, outputFactMark, reliabilityCounts } from './reliability.js';
+import { factMarkHtml, factMarkKeyHtml, factMarkLegendText, outputLegendHtml } from './ui/fact-status.js';
 import { BookChapter, BookModel } from './book-model.js';
 import { familyTogetherEvents, familyTogetherLineHtml, familyTogetherNote, sharedIndexOf } from './shared-with-line.js';
 import { BookDetail, BookLang, BookParts } from './book-options.js';
@@ -154,6 +156,10 @@ export interface BookCtx {
      * for others; none in the book and in a saved file.
      */
     markLiving?: (id: PersonId) => string;
+    /** The facts' reliability marks (spec 167 §3): how to work them out, null or absent = off (no trace in the book). */
+    marks?: OutputMarkOptions | null;
+    /** The marks drawn so far and whether an open conflict was told (the key of "How to read this book"). */
+    marksDrawn?: { marks: FactMark[]; conflict: boolean };
 }
 
 type Strings = ReturnType<typeof getStringsForLang>;
@@ -506,9 +512,12 @@ function bookDot(kind: 'full' | 'half' | 'empty'): string {
     return `<span class="book-dot book-dot-${kind}" aria-hidden="true"></span>`;
 }
 
-/** The evidence mark after a fact (§5.8): ● documented / ◐ conflict: {value} in P{n} / ○ not documented. */
-function evidenceMark(ctx: BookCtx, p: Person, fact: keyof typeof CONFLICT_FACTS, status: string | undefined, sourceIds: readonly string[] | undefined, shown: string): string {
-    if (!ctx.research) return '';
+/**
+ * An open conflict of the research after a fact (§5.8): ◐ conflict: {value} in P{n}; '' without one. With the
+ * marks or the researcher data (a conflict belongs to researchers without the marks too).
+ */
+function conflictMark(ctx: BookCtx, p: Person, fact: keyof typeof CONFLICT_FACTS, shown: string): string {
+    if (!ctx.marks && !ctx.research) return '';
     const B = T(ctx).book;
     const conflict = (p.research?.conflicts ?? []).find(k => k.status === 'open' && CONFLICT_FACTS[fact].includes(k.fact));
     if (conflict) {
@@ -516,12 +525,83 @@ function evidenceMark(ctx: BookCtx, p: Person, fact: keyof typeof CONFLICT_FACTS
         const sid = (other?.sourceIds ?? []).find(id => !!ctx.sources.source(id));
         const marker = sid ? ctx.sources.cite(sid).replace(/<[^>]*>/g, '') : '';
         const value = other ? stripResearchIds(other.value).text.trim() : '';
+        if (ctx.marks && ctx.marksDrawn) ctx.marksDrawn.conflict = true;
         return `<span class="book-mark">${bookDot('half')}${esc(B.evidence.conflict(value, marker || '?'))}</span>`;
     }
-    const sourced = (sourceIds ?? []).some(id => !!ctx.sources.source(id));
-    return status === 'proven' || sourced
-        ? `<span class="book-mark">${bookDot('full')}${esc(B.evidence.proven)}</span>`
-        : `<span class="book-mark">${bookDot('empty')}${esc(B.evidence.unproven)}</span>`;
+    return '';
+}
+
+/** The conflict's own mark in the key of "How to read this book": the half dot. */
+export function bookConflictDot(): string {
+    return `<span class="book-mark">${bookDot('half')}</span>`;
+}
+
+/**
+ * A fact's reliability mark as the book draws it (spec 167 §3), from outputFactMark over the protected tree; '' when
+ * the marks are off, the fact has none, or one of its people is protected (a protected person's fact says nothing).
+ */
+function bookFactMark(ctx: BookCtx, holder: Person | Partnership, fact: string, people: readonly (PersonId | undefined)[]): string {
+    if (!ctx.marks) return '';
+    if (people.some(id => !!id && periodShielded(ctx, id))) return '';
+    const mark = outputFactMark(ctx.tree, holder, fact, ctx.marks);
+    if (!mark) return '';
+    ctx.marksDrawn?.marks.push(mark);
+    return factMarkHtml(mark, { out: true, lang: ctx.lang, research: ctx.marks.originFeature, fact });
+}
+
+/**
+ * The people and the tree the counts of "How to read this book" take (spec 167 §3, §6): the people the book
+ * describes in full, not protected, and of each only the book's families (its chapters) without a protected partner,
+ * so nothing of a protected or left out person is counted.
+ */
+export function bookCountScope(ctx: BookCtx): { tree: StromData; ids: PersonId[] } {
+    const ids = [...ctx.described.keys()].filter(id => !periodShielded(ctx, id) && !!ctx.tree.persons[id] && !ctx.tree.persons[id].isPlaceholder);
+    const chapters = new Set(ctx.model.chapters.map(ch => ch.unionId));
+    const open = (uid: PartnershipId): boolean => {
+        const u = ctx.tree.partnerships[uid];
+        return !!u && chapters.has(uid) && ![u.person1Id, u.person2Id].some(id => !!id && periodShielded(ctx, id));
+    };
+    const persons = { ...ctx.tree.persons };
+    for (const id of ids) persons[id] = { ...persons[id], partnerships: (persons[id].partnerships ?? []).filter(open) };
+    return { tree: { ...ctx.tree, persons }, ids };
+}
+
+/**
+ * The sheet "How to read this book" (spec 167 §3): what the marks say, the key of the marks the book drew (and the
+ * conflict's half dot when one was told), and how well the tree is backed: the sentence and the table of the
+ * counts (reliabilityCounts over bookCountScope). '' when the marks are off. Built after the body.
+ */
+export function bookHowtoHtml(ctx: BookCtx): string {
+    if (!ctx.marks) return '';
+    const S = T(ctx);
+    const B = S.book;
+    const withSources = ctx.parts.sources && ctx.sources.no.size > 0;
+    const intro = `<p>${esc(B.howtoIntro)}${withSources ? ` ${esc(B.howtoSources)}` : ''}</p>`;
+    const legend = outputLegendHtml(ctx.marksDrawn?.marks ?? [], ctx.lang, {
+        conflict: !!ctx.marksDrawn?.conflict, cls: 'book-legend', form: 'dl', conflictMarkHtml: bookConflictDot(),
+    });
+    const scope = bookCountScope(ctx);
+    const counts = reliabilityCounts(scope.tree, scope.ids, 'all', ctx.marks);
+    let proof = '';
+    if (counts.facts > 0) {
+        const share = (n: number): string => (n * 100 / counts.facts).toLocaleString(ctx.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        const C = B.proofCols;
+        const rows = counts.rows.map(r => `<tr><td>${factMarkKeyHtml(r.key, ctx.lang)}</td><td>${esc(factMarkLegendText(r.key, ctx.lang))}</td>`
+            + `<td class="r">${r.count}</td><td class="r">${share(r.count)} %</td></tr>`);
+        if (counts.unmarked > 0) {
+            rows.push(`<tr><td></td><td>${esc(S.reliability.legend.unmarked)}</td><td class="r">${counts.unmarked}</td><td class="r">${share(counts.unmarked)} %</td></tr>`);
+        }
+        proof = `<h3>${esc(B.proofH)}</h3>`
+            + `<p>${esc(B.proofSum(counts.facts, counts.sourced, String(Math.round(counts.sourced * 100 / counts.facts)), counts.human))}</p>`
+            + `<table class="book-proof"><thead><tr><th>${esc(C.mark)}</th><th>${esc(C.who)}</th><th class="r">${esc(C.count)}</th><th class="r">${esc(C.share)}</th></tr></thead>`
+            + `<tbody>${rows.join('')}</tbody></table>`;
+    }
+    return `<section class="book-sheet book-front book-howto" id="book-howto"><h2>${esc(B.howto)}</h2>${intro}${legend}${proof}</section>`;
+}
+
+/** A value, its source references and its mark: the last word, the references and the mark never part (`.book-nw`). */
+function glueBook(shown: string, cite: string, mark: string): string {
+    return mark ? glueMark(shown, mark, { cls: 'book-nw', between: cite }) : shown + cite;
 }
 
 function factsHtml(ctx: BookCtx, p: Person, skipShares?: ReadonlySet<string>): string {
@@ -529,36 +609,41 @@ function factsHtml(ctx: BookCtx, p: Person, skipShares?: ReadonlySet<string>): s
     const P = S.personPage;
     const g = gKey(p);
     const rows: [string, string][] = [];
+    const mark = (holder: Person, fact: string): string => bookFactMark(ctx, holder, fact, [holder.id]);
     const where = (date: string | undefined, place: string | undefined): string =>
         [personPageDate(date, ctx.lang), place?.trim() ?? ''].filter(Boolean).map(esc).join(', ');
     if (p.birthDate || p.birthPlace) {
         const shown = where(p.birthDate, p.birthPlace);
-        rows.push([P.born[g], shown + ctx.sources.citeAt(p, { personId: p.id, fact: 'birth' }, p.birthSourceIds) + evidenceMark(ctx, p, 'birth', p.birthStatus, p.birthSourceIds, shown)]);
+        rows.push([P.born[g], glueBook(shown, ctx.sources.citeAt(p, { personId: p.id, fact: 'birth' }, p.birthSourceIds), mark(p, 'birth'))
+            + conflictMark(ctx, p, 'birth', shown)]);
     }
     const events = p.events ?? [];
     const bapt = events.find(e => e.type === 'baptism' && (e.date || e.place));
     if (bapt && bapt.date !== p.birthDate) {
         const shown = where(bapt.date, bapt.place);
-        rows.push([P.baptised[g], shown + ctx.sources.citeAt(p, { personId: p.id, eventId: bapt.id }, bapt.sourceIds) + evidenceMark(ctx, p, 'baptism', bapt.status, bapt.sourceIds, shown)]);
+        rows.push([P.baptised[g], glueBook(shown, ctx.sources.citeAt(p, { personId: p.id, eventId: bapt.id }, bapt.sourceIds), mark(p, `event:${bapt.id}`))
+            + conflictMark(ctx, p, 'baptism', shown)]);
     }
     if (p.deathDate || p.deathPlace) {
         const shown = where(p.deathDate, p.deathPlace);
-        rows.push([P.died[g], shown + ctx.sources.citeAt(p, { personId: p.id, fact: 'death' }, p.deathSourceIds) + evidenceMark(ctx, p, 'death', p.deathStatus, p.deathSourceIds, shown)]);
+        rows.push([P.died[g], glueBook(shown, ctx.sources.citeAt(p, { personId: p.id, fact: 'death' }, p.deathSourceIds), mark(p, 'death'))
+            + conflictMark(ctx, p, 'death', shown)]);
     }
     const burial = events.find(e => e.type === 'burial' && (e.date || e.place));
     if (burial) {
         const shown = where(burial.date, burial.place);
-        rows.push([S.events.types.burial, shown + ctx.sources.citeAt(p, { personId: p.id, eventId: burial.id }, burial.sourceIds) + evidenceMark(ctx, p, 'burial', burial.status, burial.sourceIds, shown)]);
+        rows.push([S.events.types.burial, glueBook(shown, ctx.sources.citeAt(p, { personId: p.id, eventId: burial.id }, burial.sourceIds), mark(p, `event:${burial.id}`))
+            + conflictMark(ctx, p, 'burial', shown)]);
     }
     const jobs = events.filter(e => e.type === 'occupation').map(e => {
         const what = stripResearchIds(e.note?.trim() ?? '').text.trim();
         const y = shownYear(e.date);
-        return what ? `${esc(what)}${y ? ` (${esc(y)})` : ''}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}` : '';
+        return what ? glueBook(`${esc(what)}${y ? ` (${esc(y)})` : ''}`, ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds), mark(p, `event:${e.id}`)) : '';
     }).filter(Boolean);
     if (jobs.length) rows.push([P.occupation, jobs.join(', ')]);
     const homes = events.filter(e => e.type === 'residence' && e.place?.trim()).map(e => {
         const y = shownYear(e.date);
-        return `${esc(e.place!.trim())}${y ? ` (${esc(y)})` : ''}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}`;
+        return glueBook(`${esc(e.place!.trim())}${y ? ` (${esc(y)})` : ''}`, ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds), mark(p, `event:${e.id}`));
     });
     if (homes.length) rows.push([S.events.types.residence, homes.join(', ')]);
     // A census, military service, naturalization (spec 166 B-N3): "place (year)", else the note, else the year, as a home;
@@ -569,7 +654,7 @@ function factsHtml(ctx: BookCtx, p: Person, skipShares?: ReadonlySet<string>): s
             const y = shownYear(e.date);
             // A note that names the year already ("Served in France in 1918") is not followed by it again.
             const text = what ? `${esc(what)}${y && !what.includes(y) ? ` (${esc(y)})` : ''}` : y ? esc(y) : '';
-            return text ? `${text}${ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds)}` : '';
+            return text ? glueBook(text, ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds), mark(p, `event:${e.id}`)) : '';
         }).filter(Boolean);
         if (items.length) rows.push([S.events.types[type], items.join(', ')]);
     }
@@ -602,7 +687,7 @@ export function personBookHtml(
     ctx.described.set(id, opts.chapter);
     const from = opts.fromRod && rodShown(ctx, id)
         ? ` <span class="book-from">· ${esc(B.fromRod(opts.fromRod.label))}${opts.fromRod.chapter ? `, ${chapterRef(ctx, opts.fromRod.chapter)}` : ''}</span>` : '';
-    const h3 = `<h3>${head}${shielded(ctx, id) ? '' : ctx.sources.citeAt(p, { personId: p.id }, p.sourceIds)}${from}</h3>`;
+    const h3 = `<h3>${head}${shielded(ctx, id) ? '' : ctx.sources.citeAt(p, { personId: p.id }, p.sourceIds) + bookFactMark(ctx, p, 'name', [id])}${from}</h3>`;
     if (shielded(ctx, id)) return `<section class="book-person">${h3}</section>`;
     const parts: string[] = [h3];
     // Other spellings, an alias, the name after the farm, under the name as on the person page (spec 166 C21);
@@ -809,7 +894,8 @@ export function familyChapterHtml(ch: BookChapter, ctx: BookCtx): string {
     ctx.sources.chapter = ch.no;
     const ids = couple(ctx, u);
     const marriage = marriageText(ctx, u);
-    const line = marriage ? `<div class="book-family-line">${marriage}${ctx.sources.citeAt(u, { partnershipId: u.id }, u.sourceIds)}</div>` : '';
+    const wed = marriage ? glueBook(marriage, ctx.sources.citeAt(u, { partnershipId: u.id }, u.sourceIds), bookFactMark(ctx, u, 'marriage', [u.person1Id, u.person2Id])) : '';
+    const line = marriage ? `<div class="book-family-line">${wed}</div>` : '';
     const origins = ids.map(id => {
         const n = ctx.model.birthChapter.get(id);
         if (n === undefined || n === ch.no) return '';

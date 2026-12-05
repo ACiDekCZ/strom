@@ -334,3 +334,42 @@ describe('the person page draws the outputs\' mark of each fact (spec 167 §2)',
             .toBe('Božena Kedlubnová-<span class="pp-nw">Bramborníková<i>m</i></span>');
     });
 });
+
+describe('the book draws the outputs\' mark of each fact (spec 167 §3)', () => {
+    const NOW = new Date('2026-12-01T12:00:00Z');
+    /** The book's person blocks by the name in their heading. */
+    const personBlocks = (html: string): Map<string, string> => {
+        const out = new Map<string, string>();
+        for (const part of html.split('<section class="book-person"').slice(1)) {
+            const name = /<h3>([^<]+)/.exec(part)?.[1]?.trim() ?? '';
+            if (name) out.set(name, part.slice(0, part.indexOf('</section>')));
+        }
+        return out;
+    };
+    const drawn = (html: string): string[] =>
+        [...html.matchAll(/data-fact-status="(\w+)"(?: data-dots="(\d)")? data-fact="([^"]+)"/g)]
+            .map(m => `${m[3]}:${m[1] === 'proven' ? `proven${m[2]}` : m[1]}`);
+
+    for (const [label, tree, opts] of [
+        ['the research\'s tree', jilmoviResearchTree, JILMOVI_RESEARCH_OPTS],
+        ['a tree without the origin', jilmoviPlainTree, JILMOVI_PLAIN_OPTS],
+    ] as const) {
+        it(`${label}: each person's facts carry outputFactMark's step, the marriage its own`, async () => {
+            const { buildFamilyBook } = await import('../book.js');
+            const data = tree();
+            const html = buildFamilyBook(data, { lang: 'cs', privacy: 'full', reliability: true, detail: 'brief' }, { now: NOW, marks: opts });
+            const blocks = personBlocks(html);
+            // The book's one family describes the couple; the parent and the child are named only.
+            for (const id of [JILMOVI_IDS.josef, JILMOVI_IDS.bozena]) {
+                const p = data.persons[id];
+                const block = blocks.get(`${p.firstName} ${p.lastName}`);
+                expect(block, id).toBeDefined();
+                const expected = personFactMarks(data, p, opts).filter(f => f.fact !== 'sex').map(f => `${f.fact}:${factMarkKey(f.mark)}`);
+                expect(drawn(block!).sort(), id).toEqual(expected.sort());
+            }
+            const wed = /<div class="book-family-line">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
+            const union = data.partnerships[JILMOVI_UNION];
+            expect(drawn(wed)).toEqual(partnershipFactMarks(data, union, opts).map(f => `${f.fact}:${factMarkKey(f.mark)}`));
+        });
+    }
+});

@@ -95,7 +95,7 @@ describe('book memory: per tree on this device', () => {
         const s = fakeStorage();
         saveBookMemory(s, 't', opts({ selection: { kind: 'ancestors', person: P('v5'), generations: 7 }, title: 'Hand-typed title', detail: 'brief' }));
         const raw = JSON.parse(s.map.get('strom.book.t')!);
-        expect(Object.keys(raw).sort()).toEqual(['detail', 'lang', 'notes', 'parts', 'preset', 'privacy', 'research']);
+        expect(Object.keys(raw).sort()).toEqual(['detail', 'lang', 'notes', 'parts', 'preset', 'privacy', 'reliability', 'research']);
         const reopened = bookOptionsFromMemory('en', loadBookMemory(s, 't'), { kind: 'tree' });
         expect(reopened.selection).toEqual({ kind: 'tree' });
         expect(reopened.title).toBeUndefined();
@@ -116,7 +116,7 @@ describe('book memory: per tree on this device', () => {
         const s = fakeStorage();
         saveBookMemory(s, 't', opts());
         expect(loadBookMemory(s, 't')!.preset).toBe('family');
-        saveBookMemory(s, 't', opts({ detail: 'all', notes: true, research: true }));
+        saveBookMemory(s, 't', opts({ detail: 'all', notes: true, research: true, reliability: true }));
         expect(loadBookMemory(s, 't')!.preset).toBe('research');
         saveBookMemory(s, 't', opts({ parts: { ...opts().parts, index: false } }));
         expect(loadBookMemory(s, 't')!.preset).toBe('custom');

@@ -104,6 +104,31 @@ a { color: inherit; }
 .book-dot { display: inline-block; width: 0.62em; height: 0.62em; margin-right: 0.3em; border: 1px solid currentColor; border-radius: 50%; box-sizing: border-box; vertical-align: 0.02em; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .book-dot-full { background: currentColor; }
 .book-dot-half { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+/* The facts' reliability marks (spec 167 §3): a pill in the book's colours, its dots drawn as .book-dot; black and white in print. */
+.book .fact-status { display: inline-flex; align-items: center; gap: .3em; box-sizing: border-box; height: 1.55em; margin-left: 6px; padding: 0 .5em;
+    font: 600 7.5pt/1 ${SANS}; color: #5c5546; background: transparent;
+    border: 1px solid #b8ae99; border-radius: 3px; vertical-align: .12em; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.book .fact-status-human { border-color: #5c5546; color: #2b2822; }
+.book .fact-status-import { border-style: dashed; border-color: #5c5546; }
+.book .fact-status-none { border-style: dotted; border-color: #746c5c; }
+.book .fact-status .fs-check { font-size: 1.15em; line-height: 1; }
+.book .fact-status .fs-dots { display: inline-flex; gap: .2em; }
+.book .fact-status .fs-dots i { display: block; width: .8em; height: .8em; box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; }
+.book .fact-status .fs-dots i.on { background: currentColor; }
+.book .book-mark { margin-left: 8px; }
+.book-nw { white-space: nowrap; }
+.book-howto h2 { font-size: 22.5pt; margin-bottom: 14px; }
+.book-howto h3 { font-size: 13pt; margin: 22px 0 6px; }
+.book-howto p { font-size: 11pt; line-height: 1.55; }
+.book-legend { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: center; font-size: 10.5pt; break-inside: avoid; }
+.book-legend .fact-status, .book-legend .book-mark { margin-left: 0; justify-self: start; }
+.book-legend dt, .book-legend dd { margin: 0; }
+.book-legend dd { color: #4a4438; }
+.book-proof { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 10.5pt; break-inside: avoid; }
+.book-proof th { text-align: left; font: 600 9pt/1.3 ${SANS}; color: #5c5546; padding: 4px 8px 4px 0; border-bottom: 1px solid #b8ae99; }
+.book-proof td { padding: 5px 8px 5px 0; border-bottom: 1px solid #e6dfd0; vertical-align: middle; }
+.book-proof .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.book-proof .fact-status { margin-left: 0; }
 .book-story { margin-top: 10px; text-align: justify; hyphens: auto; }
 .book-story h4 { font-size: 12pt; margin: 8px 0 4px; }
 .book-story h4 .book-story-title { font-weight: 400; font-style: italic; color: #4a4438; }
@@ -298,6 +323,9 @@ ${STORY_COMPARE_CSS}
     .book-house-person, .book-house-history { padding-left: 6px; margin-left: 0; }
     .book-house-rows { grid-template-columns: 64px minmax(0, 1fr); gap: 1px 8px; }
     .pp-row { grid-template-columns: 52px 18px minmax(0, 1fr); }
+    .book-howto h2 { font-size: 22px; }
+    .book-legend { gap: 6px 10px; }
+    .book-proof th, .book-proof td { padding-right: 6px; }
 }
 @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .book-title-page { min-height: auto; padding: 24px 0; } }
 

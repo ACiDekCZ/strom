@@ -478,7 +478,7 @@ function optionsHtml(s: DialogState): string {
     const seg = (name: string, items: ReadonlyArray<[string, string]>, label: string): string =>
         `<div class="book-seg sel-seg" role="radiogroup" aria-label="${esc(label)}">`
         + items.map(([v, l]) => `<button type="button" role="radio" class="sel-opt" data-sel-form="seg" data-${name}="${v}">${esc(l)}</button>`).join('') + `</div>`;
-    const sw = (key: 'notes' | 'research' | 'houseRecent' | 'houseMaps' | 'webPhotos' | 'houseStoriesLiving', title: string, hintText: string): string =>
+    const sw = (key: 'reliability' | 'notes' | 'research' | 'houseRecent' | 'houseMaps' | 'webPhotos' | 'houseStoriesLiving', title: string, hintText: string): string =>
         `<div class="book-switch-row"><button type="button" class="book-switch" role="switch" data-switch="${key}" aria-labelledby="book-sw-${key}">`
         + `<span class="book-switch-track" aria-hidden="true"></span></button>`
         + `<div class="book-switch-text"><span class="book-switch-t" id="book-sw-${key}">${esc(title)}</span><span class="book-hint">${esc(hintText)}</span></div></div>`;
@@ -546,7 +546,8 @@ function optionsHtml(s: DialogState): string {
         + seg('detail', DETAILS.map(d => [d, T.detail[d]] as [string, string]), D.detail)
         + `<p class="book-hint book-detail-hint"></p></div></section>`
         + `<section class="book-sec" data-sec="notes"><h3 class="book-sec-h book-sub-only">${esc(D.notesRow)}</h3>`
-        + sw('notes', D.notes, D.notesHint) + sw('research', D.research, D.researchHint) + `</section>`
+        // The facts' marks first (spec 167 §3), then the notes and the researcher data.
+        + sw('reliability', D.reliability, D.reliabilityHint) + sw('notes', D.notes, D.notesHint) + sw('research', D.research, D.researchHint) + `</section>`
         // Privacy, then the book's language across the column (all four names whole at every width; question 20).
         + `<section class="book-sec" data-sec="privacy">` + privacy(`<p class="book-hint">${esc(D.privacyHint)}</p>`)
         // A book of a house: people of the last ~100 years by name only (K1.4a), under the protection of the living.
@@ -778,7 +779,7 @@ function syncBook(s: DialogState, modal: HTMLElement): string {
     setText(modal, '.book-detail-hint', T.detailHint[s.opts.detail]);
     modal.querySelectorAll<HTMLElement>('[data-switch]').forEach(b => {
         const k = b.dataset.switch;
-        b.setAttribute('aria-checked', String(k === 'notes' ? s.opts.notes : k === 'research' ? s.opts.research
+        b.setAttribute('aria-checked', String(k === 'reliability' ? s.opts.reliability : k === 'notes' ? s.opts.notes : k === 'research' ? s.opts.research
             : k === 'houseMaps' ? bookHouseMaps(s.opts) : k === 'webPhotos' ? SettingsManager.isOutputWebPhotos()
             : k === 'houseStoriesLiving' ? bookHouseStoriesLiving(s.opts) : s.opts.houseRecent !== false));
     });
@@ -834,7 +835,9 @@ function syncBook(s: DialogState, modal: HTMLElement): string {
     const sum = (key: string, text: string): void => setText(modal, `[data-sum="${key}"]`, text);
     sum('parts', D.partsCount(ticked, BOOK_PART_KEYS.length));
     sum('detail', T.detail[s.opts.detail]);
-    sum('notes', D.notesSummary[s.opts.notes && s.opts.research ? 'both' : s.opts.notes ? 'notes' : s.opts.research ? 'research' : 'none']);
+    // The switches that are on, in their order ("reliability · notes"), else "no".
+    const on = (['reliability', 'notes', 'research'] as const).filter(k => s.opts[k]);
+    sum('notes', on.length ? on.map(k => D.notesSummary[k]).join(' · ') : D.notesSummary.none);
     sum('lang', D.langName[s.opts.lang]);
     return title;
 }
@@ -1223,7 +1226,7 @@ function mountSelPicker(s: DialogState, host: HTMLElement): void {
 function memoryExtra(s: DialogState): Parameters<typeof saveBookMemory>[3] {
     return {
         output: s.output, pages: s.pages, preset: s.presets.preset, custom: s.presets.custom,
-        omitParts: unavailableHouseParts(s, currentOptions(s)),
+        omitParts: unavailableHouseParts(s, currentOptions(s)), reliabilityDefault: SettingsManager.isOutputReliability(),
     };
 }
 
@@ -1346,7 +1349,7 @@ export const bookUiMethods = uiModule({
         const opts = reuse
             ? { ...reuse.options, parts: { ...reuse.options.parts } }
             : bookOptionsFromMemory(appLang, memory, over?.selection ?? bookEntrySelection(entry, index, memory?.lastRods),
-                bookHouseDefaults({ finishedHouses }));
+                bookHouseDefaults({ finishedHouses }), SettingsManager.isOutputReliability());
         // The protection of the living (spec 151 K1.3, spec 166 K1.5): chosen for this tree, else the Settings' default;
         // a stricter Settings set after the choice wins (the rule of every output's dialog).
         const privacyStart = reuse ? null : defaultOutputPrivacy(over?.output === 'pages' ? 'familyPages' : 'book', treeId, storage());
@@ -1407,7 +1410,7 @@ export const bookUiMethods = uiModule({
             opts,
             living: countLivingPersons(data),
             privacyOrigin: privacyRemembered ? 'tree' : 'settings',
-            presets: initialPresetState(opts, memory),
+            presets: initialPresetState(opts, memory, SettingsManager.isOutputReliability()),
             titleEdited: !!opts.title?.trim(),
             win: reuse?.win ?? null,
             sub: null,
@@ -1555,7 +1558,7 @@ export const bookUiMethods = uiModule({
                 const p = preset.dataset.preset;
                 if (!st || (p !== 'family' && p !== 'research' && p !== 'custom') || p === st.presets.preset) return;
                 update(s => {
-                    const next = choosePreset(s.presets, s.opts, p);
+                    const next = choosePreset(s.presets, s.opts, p, SettingsManager.isOutputReliability());
                     s.presets = next.state;
                     s.opts = next.options;
                 });
@@ -1637,7 +1640,8 @@ export const bookUiMethods = uiModule({
                     return;
                 }
                 updateValues(s => {
-                    s.opts = sw.dataset.switch === 'notes' ? { ...s.opts, notes: !s.opts.notes } : { ...s.opts, research: !s.opts.research };
+                    const k = sw.dataset.switch === 'notes' ? 'notes' : sw.dataset.switch === 'reliability' ? 'reliability' : 'research';
+                    s.opts = { ...s.opts, [k]: !s.opts[k] };
                 });
                 return;
             }
@@ -2089,6 +2093,8 @@ export const bookUiMethods = uiModule({
             houseResearch: (house) => read?.research.get(house.id) ?? this.houseResearchRead(house),
             houseMapShot: (house) => bookHouseShots?.get(house.id)?.today ?? null,
             webPhotos: SettingsManager.isOutputWebPhotos(),
+            // The facts' marks as the app works them out now (spec 167 §3): the bridge, the research's tree.
+            ...(options.reliability ? { marks: this.outputMarkOptionsNow() } : {}),
             finishedHouses: new Set([
                 ...this.bookFinishedHouses(options.parts.houses && hasNumberedHouse(data) ? collectHouses(data) : []),
                 ...(read?.finished ?? []),
@@ -2194,7 +2200,7 @@ export const bookUiMethods = uiModule({
     openFamilyBookFor(spec: BookSelectionSpec): void {
         const data = DataManager.getData();
         if (Object.keys(data.persons).length === 0) { this.showAlert(strings.book.empty, 'warning'); return; }
-        const options = bookOptionsFromMemory(appBookLang(), loadBookMemory(storage(), TreeManager.getActiveTreeId()), spec);
+        const options = bookOptionsFromMemory(appBookLang(), loadBookMemory(storage(), TreeManager.getActiveTreeId()), spec, false, SettingsManager.isOutputReliability());
         const open = (): void => {
             const win = window.open('', '_blank');
             if (!win) { this.showAlert(strings.export.failed, 'warning'); return; }

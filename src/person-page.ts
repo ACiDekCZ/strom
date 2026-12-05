@@ -1489,16 +1489,19 @@ function lastWordStart(html: string): number {
 
 /**
  * A value and its mark as one unbreakable whole (spec 167 §2, `.pp-nw`): the value's last word (or its
- * last link) and the pill never part; the whole moves to the next line when it does not fit.
+ * last link) and the pill never part; the whole moves to the next line when it does not fit. `cls`: the
+ * whole's class (the book's `.book-nw`); `between`: what stands between the value and the mark (the book's
+ * source references), glued with them.
  */
-export function glueMark(valueHtml: string, markHtml: string): string {
-    if (!markHtml) return valueHtml;
+export function glueMark(valueHtml: string, markHtml: string, opts: { cls?: string; between?: string } = {}): string {
+    const between = opts.between ?? '';
+    if (!markHtml) return valueHtml + between;
     const at = lastWordStart(valueHtml);
     const last = valueHtml.slice(at);
     // A wrapping span (a place's "· …", a name's note): the mark goes to the last word inside it.
     const wrap = /^(<span\b[^>]*>)([\s\S]*)<\/span>$/.exec(last);
-    if (wrap && wrap[2] && !/^\s*$/.test(wrap[2])) return `${valueHtml.slice(0, at)}${wrap[1]}${glueMark(wrap[2], markHtml)}</span>`;
-    return `${valueHtml.slice(0, at)}<span class="pp-nw">${last}${markHtml}</span>`;
+    if (wrap && wrap[2] && !/^\s*$/.test(wrap[2])) return `${valueHtml.slice(0, at)}${wrap[1]}${glueMark(wrap[2], markHtml, opts)}</span>`;
+    return `${valueHtml.slice(0, at)}<span class="${opts.cls ?? 'pp-nw'}">${last}${between}${markHtml}</span>`;
 }
 
 /** The person-origin row under the header's facts: the words of the person card's row, its one pill when all facts share it. */

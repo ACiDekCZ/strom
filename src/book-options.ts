@@ -69,6 +69,8 @@ export interface BookOptions {
     notes: boolean;
     /** The researcher's data (§4.5), off by default. */
     research: boolean;
+    /** Each fact's reliability mark and the sheet "How to read this book" (spec 167 §3); default from Settings. */
+    reliability: boolean;
     privacy: PrivacyMode;
     /** The book's language: its headings and labels (the tree's data is not translated). */
     lang: BookLang;
@@ -105,27 +107,38 @@ export interface BookPartState {
     note?: string;
 }
 
-/** The defaults: the whole tree, "For the family", privacy initials + birth year (§4.6, §4.7). */
-export function defaultBookOptions(lang: BookLang): BookOptions {
-    return { selection: { kind: 'tree' }, parts: defaultBookParts(), detail: 'normal', notes: false, research: false, privacy: 'initials', lang };
+/**
+ * The defaults: the whole tree, "For the family", privacy initials + birth year (§4.6, §4.7); the facts' marks as
+ * Settings say (`reliabilityDefault`, SettingsManager.isOutputReliability, spec 167 §3).
+ */
+export function defaultBookOptions(lang: BookLang, reliabilityDefault = false): BookOptions {
+    return {
+        selection: { kind: 'tree' }, parts: defaultBookParts(), detail: 'normal', notes: false, research: false,
+        reliability: reliabilityDefault, privacy: 'initials', lang,
+    };
 }
 
-/** A preset applied (§4.7); 'custom' changes nothing. */
-export function applyBookPreset(options: BookOptions, preset: BookPreset): BookOptions {
+/** A preset applied (§4.7); 'custom' changes nothing. "For the family" takes the marks from Settings, "For researchers" turns them on. */
+export function applyBookPreset(options: BookOptions, preset: BookPreset, reliabilityDefault = false): BookOptions {
     if (preset === 'custom') return options;
     const parts = defaultBookParts();
     for (const k of OPTIONAL_PARTS) parts[k] = !!options.parts[k];
     return preset === 'family'
-        ? { ...options, parts, detail: 'normal', notes: false, research: false }
-        : { ...options, parts, detail: 'all', notes: true, research: true };
+        ? { ...options, parts, detail: 'normal', notes: false, research: false, reliability: reliabilityDefault }
+        : { ...options, parts, detail: 'all', notes: true, research: true, reliability: true };
 }
 
-/** The preset the options match; any other combination is 'custom'. */
-export function bookPresetOf(options: Pick<BookOptions, 'parts' | 'detail' | 'notes' | 'research'>): BookPreset {
+/**
+ * The preset the options match; any other combination is 'custom'. Options without the marks' switch (an old
+ * remembered entry) take `reliabilityDefault`.
+ */
+export function bookPresetOf(options: Pick<BookOptions, 'parts' | 'detail' | 'notes' | 'research'> & { reliability?: boolean },
+    reliabilityDefault = false): BookPreset {
     const allParts = BOOK_PART_KEYS.every(k => options.parts[k] || k === 'families' || OPTIONAL_PARTS.has(k));
     if (!allParts) return 'custom';
-    if (options.detail === 'normal' && !options.notes && !options.research) return 'family';
-    if (options.detail === 'all' && options.notes && options.research) return 'research';
+    const reliability = options.reliability ?? reliabilityDefault;
+    if (options.detail === 'normal' && !options.notes && !options.research && reliability === reliabilityDefault) return 'family';
+    if (options.detail === 'all' && options.notes && options.research && reliability) return 'research';
     return 'custom';
 }
 
@@ -430,6 +443,7 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
 
     let pages = 1; // the title page
     if (parts.toc) pages += 1 + (chapters + model.groups.length) / 38;
+    if (options.reliability) pages += 1; // "How to read this book" (spec 167 §3)
     for (const g of model.groups) {
         pages += 1;
         if (parts.tree) pages += g.rod.memberIds.length / 32;
@@ -483,6 +497,7 @@ export function estimateBook(data: StromData, options: BookOptions, env: BookEnv
     const range = (list: { no: number }[]): string => list.length === 0 ? ''
         : list.length === 1 ? String(list[0].no) : `${list[0].no}–${list[list.length - 1].no}`;
     const outline: string[] = [];
+    if (options.reliability) outline.push(B.howto);
     if (model.groups.length) {
         for (const g of model.groups) if (g.chapters.length) outline.push(B.outlineRod(g.label, range(g.chapters)));
     } else if (model.chapters.length) {
