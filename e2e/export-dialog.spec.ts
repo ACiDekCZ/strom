@@ -194,7 +194,9 @@ for (const width of [360, 768, 1280]) {
         await openApp(page);
         await page.evaluate(() => { window.Strom.UI.showExportDialog(); void window.Strom.UI.exportTargetTreeJSON(); });
         if (width < 500) await dialog(page).locator('#export-content-edit').click();
-        const cards = await page.locator('#export-content-section .content-check').evaluateAll(els => els.map(el => {
+        // JSON: the four content cards ("Fact reliability" is the HTML's alone, spec 167 §4).
+        await expect(page.locator('#export-content-reliability-row')).toBeHidden();
+        const cards = await page.locator('#export-content-section .content-check:not([hidden])').evaluateAll(els => els.map(el => {
             const card = el.getBoundingClientRect();
             const box = el.querySelector('input')!.getBoundingClientRect();
             const text = el.querySelector('span')!.getBoundingClientRect();

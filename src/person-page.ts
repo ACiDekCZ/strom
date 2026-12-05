@@ -98,6 +98,11 @@ export interface PersonPageSetLinks {
     rodAnchorLabel?: (label: string) => string;
     /** The houses with a page in the set (spec 030 §13): their addresses and the Houses row lead there. */
     houseSlug?: ReadonlyMap<HouseId, string>;
+    /**
+     * The set's key "What the marks mean" on its introduction (spec 167 §3), when the set has marks: the footer
+     * links to it once — `href` the anchor in the file, `open` the window's `data-sp-open` target.
+     */
+    marksKey?: { href: string; open: string };
 }
 
 export interface PersonPageGroups {
@@ -883,6 +888,27 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     }
     page.counts = countGroups(page);
     return page;
+}
+
+/**
+ * The marks a person's page in a set draws (spec 167 §3: the set's key on its introduction lists only these):
+ * the person-origin row's one pill or the facts' own (not the sex, no page shows its mark), and the facts of
+ * the couples whose partner the set does not protect; none for a person the set protects or leaves out.
+ * The same marks, worked out the same way, as preparePersonPageData gives the page.
+ */
+export function personPageSetMarks(prot: ProtectedPersonPageTree, privacy: PrivacyMode, id: PersonId, options: OutputMarkOptions): MarkStep[] {
+    const full = prot.tree;
+    const src = full.persons[id];
+    const hidden = (pid: PersonId): boolean => privacy !== 'full' && prot.living.has(pid);
+    if (!src || src.isPlaceholder || hidden(id)) return [];
+    const unions = familyOf(full, src).unions.filter(u => !hidden(u.person1Id === id ? u.person2Id : u.person1Id));
+    const m = pageMarks(full, src, unions, { options, mode: 'out', legend: false });
+    const out: MarkStep[] = [];
+    const layout = personMarksLayout(m.summary);
+    if (layout.row?.step) out.push(layout.row.step);
+    if (layout.atFacts) for (const [fact, mark] of m.person) if (fact !== 'sex') out.push(mark);
+    for (const marks of m.unions.values()) out.push(...marks.values());
+    return out;
 }
 
 /** The marks of a page's person and of the couples it shows (spec 167 §2). */
@@ -3993,12 +4019,18 @@ function researchHtml(c: Ctx, items: ResearchItems, rows: PersonSourceRow[]): st
 
 function footerHtml(c: Ctx): string {
     const { P, page } = c;
+    // A page of a set with marks: " · What the marks mean", to the key on the set's introduction (spec 167 §3).
+    const key = setLinksOf(c.opts)?.marksKey;
+    const keyLink = key
+        ? (c.app ? `<button type="button" class="pp-link" data-sp-open="${esc(key.open)}">` : `<a class="pp-link" href="${esc(key.href)}">`)
+            + esc(c.S.reliability.help) + (c.app ? '</button>' : '</a>')
+        : '';
     if (c.app) {
-        if (!page.changedAt) return '';
-        const d = formatFlexDate(page.changedAt.slice(0, 10), page.lang);
-        return `<footer class="pp-foot">${esc(P.changed(d))}</footer>`;
+        const changed = page.changedAt ? esc(P.changed(formatFlexDate(page.changedAt.slice(0, 10), page.lang))) : '';
+        if (!changed && !keyLink) return '';
+        return `<footer class="pp-foot">${[changed, keyLink].filter(Boolean).join(' · ')}</footer>`;
     }
-    return `<footer class="pp-foot">${createdWithStromHtml(page.lang, formatFlexDate(isoDay(c.opts.now), page.lang))}</footer>`;
+    return `<footer class="pp-foot">${createdWithStromHtml(page.lang, formatFlexDate(isoDay(c.opts.now), page.lang))}${keyLink ? ` · ${keyLink}` : ''}</footer>`;
 }
 
 /**

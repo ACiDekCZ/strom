@@ -105,7 +105,7 @@ test.describe('family pages: the dialog', () => {
         await expect(dialog.locator('[data-photos="full"]')).toHaveAttribute('aria-checked', 'true');
         for (const k of ['map', 'timelines']) await expect(dialog.locator(`input[name="fp-inc"][value="${k}"]`)).toBeChecked();
         // The person pages' groups (1102 §4.4): all on by default; the sources and the stories moved here from Includes.
-        for (const k of ['history', 'childEvents', 'stories', 'sources', 'materials', 'pdf']) await expect(dialog.locator(`input[name="fp-grp"][value="${k}"]`)).toBeChecked();
+        for (const k of ['history', 'childEvents', 'stories', 'sources', 'materials', 'pdf', 'reliability']) await expect(dialog.locator(`input[name="fp-grp"][value="${k}"]`)).toBeChecked();
         // The whole tree stays chosen for the pages too (1102 §1), with its counts; nothing says it moved.
         const tree = dialog.locator('.book-kind[data-kind="tree"]');
         await expect(tree.locator('input')).toBeEnabled();
@@ -396,7 +396,7 @@ test.describe('family pages: the dialog on a phone', () => {
         await expect(dialog.locator('[data-sub-open="houses"]')).toBeHidden();
         await expect(dialog.locator('[data-sum="privacy"]')).toHaveText('Initials');
         await expect(dialog.locator('[data-sum="families"]')).toHaveText('Pages of their own');
-        await expect(dialog.locator('[data-sum="groups"]')).toHaveText('6 of 6');
+        await expect(dialog.locator('[data-sum="groups"]')).toHaveText('7 of 7');
         await expect(dialog.locator('[data-sum="include"]')).toHaveText('Map, timelines');
         await expect(dialog.locator('[data-sec="families"]')).toBeHidden();
         await expect(dialog.locator('#book-open .fp-l-phone')).toHaveText('Save and share…');

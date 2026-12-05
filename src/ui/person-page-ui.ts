@@ -66,6 +66,7 @@ import { imageMetaOf } from '../image-meta.js';
 import { imageBlob, startImageHydrator } from '../image-src.js';
 import { POOL_REF, POOL_REF_ATTR } from '../image-ref.js';
 import { forgetFamilyPageImages } from './family-pages-images.js';
+import { reliabilityMarksOn } from './person-reliability-ui.js';
 
 /** The page's pooled images whose catalog entries (type, size) were asked for: once each while the page is open. */
 const metaAsked = new Set<string>();
@@ -533,7 +534,7 @@ export const personPageMethods = uiModule({
             // The houses with an approved story (spec 145 T4): the page draws again when one is read.
             houseStory: (id) => this.houseHasStory(id, redraw),
             // Each fact's mark (spec 167 §2): the person card's setting rules the dialog and the window alike; the key for print.
-            ...(SettingsManager.isReliabilityCardEnabled() ? { marks: { options: this.outputMarkOptionsNow(), mode: 'app' as const, legend: true } } : {}),
+            ...(reliabilityMarksOn() ? { marks: { options: this.outputMarkOptionsNow(), mode: 'app' as const, legend: true } } : {}),
         });
         // The images still on their way are the page's too: their places wait for them (spec 116 §5).
         imagesFailedShown = imageLoads.snapshot().failed;

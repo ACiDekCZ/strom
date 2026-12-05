@@ -16992,6 +16992,8 @@
             display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; margin: 0;
         }
         .form-group .content-check input[type="checkbox"] { margin: 2px 0 0; }
+        /* "Fact reliability" (spec 167 §4): the HTML's alone, hidden for the other formats. */
+        .content-check[hidden], .form-group label.content-check[hidden] { display: none; }
         /* Mobile (≤640px): presets and checkboxes each stack full width. */
         @media (max-width: 640px) {
             .content-presets { flex-direction: column; }
@@ -42983,6 +42985,11 @@
                     <label class="content-check">
                         <input type="checkbox" id="export-content-sources" onchange="window.Strom.UI.onExportContentChange()">
                         <span data-i18n="privacy.contentSources">Sources &amp; citations</span>
+                    </label>
+                    <!-- The HTML: each fact's reliability goes with the file (spec 167 §4), from Settings → Outputs. -->
+                    <label class="content-check" id="export-content-reliability-row" hidden>
+                        <input type="checkbox" id="export-content-reliability" onchange="window.Strom.UI.onExportContentChange()">
+                        <span data-i18n="outputReliability.label">Fact reliability</span>
                     </label>
                 </div>
                 <fieldset class="content-source-images" id="export-source-images" hidden></fieldset>

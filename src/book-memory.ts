@@ -65,9 +65,13 @@ export type BookOutput = 'book' | 'pages';
 export interface PagesInclude { map: boolean; timelines: boolean }
 
 /** What the person pages of a set carry (1102 §4.4); stories and sources also on the family pages. */
-export interface PagesGroups { history: boolean; childEvents: boolean; stories: boolean; sources: boolean; materials: boolean; pdf: boolean }
+export interface PagesGroups {
+    history: boolean; childEvents: boolean; stories: boolean; sources: boolean; materials: boolean; pdf: boolean;
+    /** The facts' marks (spec 167 §3); absent (an entry from before them) = as Settings say (pagesChoicesFromMemory). */
+    reliability?: boolean;
+}
 
-export const PAGES_GROUP_KEYS: readonly (keyof PagesGroups)[] = ['history', 'childEvents', 'stories', 'sources', 'materials', 'pdf'];
+export const PAGES_GROUP_KEYS: readonly (keyof PagesGroups)[] = ['history', 'childEvents', 'stories', 'sources', 'materials', 'pdf', 'reliability'];
 
 /** The family pages' rows of the dialog (§6.2). */
 export interface PagesChoices {
@@ -85,11 +89,17 @@ export interface PagesChoices {
 /** The option Houses of the family pages (spec 145 T6), as PageSetOptions.houses. */
 export type PagesHouses = 'pages' | 'mention' | 'none';
 
-/** The pages' rows when nothing is remembered: families as pages where it makes sense, images as they are, everything in. */
-export function defaultPagesChoices(): PagesChoices {
+/**
+ * The pages' rows when nothing is remembered: families as pages where it makes sense, images as they are, everything in;
+ * the facts' marks as Settings say (`reliabilityDefault`, SettingsManager.isOutputReliability; absent: left to the caller).
+ */
+export function defaultPagesChoices(reliabilityDefault?: boolean): PagesChoices {
     return {
         families: 'pages', clips: 'full', photos: 'full',
-        groups: { history: true, childEvents: true, stories: true, sources: true, materials: true, pdf: true },
+        groups: {
+            history: true, childEvents: true, stories: true, sources: true, materials: true, pdf: true,
+            ...(reliabilityDefault !== undefined ? { reliability: reliabilityDefault } : {}),
+        },
         include: { map: true, timelines: true },
         houses: 'pages',
     };
@@ -290,9 +300,14 @@ function clonePages(p: PagesChoices): PagesChoices {
     return { ...p, groups: { ...p.groups }, include: { ...p.include } };
 }
 
-/** The pages' choices on opening: the remembered ones, else the defaults. */
-export function pagesChoicesFromMemory(memory: Partial<BookMemory> | null): PagesChoices {
-    return memory?.pages ? clonePages(memory.pages) : defaultPagesChoices();
+/**
+ * The pages' choices on opening: the remembered ones, else the defaults; the facts' marks remembered, else as
+ * Settings say (`reliabilityDefault`, spec 167 §3).
+ */
+export function pagesChoicesFromMemory(memory: Partial<BookMemory> | null, reliabilityDefault = false): PagesChoices {
+    const out = memory?.pages ? clonePages(memory.pages) : defaultPagesChoices();
+    out.groups.reliability = out.groups.reliability ?? reliabilityDefault;
+    return out;
 }
 
 /**

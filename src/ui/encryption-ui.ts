@@ -882,7 +882,24 @@ export const encryptionUiMethods = uiModule({
             ...this.exportSourceImagesOption(exportQuick),
             // The HTML: the houses' locations (spec 145 T10); one hidden by hand never goes out.
             ...(exportFormat === 'html' && !exportQuick ? { houseLocations: this.exportHouseLocationOn() } : {}),
+            // The HTML: each fact's reliability goes with the file or is left out (spec 167 §4).
+            ...(exportFormat === 'html' && !exportQuick ? { reliability: this.exportReliabilityOn() } : {}),
         };
+    },
+
+    /** The export's checkbox "Fact reliability" (spec 167 §4): as checked, from Settings › Outputs while not drawn. */
+    exportReliabilityOn(): boolean {
+        const box = document.getElementById('export-content-reliability') as HTMLInputElement | null;
+        const row = document.getElementById('export-content-reliability-row');
+        return box && row && !row.hidden ? box.checked : SettingsManager.isOutputReliability();
+    },
+
+    /** The checkbox at the dialog's opening: for the HTML only (not a quick save), from Settings › Outputs. */
+    setupExportReliability(format: ExportFormat, quick: boolean): void {
+        const row = document.getElementById('export-content-reliability-row');
+        const box = document.getElementById('export-content-reliability') as HTMLInputElement | null;
+        if (row) row.hidden = quick || format !== 'html';
+        if (box) box.checked = SettingsManager.isOutputReliability();
     },
 
     /** The export's switch "House locations and maps" (spec 145 T10): on unless switched off (from Settings). */
@@ -1186,6 +1203,7 @@ export const encryptionUiMethods = uiModule({
         void this.setExportMeasuredTree(exportAllTrees ? null : options.treeId ?? null);
         this.setupExportHouseLocation(format, options.treeId ?? null, !!quick);
         this.setupExportViewMode(format, !!quick);
+        this.setupExportReliability(format, !!quick);
         this.renderExportPrivacyBlock();
         // GEDCOM: what the file is for (spec 066 §4); "Back" hides privacy and content.
         this.setupExportGedcomPurpose(format === 'gedcom' && !quick, options.gedcomPurpose ?? 'share');

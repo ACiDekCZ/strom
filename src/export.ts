@@ -6,7 +6,7 @@ import { TreeManager } from './tree-manager.js';
 import { noteExportAll } from './research-device.js';
 import { getUI } from './ui-ref.js';
 import { strings } from './strings.js';
-import { TreeId, StromData, EmbeddedDataEnvelope, TreeNameDisplay } from './types.js';
+import { TreeId, StromData, EmbeddedDataEnvelope, EmbeddedReliability, TreeNameDisplay } from './types.js';
 import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
@@ -14,7 +14,7 @@ import { AuditLogManager } from './audit-log.js';
 import { applyContentOptions, ContentOptions, PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { safeFileName } from './filenames.js';
-import { storedTreeWithRefs } from './data.js';
+import { DataManager, storedTreeWithRefs } from './data.js';
 import { expandedData, poolRefSnapshot } from './image-expand.js';
 import { scriptSafeJson, htmlFileWithImages, jsonFileWithImages, countPoolRefs } from './image-stream.js';
 import type { Spool } from './spool.js';
@@ -201,6 +201,21 @@ function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool
 }
 
 /**
+ * The envelope's reliability of a file whose facts keep it (spec 167 §4): whether the author's tree is a
+ * research's (its marks read from the research's origin); a file shown now without a tree of its own (a
+ * shared file sent on) keeps what it came with. The gift writes it the same way.
+ */
+export function reliabilityEnvelope(treeId: TreeId | null | undefined): EmbeddedReliability {
+    if (!treeId) return { researchTree: DataManager.fileReliability()?.researchTree ?? false };
+    return { researchTree: TreeManager.canSendToResearch(treeId) && !!TreeManager.getTreeMetadata(treeId)?.research?.id };
+}
+
+/** The envelope's part for an output's content: the reliability, when the content keeps it (Export › HTML). */
+function reliabilityPart(content: boolean | ContentOptions, treeId: TreeId | null | undefined): { reliability?: EmbeddedReliability } {
+    return typeof content === 'object' && content.reliability === true ? { reliability: reliabilityEnvelope(treeId) } : {};
+}
+
+/**
  * Insert a script before </head>. The function form of replace() is required:
  * a string replacement would interpret "$'", "$&" etc. inside user data.
  */
@@ -312,6 +327,8 @@ class AppExporterClass {
                 privacy: privacyMode,
                 // How names show here: the file's tree shows them so (spec 166 C23).
                 names: nameDisplayOfTree(targetTreeId),
+                // Each fact's mark goes with the file (spec 167 §4).
+                ...reliabilityPart(content, targetTreeId),
             };
 
             // Track last export ID in the source tree, and keep a local baseline
@@ -400,6 +417,7 @@ class AppExporterClass {
                 data: embedActiveDataContent!,
                 ...(viewMode ? { viewMode: true as const } : {}),
                 names: nameDisplayOfTree(activeTreeId),
+                ...reliabilityPart(content, activeTreeId),
                 ...(includeAuditLog && activeTreeId ? await (async () => {
                     const log = await AuditLogManager.exportForTree(activeTreeId);
                     return log ? { auditLog: log } : {};
@@ -469,6 +487,7 @@ class AppExporterClass {
                 ...(share?.viewMode ? { viewMode: true as const } : {}),
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
+                ...reliabilityPart(content, share?.trackTreeId ?? DataManager.getCurrentTreeId()),
             };
 
             // A shared branch must be traceable for the reply flow — track the

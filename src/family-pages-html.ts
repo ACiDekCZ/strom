@@ -33,9 +33,11 @@ import {
 } from './book-blocks.js';
 import {
     PERSON_PAGE_ALL_GROUPS, PersonPageContext, PersonPageGroups, buildPersonPageBody, coupleChapterData, coupleChapterHtml, createdWithStromHtml,
-    personPageDocumentShell, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage, shownExcerpt,
-    stripResearchIds,
+    personPageDocumentShell, personPageSetMarks, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage,
+    shownExcerpt, stripResearchIds,
 } from './person-page.js';
+import type { MarkStep } from './reliability.js';
+import { outputLegendHtml } from './ui/fact-status.js';
 import {
     PageSet, PageSetIndexKind, SetPage, SetPlaceRow, familyFirstNames, familyIndexLetter, familyIndexSort, familyTitle, indexLetter, indexPageOf,
     INDEX_UNCERTAIN, isGapOnlyName, isProtectedPerson, orderIndexKeys, pageSetFileName, pageSetFolders, pageSetLivingNames, pageSetPath, pageSetPlaces, pageSetSearchPeople, personIndexLetter,
@@ -1978,13 +1980,55 @@ function personPageOpts(r: Render, page: SetPage): PersonPageOptions {
             ...(set.houseSlug?.size ? { houseSlug: set.houseSlug } : {}),
             // The whole tree: a small line's row leads to its block on "Other families" (spec 026 P3 §2.2).
             ...(set.otherAnchor.size && drawnSlug(r, set.otherSlug) ? { rodAnchor: set.otherAnchor, rodAnchorLabel: r.S.familyPages.otherRow } : {}),
+            // The footer's link to the key, once the set has one (spec 167 §3).
+            ...(setMarks(set).length && set.bySlug.get(set.introSlug)
+                ? { marksKey: { href: `#${marksAnchor(set)}`, open: pageSetAppTarget(set.bySlug.get(set.introSlug)!) } } : {}),
         },
         idPrefix: page.slug,
         ...(r.mode === 'file' ? { images: set.images } : {}),
         ...(r.mode === 'app' && set.options.imageWait ? { imageWait: set.options.imageWait } : {}),
         // A fact's main citation ★ as the person page has it (spec 166 B-N5).
         ...(set.options.citationMain ? { citationMain: true } : {}),
+        // Each fact's mark (spec 167 §3): buttons with their tips in the window, inert spans in the file; the key is the set's.
+        ...(set.options.marks ? { marks: { options: set.options.marks, mode: r.mode === 'app' ? 'app' as const : 'out' as const, legend: false } } : {}),
     };
+}
+
+/** The anchor of the set's key "What the marks mean" on its introduction (spec 167 §3). */
+export const PAGE_SET_MARKS_ANCHOR = 'co-znacky-znamenaji';
+
+/** The marks the set's person pages draw (spec 167 §3), worked out once per set; none when the set has no marks. */
+const setMarksCache = new WeakMap<PageSet, MarkStep[]>();
+function setMarks(set: PageSet): MarkStep[] {
+    const opts = set.options.marks;
+    if (!opts) return [];
+    let marks = setMarksCache.get(set);
+    if (!marks) {
+        marks = [];
+        const prot = set.protectedTree;
+        for (const page of set.pages) {
+            if (page.kind !== 'person' || !page.id) continue;
+            marks.push(...personPageSetMarks(prot, set.options.privacy, page.id as PersonId, opts));
+        }
+        setMarksCache.set(set, marks);
+    }
+    return marks;
+}
+
+/** The introduction's anchor of the key (`{intro}--co-znacky-znamenaji`: the file's script and the zip's links find its page). */
+function marksAnchor(set: PageSet): string {
+    return `${set.introSlug}--${PAGE_SET_MARKS_ANCHOR}`;
+}
+
+/**
+ * "What the marks mean" on the set's introduction (spec 167 §3): only the marks its person pages have; '' when
+ * the set has no marks (the option off, or no fact with a mark).
+ */
+function marksKeyHtml(r: Render): string {
+    const list = outputLegendHtml(setMarks(r.set), r.set.options.lang, { conflict: false, cls: 'pp-marks pp-marks-items' });
+    if (!list) return '';
+    return `<section class="sp-idx sp-marks" id="${esc(marksAnchor(r.set))}"><h2 class="sp-h2">${esc(r.S.reliability.help)}</h2>`
+        + `<div class="pp"><p class="pp-marks">${esc(r.S.familyPages.marksIntro)}</p>${list}</div></section>`;
 }
 
 /** "Leave out the living" left nobody of the set's choice (spec 151 P2, story 4). */
@@ -2027,6 +2071,8 @@ function pageInnerHtml(r: Render, page: SetPage): string {
     else if (page.kind === 'index') body = indexPageHtml(r, page);
     else if (page.kind === 'map') body = mapPageHtml(r, page);
     else if (page.kind === 'rodTimeline') body = rodTimelinePageHtml(r, page, ctx);
+    // The key of the marks at the end of the introduction (spec 167 §3), after its indexes.
+    if (page.slug === r.set.introSlug && !nothingLeft(r.set)) body += marksKeyHtml(r);
     return `${crumbs}<div class="sp-body">${body}</div>${r.foot}`;
 }
 

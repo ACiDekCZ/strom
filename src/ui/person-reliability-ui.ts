@@ -37,6 +37,14 @@ export interface PersonReliabilityView {
     personId: PersonId;
 }
 
+/**
+ * The facts' marks show in the app (the person card, its window, the person page's and the family pages'
+ * windows): the open file carries its facts' reliability (spec 167 §4), or Settings › the person card's marks.
+ */
+export function reliabilityMarksOn(): boolean {
+    return !!DataManager.fileReliability()?.on || SettingsManager.isReliabilityCardEnabled();
+}
+
 export const personReliabilityMethods = uiModule({
     /**
      * The status tip of every reliability pill and card mark (status-tip.ts):
@@ -73,6 +81,9 @@ export const personReliabilityMethods = uiModule({
      * asks the bridge itself.
      */
     reliabilityOptionsNow(): ReliabilityOptions {
+        // A file that carries its facts' reliability (spec 167 §4): its author's kind of tree, no bridge.
+        const file = DataManager.fileReliability();
+        if (file) return DataManager.derived('reliability-options', `file|${file.researchTree}`, data => reliabilityOptionsOf(data, false, file.researchTree));
         const live = this.researchShowsOriginNow();
         const researchTree = !!this.activeResearchId();
         // The tree's origin words read every person: once per state of the tree (spec 160 U2).
@@ -92,7 +103,7 @@ export const personReliabilityMethods = uiModule({
 
     /** The person card's marks (null: the setting is off). */
     personReliabilityView(person: Person): PersonReliabilityView | null {
-        if (!SettingsManager.isReliabilityCardEnabled()) return null;
+        if (!reliabilityMarksOn()) return null;
         const opts = this.outputMarkOptionsNow();
         const summary = personOriginSummary(DataManager.getData(), person, opts);
         return { summary, atFacts: personMarksLayout(summary).atFacts, opts, personId: person.id };
@@ -179,7 +190,7 @@ export const personReliabilityMethods = uiModule({
      * tree), whatever the research says of the facts.
      */
     relationLinkMarkHtml(importId: string | undefined): string {
-        if (!importId || !SettingsManager.isReliabilityCardEnabled()) return '';
+        if (!importId || !reliabilityMarksOn()) return '';
         const record = importRecordOf(DataManager.getData(), importId);
         const step = record ? reliabilityStep({ valueFromImport: true }) : null;
         if (!step || !record) return '';
@@ -189,7 +200,7 @@ export const personReliabilityMethods = uiModule({
 
     /** A couple's fact (wedding, divorce, a couple's event) as a pill ('' for none). */
     partnershipFactMarkHtml(ps: Partnership, fact: string, extra: ReliabilityHtmlOptions = {}): string {
-        if (!SettingsManager.isReliabilityCardEnabled()) return '';
+        if (!reliabilityMarksOn()) return '';
         const opts = this.outputMarkOptionsNow();
         const r: FactMark | null = outputFactMark(DataManager.getData(), ps, fact, opts);
         if (!r) return '';

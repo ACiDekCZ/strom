@@ -850,7 +850,7 @@ function syncPages(s: DialogState, modal: HTMLElement): void {
     modal.querySelectorAll<HTMLElement>('[data-clips]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.clips === p.clips)));
     modal.querySelectorAll<HTMLElement>('[data-photos]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.photos === p.photos)));
     modal.querySelectorAll<HTMLInputElement>('input[name="fp-inc"]').forEach(i => { i.checked = p.include[i.value as typeof INCLUDES[number]]; });
-    modal.querySelectorAll<HTMLInputElement>('input[name="fp-grp"]').forEach(i => { i.checked = p.groups[i.value as keyof PagesGroups]; });
+    modal.querySelectorAll<HTMLInputElement>('input[name="fp-grp"]').forEach(i => { i.checked = !!p.groups[i.value as keyof PagesGroups]; });
     modal.querySelectorAll<HTMLInputElement>('input[name="fp-houses"]').forEach(i => { i.checked = i.value === p.houses; });
     // The living of the pages as chosen (spec 151 P2.5): the set's people the protection treats as living.
     if (s.est) {
@@ -1415,7 +1415,7 @@ export const bookUiMethods = uiModule({
             win: reuse?.win ?? null,
             sub: null,
             output,
-            pages: pagesChoicesFromMemory(memory),
+            pages: pagesChoicesFromMemory(memory, SettingsManager.isOutputReliability()),
             phase: 'options',
             est: null,
             estTimer: null,
@@ -1827,7 +1827,11 @@ export const bookUiMethods = uiModule({
         if (st !== s || s.phase !== 'options' || (running && running !== s)) return;
         // A copy of the tree as it is now: it may be browsed and edited meanwhile (7b).
         s.started = {
-            sel, opts: { ...pageSetOptionsOf(s), ...(houseResearch ? { houseResearch } : {}), ...(houseMapShots ? { houseMapShots } : {}) },
+            sel, opts: {
+                ...pageSetOptionsOf(s), ...(houseResearch ? { houseResearch } : {}), ...(houseMapShots ? { houseMapShots } : {}),
+                // The facts' marks as the app works them out now (spec 167 §3): the bridge, the research's tree.
+                ...(s.pages.groups.reliability ? { marks: this.outputMarkOptionsNow() } : {}),
+            },
             data: snapshotData(s.data),
         };
         await this.runPagesBuild(s, s.started.sel, s.started.opts, zip);

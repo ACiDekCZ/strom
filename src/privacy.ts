@@ -92,6 +92,11 @@ export interface ContentOptions {
      * hand still without) or left out (false), applyHouseLocations. Missing: the data's as they are (JSON, a backup).
      */
     houseLocations?: boolean;
+    /**
+     * An output that leaves the tree (spec 167 §4, the HTML; the gift calls applyReliability itself): each fact's
+     * reliability goes with the file (true) or is left out (false, applyReliability). Missing: the data as they are.
+     */
+    reliability?: boolean;
 }
 
 export type SourceImagesChoice = 'none' | 'app' | 'all';
@@ -286,6 +291,7 @@ export function applyContentOptions(data: StromData, content: boolean | ContentO
     // The merge history keeps the values a merge changed (notes, sources among them): not without them.
     if (!opts.notes || !opts.sources) delete out.merges;
     if (opts.houseLocations !== undefined) applyHouseLocations(out, opts.houseLocations);
+    if (opts.reliability !== undefined) applyReliability(out, opts.reliability);
     // A fact left out takes its stored import value with it.
     for (const person of Object.values(out.persons)) forgetHiddenImports(person, false);
     for (const ps of Object.values(out.partnerships)) forgetHiddenImports(ps, false);
@@ -524,6 +530,34 @@ export function applyHouseLocations(data: StromData, show: boolean): StromData {
         if (!Object.keys(entry).length) delete data.houses[id];
     }
     if (!Object.keys(data.houses).length) delete data.houses;
+    return data;
+}
+
+/** The research's statuses of a holder's facts (`_STROM_STATUS`), see reliability.ts factStatusOf. */
+const STATUS_FIELDS = ['nameStatus', 'marriedNameStatus', 'birthStatus', 'deathStatus', 'startStatus', 'endStatus'] as const;
+
+/**
+ * Each fact's reliability in an output that leaves the tree (spec 167 §4, the HTML and the gift): `on` keeps it;
+ * false leaves out all a fact's mark is read from — the research's origin and status of each fact (events'
+ * too), the confirmations and the research's re-verifications (verify.ts: `confirmed`, `researchVerify` with
+ * its readers), the imports' records and the values and links that came from them. The tree's data (values,
+ * citations, sources) stay. The file then opens with no mark, whatever the reader's Settings say. Mutates `data`.
+ */
+export function applyReliability(data: StromData, on: boolean): StromData {
+    if (on) return data;
+    const holders: (Person | Partnership)[] = [...Object.values(data.persons), ...Object.values(data.partnerships)];
+    for (const h of holders) {
+        const rec = h as unknown as Record<string, unknown>;
+        for (const f of STATUS_FIELDS) delete rec[f];
+        for (const e of h.events ?? []) if (e) delete e.status;
+        delete h.researchOrigins;
+        delete h.confirmed;
+        delete h.researchVerify;
+        delete h.importId;
+        delete h.importedValues;
+        if ('importedParents' in h) delete h.importedParents;
+    }
+    delete data.imports;
     return data;
 }
 

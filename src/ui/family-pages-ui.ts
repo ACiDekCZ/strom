@@ -26,6 +26,7 @@ import { BookSelectionSpec } from '../book-options.js';
 import { PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, SetPage, buildPageSet, pageSetFileName, pageSetImages, pageSetLivingNames } from '../family-pages.js';
 import { citationMainShown } from '../citation-gates.js';
 import type { PrivacyMode } from '../privacy.js';
+import type { OutputMarkOptions } from '../reliability.js';
 import type { StorageLike } from '../book-memory.js';
 import { defaultOutputPrivacy } from '../output-privacy-default.js';
 import { SettingsManager } from '../settings.js';
@@ -56,6 +57,7 @@ import { pageSetImageIds } from '../page-images.js';
 import { poolImagesChars, treeImageChars } from '../memory-limit.js';
 import { forEachImagePlace } from '../image-intern.js';
 import { treeWithStandIns, withFamilyPageImages } from './family-pages-images.js';
+import { reliabilityMarksOn } from './person-reliability-ui.js';
 
 /**
  * A page of a set in the window: the set by its selection, the page by its
@@ -103,11 +105,24 @@ let historyOf: () => SetHistory = () => null;
 const payloadIds = new WeakMap<object, number>();
 let payloadNo = 0;
 
-function bindHistory(ui: { personPageHistory?: (id: PersonId) => { payload: HistoryPayload; env: PersonHistoryEnv } | undefined }): void {
+function bindHistory(ui: {
+    personPageHistory?: (id: PersonId) => { payload: HistoryPayload; env: PersonHistoryEnv } | undefined;
+    outputMarkOptionsNow?: () => OutputMarkOptions;
+}): void {
     historyOf = () => {
         const first = Object.keys(DataManager.getData().persons)[0] as PersonId | undefined;
         return (first && ui.personPageHistory?.(first)) || null;
     };
+    // The window is the app's: its person pages mark the facts as the person page's window does (spec 167 §3).
+    marksOf = () => reliabilityMarksOn() && ui.outputMarkOptionsNow ? ui.outputMarkOptionsNow() : null;
+}
+
+/** The window's facts' marks now (null: off, Settings › the person card's reliability, or no app bound). */
+let marksOf: () => OutputMarkOptions | null = () => null;
+
+/** The marks' part of the cache key: off, or what decides the steps. */
+function marksKey(m: OutputMarkOptions | null): string {
+    return m ? `m${+m.researchTree}${+m.originFeature}${+!!m.treeOriginWord}${+m.treeHasSources}` : '';
 }
 
 /** The history's part of the cache key: the payload's identity, the kinds shown, the queued hidings. */
@@ -151,7 +166,7 @@ export function windowSetLiving(set: PageSet): number {
  * the lines' timelines; kept until the tree changes.
  */
 export function windowSetCacheKey(spec: BookSelectionSpec, privacy: PrivacyMode = winPrivacy, history: SetHistory = historyOf()): string {
-    return `${DataManager.getCurrentTreeId() ?? ''}|${getCurrentLanguage()}|${privacy}|${JSON.stringify(spec)}|${historyKey(history)}`;
+    return `${DataManager.getCurrentTreeId() ?? ''}|${getCurrentLanguage()}|${privacy}|${JSON.stringify(spec)}|${historyKey(history)}|${marksKey(marksOf())}`;
 }
 const cacheKey = (spec: BookSelectionSpec, history?: SetHistory): string => windowSetCacheKey(spec, windowMode(), history);
 
@@ -222,8 +237,11 @@ export function windowPageSet(spec: BookSelectionSpec): PageSet {
     const data = DataManager.getData();
     const shown = imageLoads.view(data);
     // Pooled images as stand-ins: a page drawn gets the images it shows put in (family-pages-images.ts).
+    const marks = marksOf();
     const set = buildPageSet(treeWithStandIns(shown), spec, {
         lang: getCurrentLanguage(), privacy: winPrivacy, families: 'pages', timelines: true, history, houseResearch: winHouses.research,
+        // Each fact's mark and the key on the introduction, as the person page's window has them (spec 167 §3).
+        ...(marks ? { groups: { reliability: true }, marks } : {}),
         ...(shown !== data ? { imageWait: pageImageWait } : {}),
         // A fact's main citation ★ as the person page has it (spec 166 B-N5).
         ...(citationMainShown() ? { citationMain: true } : {}),

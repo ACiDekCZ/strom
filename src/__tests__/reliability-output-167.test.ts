@@ -373,3 +373,115 @@ describe('the book draws the outputs\' mark of each fact (spec 167 §3)', () => 
         });
     }
 });
+
+describe('the family pages draw the person pages\' marks and one key (spec 167 §3)', () => {
+    const NOW = new Date('2026-12-05T12:00:00Z');
+    const drawn = (html: string): string[] =>
+        [...html.matchAll(/data-fact-status="(\w+)"(?: data-dots="(\d)")?(?: data-fact="([^"]+)")?/g)]
+            .map(m => `${m[3] ?? '?'}=${m[1] === 'proven' ? `proven${m[2]}` : m[1]}`);
+    const set = async (data: StromData, reliability: boolean, privacy: 'full' | 'initials' = 'full') => {
+        const { buildPageSet } = await import('../family-pages.js');
+        return buildPageSet(data, { kind: 'tree' }, { lang: 'cs', now: NOW, privacy, groups: { reliability }, marks: JILMOVI_RESEARCH_OPTS });
+    };
+
+    it('each person page of the set: outputFactMark\'s step, the introduction the key, the footer its link', async () => {
+        const { pageSetRenderedPages, renderPage } = await import('../family-pages-html.js');
+        const data = jilmoviResearchTree();
+        const s = await set(data, true);
+        const pages = pageSetRenderedPages(s);
+        const josefPage = pages.find(p => p.kind === 'person' && p.id === JILMOVI_IDS.josef)!;
+        expect(josefPage).toBeDefined();
+        const html = renderPage(s, josefPage.slug);
+        const josef = data.persons[JILMOVI_IDS.josef];
+        const union = data.partnerships[JILMOVI_UNION];
+        const want = [
+            ...personFactMarks(data, josef, JILMOVI_RESEARCH_OPTS).filter(f => f.fact !== 'sex').map(f => `${f.fact}=${factMarkKey(f.mark)}`),
+            ...partnershipFactMarks(data, union, JILMOVI_RESEARCH_OPTS).map(f => `${f.fact}=${factMarkKey(f.mark)}`),
+        ].sort();
+        expect(drawn(html).sort()).toEqual(want);
+        // No key on the person page (the set's one is on the introduction); its footer links there.
+        expect(html).not.toContain('id="pp-sec-marks"');
+        const intro = renderPage(s, s.introSlug);
+        expect(intro).toContain(`id="${s.introSlug}--co-znacky-znamenaji"`);
+        expect(intro).toContain(getStringsForLang('cs').familyPages.marksIntro);
+        // The window's footer opens the introduction; the file's links to the key itself.
+        expect(html).toContain(`<footer class="pp-foot"><button type="button" class="pp-link" data-sp-open="page:${s.introSlug}">Co značky znamenají</button></footer>`);
+        const { buildPageSetHtml } = await import('../family-pages-html.js');
+        const file = buildPageSetHtml(s);
+        expect(file).toContain(`<a class="pp-link" href="#${s.introSlug}--co-znacky-znamenaji">Co značky znamenají</a>`);
+        // The key lists only the shapes the set's pages drew.
+        const key = /id="[^"]*--co-znacky-znamenaji"[\s\S]*?<\/section>/.exec(file)?.[0] ?? '';
+        expect(key).toContain('data-fact-status="import"');
+        expect(key).not.toContain('data-fact-status="cited"');
+    });
+
+    it('the option off: no mark, no key, no link anywhere in the file', async () => {
+        const { buildPageSetHtml } = await import('../family-pages-html.js');
+        const html = buildPageSetHtml(await set(jilmoviResearchTree(), false));
+        expect(html).not.toContain('data-fact-status');
+        expect(html).not.toContain('co-znacky-znamenaji');
+        expect(html).not.toContain('class="pp-origin"');
+        // On: the same file has them.
+        const on = buildPageSetHtml(await set(jilmoviResearchTree(), true));
+        expect(on).toContain('data-fact-status');
+        expect(on).toContain('co-znacky-znamenaji');
+    });
+
+    it('a living person the set protects: no mark of hers, nor of the marriage to her (151)', async () => {
+        const { pageSetRenderedPages, renderPage } = await import('../family-pages-html.js');
+        const data = jilmoviResearchTree();
+        Object.assign(data.persons[JILMOVI_IDS.bozena], { birthDate: '1950', deathDate: undefined, childIds: [] });
+        data.partnerships[JILMOVI_UNION].childIds = [];
+        data.partnerships[JILMOVI_UNION].startDate = '1975-02-02';
+        Object.assign(data.persons[JILMOVI_IDS.josef], { birthDate: '1948-05-02', deathDate: '2010-03-11', events: [] });
+        data.persons[JILMOVI_IDS.vaclav].parentIds = [JILMOVI_IDS.josef];
+        const s = await set(data, true, 'initials');
+        const all = pageSetRenderedPages(s).map(p => renderPage(s, p.slug)).join('\n');
+        expect(drawn(all)).not.toContain('marriage=human');
+        const josef = pageSetRenderedPages(s).find(p => p.kind === 'person' && p.id === JILMOVI_IDS.josef)!;
+        expect(drawn(renderPage(s, josef.slug)).length).toBeGreaterThan(0);
+        const bozena = pageSetRenderedPages(s).find(p => p.kind === 'person' && p.id === JILMOVI_IDS.bozena);
+        if (bozena) expect(renderPage(s, bozena.slug)).not.toContain('data-fact-status');
+    });
+});
+
+describe('the saved HTML leaves the reliability out when the choice is off (spec 167 §4)', () => {
+    it('applyReliability(false): no origin, status, verification or import; values, citations and sources stay', async () => {
+        const { applyReliability, applyContentOptions } = await import('../privacy.js');
+        const data = jilmoviResearchTree();
+        const josef = data.persons[JILMOVI_IDS.josef];
+        josef.confirmed = { death: { at: '2026-11-01' } } as Person['confirmed'];
+        josef.importId = 'I1';
+        josef.importedValues = { birthDate: { value: '1878-05-02' } } as unknown as Person['importedValues'];
+        josef.events![0].status = 'proven';
+        josef.nameStatus = 'probable';
+        const union = data.partnerships[JILMOVI_UNION];
+        Object.assign(union, { startStatus: 'proven', confirmed: { marriage: { at: '2026-11-02' } }, researchVerify: { marriage: { checked: { result: 'proven', readers: 3, date: '2026-11-20' } } } });
+        const before = structuredClone(data);
+        const out = applyContentOptions(data, { photos: true, attachments: true, notes: true, sources: true, reliability: false });
+        // The input is not touched.
+        expect(data).toEqual(before);
+        expect(out.imports).toBeUndefined();
+        for (const h of [...Object.values(out.persons), ...Object.values(out.partnerships)] as unknown as Record<string, unknown>[]) {
+            for (const k of ['researchOrigins', 'confirmed', 'researchVerify', 'importId', 'importedValues', 'importedParents',
+                'nameStatus', 'marriedNameStatus', 'birthStatus', 'deathStatus', 'startStatus', 'endStatus']) expect(h[k], k).toBeUndefined();
+            for (const e of (h.events as { status?: string }[] | undefined) ?? []) expect(e.status).toBeUndefined();
+        }
+        const j = out.persons[JILMOVI_IDS.josef];
+        expect([j.firstName, j.lastName, j.birthDate, j.birthPlace, j.deathDate]).toEqual(['Josef', 'Kedlubna', '1878-05-02', 'Bělokamen čp. 16', '1941-03-11']);
+        expect(j.birthSourceIds).toEqual(['S1']);
+        expect(j.events![0]).toMatchObject({ id: 'e_josef_burial', date: '1941-03-14', place: 'Lipnovice' });
+        expect(j.research?.conflicts).toHaveLength(1);
+        expect(out.partnerships[JILMOVI_UNION]).toMatchObject({ startDate: '1903-02-10', startPlace: 'Lipnovice', sourceIds: ['S2'] });
+        expect(Object.keys(out.sources ?? {})).toEqual(['S1', 'S2']);
+        // No fact keeps a mark, whatever the options say.
+        for (const opts of [JILMOVI_RESEARCH_OPTS, { ...JILMOVI_RESEARCH_OPTS, treeHasSources: false }]) {
+            for (const p of Object.values(out.persons)) expect(personFactMarks(out, p, opts), p.id).toEqual([]);
+            expect(partnershipFactMarks(out, out.partnerships[JILMOVI_UNION], opts)).toEqual([]);
+        }
+        // On (and not given): the data as they are.
+        expect(applyReliability(structuredClone(before), true)).toEqual(before);
+        expect(applyContentOptions(before, { photos: true, attachments: true, notes: true, sources: true, reliability: true }).persons[JILMOVI_IDS.josef].researchOrigins)
+            .toEqual(before.persons[JILMOVI_IDS.josef].researchOrigins);
+    });
+});

@@ -6908,7 +6908,8 @@ class TreeRendererClass {
             treeHasSources: DataManager.derived('tree-has-sources', '', treeHasAnySource),
             mediaCounts: DataManager.derived('person-media-counts', '', personMediaCounts),
             reliability: getUI().reliabilityOptionsNow(),
-            settings: SettingsManager.getCardSignals(),
+            // A file that carries its facts' reliability shows the cards' marks, whatever the Settings say (spec 167 §4).
+            settings: DataManager.fileReliability() ? { ...SettingsManager.getCardSignals(), status: true } : SettingsManager.getCardSignals(),
             research: researchCardInfoNow(),
         };
     }

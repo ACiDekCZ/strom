@@ -14,6 +14,8 @@
 import { personMedia, personMediaCount } from './media.js';
 import { HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import { personSourceIds } from './model-values.js';
+import { OutputMarkOptions, reliabilityOptionsOf } from './reliability.js';
+import { treeHasAnySource } from './evidence-level.js';
 import { PrivacyMode } from './privacy.js';
 import { getStringsForLang, Language } from './strings.js';
 import { lifeYears, widenYearSpan, yearOf, type YearSpan } from './dates.js';
@@ -111,8 +113,16 @@ export interface PageSetOptions {
     sources?: boolean;
     /** The stories of persons and couples (default true). */
     stories?: boolean;
-    /** What the person pages carry (1102 §4.4, default all on); `sources` and `stories` here win over the fields above. */
+    /**
+     * What the person pages carry (1102 §4.4, default all on but `reliability`, off unless the caller gives the
+     * default of Settings, spec 167 §3); `sources` and `stories` here win over the fields above.
+     */
     groups?: Partial<PageSetGroups>;
+    /**
+     * How the facts' marks are worked out when the set has them (`groups.reliability`, spec 167 §3; the app's
+     * outputMarkOptionsNow); none: from the tree alone (no bridge, not the research's tree).
+     */
+    marks?: OutputMarkOptions;
     /** A timeline page for every line with a page (1102 §5, default false: the dialog's "Timelines", the window on). */
     timelines?: boolean;
     /**
@@ -161,9 +171,11 @@ export interface PageSetGroups {
     sources: boolean;
     materials: boolean;
     pdf: boolean;
+    /** Each fact's reliability mark on the person pages and the key on the introduction (spec 167 §3). */
+    reliability: boolean;
 }
 
-export const PAGE_SET_GROUP_KEYS: readonly (keyof PageSetGroups)[] = ['history', 'childEvents', 'stories', 'sources', 'materials', 'pdf'];
+export const PAGE_SET_GROUP_KEYS: readonly (keyof PageSetGroups)[] = ['history', 'childEvents', 'stories', 'sources', 'materials', 'pdf', 'reliability'];
 
 export interface PageSetContext {
     /** A reduced copy of an image for 'small' (made beforehand: the canvas is asynchronous). */
@@ -177,7 +189,9 @@ export interface PageSetContext {
 export interface PageSet {
     spec: BookSelectionSpec;
     options: Required<Pick<PageSetOptions, 'lang' | 'privacy' | 'families' | 'clips' | 'photos' | 'map' | 'sources' | 'stories' | 'timelines' | 'minimal' | 'houses'>> & { now: Date; groups: PageSetGroups }
-        & Pick<PageSetOptions, 'imageWait' | 'citationMain' | 'livingShown'>;
+        & Pick<PageSetOptions, 'imageWait' | 'citationMain' | 'livingShown'>
+        /** The facts' marks of the person pages (spec 167 §3); null: off, nothing of them anywhere in the set. */
+        & { marks: OutputMarkOptions | null };
     /** The research's history for the timelines (null: none). */
     history: { payload: HistoryPayload; env?: PersonHistoryEnv } | null;
     selection: Selection;
@@ -554,12 +568,14 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     const groups: PageSetGroups = {
         history: opts.groups?.history ?? true, childEvents: opts.groups?.childEvents ?? true, stories, sources,
         materials: opts.groups?.materials ?? true, pdf: opts.groups?.pdf ?? true,
+        // The facts' marks: the caller gives the default (Settings, the gift's choice); the module reads no setting.
+        reliability: opts.groups?.reliability ?? false,
     };
     const options: PageSet['options'] = {
         lang, privacy: opts.privacy ?? PERSON_PAGE_DEFAULT_PRIVACY, families: opts.families ?? 'pages',
         clips: opts.clips ?? 'full', photos: opts.photos ?? 'full', map: opts.map ?? true,
         sources, stories, groups, timelines: opts.timelines ?? false, minimal: opts.minimal ?? false, houses: opts.houses ?? 'pages',
-        now: opts.now ?? new Date(),
+        now: opts.now ?? new Date(), marks: null,
         ...(opts.imageWait ? { imageWait: opts.imageWait } : {}),
         ...(opts.citationMain ? { citationMain: true } : {}),
         ...(opts.livingShown ? { livingShown: opts.livingShown } : {}),
@@ -567,6 +583,10 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     // Ancestors without a depth: the dialog's default (§4.1).
     if (spec.kind === 'ancestors' && spec.generations == null) spec = { ...spec, generations: PAGE_SET_ANCESTOR_GENERATIONS };
     const prot = protectPersonPageTree(data, options.privacy, options.now, options.lang);
+    // The facts' marks over the protected tree (spec 167 §3), as the book works them out.
+    if (groups.reliability) {
+        options.marks = opts.marks ?? { ...reliabilityOptionsOf(prot.tree, false, false), treeHasSources: treeHasAnySource(prot.tree) };
+    }
     if (!options.stories) {
         // Without stories: the protected copy loses them (the tree itself is untouched).
         for (const [id, p] of Object.entries(prot.tree.persons)) if (p.story) prot.tree.persons[id as PersonId] = { ...p, story: undefined };

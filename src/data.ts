@@ -831,6 +831,17 @@ class DataManagerClass {
     }
 
     /**
+     * Each fact's reliability the open file carries (spec 167 §4, envelope `reliability`): while its tree is read
+     * from the file, the marks show by it (`researchTree`: the author's tree was a research's), whatever the
+     * reader's Settings say. Null: a file without it (older, or the choice off) or no file: Settings alone.
+     */
+    fileReliability(): { on: boolean; researchTree: boolean } | null {
+        if (!this.viewMode || this.currentTreeId !== null) return null;
+        const r = this.embeddedEnvelope?.reliability;
+        return r ? { on: true, researchTree: r.researchTree === true } : null;
+    }
+
+    /**
      * The person chose how names show in Settings (spec 166 C23): that field
      * follows Settings from now on in every tree, the open file's included.
      */

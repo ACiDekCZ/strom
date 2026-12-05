@@ -2534,6 +2534,18 @@ export interface EmbeddedDataEnvelope {
      * files): the reader's Settings.
      */
     names?: TreeNameDisplay;
+    /**
+     * Each fact's reliability goes with the file (spec 167 §4: Export › HTML's "Fact reliability", the gift):
+     * the file's tree shows its marks while it is read from the file, whatever the reader's Settings say.
+     * `researchTree`: the author's tree was a research's (its facts marked by the research's origin). Absent
+     * (an older file, or the choice off, whose data carry no reliability): as the reader's Settings say.
+     */
+    reliability?: EmbeddedReliability;
+}
+
+/** The envelope's reliability (EmbeddedDataEnvelope.reliability). */
+export interface EmbeddedReliability {
+    researchTree: boolean;
 }
 
 /** A tree's own default of how names show (spec 166 C23): what the author's file carried; a field absent is Settings'. */
