@@ -39,7 +39,7 @@ function person(id: PersonId, extra: Partial<Person> = {}): Person {
 function tree(extra: Partial<StromData> = {}): StromData {
     return {
         version: STROM_DATA_VERSION,
-        persons: { [KVETOSLAV]: person(KVETOSLAV, { birthPlace: 'Lhotka u Jinova', deathPlace: 'Horní Lhotice', events: [{ id: 'e1', type: 'residence', place: 'Jinov' }] }) },
+        persons: { [KVETOSLAV]: person(KVETOSLAV, { birthPlace: 'Lhotka u Jinova', deathPlace: 'Horní Lhotínek', events: [{ id: 'e1', type: 'residence', place: 'Jinov' }] }) },
         partnerships: {},
         ...extra,
     } as StromData;
@@ -122,7 +122,7 @@ describe('zero send: the app’s own bookkeeping of places is no change for the 
                 [LHOTKA]: { ...at, origin: 'pick', at: '2026-12-05' },
                 [JINOV]: { lat: 49.2, lon: 15.3 },
             },
-            placesMissed: { [placeKey('Horní Lhotice')]: { at: '2026-12-05', q: ['Lhotice'] } },
+            placesMissed: { [placeKey('Horní Lhotínek')]: { at: '2026-12-05', q: ['Lhotínek'] } },
         }));
         expect(diffOther(research, here)?.places).toEqual({ count: 0, items: [] });
         expect(contentFingerprint(here)).toBe(contentFingerprint(research));

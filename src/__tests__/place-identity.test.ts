@@ -26,7 +26,7 @@ describe('placeIdentity', () => {
         const data = tree({
             [k('Lhota')]: { ...at },
             [k('Lhotka')]: { ...at, origin: 'map' },
-            [k('Lhotice')]: { ...at, origin: 'pick', at: '2026-11-20' },
+            [k('Lhotínek')]: { ...at, origin: 'pick', at: '2026-11-20' },
             [k('Jinov')]: { ...at, origin: 'hand', at: '2026-10-01' },
             [k('Lhota 16')]: { ...at, byTown: 'Lhota' },
         });
@@ -36,7 +36,7 @@ describe('placeIdentity', () => {
         expect(placeIdentity(k('Lhotka'), { data })).toMatchObject({ state: 'placed', origin: 'map', located: true });
         expect(placeIdentity(k('Jinov'), { data })).toMatchObject({ state: 'placed', origin: 'hand', at: '2026-10-01' });
         // D1: a result of the map's search picked by a person.
-        expect(placeIdentity(k('Lhotice'), { data })).toMatchObject({ state: 'placed', origin: 'pick', at: '2026-11-20' });
+        expect(placeIdentity(k('Lhotínek'), { data })).toMatchObject({ state: 'placed', origin: 'pick', at: '2026-11-20' });
         expect(placeIdentity(k('Lhota 16'), { data })).toMatchObject({ state: 'town', town: 'Lhota', origin: 'unknown' });
     });
 
