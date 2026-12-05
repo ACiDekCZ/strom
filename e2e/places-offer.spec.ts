@@ -73,7 +73,10 @@ test.describe('the offer of the places not on the map after opening a research',
         await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
         await poll(page);
         await expect(offer(page)).toContainText('1 Ort nicht auf der Karte – in der Forschung suchen?');
-        await expect(offer(page).locator('.toast-action')).toHaveText('Suchen');
+        // The agent's work through the bridge: the AI badge alone (DEV mista-dohledani §4).
+        await expect(offer(page).locator('.toast-action')).toHaveAccessibleName('Suchen, KI');
+        await expect(offer(page).locator('.toast-action .research-ai-badge')).toHaveText('KI');
+        await expect(offer(page).locator('.toast-action .research-open-mark')).toHaveCount(0);
         await offer(page).locator('.toast-close').click();
         await expect(offer(page)).toHaveCount(0);
         await poll(page);

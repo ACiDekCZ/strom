@@ -1130,12 +1130,15 @@ export const placesManagerMethods = uiModule({
         const own = (sel: string): HTMLButtonElement | null => row?.querySelector<HTMLButtonElement>(`:scope > .place-line ${sel}`) ?? null;
         const why = own('.place-why-toggle');
         const change = own('.place-change');
-        if (mode === 'search' && change && !run && change.dataset.run) {
+        if (mode === 'search' && change && change.dataset.run) {
             const search = row?.querySelector<HTMLElement>('.place-search');
             const query = row?.querySelector<HTMLInputElement>('.place-query');
             if (search) search.hidden = false;
             query?.focus();
             query?.select();
+            // Find on the map runs from here; the focus stays in the row's query (the menu that asked is gone,
+            // and the consent, if asked, gives it back there).
+            if (run) change.click();
         } else if (mode === 'search') change?.click();
         else if (mode === 'why' && why && why.getAttribute('aria-expanded') !== 'true') why.click();
         row?.scrollIntoView({ block: 'center' });

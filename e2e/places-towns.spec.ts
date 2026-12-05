@@ -88,14 +88,6 @@ async function shown(page: Page, what: Locator): Promise<void> {
         return false;
     }, { timeout: 15_000, intervals: [20] }).toBe(true);
 }
-/** A search running (opened on a place without a location it searches at once): its waits pushed on the page's clock until it ends. */
-async function searched(page: Page): Promise<void> {
-    await expect.poll(async () => {
-        if (!await page.evaluate(() => (window.Strom.UI as unknown as { placeSearchBusy: boolean }).placeSearchBusy)) return true;
-        await page.clock.runFor(250);
-        return false;
-    }, { timeout: 15_000, intervals: [20] }).toBe(true);
-}
 const visibleSubKeys = (page: Page): Promise<string[]> => group(page).locator('.place-row-sub:visible')
     .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.key ?? ''));
 
@@ -156,13 +148,16 @@ test.describe('the Places dialog with towns and houses', () => {
     test('Find on the map: who searches, the town when the house is not found, the offer for the other numbers, one undo', async ({ page }) => {
         const asked = await stubGeocoder(page, { [TOWN]: [VILLAGE] });
         await seedTowns(page);
-        // Opened on a house of the group without a location: the group opens and the map searches at once (§4).
+        // Opened on a house of the group without a location: the group opens with the house's search; Search asks the map (§4).
         await open(page, key(`${TOWN} čp. 4`));
         const r = row(page, key(`${TOWN} čp. 4`));
         await expect(r.locator('.place-search')).toBeVisible();
         await expect(r.locator('.place-search-who')).toContainText('the entry in the tree does not change.');
         await expect(r.locator('.place-attach-note')).toHaveCount(0);
         await expect(r.locator('.place-query')).toHaveValue(`${TOWN} čp. 4`);
+        // Opened on it, the map was not asked yet.
+        expect(asked).toEqual([]);
+        await r.locator('.place-search-go').click();
 
         // Nothing under the whole name: the town is asked for and attached by the town.
         await shown(page, r.locator('.place-bytown'));
@@ -199,9 +194,7 @@ test.describe('the Places dialog with towns and houses', () => {
         await seedTowns(page);
         await open(page, key('Kopřivná čp. 7'));
         const r = row(page, key('Kopřivná čp. 7'));
-        // Opened on it, the map searched its whole name at once; then by hand under the town's name.
-        // (The map knows the town only from now on: the whole name found nothing, the search stays open.)
-        await searched(page);
+        // Opened on it, its search opens without asking the map; searched by hand under the town's name.
         answers['Kopřivná'] = [
             { lat: '49.3', lon: '16.2', display_name: 'Kopřivná, Okres Testov, Kraj Testov, Česko', addresstype: 'village' },
             { lat: '49.31', lon: '16.21', display_name: 'Kopřivná, Malá Strana, Okres Testov, Česko', addresstype: 'road' },

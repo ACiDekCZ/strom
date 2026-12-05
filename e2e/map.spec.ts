@@ -724,8 +724,8 @@ test('a hand search that finds nothing says so and keeps the place', async ({ pa
     await clearToasts(page);
     await page.getByRole('button', { name: 'Places', exact: true }).click();
     const row = page.locator('.place-row[data-key="lhota u nikde"]');
+    // The row's Find on the map asks the map at once (DEV mista-dohledani §4): the consent first.
     await row.getByRole('button', { name: 'Find on the map' }).click();
-    await row.locator('.place-search-go').click();
     await page.getByRole('button', { name: 'Look them up' }).click();
 
     await expect(row.getByText(/The map found nothing under Lhota u Nikde/)).toBeVisible({ timeout: 10000 });

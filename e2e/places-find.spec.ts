@@ -357,10 +357,8 @@ test.describe('Find on the map', () => {
             return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
         });
         await seed(page);
-        // Opened on the place: it searches at once (§4).
-        await openOn(page, 'Lhotínek');
-        const r = row(page, 'Lhotínek');
-        await answered(page);
+        // Opened on the place, its search opens; Search asks the map (§4).
+        const r = await search(page, 'Lhotínek');
         const failed = r.locator('.place-results .busy-msg.is-err[role="alert"]');
         await expect(failed.locator('.busy-msg__text')).toHaveText('The service is not available (network error).', SEARCH);
         await expect(r.locator('.place-empty')).toHaveCount(0);

@@ -3,10 +3,11 @@ import { fakeBridge, fakePlaces, openResearch, poll, researchGed, links, HEAD, U
 
 /**
  * The marks of the research's actions in the Places window (Milan, 2 Nov 2026):
- * the bridge's steps (Look up, Look up again, Check, the ⋯ menu) carry no mark
- * at all, no ◆; Run now opens the research's terminal where the agent works:
- * the AI badge and the terminal mark, no ↗ — in the context line and in the
- * toast of a refused step. Invented places and people (the Brindak family).
+ * the bridge's steps where the agent works (Look up, Check, the ⋯ menu) carry
+ * the AI badge alone (DEV mista-dohledani §4), no terminal mark and no ◆; Run
+ * now opens the research's terminal where the agent works: the AI badge and the
+ * terminal mark, no ↗ — in the heading of the research's turn and in the
+ * sentence of a refused step. Invented places and people (the Brindak family).
  */
 
 const RUN = `strom-research://places?tree=${UUID}&do=run`;
@@ -57,24 +58,24 @@ async function openPlaces(page: Page, b: FakeBridge): Promise<void> {
 test.describe('marks of the research actions in Places', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('the bridge\'s steps carry no mark; Run now carries AI and the terminal mark and opens the places link', async ({ page }) => {
+    test('the bridge\'s steps carry the AI badge alone; Run now carries AI and the terminal mark and opens the places link', async ({ page }) => {
         const b = await research(page);
         await openPlaces(page, b);
 
-        // Look up on a row and in the ⋯ menu: through the bridge, no ◆ and no mark.
+        // Look up on a row and in the ⋯ menu: the agent works through the bridge, the AI badge alone, no ◆ and no terminal mark.
         const look = row(page, 'horni lhota').locator('.place-look');
-        await expect(look).toHaveText('Look up in the research');
-        await expect(look.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
+        await expect(look).toHaveAccessibleName('Look up in the research, AI');
+        await expect(look.locator('.research-ai-badge')).toHaveText('AI');
+        await expect(look.locator('.research-open-mark')).toHaveCount(0);
         await modal(page).locator('.places-more-btn').click();
-        const titles = await modal(page).locator('.places-more-title').allTextContents();
-        expect(titles.length).toBeGreaterThan(1);
-        for (const t of titles) expect(t).not.toMatch(/◆|↗/);
+        const titles = modal(page).locator('.places-more-title');
+        expect(await titles.count()).toBeGreaterThan(1);
+        for (const t of await titles.allTextContents()) expect(t).not.toMatch(/◆|↗/);
+        await expect(titles.locator('.research-open-mark')).toHaveCount(0);
         await page.keyboard.press('Escape');
 
-        // Run now: the agent's session in the research's terminal.
-        const ctx = modal(page).locator('.places-context');
-        await expect(ctx).toHaveAttribute('data-context', 'queue');
-        const run = ctx.locator('.places-context-act');
+        // Run now, in the heading of the research's turn: the agent's session in the research's terminal.
+        const run = modal(page).locator('.places-turn[data-turn="research"] .places-turn-act[data-act="run"]');
         await expect(run.locator('.research-ai-badge')).toHaveText('AI');
         await expect(run.locator('.research-open-mark')).toHaveCount(1);
         await expect(run).not.toContainText('↗');

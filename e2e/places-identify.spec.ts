@@ -763,7 +763,8 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
         test('Not found by the map: kept after a reload of the page, to decide, its ways without the research', async ({ page }) => {
             const asked = await stubGeocoder(page, {});
             await ownTree(page, { c: { firstName: 'Yarek', lastName: 'Brindak', birthDate: '1870', birthPlace: 'Lhotka' } });
-            await page.evaluate(() => window.Strom.UI.showPlacesManager('lhotka', undefined, 'tree'));
+            // Find on the map from the place's menu: opened on the place, its search runs at once (§7).
+            await page.evaluate(() => window.Strom.UI.showPlacesManager('lhotka', undefined, 'tree', { run: true }));
             const r = row(page, 'Lhotka');
             const empty = r.locator('.place-empty');
             await expect(empty).toBeVisible({ timeout: 15_000 });
