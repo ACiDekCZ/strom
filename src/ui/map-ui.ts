@@ -24,7 +24,7 @@ import { SettingsManager } from '../settings.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { isConfirmedLocation, placeStateBadge, type PlaceIdentity } from '../place-identity.js';
 import { checkFindingText, placeFormerLine, placeLocationLabel } from '../places-dialog.js';
-import { mapBarState, mapBubbleResearch, type MapBarAction } from '../place-actions.js';
+import { mapBarState, mapBubbleResearch, mapPlacesToFind, type MapBarAction } from '../place-actions.js';
 import type { PlacesResearchAccess } from '../places-bridge.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { placeGeoHash } from '../place-records.js';
@@ -800,7 +800,7 @@ export const mapMethods = uiModule({
             const go = `onclick="window.Strom.UI.mapBarAction('${a}')"`;
             switch (a) {
                 // The map's own verb and mark (⌖): it finds, the research looks up (§4).
-                case 'geocode': return `<button type="button" class="map-status-find" ${go}><span aria-hidden="true">⌖</span> ${this.escapeHtml(strings.map.lookUp(missing.length))}</button>`;
+                case 'geocode': return `<button type="button" class="map-status-find" ${go}><span aria-hidden="true">⌖</span> ${this.escapeHtml(strings.map.lookUp(missing.length - input.missingTried))}</button>`;
                 // An agent's work asked through the bridge (queued, nothing runs yet): the AI badge alone.
                 case 'research': return `<button type="button" class="map-status-research" ${go}>${researchBridgeActionLabel(bar.after ? om.lookResearch(input.look) : om.lookResearchShort, 'places-queue')}</button>`;
                 case 'confirm': return `<button type="button" class="secondary map-status-confirm" ${go} title="${this.escapeHtml(om.confirmTitle)}"><span aria-hidden="true">?</span> ${this.escapeHtml(om.confirm(confirm))}</button>`;
@@ -2263,7 +2263,8 @@ export const mapMethods = uiModule({
     async startGeocoding(): Promise<void> {
         // View mode (spec 153 §6): no looking up of locations.
         if (!guardEdit('edit')) return;
-        const missing = this.mapMissingPlaces();
+        // Not the places the map did not find (D2): those are a person's or the research's step now.
+        const missing = mapPlacesToFind(this.mapMissingPlaces(), DataManager.getData().placesMissed);
         if (missing.length === 0 || this.mapGeocoding) return;
         if (!await this.confirmGeocoding(missing.length)) return;
         if (this.mapGeocoding) return;   // second click raced the consent dialog

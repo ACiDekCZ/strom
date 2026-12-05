@@ -41,6 +41,16 @@ export interface MapBarState {
 }
 
 /**
+ * The places the map's bulk "Find N places on the map" takes: those without a
+ * location the map has not looked up yet. One it did not find (D2, `placesMissed`)
+ * is a person's step (Search differently, Place by hand) or the research's, never
+ * asked again in bulk; N counts without it.
+ */
+export function mapPlacesToFind<T extends { key: string }>(missing: readonly T[], missed: Readonly<Record<string, unknown>> | undefined): T[] {
+    return missed ? missing.filter(p => !missed[p.key]) : [...missing];
+}
+
+/**
  * The bar's actions. Before the map's lookup: look them up on the map, in the
  * research (spec 058) and Places. After it, with places it did not find: Look
  * up in the research, "? N to confirm", Places. The research's step stands

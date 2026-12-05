@@ -41,6 +41,14 @@ describe('placeRowActions', () => {
         expect(placeRowActions(id('placed', { origin: 'research' }), { canResearch: true, hasGeo: false })).toEqual(['why', 'change', 'check']);
     });
 
+    it('a suspicious location a person placed, picked or decided: no Check in the research, as the bubble and the bulk step (canCheck)', () => {
+        for (const origin of ['hand', 'pick', 'decided'] as const) {
+            expect(placeRowActions(id('check', { origin }), res)).toEqual(['keep', 'change', 'why']);
+            expect(canCheck(id('check', { origin }))).toBe(false);
+        }
+        expect(placeRowActions(id('check', { origin: 'map' }), res)).toEqual(['keep', 'change', 'check', 'why']);
+    });
+
     it('what a selection or a step takes', () => {
         expect(['none', 'missed', 'undet', 'town', 'check'].every(s => canLookUp(id(s as PlaceIdentity['state'])))).toBe(true);
         expect(['queued', 'running', 'confirm', 'placed', 'verified'].some(s => canLookUp(id(s as PlaceIdentity['state'])))).toBe(false);

@@ -1202,7 +1202,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         researchText: 'Agent AI na komputerze znajdzie przodków w księgach metrykalnych i archiwach, odczyta skany, odnajdzie miejsca na mapie i sprawdzi dane z drzewa w źródłach.',
         linkedTitle: 'Badanie z tym drzewem',
         linkedText: (p: number, n: number) => `W drzewie ${pluralCategoryPl(p) === 'few' ? 'są' : 'jest'} ${nPl(p, 'miejsce', 'miejsca', 'miejsc')} bez położenia i ${nPl(n, 'osoba', 'osoby', 'osób')} z danymi z drzewa.`,
-        places: 'Odszukaj miejsca',
+        places: 'Ustal miejsca',
         verify: 'Sprawdź dane w źródłach',
         dataNote: 'Badania traktują dane z drzewa jako wskazówki: bez dowodu ze źródła ich nie nadpisują, a zmienione można przywrócić.',
         backLink: (prog: string) => `Z powrotem do ${prog}: eksport ze źródłami…`,

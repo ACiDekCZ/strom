@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapBarState, mapBubbleResearch, placeMenu, placeMenuBadge } from '../place-actions.js';
+import { mapBarState, mapBubbleResearch, mapPlacesToFind, placeMenu, placeMenuBadge } from '../place-actions.js';
 import type { PlaceIdentity, PlaceState } from '../place-identity.js';
 import { placeGeoHash } from '../place-records.js';
 import { strings } from '../strings.js';
@@ -51,6 +51,15 @@ describe('mapBarState', () => {
     it('after the lookup without a research: Places only', () => {
         expect(mapBarState({ shown: 14, missing: 4, missingTried: 4, access: 'none', confirm: 3, look: 4 }))
             .toEqual({ after: true, actions: ['places'] });
+    });
+});
+
+describe('mapPlacesToFind', () => {
+    it('the bulk "Find N places on the map" leaves out the places the map did not find (D2), N counts without them', () => {
+        const missing = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
+        expect(mapPlacesToFind(missing, undefined).map(p => p.key)).toEqual(['a', 'b', 'c']);
+        expect(mapPlacesToFind(missing, { b: { at: '2026-12-05' } }).map(p => p.key)).toEqual(['a', 'c']);
+        expect(mapPlacesToFind(missing, { a: {}, b: {}, c: {} })).toEqual([]);
     });
 });
 

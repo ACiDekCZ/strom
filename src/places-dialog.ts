@@ -51,12 +51,14 @@ export function placeRowActions(id: PlaceIdentity, ctx: RowActionContext): Place
         case 'running': return [];
         case 'confirm': return ['answer'];
         case 'undet': return res ? ['why', 'lookAgain', 'find', 'hand'] : ['why', 'find', 'hand'];
-        case 'check': return res ? ['keep', 'change', 'check', 'why'] : ['keep', 'change', 'why'];
+        // "Check in the research" only where the bubble and the bulk step take it (canCheck):
+        // never a location a person placed, picked or decided.
+        case 'check': return res && canCheck(id) ? ['keep', 'change', 'check', 'why'] : ['keep', 'change', 'why'];
         case 'town':
         case 'placed':
         case 'verified': {
             const out: PlaceRowAction[] = ['why', 'change'];
-            if (res && !isPersonOrigin(id.origin)) out.push('check');
+            if (res && canCheck(id)) out.push('check');
             if (ctx.hasGeo && !ctx.byTown) out.push('remove');
             return out;
         }
