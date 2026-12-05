@@ -168,7 +168,7 @@ describe('place research actions in a satellite window', () => {
             u.mapBarAction('research');
             expect(f.run).not.toHaveBeenCalled();
             expect(u.showToast).toHaveBeenCalledTimes(1);
-            expect(u.showToast).toHaveBeenCalledWith(strings.places.dialog.elsewhere, 8000);
+            expect(u.showToast).toHaveBeenCalledWith(strings.places.dialog.steps.away, 8000);
             expect(u.placesResearchContext().mainClosed).toBe(false);
         });
 

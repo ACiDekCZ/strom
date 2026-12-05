@@ -4745,11 +4745,10 @@ const stringsEN = {
         onMap: {
             notFound: (shown: number, missing: number) => `${strings.map.placeCount(shown)} on the map · ${missing} not found by the map`,
             lookResearch: (n: number) => `Look up in the research (${n})`,
-            lookResearchShort: 'In the research',
-            lookResearchTitle: 'Opens Places with the places without a location and the preview of looking them up in the research.',
+            lookResearchShort: 'Look up in the research',
             confirm: (n: number) => `${n} to confirm ›`,
             confirmTitle: 'Opens Waiting in the research panel.',
-            checkMark: (why: string) => `Check: ${why}`,
+            checkMark: (why: string) => `Suspicious location: ${why}`,
             whyHere: 'Why here ›',
             phoneCheck: 'Check in the research works on the computer with the research.',
             byTown: 'located by the town',
@@ -4763,7 +4762,6 @@ const stringsEN = {
         research: {
             look: 'Look up in the research',
             lookAgain: 'Look up again',
-            lookTitle: 'The research identifies the place from the records (parish, district, years). Runs with the next research run.',
             check: 'Check in the research',
             unqueue: 'Remove from the queue',
             runNow: 'Run now',
@@ -4787,8 +4785,6 @@ const stringsEN = {
             errFailed: 'Queueing did not go through.',
             errChanged: 'The place changed meanwhile; the list is refreshed.',
             errUndoLater: 'Undo is no longer possible: the places changed since.',
-            onComputer: 'Look up and check go on the computer with the research.',
-            oldResearch: 'This version of the research does not look up places yet.',
         },
         waiting: {
             title: 'Awaiting action · Places',
@@ -4912,11 +4908,8 @@ const stringsEN = {
             bulkNote: 'Nothing runs or costs anything now. The research shows a cost estimate in its terminal before a run. Queuing can be undone.',
             bulkLookGo: (n: number) => `Queue ${nEn(n, 'place', 'places')}`,
             bulkCheckGo: (n: number) => `Queue ${nEn(n, 'location', 'locations')}`,
-            ctxConfirm: 'Candidates with a map are in Waiting; they can be answered from a phone too.',
             openWaiting: (n: number) => `Handle in Waiting (${n}) ›`,
-            elsewhere: 'Look up and check work in the research on the computer where it runs. Place states come here with the tree.',
             mainClosed: 'Research actions go through the main window of the app; the main window is not open now.',
-            phoneLine: 'Look up and check work on the computer with the research. Questions about places can be answered here too, in Waiting.',
             answer: 'Answer in Waiting ›',
             why: 'Why here',
             hide: 'Hide',
@@ -5027,7 +5020,7 @@ const stringsEN = {
         outScope: 'no person on the map yet',
         noCoords: (place: string) => `${place} – no position on the map`,
         noPlace: (name: string) => `${name} – no place`,
-        locate: 'Find position',
+        locate: 'Open in Places',
         fit: 'Fit all places',
         zoomIn: 'Zoom in',
         zoomOut: 'Zoom out',
@@ -5049,9 +5042,15 @@ const stringsEN = {
         offline: 'No internet, so the map picture cannot load. Coordinates already found stay in the tree.',
         missing: (shown: number, missing: number) =>
             shown > 0
-                ? `${strings.map.placeCount(shown)} on the map, ${missing} without coordinates.`
-                : `${strings.map.placeCount(missing)} with no coordinates yet.`,
-        lookUp: (count: number) => `Look up ${strings.map.placeCount(count)}`,
+                ? `${strings.map.placeCount(shown)} on the map, ${missing} without a location.`
+                : `${strings.map.placeCount(missing)} without a location yet.`,
+        lookUp: (count: number) => `Find ${strings.map.placeCount(count)} on the map`,
+        barSub: 'The map searches at once and free, the research when it runs.',
+        barSubAway: 'The research looks up on the computer where it runs.',
+        legendConfirmed: 'confirmed location',
+        legendUnconfirmed: 'picked by the map itself',
+        legendCheck: 'suspicious',
+        legendLabel: 'Points on the map',
         placeCount: (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`,
         managePlaces: 'Places',
         allPlaced: (count: number) => `${strings.map.placeCount(count)} on the map.`,
@@ -5084,16 +5083,18 @@ const stringsEN = {
         searchLabel: 'Search for this place under another name',
         searching: 'Searching…',
         matched: (label: string) => label ? `Matched to ${label}` : 'Matched',
-        geocodingTitle: 'Looking up places…',
+        geocodingTitle: 'Finding places on the map…',
         done: (found: number) => `${strings.map.placeCount(found)} placed on the map.`,
         doneWithMisses: (found: number, missed: number) =>
             `${strings.map.placeCount(found)} placed. ${missed} could not be found — check the spelling, or add the country.`,
-        consentTitle: 'Look up coordinates online?',
-        consentBody: (count: number, service: string) =>
-            `To draw the map, ${count} place ${count === 1 ? 'name' : 'names'} (for example "Prague") will be sent to ${service}. `
-            + 'Nothing else leaves the app — no names, dates or relations of anyone in the tree. '
-            + 'The coordinates are saved into the tree, so each place is looked up only once and the map works offline afterwards.',
-        consentConfirm: 'Look them up',
+        consentTitle: 'Find places on the map online?',
+        consentBody: (count: number, research: boolean) =>
+            `The OpenStreetMap map (the Nominatim service) gets ${count} place ${count === 1 ? 'name' : 'names'} (for example "Prague") and searches by them only – at once and free. `
+            + 'Nothing else leaves the app – no names, dates or relations of anyone in the tree. '
+            + 'The locations are saved into the tree as “Map (OpenStreetMap)”, so each place is searched only once and the map works offline afterwards. '
+            + (research ? 'What the map does not find, or finds more than once, the research or a person decides.'
+                : 'What the map does not find, or finds more than once, a person picks or places by hand.'),
+        consentConfirm: 'Find on the map',
         settingLabel: 'Look up places online',
         settingHint: 'Allows the map to send place names to a geocoding service. Coordinates already found stay in the tree.',
         tilesNotice: 'The map background is drawn from openstreetmap.org — loading it tells that server which area is being viewed, nothing more. The family data stays in the app.',
@@ -5129,13 +5130,18 @@ const stringsEN = {
         byTownShort: (town: string) => `located by the town of ${town}`,
         byTown: (town: string) => `Located by the town of ${town}`,
         nearestTown: 'Several towns have this name; the one nearest the tree’s other places was chosen.',
-        geocodeDone: (found: number, byTown: number, notFound: number) => {
+        geocodeDone: (found: number, byTown: number, notFound: number, multi = 0) => {
+            const several = multi <= 0 ? ''
+                : multi === found ? ` and picked ${found === 1 ? 'it' : 'them'} from several towns of the same name`
+                : `, ${multi} of them from several towns of the same name`;
             const head = found > 0
-                ? `Found ${nEn(found, 'place', 'places')}${byTown > 0 ? `, ${byTown} of them by town` : ''}.`
+                ? `The map found ${nEn(found, 'place', 'places')}${several}${byTown > 0 ? `, ${byTown} of them by town` : ''}.`
                 : '';
-            const miss = notFound > 0 ? `${nEn(notFound, 'place', 'places')} not found.` : '';
-            return [head, miss].filter(Boolean).join(' ') || 'Found 0 places.';
+            const miss = notFound <= 0 ? '' : found > 0 ? `It did not find ${nEn(notFound, 'place', 'places')}.`
+                : `The map did not find ${nEn(notFound, 'place', 'places')}.`;
+            return [head, miss].filter(Boolean).join(' ') || 'The map found 0 places.';
         },
+        geocodeCheck: 'Review ›',
         searchUnder: 'Search under a name the map knows',
         attachedByTown: (place: string) => `Location attached to ${place}, by town.`,
         useForOthers: (town: string, n: number) => `Use for the other house numbers in ${town} too (${n})`,
@@ -19158,11 +19164,10 @@ const stringsCZ: StringsType = {
         onMap: {
             notFound: (shown: number, missing: number) => `${strings.map.placeCount(shown)} na mapě · ${missing} mapa nenašla`,
             lookResearch: (n: number) => `Dohledat ve výzkumu (${n})`,
-            lookResearchShort: 'Ve výzkumu',
-            lookResearchTitle: 'Otevře Místa s místy bez polohy a náhledem dohledání ve výzkumu.',
+            lookResearchShort: 'Dohledat ve výzkumu',
             confirm: (n: number) => `${n} k potvrzení ›`,
             confirmTitle: 'Otevře Čeká v panelu výzkumu.',
-            checkMark: (why: string) => `Ověřit: ${why}`,
+            checkMark: (why: string) => `Podezřelá poloha: ${why}`,
             whyHere: 'Proč tady ›',
             phoneCheck: 'Prověřit ve výzkumu jde na počítači s výzkumem.',
             byTown: 'poloha podle obce',
@@ -19176,7 +19181,6 @@ const stringsCZ: StringsType = {
         research: {
             look: 'Dohledat ve výzkumu',
             lookAgain: 'Dohledat znovu',
-            lookTitle: 'Výzkum ztotožní místo z kontextu záznamů (fara, okres, roky). Běží při nejbližším běhu výzkumu.',
             check: 'Prověřit ve výzkumu',
             unqueue: 'Zrušit zařazení',
             runNow: 'Spustit teď',
@@ -19200,8 +19204,6 @@ const stringsCZ: StringsType = {
             errFailed: 'Zařazení se nepovedlo.',
             errChanged: 'Místo se mezitím změnilo, seznam je obnovený.',
             errUndoLater: 'Vrátit už nejde: místa se mezitím změnila.',
-            onComputer: 'Dohledání a prověření jde na počítači s výzkumem.',
-            oldResearch: 'Tato verze výzkumu místa ještě nedohledává.',
         },
         waiting: {
             title: 'Čeká na vyřízení · Místa',
@@ -19325,11 +19327,8 @@ const stringsCZ: StringsType = {
             bulkNote: 'Nic se nespouští ani neplatí hned. Výzkum ukáže odhad ceny ve svém terminálu před během. Zařazení jde vrátit.',
             bulkLookGo: (n: number) => `Zařadit ${nCs(n, 'místo', 'místa', 'míst')}`,
             bulkCheckGo: (n: number) => `Zařadit ${nCs(n, 'polohu', 'polohy', 'poloh')}`,
-            ctxConfirm: 'Kandidáti s mapou jsou v Čeká, odpovědět jde i z telefonu.',
             openWaiting: (n: number) => `Vyřídit v Čeká (${n}) ›`,
-            elsewhere: 'Dohledat a prověřit jde ve výzkumu na počítači, kde běží. Stav míst se sem přenáší se stromem.',
             mainClosed: 'Akce výzkumu jdou přes hlavní okno aplikace; hlavní okno teď není otevřené.',
-            phoneLine: 'Dohledat a prověřit jde na počítači s výzkumem. Na otázky k místům jde odpovědět i odsud, v Čeká.',
             answer: 'Odpovědět v Čeká ›',
             why: 'Proč tady',
             hide: 'Skrýt',
@@ -19440,7 +19439,7 @@ const stringsCZ: StringsType = {
         outScope: 'zatím bez osoby na mapě',
         noCoords: (place: string) => `${place} – bez polohy na mapě`,
         noPlace: (name: string) => `${name} – bez místa`,
-        locate: 'Dohledat polohu',
+        locate: 'Otevřít v Místech',
         fit: 'Zobrazit všechna místa',
         zoomIn: 'Přiblížit',
         zoomOut: 'Oddálit',
@@ -19462,9 +19461,15 @@ const stringsCZ: StringsType = {
         offline: 'Bez internetu se mapový podklad nenačte. Už dohledané souřadnice zůstávají ve stromu.',
         missing: (shown: number, missing: number) =>
             shown > 0
-                ? `${strings.map.placeCount(shown)} na mapě, ${missing} bez souřadnic.`
-                : `${strings.map.placeCount(missing)} zatím bez souřadnic.`,
-        lookUp: (count: number) => `Dohledat ${strings.map.placeCount(count)}`,
+                ? `${strings.map.placeCount(shown)} na mapě, ${missing} bez polohy.`
+                : `${strings.map.placeCount(missing)} zatím bez polohy.`,
+        lookUp: (count: number) => `Najít ${strings.map.placeCount(count)} na mapě`,
+        barSub: 'Mapa hledá hned a zdarma, výzkum při svém běhu.',
+        barSubAway: 'Výzkum dohledává na počítači, kde běží.',
+        legendConfirmed: 'potvrzená poloha',
+        legendUnconfirmed: 'vybrala mapa sama',
+        legendCheck: 'podezřelá',
+        legendLabel: 'Body na mapě',
         placeCount: (count: number) =>
             `${count} ${plural('cs', count, 'místo', 'místa', 'míst')}`,
         managePlaces: 'Místa',
@@ -19498,16 +19503,18 @@ const stringsCZ: StringsType = {
         searchLabel: 'Najít toto místo pod jiným názvem',
         searching: 'Hledá se…',
         matched: (label: string) => label ? `Napárováno na ${label}` : 'Napárováno',
-        geocodingTitle: 'Dohledávají se místa…',
+        geocodingTitle: 'Mapa hledá místa…',
         done: (found: number) => `Na mapě je ${strings.map.placeCount(found)}.`,
         doneWithMisses: (found: number, missed: number) =>
             `Na mapě je ${strings.map.placeCount(found)}. ${missed} se nepodařilo najít — pomůže opravit zápis nebo doplnit zemi.`,
-        consentTitle: 'Dohledat souřadnice online?',
-        consentBody: (count: number, service: string) =>
-            `Pro vykreslení mapy se do služby ${service} odešle ${count} ${plural('cs', count, 'název místa', 'názvy míst', 'názvů míst')} (například „Praha“). `
-            + 'Nic jiného aplikaci neopustí — žádná jména, data ani vztahy z rodokmenu. '
-            + 'Souřadnice se uloží do stromu, takže se každé místo dohledává jen jednou a mapa pak funguje i offline.',
-        consentConfirm: 'Dohledat',
+        consentTitle: 'Najít místa na mapě online?',
+        consentBody: (count: number, research: boolean) =>
+            `Mapa OpenStreetMap (služba Nominatim) dostane ${count} ${plural('cs', count, 'název místa', 'názvy míst', 'názvů míst')} (například „Praha“) a hledá jen podle nich – hned a zdarma. `
+            + 'Nic jiného aplikaci neopustí – žádná jména, data ani vztahy z rodokmenu. '
+            + 'Polohy se uloží do stromu jako „Mapa (OpenStreetMap)“, takže se každé místo hledá jen jednou a mapa pak funguje i offline. '
+            + (research ? 'Co mapa nenajde nebo najde víckrát, rozhodne výzkum nebo člověk.'
+                : 'Co mapa nenajde nebo najde víckrát, vybere nebo umístí člověk.'),
+        consentConfirm: 'Najít na mapě',
         settingLabel: 'Dohledávat místa online',
         settingHint: 'Umožní mapě odesílat názvy míst do geokódovací služby. Už dohledané souřadnice zůstávají ve stromu.',
         tilesNotice: 'Podklad mapy se načítá z openstreetmap.org — načtení tomuto serveru prozradí jen to, jaká oblast se prohlíží, nic víc. Data rodiny zůstávají v aplikaci.',
@@ -19543,13 +19550,18 @@ const stringsCZ: StringsType = {
         byTownShort: (town: string) => `poloha podle obce ${town}`,
         byTown: (town: string) => `Poloha podle obce ${town}`,
         nearestTown: 'Obec toho jména je víckrát; vybrána ta nejblíž ostatním místům stromu.',
-        geocodeDone: (found: number, byTown: number, notFound: number) => {
+        geocodeDone: (found: number, byTown: number, notFound: number, multi = 0) => {
+            const several = multi <= 0 ? ''
+                : multi === found ? ` a vybrala ${found === 1 ? 'ho' : 'je'} z více obcí stejného jména`
+                : `, ${multi} z nich z více obcí stejného jména`;
             const head = found > 0
-                ? `${plural('cs', found, 'Nalezeno', 'Nalezena', 'Nalezeno')} ${nCs(found, 'místo', 'místa', 'míst')}${byTown > 0 ? `, z toho ${byTown} podle obce` : ''}.`
+                ? `Mapa našla ${nCs(found, 'místo', 'místa', 'míst')}${several}${byTown > 0 ? `, z toho ${byTown} podle obce` : ''}.`
                 : '';
-            const miss = notFound > 0 ? `${nCs(notFound, 'místo se nenašlo', 'místa se nenašla', 'míst se nenašlo')}.` : '';
-            return [head, miss].filter(Boolean).join(' ') || 'Nalezeno 0 míst.';
+            const miss = notFound <= 0 ? '' : found > 0 ? `${nCs(notFound, 'místo', 'místa', 'míst')} nenašla.`
+                : `Mapa nenašla ${nCs(notFound, 'místo', 'místa', 'míst')}.`;
+            return [head, miss].filter(Boolean).join(' ') || 'Mapa našla 0 míst.';
         },
+        geocodeCheck: 'Zkontrolovat ›',
         searchUnder: 'Hledat pod názvem, který mapa zná',
         attachedByTown: (place: string) => `Poloha připojena k ${place}, podle obce.`,
         useForOthers: (town: string, n: number) => `Použít i pro další čísla domů v ${town} (${n})`,
@@ -33230,11 +33242,10 @@ const stringsDE: StringsType = {
         onMap: {
             notFound: (shown: number, missing: number) => `${strings.map.placeCount(shown)} auf der Karte · ${missing} nicht gefunden`,
             lookResearch: (n: number) => `In der Forschung suchen (${n})`,
-            lookResearchShort: 'In der Forschung',
-            lookResearchTitle: 'Öffnet Orte mit den Orten ohne Lage und der Vorschau der Suche in der Forschung.',
+            lookResearchShort: 'In der Forschung suchen',
             confirm: (n: number) => `${n} zu bestätigen ›`,
             confirmTitle: 'Öffnet Offen im Forschungsbereich.',
-            checkMark: (why: string) => `Prüfen: ${why}`,
+            checkMark: (why: string) => `Verdächtige Position: ${why}`,
             whyHere: 'Warum hier ›',
             phoneCheck: 'In der Forschung prüfen geht am Computer mit der Forschung.',
             byTown: 'Lage nach dem Ort',
@@ -33248,7 +33259,6 @@ const stringsDE: StringsType = {
         research: {
             look: 'In der Forschung suchen',
             lookAgain: 'Erneut suchen',
-            lookTitle: 'Die Forschung bestimmt den Ort aus den Einträgen (Pfarrei, Bezirk, Jahre). Läuft beim nächsten Forschungslauf.',
             check: 'In der Forschung prüfen',
             unqueue: 'Aus der Warteschlange nehmen',
             runNow: 'Jetzt starten',
@@ -33272,8 +33282,6 @@ const stringsDE: StringsType = {
             errFailed: 'Vormerken hat nicht geklappt.',
             errChanged: 'Der Ort hat sich inzwischen geändert; die Liste ist neu geladen.',
             errUndoLater: 'Rückgängig geht nicht mehr: die Orte haben sich inzwischen geändert.',
-            onComputer: 'Suchen und Prüfen gehen am Computer mit der Forschung.',
-            oldResearch: 'Diese Version der Forschung sucht noch keine Orte.',
         },
         waiting: {
             title: 'Wartet auf Bearbeitung · Orte',
@@ -33397,11 +33405,8 @@ const stringsDE: StringsType = {
             bulkNote: 'Jetzt startet und kostet nichts. Die Forschung zeigt vor dem Lauf eine Kostenschätzung im Terminal. Rückgängig möglich.',
             bulkLookGo: (n: number) => `${nDe(n, 'Ort', 'Orte')} vormerken`,
             bulkCheckGo: (n: number) => `${nDe(n, 'Lage', 'Lagen')} vormerken`,
-            ctxConfirm: 'Kandidaten mit Karte stehen in Offen; Antwort geht auch am Telefon.',
             openWaiting: (n: number) => `In Offen erledigen (${n}) ›`,
-            elsewhere: 'Suchen und prüfen geht in der Forschung auf dem Computer, wo sie läuft. Der Stand der Orte kommt mit dem Stammbaum hierher.',
             mainClosed: 'Aktionen der Forschung laufen über das Hauptfenster der App; das Hauptfenster ist gerade nicht geöffnet.',
-            phoneLine: 'Suchen und prüfen geht am Computer mit der Forschung. Fragen zu Orten lassen sich auch hier beantworten, in Offen.',
             answer: 'In Offen antworten ›',
             why: 'Warum hier',
             hide: 'Ausblenden',
@@ -33512,7 +33517,7 @@ const stringsDE: StringsType = {
         outScope: 'noch ohne Person auf der Karte',
         noCoords: (place: string) => `${place} – ohne Position auf der Karte`,
         noPlace: (name: string) => `${name} – ohne Ort`,
-        locate: 'Position suchen',
+        locate: 'In Orte öffnen',
         fit: 'Alle Orte einpassen',
         zoomIn: 'Vergrößern',
         zoomOut: 'Verkleinern',
@@ -33534,9 +33539,15 @@ const stringsDE: StringsType = {
         offline: 'Kein Internet, daher kann das Kartenbild nicht geladen werden. Die bereits vorhandenen Koordinaten bleiben im Stammbaum.',
         missing: (shown: number, missing: number) =>
             shown > 0
-                ? `${strings.map.placeCount(shown)} auf der Karte, ${missing} ohne Koordinaten.`
-                : `${strings.map.placeCount(missing)} noch ohne Koordinaten.`,
-        lookUp: (count: number) => `${strings.map.placeCount(count)} nachschlagen`,
+                ? `${strings.map.placeCount(shown)} auf der Karte, ${missing} ohne Position.`
+                : `${strings.map.placeCount(missing)} noch ohne Position.`,
+        lookUp: (count: number) => `${strings.map.placeCount(count)} auf der Karte finden`,
+        barSub: 'Die Karte sucht sofort und kostenlos, die Forschung bei ihrem Lauf.',
+        barSubAway: 'Die Forschung sucht auf dem Computer, auf dem sie läuft.',
+        legendConfirmed: 'bestätigte Position',
+        legendUnconfirmed: 'von der Karte selbst gewählt',
+        legendCheck: 'verdächtig',
+        legendLabel: 'Punkte auf der Karte',
         placeCount: (count: number) => `${count} ${count === 1 ? 'Ort' : 'Orte'}`,
         managePlaces: 'Orte',
         allPlaced: (count: number) => `${strings.map.placeCount(count)} auf der Karte.`,
@@ -33569,16 +33580,18 @@ const stringsDE: StringsType = {
         searchLabel: 'Diesen Ort unter einem anderen Namen suchen',
         searching: 'Suche läuft…',
         matched: (label: string) => label ? `Zugeordnet zu ${label}` : 'Zugeordnet',
-        geocodingTitle: 'Orte werden nachgeschlagen…',
+        geocodingTitle: 'Die Karte sucht Orte…',
         done: (found: number) => `${strings.map.placeCount(found)} auf der Karte platziert.`,
         doneWithMisses: (found: number, missed: number) =>
             `${strings.map.placeCount(found)} platziert. ${missed} konnten nicht gefunden werden — Schreibweise prüfen oder das Land hinzufügen.`,
-        consentTitle: 'Koordinaten online nachschlagen?',
-        consentBody: (count: number, service: string) =>
-            `Um die Karte zu zeichnen, ${count === 1 ? 'wird 1 Ortsname' : `werden ${count} Ortsnamen`} (zum Beispiel „Prag“) an ${service} gesendet. `
-            + 'Sonst verlässt nichts die App — keine Namen, Daten oder Verwandtschaften der Familie. '
-            + 'Die Koordinaten werden im Stammbaum gespeichert, sodass jeder Ort nur einmal nachgeschlagen wird und die Karte danach offline funktioniert.',
-        consentConfirm: 'Nachschlagen',
+        consentTitle: 'Orte online auf der Karte finden?',
+        consentBody: (count: number, research: boolean) =>
+            `Die Karte OpenStreetMap (Dienst Nominatim) erhält ${count === 1 ? '1 Ortsnamen' : `${count} Ortsnamen`} (zum Beispiel „Prag“) und sucht nur danach – sofort und kostenlos. `
+            + 'Sonst verlässt nichts die App – keine Namen, Daten oder Verwandtschaften der Familie. '
+            + 'Die Positionen werden im Stammbaum als „Karte (OpenStreetMap)“ gespeichert, sodass jeder Ort nur einmal gesucht wird und die Karte danach offline funktioniert. '
+            + (research ? 'Was die Karte nicht oder mehrfach findet, entscheidet die Forschung oder ein Mensch.'
+                : 'Was die Karte nicht oder mehrfach findet, wählt ein Mensch aus oder setzt es von Hand.'),
+        consentConfirm: 'Auf der Karte finden',
         settingLabel: 'Orte online nachschlagen',
         settingHint: 'Erlaubt der Karte, Ortsnamen an einen Geocoding-Dienst zu senden. Bereits gefundene Koordinaten bleiben im Stammbaum.',
         tilesNotice: 'Der Kartenhintergrund stammt von openstreetmap.org — beim Laden erfährt dieser Server, welcher Bereich gerade angezeigt wird, mehr nicht. Die Familiendaten bleiben in der App.',
@@ -33614,13 +33627,18 @@ const stringsDE: StringsType = {
         byTownShort: (town: string) => `Lage nach dem Ort ${town}`,
         byTown: (town: string) => `Lage nach dem Ort ${town}`,
         nearestTown: 'Mehrere Orte tragen diesen Namen; gewählt wurde der, der den übrigen Orten des Stammbaums am nächsten liegt.',
-        geocodeDone: (found: number, byTown: number, notFound: number) => {
+        geocodeDone: (found: number, byTown: number, notFound: number, multi = 0) => {
+            const several = multi <= 0 ? ''
+                : multi === found ? ` und ${found === 1 ? 'ihn' : 'sie'} unter mehreren gleichnamigen Orten gewählt`
+                : `, ${multi} davon unter mehreren gleichnamigen Orten gewählt`;
             const head = found > 0
-                ? `${nDe(found, 'Ort', 'Orte')} gefunden${byTown > 0 ? `, davon ${byTown} nach dem Ort` : ''}.`
+                ? `Die Karte hat ${nDe(found, 'Ort', 'Orte')} gefunden${several}${byTown > 0 ? `, davon ${byTown} nach dem Ort` : ''}.`
                 : '';
-            const miss = notFound > 0 ? `${nDe(notFound, 'Ort', 'Orte')} nicht gefunden.` : '';
-            return [head, miss].filter(Boolean).join(' ') || '0 Orte gefunden.';
+            const miss = notFound <= 0 ? '' : found > 0 ? `${nDe(notFound, 'Ort', 'Orte')} hat sie nicht gefunden.`
+                : `Die Karte hat ${nDe(notFound, 'Ort', 'Orte')} nicht gefunden.`;
+            return [head, miss].filter(Boolean).join(' ') || 'Die Karte hat 0 Orte gefunden.';
         },
+        geocodeCheck: 'Prüfen ›',
         searchUnder: 'Unter einem Namen suchen, den die Karte kennt',
         attachedByTown: (place: string) => `Lage an ${place} angehängt, nach dem Ort.`,
         useForOthers: (town: string, n: number) => `Auch für die übrigen Hausnummern in ${town} verwenden (${n})`,

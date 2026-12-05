@@ -6,8 +6,10 @@
  * Pure: the UI (ui/map-ui.ts, ui/person-modal.ts) draws what these say.
  */
 
-import type { PlaceIdentity } from './place-identity.js';
+import { placeSureText, type PlaceIdentity } from './place-identity.js';
 import type { PlacesResearchAccess } from './places-bridge.js';
+import type { Language } from './strings.js';
+import type { PlaceGeo } from './types.js';
 import { canCheck, hasWhyHere } from './places-dialog.js';
 
 // ==================== MAP BAR ====================
@@ -63,21 +65,27 @@ export interface MapBubbleResearch {
     check: boolean;
     /** Check in the research. */
     checkResearch: boolean;
-    /** "Why here ›" (a place the research identified). */
+    /** "Why here ›": every located place, whoever gave the location (§6). */
     whyHere: boolean;
+    /**
+     * The sentence of how sure the location is, by its source (§1, §6); null for the research's own
+     * locations (the caller says the research's why) and for a place without a location.
+     */
+    sure: string | null;
     /** "Check in the research works on the computer with the research." instead of the step. */
     note: boolean;
 }
 
-/** What the bubble of a located place adds to its people (§7). */
-export function mapBubbleResearch(id: PlaceIdentity, access: PlacesResearchAccess): MapBubbleResearch {
+/** What the bubble of a located place adds to its people (§7); `geo`: its location in the tree (a kept check). */
+export function mapBubbleResearch(id: PlaceIdentity, access: PlacesResearchAccess, lang: Language, geo?: PlaceGeo): MapBubbleResearch {
     const check = id.state === 'check';
     // Check: a check mark, or a location the map's own lookup found.
     const offers = canCheck(id) && (check || id.origin === 'map');
     return {
         check,
         checkResearch: offers && access === 'ok',
-        whyHere: id.origin === 'research' && hasWhyHere(id),
+        whyHere: id.located && hasWhyHere(id),
+        sure: placeSureText(id, lang, geo),
         note: offers && access !== 'ok' && access !== 'none',
     };
 }

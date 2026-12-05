@@ -231,12 +231,11 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         },
         onMap: {
             notFound: (shown: number, missing: number) => `${placeCountPl(shown)} na mapie · mapa nie znalazła ${missing}`,
-            lookResearch: (n: number) => `Odszukaj w badaniu (${n})`,
-            lookResearchShort: 'W badaniu',
-            lookResearchTitle: 'Otwiera Miejsca z miejscami bez położenia i podglądem wyszukiwania w badaniu.',
+            lookResearch: (n: number) => `Ustal w badaniu (${n})`,
+            lookResearchShort: 'Ustal w badaniu',
             confirm: (n: number) => `${n} do potwierdzenia ›`,
             confirmTitle: 'Otwiera zakładkę Czeka w panelu badania.',
-            checkMark: (why: string) => `Do sprawdzenia: ${why}`,
+            checkMark: (why: string) => `Podejrzane położenie: ${why}`,
             whyHere: 'Dlaczego tutaj ›',
             phoneCheck: 'Sprawdzenie w badaniu działa na komputerze z badaniem.',
             byTown: 'położenie według miejscowości',
@@ -250,7 +249,6 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         research: {
             look: 'Ustal w badaniu',
             lookAgain: 'Ustal ponownie',
-            lookTitle: 'Badanie identyfikuje miejsce z kontekstu zapisów (parafia, powiat, lata). Działa przy najbliższym uruchomieniu badania.',
             check: 'Sprawdź w badaniu',
             unqueue: 'Usuń z kolejki',
             runNow: 'Uruchom teraz',
@@ -274,8 +272,6 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             errFailed: 'Nie udało się dodać do kolejki.',
             errChanged: 'Miejsce zmieniło się w międzyczasie; lista została odświeżona.',
             errUndoLater: 'Cofnięcie nie jest już możliwe: miejsca zmieniły się w międzyczasie.',
-            onComputer: 'Odszukanie i sprawdzenie działa na komputerze z badaniem.',
-            oldResearch: 'Ta wersja badania jeszcze nie wyszukuje miejsc.',
         },
         waiting: {
             title: 'Czeka na załatwienie · Miejsca',
@@ -399,11 +395,8 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             bulkNote: 'Nic nie uruchamia się ani nie kosztuje od razu. Badanie pokaże szacunkowy koszt w swoim terminalu przed uruchomieniem. Dodanie do kolejki można cofnąć.',
             bulkLookGo: (n: number) => `Dodaj do kolejki ${nPl(n, 'miejsce', 'miejsca', 'miejsc')}`,
             bulkCheckGo: (n: number) => `Dodaj do kolejki ${nPl(n, 'położenie', 'położenia', 'położeń')}`,
-            ctxConfirm: 'Kandydaci z mapą są w zakładce Czeka; odpowiedzieć można też z telefonu.',
             openWaiting: (n: number) => `Rozstrzygnij w zakładce Czeka (${n}) ›`,
-            elsewhere: 'Odszukać i sprawdzić można w badaniu na komputerze, na którym jest uruchomione. Stan miejsc przenosi się tutaj razem z drzewem.',
             mainClosed: 'Działania badania idą przez okno główne aplikacji; okno główne nie jest teraz otwarte.',
-            phoneLine: 'Odszukać i sprawdzić można na komputerze z badaniem. Na pytania o miejsca można odpowiedzieć także tutaj, w zakładce Czeka.',
             answer: 'Odpowiedz w zakładce Czeka ›',
             why: 'Dlaczego tutaj',
             hide: 'Ukryj',
@@ -514,7 +507,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         outScope: 'na razie bez osoby na mapie',
         noCoords: (place: string) => `${place} – bez położenia na mapie`,
         noPlace: (name: string) => `${name} – bez miejsca`,
-        locate: 'Wyszukać położenie',
+        locate: 'Otwórz w Miejscach',
         fit: 'Pokaż wszystkie miejsca',
         zoomIn: 'Przybliż',
         zoomOut: 'Oddal',
@@ -536,9 +529,15 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         offline: 'Bez internetu podkład mapy się nie wczyta. Odszukane już współrzędne zostają w drzewie.',
         missing: (shown: number, missing: number) =>
             shown > 0
-                ? `${placeCountPl(shown)} na mapie, ${missing} bez współrzędnych.`
-                : `${placeCountPl(missing)} na razie bez współrzędnych.`,
-        lookUp: (count: number) => `Odszukaj ${placeCountPl(count)}`,
+                ? `${placeCountPl(shown)} na mapie, ${missing} bez położenia.`
+                : `${placeCountPl(missing)} na razie bez położenia.`,
+        lookUp: (count: number) => `Znajdź ${placeCountPl(count)} na mapie`,
+        barSub: 'Mapa szuka od razu i za darmo, badanie przy swoim uruchomieniu.',
+        barSubAway: 'Badanie ustala miejsca na komputerze, na którym działa.',
+        legendConfirmed: 'potwierdzone położenie',
+        legendUnconfirmed: 'wybrała sama mapa',
+        legendCheck: 'podejrzane',
+        legendLabel: 'Punkty na mapie',
         placeCount: placeCountPl,
         managePlaces: 'Miejsca',
         allPlaced: (count: number) => `${placeCountPl(count)} na mapie.`,
@@ -571,16 +570,18 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         searchLabel: 'Znajdź to miejsce pod inną nazwą',
         searching: 'Wyszukiwanie…',
         matched: (label: string) => label ? `Dopasowano do ${label}` : 'Dopasowano',
-        geocodingTitle: 'Wyszukiwanie miejsc…',
+        geocodingTitle: 'Mapa szuka miejsc…',
         done: (found: number) => `Na mapie: ${placeCountPl(found)}.`,
         doneWithMisses: (found: number, missed: number) =>
             `Na mapie: ${placeCountPl(found)}. Nie udało się znaleźć: ${missed} – pomoże poprawienie zapisu lub dodanie kraju.`,
-        consentTitle: 'Odszukać współrzędne online?',
-        consentBody: (count: number, service: string) =>
-            `Do narysowania mapy usługa ${service} otrzyma ${count} ${plPl(count, 'nazwę miejsca', 'nazwy miejsc', 'nazw miejsc')} (na przykład „Kraków”). `
+        consentTitle: 'Znaleźć miejsca na mapie online?',
+        consentBody: (count: number, research: boolean) =>
+            `Mapa OpenStreetMap (usługa Nominatim) otrzyma ${count} ${plPl(count, 'nazwę miejsca', 'nazwy miejsc', 'nazw miejsc')} (na przykład „Kraków”) i szuka tylko według nich – od razu i za darmo. `
             + 'Nic innego nie opuszcza aplikacji – żadne imiona, daty ani relacje z drzewa. '
-            + 'Współrzędne zapisują się w drzewie, więc każde miejsce jest wyszukiwane tylko raz, a mapa działa potem także offline.',
-        consentConfirm: 'Odszukaj',
+            + 'Położenia zapisują się w drzewie jako „Mapa (OpenStreetMap)”, więc każde miejsce jest wyszukiwane tylko raz, a mapa działa potem także offline. '
+            + (research ? 'Czego mapa nie znajdzie albo znajdzie kilka razy, rozstrzygnie badanie albo człowiek.'
+                : 'Czego mapa nie znajdzie albo znajdzie kilka razy, wybierze lub umieści ręcznie człowiek.'),
+        consentConfirm: 'Znajdź na mapie',
         settingLabel: 'Wyszukiwanie miejsc online',
         settingHint: 'Pozwala mapie wysyłać nazwy miejsc do usługi geokodowania. Odszukane już współrzędne zostają w drzewie.',
         tilesNotice: 'Podkład mapy wczytuje się z openstreetmap.org – wczytanie zdradza temu serwerowi tylko to, jaki obszar jest oglądany, nic więcej. Dane rodziny zostają w aplikacji.',
@@ -616,13 +617,18 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         byTownShort: (town: string) => `położenie według miejscowości ${town}`,
         byTown: (town: string) => `Położenie według miejscowości ${town}`,
         nearestTown: 'Miejscowość o tej nazwie występuje kilka razy; wybrano tę najbliższą innym miejscom drzewa.',
-        geocodeDone: (found: number, byTown: number, notFound: number) => {
+        geocodeDone: (found: number, byTown: number, notFound: number, multi = 0) => {
+            const several = multi <= 0 ? ''
+                : multi === found ? ' i wybrała spośród kilku miejscowości o tej samej nazwie'
+                : `, ${multi} z nich spośród kilku miejscowości o tej samej nazwie`;
             const head = found > 0
-                ? `Znaleziono ${nPl(found, 'miejsce', 'miejsca', 'miejsc')}${byTown > 0 ? `, w tym ${byTown} według miejscowości` : ''}.`
+                ? `Mapa znalazła ${nPl(found, 'miejsce', 'miejsca', 'miejsc')}${several}${byTown > 0 ? `, w tym ${byTown} według miejscowości` : ''}.`
                 : '';
-            const miss = notFound > 0 ? `Nie znaleziono: ${nPl(notFound, 'miejsce', 'miejsca', 'miejsc')}.` : '';
-            return [head, miss].filter(Boolean).join(' ') || 'Znaleziono 0 miejsc.';
+            const miss = notFound <= 0 ? '' : found > 0 ? `Nie znalazła: ${nPl(notFound, 'miejsce', 'miejsca', 'miejsc')}.`
+                : `Mapa nie znalazła: ${nPl(notFound, 'miejsce', 'miejsca', 'miejsc')}.`;
+            return [head, miss].filter(Boolean).join(' ') || 'Mapa znalazła 0 miejsc.';
         },
+        geocodeCheck: 'Sprawdź ›',
         searchUnder: 'Szukaj pod nazwą znaną mapie',
         attachedByTown: (place: string) => `Położenie dołączono do miejsca ${place}, według miejscowości.`,
         useForOthers: (town: string, n: number) => `Użyj też dla innych numerów domów w miejscowości ${town} (${n})`,

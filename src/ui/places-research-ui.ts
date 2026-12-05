@@ -83,9 +83,10 @@ export const placesResearchMethods = uiModule({
     placesResearchNote(access: PlacesResearchAccess): string {
         const d = strings.places.dialog;
         switch (access) {
-            case 'elsewhere': return this.placesResearchContext().mainClosed ? d.mainClosed : d.elsewhere;
-            case 'phone': return d.phoneLine;
-            case 'old': return strings.places.research.oldResearch;
+            // One sentence for another computer and a phone (§9), as the steps of Places say it.
+            case 'elsewhere': return this.placesResearchContext().mainClosed ? d.mainClosed : d.steps.away;
+            case 'phone': return d.steps.away;
+            case 'old': return d.steps.old;
             default: return '';
         }
     },

@@ -29,7 +29,7 @@ import { FollowTarget, leadFirst } from '../live-follow-targets.js';
 import { GeoPoint, WorkPlace, mapTrailDots, mapTrailLines, workPlaceId } from '../live-follow-map.js';
 import { getFollowTrail } from '../live-follow-prefs.js';
 import { uiModule } from './module.js';
-import { researchBridgeAgentLabel } from './research-open-mark.js';
+import { researchBridgeActionLabel } from './research-open-mark.js';
 import { liveSession, timeEl } from './research-ui.js';
 import {
     currentFollowTargets, currentWorkPlaces, followBusy, followMapPaused, followNumbered, followTiming, followTone, followTrail,
@@ -293,7 +293,7 @@ export const mapFollowMethods = uiModule({
         const access = readOnly ? 'none' : this.placesResearchContext().stepAccess;
         const keys = missing.flatMap(({ place }) => place.kind === 'noCoords' && place.key ? [place.key] : []);
         const ids = access !== 'none' && keys.length ? this.placeIdentitiesNow(keys) : null;
-        const lookable = (key: string): boolean => { const st = ids?.get(key)?.state; return st === 'none' || st === 'undet'; };
+        const lookable = (key: string): boolean => { const st = ids?.get(key)?.state; return st === 'none' || st === 'missed' || st === 'undet'; };
         const html = missing.map(({ target, place }) => {
             const name = place.kind === 'noPlace' ? personName(target.personId) : place.name;
             const full = place.kind === 'noPlace' ? m.noPlace(name) : m.noCoords(name);
@@ -304,7 +304,7 @@ export const mapFollowMethods = uiModule({
                 + `<span class="map-follow-notice-text"><b>${esc(name)}</b>${esc(rest)}</span>`
                 + (known ? `<button type="button" class="map-follow-locate" data-key="${esc(known)}">${esc(m.locate)}</button>` : '')
                 + (known && lookable(known)
-                    ? `<button type="button" class="map-follow-research" data-key="${esc(known)}" title="${esc(strings.places.research.lookTitle)}">${researchBridgeAgentLabel(strings.places.research.look)}</button>`
+                    ? `<button type="button" class="map-follow-research" data-key="${esc(known)}">${researchBridgeActionLabel(strings.places.research.look, 'places-queue')}</button>`
                     : '')
                 + '</div>';
         }).join('');

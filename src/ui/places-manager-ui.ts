@@ -41,7 +41,7 @@ import { scopePersonIds as mapScopePersonIds } from '../view-scope.js';
 import { selectionIds } from './view-selection-ui.js';
 import {
     placeStateBadge, placeStateMatches, placeStateRank, placeStateSummary, placeSureText, placeTurn,
-    type PlaceIdentity, type PlaceTurn,
+    type PlaceIdentity, type PlaceStateFilter, type PlaceTurn,
 } from '../place-identity.js';
 import {
     checkFindingText, formatYearSpan, hasWhyHere, languageName, placeFormerLine, placeLocationLabel, placeRowActions, placeYearSpans,
@@ -177,6 +177,7 @@ export const placesManagerMethods = uiModule({
      * @param scope which places to list, when the caller knows better
      * @param opts.keepFilter a redraw: keep the search, the state chip, the selection and the opened groups
      * @param opts.unplaced open with the "No location" chip on
+     * @param opts.filter open with this chip on (the map's "Review ›": what is to decide)
      * @param opts.focus what opens at `focusKey`: its search (default), its "Why here", or just the row
      *
      * Opened from the map it follows the map's scope, shown over its list and
@@ -184,7 +185,7 @@ export const placesManagerMethods = uiModule({
      * would mean nothing, so it covers the whole tree.
      */
     showPlacesManager(focusKey?: string, parentDialogId?: string, scope?: MapScope,
-        opts: { keepFilter?: boolean; unplaced?: boolean; focus?: PlaceFocus; run?: boolean } = {}): void {
+        opts: { keepFilter?: boolean; unplaced?: boolean; filter?: PlaceStateFilter; focus?: PlaceFocus; run?: boolean } = {}): void {
         // View mode (spec 153 §6): Places is not offered.
         if (!guardEdit('edit')) return;
         // Opened from the map (it follows the map's scope), the dialog shows that scope and changes it;
@@ -203,7 +204,7 @@ export const placesManagerMethods = uiModule({
         managerGroups = this.placesDialogGroups(managerPlaces);
         // A fresh open starts with the whole list; a redraw (a rename, a pin) keeps the search.
         if (!opts.keepFilter) {
-            this.placesFilter = { query: '', state: opts.unplaced ? 'none' : 'all' };
+            this.placesFilter = { query: '', state: opts.filter ?? (opts.unplaced ? 'none' : 'all') };
             this.placesSort = SettingsManager.getPlacesSort();
             expandedTowns = new Set();
             allShownTowns = new Set();
@@ -219,6 +220,9 @@ export const placesManagerMethods = uiModule({
         if (!managerCanResearch) resetPlacesView();
         this.computePlaceIdentities(managerPlaces.keys());
         const summary = placeStateSummary(this.placesCountedIds());
+        // The places without a location after the map's search are a person's to decide (not found by the map, D2):
+        // "No location" opens where they are.
+        if (!opts.keepFilter && opts.unplaced && !opts.filter && !summary.none && summary.decide) this.placesFilter.state = 'decide';
         // A chip with nothing left to show (the last place looked up) lets the whole list back.
         if (this.placesFilter.state !== 'all' && !summary[this.placesFilter.state]) this.placesFilter.state = 'all';
         const f = this.placesFilter;

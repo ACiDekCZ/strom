@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { mapBarState, mapBubbleResearch, placeMenu, placeMenuBadge } from '../place-actions.js';
 import type { PlaceIdentity, PlaceState } from '../place-identity.js';
+import { placeGeoHash } from '../place-records.js';
+import { strings } from '../strings.js';
 
 const id = (state: PlaceState, extra: Partial<PlaceIdentity> = {}): PlaceIdentity =>
     ({ state, located: ['placed', 'verified', 'check', 'town'].includes(state), ...extra });
@@ -53,29 +55,39 @@ describe('mapBarState', () => {
 });
 
 describe('mapBubbleResearch', () => {
-    it('a check mark: the block, ◆ Check with the research here', () => {
-        expect(mapBubbleResearch(id('check', { origin: 'research' }), 'ok'))
-            .toEqual({ check: true, checkResearch: true, whyHere: true, note: false });
-        expect(mapBubbleResearch(id('check', { origin: 'map' }), 'phone'))
-            .toEqual({ check: true, checkResearch: false, whyHere: false, note: true });
+    const geo = { lat: 49.6, lon: 15.4, label: 'Lhota' };
+
+    it('a check mark: the block, Check in the research with the research here; Why here › for every source', () => {
+        expect(mapBubbleResearch(id('check', { origin: 'research' }), 'ok', 'en'))
+            .toEqual({ check: true, checkResearch: true, whyHere: true, note: false, sure: null });
+        expect(mapBubbleResearch(id('check', { origin: 'map' }), 'phone', 'en'))
+            .toEqual({ check: true, checkResearch: false, whyHere: true, note: true, sure: strings.places.sure.map });
     });
 
     it('a check mark on a place placed by hand: Keep and Change only', () => {
-        expect(mapBubbleResearch(id('check', { origin: 'hand' }), 'ok'))
-            .toEqual({ check: true, checkResearch: false, whyHere: false, note: false });
+        expect(mapBubbleResearch(id('check', { origin: 'hand' }), 'ok', 'en'))
+            .toMatchObject({ check: true, checkResearch: false, whyHere: true, note: false });
     });
 
-    it('the map placed it: ◆ Check in the research', () => {
-        expect(mapBubbleResearch(id('placed', { origin: 'map' }), 'ok').checkResearch).toBe(true);
-        expect(mapBubbleResearch(id('placed', { origin: 'map' }), 'none'))
-            .toEqual({ check: false, checkResearch: false, whyHere: false, note: false });
+    it('the map placed it: Check in the research', () => {
+        expect(mapBubbleResearch(id('placed', { origin: 'map' }), 'ok', 'en').checkResearch).toBe(true);
+        expect(mapBubbleResearch(id('placed', { origin: 'map' }), 'none', 'en'))
+            .toEqual({ check: false, checkResearch: false, whyHere: true, note: false, sure: strings.places.sure.map });
     });
 
-    it('the research placed it: Why here, no ◆', () => {
-        expect(mapBubbleResearch(id('verified', { origin: 'research' }), 'ok'))
-            .toEqual({ check: false, checkResearch: false, whyHere: true, note: false });
-        expect(mapBubbleResearch(id('placed', { origin: 'hand' }), 'ok'))
-            .toEqual({ check: false, checkResearch: false, whyHere: false, note: false });
+    it('the research placed it: Why here with its own why (no sentence of the source), no Check', () => {
+        expect(mapBubbleResearch(id('verified', { origin: 'research' }), 'ok', 'en'))
+            .toEqual({ check: false, checkResearch: false, whyHere: true, note: false, sure: null });
+        expect(mapBubbleResearch(id('placed', { origin: 'hand', at: '2026-11-12' }), 'ok', 'en'))
+            .toEqual({ check: false, checkResearch: false, whyHere: true, note: false, sure: strings.places.sure.hand('12 Nov 2026') });
+    });
+
+    it('how sure, for every source (§6): picked, decided, unknown; Keep of a check confirms the map\'s own', () => {
+        expect(mapBubbleResearch(id('placed', { origin: 'pick', at: '2026-11-20' }), 'ok', 'en').sure).toBe(strings.places.sure.pick('20 Nov 2026'));
+        expect(mapBubbleResearch(id('placed', { origin: 'decided' }), 'ok', 'en').sure).toBe(strings.places.sure.decided);
+        expect(mapBubbleResearch(id('placed', { origin: 'unknown' }), 'ok', 'en').sure).toBe(strings.places.sure.unknown);
+        expect(mapBubbleResearch(id('placed', { origin: 'map', keptAt: placeGeoHash(geo) }), 'ok', 'en', geo).sure).toBe(strings.places.sure.kept);
+        expect(mapBubbleResearch(id('none'), 'ok', 'en')).toMatchObject({ whyHere: false, sure: null });
     });
 });
 
