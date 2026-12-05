@@ -2,6 +2,16 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.37.0
+
+*This version is in preparation; this section grows with every test version.*
+
+- **Large trees start faster**: a family tree of many thousands of people opens and redraws sooner, as what a drawing needs from the whole tree is worked out only once.
+- **Readable names on the Timeline**: the name column is as wide as the names need; a long name first shortens its titles and given names, then goes on two lines, and the surname is never cut. On a phone the years stand under the name, and a finger held on a name shows the whole name. The poster's name column fits the longest name.
+- **Where a location comes from**: each place on the map says who gave its location – *Map (OpenStreetMap)*, *Picked from the map*, *Placed by hand* or the research – and how sure it is. Points the map picked by itself without anyone confirming them are drawn as outlines.
+- **Not found by the map**: a place the map did not find is remembered in the tree, also after a reload, so it is not searched again; it is forgotten once the place gets a location or a new name. Only the coordinates go to the research.
+- **Places by whose turn it is**: *Places…* groups the places into *Waiting for a decision*, *Waiting for the research*, *Not looked up* and *Done*, shows the steps a place takes onto the map (the map, the research, a person) and has one verb for each way. Opening a place only opens its search; only *Find on the map* asks the map.
+
 ## 3.36.0
 
 *Released 4 December 2026.*

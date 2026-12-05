@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.37.0
+
+*Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
+
+- **Rychlejší start velkých stromů**: rodokmen o mnoha tisících osob se otevře a překreslí dřív, protože co kreslení potřebuje z celého stromu, se spočítá jen jednou.
+- **Čitelná jména na časové ose**: sloupec jmen je tak široký, jak jména potřebují; dlouhé jméno nejdřív zkrátí tituly a křestní jména, pak přejde na dva řádky a příjmení se nikdy neusekne. Na telefonu jsou roky pod jménem a podržený prst na jménu ukáže celé jméno. Sloupec jmen na plakátu se vejde i na nejdelší jméno.
+- **Odkud poloha je**: každé místo na mapě říká, kdo jeho polohu dal – *Mapa (OpenStreetMap)*, *Vybráno z mapy*, *Umístěno ručně* nebo výzkum – a jak je jistá. Body, které mapa vybrala sama a nikdo je nepotvrdil, jsou jen obrysem.
+- **Mapa nenašla**: místo, které mapa nenašla, si strom pamatuje i po novém načtení, takže se nehledá znovu; zapomene ho, až místo dostane polohu nebo nový název. Do výzkumu jdou jen souřadnice.
+- **Místa podle toho, kdo je na tahu**: *Místa…* seskupí místa na *Čeká na rozhodnutí*, *Čeká na výzkum*, *Nehledáno* a *Hotovo*, ukážou kroky, jimiž se místo dostane na mapu (mapa, výzkum, člověk), a pro každou cestu mají jedno sloveso. Otevření místa jen otevře jeho hledání; mapy se ptá jen *Najít na mapě*.
+
 ## 3.36.0
 
 *Vydáno 4. prosince 2026.*

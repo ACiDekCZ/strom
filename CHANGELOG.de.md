@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.37.0
+
+*Diese Version ist in Vorbereitung; dieser Abschnitt wächst mit jeder Testversion.*
+
+- **Große Stammbäume starten schneller**: ein Stammbaum mit vielen tausend Personen öffnet und zeichnet sich früher, da das, was eine Zeichnung aus dem ganzen Stammbaum braucht, nur einmal ermittelt wird.
+- **Lesbare Namen in der Zeitleiste**: die Namensspalte ist so breit, wie die Namen es brauchen; ein langer Name kürzt erst Titel und Vornamen, geht dann auf zwei Zeilen, und der Nachname wird nie abgeschnitten. Am Telefon stehen die Jahre unter dem Namen, und ein auf dem Namen gehaltener Finger zeigt den ganzen Namen. Die Namensspalte des Plakats fasst auch den längsten Namen.
+- **Woher eine Position stammt**: jeder Ort auf der Karte sagt, wer seine Position gab – *Karte (OpenStreetMap)*, *Aus der Karte gewählt*, *Von Hand gesetzt* oder die Forschung – und wie sicher sie ist. Punkte, die die Karte selbst gewählt und niemand bestätigt hat, sind nur umrissen.
+- **Von der Karte nicht gefunden**: einen Ort, den die Karte nicht fand, merkt sich der Stammbaum auch nach dem Neuladen, sodass er nicht erneut gesucht wird; vergessen wird er, sobald der Ort eine Position oder einen neuen Namen bekommt. In die Forschung gehen nur die Koordinaten.
+- **Orte danach, wer am Zug ist**: *Orte…* gruppiert die Orte in *Wartet auf Entscheidung*, *Wartet auf die Forschung*, *Nicht gesucht* und *Erledigt*, zeigt die Schritte, über die ein Ort auf die Karte kommt (die Karte, die Forschung, ein Mensch), und hat für jeden Weg ein Verb. Das Öffnen eines Ortes öffnet nur seine Suche; nur *Auf der Karte finden* fragt die Karte.
+
 ## 3.36.0
 
 *Veröffentlicht am 4. Dezember 2026.*

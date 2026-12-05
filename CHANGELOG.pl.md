@@ -4,6 +4,16 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.37.0
+
+*Ta wersja jest w przygotowaniu; ta sekcja rośnie z każdą wersją testową.*
+
+- **Duże drzewa startują szybciej**: drzewo z wieloma tysiącami osób otwiera się i przerysowuje szybciej, bo to, czego rysunek potrzebuje z całego drzewa, wylicza się tylko raz.
+- **Czytelne imiona na osi czasu**: kolumna imion jest tak szeroka, jak potrzebują imiona; długie imię najpierw skraca tytuły i imiona, potem przechodzi na dwa wiersze, a nazwisko nigdy nie jest ucinane. Na telefonie lata stoją pod imieniem, a przytrzymany palec na imieniu pokazuje całe imię. Kolumna imion na plakacie mieści najdłuższe imię.
+- **Skąd pochodzi położenie**: każde miejsce na mapie mówi, kto podał jego położenie – *Mapa (OpenStreetMap)*, *Wybrano z mapy*, *Umieszczono ręcznie* lub badanie – i na ile jest pewne. Punkty, które mapa wybrała sama i nikt ich nie potwierdził, są tylko obrysem.
+- **Mapa nie znalazła**: miejsce, którego mapa nie znalazła, drzewo pamięta także po ponownym wczytaniu, więc nie jest szukane znowu; zapomina je, gdy miejsce dostanie położenie lub nową nazwę. Do badania trafiają tylko współrzędne.
+- **Miejsca według tego, czyja kolej**: *Miejsca…* grupują miejsca na *Czeka na decyzję*, *Czeka na badanie*, *Nie szukano* i *Gotowe*, pokazują kroki, którymi miejsce trafia na mapę (mapa, badanie, człowiek), i mają jeden czasownik dla każdej drogi. Otwarcie miejsca otwiera tylko jego wyszukiwanie; mapę pyta tylko *Znajdź na mapie*.
+
 ## 3.36.0
 
 *Wydano 4 grudnia 2026.*
