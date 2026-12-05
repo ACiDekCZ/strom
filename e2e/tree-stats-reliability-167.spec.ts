@@ -15,9 +15,13 @@ import { join } from 'node:path';
 import { openApp } from './helpers.js';
 
 /** Screenshots of the look check go to the package's folder (never test-results/, wiped at a run's start). */
-const SHOTS = join(homedir(), 'Projects/strom-dirigent/prace/1205-app-167-u2/snimky');
+const SHOTS = join(homedir(), 'Projects/strom-dirigent/prace/1205-app-167-opravy/snimky');
 
-async function seedJilmovi(page: Page, name: string, focus = 'josef'): Promise<void> {
+/**
+ * `proven`: Václav's birth proven by two readers (the key's longest words, finding 3 of the check of 167 U2);
+ * `living`: his daughter Žaneta (* 1988) with a proven birth, a living person the outputs protect (finding 2).
+ */
+async function seedJilmovi(page: Page, name: string, focus = 'josef', opts: { proven?: boolean; living?: boolean } = {}): Promise<void> {
     const P = (id: string, firstName: string, lastName: string, gender: string, extra: Record<string, unknown> = {}) =>
         ({ id, firstName, lastName, gender, isPlaceholder: false, parentIds: [], childIds: [], partnerships: [], ...extra });
     const persons = {
@@ -29,7 +33,17 @@ async function seedJilmovi(page: Page, name: string, focus = 'josef'): Promise<v
             birthDate: '1881-07-30', birthPlace: 'Lipnovice', deathDate: '1950-01-12', deathPlace: 'Bělokamen čp. 16',
             partnerships: ['u1'], childIds: ['vaclav'], birthSourceIds: ['s1'],
         }),
-        vaclav: P('vaclav', 'Václav', 'Kedlubna', 'male', { birthDate: '1904', deathDate: '1980', parentIds: ['josef', 'bozena'] }),
+        vaclav: P('vaclav', 'Václav', 'Kedlubna', 'male', {
+            birthDate: '1904', deathDate: '1980', parentIds: ['josef', 'bozena'],
+            ...(opts.proven ? { birthStatus: 'proven', researchVerify: { birth: { checked: { result: 'proven', readers: 2, date: '2026-11-20' } } } } : {}),
+            ...(opts.living ? { childIds: ['zaneta'] } : {}),
+        }),
+        ...(opts.living ? {
+            zaneta: P('zaneta', 'Žaneta', 'Kedlubnová', 'female', {
+                birthDate: '1988-04-01', birthPlace: 'Lipnovice', parentIds: ['vaclav'], birthStatus: 'proven', nameStatus: 'proven',
+                confirmed: { birth: { at: '2026-11-01', value: '1988-04-01' } },
+            }),
+        } : {}),
     };
     const partnerships = {
         u1: { id: 'u1', person1Id: 'josef', person2Id: 'bozena', childIds: ['vaclav'], status: 'married', startDate: '1903-02-08', startPlace: 'Lipnovice', sourceIds: ['s2'] },
@@ -209,6 +223,58 @@ test.describe('Statistics: how the facts are backed, the look (spec 167 §7)', (
                     await expect(page.locator('.stv-sheet .stv-sheet-row[data-topic="reliability"]')).toBeVisible();
                     await page.screenshot({ path: join(SHOTS, `stats-de-${w}x${h}-${theme}-tema.png`) });
                 }
+            });
+        }
+    }
+});
+
+test.describe('Statistics: how the facts are backed, the fixes of the check of 167 U2', () => {
+    test('a protected living person: the window counts what its CSV and the book count, and says who it left out (finding 2)', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openApp(page);
+        await seedJilmovi(page, 'Jilmovi', 'josef', { living: true });
+        // The outputs protect the living (Initials).
+        await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('initials'));
+        const win = await openReliability(page);
+        // Žaneta's name and birth are not counted: the 10 facts of the three who died.
+        await expect(win.locator('.stv-total')).toHaveText(/^10 facts in total · 3 people/);
+        await expect(win.locator('.stv-rel-sum')).toHaveText('Of 10 facts, 3 have a source (30 %); a person confirmed 0.');
+        await expect.poll(() => levels(win)).toEqual(['none:no source=7', 'cited:backed by sources=3']);
+        await expect(win.locator('.stv-note')).toContainText('Living people not counted: 1 · Initials');
+        expect(await win.locator('.stv-opts .sel-opt[data-fact]').evaluateAll(b => b.map(x => x.querySelector('.stv-seg-n')?.textContent)))
+            .toEqual(['10', '3', '3', '3', '1']);
+        const [download] = await Promise.all([page.waitForEvent('download'), win.locator('.stv-btn[data-stv="export"]').click()]);
+        const lines = readFileSync(await download.path(), 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+        expect(lines[1]).toContain('Living people not counted: 1');
+        expect(lines).toContain('No source;7;70.0');
+        expect(lines).toContain('Backed by sources;3;30.0');
+        expect(lines.at(-1)).toMatch(/;10;$/);
+        // "Full details": everybody counted, no line.
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#tree-stats-modal')).toHaveCount(0);
+        await page.evaluate(() => window.Strom.SettingsManager.setOutputPrivacy('full'));
+        const all = await openReliability(page);
+        await expect(all.locator('.stv-total')).toHaveText(/^12 facts in total · 4 people/);
+        await expect(all.locator('.stv-note')).not.toContainText('Living people not counted');
+    });
+
+    const LANGS = ['en', 'de'] as const;
+    for (const lang of LANGS) {
+        for (const [w, h] of [[1440, 900], [1024, 768]] as const) {
+            test(`${lang}, ${w}×${h}: the key's words whole where there is room (finding 3)`, async ({ page }) => {
+                await page.setViewportSize({ width: w, height: h });
+                await openApp(page);
+                await seedJilmovi(page, 'Kedlubnovi a Bramborníkovi z Bělokamene', 'josef', { proven: true });
+                await page.evaluate(l => window.Strom.UI.setLanguage(l as never), lang);
+                const win = await openReliability(page);
+                await expect(win.locator('.stv-vbody .stv-row')).toHaveCount(3);
+                await expect(win.locator('.stv-rel-mark [data-fact-status="proven"][data-dots="2"]')).toBeVisible();
+                const cut = await win.locator('.stv-rel-txt').evaluateAll(els => els
+                    .filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+                    .map(e => `${e.textContent}: ${e.scrollWidth}×${e.scrollHeight} > ${e.clientWidth}×${e.clientHeight}`));
+                expect(cut).toEqual([]);
+                expect(await layoutProblems(page)).toEqual([]);
+                await page.screenshot({ path: join(SHOTS, `stats-rel-${lang}-${w}x${h}.png`) });
             });
         }
     }

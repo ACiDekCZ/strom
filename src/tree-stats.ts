@@ -34,7 +34,7 @@ import type { KnownStreets } from './streets.js';
 import { foldText } from './ui/table-view/table-filter.js';
 import { tableCsvField } from './ui/table-view/table-export.js';
 import {
-    FACT_MARK_KEYS, reliabilityCounts, reliabilityOptionsOf, type FactMarkKey, type OutputMarkOptions, type ReliabilityFactKind,
+    FACT_MARK_KEYS, reliabilityCounts, reliabilityOptionsOf, reliabilityScope, type FactMarkKey, type OutputMarkOptions, type ReliabilityFactKind,
 } from './reliability.js';
 import { treeHasAnySource } from './evidence-level.js';
 
@@ -152,7 +152,11 @@ export interface StatsTable {
     /** Houses (spec 030 §15): the house one family held longest, and how many houses with history somebody married into. */
     houses?: HouseStats;
     /** How the facts are backed (spec 167 §6): units are facts; of them those citing a source, those a person confirmed, the open conflicts. */
-    reliability?: { sourced: number; human: number; conflicts: number };
+    /**
+     * How the facts are backed: the cited and the confirmed facts, the open conflicts, the people counted and the
+     * protected living of the scope left out of the counts (ctx.protectedIds, spec 167 §6).
+     */
+    reliability?: { sourced: number; human: number; conflicts: number; people: number; protectedLeft: number };
 }
 
 export interface HouseStats {
@@ -192,10 +196,16 @@ export interface StatsContext {
      * that is not a research's (the origin of an imported file, citations in a tree without one).
      */
     marks?: OutputMarkOptions;
+    /**
+     * The living the outputs protect (Settings › Outputs' mode; none under "Full details"): the reliability counts
+     * leave them and their unions out, as the book and the CSV do (spec 167 §6, reliabilityScope). Read once, when
+     * the topic is first counted.
+     */
+    protectedIds?: () => ReadonlySet<PersonId>;
 }
 
 /** The context of a tree: its place groups, streets and whether it has a hierarchy of places. */
-export function statsContext(data: StromData, opts: { live?: BridgePlaces | null; lang?: string; labels?: StatsValueLabels; marks?: OutputMarkOptions } = {}): StatsContext {
+export function statsContext(data: StromData, opts: { live?: BridgePlaces | null; lang?: string; labels?: StatsValueLabels; marks?: OutputMarkOptions; protectedIds?: () => ReadonlySet<PersonId> } = {}): StatsContext {
     const known = knownStreets(data);
     const hasHierarchy = Object.keys(data.placeRecords ?? {}).length > 0 || Object.keys(opts.live?.places ?? {}).length > 0;
     return {
@@ -204,6 +214,7 @@ export function statsContext(data: StromData, opts: { live?: BridgePlaces | null
         ...(opts.lang ? { lang: opts.lang } : {}),
         ...(opts.labels ? { labels: opts.labels } : {}),
         ...(opts.marks ? { marks: opts.marks } : {}),
+        ...(opts.protectedIds ? { protectedIds: opts.protectedIds } : {}),
     };
 }
 
@@ -892,7 +903,8 @@ export function statsMarkOptions(data: StromData, ctx: StatsContext): OutputMark
  * them the base of the share; no "Not given".
  */
 function reliabilityRows(data: StromData, ids: readonly PersonId[], kind: ReliabilityFactKind, ctx: StatsContext): StatsTable {
-    const c = reliabilityCounts(data, ids, kind, statsMarkOptions(data, ctx));
+    const scope = reliabilityStatsScope(data, ids, ctx);
+    const c = reliabilityCounts(scope.tree, scope.ids, kind, statsMarkOptions(data, ctx));
     const word = (key: FactMarkKey | 'unmarked'): string => ctx.labels?.factMark?.(key) ?? key;
     const rows: StatsRow[] = c.rows.map(r => ({
         key: r.key, label: word(r.key), order: FACT_MARK_KEYS.indexOf(r.key), count: r.count, ids: [...r.personIds], mark: r.key,
@@ -900,15 +912,26 @@ function reliabilityRows(data: StromData, ids: readonly PersonId[], kind: Reliab
     if (c.unmarked > 0) rows.push({ key: 'unmarked', label: word('unmarked'), order: FACT_MARK_KEYS.length, count: c.unmarked, ids: [...c.unmarkedIds], muted: true });
     return {
         topic: 'reliability', rows: sortRows(rows, 'count', ctx.lang), none: [], noneCount: 0, units: c.facts, known: c.facts,
-        occurrences: c.facts, hasLevels: false, reliability: { sourced: c.sourced, human: c.human, conflicts: c.conflicts },
+        occurrences: c.facts, hasLevels: false,
+        reliability: { sourced: c.sourced, human: c.human, conflicts: c.conflicts, people: scope.ids.length, protectedLeft: scope.left },
     };
+}
+
+/** The people the reliability counts take: the scope's but the protected living (ctx.protectedIds) and placeholders. */
+function reliabilityStatsScope(data: StromData, ids: readonly PersonId[], ctx: StatsContext): { tree: StromData; ids: PersonId[]; left: number } {
+    const prot = ctx.protectedIds?.();
+    const real = ids.filter(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
+    if (!prot || prot.size === 0) return { tree: data, ids: real, left: 0 };
+    const s = reliabilityScope(data, real, id => prot.has(id));
+    return { ...s, left: real.length - s.ids.length };
 }
 
 /** The facts of each kind of the Fact choice (its segments' numbers, spec 167 §6). */
 export function reliabilityFactCounts(data: StromData, ids: readonly PersonId[], ctx: StatsContext): Record<ReliabilityFactKind, number> {
     const marks = statsMarkOptions(data, ctx);
+    const scope = reliabilityStatsScope(data, ids, ctx);
     const kinds: ReliabilityFactKind[] = ['all', 'name', 'birth', 'death', 'marriage'];
-    return Object.fromEntries(kinds.map(k => [k, reliabilityCounts(data, ids, k, marks).facts])) as Record<ReliabilityFactKind, number>;
+    return Object.fromEntries(kinds.map(k => [k, reliabilityCounts(scope.tree, scope.ids, k, marks).facts])) as Record<ReliabilityFactKind, number>;
 }
 
 /** The frequency table of a topic over the people of a scope (scopePersonIds). */

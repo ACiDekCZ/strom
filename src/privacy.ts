@@ -979,6 +979,7 @@ export function namedAsLiving(person: Person, mode: PrivacyMode, label?: string)
     obscureLiving(copy, mode, label);
     delete copy.birthDate;
     forgetHiddenImports(copy, true);
+    forgetReliability(copy);
     return copy;
 }
 
@@ -1078,6 +1079,8 @@ export function applyLivingPrivacy(
                 && !!partnership.person2Id && obscured.has(partnership.person2Id);
             stripPartnershipDetails(partnership, byName ? 'anonymous' : mode, !bothProtected);
             forgetHiddenImports(partnership, true);
+            // What is left of the union (the year) carries no mark (spec 167 §4).
+            forgetReliability(partnership);
         } else if (shown.has(partnership.person1Id) || shown.has(partnership.person2Id)) {
             const mask = coupleMask(partnership);
             if (mask) maskSensitiveCouple(partnership, mask);
@@ -1098,6 +1101,7 @@ export function applyLivingPrivacy(
         if (recent?.has(person.id) && (mode === 'full' || !living.has(person.id))) {
             stripKeepingNames(person);
             forgetHiddenImports(person, true);
+            forgetReliability(person);
             continue;
         }
         if (!living.has(person.id)) {
@@ -1108,6 +1112,8 @@ export function applyLivingPrivacy(
         obscureLiving(person, mode, options.livingLabel);
         // Initials keep the birth year: not of a person kept to their name (K1.4a).
         if (recent?.has(person.id)) delete person.birthDate;
+        // A protected person's facts say nothing, not how well they are backed either (spec 167 §4).
+        forgetReliability(person);
         // The file's values of what was just hidden must not stay behind.
         forgetHiddenImports(person, true);
     }

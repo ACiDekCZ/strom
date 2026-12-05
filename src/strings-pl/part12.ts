@@ -32,6 +32,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
             total: (n: number, p: number, k: number) =>
                 `Razem ${cnt(n, 'dana', 'dane', 'danych')} · ${people(p)}${k ? ` · ${cnt(k, 'otwarta sprzeczność', 'otwarte sprzeczności', 'otwartych sprzeczności')}` : ''}`,
             note: 'Poziomy i oznaczenia są takie same jak przy danych w karcie osoby, na stronie osoby i w wynikach. Dana: imię, urodzenie, chrzest, zgon, pogrzeb, ślub, rozwód, wydarzenie, zawód. Sprzeczność nie jest poziomem; liczy się osobno.',
+            living: (n: number, mode: string) => `Żyjące osoby niewliczone: ${n} · ${mode} (jak w wynikach)`,
         },
         noValues: '–',
         readOnly: 'Drzewo nie jest otwarte – osób nie można pokazać w Tabeli.',

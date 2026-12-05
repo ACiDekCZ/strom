@@ -13558,6 +13558,8 @@ const stringsEN = {
             total: (n: number, p: number, k: number) =>
                 `${cntEn(n, 'fact', 'facts')} in total · ${cntEn(p, 'person', 'people')}${k ? ` · ${cntEn(k, 'open conflict', 'open conflicts')}` : ''}`,
             note: 'The levels and marks are the same as at the facts in the person card, on the person page and in the outputs. A fact: name, birth, baptism, death, burial, marriage, divorce, event, occupation. A conflict is not a level; it is counted apart.',
+            /** The protected living left out of the counts (spec 167 §6), as in the outputs and the CSV. */
+            living: (n: number, mode: string) => `Living people not counted: ${n} · ${mode} (as in the outputs)`,
         },
         noValues: '–',
         readOnly: 'The tree is not open – the people cannot be shown in the Table.',
@@ -27752,6 +27754,7 @@ const stringsCZ: StringsType = {
             total: (n: number, p: number, k: number) =>
                 `Celkem ${cntCs(n, 'údaj', 'údaje', 'údajů')} · ${cntCs(p, 'osoba', 'osoby', 'osob')}${k ? ` · ${cntCs(k, 'otevřený rozpor', 'otevřené rozpory', 'otevřených rozporů')}` : ''}`,
             note: 'Úrovně a značky jsou stejné jako u údajů v kartě osoby, na stránce osoby a ve výstupech. Údaj: jméno, narození, křest, úmrtí, pohřeb, sňatek, rozvod, událost, povolání. Rozpor není úroveň; počítá se zvlášť.',
+            living: (n: number, mode: string) => `Žijící osoby nezapočteny: ${n} · ${mode} (jako ve výstupech)`,
         },
         noValues: '–',
         readOnly: 'Strom není otevřený – osoby se v Tabulce ukázat nedají.',
@@ -41804,6 +41807,7 @@ const stringsDE: StringsType = {
             total: (n: number, p: number, k: number) =>
                 `Insgesamt ${cntDe(n, 'Angabe', 'Angaben')} · ${cntDe(p, 'Person', 'Personen')}${k ? ` · ${cntDe(k, 'offener Widerspruch', 'offene Widersprüche')}` : ''}`,
             note: 'Stufen und Marken sind dieselben wie bei den Angaben in der Personenkarte, auf der Personenseite und in den Ausgaben. Angabe: Name, Geburt, Taufe, Tod, Begräbnis, Heirat, Scheidung, Ereignis, Beruf. Ein Widerspruch ist keine Stufe; er wird gesondert gezählt.',
+            living: (n: number, mode: string) => `Lebende Personen nicht mitgezählt: ${n} · ${mode} (wie in den Ausgaben)`,
         },
         noValues: '–',
         readOnly: 'Der Stammbaum ist nicht geöffnet – die Personen lassen sich nicht in der Tabelle zeigen.',

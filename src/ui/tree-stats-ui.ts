@@ -53,7 +53,7 @@ import { shownName } from '../person-name.js';
 import { displayYear } from '../dates.js';
 import { uiModule } from './module.js';
 import { SettingsManager } from '../settings.js';
-import { privacyModeLabel } from '../privacy.js';
+import { privacyModeLabel, protectedPersonIds } from '../privacy.js';
 import { statsExport } from '../tree-stats-privacy.js';
 
 const OVERLAY_ID = 'tree-stats-modal';
@@ -290,6 +290,16 @@ function optsKey(topic: StatsTopic, o: StatsOptions): string {
     }
 }
 
+/**
+ * The living the outputs protect under Settings › Outputs (none under "Full details"), read from the window's data
+ * the first time a table asks (spec 167 §6: the reliability counts leave them out, as the book and the CSV do).
+ */
+function statsProtectedIds(data: StromData): () => ReadonlySet<PersonId> {
+    let ids: ReadonlySet<PersonId> | null = null;
+    return () => (ids ??= SettingsManager.getOutputPrivacy() === 'full' ? new Set<PersonId>()
+        : new Set(protectedPersonIds(data, new Date().getFullYear())));
+}
+
 function tableKey(topic: StatsTopic, o: StatsOptions): string {
     return `${topic}|${optsKey(topic, o)}`;
 }
@@ -365,7 +375,7 @@ function totalText(r: Runtime, t: StatsTable, shown: readonly StatsRow[]): strin
                 ? I.statsTownSummary(sum.towns, sum.houses, t.known)
                 : I.statsSummary(sum.houses, sum.withHistory, sum.towns, t.known);
         }
-        case 'reliability': return strings.treeStats.rel.total(t.units, r.scoped?.ids.length ?? 0, t.reliability?.conflicts ?? 0);
+        case 'reliability': return strings.treeStats.rel.total(t.units, t.reliability?.people ?? r.scoped?.ids.length ?? 0, t.reliability?.conflicts ?? 0);
         default: return T.persons(t.units, t.rows.length);
     }
 }
@@ -437,7 +447,12 @@ export function houseStatsParts(t: StatsTable): string[] {
 function noteText(r: Runtime, t: StatsTable): string {
     const N = strings.treeStats.note;
     if (r.win.search.trim()) return `${N.search} ${N.real}`;
-    if (t.topic === 'reliability') return strings.treeStats.rel.note;
+    if (t.topic === 'reliability') {
+        // The protected living left out of the counts (spec 167 §6): the book's and the CSV's numbers.
+        const left = t.reliability?.protectedLeft ?? 0;
+        const R = strings.treeStats.rel;
+        return left > 0 ? `${R.note} ${R.living(left, privacyModeLabel(SettingsManager.getOutputPrivacy()))}.` : R.note;
+    }
     const parts: string[] = [];
     const topic = t.topic;
     if (topic === 'firstNames' && r.win.opts.names === 'each') parts.push(N.each);
@@ -724,7 +739,7 @@ export const statsWindowMethods = uiModule({
                 sort: { ...(open.sort ?? {}) },
             },
             treeName: meta.name, data, active, index, labels: rodLabels(index),
-            ctx: statsContext(data, { live: active ? this.placesLivePayload() : null, lang: lang(), labels: valueLabels(), ...this.treeStatsMarks(active) }),
+            ctx: statsContext(data, { live: active ? this.placesLivePayload() : null, lang: lang(), labels: valueLabels(), ...this.treeStatsMarks(active, data) }),
             focusId, scoped: null, sex: null, tables: new Map(), shown: [], focusIndex: 0, periodInvalid: false,
         };
         // A topic kept from another tree that this one does not have (Houses): the first one.
@@ -756,8 +771,8 @@ export const statsWindowMethods = uiModule({
      * The marks' options the topic "How the facts are backed" counts with (spec 167 §6): the open tree's,
      * as every fact's mark in the app; another tree's are read from its data (statsMarkOptions).
      */
-    treeStatsMarks(active: boolean): { marks?: OutputMarkOptions } {
-        return active ? { marks: this.outputMarkOptionsNow() } : {};
+    treeStatsMarks(active: boolean, data: StromData): { marks?: OutputMarkOptions; protectedIds: () => ReadonlySet<PersonId> } {
+        return { ...(active ? { marks: this.outputMarkOptionsNow() } : {}), protectedIds: statsProtectedIds(data) };
     },
 
     /** The open tree's Statistics. */
@@ -860,7 +875,7 @@ export const statsWindowMethods = uiModule({
         r.data = DataManager.getData();
         r.index = buildLineages(r.data);
         r.labels = rodLabels(r.index);
-        r.ctx = statsContext(r.data, { live: this.placesLivePayload(), lang: lang(), labels: valueLabels(), ...this.treeStatsMarks(true) });
+        r.ctx = statsContext(r.data, { live: this.placesLivePayload(), lang: lang(), labels: valueLabels(), ...this.treeStatsMarks(true, r.data) });
         if (r.focusId && !realPerson(r.data, r.focusId)) r.focusId = realPerson(r.data, TreeRenderer.getFocusPersonId())?.id ?? null;
         this.recomputeTreeStats();
     },
@@ -1105,7 +1120,8 @@ export const statsWindowMethods = uiModule({
         const searching = !!r.win.search.trim();
         // Houses (spec 145 T9): by house a Period column, and the house's (or town's) own target before ›.
         const hg = houseGridOf(r, tab.topic);
-        const grid = `stv-grid${hg ? ` ${hg}` : ''}`;
+        const rel = tab.topic === 'reliability';
+        const grid = `stv-grid${hg ? ` ${hg}` : ''}${rel ? ' stv-rel-grid' : ''}`;
         const byHouse = hg === 'ds-grid';
         const none = !searching && tab.noneCount > 0
             ? (r.active
@@ -1117,6 +1133,7 @@ export const statsWindowMethods = uiModule({
                 + (r.active ? '</button>' : '</div>')
             : '';
         q('.modal.stv')?.classList.toggle('ds-houses', !!hg);
+        q('.modal.stv')?.classList.toggle('stv-rel', rel);
         area.innerHTML = `<div class="stv-table" role="table" aria-label="${esc(t.topics[tab.topic])}">`
             + '<div class="stv-rows" tabindex="-1">'
             + `<div class="stv-hrow ${grid}" role="row" aria-rowindex="1">`
@@ -1215,7 +1232,7 @@ export const statsWindowMethods = uiModule({
                 : '';
             // The house's page (or the town's houses): a target inside the row, not a Tab stop (→ reaches it).
             const target = hg ? houseRowTargetHtml(row, r.active) : '';
-            out.push(`<div class="stv-row stv-grid${hg ? ` ${hg} ds-row` : ''}${row.muted ? ' is-muted' : ''}${r.active ? ' is-link' : ''}" role="row" aria-rowindex="${i + 2}" data-i="${i}" style="top:${i * h}px"${attrs}>`
+            out.push(`<div class="stv-row stv-grid${hg ? ` ${hg} ds-row` : ''}${rel ? ' stv-rel-grid' : ''}${row.muted ? ' is-muted' : ''}${r.active ? ' is-link' : ''}" role="row" aria-rowindex="${i + 2}" data-i="${i}" style="top:${i * h}px"${attrs}>`
                 + `<span class="stv-val${rel ? ' stv-rel-val' : ''}" role="cell">${label}${v2.join('')}</span>`
                 + (hg === 'ds-grid' ? `<span class="ds-period" role="cell">${esc(period)}</span>` : '')
                 + `<span class="stv-n" role="cell">${num(row.count)}</span>`

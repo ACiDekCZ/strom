@@ -12,6 +12,8 @@ import {
     statsContext, statsCsv, statsTable, type StatsContext, type StatsRow,
 } from '../tree-stats.js';
 import { statsExport } from '../tree-stats-privacy.js';
+import { buildFamilyBook } from '../book.js';
+import { protectedPersonIds } from '../privacy.js';
 import { factMarkLegendText, factMarkWords } from '../ui/fact-status.js';
 import type { Person, PersonId, StromData } from '../types.js';
 import {
@@ -61,7 +63,7 @@ describe('the rows are reliabilityCounts\'', () => {
                 expect(marked.map(r => ({ key: r.mark, count: r.count, personIds: r.ids }))).toEqual(counts.rows);
                 expect(marked.map(r => r.label)).toEqual(counts.rows.map(r => factMarkLegendText(r.key, 'cs')));
                 expect([t.units, t.known, t.noneCount]).toEqual([counts.facts, counts.facts, 0]);
-                expect(t.reliability).toEqual({ sourced: counts.sourced, human: counts.human, conflicts: counts.conflicts });
+                expect(t.reliability).toMatchObject({ sourced: counts.sourced, human: counts.human, conflicts: counts.conflicts });
                 const unmarked = byLevel.filter(r => !r.mark);
                 expect(unmarked.map(r => [r.key, r.count, r.ids, r.muted])).toEqual(
                     counts.unmarked ? [['unmarked', counts.unmarked, counts.unmarkedIds, true]] : []);
@@ -77,7 +79,7 @@ describe('the rows are reliabilityCounts\'', () => {
         expect(sortRows(t.rows, 'value', 'cs').map(r => r.key)).toEqual(['human', 'proven2', 'probable', 'import', 'unmarked']);
         expect(t.rows.find(r => r.key === 'human')?.ids).toEqual([josef, bozena]);
         expect(t.rows.find(r => r.key === 'unmarked')).toMatchObject({ label: 'bez značky', ids: [bozena] });
-        expect(t.reliability).toEqual({ sourced: 2, human: 1, conflicts: 1 });
+        expect(t.reliability).toMatchObject({ sourced: 2, human: 1, conflicts: 1 });
     });
 
     it('a tree without the origin: cited and none by the citations', () => {
@@ -157,5 +159,60 @@ describe('the CSV', () => {
     it('the couple\'s fact names its partners', () => {
         expect(data.partnerships[JILMOVI_UNION].person1Id).toBe(josef);
         expect(FACT_MARK_KEYS.indexOf('human')).toBe(0);
+    });
+});
+
+describe('the window, its CSV and the book count the same facts (finding 2 of the check of 167 U2)', () => {
+    /** Božena living (born 1990, married 2015), her son born 2016: both protected under every mode but "Full details". */
+    function livingBozena(): StromData {
+        const data = jilmoviResearchTree();
+        data.persons[bozena] = { ...data.persons[bozena], birthDate: '1990', deathDate: undefined } as Person;
+        data.persons[vaclav] = { ...data.persons[vaclav], birthDate: '2016' } as Person;
+        data.partnerships[JILMOVI_UNION] = { ...data.partnerships[JILMOVI_UNION], startDate: '2015-06-01' };
+        return data;
+    }
+    const NOW = new Date('2026-12-01T12:00:00Z');
+    const protectedCtx = (data: StromData): StatsContext => {
+        const prot = new Set(protectedPersonIds(data, 2026));
+        return { ...ctxOf(data), protectedIds: () => prot };
+    };
+    const rowsOf = (t: { rows: StatsRow[] }): [string, number][] => sortRows(t.rows, 'value', 'cs').map(r => [r.key, r.count]);
+
+    it('the window leaves the protected living and their unions out, as its CSV does', () => {
+        const data = livingBozena();
+        const ctx = protectedCtx(data);
+        for (const kind of KINDS) {
+            const shown = reliability(data, ALL, kind, ctx);
+            const out = statsExport(data, ALL, shown, { ...DEFAULT_STATS_OPTIONS, fact: kind }, ctx, 'initials', 2026);
+            expect(out.living).toBe(2);
+            expect(shown.reliability).toMatchObject({ people: 2, protectedLeft: 2 });
+            expect(out.table.units).toBe(shown.units);
+            expect(rowsOf(out.table)).toEqual(rowsOf(shown));
+            // Nothing of Božena, Václav or the marriage to her.
+            const josefAlone = { ...data.persons[josef], partnerships: [] } as Person;
+            const counts = reliabilityCounts({ ...data, persons: { ...data.persons, [josef]: josefAlone } }, [matej, josef], kind, JILMOVI_RESEARCH_OPTS);
+            expect(shown.units).toBe(counts.facts);
+            expect(shown.rows.flatMap(r => r.ids)).not.toContain(bozena);
+        }
+        expect(reliabilityFactCounts(data, ALL, ctx).marriage).toBe(0);
+    });
+
+    it('the book\'s table has the window\'s numbers for the people it describes', () => {
+        const data = livingBozena();
+        const html = buildFamilyBook(data, { lang: 'cs', privacy: 'initials', reliability: true }, { now: NOW, marks: JILMOVI_RESEARCH_OPTS });
+        const table = /<table class="book-proof">([\s\S]*?)<\/table>/.exec(html)?.[1] ?? '';
+        const book = [...table.matchAll(/<tr><td>(?:<span[^>]*data-fact-status="(\w+)"(?: data-dots="(\d)")?[\s\S]*?)?<\/td><td>[^<]*<\/td><td class="r">(\d+)<\/td>/g)]
+            .map(m => [m[1] ? (m[1] === 'proven' ? `proven${m[2]}` : m[1]) : 'unmarked', Number(m[3])]);
+        // The book describes Josef in full (Božena protected, Matěj and Václav named only).
+        const shown = reliability(data, [josef, bozena], 'all', protectedCtx(data));
+        expect(book.length).toBeGreaterThan(0);
+        expect(book).toEqual(rowsOf(shown));
+    });
+
+    it('"Full details" (no protected ids): everybody counted', () => {
+        const data = livingBozena();
+        const all = reliability(data, ALL, 'all', { ...ctxOf(data), protectedIds: () => new Set() });
+        expect(all.reliability).toMatchObject({ people: 4, protectedLeft: 0 });
+        expect(all.units).toBe(reliabilityCounts(data, ALL, 'all', JILMOVI_RESEARCH_OPTS).facts);
     });
 });

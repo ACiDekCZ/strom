@@ -99,6 +99,11 @@ export interface CardSignalContext {
     research: Map<string, ResearchCardInfo>;
     /** Each person's number of files (personMediaCounts), when the context serves many cards; else counted per person. */
     mediaCounts?: ReadonlyMap<string, number>;
+    /**
+     * The living of an open file that protects them (its privacy, spec 151): their cards carry no mark of
+     * sources and reliability, as no output marks them (spec 167 §4).
+     */
+    shielded?: ReadonlySet<string>;
 }
 
 export interface CardSignalInfo {
@@ -186,7 +191,8 @@ export function storySignalInLine(text: string, lang: string): string {
 }
 
 export function cardSignalInfo(p: Person, ctx: CardSignalContext): CardSignalInfo {
-    const status = cardStatus(ctx.data, p, { ...ctx.reliability, treeHasSources: ctx.treeHasSources, unions: ctx.unions });
+    // A protected file's living person: no mark, nor its words in the bubble.
+    const status = ctx.shielded?.has(p.id) ? null : cardStatus(ctx.data, p, { ...ctx.reliability, treeHasSources: ctx.treeHasSources, unions: ctx.unions });
     const evidence = status?.evidence ?? null;
     const story = personStoryState(p, ctx.data);
     const research = p.refn ? ctx.research.get(p.refn) : undefined;

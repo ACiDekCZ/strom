@@ -10,7 +10,7 @@ import { openApp, card, chooseExportPrivacy } from './helpers.js';
  * research's statuses), values and citations stay, and no envelope key. The fictional Jilmovi family.
  */
 
-async function seedJilmovi(page: Page): Promise<void> {
+async function seedJilmovi(page: Page, opts: { living?: boolean } = {}): Promise<void> {
     const P = (id: string, firstName: string, lastName: string, gender: string, extra: Record<string, unknown> = {}) =>
         ({ id, firstName, lastName, gender, isPlaceholder: false, parentIds: [], childIds: [], partnerships: [], ...extra });
     const persons = {
@@ -20,10 +20,19 @@ async function seedJilmovi(page: Page): Promise<void> {
         }),
         bozena: P('bozena', 'Božena', 'Kedlubnová-Bramborníková', 'female', {
             birthDate: '1881-07-30', birthPlace: 'Lipnovice', deathDate: '1950-01-12', partnerships: ['u1'],
+            ...(opts.living ? { childIds: ['zaneta'] } : {}),
         }),
+        // A living great-granddaughter with every mark a fact can have (finding 1 of the check of 167 U2).
+        ...(opts.living ? {
+            zaneta: P('zaneta', 'Žaneta', 'Kedlubnová', 'female', {
+                birthDate: '1988-04-01', birthPlace: 'Lipnovice', parentIds: ['josef', 'bozena'],
+                nameStatus: 'proven', birthStatus: 'proven', confirmed: { birth: { at: '2026-11-01', value: '1988-04-01' } },
+            }),
+        } : {}),
     };
+    if (opts.living) (persons.josef as Record<string, unknown>).childIds = ['zaneta'];
     const partnerships = {
-        u1: { id: 'u1', person1Id: 'josef', person2Id: 'bozena', childIds: [], status: 'married', startDate: '1903-02-08', startPlace: 'Lipnovice', sourceIds: ['s2'], startStatus: 'proven' },
+        u1: { id: 'u1', person1Id: 'josef', person2Id: 'bozena', childIds: opts.living ? ['zaneta'] : [], status: 'married', startDate: '1903-02-08', startPlace: 'Lipnovice', sourceIds: ['s2'], startStatus: 'proven' },
     };
     const sources = {
         s1: { id: 's1', title: 'Matrika narozených Bělokamen 1870–1890' },
@@ -114,6 +123,32 @@ test.describe('Export › HTML: fact reliability (spec 167 §4)', () => {
         expect(env.data.partnerships.u1.startStatus).toBeUndefined();
         expect(env.data.persons.josef).toMatchObject({ birthDate: '1878-03-14', birthPlace: 'Bělokamen čp. 16', birthSourceIds: ['s1'] });
         expect(env.data.partnerships.u1).toMatchObject({ startDate: '1903-02-08', sourceIds: ['s2'] });
+    });
+
+    test('a protected living person: no mark in the file\'s data nor on her card, whatever the protection (finding 1 of 167 U2)', async ({ page }, testInfo) => {
+        test.setTimeout(90_000);
+        await openApp(page);
+        await seedJilmovi(page, { living: true });
+        const pwd = await openHtmlExport(page);
+        await expect(pwd.locator('#export-content-reliability')).toBeChecked();
+        await chooseExportPrivacy(pwd, 'initials');
+        const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+        const out = testInfo.outputPath('jilmovi-living.html');
+        await download.saveAs(out);
+        const env = envelopeOf(readFileSync(out, 'utf8'));
+        expect(env.reliability).toEqual({ researchTree: false });
+        const zaneta = env.data.persons.zaneta;
+        expect(zaneta).toMatchObject({ firstName: 'Ž.', lastName: 'K.' });
+        for (const f of ['nameStatus', 'birthStatus', 'confirmed', 'researchOrigins', 'researchVerify', 'importId', 'importedValues']) {
+            expect(zaneta[f], f).toBeUndefined();
+        }
+        // The deceased keep theirs.
+        expect(env.data.persons.josef.birthStatus).toBe('probable');
+        await page.goto(pathToFileURL(out).href);
+        await expect(page.locator('body')).toHaveClass(/view-mode/);
+        await expect(card(page, 'Ž.')).toBeVisible();
+        await expect(card(page, 'Josef').locator(':scope > .card-status-mark')).toHaveCount(1);
+        await expect(card(page, 'Ž.').locator('.card-status-mark')).toHaveCount(0);
     });
 
     test('the family pages\' window: the key on the introduction, as the person card\'s setting says (spec 167 §3)', async ({ page }) => {

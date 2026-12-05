@@ -33,7 +33,7 @@ import {
     cleanWorkNote, glueMark, personBookChartHtml, personBookClipsHtml, personBookMaterialsHtml, personBookResearchHtml, personBookTimelineHtml, personPageDate,
     preparePersonPageData, stripResearchIds,
 } from './person-page.js';
-import { FactMark, OutputMarkOptions, outputFactMark, reliabilityCounts } from './reliability.js';
+import { FactMark, OutputMarkOptions, outputFactMark, reliabilityCounts, reliabilityScope } from './reliability.js';
 import { factMarkHtml, factMarkKeyHtml, factMarkLegendText, outputLegendHtml } from './ui/fact-status.js';
 import { BookChapter, BookModel } from './book-model.js';
 import { familyTogetherEvents, familyTogetherLineHtml, familyTogetherNote, sharedIndexOf } from './shared-with-line.js';
@@ -555,15 +555,8 @@ function bookFactMark(ctx: BookCtx, holder: Person | Partnership, fact: string, 
  * so nothing of a protected or left out person is counted.
  */
 export function bookCountScope(ctx: BookCtx): { tree: StromData; ids: PersonId[] } {
-    const ids = [...ctx.described.keys()].filter(id => !periodShielded(ctx, id) && !!ctx.tree.persons[id] && !ctx.tree.persons[id].isPlaceholder);
     const chapters = new Set(ctx.model.chapters.map(ch => ch.unionId));
-    const open = (uid: PartnershipId): boolean => {
-        const u = ctx.tree.partnerships[uid];
-        return !!u && chapters.has(uid) && ![u.person1Id, u.person2Id].some(id => !!id && periodShielded(ctx, id));
-    };
-    const persons = { ...ctx.tree.persons };
-    for (const id of ids) persons[id] = { ...persons[id], partnerships: (persons[id].partnerships ?? []).filter(open) };
-    return { tree: { ...ctx.tree, persons }, ids };
+    return reliabilityScope(ctx.tree, ctx.described.keys(), id => periodShielded(ctx, id), uid => chapters.has(uid));
 }
 
 /**

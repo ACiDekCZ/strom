@@ -653,6 +653,25 @@ export interface ReliabilityCounts {
     conflicts: number;
 }
 
+/**
+ * The people and the tree the reliability counts take when an output protects some people (spec 167 §6; the
+ * book, the statistics' window and their CSV alike): the people but the protected and the placeholders, and of
+ * each only the unions without a protected partner (and that `union` keeps, the book's chapters), so nothing of a
+ * protected person is counted. The tree shares everything else with `data`.
+ */
+export function reliabilityScope(
+    data: StromData, ids: Iterable<PersonId>, isProtected: (id: PersonId) => boolean, union?: (uid: PartnershipId) => boolean,
+): { tree: StromData; ids: PersonId[] } {
+    const kept = [...ids].filter(id => !isProtected(id) && !!data.persons[id] && !data.persons[id].isPlaceholder);
+    const open = (uid: PartnershipId): boolean => {
+        const u = data.partnerships[uid];
+        return !!u && (!union || union(uid)) && ![u.person1Id, u.person2Id].some(id => !!id && isProtected(id));
+    };
+    const persons = { ...data.persons };
+    for (const id of kept) persons[id] = { ...persons[id], partnerships: (persons[id].partnerships ?? []).filter(open) };
+    return { tree: { ...data, persons }, ids: kept };
+}
+
 /** The GEDCOM tag of a conflict each kind counts (all: every open one). */
 const KIND_CONFLICT_TAG: Record<Exclude<ReliabilityFactKind, 'all'>, string> = { name: 'NAME', birth: 'BIRT', death: 'DEAT', marriage: 'MARR' };
 

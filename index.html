@@ -31998,6 +31998,15 @@
             .stv .ds-house { min-height: 40px; padding: 0 6px; }
             .modal.stv .ds-sum2 .tov-link { padding: 10px 0; }
         }
+        /* How the facts are backed on a tablet (finding 3 of the check of 167 U2): shorter number columns and bar, the
+           key's words whole on up to two lines (a phone held sideways keeps its own grid). */
+        @media (min-width: 641px) and (max-width: 1024px) and (min-height: 501px) {
+            .stv-grid.stv-rel-grid { grid-template-columns: minmax(0, 1fr) 60px 56px 80px 28px; column-gap: 8px; }
+            #tree-stats-modal .modal.stv.stv-rel { --stv-row-h: 44px; }
+            .stv-rel-grid .stv-rel-txt {
+                white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.25;
+            }
+        }
         /* Tablet held upright: the window's width less 48px, the topics stay. */
         @media (min-width: 641px) and (max-width: 1024px) {
             :is(#tree-stats-modal, #tree-health-modal) .modal.stv { width: calc(100vw - 48px); }

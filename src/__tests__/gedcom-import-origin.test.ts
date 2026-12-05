@@ -207,10 +207,10 @@ describe('the export', () => {
         const ged = exportToGedcom(filtered).content;
         const kidRecord = personRecord(ged, 'D.');
         expect(kidRecord.length).toBeGreaterThan(0);
-        // The sex is shown as it came, so it keeps its mark; the hidden name and date do not.
-        expect(factBlock(kidRecord, 'NAME').some(l => l.includes('_STROM_IMPORT'))).toBe(false);
-        expect(factBlock(kidRecord, 'BIRT').some(l => l.includes('_STROM_IMPORT'))).toBe(false);
-        expect(factBlock(kidRecord, 'SEX')).toEqual(['2 _STROM_IMPORT I1']);
+        // A protected living person carries no import at all, not even of the sex shown as it came (spec 167 §4,
+        // finding 1 of the check of 167 U2: no status, origin, confirmation, verification nor import).
+        expect(kid.importId).toBeUndefined();
+        expect(kidRecord.some(l => l.includes('_STROM_IMPORT'))).toBe(false);
         // Content left out takes its stored value with it.
         const noNotes = applyContentOptions(data, { photos: true, attachments: true, notes: false, sources: true });
         const z = byName(noNotes, 'Zbyhněv');
