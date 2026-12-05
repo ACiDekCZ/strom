@@ -617,3 +617,19 @@ describe('a person\'s family on the axis: the shared time (spec 164 §4, O3)', (
         expect(timelinePinnedIds(rows, 'c', 'b', 'b')).toEqual(['c']);
     });
 });
+
+describe('the poster\'s name column (DEV osa-jmena §7)', () => {
+    it('long names whole, the years a column on the right, the tiles as wide as the picture', () => {
+        const d = data([
+            { ...person('m', 'Maximiliána', 'female', { birthDate: '1705', deathDate: '1760' }), lastName: 'Novotná-Habsburská' },
+            { ...person('b', 'Bedřiška', 'female', { birthDate: '1703', deathDate: '1771' }), lastName: 'Kedlubnová-Bramborníková' },
+        ]);
+        const model = computeTimelineModel(d, ids(d), TODAY);
+        const svg = buildTimelinePosterSvg(model, { esc }, {});
+        expect(svg).toContain('Bedřiška Kedlubnová-Bramborníková');
+        expect(svg).not.toContain('…');
+        expect(svg).toMatch(/text-anchor="end" class="tl-yr-txt">1703–1771</);
+        const g = timelinePosterGeometry(model, {});
+        expect(svg).toMatch(new RegExp(`<svg class="timeline-svg" x="\\d+" y="\\d+" width="${g.innerW}"`));
+    });
+});

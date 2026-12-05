@@ -226,6 +226,11 @@ test.describe('Timeline: the history row', () => {
         await timelineView(page);
         await expect(histRow(page).locator('.tl-hist-btn b')).toHaveText('Geschichte');
         await expect(page.locator('#timeline-container .tl-rows')).toHaveAttribute('transform', 'translate(0 26)');
+        // The row's label fits the name column as wide as the names need (DEV osa-jmena §5).
+        expect(await histRow(page).locator('.tl-hist-btn').evaluate(b => {
+            const svg = b.closest('svg.timeline-svg') as SVGSVGElement;
+            return b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= svg.getBoundingClientRect().left + Number(svg.dataset.labelW) + 0.5;
+        })).toBe(true);
         const y1866 = clusters(page).and(page.locator('[aria-label^="1866"]'));
         const ids = (await y1866.getAttribute('data-hist-ids'))!.split(' ');
         await y1866.click();
@@ -718,7 +723,8 @@ test.describe('Timeline: a dense history row (spec 121 §3)', () => {
             await focusOn(page, 'Bartholomäus');
             await timelineView(page);
             await expect(clusters(page).first()).toBeVisible();
-            expect(await clusters(page).count()).toBeGreaterThan(w > 1000 ? 10 : 2);
+            // A phone's plot is what the name column (up to a third, DEV osa-jmena §3) leaves: two clusters at least.
+            expect(await clusters(page).count()).toBeGreaterThan(w > 1000 ? 10 : 1);
             expect(await rowClashes(page)).toEqual([]);
             // Every event is still in one cluster.
             const ids = await clusters(page).evaluateAll(els => els.flatMap(e => e.getAttribute('data-hist-ids')!.split(' ')));

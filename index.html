@@ -12137,10 +12137,6 @@
         /* The person selected in another window (spec 079 §2): the card's ring as an outline of the bar. */
         .timeline-bar.window-selected .tl-bar-rect { stroke: var(--primary); stroke-width: 3; }
         .timeline-bar.window-selected .tl-name { font-weight: 700; }
-        @media (max-width: 640px) {
-            /* The narrow label column is for NAMES; the bar shows the era. */
-            .tl-name .tl-yr { display: none; }
-        }
         .timeline-bar.search-dim { opacity: 0.28; }
         /* The window's selection with This view or the Whole tree (spec 098 §11a, 11a·2): its rows outlined
            with a dashed line, the others dimmed; the focus and the person of another window keep their ring. */
@@ -12176,7 +12172,9 @@
         .timeline-bar.is-open .tl-name, .timeline-bar.is-pinned .tl-name { font-weight: 600; }
         .timeline-bar.is-open .tl-name { align-items: flex-start; }
         .tl-open-name { display: flex; flex-direction: column; min-width: 0; padding-top: 7px; font-family: var(--font-serif); font-size: 13px; }
-        .tl-open-name .tl-nm { white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
+        /* The open row's name breaks only at spaces and hyphens, never inside a word (DEV osa-jmena §5). */
+        .tl-open-name .tl-nm { white-space: normal; overflow-wrap: normal; -webkit-hyphens: manual; hyphens: manual; }
+        @media (max-width: 640px) { .tl-open-name { font-size: 12px; } }
         .tl-open-meta { margin-top: 2px; font-family: var(--font-sans); font-size: 11px; font-weight: 400; color: var(--text-light); white-space: normal; }
         .tl-chart { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: default; }
         .tl-chart .pp-chart { margin: 0; }
@@ -12273,7 +12271,13 @@
         .tl-with .tl-with-r { fill: var(--text); }
         .tl-nobirth { font-size: 11px; fill: var(--text-faint); pointer-events: none; }
         .tl-name.has-sub { flex-wrap: wrap; align-content: center; row-gap: 0; line-height: 1.15; }
-        .tl-name.has-sub .tl-nm { flex: 1 1 0; min-width: 0; }
+        .tl-name.has-sub .tl-nm { flex: 1 1 0; min-width: 0; line-height: 1.15; }
+        .tl-name.has-sub .tl-with-sub { line-height: 1.2; }
+        /* The name column's layouts (DEV osa-jmena §1): one line with the years a column on the right,
+           or the name on two lines with its sign at the first. */
+        .tl-name.is-wide .tl-nm { flex: 0 1 auto; }
+        .tl-name.is-wide .tl-yr { margin-left: auto; padding-left: 8px; }
+        .tl-name.has-sub.is-2l .branch-sign-slot { align-self: flex-start; margin-top: 1px; }
         /* The sign beside the name takes no more height than the name: the note's line fits the row. */
         .tl-name.has-sub .branch-sign-slot { height: 13px; }
         .tl-name .tl-with-sub { flex: 1 0 100%; min-width: 0; font-family: var(--font-sans); font-size: 10.5px; font-weight: 400; color: var(--text-light);

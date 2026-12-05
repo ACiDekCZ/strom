@@ -110,6 +110,10 @@ let hover: { key: string; timer: number; el: HTMLElement | null } = { key: '', t
 const HOVER_DELAY = 300;
 /** The card's distance from the pointer (px). */
 const HOVER_GAP = 14;
+/** A finger held this long on a name or a line shows the card (ms, as a long-press elsewhere in the app; DEV osa-jmena §4). */
+const HOLD_MS = 500;
+/** A finger moved this far (px) is a drag, no hold. */
+const HOLD_MOVE_PX = 10;
 
 /** The living and the file's word on them, for this tree, its revision and this year. */
 let whoCache: { data: object; rev: number; year: number; who: TimelineLiving } | null = null;
@@ -1208,11 +1212,16 @@ export const timelineDetailMethods = uiModule({
      * 200); the children's lines left out when they do not fit ("N children ›").
      * No chart (a protected living person, fewer than two dated points): a sentence or the name alone.
      */
-    timelineOpenRow(row: TimelineRow, o: { plotW: number; axis: { from: number; to: number }; rowH: number; narrow: boolean }): TimelineOpenRow {
+    timelineOpenRow(row: TimelineRow, o: {
+        plotW: number; axis: { from: number; to: number }; rowH: number; narrow: boolean;
+        /** The name column's width and the lineage sign's slot in it (DEV osa-jmena §5): the name wraps in it. */
+        labelW?: number; slotW?: number;
+    }): TimelineOpenRow {
         const D = strings.timeline.detail;
         const data = DataManager.getData();
         const id = row.personId as PersonId;
-        const key = JSON.stringify([id, o.plotW, o.axis, o.rowH, o.narrow, DataManager.getContentRevision(), getCurrentLanguage()]);
+        const key = JSON.stringify([id, o.plotW, o.axis, o.rowH, o.narrow, o.labelW ?? 0, o.slotW ?? 0, row.name,
+            DataManager.getContentRevision(), getCurrentLanguage()]);
         if (chartCache?.key === key) return chartCache.row;
         const d = computeTimelineDetail(data, id, { living: timelineWho().living });
         const own = d?.chronology.filter(e => e.point).length ?? row.events.length;
@@ -1249,7 +1258,18 @@ export const timelineDetailMethods = uiModule({
             chartHtml = `<div class="tl-chart-in pp-no-history${noKids ? ' pp-no-kids' : ''}">${chart}</div>`
                 + (noKids ? `<button type="button" class="link-button tl-kids-more">${esc(D.kidsMore(kids))}</button>` : '');
         }
-        const height = Math.max(o.rowH + (chartH ? chartH + 8 : 0), o.rowH + 18);
+        let height = Math.max(o.rowH + (chartH ? chartH + 8 : 0), o.rowH + 18);
+        // The name wrapped in its column with the meta under it (DEV osa-jmena §5): the row at least as tall.
+        if (o.labelW) {
+            const host = document.createElement('div');
+            host.style.cssText = `position:absolute;left:-10000px;top:0;width:${Math.max(20, o.labelW - 10 - (o.slotW ?? 0))}px;visibility:hidden;`;
+            host.innerHTML = `<div class="timeline-bar is-open"><div class="tl-name" style="height:auto;padding-right:0">`
+                + `<span class="tl-open-name"><span class="tl-nm">${esc(row.name)}</span><span class="tl-open-meta">${esc(meta)}</span></span></div></div>`;
+            document.body.appendChild(host);
+            const nameH = host.querySelector<HTMLElement>('.tl-open-name')?.scrollHeight ?? 0;
+            host.remove();
+            height = Math.max(height, Math.ceil(nameH) + 8);
+        }
         const out: TimelineOpenRow = { personId: id, height, chartHtml, meta };
         chartCache = { key, row: out };
         return out;
@@ -1360,7 +1380,11 @@ export const timelineDetailMethods = uiModule({
         return shown;
     },
 
-    /** The pointer over the axis wired once (a fine pointer only; nothing on touch). */
+    /**
+     * The pointer over the axis wired once: a mouse's card after a rest; a
+     * finger held on a name or a line shows the same card above the row
+     * (DEV osa-jmena §4), its lift hides it and the click after it opens nothing.
+     */
     wireTimelineHover(): void {
         if (document.body.dataset.tlHoverWired) return;
         document.body.dataset.tlHoverWired = '1';
@@ -1376,6 +1400,66 @@ export const timelineDetailMethods = uiModule({
         }, { passive: true });
         document.addEventListener('pointerdown', () => { if (hover.key) this.hideTimelineHover(); }, true);
         document.addEventListener('pointerleave', () => { if (hover.key) this.hideTimelineHover(); });
+        this.wireTimelineHold();
+    },
+
+    /** A finger held on a row's name or line (DEV osa-jmena §4): the hover card with the whole name, no detail opened. */
+    wireTimelineHold(): void {
+        let hold: { id: number; x: number; y: number; timer: number; shown: boolean } | null = null;
+        let fingers = 0;
+        let swallowUntil = 0;
+        const cancel = (): void => {
+            if (!hold) return;
+            clearTimeout(hold.timer);
+            if (hold.shown) this.hideTimelineHover();
+            hold = null;
+        };
+        document.addEventListener('pointerdown', (e) => {
+            if (e.pointerType !== 'touch') return;
+            fingers++;
+            // A second finger is a pinch: no hold.
+            if (fingers > 1) { cancel(); return; }
+            const t = e.target as Element | null;
+            if (!t?.closest?.('#timeline-container > .tl-body') || TreeRenderer.getViewMode() !== 'timeline') return;
+            const target = t.closest('.tl-name, .tl-bar-hit, .tl-bar-rect');
+            const row = target?.closest<SVGGElement>('.timeline-bar[data-person-id]');
+            if (!row?.dataset.personId || t.closest('.tl-open-name')) return;
+            const id = row.dataset.personId;
+            const h = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: 0, shown: false };
+            h.timer = window.setTimeout(() => {
+                if (hold !== h || TreeRenderer.isTimelineGesture()) return;
+                const key = `l|${id}`;
+                this.hideTimelineHover();
+                hover.key = key;
+                this.showTimelineHover(key, h.x, h.y, row, true);
+                h.shown = !!hover.el;
+            }, HOLD_MS);
+            hold = h;
+        }, { passive: true });
+        document.addEventListener('pointermove', (e) => {
+            if (!hold || e.pointerId !== hold.id) return;
+            if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_MOVE_PX && !hold.shown) cancel();
+        }, { passive: true });
+        const up = (e: PointerEvent): void => {
+            if (e.pointerType !== 'touch') return;
+            fingers = Math.max(0, fingers - 1);
+            if (!hold || e.pointerId !== hold.id) return;
+            // The card was shown: the lift hides it and the click it makes opens no detail.
+            if (hold.shown) swallowUntil = Date.now() + 800;
+            cancel();
+        };
+        document.addEventListener('pointerup', up, { passive: true });
+        document.addEventListener('pointercancel', (e) => { if (e.pointerType === 'touch') { fingers = Math.max(0, fingers - 1); cancel(); } }, { passive: true });
+        document.addEventListener('click', (e) => {
+            if (!swallowUntil) return;
+            const fresh = Date.now() <= swallowUntil;
+            swallowUntil = 0;
+            if (fresh) { e.preventDefault(); e.stopPropagation(); }
+        }, true);
+        // The system's menu of a long press (text, image) does not come over the card.
+        document.addEventListener('contextmenu', (e) => {
+            if (hold?.shown || (e.target as Element | null)?.closest?.('#timeline-container > .tl-body .tl-name')) e.preventDefault();
+        });
     },
 
     /** The thing under the pointer: the same one moves the card (its year follows on a line), another waits anew. */
@@ -1420,7 +1504,7 @@ export const timelineDetailMethods = uiModule({
         }
     },
 
-    showTimelineHover(key: string, x: number, y: number, row: SVGGElement | null): void {
+    showTimelineHover(key: string, x: number, y: number, row: SVGGElement | null, above = false): void {
         const html = this.timelineHoverHtml(key, x);
         if (!html) return;
         const el = document.createElement('div');
@@ -1429,14 +1513,27 @@ export const timelineDetailMethods = uiModule({
         el.innerHTML = html;
         document.body.appendChild(el);
         hover.el = el;
-        this.placeTimelineHover(el, x, y, row);
+        this.placeTimelineHover(el, x, y, row, above);
     },
 
-    /** 14 px right of and below the pointer; left of it at the right edge, above the row at the bottom. */
-    placeTimelineHover(el: HTMLElement, x: number, y: number, row: SVGGElement | null): void {
+    /**
+     * 14 px right of and below the pointer; left of it at the right edge, above the row at the bottom.
+     * `above` (a finger, DEV osa-jmena §4): over the row, the finger under it; below the row when the top has no room.
+     */
+    placeTimelineHover(el: HTMLElement, x: number, y: number, row: SVGGElement | null, above = false): void {
         const w = el.offsetWidth;
         const h = el.offsetHeight;
         const M = 8;
+        if (above) {
+            const rb = row?.querySelector('.tl-name')?.getBoundingClientRect() ?? row?.getBoundingClientRect();
+            const rt = rb?.top ?? y, rbot = rb?.bottom ?? y;
+            let top = Math.min(rt, y - 24) - 6 - h;
+            if (top < M) top = Math.max(rbot, y + 24) + 6;
+            const left = Math.max(M, Math.min(window.innerWidth - M - w, x - w / 2));
+            el.style.left = `${Math.round(left)}px`;
+            el.style.top = `${Math.round(Math.min(top, window.innerHeight - M - h))}px`;
+            return;
+        }
         let left = x + HOVER_GAP;
         if (left + w > window.innerWidth - M) left = Math.max(M, x - HOVER_GAP - w);
         let top = y + HOVER_GAP;

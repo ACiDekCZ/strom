@@ -15,7 +15,7 @@ import { familyRelTerm } from './chronology-kin.js';
 import { eventValueIsOnTag, isPosthumousEvent } from './events.js';
 import { livingPersonIds } from './privacy.js';
 import { houseContext, houseOfFact, type HouseContext } from './houses.js';
-import { shownNameOrEmpty, shownNameFull } from './person-name.js';
+import { shownNameOrEmpty, shownNameFull, shownNameParts, titlesShown } from './person-name.js';
 import { HISTORY_KINDS, type HistoryKind, type HistoryScope } from './history.js';
 import type { DerivedParticipation } from './derived-participations.js';
 
@@ -48,6 +48,8 @@ export interface TimelineSharedMark {
 export interface TimelineRow {
     personId: string;
     name: string;
+    /** The name's parts (the name column shortens the given names, DEV osa-jmena §2); absent: `name` only. */
+    nameParts?: { titles: string; given: string; surname: string };
     /** The name with the birth-surname note ("Marie Nováková (roz. Dvořáková)") for the tooltip; absent when it is `name`. */
     fullName?: string;
     gender: Gender;
@@ -195,6 +197,14 @@ export interface TimelineModelOptions {
 function floorDecade(year: number): number { return Math.floor(year / 10) * 10; }
 function ceilDecade(year: number): number { return Math.ceil(year / 10) * 10; }
 
+/** A row's name in parts for the name column (DEV osa-jmena §2): the titles before it, the given names, the surname, no titles. */
+function timelineNameParts(p: Parameters<typeof shownNameParts>[0] & { titleBefore?: string }): { nameParts?: TimelineRow['nameParts'] } {
+    const bare = shownNameParts(p, '', false);
+    if (!bare.surname && !bare.given) return {};
+    const titles = titlesShown() && !(p as { isPlaceholder?: boolean }).isPlaceholder ? p.titleBefore?.trim() ?? '' : '';
+    return { nameParts: { titles, given: bare.given, surname: bare.surname } };
+}
+
 /**
  * Build the timeline model for the given (already-selected) person ids. Rows are
  * ordered by birth year, then name, then id for determinism.
@@ -240,6 +250,7 @@ export function computeTimelineModel(
             undated.push({
                 personId: id,
                 name: shownNameOrEmpty(p),
+                ...timelineNameParts(p),
                 ...(shownNameFull(p) !== shownNameOrEmpty(p) && shownNameOrEmpty(p) ? { fullName: shownNameFull(p) } : {}),
                 gender: p.gender,
                 startYear: NaN,
@@ -282,6 +293,7 @@ export function computeTimelineModel(
         rows.push({
             personId: id,
             name: shownNameOrEmpty(p),
+            ...timelineNameParts(p),
             ...(shownNameFull(p) !== shownNameOrEmpty(p) && shownNameOrEmpty(p) ? { fullName: shownNameFull(p) } : {}),
             gender: p.gender,
             startYear,

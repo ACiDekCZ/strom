@@ -66,7 +66,9 @@ import { renderDebugOverlay, clearDebugOverlay } from './debug-overlay.js';
 import { debugPanel } from './debug-panel.js';
 import { yearOf, displayYear, formatFlexDate, shortYearRanges } from './dates.js';
 import { computeTimelineModel, clampTimelineView, isWholeTimelineView, zoomTimelineView, panTimelineView, lifeTimelineView } from './timeline.js';
-import { buildTimelineSvg, buildTimelineOverlaySvg, timelinePinnedIds, TIMELINE_RULER_H, timelineRowsTop, timelineRowTops, timelineRowAt, TimelineBranchSigns, TimelineSvgOptions } from './timeline-chart.js';
+import { buildTimelineSvg, buildTimelineOverlaySvg, timelinePinnedIds, TIMELINE_RULER_H, timelineRowsTop, timelineRowTops, timelineRowAt, timelineRowSub, TimelineBranchSigns, TimelineSvgOptions } from './timeline-chart.js';
+import { planTimelineLabels, type TimelineNameMeasure } from './timeline-names.js';
+import { branchSignLines, branchSignWidth } from './branch-sign.js';
 import type { TimelineModel, TimelineAxis } from './timeline.js';
 import { HISTORY_CHANGED_EVENT } from './ui/history-ui.js';
 import { TIMELINE_HISTORY_OPTIONS_EVENT } from './ui/timeline-history-ui.js';
@@ -7988,6 +7990,24 @@ class TreeRendererClass {
         return (text) => Math.ceil(ctx.measureText(text).width) + 1;
     }
 
+    private timelineNameCtx: CanvasRenderingContext2D | null | undefined;
+    private timelineNameFont = '';
+    /**
+     * A name label's width in the timeline's own font (DEV osa-jmena §1): any size and weight; a
+     * pixel more than measured. Without a canvas an estimate (graphemes × px × 0.58).
+     */
+    private timelineNameMeasure(container: HTMLElement): TimelineNameMeasure {
+        if (this.timelineNameCtx === undefined) this.timelineNameCtx = document.createElement('canvas').getContext('2d');
+        const ctx = this.timelineNameCtx;
+        const family = getComputedStyle(container).fontFamily || 'sans-serif';
+        if (!ctx) return (text, px) => Math.ceil(Array.from(text).length * px * 0.58);
+        return (text, px, weight) => {
+            const f = `${weight} ${px}px ${family}`;
+            if (f !== this.timelineNameFont) { ctx.font = f; this.timelineNameFont = f; }
+            return Math.ceil(ctx.measureText(text).width) + 1;
+        };
+    }
+
     /** A shared mark's label width in the timeline's own font (semibold 11.5 px), for placing it beside other marks. */
     private timelineLabelMeasure(container: HTMLElement): ((text: string) => number) | undefined {
         if (this.timelineMeasureCtx === undefined) this.timelineMeasureCtx = document.createElement('canvas').getContext('2d');
@@ -8188,13 +8208,25 @@ class TreeRendererClass {
         getUI().renderTimelineNote(model.rows.length, model.omittedCount, !!selection);
 
         const isMobile = isMobileViewport();
-        const ROW_H = isMobile ? 28 : 30;
-        const LABEL_W = isMobile ? 96 : 160;
         // The detail's panel takes its width on the right before the axis is measured (spec 128 §1).
         // The browser's print (spec 128 §9): the whole axis without the detail (its panel hidden by @media print).
         const printing = this.timelinePrinting;
         getUI().applyTimelineDetailWidth(!!this.timelineDetail && !printing);
         const W = Math.max(320, container.clientWidth || 800);
+        // The name column from the names as measured (DEV osa-jmena §1–§3): its width, the rows' one height, each label.
+        const signs = this.timelineBranchSigns();
+        const sharedOpt = family ? { xId: family.xId, byId: family.byId } : null;
+        const labels = planTimelineLabels(model.rows, {
+            narrow: isMobile, width: W, printing,
+            ...(signs && signs.marker !== 'none'
+                // The sign's slot as drawn: the signs (18 px at least), its margin 2, the gap 4.
+                ? { slotOf: (r) => branchSignWidth(branchSignLines(signs.lines.get(r.personId), signs.marker), signs.marker) + 6 }
+                : {}),
+            measure: this.timelineNameMeasure(container),
+            subOf: (r) => timelineRowSub(r, { mode: 'screen', shared: sharedOpt, narrow: isMobile }),
+        });
+        const ROW_H = labels.rowH;
+        const LABEL_W = labels.labelW;
         // The open row (its life chart in the axis' scale) and the focused person's row pinned on top (spec 128 §1, §6).
         const openId = printing ? undefined : this.timelineDetail?.personId;
         const openIndex = openId ? model.rows.findIndex(r => r.personId === openId) : -1;
@@ -8204,6 +8236,8 @@ class TreeRendererClass {
         const openRow = openIndex >= 0
             ? getUI().timelineOpenRow(model.rows[openIndex], {
                 plotW: Math.max(40, W - LABEL_W - 16), axis: { from: shown.minYear, to: shown.maxYear }, rowH: ROW_H, narrow: isMobile,
+                labelW: LABEL_W, slotW: signs && signs.marker !== 'none'
+                    ? branchSignWidth(branchSignLines(signs.lines.get(model.rows[openIndex].personId), signs.marker), signs.marker) + 6 : 0,
             })
             : null;
         // The person whose family is on the axis on top, then the focused one (spec 164 §4, spec 128 §6).
@@ -8226,7 +8260,8 @@ class TreeRendererClass {
             unknownColor: 'var(--unknown)',
             narrow: isMobile,
             measureLabel: this.timelineLabelMeasure(container),
-            branches: this.timelineBranchSigns(),
+            branches: signs,
+            labels,
             selection,
             openRow,
             pinnedIds,
@@ -8236,7 +8271,7 @@ class TreeRendererClass {
             // The keyboard's row (spec 128 §10): the open detail's, else the one last focused.
             kbdId: openId ?? this.timelineKbdId,
             detailPanelId: 'tl-detail',
-            shared: family ? { xId: family.xId, byId: family.byId } : null,
+            shared: sharedOpt,
             // The pinned row stays under the bar while the rows scroll (spec 128 §6): a wide screen.
             sticky: !isMobile && pinnedIds.length > 0,
         };

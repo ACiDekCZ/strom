@@ -464,16 +464,18 @@ function buildCurrentPoster(look?: FanLook, file = false): PosterBuild | null {
         const marker = SettingsManager.getBranchMarker();
         const timelineFocus = TreeRenderer.getFocusPersonId();
         const signs = marker !== 'none' && timelineFocus ? classifyBranches(data, timelineFocus) : null;
+        const branches = signs ? { marker, numbered: signs.numbered, lines: signs.map as ReadonlyMap<string, BranchSet> } : null;
         const svg = buildTimelinePosterSvg(model, {
             esc: escapeXml,
             focusId: TreeRenderer.getFocusPersonId(),
             maleColor: rootStyle.getPropertyValue('--male').trim() || '#5b7f9e',
             femaleColor: rootStyle.getPropertyValue('--female').trim() || '#a1706e',
             unknownColor: rootStyle.getPropertyValue('--unknown').trim() || '#857d6c',
-            branches: signs ? { marker, numbered: signs.numbered, lines: signs.map as ReadonlyMap<string, BranchSet> } : null,
+            branches,
             slice: !!slice,
         }, meta);
-        const geom = timelinePosterGeometry(model, meta);
+        // The same name column as the SVG's (DEV osa-jmena §7): the tiles and the picture one width.
+        const geom = timelinePosterGeometry(model, meta, branches);
         return { svg, widthPx: geom.width, heightPx: geom.height, hasContent: geom.hasContent };
     }
 

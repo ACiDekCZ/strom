@@ -24,6 +24,7 @@ import { strings } from './strings.js';
 import { formatFlexDate } from './dates.js';
 import { historyKindSvg } from './history-symbols.js';
 import { graphemes } from './text-clip.js';
+import { labelYears, posterLabelW, type TimelineLabelPlan } from './timeline-names.js';
 import {
     posterFooterSvg, posterFooterHeight, PosterFooterMeta, POSTER_PADDING, POSTER_FONT, POSTER_BG,
 } from './export-image.js';
@@ -166,6 +167,12 @@ export interface TimelineSvgOptions {
      * lines across the plot.
      */
     shared?: TimelineSharedTime | null;
+    /**
+     * The name column's plan (DEV osa-jmena §1–§3, screen only): each row's
+     * lines and the small line under them; absent: the name and its years on
+     * one line, cut by CSS.
+     */
+    labels?: TimelineLabelPlan | null;
 }
 
 /** A person's family on the axis (spec 164 §4): the person and each relative's relation and shared time. */
@@ -585,6 +592,21 @@ export function timelineRowAria(r: TimelineRow): string {
     return [r.name, life, r.isLiving ? T.rowLiving : '', age, T.events(r.events.length)].filter(Boolean).join(', ');
 }
 
+/** A relative's time shared with the person whose family is on the axis (spec 164 §4); null: none. */
+function sharedOf(r: TimelineRow, opts: Pick<TimelineSvgOptions, 'mode' | 'shared'>): { rel: string; text: string } | null {
+    return opts.mode === 'screen' && opts.shared && r.personId !== opts.shared.xId ? opts.shared.byId.get(r.personId) ?? null : null;
+}
+
+/**
+ * The note under a row's name on a phone (spec 164 §4): the relation and the
+ * time shared; '' none (not a phone, no relative, no birth year, nothing shared).
+ */
+export function timelineRowSub(r: TimelineRow, opts: Pick<TimelineSvgOptions, 'mode' | 'shared' | 'narrow'>): string {
+    const sh = sharedOf(r, opts);
+    if (!sh || !opts.narrow || r.noBirth || !sh.text) return '';
+    return [sh.rel, sh.text].filter(Boolean).join(' · ');
+}
+
 /** SVG for one timeline row (name label + life-bar + event dots). */
 function rowSvg(
     r: TimelineRow, y: number, opts: TimelineSvgOptions, xOf: (y: number) => number, marked: ReadonlySet<string> = new Set(),
@@ -599,10 +621,10 @@ function rowSvg(
     const barY = y + (rowH - 14) / 2;
     const x1 = xOf(r.startYear), x2 = xOf(r.endYear);
     // A relative of the person whose family is on the axis (spec 164 §4): what they shared, the relation.
-    const sh = mode === 'screen' && opts.shared && r.personId !== opts.shared.xId ? opts.shared.byId.get(r.personId) ?? null : null;
+    const sh = sharedOf(r, opts);
     const withText = sh ? [sh.rel, sh.text].filter(Boolean).join(' · ') : '';
     // A phone says it under the name (no room on the plot); not on the open row (its meta stands there).
-    const subText = sh && opts.narrow && !state.open && !r.noBirth && sh.text ? withText : '';
+    const subText = state.open ? '' : timelineRowSub(r, opts);
     const w = Math.max(2, x2 - x1);
     const color = r.gender === 'female'
         ? (opts.femaleColor ?? FALLBACK_FEMALE)
@@ -652,16 +674,18 @@ function rowSvg(
     const lines = signs ? branchSignLines(set, signs.marker) : [];
     let label: string;
     if (mode === 'poster') {
+        // The column is as wide as the longest name with its years (DEV osa-jmena §7): the name whole,
+        // the years a column on the right; cut only past the column's 360 px.
         const ty = (y + rowH / 2).toFixed(1);
         const slot = signs ? branchSignWidth(lines, signs.marker) + SIGN_NAME_GAP : 0;
         const avail = labelW - 8 - slot;
-        const yearsW = yearsStr.length * 11 * 0.55;
-        const nameChars = Math.max(3, Math.floor((avail - yearsW - 6) / (12 * 0.55)));
-        const nameFit = esc(truncate(r.name, nameChars));
+        const pYears = labelYears(r);
+        const yearsW = graphemes(pYears).length * 11 * 0.55 * 1.08;
+        const nameChars = Math.max(3, Math.floor((avail - yearsW - 12) / (12 * 0.55 * 1.08)));
+        const nameFit = esc(graphemes(r.name).length > nameChars ? truncate(r.name, nameChars) : r.name);
         const signSvg = signs ? branchSignsSvg(lines, signs.marker, 4, y + rowH / 2, branchLetters(signs.numbered)) : '';
-        label = signSvg + `<text x="${4 + slot}" y="${ty}" dominant-baseline="middle">`
-            + `<tspan class="tl-name-txt">${nameFit}</tspan>`
-            + ` <tspan class="tl-yr-txt">${yearsEsc}</tspan></text>`;
+        label = signSvg + `<text x="${4 + slot}" y="${ty}" dominant-baseline="middle" class="tl-name-txt">${nameFit}</text>`
+            + (pYears ? `<text x="${labelW - 6}" y="${ty}" dominant-baseline="middle" text-anchor="end" class="tl-yr-txt">${esc(pYears)}</text>` : '');
     } else if (open) {
         // The open row's name wraps, the length of the life and the events under it.
         const lineText = signs ? branchLineText(set, signs.numbered) : '';
@@ -677,7 +701,20 @@ function rowSvg(
         const slot = signs
             ? `<span class="branch-sign-slot"${lineText ? ` title="${esc(lineText)}"` : ''}>${branchSignsHtml(lines, signs.marker, signs.numbered)}</span>`
             : '';
-        label = `<foreignObject x="2" y="${y}" width="${labelW - 6}" height="${rowH}">`
+        const plan = opts.labels?.byId.get(r.personId);
+        if (plan) {
+            // The name column's plan (DEV osa-jmena §1): one line with the years beside, or the name's line(s) and a small line under.
+            const nm = plan.lines.map(esc).join('<br/>');
+            const wide = opts.labels!.layout === 'line';
+            const two = plan.lines.length > 1;
+            label = `<foreignObject x="2" y="${y}" width="${labelW - 6}" height="${rowH}">`
+                + (wide
+                    ? `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name is-wide">${slot}<span class="tl-nm">${nm}</span>`
+                        + `${plan.sub ? ` <span class="tl-yr">${esc(plan.sub)}</span>` : ''}</div>`
+                    : `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name has-sub${two ? ' is-2l' : ''}">${slot}<span class="tl-nm">${nm}</span>`
+                        + `${plan.sub ? ` <span class="tl-with-sub">${esc(plan.sub)}</span>` : ''}</div>`)
+                + '</foreignObject>';
+        } else label = `<foreignObject x="2" y="${y}" width="${labelW - 6}" height="${rowH}">`
             + (subText
                 ? `<div xmlns="http://www.w3.org/1999/xhtml" class="tl-name has-sub">`
                     + `${slot}<span class="tl-nm">${nameEsc}</span> <span class="tl-with-sub">${esc(subText)}</span></div></foreignObject>`
@@ -1156,7 +1193,7 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
     const style = mode === 'poster' ? `<style>${TIMELINE_LIGHT_STYLE}</style>` : '';
     // On screen the rows and the history clusters are the reader's to reach (spec 128 §10); the poster is a picture.
     const role = mode === 'screen' ? `role="group" aria-label="${opts.esc(strings.timeline.segment)}"` : 'role="img"';
-    return `<svg class="timeline-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ${role}>`
+    return `<svg class="timeline-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-label-w="${LABEL_W}" ${role}>`
         + `${style}${defs}${grid}${rows}${histRow}${refTags}${sticky}</svg>`;
 }
 
@@ -1165,9 +1202,22 @@ export function buildTimelineSvg(model: TimelineModel, opts: TimelineSvgOptions)
 /** Poster layout constants — generous, since the poster is not clamped to a
  *  screen width. Timeline posters are typically WIDE and SHORT. */
 const POSTER_ROW_H = 30;
-const POSTER_LABEL_W = 190;
 /** Horizontal spread: pixels per year across the axis (min plot width 600). */
 const POSTER_PX_PER_YEAR = 8;
+
+/**
+ * The poster's name column (DEV osa-jmena §7): the longest whole name with its
+ * years, 190–360 px; the lineage signs' widest slot before them.
+ */
+function posterLabelWidth(model: TimelineModel, branches?: TimelineBranchSigns | null): number {
+    let slot = 0;
+    if (branches && branches.marker !== 'none') {
+        for (const r of model.rows) {
+            slot = Math.max(slot, branchSignWidth(branchSignLines(branches.lines.get(r.personId), branches.marker), branches.marker) + SIGN_NAME_GAP);
+        }
+    }
+    return posterLabelW(model.rows, slot);
+}
 
 /** Everything the poster tiler needs about a timeline poster. */
 export interface TimelinePosterGeometry {
@@ -1190,10 +1240,12 @@ export interface TimelinePosterGeometry {
  * it never drops a sheet that could carry a bar. The footer strip is as tall
  * as `meta`'s footer takes in the poster's width (posterFooterHeight).
  */
-export function timelinePosterGeometry(model: TimelineModel, meta: PosterFooterMeta): TimelinePosterGeometry {
+export function timelinePosterGeometry(
+    model: TimelineModel, meta: PosterFooterMeta, branches?: TimelineBranchSigns | null,
+): TimelinePosterGeometry {
     const span = Math.max(0, model.axis.maxYear - model.axis.minYear);
     const plotW = Math.max(600, Math.round(span * POSTER_PX_PER_YEAR));
-    const innerW = POSTER_LABEL_W + plotW + PAD_R;
+    const innerW = posterLabelWidth(model, branches) + plotW + PAD_R;
     const innerH = TOP + model.rows.length * POSTER_ROW_H + 12;
     const width = innerW + POSTER_PADDING * 2;
     const footer = posterFooterHeight(meta, width);
@@ -1226,7 +1278,7 @@ export function buildTimelinePosterSvg(
     },
     meta: PosterFooterMeta
 ): string {
-    const g = timelinePosterGeometry(model, meta);
+    const g = timelinePosterGeometry(model, meta, opts.branches);
 
     // Poster-safe timeline: self-contained colours, plain-text labels, no search
     // dimming (the poster prints every row at full opacity). Bar fills are the
@@ -1237,7 +1289,7 @@ export function buildTimelinePosterSvg(
         highlightIds: null,
         width: g.innerW,
         rowH: POSTER_ROW_H,
-        labelW: POSTER_LABEL_W,
+        labelW: posterLabelWidth(model, opts.branches),
         mode: 'poster',
         maleColor: opts.maleColor,
         femaleColor: opts.femaleColor,

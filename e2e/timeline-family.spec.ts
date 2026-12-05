@@ -227,7 +227,7 @@ async function notesClear(page: Page): Promise<{ notes: number; problems: string
     return page.evaluate(() => {
         const svg = document.querySelector<SVGSVGElement>('#timeline-container svg.timeline-svg')!;
         const s = svg.getBoundingClientRect();
-        const labelW = window.innerWidth <= 640 ? 96 : 160;
+        const labelW = Number(svg.dataset.labelW);
         const box = (el: Element) => {
             const r = el.getBoundingClientRect();
             return { id: el.closest<SVGGElement>('.timeline-bar')?.dataset.personId ?? '', x1: r.left, x2: r.right, y1: r.top, y2: r.bottom };
