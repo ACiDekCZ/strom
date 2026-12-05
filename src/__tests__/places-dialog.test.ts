@@ -213,7 +213,7 @@ describe('placeWhyRows', () => {
         }), { lat: 49.6, lon: 15.2, label: 'Lhota' }, 'en');
         expect(rows.map(r => r.kind)).toEqual(['today', 'who', 'who', 'check', 'check']);
         expect(rows[2]).toMatchObject({ label: '', tone: 'muted' });
-        expect(rows[3]).toMatchObject({ label: 'Check', tone: 'warn' });
+        expect(rows[3]).toMatchObject({ label: 'Suspicious', tone: 'warn' });
         expect(rows[4]).toMatchObject({ label: '', tone: 'muted' });
     });
 

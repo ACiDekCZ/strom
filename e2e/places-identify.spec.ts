@@ -793,6 +793,49 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     });
 }
 
+// Czech and German (finding N1, N2 before 3.37.0-beta.1): the AI badge of step 2 on one line like ⌖ and ✛,
+// the steps' texts aligned, and no "Ověřit" left, not even as the label of the app's check in "Why here".
+for (const lang of [{ code: 'cs', check: 'Podezřelé' }, { code: 'de', check: 'Verdächtig' }]) {
+    test(`${lang.code}: the AI badge of step 2 on one line at 1440 and 390, the check's label in Why here, no "Ověřit"`, async ({ page }) => {
+        await seedSetting(page, 'language', lang.code);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await stubGeocoder(page, {});
+        await research(page);
+        await open(page);
+        await expect(modal(page)).toBeVisible();
+        const steps = modal(page).locator('.places-steps > li');
+        await expect(steps).toHaveCount(3);
+        for (const width of [1440, 390]) {
+            await page.setViewportSize({ width, height: width < 641 ? 844 : 900 });
+            const g = await steps.evaluateAll(lis => lis.map(li => {
+                const glyph = li.querySelector('.places-step-g') as HTMLElement;
+                const badge = glyph.querySelector('.research-ai-badge') as HTMLElement | null;
+                const line = parseFloat(getComputedStyle(li).lineHeight);
+                return {
+                    textX: Math.round((glyph.nextElementSibling as HTMLElement).getBoundingClientRect().left),
+                    oneLine: (badge ?? glyph).getBoundingClientRect().height <= line + 1,
+                    fits: glyph.scrollWidth <= glyph.clientWidth + 1,
+                };
+            }));
+            expect(g.map(s => s.oneLine), `one line at ${width}`).toEqual([true, true, true]);
+            expect(g.map(s => s.fits), `inside its column at ${width}`).toEqual([true, true, true]);
+            expect(new Set(g.map(s => s.textX)).size, `texts aligned at ${width}`).toBe(1);
+        }
+        await expect(steps.nth(1).locator('.places-step-g .research-ai-badge')).toHaveText(lang.code === 'de' ? 'KI' : 'AI');
+        // The app's check of the suspicious Jinov: its label says what the state says.
+        await expect(row(page, 'Jinov')).toHaveAttribute('data-state', 'check');
+        await row(page, 'Jinov').locator('.place-why-toggle').click();
+        await expect(row(page, 'Jinov').locator('.place-why-k').filter({ hasText: lang.check })).toHaveCount(1);
+        const shut = modal(page).locator('.place-why-toggle[aria-expanded="false"]:visible');
+        for (let n = await shut.count(); n > 0; n = await shut.count()) {
+            await shut.first().click();
+            await expect(shut).toHaveCount(n - 1);
+        }
+        await noVerify(page);
+        expect(await overflow(page)).toEqual([]);
+    });
+}
+
 test.describe('nothing found with the research here (1440×900)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 

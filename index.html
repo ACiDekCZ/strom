@@ -6894,12 +6894,18 @@
         .places-steps { margin: 6px 0 0; padding: 0; list-style: none; counter-reset: pstep; display: flex; flex-direction: column; gap: 4px; }
         .places-steps[hidden] { display: none; }
         .places-steps > li {
-            counter-increment: pstep; display: grid; grid-template-columns: 14px 16px minmax(0, 1fr); gap: 0 6px; align-items: baseline;
+            counter-increment: pstep; display: grid; grid-template-columns: 14px minmax(16px, auto) minmax(0, 1fr); gap: 0 6px; align-items: baseline;
             font-size: 13px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere;
         }
+        /* The glyph column is as wide as its widest glyph (the AI badge of
+           step 2) and shared by all steps, so the texts stay aligned. */
+        @supports (grid-template-columns: subgrid) {
+            .places-steps:not([hidden]) { display: grid; grid-template-columns: 14px minmax(16px, auto) minmax(0, 1fr); column-gap: 6px; }
+            .places-steps > li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+        }
         .places-steps > li::before { content: counter(pstep); font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-        .places-step-g { font-weight: 700; color: var(--text-muted); text-align: center; }
-        .places-step-g .research-ai-badge { margin-left: 0; }
+        .places-step-g { font-weight: 700; color: var(--text-muted); text-align: center; white-space: nowrap; }
+        .places-step-g .research-ai-badge { margin-left: 0; white-space: nowrap; }
         .places-steps--empty { gap: 10px; margin: 4px 0 6px; }
         .places-steps--empty > li { color: var(--text); }
         .places-step-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }

@@ -412,7 +412,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
             dWho: 'Kto',
             dWhy: 'Dlaczego',
             dDecide: 'Co by rozstrzygnęło',
-            dCheck: 'Do sprawdzenia',
+            dCheck: 'Podejrzane',
             dSource: 'Źródło',
             dSourceOpen: 'Otwórz źródło',
             whoHand: 'Ręcznego położenia badanie nie zmienia; pyta tylko w zakładce Czeka, gdy znajdzie sprzeczność.',
