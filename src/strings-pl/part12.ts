@@ -19,17 +19,32 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
         phoneTitle: 'Statystyki',
         close: 'Zamknij',
         topicsLabel: 'Tematy',
-        groups: { names: 'Imiona', places: 'Miejsca', life: 'Życie', time: 'Czas' },
+        groups: { names: 'Imiona', places: 'Miejsca', life: 'Życie', time: 'Czas', tree: 'Drzewo' },
+        /** How the facts are backed (spec 167 §6): the Fact choice, the summary, the total, the note, the CSV's first column. */
+        rel: {
+            fact: 'Dana',
+            kinds: { all: 'Wszystkie', allShort: 'Wszystkie', name: 'Imię', birth: 'Urodzenie', death: 'Zgon', marriage: 'Ślub' },
+            desc: { all: 'wszystkie dane', name: 'imiona', birth: 'urodzenia', death: 'zgony', marriage: 'śluby' },
+            col: 'Kto stoi za daną',
+            level: 'Poziom',
+            sum: (n: number, s: number, pct: string, h: number) =>
+                `Z ${numPl(n)} ${n === 1 ? 'danej' : 'danych'} ${numPl(s)} ${plPl(s, 'ma', 'mają', 'ma')} źródło (${pct} %), ${numPl(h)} potwierdził człowiek.`,
+            total: (n: number, p: number, k: number) =>
+                `Razem ${cnt(n, 'dana', 'dane', 'danych')} · ${people(p)}${k ? ` · ${cnt(k, 'otwarta sprzeczność', 'otwarte sprzeczności', 'otwartych sprzeczności')}` : ''}`,
+            note: 'Poziomy i oznaczenia są takie same jak przy danych w karcie osoby, na stronie osoby i w wynikach. Dana: imię, urodzenie, chrzest, zgon, pogrzeb, ślub, rozwód, wydarzenie, zawód. Sprzeczność nie jest poziomem; liczy się osobno.',
+        },
         noValues: '–',
         readOnly: 'Drzewo nie jest otwarte – osób nie można pokazać w Tabeli.',
         overview: { more: 'Szczegóły', moreAria: (t: string) => `Szczegóły: ${t}` },
         topics: {
+            reliability: 'Udokumentowanie danych',
             firstNames: 'Imiona', surnames: 'Nazwiska', birthPlaces: 'Miejsca urodzenia', deathPlaces: 'Miejsca zgonu',
             marriagePlaces: 'Miejsca ślubu', houses: 'Domy', occupations: 'Zawody', religions: 'Wyznania', deathAge: 'Wiek w chwili zgonu',
             firstMarriageAge: 'Wiek przy pierwszym ślubie', firstChildAge: 'Wiek przy pierwszym dziecku', childrenPerCouple: 'Liczba dzieci na parę',
             births: 'Urodzenia w czasie',
         },
         desc: {
+            reliability: 'Kto stoi za danymi drzewa',
             firstNames: 'Jak często powtarzają się imiona',
             surnames: 'Nazwiska rodowe, formy jednego nazwiska razem',
             surnamesMarried: 'Nazwiska rodowe i po ślubie',
@@ -147,6 +162,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
             back: 'Wróć do Statystyk',
         },
         chipWhat: {
+            reliability: (v: string) => `dane – ${v}`,
             firstNames: (v: string) => `imię ${v}`,
             surnames: (v: string) => `nazwisko ${v}`,
             birthPlaces: (v: string) => `miejsce urodzenia ${v}`,
@@ -187,6 +203,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
         done: 'Gotowe',
         calculating: 'Obliczanie…',
         empty: {
+            reliability: 'Nikt w drzewie nie ma danej z wartością.',
             firstNames: 'W drzewie nikt nie ma zapisanego imienia.',
             surnames: 'W drzewie nikt nie ma zapisanego nazwiska.',
             birthPlaces: 'W drzewie nikt nie ma zapisanego miejsca urodzenia.',
@@ -204,6 +221,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
             inScope: (s: string, x: string) => `Zakres ${s}: ${x}`,
         },
         emptyShort: {
+            reliability: 'nikt nie ma danej z wartością.',
             firstNames: 'nikt nie ma zapisanego imienia.',
             surnames: 'nikt nie ma zapisanego nazwiska.',
             birthPlaces: 'nikt nie ma zapisanego miejsca urodzenia.',

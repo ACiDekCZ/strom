@@ -13,6 +13,9 @@
  * - A tree that is not open is read only: the rows are no buttons.
  * - A click on a row goes through `onStatsRowOpen` (the Table shows the
  *   row's people).
+ * - "How the facts are backed" (spec 167 §6) counts facts: a row is a shape
+ *   of the facts' pill with the key's words, its people those whose facts it
+ *   counts; the open tree's marks' options (outputMarkOptionsNow).
  */
 
 import { DataManager } from '../data.js';
@@ -25,8 +28,10 @@ import {
     STATS_TOPICS, statsGroupsOf, DEFAULT_STATS_OPTIONS, type StatsTopic, type StatsOptions, type StatsSort, type StatsScope,
     type StatsScopeRef, type StatsTable, type StatsRow, type StatsContext, type StatsValueLabels,
     statsContext, isValueTopic, defaultSort, scopePersonIds, sexCounts, statsTable, sortRows, searchRows,
-    rowShare, shareText, statsCsv,
+    rowShare, shareText, statsCsv, reliabilityFactCounts,
 } from '../tree-stats.js';
+import type { FactMarkKey, OutputMarkOptions, ReliabilityFactKind } from '../reliability.js';
+import { factMarkKeyHtml, factMarkLegendText, factMarkWords } from './fact-status.js';
 import { getSelection } from './view-selection-ui.js';
 import { encodeSelectionRef, decodeSelectionRef, selectionLabel, selectionLabelText, selectionPersonIds, type SelectionRef } from '../view-selection.js';
 import { personListsOf } from '../person-lists-data.js';
@@ -124,6 +129,8 @@ interface Runtime {
     focusIndex: number;
     /** The period fields hold no valid period: nothing is computed again. */
     periodInvalid: boolean;
+    /** How the facts are backed (spec 167 §6): the facts of each kind of the Fact choice (null: not counted yet). */
+    relFacts?: Record<ReliabilityFactKind, number> | null;
 }
 
 let rt: Runtime | null = null;
@@ -184,7 +191,22 @@ function valueLabels(): StatsValueLabels {
         ageGroup: t.ageGroup, ageTop: t.ageTop, decade: t.decade,
         month: (m: number) => capFirst(strings.treeOverview.monthNames[m - 1] ?? String(m)),
         children: t.children, childrenTop: t.childrenTop, noDistrict: t.noDistrict, noCountry: t.noCountry,
+        factMark: (key: FactMarkKey | 'unmarked') => (key === 'unmarked' ? strings.reliability.legend.unmarked : factMarkLegendText(key)),
     };
+}
+
+/** The Fact choice's kinds, in the order of its segments (spec 167 §6). */
+const REL_FACT_KINDS: readonly ReliabilityFactKind[] = ['all', 'name', 'birth', 'death', 'marriage'];
+
+/** A level's words in the CSV (spec 167 §6): the pill's word and the key's; "no mark" alone. */
+function relCsvLabel(row: StatsRow): string {
+    return row.mark ? factMarkWords(row.mark) : row.label;
+}
+
+/** The summary of the facts (spec 167 §6): its numbers in bold, the share not. */
+function relSumHtml(text: string): string {
+    return esc(text).replace(/\d[\d\s\u00a0\u202f.,]*\d|\d/g, (m, at: number, all: string) =>
+        /^[\s\u00a0\u202f]*%/.test(all.slice(at + m.length)) ? m : `<span class="num">${m}</span>`);
 }
 
 // ==================== scope ====================
@@ -263,6 +285,7 @@ function optsKey(topic: StatsTopic, o: StatsOptions): string {
         case 'birthPlaces': case 'deathPlaces': case 'marriagePlaces': return o.level;
         case 'births': return o.births;
         case 'houses': return o.houseGroup;
+        case 'reliability': return o.fact;
         default: return '';
     }
 }
@@ -311,6 +334,7 @@ function optsDesc(r: Runtime, topic: StatsTopic, t: StatsTable | null): string {
         case 'surnames': return d[o.surnames === 'birth' ? 'birthName' : 'withMarried'];
         case 'births': return d[o.births === 'decade' ? 'decades' : 'months'];
         case 'houses': return d[o.houseGroup === 'town' ? 'byTown' : 'byHouse'];
+        case 'reliability': return strings.treeStats.rel.desc[o.fact];
         default: return isPlaceTopic(topic) && t?.hasLevels ? d[o.level] : '';
     }
 }
@@ -341,6 +365,7 @@ function totalText(r: Runtime, t: StatsTable, shown: readonly StatsRow[]): strin
                 ? I.statsTownSummary(sum.towns, sum.houses, t.known)
                 : I.statsSummary(sum.houses, sum.withHistory, sum.towns, t.known);
         }
+        case 'reliability': return strings.treeStats.rel.total(t.units, r.scoped?.ids.length ?? 0, t.reliability?.conflicts ?? 0);
         default: return T.persons(t.units, t.rows.length);
     }
 }
@@ -412,6 +437,7 @@ export function houseStatsParts(t: StatsTable): string[] {
 function noteText(r: Runtime, t: StatsTable): string {
     const N = strings.treeStats.note;
     if (r.win.search.trim()) return `${N.search} ${N.real}`;
+    if (t.topic === 'reliability') return strings.treeStats.rel.note;
     const parts: string[] = [];
     const topic = t.topic;
     if (topic === 'firstNames' && r.win.opts.names === 'each') parts.push(N.each);
@@ -447,8 +473,17 @@ function valueColumn(r: Runtime, topic: StatsTopic): string {
         case 'religions': return v.religion;
         case 'childrenPerCouple': return v.children;
         case 'births': return r.win.opts.births === 'month' ? v.month : v.decade;
+        case 'reliability': return strings.treeStats.rel.col;
         default: return v.age;
     }
+}
+
+/** A topic's number in the list: its values; the facts for how the facts are backed (spec 167 §6). Null: not computed yet. */
+function topicCount(r: Runtime, topic: StatsTopic): number | null {
+    if (r.scoped?.ids.length === 0) return 0;
+    const tab = cachedTable(r, topic);
+    if (!tab) return null;
+    return topic === 'reliability' ? tab.units : tab.rows.length;
 }
 
 function valueSortLabel(topic: StatsTopic): string {
@@ -526,6 +561,7 @@ function shellHtml(r: Runtime): string {
                 <div class="stv-th"><h3 class="stv-th-t"></h3><span class="stv-th-d"></span></div>
                 <p class="stv-readonly"${r.active ? ' hidden' : ''}>${esc(t.readOnly)}</p>
                 <div class="stv-opts"></div>
+                <p class="stv-rel-sum" hidden></p>
                 <div class="stv-tools">
                     <input type="search" class="stv-search" autocomplete="off" spellcheck="false">
                     <span class="stv-matches" aria-live="polite"></span>
@@ -688,7 +724,7 @@ export const statsWindowMethods = uiModule({
                 sort: { ...(open.sort ?? {}) },
             },
             treeName: meta.name, data, active, index, labels: rodLabels(index),
-            ctx: statsContext(data, { live: active ? this.placesLivePayload() : null, lang: lang(), labels: valueLabels() }),
+            ctx: statsContext(data, { live: active ? this.placesLivePayload() : null, lang: lang(), labels: valueLabels(), ...this.treeStatsMarks(active) }),
             focusId, scoped: null, sex: null, tables: new Map(), shown: [], focusIndex: 0, periodInvalid: false,
         };
         // A topic kept from another tree that this one does not have (Houses): the first one.
@@ -714,6 +750,14 @@ export const statsWindowMethods = uiModule({
         const phone = q('.stv-topics')?.getClientRects().length === 0;
         // A phone has no topics' column: the focus starts on its Topic button (the × stays a tab away).
         (phone ? q('.stv-pbtn[data-stv="topic-sheet"]') : topic)?.focus({ preventScroll: true });
+    },
+
+    /**
+     * The marks' options the topic "How the facts are backed" counts with (spec 167 §6): the open tree's,
+     * as every fact's mark in the app; another tree's are read from its data (statsMarkOptions).
+     */
+    treeStatsMarks(active: boolean): { marks?: OutputMarkOptions } {
+        return active ? { marks: this.outputMarkOptionsNow() } : {};
     },
 
     /** The open tree's Statistics. */
@@ -816,7 +860,7 @@ export const statsWindowMethods = uiModule({
         r.data = DataManager.getData();
         r.index = buildLineages(r.data);
         r.labels = rodLabels(r.index);
-        r.ctx = statsContext(r.data, { live: this.placesLivePayload(), lang: lang(), labels: valueLabels() });
+        r.ctx = statsContext(r.data, { live: this.placesLivePayload(), lang: lang(), labels: valueLabels(), ...this.treeStatsMarks(true) });
         if (r.focusId && !realPerson(r.data, r.focusId)) r.focusId = realPerson(r.data, TreeRenderer.getFocusPersonId())?.id ?? null;
         this.recomputeTreeStats();
     },
@@ -827,6 +871,7 @@ export const statsWindowMethods = uiModule({
         if (!r) return;
         r.scoped = null;
         r.sex = null;
+        r.relFacts = null;
         r.tables.clear();
         this.renderTreeStatsFrame();
         this.computeTreeStats();
@@ -935,8 +980,7 @@ export const statsWindowMethods = uiModule({
         const emptyScope = r.scoped?.ids.length === 0;
         q('.stv-topics')?.querySelectorAll<HTMLElement>('.stv-topic').forEach(b => {
             const topic = b.dataset.topic as StatsTopic;
-            const tab = cachedTable(r, topic);
-            const n = emptyScope ? 0 : tab ? tab.rows.length : null;
+            const n = emptyScope ? 0 : topicCount(r, topic);
             const el = b.querySelector('.stv-topic-n');
             if (el) el.textContent = n === null ? '' : n === 0 ? strings.treeStats.noValues : num(n);
             b.classList.toggle('is-empty', n === 0);
@@ -992,6 +1036,16 @@ export const statsWindowMethods = uiModule({
                 { v: 'house', html: esc(I.statsByHouse), on: o.houseGroup !== 'town' },
                 { v: 'town', html: esc(I.statsByTown), on: o.houseGroup === 'town' },
             ]));
+        } else if (topic === 'reliability' && r.scoped && r.scoped.ids.length > 0) {
+            // The Fact choice (spec 167 §6): each kind with its facts; "All" long beside the numbers, short on a phone held sideways.
+            const R = t.rel;
+            const counts = r.relFacts ??= reliabilityFactCounts(r.data, r.scoped.ids, r.ctx);
+            const lbl = (long: string, short: string): string => `<span class="stv-l-long">${esc(long)}</span><span class="stv-l-short">${esc(short)}</span>`;
+            parts.push(seg('fact', R.fact, REL_FACT_KINDS.map(k => ({
+                v: k,
+                html: (k === 'all' ? lbl(R.kinds.all, R.kinds.allShort) : esc(R.kinds[k])) + ` <span class="stv-seg-n">${num(counts[k])}</span>`,
+                on: o.fact === k,
+            })), ' stv-rel-opt'));
         }
         box.innerHTML = parts.join('');
         box.hidden = parts.length === 0;
@@ -1002,7 +1056,8 @@ export const statsWindowMethods = uiModule({
         sortBox.innerHTML = seg('sort', t.sort.label, items, ' stv-sort');
         const tools = q('.stv-tools');
         const noTable = !tab || empty || r.scoped?.ids.length === 0;
-        if (tools) tools.hidden = !!tab && noTable;
+        // A handful of levels (spec 167 §6): no search; the columns' heads sort.
+        if (tools) tools.hidden = topic === 'reliability' || (!!tab && noTable);
     },
 
     /** The table area: busy, empty, or the table with "Not given", the total and the note. */
@@ -1013,6 +1068,12 @@ export const statsWindowMethods = uiModule({
         const t = strings.treeStats;
         const tab = r.scoped?.ids.length === 0 ? null : cachedTable(r, r.win.topic);
         this.renderTreeStatsOpts();
+        const relSum = q('.stv-rel-sum');
+        if (relSum) {
+            const rel = tab?.reliability && tab.units > 0 ? tab.reliability : null;
+            relSum.innerHTML = rel && tab ? relSumHtml(t.rel.sum(tab.units, rel.sourced, String(Math.round(rel.sourced * 100 / tab.units)), rel.human)) : '';
+            relSum.hidden = !rel;
+        }
         if (r.scoped && r.scoped.ids.length === 0) {
             const clear = hasPeriod(r.win.scope) ? ` <button type="button" class="tov-link" data-stv="clear-period">${esc(t.scope.clearPeriod)}</button>` : '';
             area.innerHTML = `<p class="stv-empty">${esc(t.empty.scope(scopeDescText(r)))}${clear}</p>`;
@@ -1143,14 +1204,19 @@ export const statsWindowMethods = uiModule({
             if (row.town) v2.push(`<span class="v2">${esc(I.statsTownHouses(row.town.houses))}</span>`);
             const period = hg === 'ds-grid' ? housePeriodText(row.house?.period) : '';
             if (period) v2.push(`<span class="ds-sub">${esc(period)}</span>`);
-            const label = houseRowLabelHtml(row, hg, q2);
+            // A level of reliability (spec 167 §6): its pill and the key's words (a phone shows the pill alone); "no mark" in words.
+            const rel = tab.topic === 'reliability';
+            const label = rel && row.mark
+                ? `<span class="stv-rel-mark">${factMarkKeyHtml(row.mark)}</span><span class="stv-rel-txt">${esc(row.label)}</span>`
+                : houseRowLabelHtml(row, hg, q2);
+            const people = rel ? row.ids.length : row.count;
             const attrs = r.active
-                ? ` tabindex="${i === tabStop ? 0 : -1}" title="${esc(t.rowTitle(row.count) + (row.house ? t.houseKey : ''))}"`
+                ? ` tabindex="${i === tabStop ? 0 : -1}" title="${esc(t.rowTitle(people) + (row.house ? t.houseKey : ''))}"`
                 : '';
             // The house's page (or the town's houses): a target inside the row, not a Tab stop (→ reaches it).
             const target = hg ? houseRowTargetHtml(row, r.active) : '';
             out.push(`<div class="stv-row stv-grid${hg ? ` ${hg} ds-row` : ''}${row.muted ? ' is-muted' : ''}${r.active ? ' is-link' : ''}" role="row" aria-rowindex="${i + 2}" data-i="${i}" style="top:${i * h}px"${attrs}>`
-                + `<span class="stv-val" role="cell">${label}${v2.join('')}</span>`
+                + `<span class="stv-val${rel ? ' stv-rel-val' : ''}" role="cell">${label}${v2.join('')}</span>`
                 + (hg === 'ds-grid' ? `<span class="ds-period" role="cell">${esc(period)}</span>` : '')
                 + `<span class="stv-n" role="cell">${num(row.count)}</span>`
                 + `<span class="stv-pct" role="cell">${share === null ? '' : `${shareText(share, l)} %`}</span>`
@@ -1224,11 +1290,14 @@ export const statsWindowMethods = uiModule({
         const I = strings.houses.integration;
         const hg = houseGridOf(r, tab.topic);
         // Houses (spec 145 T9): House, Period, Count, Share – or Town, Houses, Count, Share.
-        const head: readonly [string, string, string] = hg ? [valueColumn(r, tab.topic), t.export.head[1], t.export.head[2]] : t.export.head;
+        const rel = tab.topic === 'reliability';
+        const head: readonly [string, string, string] = hg ? [valueColumn(r, tab.topic), t.export.head[1], t.export.head[2]]
+            : rel ? [t.rel.level, t.export.head[1], t.export.head[2]] : t.export.head;
         const extra = hg === 'ds-grid' ? { head: I.colPeriod, cell: (row: StatsRow) => housePeriodText(row.house?.period) }
             : hg ? { head: I.statsHouses, cell: (row: StatsRow) => row.town ? String(row.town.houses) : '' } : undefined;
         const csv = statsCsv(out.table, shown, {
             desc, ...(note ? { note } : {}), head, none: t.export.none, total: t.export.total, searching: !!qs, ...(extra ? { extra } : {}),
+            ...(rel ? { label: relCsvLabel } : {}),
         }, l);
         const file = tableCsvFileName(r.treeName, t.export.view(t.topics[tab.topic]), new Date());
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -1378,6 +1447,7 @@ export const statsWindowMethods = uiModule({
                 else if (d.level) this.setTreeStatsOption('level', d.level);
                 else if (d.births) this.setTreeStatsOption('births', d.births);
                 else if (d.houseGroup) this.setTreeStatsOption('houseGroup', d.houseGroup);
+                else if (d.fact) this.setTreeStatsOption('fact', d.fact);
                 return;
             }
             const hs = el.closest<HTMLElement>('.stv-hsort');
@@ -1616,8 +1686,7 @@ export const statsWindowMethods = uiModule({
         const t = strings.treeStats;
         const body = groupsOf(r).map(g => `<div class="bottom-sheet-section">${esc(t.groups[g.id])}</div>`
             + g.topics.map(topic => {
-                const tab = cachedTable(r, topic);
-                const n = r.scoped?.ids.length === 0 ? 0 : tab ? tab.rows.length : null;
+                const n = topicCount(r, topic);
                 const on = topic === r.win.topic;
                 return `<button type="button" class="bottom-sheet-item sel-opt stv-sheet-row${n === 0 ? ' is-empty' : ''}" data-sel-form="row" data-topic="${topic}"${on ? ' aria-current="true"' : ''}>`
                     + `<span>${esc(t.topics[topic])}</span><span class="stv-sheet-n">${n === null ? '' : n === 0 ? t.noValues : num(n)}</span></button>`;

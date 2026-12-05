@@ -13545,17 +13545,32 @@ const stringsEN = {
         phoneTitle: 'Statistics',
         close: 'Close',
         topicsLabel: 'Topics',
-        groups: { names: 'Names', places: 'Places', life: 'Life', time: 'Time' },
+        groups: { names: 'Names', places: 'Places', life: 'Life', time: 'Time', tree: 'Tree' },
+        /** How the facts are backed (spec 167 §6): the Fact choice, the summary, the total, the note, the CSV's first column. */
+        rel: {
+            fact: 'Fact',
+            kinds: { all: 'All', allShort: 'All', name: 'Name', birth: 'Birth', death: 'Death', marriage: 'Marriage' },
+            desc: { all: 'all facts', name: 'names', birth: 'births', death: 'deaths', marriage: 'marriages' },
+            col: 'Who stands behind the fact',
+            level: 'Level',
+            sum: (n: number, s: number, pct: string, h: number) =>
+                `Of ${cntEn(n, 'fact', 'facts')}, ${numEn(s)} ${s === 1 ? 'has' : 'have'} a source (${pct} %); a person confirmed ${numEn(h)}.`,
+            total: (n: number, p: number, k: number) =>
+                `${cntEn(n, 'fact', 'facts')} in total · ${cntEn(p, 'person', 'people')}${k ? ` · ${cntEn(k, 'open conflict', 'open conflicts')}` : ''}`,
+            note: 'The levels and marks are the same as at the facts in the person card, on the person page and in the outputs. A fact: name, birth, baptism, death, burial, marriage, divorce, event, occupation. A conflict is not a level; it is counted apart.',
+        },
         noValues: '–',
         readOnly: 'The tree is not open – the people cannot be shown in the Table.',
         overview: { more: 'In detail', moreAria: (t: string) => `In detail: ${t}` },
         topics: {
+            reliability: 'How the facts are backed',
             firstNames: 'First names', surnames: 'Surnames', birthPlaces: 'Places of birth', deathPlaces: 'Places of death',
             marriagePlaces: 'Places of marriage', houses: 'Houses', occupations: 'Occupations', religions: 'Religions', deathAge: 'Age at death',
             firstMarriageAge: 'Age at first marriage', firstChildAge: 'Age at first child', childrenPerCouple: 'Children per couple',
             births: 'Births over time',
         },
         desc: {
+            reliability: 'Who stands behind the tree’s facts',
             firstNames: 'How often the names recur',
             surnames: 'Birth surnames, forms of one surname together',
             surnamesMarried: 'Birth and married surnames',
@@ -13676,6 +13691,7 @@ const stringsEN = {
             back: 'Back to Statistics',
         },
         chipWhat: {
+            reliability: (v: string) => `facts – ${v}`,
             firstNames: (v: string) => `first name ${v}`,
             surnames: (v: string) => `surname ${v}`,
             birthPlaces: (v: string) => `place of birth ${v}`,
@@ -13717,6 +13733,7 @@ const stringsEN = {
         done: 'Done',
         calculating: 'Calculating…',
         empty: {
+            reliability: 'Nobody in the tree has a fact with a value.',
             firstNames: 'Nobody in the tree has a first name recorded.',
             surnames: 'Nobody in the tree has a surname recorded.',
             birthPlaces: 'Nobody in the tree has a place of birth recorded.',
@@ -13735,6 +13752,7 @@ const stringsEN = {
         },
         /** The empty sentences inside "Scope …: …" (no "in the tree"). */
         emptyShort: {
+            reliability: 'nobody has a fact with a value.',
             firstNames: 'nobody has a first name recorded.',
             surnames: 'nobody has a surname recorded.',
             birthPlaces: 'nobody has a place of birth recorded.',
@@ -27721,17 +27739,32 @@ const stringsCZ: StringsType = {
         phoneTitle: 'Statistiky',
         close: 'Zavřít',
         topicsLabel: 'Témata',
-        groups: { names: 'Jména', places: 'Místa', life: 'Život', time: 'Čas' },
+        groups: { names: 'Jména', places: 'Místa', life: 'Život', time: 'Čas', tree: 'Strom' },
+        /** How the facts are backed (spec 167 §6): the Fact choice, the summary, the total, the note, the CSV's first column. */
+        rel: {
+            fact: 'Údaj',
+            kinds: { all: 'Všechny', allShort: 'Vše', name: 'Jméno', birth: 'Narození', death: 'Úmrtí', marriage: 'Sňatek' },
+            desc: { all: 'všechny údaje', name: 'jména', birth: 'narození', death: 'úmrtí', marriage: 'sňatky' },
+            col: 'Kdo za údajem stojí',
+            level: 'Úroveň',
+            sum: (n: number, s: number, pct: string, h: number) =>
+                `${capFirst(zeCs(n))} ${numCs(n)} ${n === 1 ? 'údaje' : 'údajů'} má pramen ${numCs(s)} (${pct} %), ${numCs(h)} potvrdil člověk.`,
+            total: (n: number, p: number, k: number) =>
+                `Celkem ${cntCs(n, 'údaj', 'údaje', 'údajů')} · ${cntCs(p, 'osoba', 'osoby', 'osob')}${k ? ` · ${cntCs(k, 'otevřený rozpor', 'otevřené rozpory', 'otevřených rozporů')}` : ''}`,
+            note: 'Úrovně a značky jsou stejné jako u údajů v kartě osoby, na stránce osoby a ve výstupech. Údaj: jméno, narození, křest, úmrtí, pohřeb, sňatek, rozvod, událost, povolání. Rozpor není úroveň; počítá se zvlášť.',
+        },
         noValues: '–',
         readOnly: 'Strom není otevřený – osoby se v Tabulce ukázat nedají.',
         overview: { more: 'Podrobně', moreAria: (t: string) => `Podrobně: ${t}` },
         topics: {
+            reliability: 'Doložení údajů',
             firstNames: 'Křestní jména', surnames: 'Příjmení', birthPlaces: 'Místa narození', deathPlaces: 'Místa úmrtí',
             marriagePlaces: 'Místa sňatku', houses: 'Domy', occupations: 'Povolání', religions: 'Vyznání', deathAge: 'Věk dožití',
             firstMarriageAge: 'Věk při prvním sňatku', firstChildAge: 'Věk při prvním dítěti', childrenPerCouple: 'Počet dětí na pár',
             births: 'Narození v čase',
         },
         desc: {
+            reliability: 'Kdo stojí za údaji stromu',
             firstNames: 'Jak často se jména opakují',
             surnames: 'Rodná příjmení, tvary jednoho příjmení spolu',
             surnamesMarried: 'Rodná příjmení i příjmení po sňatku',
@@ -27849,6 +27882,7 @@ const stringsCZ: StringsType = {
             back: 'Zpět do Statistik',
         },
         chipWhat: {
+            reliability: (v: string) => `údaje – ${v}`,
             firstNames: (v: string) => `křestní jméno ${v}`,
             surnames: (v: string) => `příjmení ${v}`,
             birthPlaces: (v: string) => `místo narození ${v}`,
@@ -27889,6 +27923,7 @@ const stringsCZ: StringsType = {
         done: 'Hotovo',
         calculating: 'Počítá se…',
         empty: {
+            reliability: 'Nikdo ve stromu nemá údaj s hodnotou.',
             firstNames: 'Ve stromu nikdo nemá zapsané křestní jméno.',
             surnames: 'Ve stromu nikdo nemá zapsané příjmení.',
             birthPlaces: 'Ve stromu nikdo nemá zapsané místo narození.',
@@ -27906,6 +27941,7 @@ const stringsCZ: StringsType = {
             inScope: (s: string, x: string) => `Rozsah ${s}: ${x}`,
         },
         emptyShort: {
+            reliability: 'nikdo nemá údaj s hodnotou.',
             firstNames: 'nikdo nemá zapsané křestní jméno.',
             surnames: 'nikdo nemá zapsané příjmení.',
             birthPlaces: 'nikdo nemá zapsané místo narození.',
@@ -41755,17 +41791,32 @@ const stringsDE: StringsType = {
         phoneTitle: 'Statistik',
         close: 'Schließen',
         topicsLabel: 'Themen',
-        groups: { names: 'Namen', places: 'Orte', life: 'Leben', time: 'Zeit' },
+        groups: { names: 'Namen', places: 'Orte', life: 'Leben', time: 'Zeit', tree: 'Baum' },
+        /** How the facts are backed (spec 167 §6): the Fact choice, the summary, the total, the note, the CSV's first column. */
+        rel: {
+            fact: 'Angabe',
+            kinds: { all: 'Alle', allShort: 'Alle', name: 'Name', birth: 'Geburt', death: 'Tod', marriage: 'Heirat' },
+            desc: { all: 'alle Angaben', name: 'Namen', birth: 'Geburten', death: 'Sterbefälle', marriage: 'Heiraten' },
+            col: 'Wer hinter der Angabe steht',
+            level: 'Stufe',
+            sum: (n: number, s: number, pct: string, h: number) =>
+                `Von ${cntDe(n, 'Angabe', 'Angaben')} ${s === 1 ? 'hat' : 'haben'} ${numDe(s)} eine Quelle (${pct} %), ${numDe(h)} hat ein Mensch bestätigt.`,
+            total: (n: number, p: number, k: number) =>
+                `Insgesamt ${cntDe(n, 'Angabe', 'Angaben')} · ${cntDe(p, 'Person', 'Personen')}${k ? ` · ${cntDe(k, 'offener Widerspruch', 'offene Widersprüche')}` : ''}`,
+            note: 'Stufen und Marken sind dieselben wie bei den Angaben in der Personenkarte, auf der Personenseite und in den Ausgaben. Angabe: Name, Geburt, Taufe, Tod, Begräbnis, Heirat, Scheidung, Ereignis, Beruf. Ein Widerspruch ist keine Stufe; er wird gesondert gezählt.',
+        },
         noValues: '–',
         readOnly: 'Der Stammbaum ist nicht geöffnet – die Personen lassen sich nicht in der Tabelle zeigen.',
         overview: { more: 'Im Detail', moreAria: (t: string) => `Im Detail: ${t}` },
         topics: {
+            reliability: 'Belege der Angaben',
             firstNames: 'Vornamen', surnames: 'Nachnamen', birthPlaces: 'Geburtsorte', deathPlaces: 'Sterbeorte',
             marriagePlaces: 'Heiratsorte', houses: 'Häuser', occupations: 'Berufe', religions: 'Religionen', deathAge: 'Sterbealter',
             firstMarriageAge: 'Alter bei der ersten Heirat', firstChildAge: 'Alter beim ersten Kind', childrenPerCouple: 'Kinder pro Paar',
             births: 'Geburten im Lauf der Zeit',
         },
         desc: {
+            reliability: 'Wer hinter den Angaben des Baums steht',
             firstNames: 'Wie oft sich die Namen wiederholen',
             surnames: 'Geburtsnamen, Formen eines Namens zusammen',
             surnamesMarried: 'Geburts- und Ehenamen',
@@ -41883,6 +41934,7 @@ const stringsDE: StringsType = {
             back: 'Zurück zur Statistik',
         },
         chipWhat: {
+            reliability: (v: string) => `Angaben – ${v}`,
             firstNames: (v: string) => `Vorname ${v}`,
             surnames: (v: string) => `Nachname ${v}`,
             birthPlaces: (v: string) => `Geburtsort ${v}`,
@@ -41923,6 +41975,7 @@ const stringsDE: StringsType = {
         done: 'Fertig',
         calculating: 'Wird berechnet…',
         empty: {
+            reliability: 'Niemand im Baum hat eine Angabe mit Wert.',
             firstNames: 'Im Stammbaum hat niemand einen Vornamen eingetragen.',
             surnames: 'Im Stammbaum hat niemand einen Nachnamen eingetragen.',
             birthPlaces: 'Im Stammbaum hat niemand einen Geburtsort eingetragen.',
@@ -41940,6 +41993,7 @@ const stringsDE: StringsType = {
             inScope: (s: string, x: string) => `Umfang ${s}: ${x}`,
         },
         emptyShort: {
+            reliability: 'niemand hat eine Angabe mit Wert.',
             firstNames: 'niemand hat einen Vornamen eingetragen.',
             surnames: 'niemand hat einen Nachnamen eingetragen.',
             birthPlaces: 'niemand hat einen Geburtsort eingetragen.',

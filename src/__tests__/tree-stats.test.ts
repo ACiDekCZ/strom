@@ -73,9 +73,10 @@ const row = (t: StatsTable, label: string): StatsRow | undefined => t.rows.find(
 const counts = (t: StatsTable): Record<string, number> => Object.fromEntries(t.rows.map(r => [r.label, r.count]));
 
 describe('topics (§0.2)', () => {
-    it('thirteen topics in four groups (Houses only in a tree with a house), value topics sorted by value by default', () => {
-        expect(STATS_GROUPS.map(g => g.id)).toEqual(['names', 'places', 'life', 'time']);
-        expect(STATS_TOPICS).toHaveLength(13);
+    it('fourteen topics in five groups (Houses only in a tree with a house), value topics sorted by value by default', () => {
+        // The group Tree (spec 167 §6): how the facts are backed, last.
+        expect(STATS_GROUPS.map(g => g.id)).toEqual(['names', 'places', 'life', 'time', 'tree']);
+        expect(STATS_TOPICS).toHaveLength(14);
         expect(defaultSort('firstNames', opts())).toBe('count');
         expect(defaultSort('deathAge', opts())).toBe('value');
         expect(defaultSort('births', opts({ births: 'month' }))).toBe('value');

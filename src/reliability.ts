@@ -647,6 +647,8 @@ export interface ReliabilityCounts {
     rows: ReliabilityCountRow[];
     /** Facts without a mark (a tree that knows the origin, no step). */
     unmarked: number;
+    /** The people whose facts `unmarked` counts, in the order of the ids (the statistics' row "no mark"). */
+    unmarkedIds: PersonId[];
     /** The research's open conflicts of the people (of the kind). */
     conflicts: number;
 }
@@ -663,8 +665,9 @@ const KIND_CONFLICT_TAG: Record<Exclude<ReliabilityFactKind, 'all'>, string> = {
  * caller's: it passes the protected copy of the tree and the people it shows.
  */
 export function reliabilityCounts(data: StromData, ids: readonly PersonId[], kind: ReliabilityFactKind, opts: OutputMarkOptions): ReliabilityCounts {
-    const out: ReliabilityCounts = { facts: 0, sourced: 0, human: 0, rows: [], unmarked: 0, conflicts: 0 };
+    const out: ReliabilityCounts = { facts: 0, sourced: 0, human: 0, rows: [], unmarked: 0, unmarkedIds: [], conflicts: 0 };
     const rows = new Map<FactMarkKey, { count: number; people: Set<PersonId> }>();
+    const unmarked = new Set<PersonId>();
     const order = new Map<PersonId, number>();
     ids.forEach((id, i) => { if (!order.has(id)) order.set(id, i); });
     const count = (holder: FactHolder, fact: string, people: readonly PersonId[]): void => {
@@ -672,7 +675,11 @@ export function reliabilityCounts(data: StromData, ids: readonly PersonId[], kin
         out.facts++;
         if (factIsCited(data, holder, fact)) out.sourced++;
         const mark = outputFactMark(data, holder, fact, opts);
-        if (!mark) { out.unmarked++; return; }
+        if (!mark) {
+            out.unmarked++;
+            for (const p of people) unmarked.add(p);
+            return;
+        }
         const key = factMarkKey(mark);
         const row = rows.get(key) ?? { count: 0, people: new Set<PersonId>() };
         row.count++;
@@ -701,6 +708,7 @@ export function reliabilityCounts(data: StromData, ids: readonly PersonId[], kin
         if (!row) continue;
         out.rows.push({ key, count: row.count, personIds: [...row.people].sort((a, b) => order.get(a)! - order.get(b)!) });
     }
+    out.unmarkedIds = [...unmarked].sort((a, b) => order.get(a)! - order.get(b)!);
     out.human = rows.get('human')?.count ?? 0;
     return out;
 }

@@ -32095,6 +32095,28 @@
             .stv-table { flex: none; height: max(180px, calc(100dvh - 140px)); }
             .stv-foot { display: none; }
         }
+        /* How the facts are backed (spec 167 §6): a level's pill (the output's span) and the key's words, the summary under
+           the Fact choice. A phone shows the pill alone and the choice without its numbers; sideways the choice wraps
+           before it would overflow. */
+        .stv-val.stv-rel-val { display: flex; align-items: center; gap: 8px; }
+        .stv-rel-mark { display: inline-flex; flex: none; min-width: 0; }
+        .stv-rel-mark .fact-status, .modal .stv-rel-mark .fact-status { margin: 0; }
+        .stv-rel-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .modal.stv .stv-rel-sum { flex: none; margin: 10px 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--text); }
+        .modal.stv .stv-rel-sum[hidden] { display: none; }
+        .stv-rel-sum .num { font-weight: 600; }
+        .stv-rel-opt .stv-seg { flex-wrap: wrap; }
+        /* A long head of the value column ("Wer hinter der Angabe steht" on a phone) ends with an ellipsis before the count's. */
+        .stv-hrow > [role="columnheader"]:first-child { min-width: 0; }
+        .stv .stv-hrow .stv-hsort[data-hsort="value"] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+        @media (max-width: 640px) {
+            .stv-rel-txt, .stv-rel-opt .stv-seg-n { display: none; }
+            .modal.stv .stv-rel-sum { margin: 10px 0 0; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal.stv .stv-rel-sum { flex: 1 0 100%; margin: 10px 0 0; }
+            .stv-opts:has(.stv-rel-opt) { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
+        }
         /* The phone's sheets: Topic and Scope (bottom sheets over the window). */
         .stv-sheet { display: flex; flex-direction: column; padding: 0 0 env(safe-area-inset-bottom, 0px); overflow: hidden; }
         .stv-sheet-head { flex: none; border-bottom: 1px solid var(--divider); }

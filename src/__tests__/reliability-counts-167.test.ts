@@ -57,6 +57,7 @@ describe('reliabilityCounts in the research\'s tree', () => {
         expect(rowsOf(birth)).toEqual({ proven2: 1, probable: 1, import: 2 });
         const death = reliabilityCounts(data, ALL, 'death', JILMOVI_RESEARCH_OPTS);
         expect([death.facts, death.unmarked, death.conflicts]).toEqual([3, 1, 0]);
+        expect(death.unmarkedIds).toEqual([bozena]);
         expect(rowsOf(death)).toEqual({ import: 2 });
         const name = reliabilityCounts(data, ALL, 'name', JILMOVI_RESEARCH_OPTS);
         expect([name.facts, name.sourced]).toEqual([4, 0]);
@@ -73,7 +74,7 @@ describe('reliabilityCounts in the research\'s tree', () => {
     });
 
     it('no one, an unknown id, a repeated id and a placeholder count nothing more', () => {
-        expect(reliabilityCounts(data, [], 'all', JILMOVI_RESEARCH_OPTS)).toEqual({ facts: 0, sourced: 0, human: 0, rows: [], unmarked: 0, conflicts: 0 });
+        expect(reliabilityCounts(data, [], 'all', JILMOVI_RESEARCH_OPTS)).toEqual({ facts: 0, sourced: 0, human: 0, rows: [], unmarked: 0, unmarkedIds: [], conflicts: 0 });
         const once = reliabilityCounts(data, [josef], 'all', JILMOVI_RESEARCH_OPTS);
         expect(reliabilityCounts(data, [josef, josef, 'p_nobody' as PersonId], 'all', JILMOVI_RESEARCH_OPTS)).toEqual(once);
         const placeholder = { ...data, persons: { ...data.persons, [vaclav]: { ...data.persons[vaclav], isPlaceholder: true } } };

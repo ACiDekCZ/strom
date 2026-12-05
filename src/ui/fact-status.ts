@@ -213,6 +213,16 @@ export function factMarkLegendText(key: FactMarkKey, lang?: Lang): string {
     }
 }
 
+/**
+ * A row's mark in words, where no pill can stand (the statistics' CSV, spec 167 §6): the pill's word and
+ * the key's ("Confirmed – confirmed by a person"); one of them when they say the same.
+ */
+export function factMarkWords(key: FactMarkKey, lang?: Lang): string {
+    const pill = reliabilityLabel(key === 'proven2' || key === 'proven1' ? 'proven' : key, lang);
+    const legend = factMarkLegendText(key, lang);
+    return pill.toLocaleLowerCase() === legend.toLocaleLowerCase() ? pill : `${pill} – ${legend}`;
+}
+
 /** A row's mark: the pill of its shape, as an output draws it (no fact behind it, the legend's title). */
 export function factMarkKeyHtml(key: FactMarkKey, lang?: Lang): string {
     const step: MarkStep = key === 'proven2' ? { step: 'proven', dots: 2 } : key === 'proven1' ? { step: 'proven', dots: 1 } : { step: key };
