@@ -158,7 +158,7 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
     const ACTIONS = [DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, 'conflict.decide', 'hypothesis.decide', 'sync.undo'];
     const FEATURES = ['device.houses'];
     /** The writes whose refusal the app turned into a general error, or into hiding a whole part (K2.3). */
-    const ONE_ACTION = /^(?:houses|offline|books\/aside|history\/place|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/)/;
+    const ONE_ACTION = /^(?:houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/)/;
     const example = (route: string): string => route.replace(/<[^>]*>/g, 'X1');
 
     it('a write the gateway refuses names one action, never drawn on a device; one it carries is drawn', () => {
@@ -181,7 +181,9 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
 
     it('each action a refused write names has its gate in the page (K2.2: hidden on a device, not an error)', () => {
         const ui = sourceFiles(path.join(SRC, 'ui')).map(f => fs.readFileSync(f, 'utf8')).join('\n')
-            + fs.readFileSync(path.join(SRC, 'house-bridge.ts'), 'utf8') + fs.readFileSync(path.join(SRC, 'research-link.ts'), 'utf8');
+            + fs.readFileSync(path.join(SRC, 'house-bridge.ts'), 'utf8') + fs.readFileSync(path.join(SRC, 'research-link.ts'), 'utf8')
+            // spec 171 §7: the history manager's model gates planning and the research's settings (manageCan).
+            + fs.readFileSync(path.join(SRC, 'history-manage.ts'), 'utf8');
         const named = new Set<string>();
         for (const d of decisions) {
             if (d.method === 'GET' || d.device !== 'computer' || !ONE_ACTION.test(d.route)) continue;

@@ -258,6 +258,9 @@ export const historyManageMethods = uiModule({
             ...(ctx.split ? { split: ctx.split } : {}),
             canOff: ctx.canOff,
             ...(status?.historyPace ? { pace: status.historyPace } : {}),
+            // spec 171 §5: the way of searching and the local history by itself (the status's word).
+            ...(status?.experiments?.historyMode ? { mode: status.experiments.historyMode } : {}),
+            ...(typeof status?.experiments?.historyPlaces === 'boolean' ? { placesSelf: status.experiments.historyPlaces } : {}),
             formatDate,
             formatTime,
         };

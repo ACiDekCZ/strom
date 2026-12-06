@@ -14,11 +14,15 @@ import {
     effectiveHidden, historyHiddenCount, historyPlaceOfferable, historyWaiting, pickHistoryText,
     type HistoryPayload, type HistoryRegion, type HistoryHideOp, type HistoryEvent, type HistoryText,
     type EffectiveHidden, type HistoryPlace, type HistoryPlaceRegion, type HistoryKind, type HistoryKindsFill,
+    type HistoryTask, type HistoryTaskWhat, type HistoryDropped,
 } from './history.js';
 import {
     HISTORY_FIRST_FEATURE, HISTORY_HIDE_ALL_FEATURE, HISTORY_SKIP_FEATURE, HISTORY_DELETE_FEATURE,
     HISTORY_MAP_FEATURE, HISTORY_PLACE_FEATURE, HISTORY_HIDE_FEATURE, type HistoryPace,
+    HISTORY_TASKS_FEATURE, HISTORY_PLAN_FEATURE, HISTORY_DROP_KEEP_FEATURE, HISTORY_DELETE_BULK_FEATURE, HISTORY_HIDE_BULK_FEATURE,
+    EXPERIMENTS_HISTORY_MODE_FEATURE, EXPERIMENTS_HISTORY_PLACES_ON_FEATURE, QUEUE_NEXT_FEATURE, researchDeviceAllows, type HistoryMode,
 } from './research-link.js';
+import { QUEUE_STATE_FEATURE } from './research-directions-write.js';
 import { getStringsForLang, joinAnd, type Language } from './strings.js';
 import type { StromData } from './types.js';
 
@@ -50,6 +54,10 @@ export interface ManageEnv {
     canOff?: boolean;
     /** `/status.experiments.historyPace`. */
     pace?: HistoryPace;
+    /** spec 171 §5: `/status.experiments.historyMode` (with `experiments.historyMode`). */
+    mode?: HistoryMode;
+    /** spec 171 §5: `/status.experiments.historyPlaces` — the places' history by itself (with `experiments.historyPlaces.on`). */
+    placesSelf?: boolean;
     formatDate: (iso: string) => string;
     formatTime: (iso: string) => string;
 }
@@ -62,12 +70,34 @@ export interface ManageNames {
     person: (refn?: string, id?: string) => string;
 }
 
-export type ManageAction = 'first' | 'hideAll' | 'skip' | 'delete' | 'map' | 'place' | 'hide';
+/**
+ * The manager's actions. spec 171: `tasks` — the rows show the tasks of history (also from the copy, without the
+ * bridge); `plan` — a region's or a place's search planned (the agent's paid work: the computer only); `taskOrder` —
+ * a task first or back to its usual place; `taskPark` / `taskWake` — set aside, back to the queue; `taskDrop` — a
+ * task cancelled (stays dropped); `deleteBulk` / `hideBulk` — several events in one write, everything of a region or
+ * a place, all restored; `mode` — the way of searching; `placesSelf` — the places' history by itself turned on (the
+ * computer only).
+ */
+export type ManageAction = 'first' | 'hideAll' | 'skip' | 'delete' | 'map' | 'place' | 'hide'
+    | 'tasks' | 'plan' | 'taskOrder' | 'taskPark' | 'taskWake' | 'taskDrop' | 'deleteBulk' | 'hideBulk' | 'mode' | 'placesSelf';
 
-/** An action of the manager is offered (§0 gates): its feature, and a running bridge unless it can wait in the queue. */
+/**
+ * An action of the manager is offered (§0 gates): its feature, and a running bridge unless it can wait in the queue;
+ * on a device only what spec 171 §7 allows (planning and the research's settings are the computer's: not drawn).
+ */
 export function manageCan(env: Pick<ManageEnv, 'features' | 'bridgeUp'>, action: ManageAction): boolean {
     const f = env.features;
+    const tasks = f.includes(HISTORY_TASKS_FEATURE);
     switch (action) {
+        case 'tasks': return tasks;
+        case 'plan': return env.bridgeUp && f.includes(HISTORY_PLAN_FEATURE) && researchDeviceAllows('history-plan');
+        case 'taskOrder': return env.bridgeUp && tasks && f.includes(QUEUE_NEXT_FEATURE);
+        case 'taskPark': case 'taskWake': return env.bridgeUp && tasks && f.includes(QUEUE_STATE_FEATURE);
+        case 'taskDrop': return env.bridgeUp && tasks && f.includes(QUEUE_STATE_FEATURE) && f.includes(HISTORY_DROP_KEEP_FEATURE);
+        case 'deleteBulk': return env.bridgeUp && f.includes(HISTORY_DELETE_BULK_FEATURE);
+        case 'hideBulk': return env.bridgeUp && f.includes(HISTORY_HIDE_BULK_FEATURE);
+        case 'mode': return env.bridgeUp && f.includes(EXPERIMENTS_HISTORY_MODE_FEATURE) && researchDeviceAllows('history-mode');
+        case 'placesSelf': return env.bridgeUp && f.includes(EXPERIMENTS_HISTORY_PLACES_ON_FEATURE) && researchDeviceAllows('history-places-self');
         // Hidings go to the queue without the bridge (the features of the last status).
         case 'hide': return f.includes(HISTORY_HIDE_FEATURE);
         case 'hideAll': return f.includes(HISTORY_HIDE_ALL_FEATURE);
@@ -77,6 +107,97 @@ export function manageCan(env: Pick<ManageEnv, 'features' | 'bridgeUp'>, action:
         case 'map': return env.bridgeUp && f.includes(HISTORY_MAP_FEATURE);
         case 'place': return env.bridgeUp && f.includes(HISTORY_PLACE_FEATURE);
     }
+}
+
+/**
+ * The bridge can do it, but only on the computer with the research (spec 171 §7): a device says `planOnComputer` /
+ * `searchSetDevice` instead of the action.
+ */
+export function manageOnComputerOnly(env: Pick<ManageEnv, 'features' | 'bridgeUp'>, action: 'plan' | 'mode' | 'placesSelf'): boolean {
+    const feature = action === 'plan' ? HISTORY_PLAN_FEATURE : action === 'mode' ? EXPERIMENTS_HISTORY_MODE_FEATURE : EXPERIMENTS_HISTORY_PLACES_ON_FEATURE;
+    return env.bridgeUp && env.features.includes(feature) && !manageCan(env, action);
+}
+
+// ─── Tasks of history (spec 171 §3, §4) ───────────────────────────────────
+
+/** A row's task (spec 171 §3): the first living one (at work, else the next in the queue), and how many more. */
+export interface ManageRowTask {
+    main: HistoryTask;
+    /** Other living tasks of the row ("+1"). */
+    more: number;
+    /** Their kinds (the "+1" title). */
+    moreWhat: HistoryTaskWhat[];
+    /** The state's mark, tone and words ("Up · 37th in line", "First", "Searching", "Parked until 13. 12."). */
+    glyph: string;
+    tone: ManageTone;
+    state: string;
+    /** From the copy without the bridge: the UI says `taskLast` ("last known") after the label. */
+    last: boolean;
+}
+
+/** The actions of a task, by its state (spec 171 §4's table); each only with its feature. */
+export type ManageTaskAction = 'taskNext' | 'taskDefault' | 'taskPark' | 'taskWake' | 'taskCancel';
+
+/** A row's task from `tasks` (null: none, or a research without `history.tasks`). */
+export function manageRowTask(tasks: readonly HistoryTask[] | undefined, env: ManageEnv): ManageRowTask | null {
+    if (!tasks?.length || !manageCan(env, 'tasks')) return null;
+    const s = getStringsForLang(env.lang).history;
+    const [main, ...rest] = tasks;
+    const out: ManageRowTask = {
+        main, more: rest.length, moreWhat: [...new Set(rest.map(t => t.what))], glyph: '–', tone: 'light', state: '', last: !env.bridgeUp,
+    };
+    switch (main.state) {
+        case 'doing': out.glyph = '●'; out.tone = 'primary'; out.state = s.rsRunning; break;
+        case 'parked': out.glyph = '‖'; out.tone = 'accent'; out.state = main.until ? s.taskParked(env.formatDate(main.until)) : s.taskParkedNoDate; break;
+        case 'waiting': out.glyph = '‖'; out.tone = 'accent'; out.state = s.rsWaiting; break;
+        default:
+            if (main.own === 'next') { out.glyph = '↑'; out.tone = 'primary'; out.state = s.rsFirst; }
+            else out.state = main.pos === 1 ? s.taskNextSession : main.pos ? s.taskPos(main.pos) : s.rsQueuedPlain;
+    }
+    return out;
+}
+
+/** What the "⋯" offers for a task (spec 171 §4): none while it is at work (`taskRunning`) or waiting for a person. */
+export function manageTaskActions(task: HistoryTask, env: ManageEnv): ManageTaskAction[] {
+    const out: ManageTaskAction[] = [];
+    if (task.state === 'open') {
+        if (manageCan(env, 'taskOrder')) out.push(task.own === 'next' ? 'taskDefault' : 'taskNext');
+        if (manageCan(env, 'taskPark')) out.push('taskPark');
+    } else if (task.state === 'parked' && manageCan(env, 'taskWake')) out.push('taskWake');
+    if ((task.state === 'open' || task.state === 'parked') && manageCan(env, 'taskDrop')) out.push('taskCancel');
+    return out;
+}
+
+/**
+ * The header's summary of the tasks (spec 171 §3): every living task of the regions and the places and the mapping
+ * task; '' with none (or without `history.tasks`). Without the bridge the copy's words ("last known").
+ */
+export function manageQueueSummary(p: HistoryPayload, env: ManageEnv): string {
+    if (!manageCan(env, 'tasks')) return '';
+    const s = getStringsForLang(env.lang).history;
+    const all = [...Object.values(p.regions ?? {}), ...Object.values(p.places)].flatMap(x => x.tasks ?? []);
+    const ids = new Set(all.map(t => t.id));
+    let running = new Set(all.filter(t => t.state === 'doing').map(t => t.id)).size;
+    const m = p.state.mappingTask;
+    if (m && !ids.has(m.id)) { ids.add(m.id); if (m.state === 'doing') running++; }
+    if (!ids.size) return '';
+    return env.bridgeUp ? s.queueSummary(ids.size, running) : s.queueSummaryLast(ids.size, running);
+}
+
+/** Days after `today` (YYYY-MM-DD, the local calendar): the dates of "For a week" / "For a month" (spec 171 §4). */
+export function parkUntil(today: Date, days: number): string {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * "in about {k} sessions" of a task just planned (spec 171 §4): its place in the queue (`pos`). The research gives
+ * it in the order `strom run` takes the tasks (core/queue.ts runOrder: history by its pace already), one task a
+ * session — so the place is the count; null without one (set aside, an older answer).
+ */
+export function planSessions(pos: number | undefined): number | null {
+    return pos && pos >= 1 ? pos : null;
 }
 
 /** The research searches for the tree (the status's word while the bridge runs, else the copy's). */
@@ -188,7 +309,11 @@ export function gapsLabel(gaps: readonly { from: number; to: number }[]): string
 }
 
 export type ManageTone = 'primary' | 'light' | 'accent' | 'faint';
-export type RegionRowAction = 'first' | 'hideAll' | 'skip';
+/**
+ * The "⋯" of a region (spec 171 §4 adds: `plan` / `planFirst` without a living task, the task's own actions
+ * `ManageTaskAction`, `deleteAll` — everything of the region deleted, with `history.delete.bulk`).
+ */
+export type RegionRowAction = 'first' | 'hideAll' | 'skip' | 'plan' | 'planFirst' | ManageTaskAction | 'deleteAll';
 
 export interface RegionRow {
     /** Region id, `local` (from research sources) or `place:<payload key>` (a place's own history). */
@@ -222,6 +347,14 @@ export interface RegionRow {
     /** The "⋯" menu's items (empty: no "⋯"). */
     actions: RegionRowAction[];
     search: string;
+    /** spec 171 §3 (`history.tasks`): its living task; the region's own search sets the row's state. */
+    task?: ManageRowTask;
+    /** spec 171 §3: a task of its years or kinds on a done region — the second line ("filling years · T0588 · up"). */
+    taskLine?: string;
+    /** spec 171 O4: the task a person cancelled last, where none lives ("Task cancelled · Plan"). */
+    dropped?: HistoryDropped;
+    /** spec 171 §1: a place's own history (`place:<key>`) opens the place's detail (`site:<key>`). */
+    site?: string;
 }
 
 export interface RegionGroup {
@@ -274,6 +407,34 @@ function queueRank(r: HistoryRegion): number {
     return QUEUE_RANK[r.state] ?? 5;
 }
 
+/**
+ * A region's task (spec 171 §3, §4) on its row: the region's own search sets the state ("Up · 37th in line"), a task
+ * of its years or kinds on a done region is the second line; the "⋯" by the task's state — without a living task
+ * Plan / Plan first (not done, not skipped or covered), else the task's own actions.
+ */
+function regionTaskParts(row: RegionRow, r: HistoryRegion, env: ManageEnv, archive: boolean, hiddenAll: boolean, canPlan: boolean): void {
+    const s = getStringsForLang(env.lang).history;
+    const task = manageRowTask(r.tasks, env);
+    if (task) {
+        row.task = task;
+        if (task.main.what === 'region' || r.state !== 'done') {
+            if (!hiddenAll && !archive) { row.glyph = task.glyph; row.tone = task.tone; row.state = task.state; }
+        } else {
+            row.taskLine = `${s.taskWhat[task.main.what]} · ${task.main.id} · ${task.state.charAt(0).toLocaleLowerCase(env.lang) + task.state.slice(1)}`;
+            // The filling's own word is the task's line now (never twice).
+            if (r.gaps?.length) row.gaps = s.regionGaps(gapsLabel(r.gaps));
+            else if (r.fill) row.gaps = '';
+        }
+        if (!archive && !hiddenAll) row.actions.push(...manageTaskActions(task.main, env));
+        return;
+    }
+    if (r.dropped) {
+        row.dropped = r.dropped;
+        if (!hiddenAll && !archive && r.state !== 'done') { row.glyph = '–'; row.tone = 'faint'; row.state = s.taskDropped; }
+    }
+    if (canPlan && !hiddenAll && !['done', 'skipped', 'covered', 'running'].includes(r.state)) row.actions.push('plan', 'planFirst');
+}
+
 /** The Regions tab (§1.4): queue, done, not searched, without region. */
 export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNames): RegionGroup[] {
     const s = getStringsForLang(env.lang).history;
@@ -291,6 +452,10 @@ export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNam
     const canFirst = manageCan(env, 'first') && !derived && manageSwitchOn(p, env, 'regions');
     const canHideAll = manageCan(env, 'hideAll');
     const canSkip = manageCan(env, 'skip') && !derived;
+    // spec 171 §4: planning only while the regions are searched; nothing of the queue in an archive.
+    const canPlan = manageCan(env, 'plan') && !derived && !archive && manageSwitchOn(p, env, 'regions');
+    const canDeleteAll = manageCan(env, 'deleteBulk') && !derived;
+    const withTasks = manageCan(env, 'tasks') && !derived;
 
     const rowOf = (r: HistoryRegion): RegionRow => {
         const name = regionName(r, lang);
@@ -351,9 +516,19 @@ export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNam
                 default: break;
             }
         }
+        if (withTasks) {
+            regionTaskParts(row, r, env, archive, hiddenAll, canPlan);
+            // A research with tasks but without `queue.next`: "Find first" as before.
+            if (!manageCan(env, 'taskOrder') && canFirst && !archive && !hiddenAll && ((r.state === 'queued' && !r.first) || r.state === 'waiting')) row.actions.unshift('first');
+            if (canHideAll && !hiddenAll && (events > 0 || inQueue)) row.actions.push('hideAll');
+            if (canSkip && inQueue) row.actions.push('skip');
+            if (canDeleteAll && events > 0) row.actions.push('deleteAll');
+            return row;
+        }
         if (canFirst && !archive && !hiddenAll && ((r.state === 'queued' && !r.first) || r.state === 'waiting')) row.actions.push('first');
         if (canHideAll && !hiddenAll && (events > 0 || inQueue)) row.actions.push('hideAll');
         if (canSkip && inQueue) row.actions.push('skip');
+        if (canDeleteAll && events > 0) row.actions.push('deleteAll');
         return row;
     };
 
@@ -400,6 +575,7 @@ export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNam
             glyph: '', tone: 'light', state: '', why: '', link: null,
             events: n, hidden: hiddenCounts.get(`p:${key}`) ?? 0, dim: false, open: n > 0, actions: [],
             search: searchText(name, key, ...(place.also ?? []), area),
+            site: siteKey(key),
         };
         if (place.kindsFill) row.fill = place.kindsFill;
         if (st === 'first') { row.glyph = '↑'; row.tone = 'primary'; row.state = s.rsFirst; }
@@ -418,7 +594,17 @@ export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNam
 // ─── Places ────────────────────────────────────────────────────────────────
 
 export type PlaceSort = 'persons' | 'alpha';
-export type PlaceRowAction = 'changeRegion' | 'placeFind' | 'skip' | 'openInPlaces';
+/** The "⋯" of a place (spec 171 §4 adds `plan` / `planFirst`, the task's own actions and `deleteAll`). */
+export type PlaceRowAction = 'changeRegion' | 'placeFind' | 'skip' | 'openInPlaces' | 'plan' | 'planFirst' | ManageTaskAction | 'deleteAll';
+
+/**
+ * The state of a place's own history on its row (spec 171 §6): not looked for, planned (a living task), first, being
+ * searched, done, found nothing, waiting, its task cancelled by a person, or not plannable before it has a region.
+ */
+export type PlaceHistState = 'none' | 'planned' | 'first' | 'running' | 'done' | 'empty' | 'waiting' | 'dropped' | 'unlocated';
+
+/** The Places tab's filter by the place's own history (spec 171 §6). */
+export type PlaceHistoryFilter = 'all' | 'none' | 'planned' | 'done';
 
 export interface PlaceRow {
     /** The payload's place key. */
@@ -444,6 +630,20 @@ export interface PlaceRow {
     find: boolean;
     actions: PlaceRowAction[];
     search: string;
+    /** spec 171 §1: the row opens the place's detail (always, also without events). */
+    open: boolean;
+    /** spec 171 §6: the state of its own history. */
+    hist: PlaceHistState;
+    /** spec 171 §6 ("Local history: done · 3"; '' an older research). */
+    histText: string;
+    /** spec 171 §3: its living task (`history.tasks`). */
+    task?: ManageRowTask;
+    /** spec 171 O4: the task a person cancelled last, where none lives. */
+    dropped?: HistoryDropped;
+    /** spec 171 §6: "Plan (AI)" in the row (`history.plan`, the computer). */
+    plan: boolean;
+    /** spec 171 §7: planning goes, but only on the computer ("Planning is possible only on the computer…"). */
+    planOnComputer: boolean;
     /** All places: listed under its municipality ("Lipnice, Polní" under "Lipnice"). */
     under?: {
         /** The municipality's payload key. */
@@ -471,6 +671,53 @@ function placeRegionsLabel(place: HistoryPlace, regions: Map<string, HistoryRegi
     return parts.join(' · ') + (place.manual ? ` ${s.mapManual}` : '');
 }
 
+/**
+ * The state of a place's own history (spec 171 §6): a living task of its own history first (at work, first, else
+ * planned — also set aside or waiting for a person), then the research's word (R6 `history`), a task a person cancelled,
+ * no region to plan it by (not placed, still being matched, placed again), else not looked for.
+ */
+export function placeHistState(place: HistoryPlace, task: HistoryTask | undefined): PlaceHistState {
+    if (task) {
+        if (task.state === 'doing') return 'running';
+        if (task.state === 'waiting') return 'waiting';
+        if (task.state === 'open' && task.own === 'next') return 'first';
+        return 'planned';
+    }
+    switch (place.history) {
+        case 'first': case 'running': case 'done': case 'empty': case 'waiting': return place.history;
+        default: break;
+    }
+    if (place.dropped) return 'dropped';
+    if (place.state === 'unlocated' || place.redo || !place.regions?.length) return 'unlocated';
+    return 'none';
+}
+
+/** The Places tab's filter by the place's own history (spec 171 §6). */
+export function placeHistMatches(hist: PlaceHistState, filter: PlaceHistoryFilter): boolean {
+    switch (filter) {
+        case 'none': return hist === 'none' || hist === 'dropped' || hist === 'unlocated';
+        case 'planned': return hist === 'planned' || hist === 'first' || hist === 'running' || hist === 'waiting';
+        case 'done': return hist === 'done' || hist === 'empty';
+        default: return true;
+    }
+}
+
+/** Counts of the filter's choices ("not looked for (n)") over the rows. */
+export function placeHistCounts(rows: readonly PlaceRow[]): Record<Exclude<PlaceHistoryFilter, 'all'>, number> {
+    const out = { none: 0, planned: 0, done: 0 };
+    for (const r of rows) for (const k of ['none', 'planned', 'done'] as const) if (placeHistMatches(r.hist, k)) out[k]++;
+    return out;
+}
+
+/** The rows the filter keeps (a municipality's streets go with their own state). */
+export function filterPlaceRows(rows: readonly PlaceRow[], filter: PlaceHistoryFilter): PlaceRow[] {
+    return filter === 'all' ? [...rows] : rows.filter(r => placeHistMatches(r.hist, filter));
+}
+
+function lcFirst(text: string, lang: Language): string {
+    return text ? text.charAt(0).toLocaleLowerCase(lang) + text.slice(1) : text;
+}
+
 /** The Places tab (§1.5): unassigned, suggested for their own history, all. */
 export function placeGroups(p: HistoryPayload, env: ManageEnv, names: ManageNames, sort: PlaceSort = 'persons'): PlaceGroup[] {
     const s = getStringsForLang(env.lang).history;
@@ -484,17 +731,43 @@ export function placeGroups(p: HistoryPayload, env: ManageEnv, names: ManageName
     // Split: "Find local history…" only while the history of places is on (K8.3).
     const canPlace = r1 && manageCan(env, 'place') && manageSwitchOn(p, env, 'places');
     const canSkip = r1 && manageCan(env, 'skip');
+    // spec 171 §3, §6: the tasks and the state of each place's own history; planning while the places are searched,
+    // never in an archive or while the research waits for its agent.
+    const withTasks = r1 && manageCan(env, 'tasks');
+    const archive = historyWaiting(p, env.treeState);
+    const planOn = r1 && !archive && manageSwitchOn(p, env, 'places');
+    const canPlan = planOn && manageCan(env, 'plan');
+    const planElsewhere = planOn && manageOnComputerOnly(env, 'plan');
+    const planFeature = r1 && env.features.includes(HISTORY_PLAN_FEATURE);
+    const canDeleteAll = manageCan(env, 'deleteBulk');
 
     const rowOf = (key: string, place: HistoryPlace): PlaceRow => {
         const name = names.place(key);
         const regionText = r1 ? placeRegionsLabel(place, regions, lang) : '';
         const persons = place.persons ?? 0;
         const meta = r1 ? [regionText, place.persons !== undefined ? s.placePersons(persons) : ''].filter(Boolean).join(' · ') : '';
+        const task = withTasks ? manageRowTask(place.tasks, env) : null;
+        const ownTask = task ? (place.tasks ?? []).find(t => t.what === 'place') : undefined;
+        const hist = placeHistState(place, ownTask);
         const row: PlaceRow = {
             key, name, meta, why: '', persons, state: '', tone: 'light', link: null,
             events: place.events.length, dim: false, assign: false, find: false, actions: [],
             search: searchText(name, key, ...(place.also ?? []), regionText),
+            open: true, hist, histText: '', plan: false, planOnComputer: false,
         };
+        if (task) row.task = task;
+        else if (withTasks && place.dropped) row.dropped = place.dropped;
+        const plannable = !place.skip && !!place.id && (hist === 'none' || hist === 'dropped');
+        if (withTasks || planFeature) {
+            const words: Record<PlaceHistState, string> = {
+                none: s.placeLineNone, planned: ownTask && task?.main === ownTask ? lcFirst(task.state, lang) : s.placeLinePlanned,
+                first: s.placeLineFirst, running: s.placeLineRunning, done: s.placeLineDone(placeEvents.get(key) ?? 0),
+                empty: s.placeLineEmpty, waiting: s.placeLineWaiting, dropped: s.placeLineDropped, unlocated: s.placeLineUnlocated,
+            };
+            row.histText = place.skip ? '' : s.placeLine(words[hist]);
+            row.plan = canPlan && plannable;
+            row.planOnComputer = !row.plan && planElsewhere && plannable;
+        }
         if (place.kindsFill) row.fill = place.kindsFill;
         if (place.skip) {
             row.state = s.rsSkipped;
@@ -519,7 +792,8 @@ export function placeGroups(p: HistoryPayload, env: ManageEnv, names: ManageName
                 if (place.regions?.length) { parts.push(s.placeStateRegionWaits); row.tone = 'accent'; }
                 else parts.push(s.placeStateMapping);
             }
-            switch (place.history) {
+            // spec 171 §6: the own history's state is its own line (`histText`), never twice.
+            switch (row.histText ? undefined : place.history) {
                 case 'first': parts.push(s.placeHistFirst); row.tone = 'primary'; break;
                 case 'running': parts.push(s.placeHistRunning); row.tone = 'primary'; break;
                 case 'done': parts.push(s.placeHistDone(placeEvents.get(key) ?? 0)); break;
@@ -535,9 +809,13 @@ export function placeGroups(p: HistoryPayload, env: ManageEnv, names: ManageName
             if (canMap) row.link = 'auto';
         }
         if (r1) {
+            // spec 171 §4: the task's own actions, else Plan / Plan first (the terminal's "Find local history…" gone).
+            if (task && !archive) row.actions.push(...manageTaskActions(task.main, env));
+            else if (row.plan) row.actions.push('plan', 'planFirst');
             if (canMap && !place.skip) row.actions.push('changeRegion');
-            if (canPlace && historyPlaceOfferable(place)) row.actions.push('placeFind');
+            if (canPlace && !planFeature && historyPlaceOfferable(place)) row.actions.push('placeFind');
             if (canSkip && !place.skip) row.actions.push('skip');
+            if (canDeleteAll && place.events.length) row.actions.push('deleteAll');
             row.actions.push('openInPlaces');
         }
         return row;
@@ -572,7 +850,8 @@ export function placeGroups(p: HistoryPayload, env: ManageEnv, names: ManageName
                 const pl = p.places[k];
                 if (!historyPlaceOfferable(pl)) continue;
                 const row = rowOf(k, pl);
-                row.find = true;
+                // spec 171 §6: with planning over the bridge the suggestion shows the state and "Plan" instead.
+                row.find = !planFeature;
                 row.state = '';
                 row.events = null;
                 row.actions = [];
@@ -981,6 +1260,16 @@ export interface ManageHeader {
     summary: string;
     /** The two searches apart (`experiments.split`, K8.5): empty without it. */
     switches: ManageSwitch[];
+    /** spec 171 §3: "12 history tasks queued · 1 running" ('' none, or a research without `history.tasks`). */
+    queueSummary: string;
+    /** spec 171 §5: the way of searching (null: a research without `experiments.historyMode`, or not known). */
+    mode: HistoryMode | null;
+    /** The way of searching can be changed here (the bridge, the computer). */
+    modeEdit: boolean;
+    /** spec 171 §5: the local history by itself (null: a research without `experiments.historyPlaces.on`, or not known). */
+    placesSelf: boolean | null;
+    /** It can be turned on or off here (the bridge, the computer). */
+    placesSelfEdit: boolean;
 }
 
 /** Counts for the summaries: regions, places, events (hidden too), hidden. */
@@ -1022,11 +1311,17 @@ export function manageHeader(p: HistoryPayload, env: ManageEnv): ManageHeader {
     let searching = false;
     const searchOn = manageSearchOn(p, env);
     const switches = manageSwitches(p, env);
+    // spec 171 §8: a research with tasks says what an archive or a research waiting for its agent allows.
+    const tasks = manageCan(env, 'tasks');
+    const planned = env.mode === 'planned' && env.features.includes(EXPERIMENTS_HISTORY_MODE_FEATURE);
     if (!env.bridgeUp) {
         text = `${s.statusAsOf(env.formatTime(p.cachedAt))} ${s.manageNoBridge}`;
         notes.push(s.manageNoBridgeNote);
+    } else if (tasks && env.treeState === 'archive') {
+        text = s.manageArchive;
     } else if (historyWaiting(p, env.treeState)) {
         text = `${s.statusWaiting(p.state.why)} ${s.statusFoundKept}`;
+        if (tasks && env.features.includes(HISTORY_PLAN_FEATURE)) text += ` ${s.planWaitAgent}`;
     } else if (!searchOn) {
         if (env.offDone) text = s.manageTreeOff;
         else if (env.canLinkOn) {
@@ -1046,7 +1341,8 @@ export function manageHeader(p: HistoryPayload, env: ManageEnv): ManageHeader {
         const running = list.find(r => r.state === 'running');
         const next = list.filter(r => r.state === 'queued')
             .sort((a, b) => Number(!!b.first) - Number(!!a.first) || (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))[0];
-        if (running) text = s.manageRunning(regionName(running, lang), waitingPlaces(p));
+        if (planned) text = running ? s.managePlannedRunning(regionName(running, lang)) : s.managePlanned;
+        else if (running) text = s.manageRunning(regionName(running, lang), waitingPlaces(p));
         else if (next) text = s.manageQueued(regionName(next, lang));
         else if (list.some(r => r.state === 'waiting')) text = s.stateSearching;
         else text = s.manageDone;
@@ -1059,9 +1355,18 @@ export function manageHeader(p: HistoryPayload, env: ManageEnv): ManageHeader {
     }
     if (p.state.truncated) notes.push(s.statusTruncated);
     const pace = searching && env.pace
-        ? env.pace === 'rare' ? s.paceRare : env.pace === 'idle' ? s.paceIdle : s.paceSometimes
+        ? planned ? s.pacePlanned(env.pace) : env.pace === 'rare' ? s.paceRare : env.pace === 'idle' ? s.paceIdle : s.paceSometimes
         : '';
-    return { text, link, pace, notes, summary, switches };
+    const modeKnown = env.features.includes(EXPERIMENTS_HISTORY_MODE_FEATURE) && env.mode !== undefined;
+    const selfKnown = env.features.includes(EXPERIMENTS_HISTORY_PLACES_ON_FEATURE) && env.placesSelf !== undefined;
+    return {
+        text, link, pace, notes, summary, switches,
+        queueSummary: manageQueueSummary(p, env),
+        mode: modeKnown ? env.mode! : null,
+        modeEdit: modeKnown && manageCan(env, 'mode'),
+        placesSelf: selfKnown ? env.placesSelf! : null,
+        placesSelfEdit: selfKnown && manageCan(env, 'placesSelf'),
+    };
 }
 
 /** The row "History of places ›" under Settings → Person card, and the research menu's summary. */
@@ -1073,10 +1378,19 @@ export function manageSummaries(p: HistoryPayload, lang: Language, queue: readon
 
 // ─── Detail: a region's, the local findings' or a place's events (§2) ──────
 
-/** What a detail shows: a region id, `local`, or `place:<key>`. */
-export function detailOwner(key: string): { kind: 'region' | 'local' | 'place'; id: string } {
+/** The detail key of a place's own detail (spec 171 §1): every event that concerns the place, grouped by origin. */
+export function siteKey(placeKey: string): string {
+    return `site:${placeKey}`;
+}
+
+/**
+ * What a detail shows: a region id, `local`, `place:<key>` (a place's own history "X and surroundings"; old links,
+ * the UI may open `site:` instead) or `site:<key>` (spec 171 §1: the place's detail).
+ */
+export function detailOwner(key: string): { kind: 'region' | 'local' | 'place' | 'site'; id: string } {
     if (key === 'local') return { kind: 'local', id: '' };
     if (key.startsWith('place:')) return { kind: 'place', id: key.slice(6) };
+    if (key.startsWith('site:')) return { kind: 'site', id: key.slice(5) };
     return { kind: 'region', id: key };
 }
 
@@ -1100,6 +1414,17 @@ export interface DetailEvent {
     /** The hidings "Undo" takes back (for `region`, the region's hiding). */
     hidings: EffectiveHidden[];
     search: string;
+    /** spec 171 §1: where the event comes from — the place's own history, a region's history, the research's records. */
+    origin: DetailOrigin;
+    /** A region's event: its region. */
+    regionId?: string;
+}
+
+export type DetailOrigin = 'place' | 'region' | 'local';
+
+/** The key of an event's origin in the filter "Origin" (`place`, `region:<id>`, `local`). */
+export function originKey(r: Pick<DetailEvent, 'origin' | 'regionId'>): string {
+    return r.origin === 'region' ? `region:${r.regionId ?? ''}` : r.origin;
 }
 
 /** The payload's place keys of each event. */
@@ -1121,9 +1446,12 @@ export function detailEvents(p: HistoryPayload, env: ManageEnv, names: ManageNam
     const hidden = effectiveHidden(p, env.queue ?? []);
     const regionHides = new Map(hidden.filter(h => !h.event && h.region).map(h => [h.region!, h]));
     const placesOf = eventPlaceKeys(p);
-    const mine = p.events.filter(ev => owner.kind === 'region' ? ev.scope === 'region' && ev.region?.id === owner.id
-        : owner.kind === 'local' ? ev.scope === 'local'
-            : ev.scope === 'place' && ev.place?.key === owner.id);
+    // spec 171 §1: a place's detail takes every event that concerns the place (its own, its regions', the records').
+    const siteIds = owner.kind === 'site' ? new Set(p.places[owner.id]?.events ?? []) : null;
+    const mine = p.events.filter(ev => siteIds ? siteIds.has(ev.id)
+        : owner.kind === 'region' ? ev.scope === 'region' && ev.region?.id === owner.id
+            : owner.kind === 'local' ? ev.scope === 'local'
+                : ev.scope === 'place' && ev.place?.key === owner.id);
     const out: DetailEvent[] = [];
     for (const ev of mine) {
         const t = pickHistoryText(ev.text, env.lang, p.lang);
@@ -1153,10 +1481,13 @@ export function detailEvents(p: HistoryPayload, env: ManageEnv, names: ManageNam
         }
         const placeKeys = owner.kind === 'local' ? (placesOf.get(ev.id) ?? []) : [];
         const place = placeKeys.length ? joinAnd(env.lang, placeKeys.map(k => names.place(k))) : undefined;
+        const origin: DetailOrigin = ev.scope === 'region' ? 'region' : ev.scope === 'place' ? 'place' : 'local';
         const row: DetailEvent = {
             ev, year: yearLabel(ev.from, ev.to), text: t.text, textLang: t.lang, placeKeys, hide, hideNote, hidings,
             search: searchText(...allTexts(ev.text), ev.source?.title, ev.source?.quote, ev.local?.cite, place, ...allTexts(ev.tip?.text)),
+            origin,
         };
+        if (origin === 'region' && ev.region) row.regionId = ev.region.id;
         if (tip) { row.tip = tip.text; row.tipLang = tip.lang; }
         if (place) row.place = place;
         out.push(row);
@@ -1164,10 +1495,61 @@ export function detailEvents(p: HistoryPayload, env: ManageEnv, names: ManageNam
     return out.sort((a, b) => a.ev.from - b.ev.from || (a.ev.to ?? a.ev.from) - (b.ev.to ?? b.ev.from));
 }
 
+/** A group of a place's detail (spec 171 §1): ▲ the place's own history, ◇ a region's, ■ the research's records. */
+export interface SiteGroup {
+    origin: DetailOrigin;
+    /** `originKey` of its events (the filter's and the folding's key). */
+    key: string;
+    /** A region's group: the region ("Whole region ›"). */
+    regionId?: string;
+    /** "Local history and surroundings · 3", "History of the region Bohemia · 5", "From the research's records · 1". */
+    title: string;
+    /** "Lhota and surroundings: parish Lhota, up to ~10 km", "Lhota belongs to the region until 1918", … */
+    note: string;
+    /** Its events in time order. */
+    rows: DetailEvent[];
+}
+
+/**
+ * The groups of a place's detail (spec 171 §1): the place's own history and surroundings, then its regions in the
+ * place's order (with the years the place belongs to each), then the findings from the research's records; a group
+ * without events is left out. `rows` — the events the filter keeps (default: all of the place).
+ */
+export function siteGroups(p: HistoryPayload, env: ManageEnv, names: ManageNames, key: string, rows?: readonly DetailEvent[]): SiteGroup[] {
+    const s = getStringsForLang(env.lang).history;
+    const placeKey = key.startsWith('site:') ? key.slice(5) : key;
+    const place = p.places[placeKey];
+    const list = rows ?? detailEvents(p, env, names, siteKey(placeKey));
+    const m = names.place(placeKey);
+    const out: SiteGroup[] = [];
+    const own = list.filter(r => r.origin === 'place');
+    if (own.length) {
+        const area = pickHistoryText(place?.area, env.lang, p.lang)?.text ?? '';
+        out.push({ origin: 'place', key: 'place', title: s.groupPlace(own.length), note: `${s.placeAround(m)}${area ? `: ${area}` : ''}`, rows: own });
+    }
+    const regionIds = (place?.regions ?? []).map(r => r.id);
+    for (const r of list) if (r.origin === 'region' && r.regionId && !regionIds.includes(r.regionId)) regionIds.push(r.regionId);
+    for (const id of regionIds) {
+        const evs = list.filter(r => r.origin === 'region' && r.regionId === id);
+        if (!evs.length) continue;
+        const span = place?.regions?.find(r => r.id === id);
+        const name = regionName(p.regions?.[id] ?? evs[0].ev.region ?? { id }, env.lang);
+        out.push({
+            origin: 'region', key: `region:${id}`, regionId: id, title: s.groupRegion(name, evs.length),
+            note: s.groupRegionYears(m, span?.from, span?.to), rows: evs,
+        });
+    }
+    const local = list.filter(r => r.origin === 'local');
+    if (local.length) out.push({ origin: 'local', key: 'local', title: s.groupLocal(local.length), note: s.groupLocalNote(m), rows: local });
+    return out;
+}
+
 /** The detail's filter (kept while the dialog is open). Kinds and places: none = all. */
 export interface DetailFilter {
     kinds: string[];
     places: string[];
+    /** spec 171 §1 (a place's detail): the origins kept (`originKey`); none = all. */
+    origins?: string[];
     /** A period (a century or a custom range), inclusive. */
     from?: number;
     to?: number;
@@ -1181,7 +1563,7 @@ export function emptyDetailFilter(): DetailFilter {
 
 /** The filter narrows anything (Clear filter, active chips). */
 export function detailFilterActive(f: DetailFilter): boolean {
-    return f.kinds.length > 0 || f.places.length > 0 || f.from !== undefined || f.to !== undefined || f.query.trim() !== '' || f.hiddenOnly;
+    return f.kinds.length > 0 || f.places.length > 0 || (f.origins?.length ?? 0) > 0 || f.from !== undefined || f.to !== undefined || f.query.trim() !== '' || f.hiddenOnly;
 }
 
 function inPeriod(ev: HistoryEvent, from: number | undefined, to: number | undefined): boolean {
@@ -1191,18 +1573,42 @@ function inPeriod(ev: HistoryEvent, from: number | undefined, to: number | undef
 }
 
 /** The events the filter keeps; `skip` leaves one part out (the counts on its own chips). */
-export function filterDetailEvents(rows: readonly DetailEvent[], f: DetailFilter, skip?: 'kinds' | 'places'): DetailEvent[] {
+export function filterDetailEvents(rows: readonly DetailEvent[], f: DetailFilter, skip?: 'kinds' | 'places' | 'origin'): DetailEvent[] {
     const q = f.query.trim();
+    const origins = f.origins ?? [];
     return rows.filter(r =>
         (skip === 'kinds' || !f.kinds.length || f.kinds.includes(r.ev.kind))
         && (skip === 'places' || !f.places.length || r.placeKeys.some(k => f.places.includes(k)))
+        && (skip === 'origin' || !origins.length || origins.includes(originKey(r)))
         && inPeriod(r.ev, f.from, f.to)
         && (!q || matchesQuery(r.search, q))
         && (!f.hiddenOnly || r.hide !== 'none'));
 }
 
-/** Chips with counts: kinds in the catalogue's order, or the local detail's places by count. */
-export function detailFacets(rows: readonly DetailEvent[], f: DetailFilter, by: 'kinds' | 'places', names: ManageNames): { key: string; label: string; count: number }[] {
+/**
+ * Chips with counts: kinds in the catalogue's order, or the local detail's places by count; spec 171 §1 `origin` (a
+ * place's detail, the select "Origin"): the place's own history, its regions in the place's order, the records —
+ * `site` gives the payload, the place and the language for the order and the labels.
+ */
+export function detailFacets(rows: readonly DetailEvent[], f: DetailFilter, by: 'kinds' | 'places' | 'origin', names: ManageNames,
+    site?: { p: HistoryPayload; key: string; lang: Language }): { key: string; label: string; count: number }[] {
+    if (by === 'origin') {
+        const pool = filterDetailEvents(rows, f, 'origin');
+        const counts = new Map<string, number>();
+        for (const r of pool) counts.set(originKey(r), (counts.get(originKey(r)) ?? 0) + 1);
+        for (const k of f.origins ?? []) if (!counts.has(k)) counts.set(k, 0);
+        const s = getStringsForLang(site?.lang ?? 'en').history;
+        const order = ['place', ...(site?.p.places[site.key]?.regions ?? []).map(r => `region:${r.id}`)];
+        const rank = (k: string): number => k === 'local' ? Number.MAX_SAFE_INTEGER : order.includes(k) ? order.indexOf(k) : order.length;
+        const label = (k: string): string => {
+            if (k === 'place') return s.originPlace;
+            if (k === 'local') return s.originLocal;
+            const id = k.slice('region:'.length);
+            return s.originRegion(regionName(site?.p.regions?.[id] ?? rows.find(r => r.regionId === id)?.ev.region ?? { id }, site?.lang ?? 'en'));
+        };
+        return [...counts.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+            .map(k => ({ key: k, label: label(k), count: counts.get(k)! }));
+    }
     const pool = filterDetailEvents(rows, f, by);
     const counts = new Map<string, number>();
     for (const r of pool) {
