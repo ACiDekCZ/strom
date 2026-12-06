@@ -140,7 +140,7 @@ describe('a couple of two living in full whose sources went with the deceased\'s
         const d = plainWithLiving();
         d.persons[JIRINA].partnerships = [UNION];
         d.persons[KAREL] = {
-            id: KAREL, firstName: 'Karel', lastName: 'Vrbický', gender: 'male', birthDate: '1948-06-11', birthSourceIds: ['S1'],
+            id: KAREL, firstName: 'Karel', lastName: 'Kedlubna', gender: 'male', birthDate: '1948-06-11', birthSourceIds: ['S1'],
             parentIds: [], childIds: [], partnerships: [UNION],
         } as unknown as Person;
         d.partnerships[UNION] = {
