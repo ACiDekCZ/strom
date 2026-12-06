@@ -9,7 +9,7 @@
  * `.hm-detail-body` to the detail's own drawing.
  */
 
-import { researchActionLabel, type ResearchNoteLink } from './research-open-mark.js';
+import { researchActionLabel, researchBridgeAgentLabel, type ResearchNoteLink } from './research-open-mark.js';
 import { strings, getCurrentLanguage, type Language } from '../strings.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -18,13 +18,14 @@ import { shownName } from '../person-name.js';
 import { placeKey } from '../places.js';
 import { MQ_MOBILE, MQ_DESKTOP } from '../breakpoints.js';
 import {
-    treePlaceNames, HISTORY_KINDS, type HistoryPayload, type HistoryDeleted, type EffectiveHidden, type HistoryKind, type HistoryKindsFill,
+    treePlaceNames, HISTORY_KINDS, type HistoryPayload, type HistoryTask, type HistoryDeleted, type EffectiveHidden, type HistoryKind, type HistoryKindsFill,
 } from '../history.js';
 import {
     regionGroups, placeGroups, hiddenRows, hiddenAlignKinds, deletedRows, manageHeader, manageCan, matchesQuery, regionName, manageSearchOn,
     detailOwner, siteKey, siteHead,
     type ManageEnv, type ManageNames, type ManageTab, type RegionRow, type PlaceRow, type RegionGroup, type PlaceGroup,
-    type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort,
+    type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort, type ManageRowTask, type ManageTone, type ManageTaskAction,
+    manageRowTask, manageTaskActions,
 } from '../history-manage.js';
 import {
     postBridgeFirst, postBridgeSkip, postBridgeDelete, postBridgeMap, postHistoryAlignUndo, HISTORY_READ_TIMEOUT_MS,
@@ -179,6 +180,46 @@ function kindsFillHtml(fill: HistoryKindsFill | undefined, cls: string): string 
         + `<span class="hm-fill-text">${esc(h.kindsFillLabel)} ${kinds} · ${esc(fill.state === 'running' ? h.kindsFillRunning : h.kindsFillQueued)}</span></span>`;
 }
 
+/**
+ * spec 171 §3: a task's label ("T0412", a button opening it in the research's Queue), "+1" with the kinds of the other
+ * tasks in its title, and "· last known" when it comes from the copy without the bridge.
+ */
+function taskTagHtml(t: ManageRowTask, withMore = true): string {
+    const h = strings.history;
+    const more = withMore && t.more
+        ? ` <span class="hm-task-more" title="${esc(h.taskMoreTitle(t.moreWhat.map(w => h.taskWhat[w]).join(', ')))}">+${t.more}</span>` : '';
+    return taskIdHtml(t.main.id) + more + (t.last ? ` <span class="hm-task-last">· ${esc(h.taskLast)}</span>` : '');
+}
+
+function lcFirst(text: string): string {
+    return text.charAt(0).toLocaleLowerCase(lang()) + text.slice(1);
+}
+
+function taskIdHtml(id: string): string {
+    return `<button type="button" class="hm-task-id" data-hm="task" data-task="${esc(id)}" title="${esc(strings.history.taskTitle)}">${esc(id)}</button>`;
+}
+
+/** "Plan (AI)" in a row's state (a cancelled task, a place not looked for): the agent's work through the bridge. */
+function planLinkHtml(hm: string, key: string, cls: string, busy: boolean): string {
+    const state = busy ? ' aria-disabled="true" aria-busy="true" data-busy="busy"' : '';
+    return `<button type="button" class="link hm-row-link ${cls}" data-hm="${hm}" data-key="${esc(key)}"${state}>${researchBridgeAgentLabel(strings.history.plan)}`
+        + `<span class="busy-slot is-later" aria-hidden="true">${busy ? busySpinHtml(12) : ''}</span></button>`;
+}
+
+/** The glyph and tone of a place's own history on its row (spec 171 §3, §6). */
+function placeHistLook(r: PlaceRow): { glyph: string; tone: ManageTone } {
+    if (r.task && (r.hist === 'planned' || r.hist === 'first' || r.hist === 'running' || r.hist === 'waiting')) {
+        return { glyph: r.task.glyph, tone: r.task.tone };
+    }
+    switch (r.hist) {
+        case 'running': return { glyph: '●', tone: 'primary' };
+        case 'first': return { glyph: '↑', tone: 'primary' };
+        case 'done': return { glyph: '▲', tone: 'light' };
+        case 'waiting': return { glyph: '‖', tone: 'accent' };
+        default: return { glyph: '', tone: 'faint' };
+    }
+}
+
 export const historyManageMethods = uiModule({
     /**
      * Open "History of places" (§1.1): `tab`, `place` (Places with the search
@@ -324,7 +365,9 @@ export const historyManageMethods = uiModule({
         const link = head.link === 'enable'
             ? ` <button type="button" class="link hm-state-link" data-hm="enable">${researchActionLabel(h.enableSearch, researchLinkMark('experiment', { experimentDo: 'on' }), { size: 12 })}</button>` : '';
         const extra = (head.pace ? `<p class="hm-state-pace">${esc(head.pace)}</p>` : '')
-            + `<p class="hm-state-summary">${esc(head.summary)}</p>`;
+            + `<p class="hm-state-summary">${esc(head.summary)}</p>`
+            // spec 171 §3: the tasks of history in the research's queue (inside "Status ▾" on a phone held sideways).
+            + (head.queueSummary ? `<p class="hm-state-summary hm-queue-summary">${esc(head.queueSummary)}</p>` : '');
         // K8.5: the history of regions and of places apart — off through the bridge, on only by the research's link.
         const switches = head.switches.length
             ? `<ul class="hm-switches">${head.switches.map(sw => `<li class="hm-switch${sw.on ? ' is-on' : ''}" data-switch="${sw.key}">`
@@ -537,10 +580,19 @@ export const historyManageMethods = uiModule({
         const busy = view.busy.has(r.key);
         const link = r.link
             ? rowLinkHtml(r.link, r.key, r.link === 'searchAgain' ? h.searchAgain : h.showAgain, busy) : '';
+        // spec 171 §3: the task in the state's sentence ("Up · 37th in line · T0412 +1"), or its own line on a done region
+        // ("filling years · T0588 · up"); a cancelled one offers planning again.
+        const inLine = r.task && !r.taskLine ? ` · ${taskTagHtml(r.task)}` : '';
+        const replan = !r.task && r.dropped && r.state && r.actions.includes('plan') ? ` · ${planLinkHtml('plan', r.key, 'hm-r-plan', busy)}` : '';
+        const taskLine = r.task && r.taskLine
+            ? `<span class="hm-r-task">${esc(r.taskLine).replace(esc(r.task.main.id), taskTagHtml(r.task, false))}`
+                + (r.task.more ? ` <span class="hm-task-more" title="${esc(h.taskMoreTitle(r.task.moreWhat.map(w => h.taskWhat[w]).join(', ')))}">+${r.task.more}</span>` : '')
+                + '</span>'
+            : '';
         const state = r.state
-            ? `<span class="hm-r-state-line"><span class="hm-glyph" aria-hidden="true">${esc(r.glyph)}</span><span>${esc(r.state)}</span></span>`
-                + (r.why ? `<span class="hm-r-why">${esc(r.why)}</span>` : '') + link
-            : link;
+            ? `<span class="hm-r-state-line"><span class="hm-glyph" aria-hidden="true">${esc(r.glyph)}</span><span>${esc(r.state)}${inLine}${replan}</span></span>`
+                + (r.why ? `<span class="hm-r-why">${esc(r.why)}</span>` : '') + taskLine + link
+            : taskLine + link;
         const actions = this.historyManageRegionActions(r);
         const note = view.notes.get(r.key);
         return `<div class="hm-row hm-region${r.dim ? ' is-dim' : ''}${plain ? ' is-plain' : ''}${r.open ? ' is-open' : ''}" data-key="${esc(r.key)}"`
@@ -597,9 +649,7 @@ export const historyManageMethods = uiModule({
             + (group === 'unassigned' && !r.meta && r.persons ? `<span class="hm-p-meta">${esc(h.placePersons(r.persons))}</span>` : '')
             + (r.why ? `<span class="hm-p-why">${esc(r.why)}</span>` : '')
             + kindsFillHtml(r.fill, 'hm-p-fill') + '</div>'
-            + (r.state || r.link ? `<span class="hm-p-state tone-${r.tone}">${esc(r.state)}`
-                + (r.link ? rowLinkHtml(r.link === 'auto' ? 'mapAuto' : 'searchAgainPlace', r.key, r.link === 'auto' ? h.mapAuto : h.searchAgain, busy) : '')
-                + '</span>' : '')
+            + this.historyManagePlaceState(r, busy)
             + (r.events !== null && group === 'all' ? `<span class="hm-p-count">${r.events}</span>` : '')
             + (assign ? `<button type="button" class="hm-assign" data-hm="assign" data-key="${esc(r.key)}">${esc(h.assign)}</button>` : '')
             + (find ? `<button type="button" class="link hm-row-link" data-hm="find" data-key="${esc(r.key)}">${esc(h.placeFind)}</button>` : '')
@@ -608,6 +658,26 @@ export const historyManageMethods = uiModule({
             + (r.open ? '<span class="hm-chev" aria-hidden="true">›</span>' : '')
             + '</div>'
             + (note ? this.historyManageNote(`place:${r.key}`, note) : '');
+    },
+
+    /**
+     * A place's state on its row: the research's word (a region waiting, skipped) and the state of its own history
+     * ("Local history: first · T0601", spec 171 §3, §6) in one sentence; "Plan (AI)" where it is not looked for.
+     */
+    historyManagePlaceState(r: PlaceRow, busy: boolean): string {
+        const h = strings.history;
+        const link = r.link ? rowLinkHtml(r.link === 'auto' ? 'mapAuto' : 'searchAgainPlace', r.key, r.link === 'auto' ? h.mapAuto : h.searchAgain, busy) : '';
+        if (!r.histText) {
+            return r.state || r.link ? `<span class="hm-p-state tone-${r.tone}">${esc(r.state)}${link}</span>` : '';
+        }
+        const look = placeHistLook(r);
+        const tone = r.state && r.tone !== 'light' ? r.tone : look.tone;
+        const own = r.task && (r.hist === 'planned' || r.hist === 'first' || r.hist === 'running' || r.hist === 'waiting');
+        const tail = r.task ? ` · ${taskTagHtml(r.task)}` : '';
+        const plan = !own && r.plan && r.actions.includes('plan') ? ` · ${planLinkHtml('plan', `place:${r.key}`, 'hm-p-plan', busy)}` : '';
+        return `<span class="hm-p-state tone-${tone}">`
+            + (look.glyph ? `<span class="hm-glyph" aria-hidden="true">${esc(look.glyph)}</span>` : '')
+            + `<span>${esc([r.state, r.histText].filter(Boolean).join(' · '))}${tail}${plan}</span>${link}</span>`;
     },
 
     /** A place's "⋯" items (R5 / R6 only once their flows are there). */
@@ -733,6 +803,7 @@ export const historyManageMethods = uiModule({
             + `<h3 class="hm-detail-title" tabindex="-1" data-hfocus="title">${mark}<span class="hm-detail-name">${esc(title)}</span>`
             + (head.sub ? ` <span class="hm-detail-sub">${esc(head.sub)}</span>` : '') + '</h3>' + pickBtn + dots + '</div>'
             + (state || again ? `<p class="hm-detail-state">${esc(state)}${again}</p>` : '')))
+            + (head0 ? '' : this.historyManageTasksHtml(d, key, manageCan(d.env, 'tasks') ? d.payload?.regions?.[key]?.tasks ?? [] : []))
             + (fill ? `<p class="hm-detail-fill">${fill}</p>` : '')
             + (note ? `<p class="hm-detail-note is-${note.tone}" role="status">${esc(note.text)}</p>` : '')
             + '</div><div class="hm-detail-body"></div></div>';
@@ -764,14 +835,58 @@ export const historyManageMethods = uiModule({
         const again = this.historyPlaceSearchAgainShown(placeKeyOf)
             ? `<button type="button" class="link hm-detail-again" data-hm="placeAgain" data-key="${esc(placeKeyOf)}" data-hfocus="placeAgain">${esc(h.placeSearchAgain)}</button>`
             : '';
-        const own = [sh.own, sh.area].filter(Boolean).map(esc).join(' · ');
+        // spec 171 §3, §4: its own history's task in the line ("first · T0601") with the task's actions under it;
+        // "Plan (AI)" where it is not looked for, on a device the computer's sentence instead.
+        const tasks = manageCan(d.env, 'tasks') ? d.payload!.places[placeKeyOf]?.tasks ?? [] : [];
+        const ownTask = tasks.find(t => t.what === 'place');
+        const parts = [sh.own, sh.area].filter(Boolean).map(esc);
+        if (ownTask && sh.own) parts.splice(1, 0, taskIdHtml(ownTask.id));
+        if (!ownTask && prow?.plan && prow.actions.includes('plan')) parts.push(planLinkHtml('plan', `place:${placeKeyOf}`, 'hm-detail-plan', busy));
+        else if (!ownTask && prow?.planOnComputer) parts.push(`<span class="hm-detail-why">${esc(h.planOnComputer)}</span>`);
+        const own = parts.join(' · ');
         const ownLine = own || again
             ? `<p class="hm-detail-state hm-detail-place"><span class="hm-mark is-place" aria-hidden="true">▲</span> ${own}${own && again ? ' · ' : ''}${again}</p>` : '';
+        const acts = ownTask ? this.historyManageTaskActsHtml(d, `place:${placeKeyOf}`, ownTask) : '';
         return '<div class="hm-detail-head"><div class="hm-detail-line">'
             + `<h3 class="hm-detail-title" tabindex="-1" data-hfocus="title"><span class="hm-detail-name">${esc(sh.name)}</span> <span class="hm-detail-sub">${esc(h.siteSub)}</span></h3>`
             + this.historyPickButtonHtml(d, key, has) + dots + '</div>'
             + (sh.meta ? `<p class="hm-detail-state">${esc(sh.meta)}</p>` : '')
-            + ownLine;
+            + ownLine + acts
+            + this.historyManageTasksHtml(d, `place:${placeKeyOf}`, tasks.filter(t => t !== ownTask));
+    },
+
+    /**
+     * A detail's tasks in the queue (spec 171 §3): "Tasks in the queue · n", a row per living task — its label, its kind
+     * and state, the reason it was parked, and its own "⋯" (§4). '' without tasks (or `history.tasks`).
+     */
+    historyManageTasksHtml(d: Drawn, rowKey: string, tasks: readonly HistoryTask[]): string {
+        if (!tasks.length || !manageCan(d.env, 'tasks')) return '';
+        const h = strings.history;
+        const busy = view.busy.has(rowKey);
+        const rows = tasks.map(t => {
+            const look = manageRowTask([t], d.env);
+            const text = [h.taskWhat[t.what], look ? lcFirst(look.state) : '', t.reason ? h.taskReason(t.reason) : ''].filter(Boolean).join(' · ');
+            const menu = manageTaskActions(t, d.env).length > 0 || t.state === 'doing';
+            return `<div class="hm-task-row" data-task="${esc(t.id)}">${taskIdHtml(t.id)}<span class="hm-task-text">${esc(text)}</span>`
+                + (menu ? `<button type="button" class="hm-dots" data-hm="taskMenu" data-task="${esc(t.id)}" data-key="${esc(rowKey)}" aria-haspopup="menu" aria-expanded="false"`
+                    + ` aria-label="${esc(strings.research.taskMenu)}" data-hfocus="task-${esc(t.id)}"${rowBusyAttrs(busy)}>${rowDotsInner(busy)}</button>` : '')
+                + '</div>';
+        }).join('');
+        return `<div class="hm-tasks"><p class="hm-tasks-title">${esc(h.tasksTitle(tasks.length))}</p>${rows}</div>`;
+    },
+
+    /** A place's own task's actions as links under its line (spec 171 §4: "Back to its usual place · Park… · Cancel task…"). */
+    historyManageTaskActsHtml(d: Drawn, rowKey: string, task: HistoryTask): string {
+        const h = strings.history;
+        const acts = manageTaskActions(task, d.env);
+        if (task.state === 'doing') return `<p class="hm-detail-acts"><span class="hm-detail-why">${esc(h.taskRunning)}</span></p>`;
+        if (!acts.length) return '';
+        const label: Record<ManageTaskAction, string> = {
+            taskNext: h.taskNext, taskDefault: h.taskDefault, taskPark: h.taskPark, taskWake: h.taskWake, taskCancel: h.taskCancel,
+        };
+        const busy = view.busy.has(rowKey);
+        return '<p class="hm-detail-acts">' + acts.map(a => `<button type="button" class="link hm-row-link" data-hm="taskAct" data-act="${a}" data-task="${esc(task.id)}"`
+            + ` data-key="${esc(rowKey)}" data-hfocus="act-${a}"${busy ? ' aria-disabled="true"' : ''}>${esc(label[a])}</button>`).join('') + '</p>';
     },
 
     /** spec 035: the detail's "searching kinds" line (a region's or a place's `kindsFill`). */
@@ -946,6 +1061,14 @@ export const historyManageMethods = uiModule({
                 this.openHistoryManageDetail(siteKey(key));
                 return;
             case 'back': this.closeHistoryManageDetail(); return;
+            // spec 171 §3: a task's label — the research's Queue with the task searched (the manager closes: the overview is a side panel).
+            case 'task': {
+                const id = el.dataset.task ?? '';
+                if (!id) return;
+                this.closeHistoryManage();
+                this.openQueueSearch(id);
+                return;
+            }
             case 'pick': this.historyPickToggle(key); return;
             case 'pf': this.historyPickAction(el.dataset.pf ?? '', el); return;
             case 'enable': this.historyEnableSearch(); return;

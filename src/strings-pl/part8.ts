@@ -593,6 +593,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         taskParkedNoDate: 'Odłożono',
         taskDropped: 'Zadanie anulowane',
         taskLast: 'ostatnio',
+        taskMoreTitle: (list: string) => `Kolejne zadanie: ${list}`,
+        taskReason: (r: string) => `„${r}”`,
         taskWhat: { region: 'wyszukiwanie regionu', gaps: 'uzupełnianie lat', kinds: 'uzupełnianie rodzajów', place: 'historia miejsca i okolic' },
         tasksTitle: (n: number) => `Zadania w kolejce · ${n}`,
         queueSummary: (n: number, r: number) => `W kolejce: ${nPl(n, 'zadanie', 'zadania', 'zadań')} historii · w toku: ${r}`,

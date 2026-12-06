@@ -3817,6 +3817,34 @@
         }
         .hd-origin .hd-century-head .hm-mark.is-place { font-size: 9px; }
         #history-modal .hd-origin-f select { max-width: 220px; }
+        /* spec 171 §3: a task's label in a row's state (its T-number, a button to the research's Queue), "+1" with the other tasks'
+           kinds, a done region's task in a line of its own; a detail's "Tasks in the queue" with a row per task and its own ⋯. */
+        #history-modal button.hm-task-id {
+            display: inline-block; width: auto; margin: 0; padding: 0 5px; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-tag);
+            background: transparent; font: inherit; font-size: 11.5px; line-height: 1.45; font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
+            color: var(--text-light); cursor: pointer; vertical-align: baseline; white-space: nowrap;
+        }
+        .hm-task-more, .hm-task-last { font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .hm-r-task { display: block; padding-left: 18px; font-size: 12px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .hm-tasks { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+        .hm-tasks-title { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-text); }
+        .hm-task-row { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; color: var(--text-light); }
+        .hm-task-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+        #history-modal .hm-r-state .hm-r-plan, #history-modal .hm-p-state .hm-p-plan { margin-left: 0; font-size: inherit; }
+        .hm-p-state .hm-glyph { margin-right: 6px; }
+        @media (min-width: 1025px) {
+            /* The state's column holds "Up · 37th in line · T0412 +1" (230 px before tasks). */
+            .hm-region { grid-template-columns: minmax(0, 1fr) 250px 84px 48px; }
+        }
+        @media (hover: hover) {
+            #history-modal button.hm-task-id:hover { border-color: var(--text-faint); color: var(--text); }
+        }
+        @media (pointer: coarse) {
+            /* The small label keeps its look; its tap area is 44 px high. */
+            #history-modal button.hm-task-id { position: relative; }
+            #history-modal button.hm-task-id::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+            .hm-task-row { min-height: 44px; }
+        }
         /* §2: Select / Done beside the head or a tab's note; "Select all (n)" over the rows; a picked row on the selection's fill;
            the footer (Close gone, × stays) says the count and holds the actions, the result or error under them. */
         #history-modal button.hm-pick-btn { flex: 0 0 auto; width: auto; height: 30px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
