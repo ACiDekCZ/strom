@@ -4,7 +4,9 @@
  * the fan between the header and the table spills nowhere (its section, the
  * page), a centre of about thirty characters included; its zoom works in the
  * file (the inline script) and in the window (FanZoom); under a coarse
- * pointer ⛶ is a 44px target. Shots into SNIMKY_DIR when it is set. Every
+ * pointer ⛶ is a 44px target; print keeps the note on the ten rings (V7);
+ * the file at 390 names the outer rings, readable at the zoom's end (V8).
+ * Shots into SNIMKY_DIR when it is set. Every
  * name is made up (src/__tests__/helpers/ancestors-fan-fixture.ts).
  */
 
@@ -25,6 +27,11 @@ const dir = mkdtempSync(join(tmpdir(), 'strom-anc-fan-'));
 const file = join(dir, 'Vorfahren.html');
 writeFileSync(file, buildPageSetHtml(buildPageSet(tree.data, { kind: 'ancestors', person: tree.root, generations: 8 }, { lang: 'de', now: NOW, privacy: 'full' })), 'utf-8');
 const fileUrl = pathToFileURL(file).href;
+// Twelve generations under "All", eight of them full: the note on the ten rings, outer rings too thin for 9 px (169 V7, V8).
+const deepTree = deepAncestorsTree(12, 8);
+const deepFile = join(dir, 'Vorfahren-tief.html');
+writeFileSync(deepFile, buildPageSetHtml(buildPageSet(deepTree.data, { kind: 'ancestors', person: deepTree.root, generations: 'all' }, { lang: 'de', now: NOW, privacy: 'full' })), 'utf-8');
+const deepUrl = pathToFileURL(deepFile).href;
 
 /** What spills: the fan's section past its own box, the page past the viewport. */
 async function spills(page: Page, scope: Locator): Promise<string[]> {
@@ -131,6 +138,66 @@ test('a coarse pointer: ⛶ a 44px target, the tap hint shown, nothing spills', 
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
     await expect(intro.locator('.sp-anc-fan .pp-anc-tap')).toBeVisible();
+    expect(await spills(page, intro)).toEqual([]);
+    await ctx.close();
+});
+
+test('print keeps the note on the ten rings; the touch line and the zoom go (169 V7)', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(deepUrl);
+    const intro = page.locator('section.sp-page:visible');
+    const note = intro.locator('.sp-anc-fan .sp-anc-fan-note');
+    const tap = intro.locator('.sp-anc-fan .pp-anc-tap:not(.sp-anc-fan-note)');
+    await expect(note).toBeVisible();
+    await expect(tap).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    await expect(note).toBeVisible();
+    await expect(note).toHaveText('Der Fächer zeigt höchstens 10 Generationen, weitere stehen in der Tabelle darunter.');
+    await expect(tap).toBeHidden();
+    await expect(intro.locator('.sp-anc-fan .pp-anc-zoom')).toBeHidden();
+    await ctx.close();
+});
+
+test('the saved file at 390: the outer rings carry names, read at the zoom\'s end at the phone\'s minimum (169 V8)', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto(deepUrl);
+    const intro = page.locator('section.sp-page:visible');
+    const svg = intro.locator('.sp-anc-fan svg.fan-svg');
+    // Each ancestor of the full eighth ring is named in the file (nothing fits there at 9 px of the drawing).
+    const ring8 = (): Promise<{ sectors: number; named: number; minPx: number }> => svg.evaluate(el => {
+        const gs = [...el.querySelectorAll<SVGGElement>('g[data-fan-ahnentafel]')].filter(g => { const a = Number(g.dataset.fanAhnentafel); return a >= 256 && a < 512; });
+        let minPx = Infinity;
+        let named = 0;
+        for (const g of gs) {
+            const names = [...g.querySelectorAll<SVGTextElement>('text.fan-name')];
+            if (names.length) named++;
+            for (const t of names) {
+                const m = t.getScreenCTM()!;
+                minPx = Math.min(minPx, Number(t.getAttribute('font-size')) * Math.hypot(m.a, m.b));
+            }
+        }
+        return { sectors: gs.length, named, minPx };
+    });
+    const whole = await ring8();
+    expect(whole.sectors).toBe(256);
+    expect(whole.named).toBe(256);
+    // Zoomed to the end (＋ until the view stops changing): the smallest of those names at least the phone's 10 px.
+    const zin = intro.locator('.sp-anc-fan [data-fan-zoom-act="in"]');
+    const settled = async (): Promise<string> => {
+        let last: string | null = null;
+        await expect.poll(async () => { const v = await viewBox(intro); const same = v === last; last = v; return same; }, { intervals: [150] }).toBe(true);
+        return last ?? '';
+    };
+    let before = await settled();
+    for (let i = 0; i < 16; i++) {
+        await zin.click();
+        const now = await settled();
+        if (now === before) break;
+        before = now;
+    }
+    expect((await ring8()).minPx).toBeGreaterThanOrEqual(10);
     expect(await spills(page, intro)).toEqual([]);
     await ctx.close();
 });

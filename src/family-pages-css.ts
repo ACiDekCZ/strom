@@ -270,7 +270,8 @@ span.sp-couple-img { aspect-ratio: var(--pp-ar, 4 / 3); background-size: contain
   .sp-sel-row, .sp-anc-row { padding: 2px 0; }
 }
 /* The fan over the table of ancestors (spec 169 §5): the person page's Ancestors section (person-page-css), the column's
-   whole width; a fan of six rings or more is taller (the phone's less), the touch line only on touch, the note always. */
+   whole width; a fan of six rings or more is taller (the phone's less), the touch line only on touch, the note always
+   (in print too). */
 .sp-anc-fan { margin: 4px 0 20px; width: 100%; align-self: stretch; }
 .sp-anc-fan > .pp { width: 100%; max-width: none; margin: 0; padding: 0; background: none; gap: 0; }
 .sp-anc-fan > .pp > * { max-width: none; }
@@ -609,6 +610,8 @@ ${PRINT_ROOT_CSS}  body { background: #fff; }
   details.sp-ix-more::details-content, details.sp-anc-more::details-content { content-visibility: visible; display: contents; }
   .sp-anc-sum { display: none !important; }
   .sp-anc-fan .pp-anc-zoom, .sp-anc-fan .pp-anc-tap { display: none !important; }
+  /* The touch line goes (here and in person-page-css); the note on the ten rings stays: it says why the fan ends before the table (169 V7). */
+  .sp-anc-fan .sp-anc-fan-note { display: block !important; }
   .sp-anc-fan .pp-anc-fan { height: 90mm; margin-inline: 0; background: none; }
   .sp-on .sp-print-foot { display: block; margin-top: 24px; padding-top: 8px; border-top: 1px solid #cfcfcf; font-size: 11px; color: #4d4d4d; }
   .sp-card, .sp-row, .sp-union, .sp-partner, .sp-kidcard, .sp-mar, .sp-couple-photo { break-inside: avoid; }

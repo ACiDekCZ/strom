@@ -36,7 +36,7 @@ import {
     personPageDocumentShell, personPageSetMarks, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage,
     shownExcerpt, stripResearchIds, fanLegendHtml, PersonPageFanLook,
 } from './person-page.js';
-import { buildFanModel, buildFanSvg, fanDefaultColorMode, fanKeepWithoutLiving, FAN_MAX_GENERATIONS, FAN_MIN_GENERATIONS, type FanBounds, type FanModel } from './fan-chart.js';
+import { buildFanModel, buildFanSvg, fanDefaultColorMode, fanKeepWithoutLiving, FAN_MAX_GENERATIONS, FAN_MIN_GENERATIONS, FAN_SVG_TEXT_FLOOR_PX, type FanBounds, type FanModel } from './fan-chart.js';
 import { assignFanRodColors } from './fan-rod-assign.js';
 import { fanNameZoomPpu, fanScreenSizes } from './fan-labels.js';
 import type { MarkStep } from './reliability.js';
@@ -655,7 +655,11 @@ function ancestorsFanPageSlug(set: PageSet, rootId: PersonId, pid: PersonId): st
  * The fan's SVG (spec 169 §5) as the person page draws its own
  * (personPageFanSvg): never editable, the file's light colours embedded, the
  * window on the app's theme; a sector links to the ancestor's page in a file
- * (the window opens it on a tap). `view`: the window's zoom.
+ * (the window opens it on a tap). `view`: the window's zoom. The file's zoom
+ * never redraws (its viewBox only), so as the saved SVG fan (1129) a sector
+ * too narrow for the minimum still carries its name, smaller, down to
+ * FAN_SVG_TEXT_FLOOR_PX (169 V8); the window redraws at every zoom and keeps
+ * the minimum.
  */
 function ancestorsFanSvgOf(set: PageSet, slug: string, fan: AncestorsFan, mode: 'file' | 'app', view: { ppu?: number; viewport?: FanBounds; phone?: boolean } = {}): string {
     const { model, look } = fan;
@@ -677,6 +681,7 @@ function ancestorsFanSvgOf(set: PageSet, slug: string, fan: AncestorsFan, mode: 
             ...(fan.protect ? { protect: fan.protect } : {}),
             ...(fan.keepOnly ? { keepOnly: fan.keepOnly } : {}),
             ...(fan.blankFocus ? { blankFocus: true } : {}),
+            ...(mode === 'file' ? { textFloor: FAN_SVG_TEXT_FLOOR_PX } : {}),
             ...(mode === 'file' ? { linkFor: (pid: PersonId) => { const s = ancestorsFanPageSlug(set, rootId, pid); return s ? `#${s}` : null; } } : {}),
         }).replace(' xmlns="http://www.w3.org/2000/svg"', '');
     } finally {
