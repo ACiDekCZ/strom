@@ -4012,8 +4012,8 @@
             .hpf-modal .modal-content.hpf-body { padding: 4px 16px 8px; gap: 6px; }
             .hpf-modal .buttons.hpf-foot { padding: 6px 16px 8px; }
         }
-        /* spec 171 §4: "First" of a place's plan, its box before its words. */
-        .hpf-body label.hpf-first { align-self: flex-start; align-items: flex-start; font-size: 14px; line-height: 1.4; }
+        /* spec 171 §4: "First" of a place's plan, its box before its words (over `.modal label { display: block }`). */
+        .hpf-body label.hpf-first { display: inline-flex; gap: 10px; align-self: flex-start; align-items: flex-start; font-size: 14px; line-height: 1.4; }
         .hpf-body label.hpf-first .hp2-all-box { margin-top: 1px; }
         @media (pointer: coarse) {
             .hpf-modal .hpf-foot button, .hpf-modal button.link, #history-modal button.link.hm-detail-again { min-height: 44px; }

@@ -415,6 +415,13 @@ test.describe('the look in German (spec 171 §3, §4)', () => {
                 await page.keyboard.press('Escape');
                 if (mobile) await page.evaluate(() => (window.Strom.UI as unknown as { hideBottomSheet(): void }).hideBottomSheet());
 
+                // The long region's detail: its Tasks in the queue.
+                await openManager(page, { region: LONG_REGION });
+                await expect(modal(page).locator('.hm-tasks .hm-task-row[data-task="T0208"]')).toBeVisible();
+                await noOverflow(page, '#history-modal .modal');
+                await shot(page, `detail-ukoly-${size.name}-${theme}`);
+                await openManager(page);
+
                 // The place's plan, First checked.
                 await page.evaluate(() => (window.Strom.UI as unknown as { openHistoryPlaceFind(k: string): void }).openHistoryPlaceFind('Kvaržany'));
                 await expect(placeDialog(page)).toBeVisible();
