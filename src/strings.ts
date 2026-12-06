@@ -507,8 +507,8 @@ const stringsEN = {
             toc: 'Contents', tree: 'Family line tree', families: 'Families', story: 'Stories',
             chart: 'Life chart and timeline', history: 'The times (history)', sources: 'Sources',
             media: 'Record clippings and photos', materials: 'Materials', smallRods: 'Other families', index: 'Index of people',
-            houses: 'Houses', houseIndex: 'Index of houses',
-        } as Record<'toc' | 'tree' | 'families' | 'story' | 'chart' | 'history' | 'sources' | 'media' | 'materials' | 'smallRods' | 'houses' | 'index' | 'houseIndex', string>,
+            houses: 'Houses', houseIndex: 'Index of houses', fan: 'Ancestor fan',
+        } as Record<'toc' | 'tree' | 'families' | 'story' | 'chart' | 'history' | 'sources' | 'media' | 'materials' | 'smallRods' | 'houses' | 'index' | 'houseIndex' | 'fan', string>,
         unavailable: {
             story: 'The selection has no stories.',
             chart: 'Only with the Normal and All detail.',
@@ -521,7 +521,8 @@ const stringsEN = {
             houses: 'The tree has no house with history or above the threshold.',
             houseIndex: 'No house with a number among the book’s people.',
             houseIndexChapter: 'Only with the Houses chapter.',
-        } as Record<'story' | 'chart' | 'history' | 'sources' | 'media' | 'materials' | 'smallRods' | 'houses' | 'houseIndex' | 'houseIndexChapter', string>,
+            fanHouse: 'A house book has no fan: a house has no one person in the centre.',
+        } as Record<'story' | 'chart' | 'history' | 'sources' | 'media' | 'materials' | 'smallRods' | 'houses' | 'houseIndex' | 'houseIndexChapter' | 'fanHouse', string>,
         // ── The index of houses (spec 030 §8, §10) ──
         houseIndexNote: (houses: number) => `${nEn(houses, 'house', 'houses')} → people, years`,
         houseIndexProtected: (year: number) => `Events after ${year} are not given in the book.`,
@@ -548,6 +549,11 @@ const stringsEN = {
         titleFamily: (name: string) => `Family of ${name}`,
         titleDescendants: (name: string) => `Descendants of ${name}`,
         titleAncestorsOnly: 'Ancestors',
+        // ── The ancestor fan's page (spec 169 §2, §7) ──
+        fanTitle: (name: string) => `Ancestor fan – ${name}`,
+        fanTap: 'Tapping an ancestor opens their chapter.',
+        fanNoParents: (name: string) => `${name} has no known parents.`,
+        fanNoParentsTree: (name: string) => `${name} has no known parents; the fan is not printed.`,
         titleDescendantsOnly: 'Descendants',
         titleGiftOnly: 'Family tree',
         titleFamilyOnly: 'Family',
@@ -608,6 +614,10 @@ const stringsEN = {
         generationsShort: (n: number) => `gen. ${n}`,
         // ── The book dialog (1031 §4) and the book window (§6) ──
         dlg: {
+            // The ancestor fan's part (spec 169 §1)
+            fanCenter: 'Person in the centre:', fanGens: 'Generations:', fanFewer: 'Fewer generations', fanMore: 'More generations',
+            fanHint: 'Half fan on an A4 landscape page.',
+            fanHint6: 'With 6 generations the outer ring shows names only.',
             presetsLabel: 'Preset',
             /** The line under the presets while Custom is chosen (§4.9); {p} = the preset it started from. */
             presetHint: {
@@ -12229,6 +12239,7 @@ const stringsEN = {
         ancTitle: (name: string) => `Ancestors of ${name}`,
         ancGen: (g: number) => ['Starting person', 'Parents', 'Grandparents', 'Great-grandparents', '2× great-grandparents'][g - 1] ?? `Generation ${g}`,
         ancMeta: (n: number, k: number, m: number, oldest: string) => `${nEn(n, 'generation', 'generations')} · ${k} of ${m} known${oldest ? ` · oldest ${oldest}` : ''}`,
+        ancFanCap: 'The fan shows at most 10 generations; the rest are in the table below.',
         ancOf: (k: number, m: number) => `${k} of ${m}`,
         ancCount: (k: number, m: number) => `${k} of ${m} ancestors`,
         ancRel: (path: readonly ('f' | 'm')[]): string => {
@@ -15118,7 +15129,7 @@ const stringsCZ: StringsType = {
             toc: 'Obsah', tree: 'Rodokmen rodu', families: 'Rodiny', story: 'Vyprávění',
             chart: 'Graf a časová osa života', history: 'Doba (dějiny)', sources: 'Prameny',
             media: 'Výřezy zápisů a fotky', materials: 'Materiály', smallRods: 'Další rodiny (malé rody)', index: 'Rejstřík osob',
-            houses: 'Domy', houseIndex: 'Rejstřík domů',
+            houses: 'Domy', houseIndex: 'Rejstřík domů', fan: 'Vějíř předků',
         },
         unavailable: {
             story: 'Ve výběru není žádné vyprávění.',
@@ -15131,6 +15142,7 @@ const stringsCZ: StringsType = {
             houses: 'Strom nemá dům s historií ani nad prahem.',
             houseIndex: 'Lidé knihy nemají dům s číslem.',
             houseIndexChapter: 'Jen s kapitolou Domy.',
+            fanHouse: 'Kniha domu vějíř nemá: dům nemá jednu osobu ve středu.',
         },
         houseIndexNote: (houses: number) => `${nCs(houses, 'dům', 'domy', 'domů')} → osoby, roky`,
         houseIndexProtected: (year: number) => `Události po roce ${year} se v knize neuvádějí.`,
@@ -15156,6 +15168,11 @@ const stringsCZ: StringsType = {
         titleFamily: (name: string) => `Rodina osoby: ${name}`,
         titleDescendants: (name: string) => `Potomci: ${name}`,
         titleAncestorsOnly: 'Předci',
+        // ── The ancestor fan's page (spec 169 §2, §7) ──
+        fanTitle: (name: string) => `Vějíř předků – ${name}`,
+        fanTap: 'Klepnutí na předka otevře jeho kapitolu.',
+        fanNoParents: (name: string) => `${name} nemá známé rodiče.`,
+        fanNoParentsTree: (name: string) => `${name} nemá známé rodiče; vějíř se nevytiskne.`,
         titleDescendantsOnly: 'Potomci',
         titleGiftOnly: 'Rodokmen',
         titleFamilyOnly: 'Rodina',
@@ -15214,6 +15231,10 @@ const stringsCZ: StringsType = {
         generationsShort: (n: number) => `${n}. gen.`,
         // ── Dialog knihy (1031 §4) a okno knihy (§6) ──
         dlg: {
+            // The ancestor fan's part (spec 169 §1)
+            fanCenter: 'Osoba ve středu:', fanGens: 'Generací:', fanFewer: 'Méně generací', fanMore: 'Více generací',
+            fanHint: 'Polovina vějíře na stránce A4 na šířku.',
+            fanHint6: 'Při 6 generacích má vnější prstenec jen jména.',
             presetsLabel: 'Předvolba',
             presetHint: {
                 first: (p: string) => `Vlastní nastavení začíná z „${p}“. Části a podrobnost jdou upravit níže; pamatuje se pro tento strom.`,
@@ -26505,6 +26526,7 @@ const stringsCZ: StringsType = {
         ancTitle: (name: string) => `Předci: ${name}`,
         ancGen: (g: number) => ['Výchozí osoba', 'Rodiče', 'Prarodiče', 'Praprarodiče', 'Prapraprarodiče'][g - 1] ?? `${g}. generace předků`,
         ancMeta: (n: number, k: number, m: number, oldest: string) => `${nCs(n, 'generace', 'generace', 'generací')} předků · ${k} známých ${zeCs(m)} ${m}${oldest ? ` · nejstarší ${oldest}` : ''}`,
+        ancFanCap: 'Vějíř ukazuje nejvýš 10 generací, další jsou v tabulce pod ním.',
         ancOf: (k: number, m: number) => `${k} ${zeCs(m)} ${m}`,
         ancCount: (k: number, m: number) => `${nCs(k, 'předek', 'předci', 'předků')} ${zeCs(m)} ${m}`,
         ancRel: (path: readonly ('f' | 'm')[]): string => {
@@ -29275,7 +29297,7 @@ const stringsDE: StringsType = {
             toc: 'Inhalt', tree: 'Stammbaum der Linie', families: 'Familien', story: 'Erzählungen',
             chart: 'Lebensgrafik und Zeitleiste', history: 'Die Zeit (Geschichte)', sources: 'Quellen',
             media: 'Ausschnitte und Fotos', materials: 'Materialien', smallRods: 'Weitere Familien', index: 'Personenregister',
-            houses: 'Häuser', houseIndex: 'Häuserverzeichnis',
+            houses: 'Häuser', houseIndex: 'Häuserverzeichnis', fan: 'Ahnenfächer',
         },
         unavailable: {
             story: 'Die Auswahl enthält keine Erzählung.',
@@ -29288,6 +29310,7 @@ const stringsDE: StringsType = {
             houses: 'Der Stammbaum hat kein Haus mit Geschichte oder über der Schwelle.',
             houseIndex: 'Die Personen des Buches haben kein Haus mit Nummer.',
             houseIndexChapter: 'Nur mit dem Kapitel Häuser.',
+            fanHouse: 'Ein Hausbuch hat keinen Fächer: ein Haus hat keine Person in der Mitte.',
         },
         houseIndexNote: (houses: number) => `${nDe(houses, 'Haus', 'Häuser')} → Personen, Jahre`,
         houseIndexProtected: (year: number) => `Ereignisse nach ${year} werden im Buch nicht angegeben.`,
@@ -29313,6 +29336,11 @@ const stringsDE: StringsType = {
         titleFamily: (name: string) => `Familie von ${name}`,
         titleDescendants: (name: string) => `Nachkommen von ${name}`,
         titleAncestorsOnly: 'Vorfahren',
+        // ── The ancestor fan's page (spec 169 §2, §7) ──
+        fanTitle: (name: string) => `Ahnenfächer – ${name}`,
+        fanTap: 'Ein Tippen auf einen Vorfahren öffnet sein Kapitel.',
+        fanNoParents: (name: string) => `${name} hat keine bekannten Eltern.`,
+        fanNoParentsTree: (name: string) => `${name} hat keine bekannten Eltern; der Fächer wird nicht gedruckt.`,
         titleDescendantsOnly: 'Nachkommen',
         titleGiftOnly: 'Stammbaum',
         titleFamilyOnly: 'Familie',
@@ -29371,6 +29399,10 @@ const stringsDE: StringsType = {
         generationsShort: (n: number) => `${n}. Gen.`,
         // ── Der Buchdialog (1031 §4) und das Buchfenster (§6) ──
         dlg: {
+            // The ancestor fan's part (spec 169 §1)
+            fanCenter: 'Person in der Mitte:', fanGens: 'Generationen:', fanFewer: 'Weniger Generationen', fanMore: 'Mehr Generationen',
+            fanHint: 'Halber Fächer auf einer A4-Seite im Querformat.',
+            fanHint6: 'Bei 6 Generationen zeigt der äußere Ring nur Namen.',
             presetsLabel: 'Voreinstellung',
             presetHint: {
                 first: (p: string) => `Die eigene Einstellung beginnt mit „${p}“. Teile und Ausführlichkeit lassen sich unten anpassen; sie wird für diesen Stammbaum gespeichert.`,
@@ -40570,6 +40602,7 @@ const stringsDE: StringsType = {
         ancTitle: (name: string) => `Vorfahren von ${name}`,
         ancGen: (g: number) => ['Ausgangsperson', 'Eltern', 'Großeltern', 'Urgroßeltern', 'Ururgroßeltern'][g - 1] ?? `Generation ${g}`,
         ancMeta: (n: number, k: number, m: number, oldest: string) => `${nDe(n, 'Generation', 'Generationen')} · ${k} von ${m} bekannt${oldest ? ` · älteste ${oldest}` : ''}`,
+        ancFanCap: 'Der Fächer zeigt höchstens 10 Generationen, weitere stehen in der Tabelle darunter.',
         ancOf: (k: number, m: number) => `${k} von ${m}`,
         ancCount: (k: number, m: number) => `${k} von ${m} Vorfahren`,
         ancRel: (path: readonly ('f' | 'm')[]): string => {

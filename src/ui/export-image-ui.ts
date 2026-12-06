@@ -11,7 +11,7 @@ import { strings } from '../strings.js';
 import {
     buildTreeSvg, computeBounds, escapeXml, PosterOptions, PosterFooterMeta, posterFooterHeight, posterViewLabel, POSTER_PADDING, PNG_SCALE,
 } from '../export-image.js';
-import { buildFanModel, buildFanPosterSvg, fanPosterGeometry, fanLineages, FAN_SVG_TEXT_FLOOR_PX } from '../fan-chart.js';
+import { buildFanModel, buildFanPosterSvg, fanPosterGeometry, fanLineages, FAN_SVG_TEXT_FLOOR_PX, fanKeepWithoutLiving } from '../fan-chart.js';
 import { svgToPngDataUrl } from './svg-png.js';
 import { fanStyleFont } from '../fan-colors.js';
 import { fanMeasureFor } from '../fan-labels.js';
@@ -93,12 +93,6 @@ function posterData(): { data: StromData; living: ReadonlySet<string>; omit: boo
         living: new Set<string>(protectedPersonIds(full, year)),
         omit,
     };
-}
-
-/** The fan's kept sectors without the living (spec 151 P2): within the view's own "Hide others", else the whole tree. */
-function fanKeepWithoutLiving(data: StromData, viewKeep: ReadonlySet<PersonId> | null | undefined, living: ReadonlySet<string>): ReadonlySet<PersonId> {
-    const pool: Iterable<PersonId> = viewKeep ?? (Object.keys(data.persons) as PersonId[]);
-    return new Set([...pool].filter(id => !living.has(id)));
 }
 
 /** The people the poster of the current view prints (its cards, the fan's sectors, the timeline's rows). */

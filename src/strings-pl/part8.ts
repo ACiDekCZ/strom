@@ -1112,6 +1112,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         ancTitle: (name: string) => `Przodkowie: ${name}`,
         ancGen: (g: number) => ['Osoba wyjściowa', 'Rodzice', 'Dziadkowie', 'Pradziadkowie', 'Prapradziadkowie'][g - 1] ?? `${g}. pokolenie przodków`,
         ancMeta: (n: number, k: number, m: number, oldest: string) => `${nPl(n, 'pokolenie', 'pokolenia', 'pokoleń')} przodków · znanych ${k} z ${m}${oldest ? ` · najstarszy: ${oldest}` : ''}`,
+        ancFanCap: 'Wachlarz pokazuje najwyżej 10 pokoleń, kolejne są w tabeli poniżej.',
         ancOf: (k: number, m: number) => `${k} z ${m}`,
         ancCount: (k: number, m: number) => `${nPl(k, 'przodek', 'przodków', 'przodków')} z ${m}`,
         ancRel: (path: readonly ('f' | 'm')[]): string => {

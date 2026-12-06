@@ -234,7 +234,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             toc: 'Spis treści', tree: 'Drzewo rodu', families: 'Rodziny', story: 'Opowieści',
             chart: 'Wykres i oś czasu życia', history: 'Epoka (historia)', sources: 'Źródła',
             media: 'Wycinki zapisów i zdjęcia', materials: 'Materiały', smallRods: 'Inne rodziny (małe rody)', index: 'Indeks osób',
-            houses: 'Domy', houseIndex: 'Indeks domów',
+            houses: 'Domy', houseIndex: 'Indeks domów', fan: 'Wachlarz przodków',
         },
         unavailable: {
             story: 'W wyborze nie ma żadnej opowieści.',
@@ -247,6 +247,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             houses: 'Drzewo nie ma domu z historią ani powyżej progu.',
             houseIndex: 'Osoby księgi nie mają domu z numerem.',
             houseIndexChapter: 'Tylko z rozdziałem Domy.',
+            fanHouse: 'Książka domu nie ma wachlarza: dom nie ma jednej osoby w środku.',
         },
         houseIndexNote: (houses: number) => `${nPl(houses, 'dom', 'domy', 'domów')} → osoby, lata`,
         houseIndexProtected: (year: number) => `Wydarzenia po ${year} r. nie są podawane w książce.`,
@@ -272,6 +273,11 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         titleFamily: (name: string) => `Rodzina: ${name}`,
         titleDescendants: (name: string) => `Potomkowie: ${name}`,
         titleAncestorsOnly: 'Przodkowie',
+        // ── The ancestor fan's page (spec 169 §2, §7) ──
+        fanTitle: (name: string) => `Wachlarz przodków – ${name}`,
+        fanTap: 'Dotknięcie przodka otwiera jego rozdział.',
+        fanNoParents: (name: string) => `${name} nie ma znanych rodziców.`,
+        fanNoParentsTree: (name: string) => `${name} nie ma znanych rodziców; wachlarz nie zostanie wydrukowany.`,
         titleDescendantsOnly: 'Potomkowie',
         titleGiftOnly: 'Rodowód',
         titleFamilyOnly: 'Rodzina',
@@ -330,6 +336,10 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         generationsShort: (n: number) => `${n}. pok.`,
         // Book dialog (1031 §4) and the book window (§6)
         dlg: {
+            // The ancestor fan's part (spec 169 §1)
+            fanCenter: 'Osoba w środku:', fanGens: 'Pokoleń:', fanFewer: 'Mniej pokoleń', fanMore: 'Więcej pokoleń',
+            fanHint: 'Połowa wachlarza na stronie A4 w poziomie.',
+            fanHint6: 'Przy 6 pokoleniach zewnętrzny pierścień pokazuje tylko imiona.',
             presetsLabel: 'Ustawienie wstępne',
             presetHint: {
                 first: (p: string) => `Własne ustawienia zaczynają się od „${p}”. Części i szczegółowość można zmienić poniżej; są zapamiętywane dla tego drzewa.`,

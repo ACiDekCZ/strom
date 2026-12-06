@@ -1222,8 +1222,14 @@ function posterLegendParts(model: FanModel, mode: FanColorMode, opts: PosterRodO
  * colours of `theme`. `rodIndex`: the tree's lines when the fan's data is a
  * reduced copy; each line named as the copy names it.
  */
-export function fanLegendParts(model: FanModel, mode: FanColorMode, theme: FanTheme, rodIndex?: LineageIndex): PosterLegendPart[] {
-    return posterLegendParts(model, mode, rodIndex ? { rodIndex } : {}, theme);
+export function fanLegendParts(model: FanModel, mode: FanColorMode, theme: FanTheme, rodIndex?: LineageIndex, style?: FanStyle): PosterLegendPart[] {
+    return posterLegendParts(model, mode, { ...(rodIndex ? { rodIndex } : {}), ...(style ? { style } : {}) }, theme);
+}
+
+/** The fan's kept sectors without the living (spec 151 P2, 169 §4): within the view's own "Hide others", else the whole tree. */
+export function fanKeepWithoutLiving(data: StromData, viewKeep: ReadonlySet<PersonId> | null | undefined, living: ReadonlySet<string>): ReadonlySet<PersonId> {
+    const pool: Iterable<PersonId> = viewKeep ?? (Object.keys(data.persons) as PersonId[]);
+    return new Set([...pool].filter(id => !living.has(id)));
 }
 
 /**
