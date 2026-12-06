@@ -217,6 +217,12 @@
   {"method": "POST", "route": "queue/<task>", "body": {"do": "park"}, "device": "device"},
   {"method": "POST", "route": "queue/<task>", "body": {"do": "drop"}, "device": "device"},
   {"method": "POST", "route": "queue/<task>", "body": {"do": "wake"}, "device": "device"},
+  {"method": "GET", "route": "tasks", "device": "device"},
+  {"method": "POST", "route": "tasks", "body": {"instruction": "x"}, "device": "computer"},
+  {"method": "GET", "route": "tasks/<task>", "device": "device"},
+  {"method": "GET", "route": "tasks/<task>/changes", "device": "device"},
+  {"method": "GET", "route": "tasks/<task>/undo", "device": "device"},
+  {"method": "POST", "route": "tasks/<task>/undo", "body": {"confirm": true}, "device": "computer"},
   {"method": "POST", "route": "runs/stop", "body": {"finish": true}, "device": "device"}
  ]
 }

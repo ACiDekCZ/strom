@@ -15,6 +15,7 @@
  * Nothing here changes the tree: attachments stay as they are.
  */
 
+import { parseMaterialAgentTasks, type MaterialAgentTask } from './agent-task-bridge.js';
 import { Attachment, MaterialKind, Person, StromData } from './types.js';
 import { personMedia } from './media.js';
 import { cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, MATERIAL_LINKS_FEATURE, MEDIA_APP_FEATURE, researchDeviceAllows } from './research-link.js';
@@ -124,6 +125,8 @@ export interface MaterialFile {
     houses?: MaterialHouse[];
     /** A family tree file (`kind: "tree"`, only with `?trees=1` and `material.trees`, spec 117 §5): never sorted nor edited. */
     tree?: boolean;
+    /** The tasks with an instruction it is attached to (`task.instruction`, spec 173 §5; only those of 14 days). */
+    tasks?: MaterialAgentTask[];
 }
 
 /** A house a file is material of (`houses` of `/material`): its row's key ("belokamen|16") and record (A…). */
@@ -373,6 +376,8 @@ export function parseMaterialFile(raw: unknown): MaterialFile | null {
     if (typeof r.sameAs === 'string' && FILE_ID.test(r.sameAs) && r.sameAs !== id) file.sameAs = r.sameAs;
     const houses = materialHousesOf(r.houses);
     if (houses) file.houses = houses;
+    const tasks = parseMaterialAgentTasks(r.tasks);
+    if (tasks) file.tasks = tasks;
     return file;
 }
 

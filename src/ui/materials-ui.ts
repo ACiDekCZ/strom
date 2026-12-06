@@ -24,7 +24,7 @@ import { Attachment, Person, PersonId, TreeId } from '../types.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { setMaterialsCountProvider } from '../card-signals.js';
 import { personMediaIndex, treeMedia, placeKey, personMediaCount, personMedia } from '../media.js';
-import { researchPersonRef, parseLiveBridge, researchLinkMark } from '../research-link.js';
+import { researchPersonRef, parseLiveBridge, researchLinkMark, TASK_INSTRUCTION_FEATURE, TASK_UNDO_FEATURE } from '../research-link.js';
 import { storedResearchBridge, announcedResearchScheme, researchLinksEnabled } from '../research-device.js';
 import {
     MATERIAL_LIST_FEATURE, MATERIAL_ASSIGN_FEATURE, MATERIAL_THUMB_FEATURE, MATERIAL_USES_FEATURE, MATERIAL_EDIT_FEATURE,
@@ -60,7 +60,9 @@ const THUMB_PX = 128;
 /** The research's material capabilities, remembered per research (`/status` is gone while it is not running). */
 const FEATURES_KEY = 'strom-material-features:';
 const MATERIAL_FEATURE_NAMES = [MATERIAL_LIST_FEATURE, MATERIAL_ASSIGN_FEATURE, MATERIAL_THUMB_FEATURE,
-    MATERIAL_USES_FEATURE, MATERIAL_EDIT_FEATURE, MATERIAL_SORT_FEATURE];
+    MATERIAL_USES_FEATURE, MATERIAL_EDIT_FEATURE, MATERIAL_SORT_FEATURE,
+    // A task for the agent (spec 173 U4 §8): offered greyed while the research is off.
+    TASK_INSTRUCTION_FEATURE, TASK_UNDO_FEATURE];
 /** Images the browser shows itself (others open in the system or as a file). */
 const VIEWABLE_IMAGES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const BATCH_ID = /^[A-Za-z0-9_.-]{1,120}$/;

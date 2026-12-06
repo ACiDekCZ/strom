@@ -262,6 +262,129 @@ export interface FakeBridge {
      * `POST /live {"do": "stop"}` with `live.stop` (202, then the bridge is down).
      */
     live?: FakeLive;
+    /**
+     * Tasks for the agent in the person's own words (spec 173 U4, `task.instruction` / `task.undo` in `features`):
+     * `POST /tasks`, `GET /tasks`, `GET /tasks/<T…>`, `…/changes`, `GET`/`POST …/undo`; open ones in `/status.queue`.
+     */
+    agentTasks?: FakeAgentTasks;
+}
+
+/** The fake's tasks for the agent (spec 173 U4), what it was asked and how it answers. */
+export interface FakeAgentTasks {
+    /** The tasks as `GET /tasks/<T…>` says them (`id`, `text`, `instruction`, `materials`, `state`, …). */
+    tasks: Record<string, unknown>[];
+    /** `GET /tasks/<T…>/changes` per task (default: `{task, state, groups: {}}`). */
+    changes?: Record<string, Record<string, unknown>>;
+    /** `GET /tasks/<T…>/undo` per task (default: can, nothing counted). */
+    undo?: Record<string, Record<string, unknown>>;
+    /** Every `POST /tasks` body. */
+    posts: Record<string, unknown>[];
+    /** Every `POST /tasks/<T…>/undo`: the task. */
+    undos: string[];
+    /** Every `GET /tasks?…` query string. */
+    lists?: string[];
+    /** `POST /tasks` answers this instead (400 `task.material`, 409 `task.agent`, …). */
+    postReply?: { status: number; body: unknown };
+    /** `POST /tasks/<T…>/undo` answers this instead (409 `task.undo.blocked`, …). */
+    undoReply?: { status: number; body: unknown };
+    /** The agent is at work on the queue now (`working` of a new task). */
+    working?: boolean;
+    /** Milliseconds a write waits before its answer. */
+    writeDelayMs?: number;
+}
+
+/** Tasks for the agent of the fake (spec 173 U4): none yet, or these. */
+export function fakeAgentTasks(tasks: Record<string, unknown>[] = [], extra: Partial<FakeAgentTasks> = {}): FakeAgentTasks {
+    return { tasks, posts: [], undos: [], ...extra };
+}
+
+/** A task for the agent as the research says it (`GET /tasks/<T…>`). */
+export function agentTaskOf(id: string, text: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    const materials = (extra.materials as { id: string }[] | undefined) ?? [];
+    return {
+        id, taskKind: 'instruction', text: text.split('\n')[0].slice(0, 120),
+        instruction: { text, materials: materials.map(m => m.id), from: 'app', at: '2026-12-06T09:00:00Z' },
+        materials, from: 'app', created: '2026-12-06T09:00:00Z', state: 'open', at: '2026-12-06T09:00:00Z', sessions: [], ...extra,
+    };
+}
+
+/** The open tasks for the agent as items of `/status.queue` (spec 173 U4). */
+export function agentTaskQueue(t: FakeAgentTasks | undefined): Record<string, unknown>[] {
+    if (!t) return [];
+    return t.tasks.filter(x => x.state === 'open' || x.state === 'doing' || x.state === 'parked').map((x, i) => ({
+        id: x.id, text: x.text, state: x.state === 'parked' ? 'parked' : 'next', taskKind: 'instruction',
+        ...(x.state === 'doing' ? { doing: true } : {}), ...(x.state !== 'parked' ? { pos: i + 1 } : {}), instruction: x.instruction,
+    }));
+}
+
+/**
+ * The bridge's routes of tasks for the agent (spec 173 U4): null when not one of them, or the fake has none
+ * (404 without `task.instruction`, as a research without the routes).
+ */
+function serveAgentTasks(b: FakeBridge, method: string, url: URL, postData: string | null): { status: number; body: unknown } | null {
+    const rest = url.pathname.replace(/^\/[^/]+/, '');
+    const m = /^\/tasks(?:\/(T\d{1,9})(\/changes|\/undo)?)?$/.exec(rest);
+    if (!m) return null;
+    const t = b.agentTasks;
+    const features = b.features ?? [];
+    if (!t || !features.includes('task.instruction')) return { status: 404, body: { error: 'unknown', code: 'unknown' } };
+    const fail = (status: number, code: string, params?: Record<string, unknown>) => ({ status, body: { error: code, code, text: code, ...(params ? { params, ...params } : {}) } });
+    const heads = () => ({ head: b.head, parent: b.head });
+    const [, id, sub] = m;
+    if (!id) {
+        if (method === 'GET') {
+            (t.lists ??= []).push(url.search.replace(/^\?/, ''));
+            return { status: 200, body: { tasks: t.tasks } };
+        }
+        if (method !== 'POST') return fail(405, 'method');
+        let body: Record<string, unknown> = {};
+        try { body = JSON.parse(postData ?? '{}'); } catch { return fail(400, 'task.body'); }
+        t.posts.push(body);
+        if (t.postReply) return t.postReply;
+        const text = typeof body.instruction === 'string' ? body.instruction.trim() : '';
+        if (!text || text.length > 2000) return fail(400, 'task.instruction', { max: 2000 });
+        const ids = Array.isArray(body.materials) ? body.materials.filter((x): x is string => typeof x === 'string') : [];
+        const known = new Set((b.material?.files ?? []).filter(f => !f.hidden && f.kind !== 'tree').map(f => f.id));
+        const bad = ids.filter(x => b.material && !known.has(x));
+        if (bad.length) return fail(400, 'task.material', { ids: bad });
+        const next = 1 + t.tasks.reduce((n, x) => Math.max(n, Number(String(x.id).slice(1)) || 0), 900);
+        const task = agentTaskOf(`T${String(next).padStart(4, '0')}`, text, {
+            materials: ids.map(x => ({ id: x, title: b.material?.files.find(f => f.id === x)?.title ?? b.material?.files.find(f => f.id === x)?.name })),
+            created: new Date().toISOString(), at: new Date().toISOString(),
+        });
+        t.tasks.push(task);
+        for (const f of b.material?.files ?? []) {
+            if (ids.includes(f.id)) f.tasks = [...(f.tasks ?? []), { id: task.id as string, state: 'open' }];
+        }
+        const pos = agentTaskQueue(t).findIndex(x => x.id === task.id) + 1;
+        b.head = NEW_HEAD;
+        return { status: 200, body: { task, pos, working: !!t.working, ...heads() } };
+    }
+    const task = t.tasks.find(x => x.id === id);
+    if (!task) return fail(404, 'task.none');
+    if (!sub) return method === 'GET' ? { status: 200, body: task } : fail(405, 'method');
+    if (sub === '/changes') {
+        if (method !== 'GET') return fail(405, 'method');
+        return { status: 200, body: t.changes?.[id] ?? { task: id, state: task.state, groups: {} } };
+    }
+    if (!features.includes('task.undo')) return fail(404, 'unknown');
+    if (method === 'GET') {
+        return { status: 200, body: t.undo?.[id] ?? { task: id, head: b.head, can: true, counts: { back: 0, out: 0, tasks: 0 }, records: [], blocked: [] } };
+    }
+    if (method !== 'POST') return fail(405, 'method');
+    t.undos.push(id);
+    if (t.undoReply) return t.undoReply;
+    const preview = t.undo?.[id] as { can?: boolean; blocked?: unknown[]; counts?: Record<string, number> } | undefined;
+    if (preview && preview.can === false) return fail(409, 'task.undo.blocked', { blocked: preview.blocked ?? [] });
+    if (task.undone) return fail(409, 'task.undo.done');
+    const at = new Date().toISOString();
+    task.undone = { at, head: NEW_HEAD };
+    for (const f of b.material?.files ?? []) {
+        f.tasks = f.tasks?.map(x => x.id === id ? { ...x, undone: true } : x);
+    }
+    b.head = NEW_HEAD;
+    const counts = preview?.counts ?? { back: 0, out: 0, tasks: 0 };
+    return { status: 200, body: { undone: counts, backup: { head: HEAD, at }, ...heads() } };
 }
 
 /** Census records of the fake bridge (spec 106 §2.1–2.2). */
@@ -2118,7 +2241,8 @@ export interface FakeMaterialFile {
     /** The oldest other file with the same content (`material.sameAs`). */
     sameAs?: string;
     /** The houses it is material of (`material.houses`): their rows' key and record. */
-    houses?: { id?: string; key: string }[];
+    houses?: { id?: string; key: string }[];    /** The tasks for the agent it is attached to (spec 173 U4, `task.instruction`). */
+    tasks?: { id: string; state: string; undone?: boolean }[];
 }
 
 export interface FakeMaterialBatch {
@@ -2882,6 +3006,11 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
                 ? route.fulfill({ status: material.status, headers: cors, body: '' })
                 : route.fulfill({ status: material.status, headers: { ...cors, 'content-type': 'application/json', ...(material.headers ?? {}) }, body: JSON.stringify(material.body) });
         }
+        const agentTasks = serveAgentTasks(b, method, url, route.request().postData());
+        if (agentTasks) {
+            if (method === 'POST' && b.agentTasks?.writeDelayMs) await new Promise(resolve => setTimeout(resolve, b.agentTasks!.writeDelayMs));
+            return json(agentTasks.status, agentTasks.body);
+        }
         const hist = serveHistory(b, method, url, route.request().postData()) ?? serveHistoryQueue(b, method, url, route.request().postData());
         if (hist) return json(hist.status, hist.body);
         const dups = await serveDuplicates(b, method, url, route.request().postData());
@@ -3215,6 +3344,8 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
                 ...(b.runConfirm?.confirm !== undefined ? { work: { gate: null, minutes: 60, confirm: b.runConfirm.confirm } } : {}),
                 ...(b.live ? { live: { idleMinutes: b.live.idleMinutes, idleChoices: b.live.idleChoices ?? [0, 120] } } : {}),
                 ...(b.handoffs ? { handoffs: b.handoffs } : {}),
+                // spec 173 U4: the open tasks for the agent in the queue (after the tasks of history, when there are both).
+                ...(b.agentTasks ? { queue: [...(b.history && b.features?.includes('history.tasks') ? historyQueue(b.history) : []), ...agentTaskQueue(b.agentTasks)] } : {}),
                 ...(b.statusExtra ?? {}),
             });
         }

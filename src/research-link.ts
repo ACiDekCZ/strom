@@ -31,7 +31,7 @@ import { sourcePlaceKey } from './source-location.js';
 import { isImageValue, isPoolRef } from './image-ref.js';
 import { pooledImageToken } from './image-meta.js';
 import { sameImageSync, imageFinder } from './image-equal.js';
-import { graphemes } from './text-clip.js';
+import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
 
 /** `1 SOUR` value that marks a file written by Strom Research. */
@@ -149,7 +149,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
     'run-stop', 'run-limit', 'house-story', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
-    'places-queue', 'places-check', 'places-unqueue'] as const;
+    'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -177,6 +177,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // DEV mista-dohledani §4: places queued for the research to look up or to check — the agent's work, no terminal
     // (as the house's story); taking one out of the queue carries nothing.
     'places-queue': 'bridgeAgent', 'places-check': 'bridgeAgent', 'places-unqueue': 'none',
+    // spec 173 U4: a task with the person's own instruction goes forward in the queue (the agent's work, no terminal);
+    // undoing its changes and their overview carry nothing.
+    'agent-task': 'bridgeAgent', 'agent-task-undo': 'none', 'agent-task-changes': 'none',
 };
 
 /**
@@ -356,6 +359,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'house-material': DEVICE_HOUSES_FEATURE, 'house-story': DEVICE_HOUSES_FEATURE, house: [DEVICE_AGENT_START, DEVICE_HOUSES_FEATURE],
     // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
     'places-queue': false, 'places-check': false, 'places-unqueue': false,
+    // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
+    // and …/undo are the computer's, 403 device.computer-only); what it changed is read on a device too.
+    'agent-task': false, 'agent-task-undo': false, 'agent-task-changes': true,
     // The agent's work in the research's terminal on the computer, started by the gateway (K3.15 `device/agent`): the
     // queue, a line's run or a conversation about it, a task or a conflict left to the agent, the places and a place's
     // history searched, a paid fix. Only their agent's links: `researchDeviceLinkAllows` refines them by `do=`.
@@ -580,7 +586,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -4947,6 +4953,33 @@ export interface LiveQueueItem {
     archiveHeld?: QueueArchiveHeld;
     /** A task of history (`history.tasks`, spec 171 O5): its region, its place (with its key), or mapping the places. */
     history?: HistoryTaskLink;
+    /** The person's own instruction (spec 173, `task.instruction`): its whole text, the materials attached, where given. */
+    instruction?: QueueInstruction;
+}
+
+/** The instruction of a task given in the person's own words (spec 173, `/status.queue[].instruction`). */
+export interface QueueInstruction {
+    text: string;
+    materials: string[];
+    from: 'app' | 'cli';
+    at?: string;
+}
+
+/** Most characters of an instruction (the research's limit, spec 173 V1). */
+export const TASK_INSTRUCTION_MAX = 2000;
+
+/** An instruction as the research says it (`{text, materials, from, at}`), checked; null: none or not valid. */
+export function sanitizeQueueInstruction(v: unknown): QueueInstruction | null {
+    const r = asRecord(v);
+    if (!r || typeof r.text !== 'string') return null;
+    const text = r.text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+    if (!text) return null;
+    // Longer than the research keeps: cut without tearing an emoji apart (its first half alone is U+FFFD).
+    const cut = clipText(text, TASK_INSTRUCTION_MAX);
+    const materials = Array.isArray(r.materials)
+        ? [...new Set(r.materials.filter((m): m is string => typeof m === 'string' && /^I\d{1,9}$/.test(m)))].slice(0, 100) : [];
+    const at = typeof r.at === 'string' && r.at.length <= 40 && !Number.isNaN(Date.parse(r.at)) ? r.at : null;
+    return { text: cut, materials, from: r.from === 'cli' ? 'cli' : 'app', ...(at ? { at } : {}) };
 }
 
 /** The kinds of a queued task the research names. */
@@ -5385,8 +5418,14 @@ export const WORK_LINK_FEATURE = 'work.link';
  * queue to one kind and `/status.queueCounts.kind` counts them (spec 065 K7.4).
  */
 export const QUEUE_KIND_FEATURE = 'queue.kind';
+/**
+ * `/status.features` (spec 173): a task with the person's own instruction (`POST /tasks`, `GET /tasks…`, the task
+ * kind `instruction`, `tasks` of `GET /material`); `task.undo` its changes undone as a whole (`…/undo`).
+ */
+export const TASK_INSTRUCTION_FEATURE = 'task.instruction';
+export const TASK_UNDO_FEATURE = 'task.undo';
 /** The kinds of work a queued task is, in the order their chips stand (`queue.kind`). */
-export const QUEUE_TASK_KINDS = ['verify', 'records', 'census', 'material', 'places', 'enrich', 'request', 'story', 'history', 'house', 'other'] as const;
+export const QUEUE_TASK_KINDS = ['verify', 'instruction', 'records', 'census', 'material', 'places', 'enrich', 'request', 'story', 'history', 'house', 'other'] as const;
 export type QueueTaskKind = typeof QUEUE_TASK_KINDS[number];
 /** A task's kind as the research says it: one known here, any other word `other` (a newer research), else null. */
 export function queueTaskKindOf(v: unknown): QueueTaskKind | null {
@@ -6097,6 +6136,8 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
         const archiveHeld = !heldBy && holds.archive ? sanitizeArchiveHeld(r.archiveHeld) : null;
         // What a task of history is about (spec 171 O5): only a valid region, place or the mapping.
         const history = parseHistoryTaskLink(r.history);
+        // The person's own instruction (spec 173): its whole text as the research keeps it.
+        const instruction = sanitizeQueueInstruction(r.instruction);
         if (state) out.push({
             id, text, state, ...(person ? { person } : {}), ...(research ? { research } : {}),
             ...(off ? { offLine: off } : {}), ...(helps ? { helps } : {}),
@@ -6104,6 +6145,7 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
             ...(kind ? { kind } : {}), ...(taskKind ? { taskKind } : {}), ...(house ? { house } : {}), ...(book ? { book } : {}), ...(sameBook ? { sameBook } : {}),
             ...(run ? { run } : {}),
             ...(heldBy ? { heldBy } : {}), ...(archiveHeld ? { archiveHeld } : {}), ...(history ? { history } : {}),
+            ...(instruction ? { instruction } : {}),
         });
     }
     return out;

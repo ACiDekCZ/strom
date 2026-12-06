@@ -110,6 +110,7 @@ import { materialsWindowMethods } from './materials-window.js';
 import { materialViewerMethods } from './material-viewer-ui.js';
 import { materialActionsMethods } from './material-actions-ui.js';
 import { materialSortMethods } from './material-sort-ui.js';
+import { agentTaskMethods } from './agent-task-ui.js';
 import { materialDetailsMethods } from './material-details-ui.js';
 import { materialUsesMethods } from './material-uses-ui.js';
 import { materialAttachMethods } from './material-attach-ui.js';
@@ -926,6 +927,10 @@ Object.assign(UIClass.prototype, materialActionsMethods);
 type MaterialSortMethods = typeof materialSortMethods;
 export interface UIClass extends MaterialSortMethods {}
 Object.assign(UIClass.prototype, materialSortMethods);
+
+type AgentTaskMethods = typeof agentTaskMethods;
+export interface UIClass extends AgentTaskMethods {}
+Object.assign(UIClass.prototype, agentTaskMethods);
 
 type MaterialDetailsMethods = typeof materialDetailsMethods;
 export interface UIClass extends MaterialDetailsMethods {}

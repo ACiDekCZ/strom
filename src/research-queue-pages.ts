@@ -13,7 +13,7 @@
  * the others forgotten. A request for a list no longer shown is aborted.
  */
 
-import { CENSUS_FEATURE, HOUSE_FEATURE, LiveQueueItem, QUEUE_TASK_KINDS, holdsSaid, sanitizeQueue, withAppVersion, type QueueTaskKind } from './research-link.js';
+import { CENSUS_FEATURE, HOUSE_FEATURE, TASK_INSTRUCTION_FEATURE, LiveQueueItem, QUEUE_TASK_KINDS, holdsSaid, sanitizeQueue, withAppVersion, type QueueTaskKind } from './research-link.js';
 import { BRIDGE_ANSWER_MS } from './bridge-ask.js';
 
 /** Tasks asked per page. */
@@ -156,13 +156,15 @@ export function queuePageQuery(filter: QueueFilter, from: number, count: number,
     const census = !!features?.includes(CENSUS_FEATURE);
     // House tasks (spec 030 §2.9): a kind of its own only with `house`, as census with `census`.
     const house = !!features?.includes(HOUSE_FEATURE);
+    // Tasks with the person's own instruction (spec 173): a kind of its own only with `task.instruction`.
+    const instruction = !!features?.includes(TASK_INSTRUCTION_FEATURE);
     // Only a kind known here: the bridge refuses any other word (400 queue.query).
     if (filter.kind && (QUEUE_TASK_KINDS as readonly string[]).includes(filter.kind)
-        && (filter.kind !== 'census' || census) && (filter.kind !== 'house' || house)) {
+        && (filter.kind !== 'census' || census) && (filter.kind !== 'house' || house) && (filter.kind !== 'instruction' || instruction)) {
         q.set('kind', filter.kind);
         // `other` without `known` is every kind the research has beyond the app's first list (spec 065):
-        // census and house are counted on their own here, so they are left out of `other` too (spec 106, 030).
-        const known = [...(census ? ['census'] : []), ...(house ? ['house'] : [])];
+        // census, house and instruction are counted on their own here, so they are left out of `other` too (spec 106, 030, 173).
+        const known = [...(census ? ['census'] : []), ...(house ? ['house'] : []), ...(instruction ? ['instruction'] : [])];
         if (filter.kind === 'other' && known.length) q.set('known', known.join(','));
     }
     const query = filter.q ? queueQuery(filter.q) : '';

@@ -37864,6 +37864,59 @@
         .mdlg-sort-note { padding: 8px 12px; background: var(--surface-2); border-radius: var(--r-md); color: var(--text-light); }
         .mdlg-sort-note.is-warn { background: var(--warning-soft); color: var(--warning-text); }
         .mdlg-warn-text { margin: 0; }
+        /* A task for the agent (spec 173 U4): its dialog, its overview of changes and undo, its rows in the queue, its tags. */
+        .mdlg--task { width: 600px; }
+        .mdlg--changes { width: 640px; }
+        .mdlg-task-text { min-height: 96px; resize: none; overflow-y: auto; max-height: 40vh; }
+        .mdlg-task-hintrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .mdlg-task-count { flex: none; padding-top: 1px; font-size: 12.5px; line-height: 1.4; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+        .mdlg-task-count.is-full { color: var(--danger); }
+        .mdlg-task-files { display: flex; flex-direction: column; gap: 8px; }
+        .mdlg-task-files-head { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
+        .mdlg-task-strip { list-style: none; margin: 0; padding: 6px 6px 0 0; display: flex; flex-wrap: wrap; gap: 10px 8px; }
+        .mdlg-task-strip.is-scroll { max-height: 212px; overflow-y: auto; }
+        .mdlg-task-file { position: relative; width: 72px; display: flex; flex-direction: column; gap: 3px; }
+        .mdlg-task-file .mdlg-sort-preview { width: 72px; height: 72px; }
+        .mdlg-task-file.is-gone .mdlg-sort-preview { opacity: .45; }
+        .mdlg-task-name { font-size: 11.5px; line-height: 1.3; color: var(--text-light); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mdlg-task-x { position: absolute; top: -6px; right: -6px; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
+          border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-light); font: inherit; font-size: 14px; line-height: 1;
+          cursor: pointer; box-shadow: var(--shadow-sm); }
+        .mdlg-task-x::after { content: ''; position: absolute; inset: -11px; }
+        .mdlg-task-x:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+        @media (hover: hover) { .mdlg-task-x:hover { color: var(--text); background: var(--hover-bg); } }
+        .mdlg-task-instr { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+        .mdlg-task-instr.is-cut { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .mdlg-changes-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+        .mdlg-changes .research-overview__row { padding: 6px 0; }
+        .mdlg--changes .dv-who .live-person-link, .mdlg--changes .dv-who > .live-person-unknown { font-family: var(--font-serif); font-size: 15px; }
+        .dv-find .dv-tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: var(--r-tag); font-size: 11px; line-height: 16px; color: var(--text-light); vertical-align: 1px; }
+        .live-person-link.is-pending, .link-button.is-pending { color: var(--text-faint); text-decoration: none; cursor: default; }
+        .mdlg-undo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+        .mdlg-undo-list > li { display: flex; justify-content: space-between; gap: 12px; }
+        .mdlg-undo-list .n { color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .live-queue-instr { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+        .live-queue-instr-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+        .live-queue-instr .mdlg-task-strip { padding: 0; gap: 6px; }
+        .live-queue-instr .mdlg-task-file { width: 48px; }
+        .live-queue-instr .mdlg-task-file .mdlg-sort-preview { width: 48px; height: 48px; }
+        .live-queue-instr-toggle { margin-left: 6px; font-size: 12.5px; }
+        .live-queue-row:has(.live-queue-instr) { align-items: flex-start; }
+        .live-queue-row:has(.live-queue-instr) > .live-queue-num { padding-top: 3px; }
+        .research-queue__done { margin-top: 10px; }
+        .live-queue-state { color: var(--text-light); }
+        .mv-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+        .mv-task-text { display: block; overflow-wrap: anywhere; }
+        .mv-task-text.is-cut { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .mv-task-acts { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; }
+        .mw-thumb .mw-task-tag { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); box-sizing: border-box; padding: 0 5px; border: 1px solid var(--border);
+          border-radius: var(--r-tag); background: var(--surface); box-shadow: var(--shadow-sm); font-size: 10.5px; line-height: 16px; color: var(--text);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        @media (max-width: 640px) {
+          .mw-thumb .mw-task-tag { left: 3px; bottom: 3px; max-width: calc(100% - 6px); font-size: 10px; padding: 0 3px; }
+          .mdlg-overlay:has(.mdlg--task, .mdlg--changes) { align-items: flex-end; padding: 0; }
+          .mdlg--task, .mdlg--changes { width: 100%; max-height: calc(100vh - 24px); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+        }
         /* The dialog's scope (spec 102 §2): tiles of the Line over hidden radios (src/ui/sel-css.ts), arrows as a radio group. */
         .mdlg-radios.mdlg-scopes { gap: 6px; }
         .mdlg-scope { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; box-sizing: border-box; font-size: 14px; cursor: pointer; }

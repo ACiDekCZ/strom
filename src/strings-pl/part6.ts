@@ -1914,7 +1914,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         queueSearchNoneDir: (d: string) => `W linii ${d} nic nie znaleziono.`,
         queueSearchCancel: 'Wyczyść wyszukiwanie',
         queueSearchAllDirs: 'Szukaj we wszystkich liniach',
-        taskKinds: { verify: 'Weryfikacja', records: 'Metryki', census: 'Spis ludności', material: 'Materiał', places: 'Miejsca', enrich: 'Źródła poza metrykami',
+        taskKinds: { verify: 'Weryfikacja', instruction: 'Polecenia', records: 'Metryki', census: 'Spis ludności', material: 'Materiał', places: 'Miejsca', enrich: 'Źródła poza metrykami',
             request: 'Zapytania', story: 'Opowieści', history: 'Historia', house: 'Domy', other: 'Inne' } as Record<string, string>,
         taskKindLabel: 'Rodzaj zadania',
         taskKindClear: 'Pokaż wszystkie rodzaje zadań',
