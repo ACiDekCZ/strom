@@ -688,6 +688,17 @@ class SettingsManagerClass {
         this.save();
     }
 
+    /** History of places → Places: all places, or only those whose own history is not looked for / planned / done (spec 171 §6). */
+    getHistoryPlacesFilter(): 'all' | 'none' | 'planned' | 'done' {
+        const f = this.settings.historyPlacesFilter;
+        return f === 'none' || f === 'planned' || f === 'done' ? f : 'all';
+    }
+
+    setHistoryPlacesFilter(filter: 'all' | 'none' | 'planned' | 'done'): void {
+        this.settings.historyPlacesFilter = filter;
+        this.save();
+    }
+
     /** Places dialog: the order of the places (default by state; an old 'unplaced' is the state order). */
     getPlacesSort(): PlacesSort {
         return readPlacesSort(this.settings.placesSort);

@@ -26,6 +26,7 @@ import {
     type ManageEnv, type ManageNames, type ManageTab, type RegionRow, type PlaceRow, type RegionGroup, type PlaceGroup,
     type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort, type ManageRowTask, type ManageTone, type ManageTaskAction,
     manageRowTask, manageTaskActions, parkUntil, planSessions, manageQueueCounts, manageOnComputerOnly, type ManageHeader,
+    placeHistCounts, filterPlaceRows, type PlaceHistoryFilter,
 } from '../history-manage.js';
 import { setTaskOrder, setTaskState, TASK_REASON_MAX, type TaskStateOptions, type DirectionWriteRefused } from '../research-directions-write.js';
 import { directionRefusedText } from './research-directions-ui.js';
@@ -33,7 +34,7 @@ import {
     postBridgeFirst, postBridgeSkip, postBridgeDelete, postBridgeMap, postHistoryAlignUndo, postBridgePlan, postBridgeExperiments, HISTORY_READ_TIMEOUT_MS,
     type HistoryWriteRefusal, type HistorySkipBody,
 } from '../history-bridge.js';
-import { HISTORY_ALIGN_FEATURE, researchLinkMark, type HistoryMode } from '../research-link.js';
+import { HISTORY_ALIGN_FEATURE, HISTORY_PLAN_FEATURE, researchLinkMark, type HistoryMode } from '../research-link.js';
 import { historyKindSvg } from '../history-symbols.js';
 import { HISTORY_MANAGE_DIALOG_ID } from './history-ui.js';
 import { HISTORY_STEP_ACTION, satMainForward } from '../windows/window-sat-research.js';
@@ -724,21 +725,32 @@ export const historyManageMethods = uiModule({
             const r1 = !!d.payload!.regions;
             // The suggestions lead only to "Find local history…" (R6): without that flow they are not shown.
             const canFind = !!this.historyManagePlaceHook('find');
+            // spec 171 §6: all places by the state of their own history (kept as the sort is), where the rows say it.
+            const allRows = rows.places.find(g => g.key === 'all')?.rows ?? [];
+            const withHist = r1 && allRows.some(r => r.histText);
+            const filter: PlaceHistoryFilter = withHist ? SettingsManager.getHistoryPlacesFilter() : 'all';
             const groups = rows.places.filter(g => g.key !== 'suggest' || canFind)
-                .map(g => ({ g, rows: g.rows.filter(r => matchesQuery(r.search, q)) })).filter(x => x.rows.length);
-            if (!groups.length) return none;
-            return groups.map(({ g, rows: rs }) => {
-                const title = g.key === 'unassigned' ? h.unassigned : g.key === 'suggest' ? h.suggest : `${h.allPlaces} · ${g.rows.length}`;
+                .map(g => ({ g, rows: (g.key === 'all' ? filterPlaceRows(g.rows, filter) : g.rows).filter(r => matchesQuery(r.search, q)) }))
+                .filter(x => x.rows.length || (x.g.key === 'all' && filter !== 'all'));
+            // How a place's own history comes (with planning over the bridge): planned here, by itself only when on.
+            const how = r1 && d.features.includes(HISTORY_PLAN_FEATURE) ? `<p class="hm-note hm-places-how">${esc(h.placesHowNote)}</p>` : '';
+            if (!groups.length) return how + none;
+            return how + groups.map(({ g, rows: rs }) => {
+                const title = g.key === 'unassigned' ? h.unassigned : g.key === 'suggest' ? h.suggest
+                    : `${h.allPlaces} · ${filter === 'all' ? g.rows.length : filterPlaceRows(g.rows, filter).length}`;
                 const note = g.key === 'suggest' ? `<span class="hm-group-note">${esc(h.suggestNote)}</span>` : '';
                 const sort = g.key === 'all' && r1
                     ? `<label class="hm-sort"><span class="sr-only">${esc(h.sortLabel)}</span><select data-hm="sort" aria-label="${esc(h.sortLabel)}">`
                         + `<option value="persons"${SettingsManager.getHistoryPlacesSort() === 'persons' ? ' selected' : ''}>${esc(h.sortPersons)}</option>`
                         + `<option value="alpha"${SettingsManager.getHistoryPlacesSort() === 'alpha' ? ' selected' : ''}>${esc(h.sortAlpha)}</option></select></label>`
                     : '';
+                const pfilter = g.key === 'all' && withHist ? this.historyManagePlacesFilterHtml(allRows, filter) : '';
                 // A street under its municipality only while the municipality's row is listed too (a search may leave it out).
                 const listed = new Set(rs.map(r => r.key));
-                return `<section class="hm-group" data-group="${g.key}"><div class="hm-group-head"><h3 class="hm-group-title">${esc(title)}</h3>${note}${sort}</div>`
-                    + `<div class="hm-rows">${page(g.key, rs.map(r => this.historyManagePlaceRow(r.under && !listed.has(r.under.key) ? { ...r, under: undefined } : r, g.key)))}</div></section>`;
+                return `<section class="hm-group" data-group="${g.key}"><div class="hm-group-head"><h3 class="hm-group-title">${esc(title)}</h3>${note}${pfilter}${sort}</div>`
+                    + (rs.length ? `<div class="hm-rows">${page(g.key, rs.map(r => this.historyManagePlaceRow(r.under && !listed.has(r.under.key) ? { ...r, under: undefined } : r, g.key)))}</div>`
+                        : none)
+                    + '</section>';
             }).join('');
         }
         if (view.tab === 'hidden') {
@@ -774,6 +786,17 @@ export const historyManageMethods = uiModule({
             + `<div class="hm-rows">${page('deleted', items.map(r => this.historyManageDeletedRow(r, canRestore, picked)))}</div>`;
     },
 
+    /** spec 171 §6: "Local history: all / not looked for (n) / planned (n) / done (n)" beside the sort of All places. */
+    historyManagePlacesFilterHtml(rows: readonly PlaceRow[], filter: PlaceHistoryFilter): string {
+        const h = strings.history;
+        const n = placeHistCounts(rows);
+        const opt = (v: PlaceHistoryFilter, label: string) => `<option value="${v}"${filter === v ? ' selected' : ''}>${esc(label)}</option>`;
+        return `<label class="hm-sort hm-pfilter"><span class="hm-pfilter-label">${esc(h.placesFilterLabel)}</span>`
+            + `<select data-hm="pfilter" aria-label="${esc(h.placesFilterLabel)}">`
+            + opt('all', h.placesFilterAll) + opt('none', h.placesFilterNone(n.none)) + opt('planned', h.placesFilterPlanned(n.planned))
+            + opt('done', h.placesFilterDone(n.done)) + '</select></label>';
+    },
+
     historyManageRegionRow(r: RegionRow, plain: boolean): string {
         const h = strings.history;
         const mark = r.kind === 'local' ? '<span class="hm-mark is-local" aria-hidden="true"></span>'
@@ -783,8 +806,9 @@ export const historyManageMethods = uiModule({
             ? rowLinkHtml(r.link, r.key, r.link === 'searchAgain' ? h.searchAgain : h.showAgain, busy) : '';
         // spec 171 §3: the task in the state's sentence ("Up · 37th in line · T0412 +1"), or its own line on a done region
         // ("filling years · T0588 · up"); a cancelled one offers planning again.
-        const inLine = r.task && !r.taskLine ? ` · ${taskTagHtml(r.task)}` : '';
-        const replan = !r.task && r.dropped && r.state && r.actions.includes('plan') ? ` · ${planLinkHtml('plan', r.key, 'hm-r-plan', busy)}` : '';
+        // The "·" goes with the tag or the link: a wrap never leaves it hanging at the end of a line.
+        const inLine = r.task && !r.taskLine ? ` <span class="hm-nowrap">· ${taskTagHtml(r.task)}</span>` : '';
+        const replan = !r.task && r.dropped && r.state && r.actions.includes('plan') ? ` <span class="hm-nowrap">· ${planLinkHtml('plan', r.key, 'hm-r-plan', busy)}</span>` : '';
         const taskLine = r.task && r.taskLine
             ? `<span class="hm-r-task">${esc(r.taskLine).replace(esc(r.task.main.id), taskTagHtml(r.task, false))}`
                 + (r.task.more ? ` <span class="hm-task-more" title="${esc(h.taskMoreTitle(r.task.moreWhat.map(w => h.taskWhat[w]).join(', ')))}">+${r.task.more}</span>` : '')
@@ -864,6 +888,8 @@ export const historyManageMethods = uiModule({
             + (r.meta ? `<span class="hm-p-meta">${esc(r.meta)}</span>` : '')
             + (group === 'unassigned' && !r.meta && r.persons ? `<span class="hm-p-meta">${esc(h.placePersons(r.persons))}</span>` : '')
             + (r.why ? `<span class="hm-p-why">${esc(r.why)}</span>` : '')
+            // spec 171 §7: a device says where planning goes instead of "Plan".
+            + (r.planOnComputer ? `<span class="hm-p-why hm-p-device">${esc(h.planOnComputer)}</span>` : '')
             + kindsFillHtml(r.fill, 'hm-p-fill') + '</div>'
             + this.historyManagePlaceState(r, busy)
             + (r.events !== null && group === 'all' ? `<span class="hm-p-count">${r.events}</span>` : '')
@@ -889,8 +915,8 @@ export const historyManageMethods = uiModule({
         const look = placeHistLook(r);
         const tone = r.state && r.tone !== 'light' ? r.tone : look.tone;
         const own = r.task && (r.hist === 'planned' || r.hist === 'first' || r.hist === 'running' || r.hist === 'waiting');
-        const tail = r.task ? ` · ${taskTagHtml(r.task)}` : '';
-        const plan = !own && r.plan && r.actions.includes('plan') ? ` · ${planLinkHtml('plan', `place:${r.key}`, 'hm-p-plan', busy)}` : '';
+        const tail = r.task ? ` <span class="hm-nowrap">· ${taskTagHtml(r.task)}</span>` : '';
+        const plan = !own && r.plan && r.actions.includes('plan') ? ` <span class="hm-nowrap">· ${planLinkHtml('plan', `place:${r.key}`, 'hm-p-plan', busy)}</span>` : '';
         return `<span class="hm-p-state tone-${tone}">`
             + (look.glyph ? `<span class="hm-glyph" aria-hidden="true">${esc(look.glyph)}</span>` : '')
             + `<span>${esc([r.state, r.histText].filter(Boolean).join(' · '))}${tail}${plan}</span>${link}</span>`;
@@ -1226,6 +1252,14 @@ export const historyManageMethods = uiModule({
         modal.addEventListener('change', (e) => {
             const box = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pick]');
             if (box) { this.historyPickBox(box); return; }
+            const pf = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-hm="pfilter"]');
+            if (pf) {
+                const v = pf.value;
+                SettingsManager.setHistoryPlacesFilter(v === 'none' || v === 'planned' || v === 'done' ? v : 'all');
+                this.renderHistoryManage();
+                document.getElementById(HISTORY_MANAGE_DIALOG_ID)?.querySelector<HTMLSelectElement>('select[data-hm="pfilter"]')?.focus();
+                return;
+            }
             const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-hm="sort"]');
             if (!sel) return;
             SettingsManager.setHistoryPlacesSort(sel.value === 'alpha' ? 'alpha' : 'persons');

@@ -865,7 +865,7 @@ export function placeGroups(p: HistoryPayload, env: ManageEnv, names: ManageName
                 row.find = !planFeature;
                 row.state = '';
                 row.events = null;
-                row.actions = [];
+                row.actions = planFeature && row.plan ? ['plan', 'planFirst'] : [];
                 rows.push(row);
                 if (rows.length >= 5) break;
             }

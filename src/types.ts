@@ -2648,6 +2648,7 @@ export interface AppSettings {
     historyKindLocal?: boolean;   // default: true - the card's timeline shows findings from the research's sources
     historyStripClosed?: boolean;  // default: false - the card's "history not searched yet" line was closed (spec 020 K1.6)
     historyPlacesSort?: 'persons' | 'alpha';  // default: 'persons' - History of places → Places: all places by people or alphabetically
+    historyPlacesFilter?: 'all' | 'none' | 'planned' | 'done';  // default: 'all' - History of places → Places: by the place's own history (spec 171 §6)
     placesSort?: 'state' | 'name' | 'people';  // default: 'state' - Places dialog order (a stored 'unplaced' reads as 'state')
     cardDensity?: CardDensity;  // default: 'normal' - how much detail a card shows
     /** Settings → Person card → Photo on the card (spec 096); absent = small + circle (the card as before). This device only. */
