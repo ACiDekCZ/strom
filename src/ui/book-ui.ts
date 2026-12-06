@@ -2099,6 +2099,9 @@ export const bookUiMethods = uiModule({
             webPhotos: SettingsManager.isOutputWebPhotos(),
             // The facts' marks as the app works them out now (spec 167 §3): the bridge, the research's tree.
             ...(options.reliability ? { marks: this.outputMarkOptionsNow() } : {}),
+            // The ancestor fan's page (spec 169 D1, D3): the look Settings keep, the centre in focus when none is chosen.
+            fanLook: { style: TreeRenderer.getFanLookDefault().style, kekule: SettingsManager.isFanKekuleEnabled() },
+            ...(TreeRenderer.getFocusPersonId() ? { focusId: TreeRenderer.getFocusPersonId()! } : {}),
             finishedHouses: new Set([
                 ...this.bookFinishedHouses(options.parts.houses && hasNumberedHouse(data) ? collectHouses(data) : []),
                 ...(read?.finished ?? []),

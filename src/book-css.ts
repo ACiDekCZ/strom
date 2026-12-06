@@ -54,6 +54,24 @@ a { color: inherit; }
 .book-toc-no { display: inline-block; min-width: 2.2em; color: #8a5528; font-variant-numeric: tabular-nums; }
 .book-toc-sub { font-size: 10.5pt; color: #4a4438; }
 
+/* The ancestor fan's page (spec 169 §2): heading, counts, the half fan, the legend of the family lines */
+.book-fan h2 { font-size: 22.5pt; margin-bottom: 4px; overflow-wrap: anywhere; }
+.book-fan-meta { font: 10pt/1.45 ${SANS}; color: var(--text-faint); margin: 0 0 12px; }
+.book-fan-fig { position: relative; margin: 0; break-inside: avoid; }
+.book-fan-fig svg { display: block; width: 100%; height: auto; }
+.book-fan-legend { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; font: 8.5pt/1.35 ${SANS}; color: var(--text-faint); break-inside: avoid; }
+.book-fan-lg-part { display: flex; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.book-fan-lg-h { flex: 0 0 auto; min-width: 88px; }
+.book-fan-lg-items { display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.book-fan-lg-i { display: inline-flex; align-items: center; gap: 5px; color: var(--text-light); }
+.book-fan-sw { flex: 0 0 auto; width: 10px; height: 10px; border-radius: var(--r-tag, 3px); border: 1px solid rgba(0, 0, 0, 0.18); background: var(--sw, transparent);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.book-fan-sw--pat { border: 0; background: none; overflow: hidden; }
+.book-fan-sw--pat svg { display: block; width: 10px; height: 10px; }
+.book-fan--serif .book-fan-legend { font-family: 'Strom Serif', Georgia, serif; }
+.book-fan-tap { display: none; margin: 8px 0 0; font: 13px/1.45 ${SANS}; color: var(--text-faint); }
+.book-fan-zoom, .book-fan-hint { display: none; }
+
 /* A lineage */
 .book-rod { break-before: page; }
 .book-kicker { font: 600 10pt ${SANS}; letter-spacing: .14em; text-transform: uppercase; color: #8a5528; }
@@ -331,6 +349,10 @@ ${STORY_COMPARE_CSS}
 
 @page { size: A4; margin: 20mm 22mm 22mm; @bottom-center { content: counter(page); font: 10pt 'Strom Serif', Georgia, serif; color: #5c5546; } }
 @page front { @bottom-center { content: none; } @top-left { content: none; } }
+/* The fan's page turned (spec 169 §3, D2): A4 landscape in the middle of the portrait book; a browser without named
+   pages prints the same section on a portrait page, the fan scaled to the type area's width. */
+.book-fan { page: fan; }
+@page fan { size: A4 landscape; margin: 16mm 22mm 16mm; @bottom-center { content: counter(page); font: 10pt 'Strom Serif', Georgia, serif; color: #5c5546; } }
 @media print {
     body { background: #fff; font-size: 12pt; }
     .book { max-width: none; }
@@ -341,6 +363,12 @@ ${STORY_COMPARE_CSS}
     a { text-decoration: none; }
     .book-source-scan a[data-print]::after { content: attr(data-print); }
     .book-source-scan a[data-print] span { display: none; }
+    .book-fan { break-inside: avoid; }
+    .book-fan h2 { font-size: 18pt; break-after: avoid; }
+    .book-fan-meta { margin-bottom: 4mm; break-after: avoid; }
+    .book-fan-fig svg { max-height: 146mm; }
+    .book-fan-zoom, .book-fan-hint, .book-fan-tap { display: none !important; }
+    .book-fan a { pointer-events: none; }
 }
 
 /* The selection indicator (src/ui/sel-css.ts), last: the story comparison's tabs */

@@ -25,7 +25,14 @@ import { shownName } from './person-name.js';
 import { buildLineages, type LineageIndex } from './lineage.js';
 import { PersonPageContext } from './person-page.js';
 import { BookChapter, BookModel, BookTextTree, buildBookModel } from './book-model.js';
-import { BookLang, BookOptions, BookParts, autoBookTitle, bookChapterHouses, bookHouseMaps, bookHouseRecent, bookHouses, defaultBookOptions, effectiveBookParts, estimateBook } from './book-options.js';
+import {
+    BookLang, BookOptions, BookParts, autoBookTitle, bookChapterHouses, bookFanCenter, bookHouseMaps, bookHouseRecent, bookHouses, clampBookFanGenerations,
+    defaultBookOptions, effectiveBookParts, estimateBook,
+} from './book-options.js';
+import { bookFanHtml, bookFanTitle } from './book-fan.js';
+import { fanKeepWithoutLiving } from './fan-chart.js';
+import { fanZoomInlineScript } from './fan-zoom.js';
+import type { FanStyle } from './fan-colors.js';
 import { collectHouses, houseLabel, withResearchNumbers, type TreeHouse } from './houses.js';
 import type { HouseResearch } from './house-bridge.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput } from './house-privacy.js';
@@ -103,6 +110,13 @@ export interface BookBuildEnv {
      * none: from the tree alone (no bridge, not the research's tree).
      */
     marks?: OutputMarkOptions;
+    /**
+     * The ancestor fan's look (spec 169 D3): Settings' default style and the Kekulé numbers (the app's
+     * readFanLookDefault, SettingsManager.isFanKekuleEnabled); default the colour style without numbers.
+     */
+    fanLook?: { style: FanStyle; kekule: boolean };
+    /** The person in focus of the view: the fan's centre of a book without a main person and without a chosen one (D1). */
+    focusId?: PersonId;
 }
 
 function esc(text: string): string {
@@ -150,6 +164,8 @@ export function tocHtml(ctx: BookCtx, parts: BookParts): string {
     const rows: string[] = [];
     // "How to read this book" first, when the book has the facts' marks (spec 167 §3).
     if (ctx.marks) rows.push(`<li class="book-toc-rod"><a href="#book-howto">${esc(B.howto)}</a></li>`);
+    // The ancestor fan's page after it (spec 169 §2).
+    if (parts.fan) rows.push(`<li class="book-toc-rod"><a href="#book-fan">${esc(B.parts.fan)}</a></li>`);
     if (ctx.model.groups.length) {
         ctx.model.groups.forEach((g, i) => {
             if (!g.chapters.length) return;
@@ -275,6 +291,7 @@ function bookSideEntries(ctx: BookCtx, parts: BookParts): BookSideEntry[] {
     const out: BookSideEntry[] = [{ kind: 'link', href: '#book-title-page', label: esc(B.win.titlePage) }];
     if (parts.toc) out.push({ kind: 'link', href: '#book-toc', label: esc(B.contents) });
     if (ctx.marks) out.push({ kind: 'link', href: '#book-howto', label: esc(B.howto) });
+    if (parts.fan) out.push({ kind: 'link', href: '#book-fan', label: esc(B.parts.fan) });
     const chapter = (ch: BookChapter, kind: 'link' | 'sub'): BookSideEntry | null => {
         const u = ctx.tree.partnerships[ch.unionId];
         return u ? { kind, href: `#kap-${ch.no}`, label: B.win.chapter(ch.no, pairFirstNames(ctx, u)) } : null;
@@ -296,6 +313,33 @@ function bookSideEntries(ctx: BookCtx, parts: BookParts): BookSideEntry[] {
     if (parts.index) out.push({ kind: 'link', href: '#book-index', label: esc(B.index) });
     if (parts.houseIndex) out.push({ kind: 'link', href: '#book-house-index', label: esc(B.parts.houseIndex) });
     return out;
+}
+
+/**
+ * The ancestor fan's page (spec 169 §2, §4), or '' (no centre, no known ancestor). The fan is drawn from the
+ * book's protected tree of the whole tree; under "Leave out the living" from the tree protected as "Living person"
+ * with the living as empty outlines (`keepOnly`), a living centre an empty disc and the heading without a name.
+ * A sector of a person told by a chapter links to it (the index's target), in the window only (print: no links).
+ */
+function bookFanPage(data: StromData, opts: BookOptions, env: BookBuildEnv,
+    book: { tree: StromData; living: ReadonlySet<PersonId>; omit: boolean; year: number; index: LineageIndex; model: BookModel }): string {
+    const centerId = bookFanCenter(data, opts, { ...(env.focusId ? { focusId: env.focusId } : {}) });
+    if (!centerId) return '';
+    const { living, omit, model } = book;
+    // Under "Leave out the living" the book's tree has lost them and the ancestors above them: the fan keeps their places.
+    const fanTree = omit ? protectedBookTree(data, opts, book.year, living, false) : book.tree;
+    const keepOnly = omit ? fanKeepWithoutLiving(fanTree, null, living) : undefined;
+    const blankFocus = omit && living.has(centerId);
+    const others = new Set(model.otherIds);
+    const chapterOf = (id: PersonId): string | null => {
+        const n = model.ownChapter.get(id) ?? model.birthChapter.get(id);
+        return n !== undefined ? `#kap-${n}` : others.has(id) ? '#book-others' : null;
+    };
+    return bookFanHtml({
+        data: fanTree, centerId, generations: clampBookFanGenerations(opts.fanGenerations),
+        look: env.fanLook ?? { style: 'color', kekule: false }, lineages: book.index, lang: opts.lang,
+        ...(keepOnly ? { keepOnly } : {}), ...(blankFocus ? { blankFocus } : {}), chapterOf,
+    }, bookFanTitle(fanTree, centerId, opts.lang, blankFocus));
 }
 
 /** The license notice of the embedded serif (OFL 1.1 asks it to travel with the font). */
@@ -350,6 +394,7 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         index, houses: treeHouses,
         ...(env.hasHistory !== undefined ? { hasHistory: env.hasHistory } : {}),
         ...(env.finishedHouses ? { finishedHouses: env.finishedHouses } : {}),
+        ...(env.focusId ? { focusId: env.focusId } : {}),
     };
     const asked = effectiveBookParts(data, opts, partsEnv);
 
@@ -526,6 +571,10 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         back.push(`<section class="book-sheet book-back book-index-page" id="book-house-index">${houseIndexHtml(ctx, entries, hctx.from)}</section>`);
     }
 
+    // ── The ancestor fan's page (spec 169 §2, §4): from the protected tree of the WHOLE tree (D5) ──
+    const fan = parts.fan ? bookFanPage(data, opts, env, { tree, living, omit, year, index, model }) : '';
+    if (!fan) parts.fan = false;
+
     // ── The front: the title page and the contents ──
     // The title page's title and period from the protected tree, as the dialog shows them (bookTitlePage).
     const titlePage = titlePageOf(data, tree, opts, model, living, index, env.treeName, omit, env.periodHidden);
@@ -561,12 +610,12 @@ ${toolbar}
 ${side}
 <main class="book">
 ${front}
-${toc}${howto ? `\n${howto}` : ''}
+${toc}${howto ? `\n${howto}` : ''}${fan ? `\n${fan}` : ''}
 ${body.join('\n')}
 ${back.join('\n')}
 </main>
 </div>
 ${compareDialogs.join('\n')}
-<script>${BOOK_WINDOW_SCRIPT}</script>
+<script>${BOOK_WINDOW_SCRIPT}${fan ? `\n${fanZoomInlineScript()}` : ''}</script>
 </body></html>`;
 }

@@ -257,6 +257,36 @@ html { scroll-padding-top: 64px; }
     .book-side a { display: flex; align-items: center; min-height: 44px; padding-top: 0; padding-bottom: 0; }
 }
 @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .book-title-page { min-height: auto; } }
+/* The ancestor fan's page in the window (spec 169 §3, §6): the fan in a frame with the zoom ＋ − ⛶ (fanZoomInlineScript). */
+@media screen {
+    .book-fan-fig { height: 460px; border: 1px solid #e3dccd; border-radius: var(--r-lg, 8px); overflow: hidden; background: #fffdf8; outline: none;
+        user-select: none; -webkit-user-select: none; }
+    .book-fan-fig:focus-visible { outline: 2px solid #3f6b4f; outline-offset: 1px; }
+    .book-fan-fig svg { width: 100%; height: 100%; }
+    .book-fan-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; gap: 4px; padding: 4px; background: #fffdf8;
+        border: 1px solid #ddd4c2; border-radius: var(--r-lg, 8px); box-shadow: 0 1px 3px rgba(60, 50, 30, 0.08); }
+    .book-fan-zbtn { width: 40px; height: 40px; padding: 0; margin: 0; border: 0; border-radius: var(--r-lg, 8px); background: transparent; color: #5c5546;
+        font: 20px/1 ${SANS}; cursor: pointer; }
+    .book-fan-zbtn:focus-visible { outline: 2px solid #3f6b4f; outline-offset: 1px; }
+    .book-fan-hint { display: block; position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translateX(-50%); max-width: calc(100% - 28px);
+        padding: 6px 12px; border-radius: var(--r-lg, 8px); background: rgba(43, 40, 34, 0.88); color: #fffdf8; font: 13px/1.35 ${SANS}; text-align: center;
+        pointer-events: none; }
+    .book-fan-hint[hidden] { display: none; }
+}
+@media screen and (hover: hover) { .book-fan-zbtn:hover { background: #f3eee2; color: #1f1c17; } }
+@media screen and (max-width: 1024px) { .book-fan-fig { height: 380px; } }
+@media screen and (pointer: coarse) {
+    .book-fan-zoom { padding: 0; gap: 0; border: 0; background: none; box-shadow: none; }
+    .book-fan-zin, .book-fan-zout { display: none; }
+    .book-fan-zfit { width: 48px; height: 48px; border-radius: 50%; background: #fffdf8; border: 1px solid #ddd4c2; box-shadow: 0 1px 3px rgba(60, 50, 30, 0.08); font-size: 22px; }
+    .book-fan-tap { display: block; }
+}
+@media screen and (max-width: 640px) {
+    .book-fan h2 { font-size: 22px; }
+    .book-fan-fig { height: 236px; margin-inline: -18px; border-radius: 0; border-left: 0; border-right: 0; }
+    .book-fan-lg-part { flex-direction: column; gap: 2px; }
+}
+@media screen and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .book-fan-fig { height: 260px; } }
 @media (pointer: coarse) {
     .book-bar-btn { min-height: 44px; }
     .book-bar-icon { width: 44px; height: 44px; }
