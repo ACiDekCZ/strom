@@ -18,7 +18,7 @@ import { shownName } from '../person-name.js';
 import { placeKey } from '../places.js';
 import { MQ_MOBILE, MQ_DESKTOP } from '../breakpoints.js';
 import {
-    treePlaceNames, HISTORY_KINDS, type HistoryPayload, type HistoryTask, type HistoryTaskLink, type HistoryDeleted, type EffectiveHidden, type HistoryKind, type HistoryKindsFill,
+    treePlaceNames, HISTORY_KINDS, historyWaiting, type HistoryPayload, type HistoryTask, type HistoryTaskLink, type HistoryDeleted, type EffectiveHidden, type HistoryKind, type HistoryKindsFill,
 } from '../history.js';
 import {
     regionGroups, placeGroups, hiddenRows, hiddenAlignKinds, deletedRows, manageHeader, manageCan, matchesQuery, regionName, manageSearchOn,
@@ -26,7 +26,7 @@ import {
     type ManageEnv, type ManageNames, type ManageTab, type RegionRow, type PlaceRow, type RegionGroup, type PlaceGroup,
     type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort, type ManageRowTask, type ManageTone, type ManageTaskAction,
     manageRowTask, manageTaskActions, parkUntil, planSessions, manageQueueCounts, manageOnComputerOnly, type ManageHeader,
-    placeHistCounts, filterPlaceRows, type PlaceHistoryFilter,
+    placeHistCounts, filterPlaceRows, type PlaceHistoryFilter, manageSwitchOn,
 } from '../history-manage.js';
 import { setTaskOrder, setTaskState, TASK_REASON_MAX, type TaskStateOptions, type DirectionWriteRefused } from '../research-directions-write.js';
 import { directionRefusedText } from './research-directions-ui.js';
@@ -112,6 +112,11 @@ let view: ManageView = freshView();
 
 /** spec 171 §5: "Searching ▾" open (kept for the page's session, like the kinds' box). */
 let setOpen = false;
+/**
+ * spec 171 §8: the open "⋯" of a row with a task, checked at each redraw — the task started meanwhile: the menu closes
+ * and the row says so (`taskChanged`). Null: no such menu open.
+ */
+let menuWatch: (() => void) | null = null;
 
 /**
  * spec 171 §5: a way of searching or the places' history by itself just written: shown so at once, until the
@@ -410,6 +415,7 @@ export const historyManageMethods = uiModule({
     renderHistoryManage(): void {
         const modal = document.getElementById(HISTORY_MANAGE_DIALOG_ID);
         if (!modal) return;
+        menuWatch?.();
         const h = strings.history;
         const treeId = DataManager.getCurrentTreeId();
         const tree = document.getElementById('history-manage-tree');
@@ -733,7 +739,15 @@ export const historyManageMethods = uiModule({
                 .map(g => ({ g, rows: (g.key === 'all' ? filterPlaceRows(g.rows, filter) : g.rows).filter(r => matchesQuery(r.search, q)) }))
                 .filter(x => x.rows.length || (x.g.key === 'all' && filter !== 'all'));
             // How a place's own history comes (with planning over the bridge): planned here, by itself only when on.
-            const how = r1 && d.features.includes(HISTORY_PLAN_FEATURE) ? `<p class="hm-note hm-places-how">${esc(h.placesHowNote)}</p>` : '';
+            // spec 171 §8: the places' search off (the other one on) — no Plan: its sentence and the way to switch it on.
+            const planHere = r1 && !!d.payload && d.features.includes(HISTORY_PLAN_FEATURE);
+            const placesOff = planHere && d.env.bridgeUp && manageSearchOn(d.payload!, d.env) && !manageSwitchOn(d.payload!, d.env, 'places')
+                && !historyWaiting(d.payload!, d.env.treeState);
+            const off = placesOff ? this.historyOffNote({}, 'places') : null;
+            const how = off
+                ? `<p class="hm-note hm-places-how hm-places-off">${esc(off.text)}${off.link
+                    ? ` <button type="button" class="link hm-state-link" data-hm="placesOn">${researchActionLabel(off.link.label, off.link.mark ?? 'terminal', { size: 12 })}</button>` : ''}</p>`
+                : planHere ? `<p class="hm-note hm-places-how">${esc(h.placesHowNote)}</p>` : '';
             if (!groups.length) return how + none;
             return how + groups.map(({ g, rows: rs }) => {
                 const title = g.key === 'unassigned' ? h.unassigned : g.key === 'suggest' ? h.suggest
@@ -1401,6 +1415,7 @@ export const historyManageMethods = uiModule({
             case 'selfOn': void this.historyManageSetWrite({ historyPlaces: true }); return;
             case 'selfOff': void this.historyManageSetWrite({ historyPlaces: false }); return;
             case 'showQueueHistory': this.historyManageShowQueueHistory(); return;
+            case 'placesOn': this.historyOffNote({}, 'places').link?.run(); return;
             case 'align': this.openHistoryAlign(); return;
             case 'showAgainKind': if ((HISTORY_KINDS as readonly string[]).includes(key)) void this.historyManageShowAgainKind(key as HistoryKind); return;
             case 'restoreDeleted': void this.historyManageRestoreDeleted(key); return;
@@ -1538,6 +1553,16 @@ export const historyManageMethods = uiModule({
             });
             box.querySelector<HTMLElement>('[data-scope]:not([data-scope="back"])')?.focus();
         }
+        // spec 171 §8: a task that starts while its menu is open closes the menu; the row says why.
+        const watched = first.task && first.task.state !== 'doing' ? first.task.id : '';
+        menuWatch = watched ? () => {
+            if (!box.isConnected) { menuWatch = null; return; }
+            const t = now()?.task;
+            if (!t || t.id !== watched || t.state !== 'doing') return;
+            menuWatch = null;
+            close();
+            view.notes.set(rowKey, { text: h.taskChanged(watched), tone: 'info' });
+        } : null;
         box.addEventListener('click', (e) => {
             // The sheet's Cancel: no item of the menu (its items are the `data-scope` ones).
             if ((e.target as HTMLElement).closest('[data-menu="cancel"]')) { e.stopPropagation(); close(); return; }

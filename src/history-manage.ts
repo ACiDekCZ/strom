@@ -532,7 +532,8 @@ export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNam
             // A research with tasks but without `queue.next`: "Find first" as before.
             if (!manageCan(env, 'taskOrder') && canFirst && !archive && !hiddenAll && ((r.state === 'queued' && !r.first) || r.state === 'waiting')) row.actions.unshift('first');
             if (canHideAll && !hiddenAll && (events > 0 || inQueue)) row.actions.push('hideAll');
-            if (canSkip && inQueue) row.actions.push('skip');
+            // spec 171 §8: an archive or a research waiting for its agent: "⋯" only hides and deletes.
+            if (canSkip && inQueue && !archive) row.actions.push('skip');
             if (canDeleteAll && events > 0) row.actions.push('deleteAll');
             return row;
         }
@@ -823,9 +824,11 @@ export function placeGroups(p: HistoryPayload, env: ManageEnv, names: ManageName
             // spec 171 §4: the task's own actions, else Plan / Plan first (the terminal's "Find local history…" gone).
             if (task && !archive) row.actions.push(...manageTaskActions(task.main, env));
             else if (row.plan) row.actions.push('plan', 'planFirst');
-            if (canMap && !place.skip) row.actions.push('changeRegion');
+            // spec 171 §8: an archive or a research waiting for its agent: only hiding and deleting (with tasks).
+            const still = !(withTasks && archive);
+            if (canMap && !place.skip && still) row.actions.push('changeRegion');
             if (canPlace && !planFeature && historyPlaceOfferable(place)) row.actions.push('placeFind');
-            if (canSkip && !place.skip) row.actions.push('skip');
+            if (canSkip && !place.skip && still) row.actions.push('skip');
             if (canDeleteAll && place.events.length) row.actions.push('deleteAll');
             row.actions.push('openInPlaces');
         }
