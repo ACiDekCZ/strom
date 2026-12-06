@@ -14,12 +14,12 @@
 
 import { isUnmarriedUnion, WEDDING_SIGN } from './union-sign.js';
 import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } from './types.js';
-import { getStringsForLang, Language, type StringsType } from './strings.js';
+import { getCurrentLanguage, getStringsForLang, Language, setLanguage, type StringsType } from './strings.js';
 import { sourceEntryText } from './source-location.js';
 import { formatAge } from './card-fields.js';
 import { formatFlexDate, joinYearSpans, shownYear, widenYearSpan, yearOf, yearSpanOf, yearSpanText, type YearSpan } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
-import { Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
+import { LineageIndex, Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
 import { surnameKey } from './surnames.js';
 import { shownCitationsOn } from './citation-order.js';
@@ -34,8 +34,11 @@ import {
 import {
     PERSON_PAGE_ALL_GROUPS, PersonPageContext, PersonPageGroups, buildPersonPageBody, coupleChapterData, coupleChapterHtml, createdWithStromHtml,
     personPageDocumentShell, personPageSetMarks, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage,
-    shownExcerpt, stripResearchIds,
+    shownExcerpt, stripResearchIds, fanLegendHtml, PersonPageFanLook,
 } from './person-page.js';
+import { buildFanModel, buildFanSvg, fanDefaultColorMode, fanKeepWithoutLiving, FAN_MAX_GENERATIONS, FAN_MIN_GENERATIONS, type FanBounds, type FanModel } from './fan-chart.js';
+import { assignFanRodColors } from './fan-rod-assign.js';
+import { fanNameZoomPpu, fanScreenSizes } from './fan-labels.js';
 import type { MarkStep } from './reliability.js';
 import { outputLegendHtml } from './ui/fact-status.js';
 import {
@@ -552,8 +555,187 @@ function ancestorsPageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
             ? `<section class="sp-anc-gen">${head}<details class="sp-anc-more" open><summary class="sp-anc-sum">${esc(F.ancShow(rows.length))} <span aria-hidden="true">▾</span></summary>${list}</details></section>`
             : `<section class="sp-anc-gen">${head}${list}</section>`);
     }
+    // The fan over the table (spec 169 §5, D6): as deep as the set, or as far as someone is known.
+    let deepest = 0;
+    (whole ?? gens).forEach((g, i) => { if (g.length) deepest = i; });
     return `<header class="sp-head"><div class="sp-kicker">${esc(F.ancKicker)}</div><h1 class="sp-h1">${esc(page.title)}</h1><p class="sp-sub">${esc(meta)}</p></header>`
+        + ancestorsFanHtml(r, page, { depth, deepest })
         + `<div class="sp-anc">${blocks.join('')}</div>${teaserHtml(r, false)}`;
+}
+
+// ─── The ancestors' fan (spec 169 §5) ───────────────────────────────────────
+
+/** The fan's surface in a file, px of a desktop column (the window draws it again for its own size). */
+const ANC_FAN_BOX_W = 880;
+const ANC_FAN_BOX_H = 380;
+/** From this many rings the surface is taller (`sp-fan-deep`: 140 px, a phone 84 px). */
+const ANC_FAN_DEEP_FROM = 6;
+
+/** The fan of a set's "Ancestors of" page: its model, colours and what "Leave out the living" leaves empty. */
+export interface AncestorsFan {
+    model: FanModel;
+    look: PersonPageFanLook;
+    /** The tree's lines the colours and the legend read (the model's data is a protected copy). */
+    index: LineageIndex;
+    protect?: (p: Person) => boolean;
+    keepOnly?: ReadonlySet<PersonId>;
+    blankFocus: boolean;
+    /** "All" over a tree deeper than the fan's ten rings: the note under it. */
+    capped: boolean;
+}
+
+const ancestorsFans = new WeakMap<PageSet, Map<string, AncestorsFan | null>>();
+
+/**
+ * The fan's people under "Leave out the living" (spec 169 §4, §5): the whole
+ * tree's lines of descent (the living included, so their ancestors are
+ * reached), each person as the protected tree has them; a living one, left
+ * out of the pages, a person without a name or dates (an empty outline).
+ */
+function omitFanData(prot: PageSet['protectedTree'], whole: LineageIndex): StromData {
+    const src = whole.data;
+    const persons: Record<string, Person> = {};
+    for (const id of Object.keys(src.persons) as PersonId[]) {
+        const w = src.persons[id];
+        const kept = prot.living.has(id) ? undefined : prot.tree.persons[id];
+        const lines = { partnerships: [...w.partnerships], parentIds: [...w.parentIds], childIds: [...w.childIds] };
+        persons[id] = kept
+            ? { ...kept, ...lines }
+            : { id, firstName: '', lastName: '', gender: w.gender, isPlaceholder: !!w.isPlaceholder, ...lines };
+    }
+    return { persons: persons as StromData['persons'], partnerships: src.partnerships, sources: {} };
+}
+
+/**
+ * The fan of an "Ancestors of" page (spec 169 §5), or null (fewer than
+ * FAN_MIN_GENERATIONS rings, nobody known). Rings: the set's depth ("All":
+ * as far as someone is known), at most FAN_MAX_GENERATIONS, never deeper than
+ * the known ancestors.
+ */
+function ancestorsFanFor(set: PageSet, page: SetPage, depths: { depth: number | undefined; deepest: number }): AncestorsFan | null {
+    let fans = ancestorsFans.get(set);
+    if (!fans) ancestorsFans.set(set, fans = new Map());
+    if (fans.has(page.slug)) return fans.get(page.slug)!;
+    const fan = makeAncestorsFan(set, page, depths);
+    fans.set(page.slug, fan);
+    return fan;
+}
+
+function makeAncestorsFan(set: PageSet, page: SetPage, { depth, deepest }: { depth: number | undefined; deepest: number }): AncestorsFan | null {
+    const prot = set.protectedTree;
+    const rootId = page.id as PersonId;
+    const rings = Math.min(depth ?? FAN_MAX_GENERATIONS, FAN_MAX_GENERATIONS, deepest);
+    if (rings < FAN_MIN_GENERATIONS) return null;
+    const omit = prot.omit;
+    const data = omit ? omitFanData(prot, omit.whole) : prot.tree;
+    const model = buildFanModel(data, rootId, { generations: rings, shape: 'half' });
+    if (!model || !model.sectors.some(s => s.person)) return null;
+    const index = omit ? omit.whole : prot.lineages;
+    const rods = assignFanRodColors(model, index);
+    const look: PersonPageFanLook = { mode: fanDefaultColorMode(model, rods), rods, rodOffered: rods.rods.length >= 2 };
+    const fan: AncestorsFan = { model, look, index, blankFocus: false, capped: depth === undefined && deepest > FAN_MAX_GENERATIONS };
+    if (omit) {
+        // "Leave out the living" (§4): their sectors empty outlines, a living centre too.
+        fan.keepOnly = fanKeepWithoutLiving(data, null, prot.living);
+        fan.blankFocus = prot.living.has(rootId);
+    } else if (prot.privacy !== 'full') {
+        // As the person page's fan: a protected living ancestor "Living person", no years.
+        fan.protect = p => p.id !== rootId && prot.living.has(p.id);
+    }
+    return fan;
+}
+
+/** A sector's page in the set: an ancestor with a page, never the centre or a protected living person. */
+function ancestorsFanPageSlug(set: PageSet, rootId: PersonId, pid: PersonId): string | null {
+    if (pid === rootId || isProtectedPerson(set.protectedTree, pid)) return null;
+    return set.personSlug.get(pid) ?? null;
+}
+
+/**
+ * The fan's SVG (spec 169 §5) as the person page draws its own
+ * (personPageFanSvg): never editable, the file's light colours embedded, the
+ * window on the app's theme; a sector links to the ancestor's page in a file
+ * (the window opens it on a tap). `view`: the window's zoom.
+ */
+function ancestorsFanSvgOf(set: PageSet, slug: string, fan: AncestorsFan, mode: 'file' | 'app', view: { ppu?: number; viewport?: FanBounds; phone?: boolean } = {}): string {
+    const { model, look } = fan;
+    const b = model.bounds;
+    const deep = model.generations >= ANC_FAN_DEEP_FROM;
+    const ppu = view.ppu && view.ppu > 0 ? view.ppu : Math.min(ANC_FAN_BOX_W / b.w, (ANC_FAN_BOX_H + (deep ? 140 : 0)) / b.h);
+    const rootId = model.focus.id;
+    const lang = set.options.lang;
+    const S = getStringsForLang(lang);
+    const ui = getCurrentLanguage();
+    if (ui !== lang) setLanguage(lang);
+    try {
+        return buildFanSvg(model, {
+            esc, editable: false, addParentLabel: '', colorMode: look.mode, embedStyles: mode !== 'app', shortDates: true,
+            ...(look.mode === 'rod' ? { rodColors: look.rods } : {}),
+            uid: `spfan-${slug}`, ppu, sizes: fanScreenSizes(!!view.phone),
+            relTypeLabel: t => S.parentRelType[t],
+            ...(view.viewport ? { viewport: view.viewport } : {}),
+            ...(fan.protect ? { protect: fan.protect } : {}),
+            ...(fan.keepOnly ? { keepOnly: fan.keepOnly } : {}),
+            ...(fan.blankFocus ? { blankFocus: true } : {}),
+            ...(mode === 'file' ? { linkFor: (pid: PersonId) => { const s = ancestorsFanPageSlug(set, rootId, pid); return s ? `#${s}` : null; } } : {}),
+        }).replace(' xmlns="http://www.w3.org/2000/svg"', '');
+    } finally {
+        if (ui !== lang) setLanguage(ui);
+    }
+}
+
+/**
+ * The fan over the table of "Ancestors of" (spec 169 §5, D6): the person
+ * page's Ancestors section in the set's page (its classes, the zoom ＋ − ⛶,
+ * the legend), from three rings; the note on the ten rings under "All" over
+ * a deeper tree; on touch the line on what a tap does.
+ */
+function ancestorsFanHtml(r: Render, page: SetPage, depths: { depth: number | undefined; deepest: number }): string {
+    const fan = ancestorsFanFor(r.set, page, depths);
+    if (!fan) return '';
+    const { S } = r;
+    const P = S.personPage;
+    const Z = S.fan;
+    const svg = ancestorsFanSvgOf(r.set, page.slug, fan, r.mode);
+    const rootId = fan.model.focus.id;
+    const taps = r.mode === 'app'
+        ? fan.model.sectors.some(s => !!s.person && (!fan.keepOnly || fan.keepOnly.has(s.person.id)) && !!ancestorsFanPageSlug(r.set, rootId, s.person.id))
+        : svg.includes('<a href=');
+    const btn = (act: string, glyph: string, label: string) =>
+        `<button type="button" class="pp-anc-zbtn pp-anc-z${act}" data-fan-zoom-act="${act}" title="${esc(label)}" aria-label="${esc(label)}">${glyph}</button>`;
+    const controls = `<div class="pp-anc-zoom" data-fan-zoom-reserve="0">${btn('in', '＋', Z.zoomIn)}${btn('out', '−', Z.zoomOut)}${btn('fit', '⛶', Z.zoomFit)}</div>`
+        + `<div class="pp-anc-hint" data-fan-zoom-hint hidden aria-live="polite" data-mac="${esc(Z.ctrlHint('⌘'))}">${esc(Z.ctrlHint('Ctrl'))}</div>`;
+    // A deep fan's zoom reaches the scale where its outer ring holds a name (the phone's minimum, as the person page).
+    const namePpu = fanNameZoomPpu(fan.model.sectors, fanScreenSizes(true).min);
+    const zoomAttr = ` data-fan-zoom${namePpu > 0 ? ` data-fan-zoom-ppu="${namePpu.toFixed(3)}"` : ''}`;
+    const deep = fan.model.generations >= ANC_FAN_DEEP_FROM ? ' sp-fan-deep' : '';
+    const label = esc(P.ancestors.fanLabel);
+    return `<section class="sp-anc-fan" aria-label="${label}"><div class="pp">`
+        + `<div class="pp-anc-fan${taps ? ' pp-anc-fan--links' : ''} pp-wide${deep}"${zoomAttr} role="group" aria-label="${label}">${svg}${controls}</div>`
+        + fanLegendHtml({ lang: r.set.options.lang, ancestors: { lineages: fan.index } }, fan.model, fan.look, r.mode === 'app').replace('class="pp-anc-legend"', 'class="pp-anc-legend pp-wide"')
+        + (fan.capped ? `<p class="pp-anc-tap sp-anc-fan-note">${esc(S.familyPages.ancFanCap)}</p>` : '')
+        + (taps ? `<p class="pp-anc-tap">${esc(P.ancestors.tapHint)}</p>` : '')
+        + `</div></section>`;
+}
+
+/** The window's fan of an "Ancestors of" page (spec 169 §5), once drawn; null for any other page. */
+export function pageSetAncestorsFan(set: PageSet, slug: string): AncestorsFan | null {
+    return ancestorsFans.get(set)?.get(slug) ?? null;
+}
+
+/** The window's fan drawn again for its zoom (the scale and the part in view; the phone's sizes). */
+export function pageSetAncestorsFanSvg(set: PageSet, slug: string, view: { ppu?: number; viewport?: FanBounds; phone?: boolean }): string {
+    const fan = pageSetAncestorsFan(set, slug);
+    return fan ? ancestorsFanSvgOf(set, slug, fan, 'app', view) : '';
+}
+
+/** The page a sector of the window's fan opens (`person:{id}`), or null: only ancestors with a page in the set. */
+export function pageSetAncestorsFanTarget(set: PageSet, slug: string, pid: PersonId): string | null {
+    const fan = pageSetAncestorsFan(set, slug);
+    if (!fan || fan.keepOnly && !fan.keepOnly.has(pid)) return null;
+    const to = ancestorsFanPageSlug(set, fan.model.focus.id, pid);
+    const page = to ? set.bySlug.get(to) : undefined;
+    return page ? pageSetAppTarget(page) : null;
 }
 
 /** A line's card (§1.5; the whole tree's §1.3): the name, the founder, the period on the axis, the counts. */

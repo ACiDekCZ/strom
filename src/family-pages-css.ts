@@ -269,6 +269,23 @@ span.sp-couple-img { aspect-ratio: var(--pp-ar, 4 / 3); background-size: contain
   .sp-sel-n > .pp-link, .sp-anc-n > .pp-link { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; margin-block: 0; }
   .sp-sel-row, .sp-anc-row { padding: 2px 0; }
 }
+/* The fan over the table of ancestors (spec 169 §5): the person page's Ancestors section (person-page-css), the column's
+   whole width; a fan of six rings or more is taller (the phone's less), the touch line only on touch, the note always. */
+.sp-anc-fan { margin: 4px 0 20px; width: 100%; align-self: stretch; }
+.sp-anc-fan > .pp { width: 100%; max-width: none; margin: 0; padding: 0; background: none; gap: 0; }
+.sp-anc-fan > .pp > * { max-width: none; }
+.sp-anc-fan .pp-anc-fan { margin-top: 0; }
+.sp-anc-fan .pp-anc-fan.sp-fan-deep { --fan-grow: 140px; }
+.sp-anc-fan .pp-anc-tap { display: none; }
+.sp-anc-fan .sp-anc-fan-note { display: block; }
+@media (pointer: coarse) { .sp-anc-fan .pp-anc-tap { display: block; } }
+@media (max-width: 640px) {
+  /* Edge to edge as on a person page, the bleed on the section itself: nothing past its box. */
+  .sp-anc-fan { margin-inline: -16px; width: auto; }
+  .sp-anc-fan .pp-anc-fan { margin-inline: 0; }
+  .sp-anc-fan .pp-anc-legend, .sp-anc-fan .pp-anc-tap { padding-inline: 16px; }
+  .sp-anc-fan .pp-anc-fan.sp-fan-deep { --fan-grow: 84px; }
+}
 /* The whole tree (spec 026 P3 §1, §2.3): its introduction, the choice of a line, "Other families". */
 .sp-counts { display: flex; flex-wrap: wrap; gap: 2px 6px; }
 .sp-counts > span { white-space: nowrap; }
@@ -591,6 +608,8 @@ ${PRINT_ROOT_CSS}  body { background: #fff; }
   .sp-map-people { display: flex !important; flex-wrap: wrap; gap: 0 12px; }
   details.sp-ix-more::details-content, details.sp-anc-more::details-content { content-visibility: visible; display: contents; }
   .sp-anc-sum { display: none !important; }
+  .sp-anc-fan .pp-anc-zoom, .sp-anc-fan .pp-anc-tap { display: none !important; }
+  .sp-anc-fan .pp-anc-fan { height: 90mm; margin-inline: 0; background: none; }
   .sp-on .sp-print-foot { display: block; margin-top: 24px; padding-top: 8px; border-top: 1px solid #cfcfcf; font-size: 11px; color: #4d4d4d; }
   .sp-card, .sp-row, .sp-union, .sp-partner, .sp-kidcard, .sp-mar, .sp-couple-photo { break-inside: avoid; }
   .sp-tl-ctl, .sp-tl-go, .sp-card-tl { display: none !important; }

@@ -2282,8 +2282,10 @@ export function personPageFanSvg(page: PersonPageData, opts: PersonPageOptions, 
  * after its heading, then the other lines; by lines the four grandparents'
  * lines. By sex none (the colours say it). The window gives each swatch its
  * light and dark colour (the theme picks), a file and print the light one.
+ * The family pages' "Ancestors of" page (spec 169 §5) draws its fan's legend
+ * the same way: `page` is only the language and the tree's lines.
  */
-function fanLegendHtml(page: PersonPageData, model: FanModel, look: PersonPageFanLook, app: boolean): string {
+export function fanLegendHtml(page: FanLegendPage, model: FanModel, look: PersonPageFanLook, app: boolean): string {
     if (look.mode === 'gender') return '';
     const ui = getCurrentLanguage();
     if (ui !== page.lang) setLanguage(page.lang);
@@ -2306,6 +2308,12 @@ function fanLegendHtml(page: PersonPageData, model: FanModel, look: PersonPageFa
         return `<div class="pp-anc-lg-part">${part.head ? `<div class="pp-anc-lg-h">${esc(part.head)}</div>` : ''}<ul class="pp-anc-lg-items">${items}</ul></div>`;
     }).join('');
     return parts ? `<div class="pp-anc-legend">${parts}</div>` : '';
+}
+
+/** What a fan's legend reads of its page: the language and the tree's lines (the fan's data a reduced copy). */
+export interface FanLegendPage {
+    lang: Language;
+    ancestors?: { lineages?: LineageIndex } | null;
 }
 
 /** A swatch's background: one colour, or two halves (the line mode's inner and outer ring). */

@@ -34,7 +34,16 @@ import { webPictureEmbedder } from '../web-pictures.js';
 import { ZipBlobSink, ZipWriter } from '../zip.js';
 import { spoolFor, type SpoolFile } from '../spool.js';
 import { imageFileBytes, standInImage, textBlobWithImages, treeWithPoolStandIns } from '../image-standin.js';
-import { buildPageSetFilesAsync, buildPageSetHtmlAsync, forgetRenderedPage, pageSetZipName, pageSetRenderedPages, renderPage, renderPageBar, renderPageSearch } from '../family-pages-html.js';
+import {
+    buildPageSetFilesAsync, buildPageSetHtmlAsync, forgetRenderedPage, pageSetAncestorsFan, pageSetAncestorsFanSvg, pageSetAncestorsFanTarget, pageSetZipName,
+    pageSetRenderedPages, renderPage, renderPageBar, renderPageSearch,
+} from '../family-pages-html.js';
+import { FanZoom, fanZoomModifier } from '../fan-zoom.js';
+import { fanNameZoomPpu, fanScreenSizes, fanYears } from '../fan-labels.js';
+import { openFanContextMenu, coarsePointer, type FanContextMenu } from './fan-menu.js';
+import { findRelationship } from '../kinship.js';
+import { shownNameFull } from '../person-name.js';
+import { isMobile } from '../breakpoints.js';
 import { protectedHouseIndex } from '../person-page.js';
 import { loadBookHouseResearch } from '../book-house-research.js';
 import type { HouseResearch } from '../house-bridge.js';
@@ -751,6 +760,16 @@ function preparingHtml(lang: string, token: string): string {
 
 let preparing = 0;
 
+/** The zoom of the fan over "Ancestors of" (spec 169 §5), the shown page's; its sector's open menu. */
+let ancFanZoom: FanZoom | null = null;
+let ancFanMenu: FanContextMenu | null = null;
+let ancFanIgnoreTapUntil = 0;
+
+function closeAncFanMenu(): void {
+    ancFanMenu?.close();
+    ancFanMenu = null;
+}
+
 export const familyPagesMethods = uiModule({
     /**
      * The pages' window (§2.4): always over the whole tree, at the page a
@@ -868,12 +887,93 @@ export const familyPagesMethods = uiModule({
         if (page?.kind === 'house' && page.id) this.windowHouseResearch(overlay, ref, set, page.slug, page.id as HouseId);
         const root = scroller.querySelector<HTMLElement>('.sp-appset');
         if (root) { wireRodPicker(root); wireTreePages(root); wireRodTimelines(root); }
+        this.watchPagesAncestorsFan(scroller, ref, set, slug);
         const anchor = ref.anchor;
         if (anchor) {
             // Once: the block of a small line on "Other families" (the window's own scroll afterwards).
             delete ref.anchor;
             requestAnimationFrame(() => scroller.querySelector<HTMLElement>(`#${CSS.escape(anchor)}`)?.scrollIntoView({ block: 'start' }));
         }
+    },
+
+    /**
+     * The fan over "Ancestors of" (spec 169 §5): the person page's fan zoom
+     * (watchPersonPageFan) — the wheel with Ctrl/⌘, else the hint; one finger
+     * scrolls the page until the fan is zoomed in; drawn again for each scale —
+     * and a click, tap, long press or right click on an ancestor with a page
+     * in the set opens their menu, its item their page.
+     */
+    watchPagesAncestorsFan(scroller: HTMLElement, ref: SetRef, set: PageSet, slug: string): void {
+        ancFanZoom?.destroy();
+        ancFanZoom = null;
+        closeAncFanMenu();
+        const surface = scroller.querySelector<HTMLElement>('.sp-anc-fan .pp-anc-fan[data-fan-zoom]');
+        const fan = surface ? pageSetAncestorsFan(set, slug) : null;
+        if (!surface || !fan) return;
+        const hint = surface.querySelector<HTMLElement>('[data-fan-zoom-hint]');
+        if (hint?.dataset.mac && fanZoomModifier() === '⌘') hint.textContent = hint.dataset.mac;
+        const reserveEl = surface.querySelector<HTMLElement>('[data-fan-zoom-reserve]');
+        const menu = (target: Element | null, point: { x: number; y: number }, style: 'sheet' | 'context', client?: { x: number; y: number }): void => {
+            const sector = target?.closest?.<SVGElement>('[data-fan-person]');
+            const pid = sector?.dataset.fanPerson as PersonId | undefined;
+            if (!sector || !pid || sector.dataset.fanKind !== 'anc') return;
+            const to = pageSetAncestorsFanTarget(set, slug, pid);
+            const person = fan.model.data.persons[pid];
+            if (!to || !person) return;
+            closeAncFanMenu();
+            const S = strings.fan;
+            const hidden = !!fan.protect?.(person);
+            const num = Number(sector.dataset.fanAhnentafel) || null;
+            const rel = findRelationship(fan.model.data, fan.model.focus.id, pid)?.term[getCurrentLanguage()] ?? '';
+            const title = hidden ? S.living : shownNameFull(person);
+            const sub = [rel, hidden ? '' : fanYears(person), num ? S.number(num) : ''].filter(Boolean).join(' · ');
+            const go = (): void => this.openFamilyPagesTarget(ref, to);
+            if (style === 'sheet') {
+                this.presentMenuSheet(title, [
+                    { rows: [{ label: S.personPage, run: go, id: 'fan-menu-page' }] },
+                    { divider: true, rows: [{ label: S.menuCancel, run: () => { /* closes */ }, id: 'fan-menu-cancel' }] },
+                ], { subtitle: sub, overlayClass: 'fan-menu-sheet' });
+                return;
+            }
+            const r = surface.getBoundingClientRect();
+            ancFanMenu = openFanContextMenu({ title, sub, items: [{ id: 'page', label: S.personPage }] }, client ?? { x: r.left + point.x, y: r.top + point.y }, {
+                esc,
+                run: () => { closeAncFanMenu(); go(); },
+                dismiss: (refocus, outside) => {
+                    if (outside && surface.contains(outside)) ancFanIgnoreTapUntil = performance.now() + 700;
+                    closeAncFanMenu();
+                    if (refocus) (sector.closest<SVGElement>('[tabindex]') ?? surface).focus({ preventScroll: true });
+                },
+            });
+        };
+        const zoom = new FanZoom({
+            surface, mode: 'page', bounds: fan.model.bounds, controls: surface,
+            namePpu: fanNameZoomPpu(fan.model.sectors, fanScreenSizes(isMobile()).min),
+            reserve: reserveEl ? { el: reserveEl, floor: Number(reserveEl.dataset.fanZoomReserve) || 0 } : null,
+            onTap: (target, point) => {
+                if (performance.now() < ancFanIgnoreTapUntil) return;
+                menu(target, point, coarsePointer() || isMobile() ? 'sheet' : 'context');
+            },
+            onLongPress: (target, point) => menu(target, point, 'sheet'),
+            onContextMenu: (target, point, e) => menu(target, point, 'context', { x: e.clientX, y: e.clientY }),
+            onHint: (visible) => { if (hint) hint.hidden = !visible; },
+            onViewChange: () => redraw(),
+        });
+        ancFanZoom = zoom;
+        const redraw = (): void => {
+            if (ancFanZoom !== zoom) return;
+            if (!surface.isConnected) { zoom.destroy(); ancFanZoom = null; closeAncFanMenu(); return; }
+            const svg = surface.querySelector('svg.fan-svg');
+            const { W, H } = zoom.size();
+            if (!svg || !W || !H) return;
+            const vb = zoom.viewBox();
+            const tpl = document.createElement('template');
+            tpl.innerHTML = pageSetAncestorsFanSvg(set, slug, { ppu: vb.ppu, viewport: vb, phone: isMobile() });
+            const next = tpl.content.firstElementChild;
+            if (next) svg.replaceWith(next);
+            zoom.applyNow();
+        };
+        redraw();
     },
 
     /**
