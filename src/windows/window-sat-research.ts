@@ -463,6 +463,7 @@ export function readHistoryStepArgs(raw: unknown): HistoryStep | null {
 
 const HISTORY_WRITE_CODES: readonly HistoryWriteError[] = [
     'invalid', 'gone', 'off', 'archive', 'done', 'retracted', 'skipped', 'link', 'held', 'busy', 'network', 'timeout', 'unknown',
+    'nobody', 'shared', 'unlocated', 'doing',
 ];
 
 /** No answer from the main window (or from the bridge it writes to). */

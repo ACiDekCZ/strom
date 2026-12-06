@@ -449,10 +449,38 @@ const taskStateAnswer = (r: Record<string, unknown>): { task: LiveQueueItem | nu
  * `queue.state` (not from that state), `queue.permission` (set aside for a decision about an archive: only that
  * decision on the computer wakes it). Never an answer or a check: those are a person's consent in the terminal.
  */
-export function setTaskState(base: string, task: string, what: TaskStateDo): Promise<TaskStateWritten> {
+export function setTaskState(base: string, task: string, what: TaskStateDo, opts: TaskStateOptions = {}): Promise<TaskStateWritten> {
     const ref = researchTaskRef(task);
     if (!ref || ref !== task || !['park', 'drop', 'wake'].includes(what)) return Promise.resolve(notSent());
-    return researchBridgeWrite(base, 'POST', `queue/${ref}`, { do: what }, taskStateAnswer);
+    const extra = taskStateExtra(what, opts);
+    if (!extra) return Promise.resolve(notSent());
+    return researchBridgeWrite(base, 'POST', `queue/${ref}`, { do: what, ...extra }, taskStateAnswer);
+}
+
+/** Longest reason a task's state takes (code points; the research's QUEUE_REASON_MAX). */
+export const TASK_REASON_MAX = 300;
+
+/**
+ * What a task's state may carry besides `do` (spec 171 §4, the research's `queue.state`): `until` (YYYY-MM-DD, only
+ * parking) and a person's `reason` (else the research says its own words in its language).
+ */
+export interface TaskStateOptions {
+    until?: string;
+    reason?: string;
+}
+
+/** The extra fields as they go (an empty reason dropped), or null when they cannot (a bad date, a date not parking). */
+export function taskStateExtra(what: TaskStateDo, opts: TaskStateOptions): { until?: string; reason?: string } | null {
+    const out: { until?: string; reason?: string } = {};
+    if (opts.until !== undefined) {
+        if (what !== 'park' || !/^\d{4}-\d{2}-\d{2}$/.test(opts.until) || Number.isNaN(Date.parse(opts.until))) return null;
+        out.until = opts.until;
+    }
+    if (opts.reason !== undefined) {
+        const reason = Array.from(opts.reason.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').trim()).slice(0, TASK_REASON_MAX).join('').trim();
+        if (reason) out.reason = reason;
+    }
+    return out;
 }
 
 export type BranchWaitingDo = 'line' | 'keep' | 'never';

@@ -102,6 +102,46 @@ export interface HistoryPlaceRegion {
     to?: number;
 }
 
+/** What a task of history searches (spec 171 O5): a region, its years without events, added kinds, a place's own history. */
+export type HistoryTaskWhat = 'region' | 'gaps' | 'kinds' | 'place';
+/** The state of a living task of history (spec 171 K3.1): open in the queue, at work, set aside, waiting for a person. */
+export type HistoryTaskState = 'open' | 'doing' | 'parked' | 'waiting';
+
+/**
+ * A living task of history at its region or place (`regions[id].tasks`, `places[key].tasks`, feature
+ * `history.tasks`): the one at work first, then by their place in the whole queue.
+ */
+export interface HistoryTask {
+    /** The task ("T0123"). */
+    id: string;
+    what: HistoryTaskWhat;
+    state: HistoryTaskState;
+    /** Its place in the whole queue (1 = next); absent for a task set aside or waiting. */
+    pos?: number;
+    /** Its own place set by a person: next once, or after everything. */
+    own?: 'next' | 'last';
+    /** Set aside until (YYYY-MM-DD). */
+    until?: string;
+    /** Why it was set aside (the research's or a person's words). */
+    reason?: string;
+}
+
+/** The task a person dropped last where no task lives (spec 171 O4, `dropped`): planned again only by a person. */
+export interface HistoryDropped {
+    id: string;
+    /** When it was dropped (ISO). */
+    at: string;
+}
+
+/**
+ * What a queued task of history is about (`queue[].history`, feature `history.tasks`): a region's search, its years
+ * or kinds; a place's own history or kinds (`key`: the place's key in `GET /history` places); mapping the places.
+ */
+export type HistoryTaskLink =
+    | { what: 'region' | 'gaps' | 'kinds'; region: string }
+    | { what: 'place' | 'kinds'; place: string; key?: string }
+    | { what: 'places' };
+
 /** The state of a place's own history (R6 `places[x].history`). */
 export type HistoryPlaceHistory = 'none' | 'first' | 'running' | 'done' | 'empty' | 'waiting';
 
@@ -134,6 +174,12 @@ export interface HistoryPlace {
     at?: string;
     /** spec 035: a task searching kinds added to the search. */
     kindsFill?: HistoryKindsFill;
+    /** spec 171 (`history.tasks`): its living tasks (at work first, then by their place in the queue). */
+    tasks?: HistoryTask[];
+    /** spec 171 O4: the task a person dropped last, where none lives. */
+    dropped?: HistoryDropped;
+    /** spec 171 §2: how many researches on this computer read its catalogue (this one too). */
+    trees?: number;
 }
 
 export type HistoryRegionState = 'queued' | 'running' | 'done' | 'waiting' | 'covered' | 'skipped' | 'none';
@@ -166,6 +212,12 @@ export interface HistoryRegion {
     first?: boolean;
     /** spec 035: a task searching kinds added to the search. */
     kindsFill?: HistoryKindsFill;
+    /** spec 171 (`history.tasks`): its living tasks (at work first, then by their place in the queue). */
+    tasks?: HistoryTask[];
+    /** spec 171 O4: the task a person dropped last, where none lives. */
+    dropped?: HistoryDropped;
+    /** spec 171 §2: how many researches on this computer read its catalogue (this one too). */
+    trees?: number;
 }
 
 /** An event the user deleted on this computer (R4 `deleted`): what the row needs to be restored. */
@@ -220,6 +272,8 @@ export interface HistoryState {
     truncated?: boolean;
     /** P3: a session matching places to regions runs now — places matched so far, of how many (search stays "running"). */
     mapping?: { mapped: number; mappable: number };
+    /** spec 171 §3 (`history.tasks`): the task mapping the places to regions, while it lives. */
+    mappingTask?: { id: string; state: HistoryTaskState; pos?: number };
 }
 
 export interface HistoryPayload {
@@ -485,6 +539,7 @@ function parsePlace(v: unknown, known: Set<string>): HistoryPlace | null {
     if (at) out.at = at;
     const fill = parseKindsFill(v.kindsFill);
     if (fill) out.kindsFill = fill;
+    Object.assign(out, parseTaskParts(v));
     return out;
 }
 
@@ -531,7 +586,74 @@ function parseRegion(id: string, v: unknown): HistoryRegion | null {
     if (v.first === true) out.first = true;
     const fill = parseKindsFill(v.kindsFill);
     if (fill) out.kindsFill = fill;
+    Object.assign(out, parseTaskParts(v));
     return out;
+}
+
+const TASK_RE = /^T\d{1,9}$/;
+const TASK_WHAT: readonly string[] = ['region', 'gaps', 'kinds', 'place'];
+const TASK_STATES: readonly string[] = ['open', 'doing', 'parked', 'waiting'];
+const UNTIL_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** One task of `tasks`, or null (no valid id, an unknown kind or state). */
+function parseHistoryTask(v: unknown): HistoryTask | null {
+    if (!isObj(v) || typeof v.id !== 'string' || !TASK_RE.test(v.id)) return null;
+    if (typeof v.what !== 'string' || !TASK_WHAT.includes(v.what) || typeof v.state !== 'string' || !TASK_STATES.includes(v.state)) return null;
+    const out: HistoryTask = { id: v.id, what: v.what as HistoryTaskWhat, state: v.state as HistoryTaskState };
+    const pos = count(v.pos);
+    if (pos !== undefined && pos >= 1 && out.state !== 'parked' && out.state !== 'waiting') out.pos = pos;
+    if ((v.own === 'next' || v.own === 'last') && (out.state === 'open' || out.state === 'doing')) out.own = v.own;
+    if (out.state === 'parked') {
+        if (typeof v.until === 'string' && UNTIL_RE.test(v.until) && !Number.isNaN(Date.parse(v.until))) out.until = v.until;
+        const reason = str(v.reason, 600); // 300 code points at most
+        if (reason) out.reason = reason;
+    }
+    return out;
+}
+
+/**
+ * `tasks` of a region or a place (spec 171 K3.1): valid ones, each once, the one at work first, then by their place
+ * in the queue (those without one last, by id). Empty when none is valid.
+ */
+export function parseHistoryTasks(v: unknown): HistoryTask[] {
+    if (!Array.isArray(v)) return [];
+    const seen = new Set<string>();
+    const out: HistoryTask[] = [];
+    for (const raw of v.slice(0, 50)) {
+        const t = parseHistoryTask(raw);
+        if (!t || seen.has(t.id)) continue;
+        seen.add(t.id);
+        out.push(t);
+    }
+    return out.sort((a, b) => (a.state === 'doing' ? 0 : 1) - (b.state === 'doing' ? 0 : 1)
+        || (a.pos ?? Infinity) - (b.pos ?? Infinity) || a.id.localeCompare(b.id));
+}
+
+/** `tasks`, `dropped` (only where no task lives) and `trees` of a region or a place. */
+function parseTaskParts(v: Record<string, unknown>): { tasks?: HistoryTask[]; dropped?: HistoryDropped; trees?: number } {
+    const out: { tasks?: HistoryTask[]; dropped?: HistoryDropped; trees?: number } = {};
+    const tasks = parseHistoryTasks(v.tasks);
+    if (tasks.length) out.tasks = tasks;
+    else if (isObj(v.dropped) && typeof v.dropped.id === 'string' && TASK_RE.test(v.dropped.id)) {
+        const at = isoTime(v.dropped.at);
+        if (at) out.dropped = { id: v.dropped.id, at };
+    }
+    const trees = count(v.trees);
+    if (trees !== undefined && trees >= 1) out.trees = trees;
+    return out;
+}
+
+/** `queue[].history` (feature `history.tasks`): what a queued task of history is about, or null (not one, or invalid). */
+export function parseHistoryTaskLink(v: unknown): HistoryTaskLink | null {
+    if (!isObj(v)) return null;
+    if (v.what === 'places') return { what: 'places' };
+    if ((v.what === 'region' || v.what === 'gaps' || v.what === 'kinds') && typeof v.region === 'string' && HISTORY_REGION_RE.test(v.region))
+        return { what: v.what, region: v.region };
+    if ((v.what === 'place' || v.what === 'kinds') && typeof v.place === 'string' && HISTORY_PLACE_ID_RE.test(v.place)) {
+        const key = str(v.key, 500);
+        return { what: v.what, place: v.place, ...(key ? { key } : {}) };
+    }
+    return null;
 }
 
 /** An item of R4 `deleted` (the event's whole row, `id` as `event`, with `at`); null when it has no valid id. */
@@ -587,6 +709,12 @@ function parseState(v: unknown): HistoryState {
         const mapped = count(o.mapping.mapped);
         const mappable = count(o.mapping.mappable);
         if (mapped !== undefined && mappable !== undefined && mapped <= mappable) out.mapping = { mapped, mappable };
+    }
+    if (isObj(o.mappingTask) && typeof o.mappingTask.id === 'string' && TASK_RE.test(o.mappingTask.id)
+        && typeof o.mappingTask.state === 'string' && TASK_STATES.includes(o.mappingTask.state)) {
+        const state = o.mappingTask.state as HistoryTaskState;
+        const pos = count(o.mappingTask.pos);
+        out.mappingTask = { id: o.mappingTask.id, state, ...(pos !== undefined && pos >= 1 && (state === 'open' || state === 'doing') ? { pos } : {}) };
     }
     return out;
 }

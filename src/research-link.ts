@@ -26,7 +26,7 @@ import { verifyStatusSaid, type LiveVerifyStatus } from './research-verify.js';
 import { parseHealthStatus, type HealthStatus } from './research-health-ai.js';
 import { researchPersonRef, researchFamilyRef, personResearchRef, familyResearchRef, confirmationEdits } from './verify.js';
 import { TASKS_AUDIT_FEATURE, sanitizeWaitingAudit, type WaitingAudit } from './research-audit.js';
-import { HISTORY_KINDS, isHistoryKind, parseHistoryKindList, type HistoryKind } from './history.js';
+import { HISTORY_KINDS, isHistoryKind, parseHistoryKindList, parseHistoryTaskLink, type HistoryKind, type HistoryTaskLink } from './history.js';
 import { sourcePlaceKey } from './source-location.js';
 import { isImageValue, isPoolRef } from './image-ref.js';
 import { pooledImageToken } from './image-meta.js';
@@ -319,6 +319,9 @@ export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-do
     // a book's file set aside answered, a branch outside the lines and the tree outside them, a place's history looked up.
     | 'waiting-file' | 'waiting-import' | 'waiting-fix' | 'houses-read' | 'house-request' | 'house-confirm' | 'house-material'
     | 'houses-auto' | 'book-aside' | 'branch-mode' | 'offline-tree' | 'history-place'
+    // The history of places (spec 171 O-B): a region's or a place's search planned (the agent's paid work), the
+    // tree's way of searching (by itself / only what is planned), the places' history turned on by itself.
+    | 'history-plan' | 'history-mode' | 'history-places-self'
     // A file of the tree sent to the research straight (`PUT media`, not a task's): originals, a document's pages.
     | 'media-send';
 
@@ -373,6 +376,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // aside, a branch's mode outside the lines, a place's history looked up.
     'houses-auto': false, 'offline-tree': false, 'waiting-file': false, 'waiting-import': false, 'waiting-fix': false,
     'book-aside': false, 'branch-mode': false, 'history-place': false, 'media-send': false,
+    // The history of places (spec 171 O-B, §7): paid work planned and the research's settings only on the computer;
+    // hiding, deleting, restoring and a task's place in the queue go through the bridge (no action of their own).
+    'history-plan': false, 'history-mode': false, 'history-places-self': false,
     // The AI checks of the tree check and the decisions on their findings (spec 091 Q9): only on the computer.
     'health-run': false, 'health-stop': false, 'audit-decide': false,
     devices: false, 'research-tools': false, 'tree-settings': false, 'load-version': false, 'direction-new': false,
@@ -498,8 +504,14 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'offline') return 'offline-tree';
     if (p.startsWith('offline/')) return 'branch-mode';
     if (p === 'history/place') return 'history-place';
+    if (p === 'history/plan') return 'history-plan';
     if (p === 'history/kinds') return 'history-kinds';
-    if (p === 'experiments') return 'experiment';
+    if (p === 'experiments') {
+        // spec 171 §5: the way of searching and the places' history by itself, each its own setting.
+        if (writeBodyField(body, 'historyMode') !== undefined) return 'history-mode';
+        if (writeBodyField(body, 'historyPlaces') !== undefined) return 'history-places-self';
+        return 'experiment';
+    }
     if (p.startsWith('directions/')) return 'direction';
     // An agent through the bridge (K3.15, `agent.bridge`).
     if (p === 'verify') return 'verify';
@@ -575,6 +587,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     'run-finish': 'hide', 'queue-state': 'hide', 'waiting-file': 'hide', 'waiting-import': 'hide', 'waiting-fix': 'hide',
     'houses-read': 'show', 'house-request': 'hide', 'house-confirm': 'hide', 'house-material': 'hide', 'houses-auto': 'hide',
     'book-aside': 'hide', 'branch-mode': 'hide', 'offline-tree': 'hide', 'history-place': 'hide', 'media-send': 'hide',
+    'history-plan': 'hide', 'history-mode': 'hide', 'history-places-self': 'hide',
 };
 
 /** How `action` is drawn in the showcase (an unknown name: hidden). */
@@ -3994,6 +4007,13 @@ export interface LiveStatus {
          * whether the research has its own value (else the computer's default applies) and that default.
          */
         kinds?: HistoryKind[]; kindsOwn?: boolean; kindsDefault?: HistoryKind[];
+        /**
+         * spec 171 §5 (with `experiments.historyMode`): `auto` — the research searches the regions and places by
+         * itself; `planned` — only what a person planned (`POST /history/plan`).
+         */
+        historyMode?: HistoryMode;
+        /** spec 171 §5 (with `experiments.historyPlaces.on`): the places' own history searched by itself. */
+        historyPlaces?: boolean;
     };
     /** `history.rev` (with `history.events` in `features`): a print of what `GET /history` returns; read it again when it changes. */
     historyRev?: string;
@@ -4180,6 +4200,25 @@ export const HISTORY_MAP_FEATURE = 'history.map';
 export const HISTORY_PLACE_FEATURE = 'history.place';
 /** `/status.features` (R6, P4): the bridge starts a place's own history itself (no terminal). */
 export const HISTORY_PLACE_DIRECT_FEATURE = 'history.place.direct';
+/**
+ * `/status.features` (spec 171 O5, K3.1): the tasks of history at their regions and places in `GET /history`
+ * (`regions[id].tasks`, `places[key].tasks`, `dropped`, `trees`, `state.mappingTask`) and `queue[].history`.
+ */
+export const HISTORY_TASKS_FEATURE = 'history.tasks';
+/** `/status.features` (spec 171 §4, only with an agent): `POST /history/plan` plans a region's or a place's search. */
+export const HISTORY_PLAN_FEATURE = 'history.plan';
+/** `/status.features` (spec 171 O4): a dropped task of history stays dropped (planned again only by a person, `dropped`). */
+export const HISTORY_DROP_KEEP_FEATURE = 'history.drop.keep';
+/** `/status.features` (spec 171 §2): `POST /history/delete` takes `events` (several), a whole `region` or `place`, and `all` restored. */
+export const HISTORY_DELETE_BULK_FEATURE = 'history.delete.bulk';
+/** `/status.features` (spec 171 §2): `POST /history/hide` takes `events` (several) in the tree or at one place. */
+export const HISTORY_HIDE_BULK_FEATURE = 'history.hide.bulk';
+/** spec 171 §5: how the research searches history — by itself, or only what a person planned. */
+export type HistoryMode = 'auto' | 'planned';
+/** `/status.features` (spec 171 §5): `experiments.historyMode` (`auto` / `planned`) and `POST /experiments {historyMode}`. */
+export const EXPERIMENTS_HISTORY_MODE_FEATURE = 'experiments.historyMode';
+/** `/status.features` (spec 171 §5): `POST /experiments {historyPlaces: true}` turns the places' history on by itself. */
+export const EXPERIMENTS_HISTORY_PLACES_ON_FEATURE = 'experiments.historyPlaces.on';
 /**
  * `/status.features` (spec 035): the kinds of events searched (`experiments.kinds`, `kindsOwn`, `kindsDefault`)
  * and `POST /history/kinds` (taking kinds away at once; adding them is the terminal's `history-kinds` link).
@@ -4906,6 +4945,8 @@ export interface LiveQueueItem {
     heldBy?: QueueHeldBy;
     /** The task's archive with limited access is used by another session now (`archive.holds`, spec 127). */
     archiveHeld?: QueueArchiveHeld;
+    /** A task of history (`history.tasks`, spec 171 O5): its region, its place (with its key), or mapping the places. */
+    history?: HistoryTaskLink;
 }
 
 /** The kinds of a queued task the research names. */
@@ -6054,13 +6095,15 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
         // Who holds it, or the archive it waits for (spec 127): only from a research that says them, never both.
         const heldBy = holds.task ? sanitizeHeldBy(r.heldBy) : null;
         const archiveHeld = !heldBy && holds.archive ? sanitizeArchiveHeld(r.archiveHeld) : null;
+        // What a task of history is about (spec 171 O5): only a valid region, place or the mapping.
+        const history = parseHistoryTaskLink(r.history);
         if (state) out.push({
             id, text, state, ...(person ? { person } : {}), ...(research ? { research } : {}),
             ...(off ? { offLine: off } : {}), ...(helps ? { helps } : {}),
             ...(branch ? { branch } : {}), ...(own ? { own } : {}), ...(why ? { why } : {}), ...(pos ? { pos } : {}),
             ...(kind ? { kind } : {}), ...(taskKind ? { taskKind } : {}), ...(house ? { house } : {}), ...(book ? { book } : {}), ...(sameBook ? { sameBook } : {}),
             ...(run ? { run } : {}),
-            ...(heldBy ? { heldBy } : {}), ...(archiveHeld ? { archiveHeld } : {}),
+            ...(heldBy ? { heldBy } : {}), ...(archiveHeld ? { archiveHeld } : {}), ...(history ? { history } : {}),
         });
     }
     return out;
@@ -6632,6 +6675,10 @@ function experimentsSaid(r: Record<string, unknown>, features: string[] | null):
             history: ex.history,
             ...(split && typeof ex.regions === 'boolean' && typeof ex.places === 'boolean' ? { regions: ex.regions, places: ex.places } : {}),
             ...(features?.includes(HISTORY_KINDS_FEATURE) ? kindsSaid(ex) : {}),
+            ...(features?.includes(EXPERIMENTS_HISTORY_MODE_FEATURE) && (ex.historyMode === 'auto' || ex.historyMode === 'planned')
+                ? { historyMode: ex.historyMode } : {}),
+            ...(features?.includes(EXPERIMENTS_HISTORY_PLACES_ON_FEATURE) && typeof ex.historyPlaces === 'boolean'
+                ? { historyPlaces: ex.historyPlaces } : {}),
         } } : {}),
         ...(rev ? { historyRev: rev } : {}),
         ...(pace === 'sometimes' || pace === 'rare' || pace === 'idle' ? { historyPace: pace } : {}),

@@ -15,7 +15,7 @@
 import {
     cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, type ResearchExperiment, type ResearchHypothesesDecide,
     sanitizeBooksSettings, sanitizeWholeArchive, researchTaskRef, researchBookRef, type LiveWholeArchive, sanitizeCensus, sanitizeIntakeSetting, sanitizeSortSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
-    type LiveSortSetting, type SortConfirm,
+    type LiveSortSetting, type SortConfirm, sanitizeQueue, type HistoryMode, type LiveQueueItem,
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
 import { READ_TASK_NAMES, READ_TASK_SETTING_PATH, readTaskSettingBody, sanitizeTaskSetting, type ReadTaskSetting } from './research-read-task.js';
@@ -120,6 +120,45 @@ export interface HistoryHideBody {
     do?: 'show';
 }
 
+/** Most events of one bulk write (`history.delete.bulk`, `history.hide.bulk`; more: 400 history.body). */
+export const HISTORY_BULK_MAX = 500;
+
+const EVENT_RE = /^[A-Za-z0-9-]{1,32}$/;
+
+/** Valid event ids, each once, at most HISTORY_BULK_MAX (null: none valid, or too many). */
+function bulkEvents(events: readonly string[]): string[] | null {
+    const ids = [...new Set(events.filter(e => typeof e === 'string' && EVENT_RE.test(e)))];
+    return ids.length && ids.length <= HISTORY_BULK_MAX ? ids : null;
+}
+
+/**
+ * The body of a bulk `POST /history/hide` (spec 171 §2, `history.hide.bulk`): events in the whole tree, or at one
+ * place (the payload's place key); `do: "show"` shows them again.
+ */
+export type HistoryHideBulkBody = ({ events: string[]; tree: true } | { events: string[]; place: string }) & { do?: 'show' };
+
+/** An event a bulk write did not do (`refused[]`): gone, or deleted by the research's agent (not restorable). */
+export interface HistoryRefusedEvent {
+    event: string;
+    code: 'history.event' | 'history.retracted';
+}
+
+/** `done` and `refused` of a bulk answer (each only when the bridge said it). */
+function bulkParts(r: Record<string, unknown>): { done?: string[]; refused?: HistoryRefusedEvent[] } {
+    const out: { done?: string[]; refused?: HistoryRefusedEvent[] } = {};
+    if (Array.isArray(r.done)) out.done = [...new Set(r.done.filter((e): e is string => typeof e === 'string' && EVENT_RE.test(e)))].slice(0, 20000);
+    if (Array.isArray(r.refused)) {
+        const refused: HistoryRefusedEvent[] = [];
+        for (const x of r.refused.slice(0, 20000)) {
+            const o = asRecord(x);
+            if (o && typeof o.event === 'string' && EVENT_RE.test(o.event) && (o.code === 'history.event' || o.code === 'history.retracted')
+                && !refused.some(y => y.event === o.event)) refused.push({ event: o.event, code: o.code });
+        }
+        out.refused = refused;
+    }
+    return out;
+}
+
 /** The body for a queued hiding, or null when it cannot go yet (a person without a research REFN). */
 export function hideRequestBody(op: HistoryHideOp): HistoryHideBody | null {
     if (!op.event) {
@@ -140,7 +179,11 @@ export function hideRequestBody(op: HistoryHideOp): HistoryHideBody | null {
 }
 
 export type HistoryHideResult =
-    | { ok: true; hidden: HistoryHidden[]; head: string; parent: string }
+    | {
+        ok: true; hidden: HistoryHidden[]; head: string; parent: string;
+        /** A bulk write (`history.hide.bulk`): the events hidden (shown) now or before, and those it did not. */
+        done?: string[]; refused?: HistoryRefusedEvent[];
+    }
     | {
         ok: false;
         /**
@@ -163,7 +206,7 @@ export function hideReply(status: number, body: unknown, features: readonly stri
         const r = asRecord(body);
         if (!r) return { ok: false, code: 'unknown', status, reason };
         const parsed = parseHistoryPayload({ hidden: r.hidden }, '');
-        return { ok: true, hidden: parsed?.hidden ?? [], head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '' };
+        return { ok: true, hidden: parsed?.hidden ?? [], head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '', ...bulkParts(r) };
     }
     const r = asRecord(body) ?? {};
     const held = writeHeldOfRefusal(code, r.error, features, r.params);
@@ -174,9 +217,15 @@ export function hideReply(status: number, body: unknown, features: readonly stri
     return { ok: false, code: 'unknown', status, reason };
 }
 
-/** Hide an event (or show it again) in the research. */
-export async function postBridgeHide(base: string, body: HistoryHideBody, features: readonly string[] | null | undefined,
+/** Hide an event (or show it again) in the research; with `history.hide.bulk` several at once (`events`). */
+export async function postBridgeHide(base: string, body: HistoryHideBody | HistoryHideBulkBody, features: readonly string[] | null | undefined,
     opts: { timeoutMs?: number } = {}): Promise<HistoryHideResult> {
+    if ('events' in body) {
+        const events = bulkEvents(body.events);
+        const place = 'place' in body ? body.place : '';
+        if (!events || ('place' in body && (!place.trim() || place.length > 500))) return { ok: false, code: 'invalid', status: 0, reason: '' };
+        body = { ...('place' in body ? { events, place } : { events, tree: true as const }), ...(body.do === 'show' ? { do: 'show' as const } : {}) };
+    }
     const res = await request(`${base}/history/hide`, {
         method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
     }, opts.timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS);
@@ -260,8 +309,13 @@ export async function postBridgeExperimentsOff(base: string, features: readonly 
  * - `link`: 403 history.link — the research's terminal decides (`link`);
  * - `held`: sealed elsewhere / not downloaded / disk full; `busy`: 503 research.busy (or 409 busy);
  * - `network`: no answer; `unknown`: anything else (an older bridge).
+ * - spec 171: `nobody` — 409 history.nobody (nobody of the tree lived in the region in its years); `shared` — 409
+ *   history.shared (the research has no shared folder for the catalogues); `unlocated` — a place's plan refused for a
+ *   place without a region (404 history.region, or a defensive 409 history.unlocated); `doing` — 409 queue.doing
+ *   (the task is at work meanwhile).
  */
-export type HistoryWriteError = 'invalid' | 'gone' | 'off' | 'archive' | 'done' | 'retracted' | 'skipped' | 'link' | 'held' | 'busy' | 'network' | 'timeout' | 'unknown';
+export type HistoryWriteError = 'invalid' | 'gone' | 'off' | 'archive' | 'done' | 'retracted' | 'skipped' | 'link' | 'held' | 'busy' | 'network' | 'timeout' | 'unknown'
+    | 'nobody' | 'shared' | 'unlocated' | 'doing';
 
 export interface HistoryWriteRefusal {
     ok: false;
@@ -310,7 +364,7 @@ function ownLinks(code: string, check: LinkCheck | undefined): string[] {
 
 /** The common shape of a refused manager write. */
 export function historyWriteRefusal(status: number, body: unknown, features: readonly string[] | null | undefined,
-    check?: LinkCheck): HistoryWriteRefusal {
+    check?: LinkCheck, of: 'place' | 'region' | 'other' = 'other'): HistoryWriteRefusal {
     const reason = bridgeSentence(body);
     const code = bridgeCode(body);
     const r = asRecord(body) ?? {};
@@ -326,7 +380,12 @@ export function historyWriteRefusal(status: number, body: unknown, features: rea
     const held = writeHeldOfRefusal(code, r.error, features, r.params);
     if (held) return out('held', { held });
     if (status === 400 && (code === 'history.body' || code === 'stories.body')) return out('invalid');
+    // A place's plan: the place has no region to plan it by (spec 171 V2: 404 history.region).
+    if (of === 'place' && ((status === 404 && code === 'history.region') || (status === 409 && code === 'history.unlocated'))) return out('unlocated');
     if (status === 404 && /^history\.(event|region|place|person)$/.test(code)) return out('gone');
+    if (status === 409 && code === 'history.nobody') return out('nobody');
+    if (status === 409 && code === 'history.shared') return out('shared');
+    if (status === 409 && code === 'queue.doing') return out('doing');
     if (status === 409 && code === 'history.archive') return out('archive');
     if (status === 409 && code === 'history.done') return out('done');
     if (status === 409 && code === 'history.retracted') return out('retracted');
@@ -420,10 +479,17 @@ export async function postBridgeSkip(base: string, body: HistorySkipBody, featur
 
 // ---- /history/delete ----
 
-export interface HistoryDeleteBody {
-    event: string;
-    do?: 'restore';
-}
+/**
+ * The body of `POST /history/delete`: one event (or its restore); with `history.delete.bulk` (spec 171 §2) several
+ * (`events`, at most HISTORY_BULK_MAX, or their restore), everything of a region or of a place (its own catalogue
+ * and the tree's local events there, never the region's), or every deleted event restored (`all`).
+ */
+export type HistoryDeleteBody =
+    | { event: string; do?: 'restore' }
+    | { events: string[]; do?: 'restore' }
+    | { region: string }
+    | { place: string }
+    | { all: true; do: 'restore' };
 
 /**
  * R4's answer `{event, scope, deleted, head, parent}`. A regional event lives
@@ -435,6 +501,10 @@ export interface HistoryDeleteOk {
     event?: string;
     scope?: 'region' | 'local' | 'place';
     deleted?: HistoryDeleted[];
+    /** A bulk write (spec 171 §2): the events deleted (restored) now or before — Undo restores exactly these. */
+    done?: string[];
+    /** A bulk write: the events it did not (gone, or deleted by the research's agent). */
+    refused?: HistoryRefusedEvent[];
 }
 
 export function deleteReply(status: number, body: unknown, features: readonly string[] | null | undefined): HistoryWriteResult<HistoryDeleteOk> {
@@ -453,15 +523,31 @@ export function deleteReply(status: number, body: unknown, features: readonly st
             }
             out.deleted = deleted;
         }
-        return out;
+        return Object.assign(out, bulkParts(r));
     }
     return historyWriteRefusal(status, body, features);
 }
 
-/** Delete an event (from all trees on this computer; a local one from this tree), or restore it. */
+/** The body as it goes (valid ids only, each once), or null when it cannot go. */
+export function deleteRequestBody(body: HistoryDeleteBody): HistoryDeleteBody | null {
+    if ('event' in body) return EVENT_RE.test(body.event) ? (body.do === 'restore' ? { event: body.event, do: 'restore' } : { event: body.event }) : null;
+    if ('events' in body) {
+        const events = bulkEvents(body.events);
+        return events ? (body.do === 'restore' ? { events, do: 'restore' } : { events }) : null;
+    }
+    if ('region' in body) return HISTORY_REGION_RE.test(body.region) ? { region: body.region } : null;
+    if ('place' in body) return HISTORY_PLACE_ID_RE.test(body.place) ? { place: body.place } : null;
+    return body.all === true && body.do === 'restore' ? { all: true, do: 'restore' } : null;
+}
+
+/**
+ * Delete an event (from all trees on this computer; a local one from this tree), or restore it; with
+ * `history.delete.bulk` several at once, a whole region or place, or all restored (one write, `done` / `refused`).
+ */
 export async function postBridgeDelete(base: string, body: HistoryDeleteBody, features: readonly string[] | null | undefined): Promise<HistoryWriteResult<HistoryDeleteOk>> {
-    if (!/^[A-Za-z0-9-]{1,32}$/.test(body.event)) return { ...NETWORK, code: 'invalid' };
-    const res = await postWrite(base, '/history/delete', body);
+    const send = deleteRequestBody(body);
+    if (!send) return { ...NETWORK, code: 'invalid' };
+    const res = await postWrite(base, '/history/delete', send);
     return res ? deleteReply(res.status, res.body, features) : NETWORK;
 }
 
@@ -541,6 +627,102 @@ export async function postBridgePlace(base: string, place: string, features: rea
     if (!HISTORY_PLACE_ID_RE.test(place)) return { ...NETWORK, code: 'invalid' };
     const res = await postWrite(base, '/history/place', { place });
     return res ? placeReply(res.status, res.body, features, { ...check, place }) : NETWORK;
+}
+
+// ---- /history/plan (spec 171 §4, V2) ----
+
+/**
+ * `POST /history/plan` (`history.plan`): a region's search (`what: "gaps"`: its years without events), or a place's
+ * own history (`place`: its record "L0001"); `first` — ahead of the other tasks; `redo` — a done one searched again
+ * (what was found stays).
+ */
+export type HistoryPlanBody = ({ region: string; what?: 'gaps' } | { place: string }) & { first?: true; redo?: true };
+
+/** V2's answer: the task as the queue has it (with `history`), and whether it was raised now (false: it lived already). */
+export interface HistoryPlanOk {
+    region?: string;
+    place?: string;
+    /** The task (null: not said in a shape the app knows). */
+    task: LiveQueueItem | null;
+    planned: boolean;
+}
+
+export function planReply(status: number, body: unknown, features: readonly string[] | null | undefined,
+    check?: LinkCheck, of: 'place' | 'region' = 'region'): HistoryWriteResult<HistoryPlanOk> {
+    if (status >= 200 && status < 300) {
+        const r = asRecord(body);
+        if (!r) return { ...NETWORK, code: 'unknown', status };
+        const region = typeof r.region === 'string' && HISTORY_REGION_RE.test(r.region) ? r.region : undefined;
+        const place = typeof r.place === 'string' && HISTORY_PLACE_ID_RE.test(r.place) ? r.place : undefined;
+        const task = sanitizeQueue([r.task], true, true, 1, true)[0] ?? null;
+        return { ok: true, ...headsOf(r), ...(region ? { region } : {}), ...(place ? { place } : {}), task, planned: r.planned !== false };
+    }
+    return historyWriteRefusal(status, body, features, check, of);
+}
+
+/** The body as it goes, or null (no valid region or place). */
+export function planRequestBody(body: HistoryPlanBody): HistoryPlanBody | null {
+    const extra = { ...(body.first ? { first: true as const } : {}), ...(body.redo ? { redo: true as const } : {}) };
+    if ('region' in body) return HISTORY_REGION_RE.test(body.region) ? { region: body.region, ...(body.what === 'gaps' ? { what: 'gaps' as const } : {}), ...extra } : null;
+    return HISTORY_PLACE_ID_RE.test(body.place) ? { place: body.place, ...extra } : null;
+}
+
+/**
+ * Plan a region's or a place's search in the research's queue (the agent's work there, no terminal). `check`: the
+ * links of a refusal (`history.off` names its switch: `regions` for a region, `placeHistory` for a place).
+ */
+export async function postBridgePlan(base: string, body: HistoryPlanBody, features: readonly string[] | null | undefined,
+    check?: Omit<LinkCheck, 'place' | 'experiment'>): Promise<HistoryWriteResult<HistoryPlanOk>> {
+    const send = planRequestBody(body);
+    if (!send) return { ...NETWORK, code: 'invalid' };
+    const of = 'place' in send ? 'place' : 'region';
+    const res = await postWriteTimed(base, '/history/plan', send);
+    if (res === 'timeout') return { ...NETWORK, code: 'timeout' };
+    return res ? planReply(res.status, res.body, features,
+        check ? { ...check, experiment: of === 'place' ? 'placeHistory' : 'regions' } : undefined, of) : NETWORK;
+}
+
+// ---- /experiments {historyMode} | {historyPlaces: true} (spec 171 §5, V4) ----
+
+/** What `POST /experiments` sets besides switching off: the way of searching, or the places' history by itself on. */
+export type HistoryExperimentsBody = { historyMode: HistoryMode } | { historyPlaces: true };
+
+export interface HistoryExperimentsOk {
+    /** The value now, as the research said it (absent: not said). */
+    historyMode?: HistoryMode;
+    historyPlaces?: boolean;
+}
+
+export function experimentsSetReply(status: number, body: unknown, features: readonly string[] | null | undefined,
+    check?: LinkCheck): HistoryWriteResult<HistoryExperimentsOk> {
+    if (status >= 200 && status < 300) {
+        const r = asRecord(body);
+        if (!r) return { ...NETWORK, code: 'unknown', status };
+        const ex = asRecord(r.experiments) ?? {};
+        return {
+            ok: true, ...headsOf(r),
+            ...(ex.historyMode === 'auto' || ex.historyMode === 'planned' ? { historyMode: ex.historyMode } : {}),
+            ...(typeof ex.historyPlaces === 'boolean' ? { historyPlaces: ex.historyPlaces } : {}),
+        };
+    }
+    return historyWriteRefusal(status, body, features, check);
+}
+
+/**
+ * Set how the research searches history (`experiments.historyMode`: both ways), or turn the places' own history on by
+ * itself (`experiments.historyPlaces.on`; 409 history.off with the places' switch `link` when their history is off).
+ * Turning it off is `postBridgeExperimentsOff` as before (never through here).
+ */
+export async function postBridgeExperiments(base: string, body: HistoryExperimentsBody, features: readonly string[] | null | undefined,
+    check?: Omit<LinkCheck, 'place' | 'experiment'>): Promise<HistoryWriteResult<HistoryExperimentsOk>> {
+    let send: HistoryExperimentsBody;
+    if ('historyMode' in body) {
+        if (body.historyMode !== 'auto' && body.historyMode !== 'planned') return { ...NETWORK, code: 'invalid' };
+        send = { historyMode: body.historyMode };
+    } else if (body.historyPlaces === true) send = { historyPlaces: true };
+    else return { ...NETWORK, code: 'invalid' };
+    const res = await postWrite(base, '/experiments', send);
+    return res ? experimentsSetReply(res.status, res.body, features, check ? { ...check, experiment: 'placeHistory' } : undefined) : NETWORK;
 }
 
 // ---- /stories ----
