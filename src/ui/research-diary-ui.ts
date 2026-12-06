@@ -55,7 +55,7 @@ import { focusFirstSectionRow, overviewSearches, type SectionSearch } from './se
 import { bindSheetSearch, searchSummaryEl } from './section-search-view.js';
 import { lastFollowed } from '../live-last-followed.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, periodChangeItems } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, periodChangeItems, queueKindTag } from './research-ui.js';
 import { type SectionMenuExtra, bindSectionMenu, sectionClickSwallowed, setSectionMenuExtras } from './live-section-edit-ui.js';
 import { type DiaryMenuEntry, diaryMenuOpen, openDiaryMenu } from './research-diary-menu.js';
 import { openDiaryRange } from './research-diary-range.js';
@@ -1924,6 +1924,9 @@ export const researchDiaryMethods = uiModule({
         const title = el('span', 'research-overview__group-title');
         const what = title.appendChild(el('span', 'dv-sess-what', sessionWhat(e)));
         if (oneLine && e.line) what.appendChild(el('span', 'research-overview__dir', ` · ${e.line.name}`));
+        // A session of a task for the agent (spec 173 U4 §4): its tag, and "Show changes" in it.
+        const agentTask = this.diaryAgentTask(e.task?.id);
+        if (agentTask) title.append(' ', queueKindTag({ taskKind: 'instruction' })!);
         const state = sessionState(e);
         if (state) title.appendChild(el('span', 'dv-sess-state', state));
         head.append(chevron, title, el('span', 'research-overview__group-span', sessionSpan(e)));
@@ -1934,6 +1937,12 @@ export const researchDiaryMethods = uiModule({
         };
         if (!open) return;
         const box = host.appendChild(el('div', 'dv-sess'));
+        if (agentTask) {
+            const p = box.appendChild(el('p', 'dv-counts'));
+            const show = p.appendChild(el('button', 'link-button dv-task dv-task-changes', strings.agentTask.showChanges));
+            show.type = 'button';
+            show.onclick = () => this.openAgentTaskChanges(agentTask);
+        }
         if (e.summary) box.appendChild(el('p', 'dv-sess-summary', e.summary));
         if (housesShown) this.appendSessionHouses(box, e, mode, live);
         if (e.searches.length > 0) {
@@ -2001,6 +2010,20 @@ export const researchDiaryMethods = uiModule({
             link.onclick = () => this.launchResearchLink(url);
             box.appendChild(link);
         }
+    },
+
+    /**
+     * The id of a session's task when it is a task for the agent (by the research's list of tasks, spec 173 U4 §4;
+     * a session says no kind of its own). The list not read yet: asked, the diary drawn again when it comes.
+     */
+    diaryAgentTask(id: string | undefined): string | null {
+        if (!id || !this.agentTaskReadOn()) return null;
+        const known = this.agentTasksCached();
+        if (!known.length) {
+            void this.agentTasksKnown().then(list => { if (list?.some(t => t.id === id)) this.renderResearchOverview(); });
+            return null;
+        }
+        return known.some(t => t.id === id) ? id : null;
     },
 
     /**

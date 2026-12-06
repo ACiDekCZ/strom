@@ -3409,6 +3409,8 @@ export const researchOverviewMethods = uiModule({
             const text = el('div', 'research-overview__now-text');
             text.appendChild(el('strong', undefined, w.who));
             if (w.task) text.appendChild(el('span', 'live-task', ` — ${w.task}`));
+            const instr = this.nowInstructionTag(s, w.task);
+            if (instr) text.append(' ', instr);
             const saving = workingSavingEl(w);
             if (saving) text.appendChild(saving);
             // How the task helps its line, or its branch outside the lines; else the line's name (two or more lines).
@@ -3579,6 +3581,8 @@ export const researchOverviewMethods = uiModule({
             const head = el('div', 'research-overview__now-line');
             if (i === 0) head.appendChild(el('strong', undefined, name));
             if (w.task) head.appendChild(el('span', 'live-task', i === 0 ? ` — ${w.task}` : w.task));
+            const instr = s ? this.nowInstructionTag(s, w.task) : null;
+            if (instr) head.append(' ', instr);
             const saving = workingSavingEl(w, head.childNodes.length > 0);
             if (saving) head.appendChild(saving);
             text.appendChild(head);

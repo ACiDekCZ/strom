@@ -577,6 +577,11 @@ function sortReverts(v: unknown, decided: Record<string, 'accepted' | 'rejected'
 }
 
 export interface ResearchAutoState {
+    /**
+     * Tasks for the agent this app saw open in the queue, and those told done (spec 173 U4 §3 N3): a task's
+     * "done" toast is shown once, also when the app was closed while the agent worked.
+     */
+    agentTasksSeen?: { open?: string[]; told?: string[] };
     /** The agent's sorting of materials (spec 102 §13). */
     materialSort?: ResearchSortRemembered;
     /** The last sorting's proposal closed (spec 102 §6): the strip's "Done: …" line. */
@@ -1029,6 +1034,12 @@ export function researchAutoState(treeId: string): ResearchAutoState {
         if (Array.isArray(p.removedAsk)) {
             const asks = p.removedAsk.slice(0, 20).map(removedAskFrom).filter((a): a is ResearchRemovedAsk => !!a);
             if (asks.length) out.removedAsk = asks;
+        }
+        const ats = p.agentTasksSeen as Record<string, unknown> | undefined;
+        if (ats && typeof ats === 'object') {
+            const ids = (v: unknown): string[] => Array.isArray(v)
+                ? v.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x)).slice(-50) : [];
+            out.agentTasksSeen = { open: ids(ats.open), told: ids(ats.told) };
         }
         const nw = p.notWritten as Record<string, unknown> | undefined;
         if (nw && typeof nw.at === 'string' && typeof nw.fingerprint === 'string' && Array.isArray(nw.items)) {

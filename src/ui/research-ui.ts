@@ -31,7 +31,10 @@ import { keepTableViews } from '../table-views-data.js';
 import { keepHouses } from '../houses.js';
 import { stampResearchTree } from '../person-lists-data.js';
 import { pressOnToast } from '../sheet-toasts.js';
-import { setResearchActionLabel, researchActionMark } from './research-open-mark.js';
+import { setResearchActionLabel, researchActionMark, researchBridgeActionLabel } from './research-open-mark.js';
+import { agentTaskRowFlash, agentTasksDoneOpen, instructionRest, queueInstructionOpen, setAgentTasksDoneOpen, toggleQueueInstruction } from './agent-task-changes-ui.js';
+import { previewEl } from './material-sort-ui.js';
+import { cachedMaterialList, materialFileItem } from '../materials.js';
 import { DataManager, migrateData, storedTreeForExport } from '../data.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { countLivingPersons } from '../privacy.js';
@@ -71,6 +74,7 @@ import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.j
 import { returnFocusAfterViewer } from './sources.js';
 import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, parseDeviceBridge, researchDeviceAgentLink, researchLinkActionOf, type ResearchLinkMarkParams } from '../research-link.js';
 import { showcaseQueueActions } from './sample-why.js';
+import { TASK_INSTRUCTION_FEATURE } from '../research-link.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
 import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js';
@@ -791,7 +795,13 @@ export function queueKindText(q: Pick<LiveQueueItem, 'kind'>): string {
 }
 
 /** The small tag of a queued task's kind after its text (null: no kind said); a task of a house "Houses" (spec 030 §14). */
-export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { taskKind?: LiveQueueItem['taskKind'] }): HTMLElement | null {
+export function queueKindTag(q: Pick<LiveQueueItem, 'kind'> & { taskKind?: LiveQueueItem['taskKind']; instruction?: LiveQueueItem['instruction'] }): HTMLElement | null {
+    // A task with the person's own instruction (spec 173 U4 §4): "Instruction".
+    if (q.taskKind === 'instruction' || q.instruction) {
+        const tag = el('span', 'live-queue-kind', strings.agentTask.kind);
+        tag.dataset.kind = 'instruction';
+        return tag;
+    }
     if (!q.kind && q.taskKind === 'house') {
         const tag = el('span', 'live-queue-kind', queueKindName('house'));
         tag.dataset.kind = 'house';
@@ -812,7 +822,7 @@ function queueNextTagged(q: LiveQueueItem, s: LiveSession): boolean {
 /** A queued task's row with `queue.next`: its "next" tag after the text, lit for a while when just moved. */
 function markQueueNextRow(li: HTMLElement, text: HTMLElement, q: LiveQueueItem, s: LiveSession): void {
     if (queueNextTagged(q, s)) text.append(' ', el('span', 'research-queue__tag-next', strings.live.queueTagNext));
-    if (queueRowFlash(q.id)) {
+    if (queueRowFlash(q.id) || agentTaskRowFlash(q.id)) {
         li.classList.add('research-queue__row--flash');
         if (!li.hasAttribute('tabindex')) li.tabIndex = -1;
     }
@@ -1057,6 +1067,9 @@ export function rememberedLiveBridge(): string | null {
 let externalReady = false;
 /** Removes the listeners of the open ⋯ task menu (null: none open). */
 let liveTaskMenuCleanup: (() => void) | null = null;
+/** "Task for the agent…" did not fit the Queue's heading at this language and width: it stays in ⋯ there. */
+let queueHeadInMenu: string | null = null;
+const queueHeadKey = (): string => `${getCurrentLanguage()}|${window.innerWidth}|${document.documentElement.classList.contains('window-overview') ? 'w' : 'm'}`;
 let live: LiveSession | null = null;
 /**
  * The followed research's changes held while a batch of this page is sent to it
@@ -4057,6 +4070,8 @@ export const researchUiMethods = uiModule({
         s.queue = status.queue;
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
+        // A task for the agent seen in the queue and gone from it (spec 173 U4 §3 N3), the overview without following too.
+        this.noteAgentTasksQueue(s);
         if (status.queueCounts) noteQueueRev(s.bridge.base, status.queueCounts.rev, status.features);
         s.researches = status.researches;
         s.caps = status.caps;
@@ -5102,6 +5117,8 @@ export const researchUiMethods = uiModule({
         s.queue = status.queue;
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
+        // A task for the agent seen in the queue and gone from it: done, its toast once (spec 173 U4 §3 N3).
+        this.noteAgentTasksQueue(s);
         const healthBefore = s.health;
         s.health = status.health;
         if (status.health?.rev !== healthBefore?.rev) this.treeHealthStatusChanged(healthBefore, status.health);
@@ -6275,7 +6292,17 @@ export const researchUiMethods = uiModule({
         const branch = directions ? queueBranchFilter(s) : null;
         const allNext = s.queue.filter(q => q.state === 'next');
         const counts = s.queueCounts;
-        if (s.queue.length === 0 && s.queueMore === 0 && !(counts && counts.next + counts.parked > 0)) return;
+        if (s.queue.length === 0 && s.queueMore === 0 && !(counts && counts.next + counts.parked > 0)) {
+            // Nothing queued, a task for the agent can be given (spec 173 U4 §1): the section with its action, said empty.
+            if (directions && this.agentTaskGate() === 'on' && this.agentTaskHeadOffered()) {
+                const action = fold.collapsed ? null : this.queueHeadAction(s);
+                const host = liveSection(body, { ...fold, title, headCls: 'live-queue-toggle', help: 'queue', ...(action ? { aside: action } : {}) });
+                if (action) this.fitQueueHead(action);
+                if (!fold.collapsed) host.appendChild(el('p', 'live-empty', strings.agentTask.queueEmpty));
+                this.appendAgentTasksDone(host);
+            }
+            return;
+        }
         // Runs side by side (spec 126 U10 §6): the tasks of the directions with their own run are not the whole
         // queue's – folded into a row per direction above it, its count and its numbers without them.
         const runsAll = directions && runLinesOn(s.features) && Array.isArray(s.runs) ? liveRuns(s) : [];
@@ -6334,6 +6361,7 @@ export const researchUiMethods = uiModule({
                     : L.queueCount(nextCount),
             }),
         });
+        if (action) this.fitQueueHead(action);
         // "Work on the queue…" held at the most runs at once (spec 126 U10 §5, 5d): the reason under the heading.
         if (action?.dataset.offer === 'limit') host.appendChild(this.queueWorkLimitNote(s, 'queue-work-limit-queue'));
         if (search) search.field.mount(host);
@@ -6450,6 +6478,7 @@ export const researchUiMethods = uiModule({
             const dir = multi ? taskDirectionName(s, q.research) : '';
             if (dir) text.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
             appendQueueNote(text, q, s);
+            this.appendQueueInstruction(text, q);
             const problem = this.taskOrderProblem(q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
@@ -6482,6 +6511,7 @@ export const researchUiMethods = uiModule({
             this.appendHouseTaskLink(text, house);
             this.appendQueueHistBack(text, q);
             appendQueueNote(text, q, s);
+            this.appendQueueInstruction(text, q);
             const problem = this.taskOrderProblem(q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
             if (this.taskOrderBusy(q.id)) li.setAttribute('aria-busy', 'true');
@@ -6494,6 +6524,8 @@ export const researchUiMethods = uiModule({
             }
             ul.appendChild(li);
         }
+        // Finished tasks for the agent under the queue (spec 173 U4 §4), the overview only.
+        if (directions && !fold.collapsed) this.appendAgentTasksDone(host);
         const open = this.activeResearchLink('open');
         if (paged && counts && !loadingFirst) {
             // How far the list goes: "Load more" (a page) while there is more, the cap said at its end.
@@ -6598,7 +6630,271 @@ export const researchUiMethods = uiModule({
      */
     queueHeadAction(s: LiveSession): HTMLElement | null {
         // "Work on the queue…" (spec 052 §5), or "At work ›" while the research works.
-        return this.queueWorkHead(s);
+        const work = this.queueWorkHead(s);
+        // "Task for the agent…" before it (spec 173 U4 §1): only where a task can be given now (greyed: none, N1).
+        if (this.agentTaskGate() !== 'on' || !this.agentTaskHeadOffered()) return work;
+        const box = el('span', 'queue-head-acts');
+        box.style.display = 'contents';
+        const inMenu = queueHeadInMenu === queueHeadKey();
+        if (!inMenu) box.appendChild(this.queueTaskButton());
+        if (work) {
+            box.appendChild(work);
+            if (work.dataset.offer) box.dataset.offer = work.dataset.offer;
+        }
+        if (inMenu) box.appendChild(this.queueHeadMore());
+        return box;
+    },
+
+    /** The overview's Queue can offer a task for the agent: not in its own window (its actions go to the main window). */
+    agentTaskHeadOffered(): boolean {
+        return !document.documentElement.classList.contains('window-overview');
+    },
+
+    /**
+     * The tag "Instruction" after a running task in Now (spec 173 U4 §4): the session's task is a queued task with
+     * the person's own instruction, or a task for the agent at work by the research's list (matched by its text).
+     */
+    nowInstructionTag(s: LiveSession, task: string): HTMLElement | null {
+        if (!task || !s.features?.includes(TASK_INSTRUCTION_FEATURE)) return null;
+        const t = task.trim();
+        const ours = s.queue.some(q => (q.taskKind === 'instruction' || !!q.instruction) && q.text.trim() === t)
+            || this.agentTasksCached().some(x => x.state === 'doing' && x.text.trim() === t);
+        return ours ? queueKindTag({ taskKind: 'instruction' }) : null;
+    },
+
+    /** "Task for the agent… AI" of the Queue's heading: its dialog without materials. */
+    queueTaskButton(): HTMLButtonElement {
+        const btn = el('button', 'queue-work-btn queue-task-btn');
+        btn.type = 'button';
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.innerHTML = researchBridgeActionLabel(strings.agentTask.act, 'agent-task');
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            this.openAgentTaskDialog({ items: [], from: 'queue' });
+        };
+        return btn;
+    },
+
+    /** The heading's ⋯ when "Task for the agent…" does not fit beside its title (de, 1024, the own window's columns). */
+    queueHeadMore(): HTMLButtonElement {
+        const more = el('button', 'research-overview__window live-section__more', '⋯');
+        more.type = 'button';
+        more.setAttribute('aria-label', strings.agentTask.headMore);
+        more.title = strings.agentTask.headMore;
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-expanded', 'false');
+        more.onclick = (e) => {
+            e.stopPropagation();
+            this.openQueueHeadMenu(more);
+        };
+        return more;
+    },
+
+    /**
+     * After the Queue's heading is drawn: "Task for the agent…" that does not fit (the row overflows, or its tail
+     * wraps under the title) goes into ⋯, kept so for this language and width (the heading does not jump).
+     */
+    fitQueueHead(action: HTMLElement): void {
+        const btn = action.querySelector<HTMLElement>('.queue-task-btn');
+        if (!btn) return;
+        requestAnimationFrame(() => {
+            const row = btn.closest<HTMLElement>('.live-section__headrow');
+            if (!row || !btn.isConnected) return;
+            const head = row.querySelector<HTMLElement>('.live-section__head');
+            const tail = btn.closest<HTMLElement>('.live-section__tail') ?? btn;
+            const wraps = !!head && tail.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1;
+            const nameCut = !!head && head.scrollWidth > head.clientWidth + 1;
+            if (row.scrollWidth <= row.clientWidth + 1 && !wraps && !nameCut) return;
+            queueHeadInMenu = queueHeadKey();
+            const more = this.queueHeadMore();
+            const work = btn.nextElementSibling;
+            btn.remove();
+            if (work) work.after(more);
+            else action.appendChild(more);
+        });
+    },
+
+    /** The ⋯ menu of the Queue's heading: its one item, "Task for the agent… AI". */
+    openQueueHeadMenu(anchor: HTMLElement): void {
+        const wasOpen = document.getElementById('live-task-menu')?.dataset.task === '';
+        this.closeLiveTaskMenu();
+        if (wasOpen) return;
+        const menu = el('div', 'context-menu live-task-menu queue-head-menu');
+        menu.id = 'live-task-menu';
+        menu.dataset.task = '';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', strings.agentTask.headMore);
+        const item = el('div', 'context-menu-item');
+        item.setAttribute('role', 'menuitem');
+        item.tabIndex = -1;
+        item.dataset.action = 'agent-task';
+        item.innerHTML = researchBridgeActionLabel(strings.agentTask.act, 'agent-task');
+        const go = (): void => {
+            this.closeLiveTaskMenu();
+            this.openAgentTaskDialog({ items: [], from: 'queue' });
+        };
+        item.onclick = go;
+        item.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+        };
+        menu.appendChild(item);
+        document.body.appendChild(menu);
+        anchor.setAttribute('aria-expanded', 'true');
+        const rect = anchor.getBoundingClientRect();
+        const left = Math.max(8, Math.min(rect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8));
+        const below = rect.bottom + 4;
+        const top = below + menu.offsetHeight > window.innerHeight - 8 ? rect.top - menu.offsetHeight - 4 : below;
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.top = `${Math.round(top)}px`;
+        item.focus();
+        const onKey = (e: KeyboardEvent): void => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            this.closeLiveTaskMenu();
+            anchor.focus();
+        };
+        const onDown = (e: Event): void => {
+            if (!menu.contains(e.target as Node)) this.closeLiveTaskMenu();
+        };
+        document.addEventListener('keydown', onKey, true);
+        const arm = setTimeout(() => document.addEventListener('mousedown', onDown, true), 0);
+        liveTaskMenuCleanup = () => {
+            clearTimeout(arm);
+            document.removeEventListener('keydown', onKey, true);
+            document.removeEventListener('mousedown', onDown, true);
+            anchor.setAttribute('aria-expanded', 'false');
+        };
+    },
+
+    /**
+     * A queued task with the person's own instruction (spec 173 U4 §4): the second line (its materials, where and
+     * when it was given) with "Whole instruction" / "Less"; open, the rest of the instruction and its materials.
+     */
+    appendQueueInstruction(text: HTMLElement, q: LiveQueueItem): void {
+        const ins = q.instruction;
+        if (!ins) return;
+        const s = strings.agentTask;
+        const at = ins.at ? Date.parse(ins.at) : NaN;
+        const when = Number.isFinite(at) ? formatLiveClock(at, researchNow(), getCurrentLanguage()) : '';
+        const made = (ins.from === 'cli' ? s.madeTerm(when) : s.madeApp(when)).trim();
+        const note = el('span', 'live-queue-note live-queue-instr-note', ins.materials.length ? `${s.mats(ins.materials.length)} · ${made}` : made);
+        text.appendChild(note);
+        const rest = instructionRest(ins.text, q.text);
+        if (!rest && !ins.materials.length) return;
+        const open = queueInstructionOpen(q.id);
+        const toggle = el('button', 'link-button live-queue-instr-toggle', open ? s.less : s.whole);
+        toggle.type = 'button';
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.onclick = (e) => {
+            e.stopPropagation();
+            toggleQueueInstruction(q.id);
+            this.renderResearchOverview();
+            document.querySelector<HTMLElement>(`#research-overview li.live-queue-row[data-task="${CSS.escape(q.id)}"] .live-queue-instr-toggle`)?.focus({ preventScroll: true });
+        };
+        note.appendChild(toggle);
+        if (!open) return;
+        const box = el('div', 'live-queue-instr');
+        if (rest) box.appendChild(el('p', 'live-queue-instr-text', rest));
+        const mc = this.materialsContext();
+        if (ins.materials.length && mc) {
+            const list = cachedMaterialList(mc.treeId);
+            const strip = el('ul', 'mdlg-task-strip');
+            const gone: string[] = [];
+            const items = ins.materials.map(id => {
+                const file = list?.files.find(f => f.id === id);
+                return file && list ? materialFileItem(file, list) : null;
+            });
+            ins.materials.forEach((id, i) => {
+                const item = items[i];
+                const li = el('li', 'mdlg-task-file');
+                li.dataset.material = id;
+                const tile = previewEl(mc, item, 'mdlg-sort-preview');
+                if (item) {
+                    tile.title = item.title;
+                    tile.setAttribute('role', 'button');
+                    tile.tabIndex = 0;
+                    tile.setAttribute('aria-label', item.title);
+                    const view = (): void => {
+                        const shown = items.filter((x): x is NonNullable<typeof x> => !!x);
+                        this.openMaterialItems(shown, Math.max(0, shown.indexOf(item)), { where: 'section', label: s.kind });
+                    };
+                    tile.onclick = (e) => { e.stopPropagation(); view(); };
+                    tile.onkeydown = (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); view(); }
+                    };
+                } else if (list) {
+                    // The research no longer has it (the list read and the file not in it).
+                    li.classList.add('is-gone');
+                    gone.push(id);
+                }
+                li.appendChild(tile);
+                strip.appendChild(li);
+            });
+            box.appendChild(strip);
+            for (const id of gone) box.appendChild(el('span', 'live-queue-note', s.gone(id)));
+        }
+        text.appendChild(box);
+    },
+
+    /**
+     * "Finished tasks for the agent (n)" under the Queue (spec 173 U4 §4, N3): folded, read only when unfolded
+     * (the list kept a minute); each row its state, time and summary, "Show changes" when done or undone.
+     */
+    appendAgentTasksDone(host: HTMLElement): void {
+        if (!this.agentTaskReadOn()) return;
+        const s = strings.agentTask;
+        const open = agentTasksDoneOpen();
+        const known = this.agentTasksCached();
+        const finished = known.filter(t => t.state === 'done' || t.state === 'dropped' || !!t.undone);
+        // Not read yet and folded: the count comes with the first read (asked in the background, a minute's memory).
+        if (!known.length) {
+            void this.agentTasksKnown().then(list => {
+                if (list?.some(t => t.state === 'done' || t.state === 'dropped' || !!t.undone)) this.renderResearchOverview();
+            });
+            if (!open) return;
+        }
+        if (!finished.length && !open) return;
+        const box = el('div', 'research-queue__done');
+        const head = el('button', 'link-button research-overview__group-more', `${s.doneHead(finished.length)} ${open ? '▾' : '›'}`);
+        head.type = 'button';
+        head.setAttribute('aria-expanded', String(open));
+        head.onclick = (e) => {
+            e.stopPropagation();
+            setAgentTasksDoneOpen(!open);
+            if (!open) void this.agentTasksKnown().then(() => this.renderResearchOverview());
+            this.renderResearchOverview();
+            document.querySelector<HTMLElement>('#research-overview .research-queue__done > .research-overview__group-more')?.focus({ preventScroll: true });
+        };
+        box.appendChild(head);
+        if (open && finished.length) {
+            const ul = el('ul', 'live-panel-list live-queue');
+            const now = researchNow();
+            const lang = getCurrentLanguage();
+            for (const t of [...finished].sort((a, b) => (Date.parse(b.undone?.at ?? b.at) || 0) - (Date.parse(a.undone?.at ?? a.at) || 0))) {
+                const li = el('li', 'live-queue-row');
+                li.dataset.task = t.id;
+                const text = el('span', 'live-queue-text', t.text);
+                const state = t.undone ? 'undone' : t.state;
+                const atIso = t.undone?.at ?? t.at;
+                const at = Date.parse(atIso);
+                const parts = [s.st[state] ?? state, Number.isFinite(at) ? formatLiveClock(at, now, lang) : '', t.result ?? ''].filter(Boolean);
+                text.appendChild(el('span', 'live-queue-note live-queue-state', parts.join(' · ')));
+                li.appendChild(text);
+                if (t.state === 'done' || t.undone) {
+                    const show = el('button', 'link-button live-queue-changes', s.showChanges);
+                    show.type = 'button';
+                    show.onclick = (e) => {
+                        e.stopPropagation();
+                        this.openAgentTaskChanges(t.id);
+                    };
+                    li.appendChild(show);
+                }
+                ul.appendChild(li);
+            }
+            box.appendChild(ul);
+        }
+        host.appendChild(box);
     },
 
     /** A kind's chip picked (null: every kind again): the queue drawn anew, the focus kept on that chip. */
