@@ -81,7 +81,7 @@ const focusRefn = (page: Page) => page.evaluate(() => window.Strom.DataManager.g
 const SAT_A = 'af1a2b3c';
 const SAT_B = 'bf2b3c4d';
 
-/** A Family window (its own selection, so only following moves it); the classes its strip had are logged across its reload. */
+/** A Family window (its own selection, so only following moves it); the classes its strip had are logged across its reload, the toasts it showed since its last start. */
 async function openFamilyWindow(context: BrowserContext, treeId: string, id: string): Promise<Page> {
     const sat = await context.newPage();
     await sat.setViewportSize({ width: 1200, height: 800 });
@@ -97,9 +97,17 @@ async function openFamilyWindow(context: BrowserContext, treeId: string, id: str
             log.push(what);
             sessionStorage.setItem('strip-log', JSON.stringify(log));
         };
+        // The toasts it showed: one stays 4 s, the test may look later (the new main window's following checked first).
+        const toasts = new Set<string>();
         new MutationObserver(() => {
             const s = document.querySelector<HTMLElement>('.sat-strip');
             if (s && !s.hidden) note(s.className);
+            for (const t of document.querySelectorAll<HTMLElement>('.toast')) {
+                const text = t.textContent ?? '';
+                if (!text || toasts.has(text)) continue;
+                toasts.add(text);
+                (globalThis as { __toasts?: string[] }).__toasts = [...toasts];
+            }
         }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden'] });
     }, [TIMINGS, id] as const);
     await sat.goto(`/strom.html?okno=family&tree=${encodeURIComponent(treeId)}&w=${id}`);
@@ -109,6 +117,7 @@ async function openFamilyWindow(context: BrowserContext, treeId: string, id: str
 
 const strip = (page: Page) => page.locator('.sat-strip');
 const stripText = (page: Page) => page.locator('.sat-strip .sat-strip-text');
+const toastsShown = (page: Page) => page.evaluate(() => (globalThis as { __toasts?: string[] }).__toasts ?? []);
 const stripLog = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('strip-log') ?? '[]') as string[]);
 const isMain = (page: Page) => page.evaluate(() => !document.documentElement.classList.contains('window-satellite') && !new URL(location.href).searchParams.has('okno'));
 
@@ -136,8 +145,8 @@ test.describe('desktop', () => {
         bridge.person = 'P0003';
         await expect.poll(() => focusRefn(b), { timeout: 10000 }).toBe('P0003');
 
-        // A: never tried, another window took over (a toast); still detached, now with B as its main window.
-        await expect(a.locator('.toast', { hasText: 'Another window took over following' })).toBeVisible({ timeout: 10000 });
+        // A: never tried, another window took over (a toast, shown when B's first status came); still detached, now with B as its main window.
+        await expect.poll(() => toastsShown(a), { timeout: 10000 }).toContainEqual(expect.stringContaining('Another window took over following'));
         expect(await isMain(a)).toBe(false);
         await expect(stripText(a)).toHaveText('This window is not following the agent · read-only', { timeout: 10000 });
         expect(await stripLog(a)).not.toContainEqual(expect.stringContaining('sat-strip--takeover'));

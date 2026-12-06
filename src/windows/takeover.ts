@@ -21,7 +21,8 @@
  *   follow it as the main window: it does not become one, and says so
  *   (`failed`, the manual way of spec 079 stays).
  * - The others wait for the new main window (their hello as at any of its
- *   starts) and say once that another window took over.
+ *   starts) and say once that another window took over; a window told so
+ *   before it noticed the silence itself does not start its turn.
  */
 
 import type { AgentFollow } from './agent-follow-state.js';
@@ -160,6 +161,9 @@ export class Takeover {
             const status = this.client.status;
             // Only a research followed live is taken over (a tree read-only without one: spec 079 as it is).
             if (!status?.live || this._phase !== null || !this.deps.researchId()) return;
+            // Another window said it takes over before this one noticed the silence (its check came late):
+            // that window's reload frees the lock for a moment, and trying then would start a second main window.
+            if (this.otherTook) return;
             const rank = takeoverRank(this.client.windowId, status);
             if (rank < 0) return;
             this.set('waiting');

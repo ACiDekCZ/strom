@@ -215,6 +215,29 @@ describe('taking over after the main window closed', () => {
         expect(takeoverWait(2, heard, heard + 60_000)).toBe(2 * TAKEOVER_STEP_MS);
     });
 
+    it('told that another window takes over before it noticed the silence itself: it never tries, though that window\'s reload frees the lock', async () => {
+        const a = win(A);
+        await settle();
+        main.post({ type: 'status', ...status() });
+        await settle();
+        locks.release();
+        // B took the lock and said so; its reload let the lock go again before A's check noticed the silence (slow under load).
+        const b = new WindowBus(B, hub.channel());
+        b.post({ type: 'taking-over', windowId: B });
+        await settle();
+        expect(a.client.connection).toBe('connected');
+        expect(locks.holder()).toBe(false);
+        await settle(MAIN_SILENCE_MS + MAIN_CHECK_MS + TAKEOVER_STEP_MS * 3);
+        expect(a.client.connection).toBe('main-closed');
+        expect(a.become).not.toHaveBeenCalled();
+        expect(a.takeover.phase).toBeNull();
+        // B's new page is the main window: A says so once.
+        const next = new WindowBus('main-2', hub.channel());
+        next.post({ type: 'status', ...status({ windows: [A] }) });
+        await settle();
+        expect(a.taken).toHaveBeenCalledTimes(1);
+    });
+
     it('without a stored bridge address no window becomes the main one: every one says it cannot be restored', async () => {
         bridge = false;
         const a = win(A);
