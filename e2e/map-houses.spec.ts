@@ -140,6 +140,26 @@ test.describe('Family houses on the map', () => {
         await expect(pin).toBeFocused();
     });
 
+    for (const width of [1440, 1024, 390]) {
+        test(`"Answer" from the house's bubble at ${width}: the sentence why stands over the map and its bubble (1206)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await seedHouses(page);
+            await openMap(page);
+            await pill(page).click();
+            await expect(popup(page)).toBeVisible();
+            // No research behind the tree: Answer (its handler, the button needs a waiting question) says why and the bubble stays.
+            await page.evaluate(() => window.Strom.UI.answerHouseQuestion('T0042', () => window.Strom.UI.closeMapPopup()));
+            await expect(popup(page)).toBeVisible();
+            const toast = page.locator('.toast', { hasText: 'The research overview cannot open for this tree.' });
+            await expect(toast).toBeVisible();
+            await expect.poll(() => toast.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return !!hit && el.contains(hit) && r.bottom <= window.innerHeight && r.top >= 0;
+            })).toBe(true);
+        });
+    }
+
     test('a long house name in the bubble wraps as a whole under the number, not word by word after it', async ({ page }) => {
         await seedHouses(page);
         await page.evaluate(() => window.Strom.DataManager.setHouseUserData('belokamen|16' as never,

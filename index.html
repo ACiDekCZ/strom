@@ -34435,6 +34435,8 @@
            it opens (person editor, Materials, source viewer), like Sources. */
         #person-page-modal, #house-page-modal { z-index: 190; }
         .toast[data-kind="person-page"] { z-index: 250; }
+        /* A sentence from the house's page (Answer: dealt with meanwhile, the research not running) over it. */
+        body:has(#house-page-modal) .toast:not([data-kind="materials"]) { z-index: 250; }
         /* "‹ Back to the person page" after the ancestors' path opened from it: above the
            time bar on a computer and a tablet; on a phone at the top, under the map's chips and
            left of its controls (--map-path-toast-top/-right, map-path-ui.ts). */

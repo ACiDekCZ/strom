@@ -97,6 +97,17 @@ async function openHouses(page: Page): Promise<void> {
 const houseRow = (page: Page) => page.locator(`#houses-modal .house-row[data-house="${KEY}"]`);
 const side = (page: Page) => houseRow(page).locator('.house-side');
 
+/** The toast with `text` is what is seen at its middle: no window lies over it (`toBeVisible` does not see that). */
+async function toastOnTop(page: Page, text: string): Promise<void> {
+    const toast = page.locator('.toast', { hasText: text });
+    await expect(toast).toBeVisible();
+    await expect.poll(() => toast.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && el.contains(hit) && r.bottom <= window.innerHeight && r.top >= 0;
+    })).toBe(true);
+}
+
 test.describe('Houses: the research\'s state', () => {
     test('the row shows the state; a new rev redraws it; waiting → "Answer" opens the question in the overview', { tag: '@smoke' }, async ({ page }) => {
         const { bridge, houses } = await setup(page);
@@ -289,6 +300,29 @@ test.describe('Houses: the research\'s state', () => {
         await expect(hp).toBeVisible();
         await expect(page.locator('#research-overview')).toBeHidden();
     });
+
+    for (const width of [1440, 1024, 390]) {
+        test(`"Answer" on the house's page at ${width}: the sentence stands over the page, not under it (1206)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            const { bridge, houses } = await setup(page);
+            await changeHouses(page, bridge, houses, [row({ state: 'waiting', question: { id: 'T0042', text: 'Which house is čp. 16 after the renumbering?' } })], 'r4');
+            const hp = page.locator('#house-page-modal');
+            // Dealt with meanwhile.
+            bridge.waiting = [];
+            await poll(page);
+            await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+            await hp.locator('.house-answer').click();
+            await expect(hp).toBeVisible();
+            await toastOnTop(page, 'The question has already been dealt with.');
+            // The research not running.
+            bridge.waiting = [{ id: 'T0042', what: 'Which house is čp. 16 after the renumbering?', on: 'user', at: '2027-03-19T09:00:00Z' }];
+            bridge.down = true;
+            await poll(page);
+            await hp.locator('.house-answer').click();
+            await expect(hp).toBeVisible();
+            await toastOnTop(page, 'The research is not running: the question can be opened once it runs.');
+        });
+    }
 
     test('without the feature house: no state, no column, no request for the list', async ({ page }) => {
         const { houses } = await setup(page, { features: ['census'] });
