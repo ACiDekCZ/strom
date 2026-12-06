@@ -2758,9 +2758,11 @@ test.describe('Awaiting action written through the bridge', () => {
         await expect.poll(() => bridge.writes.length).toBe(1);
         await expect(page.locator('.toast[data-kind="waiting-sent"]')).toBeVisible();
         expect(bridge.statusCalls ?? 0).toBeGreaterThan(asked);
-        // Not taken: the research's new version (with the agent's commit) is loaded.
-        await expect.poll(() => bridge.gedCalls).toBe(3);
-        await expect.poll(() => linkHead(page)).toBe(H3);
+        // Not taken: the research's new version (with the agent's commit) is loaded. The status after the write is
+        // asked at most once in 5 s (WORKING_STATUS_MIN_MS): it may come 5 s after the one before, and when that one
+        // already said the agent's commit (loaded then), the version with the write's head comes with the next.
+        await expect.poll(() => bridge.gedCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(3);
+        await expect.poll(() => linkHead(page), { timeout: 15000 }).toBe(H3);
         expect(bridge.chain).toBe(chain);
         await expect(page.locator('.toast[data-kind="waiting-failed"]')).toHaveCount(0);
     });
