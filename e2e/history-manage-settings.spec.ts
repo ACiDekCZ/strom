@@ -435,6 +435,8 @@ test.describe('the look in German (spec 171 §5, §6)', () => {
                 await noOverflow(page, '#history-modal .modal');
                 await modal(page).locator('#hm-set').scrollIntoViewIfNeeded();
                 await shot(page, `hledani-${size.name}-${theme}`);
+                // Open, the box scrolls by itself: a phone held sideways keeps a row of the list in view.
+                if (size.height <= 500) await expect(modal(page).locator('.hm-region').first()).toBeInViewport({ ratio: 0.6 });
                 await modal(page).locator('#hm-set .hm-set-seg [data-mode="auto"]').click();
                 await expect(modal(page).locator('#hm-set [data-switch="placesSelf"]')).toBeVisible();
                 await noOverflow(page, '#history-modal .modal');
