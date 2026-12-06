@@ -70,6 +70,28 @@ describe('a union without a marriage (spec 166 X2)', () => {
         expect(married).toMatch(/<\/span>Ehe<\/span>/);
     });
 
+    it('widowhood only after a marriage: the partner\'s death ends a partnership plainly, a separation is no divorce (1206)', () => {
+        const data = quastTree();
+        // Jorinde outlives Kasimiro (1890) by ten years.
+        data.persons['jorinde' as PersonId].deathDate = '1900';
+        const input = lifeChartInput(data, 'jorinde' as PersonId, { now: 2026 })!;
+        expect(input.periods.map(p => p.kind)).not.toContain('widowed');
+        expect(input.periods.find(p => p.kind === 'bereaved')).toMatchObject({ partnerGender: 'male' });
+        const html = lifeChartHtml(input, { lang: 'de', mode: 'file' });
+        expect(html).not.toMatch(/verwitwet|Witwenschaft|pp-ch-p--widowed/);
+        expect(html).toContain('title="nach dem Tod des Partners"');
+        expect(lifeChartHtml(input, { lang: 'cs', mode: 'file' })).not.toMatch(/vdov/);
+        // Ended by a separation: "nach der Trennung", never "nach der Scheidung", no hatch.
+        Object.assign(data.partnerships['u3' as PartnershipId], { status: 'separated', endDate: '1870' });
+        const parted = lifeChartHtml(lifeChartInput(data, 'jorinde' as PersonId, { now: 2026 })!, { lang: 'de', mode: 'file' });
+        expect(parted).toContain('title="nach der Trennung"');
+        expect(parted).not.toMatch(/Scheidung|verwitwet|Witwenschaft|pp-ch-p--widowed/);
+        // A married widow keeps her widowhood: Quirina outlives Taddeo (1899).
+        const widow = lifeChartHtml(lifeChartInput(data, 'quirina' as PersonId, { now: 2026 })!, { lang: 'de', mode: 'file' });
+        expect(widow).toContain('pp-ch-p--widowed');
+        expect(widow).toContain('Witwenschaft');
+    });
+
     it('the chronology\'s segments: "Vor der Beziehung", "Seit Beginn der Beziehung"; a marriage keeps "Vor der Heirat"', () => {
         const data = quastTree();
         const her = page(data, 'jorinde');

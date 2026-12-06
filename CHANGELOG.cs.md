@@ -14,6 +14,7 @@
 - **Spolehlivost údajů ve výstupech**: rodinná kniha, rodinné stránky, uložené HTML, uložená stránka osoby i *Darovat rodokmen* ukazují u každého údaje, kdo za ním stojí, stejnou značkou jako karta osoby, a značky vysvětlují (v knize list *Jak číst knihu*). *Spolehlivost údajů ve výstupech* v *Nastavení › Data a soukromí* určuje výchozí stav; každý výstup ji může vypnout a dárek si volbu pamatuje pro každého obdarovaného. *Statistiky* mají nově *Doložení údajů*, které počítá údaje stejně jako kniha. Chráněná žijící osoba a osoba nebo pár, jejichž zdroje dárek vynechá, nedostanou značku v žádném výstupu.
 - **Velké stromy ukládané po částech**: strom s více než 20 000 osobami se ukládá po částech, takže změna zapíše jen to, co se změnilo; před prvním rozdělením se strom zálohuje. Otevření, export i zálohy dávají stejný strom jako dřív. *Správa stromů › ⋯ › Uložit jako jeden záznam…* takový strom uloží zase jako jeden záznam pro starší verzi aplikace v tomto zařízení, nejdřív se zálohou.
 - **Domy jdou do výzkumu celé**: soubor GEDCOM nese vše, co se o domě řeklo – domy spojené v jeden i odlišené (*Není to tentýž dům*), bod umístěný ručně nebo potvrzený (*Potvrdit polohu*) a polohu skrytou ve výstupech (*Skrýt polohu ve výstupech*) – a verze stromu z výzkumu to vrátí zpět. Vyžaduje Strom Research 1.42 nebo novější.
+- **Jednotné výstupy**: v grafu života na osobní stránce se doba po smrti partnera, se kterým osoba nebyla sezdaná, jmenuje *po smrti partnera*, bez vdovství a bez šrafy.
 
 ## 3.36.0
 

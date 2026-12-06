@@ -11696,6 +11696,8 @@ const stringsEN = {
             divorced: 'after divorce',
             /** After a union without a marriage ended (spec 166 X2). */
             separated: 'after the separation',
+            /** After the partner of a union without a marriage died: no widowhood without a marriage; by the partner's gender. */
+            bereaved: { m: 'after the partner’s death', f: 'after the partner’s death', u: 'after the partner’s death' },
             age: (n: number) => (n === 0 ? 'under a year' : nEn(n, 'year', 'years')),
             after: (y: string) => `after ${y}`,
             today: 'today',
@@ -25979,6 +25981,7 @@ const stringsCZ: StringsType = {
             widowed: { m: 'vdovec', f: 'vdova', u: 'ovdovění' },
             divorced: 'po rozvodu',
             separated: 'po rozchodu',
+            bereaved: { m: 'po smrti partnera', f: 'po smrti partnerky', u: 'po smrti partnera' },
             age: (n: number) => (n === 0 ? 'do 1 roku' : nCs(n, 'rok', 'roky', 'let')),
             after: (y: string) => `po ${y}`,
             today: 'dnes',
@@ -40041,6 +40044,7 @@ const stringsDE: StringsType = {
             widowed: { m: 'verwitwet', f: 'verwitwet', u: 'verwitwet' },
             divorced: 'nach der Scheidung',
             separated: 'nach der Trennung',
+            bereaved: { m: 'nach dem Tod des Partners', f: 'nach dem Tod der Partnerin', u: 'nach dem Tod des Partners' },
             age: (n: number) => (n === 0 ? 'unter einem Jahr' : nDe(n, 'Jahr', 'Jahre')),
             after: (y: string) => `nach ${y}`,
             today: 'heute',

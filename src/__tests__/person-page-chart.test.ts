@@ -96,7 +96,7 @@ describe('lifeChartInput', () => {
         expect(html).toContain('title="nach der Scheidung"');
         expect(html).not.toContain('Witwenschaft');
         expect(html).not.toContain('pp-ch-p--widowed');
-        expect(PERSON_PAGE_CHART_CSS).toMatch(/\.pp-ch-p--divorced, \.pp-ch-p--separated \{ background: var\(--chart-life\); \}/);
+        expect(PERSON_PAGE_CHART_CSS).toMatch(/\.pp-ch-p--divorced, \.pp-ch-p--separated, \.pp-ch-p--bereaved \{ background: var\(--chart-life\); \}/);
         expect(PERSON_PAGE_CHART_CSS).not.toMatch(/\.pp-ch-p--(divorced|separated)[^{]*\{[^}]*repeating-linear-gradient/);
         const widowed = lifeChartHtml(lifeChartInput(tree(), JAN, { now: NOW })!, { lang: 'de', mode: 'file' });
         expect(widowed).toContain('pp-ch-p--widowed');

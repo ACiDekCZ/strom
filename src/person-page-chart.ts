@@ -52,7 +52,8 @@ export interface ChartDate {
 }
 
 /** 'life': the bar where no period is known (no marriage date, or before the first dated marriage with an undated union there). */
-export type ChartPeriodKind = 'youth' | 'life' | 'marriage' | 'partnership' | 'widowed' | 'divorced' | 'separated';
+/** 'bereaved': after the partner of a union without a marriage died (no widowhood without a marriage). */
+export type ChartPeriodKind = 'youth' | 'life' | 'marriage' | 'partnership' | 'widowed' | 'bereaved' | 'divorced' | 'separated';
 
 export interface ChartPeriod {
     kind: ChartPeriodKind;
@@ -60,6 +61,8 @@ export interface ChartPeriod {
     to: number;
     /** The partner's first name (marriage, partnership). */
     name?: string;
+    /** 'bereaved': the partner's gender, for the words. */
+    partnerGender?: Gender;
     /** The text timeline anchor of the period's start. */
     anchor?: string;
 }
@@ -280,7 +283,13 @@ export function lifeChartInput(tree: StromData, personId: PersonId, opts: LifeCh
                 else {
                     // A union without a marriage ended by a separation, not a divorce (spec 166 X2).
                     const parted: ChartPeriodKind = unmarried ? 'separated' : 'divorced';
-                    if (until - to > 0.2) periods.push({ kind: byDeath && !byEnd ? 'widowed' : parted, from: to, to: until, anchor });
+                    // Widowhood only after a marriage: the partner's death ends a partnership plainly (no hatch).
+                    const died: ChartPeriodKind = unmarried ? 'bereaved' : 'widowed';
+                    if (until - to > 0.2) {
+                        periods.push(byDeath && !byEnd
+                            ? { kind: died, from: to, to: until, anchor, ...(died === 'bereaved' && x.other ? { partnerGender: x.other.gender } : {}) }
+                            : { kind: parted, from: to, to: until, anchor });
+                    }
                     if (until < gapEnd) periods.push({ kind: 'life', from: until, to: gapEnd, anchor: '' });
                 }
             }
@@ -576,6 +585,10 @@ function periodLabel(p: ChartPeriod, S: CS, gender: Gender, narrow: boolean): st
         case 'youth': return C.youth;
         case 'life': return '';
         case 'widowed': return C.widowed[g];
+        case 'bereaved': {
+            const pg = p.partnerGender === 'male' ? 'm' : p.partnerGender === 'female' ? 'f' : 'u';
+            return C.bereaved[pg];
+        }
         case 'divorced': return C.divorced;
         case 'separated': return C.separated;
         default: {
