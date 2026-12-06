@@ -200,10 +200,17 @@ export function parkUntil(today: Date, days: number): string {
 /**
  * "in about {k} sessions" of a task just planned (spec 171 §4): its place in the queue (`pos`). The research gives
  * it in the order `strom run` takes the tasks (core/queue.ts runOrder: history by its pace already), one task a
- * session — so the place is the count; null without one (set aside, an older answer).
+ * session, the ones at work first — those are not waited for: `atWork` (the status's `working`) is taken off, so
+ * 1 is the next session (the toast's "at the next session", as "Plan first" promises); null without a place (set
+ * aside, an older answer).
  */
-export function planSessions(pos: number | undefined): number | null {
-    return pos && pos >= 1 ? pos : null;
+export function planSessions(pos: number | undefined, atWork = 0): number | null {
+    return pos && pos >= 1 ? Math.max(1, pos - Math.max(0, atWork)) : null;
+}
+
+/** The tasks at work now (the status's `working`, one row per session; the same task once). */
+export function tasksAtWork(working: readonly { task: string }[] | null | undefined): number {
+    return new Set((working ?? []).map(w => w.task)).size;
 }
 
 /** The research searches for the tree (the status's word while the bridge runs, else the copy's). */

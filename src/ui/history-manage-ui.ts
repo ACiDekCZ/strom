@@ -25,7 +25,7 @@ import {
     detailOwner, siteKey, siteHead,
     type ManageEnv, type ManageNames, type ManageTab, type RegionRow, type PlaceRow, type RegionGroup, type PlaceGroup,
     type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort, type ManageRowTask, type ManageTone, type ManageTaskAction,
-    manageRowTask, manageTaskActions, parkUntil, planSessions, manageQueueCounts, manageOnComputerOnly, type ManageHeader,
+    manageRowTask, manageTaskActions, parkUntil, planSessions, tasksAtWork, manageQueueCounts, manageOnComputerOnly, type ManageHeader,
     placeHistCounts, filterPlaceRows, type PlaceHistoryFilter, manageSwitchOn,
 } from '../history-manage.js';
 import { setTaskOrder, setTaskState, TASK_REASON_MAX, type TaskStateOptions, type DirectionWriteRefused } from '../research-directions-write.js';
@@ -1710,7 +1710,7 @@ export const historyManageMethods = uiModule({
         const name = this.historyManageRegionName(key);
         const t = r.task;
         if (!t) return;
-        this.showToast(h.toastPlannedRegion(name, t.id, planSessions(t.pos)), 8000, {
+        this.showToast(h.toastPlannedRegion(name, t.id, planSessions(t.pos, tasksAtWork(this.researchStatusOf(d.rid)?.working))), 8000, {
             kind: 'history-plan',
             ...(r.planned ? {
                 action: { label: h.undo, run: () => undoInToast(said => this.historyManageUnplan(t.id, said)), work: { label: strings.busy.reverting, sub: name } },

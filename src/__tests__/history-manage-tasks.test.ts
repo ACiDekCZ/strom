@@ -7,13 +7,14 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import {
-    manageCan, manageOnComputerOnly, manageRowTask, manageTaskActions, manageQueueSummary, parkUntil, planSessions,
+    manageCan, manageOnComputerOnly, manageRowTask, manageTaskActions, manageQueueSummary, parkUntil, planSessions, tasksAtWork,
     regionGroups, placeGroups, placeHistState, placeHistCounts, filterPlaceRows, manageHeader, detailOwner, detailEvents,
     siteKey, siteGroups, siteHead, detailFacets, filterDetailEvents, emptyDetailFilter, detailFilterActive, originKey,
     type ManageEnv, type ManageNames,
 } from '../history-manage.js';
 import type { HistoryPayload, HistoryEvent, HistoryRegion, HistoryPlace, HistoryTask } from '../history.js';
 import { setResearchDeviceState } from '../research-link.js';
+import { getStringsForLang, type Language } from '../strings.js';
 
 const OLD = ['history.events', 'history.hide', 'history.regions', 'history.first', 'history.hide.all',
     'history.skip', 'history.delete', 'history.map', 'history.place'];
@@ -120,6 +121,26 @@ describe('a row\'s task (§3, §4)', () => {
         expect(planSessions(12)).toBe(12);
         expect(planSessions(undefined)).toBeNull();
         expect(planSessions(0)).toBeNull();
+    });
+
+    it('"Plan first" behind a task at work: the next session, as the menu promises (the one at work is not waited for)', () => {
+        // pos 2 right behind the running one (pos 1): no "in about 2 sessions"
+        expect(planSessions(2, tasksAtWork([{ task: 'T0001' }]))).toBe(1);
+        expect(planSessions(5, tasksAtWork([{ task: 'T0001' }, { task: 'T0001' }, { task: 'T0002' }]))).toBe(3);
+        expect(planSessions(1, 1)).toBe(1);
+        expect(planSessions(undefined, 1)).toBeNull();
+        expect(tasksAtWork(undefined)).toBe(0);
+        const next: Record<Language, string> = { cs: 'při nejbližším sezení', en: 'at the next session', de: 'in der nächsten Sitzung', pl: 'przy najbliższej sesji' };
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            const h = getStringsForLang(lang).history;
+            for (const toast of [h.toastPlannedRegion('Lhota', 'T0004', 1), h.toastPlannedPlace('Lhota', 'T0004', 1)]) {
+                expect(toast).toContain(next[lang]);
+                expect(toast).not.toMatch(/\b1\b/);
+            }
+            // the menu's hint says the same session
+            expect(h.planFirstHint).toContain({ cs: 'nejbližším sezení', en: 'next research session', de: 'nächsten Sitzung', pl: 'najbliższej sesji' }[lang]);
+            expect(h.toastPlannedRegion('Lhota', 'T0004', 3)).toMatch(/3/);
+        }
     });
 });
 
@@ -361,5 +382,26 @@ describe('the header (§3, §5, §8)', () => {
         expect([h.queueSummary, h.mode, h.modeEdit, h.placesSelf, h.placesSelfEdit]).toEqual(['', null, false, null, false]);
         expect(h.text).not.toMatch(/planned here/);
         expect(manageHeader(p(), env({ features: OLD, treeState: 'archive' })).text).not.toMatch(/archive/);
+    });
+});
+
+describe('the words of the manager agree with the code and the menu (drobnosti 1207)', () => {
+    it('cancelling a task quotes the region menu\'s item word for word', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            const h = getStringsForLang(lang).history;
+            expect(h.cancelTaskNot).toContain(h.skipRegionMenu);
+        }
+    });
+
+    it('the places\' own history says what the research picks: a location, 3 in progress, a cancelled task skipped', () => {
+        const words: Record<Language, string[]> = {
+            cs: ['s polohou', 'nejvýš 3 rozpracovaná', 'zrušeným úkolem'],
+            en: ['a location', '3 in progress', 'task was cancelled'],
+            de: ['Position', '3 zugleich in Arbeit', 'abgebrochener Aufgabe'],
+            pl: ['z położeniem', '3 w toku', 'anulowanym zadaniem'],
+        };
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            for (const w of words[lang]) expect(getStringsForLang(lang).history.placesSelfNote).toContain(w);
+        }
     });
 });

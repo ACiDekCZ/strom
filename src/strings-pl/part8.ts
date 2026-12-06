@@ -628,7 +628,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         cancelTaskKeep: 'Zachowaj zadanie',
         cancelTaskGo: 'Anuluj zadanie',
         taskRunning: 'Zadanie właśnie trwa: kolejności, odłożenia ani anulowania nie można już zmienić.',
-        toastPlannedRegion: (r: string, t: string, k: number | null) => `Historia regionu ${r} jest zaplanowana · ${t}${k ? ` · mniej więcej za ${nPl(k, 'sesję', 'sesje', 'sesji')}` : ''}.`,
+        toastPlannedRegion: (r: string, t: string, k: number | null) => `Historia regionu ${r} jest zaplanowana · ${t}${k === 1 ? ' · przy najbliższej sesji' : k ? ` · mniej więcej za ${nPl(k, 'sesję', 'sesje', 'sesji')}` : ''}.`,
         toastTaskNext: (t: string) => `Zadanie ${t} idzie jako pierwsze.`,
         toastTaskDefault: (t: string) => `Zadanie ${t} wróciło na zwykłe miejsce.`,
         toastTaskParked: (t: string, d?: string) => d ? `Zadanie ${t} odłożono do ${d}.` : `Zadanie ${t} odłożono.`,
@@ -663,7 +663,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         planOnlyQueued: (n: number) => `W kolejce zostają zadania historii (${n}) – można je anulować na liście.`,
         planOnlyShow: 'Pokaż zadania historii w kolejce',
         switchPlacesSelf: 'Historia miejsc sama',
-        placesSelfNote: 'Badanie samo wybiera miejsca z największą liczbą osób (najwyżej 3 naraz) i szuka ich historii i okolic.',
+        placesSelfNote: 'Badanie samo wybiera miejsca z położeniem na mapie i największą liczbą osób (najwyżej 3 w toku naraz) i szuka ich historii i okolic. Miejsca z anulowanym zadaniem samo ponownie nie wybiera.',
         switchOn: 'Włącz',
         pacePlanned: (pace?: 'sometimes' | 'rare' | 'idle') => `Zaplanowane zadania historii zajmują miejsce w kolejce według częstotliwości: ${
             pace === 'rare' ? 'mniej więcej co 10. sesję' : pace === 'idle' ? 'tylko gdy badanie nie ma nic innego do roboty' : 'mniej więcej co 5. sesję badania'}.`,
@@ -695,7 +695,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         personPlaceDone: 'gotowe',
         planPlaceItem: 'Zaplanuj historię miejsca…',
         planPlaceItemHint: 'potwierdzenie z szacunkiem kosztu',
-        toastPlannedPlace: (m: string, t: string, k: number | null) => `Historia miejsca ${m} i okolic jest zaplanowana · ${t}${k ? ` · mniej więcej za ${nPl(k, 'sesję', 'sesje', 'sesji')}` : ''}.`,
+        toastPlannedPlace: (m: string, t: string, k: number | null) => `Historia miejsca ${m} i okolic jest zaplanowana · ${t}${k === 1 ? ' · przy najbliższej sesji' : k ? ` · mniej więcej za ${nPl(k, 'sesję', 'sesje', 'sesji')}` : ''}.`,
         // spec 171 §7, §8: a device, an archive, a task that changed meanwhile.
         planOnComputer: 'Planować można tylko na komputerze z badaniem.',
         manageArchive: 'Badanie jest archiwum: historii się w nim nie szuka ani nie planuje. Ukrywać i usuwać można.',

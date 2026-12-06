@@ -15,7 +15,7 @@
 
 import { researchActionLabel, researchMarkFlags, type ResearchNoteLink } from './research-open-mark.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { manageCan, manageSwitchOn, placeHistState, planSessions } from '../history-manage.js';
+import { manageCan, manageSwitchOn, placeHistState, planSessions, tasksAtWork } from '../history-manage.js';
 import { historyPlaceOfferable, historyWaiting, pickHistoryText } from '../history.js';
 import { postBridgePlace, postBridgePlan, HISTORY_WRITE_TIMEOUT_MS, type HistoryWriteRefusal } from '../history-bridge.js';
 import { HISTORY_PLACE_DIRECT_FEATURE, researchDeviceAllows, researchLinkMark, researchUrlMark } from '../research-link.js';
@@ -289,7 +289,7 @@ export const historyPlaceMethods = uiModule({
         if (r.ok) {
             this.closeHistoryPlaceFind();
             const t = r.task;
-            this.showToast(t ? strings.history.toastPlannedPlace(st.name, t.id, planSessions(t.pos)) : strings.history.placeToast(st.name), 6000, { kind: 'history-place' });
+            this.showToast(t ? strings.history.toastPlannedPlace(st.name, t.id, planSessions(t.pos, tasksAtWork(this.researchStatusOf(st.rid)?.working))) : strings.history.placeToast(st.name), 6000, { kind: 'history-place' });
             this.historyManageWritten(st.rid, before, r);
             return;
         }
