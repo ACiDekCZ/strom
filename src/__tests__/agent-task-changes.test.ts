@@ -176,3 +176,15 @@ describe('the family tree file left out of a task (drobnosti 1207, doc N6)', () 
         }
     });
 });
+
+describe('an undone task in German (drobnosti 1207, doc N7)', () => {
+    it('says "zurücknehmen / zurückgenommen" everywhere, as its tag and the research\'s terminal', () => {
+        const a = getStringsForLang('de').agentTask;
+        const words = [a.st.undone, a.tagSt.undone, a.undoneAt('6. 12.'), a.undo, a.undoOff, a.undoPhone, a.undoneTop('heute'), a.uTitle,
+            a.uLead, a.uGo, a.undoing, a.uDepNote, a.uRunErr, a.toastUndone];
+        for (const w of words) {
+            expect(w).not.toMatch(/rückgängig/i);
+            expect(w).toMatch(/zurück(nehmen|genommen)/i);
+        }
+    });
+});
