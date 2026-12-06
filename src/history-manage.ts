@@ -355,6 +355,8 @@ export interface RegionRow {
     dropped?: HistoryDropped;
     /** spec 171 §1: a place's own history (`place:<key>`) opens the place's detail (`site:<key>`). */
     site?: string;
+    /** spec 171 §7: plannable, but only on the computer with the research (a device: the `planOnComputer` sentence). */
+    planOnComputer?: boolean;
 }
 
 export interface RegionGroup {
@@ -412,7 +414,7 @@ function queueRank(r: HistoryRegion): number {
  * of its years or kinds on a done region is the second line; the "⋯" by the task's state — without a living task
  * Plan / Plan first (not done, not skipped or covered), else the task's own actions.
  */
-function regionTaskParts(row: RegionRow, r: HistoryRegion, env: ManageEnv, archive: boolean, hiddenAll: boolean, canPlan: boolean): void {
+function regionTaskParts(row: RegionRow, r: HistoryRegion, env: ManageEnv, archive: boolean, hiddenAll: boolean, canPlan: boolean, planElsewhere = false): void {
     const s = getStringsForLang(env.lang).history;
     const task = manageRowTask(r.tasks, env);
     if (task) {
@@ -432,7 +434,9 @@ function regionTaskParts(row: RegionRow, r: HistoryRegion, env: ManageEnv, archi
         row.dropped = r.dropped;
         if (!hiddenAll && !archive && r.state !== 'done') { row.glyph = '–'; row.tone = 'faint'; row.state = s.taskDropped; }
     }
-    if (canPlan && !hiddenAll && !['done', 'skipped', 'covered', 'running'].includes(r.state)) row.actions.push('plan', 'planFirst');
+    if (hiddenAll || ['done', 'skipped', 'covered', 'running'].includes(r.state)) return;
+    if (canPlan) row.actions.push('plan', 'planFirst');
+    else if (planElsewhere) row.planOnComputer = true;
 }
 
 /** The Regions tab (§1.4): queue, done, not searched, without region. */
@@ -454,6 +458,7 @@ export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNam
     const canSkip = manageCan(env, 'skip') && !derived;
     // spec 171 §4: planning only while the regions are searched; nothing of the queue in an archive.
     const canPlan = manageCan(env, 'plan') && !derived && !archive && manageSwitchOn(p, env, 'regions');
+    const planElsewhere = !canPlan && manageOnComputerOnly(env, 'plan') && !derived && !archive && manageSwitchOn(p, env, 'regions');
     const canDeleteAll = manageCan(env, 'deleteBulk') && !derived;
     const withTasks = manageCan(env, 'tasks') && !derived;
 
@@ -517,7 +522,7 @@ export function regionGroups(p: HistoryPayload, env: ManageEnv, names: ManageNam
             }
         }
         if (withTasks) {
-            regionTaskParts(row, r, env, archive, hiddenAll, canPlan);
+            regionTaskParts(row, r, env, archive, hiddenAll, canPlan, planElsewhere);
             // A research with tasks but without `queue.next`: "Find first" as before.
             if (!manageCan(env, 'taskOrder') && canFirst && !archive && !hiddenAll && ((r.state === 'queued' && !r.first) || r.state === 'waiting')) row.actions.unshift('first');
             if (canHideAll && !hiddenAll && (events > 0 || inQueue)) row.actions.push('hideAll');

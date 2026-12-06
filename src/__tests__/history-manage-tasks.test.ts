@@ -151,7 +151,13 @@ describe('regions with tasks (§3, §4)', () => {
         expect(regionGroups(p, env({ treeState: 'archive' }), names).flatMap(g => g.rows)[0].actions).not.toContain('plan');
         expect(regionGroups(p, env({ searchOn: false }), names).flatMap(g => g.rows)[0].actions).not.toContain('plan');
         onDevice();
-        expect(regionGroups(p, env(), names).flatMap(g => g.rows)[0].actions).not.toContain('plan');
+        const dev = regionGroups(p, env(), names).flatMap(g => g.rows)[0];
+        expect(dev.actions).not.toContain('plan');
+        // A device says planning is the computer's (the ⋯ has the sentence); not in an archive, not done.
+        expect(dev.planOnComputer).toBe(true);
+        expect(regionGroups(p, env({ treeState: 'archive' }), names).flatMap(g => g.rows)[0].planOnComputer).toBeFalsy();
+        const done = payload({ regions: { bohemia: region('bohemia', { state: 'done', at: '2026-11-02T10:00:00Z' }) } });
+        expect(regionGroups(done, env(), names).flatMap(g => g.rows)[0].planOnComputer).toBeFalsy();
     });
 
     it('a place\'s own history under Without region opens the place\'s detail', () => {

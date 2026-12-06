@@ -11797,6 +11797,7 @@ const stringsEN = {
         personPlacesMore: 'More ›',
         personPlacesMenu: "The person's places without local history",
         planPlaceItem: 'Plan local history…',
+        planPlaceItemHint: 'confirmed with a cost estimate',
         toastPlannedPlace: (m: string, t: string, k: number | null) => `The local history of ${m} is planned · ${t}${k ? ` · in about ${nEn(k, 'session', 'sessions')}` : ''}.`,
         // spec 171 §7, §8: a device, an archive, a task that changed meanwhile.
         planOnComputer: 'Planning is possible only on the computer with the research.',
@@ -26282,6 +26283,7 @@ const stringsCZ: StringsType = {
         personPlacesMore: 'Další ›',
         personPlacesMenu: 'Místa osoby bez dějin místa',
         planPlaceItem: 'Naplánovat dějiny místa…',
+        planPlaceItemHint: 'potvrzení s odhadem ceny',
         toastPlannedPlace: (m: string, t: string, k: number | null) => `Dějiny místa ${m} a okolí jsou naplánované · ${t}${k ? ` · zhruba za ${nCs(k, 'sezení', 'sezení', 'sezení')}` : ''}.`,
         // spec 171 §7, §8: a device, an archive, a task that changed meanwhile.
         planOnComputer: 'Naplánovat jde jen na počítači s výzkumem.',
@@ -40538,6 +40540,7 @@ const stringsDE: StringsType = {
         personPlacesMore: 'Weitere ›',
         personPlacesMenu: 'Orte der Person ohne Ortsgeschichte',
         planPlaceItem: 'Ortsgeschichte planen…',
+        planPlaceItemHint: 'Bestätigung mit Kostenschätzung',
         toastPlannedPlace: (m: string, t: string, k: number | null) => `Die Ortsgeschichte von ${m} und Umgebung ist geplant · ${t}${k ? ` · in etwa ${nDe(k, 'Sitzung', 'Sitzungen')}` : ''}.`,
         // spec 171 §7, §8: a device, an archive, a task that changed meanwhile.
         planOnComputer: 'Planen geht nur auf dem Computer mit der Forschung.',

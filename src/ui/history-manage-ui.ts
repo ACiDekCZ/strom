@@ -25,10 +25,12 @@ import {
     detailOwner, siteKey, siteHead,
     type ManageEnv, type ManageNames, type ManageTab, type RegionRow, type PlaceRow, type RegionGroup, type PlaceGroup,
     type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort, type ManageRowTask, type ManageTone, type ManageTaskAction,
-    manageRowTask, manageTaskActions,
+    manageRowTask, manageTaskActions, parkUntil, planSessions,
 } from '../history-manage.js';
+import { setTaskOrder, setTaskState, TASK_REASON_MAX, type TaskStateOptions, type DirectionWriteRefused } from '../research-directions-write.js';
+import { directionRefusedText } from './research-directions-ui.js';
 import {
-    postBridgeFirst, postBridgeSkip, postBridgeDelete, postBridgeMap, postHistoryAlignUndo, HISTORY_READ_TIMEOUT_MS,
+    postBridgeFirst, postBridgeSkip, postBridgeDelete, postBridgeMap, postHistoryAlignUndo, postBridgePlan, HISTORY_READ_TIMEOUT_MS,
     type HistoryWriteRefusal, type HistorySkipBody,
 } from '../history-bridge.js';
 import { HISTORY_ALIGN_FEATURE, researchLinkMark } from '../research-link.js';
@@ -74,7 +76,11 @@ const PAGE = 200;
 type RowNote = { text: string; tone: 'info' | 'error'; link?: ResearchNoteLink };
 
 /** An item of a row's "⋯" (`danger`: a delete, red). */
-type MenuItem = { id: string; label: string; sub: string; danger?: boolean };
+/**
+ * A menu's item: `html` — a label with its mark (Plan with the AI badge); `note` — a sentence, not an action (`error`:
+ * a refusal); `sep` — a line before it (the task's actions apart from the rest, spec 171 §4).
+ */
+type MenuItem = { id: string; label: string; sub: string; danger?: boolean; html?: string; note?: boolean; error?: boolean; sep?: boolean };
 
 interface ManageView {
     tab: ManageTab;
@@ -200,6 +206,26 @@ function taskIdHtml(id: string): string {
 }
 
 /** "Plan (AI)" in a row's state (a cancelled task, a place not looked for): the agent's work through the bridge. */
+/** A task's write refused, in one sentence (spec 171 §4): started or done meanwhile, gone, else the bridge's words. */
+function taskWriteRefusedText(r: DirectionWriteRefused, id: string): string {
+    if (r.errorCode === 'queue.doing') return strings.history.errTaskDoing(id);
+    if (r.errorCode === 'history.done') return strings.history.errTaskDone;
+    if (r.errorCode === 'queue.state' || r.errorCode === 'queue.none') return strings.live.taskStateWas;
+    return directionRefusedText(r);
+}
+
+/** A task's own items in a "⋯" (spec 171 §4), in the order of its table; the hints say how they differ. */
+function taskMenuItems(actions: readonly string[]): MenuItem[] {
+    const h = strings.history;
+    const out: MenuItem[] = [];
+    if (actions.includes('taskNext')) out.push({ id: 'taskNext', label: h.taskNext, sub: h.taskNextHint });
+    if (actions.includes('taskDefault')) out.push({ id: 'taskDefault', label: h.taskDefault, sub: '' });
+    if (actions.includes('taskWake')) out.push({ id: 'taskWake', label: h.taskWake, sub: '' });
+    if (actions.includes('taskPark')) out.push({ id: 'taskPark', label: h.taskPark, sub: '' });
+    if (actions.includes('taskCancel')) out.push({ id: 'taskCancel', label: h.taskCancel, sub: h.taskCancelHint });
+    return out;
+}
+
 function planLinkHtml(hm: string, key: string, cls: string, busy: boolean): string {
     const state = busy ? ' aria-disabled="true" aria-busy="true" data-busy="busy"' : '';
     return `<button type="button" class="link hm-row-link ${cls}" data-hm="${hm}" data-key="${esc(key)}"${state}>${researchBridgeAgentLabel(strings.history.plan)}`
@@ -651,16 +677,31 @@ export const historyManageMethods = uiModule({
             + (note ? this.historyManageNote(r.key, note) : '');
     },
 
-    /** The "⋯" items a region row has. */
+    /**
+     * The "⋯" items a region row has (spec 171 §4's table): on top the task's own (Plan / Plan first with the AI badge,
+     * or First, Back to its usual place, Park ›, Back to the queue, Cancel task…; while it runs the sentence), under a
+     * line the region's (Hide all…, Don't look for…, Delete all…). Each only with its feature (a device: the sentence).
+     */
     historyManageRegionActions(r: RegionRow): MenuItem[] {
         const h = strings.history;
         const out: MenuItem[] = [];
+        const d = this.historyManageDrawn();
+        const tasks = !!d && manageCan(d.env, 'tasks');
+        if (r.actions.includes('plan')) out.push({ id: 'plan', label: h.plan, html: researchBridgeAgentLabel(h.plan), sub: h.planHint });
+        if (r.actions.includes('planFirst')) out.push({ id: 'planFirst', label: h.planFirst, html: researchBridgeAgentLabel(h.planFirst), sub: h.planFirstHint });
+        if (r.planOnComputer) out.push({ id: 'note', label: h.planOnComputer, sub: '', note: true });
+        if (r.task?.main.state === 'doing') out.push({ id: 'note', label: h.taskRunning, sub: '', note: true });
+        out.push(...taskMenuItems(r.actions));
         if (r.actions.includes('first')) out.push({ id: 'first', label: h.findFirst, sub: h.findFirstSub });
+        const top = out.length;
         if (r.actions.includes('hideAll')) out.push({ id: 'hideAll', label: h.hideAllMenu, sub: h.hideAllSub });
-        if (r.actions.includes('skip')) out.push({ id: 'skip', label: h.skipRegionMenu, sub: h.skipRegionSub });
+        // spec 171 §4: with tasks the hint says how it differs from cancelling a task.
+        if (r.actions.includes('skip')) out.push({ id: 'skip', label: h.skipRegionMenu, sub: tasks ? h.skipHint : h.skipRegionSub });
+        if (top && out.length > top && out[top].id !== 'deleteAll') out[top] = { ...out[top], sep: true };
         // spec 171 §2: always confirmed with its count.
         if (r.actions.includes('deleteAll')) out.push({ id: 'deleteAll', label: h.deleteAllRegion, sub: h.deleteAllRegionHint, danger: true });
-        return out;
+        // A menu of sentences only is no menu.
+        return out.some(it => !it.note) ? out : [];
     },
 
     /** "Houses in this town (N) ›" of a place whose town has family houses (spec 030 §5): the Houses window on it. */
@@ -719,16 +760,25 @@ export const historyManageMethods = uiModule({
             + `<span>${esc([r.state, r.histText].filter(Boolean).join(' · '))}${tail}${plan}</span>${link}</span>`;
     },
 
-    /** A place's "⋯" items (R5 / R6 only once their flows are there). */
+    /**
+     * A place's "⋯" items (R5 / R6 only once their flows are there). spec 171 §4: on top its own history's — "Plan local
+     * history…" (the AI badge; a confirmation with the cost) or the task's own actions — under a line the place's.
+     */
     historyManagePlaceActions(r: PlaceRow): MenuItem[] {
         const h = strings.history;
         const out: MenuItem[] = [];
+        if (r.actions.includes('plan')) out.push({ id: 'planPlace', label: h.planPlaceItem, html: researchBridgeAgentLabel(h.planPlaceItem), sub: h.planPlaceItemHint });
+        if (r.planOnComputer) out.push({ id: 'note', label: h.planOnComputer, sub: '', note: true });
+        if (r.task?.main.state === 'doing') out.push({ id: 'note', label: h.taskRunning, sub: '', note: true });
+        out.push(...taskMenuItems(r.actions));
+        const top = out.length;
         if (r.actions.includes('changeRegion') && this.historyManagePlaceHook('assign')) out.push({ id: 'assign', label: h.changeRegion, sub: '' });
         if (r.actions.includes('placeFind') && this.historyManagePlaceHook('find')) out.push({ id: 'find', label: h.placeFind, sub: '' });
         if (r.actions.includes('skip')) out.push({ id: 'skipPlace', label: h.skipPlaceMenu, sub: '' });
         if (r.actions.includes('openInPlaces')) out.push({ id: 'openInPlaces', label: `${h.openInPlaces} ›`, sub: '' });
+        if (top && out.length > top) out[top] = { ...out[top], sep: true };
         if (r.actions.includes('deleteAll')) out.push({ id: 'deleteAllPlace', label: h.deleteAllPlace, sub: h.deleteAllPlaceHint, danger: true });
-        return out;
+        return out.some(it => !it.note) ? out : [];
     },
 
     /**
@@ -833,7 +883,8 @@ export const historyManageMethods = uiModule({
         const again = placeKeyOf && this.historyPlaceSearchAgainShown(placeKeyOf)
             ? `${state ? ' · ' : ''}<button type="button" class="link hm-detail-again" data-hm="placeAgain" data-key="${esc(placeKeyOf)}" data-hfocus="placeAgain">${esc(strings.history.placeSearchAgain)}</button>`
             : '';
-        const note = view.notes.get(key);
+        // A place's detail says its row's sentences too (a plan or a task refused, spec 171 §4).
+        const note = view.notes.get(key) ?? (key.startsWith('site:') ? view.notes.get(`place:${key.slice('site:'.length)}`) : undefined);
         const fill = this.historyManageDetailFill(d, key);
         // spec 171 §2: "Select" beside the title (the detail has events and hiding goes).
         const pickBtn = this.historyPickButtonHtml(d, key, this.historyDetailRows(d, key).length > 0);
@@ -1134,6 +1185,23 @@ export const historyManageMethods = uiModule({
                 return;
             }
             case 'menu': this.historyManageMenu(el.dataset.kind as 'region' | 'place', key, el); return;
+            // spec 171 §4: "Plan (AI)" on a row or a detail — a region at once, a place through its confirmation.
+            case 'plan':
+                if (el.getAttribute('aria-disabled') === 'true') return;
+                if (key.startsWith('place:')) this.historyManagePlaceHook('find')?.(key.slice('place:'.length));
+                else void this.historyManagePlanRegion(key, false);
+                return;
+            case 'taskMenu': this.historyManageMenu('task', key, el, 'main', el.dataset.task ?? ''); return;
+            case 'taskAct': {
+                if (el.getAttribute('aria-disabled') === 'true') return;
+                const d = this.historyManageDrawn();
+                const task = d ? this.historyManageTaskOf(d, key, el.dataset.task ?? '') : null;
+                const act = el.dataset.act as ManageTaskAction | undefined;
+                if (!task || !act) return;
+                if (act === 'taskPark') this.historyManageMenu('task', key, el, 'park', task.id);
+                else void this.historyManageTaskAction(key, task, act);
+                return;
+            }
             case 'searchAgain': void this.historyManageSkip({ region: key, do: 'undo' }, key); return;
             case 'searchAgainPlace': void this.historyManageSkip({ place: key, do: 'undo' }, `place:${key}`); return;
             case 'mapAuto': void this.historyManageMapAuto(key); return;
@@ -1153,79 +1221,160 @@ export const historyManageMethods = uiModule({
         }
     },
 
-    /** A row's "⋯": a menu by the button; on a phone a bottom sheet with Cancel. */
-    historyManageMenu(kind: 'region' | 'place', key: string, anchor: HTMLElement): void {
-        const d = this.historyManageDrawn();
-        if (!d?.payload) return;
-        const rows = this.historyManageRows(d);
-        let head = '';
-        let items: MenuItem[] = [];
-        if (kind === 'region') {
-            const r = rows.regions.flatMap(g => g.rows).find(x => x.key === key);
-            if (!r) return;
-            head = [r.name, r.state].filter(Boolean).join(' · ');
-            items = this.historyManageRegionActions(r);
-        } else {
+    /**
+     * A row's "⋯" (a region, a place) or a task's in a detail (spec 171 §3): a menu by the button, on a phone a bottom
+     * sheet with Cancel. "Park ›" (spec 171 §4) is a second level in the same menu — For a week, For a month, No date and
+     * a reason — with "‹ Back"; Escape there goes back to the first. `start: 'park'`: a detail's "Park ›" link opens it.
+     */
+    historyManageMenu(kind: 'region' | 'place' | 'task', key: string, anchor: HTMLElement, start: 'main' | 'park' = 'main', taskId = ''): void {
+        const d0 = this.historyManageDrawn();
+        if (!d0?.payload) return;
+        const h = strings.history;
+        const mobile = media(MQ_MOBILE);
+        // The row's key for its notes and its busy state; a task's menu has it as its key already.
+        const rowKey = kind === 'place' ? `place:${key}` : key;
+        let level = start;
+        let reason = '';
+        let box: HTMLElement;
+        let close: () => void;
+        const now = (): { head: string; items: MenuItem[]; task: HistoryTask | null } | null => {
+            const d = this.historyManageDrawn();
+            if (!d?.payload) return null;
+            const rows = this.historyManageRows(d);
+            if (kind === 'task') {
+                const task = this.historyManageTaskOf(d, rowKey, taskId);
+                if (!task) return null;
+                return { head: `${task.id} · ${h.taskWhat[task.what]}`, items: this.historyManageTaskItems(d, task), task };
+            }
+            if (kind === 'region') {
+                const r = rows.regions.flatMap(g => g.rows).find(x => x.key === key);
+                if (!r) return null;
+                return { head: [r.name, r.state].filter(Boolean).join(' · '), items: this.historyManageRegionActions(r), task: r.task?.main ?? null };
+            }
             // A place can be listed in several groups (a suggestion and All places): take the button's own row.
             const group = anchor.closest<HTMLElement>('.hm-place[data-group]')?.dataset.group;
             // The place's detail (spec 171 §1): its row wherever it is listed.
             const r = rows.places.find(g => g.key === group)?.rows.find(x => x.key === key)
                 ?? rows.places.flatMap(g => g.rows).find(x => x.key === key);
-            if (!r) return;
-            head = [r.name, r.meta].filter(Boolean).join(' · ');
-            items = this.historyManagePlaceActions(r);
-        }
-        if (!items.length) return;
-        const run = (id: string): void => this.historyManageRowAction(id, key);
-        const item = (cls: string, it: MenuItem): string =>
-            (it.danger ? '<div class="hd-menu-sep" role="separator"></div>' : '')
-            + `<button type="button" role="menuitem" class="${cls}${it.danger ? ' is-danger' : ''}" data-scope="${esc(it.id)}">`
-            + `<span class="pm-lifeline-hmenu-label">${esc(it.label)}</span>${it.sub ? `<span class="pm-lifeline-hmenu-hint">${esc(it.sub)}</span>` : ''}</button>`;
-        if (media(MQ_MOBILE)) {
-            const sheet = this.showLifelineHistorySheet('hm-menu-sheet', 'menu', head,
-                `<div class="pm-lifeline-hsheet-head">${esc(head)}</div><div class="bottom-sheet-items">${items.map(it => item('bottom-sheet-item pm-lifeline-hsheet-item', it)).join('')}</div>`
-                + `<button type="button" class="bottom-sheet-item pm-lifeline-hsheet-cancel">${esc(strings.buttons.cancel)}</button>`);
-            sheet.addEventListener('click', (e) => {
-                const target = e.target as HTMLElement;
-                const row = target.closest<HTMLElement>('[data-scope]');
-                if (row) {
-                    this.hideBottomSheet();
-                    run(row.dataset.scope ?? '');
-                } else if (target.closest('.pm-lifeline-hsheet-cancel')) {
-                    this.hideBottomSheet();
+            if (!r) return null;
+            return { head: [r.name, r.meta].filter(Boolean).join(' · '), items: this.historyManagePlaceActions(r), task: r.task?.main ?? null };
+        };
+        const first = now();
+        if (!first || (!first.items.length && start === 'main')) return;
+        const itemHtml = (it: MenuItem): string => {
+            const cls = mobile ? 'bottom-sheet-item pm-lifeline-hsheet-item' : 'pm-lifeline-hmenu-item';
+            if (it.note) return `<p class="hd-menu-note${it.error ? ' is-err' : ''}">${esc(it.label)}</p>`;
+            return (it.danger || it.sep ? '<div class="hd-menu-sep" role="separator"></div>' : '')
+                + `<button type="button" role="menuitem" class="${cls}${it.danger ? ' is-danger' : ''}" data-scope="${esc(it.id)}">`
+                + `<span class="pm-lifeline-hmenu-label">${it.html ?? esc(it.label)}</span>${it.sub ? `<span class="pm-lifeline-hmenu-hint">${esc(it.sub)}</span>` : ''}</button>`;
+        };
+        const html = (): string => {
+            const x = now();
+            if (!x) return '';
+            const headHtml = `<div class="${mobile ? 'pm-lifeline-hsheet-head' : 'pm-lifeline-hmenu-head'}" role="presentation">${esc(x.head)}</div>`;
+            const cancel = mobile ? `<button type="button" class="bottom-sheet-item pm-lifeline-hsheet-cancel" data-scope="cancel">${esc(strings.buttons.cancel)}</button>` : '';
+            if (level === 'main' || !x.task) return headHtml + x.items.map(itemHtml).join('') + cancel;
+            // "Park ›": the dates from today (the local calendar), a reason of its own.
+            const today = new Date();
+            const formatDate = (iso: string): string => this.historyManageDrawn()?.env.formatDate(iso) ?? iso;
+            const week = parkUntil(today, 7);
+            const month = parkUntil(today, 30);
+            return (start === 'main' ? `<button type="button" class="hd-menu-back" data-scope="back">‹ ${esc(strings.contextMenu.back)}</button>` : '')
+                + headHtml
+                + itemHtml({ id: 'park:7', label: h.parkWeek(formatDate(week)), sub: '' })
+                + itemHtml({ id: 'park:30', label: h.parkMonth(formatDate(month)), sub: '' })
+                + itemHtml({ id: 'park:0', label: h.parkNoDate, sub: '' })
+                + `<label class="hd-menu-field"><span>${esc(h.parkReason)}</span><input type="text" class="hd-menu-search" data-menu="reason" maxlength="${TASK_REASON_MAX}"`
+                + ` value="${esc(reason)}" autocomplete="off"></label>`
+                + cancel;
+        };
+        const draw = (): void => {
+            box.innerHTML = html();
+            box.querySelector<HTMLElement>('[data-scope]:not([data-scope="cancel"]):not([data-scope="back"])')?.focus({ preventScroll: true });
+        };
+        const act = (scope: string): void => {
+            const x = now();
+            if (!x || scope === 'cancel') { close(); return; }
+            if (scope === 'back') { level = 'main'; draw(); return; }
+            if (scope === 'taskPark') { level = 'park'; draw(); return; }
+            const task = x.task;
+            close();
+            if (scope.startsWith('park:') && task) {
+                const days = Number(scope.slice(5));
+                void this.historyManageTaskWrite(rowKey, task.id, 'park', { ...(days ? { until: parkUntil(new Date(), days) } : {}), reason: reason.trim() });
+            } else if (task && (scope === 'taskNext' || scope === 'taskDefault' || scope === 'taskWake' || scope === 'taskCancel')) {
+                void this.historyManageTaskAction(rowKey, task, scope);
+            } else this.historyManageRowAction(scope, kind === 'task' ? rowKey : key);
+        };
+        if (mobile) {
+            const sheet = this.showLifelineHistorySheet('hm-menu-sheet hd-menu-sheet', 'menu', first.head, '<div class="hd-sheet-body"></div>');
+            box = sheet.querySelector<HTMLElement>('.hd-sheet-body')!;
+            close = () => this.hideBottomSheet();
+            sheet.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && level !== start) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    level = start;
+                    draw();
+                    return;
                 }
+                if ((e.target as HTMLElement).closest('input')) return;
+                this.lifelineHistoryMenuKeys(e, sheet);
             });
-            sheet.addEventListener('keydown', (e) => this.lifelineHistoryMenuKeys(e, sheet));
-            sheet.querySelector<HTMLElement>('[data-scope]')?.focus({ preventScroll: true });
-            return;
-        }
-        if (anchor.getAttribute('aria-expanded') === 'true') {
+            draw();
+        } else {
+            if (anchor.getAttribute('aria-expanded') === 'true') {
+                this.closeLifelineHistoryPopups();
+                anchor.focus();
+                return;
+            }
             this.closeLifelineHistoryPopups();
-            anchor.focus();
-            return;
+            box = document.createElement('div');
+            box.className = 'pm-lifeline-hmenu hm-menu hd-menu';
+            box.setAttribute('role', 'menu');
+            box.setAttribute('aria-label', first.head);
+            close = () => {
+                this.closeLifelineHistoryPopups();
+                anchor.setAttribute('aria-expanded', 'false');
+                if (anchor.isConnected) anchor.focus({ preventScroll: true });
+            };
+            box.innerHTML = html();
+            this.openLifelineHistoryPopup(box, anchor, (e) => {
+                if ((e.target as HTMLElement).closest('input') && e.key !== 'Escape' && e.key !== 'Tab') return;
+                this.lifelineHistoryMenuKeys(e, box);
+            }, () => {
+                if (level === start) return false;
+                level = start;
+                draw();
+                return true;
+            });
+            box.querySelector<HTMLElement>('[data-scope]:not([data-scope="back"])')?.focus();
         }
-        this.closeLifelineHistoryPopups();
-        const menu = document.createElement('div');
-        menu.className = 'pm-lifeline-hmenu hm-menu';
-        menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', head);
-        menu.innerHTML = `<div class="pm-lifeline-hmenu-head" role="presentation">${esc(head)}</div>`
-            + items.map(it => item('pm-lifeline-hmenu-item', it)).join('');
-        menu.addEventListener('click', (e) => {
+        box.addEventListener('click', (e) => {
             const row = (e.target as HTMLElement).closest<HTMLElement>('[data-scope]');
             if (!row) return;
             e.stopPropagation();
-            this.closeLifelineHistoryPopups();
-            anchor.setAttribute('aria-expanded', 'false');
-            run(row.dataset.scope ?? '');
+            act(row.dataset.scope ?? '');
         });
-        this.openLifelineHistoryPopup(menu, anchor, (e) => this.lifelineHistoryMenuKeys(e, menu));
-        menu.querySelector<HTMLElement>('[data-scope]')?.focus();
+        box.addEventListener('input', (e) => {
+            const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-menu="reason"]');
+            if (input) reason = input.value;
+        });
+        box.addEventListener('keydown', (e) => {
+            // Enter in the reason: parked without a date (the reason given).
+            if (e.key === 'Enter' && (e.target as HTMLElement).closest('[data-menu="reason"]')) {
+                e.preventDefault();
+                act('park:0');
+            }
+        });
     },
 
     historyManageRowAction(id: string, key: string): void {
         switch (id) {
             case 'first': void this.historyManageFirst(key); return;
+            case 'plan': void this.historyManagePlanRegion(key, false); return;
+            case 'planFirst': void this.historyManagePlanRegion(key, true); return;
+            case 'planPlace': this.historyManagePlaceHook('find')?.(key); return;
             case 'hideAll': void this.historyManageHideAll(key); return;
             case 'skip': void this.historyManageSkipRegion(key); return;
             case 'skipPlace': void this.historyManageSkipPlace(key); return;
@@ -1236,6 +1385,144 @@ export const historyManageMethods = uiModule({
             case 'deleteAllPlace': void this.historyDeleteAllPlace(key); return;
             default: return;
         }
+    },
+
+    // ─── Tasks of history (spec 171 §4) ─────────────────────────────────────
+
+    /** A living task of a row (a region's key or `place:<key>`) by its id, as the history has it now. */
+    historyManageTaskOf(d: Drawn, rowKey: string, id: string): HistoryTask | null {
+        const p = d.payload;
+        if (!p || !manageCan(d.env, 'tasks')) return null;
+        const own = rowKey.startsWith('place:') ? p.places[rowKey.slice('place:'.length)]?.tasks : p.regions?.[rowKey]?.tasks;
+        return own?.find(t => t.id === id) ?? null;
+    },
+
+    /** A detail's task's "⋯" (spec 171 §4): its own actions; while it runs the sentence alone. */
+    historyManageTaskItems(d: Drawn, task: HistoryTask): MenuItem[] {
+        const items = taskMenuItems(manageTaskActions(task, d.env));
+        return task.state === 'doing' ? [{ id: 'note', label: strings.history.taskRunning, sub: '', note: true }, ...items] : items;
+    },
+
+    /** A row's name for a task's sentences: the region's, or the place's (`place:<key>`). */
+    historyManageRowName(rowKey: string): string {
+        const d = this.historyManageDrawn();
+        if (rowKey.startsWith('place:')) return d?.names.place(rowKey.slice('place:'.length)) ?? rowKey.slice('place:'.length);
+        return this.historyManageRegionName(rowKey);
+    },
+
+    /**
+     * A task's action from a "⋯" or a detail's link (spec 171 §4): First / Back to its usual place / Back to the queue
+     * at once; Cancel task… confirmed ("Keep the task" · "Cancel task", the primary one not red: no data goes).
+     */
+    async historyManageTaskAction(rowKey: string, task: HistoryTask, act: 'taskNext' | 'taskDefault' | 'taskWake' | 'taskCancel'): Promise<void> {
+        if (act !== 'taskCancel') {
+            await this.historyManageTaskWrite(rowKey, task.id, act === 'taskNext' ? 'next' : act === 'taskDefault' ? 'default' : 'wake');
+            return;
+        }
+        const h = strings.history;
+        const name = this.historyManageRowName(rowKey);
+        // The way not to look for it at all is the region's (a place has its own "Don't look for" beside it).
+        const body = rowKey.startsWith('place:') ? h.cancelTaskBody(task.id, name) : `${h.cancelTaskBody(task.id, name)} ${h.cancelTaskNot}`;
+        const asked = await this.showChoice(body, h.cancelTaskTitle(task.id), [{ id: 'drop', label: h.cancelTaskGo }], undefined,
+            { cancelLabel: h.cancelTaskKeep });
+        if (asked !== 'drop') return;
+        await this.historyManageTaskWrite(rowKey, task.id, 'drop');
+    },
+
+    /**
+     * A task's write (`POST /queue/<T>`: its place, or park / drop / wake with a date and a reason): the row busy, a
+     * refusal one sentence under it (the task started meanwhile, done…), done a toast; the history read again.
+     */
+    async historyManageTaskWrite(rowKey: string, id: string, what: 'next' | 'default' | 'wake' | 'park' | 'drop', opts: TaskStateOptions = {}): Promise<boolean> {
+        const d = this.historyManageDrawn();
+        if (!d?.base || view.busy.has(rowKey)) return false;
+        const h = strings.history;
+        view.busy.add(rowKey);
+        view.notes.delete(rowKey);
+        this.renderHistoryManage();
+        const before = this.researchHeadNow(d.rid);
+        const r = what === 'next' || what === 'default' ? await setTaskOrder(d.base, id, what) : await setTaskState(d.base, id, what, opts);
+        view.busy.delete(rowKey);
+        if (!r.ok) {
+            view.notes.set(rowKey, { text: taskWriteRefusedText(r, id), tone: 'error' });
+            // The task changed meanwhile: its row as it is now.
+            if (r.errorCode.startsWith('queue.') || r.errorCode === 'history.done') void this.readBridgeHistory(d.rid);
+            this.renderHistoryManage();
+            return false;
+        }
+        if (r.head) this.researchTakeOwnWriteHead(d.rid, before ?? '', r.head, r.parent);
+        void this.readBridgeHistory(d.rid);
+        this.renderHistoryManage();
+        this.showToast(what === 'next' ? h.toastTaskNext(id) : what === 'default' ? h.toastTaskDefault(id) : what === 'wake' ? h.toastTaskWoken(id)
+            : what === 'park' ? h.toastTaskParked(id, opts.until ? d.env.formatDate(opts.until) : undefined) : h.toastTaskCancelled(id), 6000);
+        return true;
+    },
+
+    /**
+     * "Plan" / "Plan first" of a region (spec 171 §4, O-F): no confirmation, `POST /history/plan {region, first?}`;
+     * a toast with the task and Undo (`{do:'drop'}` of the task just raised — none when it lived already).
+     */
+    async historyManagePlanRegion(key: string, first: boolean): Promise<void> {
+        const d = this.historyManageDrawn();
+        if (!d?.base || view.busy.has(key)) return;
+        const h = strings.history;
+        view.busy.add(key);
+        view.notes.delete(key);
+        this.renderHistoryManage();
+        const before = this.researchHeadNow(d.rid);
+        const r = await postBridgePlan(d.base, { region: key, ...(first ? { first: true as const } : {}) }, d.features, this.historyOffCheck(d.rid, 'regions'));
+        view.busy.delete(key);
+        if (!r.ok) { this.historyManagePlanRefused(key, r); return; }
+        this.historyManageWritten(d.rid, before, r);
+        this.renderHistoryManage();
+        const name = this.historyManageRegionName(key);
+        const t = r.task;
+        if (!t) return;
+        this.showToast(h.toastPlannedRegion(name, t.id, planSessions(t.pos)), 8000, {
+            kind: 'history-plan',
+            ...(r.planned ? {
+                action: { label: h.undo, run: () => undoInToast(said => this.historyManageUnplan(t.id, said)), work: { label: strings.busy.reverting, sub: name } },
+            } : {}),
+        });
+    },
+
+    /** Undo of a plan: the task just raised cancelled (`{do:'drop'}`); its refusal said in the toast. */
+    async historyManageUnplan(id: string, said: (text: string, final?: boolean) => void): Promise<boolean> {
+        const d = this.historyManageDrawn();
+        if (!d?.base) return false;
+        const before = this.researchHeadNow(d.rid);
+        const r = await setTaskState(d.base, id, 'drop');
+        if (!r.ok) {
+            said(taskWriteRefusedText(r, id), r.errorCode === 'queue.doing');
+            void this.readBridgeHistory(d.rid);
+            return false;
+        }
+        if (r.head) this.researchTakeOwnWriteHead(d.rid, before ?? '', r.head, r.parent);
+        void this.readBridgeHistory(d.rid);
+        return true;
+    },
+
+    /**
+     * A plan refused (spec 171 §4, the research's codes): one sentence under the row — nobody lived there, no shared
+     * history, a place without its region, the task started or done meanwhile; the rest as every write's refusal.
+     */
+    historyManagePlanRefused(rowKey: string, r: HistoryWriteRefusal): void {
+        const h = strings.history;
+        const d = this.historyManageDrawn();
+        const taskId = d ? this.historyManageRowTaskId(d, rowKey) : '';
+        const text = r.code === 'nobody' ? h.errNobody : r.code === 'shared' ? h.errShared : r.code === 'unlocated' ? h.errUnlocated
+            : r.code === 'doing' ? (taskId ? h.errTaskDoing(taskId) : h.taskRunning) : r.code === 'done' ? h.errTaskDone : '';
+        if (!text) { this.historyManageRefused(rowKey, r); return; }
+        view.notes.set(rowKey, { text, tone: 'error' });
+        if (d && (r.code === 'doing' || r.code === 'done')) void this.readBridgeHistory(d.rid);
+        this.renderHistoryManage();
+    },
+
+    /** The id of a row's first living task ('' none). */
+    historyManageRowTaskId(d: Drawn, rowKey: string): string {
+        const p = d.payload;
+        const tasks = rowKey.startsWith('place:') ? p?.places[rowKey.slice('place:'.length)]?.tasks : p?.regions?.[rowKey]?.tasks;
+        return tasks?.[0]?.id ?? '';
     },
 
     // ─── Row actions (§3.3–§3.5, §5.2) ─────────────────────────────────────

@@ -689,6 +689,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         personPlacesMore: 'Więcej ›',
         personPlacesMenu: 'Miejsca osoby bez historii miejsca',
         planPlaceItem: 'Zaplanuj historię miejsca…',
+        planPlaceItemHint: 'potwierdzenie z szacunkiem kosztu',
         toastPlannedPlace: (m: string, t: string, k: number | null) => `Historia miejsca ${m} i okolic jest zaplanowana · ${t}${k ? ` · mniej więcej za ${nPl(k, 'sesję', 'sesje', 'sesji')}` : ''}.`,
         // spec 171 §7, §8: a device, an archive, a task that changed meanwhile.
         planOnComputer: 'Planować można tylko na komputerze z badaniem.',

@@ -4358,6 +4358,13 @@
             border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
         }
         .hd-menu-people { max-height: 260px; overflow-y: auto; }
+        /* spec 171 §4: "Park ›" with its reason; a refusal in an open menu; Plan's AI badge in a menu item. */
+        label.hd-menu-field { display: block; margin: 4px 0 0; padding: 4px 4px 0; border-top: 1px solid var(--divider); }
+        label.hd-menu-field > span { display: block; padding: 2px 6px 4px; font-size: 12px; color: var(--text-faint); }
+        label.hd-menu-field input.hd-menu-search { width: calc(100% - 4px); margin: 0 2px 4px; }
+        .hd-menu-note.is-err { color: var(--danger); }
+        .hm-menu .pm-lifeline-hmenu-label .research-ai-badge { margin-left: 6px; }
+        .hd-menu-sheet label.hd-menu-field { padding: 6px 12px 4px; }
         .hd-who-pop { padding: 8px 6px 6px; }
         .hd-who-title { padding: 4px 10px 6px; font-size: 13px; font-weight: 600; color: var(--text); }
         .hd-who-note { margin: 0; padding: 0 10px 6px; font-size: 12px; line-height: 1.4; color: var(--text-faint); text-wrap: pretty; }
