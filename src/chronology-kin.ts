@@ -18,7 +18,8 @@ import type { Language, StringsType } from './strings.js';
 import type { LifelinePoint } from './timeline.js';
 import { findRelationship, type KinshipTerm } from './kinship.js';
 import { shownNameOrEmpty } from './person-name.js';
-import { yearOf, ageBetween } from './dates.js';
+import { yearOf, ageReached, type AgeReached } from './dates.js';
+import { formatAge } from './card-fields.js';
 import { joinAnd } from './strings.js';
 
 /** A person's sex as the texts take it: male, female, unknown. */
@@ -130,10 +131,19 @@ export function twinNames(points: readonly LifelinePoint[], data: StromData, ext
     return new Set([...byName].filter(([, ids]) => ids.size > 1).map(([name]) => name));
 }
 
-/** A person's age at their death in full years, when both dates give it. */
-export function childAgeAtDeath(data: StromData, id: string): number | undefined {
+/**
+ * A person's age at their death as precisely as both dates allow (ageReached, as the family pages say it,
+ * spec 166 C19): exact, "about 28" of an estimated date, a range; none when the dates say nothing (">1880").
+ */
+export function deathAgeReached(data: StromData, id: string): AgeReached | undefined {
     const p = data.persons[id as PersonId];
-    return p?.deathDate ? ageBetween(p.birthDate, p.deathDate)?.years : undefined;
+    return p?.deathDate && yearOf(p.birthDate) !== null ? ageReached(p.birthDate, p.deathDate) ?? undefined : undefined;
+}
+
+/** A person's age at their death in full years, when both dates give it exactly. */
+export function childAgeAtDeath(data: StromData, id: string): number | undefined {
+    const a = deathAgeReached(data, id);
+    return a?.kind === 'exact' ? a.years : undefined;
 }
 
 /** How a surface writes a kin row: its language and texts, escaping and the name's link. */
@@ -185,8 +195,9 @@ function afterName(k: KinRowCtx, id: string | undefined, withAge: boolean): stri
     if (!p) return '';
     const pm = k.S.personModal;
     const year = k.twins.has(shownNameOrEmpty(p)) ? yearOf(p.birthDate) : null;
-    const age = withAge ? childAgeAtDeath(k.data, id) : undefined;
-    const ageText = age !== undefined ? pm.kinAge(age) : undefined;
+    const age = withAge ? deathAgeReached(k.data, id) : undefined;
+    // "(2 roky)" of exact dates, "(asi 28)" / "(etwa 28)" of an estimated one, as the family pages and the card say it.
+    const ageText = !age ? undefined : age.kind === 'exact' ? pm.kinAge(age.years) : formatAge(age, k.S.card);
     const text = year !== null ? pm.kinTwin(year, ageText) : ageText !== undefined ? `(${ageText})` : '';
     return text ? ` <span class="ev-rel">${k.esc(text)}</span>` : '';
 }

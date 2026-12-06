@@ -138,6 +138,27 @@ describe('kinWordFor (spec 164 §12)', () => {
         expect(childAgeAtDeath(DATA, 'kid')).toBe(0);
         expect(childAgeAtDeath(DATA, 'dau')).toBeUndefined();
     });
+
+    it('an uncertain death: "(asi 28)" / "(etwa 28)" of an estimate as the family pages say it, none of a bound (1206)', () => {
+        const data = structuredClone(DATA);
+        const dau = data.persons['dau' as PersonId];
+        const at = (died: string, lang: Language): string => {
+            dau.deathDate = died;
+            const life = computePersonLifeline(data, 'x', { childEvents: true });
+            const pt = life.find(p => p.kind === 'childEvent' && p.relatedId === 'dau' && p.childEvent === 'death');
+            if (!pt) throw new Error('no death row');
+            return plain(kinPointHtml({ ...ctx(lang, life), data }, pt)!);
+        };
+        expect(at('~1891', 'cs')).toContain('Hvězdoslava Lísková (asi 28)');
+        expect(at('~1891', 'de')).toContain('Hvězdoslava Lísková (etwa 28)');
+        expect(at('~1891', 'en')).toContain('Hvězdoslava Lísková (about 28)');
+        // "After 1891" says no age (the dates give none), never a plain "(28 let)".
+        expect(at('>1891', 'cs')).not.toMatch(/\(\d|let\)/);
+        expect(at('1891', 'cs')).toContain('Hvězdoslava Lísková (28 let)');
+        expect(childAgeAtDeath(data, 'dau')).toBe(28);
+        dau.deathDate = '~1891';
+        expect(childAgeAtDeath(data, 'dau')).toBeUndefined();
+    });
 });
 
 describe('twinNames', () => {
