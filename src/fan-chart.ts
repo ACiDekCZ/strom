@@ -492,6 +492,8 @@ export interface FanSvgOptions {
      * fit, or names alone (one pixel larger).
      */
     content?: FanContent;
+    /** An output's fan (the person page): a date that is a year alone reads as the years do, "~1775" (1206). */
+    shortDates?: boolean;
     /**
      * Portraits (spec 118 §6, K2.7–K2.8) in the focus disc and any sector
      * where one is at least `portraitMinPx` across and the sector's text says
@@ -888,7 +890,7 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
             kek = k.svg;
             const lopts = {
                 base: fanBaseSize(sizes, 'anc', s.generation) + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop,
-                protect: prot, repeat: rep, content, measure, floor: opts.textFloor,
+                protect: prot, repeat: rep, content, measure, floor: opts.textFloor, shortDates: !!opts.shortDates,
             };
             // The text comes first (K2.8): a portrait only where the label says beside it
             // just what it says without one; else the sector as without portraits.
@@ -977,7 +979,7 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
                 // A thinner ring than the ancestors': its whole width before nothing (157 P1).
                 const lopts = {
                     base: fanBaseSize(sizes, 'desc', s.depth) + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop,
-                    protect: prot, repeat: rep, content, measure, floor: opts.textFloor, wholeRing: true,
+                    protect: prot, repeat: rep, content, measure, floor: opts.textFloor, wholeRing: true, shortDates: !!opts.shortDates,
                 };
                 const fit = fitFanSectorLabel(p, s, ppu, lopts);
                 const pfit = por && fit ? fitFanSectorLabel(p, s, ppu, lopts, por.box) : null;
@@ -1009,7 +1011,7 @@ export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
             curved: false, anchor: 0, aspan: 0, upper: false, mid: 0, rc: 0,
             len: FOCUS_R * len * ppu - 6, cross: FOCUS_R * cross * ppu - (back ? 14 : 0),
         });
-        const fopts = { base: sizes.focus + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop, protect: fprot, content, measure };
+        const fopts = { base: sizes.focus + namesBoost, min: sizes.min, yearsDrop: sizes.yearsDrop, protect: fprot, content, measure, shortDates: !!opts.shortDates };
         // The portrait (spec 118 §6) in the disc's upper part, the text below it — while the text
         // keeps step 6 or better; else the disc as without it.
         const fph = opts.portrait && !fprot ? opts.portrait(f) : null;

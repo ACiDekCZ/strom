@@ -2264,7 +2264,7 @@ export function personPageFanSvg(page: PersonPageData, opts: PersonPageOptions, 
     try {
         // Inline SVG in HTML needs no namespace; the file then names no address but its links.
         return buildFanSvg(model, {
-            esc, editable: false, addParentLabel: '', colorMode: look.mode, embedStyles: opts.mode !== 'app',
+            esc, editable: false, addParentLabel: '', colorMode: look.mode, embedStyles: opts.mode !== 'app', shortDates: true,
             ...(look.mode === 'rod' ? { rodColors: look.rods } : {}),
             uid: personPageFanUid(page), ppu, sizes: fanScreenSizes(!!view.phone),
             relTypeLabel: t => S.parentRelType[t],

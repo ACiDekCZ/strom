@@ -203,6 +203,16 @@ describe('dates', () => {
         expect(fanYears(person({ birthDate: undefined }))).toBe('† 1821');
         expect(fanFullDates(person({ birthDate: undefined, deathDate: undefined }))).toBe('');
     });
+
+    it('an output\'s full dates write a year alone as the years do: "~1775–1840", not "kolem 1775 – 1840" (1206)', () => {
+        setLanguage('cs');
+        expect(fanFullDates(person({ birthDate: '~1775', deathDate: '1840' }))).toBe('kolem 1775 – 1840');
+        expect(fanFullDates(person({ birthDate: '~1775', deathDate: '1840' }), true)).toBe('~1775–1840');
+        expect(fanFullDates(person({ birthDate: '1802..1804', deathDate: '<1850' }), true)).toBe('1802–1804 – <1850');
+        // A whole date stays whole, a year beside it short.
+        expect(fanFullDates(person({ birthDate: '~1775', deathDate: '1840-03-01' }), true)).toBe('~1775 – 1. 3. 1840');
+        setLanguage('en');
+    });
 });
 
 describe('measure', () => {

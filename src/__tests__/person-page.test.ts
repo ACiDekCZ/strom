@@ -571,6 +571,10 @@ describe('family', () => {
         const de = body(d, { lang: 'de' });
         expect(de).toContain('<span class="pp-ft-years" title="~1798–1890">~1798–1890</span>');
         expect(withoutFan(de)).not.toMatch(/pp-ft-years[^>]*>um /);
+        // The ancestors' fan as well: no "um 1798" in its sectors, the years as every output writes them.
+        const fan = de.slice(de.indexOf('pp-sec--ancestors'));
+        expect(fan).toContain('fan-years');
+        expect(fan).not.toMatch(/class="fan-years"[^>]*>(<textPath[^>]*>)?[^<]*\bum /);
     });
     it('siblings over three and the grandchildren are folded rows of chips', () => {
         const d = fiskTree();
@@ -2067,10 +2071,14 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
 
     it('the fan speaks the page language, not the interface one', () => {
         const d = fiskTree();
-        d.persons['otec' as PersonId].birthDate = '~1830';
+        d.persons['otec' as PersonId].birthDate = '1830-05-04';
         const html = anc(body(d, { lang: 'de' }));
-        expect(html).toContain('um 1830');
-        expect(anc(body(d))).toContain('kolem 1830');
+        expect(html).toContain('4.5.1830');
+        expect(anc(body(d))).toContain('4. 5. 1830');
+        // A year alone is written as every output writes it (1206), in either language.
+        d.persons['otec' as PersonId].birthDate = '~1830';
+        expect(anc(body(d, { lang: 'de' }))).toContain('~1830');
+        expect(anc(body(d, { lang: 'de' }))).not.toContain('um 1830');
     });
 });
 
