@@ -149,8 +149,9 @@ function makeUi(): Ui {
         showToast: vi.fn(),
         portraitIntoPersonModal: vi.fn(async () => {}),
         dropImageWait: () => {},
-        researchStartUrl: () => 'strom://start',
-        researchSyncActionMark: () => 'terminal',
+        // The mark "Research off" as its slot (spec 172 §9, M4): drawn by research-live-ui, a stand-in here.
+        researchLiveBadgeSlotHtml: vi.fn((treeId: string, why: string) =>
+            `<span class="research-live research-live--badge" data-research-live="${treeId}" data-why="${why}"><button type="button" class="rs-mark">Výzkum vypnutý · Zapnout</button></span>`),
         researchSyncAction: vi.fn(),
         researchNoteMenuWrittenSeen: () => {},
         exportReminderClosed: () => {},
@@ -356,18 +357,24 @@ describe('portraitPickerModel', () => {
 });
 
 describe('the research and its bridge (§4)', () => {
-    it('bridge down: the tree photos and the sentence with the count and Start research', () => {
+    it('bridge down: the tree photos, the sentence with the count and under it the mark "Research off" (spec 172 M4)', () => {
         ui.openPortraitPicker(jan, anchorButton(), { where: 'dialog' });
         expect(tiles()).toHaveLength(2);
         const note = popover()!.querySelector('.portrait-pick-note')!;
         expect(note.getAttribute('role')).toBe('note');
-        expect(note.textContent).toContain('Fotky z výzkumu (3) jsou dostupné, když výzkum běží.');
-        const start = note.querySelector('[data-pick-act="start"]')!;
-        // The label with the terminal mark of its group (the research opens its terminal).
-        expect(start.textContent).toBe('Spustit výzkum, otevře se ve výzkumu');
-        expect(start.querySelector('.research-open-mark')).not.toBeNull();
-        click(note.querySelector('[data-pick-act="start"]')!);
-        expect(ui.researchSyncAction).toHaveBeenCalledWith('startResearch');
+        expect(note.textContent).toBe('Fotky z výzkumu (3) jsou dostupné, když výzkum běží.');
+        // No "Start research" of its own: the one mark, with the place's sentence.
+        expect(popover()!.querySelector('[data-pick-act="start"]')).toBeNull();
+        // Under the sentence, not inside it.
+        expect(note.querySelector('.research-live--badge')).toBeNull();
+        const holder = popover()!.querySelector('.portrait-pick-badge')!;
+        expect(holder).not.toBeNull();
+        const badge = holder.querySelector('.research-live--badge') as HTMLElement;
+        expect(badge).not.toBeNull();
+        expect(badge.dataset.researchLive).toBe(TREE);
+        expect(badge.dataset.why).toBe('Fotky z výzkumu jsou dostupné, až výzkum poběží.');
+        click(badge.querySelector('button')!);
+        expect(ui.researchSyncAction).not.toHaveBeenCalled();
     });
 
     it('bridge up: all five photos by date, no sentence; the bridge going away while open redraws', () => {
@@ -477,11 +484,13 @@ describe('the research and its bridge (§4)', () => {
 describe('portraitPickerHtml', () => {
     it('in English: From the computer…, the count in the header', () => {
         setLanguage('en');
-        const html = portraitPickerHtml({ sheet: false, touch: false, model: { shown: [], researchOnly: 2 }, busy: null, failed: null, start: null });
+        const html = portraitPickerHtml({ sheet: false, touch: false, model: { shown: [], researchOnly: 2 }, busy: null, failed: null, badge: '' });
         expect(html).toContain('Portrait from a photo');
         expect(html).toContain('From the computer…');
         expect(html).toContain('Photos from the research (2) are available while the research runs.');
         expect(html).not.toContain('data-pick-act="start"');
+        expect(html).not.toContain('portrait-pick-badge');
+        expect(strings.portrait.researchOffWhy).toBe('Photos from the research are available once the research runs.');
         expect(strings.portrait.others(3)).toBe('and 3 more');
     });
 });

@@ -27,8 +27,7 @@ import { isCoarsePointer } from './bottom-sheet.js';
 import { setTileState, tileFailedHtml, waitingTileHtml } from './image-slot.js';
 import { busySpinHtml } from './busy.js';
 import { uiModule } from './module.js';
-import { researchActionLabel } from './research-open-mark.js';
-import type { ResearchActionMark } from '../research-link.js';
+import { onResearchCameUp } from './research-came-up.js';
 
 /** Where the picker was opened: the person dialog (the portrait waits for Save) or the person page (written at once). */
 export type PortraitPickWhere = 'dialog' | 'page';
@@ -63,6 +62,13 @@ interface PickerState {
 let picker: PickerState | null = null;
 let pickSeq = 0;
 
+// Spec 172 §2: switched on from the mark in an open picker, the research's photos come in without opening it again.
+onResearchCameUp(function () {
+    if (!picker) return;
+    this.renderPortraitPicker();
+    void this.refreshPersonMaterials(picker.personId);
+});
+
 function esc(text: string): string {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
@@ -80,8 +86,8 @@ export interface PortraitPickerView {
     model: PortraitPickerModel;
     busy: string | null;
     failed: string | null;
-    /** The "Start research" link's mark (drawn with its label), null: no link. */
-    start: ResearchActionMark | null;
+    /** The mark "Research off" under the research's sentence (its slot as HTML), '': none (spec 172 §9, M4). */
+    badge: string;
     thumbs?: { urlOf(sha: string, px: number): string | null; isWaiting(sha: string, px: number): boolean };
     px?: number;
 }
@@ -134,7 +140,8 @@ export function portraitPickerHtml(v: PortraitPickerView): string {
         : `<div class="portrait-pick-head"><span class="portrait-pick-title">${esc(p.pickTitle)}</span><span class="portrait-pick-count">${n || ''}</span></div>`;
     const grid = n ? `<div class="portrait-pick-grid">${v.model.shown.map((c, i) => tileHtml(c, v, i === 0)).join('')}</div>` : '';
     const note = v.model.researchOnly > 0
-        ? `<p class="portrait-pick-note" role="note">${esc(p.researchDown(v.model.researchOnly))}${v.start ? ` <button type="button" class="link-button portrait-pick-start" data-pick-act="start">${researchActionLabel(strings.sync.startResearch, v.start)}</button>` : ''}</p>`
+        ? `<p class="portrait-pick-note" role="note">${esc(p.researchDown(v.model.researchOnly))}</p>`
+            + (v.badge ? `<div class="portrait-pick-badge">${v.badge}</div>` : '')
         : '';
     let status = '';
     if (v.busy) status = `<p class="portrait-pick-status busy-st" role="status">${busySpinHtml(12)} ${esc(p.pickLoading)}</p>`;
@@ -361,18 +368,23 @@ export const portraitPickerMethods = uiModule({
         }
         // The focus stays on the same tile or button.
         const active = document.activeElement as HTMLElement | null;
-        const focusKey = active && st.host.contains(active) ? (active.dataset?.key ? `k:${active.dataset.key}` : active.dataset?.pickAct ? `a:${active.dataset.pickAct}` : '') : '';
+        const focusKey = active && st.host.contains(active)
+            ? (active.dataset?.key ? `k:${active.dataset.key}` : active.dataset?.pickAct ? `a:${active.dataset.pickAct}` : active.closest('.portrait-pick-badge') ? 'b:' : '')
+            : '';
         const mc = this.materialsContext();
         const queue = materialThumbs();
         const px = thumbPx();
         const computer = mc?.env.onComputer ?? !isCoarsePointer();
+        // The research's photos wait for it: the mark "Research off · Switch on" under the sentence (spec 172 §9, M4);
+        // its slot hides itself while there is nothing to say and follows each answer of the bridge.
+        const treeId = mc?.treeId ?? DataManager.getCurrentTreeId() ?? '';
         st.host.innerHTML = portraitPickerHtml({
             sheet: st.kind === 'sheet',
             touch: !computer,
             model,
             busy: st.busy,
             failed: st.failed,
-            start: computer && model.researchOnly > 0 && this.researchStartUrl() ? this.researchSyncActionMark('startResearch') : null,
+            badge: model.researchOnly > 0 && treeId ? this.researchLiveBadgeSlotHtml(treeId, strings.portrait.researchOffWhy) : '',
             thumbs: queue,
             px,
         });
@@ -400,7 +412,8 @@ export const portraitPickerMethods = uiModule({
             }
         }
         if (focusKey) {
-            const sel = focusKey.startsWith('k:') ? `.portrait-pick-tile[data-key="${focusKey.slice(2)}"]` : `[data-pick-act="${focusKey.slice(2)}"]`;
+            const sel = focusKey.startsWith('k:') ? `.portrait-pick-tile[data-key="${focusKey.slice(2)}"]`
+                : focusKey === 'b:' ? '.portrait-pick-badge button:not([tabindex="-1"])' : `[data-pick-act="${focusKey.slice(2)}"]`;
             const again = st.host.querySelector<HTMLElement>(sel);
             if (again) {
                 st.host.querySelectorAll<HTMLElement>('.portrait-pick-tile').forEach(t => t.setAttribute('tabindex', t === again ? '0' : '-1'));
@@ -418,10 +431,6 @@ export const portraitPickerMethods = uiModule({
         const act = target.closest<HTMLElement>('[data-pick-act]')?.dataset.pickAct;
         if (act === 'file') {
             this.portraitPickFile(st.personId, st.where);
-            return;
-        }
-        if (act === 'start') {
-            this.researchSyncAction('startResearch');
             return;
         }
         if (act === 'retry') {

@@ -74,6 +74,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         others: (n: number) => `i jeszcze ${n}`,
         alsoIn: (names: string) => `Na zdjęciu także: ${names}`,
         researchDown: (n: number) => `Zdjęcia z badania (${n}) są dostępne, gdy badanie działa.`,
+        researchOffWhy: 'Zdjęcia z badania są dostępne, gdy badanie będzie działać.',
         pickLoading: 'Wczytywanie zdjęcia z badania…',
         pickFailed: 'Nie udało się wczytać zdjęcia.',
     },

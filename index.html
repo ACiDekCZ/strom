@@ -1129,6 +1129,14 @@
         .research-live--badge.is-inline { margin-left: 8px; vertical-align: middle; }
         .research-live--badge.is-end { margin-left: auto; }
         .modal .buttons > .research-live--badge.is-foot { margin-right: auto; }
+        /* Phones: the footer stacks reversed; the mark goes above the buttons, at the left (spec 172 §9). */
+        @media (max-width: 640px) {
+            .modal .buttons > .research-live--badge.is-foot { order: 1; align-self: flex-start; margin: 0; }
+        }
+        /* "Portrait from a photo": the mark under the sentence on the research's photos (spec 172 §9, M4). */
+        .portrait-pick-badge { padding: 0 12px 8px; }
+        .portrait-pick-badge:has(> .research-live--badge[hidden]) { display: none; }
+        .portrait-pick-sheet .portrait-pick-badge { padding: 0 14px 12px; }
         /* History (spec 172 §6): the mark at the end of the manager's heading, after the tree's name (the name gives way);
            on the card after the state's sentence, and at the right end of the row of the person's places. */
         .hm-heading > .research-live--badge { flex: none; margin-left: 0; }

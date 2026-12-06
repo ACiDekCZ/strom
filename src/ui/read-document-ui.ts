@@ -50,6 +50,7 @@ import { gedcomTagEventType } from '../ged-parser.js';
 import { formatBytesShort } from './originals-ui.js';
 import { bridgeFailure, researchHere } from './research-ui.js';
 import { onBridgeStatus } from './research-sync-ui.js';
+import { onResearchCameUp } from './research-came-up.js';
 import { uiModule } from './module.js';
 import { helpMark } from './help-mark.js';
 import { activatedElement, busyToast, runBusy } from './busy.js';
@@ -263,6 +264,11 @@ const resultsFirst = new Set<string>();
 let listening = false;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let tickTimer: ReturnType<typeof setInterval> | null = null;
+
+// Spec 172 §2, §9: switched on from the mark in the open dialog, "Read" comes back (the pages, fields and focus stay).
+onResearchCameUp(function () {
+    if (st && document.getElementById(DIALOG_ID) && (st.phase === 'input' || st.phase === 'error')) this.refreshReadGate();
+});
 let pasteHandler: ((e: ClipboardEvent) => void) | null = null;
 /** What the menu, the panel strip and the button last showed of the readings (redrawn when it changes). */
 let drawnKey = '';
@@ -934,6 +940,10 @@ export const readDocumentMethods = uiModule({
         const under = Array.from(document.querySelectorAll<HTMLElement>('.modal-overlay.active'))
             .reduce((max, el) => Math.max(max, Number(getComputedStyle(el).zIndex) || 0), 0);
         if (under > 200) overlay.style.zIndex = String(under + 1);
+        // The research went off or came back (its mark in the footer changed, spec 172 §9): the input's gate again.
+        overlay.addEventListener('researchbadgechange', () => {
+            if (st && (st.phase === 'input' || st.phase === 'error')) this.refreshReadGate();
+        });
         document.body.appendChild(overlay);
         this.pushDialog(DIALOG_ID);
         pasteHandler = (e: ClipboardEvent) => {
@@ -1140,6 +1150,31 @@ export const readDocumentMethods = uiModule({
         return null;
     },
 
+    /**
+     * The research is off and its mark says so (spec 172 §9): the input stays with its pages, "Read" waits,
+     * the mark in the footer instead of the state "Research isn't running" (that state only after a send).
+     */
+    readOffNow(): boolean {
+        const link = this.researchOriginalsLink();
+        return !!link && this.readInputGate() === 'down' && !!this.researchLiveBadgeState(link.treeId);
+    },
+
+    /** The footer as the research is now (off: the mark and "Read" waiting; on again: "Read" back), only when that changed. */
+    readSyncOffFoot(): void {
+        const foot = document.querySelector<HTMLElement>(`#${DIALOG_ID} .read-footer`);
+        if (!foot || st?.phase !== 'input') return;
+        const off = this.readOffNow();
+        if (off === !!foot.querySelector('[data-act="read"][data-off]')) return;
+        const active = document.activeElement as HTMLElement | null;
+        const focusAct = active && foot.contains(active) ? active.dataset.act ?? '' : '';
+        // The mark's slot itself stays (its focus; switched on from it, its place reserved: nothing jumps).
+        const slot = foot.querySelector<HTMLElement>(':scope > .research-live--badge');
+        foot.innerHTML = this.readInputFootHtml();
+        const fresh = foot.querySelector<HTMLElement>(':scope > .research-live--badge');
+        if (slot && fresh) fresh.replaceWith(slot);
+        if (focusAct) foot.querySelector<HTMLElement>(`[data-act="${focusAct}"]`)?.focus();
+    },
+
     /** After a status with the input or an error shown: its gate again (a bridge back, a research updated). */
     refreshReadGate(): void {
         if (!st) return;
@@ -1156,7 +1191,9 @@ export const readDocumentMethods = uiModule({
             return;
         }
         if (st.phase === 'error' && st.error && ['down', 'not-ready', 'older'].includes(st.error.kind)) {
-            if (!this.readInputGate()) {
+            // Nothing sent yet and the research off with its mark: back to the input with the mark (spec 172 §9).
+            const offMarked = st.error.kind === 'down' && !st.error.failure && !st.readId && this.readOffNow();
+            if (!this.readInputGate() || offMarked) {
                 st.phase = 'input';
                 st.error = null;
                 this.renderReadDialog();
@@ -1165,12 +1202,13 @@ export const readDocumentMethods = uiModule({
         }
         if (st.phase === 'input') {
             const gate = this.readInputGate();
-            if (gate) {
+            if (gate && !(gate === 'down' && this.readOffNow())) {
                 st.phase = 'error';
                 st.error = { kind: gate };
                 this.renderReadDialog();
                 return;
             }
+            this.readSyncOffFoot();
             // The research's offer of agents changed (an agent ready again, a model added): who reads drawn again.
             const choices = this.readChoicesNow();
             if ((choices ? JSON.stringify(choices) : '') !== st.choicesKey) {
@@ -1187,7 +1225,7 @@ export const readDocumentMethods = uiModule({
         if (!overlay || !st) return;
         if (st.phase === 'input') {
             const gate = this.readInputGate();
-            if (gate) { st.phase = 'error'; st.error = { kind: gate }; }
+            if (gate && !(gate === 'down' && this.readOffNow())) { st.phase = 'error'; st.error = { kind: gate }; }
         }
         st.picker?.destroy();
         st.picker = null;
@@ -1542,10 +1580,15 @@ export const readDocumentMethods = uiModule({
             ? `<strong>${esc(sum)}</strong>${usual !== null ? ` ${esc(t.usual(usual))}` : ''}${refused ? ` · ${esc(t.refusedNotSent)}` : ''}`
             : '';
         const down = held ? `<span class="read-foot-down">${esc(t.downFoot)}</span>` : '';
+        // The research off (spec 172 §9): its mark first in the footer, "Read" waits for it. The slot is always
+        // there (hidden while there is nothing to say): its change of state tells the dialog (researchbadgechange).
+        const link = this.researchOriginalsLink();
+        const off = !!link && this.readOffNow();
+        const badge = link ? this.researchLiveBadgeSlotHtml(link.treeId, t.researchOffWhy, { foot: true }) : '';
         return `
-                <div class="batch-foot-note" id="read-foot-note">${note}${down}</div>
+                ${badge}<div class="batch-foot-note" id="read-foot-note">${note}${down}</div>
                 <button type="button" class="secondary" data-act="close">${esc(t.close)}</button>
-                <button type="button" class="primary" data-act="read"${taken === 0 || s.busy || held ? ' disabled' : ''}>${researchBridgeAgentLabel(again ? t.readAgain : t.read)}</button>`;
+                <button type="button" class="primary" data-act="read"${taken === 0 || s.busy || held || off ? ' disabled' : ''}${off ? ' data-off="1"' : ''}>${researchBridgeAgentLabel(again ? t.readAgain : t.read)}</button>`;
     },
 
     /** The reading as the bridge listed it last (null: not listed). */

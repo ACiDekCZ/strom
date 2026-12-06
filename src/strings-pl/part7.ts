@@ -1130,6 +1130,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         insertOther: 'Wstaw inne zdjęcie',
         notRunning: 'Badanie teraz nie działa.',
         notRunningSub: 'Wstawione strony zostaną tutaj, dopóki okno jest otwarte.',
+        researchOffWhy: 'Dokument można wysłać do badania, gdy będzie działać.',
         addMaterials: 'Dodaj do materiałów',
         notReady: (reason: string) => `Teraz niemożliwe: ${reason}.`,
         older: 'Odczyt wymaga nowszej wersji badania.',
