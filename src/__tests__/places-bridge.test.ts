@@ -240,6 +240,10 @@ describe('who may ask the research', () => {
         expect(placesResearchAccess(env)).toBe('elsewhere');
         // A phone stays a phone, address or not.
         expect(placesResearchAccess({ ...env, bridgeStored: true, phoneLayout: true })).toBe('phone');
+        // A narrow window of the computer with the research (spec 172, question 3): off, as its mark says.
+        expect(placesResearchAccess({ ...env, bridgeStored: true, phoneLayout: true, researchHere: true })).toBe('off');
+        expect(placesResearchAccess({ ...env, bridgeStored: false, phoneLayout: true, researchHere: true })).toBe('phone');
+        expect(placesResearchAccess({ ...env, bridgeLocal: true, bridgeStored: true, phoneLayout: true, researchHere: true })).toBe('phone');
         // Running: ok, whatever is stored.
         expect(placesResearchAccess({ ...env, bridgeLocal: true, bridgeStored: true })).toBe('ok');
     });

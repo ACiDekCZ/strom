@@ -122,6 +122,18 @@ test.describe('Research off: the tree check', () => {
         await expect(group.locator('.vq-group-badge .research-live--badge button.rs-mark')).toHaveAttribute('title', VERDICTS_WHY);
         await expect(group.locator('.vq-group-head .research-live--badge')).toHaveCount(0);
         await expect(group.locator('.vq-group-note')).toHaveCount(0);
+        // On touch the mark's 32 px target keeps clear of the group's head (spec 172, question 13).
+        const touchPad = await page.evaluate(() => {
+            for (const sheet of Array.from(document.styleSheets)) {
+                for (const rule of Array.from(sheet.cssRules)) {
+                    if (!(rule instanceof CSSMediaRule) || rule.conditionText !== '(pointer: coarse)') continue;
+                    const hit = Array.from(rule.cssRules).find(r => r instanceof CSSStyleRule && r.selectorText === '.vq-group-badge');
+                    if (hit) return (hit as CSSStyleRule).style.paddingTop;
+                }
+            }
+            return null;
+        });
+        expect(touchPad).toBe('4px');
         expect(asked).toEqual([]);
         expect(b.duplicates!.asks).toEqual([]);
 

@@ -1159,6 +1159,8 @@
         .kst-ai-off :is(.kst-fd-what, .kst-fd-fix, .kst-grp-t) { color: var(--text-faint); }
         .kst-ai-off .tov-dot { opacity: .45; }
         .vq-group-badge { padding: 0 0 8px 40px; }
+        /* On touch the mark's 32 px target would reach 6 px into the group's head (spec 172, question 13). */
+        @media (pointer: coarse) { .vq-group-badge { padding-top: 4px; } }
         @media (max-width: 640px) {
             #tree-health-modal .stv-titlebar > .research-live--badge { order: 4; flex: 1 0 100%; }
         }

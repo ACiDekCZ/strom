@@ -92,6 +92,37 @@ test.describe('Research off: Read a document', () => {
         await expect(dialog(page).locator('.read-error')).toHaveCount(0);
     });
 
+    test('off from the start: the menu item offered, the dialog opens with the mark and takes pages; switched on, "Read" back', async ({ page }) => {
+        // The research off before this page asked it (spec 172, question 22): no live status, only what it took last.
+        const accepts = { sync: { auto: 'off' }, sources: true, verified: true, media: { max: 500 * 1024 * 1024, region: true }, read: readAccepts() };
+        const b = await fakeBridge(page, { accepts, features: ['read.now', ...LIVE], read: fakeRead(), live: { idleMinutes: 0, writes: [] } });
+        b.down = true;
+        await openResearch(page, { media: true });
+        await page.evaluate(({ uuid, base, accepts }) => {
+            localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts }));
+        }, { uuid: UUID, base: BRIDGE, accepts });
+        await poll(page);
+        await openResearchMenu(page, { expandMore: true });
+        const item = page.locator('#research-item-read');
+        await expect(item).toBeEnabled();
+        await expect(item).not.toHaveClass(/disabled/);
+        await item.click();
+        await expect(dialog(page)).toBeVisible();
+        await expect(dialog(page).locator('.read-dialog')).toHaveAttribute('data-phase', 'input');
+        // Not asked in this page yet: the mark as for a research whose switch-on is not known ("How to switch on").
+        await expect(footMark(page).getByRole('button')).toHaveText(/^Research off·/);
+        await expect(dialog(page).locator('.read-error')).toHaveCount(0);
+        await expect(readBtn(page)).toBeDisabled();
+        await addPage(page, 'zapis.jpg', 1);
+        await expect(readBtn(page)).toBeDisabled();
+
+        // Switched on elsewhere: "Read" comes back in the open dialog, its page kept.
+        b.down = false;
+        await poll(page);
+        await expect(readBtn(page)).toBeEnabled({ timeout: 15_000 });
+        await expect(dialog(page).locator('.read-page')).toHaveCount(1);
+    });
+
     test('the research running: no mark in the footer, "Read" ready', async ({ page }) => {
         await readSetup(page);
         await openRead(page);

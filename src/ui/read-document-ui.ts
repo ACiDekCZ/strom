@@ -630,6 +630,20 @@ export const readDocumentMethods = uiModule({
         return this.researchStatusOf(link.researchId)?.accepts?.read ?? null;
     },
 
+    /**
+     * The research that reads is off on this computer and its mark says so (spec 172 §9, question 22): Read a
+     * document is still offered (no live status to ask), its dialog opens with the mark in the footer and
+     * "Read" waiting; pages go in beforehand.
+     */
+    readOffOffered(): boolean {
+        this.ensureReadListener();
+        const link = this.researchOriginalsLink();
+        if (!link || !researchHere() || bridgeFailure(null) === 'safari') return false;
+        if (!researchDeviceAllows('read-document')) return false;
+        if (this.activeResearchArchive() || this.activeResearchAgentAway() || this.activeResearchDemo()) return false;
+        return !!this.researchAcceptsOf(link.researchId)?.read && this.readOffNow();
+    },
+
     /** Reading can start now (no other reading running). */
     readDocumentReady(): boolean {
         const accepts = this.readDocumentAccepts();
@@ -667,26 +681,31 @@ export const readDocumentMethods = uiModule({
     /**
      * The research menu's item, or null (not offered). Running: its state and a
      * dot; done and not opened: "Document read"; not ready: inactive with the
-     * reason and a separate "Open research" (its mark).
+     * reason and a separate "Open research" (its mark); the research off here
+     * with its mark: offered, the dialog opens with the mark (spec 172 §9).
      */
     readMenuEntry(): { label: string; sub: string; ai: boolean; disabled: boolean; dot: boolean; link?: { label: string; method: string; mark: ResearchActionMark } } | null {
         const accepts = this.readDocumentAccepts();
-        if (!accepts) return null;
         const t = strings.read;
-        const running = this.readRunningNow();
-        if (running) {
-            const sub = running.state === 'queued' ? t.menuQueued : t.menuRunningSub(running.done, running.readers, this.readOtherAgents(running));
-            return { label: t.menuRunning, sub, ai: false, disabled: false, dot: true };
-        }
-        const unopened = this.readUnopenedNow();
-        if (unopened?.state === 'done') {
-            const what = [docLabel(results.get(unopened.id)), this.readOtherAgents(unopened)].filter(Boolean).join(' · ');
-            return { label: t.menuDone, sub: t.menuDoneSub(what), ai: false, disabled: false, dot: false };
-        }
-        if (unopened) return { label: t.menuUnreadable, sub: t.menuUnreadableSub, ai: false, disabled: false, dot: false };
-        if (!accepts.ready) {
-            return { label: t.menu, sub: t.menuNotNow(whyReason(accepts)), ai: true, disabled: true, dot: false,
-                link: { label: t.openResearch, method: 'researchActionOpen', mark: researchLinkMark('open') } };
+        // The research off here (spec 172, question 22): offered as when it is ready, its dialog opens with the mark
+        // and takes pages beforehand.
+        if (!accepts && !this.readOffOffered()) return null;
+        if (accepts) {
+            const running = this.readRunningNow();
+            if (running) {
+                const sub = running.state === 'queued' ? t.menuQueued : t.menuRunningSub(running.done, running.readers, this.readOtherAgents(running));
+                return { label: t.menuRunning, sub, ai: false, disabled: false, dot: true };
+            }
+            const unopened = this.readUnopenedNow();
+            if (unopened?.state === 'done') {
+                const what = [docLabel(results.get(unopened.id)), this.readOtherAgents(unopened)].filter(Boolean).join(' · ');
+                return { label: t.menuDone, sub: t.menuDoneSub(what), ai: false, disabled: false, dot: false };
+            }
+            if (unopened) return { label: t.menuUnreadable, sub: t.menuUnreadableSub, ai: false, disabled: false, dot: false };
+            if (!accepts.ready) {
+                return { label: t.menu, sub: t.menuNotNow(whyReason(accepts)), ai: true, disabled: true, dot: false,
+                    link: { label: t.openResearch, method: 'researchActionOpen', mark: researchLinkMark('open') } };
+            }
         }
         return { label: t.menu, sub: t.menuSub, ai: true, disabled: false, dot: false };
     },
@@ -922,7 +941,7 @@ export const readDocumentMethods = uiModule({
             // Not listed live any more (an older reading of the history): as the history said it.
             ? this.readsOfResearch(link.researchId).find(r => r.id === readId) ?? (opts.read?.id === readId ? opts.read : null)
             : opts.files?.length || opts.personId || opts.again ? null : this.readRunningNow() ?? this.readUnopenedNow();
-        if (!target && !readId && !this.readDocumentAccepts()) return;
+        if (!target && !readId && !this.readDocumentAccepts() && !this.readOffOffered()) return;
         st = {
             phase: 'input', pages: [], personId: opts.personId ?? '', note: '', readers: storedReaders(), readId: '',
             sending: null, sawChecking: false, startedAt: Date.now(), error: null, result: results.get(readId) ?? null,

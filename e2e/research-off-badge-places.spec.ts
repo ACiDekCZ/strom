@@ -180,3 +180,22 @@ test.describe('Research off: Places and the map', () => {
         await expect(page.locator('#places-modal')).toBeHidden();
     });
 });
+
+test.describe('Research off: Places in a narrow window of the computer', () => {
+    test.use({ viewport: { width: 600, height: 900 } });
+
+    test('≤ 640 px with the research here: the mark says it, no "on the computer" at step 2', async ({ page }) => {
+        // A computer's window (no touch), the research switched off here (spec 172, question 3): off, not a phone.
+        await setupOff(page);
+        await page.evaluate(() => window.Strom.UI.showPlacesManager(undefined, undefined, 'tree'));
+        await expect(modal(page)).toBeVisible();
+        await expect(badge(page).getByRole('button')).toHaveText('Research off·Switch on');
+        await page.evaluate(() => {
+            const steps = document.querySelector<HTMLElement>('#places-modal .places-steps');
+            if (steps?.hidden) document.querySelector<HTMLElement>('#places-modal .places-steps-toggle')?.click();
+        });
+        await expect(modal(page).locator('.places-steps')).toBeVisible();
+        await expect(modal(page).locator('.places-step-note')).toHaveCount(0);
+        await expect(modal(page)).not.toContainText(AWAY);
+    });
+});
