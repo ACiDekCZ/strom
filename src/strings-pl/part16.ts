@@ -22,7 +22,7 @@ export const plPart16: Pick<StringsType, 'agentTask'> = {
         files: (n: number) => `Dołączone materiały · ${n}`,
         remove: (name: string) => `Usunięcie ${name}`,
         treeOnly: (n: number) => `${nPl(n, 'plik jest', 'pliki są', 'plików jest')} tylko w drzewie i ${plPl(n, 'nie zostanie dołączony', 'nie zostaną dołączone', 'nie zostanie dołączonych')}.`,
-        treeFile: 'Plik drzewa nie zostanie dołączony.',
+        treeFile: 'Plik drzewa genealogicznego nie zostanie dołączony.',
         hiddenOut: (n: number) => n === 1 ? '1 ukryty plik nie zostanie dołączony.' : `${nPl(n, 'ukryty plik', 'ukryte pliki', 'ukrytych plików')} ${plPl(n, 'nie zostanie dołączony', 'nie zostaną dołączone', 'nie zostanie dołączonych')}.`,
         fromQueue: 'Materiały dołącza się w oknie Materiały: zaznaczenie › Zadanie dla agenta…',
         whereBusy: 'Zadanie przyjdzie zaraz po tym, nad którym agent pracuje.',

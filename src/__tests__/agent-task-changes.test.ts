@@ -167,3 +167,12 @@ describe('an older research (drobnosti 1207, doc N2)', () => {
         for (const lang of ['cs', 'en', 'de', 'pl'] as const) expect(Object.keys(getStringsForLang(lang).agentTask)).not.toContain('helpVersion');
     });
 });
+
+describe('the family tree file left out of a task (drobnosti 1207, doc N6)', () => {
+    it('is named as the Materials name the GEDCOM file, not as the tree\'s files (attachments)', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            const s = getStringsForLang(lang);
+            expect(s.agentTask.treeFile.toLowerCase()).toContain(s.materials.treeFile.toLowerCase());
+        }
+    });
+});
