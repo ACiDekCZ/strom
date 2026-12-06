@@ -9,7 +9,7 @@ import {
     latestMaterialTask, listAgentTasks, parseAgentTask, parseAgentTaskChanges, parseAgentTaskUndoPreview, parseMaterialAgentTasks,
     undoAgentTask,
 } from '../agent-task-bridge.js';
-import { sanitizeQueue, sanitizeQueueInstruction, TASK_INSTRUCTION_MAX } from '../research-link.js';
+import { deviceAllows, sanitizeQueue, sanitizeQueueInstruction, TASK_INSTRUCTION_MAX } from '../research-link.js';
 import { queuePageQuery } from '../research-queue-pages.js';
 import { parseMaterialFile } from '../materials.js';
 
@@ -228,5 +228,14 @@ describe('the bridge', () => {
         const r = await undoAgentTask(BASE, '../x');
         expect(r.ok).toBe(false);
         expect(f).not.toHaveBeenCalled();
+    });
+});
+
+describe('on a device (spec 173 U4 §9)', () => {
+    it('gives no task and undoes nothing, whatever the gateway announces; what a task changed is read', () => {
+        const all = ['agent.start', 'houses', 'material.read', 'material.write', 'queue.state'];
+        expect(deviceAllows('agent-task', all, ['task.instruction', 'task.undo'])).toBe(false);
+        expect(deviceAllows('agent-task-undo', all, ['task.instruction', 'task.undo'])).toBe(false);
+        expect(deviceAllows('agent-task-changes', [], [])).toBe(true);
     });
 });
