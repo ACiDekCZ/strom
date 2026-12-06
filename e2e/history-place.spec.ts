@@ -206,7 +206,7 @@ test.describe('History of places: a place\'s own history on request (§6a)', () 
         await expect(row).toContainText('Čapkov and surroundings');
         await row.click();
         await expect(modal(page)).toHaveClass(/is-detail/);
-        await expect(modal(page).locator('.hm-detail-title .hm-mark.is-place')).toHaveCount(1);
+        await expect(modal(page).locator('.hm-detail-place .hm-mark.is-place')).toHaveCount(1);
         await expect(modal(page).locator('.hm-detail-body')).toContainText('A sugar factory opened near Čapkov.');
         const again = modal(page).locator('[data-hm="placeAgain"]');
         await expect(again).toHaveText('Search again in the research');
