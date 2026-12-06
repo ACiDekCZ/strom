@@ -25,6 +25,7 @@ import { overviewMode } from './research-overview-ui.js';
 import { researchSession, type LiveSession } from './research-ui.js';
 import { showToast } from './toast.js';
 import { uiModule } from './module.js';
+import { researchFactLabel, researchValueText } from './person-research-ui.js';
 
 /** A group's rows shown before "More (n) ▸" (as the Diary's lists). */
 export const AGENT_TASK_GROUP_SHOWN = 10;
@@ -108,9 +109,38 @@ export function agentTaskChangeSections(c: Pick<AgentTaskChanges, 'groups'>, nam
             map.set(f.owner, row);
             (alt ? rows.conflicts : rows.facts).push(row);
         }
-        row.facts!.push({ kind: f.kind, text: f.text, ...(lead ? { lead: true } : {}) });
+        row.facts!.push({ kind: agentTaskFactKind(f.kind), text: agentTaskFactText(f), ...(lead ? { lead: true } : {}) });
     }
     return AGENT_TASK_CHANGE_GROUPS.filter(k => rows[k].length > 0).map(group => ({ group, rows: rows[group] }));
+}
+
+/** A GEDCOM tag as the research says a fact's kind ("BIRT", "_MILT"); words ("Birth") are not one. */
+const FACT_TAG = /^_?[A-Z][A-Z0-9_]{1,30}$/;
+
+/**
+ * A fact's kind as the overview names it (1206 finding 2): a tag by the app's own name of it (BIRT "Birth", cs
+ * "Narození"), a tag the app has no name for as a fact or an event in general, never the bare tag; words as they come.
+ */
+export function agentTaskFactKind(kind: string): string {
+    const k = kind.trim();
+    if (!FACT_TAG.test(k)) return k;
+    const named = researchFactLabel(k);
+    if (named !== k) return named;
+    return strings.gedcomNotes.factLabels[k] ?? strings.gedcomNotes.genericEvent;
+}
+
+/**
+ * A fact's words under its kind (1206 finding 2): its date (in the app's date style), place and value when the
+ * research says them apart, else its text without the tag it starts with ("BIRT 1878" → "1878").
+ */
+export function agentTaskFactText(f: { kind: string; text: string; date?: string; place?: string; value?: string }): string {
+    const kind = f.kind.trim();
+    if (f.date || f.place || f.value) {
+        return [f.date ? researchValueText('DATE', f.date) : '', f.place ?? '', f.value ? researchValueText(kind, f.value) : '']
+            .filter(Boolean).join(', ');
+    }
+    const rest = kind && FACT_TAG.test(kind) && (f.text === kind || f.text.startsWith(`${kind} `)) ? f.text.slice(kind.length).trim() : f.text;
+    return rest ? researchValueText(kind, rest) : '';
 }
 
 /** The undo's list: each group the task wrote with its count (`/changes`), only the groups with any. */
@@ -132,9 +162,12 @@ export function agentTaskChangesPending(commits: AgentTaskChanges['commits'], li
     return Number.isFinite(at) && Number.isFinite(synced) && synced < at;
 }
 
-/** Who made a later change of a refused undo (§7): in the app, the agent, a send from the tree. */
-export function agentTaskBlockedBy(b: AgentTaskBlocked, w: { byApp: string; byAgent: string; bySend: string }): string {
-    if (b.by.user) return w.byApp;
+/**
+ * Who made a later change of a refused undo (§7): the agent, a send from the tree; a person's change where it was
+ * made (`by.via`: in the app, in the terminal), nothing said of the place when the research does not say it.
+ */
+export function agentTaskBlockedBy(b: AgentTaskBlocked, w: { byApp: string; byTerminal: string; byAgent: string; bySend: string }): string {
+    if (b.by.user) return b.by.via === 'app' ? w.byApp : b.by.via === 'terminal' ? w.byTerminal : '';
     if (b.by.send) return w.bySend;
     if (b.by.session || b.by.task) return w.byAgent;
     return '';
@@ -418,7 +451,7 @@ export const agentTaskChangesMethods = uiModule({
             for (const f of row.facts) {
                 const item = ul.appendChild(h('li'));
                 if (f.kind) item.append(h('span', 'dv-fact-kind', f.kind), ' ');
-                item.appendChild(h('span', '', f.text));
+                if (f.text) item.appendChild(h('span', '', f.text));
                 if (f.lead) item.appendChild(h('span', 'dv-tag', s.lead));
             }
         }

@@ -6770,7 +6770,9 @@ export const researchUiMethods = uiModule({
         const ins = q.instruction;
         if (!ins) return;
         const s = strings.agentTask;
-        const at = ins.at ? Date.parse(ins.at) : NaN;
+        // The queue of `/status` says no time (`instruction {text, materials, from}`): the task's own, as `GET /tasks` says it.
+        const given = ins.at ?? this.agentTasksCached().find(t => t.id === q.id)?.created;
+        const at = given ? Date.parse(given) : NaN;
         const when = Number.isFinite(at) ? formatLiveClock(at, researchNow(), getCurrentLanguage()) : '';
         const made = (ins.from === 'cli' ? s.madeTerm(when) : s.madeApp(when)).trim();
         const note = el('span', 'live-queue-note live-queue-instr-note', ins.materials.length ? `${s.mats(ins.materials.length)} · ${made}` : made);

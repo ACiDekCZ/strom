@@ -51,6 +51,37 @@ describe('a task for the agent as the research says it', () => {
         expect(parseAgentTask(structuredClone(t))).toEqual(t);
     });
 
+    it('is read in the bridge\'s own shape: the instruction as text, its files, where and when beside it (1206 finding 1)', () => {
+        // As `instructionView` of the research's bridge says it in GET /tasks, GET /tasks/<T…> and POST /tasks.
+        const real = {
+            id: 'T0913', taskKind: 'instruction', text: 'Doplnit osoby z kresby',
+            instruction: 'Doplnit osoby z kresby\nděti Ilsy Quellmayerové',
+            materials: [{ id: 'I0003', title: 'Kresba rodu' }, { id: 'I0007', gone: true }],
+            from: 'cli', created: '2026-12-06T09:00:00Z', state: 'open', at: '2026-12-06T09:00:00Z', pos: 1, sessions: [],
+        };
+        const t = parseAgentTask(real)!;
+        expect(t).not.toBeNull();
+        expect(t.instruction).toEqual({ text: 'Doplnit osoby z kresby\nděti Ilsy Quellmayerové', materials: ['I0003', 'I0007'], from: 'cli', at: '2026-12-06T09:00:00Z' });
+        expect(t.materials).toEqual([{ id: 'I0003', title: 'Kresba rodu' }, { id: 'I0007', gone: true }]);
+        expect(t.created).toBe('2026-12-06T09:00:00Z');
+        expect(t.pos).toBe(1);
+        // An empty instruction is none, whatever its shape.
+        expect(parseAgentTask({ ...real, instruction: '  ' })).toBeNull();
+        // And again from its own record (the overview window's snapshot).
+        expect(parseAgentTask(structuredClone(t))).toEqual(t);
+    });
+
+    it('reads the answer of POST /tasks and the list of GET /tasks in the bridge\'s own shape', async () => {
+        const real = { id: 'T0914', taskKind: 'instruction', text: 'Zpracovat', instruction: 'Zpracovat', materials: [{ id: 'I0001' }], from: 'app',
+            created: '2026-12-06T09:00:00Z', state: 'open', at: '2026-12-06T09:00:00Z', sessions: [] };
+        vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => new Response(JSON.stringify(init.method === 'GET'
+            ? { tasks: [real] } : { task: real, pos: 2, working: false, head: 'abc1234', parent: 'abc1234' }), { status: 200 })));
+        const made = await createAgentTask(BASE, { instruction: 'Zpracovat', materials: ['I0001'] });
+        expect(made.ok && made.value.task.id).toBe('T0914');
+        const list = await listAgentTasks(BASE);
+        expect(list.ok && list.value.map(t => t.instruction.text)).toEqual(['Zpracovat']);
+    });
+
     it('takes the instruction\'s ids when the answer lists no materials', () => {
         expect(parseAgentTask({ ...task, materials: undefined })!.materials).toEqual([{ id: 'I0003' }, { id: 'I0007' }]);
     });
@@ -159,6 +190,15 @@ describe('undoing a task', () => {
         expect(p.counts).toEqual({ back: 3, out: 1, tasks: 0 });
         expect(p.blocked).toEqual([{ id: 'P0101', what: 'Anna Quellmayerová', by: { session: 'N0050', user: true }, at: '2026-12-06T12:00:00Z' }]);
         expect(parseAgentTaskUndoPreview({ task: 'T0912' })).toBeNull();
+    });
+
+    it('a person\'s later change keeps where it was made, only as the research says it (1206 finding 3)', () => {
+        const p = parseAgentTaskUndoPreview({ task: 'T0912', can: false, counts: {}, blocked: [
+            { id: 'P1', what: 'Jméno změněno', by: { user: true, via: 'terminal' } },
+            { id: 'P2', what: 'Jméno změněno', by: { user: true, via: 'app' } },
+            { id: 'P3', what: 'Jméno změněno', by: { user: true, via: 'phone' } },
+        ] })!;
+        expect(p.blocked.map(b => b.by)).toEqual([{ user: true, via: 'terminal' }, { user: true, via: 'app' }, { user: true }]);
     });
 
     it('a refusal names what builds on it, beside the code or in its params', () => {

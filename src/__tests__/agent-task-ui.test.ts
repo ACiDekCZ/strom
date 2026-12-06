@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    agentTaskAttachable, agentTaskSplit, agentTaskLeftNotes, agentTaskCountText, agentTaskSelWhy, agentTaskAgentWorking,
+    agentTaskAttachable, agentTaskSplit, agentTaskLeftNotes, agentTaskCountText, agentTaskSelWhy, agentTaskAgentWorking, agentTaskWhereText,
     agentTaskRefusalText, agentTaskRefusedIds, withAgentTask, agentTaskDay, agentTasksNewestFirst, AGENT_TASK_COUNT_FROM,
 } from '../ui/agent-task-ui.js';
 import { strings } from '../strings.js';
@@ -70,6 +70,18 @@ describe('the dialog', () => {
         expect(agentTaskAgentWorking({ working: [], busy: { sessions: 0, runs: 1 } } as never)).toBe(false);
         expect(agentTaskAgentWorking({ working: [], busy: { sessions: 1, runs: 0 } } as never)).toBe(true);
         expect(agentTaskAgentWorking({ working: [{ who: 'agent' }] } as never)).toBe(true);
+    });
+
+    it('says the task comes after instructions given earlier that still wait, not first (1206 note)', () => {
+        const s = strings.agentTask;
+        const instr = (id: string, state = 'next') => ({ id, text: id, state, instruction: { text: id, materials: [], from: 'app' } });
+        expect(agentTaskWhereText({ queue: [], working: [] } as never)).toBe(s.whereIdle);
+        expect(agentTaskWhereText({ queue: [{ id: 'T1', text: 'x', state: 'next' }], working: [{ who: 'a', task: 'T9' }] } as never)).toBe(s.whereBusy);
+        expect(agentTaskWhereText({ queue: [instr('T1')], working: [] } as never)).toBe(s.whereAfter(1));
+        expect(agentTaskWhereText({ queue: [instr('T1'), instr('T2'), instr('T3', 'parked')], working: [] } as never)).toBe(s.whereAfter(2));
+        // The instruction at work is not one waiting ahead.
+        expect(agentTaskWhereText({ queue: [instr('T1')], working: [{ who: 'a', task: 'T1' }] } as never)).toBe(s.whereBusy);
+        expect(s.whereAfter(2)).not.toBe(s.whereIdle);
     });
 
     it('keeps the research\'s own sentence of a refusal; the bridge not reached says "while it runs"', () => {

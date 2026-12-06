@@ -298,12 +298,16 @@ export function fakeAgentTasks(tasks: Record<string, unknown>[] = [], extra: Par
     return { tasks, posts: [], undos: [], ...extra };
 }
 
-/** A task for the agent as the research says it (`GET /tasks/<T…>`). */
+/**
+ * A task for the agent as the research's bridge says it (`GET /tasks/<T…>`, a row of `GET /tasks`, `task` of
+ * `POST /tasks`; its `instructionView`): the instruction's words as text, its files, where and when given beside it.
+ * Only a queue item of `/status` carries the object `{text, materials, from}` (agentTaskQueue).
+ */
 export function agentTaskOf(id: string, text: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
     const materials = (extra.materials as { id: string }[] | undefined) ?? [];
     return {
         id, taskKind: 'instruction', text: text.split('\n')[0].slice(0, 120),
-        instruction: { text, materials: materials.map(m => m.id), from: 'app', at: '2026-12-06T09:00:00Z' },
+        instruction: text,
         materials, from: 'app', created: '2026-12-06T09:00:00Z', state: 'open', at: '2026-12-06T09:00:00Z', sessions: [], ...extra,
     };
 }
@@ -313,7 +317,8 @@ export function agentTaskQueue(t: FakeAgentTasks | undefined): Record<string, un
     if (!t) return [];
     return t.tasks.filter(x => x.state === 'open' || x.state === 'doing' || x.state === 'parked').map((x, i) => ({
         id: x.id, text: x.text, state: x.state === 'parked' ? 'parked' : 'next', taskKind: 'instruction',
-        ...(x.state === 'doing' ? { doing: true } : {}), ...(x.state !== 'parked' ? { pos: i + 1 } : {}), instruction: x.instruction,
+        ...(x.state === 'doing' ? { doing: true } : {}), ...(x.state !== 'parked' ? { pos: i + 1 } : {}),
+        instruction: { text: x.instruction, materials: ((x.materials ?? []) as { id: string }[]).map(m => m.id), from: x.from ?? 'app' },
     }));
 }
 

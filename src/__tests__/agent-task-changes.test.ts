@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     agentTaskChangeSections, agentTaskUndoRows, agentTaskChangesPending, agentTaskBlockedBy, agentTasksQueueSeen, agentTasksSettle,
-    instructionRest, queueInstructionIds,
+    instructionRest, queueInstructionIds, agentTaskFactKind, agentTaskFactText,
 } from '../ui/agent-task-changes-ui.js';
 import type { AgentTaskChanges, AgentTask } from '../agent-task-bridge.js';
 import { strings } from '../strings.js';
@@ -37,8 +37,29 @@ describe('the overview of changes', () => {
         // A child under the parent the tree had; a couple as "A ∞ B".
         expect(sections[1].rows.map(r => r.text)).toEqual(['Ilsa Quellmayerová → child Aino Talvanen', 'Aino Talvanen ∞ Eero Talvanen']);
         // Details by their person; a lead of someone the tree had is an alternative.
-        expect(sections[2].rows).toEqual([{ who: 'P0040', facts: [{ kind: 'BIRT', text: '1954, Ostrovid' }, { kind: 'OCCU', text: 'teacher' }] }]);
-        expect(sections[3].rows).toEqual([{ who: 'P0001', facts: [{ kind: 'DEAT', text: '1990', lead: true }] }]);
+        expect(sections[2].rows).toEqual([{ who: 'P0040', facts: [{ kind: 'Birth', text: '1954, Ostrovid' }, { kind: 'Occupation', text: 'teacher' }] }]);
+        expect(sections[3].rows).toEqual([{ who: 'P0001', facts: [{ kind: 'Death', text: '1990', lead: true }] }]);
+    });
+
+    it('names a fact\'s kind in words and never repeats its tag (1206 finding 2)', () => {
+        // As the research's bridge says it: kind the tag, text the tag first, date / place / value apart.
+        expect(agentTaskFactKind('BIRT')).toBe('Birth');
+        expect(agentTaskFactKind('MARR')).toBe('Marriage');
+        expect(agentTaskFactKind('_MILT')).toBe('Military service');
+        expect(agentTaskFactKind('PROP')).toBe('Property');
+        expect(agentTaskFactKind('_ZZXQ')).toBe('Event');
+        expect(agentTaskFactKind('Birth')).toBe('Birth');
+        expect(agentTaskFactText({ kind: 'BIRT', text: 'BIRT 1878', date: '1878' })).toBe('1878');
+        expect(agentTaskFactText({ kind: 'BIRT', text: 'BIRT 1878' })).toBe('1878');
+        expect(agentTaskFactText({ kind: 'BIRT', text: 'BIRT' })).toBe('');
+        expect(agentTaskFactText({ kind: 'OCCU', text: 'OCCU teacher', value: 'teacher' })).toBe('teacher');
+        expect(agentTaskFactText({ kind: 'RESI', text: 'RESI 1900 Ostrovid', date: '1900', place: 'Ostrovid' })).toBe('1900, Ostrovid');
+        expect(agentTaskFactText({ kind: 'Birth', text: '1954, Ostrovid' })).toBe('1954, Ostrovid');
+        const [section] = agentTaskChangeSections({ groups: groups({ persons: [{ id: 'P0040', name: 'Aino' }],
+            facts: [{ id: 'E1', owner: 'P0040', kind: 'BIRT', text: 'BIRT 1878', date: '1878' }] }) }, nameOf, WORDS).filter(x => x.group === 'facts');
+        expect(section.rows[0].facts).toEqual([{ kind: 'Birth', text: '1878' }]);
+        const all = section.rows[0].facts!.map(f => `${f.kind} ${f.text}`).join(' ');
+        expect(all).not.toMatch(/\bBIRT\b/);
     });
 
     it('says nothing for a task without changes', () => {
@@ -73,9 +94,12 @@ describe('not in the tree yet', () => {
 });
 
 describe('a refused undo', () => {
-    const w = { byApp: 'in the app', byAgent: 'the agent', bySend: 'sent from the tree' };
+    const w = { byApp: 'in the app', byTerminal: 'in the terminal', byAgent: 'the agent', bySend: 'sent from the tree' };
     it('says who made the later change', () => {
-        expect(agentTaskBlockedBy({ id: 'E9', what: 'Birth', by: { user: true } }, w)).toBe('in the app');
+        // A person's change says its place only as the research says it (1206 finding 3): never "in the app" by guess.
+        expect(agentTaskBlockedBy({ id: 'E9', what: 'Birth', by: { user: true } }, w)).toBe('');
+        expect(agentTaskBlockedBy({ id: 'E9', what: 'Birth', by: { user: true, via: 'app' } }, w)).toBe('in the app');
+        expect(agentTaskBlockedBy({ id: 'E9', what: 'Birth', by: { user: true, via: 'terminal' } }, w)).toBe('in the terminal');
         expect(agentTaskBlockedBy({ id: 'E9', what: 'Birth', by: { send: true } }, w)).toBe('sent from the tree');
         expect(agentTaskBlockedBy({ id: 'E9', what: 'Birth', by: { session: 'N0012' } }, w)).toBe('the agent');
         expect(agentTaskBlockedBy({ id: 'E9', what: 'Birth', by: {} }, w)).toBe('');

@@ -98,6 +98,24 @@ export function agentTaskAgentWorking(status: Pick<LiveStatus, 'working' | 'busy
     return !!status && ((status.working?.length ?? 0) > 0 || (status.busy?.sessions ?? 0) > 0);
 }
 
+/**
+ * Instructions given earlier that still wait in the queue (not the one at work): a new instruction comes after them,
+ * before every other task (the research keeps its block of instructions in the order given).
+ */
+export function agentTaskInstructionsAhead(status: Pick<LiveStatus, 'queue' | 'working'> | null | undefined): number {
+    if (!status) return 0;
+    const atWork = new Set((status.working ?? []).map(w => w.task));
+    return (status.queue ?? []).filter(q => q.instruction && q.state === 'next' && !atWork.has(q.id) && !atWork.has(q.text)).length;
+}
+
+/** Where the dialog says the new task will stand (the note above its buttons). */
+export function agentTaskWhereText(status: Pick<LiveStatus, 'queue' | 'working' | 'busy'> | null | undefined): string {
+    const s = strings.agentTask;
+    const ahead = agentTaskInstructionsAhead(status);
+    if (ahead > 0) return s.whereAfter(ahead);
+    return agentTaskAgentWorking(status) ? s.whereBusy : s.whereIdle;
+}
+
 /** A refusal's sentence: the research's own (its language), else by its kind; the bridge not reached: "while it runs". */
 export function agentTaskRefusalText(err: AgentTaskError): string {
     if (err.down) return strings.agentTask.offRun;
@@ -264,7 +282,7 @@ export const agentTaskMethods = uiModule({
         const queueNote = h('p', 'mdlg-note mdlg-task-fromqueue', s.fromQueue);
         dialog.body.append(filesBox, queueNote);
         for (const text of fromQueue ? [] : agentTaskLeftNotes(target.left)) dialog.body.appendChild(h('p', 'mdlg-note mdlg-task-left', text));
-        dialog.body.appendChild(h('p', 'mdlg-note mdlg-task-where', agentTaskAgentWorking(status) ? s.whereBusy : s.whereIdle));
+        dialog.body.appendChild(h('p', 'mdlg-note mdlg-task-where', agentTaskWhereText(status)));
         const sortWords = strings.materials.agentSort;
         dialog.body.appendChild(h('p', 'mdlg-note mdlg-task-cost', sortAsksCost(status) ? `${sortWords.privacy} ${sortWords.cost}` : sortWords.privacy));
 
@@ -399,7 +417,8 @@ export const agentTaskMethods = uiModule({
             const toast = s.inQueue;
             const inQueue = () => this.showQueueTask(task.id);
             if (res.value.working) {
-                showToast(s.toastBusy, TOAST_MS, { action: { label: toast, run: inQueue } });
+                // Behind instructions given earlier (its place past the first): not "right after the running task".
+                showToast((res.value.pos ?? 1) > 1 ? s.toastAfter : s.toastBusy, TOAST_MS, { action: { label: toast, run: inQueue } });
             } else if (this.queueWorkMenuOffered()) {
                 // Nothing starts by itself: Work on the queue… (AI + terminal) is offered beside "In the queue ›".
                 showToast(s.toastIdle, TOAST_MS, {

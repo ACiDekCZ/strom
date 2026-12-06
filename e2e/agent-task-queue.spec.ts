@@ -33,7 +33,8 @@ const DONE_CHANGES = {
     groups: {
         persons: [{ id: 'P0010', name: 'Aino Fíšková', span: '1954–', living: true }, { id: 'P0011', name: 'Eero Fíšek', span: '1956–' }],
         families: [{ id: 'F0010', partners: ['P0003'], children: ['P0010', 'P0011'] }],
-        facts: [{ id: 'E0101', owner: 'P0010', kind: 'Birth', text: '1954, Ostrovid' }],
+        // As the research's bridge says a fact (1206 finding 2): the tag its kind, the tag first in its text.
+        facts: [{ id: 'E0101', owner: 'P0010', kind: 'BIRT', date: '1954', place: 'Ostrovid', status: 'lead', text: 'BIRT 1954 Ostrovid' }],
         sources: [{ id: 'S0009', title: 'Drawing of the family, 1960' }],
     },
     commits: [{ head: 'c0ffee1', at: '2026-12-06T09:40:00Z' }],
@@ -205,6 +206,8 @@ test.describe('What the task changed and undoing it (spec 173 U4 §6–§7)', ()
         await expect(people.first().locator('.dv-tag')).toHaveText('living');
         await expect(d.locator('ul[data-group="families"] li').first()).toHaveText('Jan Fíšek → child Aino Fíšková');
         await expect(d.locator('ul[data-group="facts"] .dv-fact-kind')).toHaveText('Birth');
+        await expect(d.locator('ul[data-group="facts"] .dv-facts li')).toContainText('1954, Ostrovid');
+        await expect(d.locator('ul[data-group="facts"]')).not.toContainText('BIRT');
         // The foot: undo on the left, Close.
         await expect(d.locator('.mdlg-changes-undo')).toHaveText('Undo the task\'s changes…');
         await expect(d.locator('.mdlg-foot-acts button')).toHaveText('Close');
@@ -212,7 +215,7 @@ test.describe('What the task changed and undoing it (spec 173 U4 §6–§7)', ()
 
     test('a person of the tree: the link closes the overview at that person', async ({ page }) => {
         const tasks = tasksOf();
-        tasks.changes!.T0900 = { ...DONE_CHANGES, groups: { facts: [{ id: 'E0102', owner: 'P0003', kind: 'Occupation', text: 'teacher' }] } };
+        tasks.changes!.T0900 = { ...DONE_CHANGES, groups: { facts: [{ id: 'E0102', owner: 'P0003', kind: 'OCCU', value: 'teacher', status: 'proven', text: 'OCCU teacher' }] } };
         await setup(page, { tasks });
         await openChanges(page, 'T0900');
         const link = changes(page).locator('ul[data-group="facts"] .live-person-link');
@@ -243,17 +246,21 @@ test.describe('What the task changed and undoing it (spec 173 U4 §6–§7)', ()
     test('undo refused by later changes: who made them, the sentence, nothing to confirm', async ({ page }) => {
         const tasks = tasksOf();
         tasks.undo = { T0900: { task: 'T0900', can: false, counts: { back: 0, out: 0, tasks: 0 }, blocked: [
-            { id: 'E0101', what: 'Birth of Aino Fíšková', by: { user: true }, at: '2026-12-06T10:00:00Z' },
+            { id: 'E0101', what: 'Birth of Aino Fíšková', by: { user: true, via: 'terminal' }, at: '2026-12-06T10:00:00Z' },
             { id: 'F0010', what: 'Family of Jan Fíšek', by: { session: 'N0031' } },
+            // A person's change without its place (an older research): the place not guessed (1206 finding 3).
+            { id: 'P0010', what: 'Name of Aino Fíšková changed', by: { user: true } },
         ] } };
         await setup(page, { tasks });
         await openChanges(page, 'T0900');
         await changes(page).locator('.mdlg-changes-undo').click();
         const u = undoDialog(page);
         await expect(u.locator('.mdlg-warn-title')).toHaveText('Later changes build on the task\'s changes');
-        await expect(u.locator('.mdlg-warn-row')).toHaveCount(2);
-        await expect(u.locator('.mdlg-warn-row').first()).toContainText('in the app');
+        await expect(u.locator('.mdlg-warn-row')).toHaveCount(3);
+        await expect(u.locator('.mdlg-warn-row').first()).toContainText('in the terminal');
         await expect(u.locator('.mdlg-warn-row').nth(1)).toContainText('the agent');
+        await expect(u.locator('.mdlg-warn-row').nth(2)).toContainText('Name of Aino Fíšková changed');
+        await expect(u.locator('.mdlg-warn-row').nth(2)).not.toContainText('in the app');
         await expect(u).toContainText('So the changes cannot be undone now.');
         await expect(u.getByRole('button', { name: 'Undo changes' })).toBeDisabled();
         expect(tasks.undos).toEqual([]);

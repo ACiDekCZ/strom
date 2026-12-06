@@ -78,6 +78,7 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         await act.click();
         await expect(dialog(page)).toBeVisible();
         await expect(dialog(page).locator('.mdlg-task-file')).toHaveCount(2);
+        await expect(dialog(page).locator('.mdlg-task-where')).toHaveText('The task will be first in the queue.');
         const go = dialog(page).locator('.mdlg-task-go');
         await expect(go).toBeDisabled();
         await expect(dialog(page).locator('.mdlg-task-text')).toBeFocused();
@@ -97,6 +98,15 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         await expect(win(page)).not.toHaveClass(/is-selecting/);
         await expect(tile(page, 'I0001').locator('.mw-task-tag')).toHaveText('Agent task: waiting');
         await expect(tile(page, 'I0002').locator('.mw-task-tag')).toHaveCount(0);
+    });
+
+    test('an instruction given earlier still waits: the new one comes after it, not first (1206 note)', async ({ page }) => {
+        await setup(page, { tasks: fakeAgentTasks([agentTaskOf('T0950', 'Sort the letters of 1920.')]) });
+        await openWindow(page);
+        await select(page, 'I0001');
+        await bar(page).locator('[data-mw="sel-task"]').click();
+        await expect(dialog(page).locator('.mdlg-task-where'))
+            .toHaveText('The task comes after the instruction given earlier, before the other tasks in the queue.');
     });
 
     test('greyed while the research is off; missing without task.instruction or without an agent', async ({ page }) => {

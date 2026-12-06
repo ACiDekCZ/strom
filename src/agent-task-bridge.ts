@@ -61,7 +61,8 @@ export interface MaterialAgentTask {
 export interface AgentTaskChangeGroups {
     persons: { id: string; name: string; span?: string; living?: boolean }[];
     families: { id: string; partners: string[]; children: string[] }[];
-    facts: { id: string; owner: string; kind: string; text: string; status?: string }[];
+    /** `kind` the research's (a GEDCOM tag, "BIRT"); `text` its words, the tag first; date, place and value apart when said. */
+    facts: { id: string; owner: string; kind: string; text: string; date?: string; place?: string; value?: string; status?: string }[];
     sources: { id: string; title: string }[];
     hypotheses: { id: string; title: string; state?: string }[];
     conflicts: { id: string; title: string }[];
@@ -84,11 +85,14 @@ export interface AgentTaskChanges {
     commits: { head: string; at: string }[];
 }
 
-/** A later change built on the task's changes (`blocked[]` of the undo): what, by whom, when. */
+/**
+ * A later change built on the task's changes (`blocked[]` of the undo): what (a sentence in the research's language,
+ * shown as it comes), by whom, when; a person's change says where it was made (`via`) when the research knows.
+ */
 export interface AgentTaskBlocked {
     id: string;
     what: string;
-    by: { session?: string; task?: string; user?: true; send?: true };
+    by: { session?: string; task?: string; user?: true; send?: true; via?: 'app' | 'terminal' };
     at?: string;
 }
 
@@ -153,8 +157,14 @@ export function parseAgentTask(raw: unknown): AgentTask | null {
     const r = asRecord(raw);
     const id = researchTaskRef(r?.id);
     if (!r || !id) return null;
+    // The bridge's own shape (`GET /tasks`, `GET /tasks/<T…>`, `POST /tasks`): the instruction's words as text, its
+    // files, where and when given beside it; a queue item's object `{text, materials, from}` taken as well.
     const instr = asRecord(r.instruction);
-    const instruction = sanitizeQueueInstruction(instr ? { ...instr, from: instr.from ?? r.from } : null);
+    const materialIds = Array.isArray(r.materials)
+        ? r.materials.map(m => typeof m === 'string' ? m : asRecord(m)?.id).filter((m): m is string => typeof m === 'string') : [];
+    const instruction = sanitizeQueueInstruction(instr
+        ? { ...instr, from: instr.from ?? r.from, ...(instr.at === undefined ? { at: r.created } : {}) }
+        : typeof r.instruction === 'string' ? { text: r.instruction, materials: materialIds, from: r.from, at: r.created } : null);
     if (!instruction) return null;
     const by = instr ? cleanText(instr.by, 80) : '';
     const text = cleanText(r.text, 200) || instruction.text.split('\n')[0].slice(0, 120);
@@ -239,6 +249,8 @@ export function parseAgentTaskChanges(raw: unknown): AgentTaskChanges | null {
             ...(cleanText(o.span, 40) ? { span: cleanText(o.span, 40) } : {}), ...(o.living === true ? { living: true } : {}) })),
         families: rows('families').map(o => ({ id: id(o), partners: strList(o.partners, 4), children: strList(o.children) })),
         facts: rows('facts').map(o => ({ id: id(o), owner: cleanText(o.owner, 40), kind: cleanText(o.kind, 60), text: cleanText(o.text, 400),
+            ...(cleanText(o.date, 80) ? { date: cleanText(o.date, 80) } : {}), ...(cleanText(o.place, 300) ? { place: cleanText(o.place, 300) } : {}),
+            ...(cleanText(o.value, 400) ? { value: cleanText(o.value, 400) } : {}),
             ...(cleanText(o.status, 20) ? { status: cleanText(o.status, 20) } : {}) })),
         sources: rows('sources').map(o => ({ id: id(o), title: cleanText(o.title, 300) || id(o) })),
         hypotheses: rows('hypotheses').map(o => ({ id: id(o), title: cleanText(o.title, 300) || id(o),
@@ -272,7 +284,7 @@ function parseBlocked(v: unknown): AgentTaskBlocked[] {
         return {
             id: cleanText(b.id, 40), what: cleanText(b.what, 300) || cleanText(b.id, 40),
             by: { ...(session ? { session } : {}), ...(task ? { task } : {}), ...(by.user === true ? { user: true as const } : {}),
-                ...(by.send === true ? { send: true as const } : {}) },
+                ...(by.send === true ? { send: true as const } : {}), ...(by.via === 'app' || by.via === 'terminal' ? { via: by.via as 'app' | 'terminal' } : {}) },
             ...(at ? { at } : {}),
         };
     }).filter(b => !!b.what);
