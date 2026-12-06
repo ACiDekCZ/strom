@@ -1904,6 +1904,25 @@ export const treeManagementMethods = uiModule({
         // If not confirmed, the parent dialog (if any) comes back (returnToParentDialog handles it)
     },
 
+    /**
+     * Store a tree kept in parts as one record again (spec 160 U3a), for an
+     * older version of the app on this device: confirmed with its size, its
+     * backup first (TreeManager.joinTreeParts). Returns to the manager.
+     */
+    async confirmJoinTreeParts(treeId: TreeId, parentDialogId?: string): Promise<void> {
+        const tree = TreeManager.getTreeMetadata(treeId);
+        if (!tree || !TreeManager.isStoredInParts(treeId)) return;
+        this.clearDialogStack();
+        if (parentDialogId) this.pushDialog(parentDialogId);
+        const s = strings.treeManager;
+        const confirmed = await this.showConfirm(s.joinPartsMessage(formatTreeSize(tree.sizeBytes, getCurrentLanguage())), s.joinPartsTitle(tree.name),
+            { confirmLabel: s.joinPartsConfirm });
+        if (!confirmed) return;
+        const joined = await TreeManager.joinTreeParts(treeId);
+        this.showToast(joined ? s.joinPartsDone : s.joinPartsFailed);
+        void this.updateTreeManagerList();
+    },
+
     // ---- DEFAULT PERSON DIALOG ----
     /**
      * Show default person dialog for a tree

@@ -4,7 +4,8 @@
  * sheet) and the tree manager's ⋯ (its menu, its sheet on touch) all render
  * it, so the actions and their order never drift apart:
  *   Overview · Research · Tree settings (with the person card timeline's
- *   default, K4.5) · Change structure… · Manage · [Manage trees… — not manager]
+ *   default, K4.5) · Change structure… · Manage (in the manager also "Store
+ *   as one record…" for a tree stored in parts) · [Manage trees… — not manager]
  * The tree manager's sheet (touch) starts with Change structure… · Export…
  * (spec 139 §10.2); its desktop row menu has neither (they are buttons in the
  * row, §8).
@@ -230,6 +231,9 @@ export const treeActionsMethods = uiModule({
             { key: 'manage', rows: editable ? [
                 { key: 'visibility', label: tree.isHidden ? s.showTree : s.hideTree, editOnly: true, run: () => void this.toggleTreeVisibility(id) },
                 { key: 'lock', label: strings.lock.lockTree, editOnly: true, run: () => this.toggleTreeLock(id) },
+                // The way back for an older app (spec 160 U3a): a tree stored in parts, in Manage trees only (seldom used).
+                ...(source === 'manager' && !device && TreeManager.isStoredInParts(id)
+                    ? [{ key: 'joinParts', label: s.joinParts, hint: s.joinPartsHint, editOnly: true, run: () => void this.confirmJoinTreeParts(id, parent) }] : []),
             ] : tree.isLocked
                 ? [{ key: 'lock', label: strings.lock.unlockTree, editOnly: true, run: () => this.toggleTreeLock(id) }]
                 : [] },

@@ -1114,6 +1114,13 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         // Tree visibility
         showTree: 'Pokaż drzewo',
         hideTree: 'Ukryj drzewo',
+        joinParts: 'Zapisz jako jeden rekord…',
+        joinPartsHint: 'Dla starszej wersji aplikacji na tym urządzeniu',
+        joinPartsTitle: (name: string) => `Zapis „${name}” jako jednego rekordu`,
+        joinPartsMessage: (size: string) => `Drzewo jest zapisane w częściach (${size}), które odczytuje tylko ta wersja aplikacji. Zapisane jako jeden rekord otworzy je też starsza wersja na tym urządzeniu. Najpierw zapisuje się kopia zapasowa. Następna zmiana tutaj zapisze je znowu w częściach.`,
+        joinPartsConfirm: 'Zapisz jako jeden rekord',
+        joinPartsDone: 'Drzewo jest zapisane jako jeden rekord.',
+        joinPartsFailed: 'Nie udało się zapisać drzewa jako jednego rekordu. Pozostaje w częściach.',
     },
 
     // Collaboration: send to a relative

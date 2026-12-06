@@ -1770,14 +1770,22 @@ class TreeManagerClass {
      * it. The data are those of the version before parts, and the record is
      * stamped so (an older app opens and edits it); a newer data version in
      * them stays (the older app opens the tree read-only). Its next save here
-     * splits a big tree again, with its backup. False: not a tree in parts,
-     * or it cannot be read or written now.
+     * splits a big tree again, with its backup. A backup of the tree as
+     * stored ("Before the data update") is taken first, as before a split;
+     * without it nothing is written. False: not a tree in parts, its backup
+     * failed, or it cannot be read or written now.
      */
     async joinTreeParts(id: TreeId): Promise<boolean> {
         await this.flush(id);
         if (!this.partsTrees.has(id) || this.isTreeNewer(id) || isTreeStale(id)) return false;
         const read = await this.readStoredRecord(id);
         if (read.status !== 'ok') return false;
+        try {
+            await createSnapshot(id, read.data, 'pre-migration', Date.now(), this.backupResearchBase(id, this.researchBaseOf(id)));
+        } catch (err) {
+            console.warn('The backup before storing the tree as one record could not be written: it stays in parts', id, err);
+            return false;
+        }
         const data = read.data;
         if (data.version === PARTS_DATA_VERSION) data.version = PARTS_DATA_VERSION - 1;
         this.queueWrite(id, { data, base: this.researchBaseOf(id), single: true });

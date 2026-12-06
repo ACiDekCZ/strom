@@ -8048,6 +8048,14 @@ const stringsEN = {
         // Tree visibility
         showTree: 'Show tree',
         hideTree: 'Hide tree',
+        // Back to one record (spec 160 U3a): a tree stored in parts, for an older version of the app on this device.
+        joinParts: 'Store as one record…',
+        joinPartsHint: 'For an older version of the app on this device',
+        joinPartsTitle: (name: string) => `Store “${name}” as one record`,
+        joinPartsMessage: (size: string) => `The tree is stored in parts (${size}), which only this version of the app reads. Stored as one record, an older version on this device opens it too. A backup is made first. The next change here stores it in parts again.`,
+        joinPartsConfirm: 'Store as one record',
+        joinPartsDone: 'The tree is stored as one record.',
+        joinPartsFailed: 'The tree could not be stored as one record. It stays in parts.',
     },
 
     // Collaboration: send to a relative
@@ -22416,6 +22424,13 @@ const stringsCZ: StringsType = {
         // Tree visibility
         showTree: 'Zobrazit strom',
         hideTree: 'Skrýt strom',
+        joinParts: 'Uložit jako jeden záznam…',
+        joinPartsHint: 'Pro starší verzi aplikace v tomto zařízení',
+        joinPartsTitle: (name: string) => `Uložit „${name}“ jako jeden záznam`,
+        joinPartsMessage: (size: string) => `Strom je uložený po částech (${size}), které čte jen tato verze aplikace. Uložený jako jeden záznam ho otevře i starší verze v tomto zařízení. Nejdřív se uloží záloha. Další změna tady ho uloží zase po částech.`,
+        joinPartsConfirm: 'Uložit jako jeden záznam',
+        joinPartsDone: 'Strom je uložený jako jeden záznam.',
+        joinPartsFailed: 'Strom se nepodařilo uložit jako jeden záznam. Zůstává po částech.',
     },
 
     // Collaboration: send to a relative
@@ -36488,6 +36503,13 @@ const stringsDE: StringsType = {
         exportAllAppDesc: 'Eigenständige HTML-Datei mit allen Stammbäumen',
         showTree: 'Stammbaum einblenden',
         hideTree: 'Stammbaum ausblenden',
+        joinParts: 'Als einen Datensatz speichern…',
+        joinPartsHint: 'Für eine ältere Version der App auf diesem Gerät',
+        joinPartsTitle: (name: string) => `„${name}“ als einen Datensatz speichern`,
+        joinPartsMessage: (size: string) => `Der Stammbaum ist in Teilen gespeichert (${size}), die nur diese Version der App liest. Als ein Datensatz gespeichert, öffnet ihn auch eine ältere Version auf diesem Gerät. Zuerst wird eine Sicherung gespeichert. Die nächste Änderung hier speichert ihn wieder in Teilen.`,
+        joinPartsConfirm: 'Als einen Datensatz speichern',
+        joinPartsDone: 'Der Stammbaum ist als ein Datensatz gespeichert.',
+        joinPartsFailed: 'Der Stammbaum konnte nicht als ein Datensatz gespeichert werden. Er bleibt in Teilen.',
     },
 
     // Collaboration: send to a relative

@@ -20,6 +20,8 @@ function st(name: string): Map<string, unknown> {
 }
 /** Every setTogether: the keys it wrote and deleted. */
 const transactions: { writes: string[]; deletes: string[] }[] = [];
+/** A store whose writes fail (a full disk, say). */
+let failingStore: string | null = null;
 function inRange(key: string, lower: string, upper: string): boolean {
     return key >= lower && key <= upper;
 }
@@ -32,6 +34,7 @@ vi.mock('../storage.js', () => ({
             return v === undefined ? null : structuredClone(v) as T;
         },
         set(store: string, key: string, value: unknown): Promise<void> {
+            if (store === failingStore) return Promise.reject(new Error('quota'));
             st(store).set(key, structuredClone(value));
             return Promise.resolve();
         },
@@ -298,18 +301,37 @@ describe('back to one record', () => {
         limits(100, 60, 20);
         const data = bigTree(150);
         await save(data);
+        expect((await listSnapshots(T1)).filter(m => m.reason === 'pre-migration')).toHaveLength(0);
         expect(await TreeManager.joinTreeParts(T1)).toBe(true);
         expect(keysOf('t1')).toEqual(['t1']);
         const rec = st('trees').get('t1') as StromData;
         expect(rec.version).toBe(STROM_DATA_VERSION - 1);
         expect(JSON.stringify({ ...rec, version: 0 })).toBe(JSON.stringify({ ...data, version: 0 }));
         expect(TreeManager.getTreeMetadata(T1)?.dataVersion).toBe(STROM_DATA_VERSION - 1);
+        // The backup before the move back holds the tree as it was in parts.
+        const before = (await listSnapshots(T1)).filter(m => m.reason === 'pre-migration');
+        expect(before).toHaveLength(1);
+        expect(JSON.stringify({ ...JSON.parse((await getSnapshotJson(before[0].id))!), version: 0 })).toBe(JSON.stringify({ ...data, version: 0 }));
         // Read and saved here again: backed up as the older app has it, then in parts.
         resetTreeManager([meta('t1', { dataVersion: STROM_DATA_VERSION - 1 })]);
         const again = await read();
         await save(again);
         expect(st('trees').has('t1~h')).toBe(true);
-        expect((await listSnapshots(T1)).filter(m => m.reason === 'pre-migration')).toHaveLength(1);
+        expect((await listSnapshots(T1)).filter(m => m.reason === 'pre-migration')).toHaveLength(2);
+    });
+
+    it('without its backup the tree stays in parts, nothing written', async () => {
+        limits(100, 60, 20);
+        await save(bigTree(150));
+        const keys = keysOf('t1');
+        failingStore = 'snapshots';
+        try {
+            expect(await TreeManager.joinTreeParts(T1)).toBe(false);
+        } finally {
+            failingStore = null;
+        }
+        expect(keysOf('t1')).toEqual(keys);
+        expect(TreeManager.isStoredInParts(T1)).toBe(true);
     });
 
     it('what an older app sees: no record of the tree, the head naming its images like a tree record with images', async () => {
@@ -423,8 +445,11 @@ describe('encrypted', () => {
         expect(JSON.stringify(st('snapshots').get(backups[0].id))).not.toContain(someone.lastName);
         expect(JSON.parse((await getSnapshotJson(backups[0].id))!)).toEqual(stored);
 
-        // Back: one encrypted record of the version before parts.
+        // Back: one encrypted record of the version before parts, its backup encrypted too.
         expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+        const backBackups = (await listSnapshots(T1)).filter(m => m.reason === 'pre-migration');
+        expect(backBackups).toHaveLength(2);
+        for (const b of backBackups) expect(JSON.stringify(st('snapshots').get(b.id))).not.toContain(someone.lastName);
         expect(keysOf('t1')).toEqual(['t1']);
         const rec = st('trees').get('t1') as { encrypted?: boolean };
         expect(rec.encrypted).toBe(true);

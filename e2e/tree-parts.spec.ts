@@ -134,6 +134,64 @@ test.describe('a tree stored in parts', () => {
     });
 });
 
+/** The reasons of tree `id`'s backups. */
+function backupReasons(page: Page, id: string): Promise<string[]> {
+    return page.evaluate((id) => new Promise<string[]>((resolve) => {
+        const req = indexedDB.open('strom-db');
+        req.onsuccess = () => {
+            const all = req.result.transaction('snapshots', 'readonly').objectStore('snapshots').getAll();
+            all.onsuccess = () => resolve((all.result as { treeId?: string; reason?: string }[])
+                .filter(m => m.treeId === id && m.reason && !('meta' in m)).map(m => m.reason!).sort());
+        };
+    }), id);
+}
+
+test.describe('the way back to one record', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('Manage trees › ⋯ › Store as one record…: only a tree in parts, confirmed with its size, a backup first', async ({ page }) => {
+        await lowLimits(page);
+        await openApp(page);
+        await importAsNewTree(page, bigTree(60), 'Brindak');
+        await settled(page);
+        const id = await page.evaluate(() => window.Strom.DataManager.getCurrentTreeId()!);
+        expect(await storedKeys(page, id)).toContain(`${id}~h`);
+        await importAsNewTree(page, bigTree(8, 7), 'Quillen');
+        await settled(page);
+
+        await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
+        const manager = page.locator('#tree-manager-modal');
+        const row = (name: string) => manager.locator('.tree-manager-item', { has: page.locator('.tree-manager-item-name', { hasText: name }) });
+        // One record: no such row.
+        await row('Quillen').locator('.tree-row-menu-btn').click();
+        await expect(row('Quillen').locator('.tree-row-menu.open')).toBeVisible();
+        await expect(row('Quillen').locator('.tree-row-menu [data-action="joinParts"]')).toHaveCount(0);
+        await row('Quillen').locator('.tree-row-menu-btn').click();
+        await expect(row('Quillen').locator('.tree-row-menu.open')).toHaveCount(0);
+
+        const reasonsBefore = await backupReasons(page, id);
+        await row('Brindak').locator('.tree-row-menu-btn').click();
+        const item = row('Brindak').locator('.tree-row-menu [data-action="joinParts"]');
+        await expect(item).toHaveText('Store as one record…');
+        await expect(item).toHaveAttribute('title', 'For an older version of the app on this device');
+        await item.click();
+        const confirm = page.locator('#confirmation-modal');
+        await expect(confirm).toBeVisible();
+        await expect(confirm).toContainText('Store “Brindak” as one record');
+        await expect(confirm).toContainText(/The tree is stored in parts \(\d+ kB\)/);
+        await confirm.locator('#confirm-ok-btn').click();
+        await expect(page.getByText('The tree is stored as one record.')).toBeVisible();
+        await expect.poll(() => storedKeys(page, id)).toEqual([id]);
+        // The backup before the move, as before a split.
+        expect(await backupReasons(page, id)).toEqual([...reasonsBefore, 'pre-migration'].sort());
+        // The manager is back, and the row no longer offers it.
+        await expect(manager).toHaveClass(/active/);
+        await row('Brindak').locator('.tree-row-menu-btn').click();
+        await expect(row('Brindak').locator('.tree-row-menu.open')).toBeVisible();
+        await expect(row('Brindak').locator('.tree-row-menu [data-action="joinParts"]')).toHaveCount(0);
+    });
+});
+
 function person(id: string, first: string): string[] {
     return [
         `0 @${id}@ INDI`, `1 NAME ${first} /Brindak/`, '1 SEX M', `1 REFN ${id}`, '2 TYPE strom-research',
