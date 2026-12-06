@@ -414,7 +414,7 @@ export const HISTORY_STEP_ACTION = 'history-step';
  * - `off`: the search switched off for the tree (both, or one of `experiments.split`), through the main window's bridge.
  */
 export type HistoryStep =
-    | { step: 'manage'; tab?: ManageTab; place?: string; region?: string }
+    | { step: 'manage'; tab?: ManageTab; place?: string; region?: string; site?: string }
     | { step: 'align' }
     | { step: 'first' | 'search-again'; region: string }
     | { step: 'place'; place: string }
@@ -433,15 +433,17 @@ export function readHistoryStepArgs(raw: unknown): HistoryStep | null {
     const only = (...keys: string[]): boolean => Object.keys(a).every(k => k === 'step' || keys.includes(k));
     switch (a.step) {
         case 'manage': {
-            if (!only('tab', 'place', 'region')) return null;
+            if (!only('tab', 'place', 'region', 'site')) return null;
             if (a.tab !== undefined && !MANAGE_TABS.includes(a.tab as ManageTab)) return null;
             if (a.place !== undefined && (typeof a.place !== 'string' || !a.place || a.place.length > MAX_TEXT)) return null;
             if (a.region !== undefined && (typeof a.region !== 'string' || !HISTORY_REGION_RE.test(a.region))) return null;
+            if (a.site !== undefined && (typeof a.site !== 'string' || !a.site || a.site.length > MAX_TEXT)) return null;
             return {
                 step: 'manage',
                 ...(a.tab ? { tab: a.tab as ManageTab } : {}),
                 ...(typeof a.place === 'string' ? { place: a.place } : {}),
                 ...(typeof a.region === 'string' ? { region: a.region } : {}),
+                ...(typeof a.site === 'string' ? { site: a.site } : {}),
             };
         }
         case 'align':

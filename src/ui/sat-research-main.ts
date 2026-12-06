@@ -47,7 +47,7 @@ export interface SatResearchMainDeps {
     revertFactHere(personId: PersonId, fact: string): Promise<RevertResult & { loaded?: 'quiet' | 'later' }>;
     /** A hiding (or its undo) of the history: queued here, kept on the device, sent through this window's bridge. */
     applyHistoryHide(op: HistoryHideOp): Promise<void>;
-    openHistoryManage(opts?: { tab?: ManageTab; place?: string; region?: string }): void;
+    openHistoryManage(opts?: { tab?: ManageTab; place?: string; region?: string; site?: string }): void;
     openHistoryAlignDialog(): void;
     /** A history write through this window's bridge, its answer as a satellite reads it. */
     historyWriteHere(step: HistoryWriteStep): Promise<unknown>;
@@ -139,7 +139,7 @@ export function registerSatelliteResearchActions(ui: SatResearchMainDeps): void 
         read: readHistoryStepArgs,
         run: (a) => {
             if (a.step === 'manage') {
-                ui.openHistoryManage({ ...(a.tab ? { tab: a.tab } : {}), ...(a.place ? { place: a.place } : {}), ...(a.region ? { region: a.region } : {}) });
+                ui.openHistoryManage({ ...(a.tab ? { tab: a.tab } : {}), ...(a.place ? { place: a.place } : {}), ...(a.region ? { region: a.region } : {}), ...(a.site ? { site: a.site } : {}) });
                 return true;
             }
             if (a.step === 'align') {

@@ -18,7 +18,7 @@ import { shownName } from '../person-name.js';
 import { placeKey } from '../places.js';
 import { MQ_MOBILE, MQ_DESKTOP } from '../breakpoints.js';
 import {
-    treePlaceNames, HISTORY_KINDS, type HistoryPayload, type HistoryTask, type HistoryDeleted, type EffectiveHidden, type HistoryKind, type HistoryKindsFill,
+    treePlaceNames, HISTORY_KINDS, type HistoryPayload, type HistoryTask, type HistoryTaskLink, type HistoryDeleted, type EffectiveHidden, type HistoryKind, type HistoryKindsFill,
 } from '../history.js';
 import {
     regionGroups, placeGroups, hiddenRows, hiddenAlignKinds, deletedRows, manageHeader, manageCan, matchesQuery, regionName, manageSearchOn,
@@ -226,13 +226,14 @@ export const historyManageMethods = uiModule({
      * set to it) or `region` (its detail at once). Over the dialog it came from
      * (Settings, the person card); Close returns there.
      */
-    openHistoryManage(opts: { tab?: ManageTab; place?: string; region?: string } = {}): void {
+    openHistoryManage(opts: { tab?: ManageTab; place?: string; region?: string; site?: string } = {}): void {
         // A satellite with the main window open: the manager is the main window's (its bridge writes every row's
         // step); it opens there, at the same tab, place or region, and the main window comes forward.
         const main = satMainForward();
         if (main) {
             main.run(HISTORY_STEP_ACTION, {
                 step: 'manage', ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.place ? { place: opts.place } : {}), ...(opts.region ? { region: opts.region } : {}),
+                ...(opts.site ? { site: opts.site } : {}),
             }, true);
             return;
         }
@@ -248,6 +249,8 @@ export const historyManageMethods = uiModule({
             view.focusPlace = opts.place;
         }
         if (opts.region) view.detail = opts.region.startsWith('place:') ? siteKey(opts.region.slice('place:'.length)) : opts.region;
+        // spec 171 §3: a place's detail (the way back from a task of its own history in the research's Queue).
+        if (opts.site) view.detail = siteKey(opts.site);
         const ctx = this.historyManageContext();
         if (ctx && ctx.payload === undefined) void this.ensureHistoryCache(ctx.researchId).then(() => this.renderHistoryManage());
         // A fresh read whenever it opens with the bridge running (the copy may be older than the research).
@@ -270,6 +273,42 @@ export const historyManageMethods = uiModule({
             ? modal.querySelector<HTMLElement>('.hm-detail-title')
             : modal.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
         first?.focus({ preventScroll: true });
+    },
+
+    /**
+     * spec 171 §3: the way back from a task of history in the research's Queue — "History: Moravia ›" (the region's
+     * detail), "Local history: Horní Ostrovid ›" (the place's detail), "Place mapping ›" (Places). Null: nothing to
+     * go back to (view mode: History of places is not offered).
+     */
+    historyQueueBack(link: HistoryTaskLink | undefined): { label: string; run: () => void } | null {
+        if (!link || DataManager.isViewMode()) return null;
+        const h = strings.history;
+        const payload = this.historyManageContext()?.payload ?? null;
+        if (link.what === 'places') return { label: h.queueBackMapping, run: () => this.openHistoryManage({ tab: 'places' }) };
+        if ('region' in link) {
+            const region = link.region;
+            const name = regionName(payload?.regions?.[region] ?? payload?.events.find(e => e.region?.id === region)?.region ?? { id: region }, lang());
+            return { label: h.queueBackRegion(name), run: () => this.openHistoryManage({ region }) };
+        }
+        const key = link.key ?? (payload ? Object.entries(payload.places).find(([, pl]) => pl.id === link.place)?.[0] : undefined);
+        if (!key) return { label: h.queueBackPlace(link.place), run: () => this.openHistoryManage({ tab: 'places' }) };
+        const name = payload ? treeNames(payload).place(key) : key;
+        return { label: h.queueBackPlace(name), run: () => this.openHistoryManage({ site: key }) };
+    },
+
+    /** The way back (§3) after a queued task's kind tag in the research's Queue: `button.live-queue-hist`. */
+    appendQueueHistBack(text: HTMLElement, q: { history?: HistoryTaskLink }): void {
+        const back = this.historyQueueBack(q.history);
+        if (!back) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'link-button live-queue-hist';
+        btn.textContent = back.label;
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            back.run();
+        };
+        text.append(' ', btn);
     },
 
     /** A menu or link opening it (string arguments for inline handlers). */

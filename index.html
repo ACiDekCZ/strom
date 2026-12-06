@@ -28561,8 +28561,13 @@
         /* A task of a house (spec 030 §14): "House page ›" after its text; a question of a house: "House čp. 16 ›" in its detail. */
         .live-queue-text .live-queue-house { margin-left: 2px; }
         .research-overview__waiting-meta .live-waiting-house { padding: 0; font-size: 13px; }
+        /* A task of history (spec 171 §3): "History: Moravia ›" back to its region, place or Places in History of places. */
+        .live-queue-text .live-queue-hist { margin-left: 2px; padding: 0; font-size: 12.5px; white-space: nowrap; text-align: left; }
+        @media (max-width: 640px) {
+            .live-queue-text .live-queue-hist { white-space: normal; overflow-wrap: anywhere; }
+        }
         @media (pointer: coarse) {
-            .live-queue-text .live-queue-house, .research-overview__waiting-meta .live-waiting-house { min-height: 32px; }
+            .live-queue-text .live-queue-house, .research-overview__waiting-meta .live-waiting-house, .live-queue-text .live-queue-hist { min-height: 32px; }
         }
         .live-queue-note { display: block; margin-top: 1px; font-size: 12px; color: var(--text-light); overflow-wrap: anywhere; }
         .live-queue-more {

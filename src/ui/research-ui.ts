@@ -6445,6 +6445,7 @@ export const researchUiMethods = uiModule({
             const kind = queueKindTag(q);
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
+            this.appendQueueHistBack(text, q);
             markQueueNextRow(li, text, q, s);
             const dir = multi ? taskDirectionName(s, q.research) : '';
             if (dir) text.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
@@ -6479,6 +6480,7 @@ export const researchUiMethods = uiModule({
             const kind = queueKindTag(q);
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
+            this.appendQueueHistBack(text, q);
             appendQueueNote(text, q, s);
             const problem = this.taskOrderProblem(q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
@@ -6768,6 +6770,7 @@ export const researchUiMethods = uiModule({
             const kind = queueKindTag(q);
             if (kind) text.append(' ', kind);
             this.appendHouseTaskLink(text, house);
+            this.appendQueueHistBack(text, q);
             if (!parked) markQueueNextRow(li, text, q, s);
             const dir = multi ? taskDirectionName(s, q.research) : '';
             if (dir) text.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
@@ -6949,6 +6952,24 @@ export const researchUiMethods = uiModule({
             item.onclick = () => this.runLiveTask(task, what);
             item.onkeydown = (e) => {
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.runLiveTask(task, what); }
+            };
+            menu.appendChild(item);
+        }
+        // spec 171 §3: a task of history — the way back to its region, place or Places, after a line.
+        const back = this.historyQueueBack(q?.history);
+        if (back) {
+            if (menu.querySelector('.context-menu-item')) {
+                const sep = el('div', 'context-menu-divider');
+                sep.setAttribute('role', 'separator');
+                menu.appendChild(sep);
+            }
+            const item = el('div', 'context-menu-item live-task-menu__hist', back.label);
+            item.setAttribute('role', 'menuitem');
+            item.tabIndex = -1;
+            const go = (): void => { this.closeLiveTaskMenu(); back.run(); };
+            item.onclick = go;
+            item.onkeydown = (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
             };
             menu.appendChild(item);
         }
