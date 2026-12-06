@@ -1754,6 +1754,12 @@ function serveHistory(b: FakeBridge, method: string, url: URL, postData: string 
             bump();
             return { status: 200, body: { experiments: { historyMode: h.mode }, ...commitWithParent(b) } };
         }
+        if (body.historyPlaces === false) {
+            // Off as before the feature (the bridge always switched it off).
+            h.placesSelf = false;
+            bump();
+            return { status: 200, body: { experiments: { historyPlaces: false }, ...commitWithParent(b) } };
+        }
         if (!features.includes('experiments.historyPlaces.on') || body.historyPlaces !== true) return bodyError;
         if (h.placeHistoryOff || (h.split && !h.split.places)) {
             return refuse(409, 'history.off', 'The history of places is off for the tree.',
@@ -3529,4 +3535,11 @@ export async function touchScreenNow(page: Page): Promise<void> {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+}
+
+/** spec 171 §5: "Searching ▾" of the history manager open (the switches, the pace and the kinds are inside it). */
+export async function openHistorySet(page: Page): Promise<void> {
+    const t = page.locator('#hm-set .hm-set-toggle');
+    if (await t.getAttribute('aria-expanded') !== 'true') await t.click();
+    await expect(page.locator('#hm-set-body')).toBeVisible();
 }

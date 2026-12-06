@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import {
     fakeBridge, fakeHistoryR1, historyGed, openResearch, poll, links, touchScreenNow,
-    HISTORY_R1_FEATURES, FakeBridge, FakeHistory,
+    HISTORY_R1_FEATURES, FakeBridge, FakeHistory, openHistorySet,
 } from './research-bridge.js';
 
 /**
@@ -291,6 +291,7 @@ test.describe('History of places: a place\'s own history on request (§6a)', () 
         await expect(page.locator('#pm-lifeline-body .pm-lifeline-row').first()).toBeVisible();
         await expect(placeRow(page)).toHaveCount(0);
         await openManager(page, { tab: 'places' });
+        await openHistorySet(page);
         await expect(modal(page).locator('.hm-switch-text')).toHaveText(['Regional history: on', 'Local history: off']);
         await expect(modal(page).locator('.hm-group[data-group="suggest"]')).toHaveCount(0);
         await allPlace(page, 'Čapkov').locator('[data-hm="menu"]').click();

@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import {
     fakeBridge, fakeHistory, fakeHistoryR1, historyGed, openResearch, openResearchMenu, poll, links, touchScreenNow,
-    HISTORY_FEATURES, HISTORY_R1_FEATURES, FakeBridge, FakeHistory,
+    HISTORY_FEATURES, HISTORY_R1_FEATURES, FakeBridge, FakeHistory, openHistorySet,
 } from './research-bridge.js';
 
 /**
@@ -149,6 +149,7 @@ test.describe('History of places: the manager', () => {
         const history = fakeHistoryR1({ pace: 'rare' });
         const { bridge } = await setup(page, { history });
         await openManager(page);
+        await openHistorySet(page);
         await expect(page.locator('#history-manage-state .hm-state-pace')).toHaveText('Frequency: rarely, about every 10th session. Changed in the research settings.');
         const regions = history.payload.regions!;
         const change = async (fn: () => void) => {
@@ -181,6 +182,7 @@ test.describe('History of places: the manager', () => {
         const history = fakeHistoryR1({ split: { regions: true, places: true } });
         await setup(page, { history, features: [...HISTORY_R1_FEATURES, 'experiments.split'] });
         await openManager(page);
+        await openHistorySet(page);
         const sw = (key: string) => modal(page).locator(`.hm-switch[data-switch="${key}"]`);
         await expect(modal(page).locator('.hm-switch-text')).toHaveText(['Regional history: on', 'Local history: on']);
         await expect(sw('regions').locator('button')).toHaveText('Turn off');
@@ -209,6 +211,7 @@ test.describe('History of places: the manager', () => {
         const history = fakeHistoryR1({ split: { regions: true, places: true } });
         await setup(page, { history, features: [...HISTORY_R1_FEATURES, 'experiments.split'] });
         await openManager(page);
+        await openHistorySet(page);
         const sw = (key: string) => modal(page).locator(`.hm-switch[data-switch="${key}"]`);
         let answer: () => void = () => {};
         let gate = new Promise<void>(r => { answer = r; });

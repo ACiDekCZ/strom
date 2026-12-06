@@ -685,7 +685,7 @@ export async function postBridgePlan(base: string, body: HistoryPlanBody, featur
 // ---- /experiments {historyMode} | {historyPlaces: true} (spec 171 §5, V4) ----
 
 /** What `POST /experiments` sets besides switching off: the way of searching, or the places' history by itself on. */
-export type HistoryExperimentsBody = { historyMode: HistoryMode } | { historyPlaces: true };
+export type HistoryExperimentsBody = { historyMode: HistoryMode } | { historyPlaces: boolean };
 
 export interface HistoryExperimentsOk {
     /** The value now, as the research said it (absent: not said). */
@@ -710,8 +710,8 @@ export function experimentsSetReply(status: number, body: unknown, features: rea
 
 /**
  * Set how the research searches history (`experiments.historyMode`: both ways), or turn the places' own history on by
- * itself (`experiments.historyPlaces.on`; 409 history.off with the places' switch `link` when their history is off).
- * Turning it off is `postBridgeExperimentsOff` as before (never through here).
+ * itself (`experiments.historyPlaces.on`; 409 history.off with the places' switch `link` when their history is off),
+ * or off again (`{historyPlaces: false}`, the bridge's switch-off since before the feature).
  */
 export async function postBridgeExperiments(base: string, body: HistoryExperimentsBody, features: readonly string[] | null | undefined,
     check?: Omit<LinkCheck, 'place' | 'experiment'>): Promise<HistoryWriteResult<HistoryExperimentsOk>> {
@@ -719,7 +719,7 @@ export async function postBridgeExperiments(base: string, body: HistoryExperimen
     if ('historyMode' in body) {
         if (body.historyMode !== 'auto' && body.historyMode !== 'planned') return { ...NETWORK, code: 'invalid' };
         send = { historyMode: body.historyMode };
-    } else if (body.historyPlaces === true) send = { historyPlaces: true };
+    } else if (typeof body.historyPlaces === 'boolean') send = { historyPlaces: body.historyPlaces };
     else return { ...NETWORK, code: 'invalid' };
     const res = await postWrite(base, '/experiments', send);
     return res ? experimentsSetReply(res.status, res.body, features, check ? { ...check, experiment: 'placeHistory' } : undefined) : NETWORK;

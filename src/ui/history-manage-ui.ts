@@ -25,15 +25,15 @@ import {
     detailOwner, siteKey, siteHead,
     type ManageEnv, type ManageNames, type ManageTab, type RegionRow, type PlaceRow, type RegionGroup, type PlaceGroup,
     type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort, type ManageRowTask, type ManageTone, type ManageTaskAction,
-    manageRowTask, manageTaskActions, parkUntil, planSessions,
+    manageRowTask, manageTaskActions, parkUntil, planSessions, manageQueueCounts, manageOnComputerOnly, type ManageHeader,
 } from '../history-manage.js';
 import { setTaskOrder, setTaskState, TASK_REASON_MAX, type TaskStateOptions, type DirectionWriteRefused } from '../research-directions-write.js';
 import { directionRefusedText } from './research-directions-ui.js';
 import {
-    postBridgeFirst, postBridgeSkip, postBridgeDelete, postBridgeMap, postHistoryAlignUndo, postBridgePlan, HISTORY_READ_TIMEOUT_MS,
+    postBridgeFirst, postBridgeSkip, postBridgeDelete, postBridgeMap, postHistoryAlignUndo, postBridgePlan, postBridgeExperiments, HISTORY_READ_TIMEOUT_MS,
     type HistoryWriteRefusal, type HistorySkipBody,
 } from '../history-bridge.js';
-import { HISTORY_ALIGN_FEATURE, researchLinkMark } from '../research-link.js';
+import { HISTORY_ALIGN_FEATURE, researchLinkMark, type HistoryMode } from '../research-link.js';
 import { historyKindSvg } from '../history-symbols.js';
 import { HISTORY_MANAGE_DIALOG_ID } from './history-ui.js';
 import { HISTORY_STEP_ACTION, satMainForward } from '../windows/window-sat-research.js';
@@ -108,6 +108,20 @@ function freshView(): ManageView {
 }
 
 let view: ManageView = freshView();
+
+/** spec 171 §5: "Searching ▾" open (kept for the page's session, like the kinds' box). */
+let setOpen = false;
+
+/**
+ * spec 171 §5: a way of searching or the places' history by itself just written: shown so at once, until the
+ * bridge's status says the same (by research id).
+ */
+const setTaken = new Map<string, { mode?: HistoryMode; placesSelf?: boolean }>();
+
+/** The key of a "Searching ▾" write (the way of searching, the places' history by itself). */
+function setPendKey(rid: string, what: 'mode' | 'self'): string {
+    return `hm-set:${rid.toLowerCase()}:${what}`;
+}
 
 function esc(text: string): string {
     return text
@@ -379,6 +393,8 @@ export const historyManageMethods = uiModule({
             // spec 171 §5: the way of searching and the local history by itself (the status's word).
             ...(status?.experiments?.historyMode ? { mode: status.experiments.historyMode } : {}),
             ...(typeof status?.experiments?.historyPlaces === 'boolean' ? { placesSelf: status.experiments.historyPlaces } : {}),
+            // A write of "Searching ▾" shown at once until the status agrees.
+            ...this.historyManageSetTaken(ctx.researchId, status?.experiments),
             formatDate,
             formatTime,
         };
@@ -421,37 +437,25 @@ export const historyManageMethods = uiModule({
         }
         // Header (§1.2). The kinds box's control keeps the focus across the redraw.
         const activeEl = document.activeElement as HTMLElement | null;
-        const kindsFocus = activeEl && stateEl.contains(activeEl) && activeEl.closest('#hm-kinds')
+        const kindsFocus = activeEl && stateEl.contains(activeEl) && activeEl.closest('#hm-set')
             ? (activeEl.dataset.searchKind ? `[data-search-kind="${activeEl.dataset.searchKind}"]`
                 : activeEl.dataset.hkAction ? `[data-hk-action="${activeEl.dataset.hkAction}"]`
-                    : activeEl.dataset.hm ? `[data-hm="${activeEl.dataset.hm}"]` : '')
+                    : activeEl.dataset.hm ? `[data-hm="${activeEl.dataset.hm}"]${activeEl.dataset.mode ? `[data-mode="${activeEl.dataset.mode}"]` : ''}`
+                        + (activeEl.dataset.key ? `[data-key="${activeEl.dataset.key}"]` : '') : '')
             : '';
         const head = manageHeader(d.payload, d.env);
         const link = head.link === 'enable'
             ? ` <button type="button" class="link hm-state-link" data-hm="enable">${researchActionLabel(h.enableSearch, researchLinkMark('experiment', { experimentDo: 'on' }), { size: 12 })}</button>` : '';
-        const extra = (head.pace ? `<p class="hm-state-pace">${esc(head.pace)}</p>` : '')
-            + `<p class="hm-state-summary">${esc(head.summary)}</p>`
+        const extra = `<p class="hm-state-summary">${esc(head.summary)}</p>`
             // spec 171 §3: the tasks of history in the research's queue (inside "Status ▾" on a phone held sideways).
             + (head.queueSummary ? `<p class="hm-state-summary hm-queue-summary">${esc(head.queueSummary)}</p>` : '');
-        // K8.5: the history of regions and of places apart — off through the bridge, on only by the research's link.
-        const switches = head.switches.length
-            ? `<ul class="hm-switches">${head.switches.map(sw => `<li class="hm-switch${sw.on ? ' is-on' : ''}" data-switch="${sw.key}">`
-                + `<span class="hm-switch-text">${esc(sw.text)}</span>`
-                + (sw.action === 'off' ? ` <button type="button" class="link hm-state-link" data-hm="switchOff" data-key="${sw.key}"${pendAttrs(historyOriginPendKey(d.rid, sw.key))}>${esc(h.switchOff)}</button>`
-                    + pendStatusHtml(historyOriginPendKey(d.rid, sw.key))
-                    : sw.action === 'linkOn' ? ` <button type="button" class="link hm-state-link" data-hm="switchOn" data-key="${sw.key}">${researchActionLabel(h.switchOnLink, researchLinkMark('experiment', { experimentDo: 'on' }), { size: 12 })}</button>` : '')
-                + pendRefusalHtml(historyOriginPendKey(d.rid, sw.key))
-                + '</li>').join('')}</ul>`
-            : '';
         stateEl.innerHTML = `<p class="hm-state-text">${esc(head.text)}${link}</p>`
             + head.notes.map(n => `<p class="hm-state-note">${esc(n)}</p>`).join('')
             + `<button type="button" class="hm-state-toggle" data-hm="state" aria-expanded="${view.stateOpen}">${esc(h.manageStateToggle)} <span aria-hidden="true">▾</span></button>`
-            // After the toggle: on a phone held sideways "Status ▾" stays beside the sentence.
-            + switches
             + `<div class="hm-state-extra${view.stateOpen ? ' is-open' : ''}">${extra}</div>`
-            // spec 035: what the research searches (the same switches as Settings), and the alignment's link.
-            + this.historyKindsManageHtml(d.rid);
-        if (kindsFocus) stateEl.querySelector<HTMLElement>(`#hm-kinds ${kindsFocus}`)?.focus({ preventScroll: true });
+            // spec 171 §5: the switches, the way of searching, the pace and what is searched in one "Searching ▾".
+            + this.historyManageSetHtml(d, head);
+        if (kindsFocus) stateEl.querySelector<HTMLElement>(`#hm-set ${kindsFocus}`)?.focus({ preventScroll: true });
 
         const rows = this.historyManageRows(d);
         this.renderHistoryManageTabs(rows);
@@ -476,6 +480,138 @@ export const historyManageMethods = uiModule({
             view.focusPlace = null;
         }
         this.historyPickFoot(d);
+    },
+
+    /** "Searching ▾" written values the status does not say yet (dropped once it does). */
+    historyManageSetTaken(rid: string, ex: { historyMode?: HistoryMode; historyPlaces?: boolean } | undefined): { mode?: HistoryMode; placesSelf?: boolean } {
+        const t = setTaken.get(rid);
+        if (!t) return {};
+        if (t.mode !== undefined && ex?.historyMode === t.mode) delete t.mode;
+        if (t.placesSelf !== undefined && ex?.historyPlaces === t.placesSelf) delete t.placesSelf;
+        if (t.mode === undefined && t.placesSelf === undefined) { setTaken.delete(rid); return {}; }
+        return { ...t };
+    },
+
+    /**
+     * spec 171 §5: "Searching ▾" — closed, one line ("automatically, sometimes · regions and places · all 9 kinds"); open,
+     * the way of searching (with `experiments.historyMode`), the switches of regions and places with "Local history by
+     * itself" (with `experiments.historyPlaces.on`), the pace and what the research searches (the kinds' box inside).
+     * An older research: only the switches, the pace and the kinds. A device: read only, with its sentence.
+     */
+    historyManageSetHtml(d: Drawn, head: ManageHeader): string {
+        const h = strings.history;
+        const p = d.payload!;
+        const env = d.env;
+        const kinds = this.historyKindsManageHtml(d.rid);
+        const switches = head.switches;
+        const on = (k: 'regions' | 'places'): boolean => switches.length ? !!switches.find(sw => sw.key === k)?.on : manageSearchOn(p, env);
+        const self = head.placesSelf !== null && head.mode !== 'planned' && on('places') ? head.placesSelf : null;
+        if (head.mode === null && !switches.length && self === null && !head.pace && !kinds) return '';
+        const searched = this.historyKindsSearched(d.rid);
+        const modeSum = head.mode === 'planned' ? h.setSumPlanned : head.mode === 'auto' ? h.setSumAuto(env.pace) : '';
+        const what = on('regions') && on('places') ? h.setSumBoth : on('regions') ? h.setSumRegions : on('places') ? h.setSumPlaces : h.setSumNone;
+        const sum = h.searchSetSum(modeSum, what, searched ? h.setSumKinds(searched.kinds.length, HISTORY_KINDS.length) : '');
+        let html = '<div class="hm-kinds hm-set" id="hm-set"><div class="hm-kinds-head">'
+            + `<button type="button" class="hm-kinds-toggle hm-set-toggle" data-hm="setToggle" aria-expanded="${setOpen}" aria-controls="hm-set-body">`
+            + `<span class="hm-kinds-title">${esc(h.searchSet)}</span><span class="hm-kinds-chev" aria-hidden="true">▾</span>`
+            + `<span class="hm-kinds-sum hm-set-sum">${esc(sum)}</span></button></div>`;
+        if (!setOpen) return html + '</div>';
+        html += '<div class="hm-kinds-body hm-set-body" id="hm-set-body">';
+        if (head.mode) {
+            const key = setPendKey(d.rid, 'mode');
+            const locked = head.modeEdit ? '' : ' disabled';
+            html += `<div class="hm-set-row"><span class="hm-set-label" id="hm-set-mode-l">${esc(h.modeLabel)}</span>`
+                + '<div class="segment sel-seg hm-set-seg" role="radiogroup" aria-labelledby="hm-set-mode-l">'
+                + (['auto', 'planned'] as const).map(m => `<button type="button" class="segment-btn sel-opt" data-sel-form="seg" role="radio" data-hm="mode" data-mode="${m}"`
+                    + ` aria-checked="${head.mode === m}"${head.mode === m ? ' aria-pressed="true"' : ''}${locked}${head.modeEdit ? pendAttrs(key) : ''}>`
+                    + `${esc(m === 'auto' ? h.modeAuto : h.modePlanned)}</button>`).join('')
+                + `</div>${pendStatusHtml(key)}</div>${pendRefusalHtml(key)}`
+                + `<p class="hm-set-note">${esc(head.mode === 'planned' ? h.modePlannedNote : h.modeAutoNote)}</p>`;
+            // "Only what is planned": the tasks already queued stay (nothing is cancelled by itself).
+            const queued = head.mode === 'planned' && manageCan(env, 'tasks') ? manageQueueCounts(p).n : 0;
+            if (queued) {
+                html += `<p class="hm-set-note hm-set-warn">${esc(h.planOnlyQueued(queued))}`
+                    + (env.bridgeUp ? ` <button type="button" class="link hm-row-link" data-hm="showQueueHistory">${esc(h.planOnlyShow)}</button>` : '') + '</p>';
+            }
+        }
+        // K8.5: the history of regions and of places apart — off through the bridge, on only by the research's link.
+        const items = switches.map(sw => `<li class="hm-switch${sw.on ? ' is-on' : ''}" data-switch="${sw.key}">`
+            + `<span class="hm-switch-text">${esc(sw.text)}</span>`
+            + (sw.action === 'off' ? ` <button type="button" class="link hm-state-link" data-hm="switchOff" data-key="${sw.key}"${pendAttrs(historyOriginPendKey(d.rid, sw.key))}>${esc(h.switchOff)}</button>`
+                + pendStatusHtml(historyOriginPendKey(d.rid, sw.key))
+                : sw.action === 'linkOn' ? ` <button type="button" class="link hm-state-link" data-hm="switchOn" data-key="${sw.key}">${researchActionLabel(h.switchOnLink, researchLinkMark('experiment', { experimentDo: 'on' }), { size: 12 })}</button>` : '')
+            + pendRefusalHtml(historyOriginPendKey(d.rid, sw.key))
+            + '</li>');
+        if (self !== null) {
+            // "Local history by itself": on through the bridge (the agent's paid work: the AI badge), off as every switch.
+            const key = setPendKey(d.rid, 'self');
+            items.push(`<li class="hm-switch${self ? ' is-on' : ''}" data-switch="placesSelf">`
+                + `<span class="hm-switch-text">${esc(h.switchState(h.switchPlacesSelf, self))}</span>`
+                + (head.placesSelfEdit ? ` <button type="button" class="link hm-state-link" data-hm="${self ? 'selfOff' : 'selfOn'}"${pendAttrs(key)}>`
+                    + `${self ? esc(h.switchOff) : researchBridgeAgentLabel(h.switchOn)}</button>${pendStatusHtml(key)}` : '')
+                + pendRefusalHtml(key) + '</li>');
+        }
+        if (items.length) html += `<ul class="hm-switches hm-set-switches">${items.join('')}</ul>`;
+        if (self !== null) html += `<p class="hm-set-note">${esc(h.placesSelfNote)}</p>`;
+        // spec 171 §7: on a device the way of searching and "by itself" are read only.
+        if (manageOnComputerOnly(env, 'mode') || manageOnComputerOnly(env, 'placesSelf')) html += `<p class="hm-set-note hm-set-device">${esc(h.searchSetDevice)}</p>`;
+        if (head.pace) html += `<p class="hm-state-pace">${esc(head.pace)}</p>`;
+        // spec 035: what the research searches (the same switches as Settings), and the alignment's link.
+        return html + kinds + '</div></div>';
+    },
+
+    /** "Searching ▾" open or closed. */
+    historyManageSetToggle(): void {
+        setOpen = !setOpen;
+        this.renderHistoryManage();
+        document.querySelector<HTMLElement>('#hm-set .hm-set-toggle')?.focus();
+    },
+
+    /**
+     * spec 171 §5: the way of searching (`POST /experiments {historyMode}`) or the places' history by itself on / off
+     * (`{historyPlaces}`) through the bridge — the computer only; shown at once, a refusal said at its control
+     * (409 history.off: the places' history is off, with the research's link to turn it on).
+     */
+    async historyManageSetWrite(body: { historyMode: HistoryMode } | { historyPlaces: boolean }): Promise<void> {
+        const d = this.historyManageDrawn();
+        if (!d?.base || !d.payload) return;
+        const head = manageHeader(d.payload, d.env);
+        const isMode = 'historyMode' in body;
+        if (isMode ? !head.modeEdit || head.mode === body.historyMode : !head.placesSelfEdit || head.placesSelf === body.historyPlaces) return;
+        const key = setPendKey(d.rid, isMode ? 'mode' : 'self');
+        if (isPend(key)) return;
+        const h = strings.history;
+        startPend(key, {
+            label: isMode ? strings.busy.saving : body.historyPlaces ? strings.busy.turningOn : strings.busy.turningOff,
+            redraw: () => this.renderHistoryManage(),
+        });
+        this.renderHistoryManage();
+        const before = this.researchHeadNow(d.rid);
+        const r = await postBridgeExperiments(d.base, body, d.features, this.historyOffCheck(d.rid, 'places'));
+        let refused: PendRefusal | undefined;
+        if (r.ok) {
+            const t = setTaken.get(d.rid) ?? {};
+            if (isMode) t.mode = r.historyMode ?? body.historyMode;
+            else t.placesSelf = r.historyPlaces ?? body.historyPlaces;
+            setTaken.set(d.rid, t);
+            if (r.head && r.head !== r.parent) this.researchTakeOwnWriteHead(d.rid, before ?? '', r.head, r.parent);
+            void this.pollResearchBridge({ reschedule: false });
+        } else if (r.code === 'off') {
+            const note = this.historyOffNote(r, 'places');
+            refused = { text: note.text, ...(note.link ? { alt: { label: note.link.label, run: note.link.run, ...(note.link.mark ? { mark: note.link.mark } : {}) } } : {}) };
+        } else {
+            const text = r.code === 'busy' ? h.errBusy
+                : r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed);
+            refused = { text, retry: () => void this.historyManageSetWrite(body) };
+        }
+        await endPend(key, refused);
+        this.renderHistoryManage();
+    },
+
+    /** "Show history tasks in the queue": the overview's Queue narrowed to the kind `history` (the manager closes: a side panel). */
+    historyManageShowQueueHistory(): void {
+        this.closeHistoryManage();
+        this.showOverviewQueueKind('history');
     },
 
     /** The detail open in the dialog (null: a tab's list). */
@@ -1221,6 +1357,16 @@ export const historyManageMethods = uiModule({
             case 'placeAgain': void runBusy(el, () => this.historyPlaceSearchAgain(key), { label: strings.busy.sending, kind: 'write' }); return;
             case 'restoreHidden': this.historyManageRestoreHidden(Number(el.dataset.index)); return;
             case 'kindsToggle': this.historyKindsManageToggle(); return;
+            // spec 171 §5: "Searching ▾".
+            case 'setToggle': this.historyManageSetToggle(); return;
+            case 'mode': {
+                const m = el.dataset.mode;
+                if (m === 'auto' || m === 'planned') void this.historyManageSetWrite({ historyMode: m });
+                return;
+            }
+            case 'selfOn': void this.historyManageSetWrite({ historyPlaces: true }); return;
+            case 'selfOff': void this.historyManageSetWrite({ historyPlaces: false }); return;
+            case 'showQueueHistory': this.historyManageShowQueueHistory(); return;
             case 'align': this.openHistoryAlign(); return;
             case 'showAgainKind': if ((HISTORY_KINDS as readonly string[]).includes(key)) void this.historyManageShowAgainKind(key as HistoryKind); return;
             case 'restoreDeleted': void this.historyManageRestoreDeleted(key); return;

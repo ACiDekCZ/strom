@@ -175,13 +175,19 @@ export function manageTaskActions(task: HistoryTask, env: ManageEnv): ManageTask
 export function manageQueueSummary(p: HistoryPayload, env: ManageEnv): string {
     if (!manageCan(env, 'tasks')) return '';
     const s = getStringsForLang(env.lang).history;
+    const { n, running } = manageQueueCounts(p);
+    if (!n) return '';
+    return env.bridgeUp ? s.queueSummary(n, running) : s.queueSummaryLast(n, running);
+}
+
+/** The living tasks of history (regions, places, the mapping task) and how many run (spec 171 §3, §5's warning). */
+export function manageQueueCounts(p: HistoryPayload): { n: number; running: number } {
     const all = [...Object.values(p.regions ?? {}), ...Object.values(p.places)].flatMap(x => x.tasks ?? []);
     const ids = new Set(all.map(t => t.id));
     let running = new Set(all.filter(t => t.state === 'doing').map(t => t.id)).size;
     const m = p.state.mappingTask;
     if (m && !ids.has(m.id)) { ids.add(m.id); if (m.state === 'doing') running++; }
-    if (!ids.size) return '';
-    return env.bridgeUp ? s.queueSummary(ids.size, running) : s.queueSummaryLast(ids.size, running);
+    return { n: ids.size, running };
 }
 
 /** Days after `today` (YYYY-MM-DD, the local calendar): the dates of "For a week" / "For a month" (spec 171 §4). */

@@ -1,7 +1,7 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import {
     fakeBridge, fakeHistoryR1, fakeAlign, historyGed, openResearch, poll, links,
-    HISTORY_R1_FEATURES, FAKE_KINDS, UUID, FakeBridge, FakeHistory,
+    HISTORY_R1_FEATURES, FAKE_KINDS, UUID, FakeBridge, FakeHistory, openHistorySet,
 } from './research-bridge.js';
 
 /**
@@ -305,6 +305,7 @@ test.describe('Kinds of history: the manager', () => {
     test('What the research searches: the box, its kinds and the way to align', async ({ page }) => {
         const { history } = await setup(page);
         await openManager(page);
+        await openHistorySet(page);
         const box = manager(page).locator('#hm-kinds');
         await expect(box.locator('.hm-kinds-title')).toHaveText('What the research searches');
         await expect(box.locator('.hm-kinds-sum')).toHaveText('7 of 9 kinds searched');
@@ -425,6 +426,7 @@ test.describe('Kinds of history: without the features', () => {
     test('without history.align: no way to align in the manager, no group in Hidden', async ({ page }) => {
         await setup(page, { features: ALIGN_FEATURES.filter(f => f !== 'history.align'), earlier: false });
         await openManager(page);
+        await openHistorySet(page);
         await expect(manager(page).locator('#hm-kinds')).toBeVisible();
         await expect(manager(page).locator('#hm-kinds [data-hm="align"]')).toHaveCount(0);
         await page.locator('#hm-tab-hidden').click();
@@ -472,6 +474,7 @@ test.describe('Kinds of history: narrow windows', () => {
         expect(Math.abs(pb!.width - cb!.width)).toBeLessThan(2);
         await page.keyboard.press('Escape');
         await openManager(page);
+        await openHistorySet(page);
         await manager(page).locator('#hm-kinds .hm-kinds-toggle').click();
         const kinds = manager(page).locator('#hm-kinds');
         await expect(kinds.locator('.hm-kind-row')).toHaveCount(9);
