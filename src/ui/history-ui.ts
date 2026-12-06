@@ -28,11 +28,11 @@ import { shownName } from '../person-name.js';
 import {
     parseLiveBridge, researchSchemeUrl, researchLinkMark, researchUrlMark, cleanText, type LiveStatus, type ResearchActionMark,
     HISTORY_EVENTS_FEATURE, HISTORY_HIDE_FEATURE, HISTORY_FIRST_FEATURE, HISTORY_PLACE_FEATURE, EXPERIMENTS_OFF_FEATURE, EXPERIMENTS_LINK_FEATURE,
-    EXPERIMENTS_SPLIT_FEATURE, researchDeviceAllows,
+    EXPERIMENTS_SPLIT_FEATURE, HISTORY_PLAN_FEATURE, researchDeviceAllows,
 } from '../research-link.js';
 import { storedResearchBridge, announcedResearchScheme } from '../research-device.js';
 import {
-    computePersonHistory, historyCardShows, historyStripShows, historyFindRegions, historyMainPlace, historyPlaceRow, historyWaiting, historySettingsStatus, queueHideOp,
+    computePersonHistory, historyCardShows, historyStripShows, historyFindRegions, historyMainPlace, historyPlaceRow, historyPersonPlaces, historyWaiting, historySettingsStatus, queueHideOp,
     historyKindsShown, historyKindLocked, HISTORY_SCOPE_KINDS, type HistoryKinds,
     type HistoryPayload, type HistoryDeleted, type HistoryHideOp, type PersonHistory, type LifelineHistoryItem, type HiddenHistoryItem,
     type HistorySettingsAction, type EffectiveHidden, type PersonHistoryEnv,
@@ -488,8 +488,14 @@ export const historyMethods = uiModule({
         if (placeShown && kinds.place && placeState && payload.regions) {
             const canOffer = !!status && (status.features ?? []).includes(HISTORY_PLACE_FEATURE)
                 && (searchOn ?? payload.state.on) && split?.places !== false && !historyWaiting(payload, status.treeState);
-            const row = historyPlaceRow(payload, historyMainPlace(DataManager.getData(), personId, payload), canOffer);
-            if (row) history.placeRow = row;
+            // spec 171 §6: with planning over the bridge one row for all the person's places (a device: their state).
+            const places = status && (status.features ?? []).includes(HISTORY_PLAN_FEATURE)
+                ? historyPersonPlaces(DataManager.getData(), personId, payload) : [];
+            if (places.length) history.places = places;
+            else {
+                const row = historyPlaceRow(payload, historyMainPlace(DataManager.getData(), personId, payload), canOffer);
+                if (row) history.placeRow = row;
+            }
         }
         return { researchId: rid, chipOn, history, canLinkOn };
     },

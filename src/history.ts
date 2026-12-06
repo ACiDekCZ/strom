@@ -1524,6 +1524,8 @@ export interface PersonHistory {
     find?: HistoryFindRegion[];
     /** §6a: the last row for the person's main place's own history (set by the caller: feature, bridge). */
     placeRow?: HistoryPlaceRow;
+    /** spec 171 §6: with planning over the bridge one row for all the person's places instead (set by the caller). */
+    places?: HistoryPersonPlace[];
 }
 
 function lifeBounds(person: Person, points: readonly LifelinePoint[], now?: number): { birth: number | null; death: number | null; lo: number | null; hi: number | null; end: LifeEnd } {
@@ -2131,6 +2133,34 @@ export function historyPlaceOfferable(place: HistoryPlace | undefined): boolean 
     if (!place?.id || place.skip || place.redo || place.state === 'unlocated') return false;
     if (place.state === 'pending' && !place.regions?.length) return false;
     return !place.history || place.history === 'none';
+}
+
+/** spec 171 §6: one of the person's places on the card's one row (the payload's key, the tree's spelling). */
+export interface HistoryPersonPlace {
+    key: string;
+    name: string;
+}
+
+/**
+ * spec 171 §6: all the person's places the payload knows, in the order of the
+ * person's axis (the first dated point there), each once; a place left out
+ * for the tree (`skip`) not.
+ */
+export function historyPersonPlaces(data: StromData, personId: string, p: HistoryPayload): HistoryPersonPlace[] {
+    const person = data.persons[personId as keyof typeof data.persons] as Person | undefined;
+    if (!person) return [];
+    const residence = residencePoints(computePersonLifeline(data, personId), person.birthPlace);
+    const matched = new Map<string, string | null>();
+    const out = new Map<string, HistoryPersonPlace & { at: number }>();
+    for (const r of residence) {
+        const k = placeKey(r.place);
+        if (!matched.has(k)) matched.set(k, matchHistoryPlace(p, r.place));
+        const key = matched.get(k);
+        if (!key || p.places[key]?.skip) continue;
+        const cur = out.get(key);
+        if (!cur || r.sortKey < cur.at) out.set(key, { key, name: cur?.name ?? r.place, at: Math.min(r.sortKey, cur?.at ?? Infinity) });
+    }
+    return [...out.values()].sort((a, b) => a.at - b.at).map(({ key, name }) => ({ key, name }));
 }
 
 export function historyPlaceRow(p: HistoryPayload, main: HistoryMainPlace | null, canOffer: boolean): HistoryPlaceRow | null {

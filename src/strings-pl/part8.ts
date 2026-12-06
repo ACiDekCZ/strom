@@ -689,6 +689,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         personPlacesShort: (k: number, n: number) => `${k} z ${n} gotowe lub w kolejce`,
         personPlacesMore: 'Więcej ›',
         personPlacesMenu: 'Miejsca osoby bez historii miejsca',
+        personPlaceDone: 'gotowe',
         planPlaceItem: 'Zaplanuj historię miejsca…',
         planPlaceItemHint: 'potwierdzenie z szacunkiem kosztu',
         toastPlannedPlace: (m: string, t: string, k: number | null) => `Historia miejsca ${m} i okolic jest zaplanowana · ${t}${k ? ` · mniej więcej za ${nPl(k, 'sesję', 'sesje', 'sesji')}` : ''}.`,

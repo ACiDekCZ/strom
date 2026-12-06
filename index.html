@@ -9071,6 +9071,23 @@
         .k-historyState.is-place-row.is-find-one .pm-lifeline-desc { flex-wrap: wrap; column-gap: 6px; row-gap: 0; white-space: normal; }
         .k-historyState.is-find-both .pm-lifeline-hfind-text,
         .k-historyState.is-place-row.is-find-one .pm-lifeline-hfind-text { overflow: visible; }
+        /* spec 171 §6: one row for all the person's places — items whole, wrapping between them, a "·" before each next. */
+        .pm-lifeline-row.is-places .pm-lifeline-desc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+        .pm-hp-title { color: var(--hist-meta, var(--text-faint)); margin-right: -6px; }
+        .pm-hp-item { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+        .pm-hp-item + .pm-hp-item::before { content: '·'; margin-right: 6px; color: var(--text-faint); }
+        .pm-hp-name { font-weight: 500; }
+        .pm-hp-state { color: var(--text-secondary); }
+        .pm-hp-menu { width: 320px; }
+        .pm-hp-menu-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; }
+        .pm-hp-menu-note { margin: 0; padding: 4px 10px 6px; font-size: 12px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; }
+        .pm-hp-manage { border-top: 1px solid var(--divider); border-radius: 0; margin-top: 4px; }
+        .pm-hp-sheet .pm-hp-menu-row { padding: 10px 16px; min-height: 44px; box-sizing: border-box; justify-content: center; }
+        .pm-hp-sheet .pm-hp-menu-note { padding: 4px 16px 8px; font-size: 13px; }
+        .modal button.pm-hp-menu-link { font-size: inherit; }
+        @media (pointer: coarse) {
+            .modal button.pm-lifeline-hplaces, .pm-hp-menu button.pm-hp-menu-link { min-height: 44px; }
+        }
         /* "Not searched yet" with its close button (spec 020 K1.6); a phone: one line like the find row. */
         .k-historyState.is-strip .pm-lifeline-desc { padding-right: 26px; }
         .k-historyState.is-find-one .pm-lifeline-hstrip-on { flex: none; white-space: nowrap; }

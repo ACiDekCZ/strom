@@ -22,8 +22,10 @@ import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
 import {
     groupHistoryByYear, historyClusterLabel, historyClusterKinds, historySourceLabel, isHistoryLang, HISTORY_KINDS,
     type HistoryKind, type LifelineHistoryItem, type HiddenHistoryItem, type PersonHistory, type HistoryEvent, type HistoryFindRegion, type HistoryPlaceRow,
+    type HistoryPersonPlace, historyWaiting,
 } from '../history.js';
-import { regionName, manageCan } from '../history-manage.js';
+import { regionName, manageCan, manageSwitchOn, placeGroups, type PlaceRow } from '../history-manage.js';
+import { researchBridgeAgentLabel } from './research-open-mark.js';
 import { historyKindSvg } from '../history-symbols.js';
 import { postBridgeFirst, postBridgeSkip, type HistoryWriteRefusal } from '../history-bridge.js';
 import { HISTORY_SKIP_FEATURE, researchLinkMark } from '../research-link.js';
@@ -56,6 +58,8 @@ let hiddenOpen = false;
 /** The rows drawn last, by the index their buttons carry. */
 let rowItems: LifelineHistoryItem[] = [];
 let rowHidden: HiddenHistoryItem[] = [];
+/** spec 171 §6: the person's places on the card's one row (its menu reads them). */
+let rowPlaces: HistoryPersonPlace[] | undefined;
 
 /** §5: what the card said after "Find the history of …", by region (kept across cards: it is the research's answer). */
 const findNotes = new Map<string, { text: string; link?: ResearchNoteLink }>();
@@ -287,6 +291,7 @@ export const historyCardMethods = uiModule({
     lifelineHistoryLayer(history: PersonHistory): LifelineHistoryLayer {
         const h = strings.history;
         rowItems = [];
+        rowPlaces = undefined;
         rowHidden = [];
         // A phone held sideways: every year folded, even a single event.
         const compact = media(MQ_PHONE_LANDSCAPE);
@@ -336,6 +341,7 @@ export const historyCardMethods = uiModule({
         }
         // §6a: the main place's own history, after the region's row when both are there.
         if (history.placeRow) tail += this.lifelineHistoryPlaceRow(history.placeRow);
+        else if (history.places) { rowPlaces = history.places; tail += this.lifelineHistoryPlacesRow(history.places); }
         if (history.hidden.length) {
             rowHidden = history.hidden;
             const items = history.hidden.map((item, j) => {
@@ -456,6 +462,131 @@ export const historyCardMethods = uiModule({
             case 'empty': return line(esc(h.placeEmpty(row.name)));
             case 'waiting': return line(esc(h.statusWaiting(row.why)));
         }
+    },
+
+    /**
+     * spec 171 §6: the person's places as the Places tab sees them (state, task, Plan), in the order of the axis.
+     * Done and planned ones go by name; the rest ("without history") only by their count.
+     */
+    lifelineHistoryPlaces(places: readonly HistoryPersonPlace[]): { place: HistoryPersonPlace; row: PlaceRow; named: boolean }[] {
+        const d = this.historyManageDrawn();
+        if (!d?.payload) return [];
+        const rows = new Map((placeGroups(d.payload, d.env, d.names).find(g => g.key === 'all')?.rows ?? []).map(r => [r.key, r]));
+        return places.flatMap(place => {
+            const row = rows.get(place.key);
+            if (!row) return [];
+            const named = !['none', 'dropped', 'unlocated'].includes(row.hist);
+            return [{ place, row, named }];
+        });
+    },
+
+    /** One place's state on the card's row and its menu ("✓ done", "↑ first T0601"). */
+    lifelinePlaceStateHtml(row: PlaceRow): string {
+        const h = strings.history;
+        const glyph = row.hist === 'done' ? '✓' : row.hist === 'first' ? '↑' : row.hist === 'running' ? '●' : row.hist === 'waiting' ? '‖'
+            : row.hist === 'planned' ? row.task?.glyph ?? '' : '';
+        const word = ({
+            done: h.personPlaceDone, empty: h.placeLineEmpty, first: h.placeLineFirst, running: h.placeLineRunning, waiting: h.placeLineWaiting,
+            planned: h.placeLinePlanned, none: h.placeLineNone, dropped: h.placeLineDropped, unlocated: h.placeLineUnlocated,
+        } as Record<string, string>)[row.hist] ?? '';
+        const own = row.task && ['planned', 'first', 'running', 'waiting'].includes(row.hist) ? ` ${row.task.main.id}` : '';
+        return `<span class="pm-hp-state">${glyph ? `<span aria-hidden="true">${esc(glyph)}</span> ` : ''}${esc(word)}${esc(own)}</span>`;
+    },
+
+    /**
+     * spec 171 §6: one row for all the person's places (with `history.plan`) — "The person's places: Ostrovid ✓ done ·
+     * Horní Ostrovid ↑ first T0601 · 2 places without history ›"; a phone "2 of 4 done or queued · More ›". Never more
+     * than one row, however many places the person has; none without history: no link.
+     */
+    lifelineHistoryPlacesRow(places: readonly HistoryPersonPlace[]): string {
+        const h = strings.history;
+        const list = this.lifelineHistoryPlaces(places);
+        if (!list.length) return '';
+        const named = list.filter(x => x.named);
+        const missing = list.length - named.length;
+        const phone = media(MQ_MOBILE);
+        const link = (label: string) => `<button type="button" class="link pm-lifeline-hfind pm-lifeline-hplaces" data-hplaces aria-haspopup="${phone ? 'dialog' : 'menu'}"`
+            + ` aria-expanded="false">${esc(label)}</button>`;
+        let inner = `<span class="pm-hp-title">${esc(h.personPlaces)}</span>`;
+        if (phone) {
+            inner += `<span class="pm-hp-item">${esc(h.personPlacesShort(named.length, list.length))}</span>`
+                + `<span class="pm-hp-item">${link(h.personPlacesMore)}</span>`;
+        } else {
+            inner += named.map(x => `<span class="pm-hp-item"><span class="pm-hp-name">${esc(x.place.name)}</span> ${this.lifelinePlaceStateHtml(x.row)}</span>`).join('')
+                + (missing ? `<span class="pm-hp-item">${link(h.personPlacesMissing(missing))}</span>` : '');
+        }
+        return `<div class="pm-lifeline-row k-historyState is-place is-places" data-place-row="places">`
+            + '<span class="pm-lifeline-hmark" aria-hidden="true"></span><span class="pm-lifeline-year"></span>'
+            + '<span class="pm-lifeline-glyph" aria-hidden="true"></span>'
+            + `<span class="pm-lifeline-desc">${inner}</span></div>`;
+    },
+
+    /**
+     * spec 171 §6: the menu of the person's places without history (a phone: a sheet with all of them) — a plannable
+     * one "Plan local history…" with the AI badge into the place's confirmation; a device only their state and where
+     * planning goes; the search of places off: its sentence and link; at the end "Manage history of places ›".
+     */
+    showLifelineHistoryPlacesMenu(anchor: HTMLElement): void {
+        const places = rowPlaces;
+        if (!places) return;
+        if (popup?.anchor === anchor) { closePopup(true); return; }
+        closePopup(false);
+        const h = strings.history;
+        const phone = media(MQ_MOBILE);
+        const list = this.lifelineHistoryPlaces(places).filter(x => phone || !x.named);
+        const d = this.historyManageDrawn();
+        const placesOff = !!d?.payload && !manageSwitchOn(d.payload, d.env, 'places') && !historyWaiting(d.payload, d.env.treeState);
+        const off = placesOff ? this.historyOffNote({}, 'places') : null;
+        const device = list.some(x => x.row.planOnComputer);
+        const item = (x: typeof list[number], cls: string): string => {
+            const label = `${esc(x.place.name)}${x.row.persons ? ` · ${esc(h.placePersons(x.row.persons))}` : ''}`;
+            if (x.row.plan) {
+                return `<button type="button" role="menuitem" class="${cls}" data-scope="plan" data-key="${esc(x.place.key)}">`
+                    + `<span class="pm-lifeline-hmenu-label">${label}</span><span class="pm-lifeline-hmenu-hint">${researchBridgeAgentLabel(h.planPlaceItem)}</span></button>`;
+            }
+            return `<div class="pm-hp-menu-row" role="presentation"><span class="pm-lifeline-hmenu-label">${label}</span>`
+                + `<span class="pm-lifeline-hmenu-hint">${this.lifelinePlaceStateHtml(x.row)}</span></div>`;
+        };
+        const notes = (device ? `<p class="pm-hp-menu-note">${esc(h.planOnComputer)}</p>` : '')
+            + (off ? `<p class="pm-hp-menu-note">${esc(off.text)}${off.link ? ` <button type="button" class="link pm-hp-menu-link" data-scope="off">${researchActionLabel(off.link.label, off.link.mark ?? 'terminal', { size: 12 })}</button>` : ''}</p>` : '');
+        const run = (el: HTMLElement): void => {
+            const scope = el.dataset.scope;
+            if (scope === 'plan') this.openHistoryPlaceFind(el.dataset.key ?? '');
+            else if (scope === 'manage') this.openHistoryManage({ tab: 'places' });
+            else if (scope === 'off') off?.link?.run();
+        };
+        const head = phone ? h.personPlaces.replace(/:$/, '') : h.personPlacesMenu;
+        if (phone) {
+            const sheet = this.showLifelineHistorySheet('pm-lifeline-hmenu-sheet pm-hp-sheet', 'menu', head,
+                `<div class="pm-lifeline-hsheet-head">${esc(head)}</div>${notes}<div class="bottom-sheet-items">`
+                + list.map(x => item(x, 'bottom-sheet-item pm-lifeline-hsheet-item')).join('')
+                + `<button type="button" role="menuitem" class="bottom-sheet-item pm-lifeline-hsheet-item" data-scope="manage"><span class="pm-lifeline-hmenu-label">${esc(h.manageOpen)} ›</span></button>`
+                + `</div><button type="button" class="bottom-sheet-item pm-lifeline-hsheet-cancel">${esc(strings.buttons.cancel)}</button>`);
+            sheet.addEventListener('click', (e) => {
+                const target = e.target as HTMLElement;
+                const el = target.closest<HTMLElement>('[data-scope]');
+                if (el) { this.hideBottomSheet(); run(el); } else if (target.closest('.pm-lifeline-hsheet-cancel')) this.hideBottomSheet();
+            });
+            sheet.addEventListener('keydown', (e) => this.lifelineHistoryMenuKeys(e, sheet));
+            sheet.querySelector<HTMLElement>('[data-scope]')?.focus({ preventScroll: true });
+            return;
+        }
+        const menu = document.createElement('div');
+        menu.className = 'pm-lifeline-hmenu hm-menu pm-hp-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', head);
+        menu.innerHTML = `<div class="pm-lifeline-hmenu-head" role="presentation">${esc(head)}</div>${notes}`
+            + list.map(x => item(x, 'pm-lifeline-hmenu-item')).join('')
+            + `<button type="button" role="menuitem" class="pm-lifeline-hmenu-item pm-hp-manage" data-scope="manage"><span class="pm-lifeline-hmenu-label">${esc(h.manageOpen)} ›</span></button>`;
+        menu.addEventListener('click', (e) => {
+            const el = (e.target as HTMLElement).closest<HTMLElement>('[data-scope]');
+            if (!el) return;
+            e.stopPropagation();
+            closePopup(false);
+            run(el);
+        });
+        this.openLifelineHistoryPopup(menu, anchor, (e) => this.lifelineHistoryMenuKeys(e, menu));
+        menu.querySelector<HTMLElement>('[data-scope]')?.focus();
     },
 
     /** §6a.1: the place of an event of a place's own history (its name in the UI language, else the tree's spelling). */
@@ -637,6 +768,11 @@ export const historyCardMethods = uiModule({
             const find = target.closest<HTMLElement>('[data-find]');
             if (find) {
                 if (find.getAttribute('aria-disabled') !== 'true') void this.lifelineHistoryFind(find.dataset.find ?? '');
+                return;
+            }
+            const placesLink = target.closest<HTMLElement>('[data-hplaces]');
+            if (placesLink) {
+                this.showLifelineHistoryPlacesMenu(placesLink);
                 return;
             }
             const placeFind = target.closest<HTMLElement>('[data-place-find]');
