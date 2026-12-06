@@ -880,6 +880,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         birthRod: (label: string) => `z rodu ${label}`,
         toRod: (label: string) => `→ ród ${label}`,
         famLink: 'rodzina →',
+        unionStart: 'początek związku',
         noKids: 'bez dzieci',
         fatherUnknown: 'ojciec niepodany',
         motherUnknown: 'matka niepodana',

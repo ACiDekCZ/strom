@@ -12,7 +12,7 @@
  * are `data-sp-open` buttons in the app's window (pageSetSectionHtml).
  */
 
-import { unionSign } from './union-sign.js';
+import { isUnmarriedUnion, WEDDING_SIGN } from './union-sign.js';
 import { Partnership, PartnershipId, Person, PersonId, PlaceGeo, StromData } from './types.js';
 import { getStringsForLang, Language, type StringsType } from './strings.js';
 import { sourceEntryText } from './source-location.js';
@@ -665,9 +665,10 @@ function pairsHtml(r: Render, pairs: readonly LinePair[], foldFrom: number): str
     return pairs.map((p, i) => {
         const rows = p.fams.map(fid => {
             const u = tree.partnerships[fid];
-            const y = isWedding(u) ? shownYear(u.startDate) : '';
             const slug = set.familySlug.get(fid);
-            return `<li class="sp-pair-r"><span class="sp-sym">${unionSign(u)}</span>${y ? ` <span class="sp-nw">${esc(y)}</span>` : ''} ${esc(familyTitle(tree, u, set.options.lang))}`
+            // The year of a wedding only, as before (a partners' row then has no lead).
+            const lead = unionLeadHtml(u, isWedding(u) ? shownYear(u.startDate) : '', F.unionStart);
+            return `<li class="sp-pair-r">${lead ? `${lead} ` : ''}${esc(familyTitle(tree, u, set.options.lang))}`
                 + `${slug ? ` · ${pageLink(r, slug, esc(F.famLink))}` : ''}</li>`;
         }).join('');
         return `<details class="sp-pair" open${i >= foldFrom ? ' data-sp-fold' : ''}><summary class="sp-pair-s"><span class="sp-pair-n">${esc(p.label)}</span>`
@@ -861,11 +862,11 @@ function otherFamiliesHtml(r: Render, page: SetPage): string {
             const unions = unionsInOrder(tree, id, prot.lineages.data).map(uid => tree.partnerships[uid]).filter((u): u is Partnership => !!u).map(u => {
                 const other = u.person1Id === id ? u.person2Id : u.person1Id;
                 const o = realIn(tree, other);
-                const yr = isWedding(u) ? shownYear(u.startDate) : '';
                 const fam = set.familySlug.get(u.id);
                 if (!o && !fam) return '';
-                return `<span class="sp-ofam-u"><span class="sp-sym">${unionSign(u)}</span>${yr ? ` ${esc(yr)}` : ''}${o ? ` ${personNameLink(r, o.id, esc(shownNameOrEmpty(o) || '?'))}` : ''}`
-                    + `${fam ? ` · ${pageLink(r, fam, esc(F.famLink))}` : ''}</span>`;
+                const lead = unionLeadHtml(u, isWedding(u) ? shownYear(u.startDate) : '', F.unionStart);
+                const head = [lead, o ? personNameLink(r, o.id, esc(shownNameOrEmpty(o) || '?')) : ''].filter(Boolean).join(' ');
+                return `<span class="sp-ofam-u">${[head, fam ? pageLink(r, fam, esc(F.famLink)) : ''].filter(Boolean).join(' · ')}</span>`;
             }).filter(Boolean).join('');
             const under = set.bySlug.get(set.personSlug.get(id) ?? '')?.under;
             const into = under && under !== 'other' && under !== rod.id
@@ -911,6 +912,17 @@ function coupleOf(tree: StromData, u: Partnership): Person[] {
 
 function isWedding(u: Partnership): boolean {
     return u.status === 'married' || u.status === 'divorced';
+}
+
+/**
+ * A union's lead in a line (spec 166 X2, 1206): the rings and the wedding
+ * year; partners who never married the words of their start with its year
+ * ("Beginn der Beziehung 1852": the sign ⚯ reads as "oo" in small print),
+ * nothing without a year.
+ */
+function unionLeadHtml(u: Partnership, year: string, startWords: string): string {
+    if (!isUnmarriedUnion(u)) return `<span class="sp-sym">${WEDDING_SIGN}</span>${year ? ` <span class="sp-nw">${esc(year)}</span>` : ''}`;
+    return year ? `<span class="sp-nw">${esc(startWords)} ${esc(year)}</span>` : '';
 }
 
 function gKey(p: Person | undefined): 'm' | 'f' | 'u' {

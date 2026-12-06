@@ -113,7 +113,7 @@ describe('"Other families" (§1.4, §6.3)', () => {
         expect(page).toContain(`id="${set.otherSlug}--bez-prijmeni"`);
         expect(page).toContain(`<a class="sp-letter" href="#${set.otherSlug}--zbanek">Ž</a>`);
         // Jakub Žbánek's marriage names his wife of the Kvapil line and leads to the family.
-        expect(page).toMatch(/Jakub Žbánek[\s\S]{0,300}<span class="sp-ofam-u"><span class="sp-sym">⚭<\/span> 1815 <a [^>]*>Rosálie Kvapilová<\/a>/);
+        expect(page).toMatch(/Jakub Žbánek[\s\S]{0,300}<span class="sp-ofam-u"><span class="sp-sym">⚭<\/span> <span class="sp-nw">1815<\/span> <a [^>]*>Rosálie Kvapilová<\/a>/);
     });
 });
 

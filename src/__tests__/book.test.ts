@@ -375,6 +375,16 @@ describe('chapters along the line', () => {
         expect(toc).not.toContain('target-counter');
     });
 
+    it('partners who never married: "začátek vztahu 1858" in the lineage and the text, not the sign ⚯ that reads "oo" in small print (1206)', () => {
+        const d = line();
+        d.partnerships['ub' as PartnershipId]!.status = 'partners';
+        const html = buildFamilyBook(d, { lang: 'cs', privacy: 'full' }, ENV);
+        expect(regions(html).lineage).toContain('<span class="book-marr">začátek vztahu 1858 ');
+        // The sign stays only as the life chart's mark, with its words in the title.
+        expect(html.replace(/<span class="pp-ch-gl">⚯<\/span>/g, '')).not.toContain('⚯');
+        expect(regions(html).lineage).toContain('<span class="book-marr">⚭ 1888 ');
+    });
+
     it('a married-in spouse is "from the … line" only when that line has more than the spouse in it', () => {
         setLanguage('en');
         const d = line();

@@ -13,7 +13,7 @@ import { buildPersonPageBody, preparePersonPageData, PERSON_PAGE_ALL_GROUPS, typ
 import { lifeChartInput, lifeChartHtml } from '../person-page-chart.js';
 import { buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml } from '../family-pages-html.js';
-import { unionSign } from '../union-sign.js';
+import { unionSign, unionLead } from '../union-sign.js';
 import { placeKey } from '../places.js';
 import type { PartnershipId, PersonId, StromData } from '../types.js';
 import { quastTree } from './helpers/quast-tree.js';
@@ -115,12 +115,21 @@ describe('a union without a marriage (spec 166 X2)', () => {
         expect(undated).not.toContain('Heirat');
     });
 
-    it('the family pages: a lineage\'s union line and "Other families" with "⚯", no rings', () => {
+    it('the family pages: a lineage\'s union line says "Beginn der Beziehung 1852", "Other families" no sign; no rings, no "⚯" (it reads "oo" in small print, 1206)', () => {
         const set = buildPageSet(quastTree(), { kind: 'tree' }, { lang: 'de', privacy: 'full', now: NOW }, { treeName: 'Quast' });
         const html = buildPageSetHtml(set);
-        expect(html).toContain('<span class="sp-nw">⚯ 1852</span>');
+        expect(html).toContain('<span class="sp-nw">Beginn der Beziehung 1852</span>');
         expect(html).not.toContain('⚭ 1852');
-        expect(html).toMatch(/<span class="sp-ofam-u"><span class="sp-sym">⚯<\/span> <a[^>]*>Jorinde/);
+        // The sign stays only as the life chart's mark, with its words in the title.
+        expect(html.replace(/<span class="pp-ch-gl">⚯<\/span>/g, '')).not.toContain('⚯');
+        expect(html).toMatch(/<span class="sp-ofam-u"><a[^>]*>Jorinde/);
         expect(html).toContain('<span class="sp-nw">⚭ 1823</span>');
+    });
+
+    it('the lead of a union in a line: rings and year, the partners\' words with a year, nothing without one (1206)', () => {
+        expect(unionLead({ status: 'married' }, '1823', 'začátek vztahu')).toBe('⚭ 1823');
+        expect(unionLead({ status: 'divorced' }, '', 'začátek vztahu')).toBe('⚭');
+        expect(unionLead({ status: 'partners' }, '~1852', 'začátek vztahu')).toBe('začátek vztahu ~1852');
+        expect(unionLead({ status: 'separated' }, '', 'začátek vztahu')).toBe('');
     });
 });
