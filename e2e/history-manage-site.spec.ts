@@ -305,6 +305,9 @@ const SHOTS = process.env.B2_SNIMKY ?? '';
 async function shot(page: Page, name: string): Promise<void> {
     if (!SHOTS) return;
     mkdirSync(SHOTS, { recursive: true });
+    // The research's opening toast is not part of the look.
+    await page.evaluate(() => document.querySelectorAll<HTMLElement>('.toast').forEach(t => { t.style.visibility = 'hidden'; }));
+    await page.mouse.move(0, 0);
     await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
