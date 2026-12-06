@@ -264,15 +264,16 @@ export interface OutputMarkOptions extends ReliabilityOptions {
     /**
      * The living an output or an open file protects though its data name them (a gift's living shown by the
      * others' mode, an open file that protects its living): their facts and those of a couple with one carry
-     * no mark (spec 167 §4), not even "No source" for the reliability the protection took away.
+     * no mark (spec 167 §4), not even "No source" for the reliability the protection took away. A couple's
+     * own id: that couple (a gift that took its sources though neither partner's, giftUnionsSourcesTakenIds).
      */
     shielded?: ReadonlySet<string>;
 }
 
-/** The holder is a person `shielded` names, or a couple with one (OutputMarkOptions.shielded). */
+/** The holder is a person or couple `shielded` names, or a couple with such a person (OutputMarkOptions.shielded). */
 export function markShielded(holder: FactHolder, shielded: ReadonlySet<string> | undefined): boolean {
     if (!shielded?.size) return false;
-    if ('person1Id' in holder) return shielded.has(holder.person1Id) || (!!holder.person2Id && shielded.has(holder.person2Id));
+    if ('person1Id' in holder) return shielded.has(holder.id) || shielded.has(holder.person1Id) || (!!holder.person2Id && shielded.has(holder.person2Id));
     return shielded.has(holder.id);
 }
 

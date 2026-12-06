@@ -24,13 +24,13 @@
  * failure (out of memory among them) is noted and the next one follows.
  */
 
-import type { EmbeddedReliability, HouseId, Partnership, Person, PersonId, StromData } from './types.js';
+import type { EmbeddedReliability, HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations } from './lineage.js';
 import {
-    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut,
+    defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut, giftUnionsSourcesTakenIds,
     type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
 import { getStringsForLang, joinAnd } from './strings.js';
@@ -371,14 +371,18 @@ const defaultPause = (): Promise<void> => new Promise(resolve => setTimeout(reso
  */
 function giftReliabilityHidden(
     source: StromData | LineageIndex, settings: GiftSettings, outside: boolean, year: number,
-): ReadonlySet<PersonId> | null {
-    const hidden = new Set(giftSourcesTakenIds(source, settings.cut, settings.privacy, year));
-    if (outside) for (const id of giftSourcesTakenIds(source, giftTreeCut(settings.cut), settings.privacy, year)) hidden.add(id);
+): ReadonlySet<string> | null {
+    const cuts = outside ? [settings.cut, giftTreeCut(settings.cut)] : [settings.cut];
+    const persons = new Set<PersonId>();
+    for (const cut of cuts) for (const id of giftSourcesTakenIds(source, cut, settings.privacy, year)) persons.add(id);
+    // A couple whose sources went though neither partner's did (the deceased's sources off): the couple itself.
+    const hidden = new Set<string>(persons);
+    for (const cut of cuts) for (const id of giftUnionsSourcesTakenIds(source, cut, settings.privacy, persons)) hidden.add(id);
     return hidden.size ? hidden : null;
 }
 
-/** The people and couples withoutReliability strips: a person `hidden` names, or a couple with one. */
-function strippedBy(hidden: ReadonlySet<PersonId>): (h: Person | Partnership) => boolean {
+/** The people and couples withoutReliability strips: a person or couple `hidden` names, or a couple with such a person. */
+function strippedBy(hidden: ReadonlySet<string>): (h: Person | Partnership) => boolean {
     return (h) => markShielded(h, hidden);
 }
 
@@ -386,13 +390,13 @@ function strippedBy(hidden: ReadonlySet<PersonId>): (h: Person | Partnership) =>
  * How the package's facts are marked (spec 167 §1): over its protected data, as its app's file reads them (no bridge).
  * The living it protects carry no mark (`shielded`): their data name them though the protection took their reliability.
  */
-function giftMarkOptions(data: StromData, researchTree: boolean, hidden: ReadonlySet<PersonId> | null): OutputMarkOptions {
+function giftMarkOptions(data: StromData, researchTree: boolean, hidden: ReadonlySet<string> | null): OutputMarkOptions {
     return { ...reliabilityOptionsOf(data, false, researchTree), treeHasSources: treeHasAnySource(data), ...(hidden ? { shielded: hidden } : {}) };
 }
 
 /** The envelope's list of the protected living the app's data name (EmbeddedReliability.shielded). */
-function giftShieldedIn(data: StromData, hidden: ReadonlySet<PersonId> | null): { shielded?: PersonId[] } {
-    const ids = hidden ? [...hidden].filter(id => !!data.persons[id]).sort() : [];
+function giftShieldedIn(data: StromData, hidden: ReadonlySet<string> | null): { shielded?: (PersonId | PartnershipId)[] } {
+    const ids = hidden ? [...hidden].filter((id): id is PersonId | PartnershipId => !!data.persons[id as PersonId] || !!data.partnerships[id as PartnershipId]).sort() : [];
     return ids.length ? { shielded: ids } : {};
 }
 

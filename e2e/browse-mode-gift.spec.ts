@@ -388,7 +388,7 @@ function readZip(buf: Buffer): Map<string, Buffer> {
  * The fictional Jilmovi: Josef Kedlubna (birth probable, citing a register) and Božena
  * Kedlubnová-Bramborníková, both dead, and their living son Václav, the gift's recipient.
  */
-async function seedJilmovi(page: Page, sister = false): Promise<void> {
+async function seedJilmovi(page: Page, sister = false, wife = false): Promise<void> {
     const P = (id: string, firstName: string, lastName: string, gender: string, extra: Record<string, unknown> = {}) =>
         ({ id, firstName, lastName, gender, isPlaceholder: false, parentIds: [], childIds: [], partnerships: [], ...extra });
     const persons = {
@@ -411,8 +411,14 @@ async function seedJilmovi(page: Page, sister = false): Promise<void> {
         persons.josef.childIds = ['vaclav', 'jaroslava'];
         persons.bozena.childIds = ['vaclav', 'jaroslava'];
     }
+    // His living wife (his household: in full, keeping her sources by default), their marriage and births cited.
+    if (wife) {
+        Object.assign(persons, { hana: P('hana', 'Hana', 'Kedlubnová', 'female', { birthDate: '1964-01-17', birthSourceIds: ['s1'], partnerships: ['u2'] }) });
+        Object.assign(persons.vaclav, { partnerships: ['u2'], birthSourceIds: ['s1'] });
+    }
     const partnerships = {
         u1: { id: 'u1', person1Id: 'josef', person2Id: 'bozena', childIds: sister ? ['vaclav', 'jaroslava'] : ['vaclav'], status: 'married', startDate: '1903-02-08', startPlace: 'Lipnovice', sourceIds: ['s2'] },
+        ...(wife ? { u2: { id: 'u2', person1Id: 'vaclav', person2Id: 'hana', childIds: [], status: 'married', startDate: '1988-06-11', startPlace: 'Lipnovice', sourceIds: ['s2'] } } : {}),
     };
     const sources = {
         s1: { id: 's1', title: 'Matrika narozených Bělokamen 1870–1890' },
@@ -427,10 +433,10 @@ async function seedJilmovi(page: Page, sister = false): Promise<void> {
 
 test.describe('a gift\'s "Fact reliability" (spec 167 §4, §5)', () => {
     /** The package for Václav made with the step-4 switch as given; its app saved as a file. */
-    async function giftWithReliability(page: Page, on: boolean, path: string, sister = false, othersFull = false): Promise<Map<string, Buffer>> {
+    async function giftWithReliability(page: Page, on: boolean, path: string, sister = false, othersFull = false, wifeNoDeadSources = false): Promise<Map<string, Buffer>> {
         await page.setViewportSize({ width: 1440, height: 900 });
         await openApp(page);
-        await seedJilmovi(page, sister);
+        await seedJilmovi(page, sister, wifeNoDeadSources);
         await cardAction(page, 'Václav', 'gift-tree');
         const dialog = page.locator('#gift-modal');
         await expect(dialog).toHaveClass(/active/);
@@ -440,6 +446,12 @@ test.describe('a gift\'s "Fact reliability" (spec 167 §4, §5)', () => {
             await dialog.locator('[data-gk="others"]').selectOption('full');
             await expect(dialog.locator('[data-gk="osens-sources"]')).toBeEnabled();
             await expect(dialog.locator('[data-gk="osens-sources"]')).not.toBeChecked();
+        }
+        if (wifeNoDeadSources) {
+            // The deceased's sources left out; the household in full keeps its own.
+            await dialog.locator('#gift-nav [data-step="3"]').click();
+            await dialog.locator('[data-gk="dead-sources"]').uncheck();
+            await expect(dialog.locator('[data-gk="dead-sources"]')).not.toBeChecked();
         }
         await dialog.locator('#gift-nav [data-step="4"]').click();
         const row = dialog.locator('.gift-reliability [data-osw-row="gift-reliability"]');
@@ -562,6 +574,36 @@ test.describe('a gift\'s "Fact reliability" (spec 167 §4, §5)', () => {
         await expect(w).toBeVisible();
         await expect(w.locator('.pp-name')).toBeVisible();
         await expect(w.locator('.fact-status, [data-fact-status]')).toHaveCount(0);
+        await gift.context().close();
+    });
+
+    test('the deceased\'s sources left out: the marriage of two living in full lost its sources, so it has no mark; their own facts keep theirs', async ({ page, browser }, testInfo) => {
+        test.setTimeout(120_000);
+        const path = testInfo.outputPath('gift-reliability-dead-sources-off.html');
+        const zip = await giftWithReliability(page, true, path, false, false, true);
+        // The package's page of Václav: his birth marked, no mark of the marriage (no "No source" for a cited one).
+        const pages = [...zip].filter(([p]) => /\/people\/[^/]+\.html$/.test(p));
+        const his = pages.find(([p]) => /\/people\/vaclav-kedlubna-1962\.html$/.test(p));
+        expect(his, pages.map(([p]) => p).join(', ')).toBeDefined();
+        const page1 = his![1].toString('utf8');
+        expect(page1).toContain('data-fact="birth"');
+        expect(page1).not.toContain('data-fact="marriage"');
+        // The app's envelope lists the couple, not its partners; the couple without its sources, his birth with them.
+        const html = readFileSync(path, 'utf8');
+        const head = 'window.STROM_EMBEDDED_DATA = ';
+        const at = html.indexOf(head) + head.length;
+        const env = JSON.parse(html.slice(at, html.indexOf('</script>', at)).replace(/;\s*$/, '')) as
+            { reliability?: { shielded?: string[] }; data: { persons: Record<string, Record<string, unknown>>; partnerships: Record<string, Record<string, unknown>> } };
+        expect(env.reliability?.shielded).toContain('u2');
+        expect(env.reliability?.shielded).not.toContain('vaclav');
+        expect(env.reliability?.shielded).not.toContain('hana');
+        expect(env.data.partnerships.u2.sourceIds).toBeUndefined();
+        expect(env.data.persons.vaclav.birthSourceIds).toEqual(['s1']);
+
+        // In the gift's app: his card keeps its mark, the couple is shielded as the file lists it.
+        const gift = await openWithMarksOff(browser, path);
+        await expect(card(gift, 'Václav').locator(':scope > .card-status-mark')).toHaveCount(1);
+        expect(await gift.evaluate(() => [...(window.Strom.DataManager.fileShielded() ?? [])].sort())).toContain('u2');
         await gift.context().close();
     });
 

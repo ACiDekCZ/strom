@@ -17,7 +17,7 @@
  * pages, the fan and the poster keep the cut by blood (giftTreeCut).
  */
 
-import type { PersonId, StromData } from './types.js';
+import type { PartnershipId, PersonId, StromData } from './types.js';
 import {
     ancestorGenerations, descentParentIds, descentSiblingsOf, familySet, partnersOf, sortByBirth,
     type FamilySpec, type LineageIndex,
@@ -608,6 +608,22 @@ export function giftSourcesTakenIds(
         if (p.isPlaceholder || out.has(p.id)) continue;
         const keeps = !isLivingPerson(p, currentYear, bounds) ? privacy.dead.sources : full.has(p.id) ? shownKeep : othersKeep;
         if (!keeps) out.add(p.id);
+    }
+    return out;
+}
+
+/**
+ * The couples of the cut whose sources the package takes though neither partner's are (giftSourcesTakenIds):
+ * with the deceased's sources off (`dead.sources`), the protection takes every couple's sources, also of two
+ * living shown in full keeping theirs (finding of 1205-app-170-u3). Such a couple gets no mark either.
+ */
+export function giftUnionsSourcesTakenIds(
+    source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, takenPersons: ReadonlySet<PersonId>,
+): Set<PartnershipId> {
+    const out = new Set<PartnershipId>();
+    if (privacy.dead.sources) return out;
+    for (const u of Object.values(giftCutData(source, cut).partnerships)) {
+        if (!takenPersons.has(u.person1Id) && !(u.person2Id && takenPersons.has(u.person2Id))) out.add(u.id);
     }
     return out;
 }

@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { Person, PersonId, StromData } from '../types.js';
+import type { Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
 import { defaultGiftFan, defaultGiftOthersSensitive, defaultGiftParts, defaultGiftPrivacy, giftSourcesTakenIds, type GiftPrivacy, type GiftSettings } from '../gift-tree.js';
 import { buildGiftPackage, type GiftPackageEnv } from '../gift-package.js';
 import { markShielded, outputFactMark, personOriginSummary } from '../reliability.js';
@@ -129,6 +129,53 @@ describe('whom the gift took the sources carries no mark (finding 1 of the check
         expect(ids({ others: 'full' })).toEqual([JIRINA]);
         expect(ids({ others: 'full', othersSensitive: { ...defaultGiftOthersSensitive(), sources: true } })).toEqual([]);
         expect(ids({ fullIds: [JIRINA] })).toEqual([]);
+    });
+});
+
+describe('a couple of two living in full whose sources went with the deceased\'s (finding of 1205-app-170-u3)', () => {
+    const KAREL = 'p_jilm_karel' as PersonId;
+    const UNION = 'u_jilm_jirina_karel' as PartnershipId;
+    /** Jiřina married to Karel (living, both in full), the marriage cited. */
+    function withCouple(): StromData {
+        const d = plainWithLiving();
+        d.persons[JIRINA].partnerships = [UNION];
+        d.persons[KAREL] = {
+            id: KAREL, firstName: 'Karel', lastName: 'Vrbický', gender: 'male', birthDate: '1948-06-11', birthSourceIds: ['S1'],
+            parentIds: [], childIds: [], partnerships: [UNION],
+        } as unknown as Person;
+        d.partnerships[UNION] = {
+            id: UNION, person1Id: KAREL, person2Id: JIRINA, childIds: [], status: 'married', startDate: '1972-05-20', startPlace: 'Lipnovice', sourceIds: ['S1'],
+        } as unknown as Partnership;
+        return d;
+    }
+    async function makeCouple(privacy: Partial<GiftPrivacy>): Promise<Made> {
+        const out: Partial<Made> = {};
+        const env: GiftPackageEnv = {
+            now: NOW, researchTree: false,
+            app: async (data, opts) => { out.app = data; out.appOpts = opts as unknown as Record<string, unknown>; return new Blob(['<html></html>']); },
+        };
+        await buildGiftPackage({ data: withCouple(), settings: settings(privacy), treeName: 'Jilmovi', env });
+        return out as Made;
+    }
+    const full = { fullIds: [JIRINA, KAREL], sensitive: { ...defaultGiftPrivacy().sensitive, sources: true } };
+
+    it('the deceased\'s sources off: the couple is listed (no mark), its partners keep theirs; on: nothing listed', { timeout: 30_000 }, async () => {
+        const off = await makeCouple({ ...full, dead: { causes: true, notes: true, sources: false } });
+        expect(off.app.partnerships[UNION]).toBeDefined();
+        expect(off.app.partnerships[UNION].sourceIds).toBeUndefined();
+        expect(off.app.persons[JIRINA].birthSourceIds).toEqual(['S1']);
+        const listed = (off.appOpts.reliability as { shielded: string[] }).shielded;
+        expect(listed).toContain(UNION);
+        expect(listed).not.toContain(JIRINA);
+        expect(listed).not.toContain(KAREL);
+        // Read as the app's file reads it: no mark of the marriage, hers as before.
+        const shielded = new Set<string>(listed);
+        expect(outputFactMark(off.app, off.app.partnerships[UNION], 'marriage', { ...JILMOVI_PLAIN_OPTS, shielded })).toBeNull();
+        expect(outputFactMark(off.app, off.app.persons[JIRINA], 'birth', { ...JILMOVI_PLAIN_OPTS, shielded })).not.toBeNull();
+
+        const on = await makeCouple(full);
+        expect(on.app.partnerships[UNION].sourceIds).toEqual(['S1']);
+        expect((on.appOpts.reliability as { shielded?: string[] }).shielded ?? []).not.toContain(UNION);
     });
 });
 
