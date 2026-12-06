@@ -131,6 +131,8 @@ export interface QualityBridgeRecord {
      * it said: while it does not run, the tree check says it is not assessed.
      */
     judge: boolean;
+    /** The bridge took marks without people (`quality.house`) the last time it said. */
+    house?: boolean;
     acked: QualityDismissBody[];
 }
 
@@ -142,14 +144,17 @@ export function sanitizeQualityBridgeRecord(raw: unknown): QualityBridgeRecord {
         const m = asRecord(item);
         if (!m || typeof m.kind !== 'string' || !m.kind || !Array.isArray(m.persons)) continue;
         const persons = m.persons.filter((p): p is string => typeof p === 'string' && /^P\d{1,7}$/.test(p)).sort();
-        if (persons.length === 0 || persons.length !== m.persons.length) continue;
-        const body: QualityDismissBody = { kind: m.kind, persons, ...(typeof m.subject === 'string' && m.subject ? { subject: m.subject } : {}) };
+        if (persons.length !== m.persons.length) continue;
+        const subject = typeof m.subject === 'string' && m.subject ? m.subject : '';
+        // A mark without people (`quality.house`) is known by its subject alone.
+        if (persons.length === 0 && !subject) continue;
+        const body: QualityDismissBody = { kind: m.kind, persons, ...(subject ? { subject } : {}) };
         const key = researchMarkKey(body);
         if (seen.has(key)) continue;
         seen.add(key);
         acked.push(body);
     }
-    return { dismiss: r?.dismiss === true, judge: r?.judge === true, acked };
+    return { dismiss: r?.dismiss === true, judge: r?.judge === true, ...(r?.house === true ? { house: true } : {}), acked };
 }
 
 export async function loadQualityBridgeRecord(researchId: string): Promise<QualityBridgeRecord> {

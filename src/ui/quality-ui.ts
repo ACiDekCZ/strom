@@ -14,7 +14,7 @@ import { TreeManager } from '../tree-manager.js';
 import { parseLiveBridge, cleanText, type LiveStatus } from '../research-link.js';
 import { storedResearchBridge } from '../research-device.js';
 import {
-    QUALITY_DISMISS_FEATURE, QUALITY_READ_FEATURE, dismissBody, dismissalKey, marksInTree, mergeResearchMarks, researchMarkKey,
+    QUALITY_DISMISS_FEATURE, QUALITY_HOUSE_FEATURE, QUALITY_READ_FEATURE, dismissBody, dismissalKey, marksInTree, mergeResearchMarks, researchMarkKey,
 } from '../quality-dismiss.js';
 import {
     postQualityDismiss, fetchQualityMarks, loadQualityBridgeRecord, saveQualityBridgeRecord, type QualityBridgeRecord,
@@ -103,6 +103,18 @@ export const qualityMethods = uiModule({
     },
 
     /**
+     * Does the research take marks without people (`quality.house`: a house's
+     * findings, by the subject alone)? Its last status in this page, else
+     * what this device remembers of it.
+     */
+    qualityTakesHouseMarks(researchId: string): boolean {
+        const rid = researchId.toLowerCase();
+        const said = lastFeatures.get(rid);
+        if (said) return said.includes(QUALITY_HOUSE_FEATURE);
+        return records.get(rid)?.house === true;
+    },
+
+    /**
      * Did the research judge possible duplicates at its last connection (its
      * last status in this page, else what this device remembers of it)?
      */
@@ -121,12 +133,17 @@ export const qualityMethods = uiModule({
         void recordOf(rid).then(async (record) => {
             const dismiss = features.includes(QUALITY_DISMISS_FEATURE);
             const judge = features.includes(DUPLICATES_JUDGE_FEATURE);
-            if (record.dismiss !== dismiss || record.judge !== judge) {
+            const house = features.includes(QUALITY_HOUSE_FEATURE);
+            const houseNew = house && !record.house;
+            if (record.dismiss !== dismiss || record.judge !== judge || !!record.house !== house) {
                 record.dismiss = dismiss;
                 record.judge = judge;
+                if (house) record.house = true; else delete record.house;
                 await saveQualityBridgeRecord(rid, record);
             }
             if (rid !== activeResearchId()) return;
+            // Marks without people kept in the app only while the research did not take them: they go now.
+            if (houseNew) this.qualityReleaseHouseMarks(rid);
             if (dismiss) await this.flushQuality(rid);
             if (features.includes(QUALITY_READ_FEATURE) && status.qualityRev && status.qualityRev !== knownRev.get(rid)) {
                 await this.readQualityMarks(rid, status.qualityRev);
@@ -186,9 +203,10 @@ export const qualityMethods = uiModule({
         const persons = DataManager.getData().persons;
         const marks = DataManager.getData().qualityDismissed ?? [];
         const wanted = new Set<string>();
+        const house = this.qualityTakesHouseMarks(rid);
         for (const mark of marks) {
             const key = dismissalKey(mark);
-            const body = dismissBody(mark, persons);
+            const body = dismissBody(mark, persons, false, house);
             if (!body) { states.set(key, 'app'); continue; }
             const rk = researchMarkKey(body);
             wanted.add(rk);
@@ -233,6 +251,23 @@ export const qualityMethods = uiModule({
         this.qualityKeepStates(rid, states);
     },
 
+    /**
+     * The open tree's marks without people that were "in the app only" (the
+     * research did not take such marks): no send state, so they go to a
+     * research that now takes them (`quality.house`).
+     */
+    qualityReleaseHouseMarks(rid: string): void {
+        if (rid !== activeResearchId() || DataManager.isReadOnly()) return;
+        const marks = DataManager.getData().qualityDismissed ?? [];
+        if (!marks.some(m => m.persons.length === 0 && m.sync === 'app')) return;
+        DataManager.replaceQualityDismissed(marks.map(m => {
+            if (m.persons.length !== 0 || m.sync !== 'app') return m;
+            const { sync: _sync, ...rest } = m;
+            return rest;
+        }));
+        tellChanged();
+    },
+
     /** Keep the send states in the open tree (still the same research's), without an undo step. */
     qualityKeepStates(rid: string, states: ReadonlyMap<string, QualityDismissal['sync']>): void {
         if (rid !== activeResearchId() || states.size === 0) return;
@@ -268,7 +303,7 @@ export const qualityMethods = uiModule({
             const data = DataManager.getData();
             const research = marksInTree(reply.dismissed, data.persons);
             const acked = new Set(record.acked.map(researchMarkKey));
-            const next = mergeResearchMarks(data.qualityDismissed ?? [], research, acked, data.persons);
+            const next = mergeResearchMarks(data.qualityDismissed ?? [], research, acked, data.persons, this.qualityTakesHouseMarks(rid));
             if (next) {
                 DataManager.replaceQualityDismissed(next);
                 tellChanged();

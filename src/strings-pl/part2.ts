@@ -535,6 +535,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             'media.eventMissing': 'badanie nie zna tego wydarzenia: plik pozostał przy osobie lub parze',
             'media.unreadable.text': 'znaku w nazwie, tytule lub notatce pliku nie da się odczytać; plik zapisano tak, jak przyszedł',
             'media.unreadable.data': 'danych pliku nie da się odczytać; pliku nie zapisano',
+            'app.unreadable': 'badanie nie mogło tego odczytać; zostaje tylko tutaj w aplikacji',
+            'app.tooLarge': 'ponad limit badania (rozmiar lub liczba list i widoków); zostaje tylko tutaj w aplikacji',
             // A source deleted in the app, not retracted (spec 117 §4; by the research's `why`); a citation of a retracted one.
             'source.retract-skipped:partial': 'źródło niewycofane: plik jest tylko częścią drzewa',
             'source.retract-skipped:stillCited': 'źródło niewycofane: w drzewie jest nadal cytowane',

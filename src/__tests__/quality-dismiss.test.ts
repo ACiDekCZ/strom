@@ -22,6 +22,7 @@ import {
     parseQualityReply, marksInTree, mergeResearchMarks, researchMarkKey, sanitizeQualityDismissed,
 } from '../quality-dismiss.js';
 import { StromData, Person, PersonId, TreeId, QualityDismissal } from '../types.js';
+import { sanitizeQualityBridgeRecord } from '../quality-bridge.js';
 import { STROM_DATA_VERSION } from '../version.js';
 
 const TREE = 'quality-test-tree' as TreeId;
@@ -337,5 +338,42 @@ describe('the bridge’s /quality', () => {
         // Own mark confirmed: sent.
         const own = marksInTree([{ kind: 'possibleDuplicate', persons: ['P0100', 'P0101'], by: 'app' }], persons);
         expect(mergeResearchMarks([{ ...mark, sync: 'queued' }], own, acked, persons)).toEqual([{ ...mark, sync: 'sent' }]);
+    });
+    // spec 168 V5: a house's finding has no people, only its subject (the HouseId); `quality.house`.
+    const house: QualityDismissal = { kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12', at: '2026-12-07T08:00:00.000Z' };
+
+    it('sends a mark without people by its subject, only to a research with quality.house', () => {
+        const persons = lhotakTree().persons;
+        expect(dismissBody(house, persons)).toBeNull();
+        expect(dismissBody(house, persons, false, true)).toEqual({ kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12' });
+        expect(dismissBody(house, persons, true, true)).toEqual({ kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12', do: 'undo' });
+        // No subject: nothing to know it by.
+        expect(dismissBody({ kind: 'houseNoLocation', persons: [] }, persons, false, true)).toBeNull();
+    });
+
+    it('reads, takes over and takes back a mark without people', () => {
+        const persons = lhotakTree().persons;
+        const reply = parseQualityReply({ rev: 'r2', dismissed: [
+            { kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12', at: '2026-12-07T09:00:00.000Z', by: 'app' },
+            { kind: 'houseNumbersOverlap', persons: [] },
+        ] })!;
+        expect(reply.dismissed).toEqual([{ kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12', at: '2026-12-07T09:00:00.000Z', by: 'app' }]);
+        const research = marksInTree(reply.dismissed, persons);
+        // Made on another device: added to this tree.
+        expect(mergeResearchMarks([], research, new Set(), persons, true))
+            .toEqual([{ kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12', at: '2026-12-07T09:00:00.000Z', sync: 'sent' }]);
+        // Known to the device and gone from the research: taken back there (only when such marks go).
+        const acked = new Set([researchMarkKey({ kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12' })]);
+        expect(mergeResearchMarks([{ ...house, sync: 'sent' }], [], acked, persons, true)).toEqual([]);
+        expect(mergeResearchMarks([{ ...house, sync: 'sent' }], [], acked, persons)).toBeNull();
+    });
+
+    it('the device remembers marks without people it sent', () => {
+        const rec = sanitizeQualityBridgeRecord({ dismiss: true, judge: false, house: true, acked: [
+            { kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12' },
+            { kind: 'houseNoLocation', persons: [] },
+        ] });
+        expect(rec).toEqual({ dismiss: true, judge: false, house: true, acked: [{ kind: 'houseNoLocation', persons: [], subject: 'h_lhotak12' }] });
+        expect(sanitizeQualityBridgeRecord({ dismiss: true, acked: [] })).toEqual({ dismiss: true, judge: false, acked: [] });
     });
 });

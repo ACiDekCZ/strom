@@ -217,6 +217,38 @@ describe('the reason and the row of an item with a code', () => {
         }
     });
 
+    it('an app\'s own record the research did not keep (app.record, spec 168): its reason and what it is, never "removed here only"', () => {
+        // As the research sends it: kind app.record, why report, the code, params {kind: list|view, id}.
+        const r = sanitizeSyncReply({ ok: true, changes: 0, applied: 0, notWritten: [
+            { kind: 'app.record', why: 'report', code: 'app.unreadable', params: { kind: 'list', id: 'pl-7f3k2q' } },
+            { kind: 'app.record', why: 'report', code: 'app.tooLarge', params: { kind: 'view', id: 'tv-9x' } },
+            { kind: 'app.record', why: 'report', code: 'app.unreadable', params: { kind: 'list' } },
+        ] }, CODES);
+        const kept = replyNotWritten(r, { written: true, codes: true, removedOn: true });
+        expect(kept.items.map(n => [n.code, n.params])).toEqual([
+            ['app.unreadable', { kind: 'list', id: 'pl-7f3k2q' }], ['app.tooLarge', { kind: 'view', id: 'tv-9x' }], ['app.unreadable', { kind: 'list' }]]);
+        expect(kept.notTaken).toBe(true);
+        const tree = { ...data,
+            personLists: [{ id: 'pl-7f3k2q', name: 'Lhoták rod – Kutná Hora', personIds: [], updated: '2026-12-06T09:14:03.120Z' }],
+            tableViews: [{ id: 'tv-9x', name: 'Křty 1850–1870', rows: 'persons', columns: [] }] } as unknown as StromData;
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const L = getStringsForLang(lang);
+            for (const n of kept.items) {
+                const said = ui.nwReason(n);
+                expect(said, `${lang} ${n.code}`).toBe(L.sync.nw[n.code!]);
+                expect(said).not.toBe(L.sync.notWrittenReport);
+                expect(said).not.toBe(L.sync.nwUnknown);
+            }
+            expect(ui.nwAppRecordParts(kept.items[0], tree)).toEqual({ type: L.changes.typeList, name: 'Lhoták rod – Kutná Hora' });
+            expect(ui.nwAppRecordParts(kept.items[1], tree)).toEqual({ type: L.changes.typeView, name: 'Křty 1850–1870' });
+            // The tree no longer has it, or the research did not say which: its type alone.
+            expect(ui.nwAppRecordParts(kept.items[2], tree)).toEqual({ type: L.changes.typeList, name: '' });
+        }
+        expect(kept.items.every(ui.isAppRecordNw)).toBe(true);
+        expect(ui.isAppRecordNw(item('cite.olderApp'))).toBe(false);
+    });
+
     const coded = (items: NotWrittenItem[]) => pairNotWritten(items, data).rows as Extract<PairedNotWritten, { type: 'coded' }>[];
 
     it('person · fact (with its year) · source, each when known', () => {

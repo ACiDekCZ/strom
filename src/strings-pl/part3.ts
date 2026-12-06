@@ -87,6 +87,8 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         coupleName: (a: string, b: string) => `${a} i ${b}`,
         unknownParent: 'nieznany rodzic',
         typeSource: 'źródło',
+        typeList: 'lista osób',
+        typeView: 'widok tabeli',
         typeCouple: 'para',
         typePlaces: 'miejsca',
         typeVariants: 'warianty',

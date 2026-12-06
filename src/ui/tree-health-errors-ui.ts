@@ -1009,6 +1009,8 @@ export const healthErrorsMethods = uiModule({
             </button>`;
         if (open) {
             const sends = this.qualitySendsToResearch(treeId);
+            const houseRid = sends ? TreeManager.getTreeMetadata(treeId as TreeId)?.research?.id : undefined;
+            const house = !!houseRid && this.qualityTakesHouseMarks(houseRid);
             const newest = [...list].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
             html += '<div class="vq-dismissed-list">';
             for (const d of newest) {
@@ -1016,7 +1018,7 @@ export const healthErrorsMethods = uiModule({
                 const meta = d.by === 'research' ? s.markedInResearch : s.dismissedOn(formatFlexDate((d.at ?? '').slice(0, 10)));
                 let state = '';
                 if (sends && d.by !== 'research') {
-                    const sync = d.sync ?? (dismissBody(d, treeData.persons) ? 'queued' : 'app');
+                    const sync = d.sync ?? (dismissBody(d, treeData.persons, false, house) ? 'queued' : 'app');
                     const text = sync === 'sent' ? s.sentToResearch : sync === 'queued' ? s.waitingForResearch : s.appOnly;
                     state = `<span class="vq-sync vq-sync--${sync}">${esc(text)}</span>`;
                 }

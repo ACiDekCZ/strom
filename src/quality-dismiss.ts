@@ -21,6 +21,12 @@ function researchPersonRef(refn: unknown): string | null {
 export const QUALITY_DISMISS_FEATURE = 'quality.dismiss';
 /** The bridge tells its marks (`GET <token>/quality`, `/status.quality.rev`, event `quality`). */
 export const QUALITY_READ_FEATURE = 'quality.read';
+/**
+ * The bridge takes and tells marks without people (`persons: []` with a
+ * `subject`, spec 168 V5): a house's findings (`houseNumbersOverlap`,
+ * `houseNoLocation`, subject = the HouseId) and any later finding of that kind.
+ */
+export const QUALITY_HOUSE_FEATURE = 'quality.house';
 
 /** The research keeps at most this many people in one mark and this long a subject. */
 const MAX_PERSONS = 20;
@@ -179,14 +185,21 @@ export function researchRefOf(person: Pick<Person, 'refn'> | undefined): string 
 /**
  * The body of `POST <token>/quality/dismiss` for a mark of this tree, or null
  * when one of its people has no REFN of the research (the mark stays in the
- * app only — it is sent only when ALL its people have one).
+ * app only — it is sent only when ALL its people have one). A mark without
+ * people (a house's finding) goes by its subject alone, only to a research
+ * that takes such marks (`subjectOnly`: `quality.house`).
  */
 export function dismissBody(
     d: Pick<QualityDismissal, 'kind' | 'persons' | 'subject'>,
     persons: Readonly<Record<string, Pick<Person, 'refn'> | undefined>>,
     undo = false,
+    subjectOnly = false,
 ): { kind: string; persons: string[]; subject?: string; do?: 'undo' } | null {
-    if (d.persons.length === 0 || d.persons.length > MAX_PERSONS) return null;
+    if (d.persons.length === 0) {
+        const subject = subjectOnly ? cleanSubject(d.subject) : undefined;
+        return subject ? { kind: d.kind, persons: [], subject, ...(undo ? { do: 'undo' as const } : {}) } : null;
+    }
+    if (d.persons.length > MAX_PERSONS) return null;
     const refs: string[] = [];
     for (const id of d.persons) {
         const ref = researchRefOf(persons[id]);
@@ -218,9 +231,11 @@ export function parseQualityReply(raw: unknown): { rev: string; dismissed: Resea
         const m = item as Record<string, unknown>;
         if (typeof m.kind !== 'string' || !m.kind.trim() || !Array.isArray(m.persons)) continue;
         const persons = m.persons.filter((p): p is string => typeof p === 'string' && researchPersonRef(p) !== null).map(p => p.trim());
-        if (persons.length === 0 || persons.length !== m.persons.length) continue;
-        const mark: ResearchQualityMark = { kind: m.kind.trim(), persons: [...new Set(persons)].sort() };
+        if (persons.length !== m.persons.length) continue;
         const subject = cleanSubject(m.subject);
+        // A mark without people (`quality.house`) is known by its subject alone.
+        if (persons.length === 0 && !subject) continue;
+        const mark: ResearchQualityMark = { kind: m.kind.trim(), persons: [...new Set(persons)].sort() };
         if (subject) mark.subject = subject;
         if (typeof m.at === 'string' && m.at) mark.at = m.at;
         if (m.by === 'research' || m.by === 'app') mark.by = m.by;
@@ -275,6 +290,7 @@ export function mergeResearchMarks(
     research: ReturnType<typeof marksInTree>,
     acked: ReadonlySet<string>,
     persons: Readonly<Record<string, Pick<Person, 'refn'> | undefined>>,
+    subjectOnly = false,
 ): QualityDismissal[] | null {
     const researchByKey = new Map(research.map(r => [r.key, r]));
     let changed = false;
@@ -294,7 +310,7 @@ export function mergeResearchMarks(
             }
             continue;
         }
-        const body = dismissBody(d, persons);
+        const body = dismissBody(d, persons, false, subjectOnly);
         if (body && acked.has(researchMarkKey(body))) {
             changed = true; // taken back in the research
             continue;

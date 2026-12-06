@@ -37,6 +37,7 @@ import { uiModule } from './module.js';
 import { surnamesReadByResearch, lineageReadByResearch } from './surname-suggest-ui.js';
 import { returnFocusAfterViewer } from './sources.js';
 import { shownNameOrEmpty } from '../person-name.js';
+import { listDisplayName } from '../person-lists.js';
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { personInitials } from '../initials.js';
@@ -410,6 +411,37 @@ function nwSourceRow(row: Extract<PairedNotWritten, { type: 'coded' }>, data: St
         + `<span class="research-changes-icon is-warn" aria-hidden="true">!</span>`
         + `<span class="research-changes-text">${rowLine(name, c.typeSource, false)}`
         + `<span class="research-changes-why">${esc(why)}</span>${restoreTail(ref, title, restore)}</span></li>`;
+}
+
+/** An app's own record the research did not keep (`kind: app.record`, spec 168): `app.unreadable`, `app.tooLarge`. */
+export function isAppRecordNw(n: NotWrittenItem): boolean {
+    return (n.code ?? '').startsWith('app.');
+}
+
+/**
+ * The record an `app.record` item is about (`params.kind` list | view,
+ * `params.id`): its type and the name the tree shows ('' when the tree no
+ * longer has it, or it has no name).
+ */
+export function nwAppRecordParts(n: NotWrittenItem, data: StromData): { type: string; name: string } {
+    const c = strings.changes;
+    const id = n.params?.id ?? '';
+    if (n.params?.kind === 'view') {
+        const view = id ? (data.tableViews ?? []).find(v => v.id === id) : undefined;
+        return { type: c.typeView, name: view?.name?.trim() ?? '' };
+    }
+    const list = id ? (data.personLists ?? []).find(l => l.id === id) : undefined;
+    return { type: c.typeList, name: list ? listDisplayName(list).trim() : '' };
+}
+
+/** A not-written row of the app's own record: "list of people · its name" and the reason (it stays only here). */
+function nwAppRecordRow(row: Extract<PairedNotWritten, { type: 'coded' }>, data: StromData): string {
+    const { type, name } = nwAppRecordParts(row.item, data);
+    const label = `<span class="research-changes-name">${esc(name || strings.changes.unnamedOne)}</span>`;
+    return `<li class="research-changes-row is-not-written" data-kind="app-record" data-code="${esc(row.item.code ?? '')}">`
+        + `<span class="research-changes-icon is-warn" aria-hidden="true">!</span>`
+        + `<span class="research-changes-text">${rowLine(label, type, false)}`
+        + `<span class="research-changes-why">${esc(nwReason(row.item))}</span></span></li>`;
 }
 
 /** A not-written row with a code: "person · fact · source" and its reason below (`restore`: a retracted source's, §4). */
@@ -923,6 +955,7 @@ export const researchChangesMethods = uiModule({
                         if (row.sourceId && !ofFile) named.add(`source:${row.sourceId}`);
                         if (SOURCE_NW_CODES.has(n.code ?? '') && nwSourceRef(n)) named.add(`ref:${refNum(nwSourceRef(n))}`);
                         if (SOURCE_NW_CODES.has(n.code ?? '') && !n.person && !n.fact && !n.family) return nwSourceRow(row, data, sentOther, restoreOf(n));
+                        if (isAppRecordNw(n)) return nwAppRecordRow(row, data);
                         return nwCodedRow(row, data, restoreOf(n));
                     }
                     const why = nwReason(n, row.type === 'person' && !!row.deleted);
