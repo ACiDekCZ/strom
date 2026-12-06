@@ -62,6 +62,8 @@ import { researchBridgeActionLabel } from './research-open-mark.js';
 import { barHtml } from './prog-bar.js';
 import { selectionDeletable, treeFileSource, withoutTreeFiles } from '../material-delete.js';
 import { formatBytesShort } from './originals-ui.js';
+import { agentTaskSelWhy, agentTaskSplit } from './agent-task-ui.js';
+import { agentTaskTagState, latestMaterialTask } from '../agent-task-bridge.js';
 import { closeHeadMenu, openHeadMenu, SEP, type MenuEntry } from './table-view/table-headmenu.js';
 import { materialScopeSource } from './search-scope-ui.js';
 
@@ -249,6 +251,11 @@ interface Win {
     sortClosedState: SortStripState | null;
     /** A batch just added here (its file count): state A says "N files added" (spec 102 §1, §8). */
     sortAdded: number;
+    /**
+     * "Task for the agent…" moved into the bar's ⋯ (spec 173 U4 §1): measured after drawing, kept for the
+     * window's width and language (`key`), so the bar does not jump back and forth.
+     */
+    taskFit?: { key: string; menu: boolean };
 }
 
 interface SelAction {
@@ -1183,7 +1190,8 @@ export const materialsWindowMethods = uiModule({
         const inTree = win?.model === 'archive' && !hiddenLabel && itemInTree(item)
             ? `<span class="mw-intree">${esc(m.inTreeTag)}</span>` : '';
         const places = item.uses ? `<span class="mw-places" aria-label="${esc(m.places(item.uses))}" title="${esc(m.places(item.uses))}">${item.uses.toLocaleString(getCurrentLanguage())}</span>` : '';
-        const marks = `${label}${inTree}${places}${check}`;
+        const task = small ? '' : this.mwTaskTagHtml(item, 'mw-task-tag');
+        const marks = `${label}${inTree}${places}${task}${check}`;
         const letters = `<span class="mw-type">${esc(materialTileLetters(item))}</span>`;
         const px = small ? MW_SMALL_TILE_PX : MW_TILE_PX;
         // A file of the tree on its way after the tree, or one that did not come (spec 116 §5).
@@ -1222,7 +1230,34 @@ export const materialsWindowMethods = uiModule({
         const persons = this.mwPersons(item).text;
         const hidden = item.hidden ? m.hiddenLabel[item.hidden.reason ?? 'none'] ?? m.hiddenLabel.none : '';
         const tag = this.mwSortTag(item) || this.mwSourceOfTag(item);
-        return [item.title, persons, tag, hidden].filter(Boolean).join(', ');
+        return [item.title, persons, this.mwTaskTag(item)?.title ?? '', tag, hidden].filter(Boolean).join(', ');
+    },
+
+    /**
+     * A file's task for the agent (spec 173 U4 §5): its newest task's state on the tag ("Agent task: done"), the
+     * whole state and how many tasks in its title. Also read on a device; null: none (or nothing to read).
+     */
+    mwTaskTag(item: MaterialItem): { text: string; title: string; state: string } | null {
+        const tasks = item.file?.tasks;
+        const last = latestMaterialTask(tasks);
+        if (!last || item.tree || !this.agentTaskReadOn()) return null;
+        const s = strings.agentTask;
+        const state = agentTaskTagState(last);
+        const whole = s.tag(last.undone ? s.st.undone : s.st[last.state] ?? s.tagSt[state]);
+        const n = tasks?.length ?? 0;
+        return { text: s.tag(s.tagSt[state]), title: n > 1 ? `${whole} · ${s.tagMore(n)}` : whole, state };
+    },
+
+    /** The task tag's markup: on a tile's preview (`mw-task-tag`), first before the people of a list row. */
+    mwTaskTagHtml(item: MaterialItem, cls: string): string {
+        const tag = this.mwTaskTag(item);
+        return tag ? `<span class="${cls}" data-tag="task" data-state="${esc(tag.state)}" title="${esc(tag.title)}">${esc(tag.text)}</span>` : '';
+    },
+
+    /** A task given or changed here: the files' tags drawn again (the window's items keep the list's records). */
+    mwTasksChanged(): void {
+        const w = win;
+        if (w) this.mwRebuild({ items: true });
     },
 
     mwRestoreHtml(item: MaterialItem): string {
@@ -1278,7 +1313,7 @@ export const materialsWindowMethods = uiModule({
             </span>
             <span class="mw-li-kind" title="${esc(kind)}">${esc(kind)}</span>
             <span class="mw-li-date">${esc(date)}</span>
-            <span class="mw-li-persons${persons.none ? ' is-none' : ''}${item.tree ? ' is-tree' : ''}">${this.mwSortTagHtml(item)}${this.mwSourceOfTagHtml(item, 'mw-li-srctag')}${item.tree ? `<span class="mw-li-treeline">${esc(this.mwTreeFileLine(item))}</span>` : esc(persons.text)}</span>
+            <span class="mw-li-persons${persons.none ? ' is-none' : ''}${item.tree ? ' is-tree' : ''}">${this.mwTaskTagHtml(item, 'mw-intree-tag mw-sort-tag')}${this.mwSortTagHtml(item)}${this.mwSourceOfTagHtml(item, 'mw-li-srctag')}${item.tree ? `<span class="mw-li-treeline">${esc(this.mwTreeFileLine(item))}</span>` : esc(persons.text)}</span>
             ${this.mwListSourceHtml(item)}
             ${inTree}
             <span class="mw-li-used">${used}</span>
@@ -1512,8 +1547,9 @@ export const materialsWindowMethods = uiModule({
         const off = (why: string | null | undefined) => (why ? ` aria-disabled="true" title="${esc(why)}"` : '');
         const whole = this.mwWholeTarget();
         const acts = this.mwSelActions(items);
-        // A phone: three actions and ⋯ (spec 102 §11); wider: Go through, Link to…, Title…, Kind…, Date… and ⋯.
-        const inline: string[] = media(MQ_MOBILE) ? ['sel-attach', 'sel-title', 'sel-review'] : ['sel-review', 'sel-attach', 'sel-title', 'sel-kind', 'sel-date', 'sel-sort'];
+        const fitKey = `${innerWidth(w.scroller)}|${getCurrentLanguage()}`;
+        if (w.taskFit?.key !== fitKey) w.taskFit = { key: fitKey, menu: false };
+        const inline = this.mwSelInline();
         const shown = inline.map(id => acts.find(a => a.id === id)).filter((a): a is SelAction => !!a);
         const more = acts.filter(a => !inline.includes(a.id));
         bar.setAttribute('aria-label', n ? m.selected(n) : m.nothingSelected);
@@ -1528,6 +1564,25 @@ export const materialsWindowMethods = uiModule({
             <button type="button" class="link-button mw-selclear" data-mw="sel-clear">${esc(m.clearSelection)}</button>`);
         // On a phone held sideways the bar is one row: the content keeps its height free below.
         w.scroller.style.paddingBottom = '';
+        // "Task for the agent…" in the bar only while the bar fits in its row, the count and "Clear selection" whole (§1).
+        if (shown.some(a => a.id === 'sel-task') && this.mwSelBarOverflows(bar)) {
+            w.taskFit = { key: fitKey, menu: true };
+            this.mwSelectionChanged(false);
+        }
+    },
+
+    /** The selection bar's own actions (the rest in its ⋯): a phone's three; wider, "Task for the agent…" while it fits. */
+    mwSelInline(): string[] {
+        if (media(MQ_MOBILE)) return ['sel-attach', 'sel-title', 'sel-review'];
+        const inline = ['sel-review', 'sel-attach', 'sel-title', 'sel-kind', 'sel-date', 'sel-sort'];
+        return win?.taskFit?.menu ? inline : [...inline, 'sel-task'];
+    },
+
+    /** The bar runs over its row: the actions past its edge, or the count or "Clear selection" cut short. */
+    mwSelBarOverflows(bar: HTMLElement): boolean {
+        if (!bar.isConnected || !bar.clientWidth) return false;
+        const cut = (el: HTMLElement | null) => !!el && el.scrollWidth > el.clientWidth + 1;
+        return bar.scrollWidth > bar.clientWidth + 1 || cut(bar.querySelector('.mw-selcount')) || cut(bar.querySelector('.mw-selclear'));
     },
 
     /**
@@ -1646,6 +1701,12 @@ export const materialsWindowMethods = uiModule({
                 : this.materialSortBusy() ? m.agentSort.runNote : null;
             out.push({ id: 'sel-sort', label: m.agentSort.sort, html: researchBridgeActionLabel(m.agentSort.sort, 'material-sort'), why });
         }
+        // A task for the agent over the selected research files (spec 173 U4 §1): only with its gate; greyed while the research is off.
+        const taskGate = this.agentTaskGate();
+        if (taskGate) {
+            const label = strings.agentTask.act;
+            out.push({ id: 'sel-task', label, html: researchBridgeActionLabel(label, 'agent-task'), why: agentTaskSelWhy(taskGate, selection) });
+        }
         // Delete permanently… (spec 102 §9): the last one, behind `material.delete`, never in a tree that is read only.
         if (ctx.caps.delete && !readOnly) {
             const files = selectionDeletable(items).length;
@@ -1680,8 +1741,9 @@ export const materialsWindowMethods = uiModule({
     /** The selection's ⋯: the actions not in the bar. */
     mwFillSelMenu(pop: HTMLElement): void {
         const items = this.materialsSelection();
-        const inline = media(MQ_MOBILE) ? ['sel-attach', 'sel-title', 'sel-review'] : ['sel-review', 'sel-attach', 'sel-title', 'sel-kind', 'sel-date', 'sel-sort'];
-        const acts = this.mwSelActions(items).filter(a => !inline.includes(a.id));
+        const inline = this.mwSelInline();
+        // "Task for the agent…" first in ⋯ (spec 173 U4 §1).
+        const acts = this.mwSelActions(items).filter(a => !inline.includes(a.id)).sort((a, b) => Number(b.id === 'sel-task') - Number(a.id === 'sel-task'));
         pop.innerHTML = acts.map(a => {
             const danger = a.id === 'sel-remove' || a.id === 'sel-delete';
             // Remove from the tree… and Delete permanently… each after a divider of its own.
@@ -1717,6 +1779,7 @@ export const materialsWindowMethods = uiModule({
         switch (id) {
             case 'sel-review': this.mwReview(items); return;
             case 'sel-sort': this.openSortDialog({ items, batch: null, selection: true }); return;
+            case 'sel-task': this.openAgentTaskDialog({ ...agentTaskSplit(selection), from: 'materials' }); return;
             case 'sel-attach': this.mwRun('attach', items, { selection: true }); return;
             case 'sel-title': this.openBulkEditDialog('title', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
             case 'sel-kind': this.openBulkEditDialog('kind', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
@@ -2703,7 +2766,7 @@ export const materialsWindowMethods = uiModule({
                 case 'sort': this.mwSortBy(act.dataset.col as ListColumn); return;
                 case 'sel-review': case 'sel-attach': case 'sel-title': case 'sel-kind': case 'sel-date':
                 case 'sel-assign': case 'sel-hide': case 'sel-restore': case 'sel-remove': case 'sel-remove-person': case 'sel-sort':
-                case 'sel-delete':
+                case 'sel-delete': case 'sel-task':
                     if (disabled) return;
                     this.mwSelAction(act.dataset.mw);
                     return;

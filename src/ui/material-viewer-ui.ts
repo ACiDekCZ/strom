@@ -16,7 +16,8 @@ import { isPendingImageUrl } from '../research-image-refs.js';
 import { imageLoads } from '../image-loads.js';
 import { materialImageWait } from './materials-ui.js';
 import { mediaPersonId, treeMedia } from '../media.js';
-import { setResearchOpenLabel } from './research-open-mark.js';
+import { researchBridgeActionLabel, setResearchOpenLabel } from './research-open-mark.js';
+import { agentTaskAttachable } from './agent-task-ui.js';
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { Person, PersonId } from '../types.js';
@@ -805,6 +806,9 @@ export const materialViewerMethods = uiModule({
             if (item.state === 'processed') field(m.f.state, m.agentDone);
             else if (item.state === 'new') field(m.f.state, ctx ? this.materialWaitingLabel(ctx.researchId) : m.agentWaiting);
         }
+        // Its tasks for the agent (spec 173 U4 §5): state · time, the instruction, its actions; also read on a device.
+        const tasks = this.agentTaskMaterialList(item);
+        if (tasks) field(strings.agentTask.tasksRow, tasks);
         if (fields.childElementCount) body.appendChild(fields);
 
         // Where it is kept (§2.4), and an older research.
@@ -831,9 +835,12 @@ export const materialViewerMethods = uiModule({
         const foot = h('div', 'mv-foot');
         const actions = h('div', 'mv-actions');
         let writes = false;
-        const action = (label: string, run: () => void, opts: { primary?: boolean; danger?: boolean; write?: boolean; id: string; research?: boolean }) => {
+        const action = (label: string, run: () => void, opts: { primary?: boolean; danger?: boolean; write?: boolean; id: string; research?: boolean; html?: string; title?: string }) => {
             const b = h('button', `mv-act${opts.primary ? ' is-primary' : ''}${opts.danger ? ' is-danger' : ''}`, label);
             if (opts.research) setResearchOpenLabel(b, label);
+            // A label with its mark (escaped HTML, e.g. the AI badge of an action through the bridge).
+            if (opts.html) b.innerHTML = opts.html;
+            if (opts.title) b.title = opts.title;
             b.type = 'button';
             b.dataset.action = opts.id;
             const off = !!opts.write && !up;
@@ -875,6 +882,15 @@ export const materialViewerMethods = uiModule({
         if (canAttach) action(m.attach, () => this.openAttachDialog([item], { personId: st.ctx.personId ?? this.materialContextPerson() }), { primary: true, write: !inTree, id: 'attach' });
         // Create a source from this file… (spec 102 §5): the second action, the same conditions as Link to….
         if (canMakeSource && this.canEditSources()) action(m.makeSource, () => void this.makeSourceFromMaterial(item, { personId: this.materialContextPerson() }), { write: !inTree, id: 'makeSource' });
+        // Task for the agent… (spec 173 U4 §1): a research's file, behind its gate; greyed while the research is off.
+        const taskGate = this.agentTaskGate();
+        if (taskGate && agentTaskAttachable(item)) {
+            const label = strings.agentTask.act;
+            action(label, () => this.openAgentTaskDialog({ items: [item], from: 'detail' }), {
+                id: 'agentTask', write: true, html: researchBridgeActionLabel(label, 'agent-task'),
+                ...(taskGate === 'offRun' ? { title: strings.agentTask.offRun } : {}),
+            });
+        }
         if (inArchive && !item.tree) {
             if (item.removedId && item.hidden) {
                 // Taken out of the tree: back with its places (the tree's own write).

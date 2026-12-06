@@ -73,7 +73,11 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select, 
  * leaves keys alone while it is open), Esc and the backdrop close it, Tab
  * stays inside.
  */
-export function materialDialog(opts: { title: string; sub?: string; modifier?: string; bubbleAt?: HTMLElement; onClose?: () => void; escape?: () => boolean }): MaterialDialog {
+export function materialDialog(opts: {
+    title: string; sub?: string; modifier?: string; bubbleAt?: HTMLElement; onClose?: () => void; escape?: () => boolean;
+    /** A click on the backdrop: true keeps the dialog (e.g. something written is asked about first, with Esc). */
+    backdrop?: () => boolean;
+}): MaterialDialog {
     openDialog?.close();
     const back = document.activeElement as HTMLElement | null;
     const overlay = h('div', `mdlg-overlay${opts.bubbleAt ? ' is-bubble' : ''}`);
@@ -130,7 +134,7 @@ export function materialDialog(opts: { title: string; sub?: string; modifier?: s
         }
     };
     window.addEventListener('keydown', onKey, true);
-    overlay.addEventListener('mousedown', e => { if (e.target === overlay) dialog.close(); });
+    overlay.addEventListener('mousedown', e => { if (e.target === overlay && !opts.backdrop?.()) dialog.close(); });
 
     let closed = false;
     const dialog: MaterialDialog = {
