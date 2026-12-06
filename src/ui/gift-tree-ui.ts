@@ -349,6 +349,8 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
         png: svgBlobToPngBlob,
         fonts: { pages: lineFonts, book: appFontFaceCss(POSTER_SERIF_FACES) + bookItalicFontCss(), fan: lineFonts },
         book,
+        // The book's ancestor fan page in the look Settings keep, as the book's own (spec 169 D3).
+        bookFanLook: { style: TreeRenderer.getFanLookDefault().style, kekule: SettingsManager.isFanKekuleEnabled() },
         pages: pagesChoicesFromMemory(memory),
         // The main citation ★ on the person pages as the family pages' dialog gives it (spec 166 B-N5).
         ...(citationMainShown() ? { citationMain: true } : {}),

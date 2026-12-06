@@ -281,6 +281,8 @@ export interface GiftPackageEnv {
      * research has done the history of a house of the package (bookHouseDefaults, as the book's dialog, spec 030 K7.3).
      */
     book?: Partial<Omit<BookOptions, 'parts'>> & { parts?: Partial<BookParts> };
+    /** The look of the book's ancestor fan page (spec 169 D3: the style and Kekulé numbers Settings keep); default colour, no numbers. */
+    bookFanLook?: { style: FanStyle; kekule: boolean };
     /** The pages' remembered choices (pagesChoicesFromMemory). */
     pages?: PagesChoices;
     fan?: GiftFanOptions;
@@ -713,6 +715,10 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 reliability,
             };
             delete options.title;
+            // The ancestor fan's page (spec 169 D1, §7): off until the giver turns it on in the book; its centre is the
+            // recipient (the book's main person), never a centre remembered from another book.
+            delete options.fanCenter;
+            if (recipients[0]) options.fanCenter = recipients[0];
             let since = 0;
             const html = await buildFamilyBookAsync(data, options, {
                 treeName: input.treeName, dateLabel, forSave: true, now,
@@ -725,6 +731,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
                 ...(houseShots?.size ? { houseMapShot: (house: { id: HouseId }) => houseShots?.get(house.id)?.today ?? null } : {}),
                 ...(houseResearch?.size ? { houseResearch: (house: { id: HouseId }) => houseResearch?.get(house.id) ?? null } : {}),
                 ...(webPhotos ? {} : { webPhotos: false }),
+                ...(env.bookFanLook ? { fanLook: env.bookFanLook } : {}),
             }, async (s) => {
                 tick(s.k, s.n);
                 if (++since >= BATCH_PAGES) { since = 0; await hold(); } else checkAbort(signal);
