@@ -153,3 +153,98 @@ for (const v of [
         });
     }
 }
+
+/**
+ * An app's own record the research did not keep (spec 168 U4: `app.record`,
+ * `app.unreadable` / `app.tooLarge`): its row names the list or the view as
+ * the tree has it and says why, never as a change of a person. Invented data.
+ */
+const LIST_NAME = 'Lhoťákovi z Dolního Kokrháčova';
+const VIEW_NAME = 'Křty a sňatky Kokrháčov 1850–1899';
+const RECORDS_NOT_TAKEN = {
+    ok: true, inbox: false, changes: 0, applied: 0, intake: 'R20261207101500123-c3d4',
+    notWritten: [
+        { kind: 'app.record', why: 'report', code: 'app.unreadable', params: { kind: 'list', id: 'pl-kokrhacov' } },
+        { kind: 'app.record', why: 'report', code: 'app.tooLarge', params: { kind: 'view', id: 'tv-kokrhacov' } },
+    ],
+};
+
+async function seedRecords(page: Page): Promise<void> {
+    await page.evaluate(({ list, view }) => {
+        const d = window.Strom.DataManager.getData() as unknown as Record<string, unknown>;
+        d.personLists = [{ id: 'pl-kokrhacov', name: list, personIds: [], updated: '2026-12-06T09:14:03.120Z' }];
+        d.tableViews = [{ id: 'tv-kokrhacov', name: view, rows: 'persons', columns: [] }];
+    }, { list: LIST_NAME, view: VIEW_NAME });
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+    const dir = process.env.STROM_SHOTS_DIR;
+    if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
+}
+
+test.describe('an app\'s own record the research did not keep', () => {
+    test.use({ viewport: DESKTOP });
+
+    test('the list and the view named as the tree has them, each with its reason', async ({ page }) => {
+        await page.clock.install();
+        await openResearch(page);
+        await seedRecords(page);
+        const b = await fakeBridge(page, { features: [CODES], syncReply: { status: 200, body: RECORDS_NOT_TAKEN } });
+        await poll(page);
+        await editJan(page, 'Kolín');
+        await page.evaluate(() => window.Strom.UI.researchSyncAction('send'));
+        await expect.poll(() => b.posts.length).toBe(1);
+        await page.clock.runFor(3000);
+        await page.evaluate(() => window.Strom.UI.showResearchChanges('written'));
+        const rec = panel(page).locator('.research-changes-row[data-kind="app-record"]');
+        await expect(rec).toHaveCount(2);
+        await expect(rec.nth(0).locator('.research-changes-type')).toHaveText('list of people');
+        await expect(rec.nth(0).locator('.research-changes-name')).toHaveText(LIST_NAME);
+        await expect(rec.nth(0).locator('.research-changes-why')).toHaveText('the research could not read it; it stays only here in the app');
+        await expect(rec.nth(1).locator('.research-changes-type')).toHaveText('table view');
+        await expect(rec.nth(1).locator('.research-changes-name')).toHaveText(VIEW_NAME);
+        await expect(rec.nth(1).locator('.research-changes-why')).toContainText("over the research's limit");
+        await expect(panel(page)).not.toContainText('removed');
+    });
+});
+
+for (const v of [
+    { name: '390', size: { width: 390, height: 844 } },
+    { name: '1024', size: { width: 1024, height: 768 } },
+    { name: '1440', size: { width: 1440, height: 900 } },
+]) {
+    for (const dark of [false, true]) {
+        test(`German, ${v.name}${dark ? ', dark' : ''}: the rows of the app's own records fit`, async ({ page }) => {
+            await page.setViewportSize(v.size);
+            if (dark) await page.emulateMedia({ colorScheme: 'dark' });
+            await seedSetting(page, 'language', 'de');
+            await page.clock.install();
+            await openResearch(page);
+            await seedRecords(page);
+            const b = await fakeBridge(page, { features: [CODES], syncReply: { status: 200, body: RECORDS_NOT_TAKEN } });
+            await poll(page);
+            await editJan(page, 'Kolín');
+            await page.evaluate(() => window.Strom.UI.researchSyncAction('send'));
+            await expect.poll(() => b.posts.length).toBe(1);
+            await page.clock.runFor(3000);
+            await page.evaluate(() => window.Strom.UI.showResearchChanges('written'));
+            const rec = panel(page).locator('.research-changes-row[data-kind="app-record"]');
+            await expect(rec).toHaveCount(2);
+            await expect(rec.nth(0).locator('.research-changes-type')).toHaveText('Personenliste');
+            await expect(rec.nth(0).locator('.research-changes-name')).toHaveText(LIST_NAME);
+            await expect(rec.nth(1).locator('.research-changes-why')).toContainText('über der Grenze der Forschung');
+            const pb = (await panel(page).boundingBox())!;
+            expect(pb.x).toBeGreaterThanOrEqual(0);
+            expect(pb.x + pb.width).toBeLessThanOrEqual(v.size.width);
+            for (let i = 0; i < 2; i++) {
+                const spill = await rec.nth(i).evaluate(el => [...el.querySelectorAll('*')].some(c => {
+                    const r = c.getBoundingClientRect(), o = el.getBoundingClientRect();
+                    return r.width > 0 && (r.right > o.right + 0.5 || r.left < o.left - 0.5);
+                }));
+                expect(spill).toBe(false);
+            }
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+            await shot(page, `zaznamy-${v.name}-${dark ? 'dark' : 'light'}`);
+        });
+    }
+}
