@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { fakeBridge, openResearch, poll, links, pauseClock, UUID, type FakeBridge } from './research-bridge.js';
+import { fakeBridge, openResearch, poll, links, pauseClock, UUID, BRIDGE2, type FakeBridge } from './research-bridge.js';
 
 /**
  * "Research on" (spec 064): the research tree's switch in the research panel
@@ -200,6 +200,36 @@ test.describe('Research on: the switch', () => {
         delete b.live!.reply;
         await panel.locator('.research-live-note').getByRole('button', { name: 'Try again' }).click();
         await expect.poll(() => liveWrites(b)).toEqual([{ do: 'stop' }, { do: 'stop' }]);
+    });
+
+    test('switched off in the terminal (its address dropped): on starts the bridge at a new address in a new window; the waiting switch takes it from there', async ({ page, context }) => {
+        // `strom live stop` drops the address (its secret): the research's "on" starts the bridge at a new one
+        // and opens the app with ?live=<new> (1206, research 1.42.0-beta.3). That window is another tab
+        // beside this main window: it passes the link here, and the switch waiting since "on" asks the new address.
+        const b = await setup(page);
+        b.down = true;
+        await poll(page);
+        const panel = await idlePanel(page);
+        await panel.getByRole('button', { name: 'Switch on' }).click();
+        expect(await links(page)).toEqual([`strom-research://live?tree=${UUID}&do=start`]);
+        await expect(panel.locator('.research-live-start')).toHaveText('Switching on…');
+        // The research runs at the new address; the old one (dropped) is turned down.
+        b.rotated = true;
+        b.down = false;
+        const tab = await context.newPage();
+        await tab.goto(`/strom.html?live=${encodeURIComponent(BRIDGE2)}`);
+        await expect(tab.locator('main.second-tab .second-tab-forwarded')).toBeVisible();
+        // Well within the 30 s the switch waits: the research followed here, at the new address, as `strom app --live` does.
+        await expect(page.getByRole('button', { name: 'End following' })).toBeVisible({ timeout: 15_000 });
+        expect(await page.evaluate(id => JSON.parse(localStorage.getItem(`strom-research-bridge:${id}`) ?? '{}').base, UUID)).toBe(BRIDGE2);
+        await expect(page.locator('.modal-overlay.active')).toHaveCount(0);
+        // The switch's waiting is over: the tree followed live, nothing waiting or busy, no sentence of a silent research.
+        await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
+        const row = page.locator('#tree-manager-list .tree-manager-item').first();
+        await expect(row).toContainText('Followed live');
+        await expect(page.locator('[data-pend="1"], .busy-st')).toHaveCount(0);
+        await expect(page.locator('.research-live-note[role="alert"]')).toHaveCount(0);
+        await tab.close();
     });
 
     test('6b: switched on, on at once, dashed and locked; "Switching on…", "Waiting for the research" after 5 s; no answer in 30 s: back off with its sentence and Try again', async ({ page }) => {
