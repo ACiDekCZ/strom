@@ -43966,7 +43966,7 @@ const stringsDE: StringsType = {
         discardT: 'Die geschriebene Anweisung wird nicht gespeichert.',
         keep: 'Weiterschreiben',
         discard: 'Verwerfen',
-        toastBusy: 'Aufgabe gestellt. Sie kommt direkt nach der laufenden Aufgabe an die Reihe.',
+        toastBusy: 'Aufgabe gestellt. Die Aufgabe kommt direkt nach der laufenden an die Reihe.',
         toastIdle: 'Aufgabe gestellt. Der Agent nimmt sie bei der nächsten Arbeit an der Warteschlange.',
         inQueue: 'In der Warteschlange ›',
         sum: (persons: number, families: number, facts: number) => [persons ? nDe(persons, 'Person', 'Personen') : '',

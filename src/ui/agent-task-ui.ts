@@ -10,7 +10,7 @@ import { strings, getCurrentLanguage, type Language } from '../strings.js';
 import { formatRelativeDateTime } from '../format.js';
 import {
     DEVICE_COMPUTER_ONLY_EVENT, researchDeviceAllows, sortAsksCost, TASK_INSTRUCTION_FEATURE, TASK_INSTRUCTION_MAX, TASK_UNDO_FEATURE,
-    type LiveStatus,
+    researchLinkMark, type LiveStatus,
 } from '../research-link.js';
 import {
     AGENT_TASK_MAX_MATERIALS, agentTask, agentTaskChanges, createAgentTask, listAgentTasks,
@@ -21,7 +21,7 @@ import { taskStateOffered } from './research-offline-ui.js';
 import { cachedMaterialList, type MaterialItem } from '../materials.js';
 import { button, materialDialog, type MaterialDialog } from './material-actions-ui.js';
 import { previewEl } from './material-sort-ui.js';
-import { researchBridgeActionLabel } from './research-open-mark.js';
+import { researchBridgeActionLabel, researchMarkFlags } from './research-open-mark.js';
 import { autoGrow } from './autogrow.js';
 import { redrawViewerList, viewerListOpen } from './image-viewer.js';
 import { showToast } from './toast.js';
@@ -403,7 +403,7 @@ export const agentTaskMethods = uiModule({
             } else if (this.queueWorkMenuOffered()) {
                 // Nothing starts by itself: Work on the queue… (AI + terminal) is offered beside "In the queue ›".
                 showToast(s.toastIdle, TOAST_MS, {
-                    action: { label: strings.live.queueWork, run: () => this.researchActionWork(), research: true, ai: true },
+                    action: { label: strings.live.queueWork, run: () => this.researchActionWork(), ...researchMarkFlags(researchLinkMark('work')) },
                     more: { label: toast, run: inQueue },
                 });
             } else {
