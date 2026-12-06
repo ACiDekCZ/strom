@@ -547,7 +547,7 @@ describe('family', () => {
         expect(tree(html)).toContain('pp-ft-dash');
         expect(tree(html)).toContain('bez dětí');
     });
-    it('the cards and chips keep the precision of a life date: about, before, a range of years', () => {
+    it('the cards and chips keep the precision of a life date in the short form of every output: "~1798", "<1850", a range of years (1206)', () => {
         const d = fiskTree();
         d.persons['otec' as PersonId].birthDate = '~1798';
         d.persons['matka' as PersonId].birthDate = '1802..1804';
@@ -556,15 +556,21 @@ describe('family', () => {
         delete d.persons['karel' as PersonId].deathDate;
         d.partnerships['u1' as PartnershipId].startDate = '~1888';
         const html = body(d);
-        expect(html).toContain('<span class="pp-ft-years" title="kolem 1798 – 1890">kolem 1798 – 1890</span>');
-        expect(html).toContain('<span class="pp-ft-years" title="1802–1804 – před 1850">1802–1804 – před 1850</span>');
-        expect(html).toContain('<span class="pp-chip-years">* po 1862</span>');
-        expect(html).toContain('<span>⚭ kolem 1888</span>');
-        expect(withoutFan(html)).not.toContain('1798–1890');
+        expect(html).toContain('<span class="pp-ft-years" title="~1798–1890">~1798–1890</span>');
+        expect(html).toContain('<span class="pp-ft-years" title="1802–1804 – <1850">1802–1804 – &lt;1850</span>'.replace('title="1802–1804 – <1850"', 'title="1802–1804 – &lt;1850"'));
+        expect(html).toContain('<span class="pp-chip-years">* &gt;1862</span>');
+        expect(html).toContain('<span>⚭ ~1888</span>');
+        // No words on the cards ("kolem 1798 – 1890", "um 1775 – 1840" in German).
+        expect(withoutFan(html)).not.toMatch(/pp-ft-years[^>]*>[^<]*(kolem|před|po) /);
+        // The tree's union label is short; the rail's long label keeps the date in words with the place.
+        expect(withoutFan(html)).not.toMatch(/pp-ft-lab[^>]*><span>⚭ kolem/);
+        expect(html).toContain('<span>⚭ kolem 1888, Čapkov</span>');
         expect(withoutFan(html)).not.toContain('1802–1850');
-        // Plain years stay as they were; the English page in its words.
+        // Plain years stay as they were; the German page has no "um" either.
         expect(html).toContain('<span class="pp-ft-years">1865–1930</span>');
-        expect(body(d, { lang: 'en' })).toContain('<span class="pp-ft-years" title="1802–1804 – before 1850">1802–1804 – before 1850</span>');
+        const de = body(d, { lang: 'de' });
+        expect(de).toContain('<span class="pp-ft-years" title="~1798–1890">~1798–1890</span>');
+        expect(withoutFan(de)).not.toMatch(/pp-ft-years[^>]*>um /);
     });
     it('siblings over three and the grandchildren are folded rows of chips', () => {
         const d = fiskTree();

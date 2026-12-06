@@ -32,7 +32,7 @@ import { researchOpenSvg, historyKindSvg, HISTORY_KIND_OPTICAL_DY } from './hist
 import { researchLinkMark, type ResearchActionMark } from './research-link.js';
 import { lifelineGlyphOrDot } from './lifeline-glyphs.js';
 import { getStringsForLang, getCurrentLanguage, setLanguage, joinAnd, Language, PersonPageCaptionEvent, PersonPageRegister } from './strings.js';
-import { parseFlexDate, formatFlexDate, yearOf, ageBetween, toCanonical, shownYear, yearSpanText } from './dates.js';
+import { parseFlexDate, formatFlexDate, yearOf, ageBetween, toCanonical, shownYear, yearSpanText, lifeYears } from './dates.js';
 import { nameHtml, shownInitials, shownName, shownNameOrEmpty } from './person-name.js';
 import { asciiSlug, safeFileName } from './filenames.js';
 import { isSafeExcerptDataUrl, safeHttpUrl, isOriginalOnlyAttachment } from './validation.js';
@@ -604,18 +604,12 @@ function isoDay(d: Date): string {
 }
 
 /**
- * A person's life years as a card of the page says them, each date with its
- * precision (personPageYear, as the header's occupation): "1798–1850",
- * "asi 1798 – 1850", "1802–1804 – před 1850" (spaced dash once a side is more
- * than a year, like the tree's cards), "* 1952", "† před 1850".
+ * A person's life years as a card, a chip or the title of the page says them: the short form of
+ * every output (lifeYears, spec 166 C19): "1798–1850", "~1798–1850", "1802–1804 – <1850" (spaced dash
+ * once a side is a range), "* 1952", "† <1850".
  */
-function yearsOf(p: Person, lang: Language): string {
-    const b = yearOf(p.birthDate) !== null ? personPageYear(p.birthDate, lang) : '';
-    const d = yearOf(p.deathDate) !== null ? personPageYear(p.deathDate, lang) : '';
-    if (b && d) return /[\s–]/.test(b + d) ? `${b} – ${d}` : `${b}–${d}`;
-    if (b) return `* ${b}`;
-    if (d) return `† ${d}`;
-    return '';
+function yearsOf(p: Person): string {
+    return lifeYears(p.birthDate, p.deathDate);
 }
 
 function utf8Length(s: string): number {
@@ -1742,7 +1736,7 @@ function ftCard(c: Ctx, pid: PersonId, cls: string, style = '', extra = ''): str
     const p = c.tree.persons[pid];
     if (!p) return '';
     const name = shownNameOrEmpty(p) || '?';
-    const years = yearsOf(p, c.page.lang);
+    const years = yearsOf(p);
     const classes = ['pp-ft-card', cls, shielded(c, pid) ? 'pp-ft-card--living' : ''].filter(Boolean).join(' ');
     const inner = `<span class="pp-ft-name" title="${esc(name)}">${esc(name)}</span>`
         // Words or a range may be cut on a narrow card: the whole in the tooltip.
@@ -1761,7 +1755,7 @@ function ftChip(c: Ctx, pid: PersonId): string {
     const p = c.tree.persons[pid];
     if (!p) return '';
     const name = shownNameOrEmpty(p) || '?';
-    const years = yearsOf(p, c.page.lang);
+    const years = yearsOf(p);
     const shield = shielded(c, pid);
     const text = `<span class="pp-chip-name">${esc(name)}</span>${years ? `${shield ? ' · ' : ' '}<span class="pp-chip-years">${esc(years)}</span>` : ''}`;
     const cls = `pp-chip${shield ? ' pp-chip--living' : ''}`;
@@ -1809,7 +1803,7 @@ function familyTreeData(c: Ctx): FtData {
         const pu = Object.values(tree.partnerships).find(u =>
             (u.person1Id === parents[0] && u.person2Id === parents[1]) || (u.person1Id === parents[1] && u.person2Id === parents[0]));
         if (pu && pu.status !== 'partners' && pu.status !== 'separated') {
-            parentsUnion = yearOf(pu.startDate) !== null ? `⚭ ${personPageYear(pu.startDate, page.lang)}` : '';
+            parentsUnion = yearOf(pu.startDate) !== null ? `⚭ ${shownYear(pu.startDate)}` : '';
         }
     }
     const placed = new Set<PersonId>();
@@ -1825,7 +1819,7 @@ function familyTreeData(c: Ctx): FtData {
         // No wedding date (§4.5): "⚭ year unknown", with the year its children start from when they give it.
         const key = y === null ? partnershipSortKey(u, (u.childIds ?? []).map(id => tree.persons[id])) : null;
         const kidsFrom = !unmarried && key?.from === 'children' ? P.tree.kidsFrom(String(key.year)) : '';
-        const short = unmarried ? '' : y !== null ? `⚭ ${personPageYear(u.startDate, page.lang)}` : P.tree.marUnknown;
+        const short = unmarried ? '' : y !== null ? `⚭ ${shownYear(u.startDate)}` : P.tree.marUnknown;
         const parts: string[] = [];
         if (unmarried) parts.push(P.partner);
         else if (y === null) parts.push([P.tree.marUnknown, u.startPlace?.trim() ?? ''].filter(Boolean).join(', '));
@@ -2115,7 +2109,7 @@ function familyPageBlocksHtml(c: Ctx): string {
     };
     const line = (id: PersonId): string => {
         const x = tree.persons[id];
-        const yrs = x ? yearsOf(x, c.opts.lang) : '';
+        const yrs = x ? yearsOf(x) : '';
         return `<li>${personLink(c, esc(nameOf(c, id) || '?'), id)}${yrs ? ` <span class="sp-yrs">(${esc(yrs)})</span>` : ''}</li>`;
     };
     const block = (label: string, title: string, lines: string[]): string =>
@@ -4280,7 +4274,7 @@ function documentTitle(page: PersonPageData): string {
     const p = page.tree.persons[page.personId];
     if (!p) return getStringsForLang(page.lang).personPage.title;
     // "1798–1850", "* 1798" or "† 1850" (never an open "1798–").
-    const years = yearsOf(p, page.lang);
+    const years = yearsOf(p);
     const name = shownNameOrEmpty(p) || getStringsForLang(page.lang).personPage.title;
     return years ? `${name} (${years})` : name;
 }
