@@ -522,6 +522,8 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         // The arrows walk the people into the houses under them; Enter opens the selected one.
         await input.fill('hvozdnice');
         await expect(picker.locator('.person-picker-house')).toHaveCount(3);
+        // The rows counted once the search ended (the index may still add people above the houses).
+        await expect(picker.locator('.person-picker-note', { hasText: 'Still searching' })).toHaveCount(0);
         const firstHouse = await picker.locator('[role="option"]')
             .evaluateAll(rows => rows.findIndex(r => r.classList.contains('person-picker-house')));
         expect(firstHouse).toBeGreaterThan(0);
@@ -530,6 +532,48 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         const second = await picker.locator('.person-picker-house').nth(1).locator('.person-picker-name').textContent();
         await input.press('Enter');
         await onHousePage(page, second ?? '');
+    });
+
+    test('the toolbar\'s search drawn again keeps the row the arrows chose: the field focused again, the index come late', async ({ page }) => {
+        await seedVillages(page);
+        const input = page.locator('#toolbar-search-picker .person-picker-input');
+        const picker = page.locator('#toolbar-search-picker');
+        const chosen = picker.locator('[role="option"].selected');
+
+        // Focused again (back from elsewhere): the list draws anew, the chosen house stays chosen.
+        await input.fill('hvozdnice');
+        await expect(picker.locator('.person-picker-house')).toHaveCount(3);
+        await expect(picker.locator('.person-picker-note', { hasText: 'Still searching' })).toHaveCount(0);
+        const firstHouse = await picker.locator('[role="option"]')
+            .evaluateAll(rows => rows.findIndex(r => r.classList.contains('person-picker-house')));
+        for (let i = 0; i < firstHouse + 2; i++) await input.press('ArrowDown');
+        await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
+        await input.evaluate(el => el.blur());
+        await input.focus();
+        await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
+
+        // The index comes after the arrows chose a house: the people it finds come above, the house stays chosen.
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => {
+            const g = globalThis as { __ftLate?: () => void };
+            const ft = (window.Strom.UI as unknown as { toolbarSearchPicker: { options: { fulltext: { peek: () => unknown; build: () => Promise<unknown> } } } })
+                .toolbarSearchPicker.options.fulltext;
+            const index = ft.peek();
+            let come = false;
+            ft.peek = () => come ? index : null;
+            ft.build = () => new Promise(done => { g.__ftLate = () => { come = true; done(index); }; });
+        });
+        await input.fill('hvozdnice');
+        await expect(picker.locator('.person-picker-house')).toHaveCount(3);
+        await expect(picker.locator('.person-picker-item')).toHaveCount(0);
+        await input.press('ArrowDown');
+        await input.press('ArrowDown');
+        await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
+        await page.evaluate(() => (globalThis as { __ftLate?: () => void }).__ftLate?.());
+        await expect(picker.locator('.person-picker-item')).not.toHaveCount(0);
+        await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
+        await input.press('Enter');
+        await onHousePage(page, 'Hvozdnice čp. 5');
     });
 });
 

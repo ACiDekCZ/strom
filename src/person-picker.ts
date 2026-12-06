@@ -565,8 +565,10 @@ export class PersonPicker {
         if (opening) this.options.fulltext?.onOpen?.(true);
         // Render first so the dropdown has content: its width is content-driven
         // (see positionDropdown), which requires the items to be in the DOM and
-        // the dropdown to be visible before we can measure it.
-        this.renderDropdown();
+        // the dropdown to be visible before we can measure it. A list already open
+        // (the field focused again) keeps the row the arrows chose.
+        if (!opening && this.options.fulltext) this.renderFt(true);
+        else this.renderDropdown();
         this.dropdown.classList.add('active');
         this.positionDropdown();
     }
@@ -1083,7 +1085,7 @@ export class PersonPicker {
         const ft = this.options.fulltext;
         if (!ft || ft.peek()) return;
         ft.build().then(() => {
-            if (this.isOpen && this.input.value.trim() && (!this.ft || !this.ft.done)) this.renderFt();
+            if (this.isOpen && this.input.value.trim() && (!this.ft || !this.ft.done)) this.renderFt(true);
         }, () => { /* no index: the people alone */ });
     }
 
@@ -1179,7 +1181,9 @@ export class PersonPicker {
     }
 
     /** A query typed (or the scope changed): the people now, the other groups as the search finds them. */
-    private renderFt(): void {
+    /** `keepChosen`: the same query drawn again (the index came, the field focused again): the row the arrows chose stays chosen, found by what it is. */
+    private renderFt(keepChosen = false): void {
+        const chosenKey = keepChosen ? this.rowKey(this.optionRows()[this.selectedIndex]) : null;
         const ftOpts = this.options.fulltext!;
         const query = this.input.value.trim();
         const data = this.searchData();
@@ -1248,6 +1252,20 @@ export class PersonPicker {
         this.ftRes?.set(ready ? query : '', ready ? ftOpts.research?.base() ?? null : null);
         st.sync = false;
         this.drawFt(false);
+        if (chosenKey) {
+            const at = this.optionRows().findIndex(r => this.rowKey(r) === chosenKey);
+            if (at >= 0) {
+                this.selectedIndex = at;
+                this.updateSelection();
+            }
+        }
+    }
+
+    /** What a row of the list is (a person, a house, a record found, the research's row), whatever its place. */
+    private rowKey(row: HTMLElement | undefined): string | null {
+        const d = row?.dataset;
+        if (!d) return null;
+        return d.id ? `id:${d.id}` : d.house ? `house:${d.house}` : d.hit ? `hit:${d.hit}` : d.res ? `res:${d.res}` : null;
     }
 
     /** The research's answer for the query of `st`, sorted (null: none, or not this query's). */
