@@ -52,6 +52,14 @@ import { onBridgeStatus } from './research-sync-ui.js';
 import { uiModule } from './module.js';
 import { applyPend, endPend, isPend, pendStatusEl, startPend } from './switch-pend.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §6 (M1): switched on from the card's mark, the open card drops its row "… once it runs" (the research's
+// status reads a missing or older copy anew, and the card follows that read too).
+onResearchCameUp(function () {
+    if (this.currentId && document.getElementById('person-modal')?.classList.contains('active')
+        && document.querySelector('#pm-lifeline-body .research-live--badge')) this.renderPersonLifeline(this.currentId, true);
+});
 
 /** The layer's switch in Settings while switching it on reads the history (6.1, B170). */
 const HISTORY_LAYER_PEND = 'history-layer';
@@ -105,6 +113,8 @@ const offDone = new Map<string, number>();
 const offDoneSwitch = new Map<string, Map<'regions' | 'places', number>>();
 /** Per research: the features of its last status in this page (they stay while the bridge is down, so hidings can wait in the queue). */
 const lastFeatures = new Map<string, readonly string[]>();
+/** Spec 172 §6 (M1): `/status.history.rev` the research said last in this page (its last change of the history). */
+const statusRev = new Map<string, string>();
 /** The bridge's sentence after a failed switch-off, and its link (until Settings close). */
 let offError: { researchId: string; text: string; link?: string } | null = null;
 let listening = false;
@@ -245,6 +255,7 @@ export const historyMethods = uiModule({
     noteHistoryStatus(researchId: string, status: LiveStatus): Promise<void> {
         const rid = researchId.toLowerCase();
         lastFeatures.set(rid, status.features ?? []);
+        if (status.historyRev) statusRev.set(rid, status.historyRev);
         this.noteHistoryKindsStatus(rid, status);
         const since = offDone.get(rid);
         if (since !== undefined && status.experiments) {
@@ -457,15 +468,27 @@ export const historyMethods = uiModule({
         }
         const payload = cache.get(rid) ?? null;
         const status = this.researchBridgeUp(rid) ? this.researchStatusOf(rid) : null;
-        if (!payload && !(status?.features ?? []).includes(HISTORY_EVENTS_FEATURE)) return null;
+        // Spec 172 §6 (M1): the research off (its mark has something to say) and the device's copy missing or older
+        // than the research's last change — one row with the mark; a fresh copy shows as it is, without a mark.
+        const offline = !status && this.historyCopyStale(rid) && !!this.researchLiveBadgeState(DataManager.getCurrentTreeId() ?? '');
+        if (!payload && !offline && !(status?.features ?? []).includes(HISTORY_EVENTS_FEATURE)) return null;
         const split = this.historySplitNow(rid);
         const searchOn = this.historySearchOnNow(rid);
-        if (!historyCardShows(payload, {
+        if (payload && !historyCardShows(payload, {
             ...(searchOn !== undefined ? { searchOn } : {}),
             ...(status?.treeState ? { treeState: status.treeState } : {}),
         })) return null;
+        if (!payload && !offline && !historyCardShows(null, searchOn !== undefined ? { searchOn } : {})) return null;
         const canLinkOn = this.historyCanLinkOn(rid);
         const chipOn = lifelineChips(DataManager.getCurrentTreeId()).history;
+        if (!payload && offline) {
+            // No copy at all: only whether the person has a place to look for (none: the card stays as it was).
+            const empty: HistoryPayload = { state: { on: true, search: 'none' }, events: [], places: {}, hidden: [], cachedAt: '' };
+            const history = computePersonHistory(DataManager.getData(), personId, empty, lang(), { queue: displayQueue(rid) });
+            if (history.state.kind === 'noPlace') return null;
+            history.state = { kind: 'offline' };
+            return { researchId: rid, chipOn, history, canLinkOn };
+        }
         if (!payload) return { researchId: rid, chipOn, history: null, canLinkOn };
         const history = computePersonHistory(DataManager.getData(), personId, payload, lang(), {
             queue: displayQueue(rid),
@@ -497,7 +520,34 @@ export const historyMethods = uiModule({
                 if (row) history.placeRow = row;
             }
         }
+        // The copy older than the research's last change: what it shows stays, its last row says the research completes it.
+        if (offline && history.state.kind !== 'noPlace') history.state = { kind: 'offline' };
         return { researchId: rid, chipOn, history, canLinkOn };
+    },
+
+    /**
+     * Spec 172 §6: in place of a sentence "the research is not running" the mark "Research off" (`why`: what waits for
+     * it). Where the mark has nothing to say (the bridge's answer not known yet, an archive, a copy) today's sentence,
+     * hidden by the page as soon as the mark shows.
+     */
+    historyOffMarkHtml(why: string, fallback: string): string {
+        const treeId = DataManager.getCurrentTreeId() ?? '';
+        const shown = !!this.researchLiveBadgeState(treeId);
+        return this.researchLiveBadgeSlotHtml(treeId, why)
+            + (shown ? '' : `<span class="history-off-fallback">${fallback.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</span>`);
+    },
+
+    /**
+     * Spec 172 §6 (M1): this device has no copy of the research's history, or an older one than the research's last
+     * change it said in this page (`/status.history.rev`). A copy with no change said in this page: not older.
+     */
+    historyCopyStale(researchId: string): boolean {
+        const rid = researchId.toLowerCase();
+        const payload = cache.get(rid) ?? null;
+        // No copy: only a research not seen this page or seen offering its history (one seen without it never fills it).
+        if (!payload) return (lastFeatures.get(rid) ?? [HISTORY_EVENTS_FEATURE]).includes(HISTORY_EVENTS_FEATURE);
+        const said = statusRev.get(rid);
+        return !!said && said !== (loadedRev.get(rid) || payload.rev || '');
     },
 
     /**

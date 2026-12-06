@@ -1129,6 +1129,23 @@
         .research-live--badge.is-inline { margin-left: 8px; vertical-align: middle; }
         .research-live--badge.is-end { margin-left: auto; }
         .modal .buttons > .research-live--badge.is-foot { margin-right: auto; }
+        /* History (spec 172 §6): the mark at the end of the manager's heading, after the tree's name (the name gives way);
+           on the card after the state's sentence, and at the right end of the row of the person's places. */
+        .hm-heading > .research-live--badge { flex: none; margin-left: 0; }
+        .pm-lifeline-row > .research-live--badge.is-end { flex: none; margin-left: auto; }
+        .history-kinds-down > .research-live--badge, .hpf-note > .research-live--badge { margin-left: -6px; }
+        :has(> .research-live--badge:not([hidden])) > .history-off-fallback { display: none; }
+        @media (max-width: 640px) {
+            .hm-heading:has(> .research-live--badge:not([hidden])) { flex-wrap: wrap; row-gap: 2px; }
+            .hm-heading > .research-live--badge { flex: 1 0 100%; }
+            .pm-lifeline-row:has(> .research-live--badge.is-end:not([hidden])) { flex-wrap: wrap; row-gap: 2px; }
+        }
+        /* Places on the map (spec 172 §5): the mark in the place of the line "where the research looks up" — the bar's line,
+           the notices' line, the bubble's and the place menu's note; nothing of it while the mark has nothing to say. */
+        .map-status-badge { flex: 1 0 100%; display: flex; justify-content: center; }
+        .map-status-badge:has(> .research-live--badge[hidden]), .map-follow-badge:has(> .research-live--badge[hidden]),
+        .map-popup-badge:has(> .research-live--badge[hidden]), .place-menu-badge:has(> .research-live--badge[hidden]) { display: none; }
+        .map-follow-badge > .research-live--badge, .map-popup-badge > .research-live--badge, .place-menu-badge > .research-live--badge { margin-left: -6px; }
         @media (max-width: 640px) {
             .modal-header > .research-live--badge { order: 5; flex: 1 0 100%; margin: 0; }
         }

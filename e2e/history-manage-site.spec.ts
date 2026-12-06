@@ -256,7 +256,8 @@ test.describe('History manager 2: selecting (spec 171 §2)', () => {
         await openSite(page, 'Čapkov');
         await modal(page).locator('[data-hm="pick"]').click();
         expect(await pfIds(page)).toEqual(['hideTree']);
-        await expect(foot(page).locator('.hm-pick-msg')).toHaveText(/The research is not running/);
+        // Spec 172 §6 (M3): only what waits; the research off is the heading's mark.
+        await expect(foot(page).locator('.hm-pick-msg')).toHaveText('Hiding is written once the research runs (in this browser only for now).');
     });
 
     test('an older research: the place\'s detail is there, Select only hides', async ({ page }) => {

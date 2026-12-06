@@ -343,7 +343,9 @@ test.describe('Kinds of history: Settings', () => {
         bridge.down = true;
         await poll(page);
         await expect(box(page)).toHaveClass(/is-down/);
-        await expect(page.locator('.history-kinds-down')).toHaveText("The research isn't running. This can be changed once it runs.");
+        // Spec 172 §6: the mark "Research off" in place of the sentence.
+        await expect(page.locator('.history-kinds-down .research-live--badge .rs-mark__t')).toHaveText('Research off');
+        await expect(page.locator('.history-kinds-down .history-off-fallback')).toBeHidden();
         await expect(kindSwitch(page, 'war')).toHaveAttribute('aria-disabled', 'true');
         await expect(page.locator('#history-search-regions')).toHaveAttribute('aria-disabled', 'true');
         const opacity = await kindSwitch(page, 'war').evaluate(n => getComputedStyle(n).opacity);

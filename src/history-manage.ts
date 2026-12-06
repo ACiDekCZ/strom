@@ -1331,8 +1331,8 @@ export function manageHeader(p: HistoryPayload, env: ManageEnv): ManageHeader {
     const tasks = manageCan(env, 'tasks');
     const planned = env.mode === 'planned' && env.features.includes(EXPERIMENTS_HISTORY_MODE_FEATURE);
     if (!env.bridgeUp) {
-        text = `${s.statusAsOf(env.formatTime(p.cachedAt))} ${s.manageNoBridge}`;
-        notes.push(s.manageNoBridgeNote);
+        // Spec 172 §6: only what the copy is ("Status as of …"); the research off is the mark's, in the heading.
+        text = s.statusAsOf(env.formatTime(p.cachedAt));
     } else if (tasks && env.treeState === 'archive') {
         text = s.manageArchive;
     } else if (historyWaiting(p, env.treeState)) {

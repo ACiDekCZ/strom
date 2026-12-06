@@ -1462,7 +1462,12 @@ export type HistoryCardState =
     /** 11: an incomplete result and a place of the person missing: nothing. */
     | { kind: 'silent' }
     /** 5: nothing found. */
-    | { kind: 'none' };
+    | { kind: 'none' }
+    /**
+     * Spec 172 §6 (M1): the research off and this device's copy missing or older than the research's last change
+     * (set by the caller): "The research completes the history of the person's places once it runs." with the mark.
+     */
+    | { kind: 'offline' };
 
 /** The kinds the card shows (§6, Settings → Person card; false: off). */
 export interface HistoryKinds {

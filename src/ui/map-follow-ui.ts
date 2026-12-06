@@ -38,6 +38,9 @@ import {
 } from './live-follow-ui.js';
 
 /** A place this close to the view's edge counts as outside it (px). */
+/** Where the notices' mark "Research off" goes (the notices are compared as HTML, the mark has its own id each draw). */
+const FOLLOW_OFF_MARK = '<!--research-off-mark-->';
+
 const PAN_MARGIN = 64;
 const PAN_MS = 400;
 
@@ -311,15 +314,21 @@ export const mapFollowMethods = uiModule({
                     : '')
                 + '</div>';
         }).join('') + this.mapFollowAwayHtml(access, research.mainClosed, keys.some(lookable));
+        // The mark "Research off" (spec 172 §5) is drawn into its place only when the notices change (its own id each time).
         if (host.dataset.html !== html) {
-            host.innerHTML = html;
+            host.innerHTML = html.replace(FOLLOW_OFF_MARK,
+                () => this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', strings.map.barOffWhy));
             host.dataset.html = html;
         }
         placeMapChrome(container);
     },
 
-    /** The quiet line under the notices where the research's steps do not go from here ('' when they do, or nothing to look up). */
+    /**
+     * The quiet line under the notices where the research's steps do not go from here ('' when they do, or nothing to look up);
+     * the research here, not running: the mark "Research off" in its place (spec 172 §5).
+     */
     mapFollowAwayHtml(access: PlacesResearchAccess, mainClosed: boolean, any: boolean): string {
+        if (any && access === 'off') return `<p class="map-follow-away map-follow-badge">${FOLLOW_OFF_MARK}</p>`;
         const line = any && access !== 'ok' && access !== 'none' ? this.mapBarAwayLine(access, mainClosed) : '';
         return line ? `<p class="map-follow-away">${esc(line)}</p>` : '';
     },

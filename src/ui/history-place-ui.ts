@@ -22,6 +22,7 @@ import { HISTORY_PLACE_DIRECT_FEATURE, researchDeviceAllows, researchLinkMark, r
 import { researchBridgeAgentLabel } from './research-open-mark.js';
 import { uiModule } from './module.js';
 import { runBusy } from './busy.js';
+import { onResearchCameUp } from './research-came-up.js';
 
 /** Places whose history is asked again and not answered yet (B192). */
 const placeAgainAsking = new Set<string>();
@@ -44,13 +45,20 @@ interface PlaceFindState {
     plan: boolean;
     redo: boolean;
     first: boolean;
-    /** A refusal's sentence, with its link. */
-    note: { text: string; link?: ResearchNoteLink } | null;
+    /** A refusal's sentence, with its link; `off`: the research not running (the mark says it, spec 172 §6). */
+    note: { text: string; link?: ResearchNoteLink; off?: true } | null;
     /** Focus goes back here on close. */
     opener: HTMLElement | null;
 }
 
 let state: PlaceFindState | null = null;
+
+// Spec 172 §6: switched on from the mark, the open confirmation goes again (its button no longer greyed).
+onResearchCameUp(function () {
+    if (!state?.note?.off) return;
+    state.note = null;
+    this.renderHistoryPlaceFind();
+});
 
 function esc(text: string): string {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -134,11 +142,13 @@ export const historyPlaceMethods = uiModule({
             : est.usd ? h.placeCostUsd(est.minutes[0], est.minutes[1], est.usd[0], est.usd[1])
                 : h.placeCost(est.minutes[0], est.minutes[1]);
         const terminal = !st.plan && (!st.direct || !!st.link);
-        const note = st.note
-            ? `<p class="hpf-note" role="status">${esc(st.note.text)}`
+        // The research off (spec 172 §6): the mark instead of the sentence, the button greyed until it runs.
+        const off = !!st.note?.off;
+        const note = off ? `<p class="hpf-note" role="status">${this.historyOffMarkHtml(h.cardOffWhy, st.note!.text)}</p>`
+            : st.note ? `<p class="hpf-note" role="status">${esc(st.note.text)}`
                 + (st.note.link ? ` <button type="button" class="link hpf-note-link" data-hpf="noteLink">${researchActionLabel(st.note.link.label, st.note.link.mark ?? 'none', { size: 12 })}</button>` : '')
                 + '</p>'
-            : '';
+                : '';
         modal.innerHTML = '<div class="modal-header hpf-header">'
             + `<h2 id="hpf-title">${esc(st.plan ? h.planPlaceTitle(st.name) : h.placeConfirmTitle(st.name))}</h2>`
             + `<button type="button" class="close-btn" data-hpf="cancel" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`
@@ -152,7 +162,7 @@ export const historyPlaceMethods = uiModule({
             + '</div>'
             + '<div class="buttons hpf-foot">'
             + `<button type="button" class="secondary" data-hpf="cancel">${esc(strings.buttons.cancel)}</button>`
-            + `<button type="button" class="primary" id="hpf-go" data-hpf="go"${st.busy ? ' aria-disabled="true"' : ''}>`
+            + `<button type="button" class="primary" id="hpf-go" data-hpf="go"${st.busy || off ? ' aria-disabled="true"' : ''}>`
             // The terminal: the research opens and its agent searches (AI); the direct form writes from here.
             + `${st.plan ? researchBridgeAgentLabel(st.first ? h.planFirst : h.plan) : terminal ? researchActionLabel(h.placeGoTerminal, (st.link && researchUrlMark(st.link)) || researchLinkMark('history')) : esc(h.placeGo)}</button>`
             + '</div>';
@@ -198,7 +208,7 @@ export const historyPlaceMethods = uiModule({
         const ctx = this.historyManageContext();
         // A satellite writes it through the main window's bridge.
         if (!ctx || !ctx.base && !ctx.viaMain) {
-            st.note = { text: strings.history.manageNoBridge };
+            st.note = { text: strings.history.manageNoBridge, off: true };
             this.renderHistoryPlaceFind();
             return;
         }
@@ -255,7 +265,7 @@ export const historyPlaceMethods = uiModule({
     async historyPlacePlan(st: PlaceFindState): Promise<void> {
         const d = this.historyManageDrawn();
         if (!d?.base) {
-            st.note = { text: strings.history.manageNoBridge };
+            st.note = { text: strings.history.manageNoBridge, off: true };
             this.renderHistoryPlaceFind();
             return;
         }

@@ -59,6 +59,12 @@ import { scopePersonIds as mapScopePersonIds, type ViewScope as MapScope } from 
 import { getSelection, selectionIds, selectionText } from './view-selection-ui.js';
 import { PLACES_OPEN_ACTION, satResearchForward, type PlacesOpenArgs } from '../windows/window-sat-research.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §5: switched on from a mark, the open map's bar, notices and bubble take in the research's steps in place.
+onResearchCameUp(function () {
+    this.refreshMapPlaceStates();
+});
 /** A place that has coordinates and therefore something to draw. */
 export interface MappedPlace {
     key: string;
@@ -819,16 +825,22 @@ export const mapMethods = uiModule({
         };
         // One quiet line under the buttons (§6, §9): how the map and the research differ, seen without a hover;
         // where the research's steps do not go from here, where it looks places up.
+        // The research here, not running (spec 172 §5): the mark "Research off" in that line, no sentence of its own.
+        const offMark = missing.length > 0 && research.stepAccess === 'off'
+            ? `<span class="map-status-badge">${this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', strings.map.barOffWhy)}</span>` : '';
         const away = missing.length > 0 && research.access !== 'none' ? this.mapBarAwayLine(research.stepAccess, research.mainClosed) : '';
         const sub = away || (!bar.after && actions.includes('research') ? strings.map.barSub : '');
         box.innerHTML = `
             <span class="map-status-text">${this.escapeHtml(text)}${pathNote}</span>
-            ${actions.map(button).join('')}${sub ? `<span class="map-status-sub">${this.escapeHtml(sub)}</span>` : ''}${this.mapBarLegendHtml(places)}${lines}`;
+            ${actions.map(button).join('')}${sub ? `<span class="map-status-sub">${this.escapeHtml(sub)}</span>` : ''}${offMark}${this.mapBarLegendHtml(places)}${lines}`;
         box.classList.toggle('is-after', bar.after);
         box.style.display = 'flex';
     },
 
-    /** The bar's line where the research's steps do not go from here: its computer, the main window, a newer research. */
+    /**
+     * The bar's line where the research's steps do not go from here: its computer, the main window, a newer research
+     * ('' while the research here does not run: the mark "Research off" says it, spec 172 §5).
+     */
     mapBarAwayLine(access: PlacesResearchAccess, mainClosed: boolean): string {
         switch (access) {
             case 'elsewhere': return mainClosed ? strings.places.dialog.mainClosed : strings.map.barSubAway;
@@ -1699,6 +1711,14 @@ export const mapMethods = uiModule({
         const esc = (t: string): string => this.escapeHtml(t);
         const key = esc(id ? (point.type === 'town' ? point.ownKey ?? point.key : point.key) : point.key);
         const note = (text: string): string => `<p class="map-popup-note">${esc(text)}</p>`;
+        // The research here, not running (spec 172 §5): the mark "Research off" once, instead of where the steps go.
+        let marked = false;
+        const offMark = (): string => {
+            if (marked) return '';
+            marked = true;
+            return `<p class="map-popup-note map-popup-badge">${this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', d.researchOffWhy)}</p>`;
+        };
+        const away = (text: string): string => access === 'off' ? offMark() : note(text);
         // The research's steps through the bridge: the AI badge alone (§4).
         const step = (cls: string, label: string, action: 'places-queue' | 'places-check', data = ''): string =>
             `<button type="button" class="${cls}" data-key="${key}"${data}>${researchBridgeActionLabel(label, action)}</button>`;
@@ -1720,12 +1740,12 @@ export const mapMethods = uiModule({
                         <button type="button" class="secondary map-popup-change" data-key="${key}">${esc(d.change)}</button>
                         ${b.checkResearch ? step('secondary map-popup-checkres', r.check, 'places-check') : ''}
                     </div>
-                    ${b.note ? note(om.phoneCheck) : ''}
+                    ${b.note ? away(om.phoneCheck) : ''}
                 </div>`);
             } else if (b.checkResearch) {
                 parts.push(`<div class="map-popup-actions">${step('secondary map-popup-checkres', r.check, 'places-check')}</div>`);
             } else if (b.note) {
-                parts.push(note(om.phoneCheck));
+                parts.push(away(om.phoneCheck));
             }
         }
         if (point.type === 'town' && access !== 'none') {
@@ -1736,10 +1756,12 @@ export const mapMethods = uiModule({
                     const names = houses.slice(0, 3).map(k => all.get(k)?.display ?? k).join(', ')
                         + (houses.length > 3 ? ` +${houses.length - 3}` : '');
                     parts.push(`<div class="map-popup-actions">${step('secondary map-popup-look', om.lookHouses(names), 'places-queue', ` data-keys="${esc(JSON.stringify(houses))}"`)}</div>`);
+                } else if (access === 'off') {
+                    parts.push(offMark());
                 } else {
                     // Where the research's steps go instead: the one sentence of §9.
-                    const away = this.placesResearchNote(access);
-                    if (away) parts.push(note(away));
+                    const where = this.placesResearchNote(access);
+                    if (where) parts.push(note(where));
                 }
             }
         }

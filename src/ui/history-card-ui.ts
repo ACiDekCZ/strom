@@ -60,6 +60,8 @@ let rowItems: LifelineHistoryItem[] = [];
 let rowHidden: HiddenHistoryItem[] = [];
 /** spec 171 §6: the person's places on the card's one row (its menu reads them). */
 let rowPlaces: HistoryPersonPlace[] | undefined;
+/** Spec 172 §6 (M1): the drawn layer is the research off with a copy missing or older (its rows carry the mark). */
+let rowOffline = false;
 
 /** §5: what the card said after "Find the history of …", by region (kept across cards: it is the research's answer). */
 const findNotes = new Map<string, { text: string; link?: ResearchNoteLink }>();
@@ -293,6 +295,7 @@ export const historyCardMethods = uiModule({
         rowItems = [];
         rowPlaces = undefined;
         rowHidden = [];
+        rowOffline = history.state.kind === 'offline';
         // A phone held sideways: every year folded, even a single event.
         const compact = media(MQ_PHONE_LANDSCAPE);
         const groups = groupHistoryByYear(history.items, compact).map(g => {
@@ -336,6 +339,8 @@ export const historyCardMethods = uiModule({
                 break;
             case 'searching': tail += find || stateRow(h.stateSearching); break;
             case 'none': tail += stateRow(h.stateNone); break;
+            // Spec 172 §6 (M1): the research off, the copy missing or older — the mark right after the sentence.
+            case 'offline': tail += stateRow(h.stateOffline, this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', h.cardOffWhy, { inline: true })); break;
             // 9 (all hidden): only "Hidden: n"; 11 (incomplete, a place missing): nothing.
             default: break;
         }
@@ -447,7 +452,7 @@ export const historyCardMethods = uiModule({
             `<div class="pm-lifeline-row k-historyState is-place is-place-row${cls}" data-place-row="${esc(row.kind)}">`
             + '<span class="pm-lifeline-hmark" aria-hidden="true"></span><span class="pm-lifeline-year"></span>'
             + '<span class="pm-lifeline-glyph" aria-hidden="true"></span>'
-            + `<span class="pm-lifeline-desc">${inner}</span></div>`;
+            + `<span class="pm-lifeline-desc">${inner}</span>${this.lifelineHistoryRowBadge()}</div>`;
         switch (row.kind) {
             case 'offer': {
                 const link = (label: string) => `<button type="button" class="link pm-lifeline-hfind pm-lifeline-hplace" data-hfocus="placeFind"`
@@ -518,7 +523,17 @@ export const historyCardMethods = uiModule({
         return `<div class="pm-lifeline-row k-historyState is-place is-places" data-place-row="places">`
             + '<span class="pm-lifeline-hmark" aria-hidden="true"></span><span class="pm-lifeline-year"></span>'
             + '<span class="pm-lifeline-glyph" aria-hidden="true"></span>'
-            + `<span class="pm-lifeline-desc">${inner}</span></div>`;
+            + `<span class="pm-lifeline-desc">${inner}</span>${this.lifelineHistoryRowBadge()}</div>`;
+    },
+
+    /**
+     * Spec 172 §6 (171 U4): the mark "Research off" at the right end of the row "History of the person's places" — what
+     * the row offers (planning, finding) waits for the research. Only with the card's own mark (M1: the copy missing or
+     * older than the research's last change), so a card is never full of marks; nothing while the research runs.
+     */
+    lifelineHistoryRowBadge(): string {
+        if (!rowOffline) return '';
+        return this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', strings.history.cardOffWhy, { inline: true, end: true });
     },
 
     /**

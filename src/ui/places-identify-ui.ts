@@ -252,17 +252,36 @@ export const placesIdentifyMethods = uiModule({
         this.refreshPersonPlaceStates();
     },
 
-    /** Redraw the open dialog; a row with its search open opens it again. */
+    /**
+     * Redraw the open dialog; a row with its search open opens it again. The focus goes back where it was: the
+     * dialog's search being typed, its title (where the mark "Research off" leaves it once switched on), the mark.
+     */
     redrawPlacesKeepingSearch(): void {
         const modal = document.getElementById('places-modal');
         if (!modal) return;
         const open = [...modal.querySelectorAll<HTMLElement>('.place-row[data-key]')]
             .find(r => r.querySelector<HTMLElement>('.place-search')?.hidden === false);
         const scroll = modal.querySelector<HTMLElement>('.modal-content')?.scrollTop ?? 0;
+        const active = document.activeElement instanceof HTMLElement && modal.contains(document.activeElement) ? document.activeElement : null;
+        const search = active instanceof HTMLInputElement && active.id === 'places-filter'
+            ? { start: active.selectionStart, end: active.selectionEnd } : null;
+        const onTitle = !!active?.matches('.modal-header > h2');
+        const inMark = active?.closest('.modal-header > .research-live--badge') ? active : null;
         this.showPlacesManager(open?.dataset.key, this.placesManagerParent ?? undefined, this.placesManagerScope, { keepFilter: true });
         if (!open) {
             const content = document.querySelector<HTMLElement>('#places-modal .modal-content');
             if (content) content.scrollTop = scroll;
+            const title = document.querySelector<HTMLElement>('#places-modal .modal-header > h2');
+            const input = document.querySelector<HTMLInputElement>('#places-filter');
+            if (search && input) {
+                input.focus({ preventScroll: true });
+                input.setSelectionRange(search.start, search.end);
+            } else if (inMark?.isConnected) {
+                inMark.focus({ preventScroll: true });
+            } else if (onTitle && title) {
+                title.tabIndex = -1;
+                title.focus({ preventScroll: true });
+            }
         }
     },
 

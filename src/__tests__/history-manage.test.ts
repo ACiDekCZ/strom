@@ -363,11 +363,16 @@ describe('hidden and deleted', () => {
 describe('header', () => {
     const p = payload({ regions: { bohemia: region('bohemia', { state: 'running' }), moravia: region('moravia', { state: 'queued', order: 1 }) } });
 
-    it('no bridge: the copy and the note', () => {
+    it('no bridge: only the copy\'s time (spec 172 §6: the mark says the research is off)', () => {
         const h = manageHeader(p, env({ bridgeUp: false }));
         expect(h.text).toContain('09:00');
-        expect(h.notes.length).toBe(1);
+        expect(h.text).toMatch(/^Status as of [^.]+\.$/);
+        expect(h.text).not.toContain('not running');
+        expect(h.notes).toEqual([]);
         expect(h.pace).toBe('');
+        const cs = manageHeader(p, env({ bridgeUp: false, lang: 'cs' }));
+        expect(cs.text).not.toContain('neběží');
+        expect(cs.notes).toEqual([]);
     });
 
     it('searching names the running region and the pace', () => {

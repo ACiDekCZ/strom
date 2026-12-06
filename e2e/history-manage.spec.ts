@@ -271,8 +271,10 @@ test.describe('History of places: the manager', () => {
         bridge.down = true;
         await poll(page);
         await openManager(page);
-        await expect(stateText(page)).toHaveText(/^Status as of .+\. The research is not running now\.$/);
-        await expect(page.locator('#history-manage-state .hm-state-note')).toHaveText('Hiding works now too and is saved once the research runs. Other changes need the research running.');
+        // Spec 172 §6: only the copy's time; the research off is the mark in the heading, no note line.
+        await expect(stateText(page)).toHaveText(/^Status as of [^.]+\.$/);
+        await expect(page.locator('#history-manage-state .hm-state-note')).toHaveCount(0);
+        await expect(page.locator('#history-modal .hm-heading > .research-live--badge')).toBeVisible();
         // Only "Hide all" (it waits in the queue): no Find first, no Do not search, no Search again.
         expect(await rowMenu(page, 'at-lower-austria')).toEqual(['hideAll']);
         await page.keyboard.press('Escape');

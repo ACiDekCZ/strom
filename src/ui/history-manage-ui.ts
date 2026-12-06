@@ -46,6 +46,13 @@ import { endPend, isPend, pendAttrs, pendRefusalHtml, pendStatusHtml, startPend,
 import { busyButtonHtml, busySpinHtml, runBusy } from './busy.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { PICK_HIDDEN, PICK_DELETED, hiddenPickId, pickedIn, pickBoxHtml, type PickPool } from './history-pick-ui.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §6 (171 U4): switched on from the mark, the open window takes in the research's tasks "last known" made
+// live, "Searching ▾" and the actions of planning without being opened again (its status reads the history anew).
+onResearchCameUp(function () {
+    if (document.getElementById(HISTORY_MANAGE_DIALOG_ID)?.classList.contains('active')) this.renderHistoryManage();
+});
 
 /**
  * A row's link in text ("Search again", "Map automatically", §5, 5b): its 12 px slot drawn from the start, so
@@ -313,6 +320,11 @@ export const historyManageMethods = uiModule({
         if (!reopen) {
             this.pushDialog(HISTORY_MANAGE_DIALOG_ID);
             modal.classList.add('active');
+            // Spec 172 §6: the mark "Research off" at the end of the heading, made anew for each opening (a research
+            // switched on meanwhile keeps its place only while the window stays open).
+            const heading = modal.querySelector<HTMLElement>('.hm-heading');
+            heading?.querySelector(':scope > .research-live--badge')?.remove();
+            heading?.appendChild(this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', strings.history.manageOffWhy, { inline: true }));
         }
         this.renderHistoryManage();
         const first = view.detail
@@ -438,7 +450,8 @@ export const historyManageMethods = uiModule({
                 ? `<div class="busy-msg is-err hm-read-failed" role="alert"><span class="busy-msg__text">${esc(failed === 'timeout'
                     ? strings.busy.errTimeout(Math.round(HISTORY_READ_TIMEOUT_MS / 1000)) : strings.busy.errOffline)}</span>`
                     + `<button type="button" class="link busy-msg__retry" data-hm="readAgain">${esc(strings.busy.retry)}</button></div>`
-                : `<p class="hm-state-text">${esc(noBridge ? h.manageNoBridge : h.manageLoading)}</p>`;
+                // Spec 172 §6: no copy and the research off — nothing to say here, the heading's mark says it.
+                : noBridge ? '' : `<p class="hm-state-text">${esc(h.manageLoading)}</p>`;
             this.renderHistoryManageTabs(null);
             body.innerHTML = '';
             this.historyPickFoot(d);
@@ -528,7 +541,8 @@ export const historyManageMethods = uiModule({
         html += '<div class="hm-kinds-body hm-set-body" id="hm-set-body">';
         if (head.mode) {
             const key = setPendKey(d.rid, 'mode');
-            const locked = head.modeEdit ? '' : ' disabled';
+            // Read only without the bridge: its title says what still goes (spec 172 §6, never a line of its own).
+            const locked = head.modeEdit ? '' : env.bridgeUp ? ' disabled' : ` disabled title="${esc(h.manageNoBridgeNote)}"`;
             html += `<div class="hm-set-row"><span class="hm-set-label" id="hm-set-mode-l">${esc(h.modeLabel)}</span>`
                 + '<div class="segment sel-seg hm-set-seg" role="radiogroup" aria-labelledby="hm-set-mode-l">'
                 + (['auto', 'planned'] as const).map(m => `<button type="button" class="segment-btn sel-opt" data-sel-form="seg" role="radio" data-hm="mode" data-mode="${m}"`

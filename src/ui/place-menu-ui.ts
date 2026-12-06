@@ -113,7 +113,8 @@ export const placeMenuMethods = uiModule({
         const lang = getCurrentLanguage();
         // The row's event at a house of the tree (spec 030 §5): its history in the menu.
         const houseId = anchor.closest('.pm-lifeline-row')?.querySelector<HTMLElement>('.pm-house-link')?.dataset.house;
-        const menu = placeMenu(id, this.placesResearchContext().stepAccess, !!houseId && !!this.treeHouseOf(houseId));
+        const access = this.placesResearchContext().stepAccess;
+        const menu = placeMenu(id, access, !!houseId && !!this.treeHouseOf(houseId));
         const s = strings.places;
         // One verb per way (§4); the research's steps carry the AI badge alone (the agent's work through the bridge).
         const labels: Record<Exclude<PlaceMenuAction, 'house'>, string> = {
@@ -130,8 +131,11 @@ export const placeMenuMethods = uiModule({
         const items = menu.items.map(it => it.action === 'house' ? (houseId ? this.placeMenuHouseHtml(houseId) : '')
             : `<button type="button" role="menuitem" class="place-menu-item${it.primary ? ' is-primary' : ''}${it.research ? ' is-research' : ''}" data-action="${it.action}">`
             + `${labels[it.action]}</button>`).join('');
-        const noteText = menu.note ? this.placesResearchNote(this.placesResearchContext().stepAccess) : '';
-        const note = noteText ? `<p class="place-menu-note">${esc(noteText)}</p>` : '';
+        // The research here, not running (spec 172 §5): the mark "Research off" instead of where its steps go.
+        const noteText = menu.note ? this.placesResearchNote(access) : '';
+        const note = menu.note && access === 'off'
+            ? `<p class="place-menu-note place-menu-badge">${this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', s.dialog.researchOffWhy)}</p>`
+            : noteText ? `<p class="place-menu-note">${esc(noteText)}</p>` : '';
         const label = s.menu.label(place);
         const run = (action: PlaceMenuAction, item?: HTMLElement): void => this.runPlaceMenu(action, info.key, id, item, anchor);
 

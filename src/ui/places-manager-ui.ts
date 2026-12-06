@@ -57,6 +57,15 @@ import { normalizeModal } from './modal-skeleton.js';
 import type { MapScope } from './map-ui.js';
 import { helpMark } from './help-mark.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §5: switched on from the mark, the open Places takes in the research in place (it does not close): its
+// actions (Select, ⋯, the chip "At the research", Look up in the research on the rows, the selection's bar) at once,
+// then the places' states read again; the search, the scroll and the opened groups stay.
+onResearchCameUp(function () {
+    if (document.getElementById('places-modal')) this.redrawPlacesKeepingSearch();
+    void this.refreshPlacesLive(0, true);
+});
 
 /** From this many persons the cleanup's working state shows at once (its save runs past 120 ms, B43). */
 const CLEAN_AT_ONCE_PERSONS = 5000;
@@ -239,6 +248,9 @@ export const placesManagerMethods = uiModule({
             ? document.querySelector('#places-modal .places-steps-toggle')?.getAttribute('aria-expanded') ?? null
             : null;
         const stepsOpen = stepsWere !== null ? stepsWere === 'true' : this.placesStepsOpenNow();
+        // The mark "Research off" (spec 172 §5) is kept over a redraw: its state, its focus and its reserved place.
+        const keptBadge = opts.keepFilter
+            ? document.querySelector<HTMLElement>('#places-modal .modal-header > .research-live--badge') : null;
         document.getElementById('places-modal')?.remove();
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
@@ -260,6 +272,9 @@ export const placesManagerMethods = uiModule({
                 </div>
             </div>`;
         overlay.querySelector('#places-close-x')?.before(helpMark('placesManager'));
+        // The places' states and look-ups come from the research: while it does not run, the mark after the title.
+        overlay.querySelector('.modal-header > h2')?.after(keptBadge
+            ?? this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', d.researchOffWhy));
         document.body.appendChild(overlay);
         // Wrap the body into its scroll container now, not in the skeleton's
         // observer later: moving the rows there afterwards would drop the
