@@ -250,17 +250,22 @@ test.describe('What the task changed and undoing it (spec 173 U4 §6–§7)', ()
             { id: 'F0010', what: 'Family of Jan Fíšek', by: { session: 'N0031' } },
             // A person's change without its place (an older research): the place not guessed (1206 finding 3).
             { id: 'P0010', what: 'Name of Aino Fíšková changed', by: { user: true } },
+            // The research's identifiers of persons the tree knows in words (drobnosti 1207); one it does not know stays.
+            { id: 'P0003', what: 'Edited: Jan Fíšek (1925–1990) [P0003]', by: { user: true, via: 'app' } },
+            { id: 'E0102', what: 'Edits sent from the Strom app (with P0003 of the task) [P0999]', by: { send: true } },
         ] } };
         await setup(page, { tasks });
         await openChanges(page, 'T0900');
         await changes(page).locator('.mdlg-changes-undo').click();
         const u = undoDialog(page);
         await expect(u.locator('.mdlg-warn-title')).toHaveText('Later changes build on the task\'s changes');
-        await expect(u.locator('.mdlg-warn-row')).toHaveCount(3);
+        await expect(u.locator('.mdlg-warn-row')).toHaveCount(5);
         await expect(u.locator('.mdlg-warn-row').first()).toContainText('in the terminal');
         await expect(u.locator('.mdlg-warn-row').nth(1)).toContainText('the agent');
         await expect(u.locator('.mdlg-warn-row').nth(2)).toContainText('Name of Aino Fíšková changed');
         await expect(u.locator('.mdlg-warn-row').nth(2)).not.toContainText('in the app');
+        await expect(u.locator('.mdlg-warn-row .mdlg-warn-ref').nth(3)).toHaveText('Edited: Jan Fíšek (1925–1990)');
+        await expect(u.locator('.mdlg-warn-row .mdlg-warn-ref').nth(4)).toHaveText('Edits sent from the Strom app (with Jan Fíšek of the task) [P0999]');
         await expect(u).toContainText('So the changes cannot be undone now.');
         await expect(u.getByRole('button', { name: 'Undo changes' })).toBeDisabled();
         expect(tasks.undos).toEqual([]);

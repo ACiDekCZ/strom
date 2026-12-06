@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    agentTaskChangeSections, agentTaskUndoRows, agentTaskChangesPending, agentTaskBlockedBy, agentTasksQueueSeen, agentTasksSettle,
+    agentTaskChangeSections, agentTaskUndoRows, agentTaskChangesPending, agentTaskBlockedBy, agentTaskBlockedWhat, agentTasksQueueSeen, agentTasksSettle,
     instructionRest, queueInstructionIds, agentTaskFactKind, agentTaskFactText,
 } from '../ui/agent-task-changes-ui.js';
 import type { AgentTaskChanges, AgentTask } from '../agent-task-bridge.js';
@@ -186,5 +186,16 @@ describe('an undone task in German (drobnosti 1207, doc N7)', () => {
             expect(w).not.toMatch(/rückgängig/i);
             expect(w).toMatch(/zurück(nehmen|genommen)/i);
         }
+    });
+});
+
+describe('a refused undo\'s later change (drobnosti 1207, verification note 2)', () => {
+    const nameOf = (refn: string) => ({ P0008: 'Ludmila Marie Drnkalová', P12: 'Jan Fíšek' } as Record<string, string>)[refn] ?? null;
+    it('says a person the tree knows by name, never by the research\'s identifier; an unknown one stays', () => {
+        expect(agentTaskBlockedWhat('Upraveno: Ludmila Marie Drnkalová (*1880) [P0008]', nameOf)).toBe('Upraveno: Ludmila Marie Drnkalová (*1880)');
+        expect(agentTaskBlockedWhat('Úpravy poslané z aplikace Strom (s P0008 z úkolu)', nameOf)).toBe('Úpravy poslané z aplikace Strom (s Ludmila Marie Drnkalová z úkolu)');
+        expect(agentTaskBlockedWhat('Edited: Ota Fíšek [P0999] (with P12 of the task)', nameOf)).toBe('Edited: Ota Fíšek [P0999] (with Jan Fíšek of the task)');
+        // other records (a family, an event) and words with a P stay as said
+        expect(agentTaskBlockedWhat('Family F0010 changed; P0999; Pardubice', nameOf)).toBe('Family F0010 changed; P0999; Pardubice');
     });
 });

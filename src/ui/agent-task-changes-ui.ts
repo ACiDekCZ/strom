@@ -174,6 +174,18 @@ export function agentTaskBlockedBy(b: AgentTaskBlocked, w: { byApp: string; byTe
 }
 
 /**
+ * A later change of a refused undo as the research says it (§7), with the research's person identifiers the tree
+ * knows put in words (drobnosti 1207): "Edited: Ludmila Drnkalová (*1880) [P0008]" loses the bracket (the line named
+ * the person before it), "Edits sent from the Strom app (with P0008 of the task)" says the name; an identifier the
+ * tree does not know stays as the research said it.
+ */
+export function agentTaskBlockedWhat(what: string, nameOf: (refn: string) => string | null): string {
+    return what
+        .replace(/\s*\[(P\d+)\]/g, (all, id: string) => nameOf(id) ? '' : all)
+        .replace(/\b(P\d+)\b/g, (id: string) => nameOf(id) ?? id);
+}
+
+/**
  * What a queued task's row shows of its instruction besides its text (spec 173 U4 §4): the rest after the first line,
  * or the whole instruction when the row's text is its first line cut.
  */
@@ -515,7 +527,8 @@ export const agentTaskChangesMethods = uiModule({
                     const row = warn.appendChild(h('div', 'mdlg-warn-row'));
                     row.dataset.id = b.id;
                     const who = [agentTaskBlockedBy(b, s), clock(b.at)].filter(Boolean).join(' · ');
-                    row.append(h('span', 'mdlg-warn-ref', b.what), h('span', 'mdlg-warn-keep', who));
+                    const what = agentTaskBlockedWhat(b.what, refn => { const p = personByRefn(refn); return p ? shownName(p) : null; });
+                    row.append(h('span', 'mdlg-warn-ref', what), h('span', 'mdlg-warn-keep', who));
                 }
                 if (p.blocked.length > AGENT_TASK_BLOCKED_SHOWN) {
                     warn.appendChild(h('p', 'mdlg-warn-text mdlg-warn-keep', s.uDepMore(p.blocked.length - AGENT_TASK_BLOCKED_SHOWN)));
