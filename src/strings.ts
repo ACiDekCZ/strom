@@ -11742,6 +11742,7 @@ const stringsEN = {
         planPlaceTitle: (m: string) => `Plan the local history of ${m}?`,
         planPlaceMode: (k: number | null) =>
             `The task joins the research's queue in its usual place${k ? `, its turn comes in about ${nEn(k, 'session', 'sessions')}` : ''}. Every tree on this computer will see the result.`,
+        planPlaceModeFirst: 'The task goes first in the research\'s queue, at its next session. Every tree on this computer will see the result.',
         planFirstCheck: 'First – ahead of the other tasks in the queue',
         errTaskDoing: (t: string) => `Task ${t} has started meanwhile.`,
         errUnlocated: 'The local history can be planned once the place belongs to a region.',
@@ -26228,6 +26229,7 @@ const stringsCZ: StringsType = {
         planPlaceTitle: (m: string) => `Naplánovat dějiny místa ${m} a okolí?`,
         planPlaceMode: (k: number | null) =>
             `Úkol se zařadí do fronty výzkumu na běžné místo${k ? `, na řadu přijde zhruba za ${nCs(k, 'sezení', 'sezení', 'sezení')}` : ''}. Výsledek uvidí všechny stromy na tomto počítači.`,
+        planPlaceModeFirst: 'Úkol půjde ve frontě výzkumu první, při nejbližším sezení. Výsledek uvidí všechny stromy na tomto počítači.',
         planFirstCheck: 'Jako první – přednost před ostatními úkoly ve frontě',
         errTaskDoing: (t: string) => `Úkol ${t} mezitím začal běžet.`,
         errUnlocated: 'Dějiny místa jde naplánovat, až bude místo přiřazené k regionu.',
@@ -40485,6 +40487,7 @@ const stringsDE: StringsType = {
         planPlaceTitle: (m: string) => `Ortsgeschichte von ${m} und Umgebung planen?`,
         planPlaceMode: (k: number | null) =>
             `Die Aufgabe kommt an üblicher Stelle in die Warteschlange der Forschung${k ? ` und ist in etwa ${nDe(k, 'Sitzung', 'Sitzungen')} an der Reihe` : ''}. Das Ergebnis sehen alle Stammbäume auf diesem Computer.`,
+        planPlaceModeFirst: 'Die Aufgabe kommt in der Warteschlange der Forschung zuerst dran, in der nächsten Sitzung. Das Ergebnis sehen alle Stammbäume auf diesem Computer.',
         planFirstCheck: 'Als Erstes – vor den anderen Aufgaben in der Warteschlange',
         errTaskDoing: (t: string) => `Die Aufgabe ${t} hat inzwischen begonnen.`,
         errUnlocated: 'Die Ortsgeschichte lässt sich planen, sobald der Ort einer Region zugeordnet ist.',

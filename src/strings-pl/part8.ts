@@ -634,6 +634,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         planPlaceTitle: (m: string) => `Zaplanować historię miejsca ${m} i okolic?`,
         planPlaceMode: (k: number | null) =>
             `Zadanie trafi do kolejki badania na zwykłe miejsce${k ? `, jego kolej przyjdzie mniej więcej za ${nPl(k, 'sesję', 'sesje', 'sesji')}` : ''}. Wynik zobaczą wszystkie drzewa na tym komputerze.`,
+        planPlaceModeFirst: 'Zadanie trafi w kolejce badania na początek, na najbliższą sesję. Wynik zobaczą wszystkie drzewa na tym komputerze.',
         planFirstCheck: 'Jako pierwsze – przed innymi zadaniami w kolejce',
         errTaskDoing: (t: string) => `Zadanie ${t} w międzyczasie się rozpoczęło.`,
         errUnlocated: 'Historię miejsca można zaplanować, gdy miejsce zostanie przypisane do regionu.',

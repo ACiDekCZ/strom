@@ -771,6 +771,8 @@ export const historyManageMethods = uiModule({
         if (r.planOnComputer) out.push({ id: 'note', label: h.planOnComputer, sub: '', note: true });
         if (r.task?.main.state === 'doing') out.push({ id: 'note', label: h.taskRunning, sub: '', note: true });
         out.push(...taskMenuItems(r.actions));
+        // A place done: "Search again" in its menu too where it goes over the bridge (spec 171 §4).
+        if (this.historyPlaceCanPlan(r.key, true)) out.push({ id: 'placeAgain', label: h.placeSearchAgain, html: this.historyPlaceAgainLabel(r.key), sub: h.planPlaceItemHint });
         const top = out.length;
         if (r.actions.includes('changeRegion') && this.historyManagePlaceHook('assign')) out.push({ id: 'assign', label: h.changeRegion, sub: '' });
         if (r.actions.includes('placeFind') && this.historyManagePlaceHook('find')) out.push({ id: 'find', label: h.placeFind, sub: '' });
@@ -779,6 +781,12 @@ export const historyManageMethods = uiModule({
         if (top && out.length > top) out[top] = { ...out[top], sep: true };
         if (r.actions.includes('deleteAll')) out.push({ id: 'deleteAllPlace', label: h.deleteAllPlace, sub: h.deleteAllPlaceHint, danger: true });
         return out.some(it => !it.note) ? out : [];
+    },
+
+    /** "Search again in the research": over the bridge with `history.plan` (the AI badge, spec 171 §4), else as before. */
+    historyPlaceAgainLabel(key: string): string {
+        const h = strings.history;
+        return this.historyPlaceCanPlan(key, true) ? researchBridgeAgentLabel(h.placeSearchAgain) : esc(h.placeSearchAgain);
     },
 
     /**
@@ -881,7 +889,7 @@ export const historyManageMethods = uiModule({
         // §6a.6: a place done — "Search again in the research" opens the research's terminal (nothing starts here).
         const placeKeyOf = owner === 'place' ? key.slice('place:'.length) : '';
         const again = placeKeyOf && this.historyPlaceSearchAgainShown(placeKeyOf)
-            ? `${state ? ' · ' : ''}<button type="button" class="link hm-detail-again" data-hm="placeAgain" data-key="${esc(placeKeyOf)}" data-hfocus="placeAgain">${esc(strings.history.placeSearchAgain)}</button>`
+            ? `${state ? ' · ' : ''}<button type="button" class="link hm-detail-again" data-hm="placeAgain" data-key="${esc(placeKeyOf)}" data-hfocus="placeAgain">${this.historyPlaceAgainLabel(placeKeyOf)}</button>`
             : '';
         // A place's detail says its row's sentences too (a plan or a task refused, spec 171 §4).
         const note = view.notes.get(key) ?? (key.startsWith('site:') ? view.notes.get(`place:${key.slice('site:'.length)}`) : undefined);
@@ -923,7 +931,7 @@ export const historyManageMethods = uiModule({
                 + ` aria-label="${esc(h.more)}" data-hfocus="dots"${rowBusyAttrs(busy)}>${rowDotsInner(busy)}</button>` : '';
         const has = this.historyDetailRows(d, key).length > 0;
         const again = this.historyPlaceSearchAgainShown(placeKeyOf)
-            ? `<button type="button" class="link hm-detail-again" data-hm="placeAgain" data-key="${esc(placeKeyOf)}" data-hfocus="placeAgain">${esc(h.placeSearchAgain)}</button>`
+            ? `<button type="button" class="link hm-detail-again" data-hm="placeAgain" data-key="${esc(placeKeyOf)}" data-hfocus="placeAgain">${this.historyPlaceAgainLabel(placeKeyOf)}</button>`
             : '';
         // spec 171 §3, §4: its own history's task in the line ("first · T0601") with the task's actions under it;
         // "Plan (AI)" where it is not looked for, on a device the computer's sentence instead.
@@ -1375,6 +1383,7 @@ export const historyManageMethods = uiModule({
             case 'plan': void this.historyManagePlanRegion(key, false); return;
             case 'planFirst': void this.historyManagePlanRegion(key, true); return;
             case 'planPlace': this.historyManagePlaceHook('find')?.(key); return;
+            case 'placeAgain': void this.historyPlaceSearchAgain(key); return;
             case 'hideAll': void this.historyManageHideAll(key); return;
             case 'skip': void this.historyManageSkipRegion(key); return;
             case 'skipPlace': void this.historyManageSkipPlace(key); return;
