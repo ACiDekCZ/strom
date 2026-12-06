@@ -29,6 +29,7 @@ import { formatFlexDate } from '../dates.js';
 import { uiModule } from './module.js';
 import type { ValidationRowExtra } from './tree-health-errors-ui.js';
 import { bridgeHereOrMain } from '../windows/window-sat-research.js';
+import { onResearchCameUp } from './research-came-up.js';
 
 interface TreeVerdicts {
     rid: string;
@@ -51,6 +52,15 @@ interface TreeVerdicts {
 
 const byTree = new Map<string, TreeVerdicts>();
 let openings = 0;
+
+// Spec 172 §7: switched on from the mark, the open check asks the research about its pairs again (in place).
+onResearchCameUp(function (rid) {
+    const treeId = this.healthErrorsOpenFor();
+    const entry = treeId ? byTree.get(treeId) : undefined;
+    if (!treeId || researchOf(treeId) !== rid.toLowerCase()) return;
+    if (entry?.state === 'off' && entry.asked) void this.startDuplicateVerdicts(treeId, entry.asked.data, entry.asked.issues);
+    else this.redrawDuplicateVerdicts(treeId);
+});
 
 const DUP = 'possibleDuplicate';
 
@@ -158,9 +168,17 @@ export const duplicateVerdictsMethods = uiModule({
         if (asked) void this.startDuplicateVerdicts(treeId, asked.data, asked.issues);
     },
 
-    /** Under the group's head (validationGroupMsgHtml): no answer in time, said with Try again (§10.3). */
+    /**
+     * Under the group's head (validationGroupMsgHtml): no answer in time, said with Try again (§10.3); the research
+     * not running, the mark "Research off · Switch on" (spec 172 §7) — under the head, never inside its button.
+     */
     duplicateVerdictMsgHtml(type: string, treeId: string): string {
-        if (type !== DUP || byTree.get(treeId)?.state !== 'silent') return '';
+        const state = type === DUP ? byTree.get(treeId)?.state : undefined;
+        if (state === 'off') {
+            return this.researchLiveBadgeState(treeId)
+                ? `<div class="vq-group-badge">${this.researchLiveBadgeSlotHtml(treeId, strings.treeManager.verdictsOffWhy)}</div>` : '';
+        }
+        if (state !== 'silent') return '';
         const esc = (t: string): string => this.escapeHtml(t);
         return `<div class="busy-msg is-err vq-group-msg" role="alert"><span class="busy-msg__text">${esc(strings.treeManager.verdictsSilent)}</span>`
             + `<button type="button" class="link busy-msg__retry" data-vq="verdictsRetry" data-focus-key="verdictsRetry">${esc(strings.busy.retry)}</button></div>`;
@@ -227,9 +245,9 @@ export const duplicateVerdictsMethods = uiModule({
         const entry = byTree.get(treeId);
         if (!entry) return '';
         const s = strings.treeManager;
-        // No answer in time: the sentence under the head says it (duplicateVerdictMsgHtml).
-        if (entry.state === 'silent') return '';
-        return entry.state === 'loading' ? s.verdictsLoading : entry.state === 'done' ? s.verdictsAssessed : s.verdictsNoBridge;
+        // No answer in time: the sentence under the head says it (duplicateVerdictMsgHtml). Off: the mark under the
+        // head says it (spec 172 §7), a refusal of a running research says nothing.
+        return entry.state === 'loading' ? s.verdictsLoading : entry.state === 'done' ? s.verdictsAssessed : '';
     },
 
     /** The pairs told apart, at the group's end (validationAsideHtml): a closed row, open the rows without actions. */

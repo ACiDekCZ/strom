@@ -359,6 +359,8 @@ export interface PickerFtResearch {
     open(row: FindRow, query: string): void;
     /** "In the research files: n lines › strom grep": the terminal with the query. */
     openFiles(query: string): void;
+    /** The line "Searching the tree only." with the mark "Research off" (spec 172 §8); '' when the research is not off. */
+    offLine?(): string;
 }
 
 /** The state of one query of the search of the tree. */
@@ -1019,6 +1021,8 @@ export class PersonPicker {
                     this.ftRes?.retry();
                     this.input.focus();
                 });
+                // The mark "Research off" at the end of the results (spec 172 §8): a press keeps the field's focus.
+                keepFocusOnPress(this.list, e => !!(e.target as HTMLElement).closest('.person-picker-resoff'));
             }
             this.ftLive = document.createElement('span');
             this.ftLive.className = 'person-picker-sr';
@@ -1276,6 +1280,25 @@ export class PersonPicker {
         return sortFindReply(res.reply, key => research.treeHouse(key));
     }
 
+    /**
+     * The research came up after its mark showed (spec 172 §8): the query typed is asked of it too, the scroll and
+     * the row chosen kept; "In the research" comes when it answers.
+     */
+    ftResearchCameUp(): void {
+        const st = this.ft;
+        const base = this.options.fulltext?.research?.base() ?? null;
+        if (!this.isOpen || !st || !st.ready || !this.ftRes) return;
+        this.ftRes.set(st.query, base);
+        this.drawFt(true);
+    }
+
+    /** One line at the end of the results while the research here is off (spec 172 §8): its mark; '' otherwise. */
+    private ftOffLineHtml(st: FtState): string {
+        if (!st.query || !st.ready) return '';
+        const html = this.options.fulltext?.research?.offLine?.() ?? '';
+        return html ? `<div class="person-picker-resnote person-picker-resoff">${html}</div>` : '';
+    }
+
     /** The research's status line under the chips: searching, or did not answer with "Try again". */
     private drawResNote(st: FtState): void {
         const note = this.ftResNote;
@@ -1341,6 +1364,7 @@ export class PersonPicker {
         let foot = false;
 
         const esc = (t: string) => this.escapeHtml(t);
+        const offLine = this.ftOffLineHtml(st);
         if (!st.query) {
             // The empty field: the hint and the syntax over today's list of people.
             this.listPrefix = `<div class="person-picker-note">${esc(strings.search.fulltextHint)}<br>${esc(strings.search.fulltextSyntax)}</div>`;
@@ -1357,22 +1381,22 @@ export class PersonPicker {
                     .filter(Boolean).join(', ');
                 const text = F.narrowElsewhere(scope === 'line' ? F.scopeLine : F.scopeView, parts);
                 this.list.innerHTML = `<div class="person-picker-narrow-empty">${esc(text)}<br>`
-                    + `<button type="button" class="link-button person-picker-whole">${esc(strings.searchScope.searchWhole)}</button></div>`;
+                    + `<button type="button" class="link-button person-picker-whole">${esc(strings.searchScope.searchWhole)}</button></div>` + offLine;
             } else {
                 this.list.innerHTML = `<div class="person-picker-empty">${esc(F.nothing(st.query))}</div>`
-                    + (st.ready ? '' : `<div class="person-picker-note">${esc(F.min3)}</div>`);
+                    + (st.ready ? '' : `<div class="person-picker-note">${esc(F.min3)}</div>`) + offLine;
             }
             this.wireFtRows();
         } else if (!shown.length && hiddenByChoice > 0 && (st.done || chosen)) {
             // The choice hides everything (spec 165 §3, frame 3.2).
             this.list.innerHTML = `<div class="person-picker-narrow-empty">${esc(F.typesNone(hiddenByChoice))}<br>`
                 + `<button type="button" class="link-button person-picker-whole" data-types="all">${esc(F.searchAllTypes)}</button></div>`
-                + (st.done ? '' : `<div class="person-picker-note">${esc(F.pending)}</div>`);
+                + (st.done ? '' : `<div class="person-picker-note">${esc(F.pending)}</div>`) + offLine;
             foot = true;
             this.wireFtRows();
         } else if ((!shown.length || (shown.length === 1 && shown[0] === 'person')) && (st.done || !st.ready) && !(chosen && !chosen.has('person'))) {
             // People alone: today's list, all of them as they scroll.
-            if (!st.ready) this.listSuffix = `<div class="person-picker-note">${esc(F.min3)}</div>`;
+            this.listSuffix = (st.ready ? '' : `<div class="person-picker-note">${esc(F.min3)}</div>`) + offLine;
             this.drawPlain(scrollTop);
             foot = hiddenByChoice > 0;
         } else {
@@ -1415,6 +1439,7 @@ export class PersonPicker {
             }
             if (!st.done) html += `<div class="person-picker-note">${esc(F.pending)}</div>`;
             if (!st.ready) html += `<div class="person-picker-note">${esc(F.min3)}</div>`;
+            html += offLine;
             if (hiddenByChoice > 0) foot = true;
             this.list.innerHTML = html;
             this.wireRows();

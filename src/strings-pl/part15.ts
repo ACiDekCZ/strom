@@ -126,7 +126,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         scopeLine: (name: string) => `linia ${name}`,
         noLines: 'Badania nie mają jeszcze żadnej linii.',
         builtinsWhyOld: 'Własne kontrole badań przyjdą z nowszym Strom Research.',
-        builtinsWhyOff: 'Brak własnych kontroli badań: badania teraz nie działają.',
+        researchOffWhy: 'Własne kontrole badania wykonają się, gdy badanie będzie działać.',
         aiNoResearch: 'Kontrole AI działają dla drzewa połączonego ze Strom Research.',
         aiWhatIs: 'Czym jest Strom Research ›',
         aiOld: 'Ta wersja badań nie obsługuje jeszcze kontroli AI.',

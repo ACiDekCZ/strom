@@ -31,6 +31,7 @@ import { openHeadMenu } from './table-view/table-headmenu.js';
 import { listMenuEntries } from './person-list-add.js';
 import { uiModule } from './module.js';
 import { isPhoneBar } from '../breakpoints.js';
+import { onResearchCameUp } from './research-came-up.js';
 
 const MODAL_ID = 'ft-results-modal';
 /** The rows drawn at a time (as the toolbar's list draws its people). */
@@ -69,6 +70,13 @@ function esc(s: string): string {
 function modalEl(): HTMLElement | null {
     return document.getElementById(MODAL_ID);
 }
+
+// Spec 172 §8: switched on from the mark "Research off", the query typed is asked of the research as well, in the
+// panel and in the toolbar's list; the query, the row chosen and the scroll stay, "In the research · n" comes.
+onResearchCameUp(function () {
+    this.ftResearchCameUp();
+    this.toolbarSearchPicker?.ftResearchCameUp();
+});
 
 export const fulltextResultsMethods = uiModule({
     /** Open the panel of all results for a query; `types`: the chips chosen (the list's "Show all (n)" of a group). */
@@ -295,8 +303,16 @@ export const fulltextResultsMethods = uiModule({
         if (note) {
             const phase = st.res && st.res.query === st.query && (st.res.phase === 'pending' || st.res.phase === 'failed') ? st.res.phase : null;
             const noteHtml = st.query ? ftResNoteHtml(phase) : '';
-            note.hidden = !noteHtml;
-            if (note.innerHTML !== noteHtml) note.innerHTML = noteHtml;
+            // The research off here (spec 172 §8): "Searching the tree only." with its mark, the mark kept as it is
+            // drawn (it redraws itself on each answer of the bridge; its focus stays).
+            const off = !noteHtml && !!st.query && ftQueryReady(st.toks) && this.ftResearchOff();
+            if (off) {
+                note.hidden = false;
+                if (!note.querySelector(':scope > .research-live--badge')) note.innerHTML = this.ftResearchOffHtml();
+            } else {
+                note.hidden = !noteHtml;
+                if (note.innerHTML !== noteHtml) note.innerHTML = noteHtml;
+            }
         }
         let total = 0;
         for (const n of counts.values()) total += n;
@@ -412,6 +428,14 @@ export const fulltextResultsMethods = uiModule({
         else if (house) this.openHouse(house);
         else if (personId && how.edit) this.openFtPersonDetails(personId, personHit ?? null, toks);
         else if (personId) this.revealFtPerson(personId);
+    },
+
+    /** The research came up (spec 172 §8): the open panel's query asked of it too, nothing else drawn anew. */
+    ftResearchCameUp(): void {
+        const st = panel;
+        if (!st || !st.query || !ftQueryReady(st.toks)) return;
+        st.res?.set(st.query, this.ftResearchBase());
+        this.drawFtResults();
     },
 
     /** The research's answer for the panel's query, sorted (null: none yet, or not this query's). */

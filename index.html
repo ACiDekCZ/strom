@@ -1143,9 +1143,24 @@
         /* Places on the map (spec 172 §5): the mark in the place of the line "where the research looks up" — the bar's line,
            the notices' line, the bubble's and the place menu's note; nothing of it while the mark has nothing to say. */
         .map-status-badge { flex: 1 0 100%; display: flex; justify-content: center; }
+        /* Tree check (spec 172 §7): the research's rows greyed in the choice, the mark after the report's title, findings
+           already read greyed while off, the mark under the head of Possible duplicates (never inside its button). */
+        .kst-builtins > span.is-off { color: var(--text-faint); }
+        .kst-builtins > span.is-off::before { opacity: .45; }
+        #tree-health-modal .stv-titlebar > .research-live--badge { flex: none; }
+        .kst-ai-off :is(.kst-fd-what, .kst-fd-fix, .kst-grp-t) { color: var(--text-faint); }
+        .kst-ai-off .tov-dot { opacity: .45; }
+        .vq-group-badge { padding: 0 0 8px 40px; }
+        @media (max-width: 640px) {
+            #tree-health-modal .stv-titlebar > .research-live--badge { order: 4; flex: 1 0 100%; }
+        }
         .map-status-badge:has(> .research-live--badge[hidden]), .map-follow-badge:has(> .research-live--badge[hidden]),
         .map-popup-badge:has(> .research-live--badge[hidden]), .place-menu-badge:has(> .research-live--badge[hidden]) { display: none; }
         .map-follow-badge > .research-live--badge, .map-popup-badge > .research-live--badge, .place-menu-badge > .research-live--badge { margin-left: -6px; }
+        /* Search of the tree (spec 172 §8): "Searching the tree only." with the mark, under the panel's chips and as
+           one line at the end of the toolbar's results. */
+        .person-picker-resnote:has(> .research-live--badge) { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; }
+        .person-picker-list > .person-picker-resoff { padding: 6px 12px 8px; }
         @media (max-width: 640px) {
             .modal-header > .research-live--badge { order: 5; flex: 1 0 100%; margin: 0; }
         }

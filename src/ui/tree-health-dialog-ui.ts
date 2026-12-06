@@ -29,9 +29,16 @@ import { researchActionLabel, researchBridgeActionLabel } from './research-open-
 import { directionPersonIds } from './research-directions-ui.js';
 import { liveSession } from './research-ui.js';
 import { uiModule } from './module.js';
-import { HEALTH_OVERLAY_ID, healthResearchPart, healthBridgeOf, type HealthRun } from './tree-health-ui.js';
+import { HEALTH_OVERLAY_ID, healthResearchPart, healthBridgeOf, openHealthRun, type HealthRun } from './tree-health-ui.js';
 import { hasNumberedHouse } from '../houses.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §7 (M6): switched on from the mark, the open choice shows the research's rows and AI checks, and an
+// open report takes in only the research's part (its rows and steps), without running the check again.
+onResearchCameUp(function (rid) {
+    this.healthDialogResearchCameUp(rid);
+});
 
 export const HEALTH_DIALOG_ID = 'tree-health-dlg';
 const POP_ID = 'tree-health-pop';
@@ -157,6 +164,19 @@ export const treeHealthDialogMethods = uiModule({
         this.pushDialog(HEALTH_DIALOG_ID);
         overlay.querySelector<HTMLElement>('[data-kdlg="go"]')?.focus({ preventScroll: true });
         void this.healthDialogAiRead();
+    },
+
+    /** The research of a tree came up (spec 172 §7): the open choice and the open report of that tree take it in. */
+    healthDialogResearchCameUp(researchId: string): void {
+        const ofTree = (treeId: string): boolean =>
+            TreeManager.getTreeMetadata(treeId as TreeId)?.research?.id.toLowerCase() === researchId.toLowerCase();
+        const st = dlg;
+        if (st && ofTree(st.treeId) && document.getElementById(HEALTH_DIALOG_ID)) {
+            this.healthDialogRedraw(true);
+            void this.healthDialogAiRead();
+        }
+        const r = openHealthRun();
+        if (r && ofTree(r.treeId)) void this.healthResearchPartRun(r);
     },
 
     /** The AI part's state of the dialog: whether it can start here, and why not. */
@@ -323,12 +343,17 @@ export const treeHealthDialogMethods = uiModule({
             confirm: h.srcConfirm, waiting: h.srcWaiting, lines: h.srcLines, fixes: h.srcFixes, originals: h.srcOriginals,
             decide: h.srcDecide, edges: h.srcEdges, material: h.srcMaterial, consistency: h.srcConsistency, growth: h.srcGrowth,
         };
-        const names = part === 'ok' ? [app[0], app[1], ...RESEARCH_HEALTH_ROWS.map(id => researchRows[id]), ...app.slice(2)] : app;
-        const why = !meta.research ? h.builtinsMore : part === 'old' ? h.builtinsWhyOld : part === 'off' ? h.builtinsWhyOff : '';
+        // Off (spec 172 §7): the research's rows named, greyed; the mark in the header says why, no sentence here.
+        const withResearch = part === 'ok' || part === 'off';
+        const names: Array<{ name: string; off: boolean }> = withResearch
+            ? [app[0], app[1]].map(name => ({ name, off: false }))
+                .concat(RESEARCH_HEALTH_ROWS.map(id => ({ name: researchRows[id], off: part === 'off' })), app.slice(2).map(name => ({ name, off: false })))
+            : app.map(name => ({ name, off: false }));
+        const why = !meta.research ? h.builtinsMore : part === 'old' ? h.builtinsWhyOld : '';
         const builtins = `<section class="kst-sec" data-kdlg-sec="builtins">
                 <div class="kst-sec-h"><h3 class="kst-sec-t">${esc(h.builtinsTitle)}</h3></div>
                 <p class="kst-muted">${esc(h.builtinsNote)}</p>
-                <div class="kst-builtins">${names.map(n => `<span>${esc(n)}</span>`).join('')}</div>
+                <div class="kst-builtins">${names.map(n => `<span${n.off ? ' class="is-off"' : ''}>${esc(n.name)}</span>`).join('')}</div>
                 ${why ? `<p class="kst-faint">${esc(why)}</p>` : ''}</section>`;
         // AI checks (U4): the catalogue, or why there are none.
         const aiReady = this.healthDialogAiGate().ready;
@@ -345,7 +370,7 @@ export const treeHealthDialogMethods = uiModule({
         const people = h.dlgPersons(meta.personCount);
         return `<div class="modal modal--lg kst-dlg" role="dialog" aria-modal="true" aria-labelledby="kst-dlg-title">
             <div class="modal-header">
-                <h2 id="kst-dlg-title">${esc(h.title)}</h2>
+                <h2 id="kst-dlg-title">${esc(h.title)}</h2>${meta.research ? this.researchLiveBadgeSlotHtml(st.treeId, h.researchOffWhy) : ''}
                 <button type="button" class="close-btn" data-kdlg="cancel" aria-label="${esc(h.cancel)}">&times;</button>
             </div>
             <div class="modal-content">
@@ -379,13 +404,17 @@ export const treeHealthDialogMethods = uiModule({
             : focused?.hasAttribute('data-kdlg-changed') ? '[data-kdlg-changed]'
             : focused?.dataset.kdlg ? `[data-kdlg="${focused.dataset.kdlg}"]` : null;
         const scroll = el.querySelector<HTMLElement>('.modal-content')?.scrollTop ?? 0;
+        // The mark "Research off" keeps its place and state across redraws (switched on: reserved until the dialog closes).
+        const badge = el.querySelector<HTMLElement>('.modal-header > .research-live--badge');
         el.innerHTML = this.healthDialogHtml();
+        if (badge) el.querySelector('.modal-header > .research-live--badge')?.replaceWith(badge);
         normalizeModal(el.querySelector('.modal') as HTMLElement);
         this.healthDialogEstimate();
         if (!keep) return;
         const content = el.querySelector<HTMLElement>('.modal-content');
         if (content) content.scrollTop = scroll;
         if (key) el.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+        else if (focused && badge?.contains(focused) && focused.isConnected) focused.focus({ preventScroll: true });
     },
 
     wireTreeHealthDialog(overlay: HTMLElement): void {

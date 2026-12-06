@@ -9,12 +9,17 @@
  */
 
 import { DataManager } from '../data.js';
+import { strings } from '../strings.js';
 import { findFeature, parseLiveBridge } from '../research-link.js';
 import { isBridgelessWindow, storedResearchBridge } from '../research-device.js';
 import { houseTitle } from '../houses.js';
 import type { FindRow } from '../research-find.js';
 import type { PickerFtResearch } from '../person-picker.js';
 import { uiModule } from './module.js';
+import { lastBridgeStatus } from './research-sync-ui.js';
+
+/** The marks under which switching the research on here lets the search ask it (spec 172 §8). */
+const OFF_KINDS: ReadonlySet<string> = new Set(['off', 'starting', 'failed', 'old']);
 
 export const fulltextResearchMethods = uiModule({
     /** The bridge's address when the search of the tree may ask the research now; null: no group, quietly. */
@@ -24,6 +29,29 @@ export const fulltextResearchMethods = uiModule({
         if (!id || !this.researchBridgeUp(id)) return null;
         if (!findFeature(this.researchStatusOf(id)?.features)) return null;
         return parseLiveBridge(storedResearchBridge(id)?.base)?.base ?? null;
+    },
+
+    /**
+     * The search of the tree finds in the tree alone because the research here is off (spec 172 §8): the mark
+     * "Research off · Switch on" is shown. Not while it runs, not for a research known not to search (`find`),
+     * not where it could not be asked anyway (a device, another computer, view mode, a window without a bridge).
+     */
+    ftResearchOff(): boolean {
+        if (this.ftResearchBase()) return false;
+        const treeId = DataManager.getCurrentTreeId() ?? '';
+        const state = treeId ? this.researchLiveBadgeState(treeId) : null;
+        if (!state || !OFF_KINDS.has(state.kind)) return false;
+        // What it said last in this page (nothing said: a research that switches on here searches).
+        const status = this.researchStatusOf(state.researchId) ?? lastBridgeStatus(state.researchId);
+        return !status || findFeature(status.features);
+    },
+
+    /** The line "Searching the tree only." with the mark (spec 172 §8); '' when the research is not off. */
+    ftResearchOffHtml(): string {
+        if (!this.ftResearchOff()) return '';
+        const F = strings.search.ft;
+        const slot = this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', F.researchOff, { inline: true });
+        return `<span>${this.escapeHtml(F.treeOnly)}</span>${slot}`;
     },
 
     /** The tree's house of a research's house key (`<town>|<number>`), with its title; null: the tree does not know it. */
@@ -64,6 +92,7 @@ export const fulltextResearchMethods = uiModule({
             treeHouse: (key) => this.ftResearchTreeHouse(key),
             open: (row, query) => this.openFtResearchHit(row, query),
             openFiles: (query) => this.openFtResearchFiles(query),
+            offLine: () => this.ftResearchOffHtml(),
         };
     },
 });

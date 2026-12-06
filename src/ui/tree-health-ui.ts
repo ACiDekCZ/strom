@@ -28,11 +28,11 @@ import { hasUnsavedChanges } from '../file-copy.js';
 import { formatDateTime } from '../format.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import {
-    buildBuiltinReport, compareReports, healthScopePeople, healthScopeRoot, healthSummary, sameScope, healthDay, HEALTH_STEPS_SHOWN,
+    buildBuiltinReport, compareReports, healthScopePeople, healthScopeRoot, healthSteps, healthSummary, sameScope, healthDay, HEALTH_STEPS_SHOWN,
     type BuiltinFacts, type HealthReport, type HealthScope, type HealthSource, type HealthStep,
 } from '../tree-health.js';
 import {
-    fetchResearchHealthBuiltin, healthBuiltinScopeParam, researchRunsHealthAi, researchSendsHealth,
+    fetchResearchHealthBuiltin, healthBuiltinScopeParam, researchHealthRows, researchRunsHealthAi, researchSendsHealth,
     type ResearchHealthRow, type ResearchStepKind,
 } from '../research-health.js';
 import { researchPersonRef, parseLiveBridge } from '../research-link.js';
@@ -533,7 +533,7 @@ export const treeHealthMethods = uiModule({
         return `<div class="modal stv kst${r.older ? ' kst--older' : ''}" role="dialog" aria-modal="true" aria-labelledby="kst-title">
             <header class="stv-head">
                 <div class="stv-titlebar">
-                    <h2 class="stv-title" id="kst-title">${esc(h.title)}</h2>
+                    <h2 class="stv-title" id="kst-title">${esc(h.title)}</h2>${r.research && !r.older ? this.researchLiveBadgeSlotHtml(r.treeId, h.researchOffWhy) : ''}
                     <div class="kst-head-acts">
                         ${older}
                         <button type="button" class="stv-btn kst-print" data-kst="print">${esc(h.print)}</button>
@@ -606,13 +606,15 @@ export const treeHealthMethods = uiModule({
             const why = aiWhy ?? parts.why;
             const research = RESEARCH_KINDS.has(step.kind);
             // A research step needs the research running now; an older report's steps read only (one sentence above them).
-            const hint = r.older ? '' : research && r.researchPart !== 'ok' ? h.researchOff
+            // Off (spec 172 §7): the mark by the title says it; the greyed button keeps the hint only as its title.
+            const researchOff = !r.older && research && r.researchPart !== 'ok';
+            const hint = r.older ? '' : researchOff ? h.researchOff
                 : (changes || research) && r.readOnly ? h.readOnly : '';
             const off = r.older || !!hint;
             const label = researchActionLabel(act, mark);
             const btn = `<button type="button" class="tov-btn${off ? ' is-disabled' : ''}" data-kst="step" data-kind="${step.kind}" data-i="${i}"
                     ${off ? 'disabled aria-disabled="true"' : ''}${hint ? ` title="${esc(hint)}"` : ''}>${label}</button>`;
-            const act2 = hint ? `<span class="tov-disabled-wrap">${btn}<span class="tov-disabled-hint">${esc(hint)}</span></span>` : btn;
+            const act2 = hint && !researchOff ? `<span class="tov-disabled-wrap">${btn}<span class="tov-disabled-hint">${esc(hint)}</span></span>` : btn;
             return `<div class="kst-step" data-step="${step.kind}"><span class="kst-step-n">${n + 1}</span>
                 <div class="kst-step-text"><span class="kst-step-t">${esc(title)}</span>${why ? `<span class="kst-step-why">${esc(why)}</span>` : ''}</div>
                 <div class="kst-step-act">${act2}</div></div>`;
@@ -685,19 +687,87 @@ export const treeHealthMethods = uiModule({
                 <span class="kst-src-go">${go}</span></div>`;
         }).join('');
         void t;
+        // Rows a research would add, and why they are not here (§9; the card: hidden until the bridge sends them).
+        // Off (spec 172 §7): no sentence, the mark by the title says it and the rows come in place once it runs.
+        const why = r.report.research ? ''
+            : !r.research ? h.builtinsMore
+            : r.researchPart === 'old' ? h.builtinsWhyOld : '';
+        return `<div class="kst-src">${rows}${this.healthResearchRowsHtml(r)}</div>${why ? `<p class="kst-muted kst-src-why">${esc(why)}</p>` : ''}`;
+    },
+
+    /** The research's own rows of the built-in checks (`data-src="r-…"`), '' without them. */
+    healthResearchRowsHtml(r: HealthRun): string {
+        const h = strings.health;
+        const esc = (s: string): string => this.escapeHtml(s);
         const narrow = r.report.scope.kind !== 'tree';
-        const research = (r.report.research?.rows ?? []).map(row => {
+        return (r.report.research?.rows ?? []).map(row => {
             const { label, value } = this.healthResearchRow(row);
             const whole = narrow && row.wholeTree ? ` <span class="kst-scope">${esc(h.srcWholeTree)}</span>` : '';
             return `<div data-src="r-${row.id}" data-state="${row.state}"><span class="kst-src-n">${esc(label)}${whole}</span>
                 <span class="kst-src-v">${esc(value)}</span><span class="kst-src-go"><span class="kst-faint">–</span></span></div>`;
         }).join('');
-        // Rows a research would add, and why they are not here (§9; the card: hidden until the bridge sends them).
-        const why = r.report.research ? ''
-            : !r.research ? h.builtinsMore
-            : r.researchPart === 'old' ? h.builtinsWhyOld
-            : r.researchPart === 'off' ? h.builtinsWhyOff : '';
-        return `<div class="kst-src">${rows}${research}</div>${why ? `<p class="kst-muted kst-src-why">${esc(why)}</p>` : ''}`;
+    },
+
+    /**
+     * The research came up while the report is open (spec 172 §7, M6): only its part runs — its own rows asked
+     * (`GET /health/builtin`) and put in place with its steps; the built-in check is not run again. A kept or
+     * older report stays as it was.
+     */
+    async healthResearchPartRun(r: HealthRun): Promise<void> {
+        if (r.older || r.opts.reportId || !r.research) return;
+        const part = healthResearchPart(r.treeId);
+        const live = healthBridgeOf(r.treeId);
+        const personRef = r.report.scope.kind === 'person' ? researchPersonRef(r.data.persons[r.report.scope.id as PersonId]?.refn) : null;
+        const param = healthBuiltinScopeParam(r.report.scope, personRef);
+        const builtin = part === 'ok' && live && param && !r.report.research ? await fetchResearchHealthBuiltin(live.base, param) : null;
+        if (run !== r || !overlayEl()) return;
+        r.researchPart = part === 'ok' && param && !r.report.research && !builtin ? 'off' : part;
+        if (builtin) {
+            const report: HealthReport = { ...r.report, research: { at: builtin.at, rows: researchHealthRows(builtin) } };
+            report.steps = healthSteps(report, builtin.steps);
+            r.report = report;
+            if (r.stored && r.active && TreeManager.getActiveTreeId() === r.treeId) DataManager.storeHealthReport(r.treeId as TreeId, report);
+        }
+        this.healthResearchPartRedraw(r);
+    },
+
+    /** The report's research part drawn again in place: its rows, steps, what holds the tree back, the counts. */
+    healthResearchPartRedraw(r: HealthRun): void {
+        const overlay = overlayEl();
+        if (!overlay) return;
+        const h = strings.health;
+        const rep = r.report;
+        const sec = (id: HealthSectionId): HTMLElement | null => overlay.querySelector<HTMLElement>(`[data-kst-sec="${id}"]`);
+        const topic = (id: HealthSectionId, n: string): void => {
+            const el = overlay.querySelector<HTMLElement>(`.stv-topic[data-kst-topic="${id}"] .stv-topic-n`);
+            if (el) el.textContent = n;
+        };
+        const sum = (id: HealthSectionId, html: string): void => {
+            const el = sec(id)?.querySelector<HTMLElement>('.tov-sum');
+            if (el) el.innerHTML = html;
+        };
+        const esc = (s: string): string => this.escapeHtml(s);
+        // Built-in checks: the research's rows added after the app's (the app's rows, their focus, stay).
+        const src = sec('builtins')?.querySelector<HTMLElement>('.kst-src');
+        if (src && !src.querySelector('[data-src^="r-"]')) src.insertAdjacentHTML('beforeend', this.healthResearchRowsHtml(r));
+        if (rep.research) sec('builtins')?.querySelector('.kst-src-why')?.remove();
+        const nSrc = rep.sources.length + (rep.research?.rows.length ?? 0);
+        sum('builtins', esc(h.srcCount(nSrc)));
+        topic('builtins', String(nSrc));
+        // Suggested steps and what holds the tree back: the research's steps in their order, its buttons working.
+        const steps = sec('steps')?.querySelector<HTMLElement>('.tov-sec-body');
+        if (steps) steps.innerHTML = this.healthStepsHtml(r);
+        sum('steps', rep.steps.length ? String(rep.steps.length) : esc(h.nothing));
+        topic('steps', String(rep.steps.length));
+        const holds = this.healthHoldsLines(r);
+        const holdsBody = sec('holds')?.querySelector<HTMLElement>('.tov-sec-body');
+        if (holdsBody) holdsBody.innerHTML = holds.length ? `<div class="kst-block">${holds.join('')}</div>` : `<p class="tov-muted">${esc(h.nothing)}</p>`;
+        sum('holds', holds.length ? String(holds.length) : esc(h.nothing));
+        topic('holds', String(holds.length));
+        const lead = sec('summary')?.querySelector<HTMLElement>('.tov-sec-body');
+        if (lead) lead.innerHTML = this.healthSummaryHtml(r);
+        // AI findings: shown now the research runs (they load themselves).
+        this.healthAiRedraw();
     },
 
     /** A research row's label and value (ZADANI_DEV 091 §2, the research's built-in rows). */

@@ -648,24 +648,29 @@ test.describe('validation: the research\'s verdicts on possible duplicates', () 
         expect(b.duplicates!.asks).toEqual([]);
     });
 
-    test('the research not running: one quiet sentence, no verdicts; a refused request says the same', async ({ page }) => {
+    test('the research not running: the mark "Research off" under the head, no verdicts; a refused request says nothing', async ({ page }) => {
         const b = await researchWithVerdicts(page);
         b.down = true;
         await poll(page);
         const modal = await openResearchValidation(page);
-        const note = group(modal, 'possibleDuplicate').locator('.vq-group-note');
-        await expect(note).toHaveText('Not assessed by the research – the research is not running.');
+        // Spec 172 §7: no sentence of its own; the mark under the group's head (not inside its button).
+        await expect(group(modal, 'possibleDuplicate').locator('.vq-group-note')).toHaveCount(0);
+        await expect(group(modal, 'possibleDuplicate').locator('.vq-group-head .research-live--badge')).toHaveCount(0);
+        await expect(group(modal, 'possibleDuplicate').locator('.vq-group-badge .research-live--badge button.rs-mark'))
+            .toHaveAttribute('title', 'The research adds its assessment of the pairs once it runs.');
         await openGroup(modal, 'possibleDuplicate');
         await expect(modal.locator('.vq-verdict, .vq-aside')).toHaveCount(0);
         expect(b.duplicates!.asks).toEqual([]);
         await page.evaluate(() => window.Strom.UI.closeTreeHealthReport());
 
-        // Running again, but the research turns the request down (busy): the same sentence, asked once.
+        // Running again, but the research turns the request down (busy): no verdicts, no sentence, no mark; asked once.
         b.down = false;
         b.duplicates!.reply = { status: 503, body: { error: 'busy', code: 'research.busy' } };
         await poll(page);
         const again = await openResearchValidation(page);
-        await expect(group(again, 'possibleDuplicate').locator('.vq-group-note')).toHaveText('Not assessed by the research – the research is not running.');
+        await expect.poll(() => b.duplicates!.asks.length).toBe(1);
+        await expect(group(again, 'possibleDuplicate').locator('.vq-group-note')).toHaveCount(0);
+        await expect(group(again, 'possibleDuplicate').locator('.vq-group-badge')).toHaveCount(0);
         await expect(again.locator('.vq-verdict')).toHaveCount(0);
         expect(b.duplicates!.asks.length).toBe(1);
     });

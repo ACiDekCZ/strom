@@ -132,7 +132,11 @@ export const treeHealthFindingsMethods = uiModule({
         }
         if (!aiOk) {
             if (r.researchPart === 'old' || (live && !researchRunsHealthAi(live.features))) return muted(`${h.nothing} ${h.findingsOldResearch}`);
-            return muted(r.report.aiRun ? h.fUnreachable : `${h.nothing} ${h.aiOff}`);
+            // Off (spec 172 §7): the mark by the report's title says it; findings already read stay greyed, without
+            // their actions and without a sentence; none read: only "Nothing." (a run of the report: a dash).
+            const v = ai && ai.reportId === r.report.id ? ai : null;
+            if (v?.findings.length) return `<div class="kst-ai-off">${this.healthAiFindingsHtml(r, v)}</div>`;
+            return muted(r.report.aiRun ? '–' : h.nothing);
         }
         const v = viewOf(r);
         if (!v.loaded && !v.loading && !v.asking) void this.healthAiLoad(r);

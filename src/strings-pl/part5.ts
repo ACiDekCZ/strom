@@ -732,6 +732,8 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
             inclResearch: 'wraz z badaniami',
             researchPending: 'Trwa wyszukiwanie w badaniach…',
             researchFailed: 'Badania nie odpowiedziały.',
+            treeOnly: 'Wyszukiwanie tylko w drzewie.',
+            researchOff: 'Wyszukiwanie tylko w drzewie; badanie jest wyłączone.',
             openInResearch: 'Otwórz w badaniach',
             inQueue: 'W kolejce ›',
             files: (n: number) => `W plikach badań: ${nPl(n, 'wiersz', 'wiersze', 'wierszy')} › strom grep`,

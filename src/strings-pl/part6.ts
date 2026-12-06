@@ -1055,7 +1055,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         verdictsAssessed: 'Ocenione przez badanie',
         verdictsLoading: 'Badanie ocenia…',
         verdictsGroup: (n: number) => `Rozróżnione przez badanie: ${n}`,
-        verdictsNoBridge: 'Bez oceny badania – badanie nie działa.',
+        verdictsOffWhy: 'Ocenę par uzupełni badanie, gdy będzie działać.',
         verdictsSilent: 'Badanie nie odpowiedziało – ocena się nie wczytała.',
         verdictYearBirth: 'urodzenie',
         verdictYearBaptism: 'chrzest',
