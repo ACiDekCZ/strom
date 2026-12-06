@@ -161,3 +161,9 @@ describe('the refused undo\'s note (drobnosti 1207, doc N1)', () => {
         }
     });
 });
+
+describe('an older research (drobnosti 1207, doc N2)', () => {
+    it('keeps no sentence of the version: the action is absent as "Sort with the agent", the help says "Since" by its rules', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) expect(Object.keys(getStringsForLang(lang).agentTask)).not.toContain('helpVersion');
+    });
+});

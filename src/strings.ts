@@ -15194,7 +15194,6 @@ const stringsEN = {
         uDepNote: 'So the changes cannot be undone now. It becomes possible once the later changes are undone or adjusted by hand (in the Strom app or at the terminal).',
         uRunErr: 'The research is not running. The task\'s changes can be undone while it runs.',
         toastUndone: 'The task\'s changes undone.',
-        helpVersion: 'The research can take a task for the agent from version 1.42.',
     },
 };
 
@@ -29657,7 +29656,6 @@ const stringsCZ: StringsType = {
         uDepNote: 'Proto se změny teď vrátit nedají. Půjde to, až se navázané změny vrátí nebo ručně upraví (v aplikaci Strom nebo v terminálu).',
         uRunErr: 'Výzkum neběží. Změny úkolu jde vrátit, když výzkum běží.',
         toastUndone: 'Změny úkolu vráceny.',
-        helpVersion: 'Úkol pro agenta umí výzkum od verze 1.42.',
     },
 };
 
@@ -44027,7 +44025,6 @@ const stringsDE: StringsType = {
         uDepNote: 'Deshalb lassen sich die Änderungen jetzt nicht rückgängig machen. Das geht, sobald die aufbauenden Änderungen rückgängig gemacht oder von Hand angepasst sind (in der Strom-App oder im Terminal).',
         uRunErr: 'Die Forschung läuft nicht. Änderungen der Aufgabe lassen sich rückgängig machen, wenn die Forschung läuft.',
         toastUndone: 'Änderungen der Aufgabe rückgängig gemacht.',
-        helpVersion: 'Aufgaben für den Agenten kann die Forschung ab Version 1.42.',
     },
 };
 

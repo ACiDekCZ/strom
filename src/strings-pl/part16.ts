@@ -86,6 +86,5 @@ export const plPart16: Pick<StringsType, 'agentTask'> = {
         uDepNote: 'Dlatego zmian nie da się teraz cofnąć. Będzie to możliwe po cofnięciu lub ręcznym poprawieniu kolejnych zmian (w aplikacji Strom lub w terminalu).',
         uRunErr: 'Badanie nie działa. Zmiany zadania można cofnąć, gdy badanie działa.',
         toastUndone: 'Zmiany zadania cofnięte.',
-        helpVersion: 'Badanie przyjmuje zadania dla agenta od wersji 1.42.',
     },
 };
