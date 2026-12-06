@@ -193,6 +193,8 @@ export interface FakeBridge {
     statusOpenMax?: number;
     /** `/status` answers with this code instead (404: an old token). */
     statusCode?: number;
+    /** `/status.tree.state` (read with `tree.state` in `features`): an archive, a research waiting for its agent. */
+    treeState?: 'research' | 'waiting' | 'archive';
     /** A send fails on the way (the connection drops). */
     syncAbort?: boolean;
     /** More of a written send's answer, made from what was posted (e.g. `ids` by its xrefs). */
@@ -3180,7 +3182,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             const light = b.features?.includes('status.parts') && url.searchParams.get('parts') === '1';
             (b.statusAsks ??= []).push(url.searchParams.get('parts') === '1' ? 'parts' : 'full');
             return json(200, {
-                tree: { id: UUID, name: 'Fíškovi' }, head: b.head, links: b.links,
+                tree: { id: UUID, name: 'Fíškovi', ...(b.treeState ? { state: b.treeState } : {}) }, head: b.head, links: b.links,
                 accepts: b.accepts, inbox: { trees: b.inbox, material: 0 }, lastIntake: b.lastIntake,
                 ...(b.batches ? { batches: b.batches } : {}),
                 ...(b.strom ? { strom: b.strom } : {}),

@@ -383,6 +383,7 @@ export const historyManageMethods = uiModule({
         if (!ctx) return null;
         const features = ctx.features;
         const status = ctx.status;
+        const known = status ?? ctx.lastStatus ?? this.historyKindsStatusOf(ctx.researchId);
         const env: ManageEnv = {
             lang: lang(),
             features,
@@ -396,9 +397,10 @@ export const historyManageMethods = uiModule({
             ...(ctx.split ? { split: ctx.split } : {}),
             canOff: ctx.canOff,
             ...(status?.historyPace ? { pace: status.historyPace } : {}),
-            // spec 171 §5: the way of searching and the local history by itself (the status's word).
-            ...(status?.experiments?.historyMode ? { mode: status.experiments.historyMode } : {}),
-            ...(typeof status?.experiments?.historyPlaces === 'boolean' ? { placesSelf: status.experiments.historyPlaces } : {}),
+            // spec 171 §5: the way of searching and the local history by itself (the status's word; §8 without the
+            // bridge the last one known, read only).
+            ...(known?.experiments?.historyMode ? { mode: known.experiments.historyMode } : {}),
+            ...(typeof known?.experiments?.historyPlaces === 'boolean' ? { placesSelf: known.experiments.historyPlaces } : {}),
             // A write of "Searching ▾" shown at once until the status agrees.
             ...this.historyManageSetTaken(ctx.researchId, status?.experiments),
             formatDate,
