@@ -1698,9 +1698,10 @@ test.describe('follow the agent on the map (spec 043 §5, §6)', () => {
         await page.evaluate(() => window.Strom.UI.setLiveFollowView('map'));
         const notice = page.locator('#map-container .map-follow-notice');
         await expect(notice.locator('b')).toHaveText('Lhota u Habrova');
-        // A read on its way, answered (as before the step) only after the step went.
+        // A read on its way, answered (as before the step) only after the step went. Its own read (the map's, on
+        // switching to it) may still be on its way: a plain read would join it and never reach the held one.
         const held = places.hold();
-        await page.evaluate(() => { void window.Strom.UI.refreshPlacesLive(); });
+        await page.evaluate(() => { void window.Strom.UI.refreshPlacesLive(0, true); });
         await expect.poll(() => places.holding).toBe(true);
         await notice.locator('.map-follow-research').click();
         await expect.poll(() => places.posted.length).toBe(1);
