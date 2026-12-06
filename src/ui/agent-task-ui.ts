@@ -98,19 +98,4 @@ export const agentTaskMethods = uiModule({
     openAgentTaskDialog(target: AgentTaskTarget): void {
         void target;
     },
-
-    /** Spec 173 U4 §6: what the task changed (filled in by its part). */
-    openAgentTaskChanges(id: string): void {
-        void id;
-    },
-
-    /** Spec 173 U4 §7: undoing the task's changes (filled in by its part). */
-    openAgentTaskUndo(id: string): void {
-        void id;
-    },
-
-    /** Spec 173 U4 §3: the task's row in the queue, shown and flashed (filled in by its part). */
-    showQueueTask(id: string): void {
-        void id;
-    },
 });
