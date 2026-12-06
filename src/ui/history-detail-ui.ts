@@ -665,7 +665,12 @@ export const historyDetailMethods = uiModule({
                     + (mobile ? `<button type="button" class="bottom-sheet-item pm-lifeline-hsheet-cancel" data-scope="cancel">${esc(strings.buttons.close)}</button>` : '');
             }
             if (level === 'place') {
-                return back() + headHtml + audiencePlaces(a, dd.names).map(pl => item({ id: `p:${pl.key}`, label: pl.name, sub: h.placePersons(pl.persons) })).join('');
+                // A place's detail (spec 171 §1): its own place first, the one the focus lands on.
+                const site = detailOwner(key);
+                const places = audiencePlaces(a, dd.names);
+                const own = site.kind === 'site' ? places.filter(pl => pl.key === site.id) : [];
+                return back() + headHtml + [...own, ...places.filter(pl => !own.includes(pl))]
+                    .map(pl => item({ id: `p:${pl.key}`, label: pl.name, sub: h.placePersons(pl.persons) })).join('');
             }
             const collator = new Intl.Collator(lang());
             const people = [...sees].sort((p, q) => collator.compare(personName(p.personId), personName(q.personId)));
@@ -823,15 +828,22 @@ export const historyDetailMethods = uiModule({
         const local = ev.scope === 'local';
         const group = ev.scope === 'region' && ev.region ? regionName(d.payload.regions?.[ev.region.id] ?? ev.region, lang())
             : ev.scope === 'place' && ev.place ? d.names.place(ev.place.key) : h.kindLocal;
-        const body = ev.scope === 'region' ? h.deleteRegion(group) : ev.scope === 'place' ? h.deletePlace(group) : h.deleteLocal;
+        // spec 171 §1: a region's event deleted from a place's detail leaves the whole region; "Only hide at {m}" instead.
+        const fromSite = owner.kind === 'site' && ev.scope === 'region' && !!ev.region;
+        const regionId = ev.region?.id ?? '';
+        const regionPlaces = fromSite ? Object.values(d.payload.places).filter(pl => pl.regions?.some(x => x.id === regionId)).length : 0;
+        const body = fromSite ? h.deleteRegionFromSite(group, regionPlaces)
+            : `${ev.scope === 'region' ? h.deleteRegion(group) : ev.scope === 'place' ? h.deletePlace(group) : h.deleteLocal} ${h.deleteRestoreNote}`;
         // "Only hide": in the whole tree (R2); without it at the place of a place's detail; otherwise none.
-        const hideTree = manageCan(d.env, 'hideAll');
-        const hidePlace = !hideTree && owner.kind === 'place' && manageCan(d.env, 'hide');
+        // From a place's detail a region's event is hidden at that place.
+        const hideTree = !fromSite && manageCan(d.env, 'hideAll');
+        const hidePlace = !hideTree && (owner.kind === 'place' || owner.kind === 'site') && manageCan(d.env, 'hide');
+        const sitePlace = owner.kind === 'site' || owner.kind === 'place' ? d.names.place(owner.id) : '';
         const choices: { id: string; label: string; variant?: 'default' | 'danger' }[] = [];
         if (hideTree) choices.push({ id: 'hide', label: h.deleteOnlyHide });
-        else if (hidePlace) choices.push({ id: 'hide', label: h.deleteOnlyHidePlace });
+        else if (hidePlace) choices.push({ id: 'hide', label: owner.kind === 'site' ? h.hideAtPlaceOnly(sitePlace) : h.deleteOnlyHidePlace });
         choices.push({ id: 'delete', label: h.deleteConfirm, variant: 'danger' });
-        const asked = this.showChoice(`${body} ${h.deleteRestoreNote}`, local ? h.deleteTitleLocal : h.deleteTitle, choices, undefined, {
+        const asked = this.showChoice(body, fromSite ? h.deleteRegionFromSiteTitle : local ? h.deleteTitleLocal : h.deleteTitle, choices, undefined, {
             subtitle: [r.year, r.text, group].filter(Boolean).join(' · '),
         });
         // Cancel is the default (Enter cancels).
@@ -840,7 +852,7 @@ export const historyDetailMethods = uiModule({
         if (pick === 'hide') {
             if (hideTree) this.historyDetailHide({ event: evId, tree: true, at: nowIso() }, h.toastHiddenTree);
             else {
-                const place = d.names.place(owner.id);
+                const place = sitePlace;
                 this.historyDetailHide({ event: evId, place, at: nowIso() }, h.toastPlace(place));
             }
             return;

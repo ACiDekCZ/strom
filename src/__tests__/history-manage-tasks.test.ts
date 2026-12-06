@@ -9,7 +9,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import {
     manageCan, manageOnComputerOnly, manageRowTask, manageTaskActions, manageQueueSummary, parkUntil, planSessions,
     regionGroups, placeGroups, placeHistState, placeHistCounts, filterPlaceRows, manageHeader, detailOwner, detailEvents,
-    siteKey, siteGroups, detailFacets, filterDetailEvents, emptyDetailFilter, detailFilterActive, originKey,
+    siteKey, siteGroups, siteHead, detailFacets, filterDetailEvents, emptyDetailFilter, detailFilterActive, originKey,
     type ManageEnv, type ManageNames,
 } from '../history-manage.js';
 import type { HistoryPayload, HistoryEvent, HistoryRegion, HistoryPlace, HistoryTask } from '../history.js';
@@ -289,6 +289,30 @@ describe('a place\'s detail (§1)', () => {
         expect(filterDetailEvents(rows, only).map(r => originKey(r))).toEqual(['region:cs', 'region:cs']);
         // Its own select counts without its own choice.
         expect(detailFacets(rows, only, 'origin', names, site).find(x => x.key === 'place')!.count).toBe(1);
+    });
+    it('the head: the regions with years, people and events; the state of its own history; an older research without it', () => {
+        const head = siteHead(p(), env(), names, 'site:lhota');
+        expect(head.name).toBe('Lhota');
+        expect(head.events).toBe(5);
+        expect(head.meta).toContain('3 people · 5 events');
+        expect(head.meta).toContain('Bohemia');
+        expect(head.own).toBe('Local history and surroundings: not looked for');
+        expect(head.area).toBe('parish Lhota, up to ~10 km');
+        const done = p();
+        done.places.lhota = { ...done.places.lhota, history: 'done', at: '2026-12-03T10:00:00Z' };
+        expect(siteHead(done, env(), names, 'site:lhota').own).toBe('Local history and surroundings: done 2026-12-03');
+        const planned = p();
+        planned.places.lhota = { ...planned.places.lhota, tasks: [task('T1', { what: 'place', state: 'doing', pos: 1 })] };
+        expect(siteHead(planned, env(), names, 'site:lhota').own).toBe('Local history and surroundings: searching');
+        // Without history.tasks the task is not read; the research's word stays.
+        expect(siteHead(planned, env({ features: OLD }), names, 'site:lhota').own).toBe('Local history and surroundings: not looked for');
+        expect(siteHead(p(), env({ lang: 'cs' }), names, 'site:lhota').own).toBe('Dějiny místa a okolí: nehledané');
+        // An older research (no regions): the place's events only, no own line.
+        const old = payload({ events: [ev('l1', { scope: 'local', region: undefined })], places: { lhota: place({ events: ['l1', 'gone'], regions: undefined }) } });
+        delete (old as { regions?: unknown }).regions;
+        expect(siteHead(old, env({ features: OLD }), names, 'lhota')).toMatchObject({ name: 'Lhota', own: '', events: 1 });
+        // An unknown place: its name only.
+        expect(siteHead(p(), env(), names, 'site:nowhere')).toEqual({ name: 'Nowhere', meta: '', own: '', area: '', events: 0 });
     });
 });
 
