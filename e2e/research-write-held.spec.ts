@@ -31,6 +31,15 @@ const dialog = (page: Page) => page.locator('#confirmation-modal');
 const pill = (page: Page) => page.locator('#research-sync-pill');
 const sealUrl = `strom-research://seal?tree=${UUID}`;
 
+/**
+ * The bar's Send no longer working on the refused send: its state ends a moment after the dialog (at least 300 ms
+ * shown, busy.ts), and a send asked while it works is not started (the button is busy) — on a loaded runner the
+ * second send came in that moment and nothing went.
+ */
+async function sendIdle(page: Page): Promise<void> {
+    await expect(page.locator('#research-sync-send[aria-busy="true"]')).toHaveCount(0);
+}
+
 /** A research tree that sends by itself (the default), its bridge running. */
 async function autoTree(page: Page, init: Partial<FakeBridge> = {}): Promise<FakeBridge> {
     await page.clock.install();
@@ -48,7 +57,7 @@ test.describe('a send the research holds back', () => {
             const bridge = await fakeBridge(page, { features: [r.feature], links: LINKS,
                 syncReply: { status: r.status, body: { error: r.error, code: r.code, text: 'nothing was written', params: r.params } } });
             await poll(page);
-            void page.evaluate(() => window.Strom.UI.researchSendNow());
+            void page.evaluate(() => window.Strom.UI.researchSendNow()).catch(() => {});
             await expect(dialog(page)).toContainText(r.title);
             await expect(dialog(page)).toContainText(r.error);
             await expect(dialog(page)).toContainText(KEPT);
@@ -77,6 +86,7 @@ test.describe('a send the research holds back', () => {
             expect(bridge.posts).toHaveLength(1);
             // Settled there: sent by hand, it goes.
             bridge.syncReply = { status: 200, body: { ok: true, input: 'I0042', changes: 6, inbox: true } };
+            await sendIdle(page);
             await page.evaluate(() => window.Strom.UI.researchSendNow());
             // The message (beside it "Opening the research…" of Take over may still run).
             await expect(page.locator('.toast:not(.toast--progress)')).toContainText('Sent to the research');
@@ -89,7 +99,7 @@ test.describe('a send the research holds back', () => {
             await openResearch(page, { edit: true });
             await fakeBridge(page, { links: LINKS, syncReply: { status: r.status, body: { error: r.error, code: r.code, text: 'nothing was written', params: r.params } } });
             await poll(page);
-            void page.evaluate(() => window.Strom.UI.researchSendNow());
+            void page.evaluate(() => window.Strom.UI.researchSendNow()).catch(() => {});
             await expect(dialog(page)).toContainText("The research didn't accept the changes");
             await expect(dialog(page)).not.toContainText(r.error);
             await expect(dialog(page)).not.toContainText(r.title);
@@ -124,7 +134,7 @@ test.describe('a send the research holds back', () => {
         const bridge = await fakeBridge(page, { features: ['seal.foreign'], links: LINKS,
             syncReply: { status: 409, body: { error: SEAL, code: 'seal.foreign', text: 'sealed elsewhere', params: { name: 'Fíškovi', set: 'strom seal adopt' } } } });
         await poll(page);
-        void page.evaluate(() => window.Strom.UI.researchSendNow());
+        void page.evaluate(() => window.Strom.UI.researchSendNow()).catch(() => {});
         await expect(dialog(page)).toContainText(SEAL);
         await dialog(page).getByRole('button', { name: 'Close' }).click();
         await openResearchMenu(page);
@@ -144,6 +154,7 @@ test.describe('a send the research holds back', () => {
         // The undo pill of the edit (Jan's place), kept under the refusal dialog, has only just shown: a newer
         // message waits its 3 s (toast-slot.ts), ~2.9 s of the check's 5 s, past them on a busy CI runner.
         await page.evaluate(() => window.Strom.UI.dismissUndoToast());
+        await sendIdle(page);
         await page.evaluate(() => window.Strom.UI.researchSendNow());
         await expect(page.locator('.toast')).toContainText('Sent to the research');
         expect(bridge.posts).toHaveLength(2);
