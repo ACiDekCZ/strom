@@ -46,6 +46,11 @@ describe('a task for the agent as the research says it', () => {
         expect(parseAgentTask({ ...task, state: 'weird' })!.state).toBe('open');
     });
 
+    it('is read again unchanged from its own record (the overview window\'s snapshot, spec 173 U4 §9)', () => {
+        const t = parseAgentTask(task)!;
+        expect(parseAgentTask(structuredClone(t))).toEqual(t);
+    });
+
     it('takes the instruction\'s ids when the answer lists no materials', () => {
         expect(parseAgentTask({ ...task, materials: undefined })!.materials).toEqual([{ id: 'I0003' }, { id: 'I0007' }]);
     });

@@ -64,6 +64,7 @@ import {
 import { overviewSectionKey, type OverviewSectionKey } from '../windows/window-role.js';
 import { overviewSectionLabel } from './live-section-edit.js';
 import { noteSectionMoved } from './live-section-edit-ui.js';
+import { parseAgentTask, type AgentTask } from '../agent-task-bridge.js';
 
 /** How the window reaches the main window (the satellite client, or a test's double). */
 /** Longest a file written by the main window is waited for (at least; a big file longer, as its write). */
@@ -191,6 +192,11 @@ export interface OverviewWindowView {
     /** What the window shows now (the overview, loading, no research; the main window closed). */
     screen(): OverviewWindowScreen;
     stop(): void;
+}
+
+/** The tasks for the agent of the main window's snapshot, each read again (a record that is no task: left out). */
+function windowAgentTasks(raw: unknown[] | undefined): AgentTask[] {
+    return (Array.isArray(raw) ? raw : []).map(parseAgentTask).filter((t): t is AgentTask => t !== null);
 }
 
 /**
@@ -523,6 +529,18 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         },
         acceptHypothesisProposals(ids: readonly string[]): void { run('hypotheses-accept', { ids: [...ids] }); },
         answerResearchTask(w: LiveWaiting): void { run('answer-task', { itemId: w.id }); },
+        // A task for the agent (spec 173 U4 §9): the main window's gates and the tasks it knows; given and shown there.
+        agentTaskGate() { return extras().agentTask?.gate ?? null; },
+        agentTaskUndoGate() { return extras().agentTask?.undo ?? null; },
+        agentTaskReadOn(): boolean { return extras().agentTask?.read === true; },
+        agentTasksCached(): AgentTask[] { return windowAgentTasks(extras().agentTask?.tasks); },
+        async agentTasksKnown(): Promise<AgentTask[] | null> {
+            const t = extras().agentTask;
+            return t?.read ? windowAgentTasks(t.tasks) : null;
+        },
+        agentTasksStale(): void { /* the main window asks its bridge */ },
+        openAgentTaskDialog(): void { run('agent-task', {}); },
+        openAgentTaskChanges(id: string): void { run('agent-task-changes', { task: id }); },
         /** The research's link as the main window would build it for its tree (kept to be asked by action). */
         activeResearchLink(this: UIClass, action: ResearchLinkAction, params: Omit<ResearchLinkParams, 'tree'> = {}): string | null {
             if (!this.researchLinkAvailable(action)) return null;

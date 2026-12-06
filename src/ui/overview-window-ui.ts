@@ -182,6 +182,15 @@ export const overviewWindowMethods = uiModule({
             if (filesSending.size) extras.fileSending = [...filesSending];
             if (notesReading.size) extras.noteReading = [...notesReading];
             if (verifyStopping) extras.verifyStopping = true;
+            // A task for the agent (spec 173 U4 §9): given and its changes shown here, for the window's queue and Now.
+            const gate = this.agentTaskGate();
+            const read = this.agentTaskReadOn();
+            if (gate || read) {
+                const known = this.agentTasksCached();
+                extras.agentTask = { gate, undo: this.agentTaskUndoGate(), read, tasks: known.map(t => ({ ...t })) };
+                // The list read here at most once a minute; a new one goes to the window with the next snapshot.
+                if (read) void this.agentTasksKnown().then(list => { if (list && list !== known) overviewChanged(); });
+            }
         }
         // What the evidence pill lights up in the tree here (the window's rows say it).
         extras.highlight = this.evidenceHighlightNow();
@@ -232,6 +241,14 @@ export const overviewWindowMethods = uiModule({
             case 'section-focus':
                 // A section's row in the overview's window (spec 161 §3): its own window to the front.
                 focusSectionWindow(a.args.section);
+                return true;
+            case 'agent-task':
+                // The queue's heading in the overview's window (spec 173 U4 §9): the dialog here, the queue its place.
+                if (this.agentTaskGate() !== 'on') return false;
+                this.openAgentTaskDialog({ items: [], from: 'queue' });
+                return true;
+            case 'agent-task-changes':
+                this.openAgentTaskChanges(a.args.task);
                 return true;
             case 'show-person':
                 this.overviewShowPerson(a.args.personId as PersonId, 'docked');

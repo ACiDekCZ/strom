@@ -314,3 +314,39 @@ test.describe('German and a phone (spec 173 U4)', () => {
         await expect(page.locator('.mdlg--task')).toBeVisible();
     });
 });
+
+test.describe('A task for the agent in the overview\'s own window (spec 173 U4 §9)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('the Queue\'s heading offers the task there; it and Show changes open in the main window, the window asks no bridge', async ({ page }) => {
+        await setup(page);
+        await page.locator('#view-window-btn').click();
+        const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#view-window-menu [data-view="overview"]').click()]);
+        const asked: string[] = [];
+        popup.on('request', (req) => { if (req.url().startsWith(BRIDGE)) asked.push(req.url()); });
+        await popup.waitForLoadState('domcontentloaded');
+        await expect(overview(popup)).toBeVisible();
+        await expect(overview(popup)).toHaveClass(/research-overview--window/);
+        if (await queueToggle(popup).getAttribute('aria-expanded') === 'false') await queueToggle(popup).click();
+        const btn = queueHead(popup).locator('.queue-task-btn');
+        await expect(btn).toBeVisible();
+        await expect(btn).toContainText('Task for the agent…');
+        await btn.click();
+        // The dialog in the main window, without materials (the queue its place).
+        await expect(page.locator('.mdlg--task')).toBeVisible();
+        await expect(page.locator('.mdlg--task .mdlg-task-file')).toHaveCount(0);
+        await expect(popup.locator('.mdlg--task')).toHaveCount(0);
+        await page.locator('.mdlg--task').getByRole('button', { name: 'Cancel' }).click();
+        await expect(page.locator('.mdlg--task')).toHaveCount(0);
+        // The tasks the main window knows: Finished tasks for the agent there too, Show changes in the main window.
+        const head = overview(popup).locator('.research-queue__done > .research-overview__group-more');
+        await expect(head).toHaveText('Finished tasks for the agent (1) ›');
+        await head.click();
+        await overview(popup).locator('.research-queue__done li.live-queue-row[data-task="T0900"]').getByRole('button', { name: 'Show changes' }).click();
+        await expect(changes(page)).toBeVisible();
+        await expect(changes(page).locator('.dv-found')).toBeVisible();
+        await expect(popup.locator('.mdlg--changes')).toHaveCount(0);
+        expect(asked).toEqual([]);
+        await popup.close();
+    });
+});

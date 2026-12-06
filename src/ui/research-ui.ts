@@ -6294,7 +6294,7 @@ export const researchUiMethods = uiModule({
         const counts = s.queueCounts;
         if (s.queue.length === 0 && s.queueMore === 0 && !(counts && counts.next + counts.parked > 0)) {
             // Nothing queued, a task for the agent can be given (spec 173 U4 §1): the section with its action, said empty.
-            if (directions && this.agentTaskGate() === 'on' && this.agentTaskHeadOffered()) {
+            if (directions && this.agentTaskGate() === 'on') {
                 const action = fold.collapsed ? null : this.queueHeadAction(s);
                 const host = liveSection(body, { ...fold, title, headCls: 'live-queue-toggle', help: 'queue', ...(action ? { aside: action } : {}) });
                 if (action) this.fitQueueHead(action);
@@ -6632,7 +6632,7 @@ export const researchUiMethods = uiModule({
         // "Work on the queue…" (spec 052 §5), or "At work ›" while the research works.
         const work = this.queueWorkHead(s);
         // "Task for the agent…" before it (spec 173 U4 §1): only where a task can be given now (greyed: none, N1).
-        if (this.agentTaskGate() !== 'on' || !this.agentTaskHeadOffered()) return work;
+        if (this.agentTaskGate() !== 'on') return work;
         const box = el('span', 'queue-head-acts');
         box.style.display = 'contents';
         const inMenu = queueHeadInMenu === queueHeadKey();
@@ -6643,11 +6643,6 @@ export const researchUiMethods = uiModule({
         }
         if (inMenu) box.appendChild(this.queueHeadMore());
         return box;
-    },
-
-    /** The overview's Queue can offer a task for the agent: not in its own window (its actions go to the main window). */
-    agentTaskHeadOffered(): boolean {
-        return !document.documentElement.classList.contains('window-overview');
     },
 
     /**

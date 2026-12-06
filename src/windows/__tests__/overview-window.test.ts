@@ -153,3 +153,14 @@ describe('the actions an overview window may ask for', () => {
         expect(readOverviewAction('highlight-end', { kind: 3 })).toBeNull();
     });
 });
+
+describe('a task for the agent asked of the main window (spec 173 U4 §9)', () => {
+    it('takes its dialog and a task\'s changes, both shown in the main window', () => {
+        expect(readOverviewAction('agent-task', { extra: 1 })).toEqual({ action: 'agent-task', args: {} });
+        expect(readOverviewAction('agent-task-changes', { task: 'T0900' })).toEqual({ action: 'agent-task-changes', args: { task: 'T0900' } });
+        expect(readOverviewAction('agent-task-changes', {})).toBeNull();
+        expect(readOverviewAction('agent-task-changes', { task: 5 })).toBeNull();
+        expect(OVERVIEW_ACTIONS_TO_MAIN.has('agent-task')).toBe(true);
+        expect(OVERVIEW_ACTIONS_TO_MAIN.has('agent-task-changes')).toBe(true);
+    });
+});

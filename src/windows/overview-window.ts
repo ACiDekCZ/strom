@@ -125,6 +125,12 @@ export interface OverviewExtras {
     diary?: { researchId: string; read: unknown; view: unknown } | null;
     /** The overview's sections in windows of their own now (spec 161 §3: the overview's window draws a row for each); absent: none. */
     sectionWindows?: OverviewSectionKey[];
+    /**
+     * A task for the agent (spec 173 U4 §9) as the main window has it: its gate and the undo's (null: not offered,
+     * 'offRun': greyed), whether tasks can be read, and the research's tasks known there (their raw records, read
+     * again here). The task is given and its changes shown in the main window. Absent: none.
+     */
+    agentTask?: { gate: 'on' | 'offRun' | null; undo: 'on' | 'offRun' | null; read: boolean; tasks: unknown[] } | null;
 }
 
 /** The tree's verification as the overview's "Verifying" block draws it. */
@@ -481,7 +487,11 @@ export type OverviewAction =
      */
     | { action: 'diary-search'; args: { way: 'diary' | 'people'; q: string; lang: string } }
     /** A section's row in the overview's window (spec 161 §3): that section's own window to the front. */
-    | { action: 'section-focus'; args: { section: OverviewSectionKey } };
+    | { action: 'section-focus'; args: { section: OverviewSectionKey } }
+    /** "Task for the agent…" in the queue's heading (spec 173 U4 §9): the dialog opened in the main window. */
+    | { action: 'agent-task'; args: Record<string, never> }
+    /** "Show changes" of a task for the agent (spec 173 U4 §6): its overview opened in the main window. */
+    | { action: 'agent-task-changes'; args: { task: string } };
 
 export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
@@ -493,13 +503,14 @@ export const OVERVIEW_ACTION_IDS = [
     'line-select', 'line-state', 'line-move', 'line-retry',
     'waiting-answer', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'research-link',
-    'queue-list', 'queue-order', 'diary-read', 'log-read', 'diary-search', 'section-focus',
+    'queue-list', 'queue-order', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'agent-task', 'agent-task-changes',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
 export const OVERVIEW_ACTIONS_TO_MAIN: ReadonlySet<OverviewActionId> = new Set<OverviewActionId>([
     'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'tree-overview', 'waiting-places', 'waiting-group-note',
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
+    'agent-task', 'agent-task-changes',
 ]);
 
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
@@ -552,6 +563,10 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             const section = overviewSectionKey(a.section);
             return section ? { action, args: { section } } : null;
         }
+        case 'agent-task':
+            return { action, args: {} };
+        case 'agent-task-changes':
+            return str(a.task) && a.task.length <= 200 ? { action, args: { task: a.task } } : null;
         case 'show-person':
             return str(a.personId) ? { action, args: { personId: a.personId } } : null;
         case 'show-people':
