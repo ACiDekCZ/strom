@@ -4,7 +4,7 @@ import {
     instructionRest, queueInstructionIds, agentTaskFactKind, agentTaskFactText,
 } from '../ui/agent-task-changes-ui.js';
 import type { AgentTaskChanges, AgentTask } from '../agent-task-bridge.js';
-import { strings } from '../strings.js';
+import { strings, getStringsForLang, type Language } from '../strings.js';
 
 /**
  * What a task for the agent changed (spec 173 U4 §3–§4, §6–§7): the overview's groups, the undo's list, the
@@ -143,5 +143,21 @@ describe('the "done" toast, once per task', () => {
         const again = agentTasksSettle({ open: ['T0901'], told: r.seen.told }, ['T0901'], [task('T0901', 'done')]);
         expect(again.tell).toEqual([]);
         expect(again.seen.open).toEqual([]);
+    });
+});
+
+describe('the refused undo\'s note (drobnosti 1207, doc N1)', () => {
+    it('says where the later changes are undone or adjusted as the research says it: by hand in the Strom app or at the terminal', () => {
+        const words: Record<Language, string[]> = {
+            cs: ['ručně upraví', 'v aplikaci Strom', 'v terminálu'],
+            en: ['adjusted by hand', 'in the Strom app', 'at the terminal'],
+            de: ['von Hand angepasst', 'in der Strom-App', 'im Terminal'],
+            pl: ['ręcznym poprawieniu', 'w aplikacji Strom', 'w terminalu'],
+        };
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            const note = getStringsForLang(lang).agentTask.uDepNote;
+            for (const w of words[lang]) expect(note).toContain(w);
+            expect(note).not.toMatch(/ve výzkumu|in the research|in der Forschung|w badaniu/);
+        }
     });
 });

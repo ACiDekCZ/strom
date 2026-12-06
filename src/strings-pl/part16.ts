@@ -83,7 +83,7 @@ export const plPart16: Pick<StringsType, 'agentTask'> = {
         byAgent: 'agent',
         bySend: 'wysłane z drzewa',
         uDepMore: (n: number) => `i ${n} ${plPl(n, 'kolejna', 'kolejne', 'kolejnych')}`,
-        uDepNote: 'Dlatego zmian nie da się teraz cofnąć. Będzie to możliwe po cofnięciu lub poprawieniu kolejnych zmian w badaniu.',
+        uDepNote: 'Dlatego zmian nie da się teraz cofnąć. Będzie to możliwe po cofnięciu lub ręcznym poprawieniu kolejnych zmian (w aplikacji Strom lub w terminalu).',
         uRunErr: 'Badanie nie działa. Zmiany zadania można cofnąć, gdy badanie działa.',
         toastUndone: 'Zmiany zadania cofnięte.',
         helpVersion: 'Badanie przyjmuje zadania dla agenta od wersji 1.42.',
