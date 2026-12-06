@@ -11691,6 +11691,8 @@ const stringsEN = {
         showPicked: 'Show selected again',
         pickNoBridge: 'The research is not running: hiding is written when it runs (in this browser only for now). Deleting needs the running research.',
         pickOlder: 'This version of the research cannot delete in bulk: the selection can be hidden; events are deleted one by one in their ⋯.',
+        hiddenNTree: (n: number) => `${nEn(n, 'event', 'events')} hidden in this tree.`,
+        hiddenNPlace: (n: number, m: string) => `${nEn(n, 'event', 'events')} hidden at ${m}.`,
         // spec 171 §3: the tasks of history in the research's queue.
         taskTitle: "Open in the research's Queue",
         taskPos: (n: number) => `Up · ${ordEn(n)} in line`,
@@ -26171,6 +26173,8 @@ const stringsCZ: StringsType = {
         showPicked: 'Zobrazit znovu vybrané',
         pickNoBridge: 'Výzkum teď neběží: skrytí se zapíše, až poběží (zatím jen v tomto prohlížeči). Smazat jde jen s běžícím výzkumem.',
         pickOlder: 'Tato verze výzkumu hromadně mazat neumí: vybrané jde skrýt, smazat jde po jedné události v jejím ⋯.',
+        hiddenNTree: (n: number) => `Skryto v tomto stromu: ${nCs(n, 'událost', 'události', 'událostí')}.`,
+        hiddenNPlace: (n: number, m: string) => `Skryto u místa ${m}: ${nCs(n, 'událost', 'události', 'událostí')}.`,
         // spec 171 §3: the tasks of history in the research's queue.
         taskTitle: 'Otevřít ve Frontě výzkumu',
         taskPos: (n: number) => `Na řadě · ${n}. v pořadí`,
@@ -40424,6 +40428,8 @@ const stringsDE: StringsType = {
         showPicked: 'Ausgewählte wieder anzeigen',
         pickNoBridge: 'Die Forschung läuft gerade nicht: Ausblenden wird gespeichert, sobald sie läuft (vorerst nur in diesem Browser). Löschen geht nur bei laufender Forschung.',
         pickOlder: 'Diese Version der Forschung kann nicht gesammelt löschen: Die Auswahl lässt sich ausblenden; gelöscht wird einzeln im ⋯ des Ereignisses.',
+        hiddenNTree: (n: number) => `${nDe(n, 'Ereignis', 'Ereignisse')} in diesem Stammbaum ausgeblendet.`,
+        hiddenNPlace: (n: number, m: string) => `${nDe(n, 'Ereignis', 'Ereignisse')} bei ${m} ausgeblendet.`,
         // spec 171 §3: the tasks of history in the research's queue.
         taskTitle: 'In der Warteschlange der Forschung öffnen',
         taskPos: (n: number) => `Geplant · an ${n}. Stelle`,

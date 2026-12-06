@@ -236,6 +236,7 @@ import { verifyPersonMethods } from './verify-person-ui.js';
 import { duplicateVerdictsMethods } from './duplicate-verdicts-ui.js';
 import { historyManageMethods } from './history-manage-ui.js';
 import { historyDetailMethods } from './history-detail-ui.js';
+import { historyPickMethods } from './history-pick-ui.js';
 import { historyMapMethods } from './history-map-ui.js';
 import { historyPlaceMethods } from './history-place-ui.js';
 import { historyCardMethods } from './history-card-ui.js';
@@ -1051,6 +1052,10 @@ Object.assign(UIClass.prototype, historyManageMethods);
 type HistoryDetailMethods = typeof historyDetailMethods;
 export interface UIClass extends HistoryDetailMethods {}
 Object.assign(UIClass.prototype, historyDetailMethods);
+
+type HistoryPickMethods = typeof historyPickMethods;
+export interface UIClass extends HistoryPickMethods {}
+Object.assign(UIClass.prototype, historyPickMethods);
 
 type HistoryMapMethods = typeof historyMapMethods;
 export interface UIClass extends HistoryMapMethods {}

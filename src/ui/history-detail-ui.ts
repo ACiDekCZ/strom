@@ -19,9 +19,10 @@ import { MQ_MOBILE } from '../breakpoints.js';
 import { HISTORY_KINDS, type HistoryPayload, type HistoryEvent, type HistoryHideOp, type EffectiveHidden } from '../history.js';
 import {
     detailEvents, detailOwner, filterDetailEvents, detailFacets, detailCenturies, centuryGroups, centuryLabel,
-    emptyDetailFilter, historyAudience, audiencePlaces, manageCan, regionName,
+    emptyDetailFilter, historyAudience, audiencePlaces, manageCan, regionName, siteGroups, detailFilterActive,
     type DetailEvent, type DetailFilter, type EventAudience, type RegionRow,
 } from '../history-manage.js';
+import { pickedIn, pickBoxHtml, type PickPool } from './history-pick-ui.js';
 import { postBridgeDelete, type HistoryWriteRefusal } from '../history-bridge.js';
 import type { StromData, PersonId } from '../types.js';
 import { HISTORY_MANAGE_DIALOG_ID } from './history-ui.js';
@@ -42,6 +43,8 @@ interface DetailMemory {
     filters: Map<string, DetailFilter>;
     /** Centuries the viewer folded or unfolded, by detail. */
     toggled: Map<string, Set<number>>;
+    /** spec 171 §1: a place's origin groups the viewer folded, by detail (`originKey`). */
+    folded: Map<string, Set<string>>;
     /** Details whose period is a custom range. */
     custom: Set<string>;
     quotes: Set<string>;
@@ -56,7 +59,7 @@ interface DetailMemory {
 
 function freshMemory(): DetailMemory {
     return {
-        filters: new Map(), toggled: new Map(), custom: new Set(), quotes: new Set(), notes: new Map(),
+        filters: new Map(), toggled: new Map(), folded: new Map(), custom: new Set(), quotes: new Set(), notes: new Map(),
         busy: new Set(), gone: new Set(), searchOpen: false,
     };
 }
@@ -121,6 +124,20 @@ function personName(id: string): string {
     return person ? shownName(person) : id;
 }
 
+/** spec 171 §1: the mark of an origin (▲ the place's own history, ◇ a region's, ■ the research's records). */
+function originMark(key: string, html: boolean): string {
+    const kind = key === 'place' ? 'place' : key === 'local' ? 'local' : 'region';
+    if (!html) return kind === 'place' ? '▲' : kind === 'local' ? '■' : '◇';
+    return `<span class="hm-mark is-${kind}" aria-hidden="true">${kind === 'place' ? '▲' : ''}</span>`;
+}
+
+/** The choices of the filter "Origin" of a place's detail (empty: not a place's detail). */
+function originFacets(d: Drawn, key: string, all: readonly DetailEvent[], f: DetailFilter): { key: string; label: string; count: number }[] {
+    const owner = detailOwner(key);
+    if (owner.kind !== 'site' || !d.payload) return [];
+    return detailFacets(all, f, 'origin', d.names, { p: d.payload, key: owner.id, lang: d.env.lang });
+}
+
 /** A chip of a kind (not "All", not a place) carries the kind's symbol before its name. */
 function kindChip(by: 'kinds' | 'places', key: string): boolean {
     return by === 'kinds' && (HISTORY_KINDS as readonly string[]).includes(key);
@@ -131,6 +148,21 @@ export const historyDetailMethods = uiModule({
     resetHistoryDetail(): void {
         mem = freshMemory();
         audienceCache = null;
+    },
+
+    /** spec 171 §2: a detail's events the selection is counted over (null: that detail is not open). */
+    historyDetailPickPool(d: Drawn, key: string): PickPool | null {
+        if (!d.payload || this.historyManageDetailKey() !== key) return null;
+        const all = this.historyDetailRows(d, key);
+        const f = filterOf(key);
+        return { all: all.map(r => r.ev.id), shown: filterDetailEvents(all, f).map(r => r.ev.id), filtered: detailFilterActive(f) };
+    },
+
+    /** Events deleted (or restored) by a bulk write: gone from the details at once, before the copy is read again. */
+    historyDetailMarkGone(ids: readonly string[], gone: boolean): void {
+        for (const id of ids) {
+            if (gone) mem.gone.add(id); else mem.gone.delete(id);
+        }
     },
 
     /** The detail's rows (without the events deleted here a moment ago). */
@@ -172,8 +204,13 @@ export const historyDetailMethods = uiModule({
         const all = this.historyDetailRows(d, key);
         const shown = filterDetailEvents(all, filterOf(key));
         el.dataset.key = key;
-        el.innerHTML = (all.length ? this.historyDetailFilters(d, key, all) : '')
-            + `<div class="hd-list">${this.historyDetailList(d, key, all, shown)}</div>`;
+        const owner = detailOwner(key);
+        // spec 171 §1: a place without events — its head and one sentence (no filters, no Select).
+        el.innerHTML = owner.kind === 'site' && !all.length
+            ? `<p class="hm-empty">${esc(strings.history.siteEmpty(d.names.place(owner.id)))}</p>`
+            : (all.length ? this.historyDetailFilters(d, key, all) : '')
+                + this.historyPickHeadHtml(d, key)
+                + `<div class="hd-list">${this.historyDetailList(d, key, all, shown)}</div>`;
         if (el.dataset.wired) return;
         el.dataset.wired = '1';
         el.addEventListener('click', (e) => this.historyDetailClick(e, el));
@@ -227,10 +264,20 @@ export const historyDetailMethods = uiModule({
             + `<option value="custom"${custom ? ' selected' : ''}>${esc(h.periodCustom)}</option></select></label>`
             + (custom ? `<span class="hd-range"><input type="number" inputmode="numeric" data-hd="from" data-hfocus="from" value="${f.from ?? ''}" placeholder="${esc(h.periodFrom)}" aria-label="${esc(h.periodFrom)}">`
                 + `<span aria-hidden="true">–</span><input type="number" inputmode="numeric" data-hd="to" data-hfocus="to" value="${f.to ?? ''}" placeholder="${esc(h.periodTo)}" aria-label="${esc(h.periodTo)}"></span>` : '');
+        // spec 171 §1: a place's detail — "Origin" beside Period (one origin, or all).
+        const origins = originFacets(d, key, all, f);
+        const originChosen = f.origins?.[0] ?? '';
+        const origin = origins.length > 1 || originChosen
+            ? `<label class="hd-period hd-origin-f"><span>${esc(h.filterOrigin)}:</span>`
+                + `<select data-hd="origin" data-hfocus="origin" aria-label="${esc(h.filterOrigin)}">`
+                + `<option value=""${originChosen ? '' : ' selected'}>${esc(h.originAll)}</option>`
+                + origins.map(o => `<option value="${esc(o.key)}"${o.key === originChosen ? ' selected' : ''}>${originMark(o.key, false)} ${esc(o.label)} (${o.count})</option>`).join('')
+                + '</select></label>'
+            : '';
         const search = `<input type="search" class="hd-search" data-hd="q" data-hfocus="q" value="${esc(f.query)}" placeholder="${esc(h.textSearchPh)}" aria-label="${esc(h.textSearchPh)}" autocomplete="off" spellcheck="false">`;
         const hiddenOnly = hiddenN
             ? `<label class="hd-hidden-only"><input type="checkbox" data-hd="hiddenOnly" data-hfocus="hiddenOnly"${f.hiddenOnly ? ' checked' : ''}> ${esc(h.hiddenOnly)} <span class="hd-chip-n">${hiddenN}</span></label>` : '';
-        const wide = `<div class="hd-filters">${chips}<div class="hd-filter-row">${period}${search}${hiddenOnly}</div></div>`;
+        const wide = `<div class="hd-filters">${chips}<div class="hd-filter-row">${period}${origin}${search}${hiddenOnly}</div></div>`;
 
         // Phone: Kind ▾ · Period ▾ · Hidden only · Search (the search field over the row while open).
         const kindOn = chosen.length > 0;
@@ -244,6 +291,8 @@ export const historyDetailMethods = uiModule({
             : '<div class="hd-mfilters">'
                 + mchip('sheet', kindOn ? (by === 'kinds' ? h.filterKindN(chosen.length) : `${h.filterPlace} · ${chosen.length}`) : `${by === 'kinds' ? h.filterKind : h.filterPlace} ▾`, kindOn, ' aria-haspopup="dialog"')
                 + mchip('sheetPeriod', periodOn ? periodLabel : `${h.filterPeriod} ▾`, periodOn, ' aria-haspopup="dialog"')
+                + (origin ? mchip('sheetOrigin', originChosen ? `${originMark(originChosen, false)} ${origins.find(o => o.key === originChosen)?.label ?? ''}` : `${h.filterOrigin} ▾`,
+                    !!originChosen, ' aria-haspopup="dialog"') : '')
                 + (hiddenN ? mchip('hiddenOnlyChip', h.hiddenOnly, f.hiddenOnly, ` aria-pressed="${f.hiddenOnly}"`) : '')
                 + mchip('search', f.query ? `${h.filterSearch}: ${f.query}` : h.filterSearch, !!f.query)
                 + '</div>';
@@ -258,6 +307,21 @@ export const historyDetailMethods = uiModule({
         const audience = audienceOf(d);
         const owner = detailOwner(key);
         const rowsHtml = (rows: DetailEvent[]): string => rows.map(r => this.historyDetailEventRow(d, key, r, audience.get(r.ev.id))).join('');
+        // spec 171 §1: a place's detail by origin (▲ ◇ ■), each in time order, folded like the centuries.
+        if (owner.kind === 'site') {
+            const folded = mem.folded.get(key) ?? new Set<string>();
+            return siteGroups(d.payload!, d.env, d.names, key, shown).map(g => {
+                const open = !folded.has(g.key);
+                const whole = g.regionId
+                    ? ` · <button type="button" class="link hm-origin-link" data-hd="region" data-region="${esc(g.regionId)}" data-hfocus="region:${esc(g.regionId)}">${esc(h.wholeRegion)}</button>` : '';
+                return `<section class="hd-century hd-origin${open ? ' is-open' : ''}" data-origin="${esc(g.key)}">`
+                    + `<button type="button" class="hd-century-head" data-hd="origin" data-o="${esc(g.key)}" aria-expanded="${open}" data-hfocus="o:${esc(g.key)}">`
+                    + `<span class="hd-century-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>${originMark(g.key, true)}<span>${esc(g.title)}</span></button>`
+                    + `<p class="hd-origin-note">${esc(g.note)}${whole}</p>`
+                    + (open ? `<div class="hd-rows">${rowsHtml(g.rows)}</div>` : '')
+                    + '</section>';
+            }).join('');
+        }
         if (owner.kind !== 'region') return `<div class="hd-rows">${rowsHtml(shown)}</div>`;
         const toggled = mem.toggled.get(key) ?? new Set<number>();
         return centuryGroups(shown, toggled).map(g =>
@@ -295,8 +359,13 @@ export const historyDetailMethods = uiModule({
             quote: `data-hd="quote" data-ev="${id}" data-hfocus="quote:${id}"`,
         });
         const dim = r.hide === 'tree' || r.hide === 'region';
-        const menu = this.historyDetailMenuItems(d, key, r, a).length > 0;
-        return `<div class="pm-lifeline-row k-history is-${ev.scope} hd-ev${dim ? ' is-dim' : ''}${mem.busy.has(ev.id) ? ' is-busy' : ''}" data-history-id="${id}">`
+        // spec 171 §2: selecting, a box before the row (a click on the row flips it) and no "⋯".
+        const picked = pickedIn(key);
+        const on = !!picked?.has(ev.id);
+        const menu = !picked && this.historyDetailMenuItems(d, key, r, a).length > 0;
+        return `<div class="pm-lifeline-row k-history is-${ev.scope} hd-ev${dim ? ' is-dim' : ''}${mem.busy.has(ev.id) ? ' is-busy' : ''}${on ? ' is-picked' : ''}" data-history-id="${id}"`
+            + `${picked ? ` data-pick-id="${id}"` : ''}>`
+            + (picked ? pickBoxHtml(ev.id, on) : '')
             + `<span class="pm-lifeline-year">${esc(r.year)}</span>`
             // The kind's symbol in place of the origin's mark (the detail's head carries the origin).
             + `<span class="hd-mark hd-kind" title="${esc(h.kinds[ev.kind] ?? h.kinds.other)}">${historyKindSvg(ev.kind, 14)}</span>`
@@ -355,6 +424,16 @@ export const historyDetailMethods = uiModule({
                 this.renderHistoryManage();
                 return;
             }
+            case 'origin': {
+                const o = btn.dataset.o ?? '';
+                let set = mem.folded.get(key);
+                if (!set) { set = new Set(); mem.folded.set(key, set); }
+                if (!set.delete(o)) set.add(o);
+                this.renderHistoryManage();
+                return;
+            }
+            case 'region': if (btn.dataset.region) this.openHistoryManageDetail(btn.dataset.region); return;
+            case 'sheetOrigin': this.historyDetailFilterSheet(key); return;
             case 'quote':
                 if (!mem.quotes.delete(evId)) mem.quotes.add(evId);
                 this.renderHistoryManage();
@@ -421,6 +500,10 @@ export const historyDetailMethods = uiModule({
                 f.hiddenOnly = (t as HTMLInputElement).checked;
                 this.renderHistoryManage();
                 return;
+            case 'origin':
+                f.origins = t.value ? [t.value] : [];
+                this.renderHistoryManage();
+                return;
             default: return;
         }
     },
@@ -447,6 +530,14 @@ export const historyDetailMethods = uiModule({
             const centuries = detailCenturies(all);
             const isCentury = (c: number) => f.from === c * 100 && f.to === c * 100 + 99;
             const count = filterDetailEvents(all, f).length;
+            // spec 171 §1: a place's detail — the third section "Origin" (one, or all).
+            const origins = originFacets(dd, key, all, f);
+            const originSection = origins.length > 1 || f.origins?.length
+                ? `<div class="hd-fs-section"><div class="hd-fs-title">${esc(h.filterOrigin)}</div><div class="hd-chips">`
+                    + chip('data-fs="origin" data-k=""', h.originAll, !f.origins?.length)
+                    + origins.map(o => chip(`data-fs="origin" data-k="${esc(o.key)}"`, `${originMark(o.key, false)} ${o.label}`, !!f.origins?.includes(o.key), o.count)).join('')
+                    + '</div></div>'
+                : '';
             box.innerHTML = `<div class="pm-lifeline-hsheet-head">${esc(h.filterTitle)}</div>`
                 + `<div class="hd-fs-section"><div class="hd-fs-title">${esc(by === 'kinds' ? h.filterKind : h.filterPlace)}</div><div class="hd-chips">`
                 + chip('data-fs="facet" data-k=""', h.filterAll, !chosen.length)
@@ -459,6 +550,7 @@ export const historyDetailMethods = uiModule({
                 + '</div><div class="hd-range">'
                 + `<input type="number" inputmode="numeric" data-fs="from" value="${f.from ?? ''}" placeholder="${esc(h.periodFrom)}" aria-label="${esc(h.periodFrom)}">`
                 + `<span aria-hidden="true">–</span><input type="number" inputmode="numeric" data-fs="to" value="${f.to ?? ''}" placeholder="${esc(h.periodTo)}" aria-label="${esc(h.periodTo)}"></div></div>`
+                + originSection
                 + `<button type="button" class="primary hd-fs-show" data-fs="show">${esc(h.filterShow(count))}</button>`
                 + `<button type="button" class="bottom-sheet-item pm-lifeline-hsheet-cancel" data-fs="clear">${esc(h.filterClear)}</button>`;
             if (focus) box.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
@@ -475,6 +567,9 @@ export const historyDetailMethods = uiModule({
                 if (!k) list.length = 0;
                 else if (list.includes(k)) list.splice(list.indexOf(k), 1);
                 else list.push(k);
+            } else if (which === 'origin') {
+                const k = b.dataset.k ?? '';
+                f.origins = k ? [k] : [];
             } else if (which === 'period') {
                 mem.custom.delete(key);
                 const c = b.dataset.c;

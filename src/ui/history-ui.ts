@@ -413,6 +413,17 @@ export const historyMethods = uiModule({
         this.historyChanged();
     },
 
+    /** spec 171 §2: the bridge's `hidden` after a bulk hiding (or its show), in use and kept at once. */
+    async historyTakeHidden(researchId: string, hidden: HistoryPayload['hidden']): Promise<void> {
+        const rid = researchId.toLowerCase();
+        const p = cache.get(rid);
+        if (p) {
+            cache.set(rid, { ...p, hidden });
+            await saveHistoryCache(rid, cache.get(rid)!);
+        }
+        this.historyChanged();
+    },
+
     /** Something the layer shows may have changed: the open card, Settings and the hidden list follow. */
     historyChanged(): void {
         // Switched off: the card drops its chip too (the head as it was).

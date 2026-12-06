@@ -1544,6 +1544,43 @@ export function siteGroups(p: HistoryPayload, env: ManageEnv, names: ManageNames
     return out;
 }
 
+/** The head of a place's detail (spec 171 §1). */
+export interface SiteHead {
+    /** The tree's spelling of the place. */
+    name: string;
+    /** "Bohemia until 1918 · Czechoslovakia 1918–1938 · 6 people · 12 events" ('' nothing to say). */
+    meta: string;
+    /** "Local history and surroundings: done 3. 12. 2026" ('' an older research without the place's own history). */
+    own: string;
+    /** The research's area of the surroundings ("parish Lhota, up to ~10 km"; '' none). */
+    area: string;
+    /** Events that concern the place. */
+    events: number;
+}
+
+/** The head of a place's detail (spec 171 §1): the regions with years, people and events; the state of its own history. */
+export function siteHead(p: HistoryPayload, env: ManageEnv, names: ManageNames, key: string): SiteHead {
+    const s = getStringsForLang(env.lang).history;
+    const placeKey = key.startsWith('site:') ? key.slice(5) : key;
+    const place = p.places[placeKey];
+    const name = names.place(placeKey);
+    if (!place) return { name, meta: '', own: '', area: '', events: 0 };
+    const regions = new Map(Object.entries(p.regions ?? {}));
+    const events = place.events.filter(id => p.events.some(e => e.id === id)).length;
+    const meta = s.siteMeta(p.regions ? placeRegionsLabel(place, regions, env.lang) : '', place.persons ?? 0, events);
+    const area = pickHistoryText(place.area, env.lang, p.lang)?.text ?? '';
+    // An older research (no own history of places): nothing about it.
+    if (!p.regions || place.skip) return { name, meta, own: '', area, events };
+    const task = manageCan(env, 'tasks') ? (place.tasks ?? []).find(t => t.what === 'place') : undefined;
+    const hist = placeHistState(place, task);
+    const words: Record<PlaceHistState, string> = {
+        none: s.siteStateNone, planned: s.placeLinePlanned, first: s.placeLineFirst, running: s.placeLineRunning,
+        done: s.siteStateDone(place.at ? env.formatDate(place.at) : ''), empty: s.placeLineEmpty, waiting: s.placeLineWaiting,
+        dropped: s.placeLineDropped, unlocated: s.placeLineUnlocated,
+    };
+    return { name, meta, own: s.siteOwnLine(words[hist]), area, events };
+}
+
 /** The detail's filter (kept while the dialog is open). Kinds and places: none = all. */
 export interface DetailFilter {
     kinds: string[];

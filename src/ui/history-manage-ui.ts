@@ -22,6 +22,7 @@ import {
 } from '../history.js';
 import {
     regionGroups, placeGroups, hiddenRows, hiddenAlignKinds, deletedRows, manageHeader, manageCan, matchesQuery, regionName, manageSearchOn,
+    detailOwner, siteKey, siteHead,
     type ManageEnv, type ManageNames, type ManageTab, type RegionRow, type PlaceRow, type RegionGroup, type PlaceGroup,
     type HiddenRow, type HiddenAlignKind, type DeletedRow, type PlaceSort,
 } from '../history-manage.js';
@@ -40,6 +41,7 @@ import { historyOriginPendKey } from './history-kinds-ui.js';
 import { endPend, isPend, pendAttrs, pendRefusalHtml, pendStatusHtml, startPend, type PendRefusal } from './switch-pend.js';
 import { busyButtonHtml, busySpinHtml, runBusy } from './busy.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { PICK_HIDDEN, PICK_DELETED, hiddenPickId, pickedIn, pickBoxHtml, type PickPool } from './history-pick-ui.js';
 
 /**
  * A row's link in text ("Search again", "Map automatically", §5, 5b): its 12 px slot drawn from the start, so
@@ -70,6 +72,9 @@ const PAGE = 200;
 
 type RowNote = { text: string; tone: 'info' | 'error'; link?: ResearchNoteLink };
 
+/** An item of a row's "⋯" (`danger`: a delete, red). */
+type MenuItem = { id: string; label: string; sub: string; danger?: boolean };
+
 interface ManageView {
     tab: ManageTab;
     query: string;
@@ -85,10 +90,14 @@ interface ManageView {
     focusPlace: string | null;
     /** Phone sideways: pace and summary unfolded. */
     stateOpen: boolean;
+    /** spec 171 §1: the list's scroll when a detail opened from it (back restores it). */
+    listScroll: number | null;
+    /** spec 171 §1: the details a detail was opened from ("Whole region ›" of a place's detail); back returns there. */
+    prev: string[];
 }
 
 function freshView(): ManageView {
-    return { tab: 'regions', query: '', detail: null, shown: new Map(), notes: new Map(), busy: new Set(), focusPlace: null, stateOpen: false };
+    return { tab: 'regions', query: '', detail: null, shown: new Map(), notes: new Map(), busy: new Set(), focusPlace: null, stateOpen: false, listScroll: null, prev: [] };
 }
 
 let view: ManageView = freshView();
@@ -191,12 +200,13 @@ export const historyManageMethods = uiModule({
         const reopen = modal.classList.contains('active');
         view = freshView();
         this.resetHistoryDetail();
+        this.historyPickReset();
         if (opts.tab) view.tab = opts.tab;
         if (opts.place) {
             view.tab = 'places';
             view.focusPlace = opts.place;
         }
-        if (opts.region) view.detail = opts.region;
+        if (opts.region) view.detail = opts.region.startsWith('place:') ? siteKey(opts.region.slice('place:'.length)) : opts.region;
         const ctx = this.historyManageContext();
         if (ctx && ctx.payload === undefined) void this.ensureHistoryCache(ctx.researchId).then(() => this.renderHistoryManage());
         // A fresh read whenever it opens with the bridge running (the copy may be older than the research).
@@ -236,6 +246,8 @@ export const historyManageMethods = uiModule({
         this.dialogStack = this.dialogStack.filter(d => d !== HISTORY_MANAGE_DIALOG_ID);
         view = freshView();
         this.resetHistoryDetail();
+        this.historyPickReset();
+        this.historyPickFoot(null);
         this.renderHistorySettingsIfOpen();
     },
 
@@ -298,6 +310,7 @@ export const historyManageMethods = uiModule({
                 : `<p class="hm-state-text">${esc(noBridge ? h.manageNoBridge : h.manageLoading)}</p>`;
             this.renderHistoryManageTabs(null);
             body.innerHTML = '';
+            this.historyPickFoot(d);
             return;
         }
         // Header (§1.2). The kinds box's control keeps the focus across the redraw.
@@ -336,9 +349,12 @@ export const historyManageMethods = uiModule({
         this.renderHistoryManageTabs(rows);
         if (view.detail) {
             this.renderHistoryManageDetail(d, rows);
+            this.historyPickFoot(d);
             return;
         }
-        const scrollTop = body.scrollTop;
+        // Back from a detail: the list's own scroll (spec 171 §1).
+        const scrollTop = view.listScroll ?? body.scrollTop;
+        view.listScroll = null;
         // A row's link keeps its focus across the redraw (its write on its way, §5).
         const linkFocus = activeEl && body.contains(activeEl) && activeEl.matches('.hm-row-link[data-hm][data-key]')
             ? `.hm-row-link[data-hm="${CSS.escape(activeEl.dataset.hm!)}"][data-key="${CSS.escape(activeEl.dataset.key!)}"]` : '';
@@ -351,6 +367,28 @@ export const historyManageMethods = uiModule({
             row?.scrollIntoView({ block: 'center' });
             view.focusPlace = null;
         }
+        this.historyPickFoot(d);
+    },
+
+    /** The detail open in the dialog (null: a tab's list). */
+    historyManageDetailKey(): string | null {
+        return view.detail;
+    },
+
+    /** spec 171 §2: the Hidden (by hand) or Deleted tab's rows the selection is counted over; null: not on that tab. */
+    historyManagePickPool(d: Drawn, key: string): PickPool | null {
+        if (view.detail || !d.payload) return null;
+        const q = view.query;
+        const filtered = q.trim() !== '';
+        if (key === PICK_HIDDEN && view.tab === 'hidden') {
+            const rows = hiddenRows(d.payload, d.env, d.names);
+            return { all: rows.map(r => hiddenPickId(r.hide)), shown: rows.filter(r => matchesQuery(r.search, q)).map(r => hiddenPickId(r.hide)), filtered };
+        }
+        if (key === PICK_DELETED && view.tab === 'deleted') {
+            const rows = deletedRows(d.payload, d.env, d.names);
+            return { all: rows.map(r => r.event), shown: rows.filter(r => matchesQuery(r.search, q)).map(r => r.event), filtered };
+        }
+        return null;
     },
 
     /** Every tab's rows (search applied to the active one only — the counts of the others stay whole). */
@@ -460,13 +498,16 @@ export const historyManageMethods = uiModule({
             }).join('');
         }
         if (view.tab === 'hidden') {
-            const note = `<p class="hm-note">${esc(h.hiddenListNote)}</p>`;
             const canHide = manageCan(d.env, 'hide') || manageCan(d.env, 'hideAll');
+            // spec 171 §2: "Select" beside the note; selecting, the boxes before the rows and "Select all (n)" over them.
+            const note = this.historyManageNoteLine(h.hiddenListNote, this.historyPickButtonHtml(d, PICK_HIDDEN, rows.hidden.length > 0));
+            const picked = pickedIn(PICK_HIDDEN);
             const hand = (): string => {
                 if (!rows.hidden.length) return note + `<p class="hm-empty">${esc(h.hiddenEmpty)}</p>`;
                 const items = rows.hidden.map((r, i) => ({ r, i })).filter(x => matchesQuery(x.r.search, q));
                 if (!items.length) return note + none;
-                return note + `<div class="hm-rows">${page('hidden', items.map(({ r, i }) => this.historyManageHiddenRow(r, i, canHide)))}</div>`;
+                return note + this.historyPickHeadHtml(d, PICK_HIDDEN)
+                    + `<div class="hm-rows">${page('hidden', items.map(({ r, i }) => this.historyManageHiddenRow(r, i, canHide, picked)))}</div>`;
             };
             // spec 035: events hidden by aligning go first, by kind; then the hidings by hand as before.
             if (!rows.alignHidden.length && !d.features.includes(HISTORY_ALIGN_FEATURE)) return hand();
@@ -480,11 +521,13 @@ export const historyManageMethods = uiModule({
             return align + `<section class="hm-group hm-hand-group" data-group="hand"><div class="hm-group-head"><h3 class="hm-group-title">${esc(h.hiddenHandGroup)}</h3></div>`
                 + hand() + '</section>';
         }
-        const note = `<p class="hm-note">${esc(h.deletedNote)}</p>`;
+        const note = this.historyManageNoteLine(h.deletedNote, this.historyPickButtonHtml(d, PICK_DELETED, rows.deleted.length > 0));
         const items = rows.deleted.filter(r => matchesQuery(r.search, q));
         if (!items.length) return note + none;
         const canRestore = manageCan(d.env, 'delete');
-        return note + `<div class="hm-rows">${page('deleted', items.map(r => this.historyManageDeletedRow(r, canRestore)))}</div>`;
+        const picked = pickedIn(PICK_DELETED);
+        return note + this.historyPickHeadHtml(d, PICK_DELETED)
+            + `<div class="hm-rows">${page('deleted', items.map(r => this.historyManageDeletedRow(r, canRestore, picked)))}</div>`;
     },
 
     historyManageRegionRow(r: RegionRow, plain: boolean): string {
@@ -518,12 +561,14 @@ export const historyManageMethods = uiModule({
     },
 
     /** The "⋯" items a region row has. */
-    historyManageRegionActions(r: RegionRow): { id: string; label: string; sub: string }[] {
+    historyManageRegionActions(r: RegionRow): MenuItem[] {
         const h = strings.history;
-        const out: { id: string; label: string; sub: string }[] = [];
+        const out: MenuItem[] = [];
         if (r.actions.includes('first')) out.push({ id: 'first', label: h.findFirst, sub: h.findFirstSub });
         if (r.actions.includes('hideAll')) out.push({ id: 'hideAll', label: h.hideAllMenu, sub: h.hideAllSub });
         if (r.actions.includes('skip')) out.push({ id: 'skip', label: h.skipRegionMenu, sub: h.skipRegionSub });
+        // spec 171 §2: always confirmed with its count.
+        if (r.actions.includes('deleteAll')) out.push({ id: 'deleteAll', label: h.deleteAllRegion, sub: h.deleteAllRegionHint, danger: true });
         return out;
     },
 
@@ -544,7 +589,9 @@ export const historyManageMethods = uiModule({
         const name = r.under
             ? `<span class="hm-p-name" title="${esc(r.name)}"><span class="hm-p-under" aria-hidden="true">↳</span>${esc(r.under.name)}<span class="sr-only">, ${esc(r.name)}</span></span>`
             : `<span class="hm-p-name">${esc(r.name)}</span>`;
-        return `<div class="hm-row hm-place${r.dim ? ' is-dim' : ''}${r.under ? ' is-under' : ''}" data-place="${esc(r.key)}" data-group="${esc(group)}">`
+        // spec 171 §1: the row opens the place's detail (a click outside its buttons and links, Enter).
+        const open = r.open ? ` data-hm="openSite" data-key="${esc(r.key)}" tabindex="0" role="button" aria-label="${esc(r.name)}"` : '';
+        return `<div class="hm-row hm-place${r.dim ? ' is-dim' : ''}${r.under ? ' is-under' : ''}${r.open ? ' is-open' : ''}" data-place="${esc(r.key)}" data-group="${esc(group)}"${open}>`
             + `<div class="hm-p-main">${name}`
             + (r.meta ? `<span class="hm-p-meta">${esc(r.meta)}</span>` : '')
             + (group === 'unassigned' && !r.meta && r.persons ? `<span class="hm-p-meta">${esc(h.placePersons(r.persons))}</span>` : '')
@@ -558,18 +605,20 @@ export const historyManageMethods = uiModule({
             + (find ? `<button type="button" class="link hm-row-link" data-hm="find" data-key="${esc(r.key)}">${esc(h.placeFind)}</button>` : '')
             + this.historyManageHousesLink(r)
             + (actions.length ? `<button type="button" class="hm-dots" data-hm="menu" data-kind="place" data-key="${esc(r.key)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(h.more)}"${rowBusyAttrs(busy)}>${rowDotsInner(busy)}</button>` : '')
+            + (r.open ? '<span class="hm-chev" aria-hidden="true">›</span>' : '')
             + '</div>'
             + (note ? this.historyManageNote(`place:${r.key}`, note) : '');
     },
 
     /** A place's "⋯" items (R5 / R6 only once their flows are there). */
-    historyManagePlaceActions(r: PlaceRow): { id: string; label: string; sub: string }[] {
+    historyManagePlaceActions(r: PlaceRow): MenuItem[] {
         const h = strings.history;
-        const out: { id: string; label: string; sub: string }[] = [];
+        const out: MenuItem[] = [];
         if (r.actions.includes('changeRegion') && this.historyManagePlaceHook('assign')) out.push({ id: 'assign', label: h.changeRegion, sub: '' });
         if (r.actions.includes('placeFind') && this.historyManagePlaceHook('find')) out.push({ id: 'find', label: h.placeFind, sub: '' });
         if (r.actions.includes('skip')) out.push({ id: 'skipPlace', label: h.skipPlaceMenu, sub: '' });
         if (r.actions.includes('openInPlaces')) out.push({ id: 'openInPlaces', label: `${h.openInPlaces} ›`, sub: '' });
+        if (r.actions.includes('deleteAll')) out.push({ id: 'deleteAllPlace', label: h.deleteAllPlace, sub: h.deleteAllPlaceHint, danger: true });
         return out;
     },
 
@@ -583,12 +632,21 @@ export const historyManageMethods = uiModule({
         return typeof fn === 'function' ? (key: string) => (fn as (k: string) => void).call(this, key) : null;
     },
 
-    historyManageHiddenRow(r: HiddenRow, index: number, canShow: boolean): string {
+    /** A tab's note with "Select" beside it (spec 171 §2; without it the note alone). */
+    historyManageNoteLine(text: string, pickBtn: string): string {
+        const note = `<p class="hm-note">${esc(text)}</p>`;
+        return pickBtn ? `<div class="hm-note-line">${note}${pickBtn}</div>` : note;
+    },
+
+    historyManageHiddenRow(r: HiddenRow, index: number, canShow: boolean, picked: ReadonlySet<string> | null = null): string {
         const h = strings.history;
-        return `<div class="hm-row hm-hidden${r.region ? ' is-region' : ''}" data-index="${index}">`
+        const pid = hiddenPickId(r.hide);
+        const on = !!picked?.has(pid);
+        return `<div class="hm-row hm-hidden${r.region ? ' is-region' : ''}${on ? ' is-picked' : ''}" data-index="${index}" data-pick-id="${esc(pid)}">`
+            + (picked ? pickBoxHtml(pid, on) : '')
             + `<span class="hm-h-year">${esc(r.year)}</span>`
             + `<span class="hm-h-main"><span class="hm-h-text"${langAttr(r.textLang)}>${esc(r.text)}</span><span class="hm-h-meta">${esc(r.meta)}</span></span>`
-            + (canShow ? `<button type="button" class="link hm-h-act" data-hm="restoreHidden" data-index="${index}">${esc(r.region ? h.showAgain : h.restore)}</button>` : '')
+            + (canShow && !picked ? `<button type="button" class="link hm-h-act" data-hm="restoreHidden" data-index="${index}">${esc(r.region ? h.showAgain : h.restore)}</button>` : '')
             + '</div>';
     },
 
@@ -610,13 +668,15 @@ export const historyManageMethods = uiModule({
         return strings.history.kinds[kind].toLocaleLowerCase();
     },
 
-    historyManageDeletedRow(r: DeletedRow, canRestore: boolean): string {
+    historyManageDeletedRow(r: DeletedRow, canRestore: boolean, picked: ReadonlySet<string> | null = null): string {
         const h = strings.history;
         const note = view.notes.get(`deleted:${r.event}`);
-        return `<div class="hm-row hm-hidden hm-deleted" data-event="${esc(r.event)}">`
+        const on = !!picked?.has(r.event);
+        return `<div class="hm-row hm-hidden hm-deleted${on ? ' is-picked' : ''}" data-event="${esc(r.event)}" data-pick-id="${esc(r.event)}">`
+            + (picked ? pickBoxHtml(r.event, on) : '')
             + `<span class="hm-h-year">${esc(r.year)}</span>`
             + `<span class="hm-h-main"><span class="hm-h-text"${langAttr(r.textLang)}>${esc(r.text)}</span><span class="hm-h-meta">${esc(r.meta)}</span></span>`
-            + (canRestore ? `<button type="button" class="link hm-h-act" data-hm="restoreDeleted" data-key="${esc(r.event)}"${rowBusyAttrs(view.busy.has(`deleted:${r.event}`))}>${esc(h.restoreDeleted)}`
+            + (canRestore && !picked ? `<button type="button" class="link hm-h-act" data-hm="restoreDeleted" data-key="${esc(r.event)}"${rowBusyAttrs(view.busy.has(`deleted:${r.event}`))}>${esc(h.restoreDeleted)}`
                 + `<span class="busy-slot is-later" aria-hidden="true">${view.busy.has(`deleted:${r.event}`) ? busySpinHtml(12) : ''}</span></button>` : '')
             + '</div>'
             + (note ? this.historyManageNote(`deleted:${r.event}`, note) : '');
@@ -646,6 +706,8 @@ export const historyManageMethods = uiModule({
         const caret = active instanceof HTMLInputElement && active.type === 'search' ? [active.selectionStart, active.selectionEnd] as const : null;
         const scrollTop = same ? body.scrollTop : 0;
 
+        const site = detailOwner(key).kind === 'site';
+        const head0 = site ? this.historyManageSiteHead(d, rows, key) : null;
         const row = rows.regions.flatMap(g => g.rows).find(r => r.key === key);
         const owner = row?.kind ?? (key === 'local' ? 'local' : key.startsWith('place:') ? 'place' : 'region');
         const title = row?.name ?? regionName({ id: key }, lang());
@@ -664,11 +726,13 @@ export const historyManageMethods = uiModule({
             : '';
         const note = view.notes.get(key);
         const fill = this.historyManageDetailFill(d, key);
+        // spec 171 §2: "Select" beside the title (the detail has events and hiding goes).
+        const pickBtn = this.historyPickButtonHtml(d, key, this.historyDetailRows(d, key).length > 0);
         body.innerHTML = `<div class="hm-detail" data-key="${esc(key)}">`
-            + '<div class="hm-detail-head"><div class="hm-detail-line">'
+            + (head0 ?? ('<div class="hm-detail-head"><div class="hm-detail-line">'
             + `<h3 class="hm-detail-title" tabindex="-1" data-hfocus="title">${mark}<span class="hm-detail-name">${esc(title)}</span>`
-            + (head.sub ? ` <span class="hm-detail-sub">${esc(head.sub)}</span>` : '') + '</h3>' + dots + '</div>'
-            + (state || again ? `<p class="hm-detail-state">${esc(state)}${again}</p>` : '')
+            + (head.sub ? ` <span class="hm-detail-sub">${esc(head.sub)}</span>` : '') + '</h3>' + pickBtn + dots + '</div>'
+            + (state || again ? `<p class="hm-detail-state">${esc(state)}${again}</p>` : '')))
             + (fill ? `<p class="hm-detail-fill">${fill}</p>` : '')
             + (note ? `<p class="hm-detail-note is-${note.tone}" role="status">${esc(note.text)}</p>` : '')
             + '</div><div class="hm-detail-body"></div></div>';
@@ -682,15 +746,50 @@ export const historyManageMethods = uiModule({
         }
     },
 
+    /**
+     * The head of a place's detail (spec 171 §1, without its closing `</div>`'s siblings): the tree's spelling and "place",
+     * Select and the place's "⋯"; its regions with years, people and events; "▲ Local history and surroundings: {state} ·
+     * {area}" with "Search again in the research" where it goes (an older research too).
+     */
+    historyManageSiteHead(d: Drawn, rows: TabRows, key: string): string {
+        const h = strings.history;
+        const placeKeyOf = key.slice('site:'.length);
+        const sh = siteHead(d.payload!, d.env, d.names, key);
+        const prow = rows.places.flatMap(g => g.rows).find(r => r.key === placeKeyOf);
+        const busy = view.busy.has(`place:${placeKeyOf}`);
+        const dots = prow && this.historyManagePlaceActions(prow).length
+            ? `<button type="button" class="hm-dots hm-detail-dots" data-hm="menu" data-kind="place" data-key="${esc(placeKeyOf)}" aria-haspopup="menu" aria-expanded="false"`
+                + ` aria-label="${esc(h.more)}" data-hfocus="dots"${rowBusyAttrs(busy)}>${rowDotsInner(busy)}</button>` : '';
+        const has = this.historyDetailRows(d, key).length > 0;
+        const again = this.historyPlaceSearchAgainShown(placeKeyOf)
+            ? `<button type="button" class="link hm-detail-again" data-hm="placeAgain" data-key="${esc(placeKeyOf)}" data-hfocus="placeAgain">${esc(h.placeSearchAgain)}</button>`
+            : '';
+        const own = [sh.own, sh.area].filter(Boolean).map(esc).join(' · ');
+        const ownLine = own || again
+            ? `<p class="hm-detail-state hm-detail-place"><span class="hm-mark is-place" aria-hidden="true">▲</span> ${own}${own && again ? ' · ' : ''}${again}</p>` : '';
+        return '<div class="hm-detail-head"><div class="hm-detail-line">'
+            + `<h3 class="hm-detail-title" tabindex="-1" data-hfocus="title"><span class="hm-detail-name">${esc(sh.name)}</span> <span class="hm-detail-sub">${esc(h.siteSub)}</span></h3>`
+            + this.historyPickButtonHtml(d, key, has) + dots + '</div>'
+            + (sh.meta ? `<p class="hm-detail-state">${esc(sh.meta)}</p>` : '')
+            + ownLine;
+    },
+
     /** spec 035: the detail's "searching kinds" line (a region's or a place's `kindsFill`). */
     historyManageDetailFill(d: Drawn, key: string): string {
-        const fill = key.startsWith('place:') ? d.payload?.places[key.slice('place:'.length)]?.kindsFill : d.payload?.regions?.[key]?.kindsFill;
+        const placeOf = key.startsWith('place:') ? key.slice('place:'.length) : key.startsWith('site:') ? key.slice('site:'.length) : '';
+        const fill = placeOf ? d.payload?.places[placeOf]?.kindsFill : d.payload?.regions?.[key]?.kindsFill;
         return kindsFillHtml(fill, 'hm-detail-fill-line');
     },
 
     /** Open a row's detail (a click on the row). */
     openHistoryManageDetail(key: string): void {
-        view.detail = key;
+        // spec 171 §1: a place's own history ("X and surroundings", old links) opens the place's detail.
+        const to = key.startsWith('place:') ? siteKey(key.slice('place:'.length)) : key;
+        if (view.detail === to) return;
+        if (view.detail) view.prev.push(view.detail);
+        else view.listScroll = document.getElementById('history-manage-body')?.scrollTop ?? null;
+        view.detail = to;
+        this.historyPickReset();
         this.renderHistoryManage();
         document.querySelector<HTMLElement>(`#${HISTORY_MANAGE_DIALOG_ID} .hm-detail-title`)?.focus({ preventScroll: true });
     },
@@ -700,6 +799,9 @@ export const historyManageMethods = uiModule({
      * tablet or a phone it leaves a detail first.
      */
     historyManageEscape(): void {
+        // Selecting: Escape ends the selection first.
+        const scope = view.detail ?? (view.tab === 'hidden' ? PICK_HIDDEN : view.tab === 'deleted' ? PICK_DELETED : '');
+        if (scope && pickedIn(scope)) { this.historyPickToggle(scope); return; }
         if (view.detail && !media(MQ_DESKTOP)) this.closeHistoryManageDetail();
         else this.closeHistoryManage();
     },
@@ -707,9 +809,24 @@ export const historyManageMethods = uiModule({
     /** "‹ History of places": back to the list, its row focused. */
     closeHistoryManageDetail(): void {
         const key = view.detail;
+        this.historyPickReset();
+        // A detail opened from another one ("Whole region ›" of a place's detail): back there.
+        const prev = view.prev.pop();
+        if (prev) {
+            view.detail = prev;
+            this.renderHistoryManage();
+            document.querySelector<HTMLElement>(`#${HISTORY_MANAGE_DIALOG_ID} .hm-detail-title`)?.focus({ preventScroll: true });
+            return;
+        }
         view.detail = null;
         this.renderHistoryManage();
-        if (key) document.querySelector<HTMLElement>(`#history-manage-body [data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+        if (!key) return;
+        // A place's detail: back to its row (Places, or "X and surroundings" under Without region).
+        const owner = detailOwner(key);
+        const sel = owner.kind === 'site'
+            ? `[data-place="${CSS.escape(owner.id)}"][data-hm="openSite"], [data-key="${CSS.escape(`place:${owner.id}`)}"]`
+            : `[data-key="${CSS.escape(key)}"]`;
+        document.querySelector<HTMLElement>(`#history-manage-body ${sel.split(', ').join(', #history-manage-body ')}`)?.focus({ preventScroll: true });
     },
 
     // ─── Events of the dialog (wired once) ────────────────────────────────
@@ -758,6 +875,8 @@ export const historyManageMethods = uiModule({
         });
         modal.addEventListener('click', (e) => this.historyManageClick(e));
         modal.addEventListener('change', (e) => {
+            const box = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pick]');
+            if (box) { this.historyPickBox(box); return; }
             const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-hm="sort"]');
             if (!sel) return;
             SettingsManager.setHistoryPlacesSort(sel.value === 'alpha' ? 'alpha' : 'persons');
@@ -769,6 +888,9 @@ export const historyManageMethods = uiModule({
             if (row.matches?.('.hm-region[data-hm="open"]')) {
                 e.preventDefault();
                 this.openHistoryManageDetail(row.dataset.key ?? '');
+            } else if (row.matches?.('.hm-place[data-hm="openSite"]')) {
+                e.preventDefault();
+                this.openHistoryManageDetail(siteKey(row.dataset.key ?? ''));
             }
         });
     },
@@ -798,6 +920,7 @@ export const historyManageMethods = uiModule({
     historyManageTab(tab: ManageTab): void {
         if (view.tab === tab) return;
         view.tab = tab;
+        this.historyPickReset();
         view.shown.clear();
         this.renderHistoryManage();
     },
@@ -805,6 +928,8 @@ export const historyManageMethods = uiModule({
     /** One click handler for the dialog's buttons and rows. */
     historyManageClick(e: MouseEvent): void {
         const t = e.target as HTMLElement;
+        // spec 171 §2: selecting, a click on a row flips its box.
+        if (this.historyPickRowClick(e)) return;
         const el = t.closest<HTMLElement>('[data-hm]');
         if (!el || !(e.currentTarget as HTMLElement).contains(el)) return;
         // A row's write on its way: its button and "⋯" wait (drawn locked, focus kept).
@@ -816,7 +941,13 @@ export const historyManageMethods = uiModule({
                 if (t.closest('button, a, select')) return;
                 this.openHistoryManageDetail(key);
                 return;
+            case 'openSite':
+                if (t.closest('button, a, select, input, label')) return;
+                this.openHistoryManageDetail(siteKey(key));
+                return;
             case 'back': this.closeHistoryManageDetail(); return;
+            case 'pick': this.historyPickToggle(key); return;
+            case 'pf': this.historyPickAction(el.dataset.pf ?? '', el); return;
             case 'enable': this.historyEnableSearch(); return;
             case 'readAgain': {
                 const d = this.historyManageDrawn();
@@ -866,7 +997,7 @@ export const historyManageMethods = uiModule({
         if (!d?.payload) return;
         const rows = this.historyManageRows(d);
         let head = '';
-        let items: { id: string; label: string; sub: string }[] = [];
+        let items: MenuItem[] = [];
         if (kind === 'region') {
             const r = rows.regions.flatMap(g => g.rows).find(x => x.key === key);
             if (!r) return;
@@ -875,15 +1006,18 @@ export const historyManageMethods = uiModule({
         } else {
             // A place can be listed in several groups (a suggestion and All places): take the button's own row.
             const group = anchor.closest<HTMLElement>('.hm-place[data-group]')?.dataset.group;
-            const r = rows.places.find(g => g.key === group)?.rows.find(x => x.key === key);
+            // The place's detail (spec 171 §1): its row wherever it is listed.
+            const r = rows.places.find(g => g.key === group)?.rows.find(x => x.key === key)
+                ?? rows.places.flatMap(g => g.rows).find(x => x.key === key);
             if (!r) return;
             head = [r.name, r.meta].filter(Boolean).join(' · ');
             items = this.historyManagePlaceActions(r);
         }
         if (!items.length) return;
         const run = (id: string): void => this.historyManageRowAction(id, key);
-        const item = (cls: string, it: { id: string; label: string; sub: string }): string =>
-            `<button type="button" role="menuitem" class="${cls}" data-scope="${esc(it.id)}">`
+        const item = (cls: string, it: MenuItem): string =>
+            (it.danger ? '<div class="hd-menu-sep" role="separator"></div>' : '')
+            + `<button type="button" role="menuitem" class="${cls}${it.danger ? ' is-danger' : ''}" data-scope="${esc(it.id)}">`
             + `<span class="pm-lifeline-hmenu-label">${esc(it.label)}</span>${it.sub ? `<span class="pm-lifeline-hmenu-hint">${esc(it.sub)}</span>` : ''}</button>`;
         if (media(MQ_MOBILE)) {
             const sheet = this.showLifelineHistorySheet('hm-menu-sheet', 'menu', head,
@@ -936,6 +1070,8 @@ export const historyManageMethods = uiModule({
             case 'assign': this.historyManagePlaceHook('assign')?.(key); return;
             case 'find': this.historyManagePlaceHook('find')?.(key); return;
             case 'openInPlaces': this.historyManageOpenInPlaces(key); return;
+            case 'deleteAll': void this.historyDeleteAllRegion(key); return;
+            case 'deleteAllPlace': void this.historyDeleteAllPlace(key); return;
             default: return;
         }
     },

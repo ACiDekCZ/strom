@@ -583,6 +583,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         showPicked: 'Pokaż ponownie wybrane',
         pickNoBridge: 'Badanie teraz nie działa: ukrycie zostanie zapisane, gdy zacznie działać (na razie tylko w tej przeglądarce). Usuwanie wymaga działającego badania.',
         pickOlder: 'Ta wersja badania nie usuwa zbiorczo: wybrane można ukryć, usuwa się pojedynczo w ⋯ wydarzenia.',
+        hiddenNTree: (n: number) => `Ukryto w tym drzewie: ${nPl(n, 'wydarzenie', 'wydarzenia', 'wydarzeń')}.`,
+        hiddenNPlace: (n: number, m: string) => `Ukryto przy miejscu ${m}: ${nPl(n, 'wydarzenie', 'wydarzenia', 'wydarzeń')}.`,
         // spec 171 §3: the tasks of history in the research's queue.
         taskTitle: 'Otwórz w Kolejce badania',
         taskPos: (n: number) => `W kolejce · ${n}. w kolejności`,
