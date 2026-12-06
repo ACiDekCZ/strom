@@ -325,13 +325,13 @@ describe('merging a research version item by item', () => {
         expect(said.persons[HOSTIVIT].photoSource).toEqual(previous.persons[HOSTIVIT].photoSource);
     });
 
-    it('a crop: a version with the mark and not one crop (the research has had none yet) takes none away', () => {
+    it('a crop: a version with the mark and not one crop is a research that keeps none (D1: the mark only after a send with crops), the last one taken away stays away', () => {
         const previous = family();
         const next: StromData = structuredClone(previous);
         for (const p of Object.values(next.persons)) delete p.photoSource;
         const out = carryOverMedia({ ...next, appRecordsIn: { crops: true } }, previous).data;
-        expect(out.persons[SVATOBOR].photoSource).toEqual(previous.persons[SVATOBOR].photoSource);
-        expect(out.persons[DOBROMILA].photoSource).toEqual(previous.persons[DOBROMILA].photoSource);
+        expect(out.persons[SVATOBOR].photoSource).toBeUndefined();
+        expect(out.persons[DOBROMILA].photoSource).toBeUndefined();
     });
 });
 

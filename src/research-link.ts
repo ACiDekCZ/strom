@@ -3049,10 +3049,10 @@ export function researchMediaKeys(data: StromData): string[] {
  * Returns a new object; neither input is changed.
  */
 export function carryOverMedia(next: StromData, previous: StromData, base?: ReadonlySet<string> | null): MediaCarryOver {
-    // The research's word on the crops (`_STROM_CROPS Y`, spec 168 U3) once it holds any: a file with the
-    // mark and not one crop is a research that has not had the app's crops yet (it marks every file the gate
-    // lets through), so the tree's own stay.
-    const cropsSaid = !!next.appRecordsIn?.crops && Object.values(next.persons ?? {}).some(p => !!p?.photoSource);
+    // The research's word on the crops (`_STROM_CROPS Y`, spec 168 U3): it marks a file only once a send
+    // of the app said it carries them (D1), so a file with the mark and not one crop is a research that
+    // keeps none: the last crop taken away elsewhere stays away here.
+    const cropsSaid = !!next.appRecordsIn?.crops;
     let lost = 0;
     let carried = 0;
     /**
