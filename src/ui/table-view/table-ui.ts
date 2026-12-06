@@ -61,6 +61,7 @@ import { createBar, createStatus, createWindowButton, fitBarRow, updateAgentNote
 import { JumpHistory, jumpTargetCell, type JumpStep } from './table-jump.js';
 import { PIN_MAX, TablePins, pinRanks, pinSvg } from './table-pins.js';
 import { createNotice, showNotice } from './table-notice.js';
+import { onResearchCameUp } from '../research-came-up.js';
 import {
     applyScopeCells, legacyScopeSelection, outsideScope, scopeCounts, scopeRows, selectionScopeKey, tableScopeNow, tableScopeOf, type TableScope,
 } from './table-scope.js';
@@ -212,6 +213,14 @@ let filterSheet: { sheet: FilterSheet; overlay: HTMLElement } | null = null;
 let panel: { panel: ColumnPanel; overlay: HTMLElement | null } | null = null;
 
 let model: TableModel | null = null;
+
+// Spec 172 §2/§9: switched on from the mark, the research's columns and the status line take in the running research.
+onResearchCameUp(function () {
+    this.redrawTableNow();
+});
+
+/** The status line's mark "Research off" (spec 172 §9) and its tree. */
+let researchBadge: { tree: string; slot: HTMLElement } | null = null;
 
 /** The rows shown: filtered and sorted, or kept in place after a change (§10.3) with those that no longer pass. */
 interface ShownRows extends FilterResult {
@@ -874,6 +883,16 @@ export const tableMethods = uiModule({
         }, Math.max(0, ms) + 20);
     },
 
+    /**
+     * The mark "Research off" of the status line (spec 172 §9): one slot per tree, kept between draws (it redraws
+     * itself on each answer of the bridge; its focus and reserved place stay).
+     */
+    tableResearchBadge(tree: string): HTMLElement | null {
+        if (!tree) return null;
+        if (researchBadge?.tree !== tree) researchBadge = { tree, slot: this.researchLiveBadgeSlot(tree, strings.table.res.offWhy) };
+        return researchBadge.slot;
+    },
+
     /** When the research's state the cells show was taken (§16.2 "Research: as of …"): the tree's last load from it. */
     tableResearchWhen(tree: string): string {
         const at = Date.parse(TreeManager.getTreeMetadata(tree as TreeId)?.research?.syncedAt ?? '');
@@ -1289,7 +1308,8 @@ export const tableMethods = uiModule({
             groups && grouping ? { n: groups.length, distinct: persons && multiValued(grouping.by) && hasRepeats(groups, shownRows.length) ? shownRows.length : null } : null);
         const researchShown = !!research && display.columns.some(c => c.group === 'research');
         updateResearchStatus(mounted.status, !research || !researchShown ? null
-            : research.input.live ? { live: true, followed: !!research.input.followed } : { live: false, when: this.tableResearchWhen(tree) });
+            : research.input.live ? { live: true, followed: !!research.input.followed }
+            : { live: false, when: this.tableResearchWhen(tree), badge: this.tableResearchBadge(tree) });
         mounted.unionsButton = unionsButton;
         const openView = openViewOf(state, type, data.tableViews);
         const treeCounts = rowCounts(m);

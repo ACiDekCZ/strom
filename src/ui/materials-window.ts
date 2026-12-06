@@ -879,7 +879,6 @@ export const materialsWindowMethods = uiModule({
         if (!el || !ctx) return;
         const m = strings.materials;
         const rec = cachedMaterials(w.treeId);
-        const start = this.researchStartUrl() ? `<button type="button" class="link-button materials-start" data-mw="start">${this.researchSyncActionLabel('startResearch', strings.sync.startResearch)}</button>` : '';
         let html = '';
         let state = 'live';
         if (w.model === 'app') {
@@ -895,8 +894,9 @@ export const materialsWindowMethods = uiModule({
         }
         if (rec && !ctx.caps.bridgeUp) {
             state = 'stale';
-            // What can be edited now: the tree's files (written with the tree), not the material outside it (spec 102 §12a).
-            html = `<span>${esc(m.staleEdit(materialStaleTime(rec.list.fetchedAt || Date.now())))}</span>${start}`;
+            // What can be edited now: the tree's files (written with the tree), spec 102 §12a. The research's
+            // state and switching it on are the header's mark (spec 172 §9), not this strip.
+            html = `<span>${esc(m.staleAsOfEdit(materialStaleTime(rec.list.fetchedAt || Date.now())))}</span>`;
         } else if (w.loadError && ctx.caps.bridgeUp) {
             state = 'error';
             html = `<span>${esc(materialErrorText(w.loadError, ctx.agent))}</span><button type="button" class="link-button materials-start" data-mw="retry">${esc(m.retry)}</button>`;
@@ -989,8 +989,8 @@ export const materialsWindowMethods = uiModule({
             html = `${head}<div class="mw-skel-row">${square.repeat(5)}</div>${head}${head}`;
         } else if (!rec && !ctx.caps.bridgeUp) {
             kind = 'nocache';
-            const start = this.researchStartUrl() ? `<button type="button" class="primary btn-sm" data-mw="start">${this.researchSyncActionLabel('startResearch', strings.sync.startResearch)}</button>` : '';
-            html = `<p>${esc(m.loadWhenRunning)}</p>${start}`;
+            // What waits; switching the research on is the header's mark (spec 172 §9).
+            html = `<p>${esc(m.loadWhenRunning)}</p>`;
         } else if (rec && w.groups.length === 0) {
             kind = 'nomatch';
             html = `<p>${esc(m.noMatch)}</p>${activeFilterCount(w.filters) || w.filters.query ? `<button type="button" class="link-button" data-mw="clear">${esc(m.clearFilters)}</button>` : ''}`;
@@ -2689,7 +2689,6 @@ export const materialsWindowMethods = uiModule({
                     if (item) this.mwRun('restore', [item], {});
                     return;
                 }
-                case 'start': this.researchSyncAction('startResearch'); return;
                 case 'retry': w.loadError = null; void this.mwLoad(); this.mwRebuild(); return;
                 case 'clear': this.mwClearFilters(); this.mwFiltersChanged(); return;
                 case 'thumbs-pause': materialThumbs().pause(); return;

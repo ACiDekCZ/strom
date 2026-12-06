@@ -245,7 +245,7 @@ test.describe('Who decides hypotheses: Research for this tree', () => {
         await expect(page.locator('#research-hypos-retry')).toBeVisible();
     });
 
-    test('without the bridge the choice rests with the sentence', async ({ page }) => {
+    test('without the bridge the choice rests, the dialog mark says why', async ({ page }) => {
         const bridge = await settingsSetup(page, { hypotheses: { decide: 'agent', writes: [] } });
         bridge.down = true;
         await poll(page);
@@ -253,7 +253,9 @@ test.describe('Who decides hypotheses: Research for this tree', () => {
         await expect(choice(page, 'agent')).toBeChecked();
         await expect(choice(page, 'agent')).toBeDisabled();
         await expect(choice(page, 'person')).toBeDisabled();
-        await expect(hyposNote(page)).toHaveText("The research isn't running. This can be changed once it runs.");
+        // Spec 172 §9: no sentence of its own; the dialog's mark after its title says the research is off.
+        await expect(page.locator('#research-tree-settings-modal')).not.toContainText("isn't running");
+        await expect(page.locator('#research-tree-settings-modal .research-title-row > .research-live--badge')).toContainText('Research off');
     });
 
     test('an unknown value reads as the user decides, nothing written', async ({ page }) => {

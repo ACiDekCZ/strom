@@ -1161,6 +1161,20 @@
            one line at the end of the toolbar's results. */
         .person-picker-resnote:has(> .research-live--badge) { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; }
         .person-picker-list > .person-picker-resoff { padding: 6px 12px 8px; }
+        /* Materials, images from the research, surname variants (spec 172 §9): the mark after the window's counts and
+           in the person's section head, after the Sources title (modal header rule), after the suggestions' heading. */
+        .mw-titles > .research-live--badge { flex: none; margin-left: 8px; }
+        .materials-head > .research-live--badge { flex: none; margin-left: 0; }
+        .ss-head > .research-live--badge { margin-left: 8px; }
+        @media (max-width: 640px) {
+            .mw-titles > .research-live--badge { order: 3; margin-left: 0; }
+        }
+        /* Table, the tree's research settings, tree fixes (spec 172 §9): the mark before the status line's muted time
+           (the time gives way with "…"), after the settings' title. */
+        .tv-status-res.has-badge { display: inline-flex; align-items: center; gap: 6px; }
+        .tv-status-res.has-badge > .research-live--badge { flex: none; flex-wrap: nowrap; }
+        .tv-status-res-when { color: var(--text-faint); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .research-title-row > .research-live--badge { margin-left: 10px; }
         @media (max-width: 640px) {
             .modal-header > .research-live--badge { order: 5; flex: 1 0 100%; margin: 0; }
         }

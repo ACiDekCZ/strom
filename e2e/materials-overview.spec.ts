@@ -411,7 +411,9 @@ test.describe('Materials window: the research not running', () => {
         await openWindow(page);
         await expect(win(page)).toHaveAttribute('data-state', 'stale');
         // What can be edited now (spec 102 §12a): the tree's files, not the material outside it.
-        await expect(win(page).locator('.mw-status')).toContainText('The research is not running · as of');
+        // Spec 172 §9: the time and what can be edited; the research's state is the header's mark.
+        await expect(win(page).locator('.mw-status')).toContainText('Status as of');
+        await expect(win(page).locator('.mw-titles > .research-live--badge .rs-mark')).toContainText('Research off');
         await expect(win(page).locator('.mw-status')).toContainText('Titles and links of files in the tree can be edited');
         // The first group (the batch) is open, the single files closed.
         await expect(tiles(page)).toHaveCount(1);

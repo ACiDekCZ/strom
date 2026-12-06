@@ -24,6 +24,8 @@ import { researchDevice, researchHere } from './research-ui.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { uiModule } from './module.js';
+import { onResearchCameUp } from './research-came-up.js';
+import { DataManager } from '../data.js';
 
 export const FIXES_DIALOG_ID = 'research-fixes-modal';
 
@@ -62,6 +64,11 @@ function shortDate(iso: string | undefined, lang: string): string {
 function openedIds(rid: string): Set<string> {
     return opened.get(rid)?.ids ?? new Set<string>();
 }
+
+// Spec 172 §2/§9: switched on from the dialog's mark, its rows take their actions again (the list as read stays).
+onResearchCameUp(function () {
+    if (document.getElementById(FIXES_DIALOG_ID)) this.renderResearchFixesList();
+});
 
 export const researchFixesMethods = uiModule({
     /** At startup: read the list whenever a research that gives it says its state. */
@@ -181,6 +188,7 @@ export const researchFixesMethods = uiModule({
             <div class="modal modal--sm research-fixes-modal" role="dialog" data-dialog-kind="info" aria-modal="true" aria-labelledby="research-fixes-title">
                 <div class="modal-header">
                     <h2 id="research-fixes-title">${esc(f.title)}</h2>
+                    ${this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', f.offWhy)}
                     <button type="button" class="close-btn" id="research-fixes-close-x" aria-label="${esc(strings.buttons.close)}">&times;</button>
                 </div>
                 <p class="research-fixes-intro">${esc(f.intro)}</p>
@@ -194,6 +202,8 @@ export const researchFixesMethods = uiModule({
         this.clearDialogStack();
         this.pushDialog(FIXES_DIALOG_ID);
         const close = (): void => this.closeResearchFixesDialog();
+        // The research switched off or on with the dialog open (its mark changed): the rows' actions follow.
+        overlay.addEventListener('researchbadgechange', () => this.renderResearchFixesList());
         overlay.onclick = (e) => {
             if (e.target === overlay) { close(); return; }
             const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-fix-act]');
@@ -223,10 +233,12 @@ export const researchFixesMethods = uiModule({
         const f = strings.research.fixes;
         const lang = getCurrentLanguage();
         const rows = fixRows(now.reply, openedIds(rid));
+        // The research off on this computer (spec 172 §9): the list from its last answer, without its actions.
+        const off = researchHere() && !this.researchBridgeUp(rid);
         const hadFocus = (document.activeElement as HTMLElement | null)?.closest('[data-fix]')?.getAttribute('data-fix') ?? null;
         const empty = fixesEmpty(now.reply) ? `<p class="research-fixes-empty">${esc(f.empty)}</p>` : '';
         body.innerHTML = empty + (rows.length
-            ? `<ul class="research-fixes-list">${rows.map(row => this.researchFixRowHtml(row, lang)).join('')}</ul>` : '');
+            ? `<ul class="research-fixes-list">${rows.map(row => this.researchFixRowHtml(row, lang, off)).join('')}</ul>` : '');
         const refreshed = document.getElementById('research-fixes-refreshed');
         if (refreshed) refreshed.textContent = f.refreshed(formatLiveClock(now.at, Date.now(), lang));
         // The row that had focus keeps it (its button may be gone: then the row's own text).
@@ -236,7 +248,7 @@ export const researchFixesMethods = uiModule({
         }
     },
 
-    researchFixRowHtml(row: FixRow, lang: string): string {
+    researchFixRowHtml(row: FixRow, lang: string, off = false): string {
         const f = strings.research.fixes;
         const { fix, view, action } = row;
         const title = fixText(fix.title, lang);
@@ -254,7 +266,7 @@ export const researchFixesMethods = uiModule({
         const mark = researchLinkMark('fixes', p);
         // A device starts only a paid fix (not its undo): the others say they are the computer's.
         const here = researchDeviceLinkAllows('fixes', p);
-        const button = action && here
+        const button = action && here && !off
             ? `<button type="button" class="secondary research-fix-action" data-fix="${esc(fix.id)}" data-fix-act="${action}">${researchActionLabel(label, mark)}</button>`
             : '';
         const elsewhere = action && !here ? `<p class="research-fix-summary research-fix-only">${esc(strings.device.onlyComputer)}</p>` : '';

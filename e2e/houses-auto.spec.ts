@@ -166,7 +166,9 @@ test.describe('House history: Research for this tree', () => {
         await poll(page);
         await openTreeSettings(page);
         await expect(toggle(page)).toBeDisabled();
-        await expect(note(page)).toHaveText("The research isn't running. This can be changed once it runs.");
+        // Spec 172 §9: no sentence of its own; the dialog's mark after its title says the research is off.
+        await expect(page.locator('#research-tree-settings-modal')).not.toContainText("isn't running");
+        await expect(page.locator('#research-tree-settings-modal .research-title-row > .research-live--badge')).toContainText('Research off');
     });
 
     test('an older research without house.auto: no row, even with the houses in its status', async ({ page }) => {

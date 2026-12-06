@@ -201,7 +201,10 @@ test.describe('Materials at the person', () => {
         await poll(page);
         await editJanModal(page);
         await expect(section(page)).toHaveAttribute('data-state', 'stale');
-        await expect(section(page).locator('.materials-bar[role="status"]')).toContainText('The research is not running · state from');
+        // Spec 172 §9: the time only; the research's state is the head's mark (no start link of the bar's own).
+        await expect(section(page).locator('.materials-bar[role="status"]')).toContainText('Status as of');
+        await expect(section(page).locator('.materials-bar .materials-start')).toHaveCount(0);
+        await expect(section(page).locator('.materials-head > .research-live--badge .rs-mark')).toContainText('Research off');
         await expect(rows(page)).toHaveCount(1);
         await rows(page).first().locator('.material-more').click();
         const menu = page.locator('#materials-item-menu');

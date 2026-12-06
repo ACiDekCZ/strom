@@ -367,13 +367,15 @@ test.describe('surname spellings: suggestions from the research', () => {
         await expect(modal(page).locator('#surnames-link')).toBeHidden();
     });
 
-    test('the research not running: no button, one quiet sentence; the last suggestions stay and can be decided', async ({ page }) => {
+    test('the research not running: the mark in the head, the button greyed, no sentence of its own; the last suggestions stay and can be decided', async ({ page }) => {
         const b = await research(page);
         b.down = true;
         await poll(page);
         await openDialog(page);
-        await expect(section(page).locator('.ss-suggest')).toHaveCount(0);
-        await expect(section(page).locator('.ss-note')).toHaveText('Suggestions are available while the research is running.');
+        // Spec 172 §9: "Research off · Switch on" after the heading; "Suggest from the research" waits greyed.
+        await expect(section(page).locator('.ss-head > .research-live--badge .rs-mark')).toContainText('Research off');
+        await expect(section(page).locator('.ss-suggest')).toBeDisabled();
+        await expect(section(page).getByText('Suggestions are available while the research is running.')).toHaveCount(0);
         expect(b.surnames!.asks).toBe(0);
         await page.evaluate(() => window.Strom.UI.closeSurnamesDialog());
 
@@ -385,7 +387,8 @@ test.describe('surname spellings: suggestions from the research', () => {
         b.down = true;
         await poll(page);
         await openDialog(page);
-        await expect(section(page).locator('.ss-note').first()).toHaveText('Last loaded suggestions. Suggestions are available while the research is running.');
+        await expect(section(page).locator('.ss-head > .research-live--badge .rs-mark')).toBeVisible();
+        await expect(section(page).getByText('Last loaded suggestions', { exact: false })).toHaveCount(0);
         await expect(section(page).locator('.ss-reload, .ss-suggest')).toHaveCount(0);
         await expect(section(page).locator('.ss-card')).toHaveCount(5);
         await suggestion(page, FIALA.id).getByRole('button', { name: 'Accept', exact: true }).click();

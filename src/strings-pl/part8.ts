@@ -1488,6 +1488,8 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             following: '● Badanie śledzone na żywo',
             fromBridge: '● Agent i zadania z działającego badania',
             stale: (when: string) => `Badanie: stan z ${when}`,
+            staleWhen: (when: string) => `stan z ${when}`,
+            offWhy: 'Kolumny badania pokazują wartości z ostatniego okresu, gdy badanie działało.',
             workingPair: (task: string) => task ? `pracuje nad parą: ${task}` : 'pracuje nad parą',
             img: { research: 'na komputerze badania', missing: 'brak skanu na komputerze badania', online: 'online (archiwum)' },
             conflictAria: (value: string, what: string) => value ? `${value}, sprzeczność źródeł: ${what}` : `Sprzeczność źródeł: ${what}`,

@@ -324,7 +324,9 @@ test.describe('The setting "Task from a new reading"', () => {
         await openTreeSettings(page);
         await page.locator('#research-readtask-group summary').click();
         await expect(page.locator('#research-readtask')).toHaveClass(/is-down/);
-        await expect(page.locator('#research-readtask-note')).toHaveText("The research isn't running. This can be changed once it runs.");
+        // Spec 172 §9: no sentence of its own; the dialog's mark after its title says the research is off.
+        await expect(page.locator('#research-tree-settings-modal')).not.toContainText("isn't running");
+        await expect(page.locator('#research-tree-settings-modal .research-title-row > .research-live--badge')).toContainText('Research off');
         await expect(page.locator('input[name="research-read-task"][value="ask"]')).toBeDisabled();
     });
 });

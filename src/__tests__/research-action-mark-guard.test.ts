@@ -391,7 +391,6 @@ describe('the marks of research actions come from the one map', () => {
             'ui/history-manage-ui.ts data-hm="enable" historyEnableSearch',
             'ui/history-manage-ui.ts data-hm="switchOn" historyLaunchExperiment',
             'ui/batch-ui.ts data-act="start" researchSyncAction',
-            'ui/materials-window.ts data-mw="start" researchSyncAction',
             'ui/research-edge-ui.ts data-do="chat" launchResearchLink',
             'ui/history-card-ui.ts .pm-lifeline-henable historyEnableSearch',
             'ui/person-sources-ui.ts #person-story-approve launchResearchLink',

@@ -136,13 +136,15 @@ test.describe('Census records: Research for this tree', () => {
         await expect(section(page)).toHaveCount(0);
     });
 
-    test('without the bridge the switch rests with the sentence', async ({ page }) => {
+    test('without the bridge the switch rests, the dialog mark says why', async ({ page }) => {
         const bridge = await setup(page, fakeCensus(false, 3));
         bridge.down = true;
         await poll(page);
         await openTreeSettings(page);
         await expect(toggle(page)).toBeDisabled();
-        await expect(note(page)).toHaveText("The research isn't running. This can be changed once it runs.");
+        // Spec 172 §9: no sentence of its own; the dialog's mark after its title says the research is off.
+        await expect(page.locator('#research-tree-settings-modal')).not.toContainText("isn't running");
+        await expect(page.locator('#research-tree-settings-modal .research-title-row > .research-live--badge')).toContainText('Research off');
     });
 
     test('an older research without census: no row, even with the key in its status', async ({ page }) => {

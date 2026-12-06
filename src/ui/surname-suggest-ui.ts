@@ -35,6 +35,12 @@ import type { TreeId } from '../types.js';
 import { uiModule } from './module.js';
 import { barHtml } from './prog-bar.js';
 import { bridgeHereOrMain } from '../windows/window-sat-research.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §9: switched on from the suggestions' mark, the part draws the research's suggestions in place.
+onResearchCameUp(function () {
+    this.surnameSuggestBridgeChanged();
+});
 
 /** The accept / reject toast (its Undo stands above the dialog, index.html). */
 const SUGGEST_TOAST_KIND = 'surname-suggest';
@@ -277,7 +283,12 @@ export const surnameSuggestMethods = uiModule({
             ? `<button type="button" class="link-button ss-reload">${esc(t.reload)}</button>` : '';
         let body = '';
         if (!up) {
-            body = `<p class="ss-note">${esc(reply ? t.cached : t.needsBridge)}</p>`;
+            // Spec 172 §9: no sentence of its own; the head's mark says the research is off and switches it on.
+            // The saved suggestions stay below; without any, "Suggest from the research" waits greyed.
+            if (!reply) {
+                body = `<button type="button" class="primary ss-suggest" disabled aria-disabled="true" title="${esc(t.researchOffWhy)}">${esc(t.suggest)}</button>
+                <p class="ss-note">${esc(t.hint)}</p>`;
+            }
         } else if (view.phase === 'loading') {
             body = `${barHtml(null, { cls: 'ss-progress', attrs: `role="progressbar" aria-label="${esc(t.loading)}"` })}
                 <p class="ss-note">${esc(t.loading)}</p>`;
@@ -298,11 +309,20 @@ export const surnameSuggestMethods = uiModule({
                     + this.surnameSuggestLevelHtml('rules', shown.rules, ro, !archive);
             }
         }
+        // The mark drawn last time stays the same element (its focus, its state on its way); one switched on goes.
+        const keptBadge = box.querySelector<HTMLElement>('.ss-head > .research-live--badge:not(.is-reserved)');
         box.innerHTML = `
             <div class="ss-head">
                 <h3 class="ss-title" id="surnames-suggest-title">${esc(t.title)}</h3>${counts}${reload}
             </div>
             ${body}`;
+        box.querySelector('.ss-title')?.after(keptBadge
+            ?? this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', t.researchOffWhy, { inline: true }));
+        if (!box.dataset.badgeListen) {
+            // The research went off (no status comes then): its mark changed, "Suggest from the research" follows.
+            box.dataset.badgeListen = '1';
+            box.addEventListener('researchbadgechange', () => this.surnameSuggestBridgeChanged());
+        }
         this.wireSurnameSuggest(box, shown);
     },
 

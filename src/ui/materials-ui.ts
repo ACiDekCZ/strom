@@ -48,6 +48,7 @@ import { openBridgeFile } from '../device/device-bridge.js';
 import { canEditPortrait, treePortraitCopy } from './portrait-actions-ui.js';
 import { windowAddOffered } from '../materials-overview.js';
 import { bridgeHereOrMain, RESEARCH_DIALOG_ACTION, satMainForward } from '../windows/window-sat-research.js';
+import { onResearchCameUp } from './research-came-up.js';
 
 const MODAL_ID = 'materials-modal';
 const SECTION_ID = 'materials-section';
@@ -63,6 +64,13 @@ const MATERIAL_FEATURE_NAMES = [MATERIAL_LIST_FEATURE, MATERIAL_ASSIGN_FEATURE, 
 /** Images the browser shows itself (others open in the system or as a file). */
 const VIEWABLE_IMAGES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const BATCH_ID = /^[A-Za-z0-9_.-]{1,120}$/;
+
+// Spec 172 §9: switched on from a mark, the open Materials window asks for its fresh list and the person's
+// section draws the research's rows, neither opened again (the window keeps its filters, search and scroll).
+onResearchCameUp(function () {
+    this.refreshMaterialsWindow();
+    if (document.getElementById('person-modal')?.classList.contains('active')) this.renderMaterialsSection();
+});
 
 export interface MaterialsOpenOptions {
     /** A person: their REFN with an archive, their PersonId (or REFN of a tree person) without one. */
@@ -516,6 +524,8 @@ export const materialsMethods = uiModule({
                 </div>
                 <div class="modal-content materials-window-body" id="materials-window-body"></div>
             </div>`;
+        // The research's list and its edits wait while it is off: the mark after the counts, always (spec 172 §9, M1).
+        if (archive) overlay.querySelector('.mw-summary')?.after(this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', m.researchOffWhy, { inline: true }));
         document.body.appendChild(overlay);
         // A work window: it closes with its × or Esc only, never with a click beside it (filters, a selection
         // and a search would go with a stray click).
@@ -609,8 +619,8 @@ export const materialsMethods = uiModule({
         sectionItems = new Map(shown.map(i => [i.key, i]));
         lastBridgeKey = `${ctx.caps.list}|${ctx.caps.assign}|${ctx.caps.bridgeUp}`;
 
-        // The state above the rows: no REFN, not running (with the time), nothing remembered.
-        const start = this.researchStartUrl() ? `<button type="button" class="link-button materials-start" data-act="start">${this.researchSyncActionLabel('startResearch', strings.sync.startResearch)}</button>` : '';
+        // The state above the rows: no REFN, not running (with the time), nothing remembered. What waits only:
+        // the research's state and switching it on are the head's mark (spec 172 §9).
         let state = 'live';
         let note = '';
         if (!refn) {
@@ -618,11 +628,13 @@ export const materialsMethods = uiModule({
             note = `<p class="materials-note" role="note">${esc(ctx.agent ? m.noRefnResearch : m.noRefn)}</p>`;
         } else if (!rec && !ctx.caps.bridgeUp) {
             state = 'nocache';
-            note = `<div class="materials-bar" role="status"><span>${esc(m.loadWhenRunning)}</span>${start}</div>`;
+            note = `<div class="materials-bar" role="status"><span>${esc(m.loadWhenRunning)}</span></div>`;
         } else if (!ctx.caps.bridgeUp) {
             state = 'stale';
-            note = `<div class="materials-bar" role="status"><span>${esc(m.stale(materialStaleTime(rec?.list.fetchedAt || Date.now())))}</span>${start}</div>`;
+            note = `<div class="materials-bar" role="status"><span>${esc(m.staleAsOf(materialStaleTime(rec?.list.fetchedAt || Date.now())))}</span></div>`;
         }
+        // The mark drawn last time stays the same element (its focus, its state on its way); one switched on goes.
+        const keptBadge = section.querySelector<HTMLElement>('.materials-head > .research-live--badge:not(.is-reserved)');
         // Rows from the research still on their way (nothing remembered yet): two placeholder rows.
         const loading = !!refn && !rec && personLoading.has(refn);
         if (loading) state = 'loading';
@@ -651,6 +663,10 @@ export const materialsMethods = uiModule({
             ${rows || skeleton ? `<div class="materials-list" role="list">${rows}${skeleton}</div>` : ''}
             ${empty}
             ${more}`;
+        if (refn) {
+            section.querySelector('.materials-count')?.after(keptBadge
+                ?? this.researchLiveBadgeSlot(ctx.treeId, m.researchOffWhy, { inline: true }));
+        }
         this.wireMaterialsSection(section, ctx);
     },
 
@@ -709,7 +725,6 @@ export const materialsMethods = uiModule({
                 const refn = researchPersonRef(person?.refn);
                 switch (el.dataset.act) {
                     case 'add': this.addMaterialForCurrentPerson(); break;
-                    case 'start': this.researchSyncAction('startResearch'); break;
                     case 'all-person': this.openMaterials(refn ? { person: refn, group: 'date' } : {}); break;
                     case 'all': this.openMaterials(); break;
                 }

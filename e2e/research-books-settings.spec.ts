@@ -150,7 +150,9 @@ test.describe('Research for this tree › Books', () => {
         await poll(page);
         await openSettings(page, 'books');
         await expect(page.locator('#research-books')).toHaveClass(/is-down/);
-        await expect(note(page)).toHaveText("The research isn't running. This can be changed once it runs.");
+        // Spec 172 §9: no sentence of its own; the dialog's mark after its title says the research is off.
+        await expect(page.locator('#research-tree-settings-modal')).not.toContainText("isn't running");
+        await expect(page.locator('#research-tree-settings-modal .research-title-row > .research-live--badge')).toContainText('Research off');
         await expect(field(page)).toBeDisabled();
         await expect(page.locator('#research-books-same')).toBeDisabled();
     });

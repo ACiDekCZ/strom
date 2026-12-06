@@ -323,15 +323,57 @@ export function updateAgentNote(el: HTMLElement, person: string | null): void {
  * The research's state in the status line (§16.2), only while a research
  * column is shown, naming where the cells come from: "● Following the
  * research live", "● Agent and tasks from the running research" (its bridge
- * answers, not followed), else "Research: as of {when}" (the last load from
- * it); nothing otherwise.
+ * answers, not followed), else the time of the last load from it: beside the
+ * mark "Research off" (spec 172 §9, `badge`: the table's slot, kept between
+ * draws) "as of {when}", without a mark "Research: as of {when}"; nothing
+ * otherwise.
  */
-export function updateResearchStatus(el: HTMLElement, state: { live: true; followed: boolean } | { live: false; when: string } | null): void {
+export function updateResearchStatus(
+    el: HTMLElement, state: { live: true; followed: boolean } | { live: false; when: string; badge: HTMLElement | null } | null,
+): void {
     const res = el.querySelector<HTMLElement>('.tv-status-res')!;
     const R = strings.table.res;
-    const text = !state ? '' : state.live ? (state.followed ? R.following : R.fromBridge) : state.when ? R.stale(state.when) : '';
-    res.hidden = !text;
-    res.textContent = text;
-    res.title = text;
     res.classList.toggle('is-following', !!state?.live);
+    if (!state || state.live) {
+        const text = !state ? '' : state.followed ? R.following : R.fromBridge;
+        res.classList.remove('has-badge');
+        res.hidden = !text;
+        res.textContent = text;
+        res.title = text;
+        return;
+    }
+    const badge = state.badge;
+    res.removeAttribute('title');
+    let when = res.querySelector<HTMLElement>(':scope > .tv-status-res-when');
+    if (!when) {
+        res.replaceChildren();
+        when = el.ownerDocument.createElement('span');
+        when.className = 'tv-status-res-when';
+    }
+    if (badge && badge.parentElement !== res) res.prepend(badge);
+    res.querySelectorAll(':scope > .research-live--badge').forEach(b => { if (b !== badge) b.remove(); });
+    if (when.parentElement !== res) res.appendChild(when);
+    res.dataset.when = state.when;
+    drawResearchWhen(res);
+    if (!res.dataset.badgeWatch) {
+        // The mark redraws itself on each answer of the bridge: the time beside it follows.
+        res.dataset.badgeWatch = '1';
+        res.addEventListener('researchbadgechange', () => { if (res.classList.contains('is-following') || !res.querySelector('.tv-status-res-when')) return; drawResearchWhen(res); });
+    }
+}
+
+/** The time of the research's state beside its mark (or alone, without one). */
+function drawResearchWhen(res: HTMLElement): void {
+    const R = strings.table.res;
+    const badge = res.querySelector<HTMLElement>(':scope > .research-live--badge');
+    const when = res.querySelector<HTMLElement>(':scope > .tv-status-res-when');
+    if (!when) return;
+    const at = res.dataset.when ?? '';
+    const marked = !!badge && !badge.hidden;
+    res.classList.toggle('has-badge', marked);
+    const text = !at ? '' : marked ? R.staleWhen(at) : R.stale(at);
+    when.textContent = text;
+    when.hidden = !text;
+    when.title = at ? R.stale(at) : '';
+    res.hidden = !marked && !text;
 }

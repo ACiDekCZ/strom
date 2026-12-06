@@ -386,7 +386,7 @@ export const researchTreeSettingsMethods = uiModule({
             <div class="modal modal--md research-tree-settings" role="dialog" data-dialog-kind="settings" aria-modal="true" aria-labelledby="research-tree-settings-title">
                 <div class="modal-header">
                     <div class="audit-log-heading">
-                        <div class="research-title-row"><h2 id="research-tree-settings-title">${esc(t.title)}${archive || agentAway ? ` <span class="research-sync-tag research-sync-tag--inline">${esc(s.archiveTag)}</span>` : ''}</h2></div>
+                        <div class="research-title-row"><h2 id="research-tree-settings-title">${esc(t.title)}${archive || agentAway ? ` <span class="research-sync-tag research-sync-tag--inline">${esc(s.archiveTag)}</span>` : ''}</h2>${this.researchLiveBadgeSlotHtml(treeId, t.offWhy, { inline: true })}</div>
                         <div class="audit-log-subtitle">${esc(t.subtitle(meta.name, researchDisplayName(link.id), meta.personCount))}</div>
                         ${modeLine ? `<div class="research-mode-line">${esc(modeLine)}</div>` : ''}
                         ${betaChannel ? `<div class="research-mode-line research-channel-line">${esc(t.channelBeta)}</div>` : ''}
@@ -647,7 +647,7 @@ export const researchTreeSettingsMethods = uiModule({
         const value = runsMax.sending ?? runsMax.want ?? said;
         const cap = runLimitCap(last);
         const pend = runsMax.sending !== undefined;
-        const note = !up ? { text: strings.history.storiesBridgeDown } : runsMax.note;
+        const note = !up ? undefined : runsMax.note;
         const focusId = active && dd.contains(active) ? active.id : '';
         const off = !up ? ' disabled' : pend ? ' aria-disabled="true"' : '';
         dd.innerHTML = `
@@ -744,7 +744,7 @@ export const researchTreeSettingsMethods = uiModule({
         const said = last?.storiesHistory === true;
         if (stories.want !== undefined && last?.storiesHistory === stories.want) delete stories.want;
         const on = stories.sending ?? stories.want ?? said;
-        const note = !up ? { text: h.storiesBridgeDown } : stories.note;
+        const note = !up ? undefined : stories.note;
         const focused = document.activeElement?.id === 'research-stories-history';
         // On its way (6.1): the new state at once, dashed and locked (keeping its focus), its words after 120 ms.
         const pend = !!stories.busy;
@@ -834,7 +834,7 @@ export const researchTreeSettingsMethods = uiModule({
         if (census.want !== undefined && said?.on === census.want) { delete census.want; delete census.wantHeld; }
         const on = census.sending ?? census.want ?? said?.on === true;
         const held = census.want !== undefined ? census.wantHeld ?? null : said?.held ?? null;
-        const note = !up ? h.storiesBridgeDown
+        const note = !up ? ''
             : census.note ?? (!on && census.sending === undefined && held !== null && held > 0 ? h.censusHeld(held) : '');
         const focused = document.activeElement?.id === 'research-census-on';
         // On its way (6.1): the new state at once, dashed and locked (keeping its focus), its words after 120 ms.
@@ -899,7 +899,7 @@ export const researchTreeSettingsMethods = uiModule({
         const on = houses.sending ?? houses.want ?? said?.on === true;
         const held = houses.want !== undefined ? houses.wantHeld ?? null : said?.counts.held ?? null;
         const pend = !!houses.busy;
-        const note = !up ? strings.history.storiesBridgeDown
+        const note = !up ? ''
             : houses.note ?? (!on && !pend && held !== null && held > 0 ? a.held(held) : '');
         const estimate = up && !on && !pend ? housesAutoEstimate(said) : null;
         const atRest = up && on && !pend && houses.want === undefined && said?.on === true;
@@ -1064,7 +1064,7 @@ export const researchTreeSettingsMethods = uiModule({
         if (showIntake) {
             if (intake.want !== undefined && said?.auto === intake.want) delete intake.want;
             const on = intake.sending ?? intake.want ?? said?.auto === true;
-            const note = !up ? h.storiesBridgeDown : intake.note ?? '';
+            const note = !up ? '' : intake.note ?? '';
             // On its way (6.1): the new state at once, dashed and locked (keeping its focus), its words after 120 ms.
             const pend = !!intake.busy;
             intakeHtml = `
@@ -1087,7 +1087,7 @@ export const researchTreeSettingsMethods = uiModule({
             if (st.note?.raise && saidNow === 'no') delete st.note;
             const on = (st.sending ?? st.want ?? saidNow) === 'no';
             const locked = confirmSwitchLocked(on, device);
-            const note = !up ? { text: h.storiesBridgeDown } : st.note ?? (locked ? { text: h.confirmComputerOnly } : undefined);
+            const note = !up ? undefined : st.note ?? (locked ? { text: h.confirmComputerOnly } : undefined);
             const pend = !!st.busy;
             return {
                 html: `
@@ -1309,7 +1309,7 @@ export const researchTreeSettingsMethods = uiModule({
         const r = strings.research;
         if (hypos.want !== undefined && said === hypos.want) delete hypos.want;
         const value = hypos.sending ?? hypos.want ?? said;
-        const note = !up ? { text: strings.history.storiesBridgeDown } : hypos.note;
+        const note = !up ? undefined : hypos.note;
         // A refusal is said as an alert once (a redraw does not say it again).
         const alert = !!note && note === hypos.note && !!hypos.note.retry && !hypos.note.said;
         if (alert) hypos.note!.said = true;
@@ -1412,7 +1412,7 @@ export const researchTreeSettingsMethods = uiModule({
         if (readTask.want !== undefined && said === readTask.want) delete readTask.want;
         const value = readTask.want ?? said;
         let note: ReadTaskSettingNote | undefined = readTask.busy ? { kind: 'busy', words: pendStatusHtml(READ_TASK_PEND) }
-            : !up ? { kind: 'text', text: strings.history.storiesBridgeDown } : readTask.note;
+            : !up ? undefined : readTask.note;
         // A refusal is said as an alert once (a redraw does not say it again).
         if (note && note === readTask.note && note.kind === 'text' && note.retry && !readTask.said) {
             readTask.said = true;
@@ -1524,7 +1524,7 @@ export const researchTreeSettingsMethods = uiModule({
         if (books.want && sameBooksSettings(said, books.want)) delete books.want;
         const settings = books.want ?? said;
         const note: BooksSettingNote | undefined = books.busy ? { kind: 'busy' }
-            : !up ? { kind: 'text', text: strings.history.storiesBridgeDown } : books.note;
+            : !up ? undefined : books.note;
         const focusId = books.focusId ?? (active && host.contains(active) && BOOKS_FOCUSABLE.includes(active.id) ? active.id : '');
         const wholeFocus = whole.focus ?? this.wholeFocusOf(active, host);
         delete whole.focus;

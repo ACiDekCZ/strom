@@ -1766,7 +1766,7 @@ export const researchOffLineMethods = uiModule({
             }
             group.appendChild(list);
         }
-        if (!src.up) group.appendChild(el('p', 'research-stories-note research-offline-settings__down', strings.history.storiesBridgeDown));
+        // Down: the controls are off; the dialog's mark "Research off" says why (spec 172 §9).
 
         const html = group.outerHTML;
         if (html === offSet.html && host.firstChild) return;

@@ -31,6 +31,12 @@ import {
     researchImagesPrimed, researchImagesTotal, shownExcerpts, sourceRefOf, storedImagesOf,
 } from '../research-images.js';
 import { bridgeHereOrMain } from '../windows/window-sat-research.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §9: switched on from the Sources window's mark, "Load all from the research…" comes alive in place.
+onResearchCameUp(function () {
+    this.researchImagesBridgeChanged();
+});
 
 function esc(text: string): string {
     return text
@@ -521,6 +527,9 @@ export const researchImagesMethods = uiModule({
         const r = strings.researchImages;
         const env = this.researchImagesEnv();
         const mine = queue && queueTreeId === env.treeId ? queue : null;
+        const held = this.heldSources();
+        const images = held.reduce((n, h) => n + h.clips.length, 0);
+        this.researchImagesBadge(env, held.length > 0 || (!!lastSummary && queueTreeId === env.treeId && lastSummary.phase === 'bridgeOff'));
         if (mine?.active) bulkView = 'progress';
         else if (lastSummary && queueTreeId === env.treeId && bulkView !== 'warn') bulkView = 'summary';
         if (this.sourcesFilter !== 'imageHeld' && bulkView !== 'progress' && bulkView !== 'summary') {
@@ -528,8 +537,6 @@ export const researchImagesMethods = uiModule({
             box.innerHTML = '';
             return;
         }
-        const held = this.heldSources();
-        const images = held.reduce((n, h) => n + h.clips.length, 0);
         if (bulkView === 'progress' && mine) {
             const s = mine.snapshot;
             const paused = s.phase === 'paused';
@@ -561,20 +568,41 @@ export const researchImagesMethods = uiModule({
                 lines.push(sentenceJoin([r.bulkDone(s.loaded, size(s.bytes)), failedTotal ? r.bulkFailed(failedTotal, reasons) : '']));
                 if (failedTotal) lines.push(r.bulkLeft);
             } else if (s.phase === 'bridgeOff') {
-                lines.push(r.bulkBridgeOff);
+                // What waits; the research's state and switching it on are the header's mark (spec 172 §9).
                 lines.push(sentenceJoin([r.bulkStopped(s.done, s.total, size(s.bytes)), r.bulkBridgeOffRest]));
             } else {
                 lines.push(sentenceJoin([r.bulkStopped(s.done, s.total, size(s.bytes)), r.bulkStoppedRest]));
             }
+            // Stopped with the research: "Load all from the research…" again, greyed until it runs (then the rest loads this way).
+            const again = s.phase === 'bridgeOff' && held.length > 0;
+            const off = env.mode !== 'fetch';
             box.hidden = false;
             box.innerHTML = `<div class="sources-bulk-panel" role="status">
                 ${lines.map(l => `<p class="sources-bulk-text">${esc(l)}</p>`).join('')}
-                <div class="sources-bulk-buttons"><button type="button" class="primary" id="sources-bulk-done">${esc(r.done)}</button></div></div>`;
+                <div class="sources-bulk-buttons"><button type="button" class="${again ? 'secondary' : 'primary'}" id="sources-bulk-done">${esc(r.done)}</button>${again
+                    ? `<button type="button" class="primary" id="sources-bulk-again"${off ? ` disabled aria-disabled="true" title="${esc(r.researchOffWhy)}"` : ''}>${esc(r.bulkLoad)}</button>` : ''}</div></div>`;
             box.querySelector('#sources-bulk-done')?.addEventListener('click', () => {
                 lastSummary = null;
                 bulkView = 'line';
                 this.renderSourcesList();
             });
+            const againBtn = box.querySelector<HTMLElement>('#sources-bulk-again');
+            againBtn?.addEventListener('click', () => {
+                if (this.researchImagesEnv().mode !== 'fetch') return;
+                lastSummary = null;
+                bulkView = 'line';
+                void runBusy(againBtn, ctl => this.openBulkImageWarning(ctl.signal), { kind: 'bridge' });
+            });
+            return;
+        }
+        if (env.mode === 'bridgeOff' && held.length > 0) {
+            // The research off (spec 172 §9): the line stays with "Load all from the research…" greyed; the header's
+            // mark switches it on, and the line's link comes alive with the next answer.
+            bulkView = 'line';
+            box.hidden = false;
+            box.innerHTML = `<div class="sources-bulk-line"><span>${esc(r.bulkLine(images, held.length))}</span>
+                <button type="button" class="link-button" id="sources-bulk-open" disabled aria-disabled="true" title="${esc(r.researchOffWhy)}">${esc(r.bulkLoad)}</button></div>`;
+            box.querySelector('.sources-bulk-line')?.append(helpMark('imagesHeld'));
             return;
         }
         if (env.mode !== 'fetch' || held.length === 0) {
@@ -641,6 +669,20 @@ export const researchImagesMethods = uiModule({
         bulkPlan = { list, free, images, sources: held.length, bytes, ready };
         bulkView = 'warn';
         this.renderResearchImagesBulk();
+    },
+
+    /**
+     * The mark "Research off" after the Sources window's title (spec 172 §9), once there are images waiting for the
+     * research (`waits`); it stays (reserved once switched on) until the window is opened again.
+     */
+    researchImagesBadge(env: ImagesEnv, waits: boolean): void {
+        const head = document.querySelector<HTMLElement>('#sources-modal .modal-header');
+        if (!head) return;
+        const had = head.querySelector<HTMLElement>(':scope > .research-live--badge');
+        if (had && had.dataset.researchLive === String(env.treeId ?? '')) return;
+        had?.remove();
+        if (!waits || !env.treeId || !env.researchId) return;
+        head.querySelector(':scope > h2')?.after(this.researchLiveBadgeSlot(env.treeId, strings.researchImages.researchOffWhy));
     },
 
     /** Start the bulk load of the filter's sources (ready ones first). */
@@ -716,6 +758,8 @@ export const researchImagesMethods = uiModule({
     /** The Sources window opened: a finished load leaves the menu row, the filter shows the bulk line. */
     researchImagesSourcesOpened(): void {
         this.ensureResearchImages();
+        // Opened again: a mark switched on meanwhile (its place kept) goes; the list draws it anew when it waits.
+        document.querySelector('#sources-modal .modal-header > .research-live--badge')?.remove();
         if (rowFinished && !queue?.active) {
             rowFinished = false;
             this.refreshResearchMenu();
