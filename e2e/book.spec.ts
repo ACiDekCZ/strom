@@ -369,6 +369,9 @@ for (const device of [
             await setPart(dialog, 'index', false);
             await expect(preset(dialog, 'custom')).toHaveAttribute('aria-checked', 'true');
             await expect(hint(dialog)).toHaveText(/^Custom starts from “For the family”/);
+            // The options' scroll where the part's click left it (the index row may lie below the fold).
+            const scroller = dialog.locator(phone ? '.book-dlg-main' : '.book-dlg-opts');
+            const scrolled = await scroller.evaluate(el => el.scrollTop);
             await preset(dialog, 'family').click();
             await expect(preset(dialog, 'family')).toHaveAttribute('aria-checked', 'true');
             await expect(hint(dialog)).toBeHidden();
@@ -379,7 +382,7 @@ for (const device of [
             expect(await partOn(dialog, 'index')).toBe(false);
             // No sub-sheet opens and nothing scrolls on a click of the segment.
             await expect(dialog.locator('.book-dlg')).not.toHaveAttribute('data-sub', /./);
-            expect(await dialog.locator(phone ? '.book-dlg-main' : '.book-dlg-opts').evaluate(el => el.scrollTop)).toBe(0);
+            expect(await scroller.evaluate(el => el.scrollTop)).toBe(scrolled);
         });
 
         test('For researchers, a part changed: Custom, the old Custom replaced, the hint says the change switched', async ({ page }) => {
