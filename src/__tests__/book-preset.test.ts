@@ -207,3 +207,19 @@ describe('the facts\' marks in the presets (spec 167 §3)', () => {
         }
     });
 });
+
+describe('book presets and the ancestor fan (spec 169 §1)', () => {
+    it('turning the fan on or off keeps the preset; Custom\'s saved values never turn it back', () => {
+        const { state, options } = fresh();
+        const on = change(state, options, { parts: { ...options.parts, fan: true } });
+        expect(on.state).toBe(state);
+        // Custom saved with the fan off, then the fan turned on: Custom brings its values, the fan stays on.
+        const custom = choosePreset(state, options, 'custom');
+        const family = choosePreset(custom.state, custom.options, 'family');
+        const fanOn = { ...family.options, parts: { ...family.options.parts, fan: true } };
+        expect(presetValuesChanged(family.state, family.options, fanOn)).toBe(family.state);
+        const back = choosePreset(family.state, fanOn, 'custom');
+        expect(back.options.parts.fan).toBe(true);
+        expect(choosePreset(back.state, back.options, 'research').options.parts.fan).toBe(true);
+    });
+});

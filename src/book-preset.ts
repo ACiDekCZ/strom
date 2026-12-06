@@ -46,17 +46,21 @@ export function presetValuesOf(options: Pick<BookOptions, 'detail' | 'notes' | '
     return { detail: options.detail, notes: options.notes, research: options.research, reliability: options.reliability, parts: { ...options.parts } };
 }
 
-/** The options with the values put in (a copy; everything else unchanged). */
+/**
+ * The options with the values put in (a copy; everything else unchanged). The ancestor fan's page stays as it is
+ * (spec 169 §1): no preset turns it on or off, Custom's saved values included.
+ */
 export function withPresetValues(options: BookOptions, values: BookPresetValues): BookOptions {
     return {
         ...options, detail: values.detail, notes: values.notes, research: values.research,
-        reliability: values.reliability ?? options.reliability, parts: { ...values.parts, families: true },
+        reliability: values.reliability ?? options.reliability, parts: { ...values.parts, fan: !!options.parts.fan, families: true },
     };
 }
 
+/** The same values a preset sets; the ancestor fan is not one of them (spec 169 §1: turning it on keeps the preset). */
 export function samePresetValues(a: BookPresetValues, b: BookPresetValues): boolean {
     return a.detail === b.detail && a.notes === b.notes && a.research === b.research && !!a.reliability === !!b.reliability
-        && BOOK_PART_KEYS.every(k => !!a.parts[k] === !!b.parts[k]);
+        && BOOK_PART_KEYS.every(k => k === 'fan' || !!a.parts[k] === !!b.parts[k]);
 }
 
 /**

@@ -30685,6 +30685,16 @@
         #book-modal .book-part-r:empty { display: none; }
         #book-modal .book-part.is-off { cursor: default; }
         #book-modal .book-part.is-off .book-part-t { color: var(--text-faint); }
+        /* The ancestor fan (spec 169 §1): its options under its row, in line with the row's text (checkbox + gap). */
+        #book-modal .book-part-wrap { display: flex; flex-direction: column; min-width: 0; }
+        #book-modal .book-fan-opts { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 2px; padding-left: var(--book-part-indent, 23px); min-width: 0; }
+        #book-modal .book-fan-opts[hidden], #book-modal .book-fan-line[hidden] { display: none; }
+        #book-modal .book-fan-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; min-width: 0; }
+        #book-modal .book-fan-line .book-person-btn { max-width: 100%; min-width: 0; }
+        #book-modal .book-fan-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #book-modal .book-fan-gens { display: inline-flex; align-items: center; gap: 6px; }
+        #book-modal .book-fan-n { min-width: 22px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+        #book-modal .book-fan-opts .book-hint { margin: 0; }
         #book-modal .book-detail-line { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
         #book-modal .book-detail-line .book-hint { margin: 0; flex: 1; min-width: 200px; }
         /* Notes and researcher data: switches */
