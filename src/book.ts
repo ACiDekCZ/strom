@@ -45,7 +45,7 @@ import {
 import { BOOK_CSS, rodPagesCss } from './book-css.js';
 import { OutputMarkOptions, reliabilityOptionsOf } from './reliability.js';
 import { treeHasAnySource } from './evidence-level.js';
-import { BOOK_WINDOW_CSS, BOOK_WINDOW_SCRIPT, BookSideEntry, bookSideHtml, bookToolbarHtml } from './book-window.js';
+import { BOOK_FAN_PRINT_SCRIPT, BOOK_WINDOW_CSS, BOOK_WINDOW_SCRIPT, BookSideEntry, bookSideHtml, bookToolbarHtml } from './book-window.js';
 
 export type { BookOptions, BookLang, BookDetail, BookParts, BookPreset, BookSelectionSpec, BookEstimate } from './book-options.js';
 export { estimateBook, defaultBookOptions } from './book-options.js';
@@ -616,6 +616,6 @@ ${back.join('\n')}
 </main>
 </div>
 ${compareDialogs.join('\n')}
-<script>${BOOK_WINDOW_SCRIPT}${fan ? `\n${fanZoomInlineScript()}` : ''}</script>
+<script>${BOOK_WINDOW_SCRIPT}${fan ? `\n${fanZoomInlineScript()}\n${BOOK_FAN_PRINT_SCRIPT}` : ''}</script>
 </body></html>`;
 }

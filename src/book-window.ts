@@ -108,6 +108,22 @@ export function bookSideHtml(lang: BookLang, entries: readonly BookSideEntry[]):
  * the deepest section crossing a reading line a quarter down the view
  * (IntersectionObserver, as the person page's contents).
  */
+/**
+ * The fan's page in print (spec 169 §3): the zoom (fanZoomInlineScript) fits the fan to its screen frame, a
+ * viewBox of the frame's shape; print gives the fan the page's type area, so for print the drawing's own viewBox
+ * comes back and after print the screen's. Runs after the zoom script, its listeners after the zoom's.
+ */
+export const BOOK_FAN_PRINT_SCRIPT = `(function () {
+    var svg = document.querySelector('#book-fan svg.fan-svg');
+    if (!svg) return;
+    var whole = svg.getAttribute('viewBox'), screen = null;
+    function hook() {
+        addEventListener('beforeprint', function () { screen = svg.getAttribute('viewBox'); svg.setAttribute('viewBox', whole); });
+        addEventListener('afterprint', function () { if (screen) svg.setAttribute('viewBox', screen); screen = null; });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
+})();`;
+
 export const BOOK_WINDOW_SCRIPT = `(function () {
   var d = document, b = d.body;
   var side = d.getElementById('book-side');
