@@ -845,7 +845,7 @@ export interface FakeHistory {
     placeEstimate?: { minutes: [number, number]; usd?: [number, number] };
     /** `/status.stories.history` (R7; read with `stories.history`). */
     stories?: boolean;
-    /** Bodies of the manager's writes (R1–R7), by route: `first`, `skip`, `delete`, `map`, `place`, `stories`. */
+    /** Bodies of the manager's writes (R1–R7), by route: `first`, `skip`, `delete`, `map`, `place`, `stories`; spec 171 `plan`. */
     writes: Record<FakeHistoryWrite, Record<string, unknown>[]>;
     /** A route answers this instead (busy: `{status: 503, body: {code: 'research.busy'}}`), until taken away. */
     writeReply?: Partial<Record<FakeHistoryWrite, { status: number; body: unknown }>>;
@@ -864,7 +864,34 @@ export interface FakeHistory {
     kindsReply?: { status: number; body: unknown };
     /** spec 035 (`history.align`): the alignment's preview, its writes and its undo. */
     align?: FakeAlign;
+    /**
+     * spec 171 (`experiments.historyMode`): `/status.experiments.historyMode` (unset: `auto`); `POST /experiments
+     * {historyMode}` sets it (the body in `offs`).
+     */
+    mode?: 'auto' | 'planned';
+    /** spec 171 (`experiments.historyPlaces.on`): `/status.experiments.historyPlaces` (unset: false); `POST /experiments {historyPlaces: true}` sets it. */
+    placesSelf?: boolean;
+    /** spec 171: the places' own history is off (`experiments.placeHistory`): `{historyPlaces: true}` answers 409 history.off with its link. */
+    placeHistoryOff?: boolean;
+    /**
+     * spec 171 `POST /history/plan` refused for one target (a region id or a place's record id "L…") with this status and
+     * code (e.g. `{'cz-silesia': {status: 409, code: 'history.nobody'}}`); `writeReply.plan` answers every plan instead.
+     */
+    planRefuse?: Record<string, { status: number; code: string }>;
+    /** spec 171 bulk `POST /history/delete` / `hide`: these events land in `refused` with their code instead of `done`. */
+    bulkRefuse?: Record<string, 'history.event' | 'history.retracted'>;
+    /** spec 171: every `POST /queue/<T…>` of a task of history (`do: park|drop|wake|next|last|default|restore`): the task and its body. */
+    queueWrites?: { task: string; body: Record<string, unknown> }[];
+    /** spec 171: `POST /queue/<T…>` of a task of history answers this instead (409 `queue.doing`, 503 …). */
+    queueReply?: { status: number; body: unknown };
+    /** spec 171: tasks of history dropped here (`do: "drop"`; their reason, woken by `do: "wake"`). */
+    droppedTasks?: Map<string, { task: Record<string, unknown>; owner: FakeHistoryTaskOwner; reason: string }>;
+    /** spec 171: the number of the last task the fake planned (the next is `T0<n+1>`; unset: from T0901). */
+    nextTask?: number;
 }
+
+/** Where a task of history lives in `GET /history`: a region's `tasks`, a place's `tasks` (by key), `state.mappingTask`. */
+export type FakeHistoryTaskOwner = { region: string } | { place: string } | { mapping: true };
 
 /** The fake research's alignment (`GET /history/align`, `POST /history/align`, `/history/align/undo`). */
 export interface FakeAlign {
@@ -900,7 +927,7 @@ export function fakeAlign(init: Partial<FakeAlign> = {}): FakeAlign {
 export const FAKE_KINDS = ['war', 'epidemic', 'census', 'state', 'emigration', 'law', 'economy', 'disaster', 'other'];
 
 /** The manager's write routes of the fake bridge (`POST /history/<route>`, `/stories`). */
-export type FakeHistoryWrite = 'first' | 'skip' | 'delete' | 'map' | 'place' | 'stories';
+export type FakeHistoryWrite = 'first' | 'skip' | 'delete' | 'map' | 'place' | 'stories' | 'plan';
 
 /**
  * Invented events of the time for the research tree (historyGed: Jan lived in
@@ -927,7 +954,7 @@ export function fakeHistory(init: Partial<FakeHistory> = {}): FakeHistory {
         reads: 0,
         hides: [],
         offs: [],
-        writes: { first: [], skip: [], delete: [], map: [], place: [], stories: [] },
+        writes: { first: [], skip: [], delete: [], map: [], place: [], stories: [], plan: [] },
         ...init,
     };
 }
@@ -1004,6 +1031,329 @@ export function fakeHistoryR1(init: Partial<FakeHistory> = {}): FakeHistory {
     return { ...base, ...init };
 }
 
+/**
+ * spec 171 (research 1.42, "Odpověď výzkumu"): the tasks of history at their regions and places, planning, the
+ * bulk delete / hide / restore, the way of searching and the places' history by itself. Without them a research
+ * is an older one (today's behaviour).
+ */
+export const HISTORY_171_FEATURES = [
+    'history.tasks', 'history.plan', 'history.drop.keep', 'history.delete.bulk', 'history.hide.bulk',
+    'experiments.historyMode', 'experiments.historyPlaces.on',
+];
+/** A research with the history manager 2 (spec 171): R1–R7, HISTORY_171_FEATURES and the queue's order and states. */
+export const HISTORY_MANAGER2_FEATURES = [...HISTORY_R1_FEATURES, ...HISTORY_171_FEATURES, 'queue.state', 'queue.own', 'queue.next'];
+
+/** The long region of fakeHistory171 (its name ~30 characters in each language, for overflowing rows). */
+export const LONG_REGION = 'xx-ostroles-basin';
+
+/**
+ * fakeHistoryR1 with the tasks of history (spec 171, `history.tasks`; invented): Silesia at work (T0201, 1st),
+ * Moravia own "next" (T0202, 2nd, `first`), Lower Austria open (T0203, 3rd), Bohemia done with its years without
+ * events planned (gaps T0204, 4th), Kutná Hora's own history planned (place T0207, 5th), the long region open
+ * (T0208, 6th), mapping the places (T0210, 7th); Mytinsko set aside until 15 Jan 2027 with a reason
+ * (T0209), Nebraska's task waiting (T0211), Belovrsko dropped by a person (T0190, no living task); Čapkov's own
+ * history done (with a place event E5), Hůrecko without a region (record L0005), Kvaržany (L0006) in the long region.
+ * `trees` on regions and places (how many researches read their catalogue).
+ */
+export function fakeHistory171(init: Partial<FakeHistory> = {}): FakeHistory {
+    const h = fakeHistoryR1();
+    const p = h.payload;
+    p.state.mappingTask = { id: 'T0210', state: 'open', pos: 7 };
+    (p.events as Record<string, unknown>[]).push(
+        { id: 'E5', from: 1888, kind: 'economy', scope: 'place', place: { key: 'Čapkov', id: 'L0001' },
+            text: { cs: 'V Čapkovi otevřeli cukrovar.', en: 'A sugar factory opened in Čapkov.' },
+            source: { title: 'Invented chronicle', url: 'https://example.org/sugar-1888', checked: '2026-11-01' } },
+    );
+    const r = p.regions!;
+    r['cz-silesia'].tasks = [{ id: 'T0201', what: 'region', state: 'doing', pos: 1 }];
+    r['cz-silesia'].trees = 1;
+    r['cz-moravia'].tasks = [{ id: 'T0202', what: 'region', state: 'open', pos: 2, own: 'next' }];
+    r['cz-moravia'].trees = 2;
+    r['at-lower-austria'].tasks = [{ id: 'T0203', what: 'region', state: 'open', pos: 3 }];
+    r['cz-bohemia'].tasks = [{ id: 'T0204', what: 'gaps', state: 'open', pos: 4 }];
+    r['cz-bohemia'].trees = 3;
+    r['us-nebraska'].tasks = [{ id: 'T0211', what: 'region', state: 'waiting' }];
+    r[LONG_REGION] = { name: region('Ostrolesí a Horní Smrkovská pánev', 'Ostroles and Upper Smrkov Basin', 'Ostroles und Obersmrkover Becken'),
+        state: 'queued', order: 5, events: 0, places: 1, persons: 1, trees: 1,
+        tasks: [{ id: 'T0208', what: 'region', state: 'open', pos: 6 }] };
+    r['xx-mytinsko'] = { name: region('Mýtinsko', 'Mytinsko', 'Mytinsko'), state: 'queued', order: 6, events: 0, places: 1, persons: 1,
+        tasks: [{ id: 'T0209', what: 'region', state: 'parked', until: '2027-01-15', reason: 'The archive is closed until January.' }] };
+    r['xx-belovrsko'] = { name: region('Bělovrsko', 'Belovrsko', 'Belovrsko'), state: 'none', events: 0, places: 1, persons: 1,
+        dropped: { id: 'T0190', at: '2026-11-28T09:00:00Z' } };
+    const pl = p.places;
+    Object.assign(pl['Čapkov'], { events: [...(pl['Čapkov'].events as string[]), 'E5'], history: 'done', at: '2026-11-02T10:00:00Z',
+        area: { cs: 'Čapkov a okolí', en: 'Čapkov and around' }, trees: 2 });
+    Object.assign(pl['Kutná Hora'], { history: 'none', tasks: [{ id: 'T0207', what: 'place', state: 'open', pos: 5 }], trees: 1 });
+    pl['Hůrecko'] = { events: [], state: 'unlocated', why: 'no region holds its coordinates', persons: 1, id: 'L0005' };
+    pl['Kvaržany'] = { events: [], regions: [{ id: LONG_REGION }], persons: 1, id: 'L0006' };
+    return { ...h, ...init };
+}
+
+/** The task's own place set (`do: next|last`) and when, for its `was` (spec 171, the research's `queue.next`). */
+const historyTaskOwnAt = new WeakMap<object, string>();
+
+/** Every task of history in `GET /history` (regions, places, the mapping) with where it lives. */
+function historyTasksOf(h: FakeHistory): { task: Record<string, unknown>; owner: FakeHistoryTaskOwner }[] {
+    const out: { task: Record<string, unknown>; owner: FakeHistoryTaskOwner }[] = [];
+    for (const [region, r] of Object.entries(h.payload.regions ?? {})) {
+        for (const task of (r.tasks as Record<string, unknown>[] | undefined) ?? []) out.push({ task, owner: { region } });
+    }
+    for (const [place, x] of Object.entries(h.payload.places)) {
+        for (const task of (x.tasks as Record<string, unknown>[] | undefined) ?? []) out.push({ task, owner: { place } });
+    }
+    const m = h.payload.state.mappingTask as Record<string, unknown> | undefined;
+    if (m) out.push({ task: m, owner: { mapping: true } });
+    return out;
+}
+
+const liveTask = (t: Record<string, unknown>): boolean => t.state === 'open' || t.state === 'doing';
+
+/** The record a task lives on (a region's or a place's; null for the mapping). */
+function historyTaskHome(h: FakeHistory, owner: FakeHistoryTaskOwner): Record<string, unknown> | null {
+    if ('region' in owner) return h.payload.regions?.[owner.region] ?? null;
+    if ('place' in owner) return h.payload.places[owner.place] ?? null;
+    return null;
+}
+
+/** A task of history as the queue says it (`GET /queue`, `/status.queue`, a write's `task`), with its `history`. */
+function historyQueueItem(h: FakeHistory, t: Record<string, unknown>, owner: FakeHistoryTaskOwner): Record<string, unknown> {
+    let text: string;
+    let history: Record<string, unknown>;
+    if ('region' in owner) {
+        const name = ((h.payload.regions?.[owner.region]?.name as { en?: string } | undefined)?.en) ?? owner.region;
+        const what = t.what === 'gaps' || t.what === 'kinds' ? t.what : 'region';
+        history = { what, region: owner.region };
+        text = what === 'gaps' ? `History of the region ${name}: the years without events`
+            : what === 'kinds' ? `History of the region ${name}: the kinds added` : `History of the region ${name}`;
+    } else if ('place' in owner) {
+        history = { what: t.what === 'kinds' ? 'kinds' : 'place', place: h.payload.places[owner.place]?.id, key: owner.place };
+        text = `History of the place ${owner.place}`;
+    } else {
+        history = { what: 'places' };
+        text = 'The places of the tree put in their regions';
+    }
+    const live = liveTask(t);
+    return {
+        id: t.id, text, state: live ? 'next' : 'parked', taskKind: 'history',
+        ...(live && typeof t.pos === 'number' ? { pos: t.pos } : {}), ...(t.own ? { own: t.own } : {}),
+        ...(t.until ? { until: t.until } : {}), ...(t.reason ? { reason: t.reason } : {}), history,
+    };
+}
+
+/** The whole queue of the tasks of history: the one at work first, then by `pos`, those set aside or waiting last. */
+export function historyQueue(h: FakeHistory): Record<string, unknown>[] {
+    const all = historyTasksOf(h);
+    const live = all.filter(f => liveTask(f.task)).sort((a, b) => Number(a.task.pos ?? 1e9) - Number(b.task.pos ?? 1e9));
+    return [...live, ...all.filter(f => !liveTask(f.task))].map(f => historyQueueItem(h, f.task, f.owner));
+}
+
+/**
+ * Numbers the living tasks again (at work first, then by their order; a task with `pos` 0 goes first, 1e6 last) and
+ * says them on their regions and places as the research does: `first` of a region (own "next"), a place's
+ * `history: "first"`, the tasks at work first, empty lists away.
+ */
+function renumberHistoryTasks(h: FakeHistory): void {
+    const all = historyTasksOf(h);
+    const live = all.filter(f => liveTask(f.task)).sort((a, b) => (a.task.state === 'doing' ? 0 : 1) - (b.task.state === 'doing' ? 0 : 1)
+        || Number(a.task.pos ?? 1e9) - Number(b.task.pos ?? 1e9));
+    live.forEach((f, i) => { f.task.pos = i + 1; });
+    for (const f of all) if (!liveTask(f.task)) delete f.task.pos;
+    const order = (t: Record<string, unknown>) => (t.state === 'doing' ? -1 : 0) * 1e9 + Number(t.pos ?? 1e8);
+    for (const r of Object.values(h.payload.regions ?? {})) {
+        const tasks = (r.tasks as Record<string, unknown>[] | undefined) ?? [];
+        if (tasks.some(t => t.own === 'next' && liveTask(t))) r.first = true;
+        else delete r.first;
+        if (tasks.length) tasks.sort((a, b) => order(a) - order(b));
+        else delete r.tasks;
+    }
+    for (const x of Object.values(h.payload.places)) {
+        const tasks = (x.tasks as Record<string, unknown>[] | undefined) ?? [];
+        if (!tasks.length) { delete x.tasks; continue; }
+        tasks.sort((a, b) => order(a) - order(b));
+        if (tasks.some(t => t.own === 'next' && liveTask(t))) x.history = 'first';
+        else if (x.history === 'first') x.history = tasks.some(t => t.state === 'doing') ? 'running' : 'none';
+    }
+}
+
+/** A rev of the queue the app takes (`/queue.rev`: hex). */
+const historyQueueRev = (h: FakeHistory): string => (Number(h.rev.replace(/\D/g, '')) || 1).toString(16).padStart(16, '0');
+
+/** `history.rev` moved by a write (the app reads `GET /history` again). */
+function bumpHistory(h: FakeHistory): void {
+    h.rev = `h${(Number(h.rev.replace(/\D/g, '')) || 1) + 1}`;
+    h.payload.state.rev = h.rev;
+}
+
+/**
+ * `POST /history/plan` (and `/history/place` with `history.place.direct`): a region's search, its years without
+ * events (`gaps`), or a place's own history planned — a living task of the same kind is kept (`planned: false`),
+ * with `first` it goes first; `redo` searches a done one again; planning ends a person's drop (`dropped` away).
+ */
+function planHistory(b: FakeBridge, h: FakeHistory, req: { region?: string; place?: string; gaps?: boolean; first: boolean; redo: boolean },
+    refuse: (status: number, code: string, error: string, extra?: Record<string, unknown>) => { status: number; body: unknown }):
+    { status: number; body: unknown } {
+    const off = (name: string) => refuse(409, 'history.off', 'This search is off for the tree.',
+        { link: `strom-research://experiment?tree=${UUID}&name=${name}&do=on` });
+    let owner: FakeHistoryTaskOwner;
+    let home: Record<string, unknown>;
+    let what: string;
+    if (req.region !== undefined) {
+        const r = h.payload.regions?.[req.region];
+        if (!r) return refuse(404, 'history.region', 'No place of the tree is in this region.');
+        if (h.split && !h.split.regions) return off('regions');
+        if (r.state === 'skipped') return refuse(409, 'history.skipped', 'The region is not searched for this tree.');
+        what = req.gaps ? 'gaps' : 'region';
+        if (what === 'region' && r.state === 'done' && !req.redo) return refuse(409, 'history.done', 'The region is done.');
+        owner = { region: req.region };
+        home = r;
+    } else {
+        const found = Object.entries(h.payload.places).find(([, x]) => x.id === req.place);
+        if (!found) return refuse(404, 'history.place', 'No such place in the facts of this tree.');
+        const [key, x] = found;
+        if (h.split && !h.split.places) return off('placeHistory');
+        // A place without a region has no history of its own to plan yet (the research: 404 history.region).
+        if (!(x.regions as unknown[] | undefined)?.length) return refuse(404, 'history.region', 'The place is in no region yet.');
+        if (x.skip) return refuse(409, 'history.skipped', 'The place is not searched for this tree.');
+        if (x.history === 'done' && !req.redo) return refuse(409, 'history.done', 'The place is done.');
+        what = 'place';
+        owner = { place: key };
+        home = x;
+    }
+    const tasks = ((home.tasks as Record<string, unknown>[] | undefined) ?? (home.tasks = [])) as Record<string, unknown>[];
+    let task = tasks.find(t => t.what === what);
+    const planned = !task;
+    if (!task) {
+        h.nextTask = (h.nextTask ?? 900) + 1;
+        task = { id: `T${String(h.nextTask).padStart(4, '0')}`, what, state: 'open', pos: 1e5 };
+        tasks.push(task);
+        delete home.dropped;
+        if ('region' in owner && (home.state === 'none' || (home.state === 'done' && what === 'region'))) home.state = 'queued';
+        if ('place' in owner && home.history === 'done') home.history = 'none';
+    }
+    if (req.first && task.state === 'open') {
+        task.own = 'next';
+        task.pos = 0;
+        historyTaskOwnAt.set(task, new Date().toISOString());
+    }
+    renumberHistoryTasks(h);
+    bumpHistory(h);
+    const target = 'region' in owner ? { region: owner.region } : { place: req.place };
+    return { status: 200, body: { ...target, task: historyQueueItem(h, task, owner), planned, ...commitWithParent(b) } };
+}
+
+/**
+ * `GET /queue` and `POST /queue/<T…>` of the tasks of history (spec 171, with `history.tasks`): `park` (`until`,
+ * `reason`), `drop` (`reason`; the region or place says `dropped` when none lives), `wake` (set aside or dropped back
+ * at the end), and with `queue.next` `next` / `last` / `default` / `restore` (`was`). Bodies in `queueWrites`.
+ * Another task (not of history): null (not answered here).
+ */
+function serveHistoryQueue(b: FakeBridge, method: string, url: URL, postData: string | null): { status: number; body: unknown } | null {
+    const h = b.history;
+    const features = b.features ?? [];
+    if (!h || !features.includes('history.tasks')) return null;
+    const rest = url.pathname.replace(/^\/[^/]+/, '');
+    if (rest === '/queue' && method === 'GET') {
+        const items = historyQueue(h);
+        const from = Math.max(0, Number(url.searchParams.get('from')) || 0);
+        const count = Math.max(1, Number(url.searchParams.get('count')) || 50);
+        return { status: 200, body: { items: items.slice(from, from + count), total: items.length, from,
+            ...(from + count < items.length ? { next: from + count } : {}), rev: historyQueueRev(h), head: b.head } };
+    }
+    const path = /^\/queue\/(T\d{1,9})$/.exec(rest);
+    if (!path || method !== 'POST') return null;
+    const id = path[1];
+    const found = historyTasksOf(h).find(f => f.task.id === id);
+    const gone = h.droppedTasks?.get(id);
+    if (!found && !gone) return null;
+    let body: Record<string, unknown> = {};
+    try { body = JSON.parse(postData ?? '{}'); } catch { /* keep empty */ }
+    (h.queueWrites ??= []).push({ task: id, body });
+    if (h.queueReply) return h.queueReply;
+    const fail = (status: number, error: string) => ({ status, body: { error, code: error, text: error } });
+    const heads = { head: b.head, parent: b.head };
+    const what = body.do;
+    if (what === 'park' || what === 'drop' || what === 'wake') {
+        if (!features.includes('queue.state')) return { status: 404, body: { error: 'unknown' } };
+        if (what === 'wake') {
+            if (found && liveTask(found.task)) return fail(409, 'queue.state');
+            let task: Record<string, unknown>;
+            let owner: FakeHistoryTaskOwner;
+            if (found) {
+                ({ task, owner } = found);
+                delete task.until;
+                delete task.reason;
+            } else {
+                ({ task, owner } = gone!);
+                h.droppedTasks!.delete(id);
+                const home = historyTaskHome(h, owner);
+                if (home) {
+                    home.tasks = [...((home.tasks as Record<string, unknown>[] | undefined) ?? []), task];
+                    delete home.dropped;
+                } else h.payload.state.mappingTask = task;
+            }
+            task.state = 'open';
+            task.pos = 1e6;
+            renumberHistoryTasks(h);
+            bumpHistory(h);
+            return { status: 200, body: { task: historyQueueItem(h, task, owner), state: 'open', ...heads } };
+        }
+        if (!found) return fail(409, 'queue.state');
+        const { task, owner } = found;
+        if (task.state === 'doing') return fail(409, 'queue.doing');
+        if (what === 'park') {
+            if (task.state === 'parked' && body.until === undefined && body.reason === undefined) return fail(409, 'queue.state');
+            task.state = 'parked';
+            delete task.own;
+            if (typeof body.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.until)) task.until = body.until;
+            else delete task.until;
+            if (typeof body.reason === 'string' && body.reason.trim()) task.reason = body.reason.trim();
+            else delete task.reason;
+            renumberHistoryTasks(h);
+            bumpHistory(h);
+            return { status: 200, body: { task: historyQueueItem(h, task, owner), state: 'parked', ...heads } };
+        }
+        // drop: away from its region or place (the research keeps a person's reason, else says its own words).
+        const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : 'Dropped in the app.';
+        const home = historyTaskHome(h, owner);
+        if (home) {
+            home.tasks = ((home.tasks as Record<string, unknown>[]) ?? []).filter(t => t !== task);
+            if (!(home.tasks as unknown[]).length && features.includes('history.drop.keep')) home.dropped = { id, at: new Date().toISOString() };
+        } else delete h.payload.state.mappingTask;
+        delete task.own;
+        (h.droppedTasks ??= new Map()).set(id, { task, owner, reason });
+        renumberHistoryTasks(h);
+        bumpHistory(h);
+        return { status: 200, body: { task: null, state: 'dropped', ...heads } };
+    }
+    if (!features.includes('queue.next')) return { status: 404, body: { error: 'unknown' } };
+    if (!found || !liveTask(found.task)) return { status: 404, body: { error: 'queue.none' } };
+    const { task, owner } = found;
+    if (task.state === 'doing') return fail(409, 'queue.doing');
+    const was: Record<string, unknown> = task.own ? { own: task.own, at: historyTaskOwnAt.get(task) ?? '2026-12-01T10:00:00.000Z' } : {};
+    const keys = Object.keys(body);
+    if ((what === 'next' || what === 'last') && keys.length === 1) {
+        task.own = what;
+        task.pos = what === 'next' ? 0 : 1e6;
+        historyTaskOwnAt.set(task, new Date().toISOString());
+    } else if (what === 'default' && keys.length === 1) {
+        delete task.own;
+        historyTaskOwnAt.delete(task);
+    } else if (what === 'restore' && body.was && typeof body.was === 'object') {
+        const w = body.was as Record<string, unknown>;
+        if (w.own === 'next' || w.own === 'last') {
+            task.own = w.own;
+            task.pos = w.own === 'next' ? 0 : 1e6;
+            if (typeof w.at === 'string') historyTaskOwnAt.set(task, w.at);
+        } else {
+            delete task.own;
+            historyTaskOwnAt.delete(task);
+        }
+    } else return fail(400, 'queue.body');
+    renumberHistoryTasks(h);
+    bumpHistory(h);
+    return { status: 200, body: { task: historyQueueItem(h, task, owner), was, ...heads } };
+}
+
 /** People of the detail's tree besides Jan: 12 of Čapkov (1840–1900) and 2 of Kutná Hora (1845–1895). */
 export const DETAIL_CASLAV = ['Adam /Bárta/', 'Bedřich /Černý/', 'Cyril /Dvořák/', 'Daniel /Erben/', 'Emil /Fiala/', 'František /Hora/',
     'Gustav /Jelínek/', 'Hugo /Kára/', 'Ivan /Lukeš/', 'Jakub /Malý/', 'Karel /Novák/', 'Ludvík /Orel/'];
@@ -1075,6 +1425,93 @@ export function fakeHistoryDetail(opts: { many?: boolean } = {}, init: Partial<F
     }
     p.regions!['cz-bohemia'].events = events.filter(e => (e.region as { id?: string } | undefined)?.id === 'cz-bohemia').length;
     return h;
+}
+
+/**
+ * One event deleted (or restored) as `POST /history/delete` does it (R4): a regional event lives in the shared
+ * catalogue (no commit, head == parent; only the rev moves), a local one is the tree's own (a commit); repeating
+ * changes nothing. The caller moves the rev when `changed`.
+ */
+function deleteHistoryEvent(h: FakeHistory, id: string, restore: boolean):
+    { result: 'done' | 'history.event' | 'history.retracted'; changed: boolean; scope: 'local' | 'region' } {
+    const places = h.payload.places;
+    const removed = (h.removed ??= new Map());
+    const events = h.payload.events as Record<string, unknown>[];
+    if (h.retracted?.includes(id)) return { result: 'history.retracted', changed: false, scope: 'region' };
+    const listed = (h.payload.deleted ?? []).find(d => d.event === id);
+    const live = events.find(e => e.id === id);
+    if (!listed && !live) return { result: 'history.event', changed: false, scope: 'region' };
+    const scope = ((live ?? listed)?.scope as string) === 'local' ? 'local' : 'region';
+    let changed = false;
+    if (restore) {
+        const was = removed.get(id);
+        if (listed) {
+            h.payload.deleted = (h.payload.deleted ?? []).filter(d => d.event !== id);
+            changed = true;
+        }
+        if (was) {
+            events.push(was.event);
+            for (const k of was.places) (places[k]?.events as string[] | undefined)?.push(id);
+            removed.delete(id);
+        }
+    } else if (live) {
+        events.splice(events.indexOf(live), 1);
+        const inPlaces = Object.entries(places).filter(([, pl]) => (pl.events as string[]).includes(id)).map(([k]) => k);
+        for (const k of inPlaces) places[k].events = (places[k].events as string[]).filter(x => x !== id);
+        removed.set(id, { event: live, places: inPlaces });
+        // R4 `deleted`: the event's whole row, `id` as `event`, with `at`; a local finding names its place by the key.
+        const { id: _id, place: livePlace, ...row } = live;
+        const place = scope === 'local' ? inPlaces[0] : livePlace;
+        (h.payload.deleted ??= []).unshift({ event: id, at: new Date().toISOString(), ...row, ...(place ? { place } : {}) });
+        changed = true;
+    }
+    return { result: 'done', changed, scope };
+}
+
+/**
+ * The bulk `POST /history/delete` (spec 171 §2, research V3), one write: `{events}` (at most 500) | `{events, do:
+ * 'restore'}` | `{region}` (its catalogue's events) | `{place: 'L…'}` (the place's own history and the tree's local
+ * events there, never a region's) | `{all: true, do: 'restore'}` → `{done, refused, deleted, head, parent}`; `done`
+ * = deleted (restored) now and before; `bulkRefuse` and events the research's agent deleted (`retracted`) refused.
+ */
+function deleteHistoryBulk(b: FakeBridge, h: FakeHistory, body: Record<string, unknown>,
+    refuse: (status: number, code: string, error: string, extra?: Record<string, unknown>) => { status: number; body: unknown }):
+    { status: number; body: unknown } {
+    const bodyError = refuse(400, 'history.body', 'The request is not one the research reads.');
+    const events = h.payload.events as Record<string, unknown>[];
+    let ids: string[];
+    const restore = body.do === 'restore';
+    if (Array.isArray(body.events)) {
+        if (!body.events.length || body.events.length > 500 || body.events.some(e => typeof e !== 'string')) return bodyError;
+        ids = [...new Set(body.events as string[])];
+    } else if (body.all === true && restore) {
+        ids = (h.payload.deleted ?? []).map(d => d.event as string);
+    } else if (typeof body.region === 'string' && !restore) {
+        if (!h.payload.regions?.[body.region]) return refuse(404, 'history.region', 'No such region in this tree.');
+        ids = events.filter(e => e.scope === 'region' && (e.region as { id?: string } | undefined)?.id === body.region).map(e => e.id as string);
+    } else if (typeof body.place === 'string' && /^L\d{1,7}$/.test(body.place) && !restore) {
+        const found = Object.entries(h.payload.places).find(([, x]) => x.id === body.place);
+        if (!found) return refuse(404, 'history.place', 'No such place in the facts of this tree.');
+        const [key, x] = found;
+        const here = new Set(x.events as string[]);
+        ids = events.filter(e => (e.scope === 'place' && ((e.place as { id?: string; key?: string } | undefined)?.id === body.place
+            || (e.place as { key?: string } | undefined)?.key === key)) || (e.scope === 'local' && here.has(e.id as string))).map(e => e.id as string);
+    } else return bodyError;
+    const done: string[] = [];
+    const refused: { event: string; code: string }[] = [];
+    let local = false;
+    let changed = false;
+    for (const id of ids) {
+        const told = h.bulkRefuse?.[id];
+        if (told) { refused.push({ event: id, code: told }); continue; }
+        const one = deleteHistoryEvent(h, id, restore);
+        if (one.result !== 'done') { refused.push({ event: id, code: one.result }); continue; }
+        done.push(id);
+        if (one.changed) { changed = true; if (one.scope === 'local') local = true; }
+    }
+    if (changed) bumpHistory(h);
+    const heads = local ? commitWithParent(b) : { head: b.head, parent: b.head };
+    return { status: 200, body: { done, refused, deleted: h.payload.deleted ?? [], ...heads } };
 }
 
 /** The answer to `/history*`, `/experiments` and `/stories` (null: not one of them; 404 when not said in `features`). */
@@ -1238,7 +1675,7 @@ function serveHistoryKinds(b: FakeBridge, h: FakeHistory, method: string, url: U
 function serveHistory(b: FakeBridge, method: string, url: URL, postData: string | null): { status: number; body: unknown } | null {
     const h = b.history;
     const rest = url.pathname.replace(/^\/[^/]+/, '');
-    if (!h || !/^\/(history|history\/(hide|first|skip|delete|map|place|kinds|align|align\/undo)|experiments|stories)$/.test(rest)) return null;
+    if (!h || !/^\/(history|history\/(hide|first|skip|delete|map|place|plan|kinds|align|align\/undo)|experiments|stories)$/.test(rest)) return null;
     const features = b.features ?? [];
     let body: Record<string, unknown> = {};
     try { body = JSON.parse(postData ?? '{}'); } catch { /* keep empty */ }
@@ -1264,6 +1701,24 @@ function serveHistory(b: FakeBridge, method: string, url: URL, postData: string 
         if (method !== 'POST' || !features.includes('history.hide')) return unknown;
         h.hides.push(body);
         if (h.hideReply) return h.hideReply;
+        // spec 171 (`history.hide.bulk`): several events in the whole tree or at one place, shown again with `do: "show"`.
+        if ('events' in body) {
+            if (!features.includes('history.hide.bulk') || !Array.isArray(body.events) || !body.events.length || body.events.length > 500
+                || (body.tree !== true && typeof body.place !== 'string')) return bodyError;
+            const live = new Set((h.payload.events as Record<string, unknown>[]).map(e => e.id));
+            const done: string[] = [];
+            const refused: { event: string; code: string }[] = [];
+            for (const event of new Set(body.events as string[])) {
+                const told = h.bulkRefuse?.[event] ?? (h.retracted?.includes(event) ? 'history.retracted' : live.has(event) ? null : 'history.event');
+                if (told) { refused.push({ event, code: told }); continue; }
+                const target = body.tree === true ? { tree: true } : { place: body.place };
+                h.payload.hidden = h.payload.hidden.filter(x => !(x.event === event && (body.tree === true ? x.tree === true : x.place === body.place)));
+                if (body.do !== 'show') h.payload.hidden.push({ event, ...target, at: new Date().toISOString() });
+                done.push(event);
+            }
+            if (done.length) bump();
+            return { status: 200, body: { done, refused, hidden: h.payload.hidden, ...(done.length ? commitWithParent(b) : { head: b.head, parent: b.head }) } };
+        }
         // R2: in the whole tree / everything of a region only with `history.hide.all`.
         if ((body.tree === true || (body.region && !body.event)) && !features.includes('history.hide.all')) return bodyError;
         if (body.region && !body.event && regions && !regions[body.region as string]) return refuse(404, 'history.region', 'No such region in this tree.');
@@ -1277,6 +1732,25 @@ function serveHistory(b: FakeBridge, method: string, url: URL, postData: string 
         }
         bump();
         return { status: 200, body: { ok: true, hidden: h.payload.hidden, ...commitWrite(b) } };
+    }
+    if (rest === '/experiments' && method === 'POST' && ('historyMode' in body || 'historyPlaces' in body)) {
+        // spec 171 §5: the way of searching (both ways) and the places' history by itself (only on).
+        h.offs.push(body);
+        if (h.offReply) return h.offReply;
+        if ('historyMode' in body) {
+            if (!features.includes('experiments.historyMode') || (body.historyMode !== 'auto' && body.historyMode !== 'planned')) return bodyError;
+            h.mode = body.historyMode;
+            bump();
+            return { status: 200, body: { experiments: { historyMode: h.mode }, ...commitWithParent(b) } };
+        }
+        if (!features.includes('experiments.historyPlaces.on') || body.historyPlaces !== true) return bodyError;
+        if (h.placeHistoryOff || (h.split && !h.split.places)) {
+            return refuse(409, 'history.off', 'The history of places is off for the tree.',
+                { link: `strom-research://experiment?tree=${UUID}&name=placeHistory&do=on` });
+        }
+        h.placesSelf = true;
+        bump();
+        return { status: 200, body: { experiments: { historyPlaces: true }, ...commitWithParent(b) } };
     }
     if (rest === '/experiments') {
         if (method !== 'POST' || !features.includes('experiments.off')) return unknown;
@@ -1343,43 +1817,19 @@ function serveHistory(b: FakeBridge, method: string, url: URL, postData: string 
             }, ...commitWrite(b) } };
         }
         case 'delete': {
+            // spec 171 (`history.delete.bulk`): several events, a region's or a place's whole catalogue, everything restored.
+            if ('events' in body || 'region' in body || 'all' in body || ('place' in body && !('event' in body))) {
+                if (!features.includes('history.delete.bulk')) return bodyError;
+                return deleteHistoryBulk(b, h, body, refuse);
+            }
             const id = body.event as string;
             if (typeof id !== 'string' || !id) return bodyError;
-            const removed = (h.removed ??= new Map());
-            const events = h.payload.events as Record<string, unknown>[];
-            if (h.retracted?.includes(id)) return refuse(409, 'history.retracted', 'Deleted by the research; it cannot be restored here.');
-            const listed = (h.payload.deleted ?? []).find(d => d.event === id);
-            const live = events.find(e => e.id === id);
-            if (!listed && !live) return noEvent;
-            // R4: a regional event lives in the shared catalogue — no commit, head == parent (only the rev moves);
-            // a local one is the tree's own (a commit). Repeating changes nothing (200).
-            const scope = ((live ?? listed)?.scope as string) === 'local' ? 'local' : 'region';
-            let changed = false;
-            if (body.do === 'restore') {
-                const was = removed.get(id);
-                if (listed) {
-                    h.payload.deleted = (h.payload.deleted ?? []).filter(d => d.event !== id);
-                    changed = true;
-                }
-                if (was) {
-                    events.push(was.event);
-                    for (const k of was.places) (places[k]?.events as string[] | undefined)?.push(id);
-                    removed.delete(id);
-                }
-            } else if (live) {
-                events.splice(events.indexOf(live), 1);
-                const inPlaces = Object.entries(places).filter(([, pl]) => (pl.events as string[]).includes(id)).map(([k]) => k);
-                for (const k of inPlaces) places[k].events = (places[k].events as string[]).filter(x => x !== id);
-                removed.set(id, { event: live, places: inPlaces });
-                // R4 `deleted`: the event's whole row, `id` as `event`, with `at`; a local finding names its place by the key.
-                const { id: _id, place: livePlace, ...row } = live;
-                const place = scope === 'local' ? inPlaces[0] : livePlace;
-                (h.payload.deleted ??= []).unshift({ event: id, at: new Date().toISOString(), ...row, ...(place ? { place } : {}) });
-                changed = true;
-            }
-            if (changed) bump();
-            const heads = scope === 'local' && changed ? commitWrite(b) : { head: b.head, parent: b.head };
-            return { status: 200, body: { event: id, scope, deleted: h.payload.deleted ?? [], ...heads } };
+            const one = deleteHistoryEvent(h, id, body.do === 'restore');
+            if (one.result === 'history.retracted') return refuse(409, 'history.retracted', 'Deleted by the research; it cannot be restored here.');
+            if (one.result === 'history.event') return noEvent;
+            if (one.changed) bump();
+            const heads = one.scope === 'local' && one.changed ? commitWrite(b) : { head: b.head, parent: b.head };
+            return { status: 200, body: { event: id, scope: one.scope, deleted: h.payload.deleted ?? [], ...heads } };
         }
         case 'map': {
             const key = body.place as string;
@@ -1414,12 +1864,29 @@ function serveHistory(b: FakeBridge, method: string, url: URL, postData: string 
             const map = pl.regions ? { regions: pl.regions, manual: pl.manual === true, at: new Date().toISOString() } : null;
             return { status: 200, body: { place: key, map, ...commitWrite(b) } };
         }
+        case 'plan': {
+            // spec 171 §4: {region} | {region, what: 'gaps'} | {place: 'L…'}, `first?`, `redo?`.
+            const region = typeof body.region === 'string' ? body.region : undefined;
+            const placeId = typeof body.place === 'string' && /^L\d{1,7}$/.test(body.place) ? body.place : undefined;
+            if ((region === undefined) === (placeId === undefined) || (body.what !== undefined && (body.what !== 'gaps' || !region))) return bodyError;
+            const told = h.planRefuse?.[(region ?? placeId)!];
+            if (told) {
+                return refuse(told.status, told.code, `Refused: ${told.code}.`, told.code === 'history.off'
+                    ? { link: `strom-research://experiment?tree=${UUID}&name=${region ? 'regions' : 'placeHistory'}&do=on` } : {});
+            }
+            return planHistory(b, h, { region, place: placeId, gaps: body.what === 'gaps', first: body.first === true, redo: body.redo === true }, refuse);
+        }
         case 'place': {
             // R6: always the research's terminal (it says the estimate and asks); only a record id, never a name.
             const id = body.place;
             if (typeof id !== 'string' || !/^L\d{1,7}$/.test(id)) return bodyError;
             if (!Object.values(places).some(pl => pl.id === id)) return noPlace;
             if (h.split && !h.split.places) return off('placeHistory');
+            // spec 171 (`history.place.direct` of a research with `history.tasks`, 1.42): the bridge plans it first and
+            // searches it again (nothing starts). Before (R6 with the feature): the terminal after all.
+            if (features.includes('history.place.direct') && features.includes('history.tasks')) {
+                return planHistory(b, h, { place: id, first: true, redo: true }, refuse);
+            }
             const link = `strom-research://history?tree=${UUID}&place=${id}&do=search`;
             return refuse(403, 'history.link', 'The research terminal decides.', { link });
         }
@@ -1770,6 +2237,13 @@ function commitWrite(b: FakeBridge): { head: string; parent?: string } {
     const parent = b.head;
     const head = moveHead(b);
     return { head, ...(b.material?.writeParent ? { parent } : {}) };
+}
+
+/** A write of the app committed, its `parent` always said (spec 171's history writes, as the research answers them). */
+function commitWithParent(b: FakeBridge): { head: string; parent: string } {
+    const before = b.head;
+    const c = commitWrite(b);
+    return { head: c.head, parent: c.parent ?? before };
 }
 
 export function fakeMaterial(init: Partial<FakeMaterial> = {}): FakeMaterial {
@@ -2389,7 +2863,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
                 ? route.fulfill({ status: material.status, headers: cors, body: '' })
                 : route.fulfill({ status: material.status, headers: { ...cors, 'content-type': 'application/json', ...(material.headers ?? {}) }, body: JSON.stringify(material.body) });
         }
-        const hist = serveHistory(b, method, url, route.request().postData());
+        const hist = serveHistory(b, method, url, route.request().postData()) ?? serveHistoryQueue(b, method, url, route.request().postData());
         if (hist) return json(hist.status, hist.body);
         const dups = await serveDuplicates(b, method, url, route.request().postData());
         if (dups) return json(dups.status, dups.body);
@@ -2706,7 +3180,12 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
                         history: b.history.searching, ...(b.history.split ? { ...b.history.split } : {}),
                         ...(b.history.pace ? { historyPace: b.history.pace } : {}),
                         ...(b.history.kinds ? { kinds: b.history.kinds.kinds, kindsOwn: b.history.kinds.own, kindsDefault: b.history.kinds.def } : {}),
+                        // spec 171 §5: said by a research that announces them (always then).
+                        ...(b.features?.includes('experiments.historyMode') ? { historyMode: b.history.mode ?? 'auto' } : {}),
+                        ...(b.features?.includes('experiments.historyPlaces.on') ? { historyPlaces: b.history.placesSelf ?? false } : {}),
                     },
+                    // spec 171 (`history.tasks`): the tasks of history in the queue, each with its `history`.
+                    ...(b.features?.includes('history.tasks') ? { queue: historyQueue(b.history) } : {}),
                     ...(b.history.stories !== undefined ? { stories: { history: b.history.searching && b.history.stories } } : {}),
                 } : {}),
                 ...(b.quality ? { quality: { rev: b.quality.rev } } : {}),
