@@ -123,6 +123,18 @@ function itemBook(w: LiveWaiting): string | null {
     return w.book && w.kind !== 'place' ? w.book : null;
 }
 
+/**
+ * The keys of the overview's `waitingView.open` that unfold an item: its phase, its place's group and, when
+ * it has a book, its book's group (whichever way the groups are made, the item stands under one of them).
+ */
+export function waitingItemOpenKeys(w: LiveWaiting): string[] {
+    const phase = waitingPhase(w);
+    const keys = [`phase:${phase}`, `group:${phase}:${waitingGroupKey(w)}`];
+    const book = itemBook(w);
+    if (book) keys.push(`group:${phase}:${BOOK_GROUP_PREFIX}${book}`);
+    return keys;
+}
+
 /** The title of a book outside the research's list: as its item's inbox names it, else its id. */
 function stubTitle(w: LiveWaiting, id: string): string | null {
     const inbox = w.inbox;

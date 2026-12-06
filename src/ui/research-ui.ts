@@ -387,6 +387,11 @@ export interface LiveSession {
      * window's: it crosses to the overview's own window, whose ✕ asks the main window to drop it.
      */
     waitingScope?: WaitingScope | null;
+    /**
+     * An item of Awaiting action the main window asks the overview's window to show (a house's "Answer"): it crosses
+     * with one snapshot only; the window opens it there.
+     */
+    waitingReveal?: { id: string } | null;
     /** Changes seen with the Changes section open (for "N new"). */
     seenInSection: number;
     /** A backup of the tree was taken before following first replaced it. */

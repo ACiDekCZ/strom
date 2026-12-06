@@ -22,6 +22,7 @@ import { fetchLogPage, type LogPage } from '../research-period-log.js';
 import { diaryViewHandover } from './research-diary-ui.js';
 import { researchHypotheses } from '../view-links.js';
 import { uiModule } from './module.js';
+import { scopedWaiting } from '../research-waiting.js';
 import { followStartOf, liveSession, overviewViewing, overviewViewingForWindows, queuePaged, researchSession, setOverviewViewingForWindows, type LiveSession } from './research-ui.js';
 import { directionsWindowState, retryDirectionProblem } from './research-directions-ui.js';
 import { queueNextOffered, taskOrderWindowState } from './research-offline-ui.js';
@@ -30,7 +31,7 @@ import { noteSectionMoved } from './live-section-edit-ui.js';
 import { prefKeyOfOverview } from './live-section-prefs.js';
 import { OVERVIEW_START_MS } from './research-live-ui.js';
 import {
-    OVERVIEW_STATE_VERSION, bridgeSecrets, cloneSafe, emptyOverviewExtras, focusSectionWindow, overviewChanged, overviewInWindow, overviewSessionData, overviewStatusData,
+    OVERVIEW_STATE_VERSION, bridgeSecrets, cloneSafe, emptyOverviewExtras, focusOverviewWindow, focusSectionWindow, overviewChanged, overviewInWindow, overviewSessionData, overviewStatusData,
     sectionWindowsOpen,
     type OverviewAction, type OverviewExtras, type OverviewResearchState, type OverviewSource, type OverviewViewingData,
 } from '../windows/overview-window.js';
@@ -106,6 +107,24 @@ export const overviewWindowMethods = uiModule({
             if (pk) noteSectionMoved(pk);
         }
         this.renderLivePanel();
+    },
+
+    /**
+     * One item of Awaiting action shown in the overview's own window, or in Awaiting action's window (spec 161):
+     * the next snapshot carries it once (`waitingReveal`), that window opens the item and comes to the front. A
+     * scope of Awaiting action that would hide it goes (the window's ✕ is the main window's too).
+     */
+    revealWaitingInWindows(id: string): void {
+        const w = windowSession();
+        if (w) {
+            const scope = w.s.waitingScope;
+            if (scope && !scopedWaiting(w.s.waiting, scope).some(x => x.id === id)) w.s.waitingScope = null;
+            w.s.waitingReveal = { id };
+        }
+        this.renderLivePanel();
+        overviewChanged();
+        if (overviewInWindow()) focusOverviewWindow();
+        else focusSectionWindow('waiting');
     },
 
     /**
@@ -193,6 +212,8 @@ export const overviewWindowMethods = uiModule({
         // The research's status as read here (its features), with whether its bridge answers here now.
         const status = researchId ? this.researchStatusOf(researchId) : null;
         if (researchId && status) state.status = overviewStatusData(status, this.researchBridgeUp(researchId), secrets);
+        // An item to show (revealWaitingInWindows) goes with this snapshot only.
+        if (w?.s.waitingReveal) w.s.waitingReveal = null;
         return cloneSafe(state, secrets) as OverviewResearchState;
     },
 

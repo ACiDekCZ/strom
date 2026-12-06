@@ -231,8 +231,7 @@ export const mapHousesMethods = uiModule({
         if (this.houseActionClick(target)) return true;
         const answer = target.closest<HTMLElement>('.house-answer');
         if (answer?.dataset.question) {
-            this.closeMapPopup();
-            this.showOverviewWaitingItem(answer.dataset.question);
+            this.answerHouseQuestion(answer.dataset.question, () => this.closeMapPopup());
             return true;
         }
         return false;

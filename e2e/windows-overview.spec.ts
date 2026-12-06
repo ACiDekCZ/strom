@@ -250,6 +250,28 @@ test.describe('the Research overview in a window of its own', () => {
         await popup.close();
     });
 
+    test('an item asked for in the main window (a house\'s "Answer"): the window opens it, its group unfolded and its detail open (1206)', async ({ page }) => {
+        const at = new Date(Date.now() - 3 * 86_400_000).toISOString();
+        const group = { key: 'to:Fara Pomněnkov', name: 'Fara Pomněnkov', kind: 'office' };
+        await follow(page, {
+            waiting: [
+                { id: 'T0007', what: 'Kdo držel čp. 12 roku 1840?', kind: 'letter', section: 'letter', at, order: 0, group, actions: ['answer'] },
+                { id: 'T0008', what: 'Které číslo má čp. 16 po přečíslování?', kind: 'letter', section: 'letter', at, order: 1, group, actions: ['answer'] },
+            ],
+        });
+        const popup = await openFromMenu(page);
+        const ov = popup.locator('#research-overview');
+        await expect(ov.locator('.live-section__title', { hasText: /^Awaiting action/ })).toBeVisible();
+        await page.evaluate(() => window.Strom.UI.showOverviewWaitingItem('T0008'));
+        const item = ov.locator('.research-overview__waiting-item[data-id="T0008"]');
+        await expect(item).toHaveClass(/\bis-open\b/);
+        await expect(item.locator('.research-overview__waiting-row')).toHaveAttribute('aria-expanded', 'true');
+        await expect(ov.locator('.research-overview__waiting-item.is-open')).toHaveCount(1);
+        // No overview of its own in the main window.
+        await expect(mainOverview(page)).toBeHidden();
+        await popup.close();
+    });
+
     test('from the ⧉ menu: one column at 900; Stop ends following in the main window and the window shows the research without following', async ({ page }) => {
         await follow(page);
         const outside = bridgeRequestsOutsideMain(page);

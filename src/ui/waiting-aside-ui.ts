@@ -14,8 +14,7 @@ import { LiveWaiting, MAX_IMAGE_NUMBER, asideFileName, asideWaiting, imageNumber
 import { bookById, bookTitle } from '../research-books.js';
 import { withBusyRetry } from '../research-directions.js';
 import { answerBookAside, asideAnswers, asideOutcomeOf, asideWaitingText, type AsideDo, type AsideOutcome } from '../research-aside.js';
-import { el, liveSession, type LiveSession } from './research-ui.js';
-import { BOOK_GROUP_PREFIX } from '../research-waiting.js';
+import { el, type LiveSession } from './research-ui.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { runBusy } from './busy.js';
 import type { UIClass } from './index.js';
@@ -43,19 +42,6 @@ export const waitingAsideMethods = {
     withoutAsideAnswers(items: LiveWaiting[]): LiveWaiting[] {
         for (const id of [...answered]) if (!items.some(w => w.id === id)) answered.delete(id);
         return answered.size === 0 ? items : items.filter(w => !answered.has(w.id));
-    },
-
-    /** The small panel's "Decide": the overview opens at the item, its book's group unfolded and its detail open. */
-    showOverviewWaitingItem(this: UIClass, id: string): void {
-        const s = liveSession();
-        const w = s?.waiting.find(x => x.id === id);
-        if (s && w) {
-            s.waitingView.open.set('phase:todo', true);
-            if (w.book) s.waitingView.open.set(`group:todo:${BOOK_GROUP_PREFIX}${w.book}`, true);
-            s.waitingView.detail = w.id;
-        }
-        this.openResearchOverview({ showWaiting: true });
-        document.querySelector<HTMLElement>(`#research-overview .research-overview__waiting-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
     },
 
     /** The sentence of a file set aside, in the UI's language, with its book's title (its id when the book is not listed). */

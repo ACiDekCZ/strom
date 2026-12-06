@@ -200,6 +200,96 @@ test.describe('Houses: the research\'s state', () => {
         await expect(line).toHaveText('1 done');
     });
 
+    test('"Answer" without following: the question among others of its place opens in Awaiting action, its group unfolded and its detail open (1206)', async ({ page }) => {
+        // Three questions of one parish: their group folded until one of them is asked for.
+        const group = { key: 'to:Fara Bělokamen', name: 'Fara Bělokamen', kind: 'office' };
+        const { bridge, houses } = await setup(page);
+        bridge.waiting = [
+            { id: 'T0041', what: 'Who held čp. 12 in 1840?', on: 'user', at: '2027-03-19T08:00:00Z', group, actions: ['answer'] },
+            { id: 'T0042', what: 'Which house is čp. 16 after the renumbering?', on: 'user', at: '2027-03-19T09:00:00Z', group, actions: ['answer'] },
+            { id: 'T0043', what: 'Is the mill čp. 3 the same as čp. 31?', on: 'user', at: '2027-03-19T10:00:00Z', group, actions: ['answer'] },
+        ];
+        await poll(page);
+        await changeHouses(page, bridge, houses, [row({ state: 'waiting', question: { id: 'T0042', text: 'Which house is čp. 16 after the renumbering?' } })], 'r4');
+        await openHouses(page);
+        await side(page).locator('button.house-answer').click();
+        await expect(page.locator('#houses-modal')).toHaveCount(0);
+        const item = page.locator('#research-overview .research-overview__waiting-item[data-id="T0042"]');
+        await expect(item).toBeVisible();
+        await expect(item).toHaveClass(/\bis-open\b/);
+        await expect(item.locator('.research-overview__waiting-row')).toHaveAttribute('aria-expanded', 'true');
+        await expect(item.locator('.research-overview__waiting-row')).toBeFocused();
+        await expect(item).toBeInViewport();
+        // Only that one opened: the others of its place stay closed.
+        await expect(page.locator('#research-overview .research-overview__waiting-item.is-open')).toHaveCount(1);
+    });
+
+    test('"Answer" of a question dealt with meanwhile: the sentence, the window stays and the house\'s state is read again (1206)', async ({ page }) => {
+        const { bridge, houses } = await setup(page);
+        await changeHouses(page, bridge, houses, [row({ state: 'waiting', question: { id: 'T0042', text: 'Which house is čp. 16 after the renumbering?' } })], 'r4');
+        await openHouses(page);
+        await expect(side(page).locator('.hs.is-wait')).toHaveText('waiting for an answer');
+        // Answered in the terminal: the research's list has the question no more, its houses moved on.
+        bridge.waiting = [];
+        await poll(page);
+        houses.rows = [row({ state: 'running' })];
+        houses.rev = 'r5';
+        const lists = houses.lists;
+        await side(page).locator('button.house-answer').click();
+        await expect(page.locator('.toast', { hasText: 'The question has already been dealt with.' })).toBeVisible();
+        await expect(page.locator('#houses-modal')).toBeVisible();
+        await expect(page.locator('#research-overview')).toHaveCount(0);
+        await expect.poll(() => houses.lists).toBeGreaterThan(lists);
+        await expect(side(page).locator('.hs[data-state="running"]')).toHaveText('being researched');
+    });
+
+    test('"Answer" while the research does not run: the sentence why, the window stays, no overview (1206)', async ({ page }) => {
+        const { bridge, houses } = await setup(page);
+        await changeHouses(page, bridge, houses, [row({ state: 'waiting', question: { id: 'T0042', text: 'Which house is čp. 16 after the renumbering?' } })], 'r4');
+        await openHouses(page);
+        bridge.down = true;
+        await poll(page);
+        await side(page).locator('button.house-answer').click();
+        await expect(page.locator('.toast', { hasText: 'The research is not running: the question can be opened once it runs.' })).toBeVisible();
+        await expect(page.locator('#houses-modal')).toBeVisible();
+        await expect(page.locator('#research-overview')).toHaveCount(0);
+    });
+
+    test('"Answer" on the house\'s page and in the map\'s bubble: the question opens in Awaiting action; dealt with, the page stays with the sentence (1206)', async ({ page }) => {
+        const { bridge, houses } = await setup(page);
+        await changeHouses(page, bridge, houses, [row({ state: 'waiting', question: { id: 'T0042', text: 'Which house is čp. 16 after the renumbering?' } })], 'r4');
+        const item = page.locator('#research-overview .research-overview__waiting-item[data-id="T0042"]');
+        // The house's page.
+        await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+        const hp = page.locator('#house-page-modal');
+        await hp.locator('.house-answer').click();
+        await expect(hp).toHaveCount(0);
+        await expect(item).toHaveClass(/\bis-open\b/);
+        await page.evaluate(() => window.Strom.UI.closeResearchOverview());
+        await expect(page.locator('#research-overview')).toBeHidden();
+        // The map's bubble of the house (its click handler over the bubble's markup).
+        const opened = await page.evaluate((k) => {
+            const ui = window.Strom.UI as unknown as { mapTreeHouse(id: string): unknown; mapHouseBubbleHtml(h: unknown, all: boolean): string; mapHouseBubbleClick(t: HTMLElement): boolean };
+            const house = ui.mapTreeHouse(k);
+            if (!house) return null;
+            const box = document.createElement('div');
+            box.innerHTML = ui.mapHouseBubbleHtml(house, false);
+            const btn = box.querySelector<HTMLElement>('.house-answer');
+            return btn ? ui.mapHouseBubbleClick(btn) : null;
+        }, KEY);
+        expect(opened).toBe(true);
+        await expect(item).toHaveClass(/\bis-open\b/);
+        await page.evaluate(() => window.Strom.UI.closeResearchOverview());
+        // Dealt with meanwhile: the page stays, the sentence says so.
+        bridge.waiting = [];
+        await poll(page);
+        await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+        await hp.locator('.house-answer').click();
+        await expect(page.locator('.toast', { hasText: 'The question has already been dealt with.' })).toBeVisible();
+        await expect(hp).toBeVisible();
+        await expect(page.locator('#research-overview')).toBeHidden();
+    });
+
     test('without the feature house: no state, no column, no request for the list', async ({ page }) => {
         const { houses } = await setup(page, { features: ['census'] });
         await openHouses(page);

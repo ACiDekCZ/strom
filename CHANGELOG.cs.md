@@ -15,6 +15,7 @@
 - **Velké stromy ukládané po částech**: strom s více než 20 000 osobami se ukládá po částech, takže změna zapíše jen to, co se změnilo; před prvním rozdělením se strom zálohuje. Otevření, export i zálohy dávají stejný strom jako dřív. *Správa stromů › ⋯ › Uložit jako jeden záznam…* takový strom uloží zase jako jeden záznam pro starší verzi aplikace v tomto zařízení, nejdřív se zálohou.
 - **Domy jdou do výzkumu celé**: soubor GEDCOM nese vše, co se o domě řeklo – domy spojené v jeden i odlišené (*Není to tentýž dům*), bod umístěný ručně nebo potvrzený (*Potvrdit polohu*) a polohu skrytou ve výstupech (*Skrýt polohu ve výstupech*) – a verze stromu z výzkumu to vrátí zpět. Vyžaduje Strom Research 1.42 nebo novější.
 - **Jednotné výstupy**: karty rodokmenu a vějíř předků na osobní stránce píšou odhad roku jako „~1775“ jako ostatní výstupy a věk při úmrtí příbuzného v chronologii zní u odhadnutého data „asi 28“ jako na rodinných stránkách; v grafu života na osobní stránce se doba po smrti partnera, se kterým osoba nebyla sezdaná, jmenuje *po smrti partnera*, bez vdovství a bez šrafy; na rodinných stránkách a v knize začíná vztah bez sňatku slovy („začátek vztahu 1852“), jeho znak se v drobném písmu četl jako „oo“.
+- **Odpověď na dotaz domu**: *Odpovědět* v *Domech*, na stránce domu a v bublině domu na mapě otevře dotaz v přehledu výzkumu v *Čeká na vyřízení* s otevřeným detailem, i bez sledování výzkumu a v samostatném okně přehledu. Dotaz už vyřízený nebo výzkum, který neběží, řekne krátká věta a okno zůstane otevřené.
 
 ## 3.36.0
 

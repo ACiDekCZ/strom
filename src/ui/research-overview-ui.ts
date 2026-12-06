@@ -42,7 +42,7 @@ import {
     WaitActionView, imagesState, splitWaitingActions, waitingActions, waitingAllImagesOffered, waitingForImages, waitingGroupBandLines, waitingGroupMissing, waitingPhaseLines, textWithLinks,
     waitingRetryCount, waitingRetryLimitText, waitingRetryMain, waitingRetryReason,
     WaitingGroupRetry, groupRetryAria, groupRetryConfirmText, groupRetryCountText, groupRetryLaterText, waitingGroupRetry, waitingGroupRetryReason,
-    scopedWaiting, type WaitingScope,
+    scopedWaiting, waitingItemOpenKeys, type WaitingScope,
 } from '../research-waiting.js';
 import { WaitingAnswerForm, WaitingAnswerMode, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
 import { appendImagesDetail, bindImagesDrop, clearImagesSeen, forgetImagesArrived, imagesShortEl, itemKey, noteImagesArrived } from './waiting-images-ui.js';
@@ -726,6 +726,70 @@ export const researchOverviewMethods = uiModule({
         scrollHeadingToTop(body, heading);
         const chip = body.querySelector<HTMLElement>(`.research-overview__queue-kinds [data-task-kind="${kind}"]`);
         (chip ?? heading).focus({ preventScroll: true });
+    },
+
+    /**
+     * Whether an item of Awaiting action can be shown now: 'ok'; 'answered' when the research's list, as its bridge
+     * said it last, has it no more; 'off' when the research does not answer (its list is not known now); 'none'
+     * without a research of the open tree.
+     */
+    waitingItemReach(id: string): 'ok' | 'answered' | 'off' | 'none' {
+        const l = liveSession();
+        if (l && !l.ended && l.treeId === DataManager.getCurrentTreeId()) {
+            if (l.lostSince !== null) return 'off';
+            return l.waiting.some(w => w.id === id) ? 'ok' : 'answered';
+        }
+        const rid = this.activeResearchId();
+        if (!rid) return 'none';
+        if (!this.researchBridgeUp(rid)) return 'off';
+        const status = this.researchStatusOf(rid);
+        return !status || status.waiting.some(w => w.id === id) ? 'ok' : 'answered';
+    },
+
+    /**
+     * One item of Awaiting action shown (a house's "Answer", the small panel's "Decide"): the overview opens at it,
+     * its phase and group unfolded, its detail open, in view and its row focused. The overview in a window of its own,
+     * or Awaiting action in its section's window (spec 161): the item opens there, which comes to the front. Whether
+     * the item still waits is the caller's to ask (`waitingItemReach`); one gone meanwhile leaves the section shown.
+     */
+    showOverviewWaitingItem(id: string): void {
+        // View mode (spec 153 §5): the overview does not open.
+        if (!guardEdit('research')) return;
+        if (overviewInWindow() || sectionWindowsOpen().has('waiting')) {
+            this.revealWaitingInWindows(id);
+            return;
+        }
+        if (this.isResearchOverviewOpen() && drawnSession()) this.revealOverviewWaitingItem(id);
+        else {
+            this.openResearchOverview();
+            if (drawnSession()) this.revealOverviewWaitingItem(id);
+        }
+    },
+
+    /**
+     * The drawn overview at one item of Awaiting action: what would hide it goes (a kind's filter, the section's
+     * search, a scope it is outside of), its phase and groups unfold, its detail opens; the section is shown, the
+     * item scrolled into view and its row focused. False: the drawn research has no such item (the section shown).
+     */
+    revealOverviewWaitingItem(id: string): boolean {
+        const s = drawnSession();
+        const w = s?.waiting.find(x => x.id === id);
+        if (!s || !w) {
+            if (s) this.showOverviewWaiting();
+            return false;
+        }
+        if (s.waitingScope && !scopedWaiting(s.waiting, s.waitingScope).some(x => x.id === id)) s.waitingScope = null;
+        const filter = storedWaitingFilter();
+        if (filter !== 'all' && waitingSection(w) !== filter) storeWaitingFilter('all');
+        if (overviewSearches.text('waiting').trim()) overviewSearches.drop('waiting');
+        for (const key of waitingItemOpenKeys(w)) s.waitingView.open.set(key, true);
+        s.waitingView.detail = w.id;
+        this.showOverviewWaiting();
+        const li = document.querySelector<HTMLElement>(`#research-overview .research-overview__waiting-item[data-id="${CSS.escape(id)}"]`);
+        if (!li) return true;
+        li.scrollIntoView({ block: 'nearest' });
+        li.querySelector<HTMLElement>('.research-overview__waiting-row')?.focus({ preventScroll: true });
+        return true;
     },
 
     /** "Awaiting action" in the open overview, shown until it closes (the choice stays), in view and focused. */

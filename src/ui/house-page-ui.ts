@@ -381,9 +381,10 @@ export const housePageMethods = uiModule({
         if (answer) {
             const q = answer.dataset.question;
             if (!q) return;
-            this.closeHousePage({ restore: false });
-            this.closeHouseParents();
-            this.showOverviewWaitingItem(q);
+            this.answerHouseQuestion(q, () => {
+                this.closeHousePage({ restore: false });
+                this.closeHouseParents();
+            });
             return;
         }
         const act = target.closest<HTMLElement>('[data-hp-act]');

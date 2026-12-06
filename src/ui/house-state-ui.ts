@@ -333,15 +333,31 @@ export const houseStateMethods = uiModule({
     houseStateSlotClick(target: HTMLElement, _house: TreeHouse): boolean {
         const answer = target.closest<HTMLElement>('.house-answer');
         if (!answer?.dataset.question) return false;
-        this.answerHouseQuestion(answer.dataset.question);
+        this.answerHouseQuestion(answer.dataset.question, () => this.closeHousesWindow(false));
         return true;
     },
 
-    /** "Answer": the question opens as an item of "Awaiting action" in the research's overview. */
-    answerHouseQuestion(questionId: string): void {
+    /**
+     * "Answer" of a house's question (the Houses window, a house's page, the map's popup): the question opens as an
+     * item of "Awaiting action" in the research's overview (in its own window too) and `close` takes away what it
+     * was clicked in. Dealt with meanwhile: a sentence, and the houses' states read again; the research not
+     * answering, or no overview to open: a sentence why, and nothing closes.
+     */
+    answerHouseQuestion(questionId: string, close: () => void): void {
         // View mode (spec 153): not offered, also not from a key or a link.
         if (!guardEdit('research')) return;
-        this.closeHousesWindow(false);
+        const H = strings.houses;
+        const reach = this.waitingItemReach(questionId);
+        if (reach === 'answered') {
+            this.showToast(H.answerDone, 6000);
+            void this.loadHouseStates();
+            return;
+        }
+        if (reach !== 'ok') {
+            this.showToast(reach === 'off' ? H.answerOff : H.answerNone, 6000);
+            return;
+        }
+        close();
         this.showOverviewWaitingItem(questionId);
     },
 

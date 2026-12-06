@@ -735,6 +735,12 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
                 else for (const w of freshTodo) s.waitingPendingOpen.add(w.id);
             }
             render();
+            // An item the main window asks to show (a house's "Answer"): opened here, in view.
+            const reveal = s?.waitingReveal?.id;
+            if (s && reveal && screen().content === 'overview') {
+                s.waitingReveal = null;
+                ui.revealOverviewWaitingItem(reveal);
+            }
             return true;
         },
         render,

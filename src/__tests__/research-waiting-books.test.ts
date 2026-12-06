@@ -14,7 +14,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { LiveBooks, LiveWaiting, sanitizeBooks, sanitizeWaiting } from '../research-link.js';
 import {
-    ALL_WAITING_ORDERS, BOOK_GROUP_PREFIX, FLAT_GROUP, WAITING_ORDERS, groupWaiting, isTimeOrder, listedBook, todoWaiting, waitingGroupBandLines, waitingOrdersFor, waitingPhaseLines, waitingPhases,
+    ALL_WAITING_ORDERS, BOOK_GROUP_PREFIX, FLAT_GROUP, WAITING_ORDERS, groupWaiting, isTimeOrder, listedBook, todoWaiting, waitingGroupBandLines, waitingItemOpenKeys, waitingOrdersFor, waitingPhaseLines, waitingPhases,
 } from '../research-waiting.js';
 import {
     WAITING_GROUPS_KEY, WAITING_ORDER_KEY, shownWaitingGroups, storeWaitingGroupMode, storeWaitingGroups, storeWaitingOrder, storedWaitingGroupMode,
@@ -51,6 +51,17 @@ const keys = (groups: readonly { key: string }[]) => groups.map(g => g.key);
 const byBook = { by: 'book' as const, books };
 
 describe('Awaiting action by book', () => {
+    it('an item asked for (a house\'s "Answer", 1206): its phase and the group it stands under, by place or by book, are among its keys', () => {
+        for (const opts of [byBook, {}]) {
+            const p = waitingPhases(list, 'all', 'recommended', true, opts);
+            for (const phase of ['todo', 'sent'] as const) {
+                for (const g of p[phase]) {
+                    for (const w of g.items) expect(waitingItemOpenKeys(w)).toEqual(expect.arrayContaining([`phase:${phase}`, `group:${phase}:${g.key}`]));
+                }
+            }
+        }
+    });
+
     it('Recommended: the books by their first item, then the places, the first place marked after the books', () => {
         const p = waitingPhases(list, 'all', 'recommended', true, byBook);
         expect(keys(p.todo)).toEqual(['book:B0001', 'book:B0003', 'book:B0002', 'to:MěÚ Vzorov', 'other']);
