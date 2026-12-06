@@ -700,8 +700,8 @@ export const historyManageMethods = uiModule({
         if (top && out.length > top && out[top].id !== 'deleteAll') out[top] = { ...out[top], sep: true };
         // spec 171 §2: always confirmed with its count.
         if (r.actions.includes('deleteAll')) out.push({ id: 'deleteAll', label: h.deleteAllRegion, sub: h.deleteAllRegionHint, danger: true });
-        // A menu of sentences only is no menu.
-        return out.some(it => !it.note) ? out : [];
+        // A menu of sentences only is no menu – except a device's word on planning (spec 171 §7: its only place on a region).
+        return out.some(it => !it.note) || r.planOnComputer ? out : [];
     },
 
     /** "Houses in this town (N) ›" of a place whose town has family houses (spec 030 §5): the Houses window on it. */
@@ -1280,7 +1280,7 @@ export const historyManageMethods = uiModule({
             const x = now();
             if (!x) return '';
             const headHtml = `<div class="${mobile ? 'pm-lifeline-hsheet-head' : 'pm-lifeline-hmenu-head'}" role="presentation">${esc(x.head)}</div>`;
-            const cancel = mobile ? `<button type="button" class="bottom-sheet-item pm-lifeline-hsheet-cancel" data-scope="cancel">${esc(strings.buttons.cancel)}</button>` : '';
+            const cancel = mobile ? `<button type="button" class="bottom-sheet-item pm-lifeline-hsheet-cancel" data-menu="cancel">${esc(strings.buttons.cancel)}</button>` : '';
             if (level === 'main' || !x.task) return headHtml + x.items.map(itemHtml).join('') + cancel;
             // "Park ›": the dates from today (the local calendar), a reason of its own.
             const today = new Date();
@@ -1298,11 +1298,11 @@ export const historyManageMethods = uiModule({
         };
         const draw = (): void => {
             box.innerHTML = html();
-            box.querySelector<HTMLElement>('[data-scope]:not([data-scope="cancel"]):not([data-scope="back"])')?.focus({ preventScroll: true });
+            box.querySelector<HTMLElement>('[data-scope]:not([data-scope="back"])')?.focus({ preventScroll: true });
         };
         const act = (scope: string): void => {
             const x = now();
-            if (!x || scope === 'cancel') { close(); return; }
+            if (!x) { close(); return; }
             if (scope === 'back') { level = 'main'; draw(); return; }
             if (scope === 'taskPark') { level = 'park'; draw(); return; }
             const task = x.task;
@@ -1359,6 +1359,8 @@ export const historyManageMethods = uiModule({
             box.querySelector<HTMLElement>('[data-scope]:not([data-scope="back"])')?.focus();
         }
         box.addEventListener('click', (e) => {
+            // The sheet's Cancel: no item of the menu (its items are the `data-scope` ones).
+            if ((e.target as HTMLElement).closest('[data-menu="cancel"]')) { e.stopPropagation(); close(); return; }
             const row = (e.target as HTMLElement).closest<HTMLElement>('[data-scope]');
             if (!row) return;
             e.stopPropagation();

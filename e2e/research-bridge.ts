@@ -1672,6 +1672,17 @@ function serveHistoryKinds(b: FakeBridge, h: FakeHistory, method: string, url: U
     return { status: 200, body: { undone: { shown: mine.length, hidden: 0 }, ...commitWrite(b) } };
 }
 
+/**
+ * spec 171 §7 (a device): the fake's history and its queue answered for a gateway's tunnel — `path` a bridge path
+ * ("history", "queue/T0203"), `body` the JSON posted; null: not one of them.
+ */
+export function fakeHistoryReply(b: FakeBridge, method: string, path: string, body: unknown): { status: number; body: unknown } | null {
+    const url = new URL(`http://bridge.invalid/t/${path}`);
+    // A tunnel carries the JSON as the app wrote it (its text) or as a value.
+    const posted = body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body);
+    return serveHistoryQueue(b, method, url, posted) ?? serveHistory(b, method, url, posted);
+}
+
 function serveHistory(b: FakeBridge, method: string, url: URL, postData: string | null): { status: number; body: unknown } | null {
     const h = b.history;
     const rest = url.pathname.replace(/^\/[^/]+/, '');
