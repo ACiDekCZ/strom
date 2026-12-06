@@ -229,4 +229,18 @@ describe('who may ask the research', () => {
         expect(placesResearchAccess({ ...env, features: null })).toBe('old');
         expect(canResearchPlaces({ ...env, phoneLayout: true })).toBe(false);
     });
+
+    it('tells the research switched off here from one on another computer (spec 172 §3)', () => {
+        const env = { hasResearch: true, bridgeLocal: false, features: ALL, phoneLayout: false };
+        // Its bridge address known here: off, the mark says it (no sentence "elsewhere").
+        expect(placesResearchAccess({ ...env, bridgeStored: true })).toBe('off');
+        expect(canResearchPlaces({ ...env, bridgeStored: true })).toBe(false);
+        // No address here: another computer.
+        expect(placesResearchAccess({ ...env, bridgeStored: false })).toBe('elsewhere');
+        expect(placesResearchAccess(env)).toBe('elsewhere');
+        // A phone stays a phone, address or not.
+        expect(placesResearchAccess({ ...env, bridgeStored: true, phoneLayout: true })).toBe('phone');
+        // Running: ok, whatever is stored.
+        expect(placesResearchAccess({ ...env, bridgeLocal: true, bridgeStored: true })).toBe('ok');
+    });
 });

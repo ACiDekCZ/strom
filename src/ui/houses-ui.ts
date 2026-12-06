@@ -20,7 +20,7 @@ import {
 } from '../houses.js';
 import {
     houseFormerNumbers, houseGroupIds, houseMatches, houseSearchText, houseTownGroups, mergeHouseChanges, readHousesSort,
-    splitHouseChanges, type HousesFilter, type HousesSort, type HouseTownGroup,
+    splitHouseChanges, type HouseDoneOf, type HousesFilter, type HousesSort, type HouseTownGroup,
 } from '../houses-view.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
@@ -151,7 +151,11 @@ export const housesMethods = uiModule({
                     <button type="button" class="secondary" id="houses-close" data-dismiss>${this.escapeHtml(strings.buttons.close)}</button>
                 </div>
             </div>`;
-        overlay.querySelector('#houses-head-terms')?.after(helpMark('houses'));
+        const help = helpMark('houses');
+        overlay.querySelector('#houses-head-terms')?.after(help);
+        // Spec 172: the research off here, the houses' states wait for it (one mark, at the heading).
+        help.after(this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', s.researchOffWhy));
+        overlay.addEventListener('researchbadgechange', () => this.renderHousesResearchedChip(this.houseDoneOf()));
         document.body.appendChild(overlay);
         const modal = overlay.querySelector('.modal') as HTMLElement;
         normalizeModal(modal);
@@ -237,7 +241,8 @@ export const housesMethods = uiModule({
         };
         const researched = overlay.querySelector('#houses-researched') as HTMLButtonElement;
         researched.onclick = () => {
-            if (!state) return;
+            // Greyed while the research is off (spec 172 §4): its states come once it runs.
+            if (!state || researched.classList.contains('is-off')) return;
             state.filter.researched = !state.filter.researched;
             state.shown.clear();
             this.renderHousesList();
@@ -366,11 +371,7 @@ export const housesMethods = uiModule({
         if (clear) clear.hidden = !q;
         const chip = document.getElementById('houses-only-history');
         chip?.setAttribute('aria-pressed', String(state.filter.onlyHistory));
-        const researchedChip = document.getElementById('houses-researched');
-        if (researchedChip) {
-            researchedChip.hidden = !doneOf;
-            researchedChip.setAttribute('aria-pressed', String(!!doneOf && !!state.filter.researched));
-        }
+        this.renderHousesResearchedChip(doneOf);
         const sort = document.getElementById('houses-sort') as HTMLSelectElement | null;
         if (sort) {
             const opt = sort.querySelector<HTMLOptionElement>('option[value="researched"]');
@@ -394,6 +395,27 @@ export const housesMethods = uiModule({
         }
         list.innerHTML = result.groups.map(g => this.renderHouseTown(g, ids.get(g.townKey) ?? '')).join('');
         this.watchHousesLoadMore(list);
+    },
+
+    /** The chip "Researched": with the research's states; greyed while the research is off (spec 172 §4); else hidden. */
+    renderHousesResearchedChip(doneOf: HouseDoneOf | null): void {
+        if (!state) return;
+        const s = strings.houses;
+        const researchedChip = document.getElementById('houses-researched');
+        if (researchedChip) {
+            // With the research off (spec 172 §4) the chip stays, greyed: what it would show waits for the research.
+            const off = !doneOf && !!this.researchLiveBadgeState(DataManager.getCurrentTreeId() ?? '');
+            researchedChip.hidden = !doneOf && !off;
+            researchedChip.classList.toggle('is-off', off);
+            if (off) {
+                researchedChip.setAttribute('aria-disabled', 'true');
+                researchedChip.title = s.researchOffWhy;
+            } else {
+                researchedChip.removeAttribute('aria-disabled');
+                researchedChip.removeAttribute('title');
+            }
+            researchedChip.setAttribute('aria-pressed', String(!!doneOf && !!state.filter.researched));
+        }
     },
 
     /** Today's district of the towns, from the research's place records (none without them). */

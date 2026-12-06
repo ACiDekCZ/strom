@@ -66,6 +66,7 @@ export const placesResearchMethods = uiModule({
         const features = up && researchId ? this.researchStatusOf(researchId)?.features ?? [] : [];
         const access = placesResearchAccess({
             hasResearch: !!researchId, bridgeLocal: up && (viaMain || !!base), features, phoneLayout: isPhoneBar(),
+            bridgeStored: !viaMain && !!base,
         });
         const mainClosed = viaMain && access === 'ok' && !satResearchForward()?.mainOpen();
         const stepAccess: PlacesResearchAccess = mainClosed ? 'elsewhere' : access;
@@ -87,6 +88,7 @@ export const placesResearchMethods = uiModule({
             case 'elsewhere': return this.placesResearchContext().mainClosed ? d.mainClosed : d.steps.away;
             case 'phone': return d.steps.away;
             case 'old': return d.steps.old;
+            // Off here: the mark "Research off" says it (spec 172 §3).
             default: return '';
         }
     },

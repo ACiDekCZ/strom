@@ -1097,6 +1097,41 @@
             content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%;
             border: 1.5px solid var(--text-ghost); box-sizing: border-box;
         }
+        /* One mark: live …, not running (ring) — "Research off · Switch on" (spec 172): one component everywhere, no callout */
+        .research-live--badge { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+        .research-live--badge[hidden] { display: none; }
+        .research-live--badge.is-reserved { visibility: hidden; }
+        .research-live--badge .sr-only {
+            position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+        }
+        .modal-header:has(> .research-live--badge) { flex-wrap: wrap; row-gap: 4px; }
+        .modal-header > .research-live--badge { margin: 0 auto 0 10px; }
+        .research-live--badge > button.rs-mark, .modal .research-live--badge > button.rs-mark {
+            position: relative; height: 20px; min-height: 0; min-width: 0; padding: 0 6px; margin: 0 -6px 0 0; border: 0; border-radius: var(--r-tag);
+            background: none; font: inherit; font-size: 12px; line-height: 1; color: var(--text-faint); cursor: pointer; white-space: nowrap; box-shadow: none;
+        }
+        .research-live--badge > button.rs-mark::after { content: ''; position: absolute; inset: -6px 0; }
+        .rs-mark--badge .rs-mark__sep { color: var(--text-faint); }
+        .rs-mark--badge .rs-mark__act { color: var(--primary); font-weight: 500; }
+        .rs-mark--badge.rs-mark--failed .rs-mark__t { color: var(--error-text); }
+        .rs-mark--badge.rs-mark--pend { height: 20px; padding: 0 6px; color: var(--text-faint); gap: 6px; }
+        .research-live--badge > button.rs-mark--why { cursor: help; }
+        .research-live--badge > button.rs-mark:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        @media (hover: hover) {
+            .research-live--badge > button.rs-mark:hover { background: var(--hover-bg); }
+            .research-live--badge > button.rs-mark:hover .rs-mark__act { text-decoration: underline; text-underline-offset: 2px; }
+        }
+        .research-live-badge-why, .research-live--badge > .research-live-badge-cmd {
+            flex: 1 0 100%; margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-faint); white-space: normal;
+        }
+        .research-live-badge-why[hidden] { display: none; }
+        .research-live--badge > .research-live-badge-cmd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+        .research-live--badge.is-inline { margin-left: 8px; vertical-align: middle; }
+        .research-live--badge.is-end { margin-left: auto; }
+        .modal .buttons > .research-live--badge.is-foot { margin-right: auto; }
+        @media (max-width: 640px) {
+            .modal-header > .research-live--badge { order: 5; flex: 1 0 100%; margin: 0; }
+        }
         .rs-short { display: none; }
         .rs-marks__hint { font-size: 12px; color: var(--text-faint); white-space: nowrap; }
         .rs-marks__hint code, .rs-off-hint code {
@@ -7836,6 +7871,14 @@
         body:has(#houses-modal) .toast:not([data-kind="materials"]) { z-index: 250; }
         .houses-modal > .modal-header h2 { flex: 0 1 auto; min-width: 0; }
         .houses-modal > .modal-header > button.help-mark { margin-left: 10px; margin-right: auto; }
+        /* Spec 172: the mark "Research off" after the help mark takes the free room (auto), not the help mark. */
+        .houses-modal > .modal-header:has(> .research-live--badge:not([hidden])) > button.help-mark { margin-right: 0; }
+        .houses-modal button.places-chip.is-off { color: var(--text-faint); border-color: var(--divider); background: none; cursor: default; }
+        .pp-sub:has(> .research-live--badge:not([hidden])) { display: flex; align-items: center; flex-wrap: wrap; min-height: 20px; }
+        .pp-sub > .research-live--badge:not(.is-inline) { margin-left: 0; }
+        .map-houses-badge { display: inline-flex; align-items: center; }
+        .map-houses-badge[hidden] { display: none; }
+        .map-kinds-houses-badge { padding: 0 12px 6px 40px; }
         /* Terms in the header: only where the window has no footer (a phone, also held sideways). */
         .houses-modal button.houses-head-terms {
             display: none; flex: none; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--border);
@@ -8203,6 +8246,9 @@
             .modal.houses-modal > .houses-bar::-webkit-scrollbar { display: none; }
             .houses-modal button.houses-head-terms { display: inline-flex; grid-column: 4; grid-row: 1; align-self: center; margin: 0 2px 0 4px; }
             .houses-modal > .modal-header > .close-btn { grid-column: 5; grid-row: 1; align-self: center; }
+            .houses-modal > .modal-header > .research-live--badge { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0 16px 4px; }
+            .modal.modal--lg.houses-modal:has(> .modal-header > .research-live--badge:not([hidden])) { grid-template-rows: auto auto minmax(0, 1fr); }
+            .houses-modal:has(> .modal-header > .research-live--badge:not([hidden])) > .modal-content { grid-row: 3; }
             .houses-modal > .modal-content { grid-column: 1 / -1; grid-row: 2; border-top: 1px solid var(--divider); padding: 0 16px 12px; }
             .modal.houses-modal > .houses-footer { display: none; }
             .houses-intro { display: none; }

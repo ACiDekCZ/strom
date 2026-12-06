@@ -300,7 +300,13 @@ export const housePageMethods = uiModule({
         const name = data.houses?.[house.id]?.name ?? house.name ?? research?.name ?? '';
         (overlay.querySelector('#hp-title') as HTMLElement).textContent = title;
         (overlay.querySelector('#hp-title') as HTMLElement).title = title;
-        (overlay.querySelector('.pp-sub') as HTMLElement).textContent = name;
+        // The name, and the mark "Research off" after it (spec 172 §4): kept across redraws (its state and focus).
+        const sub = overlay.querySelector('.pp-sub') as HTMLElement;
+        const badge = sub.querySelector<HTMLElement>(':scope > .research-live--badge')
+            ?? this.researchLiveBadgeSlot(DataManager.getCurrentTreeId() ?? '', strings.houses.page.researchOffWhy);
+        sub.textContent = name;
+        badge.classList.toggle('is-inline', !!name);
+        sub.appendChild(badge);
         (overlay.querySelector('.pp-mname') as HTMLElement).textContent = title;
         this.closeHousePageMenu(false);
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;

@@ -10100,6 +10100,18 @@ const stringsEN = {
         idleCommandForever: 'until the computer shuts down',
         idleCommandTwoHours: 'after 2 hours without work',
         idleFailed: (reason: string) => `The choice was not saved${reason ? ` (${reason})` : ''}.`,
+        /** The one mark of spec 172 (where the research changes what a window shows, and it does not run). */
+        badgeOff: 'Research off',
+        badgeOn: 'Switch on',
+        badgeFailed: 'The research did not switch on',
+        badgeRetry: 'Try again',
+        badgeHow: 'How to switch on',
+        badgeElsewhere: 'Research is on another computer',
+        badgeElsewhereWhy: 'It can only be switched on at the computer with the research.',
+        badgeDeviceOff: (pc: string) => `Research on ${pc} is off`,
+        badgeDenied: 'Research state not visible',
+        badgeUnpaired: 'Research data are on the computer with the research',
+        badgeAnnounce: 'Research on.',
     },
     phone: {
         menuConnect: 'Connect phone…',
@@ -14735,6 +14747,7 @@ const stringsEN = {
         searchCount: (shown: number, total: number) => `${shown} of ${total}`,
         onlyHistory: 'With history only',
         researchedOnly: 'Researched',
+        researchOffWhy: 'The research shows which houses are researched once it runs.',
         pageItem: 'House page',
         researchedMark: 'history researched',
         sortLabel: 'Sort',
@@ -14800,6 +14813,7 @@ const stringsEN = {
         townHouses: 'Houses in this town ›',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Family houses',
+        mapLayerOffWhy: 'The research shows the houses’ points and states once it runs.',
         mapMigOff: 'Houses are not shown in migration.',
         st: {
             none: 'not researched', queued: 'queued', running: 'being researched', done: (d: string) => `done ${d}`,
@@ -14913,6 +14927,8 @@ const stringsEN = {
                 : loc === 'manual' ? 'In outputs (HTML, book) the house location is hidden by hand.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
+            /** Spec 172: what the mark "Research off" says the page misses. */
+            researchOffWhy: 'The research shows the house’s result and its layers once it runs.',
             title: 'House page',
             open: 'House page ›',
             kicker: 'House',
@@ -24627,6 +24643,17 @@ const stringsCZ: StringsType = {
         idleCommandForever: 'do vypnutí počítače',
         idleCommandTwoHours: 'po 2 hodinách nečinnosti',
         idleFailed: (reason: string) => `Volba se neuložila${reason ? ` (${reason})` : ''}.`,
+        badgeOff: 'Výzkum vypnutý',
+        badgeOn: 'Zapnout',
+        badgeFailed: 'Výzkum se nezapnul',
+        badgeRetry: 'Zkusit znovu',
+        badgeHow: 'Jak zapnout',
+        badgeElsewhere: 'Výzkum je na jiném počítači',
+        badgeElsewhereWhy: 'Zapnout jde jen na počítači s výzkumem.',
+        badgeDeviceOff: (pc: string) => `Výzkum na počítači ${pc} je vypnutý`,
+        badgeDenied: 'Stav výzkumu není vidět',
+        badgeUnpaired: 'Údaje výzkumu jsou na počítači s výzkumem',
+        badgeAnnounce: 'Výzkum zapnutý.',
     },
     phone: {
         menuConnect: 'Připojit telefon…',
@@ -29102,6 +29129,7 @@ const stringsCZ: StringsType = {
         searchCount: (shown: number, total: number) => `${shown} z ${total}`,
         onlyHistory: 'Jen s historií',
         researchedOnly: 'Prozkoumané',
+        researchOffWhy: 'Stav prozkoumání domů ukáže výzkum, až poběží.',
         pageItem: 'Stránka domu',
         researchedMark: 'historie prozkoumaná',
         sortLabel: 'Řadit',
@@ -29167,6 +29195,7 @@ const stringsCZ: StringsType = {
         townHouses: 'Domy obce ›',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Domy rodu',
+        mapLayerOffWhy: 'Body domů z výzkumu a jejich stav ukáže výzkum, až poběží.',
         mapMigOff: 'V migraci se domy neukazují.',
         st: {
             none: 'nezkoumáno', queued: 've frontě', running: 'zkoumá se', done: (d: string) => `hotovo ${d}`,
@@ -29271,6 +29300,8 @@ const stringsCZ: StringsType = {
                 : loc === 'manual' ? 'Ve výstupech (HTML, kniha) je poloha domu skrytá ručně.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
+            /** Spec 172: what the mark "Research off" says the page misses. */
+            researchOffWhy: 'Výsledek výzkumu domu a jeho vrstvy ukáže výzkum, až poběží.',
             title: 'Stránka domu',
             open: 'Stránka domu ›',
             kicker: 'Dům',
@@ -38891,6 +38922,17 @@ const stringsDE: StringsType = {
         idleCommandForever: 'bis zum Herunterfahren',
         idleCommandTwoHours: 'nach 2 Stunden ohne Arbeit',
         idleFailed: (reason: string) => `Die Wahl wurde nicht gespeichert${reason ? ` (${reason})` : ''}.`,
+        badgeOff: 'Forschung aus',
+        badgeOn: 'Einschalten',
+        badgeFailed: 'Die Forschung hat sich nicht eingeschaltet',
+        badgeRetry: 'Erneut versuchen',
+        badgeHow: 'Wie einschalten',
+        badgeElsewhere: 'Forschung ist auf einem anderen Computer',
+        badgeElsewhereWhy: 'Einschalten geht nur am Computer mit der Forschung.',
+        badgeDeviceOff: (pc: string) => `Forschung auf ${pc} ist aus`,
+        badgeDenied: 'Forschungsstatus nicht sichtbar',
+        badgeUnpaired: 'Forschungsdaten sind auf dem Computer mit der Forschung',
+        badgeAnnounce: 'Forschung an.',
     },
     phone: {
         menuConnect: 'Telefon verbinden…',
@@ -43359,6 +43401,7 @@ const stringsDE: StringsType = {
         searchCount: (shown: number, total: number) => `${shown} von ${total}`,
         onlyHistory: 'Nur mit Geschichte',
         researchedOnly: 'Erforscht',
+        researchOffWhy: 'Welche Häuser erforscht sind, zeigt die Forschung, sobald sie läuft.',
         pageItem: 'Hausseite',
         researchedMark: 'Geschichte erforscht',
         sortLabel: 'Sortieren',
@@ -43424,6 +43467,7 @@ const stringsDE: StringsType = {
         townHouses: 'Häuser im Ort ›',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Häuser der Familie',
+        mapLayerOffWhy: 'Die Punkte der Häuser und ihren Stand zeigt die Forschung, sobald sie läuft.',
         mapMigOff: 'In der Migration werden keine Häuser gezeigt.',
         st: {
             none: 'nicht erforscht', queued: 'in der Warteschlange', running: 'wird erforscht', done: (d: string) => `fertig ${d}`,
@@ -43531,6 +43575,8 @@ const stringsDE: StringsType = {
                 : loc === 'manual' ? 'In Ausgaben (HTML, Buch) ist die Lage des Hauses von Hand ausgeblendet.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
+            /** Spec 172: what the mark "Research off" says the page misses. */
+            researchOffWhy: 'Das Ergebnis der Forschung zum Haus und seine Schichten zeigt die Forschung, sobald sie läuft.',
             title: 'Hausseite',
             open: 'Hausseite ›',
             kicker: 'Haus',

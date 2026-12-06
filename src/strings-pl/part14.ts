@@ -15,6 +15,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         searchCount: (shown: number, total: number) => `${shown} z ${total}`,
         onlyHistory: 'Tylko z historią',
         researchedOnly: 'Zbadane',
+        researchOffWhy: 'Które domy są zbadane, pokaże badanie, gdy będzie działać.',
         pageItem: 'Strona domu',
         researchedMark: 'historia zbadana',
         sortLabel: 'Sortuj',
@@ -80,6 +81,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         townHouses: 'Domy w miejscowości ›',
         // The Map tab's Family houses layer (spec 030 §9).
         mapLayer: 'Domy rodu',
+        mapLayerOffWhy: 'Punkty domów z badania i ich stan pokaże badanie, gdy będzie działać.',
         mapMigOff: 'W migracji domy nie są pokazywane.',
         st: {
             none: 'niezbadany', queued: 'w kolejce', running: 'w badaniu', done: (d: string) => `gotowe ${d}`,
@@ -184,6 +186,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 : loc === 'manual' ? 'W wynikach (HTML, książka) położenie domu jest ukryte ręcznie.' : '',
         // The house page (spec 030 §3, K3.1, K7.1): a sibling of the person page.
         page: {
+            /** Spec 172: what the mark "Research off" says the page misses. */
+            researchOffWhy: 'Wynik badania domu i jego warstwy pokaże badanie, gdy będzie działać.',
             title: 'Strona domu',
             open: 'Strona domu ›',
             kicker: 'Dom',

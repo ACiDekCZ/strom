@@ -465,12 +465,12 @@ export const mapMethods = uiModule({
             <button type="button" class="map-kind map-kind-houses sel-opt" data-sel-form="chip" data-layer="houses" aria-pressed="false" hidden>
                 <span class="map-kind-check" aria-hidden="true">✓</span>
                 <span class="map-kind-label">${this.escapeHtml(H.mapLayer)}</span>
-            </button>`;
+            </button>${this.mapHousesBadgeHtml('map-kind-houses-badge')}`;
         const housesRow = `
             <button type="button" class="map-kinds-row map-kinds-houses" role="switch" data-layer="houses" aria-checked="false" hidden>
                 <span class="map-kinds-box" aria-hidden="true">✓</span>
                 <span class="map-kinds-text"><span class="map-kinds-name">${this.escapeHtml(H.mapLayer)}</span></span>
-            </button>`;
+            </button>${this.mapHousesBadgeHtml('map-kinds-houses-badge')}`;
         return `
             <div class="map-kinds" role="group" aria-label="${this.escapeHtml(m.kindsAria)}">${chips}${housesChip}</div>
             <div class="map-kinds-wrap">
@@ -523,11 +523,21 @@ export const mapMethods = uiModule({
         this.renderMapHousesSwitch(root);
     },
 
+    /**
+     * The mark "Research off" beside the Family houses layer (spec 172 §4): its points and states come from the
+     * research; shown with the layer's chip (or the phone menu's row), never on the map or in a bubble.
+     */
+    mapHousesBadgeHtml(cls: string): string {
+        const slot = this.researchLiveBadgeSlotHtml(DataManager.getCurrentTreeId() ?? '', strings.houses.mapLayerOffWhy, { inline: true });
+        return `<span class="map-houses-badge ${cls}" hidden>${slot}</span>`;
+    },
+
     /** The Family houses switch (spec 030 §9): shown with a house point, greyed in Migration over time. */
     renderMapHousesSwitch(root: ParentNode): void {
         const sw = this.mapHousesSwitch();
         const off = this.mapTimeOn;
         const why = strings.houses.mapMigOff;
+        root.querySelectorAll<HTMLElement>('.map-houses-badge').forEach(el => { el.hidden = !sw.shown; });
         root.querySelectorAll<HTMLElement>('.map-kind-houses, .map-kinds-houses, .map-kind-houses-sep').forEach(el => {
             el.hidden = !sw.shown;
             if (el.classList.contains('map-kind-houses-sep')) return;

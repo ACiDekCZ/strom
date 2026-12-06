@@ -28,19 +28,23 @@
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings } from '../strings.js';
-import { storedResearchBridge, announcedResearchScheme } from '../research-device.js';
+import { storedResearchBridge, announcedResearchScheme, isBridgelessWindow } from '../research-device.js';
+import { researchBadgeActs, researchBadgeKind, type ResearchBadgeKind } from '../research-badge.js';
+import { deviceConnection } from '../device/device-connection.js';
+import { deviceComputerName } from './device-mode-ui.js';
 import {
-    LIVE_IDLE_FEATURE, LIVE_START_FEATURE, LIVE_STOP_FEATURE, parseLiveBridge, researchDeviceAgentLink, researchSchemeUrl, type LiveStatus,
+    LIVE_IDLE_FEATURE, LIVE_START_FEATURE, LIVE_STOP_FEATURE, inShowcase, parseLiveBridge, researchDeviceAgentLink, researchSchemeUrl, type LiveStatus,
 } from '../research-link.js';
 import {
     LIVE_IDLE_FOREVER, LIVE_IDLE_TWO_HOURS, liveEndKind, liveFeaturesWord, noteLiveEnded, noteLiveStatus, postLiveIdle, postLiveStop,
     storedLiveState, type LiveWriteRefusal,
 } from '../research-live.js';
-import { el, overviewViewing, researchHere } from './research-ui.js';
+import { el, overviewViewing, researchDevice, researchHere } from './research-ui.js';
 import { startPend, endPend, dropPend, pendOf, applyPend, pendStatusEl } from './switch-pend.js';
-import { busySpinHtml } from './busy.js';
+import { announceBusy, busySpinHtml } from './busy.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { uiModule } from './module.js';
+import { runResearchCameUp } from './research-came-up.js';
 import {
     noteQueueStartStatus, queueStartOf, queueStartsOf, retryQueueStart, runStartProven, startQueueWork, QUEUE_SCOPE, QUEUE_START_MS, type QueueStartView,
 } from './queue-start.js';
@@ -110,6 +114,21 @@ let idleNote = '';
 const IDLE_PEND = 'live:idle';
 
 const COMMAND_START = 'strom live start';
+
+/** What a mark "Research off" (spec 172) shows now; null: no mark. */
+export interface ResearchBadgeState {
+    kind: ResearchBadgeKind;
+    researchId: string;
+    /** The switch's words on its way (empty before 120 ms). */
+    pendWords: string;
+}
+
+/** The researches whose mark showed (switched on later: the windows take in what the research knows, §2). */
+const badgeShown = new Set<string>();
+/** A number for each mark's sentence (aria-describedby). */
+let badgeSeq = 0;
+/** Marks whose "why" or "how" line is open (kept across a redraw). */
+const BADGE_OPEN_ATTR = 'data-badge-open';
 const COMMAND_STOP = 'strom live stop';
 const idleCommand = (minutes: number): string => `strom config set live.idleMinutes ${minutes}`;
 
@@ -158,6 +177,21 @@ export function commandLine(command: string, onCopy: (cmd: string) => void, labe
 export const researchLiveMethods = uiModule({
     /** Keep what a bridge says for its switch while it is off, and redraw the switches (once, at start). */
     initResearchLive(): void {
+        // The marks "Research off" (spec 172): one listener for all of them, also those drawn from strings.
+        document.addEventListener('click', (e) => {
+            const t = e.target as Element | null;
+            const btn = t?.closest?.<HTMLElement>('.research-live--badge > button.rs-mark');
+            if (btn) {
+                e.stopPropagation();
+                this.researchLiveBadgeClick(btn);
+                return;
+            }
+            const copy = t?.closest?.<HTMLElement>('.research-live--badge .research-live-copy');
+            if (copy) {
+                e.stopPropagation();
+                this.copyResearchLiveCommand(copy.closest('.research-live-command')?.querySelector('code')?.textContent ?? COMMAND_START);
+            }
+        }, true);
         onBridgeStatus((researchId: string, status: LiveStatus) => {
             // A session or a run at work ends the start of the queue's work (its row takes the place).
             noteQueueStartStatus(researchId, status);
@@ -286,6 +320,10 @@ export const researchLiveMethods = uiModule({
 
     /** Draw a slot's switch (only when what it shows changed). */
     fillResearchLiveSlot(slot: HTMLElement): void {
+        if (slot.dataset.variant === 'badge') {
+            this.fillResearchLiveBadge(slot);
+            return;
+        }
         const treeId = slot.dataset.researchLive ?? '';
         const state = this.researchLiveState(treeId);
         const stateKey = state ? JSON.stringify(state) : '';
@@ -402,9 +440,195 @@ export const researchLiveMethods = uiModule({
         return p;
     },
 
+    // ==================== THE MARK "RESEARCH OFF" (spec 172) ====================
+
+    /**
+     * A tree's mark "Research off" now (§1): only a research tree, not a copy, an archive, view mode or another
+     * window of the app, and only once its bridge's answer is known (no blink at start); off by hand or after a
+     * time without work alike. On a device, a phone or another computer: the mark without the action (§3).
+     */
+    researchLiveBadgeState(treeId: string): ResearchBadgeState | null {
+        const link = treeId ? TreeManager.getTreeMetadata(treeId as TreeId)?.research : undefined;
+        const rid = link?.id ?? '';
+        const device = researchDevice();
+        const conn = device ? (deviceConnection()?.state ?? 'connecting') : null;
+        const here = researchHere();
+        const live = here && rid ? this.researchLiveState(treeId) : null;
+        const answer = rid ? this.researchAnswerOf(rid) : null;
+        const kind = researchBadgeKind({
+            hasResearch: !!rid,
+            copy: !!link?.copy,
+            archive: !!link && !!rid && this.researchModeOf(rid, link) === 'archive',
+            viewMode: DataManager.isViewMode() || DataManager.isBrowse() || inShowcase(),
+            bridgeless: isBridgelessWindow(),
+            here,
+            device,
+            deviceConn: conn === null ? null : conn === 'connected' ? 'connected' : conn === 'connecting' ? 'connecting' : 'down',
+            bridgeStored: !!rid && !!bridgeBase(rid),
+            answer: answer?.result ?? null,
+            pending: live?.pending ?? null,
+            notStarted: !!live?.note?.notStarted,
+            canStart: live?.canStart ?? false,
+        });
+        if (!kind) return null;
+        return { kind, researchId: rid, pendWords: kind === 'starting' ? (live?.pendWords || strings.researchLive.starting) : '' };
+    },
+
+    /**
+     * The mark "Research off" of a window or a section (spec 172 §1): one slot, filled now and on each answer of
+     * the bridge. `why`: what the place misses while the research does not run (its description, the title).
+     * `inline`: beside a heading's text; `end`: at the end of a row; `foot`: first in a dialog's buttons.
+     */
+    researchLiveBadgeSlot(treeId: string, why: string, opts: { inline?: boolean; end?: boolean; foot?: boolean } = {}): HTMLElement {
+        const slot = el('span', `research-live research-live--badge${opts.inline ? ' is-inline' : ''}${opts.end ? ' is-end' : ''}${opts.foot ? ' is-foot' : ''}`);
+        slot.dataset.researchLive = treeId;
+        slot.dataset.variant = 'badge';
+        slot.dataset.why = why;
+        slot.dataset.badgeId = `rlb-${++badgeSeq}`;
+        this.fillResearchLiveSlot(slot);
+        return slot;
+    },
+
+    /** The same slot as HTML, for places drawn from strings (its clicks are taken by the page, §1). */
+    researchLiveBadgeSlotHtml(treeId: string, why: string, opts: { inline?: boolean; end?: boolean; foot?: boolean } = {}): string {
+        return this.researchLiveBadgeSlot(treeId, why, opts).outerHTML;
+    },
+
+    /** Draw a mark (only when what it shows changed: its focus stays). */
+    fillResearchLiveBadge(slot: HTMLElement): void {
+        const treeId = slot.dataset.researchLive ?? '';
+        const state = this.researchLiveBadgeState(treeId);
+        const stateKey = state ? `${state.kind} ${state.pendWords} ${state.kind === 'deviceDown' || state.kind === 'deviceOff' ? deviceComputerName() : ''}` : '';
+        if (slot.dataset.liveKey === stateKey && slot.dataset.liveDrawn === '1') return;
+        const wasShown = slot.dataset.liveDrawn === '1' && !!slot.dataset.liveKey;
+        // The place around it may follow (a greyed chip, a line): told after the mark is drawn.
+        if (slot.dataset.liveDrawn === '1') queueMicrotask(() => slot.dispatchEvent(new CustomEvent('researchbadgechange', { bubbles: true })));
+        slot.dataset.liveKey = stateKey;
+        slot.dataset.liveDrawn = '1';
+        const hadFocus = slot.contains(document.activeElement);
+        if (!state) {
+            // Switched on (or gone) with the window open: its place stays until the window closes, nothing jumps.
+            if (wasShown) {
+                slot.classList.add('is-reserved');
+                slot.hidden = false;
+                slot.querySelectorAll('button').forEach(b => { b.tabIndex = -1; b.setAttribute('aria-hidden', 'true'); });
+                if (hadFocus) {
+                    const heading = slot.closest('.modal, section, [role="dialog"]')?.querySelector<HTMLElement>('h2, h3');
+                    if (heading) {
+                        if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+                        heading.focus({ preventScroll: true });
+                    }
+                }
+            } else {
+                slot.replaceChildren();
+                slot.hidden = true;
+            }
+            return;
+        }
+        badgeShown.add(state.researchId.toLowerCase());
+        slot.classList.remove('is-reserved');
+        slot.hidden = false;
+        slot.replaceChildren();
+        const L = strings.researchLive;
+        const why = slot.dataset.why ?? '';
+        const id = slot.dataset.badgeId || `rlb-${++badgeSeq}`;
+        slot.dataset.badgeId = id;
+        const open = slot.hasAttribute(BADGE_OPEN_ATTR);
+        const sr = el('span', 'sr-only', why);
+        sr.id = id;
+        if (state.kind === 'starting') {
+            const pend = el('span', 'rs-mark rs-mark--badge rs-mark--pend');
+            pend.setAttribute('role', 'status');
+            pend.setAttribute('aria-busy', 'true');
+            pend.innerHTML = busySpinHtml(12);
+            pend.appendChild(el('span', 'rs-mark__t', state.pendWords));
+            slot.append(pend, sr);
+            return;
+        }
+        const btn = el('button', 'rs-mark rs-mark--off rs-mark--badge');
+        btn.type = 'button';
+        btn.dataset.badgeKind = state.kind;
+        btn.setAttribute('aria-describedby', id);
+        const pc = deviceComputerName();
+        let reason = '';
+        if (researchBadgeActs(state.kind)) {
+            const text = state.kind === 'failed' ? L.badgeFailed : L.badgeOff;
+            const act = state.kind === 'failed' ? L.badgeRetry : state.kind === 'old' ? L.badgeHow : L.badgeOn;
+            if (state.kind === 'failed') btn.classList.add('rs-mark--failed');
+            btn.title = why;
+            btn.append(el('span', 'rs-mark__t', text), el('span', 'rs-mark__sep', '·'), el('span', 'rs-mark__act', act));
+            btn.querySelector('.rs-mark__sep')?.setAttribute('aria-hidden', 'true');
+            if (state.kind === 'old') btn.setAttribute('aria-expanded', String(open));
+        } else {
+            const text = state.kind === 'elsewhere' ? L.badgeElsewhere
+                : state.kind === 'deviceOff' ? L.badgeDeviceOff(pc)
+                : state.kind === 'deviceDown' ? strings.device.downShort(pc)
+                : state.kind === 'denied' ? L.badgeDenied
+                : L.badgeUnpaired;
+            reason = state.kind === 'denied' ? strings.otherResearch.blockedSwitcher : L.badgeElsewhereWhy;
+            btn.classList.add('rs-mark--why');
+            btn.title = `${why} ${reason}`.trim();
+            btn.setAttribute('aria-expanded', String(open));
+            btn.appendChild(el('span', 'rs-mark__t', text));
+        }
+        slot.append(btn, sr);
+        if (reason) {
+            const line = slot.appendChild(el('span', 'research-live-badge-why', reason));
+            line.hidden = !open;
+        }
+        if (state.kind === 'old' && open) {
+            const how = this.researchLiveStartHow();
+            how.classList.add('research-live-badge-cmd');
+            slot.appendChild(how);
+        }
+        if (state.kind === 'failed') {
+            const note = slot.appendChild(el('p', 'research-live-note research-live-badge-cmd'));
+            note.append(el('span', undefined, L.startIfNothing), ' ', commandLine(COMMAND_START, c => this.copyResearchLiveCommand(c)));
+        }
+        if (hadFocus) btn.focus({ preventScroll: true });
+    },
+
+    /** A click on a mark (taken by the page: marks drawn from strings have no handlers of their own). */
+    researchLiveBadgeClick(btn: HTMLElement): void {
+        const slot = btn.closest<HTMLElement>('.research-live--badge');
+        if (!slot || slot.classList.contains('is-reserved')) return;
+        const kind = btn.dataset.badgeKind as ResearchBadgeKind | undefined;
+        const treeId = slot.dataset.researchLive ?? '';
+        if (kind === 'off' || kind === 'failed') {
+            void this.startResearchLive(treeId);
+            return;
+        }
+        // "How to switch on" and the marks without an action: their line opens and closes in place.
+        if (slot.hasAttribute(BADGE_OPEN_ATTR)) slot.removeAttribute(BADGE_OPEN_ATTR);
+        else slot.setAttribute(BADGE_OPEN_ATTR, '');
+        delete slot.dataset.liveKey;
+        this.fillResearchLiveBadge(slot);
+        slot.querySelector<HTMLElement>('button.rs-mark')?.focus({ preventScroll: true });
+    },
+
+    /**
+     * The research came up after its mark showed (§2): every open window that waits for it takes in what it
+     * knows, without being opened again; one polite word says it. Windows that follow the bridge themselves
+     * (houses, history, fixes, settings of the research, surnames, reading a document) need nothing here.
+     */
+    researchCameUp(researchId: string): void {
+        runResearchCameUp(this, researchId);
+        announceBusy(strings.researchLive.badgeAnnounce);
+    },
+
+    /** The researches whose mark showed and that answer now: their windows take in what the research knows. */
+    researchLiveBadgeCameUp(): void {
+        for (const rid of [...badgeShown]) {
+            if (this.researchAnswerOf(rid)?.result !== 'up') continue;
+            badgeShown.delete(rid);
+            this.researchCameUp(rid);
+        }
+    },
+
     /** Redraw the switches where they show, and Settings' choice when it is open. */
     refreshResearchLiveSwitches(): void {
         document.querySelectorAll<HTMLElement>('[data-research-live]').forEach(slot => this.fillResearchLiveSlot(slot));
+        this.researchLiveBadgeCameUp();
         if (document.getElementById('settings-modal')?.classList.contains('active')) this.renderResearchLiveSettings(false);
         this.overviewLiveSwitchChanged();
     },

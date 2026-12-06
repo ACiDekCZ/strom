@@ -24,6 +24,13 @@ import { onBridgeStatus } from './research-sync-ui.js';
 import { uiModule } from './module.js';
 import { overviewChanged } from '../windows/overview-window.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { onResearchCameUp } from './research-came-up.js';
+
+// Spec 172 §2: switched on from a mark, the list as read (same rev) is drawn again with the research's states.
+onResearchCameUp(function () {
+    this.houseStatesSync();
+    this.houseStatesChanged();
+});
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
