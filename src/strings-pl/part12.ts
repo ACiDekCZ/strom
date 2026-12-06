@@ -23,6 +23,7 @@ export const plPart12: Pick<StringsType, 'treeStats'> = {
         /** How the facts are backed (spec 167 §6): the Fact choice, the summary, the total, the note, the CSV's first column. */
         rel: {
             fact: 'Dana',
+            // allShort = all on purpose (1206): no shorter word reads well ("Wsz." is no word).
             kinds: { all: 'Wszystkie', allShort: 'Wszystkie', name: 'Imię', birth: 'Urodzenie', death: 'Zgon', marriage: 'Ślub' },
             desc: { all: 'wszystkie dane', name: 'imiona', birth: 'urodzenia', death: 'zgony', marriage: 'śluby' },
             col: 'Kto stoi za daną',

@@ -157,6 +157,15 @@ describe('factMarkHtml', () => {
         expect(el.attrs['data-st-title']).toBeUndefined();
     });
 
+    it('the mark, its title and the legend say "cited" with the same words in every language (de "Durch Quellen belegt", 1206)', () => {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            const s = getStringsForLang(lang);
+            expect(s.reliability.titleCited.startsWith(`${s.card.evTitle.full}:`)).toBe(true);
+            // English reads the card "documented" with the legend's other steps; the rest say the mark's words.
+            if (lang !== 'en') expect(s.card.ariaEv.full.toLowerCase()).toBe(s.card.evTitle.full.toLowerCase());
+        }
+    });
+
     it('speaks the output\'s language, whatever the UI says', () => {
         setLanguage('en');
         const cs = getStringsForLang('cs');

@@ -34408,7 +34408,7 @@ const stringsDE: StringsType = {
         ttConflicts: (n: number) => nDe(n, 'Widerspruch', 'Widersprüche'),
         ttHypotheses: (n: number) => nDe(n, 'Hypothese', 'Hypothesen'),
         ariaEv: { full: 'durch Quellen belegt', partial: 'teilweise belegt', none: 'ohne Quelle' },
-        evTitle: { full: 'Mit Quellen belegt', partial: 'Teilweise belegt', none: 'Ohne Quelle' },
+        evTitle: { full: 'Durch Quellen belegt', partial: 'Teilweise belegt', none: 'Ohne Quelle' },
         ttCross: (tree: string) => `Auch im Baum ${tree}`,
         ttCrossN: (n: number) => `Auch in ${n} weiteren Bäumen`,
         crossTreeGo: 'Zum Baum wechseln',
@@ -41828,6 +41828,7 @@ const stringsDE: StringsType = {
         /** How the facts are backed (spec 167 §6): the Fact choice, the summary, the total, the note, the CSV's first column. */
         rel: {
             fact: 'Angabe',
+            // allShort = all on purpose (1206): "Alle" is as short as the word gets.
             kinds: { all: 'Alle', allShort: 'Alle', name: 'Name', birth: 'Geburt', death: 'Tod', marriage: 'Heirat' },
             desc: { all: 'alle Angaben', name: 'Namen', birth: 'Geburten', death: 'Sterbefälle', marriage: 'Heiraten' },
             col: 'Wer hinter der Angabe steht',
