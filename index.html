@@ -38784,13 +38784,13 @@
         .live-section__tail > .live-lines-all { margin: 0; }
         /* "Work on the queue…" (spec 052 §5): an outline button in the overview's Queue heading (28 px, touch 44 px),
            or "● At work ›" while the research works; the dialog 460 px wide, 10 % of the height from the top. */
-        .live-section__tail > .queue-work-btn {
+        :is(.live-section__tail, .queue-head-acts) > .queue-work-btn {
             display: inline-flex; align-items: center; gap: 0; height: 28px; padding: 0 10px; margin: 0;
             border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--text);
             font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; align-self: center;
         }
-        .live-section__tail > .queue-work-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-        .live-section__tail > .queue-work-busy {
+        :is(.live-section__tail, .queue-head-acts) > .queue-work-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        :is(.live-section__tail, .queue-head-acts) > .queue-work-busy {
             display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin: 0; padding: 0;
             font-size: 12.5px; color: var(--primary); white-space: nowrap; align-self: center;
         }
@@ -38802,17 +38802,17 @@
         }
         .queue-work-busy:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
         @media (hover: hover) {
-            .live-section__tail > .queue-work-btn:hover { border-color: var(--primary); color: var(--primary); }
+            :is(.live-section__tail, .queue-head-acts) > .queue-work-btn:hover { border-color: var(--primary); color: var(--primary); }
             .queue-work-busy:hover .queue-work-busy__text { text-decoration-thickness: 2px; }
         }
         @media (pointer: coarse) {
-            .live-section__tail > .queue-work-btn, .live-section__tail > .queue-work-busy { min-height: 44px; height: auto; }
+            :is(.live-section__tail, .queue-head-acts) > .queue-work-btn, :is(.live-section__tail, .queue-head-acts) > .queue-work-busy { min-height: 44px; height: auto; }
         }
         /* "Work on the queue…" held at the most agents at once (spec 126 U10 §5, 5d): faded, not clickable, and the
            reason under the Queue heading (or Now's offer) with "Settings ›". */
-        .live-section__tail > .queue-work-btn.is-held, .research-overview__work.is-held { opacity: .45; cursor: not-allowed; }
+        :is(.live-section__tail, .queue-head-acts) > .queue-work-btn.is-held, .research-overview__work.is-held { opacity: .45; cursor: not-allowed; }
         @media (hover: hover) {
-            .live-section__tail > .queue-work-btn.is-held:hover { border-color: var(--border); color: var(--text); }
+            :is(.live-section__tail, .queue-head-acts) > .queue-work-btn.is-held:hover { border-color: var(--border); color: var(--text); }
         }
         .queue-work-limit { margin: 2px 0 8px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; text-wrap: pretty; }
         .queue-work-limit .link-button.queue-work-limit__settings { padding: 0; margin: 0; min-height: 0; font-size: 12.5px; }
