@@ -692,7 +692,9 @@ export function placeHistState(place: HistoryPlace, task: HistoryTask | undefine
     if (task) {
         if (task.state === 'doing') return 'running';
         if (task.state === 'waiting') return 'waiting';
-        if (task.state === 'open' && task.own === 'next') return 'first';
+        // First by the person's own turn ("Do next"), or asked first as the research says it: a place's history
+        // planned first (`plan {place, first}`, `POST /history/place`) is `history: "first"` with a task without `own`.
+        if (task.state === 'open' && (task.own === 'next' || place.history === 'first')) return 'first';
         return 'planned';
     }
     switch (place.history) {
