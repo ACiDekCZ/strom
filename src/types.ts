@@ -1865,6 +1865,20 @@ export interface LineageOverrides {
     notCarriers?: string[];
 }
 
+/** A list or a view deleted here (spec 168 U3): its id and when it was deleted (ISO time). */
+export interface DeletedItemMark {
+    id: string;
+    at: string;
+}
+
+/** Which of the app's own records a GEDCOM file says it carries whole (its header marks, spec 168 U3). */
+export interface AppRecordsIn {
+    lists?: true;
+    views?: true;
+    crops?: true;
+    notErrs?: true;
+}
+
 /**
  * A finding of the tree check marked "not an error" ("two different people"
  * for a possible duplicate): it is not reported again while its key — `kind`
@@ -2251,6 +2265,21 @@ export interface StromData {
     personLists?: PersonList[];
     /** Ready-made lists deleted here: never made again (spec 084 Q3). */
     personListsDropped?: 'added30'[];
+    /**
+     * Lists deleted here (spec 168 U3, O5): the id and the time of the
+     * deletion, sent as `_STROM_LIST` with `_DEL Y` until the research's
+     * `tree.ged` gives the deletion back (src/ged-lists.ts). Absent = none.
+     */
+    personListsDeleted?: DeletedItemMark[];
+    /** Saved views of the Table deleted here, the same way as personListsDeleted (`_STROM_VIEW`). */
+    tableViewsDeleted?: DeletedItemMark[];
+    /**
+     * What a GEDCOM file read just now said of the app's own records (its
+     * header marks `_STROM_LISTS`, `_STROM_VIEWS`, `_STROM_CROPS`,
+     * `_STROM_NOTERRS`; spec 168 U3): set by convertToStrom for the merge of a
+     * research's version (src/ged-lists.ts). Never stored: migrateData drops it.
+     */
+    appRecordsIn?: AppRecordsIn;
 
     /**
      * When Strom Research wrote what the people's `research` says (GEDCOM

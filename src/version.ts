@@ -224,6 +224,10 @@
  *   first stored in parts is backed up as it was ("Before the data update").
  *   The way back to an older app: the tree is made smaller than the limit
  *   here (or exported); every tree under it is one record as before.
+ *   Also in v29 (not released before it, spec 168 U3): StromData.personListsDeleted
+ *   and tableViewsDeleted, the lists and saved views deleted here, remembered
+ *   (id + time) until the research gives the deletion back (src/ged-lists.ts).
+ *   Additive: an older app drops the marks and deletes nothing.
  */
 export const STROM_DATA_VERSION = 29;
 

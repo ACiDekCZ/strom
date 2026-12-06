@@ -1475,6 +1475,8 @@ class TreeManagerClass {
         }
         // Ensure version is set (data a newer app stored keep theirs)
         data.version = opts.asStored ? Math.max(data.version ?? 1, STROM_DATA_VERSION) : STROM_DATA_VERSION;
+        // What a file just read said of the app's records (spec 168 U3) served its merge: never stored.
+        delete data.appRecordsIn;
         // A tree with people is worth protecting from browser eviction.
         if (Object.keys(data.persons ?? {}).length > 0) void requestPersistentStorage();
         // Snapshot NOW: the caller keeps mutating the live object. The copy

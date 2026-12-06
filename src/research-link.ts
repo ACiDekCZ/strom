@@ -1996,16 +1996,21 @@ export interface ResearchMediaOut {
     mediaDates: boolean;
     /** The people's contact (Person.emails as `1 RESI` / `2 EMAIL`): a research that keeps it (CONTACT_FEATURE). */
     contacts?: boolean;
+    /** The app's lists, saved views and portrait crops (spec 168 U3, src/ged-lists.ts): a research that keeps them (APP_RECORDS_FEATURE). */
+    appRecords?: boolean;
 }
 
-/** A research that has said nothing: the files go as they always went, no contact. */
-export const NO_MEDIA_FEATURES: ResearchMediaOut = { appMedia: false, mediaDates: false, contacts: false };
+/** The research keeps the app's lists of people, saved views and portrait crops (spec 168 U3). */
+export const APP_RECORDS_FEATURE = 'app.records';
+
+/** A research that has said nothing: the files go as they always went, no contact, no app records. */
+export const NO_MEDIA_FEATURES: ResearchMediaOut = { appMedia: false, mediaDates: false, contacts: false, appRecords: false };
 
 /** How a tree's files go to this research, by its `/status.features` (not reached: as ever). */
 export function researchMediaOut(status: { features: readonly string[] | null } | null | undefined): ResearchMediaOut {
     const features = status?.features ?? [];
     return { appMedia: features.includes(MEDIA_APP_FEATURE), mediaDates: features.includes(MATERIAL_LINKS_FEATURE),
-        contacts: features.includes(CONTACT_FEATURE) };
+        contacts: features.includes(CONTACT_FEATURE), appRecords: features.includes(APP_RECORDS_FEATURE) };
 }
 
 /**
@@ -3044,6 +3049,10 @@ export function researchMediaKeys(data: StromData): string[] {
  * Returns a new object; neither input is changed.
  */
 export function carryOverMedia(next: StromData, previous: StromData, base?: ReadonlySet<string> | null): MediaCarryOver {
+    // The research's word on the crops (`_STROM_CROPS Y`, spec 168 U3) once it holds any: a file with the
+    // mark and not one crop is a research that has not had the app's crops yet (it marks every file the gate
+    // lets through), so the tree's own stay.
+    const cropsSaid = !!next.appRecordsIn?.crops && Object.values(next.persons ?? {}).some(p => !!p?.photoSource);
     let lost = 0;
     let carried = 0;
     /**
@@ -3176,11 +3185,12 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
             carried++;
             changed = true;
         }
-        // The original the portrait was cut from (spec 107): the research
-        // keeps no such link, so it comes along with the portrait it belongs
-        // to while its original is still there.
+        // The original the portrait was cut from (spec 107): a research
+        // that keeps no such link (no `_STROM_CROPS` mark, spec 168 U3) has
+        // it come along with the portrait it belongs to while its original is
+        // still there; one that keeps it says it itself.
         const src = old.photoSource;
-        if (src && old.photo && sameImageSync(out.photo, old.photo) && !cur.photoSource) {
+        if (src && old.photo && sameImageSync(out.photo, old.photo) && !cur.photoSource && !cropsSaid) {
             let carriedSource: PortraitSource | undefined;
             if (src.attachmentId) {
                 const att = oldFiles.find(a => a.id === src.attachmentId);

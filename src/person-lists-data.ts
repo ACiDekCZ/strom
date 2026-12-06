@@ -11,6 +11,7 @@ import type {
     CustomRule, PersonId, PersonList, PersonListOrigin, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
     RuleHasWhat, RuleNearEvent, RuleNode, RuleParamsMap, RulePeriod, RuleYears, StromData,
 } from './types.js';
+import { mergeListsIn, withFields } from './ged-lists.js';
 
 /** The id of the ready-made "Added in the last 30 days" (spec 084 §8, Q3). */
 export const ADDED30_ID = 'added30';
@@ -658,16 +659,15 @@ export function earlierAddedAt(a: string | undefined, b: string | undefined): st
 
 /**
  * A version the research sends (spec 084 §8): the lists are the tree's own
- * (the research's GEDCOM has no place for them; custom rules and origins
- * with them, spec 136) and so are the date a person came into the tree and
+ * (custom rules and origins with them, spec 136) unless the version carries
+ * them (spec 168 U3: then merged item by item, src/ged-lists.ts), and so are the date a person came into the tree and
  * the date of their last change; a person new to the tree gets the research's own date
  * (`research.added`) or `now`. `next` must already carry the previous ids
  * (stabilizeIds). Returns a new object; `next` is not changed.
  */
 export function keepPersonListData(next: StromData, previous: StromData, now: string): StromData {
-    const out: StromData = { ...next };
-    if (!next.personLists?.length && previous.personLists?.length) out.personLists = structuredClone(previous.personLists);
-    if (!next.personListsDropped?.length && previous.personListsDropped?.length) out.personListsDropped = [...previous.personListsDropped];
+    // A version that carries the lists (its `_STROM_LISTS` mark, spec 168 U3): merged item by item; else the tree's own kept.
+    const out: StromData = withFields({ ...next }, mergeListsIn(next, previous));
     let persons: StromData['persons'] | null = null;
     for (const [id, p] of Object.entries(next.persons ?? {})) {
         if (!p || p.isPlaceholder) continue;
@@ -684,6 +684,8 @@ export function keepPersonListData(next: StromData, previous: StromData, now: st
         persons[id as PersonId] = copy;
     }
     if (persons) out.persons = persons;
+    // The last merge of a research's version that reads the header's marks (spec 168 U3): they go with it.
+    delete out.appRecordsIn;
     return out;
 }
 

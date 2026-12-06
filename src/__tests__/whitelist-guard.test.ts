@@ -148,6 +148,11 @@ function fullTree(): Required<StromData> {
             personIds: [ALICE], removed: [BOB], sort: 'manual', checklist: true, done: [ALICE], updated: '2026-11-12T10:00:00.000Z',
         }],
         personListsDropped: ['added30'],
+        // Lists and views deleted here, until the research gives the deletion back (spec 168 U3, data v29).
+        personListsDeleted: [{ id: 'pl-gone', at: '2026-12-01T10:00:00.000Z' }],
+        tableViewsDeleted: [{ id: 'tv-gone', at: '2026-12-02T10:00:00.000Z' }],
+        // What a GEDCOM file just read said of the app's records: never stored (TRANSIENT).
+        appRecordsIn: { lists: true, views: true },
         researchAsOf: '2026-09-20',
         researchDirections: {
             complete: true,
@@ -178,6 +183,9 @@ function fullTree(): Required<StromData> {
     };
 }
 
+/** Fields a load drops on purpose: set while a file is read and merged, never stored. */
+const TRANSIENT: (keyof StromData)[] = ['appRecordsIn'];
+
 describe('migrateData keeps every StromData field', () => {
     const full = fullTree();
 
@@ -185,7 +193,7 @@ describe('migrateData keeps every StromData field', () => {
      * `version` is deliberately not carried: the app re-stamps it on save, so a
      * load is where an old version number is meant to disappear.
      */
-    const CARRIED = (Object.keys(full) as (keyof StromData)[]).filter(k => k !== 'version');
+    const CARRIED = (Object.keys(full) as (keyof StromData)[]).filter(k => k !== 'version' && !TRANSIENT.includes(k));
 
     it('carries every field through a load', () => {
         const loaded = migrateData(structuredClone(full));
@@ -239,7 +247,7 @@ describe('validateJsonImport keeps every StromData field', () => {
 
     // version is re-stamped on save, so an import is where an old version number
     // is meant to disappear; every other field is a faithful copy of the file.
-    const CARRIED = (Object.keys(full) as (keyof StromData)[]).filter(k => k !== 'version');
+    const CARRIED = (Object.keys(full) as (keyof StromData)[]).filter(k => k !== 'version' && !TRANSIENT.includes(k));
 
     it('carries every field through an import', () => {
         const result = validateJsonImport(JSON.stringify(full));

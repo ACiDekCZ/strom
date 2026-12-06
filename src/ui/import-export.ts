@@ -664,8 +664,12 @@ export const importExportMethods = uiModule({
             // A cut's trace names no living person of the tree outside it either (spec 163 K1.4).
             const outside = scoped && privacy !== 'full' ? cutOutside(stored, data) : undefined;
             const researchTrace = traceOf ? giftResearchTrace(filtered, getCurrentLanguage(), traceOf, data, outside) : null;
+            // The app's own records (spec 168 U3) go only in the whole tree's full file: no cut, no protected
+            // output, no "Back to {prog}", no gift's trace.
+            const wholeFile = privacy === 'full' && !privacyMark && !scoped && !backTo && !traceOf;
             const result = await exportGedcomWithImages(filtered, metadata?.name, {
                 ...(researchTrace ? { researchTrace } : {}),
+                ...(wholeFile ? { appRecords: true, noErrMarks: true } : {}),
                 content, research, origins: true, confirmations: true, researchNote, backTo, citationFileOrder: citationFileOrder(treeId),
                 ...(privacyMark ? { privacy: privacyMark } : {}),
             });

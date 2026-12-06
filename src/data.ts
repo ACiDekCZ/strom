@@ -100,6 +100,7 @@ import { maxGenerations, maxGenerationsWithSiblings } from './focus-depth.js';
 import { cleanPlaceGeoMeta, sanitizePlaceRecords, sanitizePlaceRefs, sanitizePlacesMissed } from './place-records.js';
 import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
+import { sanitizeDeletedMarks, withDeletedMark } from './ged-lists.js';
 import {
     earlierAddedAt, isListNameTaken, listIsAuto, newPersonListId, onPersonDeleted, onPersonsMerged, personListsOf, sanitizeAddedAt,
     sanitizeCustomRule, sanitizeListOrigin, sanitizePersonListRule, sanitizePersonLists, sanitizePersonListsDropped, stampChangedAt,
@@ -515,6 +516,11 @@ export function migrateData(data: unknown): StromData {
     if (personLists) result.personLists = personLists;
     const personListsDropped = sanitizePersonListsDropped(d.personListsDropped);
     if (personListsDropped) result.personListsDropped = personListsDropped;
+    // v29 (spec 168 U3): the lists and views deleted here, remembered until the research gives the deletion back.
+    const personListsDeleted = sanitizeDeletedMarks(d.personListsDeleted);
+    if (personListsDeleted) result.personListsDeleted = personListsDeleted;
+    const tableViewsDeleted = sanitizeDeletedMarks(d.tableViewsDeleted);
+    if (tableViewsDeleted) result.tableViewsDeleted = tableViewsDeleted;
 
     // v15: the GEDCOM files loaded into the tree and the origin of facts and
     // links from them (src/import-origin.ts). Only valid records; marks that
@@ -2004,6 +2010,7 @@ class DataManagerClass {
             this.pendingListsOnly = true;
             if (next.personLists?.length) this.data.personLists = next.personLists; else delete this.data.personLists;
             if (next.personListsDropped?.length) this.data.personListsDropped = next.personListsDropped; else delete this.data.personListsDropped;
+            if (next.personListsDeleted?.length) this.data.personListsDeleted = next.personListsDeleted; else delete this.data.personListsDeleted;
             this.commitMutation(label, true);
             AuditLogManager.log(this.currentTreeId, 'window.edit', label);
             if (typeof window !== 'undefined') {
@@ -2698,6 +2705,8 @@ class DataManagerClass {
         const next = list.filter(v => v.id !== id);
         if (next.length) this.data.tableViews = next;
         else delete this.data.tableViews;
+        // Remembered as deleted until the research gives the deletion back (spec 168 U3).
+        this.data.tableViewsDeleted = withDeletedMark(this.data.tableViewsDeleted, id, new Date().toISOString());
         this.commitMutation(strings.undo.deleteTableView(view.name));
         if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'tableView.delete', strings.auditLog.tableViewDeleted(view.name));
         return true;
@@ -2985,6 +2994,8 @@ class DataManagerClass {
         if (list.builtin && !this.data.personListsDropped?.includes(list.builtin)) {
             this.data.personListsDropped = [...(this.data.personListsDropped ?? []), list.builtin];
         }
+        // Remembered as deleted until the research gives the deletion back (spec 168 U3).
+        this.data.personListsDeleted = withDeletedMark(this.data.personListsDeleted, id, new Date().toISOString());
         this.pendingListsOnly = true;
         this.commitMutation(strings.lists.undo.delete(name), false, undefined, { text: strings.lists.toast.deleted(name) });
         if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'personList.delete', strings.lists.audit.deleted(name));

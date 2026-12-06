@@ -10,6 +10,7 @@
  */
 
 import type { StromData, TableGroupKey, TableView, TableViewRowType } from './types.js';
+import { mergeViewsIn, withFields } from './ged-lists.js';
 
 export const TABLE_VIEW_ROW_TYPES: readonly TableViewRowType[] = ['persons', 'unions', 'events', 'sources'];
 
@@ -83,11 +84,12 @@ export function sanitizeTableViews(raw: unknown): TableView[] | undefined {
 }
 
 /**
- * The saved views are the tree's own, not the research's: a version the
- * research sends (a GEDCOM file, which has no place for them) keeps the
- * previous state's. Returns `next` itself when nothing is carried.
+ * The saved views are the tree's own: a version the research sends keeps
+ * the previous state's, unless it carries them (its `_STROM_VIEWS` mark,
+ * spec 168 U3): then merged item by item (src/ged-lists.ts). Returns `next`
+ * itself when nothing changes.
  */
 export function keepTableViews(next: StromData, previous: StromData): StromData {
-    if (next.tableViews?.length || !previous.tableViews?.length) return next;
-    return { ...next, tableViews: structuredClone(previous.tableViews) };
+    if (!next.appRecordsIn?.views && (next.tableViews?.length || !previous.tableViews?.length) && !previous.tableViewsDeleted?.length) return next;
+    return withFields({ ...next }, mergeViewsIn(next, previous));
 }
