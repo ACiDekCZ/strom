@@ -331,6 +331,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         menuOtherPartners: '∞ Pozostali partnerzy',
         hiddenSiblingsTooltip: 'Rodzeństwo',
         hiddenParentsTooltip: 'Rodzice',
+        parentsOtherLine: 'Tu nienarysowani: rodziny są spokrewnione przez kilka linii.',
         hiddenChildrenTooltip: 'Dzieci',
         placeShowHint: 'Kliknięcie pokazuje je tutaj; widok pozostaje.',
         childrenShownTooltip: 'Dzieci pokazane tutaj',

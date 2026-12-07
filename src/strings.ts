@@ -6182,6 +6182,7 @@ const stringsEN = {
         menuOtherPartners: '∞ Other partners',
         hiddenSiblingsTooltip: 'Siblings',
         hiddenParentsTooltip: 'Parents',
+        parentsOtherLine: 'Not drawn here: the families are related through more than one line.',
         hiddenChildrenTooltip: 'Children',
         // The children tab shows the children in place (the view stays); a second click hides them.
         placeShowHint: 'A click shows them here; the view stays.',
@@ -21045,6 +21046,7 @@ const stringsCZ: StringsType = {
         menuOtherPartners: '∞ Další partneři',
         hiddenSiblingsTooltip: 'Sourozenci',
         hiddenParentsTooltip: 'Rodiče',
+        parentsOtherLine: 'Tady nenakreslení: rodiny jsou spřízněné přes víc větví.',
         hiddenChildrenTooltip: 'Děti',
         placeShowHint: 'Kliknutí je ukáže tady, pohled zůstane.',
         childrenShownTooltip: 'Děti ukázané tady',
@@ -35592,6 +35594,7 @@ const stringsDE: StringsType = {
         menuOtherPartners: '∞ Andere Partner',
         hiddenSiblingsTooltip: 'Geschwister',
         hiddenParentsTooltip: 'Eltern',
+        parentsOtherLine: 'Hier nicht gezeichnet: Die Familien sind über mehrere Linien verwandt.',
         hiddenChildrenTooltip: 'Kinder',
         placeShowHint: 'Ein Klick zeigt sie hier, die Ansicht bleibt.',
         childrenShownTooltip: 'Kinder hier gezeigt',

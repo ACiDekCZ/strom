@@ -738,8 +738,10 @@ class TreeRendererClass {
      * the hatch from that first render on (shownHereIds).
      */
     private shownStepBefore: ReadonlyMap<PersonId, unknown> | null = null;
-    /** The drawn persons whose parents are out of view only because of the depth (LayoutResult.ancestorDepthEdge), per screen layout. */
+    /** The drawn persons whose parents the "▸ parents" shows in place: out of view only because of the depth (LayoutResult.ancestorDepthEdge) or left out by a pedigree collapse (parentsNotBuilt), per screen layout. */
     private depthEdge: ReadonlySet<PersonId> = new Set();
+    /** The drawn persons whose parents are selected but got no place (LayoutResult.parentsNotBuilt): their "▸ parents" offers the focus too. */
+    private parentsNotBuilt: ReadonlySet<PersonId> = new Set();
     /**
      * While any children are shown: how far each card has moved on the screen
      * since the first expansion, in world units (a click keeps its own card
@@ -1097,7 +1099,8 @@ class TreeRendererClass {
         this.layoutBands = result.bands ?? [];
         this.layoutGapExtra = result.gapExtra ?? null;
         this.viewLayer = result.viewLayer ?? null;
-        this.depthEdge = new Set(result.ancestorDepthEdge ?? []);
+        this.depthEdge = new Set([...(result.ancestorDepthEdge ?? []), ...(result.parentsNotBuilt ?? [])]);
+        this.parentsNotBuilt = new Set(result.parentsNotBuilt ?? []);
         if (!descendantsOnly) this.pruneParentsShown(result.extraDepthDrawn ?? []);
         this.addOtherFamilyLinks();
 
@@ -3794,7 +3797,8 @@ class TreeRendererClass {
     }
 
     /**
-     * The parents tab in place (§4, an ancestor at the edge of the depth):
+     * The parents tab in place (§4, an ancestor at the edge of the depth, or
+     * a person whose parents a pedigree collapse left out, spec 176):
      * "▸ parents" with its bubble (the parents out of view, what a click
      * does), or "▾ parents" (active) naming the parents shown here; a click
      * hides them again with what they brought.
@@ -3808,10 +3812,14 @@ class TreeRendererClass {
         const aria = (shown ? strings.focus.parentsTabHideAria : strings.focus.parentsTabShowAria)(fullTitle);
         const button = `<button type="button" class="branch-tab sel-tab parents-tab kind-place${shown ? ' active' : ''}" data-sel-dir="down" data-action="toggle-parents" aria-pressed="${shown}" aria-label="${this.escapeHtml(aria)}">`
             + branchTabRestHtml(shown ? 'parentsShown' : 'parentsHere');
-        const body = `<div class="badge-tooltip-header">${shown ? strings.focus.parentsShownTooltip : strings.focus.hiddenParentsTooltip}</div>${items}`;
+        // Parents laid out but not drawn (a pedigree collapse, LayoutResult.parentsNotBuilt):
+        // why, and the focus on the person as the other way (spec 176 K1.1)
+        const otherLine = !shown && this.parentsNotBuilt.has(personId);
+        const why = otherLine ? `<div class="badge-tooltip-body">${this.escapeHtml(strings.focus.parentsOtherLine)}</div>` : '';
+        const body = `<div class="badge-tooltip-header">${shown ? strings.focus.parentsShownTooltip : strings.focus.hiddenParentsTooltip}</div>${items}${why}`;
         const action = `<div class="badge-tooltip-action">${shown ? strings.focus.placeHideHint : strings.focus.placeShowHint}</div>`;
-        // Nested (§6): the bubble beside the tab, its "◎ Focus on …" a button of its own
-        if (shown && nested) return `${button}</button><div class="badge-tooltip children-bubble" data-bubble="parents">${body}${this.nestedFocusHtml(personId)}${action}</div>`;
+        // Nested (§6), or the parents of a pedigree collapse: the bubble beside the tab, its "◎ Focus on …" a button of its own
+        if ((shown && nested) || otherLine) return `${button}</button><div class="badge-tooltip children-bubble" data-bubble="parents">${body}${this.nestedFocusHtml(personId)}${action}</div>`;
         return `${button}<div class="badge-tooltip">${body}${action}</div></button>`;
     }
 

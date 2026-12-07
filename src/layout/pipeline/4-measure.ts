@@ -110,6 +110,29 @@ export function measureSubtrees(input: MeasureInput): BranchModel {
         }
     }
 
+    // Parents shown in place of a person whose own ancestors got no block
+    // (PipelineInput.extraDepthFor): the person stands in a branch built as a
+    // family's descendants (a pedigree collapse: the second line of shared
+    // ancestors, its in-laws), so the walk above never reached their parents.
+    // Their ancestors are built from the person's own union as the line.
+    const parentsBuiltInPlace: PersonId[] = [];
+    for (const personId of input.parentsInPlaceFor ?? []) {
+        const parentUnionId = model.childToParentUnion.get(personId);
+        if (!parentUnionId || unionToBlock.has(findChainPrimaryUnionId(parentUnionId, model) ?? parentUnionId)) continue;
+        const ownUnionId = model.personToUnion.get(personId);
+        const ownBlock = ownUnionId ? blocks.get(unionToBlock.get(ownUnionId)!) : undefined;
+        if (!ownUnionId || !ownBlock) continue;
+        buildAncestorBlocks(personId, ownBlock.id, ownBlock.side, genModel, model, config, blocks, unionToBlock, ownUnionId, false, shown);
+        if (unionToBlock.has(findChainPrimaryUnionId(parentUnionId, model) ?? parentUnionId)) parentsBuiltInPlace.push(personId);
+    }
+    // Persons in a block whose parents' union is laid out but got no block (LayoutResult.parentsNotBuilt)
+    const parentsWithoutBlock: PersonId[] = [];
+    for (const [personId, ownUnionId] of model.personToUnion) {
+        const parentUnionId = model.childToParentUnion.get(personId);
+        if (!parentUnionId || !model.unions.has(parentUnionId) || !unionToBlock.has(ownUnionId)) continue;
+        if (!unionToBlock.has(findChainPrimaryUnionId(parentUnionId, model) ?? parentUnionId)) parentsWithoutBlock.push(personId);
+    }
+
     // Determine root blocks (those with no parent)
     const rootBlockIds: FamilyBlockId[] = [];
     for (const [blockId, block] of blocks) {
@@ -159,7 +182,9 @@ export function measureSubtrees(input: MeasureInput): BranchModel {
         blocks,
         rootBlockIds,
         unionToBlock,
-        ...branchData
+        ...branchData,
+        ...(parentsBuiltInPlace.length ? { parentsBuiltInPlace } : {}),
+        ...(parentsWithoutBlock.length ? { parentsWithoutBlock } : {})
     };
 }
 

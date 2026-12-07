@@ -1,0 +1,1026 @@
+{
+ "persons": {
+  "cpp1": {
+   "id": "cpp1",
+   "firstName": "Cpp1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_cpp1_cpp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "ca1"
+   ],
+   "birthDate": "1700-01-01"
+  },
+  "cpp2": {
+   "id": "cpp2",
+   "firstName": "Cpp2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_cpp1_cpp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "ca1"
+   ],
+   "birthDate": "1702-01-01"
+  },
+  "ca1": {
+   "id": "ca1",
+   "firstName": "Ca1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_ca1_ca2"
+   ],
+   "parentIds": [
+    "cpp1",
+    "cpp2"
+   ],
+   "childIds": [
+    "x",
+    "w",
+    "z"
+   ],
+   "birthDate": "1730-01-01"
+  },
+  "ca2": {
+   "id": "ca2",
+   "firstName": "Ca2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_ca1_ca2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "x",
+    "w",
+    "z"
+   ],
+   "birthDate": "1732-01-01"
+  },
+  "x": {
+   "id": "x",
+   "firstName": "X",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_x_xw"
+   ],
+   "parentIds": [
+    "ca1",
+    "ca2"
+   ],
+   "childIds": [
+    "y"
+   ],
+   "birthDate": "1760-01-01"
+  },
+  "w": {
+   "id": "w",
+   "firstName": "W",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_w_husband_w"
+   ],
+   "parentIds": [
+    "ca1",
+    "ca2"
+   ],
+   "childIds": [
+    "gm",
+    "gm_sis"
+   ],
+   "birthDate": "1764-01-01"
+  },
+  "z": {
+   "id": "z",
+   "firstName": "Z",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_z_zw"
+   ],
+   "parentIds": [
+    "ca1",
+    "ca2"
+   ],
+   "childIds": [
+    "zd"
+   ],
+   "birthDate": "1766-01-01"
+  },
+  "xp1": {
+   "id": "xp1",
+   "firstName": "Xp1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_xp1_xp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "xw"
+   ],
+   "birthDate": "1735-01-01"
+  },
+  "xp2": {
+   "id": "xp2",
+   "firstName": "Xp2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_xp1_xp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "xw"
+   ],
+   "birthDate": "1737-01-01"
+  },
+  "xw": {
+   "id": "xw",
+   "firstName": "Xw",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_x_xw"
+   ],
+   "parentIds": [
+    "xp1",
+    "xp2"
+   ],
+   "childIds": [
+    "y"
+   ],
+   "birthDate": "1762-01-01"
+  },
+  "y": {
+   "id": "y",
+   "firstName": "Y",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_y_yw"
+   ],
+   "parentIds": [
+    "x",
+    "xw"
+   ],
+   "childIds": [
+    "fa",
+    "fa_bro"
+   ],
+   "birthDate": "1790-01-01"
+  },
+  "yp1": {
+   "id": "yp1",
+   "firstName": "Yp1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_yp1_yp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "yw",
+    "yw_sis"
+   ],
+   "birthDate": "1765-01-01"
+  },
+  "yp2": {
+   "id": "yp2",
+   "firstName": "Yp2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_yp1_yp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "yw",
+    "yw_sis"
+   ],
+   "birthDate": "1767-01-01"
+  },
+  "yw": {
+   "id": "yw",
+   "firstName": "Yw",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_y_yw"
+   ],
+   "parentIds": [
+    "yp1",
+    "yp2"
+   ],
+   "childIds": [
+    "fa",
+    "fa_bro"
+   ],
+   "birthDate": "1792-01-01"
+  },
+  "yw_sis": {
+   "id": "yw_sis",
+   "firstName": "Yw Sis",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "yp1",
+    "yp2"
+   ],
+   "childIds": [],
+   "birthDate": "1795-01-01"
+  },
+  "fa": {
+   "id": "fa",
+   "firstName": "Fa",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_fa_mo"
+   ],
+   "parentIds": [
+    "y",
+    "yw"
+   ],
+   "childIds": [
+    "f",
+    "f_sis"
+   ],
+   "birthDate": "1820-01-01"
+  },
+  "fa_bro": {
+   "id": "fa_bro",
+   "firstName": "Fa Bro",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_fa_bro_zg"
+   ],
+   "parentIds": [
+    "y",
+    "yw"
+   ],
+   "childIds": [
+    "cousin_kid"
+   ],
+   "birthDate": "1823-01-01"
+  },
+  "tp1": {
+   "id": "tp1",
+   "firstName": "Tp1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_tp1_tp2",
+    "u_tp1_tp1_w2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "w_husband",
+    "w_husband_bro",
+    "w_husband_half"
+   ],
+   "birthDate": "1735-01-01"
+  },
+  "tp2": {
+   "id": "tp2",
+   "firstName": "Tp2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_tp1_tp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "w_husband",
+    "w_husband_bro"
+   ],
+   "birthDate": "1738-01-01"
+  },
+  "tp1_w2": {
+   "id": "tp1_w2",
+   "firstName": "Tp1 W2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_tp1_tp1_w2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "w_husband_half"
+   ],
+   "birthDate": "1745-01-01"
+  },
+  "w_husband": {
+   "id": "w_husband",
+   "firstName": "W Husband",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_w_husband_w"
+   ],
+   "parentIds": [
+    "tp1",
+    "tp2"
+   ],
+   "childIds": [
+    "gm",
+    "gm_sis"
+   ],
+   "birthDate": "1762-01-01"
+  },
+  "w_husband_bro": {
+   "id": "w_husband_bro",
+   "firstName": "W Husband Bro",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "tp1",
+    "tp2"
+   ],
+   "childIds": [],
+   "birthDate": "1765-01-01"
+  },
+  "w_husband_half": {
+   "id": "w_husband_half",
+   "firstName": "W Husband Half",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "tp1",
+    "tp1_w2"
+   ],
+   "childIds": [],
+   "birthDate": "1775-01-01"
+  },
+  "gm": {
+   "id": "gm",
+   "firstName": "Gm",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_gm_gm_wife",
+    "u_gm_gm_w2"
+   ],
+   "parentIds": [
+    "w_husband",
+    "w"
+   ],
+   "childIds": [
+    "mo",
+    "mo_bro",
+    "gm_w2_kid"
+   ],
+   "birthDate": "1792-01-01"
+  },
+  "gm_sis": {
+   "id": "gm_sis",
+   "firstName": "Gm Sis",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "w_husband",
+    "w"
+   ],
+   "childIds": [],
+   "birthDate": "1794-01-01"
+  },
+  "kpp1": {
+   "id": "kpp1",
+   "firstName": "Kpp1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_kpp1_kpp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "kp1"
+   ],
+   "birthDate": "1710-01-01"
+  },
+  "kpp2": {
+   "id": "kpp2",
+   "firstName": "Kpp2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_kpp1_kpp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "kp1"
+   ],
+   "birthDate": "1712-01-01"
+  },
+  "kp1": {
+   "id": "kp1",
+   "firstName": "Kp1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_kp1_kp2"
+   ],
+   "parentIds": [
+    "kpp1",
+    "kpp2"
+   ],
+   "childIds": [
+    "gm_wife",
+    "gmw_sis"
+   ],
+   "birthDate": "1765-01-01"
+  },
+  "kp2": {
+   "id": "kp2",
+   "firstName": "Kp2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_kp1_kp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "gm_wife",
+    "gmw_sis"
+   ],
+   "birthDate": "1768-01-01"
+  },
+  "gm_wife": {
+   "id": "gm_wife",
+   "firstName": "Gm Wife",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_gm_gm_wife"
+   ],
+   "parentIds": [
+    "kp1",
+    "kp2"
+   ],
+   "childIds": [
+    "mo",
+    "mo_bro"
+   ],
+   "birthDate": "1795-01-01"
+  },
+  "gmw_sis": {
+   "id": "gmw_sis",
+   "firstName": "Gmw Sis",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_gmw_sis_h_gmw_sis"
+   ],
+   "parentIds": [
+    "kp1",
+    "kp2"
+   ],
+   "childIds": [
+    "gmw_sis_kid"
+   ],
+   "birthDate": "1798-01-01"
+  },
+  "gmw_sis_h": {
+   "id": "gmw_sis_h",
+   "firstName": "Gmw Sis H",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_gmw_sis_h_gmw_sis"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "gmw_sis_kid"
+   ],
+   "birthDate": "1796-01-01"
+  },
+  "gmw_sis_kid": {
+   "id": "gmw_sis_kid",
+   "firstName": "Gmw Sis Kid",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "gmw_sis_h",
+    "gmw_sis"
+   ],
+   "childIds": [],
+   "birthDate": "1825-01-01"
+  },
+  "mo": {
+   "id": "mo",
+   "firstName": "Mo",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_fa_mo"
+   ],
+   "parentIds": [
+    "gm",
+    "gm_wife"
+   ],
+   "childIds": [
+    "f",
+    "f_sis"
+   ],
+   "birthDate": "1822-01-01"
+  },
+  "mo_bro": {
+   "id": "mo_bro",
+   "firstName": "Mo Bro",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "gm",
+    "gm_wife"
+   ],
+   "childIds": [],
+   "birthDate": "1826-01-01"
+  },
+  "gm_w2": {
+   "id": "gm_w2",
+   "firstName": "Gm W2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_gm_gm_w2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "gm_w2_kid"
+   ],
+   "birthDate": "1800-01-01"
+  },
+  "gm_w2_kid": {
+   "id": "gm_w2_kid",
+   "firstName": "Gm W2 Kid",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "gm",
+    "gm_w2"
+   ],
+   "childIds": [],
+   "birthDate": "1835-01-01"
+  },
+  "zp1": {
+   "id": "zp1",
+   "firstName": "Zp1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_zp1_zp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "zw"
+   ],
+   "birthDate": "1740-01-01"
+  },
+  "zp2": {
+   "id": "zp2",
+   "firstName": "Zp2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_zp1_zp2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "zw"
+   ],
+   "birthDate": "1742-01-01"
+  },
+  "zw": {
+   "id": "zw",
+   "firstName": "Zw",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_z_zw"
+   ],
+   "parentIds": [
+    "zp1",
+    "zp2"
+   ],
+   "childIds": [
+    "zd"
+   ],
+   "birthDate": "1768-01-01"
+  },
+  "zd": {
+   "id": "zd",
+   "firstName": "Zd",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_zd_h_zd"
+   ],
+   "parentIds": [
+    "z",
+    "zw"
+   ],
+   "childIds": [
+    "zg"
+   ],
+   "birthDate": "1795-01-01"
+  },
+  "zd_h": {
+   "id": "zd_h",
+   "firstName": "Zd H",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_zd_h_zd"
+   ],
+   "parentIds": [
+    "zd_h_p1",
+    "zd_h_p2"
+   ],
+   "childIds": [
+    "zg"
+   ],
+   "birthDate": "1793-01-01"
+  },
+  "zd_h_p1": {
+   "id": "zd_h_p1",
+   "firstName": "Zd H P1",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_zd_h_p1_zd_h_p2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "zd_h"
+   ],
+   "birthDate": "1765-01-01"
+  },
+  "zd_h_p2": {
+   "id": "zd_h_p2",
+   "firstName": "Zd H P2",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_zd_h_p1_zd_h_p2"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "zd_h"
+   ],
+   "birthDate": "1767-01-01"
+  },
+  "zg": {
+   "id": "zg",
+   "firstName": "Zg",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_fa_bro_zg"
+   ],
+   "parentIds": [
+    "zd_h",
+    "zd"
+   ],
+   "childIds": [
+    "cousin_kid"
+   ],
+   "birthDate": "1824-01-01"
+  },
+  "cousin_kid": {
+   "id": "cousin_kid",
+   "firstName": "Cousin Kid",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "fa_bro",
+    "zg"
+   ],
+   "childIds": [],
+   "birthDate": "1850-01-01"
+  },
+  "f": {
+   "id": "f",
+   "firstName": "F",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_f_f_w"
+   ],
+   "parentIds": [
+    "fa",
+    "mo"
+   ],
+   "childIds": [
+    "f_son"
+   ],
+   "birthDate": "1850-01-01"
+  },
+  "f_sis": {
+   "id": "f_sis",
+   "firstName": "F Sis",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "fa",
+    "mo"
+   ],
+   "childIds": [],
+   "birthDate": "1853-01-01"
+  },
+  "f_w": {
+   "id": "f_w",
+   "firstName": "F W",
+   "lastName": "Implex",
+   "gender": "female",
+   "isPlaceholder": false,
+   "partnerships": [
+    "u_f_f_w"
+   ],
+   "parentIds": [],
+   "childIds": [
+    "f_son"
+   ],
+   "birthDate": "1852-01-01"
+  },
+  "f_son": {
+   "id": "f_son",
+   "firstName": "F Son",
+   "lastName": "Implex",
+   "gender": "male",
+   "isPlaceholder": false,
+   "partnerships": [],
+   "parentIds": [
+    "f",
+    "f_w"
+   ],
+   "childIds": [],
+   "birthDate": "1880-01-01"
+  }
+ },
+ "partnerships": {
+  "u_cpp1_cpp2": {
+   "id": "u_cpp1_cpp2",
+   "person1Id": "cpp1",
+   "person2Id": "cpp2",
+   "childIds": [
+    "ca1"
+   ],
+   "status": "married"
+  },
+  "u_ca1_ca2": {
+   "id": "u_ca1_ca2",
+   "person1Id": "ca1",
+   "person2Id": "ca2",
+   "childIds": [
+    "x",
+    "w",
+    "z"
+   ],
+   "status": "married"
+  },
+  "u_xp1_xp2": {
+   "id": "u_xp1_xp2",
+   "person1Id": "xp1",
+   "person2Id": "xp2",
+   "childIds": [
+    "xw"
+   ],
+   "status": "married"
+  },
+  "u_x_xw": {
+   "id": "u_x_xw",
+   "person1Id": "x",
+   "person2Id": "xw",
+   "childIds": [
+    "y"
+   ],
+   "status": "married"
+  },
+  "u_yp1_yp2": {
+   "id": "u_yp1_yp2",
+   "person1Id": "yp1",
+   "person2Id": "yp2",
+   "childIds": [
+    "yw",
+    "yw_sis"
+   ],
+   "status": "married"
+  },
+  "u_y_yw": {
+   "id": "u_y_yw",
+   "person1Id": "y",
+   "person2Id": "yw",
+   "childIds": [
+    "fa",
+    "fa_bro"
+   ],
+   "status": "married"
+  },
+  "u_tp1_tp2": {
+   "id": "u_tp1_tp2",
+   "person1Id": "tp1",
+   "person2Id": "tp2",
+   "childIds": [
+    "w_husband",
+    "w_husband_bro"
+   ],
+   "status": "married"
+  },
+  "u_tp1_tp1_w2": {
+   "id": "u_tp1_tp1_w2",
+   "person1Id": "tp1",
+   "person2Id": "tp1_w2",
+   "childIds": [
+    "w_husband_half"
+   ],
+   "status": "married"
+  },
+  "u_w_husband_w": {
+   "id": "u_w_husband_w",
+   "person1Id": "w_husband",
+   "person2Id": "w",
+   "childIds": [
+    "gm",
+    "gm_sis"
+   ],
+   "status": "married"
+  },
+  "u_kpp1_kpp2": {
+   "id": "u_kpp1_kpp2",
+   "person1Id": "kpp1",
+   "person2Id": "kpp2",
+   "childIds": [
+    "kp1"
+   ],
+   "status": "married"
+  },
+  "u_kp1_kp2": {
+   "id": "u_kp1_kp2",
+   "person1Id": "kp1",
+   "person2Id": "kp2",
+   "childIds": [
+    "gm_wife",
+    "gmw_sis"
+   ],
+   "status": "married"
+  },
+  "u_gmw_sis_h_gmw_sis": {
+   "id": "u_gmw_sis_h_gmw_sis",
+   "person1Id": "gmw_sis_h",
+   "person2Id": "gmw_sis",
+   "childIds": [
+    "gmw_sis_kid"
+   ],
+   "status": "married"
+  },
+  "u_gm_gm_wife": {
+   "id": "u_gm_gm_wife",
+   "person1Id": "gm",
+   "person2Id": "gm_wife",
+   "childIds": [
+    "mo",
+    "mo_bro"
+   ],
+   "status": "married"
+  },
+  "u_gm_gm_w2": {
+   "id": "u_gm_gm_w2",
+   "person1Id": "gm",
+   "person2Id": "gm_w2",
+   "childIds": [
+    "gm_w2_kid"
+   ],
+   "status": "married"
+  },
+  "u_zp1_zp2": {
+   "id": "u_zp1_zp2",
+   "person1Id": "zp1",
+   "person2Id": "zp2",
+   "childIds": [
+    "zw"
+   ],
+   "status": "married"
+  },
+  "u_z_zw": {
+   "id": "u_z_zw",
+   "person1Id": "z",
+   "person2Id": "zw",
+   "childIds": [
+    "zd"
+   ],
+   "status": "married"
+  },
+  "u_zd_h_p1_zd_h_p2": {
+   "id": "u_zd_h_p1_zd_h_p2",
+   "person1Id": "zd_h_p1",
+   "person2Id": "zd_h_p2",
+   "childIds": [
+    "zd_h"
+   ],
+   "status": "married"
+  },
+  "u_zd_h_zd": {
+   "id": "u_zd_h_zd",
+   "person1Id": "zd_h",
+   "person2Id": "zd",
+   "childIds": [
+    "zg"
+   ],
+   "status": "married"
+  },
+  "u_fa_bro_zg": {
+   "id": "u_fa_bro_zg",
+   "person1Id": "fa_bro",
+   "person2Id": "zg",
+   "childIds": [
+    "cousin_kid"
+   ],
+   "status": "married"
+  },
+  "u_fa_mo": {
+   "id": "u_fa_mo",
+   "person1Id": "fa",
+   "person2Id": "mo",
+   "childIds": [
+    "f",
+    "f_sis"
+   ],
+   "status": "married"
+  },
+  "u_f_f_w": {
+   "id": "u_f_f_w",
+   "person1Id": "f",
+   "person2Id": "f_w",
+   "childIds": [
+    "f_son"
+   ],
+   "status": "married"
+  }
+ }
+}

@@ -517,6 +517,25 @@ function ancestorDepthEdge(data: StromData, selection: GraphSelection, result: L
 }
 
 /**
+ * Drawn persons whose parents are laid out but none of them drawn
+ * (LayoutResult.parentsNotBuilt): the parents' union is in the layout model
+ * (selected, within the depth) with a parent the view would draw (not an
+ * empty "?" stand-in), but got no block — the person's branch was built as
+ * a family's descendants (a pedigree collapse; step 4, parentsWithoutBlock).
+ */
+function parentsNotBuilt(data: StromData, withoutBlock: readonly PersonId[] | undefined, result: LayoutResult, hidden: ReadonlySet<PersonId>): PersonId[] {
+    const out: PersonId[] = [];
+    for (const id of withoutBlock ?? []) {
+        if (!result.positions.has(id)) continue;
+        const parents = data.persons[id]?.parentIds ?? [];
+        if (parents.length === 0 || parents.some(p => result.positions.has(p))) continue;
+        if (!parents.some(p => !hidden.has(p) && data.persons[p] && !data.persons[p].isPlaceholder)) continue;
+        out.push(id);
+    }
+    return out;
+}
+
+/**
  * The persons the view draws without its parents shown beyond the depth
  * (the same input without extraDepthFor): the ones extendAncestorDepth
  * keeps when it leaves the shown parents' other children out.
@@ -586,7 +605,7 @@ function drawnOrder(input: PipelineInput): Map<PersonId, FilterOrder> {
     const model = buildLayoutModel({ data, selection, focusPersonId: input.focusPersonId, displayPolicy: effectivePolicy });
     if (hiddenPersonIds.size > 0) model.hiddenPersonIds = hiddenPersonIds;
     const genModel = assignGenerations({ model, focusPersonId: input.focusPersonId });
-    const measured = measureSubtrees({ genModel, config: input.config, focusPersonId: input.focusPersonId, expandChildrenOf: input.expandChildrenOf });
+    const measured = measureSubtrees({ genModel, config: input.config, focusPersonId: input.focusPersonId, expandChildrenOf: input.expandChildrenOf, parentsInPlaceFor: input.extraDepthFor });
     const { personX } = placeX({ measured, config: input.config });
     for (const id of model.persons.keys()) {
         const x = personX.get(id), gen = genModel.personGen.get(id);
@@ -773,7 +792,7 @@ export function drawnPersonIds(input: PipelineInput): Set<PersonId> {
     const model = buildLayoutModel({ data, selection, focusPersonId: input.focusPersonId, displayPolicy: effectivePolicy });
     if (hiddenPersonIds.size > 0) model.hiddenPersonIds = hiddenPersonIds;
     const genModel = assignGenerations({ model, focusPersonId: input.focusPersonId });
-    const measured = measureSubtrees({ genModel, config: input.config, focusPersonId: input.focusPersonId, expandChildrenOf: input.expandChildrenOf });
+    const measured = measureSubtrees({ genModel, config: input.config, focusPersonId: input.focusPersonId, expandChildrenOf: input.expandChildrenOf, parentsInPlaceFor: input.extraDepthFor });
     const { personX } = placeX({ measured, config: input.config });
     return new Set([...model.persons.keys()].filter(id => !hiddenPersonIds.has(id) && personX.has(id) && genModel.personGen.has(id)));
 }
@@ -811,7 +830,8 @@ function runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId
         genModel,
         config,
         focusPersonId,
-        expandChildrenOf: input.expandChildrenOf
+        expandChildrenOf: input.expandChildrenOf,
+        parentsInPlaceFor: input.extraDepthFor
     });
 
     // Step 5: Place X positions (block-based)
@@ -852,7 +872,10 @@ function runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId
     if (model.innerSiblingRuns?.length) result.innerSiblingRuns = model.innerSiblingRuns;
     const depthEdge = ancestorDepthEdge(data, selection, result);
     if (depthEdge.length) result.ancestorDepthEdge = depthEdge;
-    if (extraDepthDrawn.length) result.extraDepthDrawn = extraDepthDrawn;
+    const shownDrawn = [...extraDepthDrawn, ...(measured.parentsBuiltInPlace ?? []).filter(id => !extraDepthDrawn.includes(id))];
+    if (shownDrawn.length) result.extraDepthDrawn = shownDrawn;
+    const notBuilt = parentsNotBuilt(data, measured.parentsWithoutBlock, result, hiddenPersonIds);
+    if (notBuilt.length) result.parentsNotBuilt = notBuilt;
 
     return result;
 }
@@ -1024,7 +1047,8 @@ export function runLayoutPipelineWithDebug(
         genModel,
         config,
         focusPersonId,
-        expandChildrenOf: input.expandChildrenOf
+        expandChildrenOf: input.expandChildrenOf,
+        parentsInPlaceFor: input.extraDepthFor
     });
 
     snapshots.push(createSnapshot(4, { selection, model, genModel, measured }));
@@ -1112,7 +1136,10 @@ export function runLayoutPipelineWithDebug(
     if (model.innerSiblingRuns?.length) result.innerSiblingRuns = model.innerSiblingRuns;
     const depthEdge = ancestorDepthEdge(data, selection, result);
     if (depthEdge.length) result.ancestorDepthEdge = depthEdge;
-    if (extraDepthDrawn.length) result.extraDepthDrawn = extraDepthDrawn;
+    const shownDrawn = [...extraDepthDrawn, ...(measured.parentsBuiltInPlace ?? []).filter(id => !extraDepthDrawn.includes(id))];
+    if (shownDrawn.length) result.extraDepthDrawn = shownDrawn;
+    const notBuilt = parentsNotBuilt(data, measured.parentsWithoutBlock, result, hiddenPersonIdsDebug);
+    if (notBuilt.length) result.parentsNotBuilt = notBuilt;
 
     snapshots.push(createSnapshot(8, { selection, model, genModel, measured, placed: constrained.placed, constrained, routed, result }));
 

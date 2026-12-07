@@ -257,6 +257,13 @@ export interface MeasureInput {
     focusPersonId?: PersonId;
     /** See PipelineInput.expandChildrenOf. */
     expandChildrenOf?: readonly PersonId[];
+    /**
+     * Persons whose parents are shown in place (PipelineInput.extraDepthFor):
+     * a listed person whose parents are selected but got no block (the
+     * person's own branch was built as a family's descendants) gets the
+     * ancestors built from their own union.
+     */
+    parentsInPlaceFor?: readonly PersonId[];
 }
 
 /**
@@ -389,6 +396,10 @@ export interface BranchModel extends FamilyBlockModel {
     unionToBranch: Map<UnionId, BranchId>;
     topLevelBranchIds: BranchId[];
     parentUnionToBranches: Map<UnionId, BranchId[]>;
+    /** The persons of MeasureInput.parentsInPlaceFor whose parents' block was built from their own union; absent when none. */
+    parentsBuiltInPlace?: PersonId[];
+    /** Persons in a block whose parents' union is laid out but has no block (their branch was built as descendants); absent when none. */
+    parentsWithoutBlock?: PersonId[];
 }
 
 // ==================== STEP 5: PLACE X ====================
@@ -601,10 +612,20 @@ export interface LayoutResult {
     ancestorDepthEdge?: PersonId[];
     /**
      * The persons of PipelineInput.extraDepthFor whose parents the view
-     * shows one generation above the depth (the others' parents are in view
-     * without it, or the person is not); absent when there is none.
+     * shows one generation above the depth, or built above their card
+     * (parentsNotBuilt; the others' parents are in view without it, or the
+     * person is not); absent when there is none.
      */
     extraDepthDrawn?: PersonId[];
+    /**
+     * Drawn persons whose parents are selected (within the depth) but not
+     * drawn: the person stands in a branch the layout built as a family's
+     * descendants (a pedigree collapse: the second line of shared ancestors,
+     * the partners married into it), so their own ancestors got no place.
+     * Their "▸ parents" shows them in place (PipelineInput.extraDepthFor)
+     * as for an ancestor at the edge of the depth; absent when there is none.
+     */
+    parentsNotBuilt?: PersonId[];
 }
 
 /**
@@ -682,7 +703,11 @@ export interface PipelineInput {
      * edge of the depth): one generation more for that branch alone, the
      * parents only — never their other children (the person's siblings) nor
      * anything hanging on those, which come with expandChildrenOf the parents
-     * (extendAncestorDepth). Listed persons not at the edge are skipped.
+     * (extendAncestorDepth). A listed person whose parents are selected but
+     * not drawn (LayoutResult.parentsNotBuilt: a pedigree collapse) gets
+     * the parents' block built above their own card instead, with the
+     * selected ancestors above it (MeasureInput.parentsInPlaceFor). Other
+     * listed persons are skipped.
      */
     extraDepthFor?: readonly PersonId[];
     /**

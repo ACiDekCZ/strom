@@ -343,3 +343,50 @@ test('the further partners drawn with parents shown here carry the hatch too', a
     await parentsTab(page, 'fa').click();
     for (const id of [...shownParents, ...partners]) await expect(cardOf(page, id)).toHaveCount(0);
 });
+
+/**
+ * Parents left out by a pedigree collapse (spec 176 K1.1): shared ancestors
+ * whose son's line and daughter's line both lead to the focus; the in-laws
+ * married into the second line stood with "◎ parents" (a new focus) though
+ * their parents belong in the view. Invented fixture implex-inlaws: the
+ * focus f, gm_wife the wife married into the mother's line. "▸ parents"
+ * shows them in place, says why they were missing and offers the focus as
+ * the second way; a second click gives the view back.
+ */
+test('"▸ parents" of an in-law left out by a pedigree collapse: in place, the reason and the focus as the other way', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const PERSON_X = 'gm_wife', PARENTS_X = ['kp1', 'kp2'];
+    await setupWith(page, 'implex-inlaws', 'f', 5, PERSON_X);
+    for (const id of PARENTS_X) await expect(cardOf(page, id)).toHaveCount(0);
+    const tab = parentsTab(page, PERSON_X);
+    await expect(tab).toHaveClass(/kind-place/);
+    await expect(cardOf(page, PERSON_X).locator('.branch-tab.kind-focus')).toHaveCount(0);
+    await expect(tab.locator('.pill-glyph')).toHaveText('▸');
+    const bubble = cardOf(page, PERSON_X).locator('.children-bubble[data-bubble="parents"]');
+    await tab.hover();
+    await expect(bubble).toBeVisible();
+    await expect(bubble.locator('.badge-tooltip-item')).toHaveCount(2);
+    await expect(bubble).toContainText('related through more than one line');
+    await expect(bubble.locator('.nested-focus-row')).toHaveText(/Focus on /);
+
+    const before = await screenCenters(page);
+    await tab.click();
+    for (const id of PARENTS_X) await expect(cardOf(page, id)).toBeVisible();
+    await page.mouse.move(5, 500);
+    expect(await page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe('f');
+    for (const id of PARENTS_X) await expect(cardOf(page, id)).toHaveClass(/shown-here/);
+    await expect(parentsTab(page, PERSON_X)).toHaveClass(/active/);
+    await expect.poll(async () => near((await screenCenters(page))[PERSON_X], before[PERSON_X])).toBe(true);
+    // The view as data: nothing changed in the tree itself
+    expect(await page.evaluate(() => window.Strom.DataManager.getPerson('kp1' as never)?.childIds.length)).toBe(2);
+    await parentsTab(page, PERSON_X).click();
+    for (const id of PARENTS_X) await expect(cardOf(page, id)).toHaveCount(0);
+    await expectViewBack(page, before, PERSON_X);
+
+    // The other way: a new focus on the person (the rebuild)
+    await page.mouse.move(5, 500);
+    await parentsTab(page, PERSON_X).hover();
+    await cardOf(page, PERSON_X).locator('.children-bubble[data-bubble="parents"] .nested-focus-row').click();
+    await expect.poll(() => page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe(PERSON_X);
+    for (const id of PARENTS_X) await expect(cardOf(page, id)).toBeVisible();
+});

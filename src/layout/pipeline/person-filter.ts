@@ -230,5 +230,6 @@ export function mergeGroups(groups: readonly FilterGroup[], order: ReadonlyMap<P
         ...(innerSiblingRuns.length > 0 ? { innerSiblingRuns } : {}),
         ...(m.ancestorDepthEdge ? { ancestorDepthEdge: m.ancestorDepthEdge } : {}),
         ...(m.extraDepthDrawn ? { extraDepthDrawn: m.extraDepthDrawn } : {}),
+        ...(m.parentsNotBuilt ? { parentsNotBuilt: m.parentsNotBuilt.filter(id => positions.has(id)) } : {}),
     };
 }
