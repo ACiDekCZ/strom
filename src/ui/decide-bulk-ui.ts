@@ -13,6 +13,7 @@
  * head when nothing of it changes, else its version loaded.
  */
 
+import { waitingConflictPersonName } from '../conflict-devices.js';
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { ResearchConflict, TreeId } from '../types.js';
@@ -95,7 +96,7 @@ export const decideBulkMethods = uiModule({
         if (group === 'conflicts' && w.conflict) {
             const p = personByRefn(w.person);
             return { kind: 'conflict', id: w.id, fact: w.conflict.fact, ...(w.conflict.sides ? { sides: w.conflict.sides } : {}),
-                name: p ? shieldedName(p, conflictShield()) : w.person ?? '' };
+                name: p ? shieldedName(p, conflictShield()) : waitingConflictPersonName(w.conflict) ?? w.person ?? '' };
         }
         if (group === 'hypotheses') {
             const h = researchHypotheses(DataManager.getData()).get(w.id);

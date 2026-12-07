@@ -43,7 +43,7 @@ import {
     type BridgeWriteResult, type DirectionStateDo, type DirectionWriteRefused,
 } from '../research-directions-write.js';
 import {
-    WAITING_FILE_ACCEPT, answerWaiting, postWaitingSent, putWaitingFile, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
+    WAITING_FILE_ACCEPT, answerWaiting, postWaitingCheck, postWaitingSent, putWaitingFile, retryWaiting, waitingFileTaken, localDayOf, waitingDayShown, waitingSentDayOf,
     type WaitingRetryRefused, type WaitingWriteRefused,
 } from '../research-waiting-write.js';
 import { openSentDayPopover } from './waiting-sent-day.js';
@@ -1884,6 +1884,8 @@ export const phoneResearchMethods = uiModule({
         const since = formatWaitingSince(Date.parse(item.at), Date.now(), getCurrentLanguage(), { justNow: R.justNow, yesterday: strings.live.waitingSinceYesterday });
         const meta = node('p', 'phone-answer__meta', [r.kindTask, person, since].filter(Boolean).join(' · '));
         const body = node('div', 'waiting-answer-sheet__body');
+        // A check of a site (spec 175 K1.2): its three choices and a note through the gateway, no files.
+        const isCheck = item.kind === 'check' && researchDeviceAllows('waiting-check');
         const files: File[] = [];
         let sentFiles = 0;
         const filesHead = node('p', 'phone-answer__files-head');
@@ -1920,9 +1922,20 @@ export const phoneResearchMethods = uiModule({
             sheet.remove();
         };
         const form: WaitingAnswerForm = new WaitingAnswerForm({
-            treeId, task: item.id, idPrefix: `phone-answer-${item.id}`, buttons: false,
-            send: async (text): Promise<WaitingAnswerOutcome> => {
+            treeId, task: item.id, idPrefix: `phone-answer-${item.id}`, buttons: false, check: isCheck,
+            send: async (text, check): Promise<WaitingAnswerOutcome> => {
                 const base = deviceBridgeBase(treeId);
+                if (isCheck) {
+                    if (!check) return 'fail';
+                    const res = await postWaitingCheck({ mode: 'device', base }, item.id, { check, text, expect: item.at });
+                    if (res.ok) {
+                        setWaitingHere(item, { answered: { at: new Date().toISOString(), files: 0 } });
+                        this.showToast(T.answerSaved, 6000);
+                        return 'saved';
+                    }
+                    return res.code === 'none' ? (setWaitingHere(item, { gone: true }), 'gone') : res.code === 'changed' ? 'changed'
+                        : res.code === 'no-answer' ? 'no-answer' : res.code === 'busy' || res.code === 'locked' ? 'busy' : 'fail';
+                }
                 // The files first (each once), then the answer: an answer never goes without what it speaks of.
                 while (sentFiles < files.length) {
                     const res = await putWaitingFile(base, item.id, files[sentFiles]);
@@ -1966,7 +1979,7 @@ export const phoneResearchMethods = uiModule({
                 form.cancel();
             }
         });
-        body.append(meta, form.root, filesHead, filesList, picks);
+        body.append(meta, form.root, ...(isCheck ? [] : [filesHead, filesList, picks]));
         sheet.append(head, what, body, foot);
         drawFiles();
         document.body.append(sheet);

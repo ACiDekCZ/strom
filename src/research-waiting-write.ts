@@ -24,6 +24,7 @@ import { sha256OfBlob } from './sha256.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
 import { noteOwnWrite } from './research-own-writes.js';
 import { sanitizeAuditPreview, type AuditPreview } from './research-audit.js';
+import { hereTunnel } from './research-here.js';
 
 /** The bridge takes "sent" / "unsent" for an item and for a place. */
 export const WAITING_SENT_FEATURE = 'waiting.sent';
@@ -38,6 +39,14 @@ export const WAITING_NOTE_FEATURE = 'waiting.note';
 export const WAITING_ANSWER_FEATURE = 'waiting.answer';
 /** A waiting task goes back to the agent from the app (`{do: "retry"}` at an item or a place; items say `retry`; spec 089). */
 export { WAITING_RETRY_FEATURE };
+/**
+ * `/status.features` (spec 175 K1): a check of a site is answered from the app — works, only to be viewed there,
+ * does not work, with a note or none — sealed as the app paired here (`device/x` → `device/check/<T…>`) or through
+ * a device's gateway (its `device.actions` name WAITING_CHECK_ACTION). Without it the check stays the terminal's.
+ */
+export const WAITING_CHECK_FEATURE = 'waiting.check';
+/** A device's gateway takes a check's answer (`device.actions`, spec 175 K1.1). */
+export const WAITING_CHECK_ACTION = 'waiting.check';
 
 /** What the bridge takes from "Awaiting action" (each false: the task link, when the research offers it). */
 export interface WaitingWrites {
@@ -52,6 +61,11 @@ export interface WaitingWrites {
     images: boolean;
     /** A task back to the agent, one or a place's (`waiting.retry`, spec 089). */
     retry: boolean;
+    /**
+     * A check of a site answered here (`waiting.check`, spec 175 K1): sealed as the app paired here, paired first,
+     * or through a device's gateway; the UI narrows it to where it can go (absent: no).
+     */
+    check?: boolean;
 }
 
 export function waitingWrites(env: {
@@ -66,11 +80,12 @@ export function waitingWrites(env: {
         answer: !!env.features?.includes(WAITING_ANSWER_FEATURE),
         images: env.accepts?.mediaTaskImages === true,
         retry: !!env.features?.includes(WAITING_RETRY_FEATURE),
+        check: !!env.features?.includes(WAITING_CHECK_FEATURE),
     };
 }
 
 /** No writes at all (no bridge answering here). */
-export const NO_WAITING_WRITES: WaitingWrites = { sent: false, sentDay: false, note: false, file: false, answer: false, images: false, retry: false };
+export const NO_WAITING_WRITES: WaitingWrites = { sent: false, sentDay: false, note: false, file: false, answer: false, images: false, retry: false, check: false };
 
 /** Kinds the bridge marks sent (anything else: 409 `waiting.not-sendable`). */
 const SENDABLE_KINDS: ReadonlySet<string> = new Set(['letter', 'family', 'other']);
@@ -148,7 +163,10 @@ export type WaitingWriteCode =
     | 'bad-date'
     | 'changed' | 'no-answer' | 'image-exists' | 'image-unwanted' | 'image-unknown' | 'image-same' | 'pdf' | 'no-images'
     // A task's finding (spec 109): none to fix or keep any more (409 `audit.none`); a task the fix touched changed since (409 `audit.changed`, unfix).
-    | 'audit-none' | 'audit-changed';
+    | 'audit-none' | 'audit-changed'
+    // A check sealed as the app paired here (spec 175 K1): the pairing no longer holds (401 device.unpaired, forgotten
+    // here — pair again); the bridge took the request's nonce already (the first may have been written — never again).
+    | 'unpaired' | 'replay';
 
 export interface WaitingWriteRefused {
     ok: false;
@@ -284,10 +302,11 @@ function refusal(status: number, body: unknown, retryAfter: string | null | unde
         if (code === 'audit.none') return out('audit-none');
         if (code === 'audit.changed') return { ...out('audit-changed'), changed: taskList(r.changed) };
         return out(gone ? 'none' : code === 'waiting.not-sendable' ? 'not-sendable' : code === 'waiting.no-file' ? 'no-file'
-            : code === 'waiting.no-answer' ? 'no-answer' : code === 'waiting.no-images' ? 'no-images' : 'unknown');
+            : code === 'waiting.no-answer' || code === 'waiting.no-check' ? 'no-answer' : code === 'waiting.no-images' ? 'no-images' : 'unknown');
     }
     if (status === 415 && code === 'waiting.pdf') return out('pdf');
     if (status === 423) return out('locked');
+    if (status === 401 && code === 'device.unpaired') return out('unpaired');
     if (status === 403) return out('app-only');
     if (status === 400) return out(code === 'waiting.bad-date' ? 'bad-date' : 'bad-body');
     if (status === 413) return out('too-large');
@@ -701,6 +720,65 @@ export function answerWaiting(base: string, task: string, answer: { text: string
     const body = JSON.stringify({ do: 'answer', text, ...(expect ? { expect } : {}) });
     return bridgeRequest(base, `${base}|POST|waiting/${ref}|answer|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
         { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
+}
+
+/** What a check of a site found (spec 175 K1.2): it works, only to be viewed there, it does not work. */
+export type WaitingCheck = 'works' | 'view' | 'no';
+export const WAITING_CHECKS: readonly WaitingCheck[] = ['works', 'view', 'no'];
+
+/**
+ * A check's note as it goes: NFC, trimmed, lines and tabs kept, any other control character out; '' for none;
+ * null when longer than the research takes (nothing is sent then).
+ */
+export function waitingCheckNote(text: string | undefined): string | null {
+    // eslint-disable-next-line no-control-regex
+    const t = (text ?? '').normalize('NFC').replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '').trim();
+    return [...t].length <= WAITING_ANSWER_MAX ? t : null;
+}
+
+/** Where a check's answer goes: sealed as the app paired here, or through a device's gateway (its own origin). */
+export type WaitingCheckTarget =
+    | { mode: 'here'; base: string; researchId: string }
+    | { mode: 'device'; base: string };
+
+/** The body of a check's answer (`{check, text?, expect?}`), or null when it is not one the research takes. */
+export function waitingCheckBody(answer: { check: string; text?: string; expect?: string }): Record<string, string> | null {
+    if (!(WAITING_CHECKS as readonly string[]).includes(answer.check)) return null;
+    const text = waitingCheckNote(answer.text);
+    if (text === null) return null;
+    const expect = typeof answer.expect === 'string' && answer.expect.trim() && answer.expect.length <= 40 ? answer.expect : undefined;
+    return { check: answer.check, ...(text ? { text } : {}), ...(expect ? { expect } : {}) };
+}
+
+/**
+ * The person's answer to a check of a site (spec 175 K1.2): `device/check/<T…>` sealed as the app paired here
+ * (`device/x`), or through a device's gateway — never the bridge's plain `waiting/<T…>` (a check is the person's
+ * word: 403 check.link). Answered as an answer: 200 the task back in the queue; 404 `none`; 409 `changed` (`at`:
+ * the item's now, nothing written); 409 waiting.no-check → `no-answer`; 503 `busy`; the pairing gone: `unpaired`.
+ * Never throws; a task, check or note it does not take: `invalid`, nothing sent.
+ */
+export async function postWaitingCheck(target: WaitingCheckTarget | null | undefined, task: string,
+    answer: { check: WaitingCheck; text?: string; expect?: string }, opts: { timeoutMs?: number } = {}): Promise<WaitingAnswerResult> {
+    const ref = researchTaskRef(task);
+    const body = waitingCheckBody(answer);
+    if (!target || !target.base || !ref || ref !== task || !body) return notSent();
+    const path = `device/check/${encodeURIComponent(ref)}`;
+    const timeoutMs = opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS;
+    if (target.mode === 'device') {
+        const json = JSON.stringify(body);
+        return bridgeRequest(target.base, `${target.base}|POST|${path}|${json}`, `${target.base}/${path}`,
+            { method: 'POST', headers: JSON_TEXT, body: json }, waitingAnswerReply, timeoutMs);
+    }
+    if (!target.researchId) return notSent();
+    const job = (async (): Promise<WaitingAnswerResult> => {
+        const r = await hereTunnel(target.base, target.researchId, { m: 'POST', p: path, b: body }, { timeoutMs });
+        if (r.ok) return waitingAnswerReply(r.status, r.json, null);
+        const code: WaitingWriteCode = r.code === 'unpaired' ? 'unpaired' : r.code === 'replay' ? 'replay' : r.code === 'network' ? 'network'
+            : r.code === 'large' || r.code === 'bad' ? 'bad-body' : 'unknown';
+        return { ok: false, code, status: r.status, retryAfter: null, reason: '' };
+    })();
+    noteOwnWrite(target.base, job);
+    return job;
 }
 
 const retryNotSent = (): WaitingRetryRefused => ({ ok: false, code: 'bad', status: 0, reason: '' });

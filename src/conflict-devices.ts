@@ -11,6 +11,7 @@
 import { strings } from './strings.js';
 import { isThisDevice } from './device-client.js';
 import type { ConflictSideDevice, ConflictSides } from './research-device.js';
+import type { WaitingConflict } from './research-link.js';
 
 /** Whether an id is this browser's (injected by tests). */
 export type ThisDevice = (id: string) => boolean;
@@ -123,4 +124,10 @@ export function sharedConflictWords(all: readonly (ConflictDeviceWords | null)[]
     if (all.length === 0 || all.some(w => !w)) return null;
     const first = all[0]!;
     return all.every(w => w!.user === first.user && w!.research === first.research) ? first : null;
+}
+
+/** A PERSON conflict's person by the research's name and year born (spec 175); undefined without a name. */
+export function waitingConflictPersonName(c: Pick<WaitingConflict, 'name' | 'born'>): string | undefined {
+    if (!c.name) return undefined;
+    return c.born ? strings.conflict.personBorn(c.name, c.born) : c.name;
 }

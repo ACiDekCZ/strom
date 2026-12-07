@@ -556,14 +556,14 @@ test.describe('Finds (en)', () => {
 });
 
 /** The research's other answers as before; GET status says the gateway decides hypotheses; `answer` gives the writes. */
-function waitingResearch(gw: FakeGateway, waiting: unknown, answer: (req: { p: string; m: string; b?: unknown }) => TunnelReply | undefined = () => undefined): void {
+function waitingResearch(gw: FakeGateway, waiting: unknown, answer: (req: { p: string; m: string; b?: unknown }) => TunnelReply | undefined = () => undefined, more: string[] = []): void {
     research(gw);
     gw.glance = () => fakeGlance({ id: PYCH, name: NAME }, { waiting });
     const before = gw.onTunnel;
     gw.onTunnel = async (req, device) => {
         if (req.p === 'status' && req.m === 'GET') {
             return { s: 200, body: { ok: true, features: ['device.gateway', 'glance', 'finds', 'finds.person'], tree: { id: PYCH, name: NAME },
-                device: { id: device.id, name: device.name, kind: device.kind, actions: ['device.rename', 'device.unpair', 'hypothesis.decide'], others: 0 } } };
+                device: { id: device.id, name: device.name, kind: device.kind, actions: ['device.rename', 'device.unpair', 'hypothesis.decide', ...more], others: 0 } } };
         }
         return answer(req) ?? before(req, device);
     };
@@ -629,6 +629,30 @@ test.describe('Waiting (en)', () => {
         await expect(waitRow(page, 'T0007').locator('.phone-wait__btn')).toHaveCount(0);
         // The tree was never asked for.
         expect(gw.tunnelled.filter(r => r.p === 'tree.ged')).toHaveLength(0);
+    });
+
+    test('a check of a site (spec 175 K1.2): three choices and a note, no files, sent as device/check through the gateway', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const waiting = fakeWaiting(at);
+        waiting.items[0] = { ...waiting.items[0], kind: 'check', section: 'web', what: 'Check what is online: Register N Mlýnky 1849–1860' };
+        waitingResearch(gw, waiting, req => (req.p === 'device/check/T0007' && req.m === 'POST'
+            ? { s: 200, body: { task: 'T0007', check: 'view', state: 'done', head: '4d8b0f2a16c3', parent: '4d8b0f2a16c3' } } : undefined), ['waiting.check']);
+        await seeds(page);
+        await pairedOnScreen(page, gw);
+        await waitRow(page, 'T0007').getByRole('button', { name: 'Answer' }).click();
+        const sheet = page.locator('#phone-waiting-answer');
+        await expect(sheet).toBeVisible();
+        await expect(sheet.locator('.phone-answer__pick')).toHaveCount(0);
+        const send = sheet.getByRole('button', { name: 'Send answer' });
+        await expect(send).toHaveAttribute('aria-disabled', 'true');
+        for (const c of await sheet.locator('.waiting-answer__choice').all()) expect((await c.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await sheet.locator('.waiting-answer__radio[value="view"]').check();
+        await sheet.locator('textarea').fill('Only in the reading room.');
+        await send.click();
+        await expect(sheet).toHaveCount(0);
+        expect(writes('device/check/T0007').map(w => w.b)).toEqual([{ check: 'view', text: 'Only in the reading room.', expect: at(30) }]);
+        expect(writes('waiting/T0007')).toEqual([]);
+        await noMarks(page);
     });
 
     test('a branch: Keep sends its answer, the row goes; a refusal says the quiet sentence at the row', async ({ page }) => {

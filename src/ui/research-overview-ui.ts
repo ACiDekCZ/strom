@@ -66,6 +66,7 @@ import {
 } from './research-directions-ui.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { conflictValueSaid, researchValueText } from './person-research-ui.js';
+import { waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis } from '../view-links.js';
 import { focusQueueMoved, setQueueBranchFilter, waitBranchText, workingWhyText } from './research-offline-ui.js';
@@ -2625,6 +2626,8 @@ export const researchOverviewMethods = uiModule({
         // A question about a send (1127): its day, how many people and three of them.
         let people = w.kind === 'story' ? storyWaitingPeople(w).map(p => p.name) : w.kind === 'houseStory' ? [this.houseStoryWaitingWho(w)].filter(Boolean)
             : w.kind === 'import' ? [importAskRowWho(w)] : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
+        // A person no longer in the tree (a PERSON conflict, spec 175): by the name the research gives, never the P… alone.
+        if (people.length === 0 && w.kind === 'conflict' && w.conflict?.name) people = [waitingConflictPersonName(w.conflict)!];
         // A number the section's search matched (spec 083 §1): the amber tag, that part left out of the line.
         if (hit?.t) meta.appendChild(searchHitTag(researchTaskRef(w.id) ?? w.id));
         if (hit?.p && w.person) {
@@ -2635,6 +2638,10 @@ export const researchOverviewMethods = uiModule({
             if (people.length > 0) meta.appendChild(el('span', 'research-overview__waiting-who', people.join(', ')));
         } else {
             meta.appendChild(el('span', people.length > 0 ? 'research-overview__waiting-who' : 'research-overview__muted', people.length > 0 ? people.join(', ') : L.wholeResearch));
+        }
+        // A conflict's sides as the research says them (spec 175): "From the app: … · In the research: …".
+        if (w.kind === 'conflict' && w.conflict?.values) {
+            meta.appendChild(el('span', 'research-overview__waiting-sides', strings.conflict.waitingSides(w.conflict.values.user, w.conflict.values.research)));
         }
         const img = imagesState(w);
         if (img) meta.appendChild(imagesShortEl(itemKey(s, w.id), img));
@@ -3177,10 +3184,10 @@ export const researchOverviewMethods = uiModule({
         form = new WaitingAnswerForm({
             treeId: s.treeId, task, idPrefix: `ov-${mode}-${w.id}`,
             ...(mode === 'all-images' ? allImagesAnswerTexts() : this.waitingAnswerTexts(s, w)),
-            send: async (text) => {
+            send: async (text, check) => {
                 // The item as the research says it now (its wording may have changed meanwhile).
                 const now = s.waiting.find(x => x.id === w.id) ?? w;
-                const outcome = await this.sendWaitingAnswer(s, now, text);
+                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check);
                 if (outcome === 'changed') {
                     answerChanged.add(key);
                     this.renderResearchOverview();
@@ -3308,6 +3315,12 @@ export const researchOverviewMethods = uiModule({
             btn.onclick = () => this.showWaitingPlaces(w.place ?? w.id);
             if (inShowcase()) markShowcaseOff(btn, 'none');
             host.appendChild(btn);
+            return false;
+        }
+        // A transcript the agent proposed: decided at its source in the app, not in a terminal (spec 175 K2.1).
+        const proposal = this.waitingProposalButton(s, w, 'live-waiting-answer research-overview__waiting-action is-primary');
+        if (proposal) {
+            host.appendChild(proposal);
             return false;
         }
         const offered = waitingTaskActions(w);
@@ -4710,3 +4723,4 @@ function importAskRowWho(w: LiveWaiting): string {
     const who = importAskWho(w, strings.live.importAsk.count);
     return day ? `${day} · ${who}` : who;
 }
+

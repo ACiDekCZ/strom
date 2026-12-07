@@ -339,7 +339,7 @@ const decideLoading = new Set<string>();
  * A pairing here asked of the active research's bridge (spec 174 U4): its id and secret until the code shown in the
  * research's window is typed (researchHerePairFinish); never stored, never shown.
  */
-let herePending: { researchId: string; base: string; start: HereStart } | null = null;
+let herePending: { researchId: string; base: string; start: HereStart; own?: boolean } | null = null;
 /**
  * The fingerprints of the active tree, worked out lazily (cleared by every
  * edit), for the data they were worked out from: data read in since (the
@@ -598,7 +598,11 @@ export const researchSyncMethods = uiModule({
         started = true;
         lastActiveTree = DataManager.getCurrentTreeId();
         // A pairing here made, read or forgotten (spec 174 U4): the conflicts' cards decide here, or ask for it, again.
-        onHerePairingChange(() => this.refreshResearchConflictCards());
+        // The research panel's pairing line and a check's "Pair and send" too (spec 175 K1.3, K4).
+        onHerePairingChange(() => {
+            this.refreshResearchConflictCards();
+            this.renderLivePanel();
+        });
         // A research just connected: pairing offered once when it answers (spec 174 U4 §7).
         onBridgeStatus((researchId, status) => this.researchHerePairOffer(researchId, status));
         void loadHerePairings();
@@ -806,16 +810,18 @@ export const researchSyncMethods = uiModule({
     /**
      * Ask the active research's bridge to pair this page here (spec 174 U4): the code shows in a window of the
      * research's computer, typed then into researchHerePairFinish. Refused: why (HerePairRefused); no research
-     * bridge known for the active tree: `unknown`.
+     * bridge known for the active tree: `unknown`. `target`: a research of its own (the followed one's bridge, spec
+     * 175 K1.3, K4.2) in place of the active tree's.
      */
-    async researchHerePairStart(): Promise<{ ok: true; tries: number; expiresAt: number } | HerePairRefused> {
-        const ctx = this.researchSyncLink();
+    async researchHerePairStart(target?: { base: string; researchId: string }): Promise<{ ok: true; tries: number; expiresAt: number } | HerePairRefused> {
+        const ctx = target ? null : this.researchSyncLink();
         const bridge = ctx ? parseLiveBridge(storedResearchBridge(ctx.link.id)?.base) : null;
+        const to = target ?? (ctx && bridge ? { base: bridge.base, researchId: ctx.link.id } : null);
         herePending = null;
-        if (!ctx || !bridge) return { ok: false, code: 'unknown', status: 0, reason: '' };
-        const r = await startHerePairing(bridge.base);
+        if (!to) return { ok: false, code: 'unknown', status: 0, reason: '' };
+        const r = await startHerePairing(to.base);
         if (!r.ok) return r;
-        herePending = { researchId: ctx.link.id, base: bridge.base, start: r.start };
+        herePending = { researchId: to.researchId, base: to.base, start: r.start, ...(target ? { own: true } : {}) };
         return { ok: true, tries: r.start.tries, expiresAt: r.start.expiresAt };
     },
 
@@ -827,7 +833,7 @@ export const researchSyncMethods = uiModule({
     async researchHerePairFinish(code: string): Promise<{ ok: true; paired: HerePaired } | HerePairRefused> {
         const pending = herePending;
         const ctx = this.researchSyncLink();
-        if (!pending || !ctx || ctx.link.id !== pending.researchId) {
+        if (!pending || (!pending.own && (!ctx || ctx.link.id !== pending.researchId))) {
             herePending = null;
             return { ok: false, code: 'pair.expired', status: 0, reason: '' };
         }

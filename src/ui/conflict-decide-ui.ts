@@ -295,9 +295,9 @@ export const conflictDecideMethods = uiModule({
      * Pair this page here outside a card (the offer's "Pair"): the research shows its code, typed into a prompt;
      * a wrong code asks again with the tries left. Paired or why not: a toast.
      */
-    async researchPairHereDialog(): Promise<boolean> {
+    async researchPairHereDialog(target?: { base: string; researchId: string }): Promise<boolean> {
         const k = strings.conflict;
-        const start = await this.researchHerePairStart();
+        const start = await this.researchHerePairStart(target);
         const why = (code: string) => {
             const step = pairRefusedStep(code);
             return step.step === 'noWindow' ? k.pairNoWindow : step.step === 'expired' ? k.pairExpired

@@ -555,7 +555,7 @@ export const PHONE_SECONDARY = 1;
 
 export interface WaitActionsContext {
     /** What the bridge takes here now (none when no bridge answers on this page). */
-    writes: Pick<WaitingWrites, 'answer' | 'images'> & Partial<Pick<WaitingWrites, 'retry'>>;
+    writes: Pick<WaitingWrites, 'answer' | 'images'> & Partial<Pick<WaitingWrites, 'retry' | 'check'>>;
     /**
      * "Retry with the agent" may stand among the actions (spec 089 §1.2): the
      * overview's item without the Deliver block only — never the small panel,
@@ -582,7 +582,8 @@ export function waitingForImages(w: LiveWaiting): boolean {
  * (`actions`) and it can go from here: images and an answer through the
  * bridge only with `accepts.media.taskImages` / `waiting.answer`, otherwise
  * the answer by the task link as before; the terminal's actions only where
- * the task links open (never on a phone); a check is answered in the
+ * the task links open (never on a phone); a check is answered through the
+ * bridge only where it can go (`writes.check`, spec 175 K1), else in the
  * terminal. An older research that names no actions: the answer by the task
  * link and the website. Another kind the same, once the research offers
  * "Retry with the agent" at it (waitingRetryOtherKind); null for any other
@@ -605,8 +606,8 @@ export function waitingActions(w: LiveWaiting, ctx: WaitActionsContext): WaitAct
             if (images && ctx.writes.images && !ctx.phone && offers('images')) out.push({ key, via: 'bridge', ai: false });
         } else if (key === 'answer') {
             if (!offers('answer')) continue;
-            // A check goes on in the terminal (the bridge says 409 waiting.no-answer).
-            if (w.kind !== 'check' && ctx.writes.answer) out.push({ key, via: 'bridge', ai: false });
+            // A check: its own sealed answer where it can go (spec 175 K1); the plain answer refuses it (409 waiting.no-answer).
+            if (w.kind === 'check' ? ctx.writes.check === true : ctx.writes.answer) out.push({ key, via: 'bridge', ai: false });
             else if (terminal) out.push({ key, via: 'terminal', ai: false });
         } else if (terminal && offers(key)) {
             out.push({ key, via: 'terminal', ai: key === 'chat' });

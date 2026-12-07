@@ -385,7 +385,7 @@ export const overviewWindowMethods = uiModule({
             case 'waiting-answer': {
                 const w = item(a.args.itemId);
                 if (!s || !w) return 'gone';
-                return this.sendWaitingAnswer(s, w, a.args.text);
+                return this.sendWaitingAnswer(s, w, a.args.text, undefined, a.args.check);
             }
             case 'waiting-sent': {
                 const w = item(a.args.itemId);
@@ -479,6 +479,15 @@ export const overviewWindowMethods = uiModule({
                 const w = item(a.args.itemId);
                 if (!w) return false;
                 this.answerResearchTask(w);
+                return true;
+            }
+            case 'waiting-proposal': {
+                // The source shown here; another tree shown or the source gone: as "Answer" before.
+                const w = item(a.args.itemId);
+                if (!w) return false;
+                const proposal = this.waitingProposalButton(s ?? null, w, '');
+                if (proposal) proposal.click();
+                else this.answerResearchTask(w);
                 return true;
             }
             case 'research-link': {

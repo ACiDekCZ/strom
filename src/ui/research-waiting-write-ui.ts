@@ -20,7 +20,10 @@ import {
     calendarDay, localDayOf, waitingDayShown, waitingSentDayOf,
     postWaitingSent, postGroupSent, postGroupUnsent, getGroupNote, putWaitingFile, answerWaiting, TaskImageResult, uploadTaskImage,
     retryWaiting, retryGroup, WaitingRetryResult, GroupRetryResult,
+    postWaitingCheck, WAITING_CHECK_FEATURE, type WaitingCheck, type WaitingCheckTarget,
 } from '../research-waiting-write.js';
+import { herePairingFor } from '../research-here.js';
+import { deviceAwayNow, inDeviceMode } from './device-mode-ui.js';
 import type { WaitingAnswerOutcome } from './waiting-answer-form.js';
 import { WaitingPhase, groupRetryFailText, imagesState, waitingPhase, waitingRetryRefusedText } from '../research-waiting.js';
 import type { UploadOutcome } from './waiting-images-upload.js';
@@ -170,9 +173,27 @@ export const researchWaitingWriteMethods = uiModule({
         if (!s || s.ended || !researchDeviceAllows('waiting-answer')) return NO_WAITING_WRITES;
         // The showcase (spec 143 K4.1): only "Answer" is drawn (greyed, it writes nothing); no other write.
         if (inShowcase()) return { ...NO_WAITING_WRITES, answer: waitingWrites({ features: s.features, accepts: s.accepts }).answer };
-        const can = waitingWrites({ features: s.features, accepts: s.accepts });
+        const can = { ...waitingWrites({ features: s.features, accepts: s.accepts }), check: this.waitingCheckMode(s) !== null };
         // A task's file or a book's images (`PUT media` with the task) stay the computer's (spec 157 K2.2): the rest is drawn.
         return researchDeviceAllows('waiting-file') ? can : { ...can, file: false, images: false };
+    },
+
+    /**
+     * How a check of a site is answered here (spec 175 K1.1, K1.3, K1.4): sealed as the app paired with the research
+     * (`here`), paired first ("Pair and send", `pair`), through a device's gateway (`device`); null: not in the app
+     * (an older research without `waiting.check`, a device whose gateway does not take it, away from home, the
+     * showcase) — the terminal's link as before.
+     */
+    waitingCheckMode(s: LiveSession | null = researchSession()): 'here' | 'pair' | 'device' | null {
+        if (!s || s.ended || inShowcase() || !s.features?.includes(WAITING_CHECK_FEATURE)) return null;
+        if (inDeviceMode()) return researchDeviceAllows('waiting-check') && !deviceAwayNow() ? 'device' : null;
+        if (herePairingFor(s.researchId)) return 'here';
+        return this.waitingCheckCanPair() ? 'pair' : null;
+    },
+
+    /** This window can pair with the research (the overview's own window cannot: it asks no bridge). */
+    waitingCheckCanPair(): boolean {
+        return true;
     },
 
     /** A new status: its list, with the rows a write moved and the research has not reported yet. */
@@ -663,7 +684,8 @@ export const researchWaitingWriteMethods = uiModule({
      * next try expects what it says (`expect`); answered in the terminal
      * (409 no-answer): the item is read again. The form says the rest.
      */
-    async sendWaitingAnswer(s: LiveSession, w: LiveWaiting, text: string, expect?: string): Promise<WaitingAnswerOutcome> {
+    async sendWaitingAnswer(s: LiveSession, w: LiveWaiting, text: string, expect?: string, check?: WaitingCheck): Promise<WaitingAnswerOutcome> {
+        if (w.kind === 'check' && check) return this.sendWaitingCheck(s, w, check, text, expect);
         const task = researchTaskRef(w.id);
         if (!task || !this.liveWaitingWrites(s).answer) return 'fail';
         const st = writeState(s);
@@ -694,6 +716,56 @@ export const researchWaitingWriteMethods = uiModule({
             case 'no-answer': return 'no-answer';
             case 'busy': case 'locked': return 'busy';
             // Held by the research (sealed elsewhere …): its own sentence and way, the form says it was not saved.
+            case 'held': this.showWaitingRefused(result); return 'fail';
+            default: return 'fail';
+        }
+    },
+
+    /**
+     * The person's check of a site (spec 175 K1.2): works / only to be viewed there / does not work, with a note or
+     * none, sealed as the app paired here or through a device's gateway (`device/check/<T…>`). Unpaired: paired first
+     * (the code from the research's window, K1.3; left: nothing sent). Taken, the row goes at once and the toast says
+     * so; gone already: it goes silently; 409 changed: nothing written, the status asked again (K1.4); the pairing
+     * gone meanwhile: forgotten here, the form says it (pair again). Never throws.
+     */
+    async sendWaitingCheck(s: LiveSession, w: LiveWaiting, check: WaitingCheck, text: string, expect?: string): Promise<WaitingAnswerOutcome> {
+        const task = researchTaskRef(w.id);
+        let mode = this.waitingCheckMode(s);
+        if (!task || !mode) return 'fail';
+        if (mode === 'pair') {
+            if (!await this.researchPairHereDialog({ base: s.bridge.base, researchId: s.researchId })) return 'skipped';
+            mode = this.waitingCheckMode(s);
+            if (mode !== 'here') return 'fail';
+        }
+        const target: WaitingCheckTarget = mode === 'device' ? { mode: 'device', base: s.bridge.base } : { mode: 'here', base: s.bridge.base, researchId: s.researchId };
+        const st = writeState(s);
+        if (st.pending.get(w.id)?.until === Infinity) return 'skipped';
+        const back = st.pending.get(w.id);
+        st.pending.set(w.id, { phase: waitingPhase(w), until: Infinity });
+        let result: WaitingAnswerResult;
+        try {
+            const before = await this.waitingHeadBeforeWrite(s);
+            result = await postWaitingCheck(target, task, { check, text, expect: expect ?? w.at });
+            this.takeWaitingWriteHead(s, before, result);
+        } finally {
+            if (back) st.pending.set(w.id, back);
+            else st.pending.delete(w.id);
+        }
+        const taken = result.ok || result.code === 'none';
+        if (taken) st.pending.set(w.id, { phase: waitingPhase(w), gone: true, until: Date.now() + WAITING_SETTLE_MS });
+        if (!stillFollowing(s)) return taken ? (result.ok ? 'saved' : 'gone') : 'fail';
+        if (taken) this.reshowLiveWaiting(s);
+        this.researchStatusAfterWrite(s);
+        if (result.ok) {
+            this.showToast(strings.live.waitingTask.checkSaved, 6000, { kind: 'waiting-answered' });
+            return 'saved';
+        }
+        switch (result.code) {
+            case 'none': return 'gone';
+            case 'changed': return 'changed';
+            case 'no-answer': return 'no-answer';
+            case 'busy': case 'locked': return 'busy';
+            case 'unpaired': return 'unpaired';
             case 'held': this.showWaitingRefused(result); return 'fail';
             default: return 'fail';
         }

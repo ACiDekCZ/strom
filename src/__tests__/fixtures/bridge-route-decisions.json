@@ -94,6 +94,8 @@
   {"method": "POST", "route": "conflict/<conflict>", "body": {"do": "decide"}, "device": "computer"},
   {"method": "POST", "route": "hypothesis/<hypothesis>", "body": {"do": "decide"}, "device": "computer"},
   {"method": "POST", "route": "device/conflict/<conflict>", "body": {"take": "x"}, "device": "gateway"},
+  {"method": "POST", "route": "device/check/<task>", "body": {"check": "works"}, "device": "gateway"},
+  {"method": "POST", "route": "device/me", "body": {}, "device": "gateway"},
   {"method": "POST", "route": "device/hypothesis/<hypothesis>", "body": {"variant": "A"}, "device": "gateway"},
   {"method": "POST", "route": "device/hypothesis/<hypothesis>", "body": {"abandon": true}, "device": "gateway"},
   {"method": "POST", "route": "device/hypothesis/<hypothesis>", "body": {"keepOpen": true}, "device": "gateway"},

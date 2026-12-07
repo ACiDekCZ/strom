@@ -5638,7 +5638,11 @@ export const researchUiMethods = uiModule({
             if (why) text.appendChild(why);
             li.appendChild(text);
             const s = answerable ? liveSession() : null;
-            if (s && !s.ended && this.appendPanelWaitingTask(li, what, s, w)) {
+            const proposal = this.waitingProposalButton(s, w, 'live-waiting-answer');
+            if (proposal) {
+                // A transcript the agent proposed: decided at its source in the app (spec 175 K2.1).
+                li.appendChild(proposal);
+            } else if (s && !s.ended && this.appendPanelWaitingTask(li, what, s, w)) {
                 // Images, a website or a check (spec 048 §7): their short state and one main action, drawn there.
             } else if (w.kind === 'place' && this.waitingPlacesAccess().canAnswer) {
                 // A question about a place: its card, answered through the bridge.
@@ -6122,6 +6126,8 @@ export const researchUiMethods = uiModule({
             stateLine.setAttribute('role', 'status');
         }
         if (s.preparing && !s.ended) body.appendChild(livePreparing('p', 'live-panel-preparing'));
+        // Paired with the research or not, with "Pair" / "Unpair" (spec 175 K4; only with `here.state`).
+        this.appendHerePairRow(body, s, phone);
         // "Research on" (spec 064): once following ended, the tree's bridge can be switched on again here
         // (while following, the panel's room is the agent's; the idle panel and the tree manager have the switch).
         if (!phone && s.ended) body.appendChild(this.researchLiveSlot(s.treeId, 'panel'));

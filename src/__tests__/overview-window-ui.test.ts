@@ -249,7 +249,7 @@ describe('the window\'s actions run today\'s functions', () => {
         run(ui, { action: 'line-edit', args: { directionId: 'D1' } });
         expect(ui.openDirectionForm).toHaveBeenCalledWith({ mode: 'edit', direction: s.researches[0] });
         await expect(run(ui, { action: 'waiting-answer', args: { itemId: 'W1', text: 'Kutná Hora' } })).resolves.toBe('saved');
-        expect(ui.sendWaitingAnswer).toHaveBeenCalledWith(s, s.waiting[0], 'Kutná Hora');
+        expect(ui.sendWaitingAnswer).toHaveBeenCalledWith(s, s.waiting[0], 'Kutná Hora', undefined, undefined);
         expect(run(ui, { action: 'waiting-answer', args: { itemId: 'gone', text: 'x' } })).toBe('gone');
         run(ui, { action: 'waiting-unsent', args: { itemId: 'W1' } });
         expect(ui.markWaitingUnsent).toHaveBeenCalledWith(s, 'W1');

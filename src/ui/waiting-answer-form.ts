@@ -10,10 +10,16 @@
  * after a reload; it goes once the research took the answer (or had it
  * already). The host sends (`send`) and says how it went; the form shows it.
  * The node outlives a host's redraw: keep the instance, append its `root` again.
+ *
+ * A check of a site (spec 175 K1.2, `check`): three choices above the field — it works, only to be viewed there,
+ * it does not work — the field an optional note; sendable once one is chosen (the choice goes with `send`).
  */
 
 import { strings } from '../strings.js';
-import { WAITING_ANSWER_MAX, clearWaitingDraft, readWaitingDraft, waitingAnswerText, writeWaitingDraft } from '../research-waiting-write.js';
+import {
+    WAITING_ANSWER_MAX, WAITING_CHECKS, clearWaitingDraft, readWaitingDraft, waitingAnswerText, waitingCheckNote, writeWaitingDraft,
+    type WaitingCheck,
+} from '../research-waiting-write.js';
 
 /** How a send went: taken (or taken already), refused for now, or the item is no longer answered here. */
 export type WaitingAnswerOutcome =
@@ -29,10 +35,12 @@ export type WaitingAnswerOutcome =
     | 'busy'
     /** Not saved (500, 507, no answer …). */
     | 'fail'
-    /** Nothing sent (a send of this item runs already). */
-    | 'skipped';
+    /** Nothing sent (a send of this item runs already, or the pairing asked first was left). */
+    | 'skipped'
+    /** A check sealed as the app paired here: the pairing no longer holds (forgotten here; spec 175 K1.3). */
+    | 'unpaired';
 
-export type WaitingAnswerError = 'busy' | 'fail';
+export type WaitingAnswerError = 'busy' | 'fail' | 'unpaired';
 
 /** What an answer form writes: an answer of its own, or "All images added" (a fixed answer with an optional note). */
 export type WaitingAnswerMode = 'answer' | 'all-images';
@@ -51,7 +59,8 @@ export interface WaitingAnswerFormOptions {
     task: string;
     /** Unique per place it is drawn in (ids of the field, its hint and error). */
     idPrefix: string;
-    send: (text: string) => Promise<WaitingAnswerOutcome>;
+    /** `check`: the choice of a check of a site (only with `check`). */
+    send: (text: string, check?: WaitingCheck) => Promise<WaitingAnswerOutcome>;
     /** Cancel: the host closes the form (the draft stays). */
     cancel: () => void;
     /** After a send that ends the form ('saved', 'gone', 'no-answer'): the host closes it. */
@@ -70,6 +79,16 @@ export interface WaitingAnswerFormOptions {
      * known): the field is an optional note after it, sendable empty, no draft kept.
      */
     fixed?: string;
+    /** A check of a site (spec 175 K1.2): the three choices, the field an optional note. */
+    check?: boolean;
+    /** The Send button's label as it is now (default "Send answer"; unpaired: "Pair and send", K1.3). */
+    sendLabel?: () => string;
+}
+
+/** The label of each choice of a check (the research's own words in its CLI). */
+export function waitingCheckLabel(c: WaitingCheck): string {
+    const T = strings.live.waitingTask;
+    return c === 'works' ? T.checkWorks : c === 'view' ? T.checkView : T.checkNo;
 }
 
 /** Characters from which the counter shows. */
@@ -96,6 +115,7 @@ export class WaitingAnswerForm {
     private busy = false;
     private err: WaitingAnswerError | null = null;
     private finished = false;
+    private readonly choices: HTMLInputElement[] = [];
 
     constructor(opts: WaitingAnswerFormOptions) {
         this.opts = opts;
@@ -103,18 +123,37 @@ export class WaitingAnswerForm {
         const id = opts.idPrefix.replace(/[^A-Za-z0-9_-]/g, '_');
         this.root = node('div', 'waiting-answer');
         this.root.dataset.task = opts.task;
-        const label = node('label', 'waiting-answer__label', opts.label ?? T.answerLabel);
+        const label = node('label', 'waiting-answer__label', opts.label ?? (opts.check ? T.checkNoteLabel : T.answerLabel));
         label.htmlFor = `${id}-text`;
+        let pick: HTMLElement | null = null;
+        if (opts.check) {
+            // The three choices (one is needed): a radio group of its own above the note.
+            this.root.classList.add('is-check');
+            pick = node('fieldset', 'waiting-answer__check');
+            pick.setAttribute('role', 'radiogroup');
+            pick.appendChild(node('legend', 'waiting-answer__label', T.checkPick));
+            for (const c of WAITING_CHECKS) {
+                const row = node('label', 'waiting-answer__choice');
+                const radio = node('input', 'waiting-answer__radio');
+                radio.type = 'radio';
+                radio.name = `${id}-check`;
+                radio.value = c;
+                radio.addEventListener('change', () => this.update());
+                row.append(radio, node('span', 'waiting-answer__choice-text', waitingCheckLabel(c)));
+                pick.appendChild(row);
+                this.choices.push(radio);
+            }
+        }
         this.textarea = node('textarea', 'waiting-answer__text');
         this.textarea.id = `${id}-text`;
-        this.textarea.rows = opts.fixed ? 2 : 4;
+        this.textarea.rows = opts.fixed || opts.check ? 2 : 4;
         this.textarea.maxLength = opts.fixed ? WAITING_ANSWER_MAX - [...opts.fixed].length - 1 : WAITING_ANSWER_MAX;
-        this.textarea.placeholder = opts.placeholder ?? T.answerPlaceholder;
+        this.textarea.placeholder = opts.placeholder ?? (opts.check ? T.checkNotePlaceholder : T.answerPlaceholder);
         this.textarea.value = opts.fixed ? '' : readWaitingDraft(opts.treeId, opts.task);
         if (opts.fixed) this.root.classList.add('is-fixed');
         this.textarea.setAttribute('aria-describedby', `${id}-hint ${id}-error`);
         const foot = node('div', 'waiting-answer__foot');
-        const hint = node('p', 'waiting-answer__hint', opts.hint ?? T.answerHint);
+        const hint = node('p', 'waiting-answer__hint', opts.hint ?? (opts.check ? T.checkHint : T.answerHint));
         hint.id = `${id}-hint`;
         this.count = node('span', 'waiting-answer__count');
         this.count.setAttribute('aria-live', 'polite');
@@ -122,10 +161,11 @@ export class WaitingAnswerForm {
         this.errorLine = node('p', 'waiting-answer__error');
         this.errorLine.id = `${id}-error`;
         this.errorLine.setAttribute('role', 'alert');
+        if (pick) this.root.appendChild(pick);
         this.root.append(label, this.textarea, foot, this.errorLine);
         if (opts.buttons !== false) {
             const row = node('div', 'waiting-answer__buttons');
-            const send = node('button', 'waiting-action waiting-action--primary waiting-answer__send', T.answerSend);
+            const send = node('button', 'waiting-action waiting-action--primary waiting-answer__send', opts.sendLabel?.() ?? T.answerSend);
             send.type = 'button';
             send.onclick = () => { void this.submit(); };
             const cancel = node('button', 'waiting-action waiting-action--link waiting-answer__cancel', T.cancel);
@@ -157,6 +197,8 @@ export class WaitingAnswerForm {
 
     /** The text as it would go (null: empty or too long). */
     get text(): string | null {
+        // A check's note: none at all is an answer too.
+        if (this.opts.check) return waitingCheckNote(this.textarea.value);
         const fixed = this.opts.fixed;
         if (!fixed) return waitingAnswerText(this.textarea.value);
         const note = this.textarea.value.trim();
@@ -164,7 +206,13 @@ export class WaitingAnswerForm {
     }
 
     get canSend(): boolean {
-        return !this.busy && !this.finished && this.text !== null;
+        return !this.busy && !this.finished && this.text !== null && (!this.opts.check || this.check !== null);
+    }
+
+    /** The choice of a check (null: none chosen yet, or not a check). */
+    get check(): WaitingCheck | null {
+        const on = this.choices.find(r => r.checked);
+        return on ? on.value as WaitingCheck : null;
     }
 
     get sending(): boolean {
@@ -181,6 +229,11 @@ export class WaitingAnswerForm {
     }
 
     focus(): void {
+        // A check: its first choice (or the one chosen) first.
+        if (this.choices.length) {
+            (this.choices.find(r => r.checked) ?? this.choices[0]).focus();
+            return;
+        }
         this.textarea.focus();
         const end = this.textarea.value.length;
         this.textarea.setSelectionRange(end, end);
@@ -201,13 +254,14 @@ export class WaitingAnswerForm {
 
     async submit(): Promise<WaitingAnswerOutcome | null> {
         const text = this.text;
-        if (this.busy || this.finished || text === null) return null;
+        const check = this.check;
+        if (this.busy || this.finished || text === null || (this.opts.check && !check)) return null;
         this.keepDraftNow();
         this.busy = true;
         this.update();
         let outcome: WaitingAnswerOutcome;
         try {
-            outcome = await this.opts.send(text);
+            outcome = this.opts.check && check ? await this.opts.send(text, check) : await this.opts.send(text);
         } catch {
             outcome = 'fail';
         }
@@ -217,7 +271,7 @@ export class WaitingAnswerForm {
             this.err = null;
             if (!this.opts.fixed) clearWaitingDraft(this.opts.treeId, this.opts.task);
         } else {
-            this.err = outcome === 'busy' || outcome === 'fail' ? outcome : null;
+            this.err = outcome === 'busy' || outcome === 'fail' || outcome === 'unpaired' ? outcome : null;
         }
         this.update();
         if (outcome === 'saved' || outcome === 'gone' || outcome === 'no-answer') this.opts.done?.(outcome);
@@ -234,13 +288,15 @@ export class WaitingAnswerForm {
         const n = [...this.textarea.value].length;
         this.count.textContent = n >= WAITING_ANSWER_COUNT_FROM ? T.answerCount(n, WAITING_ANSWER_MAX) : '';
         this.count.hidden = n < WAITING_ANSWER_COUNT_FROM;
-        this.errorLine.textContent = this.err === 'busy' ? T.answerBusy : this.err === 'fail' ? T.answerFail : '';
+        this.errorLine.textContent = this.err === 'busy' ? T.answerBusy : this.err === 'fail' ? T.answerFail
+            : this.err === 'unpaired' ? T.checkUnpaired : '';
         this.errorLine.hidden = !this.err;
         this.root.classList.toggle('has-error', !!this.err);
         this.root.classList.toggle('is-sending', this.busy);
         this.textarea.readOnly = this.busy;
+        for (const r of this.choices) r.disabled = this.busy;
         if (this.sendBtn) {
-            this.sendBtn.textContent = this.err ? T.retry : T.answerSend;
+            this.sendBtn.textContent = this.err && this.err !== 'unpaired' ? T.retry : this.opts.sendLabel?.() ?? T.answerSend;
             this.sendBtn.setAttribute('aria-disabled', String(!this.canSend));
         }
         if (this.draftLine) this.draftLine.hidden = !(this.err && !this.opts.fixed && this.textarea.value.trim());

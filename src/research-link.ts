@@ -150,7 +150,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
     'run-stop', 'run-limit', 'house-story', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
-    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair'] as const;
+    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -185,6 +185,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // open) goes sealed through the bridge; "Pair and send" pairs this page through it (the code in the research's
     // window, no terminal; D2) — nothing carries a mark.
     'conflict-decide': 'none', 'hypothesis-decide': 'none', 'decide-bulk': 'none', 'here-pair': 'none',
+    // spec 175 K1: a check of a site answered in the app (works / only to view / does not work) goes sealed through the
+    // bridge, or through a device's gateway — no terminal, no agent starts.
+    'waiting-check': 'none',
 };
 
 /**
@@ -369,6 +372,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'agent-task': false, 'agent-task-undo': false, 'agent-task-changes': true,
     // spec 174 U4: decided through the gateway's own paths when it says so; pairing here is the computer's alone.
     'conflict-decide': 'conflict.decide', 'hypothesis-decide': 'hypothesis.decide', 'decide-bulk': 'decide.bulk', 'here-pair': false,
+    // spec 175 K1.1: a check of a site answered through the gateway when it says so (`device.actions`: waiting.check).
+    'waiting-check': 'waiting.check',
     // The agent's work in the research's terminal on the computer, started by the gateway (K3.15 `device/agent`): the
     // queue, a line's run or a conversation about it, a task or a conflict left to the agent, the places and a place's
     // history searched, a paid fix. Only their agent's links: `researchDeviceLinkAllows` refines them by `do=`.
@@ -593,7 +598,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
@@ -3601,6 +3606,11 @@ export interface LiveWaiting {
     proposal?: string;
     pick?: true;
     /**
+     * The agent's proposal for a confirmed transcript (`kind: transcript`, `proposal.source`; spec 175 K2.1): the
+     * source (S…) whose decision it waits for, taken at the source in the app, not in a terminal.
+     */
+    proposalSource?: string;
+    /**
      * 'branch' (`offLine.branches`): a branch outside the directions grew; the research asks once what to do with it.
      * The branch, its tasks and people (the line it is near is `research`).
      */
@@ -3676,6 +3686,12 @@ export interface WaitingConflict {
     fact: string;
     /** PERSON: what each side does to the person. */
     sides?: { user: 'keep' | 'remove'; research: 'keep' | 'remove' };
+    /** PERSON (spec 175): the person's name as the research shows it (none for a shielded living person), the year born, the send (I…) that deleted them. */
+    name?: string;
+    born?: string;
+    sent?: string;
+    /** The sides as short texts in the research's language (the value; FAMC the parents' names; PERSON "deleted …" / "edited …"). */
+    values?: { user: string; research: string };
 }
 
 /** `/status.features`: a waiting task can go back to the agent from the app (`retry` of its item, `{do: "retry"}`; spec 089). */
@@ -6049,9 +6065,17 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
             ...(audit ? waitingAuditField(r) : {}),
             ...(gain ? waitingGainField(r) : {}),
             ...(retry ? waitingRetryField(r) : {}),
+            ...(r.kind === 'transcript' ? waitingProposalSource(r) : {}),
         });
     }
     return out;
+}
+
+/** A transcript proposal's source (S…) of a waiting item (spec 175 K2.1); nothing when it names none. */
+function waitingProposalSource(r: Record<string, unknown>): { proposalSource?: string } {
+    const p = r.proposal;
+    const source = p && typeof p === 'object' && !Array.isArray(p) ? (p as Record<string, unknown>).source : undefined;
+    return typeof source === 'string' && /^S\d{1,9}$/.test(source) ? { proposalSource: source } : {};
 }
 
 /** A research's id of an import question ("W-S-I0042"). */
@@ -6147,7 +6171,19 @@ export function waitingConflictFields(r: Record<string, unknown>): Partial<LiveW
     const sides = r.fact === 'PERSON' && user && research && user !== research ? { user, research } : null;
     // A person removed on one side is told only with what each side does to them.
     if (r.fact === 'PERSON' && !sides) return {};
-    return { conflict: { take: true, fact: r.fact, ...(sides ? { sides } : {}) } };
+    const person = r.fact === 'PERSON' ? waitingConflictPerson(r) : {};
+    const v = asRecord(r.values);
+    const vu = cleanText(v?.user, 200);
+    const vr = cleanText(v?.research, 200);
+    return { conflict: { take: true, fact: r.fact, ...(sides ? { sides } : {}), ...person, ...(vu && vr ? { values: { user: vu, research: vr } } : {}) } };
+}
+
+/** A PERSON conflict's person as the research says them (spec 175): name, year born, the deleting send. */
+function waitingConflictPerson(r: Record<string, unknown>): Pick<WaitingConflict, 'name' | 'born' | 'sent'> {
+    const name = cleanText(r.name, 120);
+    const born = typeof r.born === 'string' || typeof r.born === 'number' ? String(r.born).trim().match(/^\d{3,4}$/)?.[0] : undefined;
+    const sent = typeof r.sent === 'string' && /^I\d{1,9}$/.test(r.sent) ? r.sent : undefined;
+    return { ...(name ? { name } : {}), ...(born ? { born } : {}), ...(sent ? { sent } : {}) };
 }
 
 /** Most queue items taken from the status. */

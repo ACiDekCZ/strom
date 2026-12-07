@@ -157,6 +157,7 @@ import { cardSignalsUiMethods } from './card-signals-ui.js';
 import { researchOverviewMethods } from './research-overview-ui.js';
 import { liveSectionEditMethods } from './live-section-edit-ui.js';
 import { researchWaitingWriteMethods } from './research-waiting-write-ui.js';
+import { herePairMethods } from './here-pair-ui.js';
 import { waitingTaskMethods } from './waiting-task-ui.js';
 import { researchBrowserMethods } from './research-browser-ui.js';
 import { researchRemovedMethods } from './research-removed-ui.js';
@@ -1158,6 +1159,10 @@ Object.assign(UIClass.prototype, liveSectionEditMethods);
 type ResearchWaitingWriteMethods = typeof researchWaitingWriteMethods;
 export interface UIClass extends ResearchWaitingWriteMethods {}
 Object.assign(UIClass.prototype, researchWaitingWriteMethods);
+
+type HerePairMethods = typeof herePairMethods;
+export interface UIClass extends HerePairMethods {}
+Object.assign(UIClass.prototype, herePairMethods);
 
 type WaitingTaskMethods = typeof waitingTaskMethods;
 export interface UIClass extends WaitingTaskMethods {}

@@ -23810,6 +23810,15 @@
         }
         .live-panel.collapsed .live-panel-body { display: none; }
         .live-panel-state { margin: 0 0 8px; color: var(--text-light); }
+        /* Paired with the research or not, and Pair / Unpair (spec 175 K4): a quiet line under the state. */
+        .live-panel-pair { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; margin: -4px 0 8px; font-size: 12px; color: var(--text-light); }
+        .live-panel-pair__text { min-width: 0; overflow-wrap: anywhere; }
+        .live-panel-pair__action { font-size: 12px; }
+        .live-panel-pair__action[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+        @media (pointer: coarse) {
+            .live-panel-pair { align-items: center; }
+            .live-panel-pair__action { display: inline-flex; align-items: center; min-height: 44px; }
+        }
         /* Beside the overview's own window, nobody at work: a quiet line in place of "Working" (spec 079 U9, computer only). */
         .live-panel-nowork { margin: 0; color: var(--text-faint); overflow-wrap: anywhere; }
         /* An older tree shown at once (tree.ged?stale=1): a newer version comes by itself. */
@@ -27669,6 +27678,8 @@
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
         }
         .research-overview__waiting-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-light); }
+        /* A conflict's sides as the research says them (spec 175): a long value wraps, never widens the row. */
+        .research-overview__waiting-sides { min-width: 0; overflow-wrap: anywhere; }
         .research-overview__waiting-meta .live-time { color: var(--text-faint); font-size: 11px; }
         .research-overview__waiting-detail { display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 10px; }
         .research-overview__waiting-text { font-size: 14px; overflow-wrap: anywhere; }
@@ -28036,6 +28047,13 @@
         .waiting-answer__error { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--error-soft); color: var(--error-text); font-size: 13px; }
         .waiting-answer__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
         .waiting-answer__draft { margin: 0; font-size: 12px; color: var(--text-faint); }
+        /* A check of a site (spec 175 K1.2): its three choices above the note, one per line. */
+        .waiting-answer__check { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; padding: 0; border: 0; min-width: 0; }
+        .waiting-answer__check > legend { padding: 0; margin-bottom: 4px; }
+        .waiting-answer__choice { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; padding: 3px 0; font-size: 13.5px; color: var(--text); cursor: pointer; }
+        .waiting-answer__radio { flex: none; margin: 2px 0 0; accent-color: var(--primary); }
+        .waiting-answer__choice-text { min-width: 0; overflow-wrap: anywhere; }
+        .waiting-answer.is-check .waiting-answer__text { min-height: 60px; }
         .waiting-answer-changed {
             padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: 6px;
             background: var(--warn-soft); color: var(--warn-text); font-size: 13px;
@@ -28090,6 +28108,8 @@
             .waiting-more { width: 44px; height: 44px; }
             .waiting-more-menu .context-menu-item { min-height: 44px; }
             .waiting-answer__text { font-size: 16px; }
+            .waiting-answer__choice { min-height: 44px; align-items: center; }
+            .waiting-answer__radio { margin-top: 0; }
         }
         /* Tablet (the 400px overlay): actions keep wrapping, a little closer. */
         @media (min-width: 641px) and (max-width: 1024px) {
@@ -28492,6 +28512,13 @@
             flex: 1; min-height: 96px; resize: none; border: 2px solid var(--primary); font-size: 16px;
         }
         .waiting-answer-sheet .waiting-answer.is-fixed .waiting-answer__text { flex: none; }
+        /* A check on a phone: its choices first, the note's heading shown, the note short. */
+        .waiting-answer-sheet .waiting-answer.is-check { flex: none; }
+        .waiting-answer-sheet .waiting-answer.is-check .waiting-answer__label {
+            position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; font-size: 14px;
+        }
+        .waiting-answer-sheet .waiting-answer.is-check .waiting-answer__text { flex: none; min-height: 72px; }
+        .waiting-answer-sheet .waiting-answer__choice { min-height: 44px; align-items: center; font-size: 16px; }
         .waiting-phone-note { margin: 4px 0 0; }
         @media (pointer: coarse) {
             .waiting-upload__remove { width: 44px; height: 44px; }

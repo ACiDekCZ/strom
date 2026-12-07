@@ -160,8 +160,38 @@ function changed(): void {
     }
 }
 
+/**
+ * The app's other windows of this browser (the overview in its own window) hear a pairing kept or forgotten here:
+ * each reads the pairings again (the key never goes through the channel, only that something changed).
+ */
+const CHANNEL_NAME = 'strom-here';
+let channel: BroadcastChannel | null | undefined;
+function hereChannel(): BroadcastChannel | null {
+    if (channel === undefined) {
+        try {
+            channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL_NAME) : null;
+        } catch {
+            channel = null;
+        }
+        if (channel) {
+            channel.onmessage = () => {
+                // Not read here yet: the next read finds it.
+                if (!cache) return;
+                cache = undefined;
+                loading = null;
+                void loadHerePairings();
+            };
+        }
+    }
+    return channel;
+}
+function tellOtherWindows(): void {
+    try { hereChannel()?.postMessage('changed'); } catch { /* a window alone */ }
+}
+
 /** Read the pairings kept (once; later calls wait for the same read). */
 export function loadHerePairings(): Promise<void> {
+    hereChannel();
     if (cache) return Promise.resolve();
     if (!loading) {
         loading = (async () => {
@@ -209,6 +239,7 @@ async function keep(p: HereStored): Promise<void> {
         await backend().put(p.researchId, { researchId: p.researchId, deviceId: p.deviceId, key: b64url(p.key), name: p.name, pairedAt: p.pairedAt });
     } catch { /* kept for this tab only */ }
     changed();
+    tellOtherWindows();
 }
 
 /** Forget this browser's pairing with a research (nothing asked of the research). */
@@ -217,7 +248,10 @@ export async function forgetHerePairing(researchId: string): Promise<void> {
     const key = researchKey(researchId);
     const had = cache!.delete(key);
     try { await backend().delete(key); } catch { /* gone from this tab anyway */ }
-    if (had) changed();
+    if (had) {
+        changed();
+        tellOtherWindows();
+    }
 }
 
 // ==================== REQUESTS ====================
@@ -447,6 +481,31 @@ export async function unpairHere(base: string, researchId: string): Promise<{ ok
     const r = await hereTunnel(base, researchId, { m: 'POST', p: 'device/unpair', b: {} });
     await forgetHerePairing(researchId);
     return { ok: r.ok ? r.status === 200 : r.code === 'unpaired' };
+}
+
+/**
+ * Whether this browser is paired with the research now, as the research says it (spec 175 K4.1, `here.state` in its
+ * `features`): sealed `device/me`. `paired`: it knows the pairing (its device as it names it); `unpaired`: none kept
+ * here, or the research does not know it (401 device.unpaired — forgotten here); `unknown`: any other answer or none
+ * (the pairing kept: a research busy or away does not end it).
+ */
+export type HereState =
+    | { state: 'paired'; device: { id: string; name: string; pairedAt: string; lastSeenAt: string } }
+    | { state: 'unpaired' }
+    | { state: 'unknown' };
+
+/** `/status.features` (spec 175 K4): the research says whether the app is paired (sealed `device/me`). */
+export const HERE_STATE_FEATURE = 'here.state';
+
+export async function hereState(base: string, researchId: string, opts: { timeoutMs?: number } = {}): Promise<HereState> {
+    if (!(await stored(researchId))) return { state: 'unpaired' };
+    const r = await hereTunnel(base, researchId, { m: 'POST', p: 'device/me', b: {} }, { timeoutMs: opts.timeoutMs ?? HERE_TIMEOUT_MS });
+    if (!r.ok) return r.code === 'unpaired' ? { state: 'unpaired' } : { state: 'unknown' };
+    if (r.status !== 200) return { state: 'unknown' };
+    const d = asRecord(asRecord(r.json).device);
+    if (!idOk(d.id)) return { state: 'unknown' };
+    const str = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    return { state: 'paired', device: { id: d.id, name: str(d.name), pairedAt: str(d.pairedAt), lastSeenAt: str(d.lastSeenAt) } };
 }
 
 /** An app paired with the research (its list on the computer). */

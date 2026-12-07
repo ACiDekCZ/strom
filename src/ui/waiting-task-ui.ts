@@ -8,6 +8,9 @@
  */
 
 import { inDeviceMode } from './device-mode-ui.js';
+import { DataManager } from '../data.js';
+import { TreeManager } from '../tree-manager.js';
+import type { Source } from '../types.js';
 import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
 import { strings } from '../strings.js';
@@ -394,7 +397,14 @@ export const waitingTaskMethods = uiModule({
     },
 
     /** The answer's heading and hint of an item: one taking images says why they cannot be had (5b). */
-    waitingAnswerTexts(s: LiveSession, w: LiveWaiting): { label?: string; hint?: string } {
+    waitingAnswerTexts(s: LiveSession, w: LiveWaiting): { label?: string; hint?: string; check?: boolean; sendLabel?: () => string } {
+        // A check of a site answered here (spec 175 K1.2, K1.3): its three choices; "Pair and send" while unpaired.
+        if (w.kind === 'check' && this.waitingCheckMode(s)) {
+            return {
+                check: true,
+                sendLabel: () => this.waitingCheckMode(s) === 'pair' ? strings.conflict.pairSend : strings.live.waitingTask.answerSend,
+            };
+        }
         if (!this.waitingTakesImages(s, w)) return {};
         const T = strings.live.waitingTask;
         return { label: T.answerImagesLabel, hint: T.answerImagesHint };
@@ -538,6 +548,8 @@ export const waitingTaskMethods = uiModule({
      */
     waitingAnswerAction(w: LiveWaiting): (() => void) | null {
         const s = liveSession();
+        const proposal = this.waitingProposalButton(s, w, 'live-waiting-answer');
+        if (proposal) return () => proposal.click();
         if (s && !s.ended) {
             const phone = isPhone();
             const views = waitingActions(w, { writes: this.liveWaitingWrites(s), links: !phone && this.researchLinkAvailable('task'), phone });
@@ -561,6 +573,8 @@ export const waitingTaskMethods = uiModule({
      */
     waitingAnswerControl(w: LiveWaiting): HTMLElement | null {
         const s = liveSession();
+        const proposal = this.waitingProposalButton(s, w, 'live-waiting-answer');
+        if (proposal) return proposal;
         if (s && !s.ended) {
             const phone = isPhone();
             const views = waitingActions(w, { writes: this.liveWaitingWrites(s), links: !phone && this.researchLinkAvailable('task'), phone });
@@ -588,6 +602,24 @@ export const waitingTaskMethods = uiModule({
         answer.type = 'button';
         answer.onclick = () => this.answerResearchTask(w);
         return answer;
+    },
+
+    /**
+     * A transcript the agent proposed (spec 175 K2.1): "Decide at the source" opens the source in the app, where
+     * the proposal is taken or refused (read-source-ui, POST /sources/proposal) — no terminal, so no mark. Null:
+     * no such item, the session ended, another tree shown, or the source not in it.
+     */
+    waitingProposalButton(s: LiveSession | null, w: LiveWaiting, cls: string): HTMLButtonElement | null {
+        if (!w.proposalSource || !s || s.ended || s.treeId !== TreeManager.getActiveTreeId()) return null;
+        const src = waitingProposalSourceOf(w.proposalSource);
+        if (!src) return null;
+        const T = strings.live.waitingTask;
+        const btn = el('button', cls, T.proposalOpen);
+        btn.type = 'button';
+        btn.dataset.action = 'proposal';
+        btn.title = T.proposalOpenHint(w.proposalSource);
+        btn.onclick = () => this.showSourceViewer(src.id, null);
+        return btn;
     },
 
     panelWaitingAction(s: LiveSession, w: LiveWaiting, v: WaitActionView): HTMLElement | null {
@@ -643,7 +675,7 @@ export const waitingTaskMethods = uiModule({
         const task = researchTaskRef(w.id);
         if (!task) return;
         const writes = this.liveWaitingWrites(s);
-        if (kind === 'images' ? !writes.images || isPhone() : !writes.answer) return;
+        if (kind === 'images' ? !writes.images || isPhone() : !(w.kind === 'check' ? writes.check : writes.answer)) return;
         const key = itemKey(s, w.id);
         // The same dialog again: only the files dropped come in.
         if (dialogFor?.key === key && dialogFor.kind === kind && document.getElementById(DIALOG_ID)) {
@@ -708,9 +740,9 @@ export const waitingTaskMethods = uiModule({
         const form = new WaitingAnswerForm({
             treeId: s.treeId, task, idPrefix: `dlg-answer-${w.id}`,
             ...this.waitingAnswerTexts(s, w),
-            send: async (text) => {
+            send: async (text, check) => {
                 const now = s.waiting.find(x => x.id === w.id) ?? w;
-                const outcome = await this.sendWaitingAnswer(s, now, text);
+                const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check);
                 if (outcome === 'changed' && !body.querySelector('.waiting-answer-changed')) body.prepend(waitingAnswerChangedNote());
                 return outcome;
             },
@@ -748,7 +780,8 @@ export const waitingTaskMethods = uiModule({
      */
     openWaitingAnswerSheet(s: LiveSession, w: LiveWaiting, mode: WaitingAnswerMode = 'answer'): void {
         const task = researchTaskRef(w.id);
-        if (!task || !this.liveWaitingWrites(s).answer) return;
+        const writes = this.liveWaitingWrites(s);
+        if (!task || !(w.kind === 'check' && mode === 'answer' ? writes.check : writes.answer)) return;
         this.closeWaitingAnswerSheet();
         this.closeWaitingMoreMenu();
         const T = strings.live.waitingTask;
@@ -780,9 +813,9 @@ export const waitingTaskMethods = uiModule({
             form = new WaitingAnswerForm({
                 treeId: s.treeId, task, idPrefix: `sheet-${mode}-${w.id}`, buttons: false,
                 ...(mode === 'all-images' ? allImagesAnswerTexts() : this.waitingAnswerTexts(s, w)),
-                send: async (text) => {
+                send: async (text, check) => {
                     const now = s.waiting.find(x => x.id === w.id) ?? w;
-                    const outcome = await this.sendWaitingAnswer(s, now, text);
+                    const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check);
                     const sheetBody = document.querySelector(`#${SHEET_ID} .waiting-answer-sheet__body`);
                     if (outcome === 'changed' && sheetBody && !sheetBody.querySelector('.waiting-answer-changed')) sheetBody.prepend(waitingAnswerChangedNote());
                     return outcome;
@@ -1461,3 +1494,8 @@ export const waitingTaskMethods = uiModule({
         else this.showWaitingRefused(result);
     },
 });
+
+/** The shown tree's source a research's S… names (its REFN), or undefined. */
+function waitingProposalSourceOf(refn: string): Source | undefined {
+    return Object.values(DataManager.getData().sources ?? {}).find(x => x.refn?.trim() === refn);
+}
