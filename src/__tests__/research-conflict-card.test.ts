@@ -44,10 +44,13 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
             send: { disabled: true, busy: true }, reason: { disabled: true }, researchLinks: false, agent: false, notice: null });
         // Even when the field moved meanwhile: the request runs, its answer decides.
         expect(view({ state: { kind: 'busy', take: 'user' }, sendFirst: true })).toMatchObject({ row: 'busy', busyTake: 'user', picked: 'user' });
-        // Through a device's gateway: the buttons, the asked one busy, the other on.
-        expect(view({ mode: 'device', state: { kind: 'busy', take: 'research' } })).toMatchObject({ row: 'busy', choices: 'buttons', busyTake: 'research',
+        // Through a device's gateway (spec 174 U4 §8): the same two steps.
+        expect(view({ mode: 'device', state: { kind: 'busy', take: 'research' } })).toMatchObject({ row: 'busy', choices: 'pick', busyTake: 'research',
+            disabled: true, picked: 'research', send: { disabled: true, busy: true }, reason: { disabled: true } });
+        // A conflict of a kind (one row of buttons): the asked one busy, the other on.
+        expect(view({ mode: 'device', buttons: true, state: { kind: 'busy', take: 'research' } })).toMatchObject({ row: 'busy', choices: 'buttons', busyTake: 'research',
             disabled: false, picked: null, send: null, reason: null });
-        expect(view({ mode: 'device', state: { kind: 'busy', take: 'user' }, sendFirst: true })).toMatchObject({ row: 'busy', busyTake: 'user', disabled: false });
+        expect(view({ mode: 'device', buttons: true, state: { kind: 'busy', take: 'user' }, sendFirst: true })).toMatchObject({ row: 'busy', busyTake: 'user', disabled: false });
     });
 
     it('kept (200, take user): the decided block, the tag decided, no choices, no links', () => {
@@ -74,8 +77,9 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
             researchLinks: true, notice: { tone: 'warn', text: 'sendFirst', action: 'send' } });
         // A side chosen before the field moved: Send stays off all the same.
         expect(view({ sendFirst: true, draft: { take: 'user', note: '' } })).toMatchObject({ row: 'sendFirst', picked: 'user', send: { disabled: true } });
-        // Through a device's gateway: the buttons off.
-        expect(view({ mode: 'device', sendFirst: true })).toMatchObject({ row: 'sendFirst', choices: 'buttons', disabled: true, send: null });
+        // Through a device's gateway: the two steps off; a conflict of a kind: its buttons off.
+        expect(view({ mode: 'device', sendFirst: true })).toMatchObject({ row: 'sendFirst', choices: 'pick', disabled: true, send: { disabled: true } });
+        expect(view({ mode: 'device', buttons: true, sendFirst: true })).toMatchObject({ row: 'sendFirst', choices: 'buttons', disabled: true, send: null });
         // By a link as well: deciding in the research waits for the send too.
         expect(view({ mode: 'link', sendFirst: true })).toMatchObject({ row: 'sendFirst', choices: 'links', disabled: true, linkNote: false });
         // Sending comes first over an earlier error.
@@ -93,8 +97,11 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
         expect(v).toMatchObject({ row: 'link', tag: 'open', body: 'sides', choices: 'links', disabled: false, notes: true, linkNote: true, researchLinks: true });
     });
 
-    it('decided in the app: paired here in two steps (a choice, then Send), through a device\'s gateway by buttons; not paired yet: the same steps with "Pair and send"', () => {
-        expect(view({ mode: 'device' })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false, picked: null, send: null, reason: null });
+    it('decided in the app: paired here or through a device\'s gateway in two steps (a choice, then Send), a conflict of a kind by buttons; not paired yet: the same steps with "Pair and send"', () => {
+        expect(view({ mode: 'device' })).toMatchObject({ row: 'open', choices: 'pick', linkNote: false, line: null, picked: null, send: { disabled: true, label: 'send' }, reason: { disabled: false } });
+        expect(view({ mode: 'device', state: { kind: 'draft', take: 'user', note: 'Matrika' } })).toMatchObject({ picked: 'user', send: { disabled: false, label: 'send' } });
+        expect(view({ mode: 'device', buttons: true })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false, picked: null, send: null, reason: null });
+        expect(view({ mode: 'here', buttons: true })).toMatchObject({ row: 'open', choices: 'buttons', send: null, reason: null });
         expect(view({ mode: 'here' })).toMatchObject({ row: 'open', choices: 'pick', linkNote: false, line: null, send: { label: 'send' } });
         expect(view({ mode: 'link' })).toMatchObject({ send: null, reason: null, line: null });
         expect(view({ mode: 'pair' })).toMatchObject({ row: 'pair', choices: 'pick', linkNote: false, reason: { disabled: false },
@@ -149,7 +156,9 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
             const v = view({ state: { kind: 'error', take: 'user', error } });
             expect(v).toMatchObject({ row: 'error', tag: 'open', body: 'sides', choices: 'pick', disabled: false, notes: true, researchLinks: true,
                 notice: null, line, picked: 'user', send: { disabled: false, busy: false, label: 'retry' }, reason: { disabled: false } });
-            expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error } })).toMatchObject({ row: 'error', choices: 'buttons', disabled: false,
+            expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error } })).toMatchObject({ row: 'error', choices: 'pick', notice: null, line,
+                send: { label: 'retry' } });
+            expect(view({ mode: 'device', buttons: true, state: { kind: 'error', take: 'user', error } })).toMatchObject({ row: 'error', choices: 'buttons', disabled: false,
                 notice: { tone: 'error', text, action: 'retry' } });
         }
         // An error of the bridge says nothing once the choices are links.

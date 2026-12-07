@@ -756,6 +756,8 @@ describe('the research\'s status as the main window has it (O2-O4)', () => {
             hypothesesAcceptAvailable: hypothesisWaitingMethods.hypothesesAcceptAvailable,
             // The research's links announced on this computer (the main window's too).
             researchLinkAvailable: () => true,
+            // Not paired here: a hypothesis decided through the link (spec 174 U4 §5).
+            researchDecideMode: () => 'link',
         } as Record<string, (...a: unknown[]) => unknown>;
     }
 

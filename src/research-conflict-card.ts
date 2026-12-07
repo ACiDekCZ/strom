@@ -158,6 +158,8 @@ export interface ConflictCardInput {
     noAgent: boolean;
     /** The card's pairing with the research (mode `pair`). */
     pair?: ConflictPairStep | null;
+    /** One row of buttons deciding at once (a conflict of a kind, spec 066 §3), not the two steps. */
+    buttons?: boolean;
     /**
      * The research decides in the app (its bridge said `decide.here` when it last answered): without its bridge now
      * the card says the research is not running (a link) or decided elsewhere (no link), not an older research's way.
@@ -171,8 +173,8 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
     // Decided in the app (sealed as paired here, or through a device's gateway); not paired yet (`pair`): the same
     // two steps, Send pairs first (spec 174 U4 §7).
     const direct = input.mode === 'here' || input.mode === 'device';
-    // Paired here or to be paired: a choice, the reason, then Send (a device's gateway keeps its buttons for now).
-    const steps = input.mode === 'here' || input.mode === 'pair';
+    // Paired here, to be paired, or a device's gateway (spec 174 U4 §8): a choice, the reason, then Send.
+    const steps = !input.buttons && (input.mode === 'here' || input.mode === 'pair' || input.mode === 'device');
     const pairing = input.mode === 'pair';
     const mode = direct || pairing ? 'direct' : input.mode;
     const state = input.state ?? null;

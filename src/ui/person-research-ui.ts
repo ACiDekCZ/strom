@@ -941,17 +941,22 @@ export const personResearchMethods = uiModule({
             const focusKey = inHypo ? active?.dataset.focus ?? '' : '';
             const caret = active instanceof HTMLTextAreaElement || (active instanceof HTMLInputElement && active.type === 'text')
                 ? [active.selectionStart ?? 0, active.selectionEnd ?? 0] as const : null;
+            // The reader's place stays (Safari, without scroll anchoring, moved the dialog when the cards were drawn again).
+            const scroller = host.closest<HTMLElement>('.modal-content');
+            const place = scroller?.scrollTop;
             redraw();
             growDecideReasons(host);
-            if (!inHypo) return;
-            const same = focusKey
-                ? host.querySelector<HTMLElement>(`[data-hypo="${CSS.escape(inHypo)}"] [data-focus="${CSS.escape(focusKey)}"]`) : null;
-            if (same && !(same as HTMLButtonElement).disabled) {
-                same.focus({ preventScroll: true });
-                if (caret && (same instanceof HTMLTextAreaElement || same instanceof HTMLInputElement)) same.setSelectionRange(caret[0], caret[1]);
-            } else {
-                focusHypothesis(host, inHypo);
+            if (inHypo) {
+                const same = focusKey
+                    ? host.querySelector<HTMLElement>(`[data-hypo="${CSS.escape(inHypo)}"] [data-focus="${CSS.escape(focusKey)}"]`) : null;
+                if (same && !(same as HTMLButtonElement).disabled) {
+                    same.focus({ preventScroll: true });
+                    if (caret && (same instanceof HTMLTextAreaElement || same instanceof HTMLInputElement)) same.setSelectionRange(caret[0], caret[1]);
+                } else {
+                    focusHypothesis(host, inHypo);
+                }
             }
+            if (scroller && place !== undefined && scroller.scrollTop !== place) scroller.scrollTop = place;
         };
         onPendingHypothesisChange(redrawPendingHypotheses);
         // A card decided here (spec 174 U4 §5): the choice made, the reason and the pairing's code typed — kept as the

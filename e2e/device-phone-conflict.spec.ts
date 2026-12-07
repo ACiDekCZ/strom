@@ -6,10 +6,11 @@ import type { DeviceRequest } from '../src/device/device-crypto';
 /**
  * A person's conflict and hypothesis on a phone of the home network (spec 094
  * §4, 4.8): the conflict's panel from below with the two values one under the
- * other, Keep / Take across the width (44 px), what each does, "More in What
+ * other, the choices across the width (44 px), what each does, "More in What
  * the research knows ›", no "Leave it to the agent" and no terminal sentence;
- * decided through the gateway's `device/conflict/<X>` (`{take}`), a hypothesis
- * through `device/hypothesis/<H>` with the app link's choices. Announced by
+ * decided in two steps as on the computer (spec 174 U4 §8: a choice, the
+ * reason, Send) through the gateway's `device/conflict/<X>` (`{take,
+ * reasoning}`), a hypothesis through `device/hypothesis/<H>`. Announced by
  * `status.device.actions` only; `409 *.gone` and `403 device.computer-only`
  * answered. Invented data only (the Pýchavkovi of Mlýnky, the computer "Pracovna").
  */
@@ -248,6 +249,15 @@ async function settled(page: Page, sel: string): Promise<void> {
 }
 const choice = (page: Page, which: 'user' | 'research') => panel(page).locator(`.prc-panel-row[data-side="${which}"] .prc-panel-choice`);
 const hypo = (page: Page, id: string) => page.locator(`#person-research-modal .person-research-hypo[data-hypo="${id}"]`);
+const sent = () => scene.writes.map(w => `${w.p} ${JSON.stringify(bodyOf(w))}`);
+
+/** The panel's two steps (spec 174 U4 §8): the side's choice, the reason when given, then Send. */
+async function decidePanel(page: Page, which: 'user' | 'research', reason?: string): Promise<void> {
+    const p = panel(page);
+    await choice(page, which).check();
+    if (reason !== undefined) await p.locator('textarea[data-reason]').fill(reason);
+    await p.locator('[data-send]').tap();
+}
 
 /** Hřibík's edit form, its birth's conflict panel open from the tag. */
 async function openConflict(page: Page): Promise<void> {
@@ -263,8 +273,8 @@ async function openConflict(page: Page): Promise<void> {
 }
 
 const C = {
-    en: { keep: 'Keep', take: 'Take', more: 'More in What the research knows ›', only: 'Only on the computer with the research.', decided: 'Decided in the research.', gone: 'Already decided in the research.' },
-    de: { keep: 'Behalten', take: 'Übernehmen', more: 'Mehr in Was die Forschung weiß ›', only: 'Nur auf dem Computer mit der Forschung.', decided: 'In der Forschung entschieden.', gone: 'In der Forschung bereits entschieden.' },
+    en: { only: 'Only on the computer with the research.', away: 'Decided on the computer with the research or on a paired device.' },
+    de: { only: 'Nur auf dem Computer mit der Forschung.', away: '' },
 } as const;
 
 test.describe('a person\'s conflict on a phone of the home network', () => {
@@ -283,8 +293,8 @@ test.describe('a person\'s conflict on a phone of the home network', () => {
                 const { user, research, box } = await page.evaluate(() => {
                     const r = (sel: string) => { const b = document.querySelector(sel)!.getBoundingClientRect(); return { y: b.top, height: b.height, width: b.width }; };
                     return {
-                        user: r('#prc-panel .prc-panel-row[data-side="user"] .prc-panel-choice'),
-                        research: r('#prc-panel .prc-panel-row[data-side="research"] .prc-panel-choice'),
+                        user: r('#prc-panel .prc-panel-row[data-side="user"] .prc-panel-pick'),
+                        research: r('#prc-panel .prc-panel-row[data-side="research"] .prc-panel-pick'),
                         box: r('#prc-panel'),
                     };
                 });
@@ -303,8 +313,14 @@ test.describe('a person\'s conflict on a phone of the home network', () => {
                 expect(await overflowing(page, '#prc-panel')).toEqual([]);
                 await noSideways(page);
                 if (lang === 'de') await shot(page, `conflict-390${dark ? '-dark' : ''}`);
-                await choice(page, 'user').tap();
-                await expect.poll(() => scene.writes.map(w => `${w.p} ${JSON.stringify(bodyOf(w))}`)).toEqual(['device/conflict/X0007 {"take":"user"}']);
+                // Two steps as on the computer: the choice sends nothing; the reason, then Send.
+                await choice(page, 'user').check();
+                expect(scene.writes).toEqual([]);
+                const reason = p.locator('textarea[data-reason]');
+                expect(parseFloat(await reason.evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+                await reason.fill('Matrika Mlýnků 1901.');
+                await p.locator('[data-send]').tap();
+                await expect.poll(sent).toEqual(['device/conflict/X0007 {"take":"user","reasoning":"Matrika Mlýnků 1901."}']);
             });
         }
     }
@@ -314,18 +330,19 @@ test.describe('a person\'s conflict on a phone of the home network', () => {
         scene.decided.add('X0007');
         await paired(page, { lang: 'en', width: 390, dark: false });
         await openConflict(page);
-        await choice(page, 'research').tap();
+        await decidePanel(page, 'research');
         await expect.poll(() => scene.writes.map(w => w.p)).toEqual(['device/conflict/X0007']);
         await expect(panel(page)).toHaveCount(0);
         await expect(page.locator('#person-modal .pm-conflict-tag')).toHaveCount(0);
     });
 
-    test('without conflict.decide: the values only, one quiet sentence', async ({ page }) => {
+    test('without conflict.decide: the values only, one quiet sentence where it is decided (no "only on the computer")', async ({ page }) => {
         await paired(page, { lang: 'en', width: 390, dark: false });
         await openConflict(page);
         const p = panel(page);
         await expect(p.locator('.prc-panel-choice')).toHaveCount(0);
-        await expect(p.locator('.prc-notice-text')).toHaveText(C.en.only);
+        await expect(p).toContainText(C.en.away);
+        await expect(p).not.toContainText(C.en.only);
         await expect(p).not.toContainText('terminal');
     });
 
@@ -334,7 +351,7 @@ test.describe('a person\'s conflict on a phone of the home network', () => {
         scene.refuse['POST device/conflict/X0007'] = { s: 403, body: { code: 'device.computer-only', action: 'conflict.decide' } };
         await paired(page, { lang: 'en', width: 390, dark: false });
         await openConflict(page);
-        await choice(page, 'user').tap();
+        await decidePanel(page, 'user');
         await expect(page.locator('.toast').filter({ hasText: C.en.only })).toBeVisible();
         await expect(panel(page).locator('.prc-panel-choice')).toHaveCount(0);
     });
@@ -352,31 +369,36 @@ test.describe('a person\'s hypothesis on a phone of the home network', () => {
     }
 
     for (const lang of ['en', 'de'] as const) {
-        test(`a version and No version holds through the gateway, no mark, no Reopen (390, ${lang})`, async ({ page }) => {
+        test(`a version through the gateway in two steps, decided meanwhile then; no mark, no Reopen (390, ${lang})`, async ({ page }) => {
             scene.actions = ['device.rename', 'device.unpair', 'hypothesis.decide'];
             await paired(page, { lang, width: 390, dark: false });
             await openKnows(page);
             const card = hypo(page, 'H0031');
             await card.scrollIntoViewIfNeeded();
-            await expect(card.locator('.prv-pick')).toHaveCount(2);
+            // Decided here as on the computer: the versions, "No version holds" and "Leave open" as radios.
+            await expect(card).toHaveAttribute('data-pick', 'direct');
+            await expect(card.locator('.prv-pick')).toHaveCount(0);
+            await expect(card.locator('input[data-hypo-choice][value="A"]')).toHaveCount(1);
+            await expect(card.locator('input[data-hypo-choice][value="abandon"]')).toHaveCount(1);
             await expect(card.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
             await expect(card.locator('[data-hypo-act="reopen"]')).toHaveCount(0);
             expect(await overflowing(page, '#person-research-modal')).toEqual([]);
             await noSideways(page);
             if (lang === 'de') await shot(page, 'hypothesis-390');
-            await card.locator('.person-research-variant[data-variant="A"] .prv-pick').tap();
-            await expect.poll(() => scene.writes.map(w => `${w.p} ${JSON.stringify(bodyOf(w))}`)).toEqual(['device/hypothesis/H0031 {"variant":"A"}']);
-            await expect(page.locator('.toast').filter({ hasText: C[lang].decided })).toBeVisible();
-            await card.locator('[data-hypo-act="abandon"]').tap();
-            await expect.poll(() => scene.writes.map(w => `${w.p} ${JSON.stringify(bodyOf(w))}`)).toContain('device/hypothesis/H0031 {"abandon":true}');
-            await expect(page.locator('.toast').filter({ hasText: C[lang].gone })).toBeVisible();
+            await card.locator('input[data-hypo-choice][value="A"]').check();
+            expect(scene.writes).toEqual([]);
+            await card.locator('textarea[data-reason]').fill('Bonifác v matrice.');
+            await card.locator('[data-send]').tap();
+            await expect.poll(sent).toEqual(['device/hypothesis/H0031 {"variant":"A","decision":"Bonifác v matrice."}']);
+            await expect(card.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
+            await expect(page.locator('#person-research-modal [data-hypo-act="reopen"]')).toHaveCount(0);
         });
     }
 
     test('without hypothesis.decide the versions are not offered', async ({ page }) => {
         await paired(page, { lang: 'en', width: 390, dark: false });
         await openKnows(page);
-        await expect(hypo(page, 'H0031').locator('.prv-pick')).toHaveCount(0);
+        await expect(hypo(page, 'H0031').locator('.prv-pick, input[data-hypo-choice], [data-send]')).toHaveCount(0);
         await expect(hypo(page, 'H0031').locator('[data-hypo-act]')).toHaveCount(0);
     });
 });
@@ -396,8 +418,9 @@ test.describe('a person\'s conflict on a wider device', () => {
             expect(await overflowing(page, '#prc-panel')).toEqual([]);
             await noSideways(page);
             await shot(page, `conflict-${width}${dark ? '-dark' : ''}`);
-            await choice(page, 'research').click();
-            await expect.poll(() => scene.writes.map(w => `${w.p} ${JSON.stringify(bodyOf(w))}`)).toEqual(['device/conflict/X0007 {"take":"research"}']);
+            await choice(page, 'research').check();
+            await panel(page).locator('[data-send]').click();
+            await expect.poll(sent).toEqual(['device/conflict/X0007 {"take":"research"}']);
         });
     }
 });

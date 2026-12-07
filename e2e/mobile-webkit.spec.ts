@@ -4,13 +4,16 @@ import { webkit } from 'playwright';
 import { openApp, card, controlCardComesBack, seedTree, SeedPerson } from './helpers.js';
 import { expectFits, phoneScreens, sampleTree } from './mobile-screens.js';
 import { poll, openResearchMenu, researchGed, HEAD, UUID, BRIDGE, dropFile, block } from './research-bridge.js';
+import * as D from './device-decide.js';
 
 /**
  * An iPhone, an iPad and desktop Safari (WebKit; an Android phone in
  * mobile-android.spec.ts): the main screens fit, a card
  * opens its sheet, the minimap shows where there is room and moves the view,
  * the prompt of a new version fits the screen, and Safari says it cannot reach
- * the research on this computer. WebKit runs where it is installed (`npx
+ * the research on this computer; an iPhone of the home network decides a
+ * conflict and a hypothesis through the device gateway in two steps (spec 174
+ * U4 §8). WebKit runs where it is installed (`npx
  * playwright install webkit`); CI installs Chromium only, so there it skips.
  */
 
@@ -124,5 +127,49 @@ test.describe('Safari on a computer (WebKit)', () => {
     // B17-1: Safari reported the shown minimap inside the hidden card as hidden.
     test('with the zoom buttons off the minimap and its card come back after the tree fitted', async ({ page }) => {
         await controlCardComesBack(page);
+    });
+});
+
+test.describe('iPhone (WebKit) paired with the research\'s gateway: decided in two steps (spec 174 U4 §8)', () => {
+    test.use({ ...screenOf('iPhone 14'), locale: 'en-US' });
+    test.beforeEach(D.startScene);
+    test.afterEach(D.stopScene);
+    const REASON = 'Matrika Mlýnků jmenuje Bonifáce.';
+
+    test('a child\'s parents kept with a reason, the hypothesis\'s proposal accepted with a reason; nothing sideways', async ({ page }) => {
+        await D.paired(page, { width: 390, height: 664 });
+        await D.openKnows(page);
+        const c = D.cardOf(page, 'X0016');
+        await c.scrollIntoViewIfNeeded();
+        // Picking a side redraws the card: the dialog stays where it was (Safari scrolled it by the card's height).
+        const place = () => page.evaluate(() => document.querySelector('#person-research-modal .modal-content')!.scrollTop);
+        const before = await place();
+        await D.sideOf(page, 'X0016', 'user').locator('.prc-choice').check();
+        expect(await place()).toBe(before);
+        expect(D.writes()).toEqual([]);
+        const reason = c.locator('textarea[data-reason]');
+        // 16 px: Safari does not zoom the page on focus.
+        expect(parseFloat(await reason.evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+        await reason.fill(REASON);
+        // The foot (the reason and Send) stays in sight while the dialog scrolls (sticky at its bottom).
+        await expect(c.locator('[data-send]')).toBeInViewport();
+        await D.noSideways(page);
+        await c.locator('[data-send]').tap();
+        await expect(c).toHaveAttribute('data-state', 'kept');
+        expect(D.writes()).toEqual([`device/conflict/X0016 ${JSON.stringify({ take: 'user', reasoning: REASON })}`]);
+        await expect.poll(() => D.linkHead(page)).toBe(D.HEADS[0]);
+
+        const h = D.hypoCard(page);
+        await h.locator('input[data-hypo-choice][value="proposed"]').scrollIntoViewIfNeeded();
+        const hypoBefore = await place();
+        await h.locator('input[data-hypo-choice][value="proposed"]').check();
+        expect(await place()).toBe(hypoBefore);
+        await h.locator('textarea[data-reason]').fill(REASON);
+        await h.locator('[data-send]').tap();
+        await expect.poll(() => D.writes()).toEqual([
+            `device/conflict/X0016 ${JSON.stringify({ take: 'user', reasoning: REASON })}`,
+            `device/hypothesis/H0031 ${JSON.stringify({ proposed: true, decision: REASON })}`,
+        ]);
+        await D.noSideways(page);
     });
 });

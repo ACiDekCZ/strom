@@ -51,7 +51,7 @@ import {
     researchMediaOut, researchSendDeclaresMedia, researchSyncUrl, researchMediaFirstSendDue, researchKeepsAppMedia,
     noteResearchDeviceActions, researchDeviceAllows,
 } from '../research-link.js';
-import { deviceComputerName, inDeviceMode } from './device-mode-ui.js';
+import { deviceAwayNow, deviceComputerName, inDeviceMode } from './device-mode-ui.js';
 import { isDeviceReplay } from '../device/gateway-client.js';
 import { SettingsManager } from '../settings.js';
 import { loadResearchCopy } from '../research-copy.js';
@@ -763,7 +763,8 @@ export const researchSyncMethods = uiModule({
         // View mode (spec 153 §5): the sides only to read, no choice.
         if (DataManager.isBrowse()) return 'none';
         // A device of the home network (spec 094 §4, 4.8): through its gateway when announced, never a link.
-        if (inDeviceMode()) return researchDeviceAllows(kind) ? 'device' : 'none';
+        // Away from home (spec 174 U4 §8): decided on the computer or a device at home.
+        if (inDeviceMode()) return researchDeviceAllows(kind) && !deviceAwayNow() ? 'device' : 'none';
         // The showcase (spec 143 K4.1): never through its bridge (only read); its links drawn greyed.
         if (inShowcase()) return this.researchLinkAvailable(kind) ? 'link' : 'none';
         const id = this.activeResearchId();
@@ -791,8 +792,8 @@ export const researchSyncMethods = uiModule({
             features: status?.features ?? null,
             // A device decides through its gateway when announced (spec 094 §4, 4.8).
             linkAvailable: inDeviceMode() ? researchDeviceAllows('hypothesis') : this.researchLinkAvailable('hypothesis'),
-            // The research's bridge decides as the app paired here (spec 174 U4 §5): no terminal.
-            ...(inDeviceMode() || opts.direct === false ? {} : { decide: this.researchDecideMode('hypothesis') }),
+            // The research's bridge decides as the app paired here, or a device's gateway (spec 174 U4 §5, §8): no terminal.
+            ...(opts.direct === false ? {} : { decide: this.researchDecideMode('hypothesis') }),
         });
     },
 

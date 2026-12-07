@@ -36,7 +36,8 @@ export interface HypothesisPickEnv {
     linkAvailable: boolean;
     /**
      * How a decision goes from here (researchDecideMode): `here` / `pair` — the research's bridge decides as the
-     * app paired here (spec 174 U4): the card decides directly; any other (or none said) — today's way.
+     * app paired here, `device` — a device's gateway (spec 174 U4 §8): the card decides directly; any other (or none
+     * said) — today's way.
      */
     decide?: DecideMode;
 }
@@ -69,7 +70,7 @@ export function hypothesisPickable(h: ResearchHypothesis, env: HypothesisPickEnv
     if (!h.id || !/^H\d{1,7}$/.test(h.id)) return 'old';
     if (h.status !== undefined && !DECIDABLE_STATES.has(h.status)) return 'old';
     const said = env.features ?? null;
-    const direct = !env.readOnly && (env.decide === 'here' || env.decide === 'pair');
+    const direct = !env.readOnly && (env.decide === 'here' || env.decide === 'pair' || env.decide === 'device');
     if (said && !said.includes(HYPOTHESIS_DECIDE_LINK_FEATURE) && !direct) return 'old';
     if (!h.pickable || (h.variants ?? []).length === 0) {
         // Merging is decided in the research: said only to a research that knows deciding in the app.

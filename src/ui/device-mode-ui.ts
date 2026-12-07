@@ -20,6 +20,8 @@ import { phoneResearchArchive, phoneViewport, watchPhoneViewport } from './phone
 
 const CONN_ID = 'current-tree-conn';
 
+/** The device was away from its gateway when the cards were last drawn again (deviceAwayNow). */
+let lastAway = false;
 /** The computer's name last known (kept once unpaired, when the device's state is gone). */
 let lastComputer = '';
 let refusalWatched = false;
@@ -30,6 +32,16 @@ let treeUpdating = false;
 /** The app runs as a device of the research's gateway (paired, or unpaired since). */
 export function inDeviceMode(): boolean {
     return researchDeviceState() !== null || deviceConnection() !== null;
+}
+
+/**
+ * A device away from its gateway now (spec 174 U4 §8): not reachable, at another address, offline, unpaired or
+ * switched off — nothing is decided through it, the cards say where it is decided. Connecting (or not known yet): not
+ * away (a decision asked meanwhile answers for itself).
+ */
+export function deviceAwayNow(): boolean {
+    const state = deviceConnection()?.state;
+    return state !== undefined && state !== 'connected' && state !== 'connecting';
 }
 
 /** This device's id at the research (`dv_…`, as its sends and decisions name it; '' when not paired). */
@@ -122,6 +134,12 @@ export const deviceModeMethods = uiModule({
         if (on) watchPhoneViewport(() => this.phoneViewportChanged());
         this.refreshDeviceOffline();
         this.refreshDeviceSwitcherLine();
+        // The cards deciding through the gateway follow it (away: where it is decided instead).
+        const away = on && deviceAwayNow();
+        if (on && away !== lastAway) {
+            lastAway = away;
+            this.refreshResearchConflictCards();
+        }
     },
 
     /** The tree held here being updated (true while its newer version is asked, after it opened from the screen). */

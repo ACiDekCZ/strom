@@ -258,13 +258,13 @@ for (const [width, dark] of SIZES) {
                 });
                 const card = page.locator('#person-research-modal [data-conflict-card="X0007"]');
                 await card.scrollIntoViewIfNeeded();
-                await expect(card.locator('.prc-choice')).toHaveText([...t.keep]);
+                await expect(card.locator('.prc-pick')).toHaveText([...t.keep]);
                 const sent = (which: 'user' | 'research') => card.locator(`.prc-side[data-side="${which}"] .prc-meta`).filter({ hasText: t.sent });
                 await expect(sent('user')).toHaveCount(1);
                 await expect(sent('research')).toHaveCount(1);
                 expect(await sent('user').textContent()).not.toBe(await sent('research').textContent());
                 expect(await overflowing(page, '#person-research-modal')).toEqual([]);
-                expect(await overlapping(page, '#person-research-modal [data-conflict-card="X0007"] .prc-choice')).toEqual([]);
+                expect(await overlapping(page, '#person-research-modal [data-conflict-card="X0007"] .prc-pick')).toEqual([]);
                 await noSideways(page);
                 if (lang === 'de') await shot(page, `conflict-${sfx}`);
                 await page.keyboard.press('Escape');
@@ -311,7 +311,7 @@ test.describe('several devices, what is not said', () => {
         });
         const card = page.locator('#person-research-modal [data-conflict-card="X0007"]');
         await card.scrollIntoViewIfNeeded();
-        await expect(card.locator('.prc-choice')).toHaveText(['Keep from iPhone', L.en.keepPc]);
+        await expect(card.locator('.prc-pick')).toHaveText(['Keep from iPhone', L.en.keepPc]);
         await page.keyboard.press('Escape');
         await expect(page.locator('#person-research-modal')).toBeHidden();
 

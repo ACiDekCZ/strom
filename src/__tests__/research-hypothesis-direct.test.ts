@@ -30,16 +30,18 @@ function openHypo(extra: Partial<ResearchHypothesis> = {}): ResearchHypothesis {
 describe('hypothesisPickable: decided here', () => {
     const base: HypothesisPickEnv = { readOnly: false, features: [HYPOTHESIS_DECIDE_LINK_FEATURE], linkAvailable: true };
 
-    it('direct where the research decides as the app paired here (or to be paired), even with no link said', () => {
+    it('direct where the research decides as the app paired here (or to be paired) or through a device\'s gateway, even with no link said', () => {
         expect(hypothesisPickable(openHypo(), { ...base, decide: 'here' })).toBe('direct');
+        expect(hypothesisPickable(openHypo(), { ...base, decide: 'device' })).toBe('direct');
+        expect(hypothesisPickable(openHypo(), { ...base, features: [], linkAvailable: true, decide: 'device' })).toBe('direct');
         expect(hypothesisPickable(openHypo(), { ...base, decide: 'pair' })).toBe('direct');
         expect(hypothesisPickable(openHypo(), { ...base, features: ['decide.here'], linkAvailable: false, decide: 'here' })).toBe('direct');
     });
 
-    it('today\'s way for an older research, a device or a tree only read', () => {
+    it('today\'s way for an older research, a device away from its gateway or a tree only read', () => {
         expect(hypothesisPickable(openHypo(), { ...base, decide: 'link' })).toBe('pick');
         expect(hypothesisPickable(openHypo(), base)).toBe('pick');
-        expect(hypothesisPickable(openHypo(), { ...base, decide: 'device' })).toBe('pick');
+        expect(hypothesisPickable(openHypo(), { ...base, decide: 'none' })).toBe('pick');
         expect(hypothesisPickable(openHypo(), { ...base, readOnly: true, decide: 'here' })).toBe('readonly');
         expect(hypothesisPickable(openHypo({ pickable: undefined }), { ...base, decide: 'here' })).toBe('old');
     });

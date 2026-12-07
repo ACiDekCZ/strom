@@ -241,10 +241,10 @@ export const conflictDecideMethods = uiModule({
         const mode = this.researchConflictDecideMode();
         // Only an open card asks whether sending comes first (a decided one stays as decided).
         const sendFirst = (!state || state.kind === 'error') && mode !== 'none' && this.researchConflictSendFirst(personId, c);
-        // A conflict of a kind (spec 066 §3) keeps its one row of buttons: paired here, it decides as directly as a device.
+        // A conflict of a kind (spec 066 §3) keeps its one row of buttons, deciding at once (paired here or a device).
         const kind = c.kind === 'import' || c.kind === 'user';
         return conflictCardView({
-            mode: kind && (mode === 'here' || mode === 'pair') ? (mode === 'here' ? 'device' : 'link') : mode, state, sendFirst, draft: this.researchConflictDraft(id),
+            mode: kind && mode === 'pair' ? 'link' : mode, buttons: kind, state, sendFirst, draft: this.researchConflictDraft(id),
             links: this.researchLinkAvailable('conflict') && this.personConflictRef(personId) !== null,
             noAgent: this.activeResearchNoAgent(),
             pair: pairSteps.get(stateKey(id)) ?? null,
@@ -254,12 +254,14 @@ export const conflictDecideMethods = uiModule({
 
     /**
      * The active research decides in the app (its bridge said `decide.here` now or when it last answered in this
-     * page): without its bridge the card says it is not running, not an older research's way. Never on a device
-     * (its gateway's own words), in the showcase or in view mode.
+     * page): without its bridge the card says it is not running, not an older research's way. A device of the home
+     * network decides through its gateway (spec 174 U4 §8): not through it now (away from home, or without its
+     * right) it says where it is decided, never "only on the computer". Never in the showcase or in view mode.
      */
     researchKnowsDecideHere(): boolean {
         const id = this.activeResearchId();
-        if (!id || inDeviceMode() || inShowcase() || DataManager.isBrowse()) return false;
+        if (!id || inShowcase() || DataManager.isBrowse()) return false;
+        if (inDeviceMode()) return true;
         return ((this.researchStatusOf(id) ?? lastBridgeStatus(id))?.features ?? []).includes(DECIDE_HERE_FEATURE);
     },
 
@@ -616,7 +618,7 @@ export const conflictDecideMethods = uiModule({
         if (view.notice) {
             const n = view.notice;
             const text = n.text === 'sendFirst' ? k.sendFirst
-                : n.text === 'remote' ? (inDeviceMode() ? strings.device.onlyComputer : k.remote)
+                : n.text === 'remote' ? k.remote
                 : n.text === 'alreadyDecided' ? this.researchConflictElsewhereText(state, decidedValues)
                 : n.text === 'takenPending' ? k.takenPending(said(decidedValues.research))
                 : n.text === 'decideDown' ? k.decideDown
@@ -804,6 +806,10 @@ export const conflictDecideMethods = uiModule({
                 drawn.set(card, html);
                 return;
             }
+            // The reader's place stays: Safari (a radio tapped focuses the card, which is then swapped) scrolled the
+            // dialog by the card's height when the focused card was replaced.
+            const scroller = card.closest<HTMLElement>('.modal-content');
+            const place = scroller?.scrollTop;
             if (next) {
                 drawn.set(next, html);
                 card.replaceWith(next);
@@ -811,12 +817,14 @@ export const conflictDecideMethods = uiModule({
             } else {
                 card.remove();
             }
-            if (!focused) return;
-            const target = next && focusKey ? next.querySelector<HTMLElement>(`[data-focus="${focusKey}"]:not(:disabled)`) : null;
-            // Not decidable from the app: the choice asked is off, the keyboard on the way that is left.
-            const left = next?.dataset.state === 'noEdit' ? next.querySelector<HTMLElement>('[data-focus="notice"]') : null;
-            (target ?? left ?? next ?? dialog.querySelector<HTMLElement>('#person-research-close'))?.focus({ preventScroll: true });
-            if (caret && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement)) target.setSelectionRange(caret[0], caret[1]);
+            if (focused) {
+                const target = next && focusKey ? next.querySelector<HTMLElement>(`[data-focus="${focusKey}"]:not(:disabled)`) : null;
+                // Not decidable from the app: the choice asked is off, the keyboard on the way that is left.
+                const left = next?.dataset.state === 'noEdit' ? next.querySelector<HTMLElement>('[data-focus="notice"]') : null;
+                (target ?? left ?? next ?? dialog.querySelector<HTMLElement>('#person-research-close'))?.focus({ preventScroll: true });
+                if (caret && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement)) target.setSelectionRange(caret[0], caret[1]);
+            }
+            if (next && scroller && place !== undefined && scroller.scrollTop !== place) scroller.scrollTop = place;
         });
     },
 
