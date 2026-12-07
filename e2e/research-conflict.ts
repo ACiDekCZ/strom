@@ -57,6 +57,10 @@ export interface Version {
     links?: string[];
     /** The research is an archive (its file says so). */
     archive?: boolean;
+    /** Jan's parents' family (default F0001, Josef and Anna's); another one comes with `records`. */
+    janFamily?: string;
+    /** More records of the file (people, families) before its sources. */
+    records?: string[];
 }
 
 /**
@@ -91,15 +95,16 @@ export function conflictGed(v: Version = {}): string {
         ...(v.archive ? ['1 _STROM_MODE archive'] : []), ...(v.headExtra ?? []), '1 CHAR UTF-8', '1 NOTE Fíškovi',
         '0 @P0001@ INDI', '1 NAME Josef /Fíšek/', '1 SEX M', '1 REFN P0001', '2 TYPE strom-research', '1 FAMS @F0001@', ...family,
         '0 @P0002@ INDI', '1 NAME Anna /Svobodová/', '1 SEX F', '1 REFN P0002', '2 TYPE strom-research', '1 FAMS @F0001@', ...family,
-        '0 @P0003@ INDI', `1 NAME ${v.janName ?? 'Jan /Fíšek/'}`, ...titles, `1 SEX ${v.janSex ?? 'M'}`, '1 REFN P0003', '2 TYPE strom-research', '1 FAMC @F0001@',
+        '0 @P0003@ INDI', `1 NAME ${v.janName ?? 'Jan /Fíšek/'}`, ...titles, `1 SEX ${v.janSex ?? 'M'}`, '1 REFN P0003', '2 TYPE strom-research', `1 FAMC @${v.janFamily ?? 'F0001'}@`,
         '1 BIRT', `2 DATE ${v.janBirth ?? '1865'}`, '2 PLAC Chlumy', ...(v.janBirthExtra ?? []),
         '1 DEAT', ...(v.janDeath === '' ? [] : [`2 DATE ${v.janDeath ?? '1932'}`]), ...(v.janDeathPlace ? [`2 PLAC ${v.janDeathPlace}`] : []),
         ...(v.janFacts ?? []),
         ...birth,
         ...(v.sourcesDeath ? ['1 _STROM_CONFLICT X0010', '2 TYPE DEAT', '2 STAT open', '2 VAL 1931', '3 SOUR @S0001@', '2 VAL 1932'] : []),
         ...(v.janConflicts ?? []),
-        '0 @F0001@ FAM', '1 HUSB @P0001@', '1 WIFE @P0002@', '1 CHIL @P0003@',
+        '0 @F0001@ FAM', '1 HUSB @P0001@', '1 WIFE @P0002@', ...((v.janFamily ?? 'F0001') === 'F0001' ? ['1 CHIL @P0003@'] : []),
         ...(v.wedding || v.weddingPlace ? ['1 MARR', ...(v.wedding ? [`2 DATE ${v.wedding}`] : []), ...(v.weddingPlace ? [`2 PLAC ${v.weddingPlace}`] : [])] : []),
+        ...(v.records ?? []),
         '0 @S0001@ SOUR', '1 TITL Oddací matrika Čáslav', '1 PAGE fol. 41', '1 REFN S0001', '1 TEXT Josef Fíšek a Anna', '1 _STROM_READ research',
         '0 TRLR',
     ].join('\n');
@@ -258,6 +263,47 @@ export const tag = (page: Page, field = 'input-birthdate') => page.locator(`#per
 export const panel = (page: Page) => page.locator('#prc-panel');
 export const choice = (page: Page, which: 'user' | 'research') => panel(page).locator(`.prc-panel-row[data-side="${which}"] .prc-panel-choice`);
 export const activeId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '');
+
+export interface DecideOpts { id?: string; reason?: string; confirm?: boolean }
+
+/**
+ * Decide a side on a card (spec 174 U4 §1): paired here, two steps — the side's choice (a radio),
+ * the reason when given, then Send; deleting a person asks first (`confirm`: true confirms the dialog,
+ * false goes back). Other modes (a device's gateway, a link) keep one click on the side's button.
+ */
+export async function decideSide(page: Page, which: 'user' | 'research', opts: DecideOpts | string = {}): Promise<void> {
+    const o = typeof opts === 'string' ? { id: opts } : opts;
+    const id = o.id ?? 'X0007';
+    const pick = side(page, which, id).locator('.prc-choice');
+    if (!await pick.evaluate(el => el instanceof HTMLInputElement)) {
+        await pick.click();
+        return;
+    }
+    await pick.check();
+    if (o.reason !== undefined) await cardOf(page, id).locator('textarea[data-reason]').fill(o.reason);
+    await cardOf(page, id).locator('[data-send]').click();
+    if (o.confirm !== undefined) await answerConfirm(page, o.confirm);
+}
+
+/** The panel by the edit form's field: the side's choice, the reason when given, then Send (two steps when paired here). */
+export async function decidePanel(page: Page, which: 'user' | 'research', opts: Omit<DecideOpts, 'id'> = {}): Promise<void> {
+    const pick = choice(page, which);
+    if (!await pick.evaluate(el => el instanceof HTMLInputElement)) {
+        await pick.click();
+        return;
+    }
+    await pick.check();
+    if (opts.reason !== undefined) await panel(page).locator('textarea[data-reason]').fill(opts.reason!);
+    await panel(page).locator('[data-send]').click();
+    if (opts.confirm !== undefined) await answerConfirm(page, opts.confirm);
+}
+/** The app's confirmation dialog: confirmed or gone back. */
+export async function answerConfirm(page: Page, ok: boolean): Promise<void> {
+    const dialog = page.locator('#confirmation-modal');
+    await expect(dialog).toBeVisible();
+    await dialog.locator(ok ? '#confirm-ok-btn' : '#confirm-cancel-btn').click();
+    await expect(dialog).toBeHidden();
+}
 
 /** The tree as sent and written, its write left this conflict (X0007); the research moved on since. */
 export async function writtenWithConflict(page: Page, bridge: FakeBridge, treeId: string, v: Version = {}): Promise<void> {

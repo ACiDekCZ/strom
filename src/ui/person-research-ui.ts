@@ -7,6 +7,7 @@
  * computer whose research announced them.
  */
 
+import { growDecideReasons, updateDecideReasonCount } from './decide-reason.js';
 import { nextPaint } from './busy.js';
 import { canvasBusy } from './canvas-busy.js';
 import { endPend, isPend, pendAttrs, pendStatusHtml, startPend, type PendRefusal } from './switch-pend.js';
@@ -358,7 +359,7 @@ export const personResearchMethods = uiModule({
         const openHtml = conflicts.filter(c => c.status === 'open' || this.researchConflictCardState(researchConflictRef(c.id) ?? '')).map(c => {
             const id = researchConflictRef(c.id);
             // Made by an edit here, both sides said: the two sides with their choices (conflict-decide-ui.ts).
-            if (canDecideInApp(c, person) || (id && this.researchConflictCardState(id))) return this.researchConflictCardHtml(personId, c);
+            if (this.researchConflictDecidable(c, person) || (id && this.researchConflictCardState(id))) return this.researchConflictCardHtml(personId, c);
             if (c.status !== 'open') return '';
             return `
                 <div class="person-research-conflict">
@@ -448,8 +449,19 @@ export const personResearchMethods = uiModule({
                 return;
             }
             const card = target.closest<HTMLElement>('[data-conflict-card]');
+            // Two steps (spec 174 U4 §1): Send decides the side chosen, with the reason typed.
+            const send = target.closest<HTMLButtonElement>('[data-send]');
+            if (send && card) {
+                if (send.disabled || send.getAttribute('aria-busy') === 'true') return;
+                const id = card.dataset.conflictCard!;
+                const draft = this.researchConflictDraft(id);
+                const reason = card.querySelector<HTMLTextAreaElement>('textarea[data-reason]');
+                if (draft.take) void this.decideResearchConflict(personId, id, draft.take, reason?.value ?? draft.note);
+                return;
+            }
             const decide = target.closest<HTMLButtonElement>('[data-decide]');
-            if (decide && card) {
+            // A choice of two steps only picks (its change below); a button decides at once (a device's gateway).
+            if (decide && card && decide instanceof HTMLButtonElement) {
                 if (decide.disabled || decide.getAttribute('aria-disabled') === 'true') return;
                 void this.decideResearchConflict(personId, card.dataset.conflictCard!, decide.dataset.decide === 'research' ? 'research' : 'user');
                 return;
@@ -472,6 +484,22 @@ export const personResearchMethods = uiModule({
                 if (url) this.launchResearchLink(url, agent ? 'agent' : 'terminal');
             }
         });
+        // A side chosen, the reason typed: kept as the card's draft (its redraws keep them).
+        const body = overlay.querySelector<HTMLElement>('.person-research-body');
+        body?.addEventListener('change', (e) => {
+            const pick = (e.target as HTMLElement).closest<HTMLInputElement>('input[type="radio"][data-decide]');
+            const card = pick?.closest<HTMLElement>('[data-conflict-card]');
+            if (!pick || !card || !pick.checked) return;
+            this.setResearchConflictDraft(card.dataset.conflictCard!, { take: pick.value === 'research' ? 'research' : 'user' });
+        });
+        body?.addEventListener('input', (e) => {
+            const field = (e.target as HTMLElement).closest<HTMLTextAreaElement>('textarea[data-reason]');
+            const card = field?.closest<HTMLElement>('[data-conflict-card]');
+            if (!field || !card) return;
+            this.setResearchConflictDraft(card.dataset.conflictCard!, { note: field.value }, false);
+            updateDecideReasonCount(field);
+        });
+        growDecideReasons(overlay);
         const verifySection = overlay.querySelector<HTMLElement>('[data-verify-section="person"]');
         if (verifySection) this.bindVerifySection(verifySection, () => this.closePersonResearchDialog());
         this.bindResearchEdgeSection(overlay, personId);

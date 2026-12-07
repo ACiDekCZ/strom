@@ -40,16 +40,29 @@ export type ConflictCardError = 'busy' | 'locked' | 'network' | 'noEdit';
  * - `elsewhere`: decided meanwhile in the research (409 conflict.decided) — its decision and side when said;
  * - `error`: not decided (busy, locked, no answer) — the side asked, to try again; or not decidable from
  *   the app at all (`noEdit`);
- * - `gone`: the research has no such conflict (404): the card goes.
+ * - `gone`: the research has no such conflict (404): the card goes;
+ * - `draft`: not decided yet — the side chosen (none yet) and the reason typed, kept across the card's
+ *   redraws until Send (spec 174 U4 §1). Busy, an error and decided elsewhere keep the reason sent (`note`).
  */
 export type ConflictCardState =
-    | { kind: 'busy'; take: ResearchConflictTake }
+    | { kind: 'busy'; take: ResearchConflictTake; note?: string }
     | { kind: 'kept'; at: number; values: ConflictDecidedValues }
     | { kind: 'taken'; at: number; values: ConflictDecidedValues; loaded?: { from: string } }
     | { kind: 'takenPending'; values: ConflictDecidedValues; base?: string }
-    | { kind: 'elsewhere'; resolution: string; take?: ResearchConflictTake; values: ConflictDecidedValues; loaded?: { from: string } }
-    | { kind: 'error'; take: ResearchConflictTake; error: ConflictCardError }
-    | { kind: 'gone' };
+    | { kind: 'elsewhere'; resolution: string; take?: ResearchConflictTake; values: ConflictDecidedValues; loaded?: { from: string }; note?: string }
+    | { kind: 'error'; take: ResearchConflictTake; error: ConflictCardError; note?: string }
+    | { kind: 'gone' }
+    | { kind: 'draft'; take?: ResearchConflictTake; note: string };
+
+/** What is chosen and typed on an open card: the side (none yet) and the reason. */
+export interface ConflictDraft { take: ResearchConflictTake | null; note: string }
+
+/** The choice and the reason a card in this state shows (a draft, or what was asked when busy or not through). */
+export function conflictDraftOf(state: ConflictCardState | null | undefined): ConflictDraft {
+    if (state?.kind === 'draft') return { take: state.take ?? null, note: state.note };
+    if (state?.kind === 'busy' || state?.kind === 'error') return { take: state.take, note: state.note ?? '' };
+    return { take: null, note: '' };
+}
 
 /** The row of the card's states (DEV §3) a card shows. */
 export type ConflictCardRow =
@@ -65,8 +78,17 @@ export interface ConflictCardView {
     body: 'sides' | 'decided' | 'notice' | 'none';
     /** `decide`: "Decide in the research (research)" (a link into it, without a side). */
     notice: { tone: 'warn' | 'info' | 'error'; text: ConflictNoticeText; action: 'send' | 'retry' | 'load' | 'decide' | null } | null;
-    /** The choices: buttons deciding through the bridge, links into the research (the research mark), or none. */
-    choices: 'buttons' | 'links' | 'none';
+    /**
+     * The choices: buttons deciding through the bridge, links into the research (the research mark), none, or
+     * `pick` — two steps (spec 174 U4 §1): a choice (a radio) with the reason, then Send.
+     */
+    choices: 'pick' | 'buttons' | 'links' | 'none';
+    /** Two steps: the side chosen (null: none yet) — the move it makes is previewed under the sides. */
+    picked: ResearchConflictTake | null;
+    /** Two steps: Send (off until a side is chosen; busy while asked); null: no Send. */
+    send: { disabled: boolean; busy: boolean } | null;
+    /** Two steps: the reason field (off while busy). */
+    reason: { disabled: boolean } | null;
     /** Both choices off (sending comes first); a busy card has the asked one busy, the other off. */
     disabled: boolean;
     /** The side being decided. */
@@ -86,6 +108,8 @@ export interface ConflictCardView {
 export interface ConflictCardInput {
     mode: ConflictDecideMode;
     state?: ConflictCardState | null;
+    /** The chosen side and the reason typed (conflictDraftOf; the state's own when not given). */
+    draft?: ConflictDraft | null;
     /** The field's value here differs from what was last sent (conflictSentChanged). */
     sendFirst: boolean;
     /** The research's links can be opened from here (`conflict` announced, a person of the research). */
@@ -100,16 +124,23 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
     // Decided in the app (sealed as paired here, or through a device's gateway); not paired yet: the research's link
     // as an older research's (the pairing itself comes with the card's UI, spec 174 U4).
     const direct = input.mode === 'here' || input.mode === 'device';
+    // Paired here: a choice, the reason, then Send (a device's gateway keeps its buttons for now).
+    const steps = input.mode === 'here';
     const mode = direct ? 'direct' : input.mode === 'pair' ? 'link' : input.mode;
     const state = input.state ?? null;
+    const draft = input.draft ?? conflictDraftOf(state);
     const links = input.links && mode !== 'none';
     const base: ConflictCardView = {
         row: 'open', tag: 'open', body: 'sides', notice: null,
-        choices: direct ? 'buttons' : mode === 'link' ? 'links' : 'none',
+        choices: steps ? 'pick' : direct ? 'buttons' : mode === 'link' ? 'links' : 'none',
+        picked: steps ? draft.take : null,
+        send: steps ? { disabled: draft.take === null, busy: false } : null,
+        reason: steps ? { disabled: false } : null,
         disabled: false, busyTake: null, notes: mode !== 'none', linkNote: mode === 'link',
         researchLinks: links, agent: links && !input.noAgent, unsent: false,
     };
-    const decided = { tag: 'done' as const, body: 'decided' as const, choices: 'none' as const, notes: false, linkNote: false, researchLinks: false, agent: false };
+    const decided = { tag: 'done' as const, body: 'decided' as const, choices: 'none' as const, picked: null, send: null, reason: null,
+        notes: false, linkNote: false, researchLinks: false, agent: false };
     if (state?.kind === 'gone') return { ...base, ...decided, row: 'gone', body: 'none' };
     if (state?.kind === 'kept' || state?.kind === 'taken') return { ...base, ...decided, row: state.kind };
     if (state?.kind === 'elsewhere') {
@@ -120,7 +151,11 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
     }
     if (state?.kind === 'busy') {
         // The request runs on whatever the mode became meanwhile: its answer decides.
-        return { ...base, row: 'busy', tag: 'busy', choices: 'buttons', notes: true, linkNote: false, busyTake: state.take, researchLinks: false, agent: false };
+        if (steps) {
+            return { ...base, row: 'busy', tag: 'busy', picked: state.take, send: { disabled: true, busy: true }, reason: { disabled: true },
+                disabled: true, notes: true, linkNote: false, busyTake: state.take, researchLinks: false, agent: false };
+        }
+        return { ...base, row: 'busy', tag: 'busy', choices: 'buttons', picked: null, send: null, reason: null, notes: true, linkNote: false, busyTake: state.take, researchLinks: false, agent: false };
     }
     if (state?.kind === 'error' && state.error === 'noEdit') {
         // The research cannot decide it by a side (422 conflict.no-edit): no "Try again", the choices off;
@@ -128,13 +163,15 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
         return {
             ...base, row: 'noEdit', notice: { tone: 'info', text: 'noEdit', action: links ? 'decide' : null },
             disabled: true, notes: false, linkNote: false, researchLinks: false,
+            ...(steps ? { send: { disabled: true, busy: false }, reason: { disabled: true } } : {}),
         };
     }
     if (mode === 'none') {
         return { ...base, row: 'none', notice: { tone: 'info', text: 'remote', action: null }, researchLinks: false, agent: false };
     }
     if (sendFirst) {
-        return { ...base, row: 'sendFirst', notice: { tone: 'warn', text: 'sendFirst', action: 'send' }, disabled: true, notes: false, linkNote: false, unsent: true };
+        return { ...base, row: 'sendFirst', notice: { tone: 'warn', text: 'sendFirst', action: 'send' }, disabled: true, notes: false, linkNote: false, unsent: true,
+            ...(steps ? { send: { disabled: true, busy: false }, reason: { disabled: true } } : {}) };
     }
     if (state?.kind === 'error' && direct) {
         const text: ConflictNoticeText = state.error === 'busy' ? 'errBusy' : state.error === 'locked' ? 'errLocked' : 'errNet';

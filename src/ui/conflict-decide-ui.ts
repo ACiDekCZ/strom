@@ -19,7 +19,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { deviceComputerName, inDeviceMode } from './device-mode-ui.js';
-import { FactPart, PartnershipId, PersonId, ResearchConflict, ResearchConflictValue, StromData } from '../types.js';
+import { FactPart, PartnershipId, Person, PersonId, ResearchConflict, ResearchConflictValue, StromData } from '../types.js';
 import { formatFlexDate } from '../dates.js';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
@@ -30,10 +30,14 @@ import { keepImports } from '../import-origin.js';
 import { storedResearchBridge, researchAutoState, researchConflictSides } from '../research-device.js';
 import { conflictDeviceWords, conflictKeepWords, type ConflictDeviceWords } from '../conflict-devices.js';
 import { diffValues } from '../research-changes.js';
-import { canDecideInApp, conflictSides, DecideResult } from '../research-decide.js';
+import { conflictSides, DecideResult } from '../research-decide.js';
+import { conflictMoveText, conflictParentsText, personConflictSides, personConflictTake, type ConflictShield } from '../research-conflict-parents.js';
+import { livingPersonIds, protectsLiving } from '../privacy.js';
+import { shownName } from '../person-name.js';
+import { decideReasonHtml, growDecideReasons } from './decide-reason.js';
 import { otherRevertChanges, revertedFact, RevertResult } from '../research-revert.js';
 import {
-    ConflictCardState, ConflictCardView, ConflictDecidedValues, DecidedFact, DECIDED_CARD_MS, conflictCardView, conflictFactParts, conflictSentChanged,
+    ConflictCardState, ConflictCardView, ConflictDecidedValues, ConflictDraft, DecidedFact, DECIDED_CARD_MS, conflictCardView, conflictDraftOf, conflictFactParts, conflictSentChanged,
     isDecidedRow, otherLoadChanges,
 } from '../research-conflict-card.js';
 import {
@@ -50,6 +54,20 @@ const DIALOG_ID = 'person-research-modal';
 const cardStates = new Map<string, ConflictCardState>();
 /** What each card in the dialog was last drawn from: drawn again only when that changes. */
 const drawn = new WeakMap<Element, string>();
+
+/**
+ * The card drawn anew is the one on the page: the same nodes, leaving out what growing the reason's field
+ * set on it (its height and marks, growDecideReasons) — a card without a reason typed stays the same node.
+ */
+function sameCard(next: HTMLElement, card: HTMLElement): boolean {
+    const live = card.cloneNode(true) as HTMLElement;
+    live.querySelectorAll<HTMLTextAreaElement>('textarea[data-reason]').forEach(el => {
+        el.removeAttribute('data-autogrow');
+        el.removeAttribute('data-autogrow-lines');
+        el.removeAttribute('style');
+    });
+    return next.isEqualNode(live);
+}
 
 /** The research's version as read from its bridge (for "The research has N more changes"), by research and head. */
 /** `header.appMedia`: the file came with the tree's own files (spec 108 §5). */
@@ -99,6 +117,37 @@ function dayAndTime(ts: number): string {
     return `${formatFlexDate(iso)}, ${time}`;
 }
 
+/** The fact of a conflict as the card treats it: a value, a child's parents, a person removed on one side. */
+function conflictShape(c: Pick<ResearchConflict, 'fact'>): 'value' | 'parents' | 'person' {
+    const f = c.fact.trim().toUpperCase();
+    return f === 'FAMC' ? 'parents' : f === 'PERSON' ? 'person' : 'value';
+}
+
+/** Who is shown as a living person of a protected file (their label in place of the name). */
+function conflictShield(): ConflictShield {
+    const protectedFile = protectsLiving(DataManager.getEmbeddedEnvelope()?.privacy);
+    return { living: protectedFile ? livingPersonIds(DataManager.getData()) : new Set(), protectedFile };
+}
+
+/** A person's name as the card says it (a living person of a protected file by the file's label). */
+function shieldedName(p: Person, shield: ConflictShield): string {
+    return shield.protectedFile && shield.living.has(p.id) ? strings.privacy.livingPerson : shownName(p);
+}
+
+/** The tree's person with this research number ("P0012"), or null. */
+function personByRef(refn: string | undefined): Person | null {
+    const ref = refn?.trim();
+    if (!ref) return null;
+    return DataManager.getAllPersons().find(p => p.refn?.trim() === ref) ?? null;
+}
+
+/** "A + B" with each name in the serif of names; the unknown parent in plain words. */
+function parentsHtml(names: readonly string[]): string {
+    const k = strings.conflict;
+    return names.map(n => n === k.parentUnknownMother || n === k.parentUnknownFather
+        ? esc(n) : `<span class="prc-name">${esc(n)}</span>`).join(' + ');
+}
+
 export const conflictDecideMethods = uiModule({
     /** The card's state in this page (undefined: as the data say). */
     researchConflictCardState(conflictId: string): ConflictCardState | undefined {
@@ -108,7 +157,29 @@ export const conflictDecideMethods = uiModule({
             cardStates.delete(stateKey(conflictId));
             return undefined;
         }
-        return state;
+        // A choice not sent yet is no state of the decision (researchConflictDraft).
+        return state?.kind === 'draft' ? undefined : state;
+    },
+
+    /** The side chosen and the reason typed on an open card (kept across its redraws; none: nothing chosen yet). */
+    researchConflictDraft(conflictId: string): ConflictDraft {
+        return conflictDraftOf(cardStates.get(stateKey(conflictId)));
+    },
+
+    /**
+     * Choose a side or type the reason on an open card (or one whose decision did not go through): kept until
+     * Send; `redraw`: its cards drawn again (a choice: Send on, the move previewed; not while typing).
+     */
+    setResearchConflictDraft(conflictId: string, patch: Partial<ConflictDraft>, redraw = true): void {
+        const key = stateKey(conflictId);
+        const state = cardStates.get(key);
+        if (state && state.kind !== 'draft' && state.kind !== 'error') return;
+        const now = conflictDraftOf(state);
+        const take = patch.take !== undefined ? patch.take : now.take;
+        const note = patch.note ?? now.note;
+        if (state?.kind === 'error') cardStates.set(key, { ...state, ...(take ? { take } : {}), note });
+        else cardStates.set(key, { kind: 'draft', ...(take ? { take } : {}), note });
+        if (redraw) this.refreshResearchConflictCards(conflictId);
     },
 
     /** Set (null: clear) a card's state and draw its cards in the open dialog again. */
@@ -138,8 +209,10 @@ export const conflictDecideMethods = uiModule({
         const mode = this.researchConflictDecideMode();
         // Only an open card asks whether sending comes first (a decided one stays as decided).
         const sendFirst = (!state || state.kind === 'error') && mode !== 'none' && this.researchConflictSendFirst(personId, c);
+        // A conflict of a kind (spec 066 §3) keeps its one row of buttons: paired here, it decides as directly as a device.
+        const kind = c.kind === 'import' || c.kind === 'user';
         return conflictCardView({
-            mode, state, sendFirst,
+            mode: kind && mode === 'here' ? 'device' : mode, state, sendFirst, draft: this.researchConflictDraft(id),
             links: this.researchLinkAvailable('conflict') && this.personConflictRef(personId) !== null,
             noAgent: this.activeResearchNoAgent(),
         });
@@ -178,14 +251,28 @@ export const conflictDecideMethods = uiModule({
         return times.user || times.research ? times : null;
     },
 
+    /**
+     * What deleting a person takes from the tree here (spec 174 U4 §2): their links (unions, parents, children)
+     * and facts (birth, death, events), with "A backup is saved first."
+     */
+    researchPersonDeleteNote(personId: PersonId): string {
+        const p = DataManager.getPerson(personId);
+        const links = p ? p.partnerships.length + p.parentIds.length + p.childIds.length : 0;
+        const facts = p ? (p.birthDate || p.birthPlace ? 1 : 0) + (p.deathDate || p.deathPlace ? 1 : 0) + (p.events?.length ?? 0) : 0;
+        return strings.conflict.personDeleteNote(links, facts);
+    },
+
     /** The values a decided card shows, as they read now. */
     researchConflictDecidedValues(c: ResearchConflict): ConflictDecidedValues {
         const sides = conflictSides(c);
         const sources = DataManager.getData().sources ?? {};
         const sid = sides?.research.sourceIds?.find(s => sources[s]);
+        // A child's parents: each side as the parents by name.
+        const text = (v: ResearchConflictValue): string => conflictShape(c) === 'parents'
+            ? conflictParentsText(v, DataManager.getData(), conflictShield()).text : sideText(c, v);
         return {
-            user: sides ? sideText(c, sides.user) : '',
-            research: sides ? sideText(c, sides.research) : '',
+            user: sides ? text(sides.user) : '',
+            research: sides ? text(sides.research) : '',
             source: sid ? sources[sid].title : '',
         };
     },
@@ -238,6 +325,17 @@ export const conflictDecideMethods = uiModule({
         // Two devices (spec 094 §9): each side's own send time, when the research's record of the sends has it.
         const sideTimes = this.researchConflictSideTimes(c, devices);
         const kindLine = kind && view.body === 'sides' ? `<p class="prc-kind">${esc(kind === 'import' ? o.proposeImport : o.proposeUser)}.</p>` : '';
+        // A child's parents (FAMC) and a person removed on one side (PERSON): their own words (spec 174 U4 §1, §2).
+        const shape = conflictShape(c);
+        const shield = shape === 'value' ? null : conflictShield();
+        const data = DataManager.getData();
+        const child = shape === 'parents' ? personByRef(c.child) : null;
+        const personSides = shape === 'person' ? personConflictSides(c) : null;
+        const keepTake = personSides ? personConflictTake('keep', personSides) : null;
+        const title = shape === 'parents'
+            ? (child && child.id !== personId ? k.parentsChildHead(shieldedName(child, shield!), child.birthDate?.match(/\d{4}/)?.[0] ?? '') : k.parentsHead)
+            : shape === 'person' ? k.personHead : researchConflictTitle(c);
+        const pickName = `prc-pick-${id}`;
 
         const tag = view.tag === 'busy'
             ? `<span class="person-research-open-tag prc-tag prc-tag--busy"><i class="busy-spin s12" aria-hidden="true"></i>${esc(k.busyTag)}</span>`
@@ -283,6 +381,8 @@ export const conflictDecideMethods = uiModule({
                 const busy = view.busyTake === which;
                 const off = view.disabled || (view.busyTake !== null && !busy);
                 const value = which === 'user' && view.unsent ? this.researchConflictValueNow(personId, c) : sideText(c, v);
+                const parents = shape === 'parents' ? conflictParentsText(v, data, shield) : null;
+                const valueHtml = parents && !parents.fallback ? parentsHtml(parents.names) : conflictValueHtml(parents ? parents.text : value);
                 const importSource = which === 'user' && kind === 'import' ? this.originConflictImportSource(personId, c) : '';
                 const meta = which === 'research'
                     // Two devices' sends (9.3): the earlier send's time beside its source.
@@ -298,33 +398,62 @@ export const conflictDecideMethods = uiModule({
                         ? ((sideTimes ? sideTimes[which] : sentDay) ? `<span class="prc-meta">${esc(k.sentOn(sideTimes ? sideTimes[which] : sentDay))}</span>` : '')
                         : `<span class="prc-meta">${esc(k.appSource(sentDay))}</span>`;
                 const keepWords = devices ? conflictKeepWords(devices, which) : null;
+                // Its choice in words: a child's parents, a person kept or deleted, else the value (by its device).
+                const pickWords = shape === 'parents' ? (which === 'user' ? k.keepParents : k.takeParents)
+                    : shape === 'person' ? (keepTake === which ? k.keepPerson : k.deletePerson)
+                    : keepWords ?? (which === 'user' ? k.keep : k.take);
                 let choice = '';
                 if (kind) {
                     // A conflict of a kind: the choices stand in one row under both sides (kindRow).
+                } else if (view.choices === 'pick') {
+                    // Two steps: the choice only picks; Send decides (a radio over the whole tile, its ring on the tile).
+                    const picked = view.picked === which;
+                    choice = `<label class="sel-opt prc-pick" data-sel-form="tile"${off ? ' aria-disabled="true"' : ''}>
+                        <input type="radio" class="prc-choice" name="${esc(pickName)}" value="${which}" data-decide="${which}" data-focus="choice-${which}"${picked ? ' checked' : ''}${off || view.busyTake !== null ? ' disabled' : ''}${view.notes ? ` aria-describedby="${noteId}"` : ''}>
+                        <span class="prc-pick-text">${esc(pickWords)}</span></label>`;
                 } else if (view.choices === 'buttons') {
                     choice = `<button type="button" class="prc-choice" data-decide="${which}" data-focus="choice-${which}"${busy ? ' aria-busy="true" aria-disabled="true"' : ''}${off ? ' disabled' : ''}${view.notes ? ` aria-describedby="${noteId}"` : ''}>${busy
                         ? `<i class="busy-spin" aria-hidden="true"></i>${esc(k.busy)}`
-                        : esc(keepWords ?? (which === 'user' ? k.keep : k.take))}</button>`;
+                        : esc(pickWords)}</button>`;
                 } else if (view.choices === 'links') {
                     const label = keepWords ?? (which === 'user' ? k.keepLink : k.takeLink);
                     // The showcase (spec 143 K4.1): greyed with its mark, a click says why.
                     const sc = showcaseOffAttrs('conflict', label, view.notes ? noteId : '');
                     choice = `<button type="button" class="prc-choice" data-conflict="${esc(id)}" data-do="decide" data-take="${which}" data-focus="choice-${which}"${sc || `${off ? ' disabled' : ''}${view.notes ? ` aria-describedby="${noteId}"` : ''}`}>${researchActionLabel(label, researchLinkMark('conflict', { conflictDo: 'decide' }))}</button>`;
                 }
-                const note = !kind && view.notes && view.choices !== 'none'
-                    ? `<p class="prc-note" id="${noteId}">${esc(which === 'user' ? (devices ? k.keepNoteFrom(devices.user, devices.research) : k.keepNote) : this.researchConflictTakeNote(c, devices))}</p>` : '';
+                const noteText = shape === 'parents'
+                    ? (which === 'user' ? k.keepParentsNote : k.takeParentsNote(child ? shieldedName(child, shield!) : ''))
+                    : shape === 'person'
+                        ? (keepTake === which ? (which === 'user' ? k.keepPersonNote : k.keepPersonBackNote) : this.researchPersonDeleteNote(personId))
+                    : which === 'user' ? (devices ? k.keepNoteFrom(devices.user, devices.research) : k.keepNote) : this.researchConflictTakeNote(c, devices);
+                const note = !kind && view.notes && view.choices !== 'none' ? `<p class="prc-note" id="${noteId}">${esc(noteText)}</p>` : '';
+                const sideLabel = shape === 'person' && v.effect
+                    ? (v.effect === 'remove' ? k.sideDeleted : k.sideEdited)
+                    : devices ? k.sideFrom(devices[which])
+                    : which === 'research' ? (kind ? o.sideProposal : k.sideResearch)
+                    : kind === 'import' ? o.sideImport : kind === 'user' ? o.sideUser : k.sideApp;
                 return `
                     <div class="prc-side" data-side="${which}">
-                        <span class="prc-side-label">${esc(devices ? k.sideFrom(devices[which])
-                            : which === 'research' ? (kind ? o.sideProposal : k.sideResearch)
-                            : kind === 'import' ? o.sideImport : kind === 'user' ? o.sideUser : k.sideApp)}</span>
-                        <span class="prc-side-main"><span class="prc-value">${conflictValueHtml(value)}</span>
-                        <span class="prc-side-meta">${meta}</span></span>
+                        <span class="prc-side-label">${esc(sideLabel)}</span>
+                        <span class="prc-side-main"><span class="prc-value${parents ? ' prc-value--parents' : ''}">${valueHtml}</span>
+                        <span class="prc-side-meta">${meta}${parents?.newPair ? `<span class="prc-meta prc-new-pair">${esc(k.newPair)}</span>` : ''}</span></span>
                         ${choice}${note}
                     </div>`;
             };
+            // Two steps: where the child moves by the side chosen, then the reason and Send.
+            const move = view.choices === 'pick' && view.picked && shape === 'parents' ? conflictMoveText(c, view.picked, data, shield) : null;
+            const draft = this.researchConflictDraft(id);
+            const foot = view.choices === 'pick' && !kind && view.send ? `
+                <div class="prc-foot">${decideReasonHtml(id, draft.note, { disabled: view.reason?.disabled })}
+                    <div class="prc-send-row">
+                        <button type="button" class="prc-send" data-send data-focus="send"${view.send.busy ? ' aria-busy="true" aria-disabled="true"' : view.send.disabled ? ' disabled' : ''}>${view.send.busy
+                            ? `<i class="busy-spin s12" aria-hidden="true"></i>${esc(k.busy)}` : esc(k.send)}</button>
+                    </div>
+                </div>` : '';
             body = `
-                <div class="prc-sides${view.choices === 'none' || kind ? ' prc-sides--plain' : ''}${devices ? ' prc-sides--devices' : ''}">${side('user')}${side('research')}</div>${kind ? this.originConflictChoicesHtml(c, view, id) : ''}
+                <div class="prc-sides${view.choices === 'none' || kind ? ' prc-sides--plain' : ''}${devices ? ' prc-sides--devices' : ''}">${side('user')}${side('research')}</div>${kind ? this.originConflictChoicesHtml(c, view, id) : ''}${move ? `
+                <div class="prc-move" data-move="${move.where}"><span class="prc-side-label">${esc(move.label)}</span>
+                    <span class="prc-move-line"><span class="prc-name">${esc(move.child)}</span>: ${esc(move.from)} → ${esc(move.to)}</span></div>` : ''}${foot}
                 ${view.linkNote ? `<p class="prc-link-note">${esc(k.linkNote)}</p>` : ''}`;
         } else if (view.body === 'decided' && state && state.kind !== 'busy' && state.kind !== 'error' && state.kind !== 'gone') {
             const take: ResearchConflictTake | undefined = state.kind === 'kept' ? 'user' : state.kind === 'taken' ? 'research'
@@ -362,7 +491,7 @@ export const conflictDecideMethods = uiModule({
         return `
             <div class="person-research-conflict prc" data-conflict-card="${esc(id)}" data-state="${view.row}" tabindex="-1">
                 <div class="person-research-conflict-head">
-                    <span class="person-research-fact">${esc(researchConflictTitle(c))}</span>
+                    <span class="person-research-fact">${esc(title)}</span>
                     ${tag}${review ? reviewTagHtml() : ''}
                 </div>
                 ${kindLine}${notice}${body}${review ? `
@@ -389,7 +518,9 @@ export const conflictDecideMethods = uiModule({
             const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === id);
             const focused = card.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
             const focusKey = focused?.dataset.focus ?? '';
-            const html = c && (canDecideInApp(c, DataManager.getPerson(personId)) || this.researchConflictCardState(id))
+            // The reason being typed: its caret stays where it was.
+            const caret = focused instanceof HTMLTextAreaElement ? [focused.selectionStart, focused.selectionEnd] as const : null;
+            const html = c && (this.researchConflictDecidable(c, DataManager.getPerson(personId)) || this.researchConflictCardState(id))
                 ? this.researchConflictCardHtml(personId, c).trim()
                 // Folded: today's decided row (a card while marked for review), as the data say it now.
                 : c?.status === 'decided' ? this.researchConflictDecidedHtml(personId, c).trim() : '';
@@ -400,13 +531,14 @@ export const conflictDecideMethods = uiModule({
             if (next && card.classList.contains('prc--highlight')) next.classList.add('prc--highlight');
             // The same card as drawn with the dialog: kept (a reader's place, the keyboard and the
             // layout stay; a redraw for nothing would only swap the node under them).
-            if (next?.isEqualNode(card)) {
+            if (next && sameCard(next, card)) {
                 drawn.set(card, html);
                 return;
             }
             if (next) {
                 drawn.set(next, html);
                 card.replaceWith(next);
+                growDecideReasons(next);
             } else {
                 card.remove();
             }
@@ -415,6 +547,7 @@ export const conflictDecideMethods = uiModule({
             // Not decidable from the app: the choice asked is off, the keyboard on the way that is left.
             const left = next?.dataset.state === 'noEdit' ? next.querySelector<HTMLElement>('[data-focus="notice"]') : null;
             (target ?? left ?? next ?? dialog.querySelector<HTMLElement>('#person-research-close'))?.focus({ preventScroll: true });
+            if (caret && target instanceof HTMLTextAreaElement) target.setSelectionRange(caret[0], caret[1]);
         });
     },
 
@@ -422,7 +555,7 @@ export const conflictDecideMethods = uiModule({
      * Decide a conflict by a side through the research's bridge: the card
      * deciding (a second ask meanwhile does nothing), then the answer.
      */
-    async decideResearchConflict(personId: PersonId, conflictId: string, take: ResearchConflictTake): Promise<void> {
+    async decideResearchConflict(personId: PersonId, conflictId: string, take: ResearchConflictTake, note = ''): Promise<void> {
         // A window of its own (no bridge here): the edit form's panel leads to the conflict's card in the main
         // window, decided there through its bridge (the main window forward).
         const main = satMainForward();
@@ -434,10 +567,21 @@ export const conflictDecideMethods = uiModule({
         if (this.researchConflictCardState(conflictId)?.kind === 'busy') return;
         const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === conflictId);
         if (!c) return;
+        // Deleting a person (spec 174 U4 §2): only once confirmed here — the research is told so (confirm: remove).
+        const removes = conflictShape(c) === 'person' && personConflictTake('remove', personConflictSides(c)) === take;
+        if (removes) {
+            const k = strings.conflict;
+            const p = DataManager.getPerson(personId);
+            const name = p ? shieldedName(p, conflictShield()) : '';
+            const ok = await this.showConfirm(k.deletePersonAsk(name), k.deletePerson, { confirmLabel: k.deletePerson, variant: 'danger' });
+            if (!ok || this.researchConflictCardState(conflictId)?.kind === 'busy') return;
+        }
         const values = this.researchConflictDecidedValues(c);
         const treeId = DataManager.getCurrentTreeId();
-        this.setResearchConflictCardState(conflictId, { kind: 'busy', take });
-        const result = await this.postDecide('conflict', conflictId, { take }, { ownHead: decisionKeepsTree(c, take) });
+        const reasoning = note.trim();
+        this.setResearchConflictCardState(conflictId, { kind: 'busy', take, ...(reasoning ? { note } : {}) });
+        const result = await this.postDecide('conflict', conflictId, { take, ...(reasoning ? { reasoning } : {}), ...(removes ? { confirm: 'remove' as const } : {}) },
+            { ownHead: decisionKeepsTree(c, take) });
         // Another tree opened meanwhile: its cards are not this one's; this one's card is open again.
         if (DataManager.getCurrentTreeId() !== treeId) {
             cardStates.delete(`${treeId ?? ''}|${conflictId}`);
@@ -456,18 +600,20 @@ export const conflictDecideMethods = uiModule({
     async researchConflictDecideAnswered(personId: PersonId, c: ResearchConflict, take: ResearchConflictTake,
         values: ConflictDecidedValues, result: DecideResult): Promise<void> {
         const id = researchConflictRef(c.id) ?? '';
+        // The reason asked with it (kept for "Try again" and for a decision made meanwhile elsewhere).
+        const asked = conflictDraftOf(cardStates.get(stateKey(id)));
         let state: ConflictCardState;
         if (result.ok) {
             const decided = result.take ?? take;
             state = decided === 'user' ? { kind: 'kept', at: Date.now(), values } : { kind: 'taken', at: Date.now(), values };
         } else if (result.code === 'conflict.decided') {
-            state = { kind: 'elsewhere', resolution: result.resolution ?? '', ...(result.take ? { take: result.take } : {}), values };
+            state = { kind: 'elsewhere', resolution: result.resolution ?? '', ...(result.take ? { take: result.take } : {}), values, ...(asked.note ? { note: asked.note } : {}) };
         } else if (result.code === 'conflict.none') {
             state = { kind: 'gone' };
         } else {
             // Not decidable by a side (422 conflict.no-edit) has its own state; any other answer reads as none.
             state = { kind: 'error', take, error: result.code === 'busy' ? 'busy' : result.code === 'locked' ? 'locked'
-                : result.code === 'conflict.no-edit' ? 'noEdit' : 'network' };
+                : result.code === 'conflict.no-edit' ? 'noEdit' : 'network', ...(asked.note ? { note: asked.note } : {}) };
         }
         this.setResearchConflictCardState(id, state);
         const treeId = DataManager.getCurrentTreeId();
@@ -765,7 +911,7 @@ export const conflictDecideMethods = uiModule({
     researchConflictNoticeAction(personId: PersonId, conflictId: string, action: string): void {
         const state = this.researchConflictCardState(conflictId);
         if (action === 'retry' && state?.kind === 'error' && state.error !== 'noEdit') {
-            void this.decideResearchConflict(personId, conflictId, state.take);
+            void this.decideResearchConflict(personId, conflictId, state.take, state.note ?? '');
         } else if (action === 'decide') {
             // Not decidable from the app: into the research at the conflict, without a side.
             const url = this.activeResearchLink('conflict', { conflict: conflictId, conflictDo: 'decide' });

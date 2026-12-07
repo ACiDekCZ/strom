@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { card } from './helpers.js';
 import { HEAD, NEW_HEAD, FakeBridge, poll } from './research-bridge.js';
-import { Version, DecideRoute, conflictGed, setupConflict, openKnows, cardOf, side, janBirth, editJosef, token } from './research-conflict.js';
+import { Version, DecideRoute, conflictGed, setupConflict, openKnows, cardOf, side, janBirth, editJosef, token, decideSide } from './research-conflict.js';
 
 /**
  * What follows a decision of a conflict made in the app (DEV §4, §5, §7):
@@ -40,7 +40,7 @@ test.describe('after deciding a conflict in the app', () => {
         await openKnows(page);
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD, written: 'E0102', person: 'P0003' },
             then: { head: NEW_HEAD, janState: 'decided', janDecision: '1865' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         await expect(card(page, 'Jan').locator('.card-signal')).toHaveCount(0);
         await expect(toast(page)).toHaveText('Conflict decided: 1865');
@@ -63,7 +63,7 @@ test.describe('after deciding a conflict in the app', () => {
         await openKnows(page);
         // As the research answers a decision: its commit and the head it was made on (spec 174 U4 §9, K1.5).
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD, parent: HEAD }, then: { head: NEW_HEAD, janState: 'decided' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         await expect(card(page, 'Jan').locator('.card-signal')).toHaveCount(0);
         expect(await page.evaluate(id => window.Strom.UI.researchOpenConflictTotal(id), treeId)).toBe(0);
@@ -84,7 +84,7 @@ test.describe('after deciding a conflict in the app', () => {
         await expect(page.locator('#prc-note-X0007-research')).toHaveText("The value here changes to the research's. A backup is saved first.");
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'research', head: NEW_HEAD },
             then: { head: NEW_HEAD, janBirth: '3 FEB 1865', janState: 'decided', janDecision: '3 FEB 1865 (S0001)' } });
-        await side(page, 'research').locator('.prc-choice').click();
+        await decideSide(page, 'research');
         await expect.poll(() => janBirth(page)).toBe('1865-02-03');
         await expect(page.locator('#research-load-modal')).toHaveCount(0);
         await expect(toast(page)).toHaveText(/^Conflict decided: (?!3 FEB).*1865$/);
@@ -104,7 +104,7 @@ test.describe('after deciding a conflict in the app', () => {
         await expect(page.locator('#prc-note-X0007-research')).toHaveText("The value here changes to the research's. The research has 1 more change; they will be shown for loading.");
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'research', head: NEW_HEAD },
             then: { head: NEW_HEAD, janBirth: '3 FEB 1865', janDeath: '1933', janState: 'decided', janDecision: '3 FEB 1865 (S0001)' } });
-        await side(page, 'research').locator('.prc-choice').click();
+        await decideSide(page, 'research');
         const dialog = page.locator('#research-load-modal');
         await expect(dialog).toBeVisible();
         await expect(dialog.locator('.research-load-intro')).toHaveText(/^Conflict decided: (?!3 FEB).*1865\. The research's version has other changes too\. A backup is saved first\.$/);
@@ -148,7 +148,7 @@ test.describe('after deciding a conflict in the app', () => {
         await openKnows(page);
         decide.replies.push({ status: 409, body: { error: 'decided', code: 'conflict.decided', resolution: '3 FEB 1865 (S0001)', take: 'research' },
             then: { head: NEW_HEAD, janBirth: '3 FEB 1865', janState: 'decided', janDecision: '3 FEB 1865 (S0001)' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'elsewhere');
         await expect(message(page)).toHaveText('Already decided in the research: 3 FEB 1865 (S0001)');
         await expect.poll(() => janBirth(page)).toBe('1865-02-03');
@@ -164,7 +164,7 @@ test.describe('after deciding a conflict in the app', () => {
         const before = await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData().persons));
         decide.replies.push({ status: 409, body: { error: 'decided', code: 'conflict.decided', resolution: '1865', take: 'user' },
             then: { head: NEW_HEAD, janState: 'decided' } });
-        await side(page, 'research').locator('.prc-choice').click();
+        await decideSide(page, 'research');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'elsewhere');
         await expect(toast(page)).toHaveText(/^Already decided in the research: 1865(Undo)?$/);
         await expect(card(page, 'Jan').locator('.card-signal')).toHaveCount(0);
@@ -197,7 +197,7 @@ test.describe('after deciding a conflict in the app', () => {
         expect(await page.evaluate(() => window.Strom.UI.currentResearchSyncState().kind)).toBe('writtenConflicts');
         await openKnows(page);
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD }, then: { head: NEW_HEAD, janState: 'decided', janDeath: '1933' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         // Its version would overwrite the death date here: not loaded quietly; it is the newer version now.
         expect(await linkHead(page, treeId)).toBe(HEAD);
@@ -212,7 +212,7 @@ test.describe('after deciding a conflict in the app', () => {
         await openKnows(page, 'Josef');
         decide.replies.push({ status: 200, body: { decided: 'X0009', take: 'user', head: NEW_HEAD, family: 'F0001' },
             then: { head: NEW_HEAD, wedding: '1876', familyConflict: 'decided' } });
-        await side(page, 'user', 'X0009').locator('.prc-choice').click();
+        await decideSide(page, 'user', 'X0009');
         await expect(cardOf(page, 'X0009')).toHaveAttribute('data-state', 'kept');
         await expect(card(page, 'Anna').locator('.card-signal')).toHaveCount(0);
         await expect(card(page, 'Josef').locator('.card-signal')).toHaveCount(0);
@@ -240,7 +240,7 @@ test.describe('after deciding a conflict in the app', () => {
         // As the research answers a decision (its commit's head and parent): the head taken as the tree's own, the held
         // conflicts still read again — from the new head.
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD, parent: HEAD }, then: { head: NEW_HEAD, janState: 'decided' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         await expect.poll(() => linkHead(page, treeId)).toBe(NEW_HEAD);
         await expect.poll(() => page.evaluate(id => window.Strom.UI.researchHeld(id)?.head, treeId)).toBe(NEW_HEAD);
@@ -254,14 +254,14 @@ test.describe('after deciding a conflict in the app', () => {
         const { decide } = await setup(page);
         await openKnows(page);
         decide.replies.push({ status: 423, body: { code: 'locked' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'error');
         await expect(toast(page).filter({ hasText: 'could not be decided' })).toHaveCount(0);
 
         let release!: () => void;
         decide.hold = new Promise<void>(r => { release = r; });
         decide.replies.push({ status: 409, body: { code: 'busy' } });
-        await side(page, 'research').locator('.prc-choice').click();
+        await decideSide(page, 'research');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'busy');
         await page.locator('#person-research-close').click();
         await expect(page.locator('#person-research-modal')).toHaveCount(0);
@@ -284,7 +284,7 @@ test.describe('not decidable from the app with the dialog closed', () => {
         let release!: () => void;
         decide.hold = new Promise<void>(r => { release = r; });
         decide.replies.push({ status: 422, body: { code: 'conflict.no-edit' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'busy');
         await page.locator('#person-research-close').click();
         await expect(page.locator('#person-research-modal')).toHaveCount(0);
@@ -310,7 +310,7 @@ test.describe('the Load dialog after a decision: narrow and dark', () => {
             decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'research', head: NEW_HEAD },
                 then: { head: NEW_HEAD, janBirth: '3 FEB 1865', janDeath: '1933', janState: 'decided' } });
             await openKnows(page);
-            await side(page, 'research').locator('.prc-choice').click();
+            await decideSide(page, 'research');
             const dialog = page.locator('#research-load-modal');
             await expect(dialog).toBeVisible();
             await expect(dialog.locator('.research-load-decided')).toBeVisible();
@@ -331,7 +331,7 @@ test.describe('the Load dialog after a decision: narrow and dark', () => {
         await openKnows(page);
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'research', head: NEW_HEAD },
             then: { head: NEW_HEAD, janBirth: '3 FEB 1865', janDeath: '1933', janState: 'decided' } });
-        await side(page, 'research').locator('.prc-choice').click();
+        await decideSide(page, 'research');
         const tag = page.locator('#research-load-modal .research-load-decided');
         await expect(tag).toBeVisible();
         expect(await tag.evaluate(el => getComputedStyle(el).color)).toBe(await token(page, '--primary-dark', 'color'));

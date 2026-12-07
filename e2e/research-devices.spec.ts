@@ -58,8 +58,8 @@ test.describe('a conflict between two sends', () => {
             await openKnows(page);
             const c = cardOf(page);
             await expect(c.locator('.prc-side-label')).toHaveText(['Edit from this browser', 'Edit from Edge · Windows']);
-            await expect(side(page, 'user').locator('.prc-choice')).toHaveText('Keep the edit from this browser');
-            await expect(side(page, 'research').locator('.prc-choice')).toHaveText('Keep the edit from Edge · Windows');
+            await expect(side(page, 'user').locator('.prc-pick')).toHaveText('Keep the edit from this browser');
+            await expect(side(page, 'research').locator('.prc-pick')).toHaveText('Keep the edit from Edge · Windows');
             // The sentences under the choices speak of the two edits, not of the app's value and the research's.
             await expect(c.locator('#prc-note-X0007-user')).toHaveText('The research writes the edit from this browser; the edit from Edge · Windows stays in its history with the reason.');
             await expect(c.locator('#prc-note-X0007-research')).toHaveText(/^The value here changes to the edit from Edge · Windows\. /);
@@ -93,7 +93,7 @@ test.describe('a conflict between two sends', () => {
         await expect(said(page, 'Edit from')).toHaveCount(0);
         await openKnows(page);
         await expect(cardOf(page).locator('.prc-side-label')).toHaveText(['From the app', 'In the research']);
-        await expect(side(page, 'user').locator('.prc-choice')).toHaveText('Keep the value from the app');
+        await expect(side(page, 'user').locator('.prc-pick')).toHaveText('Keep the value from the app');
         await expect(cardOf(page).locator('#prc-note-X0007-user')).toHaveText("The research writes the value from the app; the record's value stays in its history with the reason.");
         await page.keyboard.press('Escape');
         await movedOn(page, bridge);

@@ -31,7 +31,7 @@ import { researchCitationsOut, setCitationFeaturesLookup } from '../citation-gat
 import { deletedSourcesToSend, forgetDeletedSources, forgetDeletedSourcesBack, setSourceRetractLookup } from '../source-retract.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { TreeId, PersonId, ResearchLink, ResearchSend, ResearchSendMode, StromData, TreeMetadata, ResearchConflict, ResearchHypothesis } from '../types.js';
+import { TreeId, PersonId, ResearchLink, ResearchSend, ResearchSendMode, StromData, TreeMetadata, ResearchConflict, ResearchHypothesis, Person } from '../types.js';
 import { HypothesisPick, hypothesisPickable } from '../research-hypothesis-pick.js';
 import { formatLiveClock } from '../live-time.js';
 import { PhoneSummary } from '../phone.js';
@@ -742,6 +742,17 @@ export const researchSyncMethods = uiModule({
      */
     researchConflictDecideMode(): ConflictDecideMode {
         return this.researchDecideMode('conflict');
+    },
+
+    /**
+     * The app offers to decide this conflict by a side (canDecideInApp) with the active research's features as its
+     * bridge says them now, else as it said them last in this page: a child's parents and a person removed on one
+     * side only when the research decides them so (spec 174 U4 §1, §2).
+     */
+    researchConflictDecidable(c: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined): boolean {
+        const id = this.activeResearchId();
+        const features = id ? (this.researchStatusOf(id) ?? lastBridgeStatus(id))?.features : null;
+        return canDecideInApp(c, person, features);
     },
 
     /** How a conflict or a hypothesis of the active research tree is decided here (researchConflictDecideMode). */
@@ -3311,7 +3322,7 @@ export const researchSyncMethods = uiModule({
         if (found.size !== 1) return null;
         const [[conflictId, { personId, conflict }]] = [...found];
         const person = DataManager.getPerson(personId);
-        if (!person || !canDecideInApp(conflict, person)) return null;
+        if (!person || !this.researchConflictDecidable(conflict, person)) return null;
         // Between two sends of two devices (spec 094 K2.4): whose edits, after whom and what.
         const devices = conflictDeviceWords(researchConflictSides(treeId, conflictId));
         return { personId, conflictId, devices, lead: [shownNameOrEmpty(person), researchConflictTitle(conflict), devices ? conflictDevicePair(devices) : ''].filter(Boolean).join(' · ') };
@@ -3916,10 +3927,39 @@ export const researchSyncMethods = uiModule({
     researchConflictsShown(personId: PersonId): ResearchConflict[] {
         const treeId = DataManager.getCurrentTreeId();
         const held = treeId ? this.researchHeld(treeId) : null;
-        const list = held && personId in held.persons ? held.persons[personId] : DataManager.getPerson(personId)?.research?.conflicts ?? [];
+        const own = held && personId in held.persons ? held.persons[personId] : DataManager.getPerson(personId)?.research?.conflicts ?? [];
+        // A child's parents (FAMC) are shown at the parents of both sides too (spec 174 U4 §1).
+        const parents = this.researchParentConflicts(personId);
+        const list = parents.length ? [...own, ...parents] : own;
         const settled = treeId ? this.researchSettledConflicts(treeId) : null;
         if (!settled) return list;
         return list.filter(c => !(c.status === 'open' && settled.has(c.id)) || !!this.researchConflictCardState(researchConflictRef(c.id) ?? ''));
+    },
+
+    /**
+     * The conflicts of a child's parents (FAMC) a person is a parent of on either side — as the research names the
+     * parents by their numbers —, from the children's conflicts (held from a version not loaded, else the data's).
+     */
+    researchParentConflicts(personId: PersonId): ResearchConflict[] {
+        const refn = DataManager.getPerson(personId)?.refn?.trim();
+        if (!refn) return [];
+        const treeId = DataManager.getCurrentTreeId();
+        const held = treeId ? this.researchHeld(treeId) : null;
+        const found: ResearchConflict[] = [];
+        const seen = new Set<string>();
+        const scan = (list: readonly ResearchConflict[] | undefined): void => {
+            for (const c of list ?? []) {
+                if (c.fact.trim().toUpperCase() !== 'FAMC' || seen.has(c.id) || c.child === refn) continue;
+                if (!c.values.some(v => v.parents?.persons.includes(refn))) continue;
+                seen.add(c.id);
+                found.push(c);
+            }
+        };
+        for (const p of DataManager.getAllPersons()) {
+            if (p.id === personId) continue;
+            scan(held && p.id in held.persons ? held.persons[p.id] : p.research?.conflicts);
+        }
+        return found;
     },
 
     /**

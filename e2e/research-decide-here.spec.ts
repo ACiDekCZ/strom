@@ -1,7 +1,7 @@
 import { test, expect, Page, Request } from '@playwright/test';
 import { card } from './helpers.js';
 import { BRIDGE, HEAD, NEW_HEAD, UUID, HERE_DEVICE, block, openResearchMenu, pairHere, poll } from './research-bridge.js';
-import { setupConflict, openKnows, openEdit, cardOf, side, tag, panel, choice, editJosef, janBirth } from './research-conflict.js';
+import { setupConflict, openKnows, openEdit, cardOf, side, tag, panel, choice, editJosef, janBirth, decideSide, decidePanel } from './research-conflict.js';
 
 /**
  * Deciding a conflict on the research's computer as the app paired here
@@ -41,7 +41,7 @@ test.describe('a conflict decided as the app paired here', () => {
         // As the research answers a decision: its commit and the head it was made on.
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD, parent: HEAD, written: 'E0102', person: 'P0003' },
             then: { head: NEW_HEAD, janState: 'decided', janDecision: '1865' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'user' } }]);
         // Sealed with the pairing's key, as the device the research named, for this research's tree.
@@ -65,7 +65,7 @@ test.describe('a conflict decided as the app paired here', () => {
         await editJosef(page);
         await openKnows(page);
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD, parent: HEAD }, then: { head: NEW_HEAD, janState: 'decided' } });
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         // Nothing loads over the edit, yet the research's new head is the tree's: only the edit is to send.
         await expect.poll(() => linkHead(page, treeId)).toBe(NEW_HEAD);
@@ -86,7 +86,7 @@ test.describe('a conflict decided as the app paired here', () => {
         await openKnows(page);
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'research', head: NEW_HEAD, parent: HEAD },
             then: { head: NEW_HEAD, janState: 'decided', janBirth: '3 FEB 1865', janDecision: '3 FEB 1865' } });
-        await side(page, 'research').locator('.prc-choice').click();
+        await decideSide(page, 'research');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'taken');
         // Loaded (only this value differs): the research's value and its head together.
         await expect.poll(() => janBirth(page)).toBe('1865-02-03');
@@ -109,7 +109,7 @@ test.describe('not paired here: no decision leaves the page', () => {
         await openEdit(page);
         await tag(page).click();
         await expect(panel(page)).toBeVisible();
-        await choice(page, 'user').click();
+        await decidePanel(page, 'user');
         // Whatever the card offers before the pairing, no decision is asked of the research by this page.
         const decided = await page.evaluate(() => window.Strom.UI.postDecide('conflict', 'X0007', { take: 'user' }));
         expect(decided).toMatchObject({ ok: false, code: 'unpaired' });
@@ -125,7 +125,7 @@ test.describe('not paired here: no decision leaves the page', () => {
         expect(await page.evaluate(() => window.Strom.UI.researchConflictDecideMode())).toBe('here');
         bridge.here!.x = 'unpaired';
         await openKnows(page);
-        await side(page, 'user').locator('.prc-choice').click();
+        await decideSide(page, 'user');
         // Not decided: the card no longer decides here — it offers what it does for a page not paired (until the
         // pairing on the card, today's link into the research).
         await expect(cardOf(page)).toHaveAttribute('data-state', 'link');

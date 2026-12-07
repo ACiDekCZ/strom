@@ -78,7 +78,7 @@ for (const locale of ['de-DE', 'cs-CZ']) {
                 await setState(page, state);
                 await expect(panel(page)).toHaveAttribute('data-state', name);
                 expect(await overflowing(panel(page)), name).toEqual([]);
-                for (const b of await partBoxes(panel(page), ['.prc-panel-row[data-side="user"] .prc-panel-choice', '.prc-panel-row[data-side="research"] .prc-panel-choice'])) {
+                for (const b of await partBoxes(panel(page), ['.prc-panel-row[data-side="user"] .prc-panel-pick', '.prc-panel-row[data-side="research"] .prc-panel-pick'])) {
                     expect(b.height).toBeGreaterThanOrEqual(44);
                 }
             }
@@ -156,11 +156,14 @@ for (const theme of ['dark', 'light'] as const) {
                 // In the dark tokens, not the light ones.
                 await setState(page, { kind: 'busy', take: 'research' });
                 expect(await c.locator('.prc-tag--busy').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--dir-icon-bg'));
-                expect(await side(page, 'research').locator('.prc-choice').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--primary-soft'));
+                // Two steps: Send busy (the side asked stays chosen).
+                expect(await c.locator('[data-send]').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--primary-soft'));
                 await setState(page, { kind: 'takenPending', values: VALUES });
                 expect(await c.locator('.prc-notice--info').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--info-soft'));
                 await setState(page, null);
-                expect(await side(page, 'user').locator('.prc-choice').evaluate(el => getComputedStyle(el).borderTopColor)).toBe(await token(page, '--primary', 'color'));
+                // The side chosen: its tile ringed in the dark selection's colour.
+                await side(page, 'user').locator('.prc-choice').check();
+                expect(await side(page, 'user').locator('.prc-pick').evaluate(el => getComputedStyle(el).borderTopColor)).toBe(await token(page, '--sel-border', 'color'));
             }
             await setState(page, null);
             await editedAfterSend(page);
@@ -265,12 +268,17 @@ test.describe('a reader and the keyboard', () => {
               - heading "Conflict · Birth" [level=3]
               - button "Close": ×
               - text: From the app 1865
-              - button "Keep the value from the app": Keep
+              - radio "Keep the value from the app"
+              - text: Keep
               - paragraph: The research writes the value from the app; the record's value stays in its history with the reason.
               - text: In the research 3 Feb 1865
               - button "Oddací matrika Čáslav"
-              - button "Take the research's value": Take
+              - radio "Take the research's value"
+              - text: Take
               - paragraph: The value here changes to the research's. A backup is saved first.
+              - text: Reason (optional)
+              - textbox "Reason (optional)"
+              - button "Send" [disabled]
               - button "More in What the research knows ›"
         `);
         // Each choice described by its sentence, in the panel.
@@ -289,12 +297,17 @@ test.describe('a reader and the keyboard', () => {
         const c = cardOf(page);
         await expect(c).toMatchAriaSnapshot(`
             - text: Birth Open From the app 1865 edit in the app
-            - button "Keep the value from the app"
+            - radio "Keep the value from the app"
+            - text: Keep the value from the app
             - paragraph: The research writes the value from the app; the record's value stays in its history with the reason.
             - text: In the research 3 Feb 1865
             - button "Oddací matrika Čáslav"
-            - button "Take the research's value"
+            - radio "Take the research's value"
+            - text: Take the research's value
             - paragraph: The value here changes to the research's. A backup is saved first.
+            - text: Reason (optional)
+            - textbox "Reason (optional)"
+            - button "Send" [disabled]
             - button "Decide in the research, opens in the research"
             - button "Leave it to the agent, AI, opens in the research": Leave it to the agent
         `);
@@ -302,7 +315,7 @@ test.describe('a reader and the keyboard', () => {
         await expect(side(page, 'research').locator('.prc-choice')).toHaveAccessibleDescription("The value here changes to the research's. A backup is saved first.");
     });
 
-    test('the keyboard alone through the panel: Enter on the tag, Tab around and back, Enter on Take — the field shows the value loaded', async ({ page }) => {
+    test('the keyboard alone through the panel: Enter on the tag, Tab around and back, the arrow on Take, Enter on Send — the field shows the value loaded', async ({ page }) => {
         const { decide } = await setupConflict(page, { serving: { janBirth: '3 FEB 1865' } });
         await openEdit(page);
         await tag(page).focus();
@@ -318,8 +331,9 @@ test.describe('a reader and the keyboard', () => {
             await page.keyboard.press('Tab');
             forward.push(await at());
         }
-        // The help mark "?" before × (1105) is a stop of its own.
-        expect(forward).toEqual(['source', 'choice-research', 'more', 'help', 'close']);
+        // The help mark "?" before × (1105) is a stop of its own. Two steps (spec 174 U4 §1): the two choices
+        // are one stop (a pair of radios), then the reason; Send is off until a side is chosen.
+        expect(forward).toEqual(['source', 'reason', 'more', 'help', 'close']);
         await page.keyboard.press('Tab');
         expect(await at()).toBe('choice-user');
         const back: string[] = [];
@@ -327,7 +341,18 @@ test.describe('a reader and the keyboard', () => {
             await page.keyboard.press('Shift+Tab');
             back.push(await at());
         }
-        expect(back).toEqual(['close', 'help', 'more', 'choice-research']);
+        expect(back).toEqual(['close', 'help', 'more', 'reason']);
+        for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+        expect(await at()).toBe('choice-user');
+        // The arrow moves to Take and picks it; nothing is asked before Send.
+        await page.keyboard.press('ArrowDown');
+        expect(await at()).toBe('choice-research');
+        await expect(choice(page, 'research')).toBeChecked();
+        await page.keyboard.press('Tab');
+        expect(await at()).toBe('reason');
+        await page.keyboard.press('Tab');
+        expect(await at()).toBe('send');
+        expect(decide.asks).toEqual([]);
         decide.replies.push(TAKE_200({ janBirth: '3 FEB 1865' }));
         await page.keyboard.press('Enter');
         await expect(panel(page)).toHaveCount(0);
@@ -336,7 +361,7 @@ test.describe('a reader and the keyboard', () => {
         expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'research' } }]);
     });
 
-    test('the keyboard alone through the card: Tab from Keep to the links, Space on Keep; the keyboard stays in the card, Esc closes', async ({ page }) => {
+    test('the keyboard alone through the card: Tab from Keep to the links, Space on Keep, Space on Send; the keyboard stays in the card, Esc closes', async ({ page }) => {
         const { decide } = await setupConflict(page);
         await page.evaluate(() => window.Strom.UI.openCardSignal(window.Strom.DataManager.getAllPersons().find(p => p.firstName === 'Jan')!.id, 'conflict'));
         const c = cardOf(page);
@@ -347,15 +372,27 @@ test.describe('a reader and the keyboard', () => {
             await page.keyboard.press('Tab');
             forward.push(await at());
         }
-        expect(forward).toEqual(['source', 'choice-research', 'link-decide', 'link-agent']);
+        // Two steps (spec 174 U4 §1): the two choices one stop (a pair of radios), then the reason; Send off until a side is chosen.
+        expect(forward).toEqual(['source', 'reason', 'link-decide', 'link-agent']);
         for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab');
         await expect(side(page, 'user').locator('.prc-choice')).toBeFocused();
+        // Space picks Keep, nothing asked yet; Send then decides.
+        await page.keyboard.press('Space');
+        await expect(side(page, 'user').locator('.prc-choice')).toBeChecked();
+        await expect(c).toHaveAttribute('data-state', 'open');
+        expect(decide.asks).toEqual([]);
+        const toSend: string[] = [];
+        for (let i = 0; i < 3; i++) {
+            await page.keyboard.press('Tab');
+            toSend.push(await at());
+        }
+        expect(toSend).toEqual(['source', 'reason', 'send']);
         let release!: () => void;
         decide.hold = new Promise<void>(r => { release = r; });
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user' } });
         await page.keyboard.press('Space');
         await expect(c).toHaveAttribute('data-state', 'busy');
-        await expect(side(page, 'user').locator('.prc-choice')).toBeFocused();
+        await expect(c.locator('[data-send]')).toBeFocused();
         release();
         await expect(c).toHaveAttribute('data-state', 'kept');
         expect(await page.evaluate(() => document.activeElement?.closest('[data-conflict-card]')?.getAttribute('data-conflict-card'))).toBe('X0007');
@@ -399,9 +436,10 @@ test.describe('the ways to the card on a phone and a tablet', () => {
             const [cb] = await partBoxes(cardOf(page), [':scope']);
             expect(cb.x).toBeGreaterThanOrEqual(0);
             expect(cb.x + cb.width).toBeLessThanOrEqual(vp.width);
-            const top = await cardOf(page).evaluate(el => {
+            // (The card of two steps is taller than a phone's dialog: its choice, where the keyboard is, in sight.)
+            const top = await side(page, 'user').locator('.prc-pick').evaluate(el => {
                 const r = el.getBoundingClientRect();
-                return !!document.elementFromPoint(r.x + r.width / 2, r.y + 10)?.closest('[data-conflict-card]');
+                return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[data-conflict-card]');
             });
             expect(top).toBe(true);
         });

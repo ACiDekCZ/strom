@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    conflictCardView, conflictFactParts, conflictSentChanged, ConflictCardInput, ConflictDecidedValues, isDecidedRow, otherLoadChanges, DecidedFact,
+    conflictCardView, conflictDraftOf, conflictFactParts, conflictSentChanged, ConflictCardInput, ConflictDecidedValues, isDecidedRow, otherLoadChanges, DecidedFact,
 } from '../research-conflict-card.js';
 import { diffValues } from '../research-changes.js';
 import { Partnership, Person, PersonId, StromData } from '../types.js';
@@ -21,30 +21,39 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
     it('open: the sides, both choices on, their sentences, the links under the line with the agent', () => {
         const v = view();
         expect(v).toMatchObject({
-            row: 'open', tag: 'open', body: 'sides', notice: null, choices: 'buttons', disabled: false, busyTake: null,
+            row: 'open', tag: 'open', body: 'sides', notice: null, choices: 'pick', disabled: false, busyTake: null,
             notes: true, linkNote: false, researchLinks: true, agent: true, unsent: false,
+            // Two steps: nothing chosen yet, Send off until a side is chosen, the reason open.
+            picked: null, send: { disabled: true, busy: false }, reason: { disabled: false },
         });
     });
 
     it('no research links announced here: the choices stay, the links go', () => {
-        expect(view({ links: false })).toMatchObject({ row: 'open', choices: 'buttons', researchLinks: false, agent: false });
+        expect(view({ links: false })).toMatchObject({ row: 'open', choices: 'pick', researchLinks: false, agent: false });
     });
 
     it('archive: as open, only without the agent', () => {
         const v = view({ noAgent: true });
-        expect(v).toMatchObject({ row: 'open', choices: 'buttons', notes: true, researchLinks: true, agent: false });
+        expect(v).toMatchObject({ row: 'open', choices: 'pick', notes: true, researchLinks: true, agent: false });
     });
 
     it('busy: the deciding tag, the asked side busy, the other off, the links hidden', () => {
-        const v = view({ state: { kind: 'busy', take: 'research' } });
-        expect(v).toMatchObject({ row: 'busy', tag: 'busy', body: 'sides', choices: 'buttons', busyTake: 'research', researchLinks: false, agent: false, notice: null });
+        // Two steps: the side asked stays chosen, the choices, the reason and Send off, Send busy.
+        const v = view({ state: { kind: 'busy', take: 'research', note: 'Matrika' } });
+        expect(v).toMatchObject({ row: 'busy', tag: 'busy', body: 'sides', choices: 'pick', busyTake: 'research', picked: 'research', disabled: true,
+            send: { disabled: true, busy: true }, reason: { disabled: true }, researchLinks: false, agent: false, notice: null });
         // Even when the field moved meanwhile: the request runs, its answer decides.
-        expect(view({ state: { kind: 'busy', take: 'user' }, sendFirst: true })).toMatchObject({ row: 'busy', busyTake: 'user', disabled: false });
+        expect(view({ state: { kind: 'busy', take: 'user' }, sendFirst: true })).toMatchObject({ row: 'busy', busyTake: 'user', picked: 'user' });
+        // Through a device's gateway: the buttons, the asked one busy, the other on.
+        expect(view({ mode: 'device', state: { kind: 'busy', take: 'research' } })).toMatchObject({ row: 'busy', choices: 'buttons', busyTake: 'research',
+            disabled: false, picked: null, send: null, reason: null });
+        expect(view({ mode: 'device', state: { kind: 'busy', take: 'user' }, sendFirst: true })).toMatchObject({ row: 'busy', busyTake: 'user', disabled: false });
     });
 
     it('kept (200, take user): the decided block, the tag decided, no choices, no links', () => {
         const v = view({ state: { kind: 'kept', at: 0, values } });
-        expect(v).toMatchObject({ row: 'kept', tag: 'done', body: 'decided', choices: 'none', notice: null, researchLinks: false, agent: false });
+        expect(v).toMatchObject({ row: 'kept', tag: 'done', body: 'decided', choices: 'none', notice: null, researchLinks: false, agent: false,
+            picked: null, send: null, reason: null });
     });
 
     it('taken (200, take research): the decided block as well', () => {
@@ -60,8 +69,13 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
 
     it('sendFirst: a warning with "Send", both choices off, no sentences, the app\'s side as it is now; the links stay', () => {
         const v = view({ sendFirst: true });
-        expect(v).toMatchObject({ row: 'sendFirst', tag: 'open', body: 'sides', choices: 'buttons', disabled: true, notes: false, unsent: true,
+        expect(v).toMatchObject({ row: 'sendFirst', tag: 'open', body: 'sides', choices: 'pick', disabled: true, notes: false, unsent: true,
+            send: { disabled: true, busy: false }, reason: { disabled: true },
             researchLinks: true, notice: { tone: 'warn', text: 'sendFirst', action: 'send' } });
+        // A side chosen before the field moved: Send stays off all the same.
+        expect(view({ sendFirst: true, draft: { take: 'user', note: '' } })).toMatchObject({ row: 'sendFirst', picked: 'user', send: { disabled: true } });
+        // Through a device's gateway: the buttons off.
+        expect(view({ mode: 'device', sendFirst: true })).toMatchObject({ row: 'sendFirst', choices: 'buttons', disabled: true, send: null });
         // By a link as well: deciding in the research waits for the send too.
         expect(view({ mode: 'link', sendFirst: true })).toMatchObject({ row: 'sendFirst', choices: 'links', disabled: true, linkNote: false });
         // Sending comes first over an earlier error.
@@ -79,9 +93,11 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
         expect(v).toMatchObject({ row: 'link', tag: 'open', body: 'sides', choices: 'links', disabled: false, notes: true, linkNote: true, researchLinks: true });
     });
 
-    it('decided in the app: paired here and through a device\'s gateway alike (buttons); not paired yet: as the link', () => {
-        expect(view({ mode: 'device' })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false });
-        expect(view({ mode: 'here' })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false });
+    it('decided in the app: paired here in two steps (a choice, then Send), through a device\'s gateway by buttons; not paired yet: as the link', () => {
+        expect(view({ mode: 'device' })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false, picked: null, send: null, reason: null });
+        expect(view({ mode: 'here' })).toMatchObject({ row: 'open', choices: 'pick', linkNote: false });
+        expect(view({ mode: 'pair' })).toMatchObject({ send: null, reason: null });
+        expect(view({ mode: 'link' })).toMatchObject({ send: null, reason: null });
         expect(view({ mode: 'pair' })).toMatchObject({ row: 'link', choices: 'links', linkNote: true });
         // an error of a decision sent shows only where one is sent
         expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error: 'busy' } })).toMatchObject({ row: 'error' });
@@ -99,8 +115,9 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
     it('error (409 busy, 423 locked, no answer): the error row with "Try again", the choices stay on', () => {
         for (const [error, text] of [['busy', 'errBusy'], ['locked', 'errLocked'], ['network', 'errNet']] as const) {
             const v = view({ state: { kind: 'error', take: 'user', error } });
-            expect(v).toMatchObject({ row: 'error', tag: 'open', body: 'sides', choices: 'buttons', disabled: false, notes: true, researchLinks: true,
-                notice: { tone: 'error', text, action: 'retry' } });
+            expect(v).toMatchObject({ row: 'error', tag: 'open', body: 'sides', choices: 'pick', disabled: false, notes: true, researchLinks: true,
+                notice: { tone: 'error', text, action: 'retry' }, picked: 'user', send: { disabled: false, busy: false }, reason: { disabled: false } });
+            expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error } })).toMatchObject({ row: 'error', choices: 'buttons', disabled: false });
         }
         // An error of the bridge says nothing once the choices are links.
         expect(view({ mode: 'link', state: { kind: 'error', take: 'user', error: 'network' } })).toMatchObject({ row: 'link', notice: null });
@@ -109,7 +126,8 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
     it('not decidable from the app (422 conflict.no-edit): its own row, no "Try again", the choices off; "Decide in the research ↗" in the notice when links are here', () => {
         const noEdit = { kind: 'error', take: 'research', error: 'noEdit' } as const;
         expect(view({ state: noEdit })).toMatchObject({
-            row: 'noEdit', tag: 'open', body: 'sides', choices: 'buttons', disabled: true, notes: false, linkNote: false,
+            row: 'noEdit', tag: 'open', body: 'sides', choices: 'pick', disabled: true, notes: false, linkNote: false,
+            send: { disabled: true, busy: false }, reason: { disabled: true },
             notice: { tone: 'info', text: 'noEdit', action: 'decide' },
             // The link is in the notice, not twice under the line; the agent stays there.
             researchLinks: false, agent: true,
@@ -126,6 +144,37 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
 
     it('gone (404 conflict.none): nothing drawn', () => {
         expect(view({ state: { kind: 'gone' } })).toMatchObject({ row: 'gone', body: 'none' });
+    });
+});
+
+// ==================== TWO STEPS: THE DRAFT ====================
+
+describe('two steps: the side chosen and the reason typed (spec 174 U4 §1)', () => {
+    it('a side chosen: picked, Send on; the reason alone does not turn Send on', () => {
+        expect(view({ state: { kind: 'draft', take: 'research', note: '' } })).toMatchObject({ row: 'open', picked: 'research', send: { disabled: false, busy: false } });
+        expect(view({ state: { kind: 'draft', note: 'Podle matriky' } })).toMatchObject({ row: 'open', picked: null, send: { disabled: true } });
+    });
+
+    it('the draft given wins over the state\'s own', () => {
+        expect(view({ state: { kind: 'draft', take: 'research', note: '' }, draft: { take: 'user', note: 'x' } })).toMatchObject({ picked: 'user' });
+    });
+
+    it('conflictDraftOf: the draft, the side and reason asked when busy or not through, else nothing', () => {
+        expect(conflictDraftOf({ kind: 'draft', take: 'user', note: 'Podle matriky' })).toEqual({ take: 'user', note: 'Podle matriky' });
+        expect(conflictDraftOf({ kind: 'draft', note: 'jen důvod' })).toEqual({ take: null, note: 'jen důvod' });
+        expect(conflictDraftOf({ kind: 'busy', take: 'research', note: 'Matrika' })).toEqual({ take: 'research', note: 'Matrika' });
+        expect(conflictDraftOf({ kind: 'busy', take: 'research' })).toEqual({ take: 'research', note: '' });
+        expect(conflictDraftOf({ kind: 'error', take: 'user', error: 'network', note: 'Znovu' })).toEqual({ take: 'user', note: 'Znovu' });
+        expect(conflictDraftOf({ kind: 'kept', at: 0, values })).toEqual({ take: null, note: '' });
+        expect(conflictDraftOf(null)).toEqual({ take: null, note: '' });
+        expect(conflictDraftOf(undefined)).toEqual({ take: null, note: '' });
+    });
+
+    it('the draft survives a redraw: the same state draws the same choice', () => {
+        const state = { kind: 'draft', take: 'user', note: 'Podle matriky' } as const;
+        expect(view({ state })).toEqual(view({ state }));
+        // ... and a failed send keeps the side asked, so Try again or Send goes with it.
+        expect(view({ state: { kind: 'error', take: 'research', error: 'busy', note: 'Podle matriky' } })).toMatchObject({ picked: 'research', send: { disabled: false } });
     });
 });
 

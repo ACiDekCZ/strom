@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { NEW_HEAD } from './research-bridge.js';
 import {
-    Reply, Version, conflictOf, setupConflict, openKnows, openEdit, cardOf, side, tag, panel, choice,
+    Reply, Version, conflictOf, setupConflict, openKnows, openEdit, cardOf, side, tag, panel, choice, decideSide, decidePanel,
 } from './research-conflict.js';
 
 /**
@@ -73,7 +73,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         await expect(side(page, 'user', 'X0011').locator('.prc-choice')).toBeEnabled();
 
         decide.replies.push(reply('X0011', 'user', { janDeath: '', janDeathPlace: 'Lipnice', janConflicts: DATE_GONE('decided') }));
-        await side(page, 'user', 'X0011').locator('.prc-choice').click();
+        await decideSide(page, 'user', 'X0011');
         await expect(c).toHaveAttribute('data-state', 'kept');
         await expect(toast(page)).toHaveText(/^Conflict decided: Lipnice(Undo)?$/);
         expect(decide.asks).toEqual([{ id: 'X0011', body: { take: 'user' } }]);
@@ -84,7 +84,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         const { decide } = await setupConflict(page, { opened: DATE_OPENED });
         await openKnows(page);
         decide.replies.push(reply('X0011', 'research', { janDeath: '23 OCT 1865', janDeathPlace: 'Lipnice', janConflicts: DATE_GONE('decided') }));
-        await side(page, 'research', 'X0011').locator('.prc-choice').click();
+        await decideSide(page, 'research', 'X0011');
         await expect.poll(() => jan(page)).toMatchObject({ deathDate: '1865-10-23', deathPlace: 'Lipnice' });
         await expect(toast(page)).toHaveText('Conflict decided: 23. 10. 1865, Lipnice');
         await expect(page.locator('#research-load-modal')).toHaveCount(0);
@@ -104,7 +104,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         await expect(p.locator('.prc-panel-row[data-side="user"] .prc-panel-value')).toHaveText('Lipnice');
         await expect(p.locator('.prc-panel-row[data-side="research"] .prc-panel-value')).toHaveText('23. 10. 1865, Lipnice');
         decide.replies.push(reply('X0011', 'research', { janDeath: '23 OCT 1865', janDeathPlace: 'Lipnice', janConflicts: DATE_GONE('decided') }));
-        await choice(page, 'research').click();
+        await decidePanel(page, 'research');
         await expect.poll(() => jan(page)).toMatchObject({ deathDate: '1865-10-23' });
         await expect(p).toHaveCount(0);
         await expect(t).toHaveCount(0);
@@ -124,7 +124,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         await expect(value(page, 'user', 'X0012')).toHaveText('23. 10. 1865');
         await expect(value(page, 'research', 'X0012')).toHaveText('23. 10. 1865, Lipnice');
         decide.replies.push(reply('X0012', 'research', { janDeath: '23 OCT 1865', janDeathPlace: 'Lipnice', janConflicts: PLACE_GONE('decided') }));
-        await side(page, 'research', 'X0012').locator('.prc-choice').click();
+        await decideSide(page, 'research', 'X0012');
         await expect.poll(() => jan(page)).toMatchObject({ deathDate: '1865-10-23', deathPlace: 'Lipnice' });
         await expect(page.locator('#research-load-modal')).toHaveCount(0);
         await expect(toast(page)).toHaveText('Conflict decided: 23. 10. 1865, Lipnice');
@@ -141,7 +141,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         await openKnows(page, 'Anna');
         await expect(cardOf(page, 'X0009')).toHaveAttribute('data-state', 'open');
         decide.replies.push(reply('X0009', 'research', { wedding: '12 FEB 1840', weddingPlace: 'Lipnice', familyConflicts: WEDDING_GONE('decided') }, 'F0001'));
-        await side(page, 'research', 'X0009').locator('.prc-choice').click();
+        await decideSide(page, 'research', 'X0009');
         await expect.poll(() => wedding(page)).toEqual({ date: '1840-02-12', place: 'Lipnice' });
         await expect(page.locator('#research-load-modal')).toHaveCount(0);
         await expect(toast(page)).toHaveText('Conflict decided: 12. 2. 1840, Lipnice');
@@ -156,7 +156,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         await expect(value(page, 'research', 'X0014')).toHaveText('weaver, 1865');
         await expect(side(page, 'research', 'X0014').locator('.prc-choice')).toBeEnabled();
         decide.replies.push(reply('X0014', 'research', { janFacts: ['1 OCCU weaver', '2 DATE 1865'], janConflicts: OCCU_GONE('decided') }));
-        await side(page, 'research', 'X0014').locator('.prc-choice').click();
+        await decideSide(page, 'research', 'X0014');
         await expect.poll(async () => (await jan(page)).occupation).toEqual([['weaver', '1865']]);
         await expect(page.locator('#research-load-modal')).toHaveCount(0);
         await expect(toast(page)).toHaveText('Conflict decided: weaver, 1865');
@@ -170,7 +170,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         await expect(value(page, 'user', 'X0015').locator('.prc-empty')).toHaveText('(empty)');
         await expect(value(page, 'research', 'X0015')).toHaveText('weaver');
         decide.replies.push(reply('X0015', 'user', { janConflicts: OCCU_ALL_GONE('decided') }));
-        await side(page, 'user', 'X0015').locator('.prc-choice').click();
+        await decideSide(page, 'user', 'X0015');
         await expect(cardOf(page, 'X0015')).toHaveAttribute('data-state', 'kept');
         await expect(toast(page)).toHaveText('Conflict decided: (empty)');
         expect(await jan(page)).toEqual(before);

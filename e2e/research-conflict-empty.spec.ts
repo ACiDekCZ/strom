@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { NEW_HEAD } from './research-bridge.js';
 import {
-    Reply, Version, conflictOf, setupConflict, openKnows, openEdit, editJosef, cardOf, side, tag, panel, choice, partBoxes, overflowing, lowContrast,
+    Reply, Version, conflictOf, setupConflict, openKnows, openEdit, editJosef, cardOf, side, tag, panel, choice, partBoxes, overflowing, lowContrast, decideSide, decidePanel,
 } from './research-conflict.js';
 
 /**
@@ -57,7 +57,7 @@ test.describe('a value deleted on one side: still decidable', () => {
         await expect(side(page, 'user', 'X0013').locator('.prc-choice')).toBeEnabled();
 
         decide.replies.push(reply('user', { janConflicts: deleted('decided') }));
-        await side(page, 'user', 'X0013').locator('.prc-choice').click();
+        await decideSide(page, 'user', 'X0013');
         await expect(c).toHaveAttribute('data-state', 'kept');
         await expect(c.locator('.prc-decided-row .prc-value')).toHaveText('(empty)');
         await expect(page.locator('.toast').filter({ hasText: 'Conflict decided' })).toHaveText(/^Conflict decided: \(empty\)(Undo)?$/);
@@ -75,7 +75,7 @@ test.describe('a value deleted on one side: still decidable', () => {
         await expect(p.locator('.prc-panel-row[data-side="user"] .prc-panel-value .prc-empty')).toHaveText('(empty)');
         await expect(p.locator('.prc-panel-row[data-side="research"] .prc-panel-value')).toHaveText('MUDr.');
         decide.replies.push(reply('research', { janTitles: { npfx: 'MUDr.' }, janConflicts: deleted('decided') }));
-        await choice(page, 'research').click();
+        await decidePanel(page, 'research');
         await expect.poll(() => janTitle(page)).toBe('MUDr.');
         await expect(p).toHaveCount(0);
         await expect(t).toHaveCount(0);
@@ -101,7 +101,7 @@ test.describe('a value deleted on one side: a German phone', () => {
         await expect(p).toHaveClass(/prc-panel--sheet/);
         await expect(p.locator('.prc-panel-row[data-side="user"] .prc-empty')).toHaveText('(leer)');
         expect(await overflowing(p)).toEqual([]);
-        for (const b of await partBoxes(p, ['.prc-panel-row[data-side="user"] .prc-panel-choice', '.prc-panel-row[data-side="research"] .prc-panel-choice'])) {
+        for (const b of await partBoxes(p, ['.prc-panel-row[data-side="user"] .prc-panel-pick', '.prc-panel-row[data-side="research"] .prc-panel-pick'])) {
             expect(b.height).toBeGreaterThanOrEqual(44);
         }
     });

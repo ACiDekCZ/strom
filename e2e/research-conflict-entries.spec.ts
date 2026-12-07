@@ -3,7 +3,7 @@ import { card } from './helpers.js';
 import { BRIDGE, UUID, FakeBridge, poll, openResearchMenu, block } from './research-bridge.js';
 import {
     Version, DecideRoute, setupConflict, openEdit, editJosef, cardOf, panel, choice, activeId, token, pageBoxes, partBoxes, KEEP_200, TAKE_200,
-    tag as fieldTag, writtenWithConflict,
+    tag as fieldTag, writtenWithConflict, decideSide, decidePanel,
 } from './research-conflict.js';
 
 /**
@@ -46,9 +46,11 @@ test.describe('the panel by the edit form\'s field', () => {
         await expect(p.locator('.prc-panel-title')).toHaveText('Conflict · Birth');
         await expect(p.locator('.prc-panel-row[data-side="user"] .prc-panel-value')).toHaveText('1865');
         await expect(p.locator('.prc-panel-row[data-side="research"] .prc-panel-source')).toHaveText('Oddací matrika Čáslav');
-        await expect(choice(page, 'user')).toHaveText('Keep');
+        // Two steps (spec 174 U4 §1): the short words on the choice's tile, Send under the rows off until one is chosen.
+        await expect(p.locator('.prc-panel-row[data-side="user"] .prc-panel-pick')).toHaveText('Keep');
         await expect(choice(page, 'user')).toHaveAttribute('aria-label', 'Keep the value from the app');
-        await expect(choice(page, 'research')).toHaveText('Take');
+        await expect(p.locator('.prc-panel-row[data-side="research"] .prc-panel-pick')).toHaveText('Take');
+        await expect(p.locator('[data-send]')).toBeDisabled();
         await expect(choice(page, 'research')).toHaveAttribute('aria-label', "Take the research's value");
         await expect(p.locator('#prc-panel-note-user')).toHaveText("The research writes the value from the app; the record's value stays in its history with the reason.");
         await expect(p.locator('#prc-panel-note-research')).toHaveText("The value here changes to the research's. A backup is saved first.");
@@ -95,7 +97,7 @@ test.describe('the panel by the edit form\'s field', () => {
         await editJan(page);
         await tag(page).click();
         decide.replies.push(KEEP_200);
-        await choice(page, 'user').click();
+        await decidePanel(page, 'user');
         await expect(panel(page)).toHaveCount(0);
         await expect(tag(page)).toHaveCount(0);
         expect(await activeId(page)).toBe('input-birthdate');
@@ -137,7 +139,7 @@ test.describe('the panel by the edit form\'s field', () => {
             await expect(page.locator('#input-birthdate')).toHaveValue('1865');
             await tag(page).click();
             decide.replies.push(TAKE_200({ janBirth: '3 FEB 1865', ...more }));
-            await choice(page, 'research').click();
+            await decidePanel(page, 'research');
             if (how === 'asked') {
                 await expect(page.locator('#research-load-modal')).toBeVisible();
                 await page.locator('#research-load-modal #research-load-ok').click();
@@ -163,7 +165,7 @@ test.describe('the panel by the edit form\'s field', () => {
         await tag(page).click();
         await panel(page).locator('.prc-panel-more').click();
         decide.replies.push(TAKE_200({ janBirth: '3 FEB 1865' }));
-        await cardOf(page).locator('.prc-side[data-side="research"] .prc-choice').click();
+        await decideSide(page, 'research');
         await expect.poll(() => page.evaluate(() => window.Strom.DataManager.getAllPersons().find(p => p.firstName === 'Jan')!.birthDate)).toBe('1865-02-03');
         await expect(page.locator('#input-birthdate')).not.toHaveValue('1865');
         await expect(page.locator('#input-birthplace')).toHaveValue('Kolín');
@@ -176,7 +178,7 @@ test.describe('the panel by the edit form\'s field', () => {
         await editJan(page);
         await tag(page).click();
         decide.replies.push({ status: 423, body: { code: 'locked' } });
-        await choice(page, 'user').click();
+        await decidePanel(page, 'user');
         await expect(panel(page).locator('.prc-notice--error .prc-notice-text')).toHaveText('The tree in the research is locked by another session; the decision did not go through.');
         await expect(panel(page)).toHaveAttribute('data-state', 'error');
         await expect(page.locator('.toast').filter({ hasText: 'could not be decided' })).toHaveCount(0);
@@ -191,7 +193,7 @@ test.describe('the panel by the edit form\'s field', () => {
         await editJan(page);
         await tag(page).click();
         decide.replies.push({ status: 422, body: { code: 'conflict.no-edit' } });
-        await choice(page, 'research').click();
+        await decidePanel(page, 'research');
         const p = panel(page);
         await expect(p).toHaveAttribute('data-state', 'noEdit');
         await expect(p.locator('.prc-notice .prc-notice-text')).toHaveText('The research cannot decide this conflict from the app.');
@@ -220,7 +222,7 @@ test.describe('the panel by the edit form\'s field', () => {
         await editJan(page);
         await tag(page).click();
         decide.replies.push({ status: 422, body: { code: 'conflict.no-edit' } });
-        await choice(page, 'user').click();
+        await decidePanel(page, 'user');
         await expect(panel(page)).toHaveAttribute('data-state', 'noEdit');
         await expect(panel(page).locator('.prc-notice')).toHaveText('The research cannot decide this conflict from the app.');
         await expect(panel(page).locator('.prc-notice-action')).toHaveCount(0);
@@ -235,7 +237,7 @@ test.describe('the panel by the edit form\'s field', () => {
         await expect(choice(page, 'research')).toHaveText('Take');
         await expect(choice(page, 'research')).toHaveAttribute('aria-label', "Take the research's value, opens in the research");
         await expect(panel(page).locator('.prc-link-note')).toHaveText('Opens the research; it only asks to confirm.');
-        await choice(page, 'research').click();
+        await decidePanel(page, 'research');
         const opened = await page.evaluate(() => (window.Strom.UI as unknown as { __links: string[] }).__links);
         expect(opened).toHaveLength(1);
         expect(opened[0]).toContain('id=X0007');
@@ -275,7 +277,7 @@ test.describe('the panel on a phone: a bottom sheet', () => {
         const p = panel(page);
         await expect(p).toHaveClass(/prc-panel--sheet/);
         await expect(page.locator('.prc-panel-overlay')).toHaveClass(/active/);
-        const [row, keep, value, sheet, close] = await partBoxes(p, ['.prc-panel-row[data-side="user"]', '.prc-panel-row[data-side="user"] .prc-panel-choice',
+        const [row, keep, value, sheet, close] = await partBoxes(p, ['.prc-panel-row[data-side="user"]', '.prc-panel-row[data-side="user"] .prc-panel-pick',
             '.prc-panel-row[data-side="user"] .prc-panel-value', ':scope', '.prc-panel-close']);
         expect(keep.height).toBeGreaterThanOrEqual(44);
         expect(keep.width).toBeGreaterThan(row.width - 30);
@@ -285,7 +287,7 @@ test.describe('the panel on a phone: a bottom sheet', () => {
         expect(close.height).toBeGreaterThanOrEqual(44);
         await expect(choice(page, 'user')).toBeFocused();
         decide.replies.push(KEEP_200);
-        await choice(page, 'user').click();
+        await decidePanel(page, 'user');
         await expect(page.locator('.prc-panel-overlay')).toHaveCount(0);
         await expect(tag(page)).toHaveCount(0);
     });
@@ -297,7 +299,7 @@ test.describe('the panel on a phone: a bottom sheet', () => {
         await tag(page).click();
         await expect(panel(page)).toHaveClass(/prc-panel--sheet/);
         decide.replies.push({ status: 422, body: { code: 'conflict.no-edit' } });
-        await choice(page, 'user').click();
+        await decidePanel(page, 'user');
         const p = panel(page);
         await expect(p).toHaveAttribute('data-state', 'noEdit');
         await expect(p.locator('.prc-notice-text')).toHaveText('The research cannot decide this conflict from the app.');
@@ -329,7 +331,7 @@ test.describe('the panel on a phone: a bottom sheet', () => {
         const p = panel(page);
         await expect(p).toHaveClass(/prc-panel--sheet/);
         await expect(page.locator('.prc-panel-overlay')).toHaveClass(/active/);
-        const [keep, value, sheet] = await partBoxes(p, ['.prc-panel-row[data-side="user"] .prc-panel-choice', '.prc-panel-row[data-side="user"] .prc-panel-value', ':scope']);
+        const [keep, value, sheet] = await partBoxes(p, ['.prc-panel-row[data-side="user"] .prc-panel-pick', '.prc-panel-row[data-side="user"] .prc-panel-value', ':scope']);
         expect(keep.height).toBeGreaterThanOrEqual(44);
         expect(keep.x).toBeGreaterThan(value.x + value.width);
         expect(sheet.y).toBeGreaterThanOrEqual(0);
@@ -454,7 +456,7 @@ test.describe('the overview while following', () => {
         // answering: nothing else draws the overview again meanwhile).
         bridge.statusHang = true;
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user' } });
-        await cardOf(page).locator('.prc-side[data-side="user"] .prc-choice').click();
+        await decideSide(page, 'user');
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         await expect(ov.locator('.research-overview__knows-row.is-conflict')).toHaveCount(0);
         expect(await page.evaluate(() => window.Strom.DataManager.getAllPersons().find(p => p.firstName === 'Jan')!.research!.conflicts![0].status)).toBe('open');

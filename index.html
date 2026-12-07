@@ -29945,7 +29945,7 @@
         .prc-link-note { margin: -2px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-faint); }
         .prc-notice {
             display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
-            padding: 9px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4;
+            padding: 9px 12px; border-radius: var(--r-lg); font-size: 13px; line-height: 1.4;
         }
         .prc-notice-text { flex: 1 1 220px; min-width: 0; }
         .prc-notice--warn { background: var(--warning-soft); color: var(--warning-text); }
@@ -29970,6 +29970,66 @@
         /* The links into the research, quieter under a line (a conflict of the sources keeps them green). */
         .person-research-conflict-actions.prc-links { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--divider); }
         .prc-links .link-button { font-size: 12.5px; color: var(--text-light); text-decoration: underline; text-underline-offset: 2px; }
+        /* Two steps (spec 174 U4 §1, §4): a choice as a tile (its radio over the whole tile, the ring on the tile),
+           the move previewed, then the optional reason (one line growing to three) and Send. */
+        .prc-pick {
+            position: relative; display: flex; align-items: center; min-height: 36px; padding: 6px 10px; margin: 0; box-sizing: border-box;
+            font-size: 13.5px; line-height: 1.3; cursor: pointer; overflow-wrap: anywhere;
+        }
+        .prc-pick > input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: inherit; }
+        .prc-pick[aria-disabled="true"] { cursor: default; }
+        .prc-pick:has(> input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .prc-value.prc-value--parents { font-weight: 400; }
+        .prc-name { font-family: var(--font-serif); font-weight: 600; }
+        .prc-new-pair { font-style: italic; }
+        .prc-move { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+        .prc-move-line { color: var(--text); }
+        .prc-foot { display: flex; flex-direction: column; gap: 8px; }
+        .prc-reason { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .prc-reason .prc-reason-label { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-light); }
+        .prc-reason-input, .modal textarea.prc-reason-input {
+            width: 100%; min-height: 34px; box-sizing: border-box; padding: 6px 10px; margin: 0; resize: none;
+            border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text);
+            font: 400 14px/1.4 var(--font-sans);
+        }
+        .prc-reason-input:focus, .modal textarea.prc-reason-input:focus { outline: none; border-color: var(--primary); box-shadow: var(--shadow-focus); }
+        .prc-reason-input:disabled { color: var(--text-ghost); }
+        .prc-count { align-self: flex-end; font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+        .prc-count.prc-count--full { color: var(--warning-text); font-weight: 700; }
+        .prc-send-row { display: flex; justify-content: flex-end; }
+        .prc-send, .modal button.prc-send {
+            min-height: 36px; padding: 6px 18px; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            border: 1px solid var(--primary); border-radius: var(--r-md); background: var(--primary); color: var(--on-primary);
+            font: 600 14px/1.2 var(--font-sans); cursor: pointer;
+        }
+        .prc-send:disabled, .modal button.prc-send:disabled { background: var(--surface); border-color: var(--border); color: var(--text-ghost); cursor: default; opacity: 1; }
+        .prc-send[aria-busy="true"], .modal button.prc-send[aria-busy="true"] { background: var(--primary-soft); border-color: var(--primary-soft); color: var(--primary-dark); }
+        .prc-send:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) {
+            .prc-send:not(:disabled):not([aria-busy="true"]):hover, .modal button.prc-send:not(:disabled):not([aria-busy="true"]):hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+        }
+        /* Wide enough (a computer, a tablet, a phone held sideways): the reason and Send in one row. */
+        @container (min-width: 520px) {
+            .prc-foot { flex-direction: row; align-items: flex-start; gap: 12px; }
+            .prc-foot .prc-reason { flex: 1 1 auto; }
+            .prc-foot .prc-send-row { flex: none; padding-top: 22px; }
+        }
+        .prc-panel-pick { white-space: nowrap; min-height: 34px; }
+        .prc-panel--sheet .prc-panel-pick { width: 100%; min-height: 44px; font-size: 15px; white-space: normal; }
+        @media (pointer: coarse) {
+            .prc-pick, .prc-send, .modal button.prc-send { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .prc-pick { min-height: 44px; font-size: 15px; }
+            /* 16 px: no zoom of iOS; the reason and Send stay above the keyboard (sticky at the dialog's bottom). */
+            .prc-reason-input, .modal textarea.prc-reason-input { font-size: 16px; }
+            .prc .prc-foot { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--surface); border-top: 1px solid var(--divider); }
+            .prc-send, .modal button.prc-send { flex: 1 1 auto; min-height: 44px; font-size: 15px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .prc-pick { min-height: 40px; }
+            .prc .prc-foot { position: static; border-top: 0; padding: 0; }
+        }
         @container (max-width: 519px) {
             .prc-sides { grid-template-columns: minmax(0, 1fr); }
         }
@@ -30085,7 +30145,7 @@
         .person-research-hypo { padding: 6px 0 12px; }
         .person-research-hypo + .person-research-hypo { border-top: 1px solid var(--divider); padding-top: 14px; }
         .person-research-hypo-head {
-            display: flex; flex-direction: column; gap: 2px; cursor: pointer; list-style: none; border-radius: 6px;
+            display: flex; flex-direction: column; gap: 2px; cursor: pointer; list-style: none; border-radius: var(--r-md);
         }
         .person-research-hypo-head::-webkit-details-marker { display: none; }
         .person-research-hypo-head:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -30199,12 +30259,12 @@
         .prv-kindnote { font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         .modal button.secondary.prv-pick {
             align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin-top: 2px; padding: 4px 14px;
-            border: 1px solid var(--primary); border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--primary-dark, var(--primary));
+            border: 1px solid var(--primary); border-radius: var(--r-md); font-size: 14px; font-weight: 600; color: var(--primary-dark, var(--primary));
         }
         .modal button.secondary.prv-pick:disabled,
         .modal .prh-choices button.secondary:disabled { border-color: var(--border); color: var(--text-ghost); cursor: default; opacity: 1; }
         .prv-wait {
-            display: flex; flex-direction: column; gap: 3px; margin-top: 4px; padding: 8px 10px; border-radius: 8px;
+            display: flex; flex-direction: column; gap: 3px; margin-top: 4px; padding: 8px 10px; border-radius: var(--r-lg);
             background: var(--info-soft); color: var(--text); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
         }
         .prh-choices + .prv-wait, .person-research-variants ~ .prv-wait { margin-top: 10px; }
@@ -30217,14 +30277,14 @@
         .person-research-hypo[data-pick] > .prv-wait { margin-top: 10px; }
         .prh-choices { align-items: center; margin-top: 10px; }
         .modal .prh-choices button.secondary.prh-act {
-            display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 14px; border-radius: 8px; font-size: 14px;
+            display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 14px; border-radius: var(--r-md); font-size: 14px;
         }
         .prh-choices .link-button.prh-cancel-change { padding: 0; font-size: 13px; color: var(--text-light); text-decoration: underline; }
         .prh-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .prh-prev, .prh-holds { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .prh-holds { color: var(--text); }
         .prh-info {
-            margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--info-soft);
+            margin: 10px 0 0; padding: 8px 10px; border-radius: var(--r-lg); background: var(--info-soft);
             font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere;
         }
         .prh-decided-note { margin: 8px 0 0; }
