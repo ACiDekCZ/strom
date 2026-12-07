@@ -275,20 +275,26 @@ function namesOf(key: string, facts: FactIndex, data: StromData): string[] {
     return [...out];
 }
 
-/** The findings for one location of one place, kept/verified aside. */
-function findingsFor(
-    data: StromData, key: string, geo: Pick<PlaceGeo, 'lat' | 'lon' | 'label' | 'townChoices' | 'origin' | 'byTown'>,
-    facts: FactIndex, places: Record<string, PlaceGeo>,
-): CheckFinding[] {
-    const out: CheckFinding[] = [];
+/** The family context a location lies far from (the farthest of them), if any. */
+function farContext(geo: { lat: number; lon: number }, contexts: readonly FamilyContext[]): { km: number; ctx: FamilyContext } | undefined {
     let far: { km: number; ctx: FamilyContext } | undefined;
-    for (const ctx of familyContexts(key, facts, places)) {
+    for (const ctx of contexts) {
         // The distance to the family's nearest other place, not to their median: the median of a family
         // whose branch emigrated lies with the branch, and would make the home village "far" (7712 km from
         // Chicago) though another place of the family lies 56 km away.
         const km = Math.min(...ctx.points.map(p => distanceKm(geo, p)));
         if (km > PLACE_FAR_KM && (!far || km > far.km)) far = { km, ctx };
     }
+    return far;
+}
+
+/** The findings for one location of one place, kept/verified aside. */
+function findingsFor(
+    data: StromData, key: string, geo: Pick<PlaceGeo, 'lat' | 'lon' | 'label' | 'townChoices' | 'origin' | 'byTown'>,
+    facts: FactIndex, places: Record<string, PlaceGeo>,
+): CheckFinding[] {
+    const out: CheckFinding[] = [];
+    const far = farContext(geo, familyContexts(key, facts, places));
     if (far) out.push({ kind: 'far', km: Math.round(far.km), family: familyName(far.ctx.family, facts, data), years: far.ctx.years });
     const rec = recordOf(data, key);
     // A location the research itself gave knows its jurisdictions.
@@ -429,6 +435,19 @@ export function familyPlaceKeys(data: StromData, key: string): Set<string> {
     const out = new Set<string>();
     for (const ctx of familyContexts(key, checkFacts(data), data.places ?? {})) for (const k of ctx.keys) out.add(k);
     return out;
+}
+
+/**
+ * The places a far location is measured by (the "far" finding's family's
+ * other places, as the check's sentence says "lies N km from the family's
+ * other places"); empty when the place has no location or does not lie far.
+ */
+export function farComparedPoints(data: StromData, key: string): { lat: number; lon: number }[] {
+    const places = data.places ?? {};
+    const geo = places[key];
+    if (!geo) return [];
+    const far = farContext(geo, familyContexts(key, checkFacts(data), places));
+    return far ? far.ctx.points.map(p => ({ lat: p.lat, lon: p.lon })) : [];
 }
 
 /**

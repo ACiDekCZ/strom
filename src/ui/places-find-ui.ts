@@ -29,7 +29,7 @@ import { knownStreets, townOfPlace } from '../places.js';
 import { GEOCODE_TIMEOUT_MS, geocodeTown, placesCentroid, searchPlaceForms, type GeocodeFailure } from '../geocode.js';
 import { expandPlaceQuery } from '../place-query.js';
 import {
-    crossDescription, findResults, findResultTexts, findTreePoints, miniMapFit, otherForms, stampedGeo,
+    checkMapFit, crossDescription, findResults, findResultTexts, findTreePoints, miniMapFit, MINI_MAX_ZOOM, smallMapView, otherForms, stampedGeo,
     type FindResult, type FindTreePoint,
 } from '../place-find.js';
 import {
@@ -40,14 +40,13 @@ import { loadMapTile, mapTilesBlocked, mapTilesFailedIn, onMapTilesChange, relea
 import { managerKnownStreets, managerPlaceUsage, managerResearchActions } from './places-manager-ui.js';
 import { placesView, PLACES_STEP_MS } from './places-identify-ui.js';
 import { runBusy, serviceFailText } from './busy.js';
+import { farComparedPoints } from '../place-check.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { uiModule } from './module.js';
 
 /** The small map beside the results (CSS px; on a phone it takes the panel's width). */
 const MINI_W = 210;
 const MINI_H = 200;
-/** The small map never zooms in further than this (one result alone is not a street plan). */
-const MINI_MAX_ZOOM = 13;
 /** One arrow key moves the map of Place by hand this far (px). */
 const HAND_STEP = 48;
 /** The map of Place by hand starts this close to the tree's places. */
@@ -324,7 +323,7 @@ export const placesFindMethods = uiModule({
     drawPlaceMini(el: HTMLElement, key: string, list: readonly FindResult[], tree: readonly FindTreePoint[]): void {
         const { width, height } = mapSize(el, MINI_W, MINI_H);
         const fold = placeFindFoldsAway(list);
-        const fit = fitBounds(fold ? miniMapFit(list, tree) : [...list.map(r => r.candidate.geo), ...tree], width, height, 22);
+        const fit = fitBounds(miniMapFit(list, tree), width, height, 22);
         const view: SmallMapView = { center: fit.center, zoom: Math.min(fit.zoom, MINI_MAX_ZOOM) };
         drawTiles(el.querySelector('.place-mini-tiles') as HTMLElement, view, width, height);
         const esc = (s: string): string => this.escapeHtml(s);
@@ -387,14 +386,18 @@ export const placesFindMethods = uiModule({
         this.drawPlaceCheckMap(pin.querySelector('.place-check-map .place-mini-map') as HTMLElement, key);
     },
 
-    /** Check's small map: the location now as the ochre point, the tree's other places grey, the view around them all. */
+    /**
+     * Check's small map: the location now as the ochre point, the tree's other
+     * places grey where they fall in; the view around the place (checkMapFit:
+     * its near places, a far one's family places it is measured by), never the whole tree.
+     */
     drawPlaceCheckMap(el: HTMLElement, key: string): void {
-        const geo = DataManager.getData().places?.[key];
+        const data = DataManager.getData();
+        const geo = data.places?.[key];
         if (!geo) return;
         const tree = this.placeFindTree(key);
         const { width, height } = mapSize(el, MINI_W, MINI_H);
-        const fit = fitBounds([geo, ...tree], width, height, 22);
-        const view: SmallMapView = { center: fit.center, zoom: Math.min(fit.zoom, MINI_MAX_ZOOM) };
+        const view: SmallMapView = smallMapView(checkMapFit(geo, tree, farComparedPoints(data, key)), width, height, 22);
         drawTiles(el.querySelector('.place-mini-tiles') as HTMLElement, view, width, height);
         const esc = (s: string): string => this.escapeHtml(s);
         const at = pointInViewport(geo, view.center, view.zoom, width, height);

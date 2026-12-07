@@ -18,6 +18,7 @@ import { hitKind, hitLabelParts } from './geocode.js';
 import { checkCandidate, distanceKm, familyPlaceKeys, nearOthers, PLACE_FAR_KM, type CheckFinding } from './place-check.js';
 import { checkFindingText } from './places-dialog.js';
 import { placeGeoHash } from './place-records.js';
+import { fitBounds } from './map.js';
 import { getStringsForLang, type Language } from './strings.js';
 
 /** At most this many results are offered (A–E). */
@@ -149,6 +150,49 @@ export function miniMapFit(list: readonly FindResult[], tree: readonly FindTreeP
     const home = treeCountry(tree);
     const places = tree.filter(p => inHome(p.country, home) ?? at.some(g => distanceKm(g, p) <= FIND_AWAY_KM));
     return [...at, ...places.map(p => ({ lat: p.lat, lon: p.lon }))];
+}
+
+/** The tree's places this close to a place show around it on the check's small map (km). */
+export const CHECK_MAP_NEAR_KM = PLACE_FAR_KM;
+/** A place alone on a small map: this zoom, a region around it (≈ 40 km across at 210 px), not a street. */
+export const MINI_REGION_ZOOM = 9;
+/** A small map never zooms in closer than this. */
+export const MINI_MAX_ZOOM = 13;
+
+/**
+ * What the check's small map of a place fits its view to (never the whole
+ * tree: a tree with places from Britain to Turkey would show Europe and the
+ * place as a dot in it): the place; the places of the "far" finding's family
+ * it is measured by (`compared`), the nearest of them and those not more than
+ * twice as far, so the distance the sentence names is seen; the tree's places
+ * within CHECK_MAP_NEAR_KM; with none of either, the tree's nearest place when
+ * within FIND_AWAY_KM. The tree's other places are drawn when they fall in.
+ */
+export function checkMapFit(
+    at: { lat: number; lon: number }, tree: readonly FindTreePoint[], compared: readonly { lat: number; lon: number }[] = [],
+): { lat: number; lon: number }[] {
+    const pt = (p: { lat: number; lon: number }): { lat: number; lon: number } => ({ lat: p.lat, lon: p.lon });
+    const out = [pt(at)];
+    if (compared.length) {
+        const nearestKm = Math.min(...compared.map(p => distanceKm(at, p)));
+        for (const p of compared) if (distanceKm(at, p) <= nearestKm * 2) out.push(pt(p));
+    }
+    const near = tree.filter(p => distanceKm(at, p) <= CHECK_MAP_NEAR_KM);
+    out.push(...near.map(pt));
+    if (out.length === 1) {
+        const nearest = nearestTreePlace(at, tree);
+        if (nearest && nearest.km <= FIND_AWAY_KM) out.push(pt(nearest.point));
+    }
+    return out;
+}
+
+/** A small map's view of `points`: framed with `padding`, at most MINI_MAX_ZOOM; one point alone in MINI_REGION_ZOOM. */
+export function smallMapView(
+    points: readonly { lat: number; lon: number }[], width: number, height: number, padding: number,
+): { center: { lat: number; lon: number }; zoom: number } {
+    if (points.length === 1) return { center: { lat: points[0].lat, lon: points[0].lon }, zoom: MINI_REGION_ZOOM };
+    const fit = fitBounds(points.map(p => ({ lat: p.lat, lon: p.lon })), width, height, padding);
+    return { center: { lat: fit.center.lat, lon: fit.center.lon }, zoom: Math.min(fit.zoom, MINI_MAX_ZOOM) };
 }
 
 /** The tree's place nearest to `at`, with the distance; null when the tree has none. */
