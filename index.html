@@ -11738,17 +11738,13 @@
             .zoom-controls button:nth-child(3) { display: none; }
         }
 
-        /* Anniversaries panel — "on this day" card with a copper left rim. */
+        /* Anniversaries panel — "on this day": a plain list, no rim, no tint (spec 122). */
         .anniversaries-summary { margin-bottom: 10px; }
         .anniversaries-summary:empty { display: none; }
         .anniversaries-list {
             display: flex;
             flex-direction: column;
             gap: 4px;
-            padding: 4px 4px 4px 14px;
-            border-left: 3px solid var(--accent);
-            background: var(--surface-2);
-            border-radius: 0 var(--r-lg) var(--r-lg) 0;
         }
         .anniversary-row {
             display: flex;
@@ -17816,14 +17812,9 @@
             vertical-align: baseline;
         }
         .share-welcome-counts { color: var(--text-secondary, #777); font-size: 13.5px; margin-bottom: 8px; }
+        /* The sender's message as plain text (spec 093 §6 [52], spec 122): serif, no stripe, no background. */
         .share-message {
-            margin: 10px auto 4px; padding: 10px 14px; max-width: 420px;
-            background: var(--hover-bg, #f4f1ea); border-left: 3px solid var(--primary);
-            border-radius: 6px; font-style: italic; font-size: 14px; text-align: left; white-space: pre-wrap;
-        }
-        /* The sender's message as plain text (spec 093 §6 [52]): serif, no stripe, no background. */
-        .share-message.share-message--plain {
-            margin: 12px auto 4px; padding: 0; background: none; border: 0; border-radius: 0;
+            margin: 12px auto 4px; padding: 0; max-width: 420px; text-align: left; white-space: pre-wrap;
             font-family: var(--font-serif); font-style: normal; font-size: 16px; line-height: 1.55;
             color: var(--text); overflow-wrap: anywhere;
         }
@@ -21844,27 +21835,23 @@
             border-radius: 6px;
             font-weight: 500;
         }
-        .person-merge-person.other {
-            background: var(--surface-2);
-            border-left: 3px solid var(--warning);
-        }
         .person-merge-preview {
             margin-top: 16px;
             padding-top: 16px;
             border-top: 1px solid var(--divider);
         }
+        /* Who goes: the warning mark and the sentence, no box (spec 122). */
         .person-merge-warning {
-            margin-top: 12px;
-            padding: 10px 12px;
-            background: var(--surface-2);
-            border-left: 3px solid var(--warning);
-            border-radius: 6px;
+            margin-top: 10px;
             font-size: 13px;
-            color: var(--text-light);
+            line-height: 1.45;
+            color: var(--text);
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             gap: 8px;
+            overflow-wrap: anywhere;
         }
+        .person-merge-warning .warning-icon { padding-top: 1px; }
         .person-merge-conflicts {
             margin-top: 16px;
             padding-top: 16px;
@@ -22430,17 +22417,6 @@
             align-items: center;
             gap: 10px;
             padding: 10px 12px;
-            background: var(--danger-soft);
-            border-radius: 6px;
-            border-left: 3px solid var(--danger);
-        }
-        .validation-issue.warning {
-            background: var(--warning-soft);
-            border-left-color: var(--warning);
-        }
-        .validation-issue.info {
-            background: var(--info-soft);
-            border-left-color: var(--accent);
         }
         .validation-issue-icon {
             font-size: 16px;
@@ -43766,7 +43742,7 @@
             <div class="share-welcome-icon">Strom</div>
             <h2 id="share-welcome-title"></h2>
             <div id="share-welcome-counts" class="share-welcome-counts"></div>
-            <blockquote id="share-welcome-message" class="share-message share-message--plain"></blockquote>
+            <blockquote id="share-welcome-message" class="share-message"></blockquote>
             <div class="buttons share-welcome-buttons">
                 <button type="button" class="secondary" id="share-welcome-close" data-dismiss onclick="window.Strom.UI.closeShareWelcome()" data-i18n="share.welcomeView"></button>
                 <button type="button" class="primary" id="share-welcome-edit" onclick="window.Strom.UI.shareWelcomeEdit()" data-i18n="share.welcomeEdit"></button>
@@ -43782,7 +43758,7 @@
             <div class="share-welcome-icon">Strom</div>
             <h2 id="share-reply-title"></h2>
             <p id="share-reply-intro" class="modal-description"></p>
-            <blockquote id="share-reply-message" class="share-message share-message--plain"></blockquote>
+            <blockquote id="share-reply-message" class="share-message"></blockquote>
             <div class="buttons share-welcome-buttons">
                 <button type="button" class="secondary" data-dismiss onclick="window.Strom.UI.closeShareReplyDialog()" data-i18n="share.replyView"></button>
                 <button type="button" class="secondary" onclick="window.Strom.UI.shareReplyImport()" data-i18n="share.replyImport"></button>
@@ -43797,7 +43773,7 @@
             <div class="share-welcome-icon">Strom</div>
             <h2 id="share-packet-title"></h2>
             <p id="share-packet-intro" class="modal-description"></p>
-            <blockquote id="share-packet-message" class="share-message share-message--plain"></blockquote>
+            <blockquote id="share-packet-message" class="share-message"></blockquote>
             <div id="share-packet-body" class="share-packet-body"></div>
             <div class="buttons share-welcome-buttons">
                 <button type="button" class="secondary" data-dismiss onclick="window.Strom.UI.closeChangePacketPreview()" data-i18n="buttons.cancel"></button>
