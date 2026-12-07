@@ -1646,20 +1646,25 @@ export const researchOverviewMethods = uiModule({
                 const hit = searching ? res.hits.get(w) : undefined;
                 list.appendChild(w.kind === 'hypothesis' ? this.hypothesisWaitingRow(w, mode, null, hit) : this.overviewWaitingRow(s, w, mode, hit));
             }
-            // Its proposals accepted at once (§10), where the research takes that.
-            if (!items.some(w => w.kind === 'hypothesis')) return list;
-            const out = this.hypothesisWaitingList(items, mode, list, hypoSearch);
-            if (out !== list) listed = true;
-            return out;
+            // Its proposals accepted at once (§10), where the research takes that (an older research: by its link).
+            let out: HTMLElement = list;
+            if (items.some(w => w.kind === 'hypothesis')) {
+                out = this.hypothesisWaitingList(items, mode, list, hypoSearch);
+                if (out !== list) listed = true;
+            }
+            // Several decided at once here (spec 174 U4 §6): the boxes, "Select all" and the run's summary.
+            return this.decidePickList(items, out);
         };
         // Searching and no list of hypotheses drawn (none found): the picked ones are still said, with the way to drop them.
         const outsideFoot = (): void => {
             const rid = this.activeResearchId();
-            if (!searching || listed || !rid || !s.waiting.some(w => w.kind === 'hypothesis') || !this.hypothesesAcceptAvailable()) return;
+            if (!searching || listed || !rid || !s.waiting.some(w => w.kind === 'hypothesis') || !this.hypothesesAcceptAvailable()
+                || this.decideBulkAvailable('hypotheses')) return;
             const foot = this.hypothesisAcceptFootEl(rid, 'waiting', hypoSearch);
             if (foot) host.appendChild(foot);
         };
         if (scope) host.appendChild(this.waitingScopeChip(scope, waiting.length === 0));
+        this.decideRenderStart();
         // An older research: no kinds, places or phases.
         if (!grouped) {
             if (orderRow) host.appendChild(orderRow);
@@ -1667,6 +1672,7 @@ export const researchOverviewMethods = uiModule({
             const shown = isSortedOrder(order) ? sortWaiting(res.shown, order) : res.shown;
             if (shown.length > 0) host.appendChild(rows(shown));
             outsideFoot();
+            this.decideBarAppend(host, mode);
             this.appendOverviewBooksOffer(host, s, { filter: 'all', toks, searching, searchOpen: search?.searchOpen });
             return;
         }
@@ -1765,6 +1771,7 @@ export const researchOverviewMethods = uiModule({
             host.appendChild(wrap);
         }
         outsideFoot();
+        this.decideBarAppend(host, mode);
         this.appendOverviewBooksOffer(host, s, { filter, toks, searching, searchOpen });
     },
 

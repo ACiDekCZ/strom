@@ -162,7 +162,7 @@ export function conflictShield(): ConflictShield {
 }
 
 /** A person's name as the card says it (a living person of a protected file by the file's label). */
-function shieldedName(p: Person, shield: ConflictShield): string {
+export function shieldedName(p: Person, shield: ConflictShield): string {
     return shield.protectedFile && shield.living.has(p.id) ? strings.privacy.livingPerson : shownName(p);
 }
 

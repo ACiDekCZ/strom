@@ -1,0 +1,288 @@
+/**
+ * Deciding several at once in "What waits" (spec 174 U4 §6): the picked ones
+ * of a research — only of one group at a time (conflicts or hypotheses), at
+ * most DECIDE_BULK_MAX —, what the choice does to the tree said beforehand,
+ * the items as they go to the research (postDecideBulk), and what became of
+ * each (decided, already decided, not possible, failed). Pure: the waiting
+ * items, the names and the answers come in from the UI.
+ */
+
+import type { LiveWaiting } from './research-link.js';
+import {
+    DECIDE_BULK_MAX, DecideBulkEntry, DecideBulkItem, DecidedHow, DecideResult,
+} from './research-decide.js';
+import { strings } from './strings.js';
+
+/** The groups a selection is made in: the conflicts decided by a side, or the hypotheses. */
+export type DecideGroup = 'conflicts' | 'hypotheses';
+
+/** One choice for all picked: the app's side / the research's side; the agent's proposals / leave open. */
+export type DecideChoice = 'keep' | 'take' | 'accept' | 'leave';
+
+/** The choices of a group, the first one chosen by default. */
+export function decideChoices(group: DecideGroup): readonly DecideChoice[] {
+    return group === 'conflicts' ? ['keep', 'take'] : ['accept', 'leave'];
+}
+
+/** The group a waiting item is picked in (null: not decided at once). */
+export function decideGroupOf(w: Pick<LiveWaiting, 'kind' | 'conflict'>): DecideGroup | null {
+    if (w.kind === 'conflict') return w.conflict?.take ? 'conflicts' : null;
+    if (w.kind === 'hypothesis') return 'hypotheses';
+    return null;
+}
+
+// ==================== THE SELECTION ====================
+
+/** The picked ones of a research: of one group (null: none picked). */
+export interface DecideSelection {
+    group: DecideGroup | null;
+    ids: ReadonlySet<string>;
+}
+
+const selections = new Map<string, { group: DecideGroup; ids: Set<string> }>();
+const EMPTY: DecideSelection = { group: null, ids: new Set() };
+
+/** The picked ones of a research (one choice for the overview and "What waits"). */
+export function decideSelection(researchId: string): DecideSelection {
+    const s = selections.get(researchId.toLowerCase());
+    return s && s.ids.size > 0 ? { group: s.group, ids: s.ids } : EMPTY;
+}
+
+/** The picked ones reached the most decided at once: no more can be picked. */
+export function decideSelectionFull(researchId: string): boolean {
+    return decideSelection(researchId).ids.size >= DECIDE_BULK_MAX;
+}
+
+/** Another group than this one has picked ones: its boxes are switched off. */
+export function decideOtherGroup(researchId: string, group: DecideGroup): boolean {
+    const g = decideSelection(researchId).group;
+    return g !== null && g !== group;
+}
+
+/**
+ * Pick (or drop) one of a group; false when it cannot be picked: another group has picked ones, or the most
+ * decided at once is reached.
+ */
+export function toggleDecideSelection(researchId: string, group: DecideGroup, id: string, on: boolean): boolean {
+    const k = researchId.toLowerCase();
+    const s = selections.get(k);
+    if (!on) {
+        if (s?.group === group) s.ids.delete(id);
+        if (s && s.ids.size === 0) selections.delete(k);
+        return true;
+    }
+    if (s && s.ids.size > 0 && s.group !== group) return false;
+    if (s?.ids.has(id)) return true;
+    if ((s?.ids.size ?? 0) >= DECIDE_BULK_MAX) return false;
+    if (s && s.group === group) s.ids.add(id);
+    else selections.set(k, { group, ids: new Set([id]) });
+    return true;
+}
+
+/** "Select all in {group}": these (in their order) up to the most decided at once; none while another group has some. */
+export function selectAllDecide(researchId: string, group: DecideGroup, ids: readonly string[]): void {
+    for (const id of ids) {
+        if (decideSelectionFull(researchId)) break;
+        if (!toggleDecideSelection(researchId, group, id, true)) break;
+    }
+}
+
+/** Keep only the picked ones of a group that can still be picked (decided meanwhile, gone from the list). */
+export function pruneDecideSelection(researchId: string, group: DecideGroup, pickable: ReadonlySet<string>): void {
+    const k = researchId.toLowerCase();
+    const s = selections.get(k);
+    if (!s || s.group !== group) return;
+    for (const id of [...s.ids]) if (!pickable.has(id)) s.ids.delete(id);
+    if (s.ids.size === 0) selections.delete(k);
+}
+
+/** Forget the picked ones (of a group only when given; a research, or all). */
+export function clearDecideSelection(researchId?: string, group?: DecideGroup): void {
+    if (researchId === undefined) {
+        selections.clear();
+        return;
+    }
+    const k = researchId.toLowerCase();
+    if (!group || selections.get(k)?.group === group) selections.delete(k);
+}
+
+// ==================== WHAT THE CHOICE DOES ====================
+
+/** A picked conflict as the summary and the request need it. */
+export interface DecideConflictEntry {
+    kind: 'conflict';
+    id: string;
+    /** NAME, SEX, NPFX, NSFX, FAMC, PERSON, or "value". */
+    fact: string;
+    /** PERSON: what each side does to the person. */
+    sides?: { user: 'keep' | 'remove'; research: 'keep' | 'remove' };
+    /** The person's name as shown here (a living one shielded). */
+    name: string;
+}
+
+/** A picked hypothesis: whether the agent proposes (a version, or no version holds). */
+export interface DecideHypothesisEntry {
+    kind: 'hypothesis';
+    id: string;
+    proposal: boolean;
+}
+
+export type DecideEntry = DecideConflictEntry | DecideHypothesisEntry;
+
+/** The side a conflict choice takes. */
+export function choiceTake(choice: DecideChoice): 'user' | 'research' {
+    return choice === 'take' ? 'research' : 'user';
+}
+
+/** The choice deletes this person (PERSON: the side taken removes them). */
+export function entryRemoves(e: DecideEntry, choice: DecideChoice): boolean {
+    if (e.kind !== 'conflict' || e.fact.trim().toUpperCase() !== 'PERSON' || !e.sides) return false;
+    return e.sides[choiceTake(choice)] === 'remove';
+}
+
+/** What a choice does to the picked ones, counted (DEV §6 "the summary beforehand"). */
+export interface DecideBatchSummary {
+    choice: DecideChoice;
+    /** Children whose parents are decided (FAMC): staying in the app's families, or moving to another. */
+    children: number;
+    /** People deleted (by name) and people staying in the tree (PERSON). */
+    removed: string[];
+    kept: string[];
+    /** Values written from the app, or changed here. */
+    values: number;
+    /** The tree changes once the research's version is loaded: a backup is saved first. */
+    backup: boolean;
+    /** Hypotheses: how many have no proposal (skipped with "Accept the agent's proposals"), of how many. */
+    skipped: number;
+    of: number;
+}
+
+export function decideBatchSummary(entries: readonly DecideEntry[], choice: DecideChoice): DecideBatchSummary {
+    const sum: DecideBatchSummary = { choice, children: 0, removed: [], kept: [], values: 0, backup: false, skipped: 0, of: entries.length };
+    for (const e of entries) {
+        if (e.kind === 'hypothesis') {
+            if (choice === 'accept' && !e.proposal) sum.skipped++;
+            continue;
+        }
+        const fact = e.fact.trim().toUpperCase();
+        if (fact === 'FAMC') sum.children++;
+        else if (fact === 'PERSON') (entryRemoves(e, choice) ? sum.removed : sum.kept).push(e.name);
+        else sum.values++;
+    }
+    sum.backup = choice === 'take' || sum.removed.length > 0;
+    return sum;
+}
+
+/** The summary in words ('' when it says nothing). */
+export function decideBatchSummaryText(sum: DecideBatchSummary): string {
+    const k = strings.conflict;
+    if (sum.choice === 'accept') return sum.skipped > 0 ? k.decideSkip(sum.skipped, sum.of) : '';
+    if (sum.choice === 'leave') return '';
+    const take = sum.choice === 'take';
+    const parts: string[] = [];
+    if (sum.children) parts.push(take ? k.bulkChildrenTake(sum.children) : k.bulkChildrenKeep(sum.children));
+    if (sum.removed.length) parts.push(k.bulkRemoved(sum.removed.length, sum.removed));
+    if (sum.kept.length) parts.push(k.bulkKept(sum.kept.length, sum.kept));
+    if (sum.values) parts.push(take ? k.bulkValuesTake(sum.values) : k.bulkValuesKeep(sum.values));
+    const text = parts.length ? `${k.bulkJoin(parts)}.` : '';
+    return sum.backup ? [text, k.bulkBackup].filter(Boolean).join(' ') : text;
+}
+
+/**
+ * The items as they go (postDecideBulk): a conflict by the side chosen (a person deleted only with `confirm:
+ * "remove"`, asked beforehand); a hypothesis the agent's proposal (one without is skipped) or left open.
+ */
+export function decideBulkItems(entries: readonly DecideEntry[], choice: DecideChoice): DecideBulkItem[] {
+    const out: DecideBulkItem[] = [];
+    for (const e of entries) {
+        if (e.kind === 'conflict') {
+            if (choice !== 'keep' && choice !== 'take') continue;
+            out.push({ kind: 'conflict', id: e.id, body: { take: choiceTake(choice), ...(entryRemoves(e, choice) ? { confirm: 'remove' as const } : {}) } });
+        } else if (choice === 'leave') {
+            out.push({ kind: 'hypothesis', id: e.id, body: { keepOpen: true } });
+        } else if (choice === 'accept' && e.proposal) {
+            out.push({ kind: 'hypothesis', id: e.id, body: { proposed: true } });
+        }
+    }
+    return out;
+}
+
+// ==================== WHAT BECAME OF EACH ====================
+
+/** An item of a run: on its way, decided, decided meanwhile elsewhere, refused by the research, or no answer. */
+export type DecideItemState = 'running' | 'done' | 'already' | 'refused' | 'failed';
+
+export interface DecideItemOutcome {
+    state: DecideItemState;
+    /** already: how it was decided; refused: why, in the research's words (or ours). */
+    decided?: DecidedHow;
+    reason?: string;
+}
+
+const ALREADY = new Set(['conflict.decided', 'hypothesis.decided', 'conflict.none', 'hypothesis.none']);
+const REFUSED = new Set(['conflict.refused', 'conflict.no-edit', 'conflict.removes', 'hypothesis.stays', 'hypothesis.no-proposal',
+    'hypothesis.no-variant', 'device.computer-only', 'device.body']);
+
+/** What an answer of one item means for its row. */
+export function decideItemOutcome(result: DecideResult): DecideItemOutcome {
+    if (result.ok) return { state: 'done' };
+    if (ALREADY.has(result.code)) return { state: 'already', ...(result.decided ? { decided: result.decided } : {}) };
+    if (REFUSED.has(result.code)) {
+        const k = strings.conflict;
+        const reason = result.reason || (result.reasonCode ? k.refused[result.reasonCode] ?? '' : '') || k.refusedPlain;
+        return { state: 'refused', reason: reason.replace(/\.$/, '') };
+    }
+    return { state: 'failed' };
+}
+
+/** A run of the bar (one per research): what was asked, and each item's state. */
+export interface DecideBatchRun {
+    group: DecideGroup;
+    choice: DecideChoice;
+    ids: string[];
+    items: Map<string, DecideItemOutcome>;
+    running: boolean;
+}
+
+const runs = new Map<string, DecideBatchRun>();
+
+export function decideBatchRun(researchId: string): DecideBatchRun | null {
+    return runs.get(researchId.toLowerCase()) ?? null;
+}
+
+/** A run started: each item on its way (it replaces the run before and its rows' states). */
+export function startDecideBatchRun(researchId: string, group: DecideGroup, choice: DecideChoice, ids: readonly string[]): DecideBatchRun {
+    const run: DecideBatchRun = { group, choice, ids: [...ids], items: new Map(ids.map(id => [id, { state: 'running' as const }])), running: true };
+    runs.set(researchId.toLowerCase(), run);
+    return run;
+}
+
+/**
+ * The research answered: each item's state (an item not answered failed); only the failed ones stay picked, for
+ * "Try again" (decided, decided meanwhile and refused ones would not change by asking again).
+ */
+export function finishDecideBatchRun(researchId: string, results: readonly DecideBulkEntry[] | null, whole?: DecideResult): DecideBatchRun | null {
+    const run = decideBatchRun(researchId);
+    if (!run) return null;
+    const by = new Map((results ?? []).map(e => [e.id, e.result]));
+    for (const id of run.ids) {
+        const r = by.get(id) ?? whole;
+        run.items.set(id, r ? decideItemOutcome(r) : { state: 'failed' });
+    }
+    run.running = false;
+    for (const [id, o] of run.items) if (o.state !== 'failed') toggleDecideSelection(researchId, run.group, id, false);
+    return run;
+}
+
+/** A run's counts for its summary ("Decided 2 of 4 · 1 already decided elsewhere · 1 not possible"). */
+export function decideBatchCounts(run: DecideBatchRun): { done: number; already: number; refused: number; failed: number; of: number } {
+    const c = { done: 0, already: 0, refused: 0, failed: 0, of: run.ids.length };
+    for (const o of run.items.values()) if (o.state !== 'running') c[o.state]++;
+    return c;
+}
+
+/** Forget the run (a research, or all). */
+export function clearDecideBatchRun(researchId?: string): void {
+    if (researchId === undefined) runs.clear();
+    else runs.delete(researchId.toLowerCase());
+}

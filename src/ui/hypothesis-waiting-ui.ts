@@ -514,7 +514,8 @@ export const hypothesisWaitingMethods = uiModule({
     hypothesisWaitingList(items: readonly LiveWaiting[], mode: Mode, rows: HTMLElement, search: HypothesisListSearch | null = null): HTMLElement {
         const rid = this.activeResearchId();
         const hypoItems = items.filter(w => w.kind === 'hypothesis');
-        if (!rid || hypoItems.length === 0 || !this.hypothesesAcceptAvailable()) return rows;
+        // Decided several at once through the bridge (spec 174 U4 §6): their boxes and bar are the bulk's (decidePickList).
+        if (!rid || hypoItems.length === 0 || !this.hypothesesAcceptAvailable() || this.decideBulkAvailable('hypotheses')) return rows;
         this.pruneHypothesisAcceptSelection(rid);
         const entries = this.hypothesisAcceptEntries(hypoItems.map(w => w.id), new Map(hypoItems.map(w => [w.id, w])));
         if (!entries.some(e => e.box !== 'none')) return rows;

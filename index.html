@@ -28596,7 +28596,7 @@
         .hwr-id { font-weight: 600; }
         .hwr-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
         .hwr-proposal {
-            max-width: 100%; padding: 3px 8px; border-radius: 6px; background: var(--research-soft); color: var(--research);
+            max-width: 100%; padding: 3px 8px; border-radius: var(--r-md); background: var(--research-soft); color: var(--research);
             font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
         }
         .hwr-proposal strong { font-weight: 600; }
@@ -28605,7 +28605,7 @@
         .hwr-sentence { flex: 1 1 12em; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         button.secondary.hwr-accept, button.secondary.hwr-leave, button.secondary.hwr-pick {
             display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 12px; box-sizing: border-box;
-            border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text);
+            border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); color: var(--text);
             font: inherit; font-size: 13px; font-weight: 500; line-height: 1.25; white-space: normal; text-align: left; cursor: pointer;
         }
         button.secondary.hwr-accept, button.secondary.hwr-pick { border-color: var(--primary); color: var(--primary-dark, var(--primary)); font-weight: 600; }
@@ -28614,7 +28614,7 @@
         }
         button.secondary.hwr-pick { min-height: 30px; padding: 3px 10px; flex: none; }
         .link-button.hwr-more { padding: 0; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-        .hwr-versions { border: 1px solid var(--divider); border-radius: 8px; }
+        .hwr-versions { border: 1px solid var(--divider); border-radius: var(--r-lg); }
         .hwr-version { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; }
         .hwr-version + .hwr-version { border-top: 1px solid var(--divider); }
         .hwr-version-id { width: 14px; flex: none; font-weight: 600; color: var(--text-light); }
@@ -28623,7 +28623,7 @@
         .hwr-version-note { flex-basis: 100%; padding-left: 24px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .hwr-keeps { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .hwr-wait .prv-wait { margin-top: 0; }
-        .hwr-note { margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--info-soft); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+        .hwr-note { margin: 0; padding: 6px 8px; border-radius: var(--r-md); background: var(--info-soft); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
         .hwr-versions + .hwr-actions { justify-content: flex-end; }
         button.secondary.hwr-accept:focus-visible, button.secondary.hwr-leave:focus-visible, button.secondary.hwr-pick:focus-visible,
         .link-button.hwr-more:focus-visible, .hp2-box:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -28631,7 +28631,7 @@
         .hp2-box { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--primary); cursor: pointer; }
         .hp2-box:disabled { cursor: default; }
         .hp2-box--none { display: inline-block; }
-        .hp2-box--only { appearance: none; -webkit-appearance: none; box-sizing: border-box; border: 1.5px dashed var(--border); border-radius: 4px; background: var(--surface-2); }
+        .hp2-box--only { appearance: none; -webkit-appearance: none; box-sizing: border-box; border: 1.5px dashed var(--border); border-radius: var(--r-sm); background: var(--surface-2); }
         .hp2-note { font-size: 12px; line-height: 1.45; color: var(--text-light); }
         .hp2-head { display: flex; justify-content: flex-start; padding: 2px 0 6px; }
         /* The bulk head (spec 083 §2): its box (empty / – / ✓) over the rows' boxes, then what it does. */
@@ -28644,7 +28644,7 @@
         .hp2-sum { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         button.primary.hp2-accept {
             align-self: flex-end; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 4px 16px; box-sizing: border-box;
-            border: 1px solid var(--primary); border-radius: 8px; background: var(--primary); color: var(--on-primary, #fff);
+            border: 1px solid var(--primary); border-radius: var(--r-lg); background: var(--primary); color: var(--on-primary, #fff);
             font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.25; white-space: normal; text-align: center; cursor: pointer;
         }
         button.primary.hp2-accept:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -28659,7 +28659,7 @@
             font-size: 11.5px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere;
         }
         .rok-tag--done { background: var(--primary-soft); color: var(--primary-dark, var(--primary)); }
-        .rok-tag--note { border-radius: 6px; background: var(--info-soft); color: var(--text); font-weight: 400; }
+        .rok-tag--note { border-radius: var(--r-md); background: var(--info-soft); color: var(--text); font-weight: 400; }
         @media (hover: hover) {
             button.secondary.hwr-accept:not(:disabled):hover, button.secondary.hwr-pick:not(:disabled):hover { background: var(--primary-soft); }
             button.secondary.hwr-leave:not(:disabled):hover { background: var(--hover-bg); }
@@ -28685,6 +28685,80 @@
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .hwr-item { padding: 6px 4px; }
             button.secondary.hwr-accept, button.secondary.hwr-leave, button.secondary.hwr-pick, button.primary.hp2-accept { min-height: 40px; }
+        }
+        /* Several decided at once in "What waits" (spec 174 U4 §6): a box before each row, "Select all", the bar. */
+        .research-overview__waiting-rows.has-pick > li.dbk-item { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: start; }
+        .research-overview__waiting-rows.has-pick > li.dbk-item > :not(.dbk-box) { grid-column: 2; min-width: 0; }
+        .research-overview__waiting-rows.has-pick > li.dbk-item > .dbk-box { grid-column: 1; grid-row: 1; margin-top: 9px; }
+        .research-overview__waiting-rows.has-pick > li.hwr-item.dbk-item > .dbk-box { margin-top: 2px; }
+        input.dbk-box, .dbk-head input.hp2-all-box {
+            appearance: none; -webkit-appearance: none; position: relative; box-sizing: border-box; width: 18px; height: 18px; margin: 0;
+            border: 1.5px solid var(--text-faint); border-radius: var(--r-sm); background: var(--surface); cursor: pointer;
+        }
+        input.dbk-box:checked, .dbk-head input.hp2-all-box:checked, .dbk-head input.hp2-all-box:indeterminate { border-color: var(--text); background: var(--text); }
+        input.dbk-box:checked::after, .dbk-head input.hp2-all-box:checked::after {
+            content: ""; position: absolute; left: 4.5px; top: 1px; width: 5px; height: 9px;
+            border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg);
+        }
+        .dbk-head input.hp2-all-box:indeterminate::after { content: ""; position: absolute; left: 3px; right: 3px; top: 6.5px; height: 2px; background: var(--surface); }
+        input.dbk-box:disabled, .dbk-head input.hp2-all-box:disabled { opacity: 0.45; cursor: default; }
+        input.dbk-box:focus-visible, .dbk-head input.hp2-all-box:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .dbk-head { padding: 4px 0 6px; }
+        .dbk-one, .dbk-result { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .dbk-result { margin: 4px 0 6px; padding: 6px 10px; border-radius: var(--r-md); background: var(--info-soft); color: var(--text); }
+        .dbk-line { margin: 2px 0 6px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .dbk-line--done { color: var(--primary-dark, var(--primary)); font-weight: 600; }
+        .dbk-line--refused, .dbk-line--failed { color: var(--danger, var(--text)); }
+        .dbk-line .dbk-retry { padding: 0; font-size: 12.5px; font-weight: 600; }
+        .dbk-bar {
+            position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; padding: 10px 12px;
+            border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); container-type: inline-size;
+        }
+        .dbk-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+        .dbk-count { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+        .dbk-max { color: var(--text-light); font-size: 12.5px; }
+        .link-button.dbk-clear { margin-left: auto; padding: 0; font-size: 13px; font-weight: 600; }
+        .dbk-seg.sel-seg { display: flex; width: 100%; overflow: hidden; }
+        .dbk-seg > .dbk-choice {
+            flex: 1 1 0; min-width: 0; min-height: 36px; padding: 6px 10px; background: var(--surface); color: var(--text);
+            font: inherit; font-size: 13px; line-height: 1.25; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+        }
+        .dbk-seg > .dbk-choice:disabled { cursor: default; opacity: 0.6; }
+        .dbk-seg > .dbk-choice:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+        .dbk-sum { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .dbk-reason .prc-reason { margin: 0; }
+        .dbk-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
+        .dbk-busy { flex: 1 1 12em; margin: 0; font-size: 12.5px; color: var(--text-light); overflow-wrap: anywhere; }
+        button.primary.dbk-run {
+            display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 4px 16px; box-sizing: border-box;
+            border: 1px solid var(--primary); border-radius: var(--r-lg); background: var(--primary); color: var(--on-primary, #fff);
+            font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.25; white-space: normal; text-align: center; cursor: pointer;
+        }
+        button.primary.dbk-run[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
+        button.primary.dbk-run:focus-visible, .link-button.dbk-clear:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @container (min-width: 520px) {
+            .dbk-seg.sel-seg { width: auto; align-self: flex-start; }
+        }
+        @media (hover: hover) {
+            .dbk-seg > .dbk-choice:not(:disabled):not([aria-checked="true"]):hover { background: var(--hover-bg); }
+            button.primary.dbk-run:not([aria-disabled="true"]):hover { background: var(--primary-hover, var(--primary)); }
+            .link-button.dbk-clear:hover, .dbk-line .dbk-retry:hover { text-decoration: underline; }
+        }
+        @media (pointer: coarse) {
+            input.dbk-box, .dbk-head input.hp2-all-box { width: 22px; height: 22px; }
+            input.dbk-box:checked::after, .dbk-head input.hp2-all-box:checked::after { left: 6.5px; top: 2px; width: 6px; height: 11px; }
+            .dbk-head input.hp2-all-box:indeterminate::after { top: 8.5px; }
+            .dbk-seg > .dbk-choice, button.primary.dbk-run, .link-button.dbk-clear, .dbk-line .dbk-retry { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .dbk-bar { margin: 8px 0 0; box-shadow: var(--shadow-lg); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+            .dbk-seg > .dbk-choice { min-height: 44px; font-size: 14px; }
+            button.primary.dbk-run { flex: 1 1 100%; min-height: 44px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .dbk-bar { padding: 6px 12px; gap: 6px; }
+            .dbk-seg > .dbk-choice, button.primary.dbk-run { min-height: 40px; }
+            .dbk-foot { flex-wrap: nowrap; }
         }
         .research-overview__foot {
             display: flex; align-items: center; gap: 12px; justify-content: space-between;

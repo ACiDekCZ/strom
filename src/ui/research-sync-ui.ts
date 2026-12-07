@@ -76,7 +76,8 @@ import {
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
 import { setResearchConflictsProvider } from '../card-signals.js';
-import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp } from '../research-decide.js';
+import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp, DecideBulkItem, DecideBulkResult, postDecideBulk as postDecideBulkTo } from '../research-decide.js';
+import { researchDeviceState } from '../research-link.js';
 import { finishHerePairing, herePairingFor, loadHerePairings, onHerePairingChange, startHerePairing, type HerePaired, type HerePairRefused, type HereStart } from '../research-here.js';
 import { postBridgeRevert, researchShowsOrigin, RevertRequest, RevertResult } from '../research-revert.js';
 import { researchConflictTitle } from './person-research-ui.js';
@@ -863,6 +864,38 @@ export const researchSyncMethods = uiModule({
         }
         // Its "Awaiting action" as the research has it now in the overview viewed without following.
         if (answer.ok) this.researchViewedStatusAfterWrite(ctx.link.id);
+        return answer;
+    },
+
+    /**
+     * Decide several of the active research tree at once (spec 174 U4 §6): sealed as the app paired here, or through a
+     * device's gateway (several in one request when it announces that, else one by one); as postDecide — nothing of
+     * the tree changes, `ownHead`: none of them changes the tree's data, the research's new head is the tree's own
+     * (K1.5), else only noted (its version is loaded after).
+     */
+    async postDecideBulk(kind: DecideKind, items: readonly DecideBulkItem[], note: string, opts: { ownHead?: boolean } = {}): Promise<DecideBulkResult> {
+        const ctx = this.researchSyncLink();
+        const bridge = ctx ? parseLiveBridge(storedResearchBridge(ctx.link.id)?.base) : null;
+        let result: DecideBulkResult = { ok: false, code: 'network', status: 0, reason: '' };
+        if (!ctx || !bridge) return result;
+        const mode = this.researchDecideMode(kind);
+        const target = decideTarget(mode, bridge.base, ctx.link.id, mode === 'device' ? researchDeviceState()?.actions ?? [] : []);
+        if (!target) return { ok: false, code: mode === 'pair' ? 'unpaired' : 'invalid', status: 0, reason: '' };
+        // The tree's head as the run starts: the research writes the items one after another under its write lock, a
+        // commit each, and says the last one's parent — with several written that is the one before it, its own too.
+        const before = ctx.link.head ?? '';
+        await this.researchWindowLock(ctx.treeId, false, async () => {
+            result = await postDecideBulkTo(target, items, note);
+        });
+        const answer = result as DecideBulkResult;
+        if (answer.ok && answer.decided > 0 && answer.head && answer.parent && opts.ownHead) {
+            this.researchTakeOwnWriteHead(ctx.link.id, '', answer.head, answer.decided === 1 ? answer.parent : before);
+        } else if (answer.ok && answer.head) {
+            const rt = runtime.get(ctx.link.id);
+            if (rt?.status) runtime.set(ctx.link.id, { ...rt, status: { ...rt.status, head: answer.head } });
+            noteResearchBridgeStatus(ctx.link.id, null, answer.head);
+        }
+        if (answer.ok && answer.decided > 0) this.researchViewedStatusAfterWrite(ctx.link.id);
         return answer;
     },
 

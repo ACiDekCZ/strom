@@ -17,6 +17,7 @@ import { HypothesisPick, hypothesisChoiceKeepsTree } from './research-hypothesis
 import type { PendingHypothesis, PendingHypothesisOutcome } from './research-hypothesis-wait.js';
 import { researchHypothesisBigJoin } from './research-hypotheses.js';
 import { isOpenHypothesis } from './view-links.js';
+import { clearDecideSelection, decideSelection, pruneDecideSelection, selectAllDecide, toggleDecideSelection } from './research-decide-bulk.js';
 
 /** A button of a row: drawn and working, drawn and switched off (a wait), or not drawn. */
 export type WaitingHypothesisButton = 'on' | 'off' | null;
@@ -157,18 +158,13 @@ export function hypothesisAcceptBox(h: ResearchHypothesis | undefined, pick: Hyp
     return pick === 'pick' ? 'on' : 'only-research';
 }
 
-const selections = new Map<string, Set<string>>();
-
-function sel(researchId: string): Set<string> {
-    const k = researchId.toLowerCase();
-    let s = selections.get(k);
-    if (!s) selections.set(k, s = new Set());
-    return s;
-}
+// The hypotheses picked are the selection of "What waits" in its hypotheses' group (spec 174 U4 §6): one
+// selection per research, of one group at a time — picking a hypothesis while conflicts are picked does nothing.
 
 /** The hypotheses picked for accepting at once in a research (one choice for the overview and "What waits"). */
 export function acceptSelection(researchId: string): ReadonlySet<string> {
-    return selections.get(researchId.toLowerCase()) ?? new Set();
+    const s = decideSelection(researchId);
+    return s.group === 'hypotheses' ? s.ids : new Set();
 }
 
 /** The picked ones reached the most taken at once: the boxes not picked are switched off. */
@@ -176,36 +172,24 @@ export function acceptSelectionFull(researchId: string): boolean {
     return acceptSelection(researchId).size >= MAX_HYPOTHESES_ACCEPT;
 }
 
-/** Pick (or drop) one; false when it cannot be picked (the most taken at once reached). */
+/** Pick (or drop) one; false when it cannot be picked (the most taken at once reached, or conflicts picked). */
 export function toggleAcceptSelection(researchId: string, id: string, on: boolean): boolean {
-    const s = sel(researchId);
-    if (!on) { s.delete(id); return true; }
-    if (s.has(id)) return true;
-    if (s.size >= MAX_HYPOTHESES_ACCEPT) return false;
-    s.add(id);
-    return true;
+    return toggleDecideSelection(researchId, 'hypotheses', id, on);
 }
 
 /** "Select all with a proposal": these (in their order) up to the most taken at once. */
 export function selectAllAccept(researchId: string, ids: readonly string[]): void {
-    const s = sel(researchId);
-    for (const id of ids) {
-        if (s.size >= MAX_HYPOTHESES_ACCEPT) break;
-        s.add(id);
-    }
+    selectAllDecide(researchId, 'hypotheses', ids);
 }
 
 /** Keep only the picked ones that can still be picked (decided meanwhile, or the proposal gone). */
 export function pruneAcceptSelection(researchId: string, pickable: ReadonlySet<string>): void {
-    const s = selections.get(researchId.toLowerCase());
-    if (!s) return;
-    for (const id of [...s]) if (!pickable.has(id)) s.delete(id);
+    pruneDecideSelection(researchId, 'hypotheses', pickable);
 }
 
 /** Forget the picked ones (a research, or all). */
 export function clearAcceptSelection(researchId?: string): void {
-    if (researchId === undefined) selections.clear();
-    else selections.delete(researchId.toLowerCase());
+    clearDecideSelection(researchId, researchId === undefined ? undefined : 'hypotheses');
 }
 
 /** A picked hypothesis whose proposed version is a large link: said in the list's foot. */
