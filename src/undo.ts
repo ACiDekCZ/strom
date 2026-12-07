@@ -145,6 +145,20 @@ class UndoManagerClass {
         for (const s of [...this.undoStack, ...this.redoStack]) fn(s.data);
     }
 
+    /**
+     * The research's head `from` became `to` by a write of the tree's own that
+     * left its data as they are (spec 174 U4 K1.5): every state on both stacks
+     * of tree `treeId` that builds on `from` builds on `to` now. Undoing an
+     * edit then never puts the tree back on a head the research has left (its
+     * own write said as a newer version).
+     */
+    rebaseHead(treeId: TreeId, from: string, to: string): void {
+        if (treeId !== this.activeTreeId || !from || !to || from === to) return;
+        for (const s of [...this.undoStack, ...this.redoStack]) {
+            if (s.base && s.base.head === from) s.base = { ...s.base, head: to };
+        }
+    }
+
     /** Test/utility: drop all history for the current tree. */
     clear(): void {
         this.undoStack = [];

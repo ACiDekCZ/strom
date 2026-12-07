@@ -77,7 +77,7 @@ import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
 import { setResearchConflictsProvider } from '../card-signals.js';
 import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp } from '../research-decide.js';
-import { herePairingFor } from '../research-here.js';
+import { finishHerePairing, herePairingFor, loadHerePairings, onHerePairingChange, startHerePairing, type HerePaired, type HerePairRefused, type HereStart } from '../research-here.js';
 import { postBridgeRevert, researchShowsOrigin, RevertRequest, RevertResult } from '../research-revert.js';
 import { researchConflictTitle } from './person-research-ui.js';
 import { uiModule } from './module.js';
@@ -328,6 +328,11 @@ let justWritten: { treeId: TreeId; until: number } | null = null;
 let lastActiveTree: TreeId | null = null;
 /** The research's numbers are going onto the tree: that is not the user's edit. */
 let quietLoading = false;
+/**
+ * A pairing here asked of the active research's bridge (spec 174 U4): its id and secret until the code shown in the
+ * research's window is typed (researchHerePairFinish); never stored, never shown.
+ */
+let herePending: { researchId: string; base: string; start: HereStart } | null = null;
 /**
  * The fingerprints of the active tree, worked out lazily (cleared by every
  * edit), for the data they were worked out from: data read in since (the
@@ -585,6 +590,9 @@ export const researchSyncMethods = uiModule({
         });
         started = true;
         lastActiveTree = DataManager.getCurrentTreeId();
+        // A pairing here made, read or forgotten (spec 174 U4): the conflicts' cards decide here, or ask for it, again.
+        onHerePairingChange(() => this.refreshResearchConflictCards());
+        void loadHerePairings();
         // The page was closed while something was written to the research: its result is not known (§2.7).
         const left = takeLeftPending();
         if (left) {
@@ -772,12 +780,49 @@ export const researchSyncMethods = uiModule({
     },
 
     /**
+     * Ask the active research's bridge to pair this page here (spec 174 U4): the code shows in a window of the
+     * research's computer, typed then into researchHerePairFinish. Refused: why (HerePairRefused); no research
+     * bridge known for the active tree: `unknown`.
+     */
+    async researchHerePairStart(): Promise<{ ok: true; tries: number; expiresAt: number } | HerePairRefused> {
+        const ctx = this.researchSyncLink();
+        const bridge = ctx ? parseLiveBridge(storedResearchBridge(ctx.link.id)?.base) : null;
+        herePending = null;
+        if (!ctx || !bridge) return { ok: false, code: 'unknown', status: 0, reason: '' };
+        const r = await startHerePairing(bridge.base);
+        if (!r.ok) return r;
+        herePending = { researchId: ctx.link.id, base: bridge.base, start: r.start };
+        return { ok: true, tries: r.start.tries, expiresAt: r.start.expiresAt };
+    },
+
+    /**
+     * Finish the pairing asked (researchHerePairStart) by the code the research's window shows: kept for that research
+     * (its key in this browser's IndexedDB only). None asked, or asked of another research than the active one:
+     * `pair.expired` (ask again). A wrong code: `pair.code` with the tries left (the pairing asked stays).
+     */
+    async researchHerePairFinish(code: string): Promise<{ ok: true; paired: HerePaired } | HerePairRefused> {
+        const pending = herePending;
+        const ctx = this.researchSyncLink();
+        if (!pending || !ctx || ctx.link.id !== pending.researchId) {
+            herePending = null;
+            return { ok: false, code: 'pair.expired', status: 0, reason: '' };
+        }
+        const r = await finishHerePairing(pending.base, pending.researchId, pending.start, code);
+        if (r.ok || r.code !== 'pair.code') herePending = null;
+        if (r.ok) this.refreshResearchSyncUi();
+        return r;
+    },
+
+    /**
      * Decide a conflict or a hypothesis of the active research tree: sealed as the app paired here, or through a
      * device's gateway (never unsealed through the bridge: a mode that is not one of those sends nothing); one
      * request, as the only window doing a research step for the tree (a send of another window goes first). The
-     * answer typed; never throws. Changes nothing of the tree (the research's new head is noted).
+     * answer typed; never throws. Changes nothing of the tree. `ownHead`: the decision leaves the tree's data as
+     * they are (the app's value kept) — its commit is the tree's own, the research's new head taken
+     * (researchTakeOwnWriteHead; K1.5: no "newer version" for a tree that did not change); else the research's new
+     * head is only noted (its version brings the value: loaded as after any decision for the research's side).
      */
-    async postDecide<K extends DecideKind>(kind: K, id: string, body: DecideBody<K>): Promise<DecideResult> {
+    async postDecide<K extends DecideKind>(kind: K, id: string, body: DecideBody<K>, opts: { ownHead?: boolean } = {}): Promise<DecideResult> {
         const ctx = this.researchSyncLink();
         const bridge = ctx ? parseLiveBridge(storedResearchBridge(ctx.link.id)?.base) : null;
         let result: DecideResult = { ok: false, code: 'network', status: 0, reason: '' };
@@ -788,9 +833,14 @@ export const researchSyncMethods = uiModule({
         await this.researchWindowLock(ctx.treeId, false, async () => {
             result = await postDecide(target, kind, id, body);
         });
-        // The research's version after the write: known at once (not only at the next ask).
+        // The research's version after the write: known at once (not only at the next ask). Its own: the commit's
+        // `parent` the research says with every decision is the head before it (nothing asked first — a status that
+        // hangs would hold the decision); an answer without it is only noted (an agent's commit meanwhile is never
+        // taken in as the tree's own).
         const answer = result as DecideResult;
-        if (answer.ok && answer.head) {
+        if (answer.ok && answer.head && answer.parent && opts.ownHead) {
+            this.researchTakeOwnWriteHead(ctx.link.id, '', answer.head, answer.parent);
+        } else if (answer.ok && answer.head) {
             const rt = runtime.get(ctx.link.id);
             if (rt?.status) runtime.set(ctx.link.id, { ...rt, status: { ...rt.status, head: answer.head } });
             noteResearchBridgeStatus(ctx.link.id, null, answer.head);
@@ -929,10 +979,17 @@ export const researchSyncMethods = uiModule({
         }
         const { treeId, link } = ctx;
         if (target === 'base') {
-            const lastCopy = researchAutoState(treeId).lastCopy;
+            const { lastCopy, held, settledConflicts } = researchAutoState(treeId);
+            const from = link.head ?? '';
             TreeManager.patchResearchLink(treeId, { head });
+            // An edit undone later stays on the research's head: the write left the data as they were.
+            DataManager.rebaseUndoHead(treeId, from, head);
             // The copy the research took in still is the base of the next send (no version was loaded).
             if (lastCopy?.base === (parent || before)) patchResearchAutoState(treeId, { lastCopy: { ...lastCopy, base: head } });
+            // The conflicts read from a version not loaded and those decided from here still go with the tree's
+            // head (the read ones are read again from the new head: researchConflictSettle, the next ask).
+            if (held?.base === from) patchResearchAutoState(treeId, { held: { ...held, base: head } });
+            if (settledConflicts?.base === from) patchResearchAutoState(treeId, { settledConflicts: { ...settledConflicts, base: head } });
         } else {
             TreeManager.patchResearchLink(treeId, { sent: { ...link.sent!, replyHead: head } });
         }

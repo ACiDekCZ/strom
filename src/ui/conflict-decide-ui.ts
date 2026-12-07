@@ -68,6 +68,15 @@ function esc(text: string): string {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/**
+ * A decision that leaves the tree's data as they are: the app's value kept (spec 174 U4 §9, K1.5) — the research's
+ * commit of it is the tree's own. A child's parents (FAMC) are the tree's only after its version loads (the child in
+ * its family as the research wrote it); the research's value comes only with its version too.
+ */
+function decisionKeepsTree(c: Pick<ResearchConflict, 'fact'>, take: ResearchConflictTake): boolean {
+    return take === 'user' && c.fact !== 'FAMC';
+}
+
 function stateKey(conflictId: string): string {
     return `${DataManager.getCurrentTreeId() ?? ''}|${conflictId}`;
 }
@@ -428,7 +437,7 @@ export const conflictDecideMethods = uiModule({
         const values = this.researchConflictDecidedValues(c);
         const treeId = DataManager.getCurrentTreeId();
         this.setResearchConflictCardState(conflictId, { kind: 'busy', take });
-        const result = await this.postDecide('conflict', conflictId, { take });
+        const result = await this.postDecide('conflict', conflictId, { take }, { ownHead: decisionKeepsTree(c, take) });
         // Another tree opened meanwhile: its cards are not this one's; this one's card is open again.
         if (DataManager.getCurrentTreeId() !== treeId) {
             cardStates.delete(`${treeId ?? ''}|${conflictId}`);
@@ -570,11 +579,13 @@ export const conflictDecideMethods = uiModule({
      * Decided for the app's value: the research wrote it and moved on. The
      * tree as it was sent (or as loaded) and the new version overwriting
      * nothing here: that version is taken quietly, as after a written send
-     * (a backup first). Else nothing loads — it waits as any newer version.
+     * (a backup first). Else nothing loads — it waits as any newer version
+     * (or, its head taken as the tree's own, nothing newer is said).
      */
-    async researchConflictKeptLoad(head: string): Promise<void> {
+    async researchConflictKeptLoad(head: string, taken = false): Promise<void> {
         const ctx = this.researchSyncLink();
-        if (!ctx || !head || head === (ctx.link.head ?? '')) return;
+        // `taken`: the decision's head is the tree's own already (postDecide): its version still brings the record decided.
+        if (!ctx || !head || (!taken && head === (ctx.link.head ?? ''))) return;
         const { treeId, link } = ctx;
         const fps = this.researchSyncFingerprints(treeId, link);
         if (!fps.matchesBase && fps.current !== link.sent?.fingerprint) return;
@@ -592,13 +603,13 @@ export const conflictDecideMethods = uiModule({
      * or, when the card is not in sight, that it could not be decided with
      * "Show"), and the decided card folding into the decided row later.
      */
-    async researchConflictAfterAnswer(personId: PersonId, c: ResearchConflict, _take: ResearchConflictTake, result: DecideResult): Promise<void> {
+    async researchConflictAfterAnswer(personId: PersonId, c: ResearchConflict, take: ResearchConflictTake, result: DecideResult): Promise<void> {
         const id = researchConflictRef(c.id) ?? '';
         const k = strings.conflict;
         const state = this.researchConflictCardState(id);
         const values = state && 'values' in state ? state.values : this.researchConflictDecidedValues(c);
         if (state?.kind === 'kept') {
-            await this.researchConflictKeptLoad(result.ok ? result.head : '');
+            await this.researchConflictKeptLoad(result.ok ? result.head : '', result.ok && decisionKeepsTree(c, take));
             this.showToast(k.decidedToast(said(values.user)), 6000);
         } else if (state?.kind === 'taken') {
             if (await this.researchConflictTaken(personId, c, values) === 'quiet') this.showToast(k.decidedToast(said(values.research)), 6000);

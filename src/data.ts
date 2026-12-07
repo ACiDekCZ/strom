@@ -2447,6 +2447,15 @@ class DataManagerClass {
     }
 
     /**
+     * A write of the tree's own moved the research's head `from` to `to`
+     * without changing the tree's data (researchTakeOwnWriteHead): the undo
+     * history's states on `from` build on `to` too (UndoManager.rebaseHead).
+     */
+    rebaseUndoHead(treeId: TreeId, from: string, to: string): void {
+        UndoManager.rebaseHead(treeId, from, to);
+    }
+
+    /**
      * Restore the previous data snapshot. Returns the undone action's
      * description (for the toast), or null when there is nothing to undo.
      */

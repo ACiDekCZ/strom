@@ -88,6 +88,25 @@ describe('UndoManager', () => {
         expect(UndoManager.undo(emptyData())).toBeNull();
         expect(UndoManager.redo(emptyData())).toBeNull();
     });
+
+    it('rebaseHead: the states on the head a write of the tree\'s own left build on its new head, on both stacks; others stay', () => {
+        const on = (head: string, fingerprint = 'f1') => ({ head, fingerprint });
+        UndoManager.push({ data: emptyData(), description: 'older', base: on('aaaa1111', 'f0') });
+        UndoManager.push({ data: emptyData(), description: 'a', base: on('bbbb2222') });
+        UndoManager.push({ data: emptyData(), description: 'none', base: null });
+        UndoManager.push({ data: emptyData(), description: 'b', base: on('bbbb2222') });
+        // One step undone: the present state (on the head) goes to the redo stack.
+        UndoManager.undo(emptyData(), on('bbbb2222'));
+        // Another tree's history is not touched; nor by a head that is no change.
+        UndoManager.rebaseHead('other-tree' as TreeId, 'bbbb2222', 'cccc3333');
+        UndoManager.rebaseHead(TREE, 'bbbb2222', 'bbbb2222');
+        UndoManager.rebaseHead(TREE, 'bbbb2222', 'cccc3333');
+        expect(UndoManager.redo(emptyData(), on('cccc3333'))?.base).toEqual(on('cccc3333'));
+        expect(UndoManager.undo(emptyData(), on('cccc3333'))?.base).toEqual(on('cccc3333'));
+        expect(UndoManager.undo(emptyData(), on('cccc3333'))?.base).toBeNull();
+        expect(UndoManager.undo(emptyData(), on('cccc3333'))?.base).toEqual(on('cccc3333'));
+        expect(UndoManager.undo(emptyData(), on('cccc3333'))?.base).toEqual(on('aaaa1111', 'f0'));
+    });
 });
 
 describe('DataManager undo/redo', () => {

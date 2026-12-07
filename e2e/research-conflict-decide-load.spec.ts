@@ -57,16 +57,22 @@ test.describe('after deciding a conflict in the app', () => {
         expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'user' } }]);
     });
 
-    test('keep with the tree changed since: nothing loads, the ≠ and the count gone all the same; the card goes after 6 s', async ({ page }) => {
+    test('keep with the tree changed since: nothing loads, the decision\'s commit the tree\'s own (its head taken, only the edit to send, no newer version); the ≠ and the count gone; the card goes after 6 s', async ({ page }) => {
         const { decide, treeId } = await setup(page);
         await editJosef(page);
         await openKnows(page);
-        decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD }, then: { head: NEW_HEAD, janState: 'decided' } });
+        // As the research answers a decision: its commit and the head it was made on (spec 174 U4 §9, K1.5).
+        decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD, parent: HEAD }, then: { head: NEW_HEAD, janState: 'decided' } });
         await side(page, 'user').locator('.prc-choice').click();
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
         await expect(card(page, 'Jan').locator('.card-signal')).toHaveCount(0);
         expect(await page.evaluate(id => window.Strom.UI.researchOpenConflictTotal(id), treeId)).toBe(0);
-        expect(await linkHead(page, treeId)).toBe(HEAD);
+        // Nothing loaded over the edit (Josef's birthplace stays), yet the research's new head is the tree's.
+        await expect.poll(() => linkHead(page, treeId)).toBe(NEW_HEAD);
+        expect(await page.evaluate(() => window.Strom.DataManager.getAllPersons().find(p => p.firstName === 'Josef')!.birthPlace)).toBe('Praha');
+        await poll(page);
+        expect(await page.evaluate(() => window.Strom.UI.currentResearchSyncState().kind)).toBe('unsent');
+        await expect(card(page, 'Jan').locator('.card-signal')).toHaveCount(0);
         await page.clock.fastForward(6100);
         await expect(cardOf(page)).toHaveCount(0);
         await expect(page.locator('#person-research-modal .person-research-decided')).toHaveCount(0);
@@ -231,9 +237,12 @@ test.describe('after deciding a conflict in the app', () => {
         }, { id: treeId, head: HEAD });
         expect(await page.evaluate(id => window.Strom.UI.researchHeld(id)?.head, treeId)).toBe('aaaa1111bbbb');
         await openKnows(page);
-        decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD }, then: { head: NEW_HEAD, janState: 'decided' } });
+        // As the research answers a decision (its commit's head and parent): the head taken as the tree's own, the held
+        // conflicts still read again — from the new head.
+        decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: NEW_HEAD, parent: HEAD }, then: { head: NEW_HEAD, janState: 'decided' } });
         await side(page, 'user').locator('.prc-choice').click();
         await expect(cardOf(page)).toHaveAttribute('data-state', 'kept');
+        await expect.poll(() => linkHead(page, treeId)).toBe(NEW_HEAD);
         await expect.poll(() => page.evaluate(id => window.Strom.UI.researchHeld(id)?.head, treeId)).toBe(NEW_HEAD);
         await expect(card(page, 'Jan').locator('.card-signal')).toHaveCount(0);
         // Folded: the decided row, as the version read says it.
