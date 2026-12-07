@@ -42,7 +42,7 @@ export function waitingTodoCount(items: readonly LiveWaiting[]): number {
 export function waitingSection(w: LiveWaiting): WaitingSection {
     if (w.section) return w.section;
     return w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'permission' || w.kind === 'place' || w.kind === 'takeover' || w.kind === 'check' || w.kind === 'hypothesis'
-        || w.kind === 'import' ? 'decide' : 'other';
+        || w.kind === 'import' || w.kind === 'conflict' ? 'decide' : 'other';
 }
 
 /** The research's order; `order` only settles what a filter left (the list comes sorted). */

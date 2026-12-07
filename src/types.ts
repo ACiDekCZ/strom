@@ -1201,13 +1201,25 @@ export interface ResearchConflictValue {
      * value stays shown, its source as retracted.
      */
     retracted?: string[];
+    /**
+     * A child's parents on this side (FAMC, spec 174 U4: GEDCOM 3 _STROM_FAM
+     * @F…@ and 3 _STROM_PARENT @P…@ under the side): the family by the
+     * research's id ("F0003"; none: a pair the research would make anew) and
+     * the parents by their research numbers ("P0012"; a parent not in the
+     * file is not named — an unknown one).
+     */
+    parents?: { family?: string; persons: string[] };
+    /** What this side does to the person (PERSON, GEDCOM 3 _STROM_EFFECT): keeps them in the tree, or removes them. */
+    effect?: 'keep' | 'remove';
+    /** The removing side's earlier send that removed the person (PERSON, GEDCOM 3 _STROM_SENT, "I0042"). */
+    sent?: string;
 }
 
 /** Sources that disagree about one fact. */
 export interface ResearchConflict {
     /** The research's id ("X0007"). */
     id: string;
-    /** The fact: a GEDCOM event tag (BIRT, DEAT, CHR …), NAME, a title of the name (NPFX before it, NSFX after it) or SEX; EVEN when the research does not know which. */
+    /** The fact: a GEDCOM event tag (BIRT, DEAT, CHR …), NAME, a title of the name (NPFX before it, NSFX after it), SEX, a child's parents (FAMC) or a person removed on one side (PERSON); EVEN when the research does not know which. */
     fact: string;
     /** The question in words ("Year of Jan's birth"). */
     title?: string;
@@ -1231,6 +1243,8 @@ export interface ResearchConflict {
      * "to review". Open or decided alike; its state stays (spec 117 §8).
      */
     review?: string;
+    /** The child a conflict of its parents (FAMC) is about, by its research number (GEDCOM 2 _STROM_CHILD @P…@). */
+    child?: string;
 }
 
 /** A question the research works with ("Father: Václav, or Jan?"). */

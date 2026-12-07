@@ -96,12 +96,16 @@ export interface ConflictCardInput {
 
 /** What a decidable conflict's card shows, from its state, how it is decided here and the field's value. */
 export function conflictCardView(input: ConflictCardInput): ConflictCardView {
-    const { mode, sendFirst } = input;
+    const { sendFirst } = input;
+    // Decided in the app (sealed as paired here, or through a device's gateway); not paired yet: the research's link
+    // as an older research's (the pairing itself comes with the card's UI, spec 174 U4).
+    const direct = input.mode === 'here' || input.mode === 'device';
+    const mode = direct ? 'direct' : input.mode === 'pair' ? 'link' : input.mode;
     const state = input.state ?? null;
     const links = input.links && mode !== 'none';
     const base: ConflictCardView = {
         row: 'open', tag: 'open', body: 'sides', notice: null,
-        choices: mode === 'bridge' ? 'buttons' : mode === 'link' ? 'links' : 'none',
+        choices: direct ? 'buttons' : mode === 'link' ? 'links' : 'none',
         disabled: false, busyTake: null, notes: mode !== 'none', linkNote: mode === 'link',
         researchLinks: links, agent: links && !input.noAgent, unsent: false,
     };
@@ -132,7 +136,7 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
     if (sendFirst) {
         return { ...base, row: 'sendFirst', notice: { tone: 'warn', text: 'sendFirst', action: 'send' }, disabled: true, notes: false, linkNote: false, unsent: true };
     }
-    if (state?.kind === 'error' && mode === 'bridge') {
+    if (state?.kind === 'error' && direct) {
         const text: ConflictNoticeText = state.error === 'busy' ? 'errBusy' : state.error === 'locked' ? 'errLocked' : 'errNet';
         return { ...base, row: 'error', notice: { tone: 'error', text, action: 'retry' } };
     }

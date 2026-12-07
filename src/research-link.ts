@@ -3569,7 +3569,15 @@ export interface LiveWaiting {
      * person; it asks whether they came from a family tree (import, merge). Its id `W-S-I…`, its send in `importAsk`.
      * The rest only from a research with `waiting.groups` in its features (see below).
      */
-    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | WaitingTaskKind;
+    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'conflict' | WaitingTaskKind;
+    /**
+     * 'conflict' (spec 174 U4, a research with `waiting.groups`): an open conflict the person decides, its id the
+     * conflict's ("X0007"), `person` the one it is about (a child's parents: the child; a couple's fact: its first
+     * partner). `conflict` says what the research told of it: decidable by side here (`take`), the fact ("value" for
+     * a fact's value; NAME, SEX, NPFX, NSFX, FAMC, PERSON) and, for a person removed on one side, what each side does
+     * to them. Absent: decided in the research's terminal only.
+     */
+    conflict?: WaitingConflict;
     /** 'import': the send it asks about (its input, day, how many people it added, up to 3 of them). */
     importAsk?: WaitingImportAsk;
     /**
@@ -3652,6 +3660,15 @@ export interface LiveWaiting {
     gain?: WaitingGain;
     /** The task can go back to the agent from the app (spec 089; only with `waiting.retry`, only at a task). */
     retry?: WaitingRetry;
+}
+
+/** What a waiting conflict says of itself (`kind: conflict`, spec 174 U4). */
+export interface WaitingConflict {
+    take: true;
+    /** NAME, SEX, NPFX, NSFX, FAMC, PERSON, or "value" (a fact's value). */
+    fact: string;
+    /** PERSON: what each side does to the person. */
+    sides?: { user: 'keep' | 'remove'; research: 'keep' | 'remove' };
 }
 
 /** `/status.features`: a waiting task can go back to the agent from the app (`retry` of its item, `{do: "retry"}`; spec 089). */
@@ -3854,7 +3871,7 @@ export interface WaitingInbox {
 }
 /** Each kind's chip. */
 const KIND_SECTION: Record<string, WaitingSection> = {
-    story: 'decide', permission: 'decide', place: 'decide', branch: 'decide', hypothesis: 'decide', takeover: 'decide', check: 'decide',
+    story: 'decide', permission: 'decide', place: 'decide', branch: 'decide', hypothesis: 'decide', conflict: 'decide', takeover: 'decide', check: 'decide',
     import: 'decide', images: 'images', letter: 'letter', family: 'family', web: 'web', other: 'other',
 };
 
@@ -6004,16 +6021,20 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
         const branch = branches && r.kind === 'branch' ? researchBranchRef(r.branch) : null;
         // A hypothesis to decide (spec 074, V13): it names the hypothesis by its id; without a valid one it is "other".
         const hypo = groups && !story && !host && r.kind === 'hypothesis' ? researchHypothesisRef(r.id) : null;
-        const kind: LiveWaiting['kind'] = story ? 'story' : houseStory ? 'houseStory' : host ? 'permission' : placeQ ? 'place' : branch ? 'branch' : hypo ? 'hypothesis' : task ?? undefined;
-        const personIds = !story && !houseStory && !host && !placeQ && !branch && !hypo ? waitingPersonIds(Array.isArray(r.persons) ? r.persons : r.personIds) : null;
+        // A conflict to decide (spec 174 U4): it names the conflict by its id; without a valid one it is "other".
+        const conflict = groups && !story && !host && r.kind === 'conflict' ? researchConflictRef(r.id) : null;
+        const kind: LiveWaiting['kind'] = story ? 'story' : houseStory ? 'houseStory' : host ? 'permission' : placeQ ? 'place' : branch ? 'branch' : hypo ? 'hypothesis'
+            : conflict ? 'conflict' : task ?? undefined;
+        const personIds = !story && !houseStory && !host && !placeQ && !branch && !hypo && !conflict ? waitingPersonIds(Array.isArray(r.persons) ? r.persons : r.personIds) : null;
         out.push({
             id: host ? `permission:${host}` : cleanText(r.id, 40), what, on: cleanText(r.on, MAX_WAITING_ON), at: cleanText(r.at ?? r.since, 40),
             ...(person ? { person } : {}), ...(research ? { research } : {}), ...(personIds ? { personIds } : {}),
             ...(story ? { kind: 'story' as const } : {}), ...(partner && partner !== person ? { partner } : {}),
             ...(houseStory ? { kind: 'houseStory' as const, house: houseStory } : {}),
             ...(host ? { kind: 'permission' as const, host } : {}),
-            ...(task && !placeQ && !branch && !hypo ? { kind: task } : {}),
+            ...(task && !placeQ && !branch && !hypo && !conflict ? { kind: task } : {}),
             ...(hypo ? { kind: 'hypothesis' as const, ...waitingHypothesisFields(r) } : {}),
+            ...(conflict ? { kind: 'conflict' as const, ...waitingConflictFields(r) } : {}),
             ...(placeQ ?? {}),
             ...(branch ? { kind: 'branch' as const, branch, tasks: asCount(r.tasks) ?? 0, persons: asCount(r.persons ?? r.newPersons) ?? 0 } : {}),
             ...(groups ? waitingGroupFields(r, kind) : {}),
@@ -6102,6 +6123,24 @@ function waitingHypothesisFields(r: Record<string, unknown>): Partial<LiveWaitin
     if (typeof r.proposal === 'string' && (r.proposal === 'none' || /^[A-Z]{1,3}$/.test(r.proposal))) out.proposal = r.proposal;
     if (r.pick === true) out.pick = true;
     return out;
+}
+
+const WAITING_CONFLICT_FACTS: readonly string[] = ['value', 'NAME', 'SEX', 'NPFX', 'NSFX', 'FAMC', 'PERSON'];
+const sideEffectOf = (v: unknown): 'keep' | 'remove' | null => v === 'keep' || v === 'remove' ? v : null;
+
+/**
+ * A conflict item's own fields (spec 174 U4): decidable by side (`take: true`) with a fact the app knows; for PERSON
+ * the sides' effects, only when one keeps and the other removes. Anything else: none (decided in the terminal).
+ */
+export function waitingConflictFields(r: Record<string, unknown>): Partial<LiveWaiting> {
+    if (r.take !== true || typeof r.fact !== 'string' || !WAITING_CONFLICT_FACTS.includes(r.fact)) return {};
+    const s = asRecord(r.sides);
+    const user = sideEffectOf(s?.user);
+    const research = sideEffectOf(s?.research);
+    const sides = r.fact === 'PERSON' && user && research && user !== research ? { user, research } : null;
+    // A person removed on one side is told only with what each side does to them.
+    if (r.fact === 'PERSON' && !sides) return {};
+    return { conflict: { take: true, fact: r.fact, ...(sides ? { sides } : {}) } };
 }
 
 /** Most queue items taken from the status. */

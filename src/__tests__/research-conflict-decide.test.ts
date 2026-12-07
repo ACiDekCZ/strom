@@ -3,8 +3,9 @@
  * says about it (2 _STROM_TAKE Y, 3 _STROM_SIDE user|research, 3 _STROM_RAW
  * M|F|U under a SEX conflict's values; `take: true` in the bridge's JSON),
  * kept where conflicts are kept, when the app offers the choice
- * (canDecideInApp), how (conflictDecideMode), the shared request to the
- * bridge (postBridgeDecide) and the link with a side. Invented data only.
+ * (canDecideInApp), how (decideMode), the shared request (postDecide — here
+ * through a device's gateway; sealed as the app paired here:
+ * research-decide-here.test.ts) and the link with a side. Invented data only.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -15,8 +16,8 @@ import { sanitizeSyncReply, researchSchemeUrl } from '../research-link.js';
 import { researchAutoState, patchResearchAutoState } from '../research-device.js';
 import { heldConflicts } from '../research-sync.js';
 import {
-    canDecideInApp, conflictDecideMode, conflictFromEdit, conflictFactDecidable, conflictSides, decideReply, decideRequestBody,
-    postBridgeDecide, CONFLICT_DECIDE_FEATURE, DecideResult,
+    canDecideInApp, decideMode, conflictFromEdit, conflictFactDecidable, conflictSides, decideReply, decideRequestBody,
+    postDecide, decideTarget, DecideModeEnv, DecideResult, DecideTarget, DECIDE_HERE_FEATURE, DECIDE_PARENTS_FEATURE, DECIDE_PERSON_FEATURE,
 } from '../research-decide.js';
 import { Person, ResearchConflict, StromData } from '../types.js';
 
@@ -280,8 +281,8 @@ describe('canDecideInApp: when the app offers to keep or take a value', () => {
         }
     });
 
-    it('never the parents (FAMC), EVEN (also "not known which"), nor anything else', () => {
-        for (const fact of ['FAMC', 'FAMS', 'EVEN', 'NOTE', 'SOUR', 'fact.detail', 'fact.part', '']) {
+    it('without their features never the parents (FAMC) nor a person removed (PERSON); never FAMS, EVEN (also "not known which"), nor anything else', () => {
+        for (const fact of ['FAMC', 'PERSON', 'FAMS', 'HUSB', 'WIFE', 'EVEN', 'NOTE', 'SOUR', 'fact.detail', 'fact.part', '']) {
             expect(canDecideInApp(withFact(fact), person), fact).toBe(false);
             expect(conflictFactDecidable(fact)).toBe(false);
         }
@@ -315,22 +316,58 @@ describe('canDecideInApp: when the app offers to keep or take a value', () => {
     });
 });
 
-describe('conflictDecideMode: the bridge, a link, or not on this device', () => {
-    it('the bridge answers and says conflict.decide: through it (links or not)', () => {
-        expect(conflictDecideMode({ bridge: { features: ['sync.since', CONFLICT_DECIDE_FEATURE] }, linkAvailable: true })).toBe('bridge');
-        expect(conflictDecideMode({ bridge: { features: [CONFLICT_DECIDE_FEATURE] }, linkAvailable: false })).toBe('bridge');
+describe('decideMode: sealed here, pair first, a device, a link, or not on this device', () => {
+    const env = (over: Partial<DecideModeEnv>): DecideModeEnv => ({
+        features: null, paired: false, device: false, deviceAllows: false, linkAvailable: false, ...over,
+    });
+    const HERE = ['sync.since', DECIDE_HERE_FEATURE];
+
+    it('the bridge pairs the app here (decide.here): paired — here, else pair (links or not)', () => {
+        for (const linkAvailable of [true, false]) {
+            expect(decideMode(env({ features: HERE, paired: true, linkAvailable }))).toBe('here');
+            expect(decideMode(env({ features: HERE, paired: false, linkAvailable }))).toBe('pair');
+        }
     });
 
-    it('a bridge without it (an older research), or none answering, with links: the link', () => {
-        expect(conflictDecideMode({ bridge: { features: ['sync.since', 'hypothesis.links'] }, linkAvailable: true })).toBe('link');
-        expect(conflictDecideMode({ bridge: { features: null }, linkAvailable: true })).toBe('link');
-        expect(conflictDecideMode({ bridge: null, linkAvailable: true })).toBe('link');
+    it('an older research (no decide.here) or none answering: the link where it is taken, else none — a pairing kept changes nothing', () => {
+        for (const paired of [true, false]) {
+            for (const features of [['sync.since', 'hypothesis.links', 'conflict.decide'], [], null, undefined]) {
+                expect(decideMode(env({ features, paired, linkAvailable: true }))).toBe('link');
+                expect(decideMode(env({ features, paired, linkAvailable: false }))).toBe('none');
+            }
+        }
     });
 
-    it('neither (a phone, a tablet, a browser away from the research): none', () => {
-        expect(conflictDecideMode({ bridge: null, linkAvailable: false })).toBe('none');
-        expect(conflictDecideMode({ bridge: undefined, linkAvailable: false })).toBe('none');
-        expect(conflictDecideMode({ bridge: { features: ['sync.since'] }, linkAvailable: false })).toBe('none');
+    it('a device of the home network: its gateway when announced, else none — never a link, never a pairing here', () => {
+        for (const features of [HERE, null]) {
+            for (const paired of [true, false]) {
+                for (const linkAvailable of [true, false]) {
+                    expect(decideMode(env({ device: true, deviceAllows: true, features, paired, linkAvailable }))).toBe('device');
+                    expect(decideMode(env({ device: true, deviceAllows: false, features, paired, linkAvailable }))).toBe('none');
+                }
+            }
+        }
+    });
+
+    it('the target: here and device only; pair, link and none decide nothing in the app', () => {
+        expect(decideTarget('here', 'http://b/t', 'R1')).toEqual({ mode: 'here', base: 'http://b/t', researchId: 'R1' });
+        expect(decideTarget('here', 'http://b/t', '')).toBeNull();
+        expect(decideTarget('device', 'http://g/t', null)).toEqual({ mode: 'device', base: 'http://g/t' });
+        expect(decideTarget('device', 'http://g/t', null, ['conflict.decide', 'decide.bulk'])).toEqual({ mode: 'device', base: 'http://g/t', bulk: true });
+        for (const mode of ['pair', 'link', 'none'] as const) expect(decideTarget(mode, 'http://b/t', 'R1')).toBeNull();
+        expect(decideTarget('here', null, 'R1')).toBeNull();
+    });
+
+    it('the facts by the features: FAMC with decide.parents, PERSON with decide.person; FAMS, HUSB, WIFE never', () => {
+        const all = [DECIDE_PARENTS_FEATURE, DECIDE_PERSON_FEATURE, DECIDE_HERE_FEATURE];
+        expect(conflictFactDecidable('FAMC', [DECIDE_PARENTS_FEATURE])).toBe(true);
+        expect(conflictFactDecidable('famc ', [DECIDE_PARENTS_FEATURE])).toBe(true);
+        expect(conflictFactDecidable('FAMC', [DECIDE_PERSON_FEATURE])).toBe(false);
+        expect(conflictFactDecidable('PERSON', [DECIDE_PERSON_FEATURE])).toBe(true);
+        expect(conflictFactDecidable('PERSON', [DECIDE_PARENTS_FEATURE])).toBe(false);
+        expect(conflictFactDecidable('FAMC', null)).toBe(false);
+        for (const fact of ['FAMS', 'HUSB', 'WIFE', 'EVEN']) expect(conflictFactDecidable(fact, all), fact).toBe(false);
+        expect(conflictFactDecidable('BIRT', [])).toBe(true);
     });
 });
 
@@ -357,8 +394,9 @@ describe('the link into the research with a side', () => {
     });
 });
 
-describe('postBridgeDecide: the shared request and its answers', () => {
+describe('postDecide through a device\'s gateway: the request and its answers', () => {
     const BASE = 'http://127.0.0.1:47321/tok123';
+    const DEV: DecideTarget = { mode: 'device', base: BASE };
     let calls: { url: string; init: RequestInit }[] = [];
     const answer = (status: number, body: unknown) => {
         calls = [];
@@ -369,116 +407,116 @@ describe('postBridgeDecide: the shared request and its answers', () => {
     };
     afterEach(() => vi.unstubAllGlobals());
 
-    it('sends {"do":"decide","take":…} to <token>/conflict/<X…>, a simple request without cookies, with the app\'s version', async () => {
-        answer(200, { decided: 'X0007', take: 'user', head: 'a'.repeat(40), written: 'E0102 BIRT 1852', person: 'P0012' });
-        const r = await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' });
+    it('sends {"take":…} to <base>/device/conflict/<X…>, a simple request without cookies, with the app\'s version', async () => {
+        answer(200, { decided: 'X0007', take: 'user', head: 'a'.repeat(40), written: 'E0102 BIRT 1852', person: 'P0012', parent: '' });
+        const r = await postDecide(DEV, 'conflict', 'X0007', { take: 'user' });
         expect(calls).toHaveLength(1);
-        expect(calls[0].url).toMatch(/^http:\/\/127\.0\.0\.1:47321\/tok123\/conflict\/X0007\?app=/);
+        expect(calls[0].url).toMatch(/^http:\/\/127\.0\.0\.1:47321\/tok123\/device\/conflict\/X0007\?app=/);
         expect(calls[0].init).toMatchObject({ method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store' });
         expect((calls[0].init.headers as Record<string, string>)['Content-Type']).toMatch(/^text\/plain/);
-        expect(JSON.parse(calls[0].init.body as string)).toEqual({ do: 'decide', take: 'user' });
-        expect(r).toEqual({ ok: true, decided: 'X0007', take: 'user', head: 'a'.repeat(40), written: 'E0102 BIRT 1852', person: 'P0012' });
+        expect(JSON.parse(calls[0].init.body as string)).toEqual({ take: 'user' });
+        expect(r).toEqual({ ok: true, decided: 'X0007', take: 'user', head: 'a'.repeat(40), written: 'E0102 BIRT 1852', person: 'P0012', parent: '' });
     });
 
     it('a device of the home network (spec 094 §2.7): <base>/device/conflict/<X> with {take, reasoning}; 409 conflict.gone reads as decided elsewhere', async () => {
         answer(200, { decided: 'X0007', take: 'research', head: 'a'.repeat(40) });
-        const r = await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'research', note: 'Matrika' }, { device: true });
+        const r = await postDecide(DEV, 'conflict', 'X0007', { take: 'research', reasoning: 'Matrika' });
         expect(calls[0].url).toMatch(/^http:\/\/127\.0\.0\.1:47321\/tok123\/device\/conflict\/X0007\?app=/);
         expect(JSON.parse(calls[0].init.body as string)).toEqual({ take: 'research', reasoning: 'Matrika' });
         expect(r).toMatchObject({ ok: true, decided: 'X0007', take: 'research' });
         answer(409, { code: 'conflict.gone' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }, { device: true }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toMatchObject({ ok: false, code: 'conflict.decided', status: 409 });
         answer(200, { decided: 'H0031', variant: 'B', head: 'a'.repeat(40) });
-        await postBridgeDecide(BASE, 'hypothesis', 'H0031', { do: 'decide', variant: 'B' }, { device: true });
+        await postDecide(DEV, 'hypothesis', 'H0031', { variant: 'B' });
         expect(calls[0].url).toMatch(/\/tok123\/device\/hypothesis\/H0031\?app=/);
         expect(JSON.parse(calls[0].init.body as string)).toEqual({ variant: 'B' });
     });
 
     it('200 of a couple\'s conflict: the family', async () => {
         answer(200, { decided: 'X0009', take: 'research', head: 'b'.repeat(40), written: 'F0003 MARR', family: 'F0003' });
-        const r = await postBridgeDecide(BASE, 'conflict', 'X0009', { do: 'decide', take: 'research' });
-        expect(r).toEqual({ ok: true, decided: 'X0009', take: 'research', head: 'b'.repeat(40), written: 'F0003 MARR', family: 'F0003' });
+        const r = await postDecide(DEV, 'conflict', 'X0009', { take: 'research' });
+        expect(r).toEqual({ ok: true, decided: 'X0009', take: 'research', head: 'b'.repeat(40), parent: '', written: 'F0003 MARR', family: 'F0003' });
     });
 
     it('200 with both, with nothing but the id, with garbage beside it', async () => {
         answer(200, { decided: 'X0009', take: 'user', head: 'c'.repeat(40), written: '', person: 'P0002', family: 'F0001' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0009', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0009', { take: 'user' }))
             .toMatchObject({ ok: true, person: 'P0002', family: 'F0001' });
         answer(200, {});
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0009', { do: 'decide', take: 'user' }))
-            .toEqual({ ok: true, decided: 'X0009', head: '', written: '' });
+        expect(await postDecide(DEV, 'conflict', 'X0009', { take: 'user' }))
+            .toEqual({ ok: true, decided: 'X0009', head: '', parent: '', written: '' });
         answer(200, { decided: 'X0009', take: 'both', head: 'not a head', person: 'Jan', family: 'X1' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0009', { do: 'decide', take: 'user' }))
-            .toEqual({ ok: true, decided: 'X0009', head: '', written: '' });
+        expect(await postDecide(DEV, 'conflict', 'X0009', { take: 'user' }))
+            .toEqual({ ok: true, decided: 'X0009', head: '', parent: '', written: '' });
     });
 
     it('200 naming another conflict, or no JSON: unknown, never taken for decided', async () => {
         answer(200, { decided: 'X0010', take: 'user' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0009', { do: 'decide', take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 200 });
+        expect(await postDecide(DEV, 'conflict', 'X0009', { take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 200 });
         answer(200, undefined);
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0009', { do: 'decide', take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 200 });
+        expect(await postDecide(DEV, 'conflict', 'X0009', { take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 200 });
     });
 
     it('404 conflict.none', async () => {
         answer(404, { error: 'žádný rozpor X0007', code: 'conflict.none', text: 'no conflict X0007' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toEqual({ ok: false, code: 'conflict.none', status: 404, reason: 'no conflict X0007' });
     });
 
     it('404 without the code (an older bridge without the route): unknown, not "gone"', async () => {
         answer(404, { error: 'not found' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 404 });
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 404 });
         answer(404, undefined);
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 404 });
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' })).toMatchObject({ ok: false, code: 'unknown', status: 404 });
     });
 
     it('409 conflict.decided with the decision made elsewhere', async () => {
         answer(409, { error: 'už rozhodnuto', code: 'conflict.decided', text: 'decided already', resolution: '12. 3. 1851 (S0001)', take: 'research' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toEqual({ ok: false, code: 'conflict.decided', status: 409, resolution: '12. 3. 1851 (S0001)', take: 'research', reason: 'decided already' });
         // the resolution among the params, no side said
         answer(409, { code: 'conflict.decided', params: { resolution: '1852' } });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toEqual({ ok: false, code: 'conflict.decided', status: 409, resolution: '1852', reason: '' });
     });
 
     it('422 conflict.no-edit', async () => {
         answer(422, { code: 'conflict.no-edit', text: 'not made by an edit' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toEqual({ ok: false, code: 'conflict.no-edit', status: 422, reason: 'not made by an edit' });
         answer(422, { code: 'something.else' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' })).toMatchObject({ code: 'unknown', status: 422 });
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' })).toMatchObject({ code: 'unknown', status: 422 });
     });
 
     it('409 busy (a send being written), and the research busy (503): busy', async () => {
         answer(409, { code: 'busy', text: 'a send is being written' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toEqual({ ok: false, code: 'busy', status: 409, reason: 'a send is being written' });
         answer(503, { code: 'research.busy', retry: 30 });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' })).toMatchObject({ ok: false, code: 'busy', status: 503 });
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' })).toMatchObject({ ok: false, code: 'busy', status: 503 });
     });
 
     it('423 locked', async () => {
         answer(423, { code: 'locked', text: 'held by another session' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'research' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'research' }))
             .toEqual({ ok: false, code: 'locked', status: 423, reason: 'held by another session' });
     });
 
     it('any other answer: unknown', async () => {
         answer(500, { error: 'boom' });
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toEqual({ ok: false, code: 'unknown', status: 500, reason: 'boom' });
     });
 
     it('no answer (not running, refused, not in time): network, never a throw', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }))
             .toEqual({ ok: false, code: 'network', status: 0, reason: '' });
         vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
             init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
         })));
-        expect(await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' }, { timeoutMs: 20 }))
+        expect(await postDecide(DEV, 'conflict', 'X0007', { take: 'user' }, { timeoutMs: 20 }))
             .toEqual({ ok: false, code: 'network', status: 0, reason: '' });
     });
 
@@ -486,8 +524,8 @@ describe('postBridgeDecide: the shared request and its answers', () => {
         let release: (r: Response) => void = () => {};
         const fetchMock = vi.fn(() => new Promise<Response>(resolve => { release = resolve; }));
         vi.stubGlobal('fetch', fetchMock);
-        const first = postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' });
-        const second = postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' });
+        const first = postDecide(DEV, 'conflict', 'X0007', { take: 'user' });
+        const second = postDecide(DEV, 'conflict', 'X0007', { take: 'user' });
         expect(second).toBe(first);
         expect(fetchMock).toHaveBeenCalledTimes(1);
         release(new Response(JSON.stringify({ decided: 'X0007', take: 'user' }), { status: 200 }));
@@ -495,47 +533,47 @@ describe('postBridgeDecide: the shared request and its answers', () => {
         expect(a).toEqual(b);
         // done: a new ask goes again
         answer(409, { code: 'conflict.decided', resolution: '1852' });
-        await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user' });
+        await postDecide(DEV, 'conflict', 'X0007', { take: 'user' });
         expect(calls).toHaveLength(1);
     });
 
-    it('a note goes trimmed and cut to 200 characters; an empty one not at all', async () => {
+    it('a reason goes trimmed and cut to 200 characters; an empty one not at all', async () => {
         answer(200, { decided: 'X0007', take: 'user' });
-        await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user', note: `  ${'x'.repeat(250)}  ` });
-        expect(JSON.parse(calls[0].init.body as string)).toEqual({ do: 'decide', take: 'user', note: 'x'.repeat(200) });
+        await postDecide(DEV, 'conflict', 'X0007', { take: 'user', reasoning: `  ${'x'.repeat(250)}  ` });
+        expect(JSON.parse(calls[0].init.body as string)).toEqual({ take: 'user', reasoning: 'x'.repeat(200) });
         answer(200, { decided: 'X0007', take: 'user' });
-        await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'user', note: '   ' });
-        expect(JSON.parse(calls[0].init.body as string)).toEqual({ do: 'decide', take: 'user' });
+        await postDecide(DEV, 'conflict', 'X0007', { take: 'user', reasoning: '   ' });
+        expect(JSON.parse(calls[0].init.body as string)).toEqual({ take: 'user' });
     });
 
     it('an id or a body the research does not take: nothing sent, invalid', async () => {
         answer(200, {});
         const bad: DecideResult[] = [
-            await postBridgeDecide(BASE, 'conflict', 'H0001', { do: 'decide', take: 'user' }),
-            await postBridgeDecide(BASE, 'conflict', 'X0007/../sync', { do: 'decide', take: 'user' }),
-            await postBridgeDecide(BASE, 'conflict', ' X0007', { do: 'decide', take: 'user' }),
-            await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'decide', take: 'both' as never }),
-            await postBridgeDecide(BASE, 'conflict', 'X0007', { do: 'reopen' as never, take: 'user' }),
-            await postBridgeDecide(BASE, 'hypothesis', 'H0022', { do: 'decide', variant: 'b' }),
+            await postDecide(DEV, 'conflict', 'H0001', { take: 'user' }),
+            await postDecide(DEV, 'conflict', 'X0007/../sync', { take: 'user' }),
+            await postDecide(DEV, 'conflict', ' X0007', { take: 'user' }),
+            await postDecide(DEV, 'conflict', 'X0007', { take: 'both' as never }),
+            await postDecide(DEV, 'conflict', 'X0007', { take: 'user', confirm: 'stays' as never }),
+            await postDecide(DEV, 'hypothesis', 'H0022', { variant: 'b' }),
         ];
         for (const r of bad) expect(r).toEqual({ ok: false, code: 'invalid', status: 0, reason: '' });
         expect(calls).toHaveLength(0);
     });
 
-    it('a hypothesis (later): {"do":"decide","variant":…} to <token>/hypothesis/<H…>, its own codes', async () => {
+    it('a hypothesis: {"variant":…} to <base>/device/hypothesis/<H…>, its own codes', async () => {
         answer(200, { decided: 'H0022', variant: 'B', head: 'd'.repeat(40), written: 'P0010 FAMC F0042' });
-        expect(await postBridgeDecide(BASE, 'hypothesis', 'H0022', { do: 'decide', variant: 'B' }))
-            .toEqual({ ok: true, decided: 'H0022', variant: 'B', head: 'd'.repeat(40), written: 'P0010 FAMC F0042' });
-        expect(calls[0].url).toMatch(/\/tok123\/hypothesis\/H0022\?app=/);
-        expect(JSON.parse(calls[0].init.body as string)).toEqual({ do: 'decide', variant: 'B' });
+        expect(await postDecide(DEV, 'hypothesis', 'H0022', { variant: 'B' }))
+            .toEqual({ ok: true, decided: 'H0022', variant: 'B', head: 'd'.repeat(40), parent: '', written: 'P0010 FAMC F0042' });
+        expect(calls[0].url).toMatch(/\/tok123\/device\/hypothesis\/H0022\?app=/);
+        expect(JSON.parse(calls[0].init.body as string)).toEqual({ variant: 'B' });
         answer(409, { code: 'hypothesis.decided', resolution: 'A', variant: 'A' });
-        expect(await postBridgeDecide(BASE, 'hypothesis', 'H0022', { do: 'decide', variant: 'B' }))
-            .toEqual({ ok: false, code: 'hypothesis.decided', status: 409, resolution: 'A', variant: 'A', reason: '' });
+        expect(await postDecide(DEV, 'hypothesis', 'H0022', { variant: 'B' }))
+            .toEqual({ ok: false, code: 'hypothesis.decided', status: 409, variant: 'A', reason: '' });
         answer(404, { code: 'hypothesis.none' });
-        expect(await postBridgeDecide(BASE, 'hypothesis', 'H0022', { do: 'decide', variant: 'B' })).toMatchObject({ code: 'hypothesis.none' });
+        expect(await postDecide(DEV, 'hypothesis', 'H0022', { variant: 'B' })).toMatchObject({ code: 'hypothesis.none' });
         // a conflict's code is no hypothesis's
         answer(404, { code: 'conflict.none' });
-        expect(await postBridgeDecide(BASE, 'hypothesis', 'H0022', { do: 'decide', variant: 'B' })).toMatchObject({ code: 'unknown' });
+        expect(await postDecide(DEV, 'hypothesis', 'H0022', { variant: 'B' })).toMatchObject({ code: 'unknown' });
     });
 });
 
@@ -546,7 +584,7 @@ describe('decideReply / decideRequestBody directly', () => {
     });
 
     it('the body of a conflict carries no variant, of a hypothesis no side', () => {
-        expect(decideRequestBody('conflict', { do: 'decide', take: 'user', variant: 'B' } as never)).toEqual({ do: 'decide', take: 'user' });
-        expect(decideRequestBody('hypothesis', { do: 'decide', variant: 'B', take: 'user' } as never)).toEqual({ do: 'decide', variant: 'B' });
+        expect(decideRequestBody('conflict', { take: 'user', variant: 'B' } as never)).toEqual({ take: 'user' });
+        expect(decideRequestBody('hypothesis', { variant: 'B', take: 'user' } as never)).toEqual({ variant: 'B' });
     });
 });

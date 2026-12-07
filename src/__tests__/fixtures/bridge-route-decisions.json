@@ -223,6 +223,10 @@
   {"method": "GET", "route": "tasks/<task>/changes", "device": "device"},
   {"method": "GET", "route": "tasks/<task>/undo", "device": "device"},
   {"method": "POST", "route": "tasks/<task>/undo", "body": {"confirm": true}, "device": "computer"},
-  {"method": "POST", "route": "runs/stop", "body": {"finish": true}, "device": "device"}
+  {"method": "POST", "route": "runs/stop", "body": {"finish": true}, "device": "device"},
+  {"method": "GET", "route": "device/here", "device": "computer"},
+  {"method": "POST", "route": "device/here", "body": {}, "device": "computer"},
+  {"method": "POST", "route": "device/here/pair", "body": {}, "device": "computer"},
+  {"method": "DELETE", "route": "device/here/<device>", "device": "computer"}
  ]
 }

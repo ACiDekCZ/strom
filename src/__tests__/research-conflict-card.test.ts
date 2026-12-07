@@ -15,7 +15,7 @@ import { Partnership, Person, PersonId, StromData } from '../types.js';
 
 const values: ConflictDecidedValues = { user: '1852', research: '12. 3. 1851', source: 'Křestní matrika Lipno' };
 const view = (over: Partial<ConflictCardInput> = {}) =>
-    conflictCardView({ mode: 'bridge', state: null, sendFirst: false, links: true, noAgent: false, ...over });
+    conflictCardView({ mode: 'here', state: null, sendFirst: false, links: true, noAgent: false, ...over });
 
 describe('the card of a decidable conflict: its states (DEV §3)', () => {
     it('open: the sides, both choices on, their sentences, the links under the line with the agent', () => {
@@ -74,9 +74,18 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
             notice: { tone: 'info', text: 'alreadyDecided', action: null } });
     });
 
-    it('link (no bridge with conflict.decide, the link announced): the choices are links (↗) with the note under the sides', () => {
+    it('link (an older research without decide.here, the link announced): the choices are links with the note under the sides', () => {
         const v = view({ mode: 'link' });
         expect(v).toMatchObject({ row: 'link', tag: 'open', body: 'sides', choices: 'links', disabled: false, notes: true, linkNote: true, researchLinks: true });
+    });
+
+    it('decided in the app: paired here and through a device\'s gateway alike (buttons); not paired yet: as the link', () => {
+        expect(view({ mode: 'device' })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false });
+        expect(view({ mode: 'here' })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false });
+        expect(view({ mode: 'pair' })).toMatchObject({ row: 'link', choices: 'links', linkNote: true });
+        // an error of a decision sent shows only where one is sent
+        expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error: 'busy' } })).toMatchObject({ row: 'error' });
+        expect(view({ mode: 'pair', state: { kind: 'error', take: 'user', error: 'busy' } })).toMatchObject({ row: 'link', notice: null });
     });
 
     it('none (not on this device): the sides without choices or sentences, "Decided in a terminal…", no links', () => {

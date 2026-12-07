@@ -170,12 +170,14 @@ describe("a conflict in the showcase", () => {
         const { researchSyncMethods } = await import('../ui/research-sync-ui.js');
         const ui = {
             activeResearchId: () => 'r1',
-            researchStatusOf: () => ({ features: ['conflict.decide'] }),
+            researchStatusOf: () => ({ features: ['decide.here'] }),
             researchLinkAvailable: () => true,
+            researchDecideMode: researchSyncMethods.researchDecideMode,
         };
         expect(researchSyncMethods.researchConflictDecideMode.call(ui as never)).toBe('link');
         showcase = false;
-        expect(researchSyncMethods.researchConflictDecideMode.call(ui as never)).toBe('bridge');
+        // Outside the showcase: the research pairs the app here, this browser not paired yet.
+        expect(researchSyncMethods.researchConflictDecideMode.call(ui as never)).toBe('pair');
     });
 });
 

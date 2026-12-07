@@ -76,7 +76,8 @@ import {
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
 import { setResearchConflictsProvider } from '../card-signals.js';
-import { ConflictDecideMode, conflictDecideMode, DecideKind, DecideBody, DecideResult, postBridgeDecide, canDecideInApp } from '../research-decide.js';
+import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp } from '../research-decide.js';
+import { herePairingFor } from '../research-here.js';
 import { postBridgeRevert, researchShowsOrigin, RevertRequest, RevertResult } from '../research-revert.js';
 import { researchConflictTitle } from './person-research-ui.js';
 import { uiModule } from './module.js';
@@ -727,19 +728,31 @@ export const researchSyncMethods = uiModule({
     },
 
     /**
-     * How a conflict of the active research tree is decided here (src/research-decide.ts):
-     * its bridge answering in this page with `conflict.decide`, else a link into the research, else not on this device.
+     * How a conflict of the active research tree is decided here (src/research-decide.ts, spec 174 U4): sealed as the
+     * app paired here (its bridge says `decide.here`; not paired yet: `pair`), through a device's gateway, else a link
+     * into the research, else not on this device.
      */
     researchConflictDecideMode(): ConflictDecideMode {
-        // View mode (spec 153 §5): the conflict's sides only to read, no choice.
+        return this.researchDecideMode('conflict');
+    },
+
+    /** How a conflict or a hypothesis of the active research tree is decided here (researchConflictDecideMode). */
+    researchDecideMode(kind: DecideKind): DecideMode {
+        // View mode (spec 153 §5): the sides only to read, no choice.
         if (DataManager.isBrowse()) return 'none';
         // A device of the home network (spec 094 §4, 4.8): through its gateway when announced, never a link.
-        if (inDeviceMode()) return researchDeviceAllows('conflict') ? 'bridge' : 'none';
+        if (inDeviceMode()) return researchDeviceAllows(kind) ? 'device' : 'none';
         // The showcase (spec 143 K4.1): never through its bridge (only read); its links drawn greyed.
-        if (inShowcase()) return this.researchLinkAvailable('conflict') ? 'link' : 'none';
+        if (inShowcase()) return this.researchLinkAvailable(kind) ? 'link' : 'none';
         const id = this.activeResearchId();
         const status = id ? this.researchStatusOf(id) : null;
-        return conflictDecideMode({ bridge: status ? { features: status.features } : null, linkAvailable: this.researchLinkAvailable('conflict') });
+        return decideMode({
+            features: status?.features ?? null,
+            paired: !!id && herePairingFor(id) !== null,
+            device: false,
+            deviceAllows: false,
+            linkAvailable: this.researchLinkAvailable(kind),
+        });
     },
 
     /**
@@ -759,18 +772,21 @@ export const researchSyncMethods = uiModule({
     },
 
     /**
-     * Decide a conflict (later a hypothesis) of the active research tree through its bridge: one
-     * request, as the only window doing a research step for the tree (a send of another window
-     * goes first). The answer typed; never throws. Changes nothing of the tree (the research's new
-     * head is noted).
+     * Decide a conflict or a hypothesis of the active research tree: sealed as the app paired here, or through a
+     * device's gateway (never unsealed through the bridge: a mode that is not one of those sends nothing); one
+     * request, as the only window doing a research step for the tree (a send of another window goes first). The
+     * answer typed; never throws. Changes nothing of the tree (the research's new head is noted).
      */
     async postDecide<K extends DecideKind>(kind: K, id: string, body: DecideBody<K>): Promise<DecideResult> {
         const ctx = this.researchSyncLink();
         const bridge = ctx ? parseLiveBridge(storedResearchBridge(ctx.link.id)?.base) : null;
         let result: DecideResult = { ok: false, code: 'network', status: 0, reason: '' };
         if (!ctx || !bridge) return result;
+        const mode = this.researchDecideMode(kind);
+        const target = decideTarget(mode, bridge.base, ctx.link.id);
+        if (!target) return { ok: false, code: mode === 'pair' ? 'unpaired' : 'invalid', status: 0, reason: '' };
         await this.researchWindowLock(ctx.treeId, false, async () => {
-            result = await postBridgeDecide(bridge.base, kind, id, body, { device: inDeviceMode() });
+            result = await postDecide(target, kind, id, body);
         });
         // The research's version after the write: known at once (not only at the next ask).
         const answer = result as DecideResult;

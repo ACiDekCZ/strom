@@ -267,7 +267,7 @@ function toStory(raw: RawStory | undefined, mapRefs: (refs?: string[]) => string
  * only): conflicting sources, hypotheses, what was searched.
  */
 interface RawResearch {
-    conflicts: { id: string; fact: string; title: string; stat: string; take: string; kind?: string; review?: string; values: RawResearchValue[]; decision?: RawResearchValue }[];
+    conflicts: { id: string; fact: string; title: string; stat: string; take: string; kind?: string; review?: string; child?: string; values: RawResearchValue[]; decision?: RawResearchValue }[];
     hypotheses: RawResearchHypothesis[];
     searched: { title: string; date: string; resn: string; at: string }[];
     /** The _STROM_EDGE / _STROM_ISLAND block: its value and the lines under it (level, tag, value). */
@@ -293,6 +293,12 @@ interface RawResearchValue {
     raw?: string;
     /** 3 _STROM_RETRACTED S0042 under a value or the decision: a deleted source it stood on (spec 117 §8). */
     retracted?: string[];
+    /** 3 _STROM_FAM / 3 _STROM_PARENT under a side of a child's parents (FAMC), pointers as written (spec 174 U4). */
+    fam?: string;
+    parents?: string[];
+    /** 3 _STROM_EFFECT / 3 _STROM_SENT under a side of a person removed on one side (PERSON). */
+    effect?: string;
+    sent?: string;
 }
 
 /** `1 _STROM_HYPO` as written (spec 060, 074). */
@@ -330,6 +336,8 @@ interface RawResearchVariant {
 interface ResearchRefs {
     person: (xref: string) => string | undefined;
     familyPartners: (xref: string) => string[] | undefined;
+    /** A family in the file by its research id ("F0003"), else undefined. */
+    family?: (xref: string) => string | undefined;
 }
 
 /** The research block being read, the level-2 line inside it and the level-3 line under that. */
@@ -469,6 +477,14 @@ function toPersonResearch(raw: RawResearch | undefined, mapRefs: (refs: string[]
             ...(v.retracted?.length ? { retracted: [...new Set(v.retracted)] } : {}),
         };
     };
+    // A side's family (by the research's id, only one in the file) and its parents (their numbers; one not in the
+    // file, or without its number, is not named). Neither said: no parents told (an older research).
+    const sideParents = (v: RawResearchValue): ResearchConflictValue['parents'] | undefined => {
+        if (!v.fam && !v.parents?.length) return undefined;
+        const family = v.fam ? refs?.family?.(v.fam) : undefined;
+        const persons = [...new Set((v.parents ?? []).map(x => refs?.person(x)?.trim()).filter((x): x is string => !!x && RESEARCH_ID.P.test(x)))];
+        return { ...(family ? { family } : {}), persons };
+    };
     const sideOf = (v: RawResearchValue): 'user' | 'research' | undefined => {
         const side = v.side?.trim().toLowerCase();
         return side === 'user' || side === 'research' ? side : undefined;
@@ -477,11 +493,21 @@ function toPersonResearch(raw: RawResearch | undefined, mapRefs: (refs: string[]
     const claim = (v: RawResearchValue, fact: string): ResearchConflictValue => {
         const side = sideOf(v);
         const raw = fact === 'SEX' ? v.raw?.trim().toUpperCase() : undefined;
+        const parents = side && fact === 'FAMC' ? sideParents(v) : undefined;
+        const effect = side && fact === 'PERSON' ? v.effect?.trim().toLowerCase() : undefined;
+        const sent = effect === 'remove' ? v.sent?.trim() : undefined;
         return {
             ...value(v),
             ...(side ? { side } : {}),
             ...(raw === 'M' || raw === 'F' || raw === 'U' ? { raw } : {}),
+            ...(parents ? { parents } : {}),
+            ...(effect === 'keep' || effect === 'remove' ? { effect } : {}),
+            ...(sent && /^I\d{1,9}$/.test(sent) ? { sent } : {}),
         };
+    };
+    const conflictChild = (xref: string | undefined): string | undefined => {
+        const refn = xref ? refs?.person(xref)?.trim() : undefined;
+        return refn && RESEARCH_ID.P.test(refn) ? refn : undefined;
     };
     const out: PersonResearch = {};
     const conflicts = raw.conflicts
@@ -501,6 +527,7 @@ function toPersonResearch(raw: RawResearch | undefined, mapRefs: (refs: string[]
                 ...(c.take.trim().toUpperCase() === 'Y' ? { take: true as const } : {}),
                 ...(conflictKindOf(c.kind) ? { kind: conflictKindOf(c.kind)! } : {}),
                 ...(conflictReviewOf(c.review) ? { review: conflictReviewOf(c.review)! } : {}),
+                ...(fact === 'FAMC' && conflictChild(c.child) ? { child: conflictChild(c.child)! } : {}),
             };
         })
         .filter(c => c.values.some(v => v.value));
@@ -4864,6 +4891,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         else if (tag === '_STROM_TAKE') c.take = value;
                         else if (tag === '_STROM_KIND') c.kind = value;
                         else if (tag === '_STROM_REVIEW') c.review = value;
+                        else if (tag === '_STROM_CHILD' && GED_POINTER.test(value)) c.child = value.trim();
                         else if (tag === 'VAL') c.values.push({ value: value.trim(), sourceRefs: [] });
                         else if (tag === 'DECI') c.decision = { value: value.trim(), sourceRefs: [] };
                     } else if (level === 3) {
@@ -4872,6 +4900,11 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         else if (v && tag === 'SOUR' && GED_POINTER.test(value)) v.sourceRefs.push(value);
                         else if (v && open.sub === 'VAL' && tag === '_STROM_SIDE') v.side = value;
                         else if (v && open.sub === 'VAL' && tag === '_STROM_RAW') v.raw = value;
+                        // A side's family and parents (FAMC), what it does to the person and the send that removed them (PERSON).
+                        else if (v && open.sub === 'VAL' && tag === '_STROM_FAM' && GED_POINTER.test(value)) v.fam ??= value.trim();
+                        else if (v && open.sub === 'VAL' && tag === '_STROM_PARENT' && GED_POINTER.test(value)) (v.parents ??= []).push(value.trim());
+                        else if (v && open.sub === 'VAL' && tag === '_STROM_EFFECT') v.effect = value;
+                        else if (v && open.sub === 'VAL' && tag === '_STROM_SENT') v.sent = value;
                         // A deleted source the value or the decision stood on (spec 117 §8): its id, never a pointer.
                         else if (v && tag === '_STROM_RETRACTED' && /^S\d{1,9}$/.test(value.trim())) (v.retracted ??= []).push(value.trim());
                         else if (v && tag === 'CONC') v.value += value;
@@ -6039,6 +6072,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     /** The research's pointers in what its hypotheses say: a person's number, a family's partners. */
     const researchRefs: ResearchRefs = {
         person: xref => individuals.get(xref)?.refn || undefined,
+        family: xref => families.has(xref) ? researchFamilyRef(/^@([^@]+)@$/.exec(xref)?.[1]) ?? undefined : undefined,
         familyPartners: xref => {
             const fam = families.get(xref);
             return fam ? [fam.husb, fam.wife].filter((x): x is string => !!x) : undefined;

@@ -428,7 +428,7 @@ export const conflictDecideMethods = uiModule({
         const values = this.researchConflictDecidedValues(c);
         const treeId = DataManager.getCurrentTreeId();
         this.setResearchConflictCardState(conflictId, { kind: 'busy', take });
-        const result = await this.postDecide('conflict', conflictId, { do: 'decide', take });
+        const result = await this.postDecide('conflict', conflictId, { take });
         // Another tree opened meanwhile: its cards are not this one's; this one's card is open again.
         if (DataManager.getCurrentTreeId() !== treeId) {
             cardStates.delete(`${treeId ?? ''}|${conflictId}`);
@@ -681,7 +681,8 @@ export const conflictDecideMethods = uiModule({
         const k = strings.conflict;
         const plain = devices ? k.takeNoteFrom(devices.research) : k.takeNote;
         const ctx = this.researchSyncLink();
-        if (!ctx || this.researchConflictDecideMode() !== 'bridge') return plain;
+        const mode = this.researchConflictDecideMode();
+        if (!ctx || (mode !== 'here' && mode !== 'device')) return plain;
         const key = this.researchVersionKey();
         if (versionRead?.key !== key) {
             if (key !== versionFailed && versionAsk?.key !== key) {
