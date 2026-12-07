@@ -152,7 +152,7 @@ test.describe('the ⋯ by the task\'s state (spec 171 §4)', () => {
         await menu(page).locator('[data-scope="taskCancel"]').click();
         await expect(confirmModal(page)).toBeVisible();
         await expect(confirmModal(page).locator('#confirm-title')).toHaveText('Cancel task T0202?');
-        await expect(confirmModal(page).locator('#confirm-message')).toContainText("Don't look for");
+        await expect(confirmModal(page).locator('#confirm-message')).toContainText('"Do not search for this tree"');
         const go = confirmModal(page).locator('#confirm-buttons button', { hasText: 'Cancel task' });
         await expect(go).not.toHaveClass(/danger/);
         await confirmModal(page).locator('#confirm-buttons button', { hasText: 'Keep the task' }).click();
