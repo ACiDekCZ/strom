@@ -1229,6 +1229,12 @@ export interface ResearchConflict {
     /** The decision in words ("1865 (S0001)"), decided only. */
     decision?: ResearchConflictValue;
     /**
+     * Why, by whom and when it was decided (spec 177; GEDCOM 3 _STROM_WHY, 3 _BY, 3 _AT, 3 _STROM_DEVICE under
+     * 2 DECI), decided only, as far as the research wrote it: the reason in the decider's words, `by` the
+     * research's word (user | agent | app …), `at` an ISO day, `device` the name of the device it was decided on.
+     */
+    decided?: { why?: string; by?: string; at?: string; device?: string };
+    /**
      * Made by an edit in the app and decidable by a side — keep the app's
      * value or take the research's (GEDCOM 2 _STROM_TAKE Y; `take: true` in
      * the bridge's JSON). Missing: decided in the research only.

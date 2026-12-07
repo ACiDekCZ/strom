@@ -76,7 +76,7 @@ import {
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
 import { setResearchConflictsProvider } from '../card-signals.js';
-import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp, DecideBulkItem, DecideBulkResult, postDecideBulk as postDecideBulkTo } from '../research-decide.js';
+import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp, canDecideClaimsInApp, DecideBulkItem, DecideBulkResult, postDecideBulk as postDecideBulkTo } from '../research-decide.js';
 import { researchDeviceState } from '../research-link.js';
 import { finishHerePairing, herePairingFor, loadHerePairings, onHerePairingChange, startHerePairing, type HerePaired, type HerePairRefused, type HereStart } from '../research-here.js';
 import { postBridgeRevert, researchShowsOrigin, RevertRequest, RevertResult } from '../research-revert.js';
@@ -768,6 +768,25 @@ export const researchSyncMethods = uiModule({
         return canDecideInApp(c, person, features);
     },
 
+    /**
+     * The app offers to decide this conflict of the sources by a claim or a conclusion (canDecideClaimsInApp, spec 177
+     * §1) with the active research's features as its bridge says them now, else as it said them last in this page.
+     */
+    researchClaimsDecidable(c: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined): boolean {
+        const id = this.activeResearchId();
+        const features = id ? (this.researchStatusOf(id) ?? lastBridgeStatus(id))?.features : null;
+        return canDecideClaimsInApp(c, person, features);
+    },
+
+    /**
+     * How a conflict of the sources is decided here (spec 177 §9): as any conflict (researchDecideMode), on a device
+     * only when its gateway announced deciding them (`conflict.claims`), else not on this device.
+     */
+    researchClaimsDecideMode(): DecideMode {
+        if (inDeviceMode() && !DataManager.isBrowse()) return researchDeviceAllows('conflict-claim') && !deviceAwayNow() ? 'device' : 'none';
+        return this.researchDecideMode('conflict');
+    },
+
     /** How a conflict or a hypothesis of the active research tree is decided here (researchConflictDecideMode). */
     researchDecideMode(kind: DecideKind): DecideMode {
         // View mode (spec 153 §5): the sides only to read, no choice.
@@ -852,12 +871,13 @@ export const researchSyncMethods = uiModule({
      * (researchTakeOwnWriteHead; K1.5: no "newer version" for a tree that did not change); else the research's new
      * head is only noted (its version brings the value: loaded as after any decision for the research's side).
      */
-    async postDecide<K extends DecideKind>(kind: K, id: string, body: DecideBody<K>, opts: { ownHead?: boolean } = {}): Promise<DecideResult> {
+    async postDecide<K extends DecideKind>(kind: K, id: string, body: DecideBody<K>, opts: { ownHead?: boolean; claims?: boolean } = {}): Promise<DecideResult> {
         const ctx = this.researchSyncLink();
         const bridge = ctx ? parseLiveBridge(storedResearchBridge(ctx.link.id)?.base) : null;
         let result: DecideResult = { ok: false, code: 'network', status: 0, reason: '' };
         if (!ctx || !bridge) return result;
-        const mode = this.researchDecideMode(kind);
+        // A conflict of the sources (spec 177): on a device by its own right of the gateway.
+        const mode = opts.claims ? this.researchClaimsDecideMode() : this.researchDecideMode(kind);
         const target = decideTarget(mode, bridge.base, ctx.link.id);
         if (!target) return { ok: false, code: mode === 'pair' ? 'unpaired' : 'invalid', status: 0, reason: '' };
         await this.researchWindowLock(ctx.treeId, false, async () => {

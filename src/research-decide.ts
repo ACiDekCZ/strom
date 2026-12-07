@@ -36,6 +36,12 @@ export const DECIDE_NOTE_FEATURE = 'decide.note';
 export const DECIDE_BULK_FEATURE = 'decide.bulk';
 /** `/status.features`: a 409 of a decision made meanwhile says by whom, on which device and when (`decided`). */
 export const DECIDE_BY_FEATURE = 'decide.by';
+/**
+ * `/status.features`: a conflict of the sources (not made by an edit in the app) decided from the app (spec 177): a
+ * claim by its order (`claim`, the research writes its words as the terminal does) or a conclusion in words
+ * (`resolution`), always with the person's reason.
+ */
+export const DECIDE_CLAIMS_FEATURE = 'decide.claims';
 /** `/status.features`: a hypothesis changed whose earlier links stay is refused until confirmed (409 hypothesis.stays). */
 export const HYPOTHESIS_STAYS_FEATURE = 'hypothesis.stays';
 /** `/status.features`: a hypothesis decided answers what it wrote on the tree and what not (`wrote`, `notWritten`). */
@@ -44,11 +50,16 @@ export const HYPOTHESIS_WROTE_FEATURE = 'hypothesis.wrote';
 /** The gateway's `device.actions` on a device of the home network: decide a conflict / a hypothesis (bulk: the same). */
 export const DEVICE_CONFLICT_DECIDE_ACTION = 'conflict.decide';
 export const DEVICE_HYPOTHESIS_DECIDE_ACTION = 'hypothesis.decide';
+/** The gateway's `device.actions`: a conflict of the sources decided by a claim or a conclusion (spec 177). */
+export const DEVICE_CONFLICT_CLAIMS_ACTION = 'conflict.claims';
 /**
  * The gateway's `device.actions`: several decided at once in one request (device/decide). Without it a device's
  * several go one by one (postDecideBulk), each answered as in a bulk.
  */
 export const DEVICE_DECIDE_BULK_ACTION = 'decide.bulk';
+
+/** The most claims a conflict of the sources is decided between from the app (more: in the research). */
+export const CLAIMS_MAX = 20;
 
 /** The most decided at once (the research's DECIDE_BULK_MAX). */
 export const DECIDE_BULK_MAX = 50;
@@ -115,6 +126,23 @@ export function canDecideInApp(conflict: ResearchConflict | null | undefined, pe
     }
     // Both empty is no conflict of values.
     return conflict.values.some(v => typeof v.value === 'string' && v.value.trim() !== '');
+}
+
+/**
+ * The app offers to decide this conflict of the sources (spec 177): it is
+ * open, not made by an edit in the app (nor one of a kind, spec 066 §3), the
+ * research's ids of it and of the person are known, it has two claims at
+ * least, and the research decides such ones from the app (`decide.claims`,
+ * taken only with `decide.here`; on a device its gateway's own right decides
+ * the mode: researchClaimsDecideMode). Its fact may
+ * be any (EVEN too): the research words the conclusion of a claim itself.
+ */
+export function canDecideClaimsInApp(conflict: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined,
+    features: readonly string[] | null | undefined = []): boolean {
+    if (!conflict || conflict.status !== 'open' || conflictFromEdit(conflict) || conflict.kind) return false;
+    if (!features?.includes(DECIDE_CLAIMS_FEATURE) || !features.includes(DECIDE_HERE_FEATURE)) return false;
+    if (!researchConflictRef(conflict.id) || researchPersonRef(person?.refn) === null) return false;
+    return conflict.values.length >= 2 && conflict.values.length <= CLAIMS_MAX;
 }
 
 /** Whether a conflict was made by an edit in the app (a side is the user's), not by sources that disagree. */
@@ -193,13 +221,24 @@ export function decideTarget(mode: DecideMode, base: string | null | undefined, 
 /** What is decided: a conflict (by a side) or a hypothesis. */
 export type DecideKind = 'conflict' | 'hypothesis';
 
-export interface ConflictDecideBody {
+export interface ConflictTakeBody {
     take: ResearchConflictTake;
     /** Why, in the person's words (at most NOTE_MAX characters; none: the research's default). */
     reasoning?: string;
     /** The person confirmed removing a person (PERSON; the bulk asks for it). */
     confirm?: 'remove';
 }
+
+/**
+ * A conflict of the sources decided (spec 177): the claim that holds by its order (1 = the first, as the Strom file
+ * lists them) with how many there were and its words as shown (`was`; another count or other words now: 409
+ * conflict.changed), or a conclusion in the person's words; the reason is required. Never in a bulk.
+ */
+export type ConflictClaimBody =
+    | { claim: number; claims: number; was?: string; reasoning: string }
+    | { resolution: string; claims?: number; reasoning: string };
+
+export type ConflictDecideBody = ConflictTakeBody | ConflictClaimBody;
 
 /** The state of a hypothesis the app showed ("open", a variant's letter, "abandoned"): another now is a 409. */
 interface HypothesisWas { was?: string }
@@ -279,6 +318,25 @@ export function decideRequestBody(kind: DecideKind, body: ConflictDecideBody | H
         return t ? { [key]: t } : {};
     };
     if (kind === 'conflict') {
+        if (rec.claim !== undefined || rec.resolution !== undefined) {
+            // A conflict of the sources (spec 177): a claim or words, never both, never without a reason.
+            if (rec.take !== undefined || (rec.claim !== undefined && rec.resolution !== undefined)) return null;
+            const reasoning = clipDecideText(rec.reasoning);
+            if (!reasoning) return null;
+            if (rec.claim !== undefined) {
+                const n = rec.claim;
+                const of = rec.claims;
+                if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > CLAIMS_MAX) return null;
+                if (typeof of !== 'number' || !Number.isInteger(of) || of < n || of > CLAIMS_MAX) return null;
+                // Its words as the app showed them (the research compares them NFC, spaces collapsed): never cut.
+                const was = typeof rec.was === 'string' ? rec.was.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
+                return { claim: n, claims: of, ...(was && was.length <= 2000 ? { was } : {}), reasoning };
+            }
+            const resolution = clipDecideText(rec.resolution);
+            const of = rec.claims;
+            const count = typeof of === 'number' && Number.isInteger(of) && of >= 2 && of <= CLAIMS_MAX ? { claims: of } : {};
+            return resolution ? { resolution, ...count, reasoning } : null;
+        }
         const take = takeOf(rec.take);
         if (!take) return null;
         if (rec.confirm !== undefined && rec.confirm !== 'remove') return null;
@@ -305,7 +363,9 @@ export function decideBulkBody(items: readonly DecideBulkItem[], note?: string):
     const seen = new Set<string>();
     for (const it of items) {
         const ref = decideRef(it.kind, it.id);
-        const b = ref === it.id ? decideRequestBody(it.kind, it.body) : null;
+        // A conflict of the sources is decided one by one (spec 177), never in a bulk.
+        const claims = it.kind === 'conflict' && ('claim' in it.body || 'resolution' in it.body);
+        const b = ref === it.id && !claims ? decideRequestBody(it.kind, it.body) : null;
         if (!ref || !b || seen.has(refKey(ref))) return null;
         seen.add(refKey(ref));
         out.push({ [it.kind]: ref, ...b });
@@ -355,6 +415,9 @@ export interface DecideDone {
     decided: string;
     /** A conflict: the side it was decided for. */
     take?: ResearchConflictTake;
+    /** A conflict of the sources (spec 177): its conclusion as written ('' none said) and the claim by its order. */
+    resolution?: string;
+    claim?: number;
     /** A hypothesis: the variant chosen, and its state now. */
     variant?: string;
     state?: string;
@@ -382,6 +445,8 @@ export interface DecideDone {
  * - `conflict.refused` (422): the user's parents cannot be written — `reasonCode` parents.moved |
  *   family.own-ancestor | parents.person-gone;
  * - `conflict.removes` (409, a bulk): a person would be removed — asked again with `confirm: "remove"`;
+ * - `conflict.changed` (409, spec 177): the claims of a conflict of the sources changed meanwhile — nothing written;
+ * - `conflict.needs-reasoning` (400, spec 177): a conflict of the sources decided without a reason;
  * - `hypothesis.stays` (409): earlier links stay — `stays`, `blocked`; asked again with `confirm: "stays"`;
  * - `hypothesis.no-proposal` / `hypothesis.no-variant` (400): no proposal to take, no such variant;
  * - `device.computer-only` (403): a word only the computer's terminal takes;
@@ -397,6 +462,7 @@ export interface DecideDone {
  */
 export type DecideErrorCode =
     | 'conflict.none' | 'conflict.decided' | 'conflict.no-edit' | 'conflict.refused' | 'conflict.removes'
+    | 'conflict.changed' | 'conflict.needs-reasoning'
     | 'hypothesis.none' | 'hypothesis.decided' | 'hypothesis.stays' | 'hypothesis.no-proposal' | 'hypothesis.no-variant'
     | 'device.computer-only' | 'device.body' | 'decide.too-many' | 'decide.link'
     | 'unpaired' | 'replay' | 'busy' | 'locked' | 'network' | 'invalid' | 'unknown';
@@ -488,6 +554,8 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
         const said = r.decided === undefined ? id : decideRef(kind, r.decided);
         if (!asRecord(body) || !said || refKey(said) !== refKey(id)) return refused('unknown');
         const take = kind === 'conflict' ? takeOf(r.take) : undefined;
+        const resolution = kind === 'conflict' ? cleanText(r.resolution, 600) : '';
+        const claim = kind === 'conflict' && typeof r.claim === 'number' && Number.isInteger(r.claim) && r.claim >= 1 && r.claim <= CLAIMS_MAX ? r.claim : undefined;
         const variant = kind === 'hypothesis' ? variantOf(r.variant) : undefined;
         const state = kind === 'hypothesis' && typeof r.state === 'string' && /^[a-z]{1,20}$/.test(r.state) ? r.state : '';
         const person = researchPersonRef(r.person);
@@ -499,6 +567,8 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
             ok: true,
             decided: id,
             ...(take ? { take } : {}),
+            ...(resolution ? { resolution } : {}),
+            ...(claim !== undefined ? { claim } : {}),
             ...(variant ? { variant } : {}),
             ...(state ? { state } : {}),
             head: isResearchHead(r.head) ?? '',
@@ -529,6 +599,7 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
             });
         }
         if (kind === 'conflict' && code === 'conflict.removes') return refused('conflict.removes');
+        if (kind === 'conflict' && code === 'conflict.changed') return refused('conflict.changed');
         if (kind === 'hypothesis' && code === 'hypothesis.stays') {
             return refused('hypothesis.stays', { stays: linkItems(r.stays), blocked: linkItems(r.blocked) });
         }
@@ -536,6 +607,8 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
     }
     if (status === 422 && kind === 'conflict') {
         if (code === 'conflict.no-edit') return refused('conflict.no-edit');
+        // spec 177: a conflict made by an edit asked by a claim (the app's data older than the research's) — no edit.
+        if (code === 'conflict.by-side') return refused('conflict.no-edit');
         if (code === 'conflict.refused') {
             const rc = typeof r.reasonCode === 'string' && REASON_CODES.includes(r.reasonCode) ? r.reasonCode : '';
             return refused('conflict.refused', rc ? { reasonCode: rc } : {});
@@ -544,6 +617,8 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
     if (status === 400) {
         if (kind === 'hypothesis' && (code === 'hypothesis.no-proposal' || code === 'hypothesis.no-variant')) return refused(code);
         if (code === 'decide.too-many') return refused('decide.too-many');
+        if (kind === 'conflict' && code === 'conflict.needs-reasoning') return refused('conflict.needs-reasoning');
+        if (code === 'decide.one-by-one') return refused('device.body');
         if (code === 'device.body' || code === 'device.id') return refused('device.body');
     }
     if (status === 403) {

@@ -49,6 +49,7 @@ import {
     PlaceRecord,
     PersonResearch,
     ResearchConflictValue,
+    ResearchConflict,
     ResearchEdge,
     ResearchEdgeBook,
     ResearchEdgeHypo,
@@ -267,7 +268,9 @@ function toStory(raw: RawStory | undefined, mapRefs: (refs?: string[]) => string
  * only): conflicting sources, hypotheses, what was searched.
  */
 interface RawResearch {
-    conflicts: { id: string; fact: string; title: string; stat: string; take: string; kind?: string; review?: string; child?: string; values: RawResearchValue[]; decision?: RawResearchValue }[];
+    conflicts: { id: string; fact: string; title: string; stat: string; take: string; kind?: string; review?: string; child?: string; values: RawResearchValue[]; decision?: RawResearchValue;
+        /** 3 _STROM_WHY (4 CONC/CONT), 3 _BY, 3 _AT, 3 _STROM_DEVICE under 2 DECI (spec 177), as written. */
+        decided?: { why?: string; by?: string; at?: string; device?: string } }[];
     hypotheses: RawResearchHypothesis[];
     searched: { title: string; date: string; resn: string; at: string }[];
     /** The _STROM_EDGE / _STROM_ISLAND block: its value and the lines under it (level, tag, value). */
@@ -460,6 +463,26 @@ function conflictReviewOf(value: string | undefined): string | undefined {
     return v && /^[A-Za-z][\w.-]{0,59}$/.test(v) ? v : undefined;
 }
 
+/**
+ * Why, by whom and when a conflict was decided (spec 177, under 2 DECI), cleaned: the reason one line (at most 600
+ * characters), `by` one word, `at` an ISO day, the device's name one line; null when nothing is said.
+ */
+function conflictDecidedOf(raw: { why?: string; by?: string; at?: string; device?: string } | undefined): ResearchConflict['decided'] | null {
+    if (!raw) return null;
+    const line = (v: string | undefined, max: number): string => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+    const why = line(raw.why, 600);
+    const by = raw.by?.trim().toLowerCase();
+    const at = raw.at?.trim().match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+    const device = line(raw.device, 80);
+    const out = {
+        ...(why ? { why } : {}),
+        ...(by && /^[a-z][a-z-]{0,19}$/.test(by) ? { by } : {}),
+        ...(at ? { at } : {}),
+        ...(device ? { device } : {}),
+    };
+    return Object.keys(out).length > 0 ? out : null;
+}
+
 /** Whose value a conflict proposes to change (GEDCOM 2 _STROM_KIND import | user); anything else says nothing. */
 function conflictKindOf(value: string | undefined): 'import' | 'user' | undefined {
     const v = value?.trim().toLowerCase();
@@ -524,6 +547,7 @@ function toPersonResearch(raw: RawResearch | undefined, mapRefs: (refs: string[]
                 // (2 VAL with no text, 3 _STROM_SIDE user) — still one of the two sides to decide between.
                 values: c.values.filter(v => v.value || sideOf(v)).map(v => claim(v, fact)),
                 ...(decided && c.decision?.value ? { decision: value(c.decision) } : {}),
+                ...(decided && c.decision?.value && conflictDecidedOf(c.decided) ? { decided: conflictDecidedOf(c.decided)! } : {}),
                 ...(c.take.trim().toUpperCase() === 'Y' ? { take: true as const } : {}),
                 ...(conflictKindOf(c.kind) ? { kind: conflictKindOf(c.kind)! } : {}),
                 ...(conflictReviewOf(c.review) ? { review: conflictReviewOf(c.review)! } : {}),
@@ -4894,7 +4918,19 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         else if (tag === '_STROM_CHILD' && GED_POINTER.test(value)) c.child = value.trim();
                         else if (tag === 'VAL') c.values.push({ value: value.trim(), sourceRefs: [] });
                         else if (tag === 'DECI') c.decision = { value: value.trim(), sourceRefs: [] };
+                        open.sub3 = null;
+                    } else if (level === 4 && open.sub === 'DECI' && open.sub3 === '_STROM_WHY' && c.decided && (tag === 'CONC' || tag === 'CONT')) {
+                        c.decided.why = (c.decided.why ?? '') + (tag === 'CONT' ? ' ' : '') + value;
+                    } else if (level === 3 && open.sub === 'DECI' && (tag === '_STROM_WHY' || tag === '_BY' || tag === '_AT' || tag === '_STROM_DEVICE')) {
+                        // Why, by whom and when it was decided (spec 177).
+                        open.sub3 = tag;
+                        const d = (c.decided ??= {});
+                        if (tag === '_STROM_WHY') d.why = value;
+                        else if (tag === '_BY') d.by = value;
+                        else if (tag === '_AT') d.at = value;
+                        else d.device = value;
                     } else if (level === 3) {
+                        open.sub3 = null;
                         const v = lastValue();
                         if (open.sub === 'TITL' && (tag === 'CONC' || tag === 'CONT')) c.title += tag === 'CONT' ? ' ' + value : value;
                         else if (v && tag === 'SOUR' && GED_POINTER.test(value)) v.sourceRefs.push(value);

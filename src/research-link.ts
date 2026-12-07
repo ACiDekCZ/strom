@@ -150,7 +150,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
     'run-stop', 'run-limit', 'house-story', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
-    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check'] as const;
+    'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -188,6 +188,9 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 175 K1: a check of a site answered in the app (works / only to view / does not work) goes sealed through the
     // bridge, or through a device's gateway — no terminal, no agent starts.
     'waiting-check': 'none',
+    // spec 177 U4: a conflict of the sources decided in the app (a claim or a conclusion, with a reason) goes sealed
+    // through the bridge or a device's gateway — no terminal, no agent starts.
+    'conflict-claim': 'none',
 };
 
 /**
@@ -374,6 +377,8 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     'conflict-decide': 'conflict.decide', 'hypothesis-decide': 'hypothesis.decide', 'decide-bulk': 'decide.bulk', 'here-pair': false,
     // spec 175 K1.1: a check of a site answered through the gateway when it says so (`device.actions`: waiting.check).
     'waiting-check': 'waiting.check',
+    // spec 177 §9: a conflict of the sources decided through the gateway when it says so (`device.actions`: conflict.claims).
+    'conflict-claim': 'conflict.claims',
     // The agent's work in the research's terminal on the computer, started by the gateway (K3.15 `device/agent`): the
     // queue, a line's run or a conversation about it, a task or a conflict left to the agent, the places and a place's
     // history searched, a paid fix. Only their agent's links: `researchDeviceLinkAllows` refines them by `do=`.
@@ -598,7 +603,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
