@@ -82,6 +82,17 @@ async function moveStackTo(page: Page, stack: Locator, x: number, y: number): Pr
     }, { dx: x - (b.x + b.width / 2), dy: y - (b.y + b.height / 2) });
 }
 
+/**
+ * The pointer on the stack and the card's hover growth (3 %) ended: the menu is placed against the stack's final box, so a
+ * stack measured after the click is where the menu was placed from (on CI's slower runners the growth could still run while
+ * the click placed the menu, the stack a fraction of a px elsewhere after it).
+ */
+async function hoverSettled(stack: Locator): Promise<void> {
+    await stack.hover();
+    await stack.evaluate(() => Promise.all(document.getAnimations()
+        .filter(a => a.effect?.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => undefined))));
+}
+
 /** Record calls of a UI method (it still runs). */
 async function spyOn(page: Page, method: string): Promise<void> {
     await page.evaluate((m) => {
@@ -297,6 +308,7 @@ test.describe('the stack of badges: what to open', () => {
         const vh = 900;
 
         await moveStackTo(page, stack, vw - 120, 300);
+        await hoverSettled(stack);
         await stack.click();
         let sb = (await stack.boundingBox())!;
         let mb = await boxOf(menu);
@@ -307,6 +319,7 @@ test.describe('the stack of badges: what to open', () => {
         await page.keyboard.press('Escape');
 
         await moveStackTo(page, stack, 500, vh - 60);
+        await hoverSettled(stack);
         await stack.click();
         sb = (await stack.boundingBox())!;
         mb = await boxOf(menu);
