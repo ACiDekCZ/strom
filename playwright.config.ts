@@ -39,7 +39,9 @@ export default defineConfig({
     // - research-real-bridge: needs a real research release installed by its
     //   own install.sh (STROM_E2E_ADOPT_BRIDGE, STROM_E2E_RELEASES), which only
     //   a computer with the research's release folders has.
-    testIgnore: process.env.CI ? ['**/mobile-webkit.spec.ts', '**/research-real-bridge.spec.ts'] : [],
+    // - decide-real-bridge: needs a running bridge of a synthetic research
+    //   (STROM_E2E_DECIDE_BRIDGE); it skips itself without one.
+    testIgnore: process.env.CI ? ['**/mobile-webkit.spec.ts', '**/research-real-bridge.spec.ts', '**/decide-real-bridge.spec.ts'] : [],
     globalSetup: './e2e/global-setup.ts',
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
