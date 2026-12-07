@@ -70,6 +70,7 @@ import { houseLabel } from './houses.js';
 import { houseOfAddress, personHouses, treeHouseIndex, type PersonHouse, type TreeHouseIndex } from './person-houses.js';
 import type { HouseId } from './types.js';
 import { houseOutputs, type HouseOutputs } from './house-events.js';
+import { sortLifeEvents } from './events.js';
 
 // ─── Interface (ZADANI §2.6) ────────────────────────────────────────────────
 
@@ -1612,7 +1613,8 @@ function headerHtml(c: Ctx, differs: { birth: boolean; death: boolean } | null):
         })();
         facts.push([P.alive, age !== null ? esc(P.living(age)) : '']);
     }
-    const jobs = shield ? [] : (person.events ?? []).filter(e => e.type === 'occupation').map(e => {
+    // In the order of their dates, the undated last (K068 b)
+    const jobs = shield ? [] : sortLifeEvents((person.events ?? []).filter(e => e.type === 'occupation')).map(e => {
         // An occupation's name is its note (as the editor stores it).
         const what = stripResearchIds(e.note?.trim() ?? '').text;
         const years = personPageYear(e.date, page.lang);

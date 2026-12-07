@@ -17,7 +17,7 @@ import { getStringsForLang } from './strings.js';
 import { sourceEntryText, sourcePlaceParts } from './source-location.js';
 import { formatFlexDate, joinYearSpans, lifeYears, parseFlexDate, shownYear, widenYearSpan, yearOf, yearSpanOf, yearSpanText, type YearSpan } from './dates.js';
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
-import { sortCoupleEvents } from './events.js';
+import { sortCoupleEvents, sortLifeEvents } from './events.js';
 import { CitationRef, shownCitationsOn } from './citation-order.js';
 import { shownGivenOrSurname, shownNameOrEmpty } from './person-name.js';
 import { feminineFormIn, isGapOnlyName } from './surnames.js';
@@ -629,13 +629,14 @@ function factsHtml(ctx: BookCtx, p: Person, skipShares?: ReadonlySet<string>): s
         rows.push([S.events.types.burial, glueBook(shown, ctx.sources.citeAt(p, { personId: p.id, eventId: burial.id }, burial.sourceIds), mark(p, `event:${burial.id}`))
             + conflictMark(ctx, p, 'burial', shown)]);
     }
-    const jobs = events.filter(e => e.type === 'occupation').map(e => {
+    // Occupations and homes in the order of their dates, the undated last (K068 b)
+    const jobs = sortLifeEvents(events.filter(e => e.type === 'occupation')).map(e => {
         const what = stripResearchIds(e.note?.trim() ?? '').text.trim();
         const y = shownYear(e.date);
         return what ? glueBook(`${esc(what)}${y ? ` (${esc(y)})` : ''}`, ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds), mark(p, `event:${e.id}`)) : '';
     }).filter(Boolean);
     if (jobs.length) rows.push([P.occupation, jobs.join(', ')]);
-    const homes = events.filter(e => e.type === 'residence' && e.place?.trim()).map(e => {
+    const homes = sortLifeEvents(events.filter(e => e.type === 'residence' && e.place?.trim())).map(e => {
         const y = shownYear(e.date);
         return glueBook(`${esc(e.place!.trim())}${y ? ` (${esc(y)})` : ''}`, ctx.sources.citeAt(p, { personId: p.id, eventId: e.id }, e.sourceIds), mark(p, `event:${e.id}`));
     });

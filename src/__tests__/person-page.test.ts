@@ -662,6 +662,17 @@ describe('header', () => {
         expect(personPageYear('1890..1892', 'cs')).toBe('1890–1892');
         expect(personPageYear('1890-05-01', 'cs')).toBe('1890');
     });
+    it('occupations in the order of their dates, the undated last, whatever order they were entered in (K068 b)', () => {
+        const d = fiskTree();
+        d.persons['jan' as PersonId].events!.push(
+            { id: 'o1', type: 'occupation', date: '1790', note: 'tkadlec' },
+            { id: 'o2', type: 'occupation', note: 'výměnkář' },
+            { id: 'o3', type: 'occupation', date: '1805', note: 'rychtář' },
+            { id: 'o4', type: 'occupation', date: '1778', note: 'čeledín' },
+            { id: 'o5', type: 'occupation', date: '1797', note: 'domkář' },
+        );
+        expect(body(d)).toContain('čeledín (1778), tkadlec (1790), domkář (1797), rychtář (1805), výměnkář');
+    });
     it('for researchers: how many of the facts a source backs, counted as the outputs count them (§0.6, spec 167 §2)', () => {
         const d = fiskTree();
         d.persons['jan' as PersonId].birthStatus = 'proven';
