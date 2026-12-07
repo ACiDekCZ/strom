@@ -780,8 +780,9 @@ export const researchSyncMethods = uiModule({
      * How the card of a hypothesis of the active research tree is offered (spec 074, DEV §2):
      * the research's features as its bridge says them now, else as it said them last in this
      * page; the `hypothesis` link announced on this computer; a tree that takes no edits only read.
+     * `direct: false`: as through the link only (the surfaces that do not decide here yet).
      */
-    researchHypothesisPickable(h: ResearchHypothesis): HypothesisPick {
+    researchHypothesisPickable(h: ResearchHypothesis, opts: { direct?: boolean } = {}): HypothesisPick {
         const id = this.activeResearchId();
         const status = id ? this.researchStatusOf(id) ?? lastBridgeStatus(id) : null;
         return hypothesisPickable(h, {
@@ -789,6 +790,8 @@ export const researchSyncMethods = uiModule({
             features: status?.features ?? null,
             // A device decides through its gateway when announced (spec 094 §4, 4.8).
             linkAvailable: inDeviceMode() ? researchDeviceAllows('hypothesis') : this.researchLinkAvailable('hypothesis'),
+            // The research's bridge decides as the app paired here (spec 174 U4 §5): no terminal.
+            ...(inDeviceMode() || opts.direct === false ? {} : { decide: this.researchDecideMode('hypothesis') }),
         });
     },
 

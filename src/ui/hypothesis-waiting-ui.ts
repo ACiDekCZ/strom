@@ -139,7 +139,7 @@ export const hypothesisWaitingMethods = uiModule({
             if (seen.has(id)) continue;
             seen.add(id);
             const h = hyps.get(id);
-            const pick: HypothesisPick = h ? this.researchHypothesisPickable(h) : 'old';
+            const pick: HypothesisPick = h ? this.researchHypothesisPickable(h, { direct: false }) : 'old';
             out.push({ id, h, box: hypothesisAcceptBox(h, pick, items?.get(id)) });
         }
         return out;
@@ -401,7 +401,7 @@ export const hypothesisWaitingMethods = uiModule({
         const rid = this.activeResearchId() ?? '';
         const hyps = researchHypotheses(DataManager.getData());
         const h = hyps.get(w.id);
-        const pick: HypothesisPick = h ? this.researchHypothesisPickable(h) : 'old';
+        const pick: HypothesisPick = h ? this.researchHypothesisPickable(h, { direct: false }) : 'old';
         const pending = rid && h?.id ? pendingHypothesis(rid, h.id) : null;
         const held = !!rid && !!h?.id && hypothesisCardNote(rid, h.id)?.kind === 'later';
         const plan = waitingHypothesisPlan(w, h, pick, { pending, held });
@@ -545,7 +545,7 @@ export const hypothesisWaitingMethods = uiModule({
         const r = strings.research;
         const rid = this.activeResearchId();
         const tags = el('span', 'rok-tags');
-        const pick = this.researchHypothesisPickable(h);
+        const pick = this.researchHypothesisPickable(h, { direct: false });
         const extras = pick === 'pick' || pick === 'remote' || pick === 'readonly';
         const note = rid && h.id ? hypothesisCardNote(rid, h.id) : null;
         const result = rid && h.id ? acceptBatchRowResult(acceptBatch(rid), h.id) : null;

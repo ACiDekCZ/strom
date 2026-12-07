@@ -12,12 +12,13 @@ import { uiModule } from './module.js';
 import { parseLiveBridge, researchDeviceAllows } from '../research-link.js';
 import { storedResearchBridge } from '../research-device.js';
 import { researchBridgeWrite } from '../research-directions-write.js';
+import type { HypothesisDecideBody } from '../research-decide.js';
 
 /** What is asked of a hypothesis on a device. */
 export type DeviceHypothesisDo = 'decide' | 'abandon' | 'keep-open' | 'proposed';
 
-/** The body the gateway takes for it, or null (a version not said). */
-export function deviceHypothesisBody(what: DeviceHypothesisDo, variant?: string): Record<string, unknown> | null {
+/** The body the gateway takes for it, or null (a version not said): the same shapes as decided here (spec 174 U4). */
+export function deviceHypothesisBody(what: DeviceHypothesisDo, variant?: string): HypothesisDecideBody | null {
     if (what === 'decide') return variant && /^[A-Z]{1,3}$/.test(variant) ? { variant } : null;
     if (what === 'abandon') return { abandon: true };
     if (what === 'keep-open') return { keepOpen: true };

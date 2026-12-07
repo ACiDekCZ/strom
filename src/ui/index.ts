@@ -98,6 +98,7 @@ import { storyCompareMethods } from './story-compare-ui.js';
 import { cardFieldsUiMethods } from './card-fields-ui.js';
 import { personResearchMethods } from './person-research-ui.js';
 import { conflictDecideMethods } from './conflict-decide-ui.js';
+import { hypothesisDecideMethods } from './hypothesis-decide-ui.js';
 import { hypothesisWaitMethods } from './hypothesis-wait-ui.js';
 import { hypothesisWaitingMethods } from './hypothesis-waiting-ui.js';
 import { conflictPanelMethods } from './conflict-panel-ui.js';
@@ -881,6 +882,10 @@ Object.assign(UIClass.prototype, personResearchMethods);
 type ConflictDecideMethods = typeof conflictDecideMethods;
 export interface UIClass extends ConflictDecideMethods {}
 Object.assign(UIClass.prototype, conflictDecideMethods);
+
+type HypothesisDecideMethods = typeof hypothesisDecideMethods;
+export interface UIClass extends HypothesisDecideMethods {}
+Object.assign(UIClass.prototype, hypothesisDecideMethods);
 
 type HypothesisWaitMethods = typeof hypothesisWaitMethods;
 export interface UIClass extends HypothesisWaitMethods {}

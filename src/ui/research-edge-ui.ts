@@ -256,7 +256,7 @@ export const researchEdgeUiMethods = uiModule({
         const shown = offers.find(o => o.shown);
         // Pinned, and decided here (spec 074 DEV §8): "Choose" at each version, the agent's proposal as a tag, the wait.
         const rid = this.activeResearchId();
-        const pick = withActions && hypo.id ? this.researchHypothesisPickable(hypo) : null;
+        const pick = withActions && hypo.id ? this.researchHypothesisPickable(hypo, { direct: false }) : null;
         const pending = pick === 'pick' && rid && hypo.id ? pendingHypothesis(rid, hypo.id) : null;
         const plan = pick === 'pick' ? hypothesisCardPlan(hypo, pick, { pending, held: !!rid && hypothesisCardNote(rid, hypo.id!)?.kind === 'later' }) : null;
         const terminal = researchLinkMark('hypothesis');

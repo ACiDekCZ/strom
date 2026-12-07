@@ -5,7 +5,10 @@
 
 import { strings } from './strings.js';
 import { formatFlexDate } from './dates.js';
-import type { ResearchHypothesis, ResearchHypothesisVariant } from './types.js';
+import type { Person, ResearchHypothesis, ResearchHypothesisVariant, StromData } from './types.js';
+import type { DecideDone, DecideLinkItem } from './research-decide.js';
+import type { ConflictShield } from './research-conflict-parents.js';
+import { shownName } from './person-name.js';
 import type { ResearchHypothesisDo } from './research-link.js';
 import { isOpenHypothesis } from './view-links.js';
 import { HYPOTHESIS_BIG_JOIN, hypothesisCannotReopen, hypothesisChoiceKeepsTree } from './research-hypothesis-pick.js';
@@ -258,4 +261,96 @@ export function researchHypothesisLogLine(line: string): { id: string; text: str
     else if (what.startsWith('left open') || what.startsWith('kept open')) text = r.hypoRowLeftOpen(id);
     else return null;
     return { id, text };
+}
+
+// ==================== DECIDED HERE: WHAT THE RESEARCH WROTE (spec 174 U4 §5) ====================
+
+/** A line of a hypothesis decided here: what was decided and written on the tree (`plain`), what not (`warn`). */
+export interface HypothesisResultLine {
+    text: string;
+    tone: 'plain' | 'warn';
+}
+
+/** The research's answer of a hypothesis decided here, as the result lines read it. */
+export type HypothesisResultReply = Pick<DecideDone, 'variant' | 'state' | 'written' | 'wrote' | 'notWritten'>;
+
+/** A research person ("P0012") or family ("F0003") of the tree by its research id; the shield names the living. */
+function resultNames(data: Pick<StromData, 'persons' | 'partnerships'>, shield?: ConflictShield | null): {
+    person: (ref: string | undefined) => string;
+    family: (ref: string | undefined) => string;
+    pair: (refs: readonly string[] | undefined) => string;
+} {
+    const byRefn = new Map<string, Person>();
+    for (const p of Object.values(data.persons ?? {})) if (p?.refn) byRefn.set(p.refn.trim(), p);
+    const named = (p: Person | undefined): string => !p ? ''
+        : shield?.protectedFile && shield.living.has(p.id) ? strings.privacy.livingPerson : shownName(p);
+    const two = (a: Person | undefined, b: Person | undefined): string => {
+        // Father first, then mother (as the conflicts' parents).
+        const [x, y] = a?.gender === 'female' && b?.gender === 'male' ? [b, a] : [a, b];
+        const names = [named(x), named(y)];
+        return names.every(Boolean) ? strings.conflict.parentsPair(names) : '';
+    };
+    return {
+        person: ref => named(ref ? byRefn.get(ref.trim()) : undefined),
+        family: ref => {
+            const ps = ref ? Object.values(data.partnerships ?? {}).find(f => f?.researchId?.trim() === ref.trim()) : undefined;
+            return ps ? two(data.persons[ps.person1Id], data.persons[ps.person2Id]) : '';
+        },
+        pair: refs => refs && refs.length === 2 ? two(byRefn.get(refs[0]!.trim()), byRefn.get(refs[1]!.trim())) : '',
+    };
+}
+
+/**
+ * What a card decided here says after the research's answer (spec 174 U4 §5): "Decided: B – {title}." (no
+ * version holds; left open), then for each link written "In the tree now: {child} as a child of the family
+ * {A + B}." / "{A + B} as spouses.", and for each one not written "Not written to the tree: … ({why by its
+ * code}). The agent writes it in its next work." A link not readable here (an unknown kind, a person not in
+ * the tree) or a reason of an unknown code: the research's own `written` in their place (once).
+ */
+export function hypothesisResultLines(reply: HypothesisResultReply, h: ResearchHypothesis | undefined,
+    data: Pick<StromData, 'persons' | 'partnerships'>, shield?: ConflictShield | null): HypothesisResultLine[] {
+    const r = strings.research;
+    const lines: HypothesisResultLine[] = [];
+    const variant = reply.variant ? h?.variants?.find(v => v.id === reply.variant) : undefined;
+    lines.push({
+        tone: 'plain',
+        text: reply.variant ? r.hypoResultDecided(reply.variant, variant?.title ?? '')
+            : reply.state === 'abandoned' ? r.hypoResultNone : r.hypoResultLeft,
+    });
+    const names = resultNames(data, shield);
+    let fallback = false;
+    const couple = (item: DecideLinkItem): string => names.pair(item.persons) || names.family(item.family);
+    for (const item of reply.wrote ?? []) {
+        let text = '';
+        if (item.kind === 'child') {
+            const child = names.person(item.person);
+            const parents = names.family(item.family) || names.pair(item.parents);
+            if (child && parents) text = r.hypoResultChild(child, parents);
+        } else if (item.kind === 'partners') {
+            const pair = couple(item);
+            if (pair) text = r.hypoResultPartners(pair);
+        }
+        if (text) lines.push({ tone: 'plain', text });
+        else fallback = true;
+    }
+    for (const item of reply.notWritten ?? []) {
+        let what = '';
+        if (item.kind === 'child') {
+            const child = names.person(item.person);
+            if (child) what = r.hypoNotWrittenChild(child, names.pair(item.parents));
+        } else if (item.kind === 'partners') {
+            const pair = couple(item);
+            if (pair) what = r.hypoNotWrittenPartners(pair);
+        }
+        const why = item.code === 'merge' || item.code === 'siblings' || item.code === 'ancestor' ? r.hypoNotWrittenWhy[item.code]
+            : item.code === 'parents' ? r.hypoNotWrittenWhy.parents(names.family(item.family))
+            : item.code === 'other' ? '' : null;
+        if (what && why !== null) lines.push({ tone: 'warn', text: r.hypoResultNotWritten(what, why) });
+        else fallback = true;
+    }
+    const written = reply.written?.trim() ?? '';
+    if (fallback && written) lines.push({ tone: (reply.notWritten?.length ?? 0) > 0 ? 'warn' : 'plain', text: written });
+    // An older research saying no links at all: its own words.
+    else if (!reply.wrote && !reply.notWritten && written) lines.push({ tone: 'plain', text: written });
+    return lines;
 }

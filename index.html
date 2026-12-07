@@ -30062,15 +30062,52 @@
             .prc-send-row > button.secondary, .modal .prc-send-row > button.secondary { flex: 1 1 auto; min-height: 44px; }
             /* 16 px: no zoom of iOS; the reason and Send stay above the keyboard (sticky at the dialog's bottom). */
             .prc-reason-input, .modal textarea.prc-reason-input { font-size: 16px; }
-            .prc .prc-foot { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--surface); border-top: 1px solid var(--divider); }
+            /* Its shadow covers the dialog's 14 px bottom padding: nothing scrolls by under the pinned foot. */
+            .prc .prc-foot { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--surface); box-shadow: 0 14px 0 var(--surface); border-top: 1px solid var(--divider); }
             .prc-send, .modal button.prc-send { flex: 1 1 auto; min-height: 44px; font-size: 15px; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .prc-pick, .modal label.prc-pick { min-height: 40px; }
-            .prc .prc-foot { position: static; border-top: 0; padding: 0; }
+            .prc .prc-foot { position: static; border-top: 0; padding: 0; box-shadow: none; }
         }
         @container (max-width: 519px) {
             .prc-sides { grid-template-columns: minmax(0, 1fr); }
+        }
+        /* A hypothesis decided here (spec 174 U4 §5): its rows are choices (a radio each), the reason and Send under the box. */
+        .person-research-hypo[data-pick="direct"] { container-type: inline-size; }
+        .prv-radio, .modal input.prv-radio {
+            flex: none; width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; padding: 0;
+            accent-color: var(--sel-line, var(--primary)); cursor: pointer;
+        }
+        .prv-radio:disabled { cursor: default; }
+        .person-research-variant.prv-choosable { cursor: pointer; }
+        .person-research-variant.prv-choosable:has(> .prv-radio:disabled) { cursor: default; }
+        .person-research-variant.prv-choosable:has(> .prv-radio:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
+        .modal label.person-research-variant.prv-choice-row { margin: 0; font-size: inherit; font-weight: inherit; color: var(--text); }
+        .prv-choice-row[data-choice="proposed"] .prv-title { font-weight: 600; }
+        .prc-foot.prh-foot { margin-top: 10px; }
+        .prh-big-line, .prh-foot .prh-leave-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .prh-foot .prh-leave-line { color: var(--text-light); }
+        .prh-foot .link-button.prh-cancel-change { padding: 0; font-size: 13px; color: var(--text-light); text-decoration: underline; }
+        .prh-result, .prh-elsewhere { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+        .prh-result-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .prh-result-line.prh-result-line--warn { color: var(--warning-text); }
+        @container (min-width: 520px) {
+            .prc-foot.prh-foot { flex-wrap: wrap; }
+            .prc-foot.prh-foot > .prh-big-line, .prc-foot.prh-foot > .prh-stays-warn, .prc-foot.prh-foot > .prh-leave-line { flex: 1 1 100%; }
+            .prc-foot.prh-foot:has(.prh-leave-line) .prc-send-row { padding-top: 0; margin-left: auto; }
+        }
+        @media (pointer: coarse) {
+            .person-research-variant.prv-choosable { min-height: 44px; }
+            .prh-foot .link-button.prh-cancel-change { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .prv-radio, .modal input.prv-radio { width: 20px; height: 20px; }
+            /* The reason and Send stay in sight above the keyboard (as a conflict's card). */
+            .person-research-hypo[data-pick="direct"] .prc-foot { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--surface); box-shadow: 0 14px 0 var(--surface); border-top: 1px solid var(--divider); }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .person-research-hypo[data-pick="direct"] .prc-foot { position: static; border-top: 0; padding: 0; box-shadow: none; }
         }
         @media (pointer: coarse) {
             .modal button.prc-choice, .modal button.prc-notice-action { min-height: 44px; }

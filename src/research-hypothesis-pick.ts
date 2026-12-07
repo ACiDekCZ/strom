@@ -8,6 +8,7 @@
  */
 
 import type { ResearchHypothesis } from './types.js';
+import type { DecideMode } from './research-decide.js';
 import {
     HYPOTHESIS_DECIDE_LINK_FEATURE, ResearchHypothesisDo, researchSchemeUrl, DEFAULT_RESEARCH_SCHEME,
 } from './research-link.js';
@@ -18,9 +19,12 @@ import {
  * - `old`: today's card (no choice; "Decide in the research" its main action);
  * - `remote`: readable, "Show" works, no choice and no links (a phone, a tablet, a browser away from the research);
  * - `readonly`: only read (a copy, a saved HTML, a book, a print);
- * - `merge`: today's rows with a line that merging people is decided in the research.
+ * - `merge`: today's rows with a line that merging people is decided in the research;
+ * - `direct`: decided here without the terminal (spec 174 U4 §5) — the research's bridge decides as the app is
+ *   paired here (`decide.here`; not paired yet: paired first, the same card): the versions are choices, then
+ *   the optional reason and Send.
  */
-export type HypothesisPick = 'pick' | 'old' | 'remote' | 'readonly' | 'merge';
+export type HypothesisPick = 'pick' | 'old' | 'remote' | 'readonly' | 'merge' | 'direct';
 
 /** What decides the offer besides the hypothesis itself. */
 export interface HypothesisPickEnv {
@@ -30,6 +34,11 @@ export interface HypothesisPickEnv {
     features: readonly string[] | null | undefined;
     /** The research on this computer takes `hypothesis` links (researchLinkAvailable('hypothesis'); false off a computer). */
     linkAvailable: boolean;
+    /**
+     * How a decision goes from here (researchDecideMode): `here` / `pair` — the research's bridge decides as the
+     * app paired here (spec 174 U4): the card decides directly; any other (or none said) — today's way.
+     */
+    decide?: DecideMode;
 }
 
 /** A version joining more people than this is a large link (its pill; the research's terminal says the count). */
@@ -52,18 +61,22 @@ function mergesPeople(h: ResearchHypothesis): boolean {
  * research knows it, so a phone or a read-only copy still reads the
  * versions (without anything to choose). The function and the data decide,
  * never the screen's width. An archive is `pick` too (its card only has no
- * agent's proposal and no offer of "The AI decides").
+ * agent's proposal and no offer of "The AI decides"). A research whose bridge
+ * decides as the app paired here (or to be paired) makes it `direct` (spec 174
+ * U4 §5): no terminal, no wait for Enter.
  */
 export function hypothesisPickable(h: ResearchHypothesis, env: HypothesisPickEnv): HypothesisPick {
     if (!h.id || !/^H\d{1,7}$/.test(h.id)) return 'old';
     if (h.status !== undefined && !DECIDABLE_STATES.has(h.status)) return 'old';
     const said = env.features ?? null;
-    if (said && !said.includes(HYPOTHESIS_DECIDE_LINK_FEATURE)) return 'old';
+    const direct = !env.readOnly && (env.decide === 'here' || env.decide === 'pair');
+    if (said && !said.includes(HYPOTHESIS_DECIDE_LINK_FEATURE) && !direct) return 'old';
     if (!h.pickable || (h.variants ?? []).length === 0) {
         // Merging is decided in the research: said only to a research that knows deciding in the app.
         return said && !env.readOnly && env.linkAvailable && mergesPeople(h) ? 'merge' : 'old';
     }
     if (env.readOnly) return 'readonly';
+    if (direct) return 'direct';
     if (!env.linkAvailable) return 'remote';
     return said ? 'pick' : 'old';
 }

@@ -93,7 +93,7 @@ function pairRefusedStep(code: string): ConflictPairStep {
 }
 
 /** Who decided meanwhile elsewhere and when, as the card says it ("in the terminal", "7. 12. 2026, 10:41"). */
-function decidedByWords(d: ConflictDecidedBy | undefined): { who: string; when: string } {
+export function decidedByWords(d: ConflictDecidedBy | undefined): { who: string; when: string } {
     const b = strings.conflict.decidedBy;
     const who = d?.by === 'terminal' ? b.terminal : d?.by === 'app' ? b.app : d?.by === 'device' ? b.device(d.device ?? '')
         : d?.by === 'agent' ? b.agent : '';
@@ -156,7 +156,7 @@ function conflictShape(c: Pick<ResearchConflict, 'fact'>): 'value' | 'parents' |
 }
 
 /** Who is shown as a living person of a protected file (their label in place of the name). */
-function conflictShield(): ConflictShield {
+export function conflictShield(): ConflictShield {
     const protectedFile = protectsLiving(DataManager.getEmbeddedEnvelope()?.privacy);
     return { living: protectedFile ? livingPersonIds(DataManager.getData()) : new Set(), protectedFile };
 }
@@ -333,11 +333,17 @@ export const conflictDecideMethods = uiModule({
         for (const other of [...pairSteps.keys()]) {
             if (other === key || !step) continue;
             pairSteps.delete(other);
-            this.refreshResearchConflictCards(other.slice(other.indexOf('|') + 1));
+            this.refreshResearchDecideCards(other.slice(other.indexOf('|') + 1));
         }
         if (step) pairSteps.set(key, step);
         else pairSteps.delete(key);
-        this.refreshResearchConflictCards(conflictId);
+        this.refreshResearchDecideCards(conflictId);
+    },
+
+    /** A card of either kind drawn again: a hypothesis's ("H…", spec 174 U4 §5), else a conflict's. */
+    refreshResearchDecideCards(id: string): void {
+        if (/^H\d/.test(id)) this.refreshResearchHypothesisCards(id);
+        else this.refreshResearchConflictCards(id);
     },
 
     /**
@@ -369,6 +375,11 @@ export const conflictDecideMethods = uiModule({
             return;
         }
         this.setResearchConflictPairStep(conflictId, null);
+        // A hypothesis's card (spec 174 U4 §5): its choice and reason go the same way.
+        if (/^H\d/.test(conflictId)) {
+            await this.decideResearchHypothesisDraft(personId, conflictId);
+            return;
+        }
         const draft = this.researchConflictDraft(conflictId);
         if (draft.take) await this.decideResearchConflict(personId, conflictId, draft.take, draft.note);
     },
@@ -381,7 +392,7 @@ export const conflictDecideMethods = uiModule({
 
     /** The keyboard into a card's code field (the dialog's card, else the panel's). */
     focusResearchConflictPairCode(conflictId: string): void {
-        const sel = `[data-conflict-card="${CSS.escape(conflictId)}"] input[data-pair-code], .prc-panel input[data-pair-code]`;
+        const sel = `[data-conflict-card="${CSS.escape(conflictId)}"] input[data-pair-code], [data-hypo="${CSS.escape(conflictId)}"] input[data-pair-code], .prc-panel input[data-pair-code]`;
         document.querySelector<HTMLInputElement>(sel)?.focus({ preventScroll: false });
     },
 

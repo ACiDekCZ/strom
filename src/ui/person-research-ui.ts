@@ -24,7 +24,7 @@ import {
     researchHypothesisPreviousText, researchHypothesisHoldsSinceText, researchHypothesisProposalParts, researchHypothesisNoteText,
 } from '../research-hypotheses.js';
 import { HypothesisPick } from '../research-hypothesis-pick.js';
-import { HypothesisCardButton, hypothesisCardPlan } from '../research-hypothesis-card.js';
+import { HYPOTHESIS_ACCEPT, HYPOTHESIS_LEAVE, HYPOTHESIS_NONE, HypothesisCardButton, hypothesisCardPlan } from '../research-hypothesis-card.js';
 import {
     PendingHypothesis, clearHypothesisCardNotes, hypothesisCardNote, hypothesisStateKey, newPendingHypothesis, onPendingHypothesisChange,
     pendingHypothesis, pendingHypothesisPhase, setPendingHypothesis,
@@ -84,7 +84,8 @@ function redrawPendingHypotheses(): void {
 function focusHypothesis(host: HTMLElement, hypo: string): void {
     const card = host.querySelector<HTMLElement>(`[data-hypo="${CSS.escape(hypo)}"]`);
     (card?.querySelector<HTMLElement>('.prv-wait-again')
-        ?? card?.querySelector<HTMLElement>('.prv-pick:not([disabled]), .prh-act:not([disabled])')
+        ?? card?.querySelector<HTMLElement>('input[data-hypo-choice]:checked:not([disabled])')
+        ?? card?.querySelector<HTMLElement>('.prv-pick:not([disabled]), input[data-hypo-choice]:not([disabled]), .prc-send:not([disabled]), .prh-act:not([disabled])')
         ?? card?.querySelector<HTMLElement>(':scope > summary'))?.focus({ preventScroll: true });
 }
 
@@ -676,11 +677,17 @@ export const personResearchMethods = uiModule({
         const pending = rid && h.id ? pendingHypothesis(rid, h.id) : null;
         // What became of a wait that loaded nothing new here (DEV §4): decided otherwise, or "Later".
         const note = rid && h.id ? hypothesisCardNote(rid, h.id) : null;
+        const direct = pick === 'direct' && h.id ? {
+            mode: this.researchDecideMode('hypothesis'),
+            state: this.researchHypothesisCardState(h.id),
+            pair: this.researchConflictPairStep(h.id),
+        } : undefined;
         const plan = hypothesisCardPlan(h, pick, {
             changing: !!rid && !!h.id && changingHypotheses.has(hypothesisKey(rid, h.id)),
             pending,
             linkable: this.researchLinkAvailable('hypothesis') && !!hypoId,
             held: note?.kind === 'later',
+            ...(direct ? { direct } : {}),
         });
         const metaHtml = this.researchHypothesisMetaHtml(h, { left: true });
         const holds = plan.holdsSince ? researchHypothesisHoldsSinceText(h) : '';
@@ -733,21 +740,36 @@ export const personResearchMethods = uiModule({
                         <button type="button" class="secondary prv-pick" data-hypo-pick="${esc(variant.id)}" aria-label="${esc(r.hypoPickAria(variant.id))}"${act(r.hypoPick, vp.pick)}>${researchActionLabel(r.hypoPick, terminal, { sr: false })}</button>` : '';
             const waitHtml = vp.waiting && pending ? this.researchHypothesisWaitHtml(h, pending) : '';
             const sw = canSwitch ? this.researchVariantSwitchHtml(variant, !!o!.shown, h.id ?? '') : '';
-            const cls = [o?.shown ? 'is-shown' : '', vp.tag ? 'is-chosen' : '', vp.dim ? 'is-dim' : ''].filter(Boolean).join(' ');
-            return `<div class="person-research-variant sel-opt${cls ? ` ${cls}` : ''}" data-sel-form="row" role="listitem" data-variant="${esc(variant.id)}">
+            // Decided here (spec 174 U4 §5): the row is a choice — its radio, picked by a click on its free part too.
+            const picked = !!vp.choose && plan.direct?.picked === variant.id;
+            const radioHtml = vp.choose ? `
+                    <input type="radio" class="prv-radio" name="hypo-choice-${esc(h.id ?? '')}" value="${esc(variant.id)}" data-hypo-choice data-focus="choice-${esc(variant.id)}"
+                        aria-label="${esc(r.hypoChoiceAria(variant.id, variant.title ?? ''))}"${picked ? ' checked' : ''}${vp.choose === 'off' ? ' disabled' : ''}>` : '';
+            const cls = [o?.shown ? 'is-shown' : '', vp.tag ? 'is-chosen' : '', vp.dim ? 'is-dim' : '', vp.choose ? 'prv-choosable' : '', picked ? 'is-selected' : '']
+                .filter(Boolean).join(' ');
+            return `<div class="person-research-variant sel-opt${cls ? ` ${cls}` : ''}" data-sel-form="row" role="listitem" data-variant="${esc(variant.id)}">${radioHtml}
                     <span class="prv-id" aria-hidden="true">${esc(variant.id)}</span>
                     <span class="prv-text">${this.researchVariantTitleHtml(variant)}<span class="prv-meta">${metaHtml}</span>${proposalHtml}${sources ? `
                         <button type="button" class="link-button prv-sources-toggle" aria-expanded="false">${esc(r.hypoSources(sources.count))}</button>${sources.html}` : ''}${noteText ? `
                         <span class="prv-kindnote">${esc(noteText)}</span>` : ''}${pickHtml}${waitHtml}${canSwitch ? pendStatusHtml(viewLinkPendKey(h.id ?? '', variant.id)) : ''}</span>${sw}
                 </div>`;
         }).join('');
+        // The choices that are no version (spec 174 U4 §5): the agent's proposal first, "No version holds" and
+        // "Leave open" after the versions.
+        const choice = (c: string): string => this.researchHypothesisChoiceRowHtml(h, c, plan.direct!);
+        const choiceRows = plan.direct?.choosing ? {
+            before: plan.direct.accept !== null ? choice(HYPOTHESIS_ACCEPT) : '',
+            after: (plan.direct.none ? choice(HYPOTHESIS_NONE) : '') + (plan.direct.leave ? choice(HYPOTHESIS_LEAVE) : ''),
+        } : { before: '', after: '' };
         const proposalNoneHtml = plan.proposalNone && proposal ? `
                     <p class="prv-proposal prh-proposal-none"><strong>${esc(proposal.label)}</strong> <span>${esc(proposal.text)}</span></p>` : '';
         // Under the box: the wait for what was asked there, the choices, what reopening does.
         let underHtml = '';
         if (plan.footWait && pending) underHtml += this.researchHypothesisWaitHtml(h, pending);
         const buttons: string[] = [];
-        if (plan.foot) {
+        // Decided here: the reason and Send, or what the research wrote (above Change and Reopen).
+        if (plan.direct) underHtml += this.researchHypothesisDirectFootHtml(h, plan);
+        if (plan.foot && !plan.direct) {
             if (plan.foot.none) buttons.push(`<button type="button" class="secondary prh-act" data-hypo-act="abandon"${act(r.hypoNone, plan.foot.none)}>${researchActionLabel(r.hypoNone, terminal)}</button>`);
             if (plan.foot.leave) buttons.push(`<button type="button" class="secondary prh-act" data-hypo-act="keep-open"${act(r.hypoLeave, plan.foot.leave)}>${researchActionLabel(r.hypoLeave, terminal)}</button>`);
             if (plan.foot.cancelChange && !showcase) buttons.push(`<button type="button" class="link-button prh-cancel-change" data-hypo-act="change-cancel">${esc(r.hypoChangeCancel)}</button>`);
@@ -778,7 +800,7 @@ export const personResearchMethods = uiModule({
                         <span class="person-research-hypo-title">${esc(h.title)}</span>
                         ${metaHtml ? `<span class="person-research-hypo-meta">${metaHtml}</span>` : ''}
                     </summary>${headHtml}
-                    ${rows ? `<div class="person-research-variants" role="list" aria-label="${esc(h.title)}">${rows}</div>` : ''}
+                    ${rows ? `<div class="person-research-variants" role="list" aria-label="${esc(h.title)}">${choiceRows.before}${rows}${choiceRows.after}</div>` : ''}
                     ${!rows && h.note ? `<p class="person-research-hypo-note">${esc(h.note)}</p>` : ''}${proposalNoneHtml}${underHtml}
                 </details>`;
     },
@@ -915,10 +937,43 @@ export const personResearchMethods = uiModule({
             if (!host.isConnected) { redrawHypotheses = null; return; }
             const active = document.activeElement as HTMLElement | null;
             const inHypo = active && host.contains(active) ? active.closest<HTMLElement>('[data-hypo]')?.dataset.hypo : undefined;
+            // A card decided here: the keyboard stays on the same control (its caret too).
+            const focusKey = inHypo ? active?.dataset.focus ?? '' : '';
+            const caret = active instanceof HTMLTextAreaElement || (active instanceof HTMLInputElement && active.type === 'text')
+                ? [active.selectionStart ?? 0, active.selectionEnd ?? 0] as const : null;
             redraw();
-            if (inHypo) focusHypothesis(host, inHypo);
+            growDecideReasons(host);
+            if (!inHypo) return;
+            const same = focusKey
+                ? host.querySelector<HTMLElement>(`[data-hypo="${CSS.escape(inHypo)}"] [data-focus="${CSS.escape(focusKey)}"]`) : null;
+            if (same && !(same as HTMLButtonElement).disabled) {
+                same.focus({ preventScroll: true });
+                if (caret && (same instanceof HTMLTextAreaElement || same instanceof HTMLInputElement)) same.setSelectionRange(caret[0], caret[1]);
+            } else {
+                focusHypothesis(host, inHypo);
+            }
         };
         onPendingHypothesisChange(redrawPendingHypotheses);
+        // A card decided here (spec 174 U4 §5): the choice made, the reason and the pairing's code typed — kept as the
+        // card's draft (its redraws keep them; a choice draws the card again: the reason, the sentence, Send).
+        host.addEventListener('change', (e) => {
+            const radio = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-hypo-choice]');
+            const hypo = radio?.closest<HTMLElement>('[data-hypo]')?.dataset.hypo;
+            if (!radio || !hypo || !radio.checked) return;
+            this.setResearchHypothesisDraft(hypo, { choice: radio.value });
+        });
+        host.addEventListener('input', (e) => {
+            const target = e.target as HTMLElement;
+            const hypo = target.closest<HTMLElement>('[data-pick="direct"][data-hypo]')?.dataset.hypo;
+            if (!hypo) return;
+            const code = target.closest<HTMLInputElement>('input[data-pair-code]');
+            if (code) this.setResearchConflictPairTyped(hypo, code.value);
+            const field = target.closest<HTMLTextAreaElement>('textarea[data-reason]');
+            if (!field) return;
+            this.setResearchHypothesisDraft(hypo, { note: field.value }, false);
+            updateDecideReasonCount(field);
+        });
+        growDecideReasons(host);
         const hypothesisOf = (id: string): ResearchHypothesis | undefined =>
             (DataManager.getPerson(personId)?.research?.hypotheses ?? []).find(h => h.id === id);
         // Ask the research (its terminal) to decide for a version, abandon, leave open or reopen,
@@ -970,6 +1025,8 @@ export const personResearchMethods = uiModule({
                 return;
             }
             if (!hypo) return;
+            // Decided here (spec 174 U4 §5): a row's free part, Send, pairing, "Copy the reason".
+            if (target.closest('[data-pick="direct"]') && this.researchHypothesisDirectClick(personId, hypo, target)) return;
             const rid = this.activeResearchId();
             const pickBtn = target.closest<HTMLButtonElement>('[data-hypo-pick]');
             if (pickBtn) {
@@ -984,10 +1041,16 @@ export const personResearchMethods = uiModule({
                     // The change mode (DEV §6): the versions offered, or back to the decided card.
                     if (what === 'change') changingHypotheses.add(hypothesisKey(rid, hypo));
                     else changingHypotheses.delete(hypothesisKey(rid, hypo));
+                    // Decided here: what the research wrote, or the choice begun, gives way to the choices again.
+                    if (this.researchHypothesisCardState(hypo)?.kind !== 'busy') {
+                        this.setResearchHypothesisCardState(hypo, null, false);
+                        if (this.researchConflictPairStep(hypo)) this.setResearchConflictPairStep(hypo, null);
+                    }
                     redraw();
+                    growDecideReasons(host);
                     const card = host.querySelector<HTMLElement>(`[data-hypo="${CSS.escape(hypo)}"]`);
                     (what === 'change'
-                        ? card?.querySelector<HTMLElement>('.prv-pick:not([disabled])')
+                        ? card?.querySelector<HTMLElement>('.prv-pick:not([disabled]), input[data-hypo-choice]:not([disabled])')
                         : card?.querySelector<HTMLElement>('[data-hypo-act="change"]'))?.focus({ preventScroll: true });
                 } else if (what === 'abandon' || what === 'keep-open' || what === 'reopen') {
                     ask(hypo, what);
@@ -1206,12 +1269,25 @@ export const personResearchMethods = uiModule({
         this.refreshResearchConflictCards(conflictId);
     },
 
+    /** The open dialog's hypotheses drawn again (a card decided here moved on, spec 174 U4 §5). */
+    refreshResearchHypothesisCards(_id?: string): void {
+        redrawHypotheses?.();
+    },
+
+    /** A change of a decided hypothesis ends (decided here, or meanwhile elsewhere). */
+    endResearchHypothesisChange(id: string): void {
+        const rid = this.activeResearchId();
+        if (rid) changingHypotheses.delete(hypothesisKey(rid, id));
+    },
+
     closePersonResearchDialog(): void {
         // The decided cards are done: opened again, the data say it.
         this.researchConflictCardsClosed();
         // A change begun is not carried to the next opening (DEV §6); a wait asked is (DEV §4).
         changingHypotheses.clear();
         redrawHypotheses = null;
+        // What a card decided here said (spec 174 U4 §5): opened again, the data say it.
+        this.clearResearchHypothesisResults();
         // A decision made otherwise is said once, at the card open then (DEV §4).
         const closedRid = this.activeResearchId();
         if (closedRid) clearHypothesisCardNotes(closedRid, 'elsewhere');

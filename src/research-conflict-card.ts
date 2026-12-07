@@ -240,13 +240,14 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
         const text: ConflictNoticeText = state.error === 'busy' ? 'errBusy' : state.error === 'locked' ? 'errLocked' : 'errNet';
         return { ...base, row: 'error', notice: { tone: 'error', text, action: 'retry' } };
     }
-    if (pairing) return { ...base, ...pairView(input.pair ?? null, draft.take), row: 'pair' };
+    if (pairing) return { ...base, ...conflictPairView(input.pair ?? null, draft.take !== null), row: 'pair' };
     return { ...base, row: mode === 'link' ? 'link' : 'open' };
 }
 
 /** A card not paired yet: its foot by the pairing's step (Send pairs, then sends; D1: the code typed here). */
-function pairView(pair: ConflictPairStep | null, take: ResearchConflictTake | null): Pick<ConflictCardView, 'line' | 'send' | 'pair'> & { reason?: { disabled: boolean } } {
-    const off = take === null;
+/** The foot while pairing (a conflict's or a hypothesis's card): its line, Send and the step; `chosen` — a choice is made. */
+export function conflictPairView(pair: ConflictPairStep | null, chosen: boolean): Pick<ConflictCardView, 'line' | 'send' | 'pair'> & { reason?: { disabled: boolean } } {
+    const off = !chosen;
     switch (pair?.step) {
         case 'asking': return { line: { tone: 'info', text: 'pairAsking' }, send: { disabled: true, busy: true, label: 'pair' }, pair };
         case 'code': return {
