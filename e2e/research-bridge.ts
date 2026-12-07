@@ -362,8 +362,8 @@ function serveAgentTasks(b: FakeBridge, method: string, url: URL, postData: stri
             if (ids.includes(f.id)) f.tasks = [...(f.tasks ?? []), { id: task.id as string, state: 'open' }];
         }
         const pos = agentTaskQueue(t).findIndex(x => x.id === task.id) + 1;
-        b.head = NEW_HEAD;
-        return { status: 200, body: { task, pos, working: !!t.working, ...heads() } };
+        // The research commits the task (`+T… task … (the person's instruction)`): the tree's file says its new head.
+        return { status: 200, body: { task, pos, working: !!t.working, ...commitWithParent(b) } };
     }
     const task = t.tasks.find(x => x.id === id);
     if (!task) return fail(404, 'task.none');

@@ -393,7 +393,11 @@ export const agentTaskMethods = uiModule({
             cancel.disabled = true;
             dialog.error(null);
             dialog.busy(true, strings.busy.sending);
+            // The task is a commit of the research's (`+T… task`): its head this write's own, the tree in step with it
+            // (no "The research has a newer version" for the tree that did not change; 3.37.0-beta.5 note).
+            const before = await this.researchHeadBeforeWrite(now.researchId, { ask: true, base: now.base });
             const res = await createAgentTask(now.base, { instruction: area.value, materials: files.map(i => i.file!.id) });
+            if (res.ok) this.researchTakeOwnWriteHead(now.researchId, before, res.value.head, res.value.parent);
             dialog.busy(false);
             sending = false;
             area.readOnly = false;

@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import {
-    agentTaskOf, fakeAgentTasks, fakeBridge, fakeMaterial, materialFile, MATERIAL_FEATURES, openResearch, poll, researchGed, UUID, BRIDGE,
+    agentTaskOf, block, fakeAgentTasks, fakeBridge, fakeMaterial, HEAD, materialFile, MATERIAL_FEATURES, openResearch, openResearchMenu, poll, researchGed, UUID, BRIDGE,
     type FakeAgentTasks, type FakeBridge, type FakeMaterial, type FakeMaterialFile,
 } from './research-bridge.js';
 
@@ -98,6 +98,25 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         await expect(win(page)).not.toHaveClass(/is-selecting/);
         await expect(tile(page, 'I0001').locator('.mw-task-tag')).toHaveText('Agent task: waiting');
         await expect(tile(page, 'I0002').locator('.mw-task-tag')).toHaveCount(0);
+    });
+
+    test('the task given is the tree\'s own commit: its head taken, no "newer version" (3.37.0-beta.5 note)', async ({ page }) => {
+        const { bridge } = await setup(page);
+        const linkHead = () => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.head ?? '');
+        expect(await linkHead()).toBe(HEAD);
+        await openWindow(page);
+        await select(page, 'I0001');
+        await bar(page).locator('[data-mw="sel-task"]').click();
+        await dialog(page).locator('.mdlg-task-text').fill(TEXT);
+        await dialog(page).locator('.mdlg-task-go').click();
+        await expect(toast(page)).toContainText('Task given.');
+        // The research committed the task (`+T… task`): its new head is the tree's version, nothing newer to load.
+        expect(bridge.head).not.toBe(HEAD);
+        await expect.poll(linkHead).toBe(bridge.head);
+        await page.keyboard.press('Escape');
+        await poll(page);
+        await openResearchMenu(page);
+        await expect(block(page)).toHaveAttribute('data-state', 'inSync');
     });
 
     test('an instruction given earlier still waits: the new one comes after it, not first (1206 note)', async ({ page }) => {
