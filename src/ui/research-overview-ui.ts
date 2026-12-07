@@ -57,6 +57,7 @@ import {
     groupTitleMoreEl, waitingOnMoreEl, waitingGainEl, waitingGroupTagEl, waitingOrderLabel, waitingSideEl, waitingSinceEl, watchWaitingOrderStorage,
 } from './waiting-order-ui.js';
 import { browserGroupNote, browserNote } from '../research-browser.js';
+import { closeDecideBatchRuns } from '../research-decide-bulk.js';
 import { uiModule } from './module.js';
 import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
 import { storyPeopleLinks, storyWaitingPeople } from './story-compare-ui.js';
@@ -880,6 +881,8 @@ export const researchOverviewMethods = uiModule({
         // Closed while following: the diary's "Since last followed" starts here (spec 142 §19).
         if (s === liveSession() && !s.ended) noteLastFollowed(s.treeId);
         s.overview = false;
+        // What a run decided at once that left "Awaiting action" is said while the overview stays open.
+        closeDecideBatchRuns();
         // What was unfolded, opened and new in "Awaiting action" lasts while the overview is open;
         // so do the sections shown whatever their choice.
         s.waitingView = newWaitingView();
@@ -1175,8 +1178,10 @@ export const researchOverviewMethods = uiModule({
                 if (shown('now')) this.appendOverviewNow(host, s, fold('now'), mode);
             },
             waiting: () => {
-                // Nothing waits: no section, unless the research offers books to download (spec 105 §3, 5i).
-                if ((s.waiting.length === 0 && !(booksOn(s) && urgentBooks(s.books).length > 0)) || !shown('waiting')) return;
+                // Nothing waits: no section, unless the research offers books to download (spec 105 §3, 5i), or says
+                // what became of the last ones decided at once here (spec 174 U4 §6; until the overview closes).
+                if ((s.waiting.length === 0 && !(booksOn(s) && urgentBooks(s.books).length > 0) && (fromTree || this.decideGoneIds(s.waiting, s.researchId).length === 0))
+                    || !shown('waiting')) return;
                 if (fromTree) {
                     this.appendOverviewWaitingAsOf(host, s, fold('waiting'), mode, viewed?.waitingAt ?? 0);
                     return;
@@ -1620,15 +1625,18 @@ export const researchOverviewMethods = uiModule({
         waitingIndex = searchIndex(waitingIndex, waiting, [DataManager.getData().persons, getCurrentLanguage(), books ? s.books : null], w => this.waitingSearchDoc(s, w));
         const res = searchSection(waitingIndex, toks, waitingSection, chips.length > 0 ? filter : 'all');
         const searching = res.searching;
-        // Its guessed height in the own window's columns: phases and places without the search (rows when ungrouped).
+        // Its guessed height in the own window's columns: phases and places without the search (rows when ungrouped),
+        // and what a run decided at once that left it (its summary and rows).
+        const goneIds = this.decideGoneIds(s.waiting, s.researchId).length;
+        const goneRows = goneIds > 0 ? goneIds + 1 : 0;
         if (grouped) {
             const all = waitingPhases(waiting, filter, order, !flat, groupOpts);
             // Without groups a phase's rows count, else its bands (a wrapped title, a book's archive, facts and actions,
             // a place's actions and what it misses; spec 105 U4 §1, §2), "No book" and the parts of "Most tasks" (U4 §4).
             const lines = (p: WaitingPhase): number => waitingPhaseLines(all[p], g => this.waitingGroupBandRows(g, s, p, mode));
             noteOverviewSectionRows('waiting', (['todo', 'sent'] as WaitingPhase[]).reduce((n, p) => n + (all[p].length > 0 ? 1 + lines(p) : 0), 0)
-                + (orderRow && order === 'most' ? 1 : 0) + this.overviewBooksOfferRows(s, filter) + this.waitingRetryOpenRows(s, mode));
-        } else noteOverviewSectionRows('waiting', waiting.length + this.overviewBooksOfferRows(s, 'all') + this.waitingRetryOpenRows(s, mode));
+                + (orderRow && order === 'most' ? 1 : 0) + this.overviewBooksOfferRows(s, filter) + this.waitingRetryOpenRows(s, mode) + goneRows);
+        } else noteOverviewSectionRows('waiting', waiting.length + this.overviewBooksOfferRows(s, 'all') + this.waitingRetryOpenRows(s, mode) + goneRows);
         // The hypotheses the search shows (the picked ones outside it stay picked) and what matched each by its number.
         const hypoSearch: HypothesisListSearch | null = searching ? {
             found: new Set(res.shown.filter(w => w.kind === 'hypothesis').map(w => w.id)),
@@ -1665,6 +1673,9 @@ export const researchOverviewMethods = uiModule({
         };
         if (scope) host.appendChild(this.waitingScopeChip(scope, waiting.length === 0));
         this.decideRenderStart();
+        // What the last run decided at once here that left "What waits": its summary and outcomes on top (spec 174 U4 §6).
+        const gone = this.decideGoneEl(s.waiting, s.researchId);
+        if (gone) host.appendChild(gone);
         // An older research: no kinds, places or phases.
         if (!grouped) {
             if (orderRow) host.appendChild(orderRow);

@@ -28710,6 +28710,14 @@
         .dbk-line--done { color: var(--primary-dark, var(--primary)); font-weight: 600; }
         .dbk-line--refused, .dbk-line--failed { color: var(--danger, var(--text)); }
         .dbk-line .dbk-retry { padding: 0; font-size: 12.5px; font-weight: 600; }
+        /* What a run decided that left "What waits" (also when nothing waits any more): the summary, a row each. */
+        .dbk-gone { margin: 4px 0 8px; min-width: 0; }
+        .dbk-gone > .dbk-result { margin-top: 0; }
+        .dbk-gone-rows { list-style: none; margin: 0; padding: 0; }
+        .dbk-gone-row { padding: 6px 0; border-bottom: 1px solid var(--divider); min-width: 0; }
+        .dbk-gone-row:last-child { border-bottom: 0; }
+        .dbk-gone-what { display: block; font-size: 13.5px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+        .dbk-gone-row > .dbk-line { margin: 2px 0 0; }
         .dbk-bar {
             position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; padding: 10px 12px;
             border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); container-type: inline-size;
@@ -28754,9 +28762,12 @@
             .dbk-bar { margin: 8px 0 0; box-shadow: var(--shadow-lg); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
             .dbk-seg > .dbk-choice { min-height: 44px; font-size: 14px; }
             button.primary.dbk-run { flex: 1 1 100%; min-height: 44px; }
+            .dbk-gone-what { font-size: 15px; }
+            .dbk-gone-row { padding: 8px 0; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .dbk-bar { padding: 6px 12px; gap: 6px; }
+            .dbk-gone-row { padding: 4px 0; }
             .dbk-seg > .dbk-choice, button.primary.dbk-run { min-height: 40px; }
             .dbk-foot { flex-wrap: nowrap; }
         }

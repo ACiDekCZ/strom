@@ -124,12 +124,17 @@ export const hypothesisDecideMethods = uiModule({
         // No head taken before the version loads: a decision always changes the tree's record of the hypothesis
         // (and links), so its version is the research's news until loaded (researchHypothesisDecidedLoad).
         const result = await this.postDecide('hypothesis', id, hypothesisDecideBody(choice, sentNote, !!opts.stays));
-        // Another tree opened meanwhile: its cards are not this one's.
-        if (DataManager.getCurrentTreeId() !== treeId) {
-            cardStates.delete(`${treeId ?? ''}|${id}`);
-            return;
+        try {
+            // Another tree opened meanwhile: its cards are not this one's.
+            if (DataManager.getCurrentTreeId() !== treeId) {
+                cardStates.delete(`${treeId ?? ''}|${id}`);
+                return;
+            }
+            await this.researchHypothesisDecideAnswered(personId, h, choice, sentNote, result);
+        } finally {
+            // Its version loaded or left for later: from now on said as any (K1.5: never "newer" while it loads).
+            if (result.ok) this.researchDecideLoadEnd(result.head);
         }
-        await this.researchHypothesisDecideAnswered(personId, h, choice, sentNote, result);
     },
 
     /** The bridge answered a decision of a hypothesis: the card's state, then what follows. */

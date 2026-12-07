@@ -64,6 +64,8 @@ export interface FakeBridge {
     syncDelayMs?: number;
     /** The bridge takes this long to give `tree.ged` (ms). */
     treeDelayMs?: number;
+    /** `tree.ged` held until this settles (the research's version read while a test looks at the page meanwhile). */
+    treeHold?: Promise<void> | null;
     /** Every `GET …/tree.ged` asked. */
     treeGets?: number;
     /** A write at once (the research's reply has `inbox: false` and no `pending`): the version it makes. */
@@ -3556,6 +3558,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
         if (url.pathname.endsWith('/tree.ged')) {
             b.treeGets = (b.treeGets ?? 0) + 1;
             if (b.treeDelayMs) await new Promise(r => setTimeout(r, b.treeDelayMs));
+            if (b.treeHold) await b.treeHold;
             return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' }, body: b.treeGed });
         }
         if (url.pathname.endsWith('/cancel')) return json(200, { ok: true });

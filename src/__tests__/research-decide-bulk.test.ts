@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    clearDecideBatchRun, clearDecideSelection, decideBatchCounts, decideBatchSummary, decideBatchSummaryText, decideBulkItems,
+    clearDecideBatchRun, clearDecideSelection, closeDecideBatchRuns, decideBatchCounts, decideBatchGone, decideBatchSummary, decideBatchSummaryText, decideBulkItems,
     decideGroupOf, decideItemOutcome, decideOtherGroup, decideSelection, decideSelectionFull, finishDecideBatchRun,
     pruneDecideSelection, selectAllDecide, startDecideBatchRun, toggleDecideSelection, type DecideEntry,
 } from '../research-decide-bulk.js';
@@ -160,6 +160,27 @@ describe('what became of each', () => {
         expect(decideBatchCounts(run)).toEqual({ done: 1, already: 1, refused: 1, failed: 1, of: 4 });
         expect([...decideSelection(R).ids]).toEqual(['X0004']);
         expect(run.running).toBe(false);
+    });
+
+    it('what of an ended run left "What waits": said apart from the rows until the overview closes', () => {
+        startDecideBatchRun(R, 'conflicts', 'keep', ['X0001', 'X0002', 'X0003'], new Map([['X0001', 'Narození Jana'], ['X0002', 'Jméno Jana']]));
+        // On its way: nothing yet.
+        expect(decideBatchGone(R, new Set())).toEqual([]);
+        const run = finishDecideBatchRun(R, [
+            { kind: 'conflict', id: 'X0001', result: done('X0001') },
+            { kind: 'conflict', id: 'X0002', result: done('X0002') },
+            { kind: 'conflict', id: 'X0003', result: refused('busy', { status: 503 }) },
+        ])!;
+        expect(run.labels.get('X0001')).toBe('Narození Jana');
+        // The research took the decided ones out of "What waits"; the failed one waits on.
+        expect(decideBatchGone(R, new Set(['X0003', 'X0099']))).toEqual(['X0001', 'X0002']);
+        // Nothing waits any more: every one of them.
+        expect(decideBatchGone(R, new Set())).toEqual(['X0001', 'X0002', 'X0003']);
+        expect(decideBatchGone('research-b', new Set())).toEqual([]);
+        closeDecideBatchRuns();
+        expect(decideBatchGone(R, new Set())).toEqual([]);
+        // The run itself stays (its rows still in "What waits" keep their lines).
+        expect(decideBatchCounts(run)).toEqual({ done: 2, already: 0, refused: 0, failed: 1, of: 3 });
     });
 
     it('a run refused as a whole: every item failed', () => {

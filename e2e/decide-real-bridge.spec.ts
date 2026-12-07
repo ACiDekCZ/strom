@@ -237,7 +237,7 @@ test.describe('deciding in the app against a real research bridge (spec 174 U4)'
             await bar.locator('button.dbk-run').click();
             // The summary on top of the group, or (nothing left waiting: the group gone with its rows) the toast.
             await expect(ov.locator('.dbk-result').filter({ hasText: /^Decided 2 of 2$/ })
-                .or(page.locator('.toast').filter({ hasText: 'Decided 2 of 2.' })).first()).toBeVisible({ timeout: 90_000 });
+                .or(page.locator('.toast').filter({ hasText: 'Conflicts decided: 2 of 2.' })).first()).toBeVisible({ timeout: 90_000 });
             for (const id of ['X0001', 'X0003']) {
                 const x = shown('conflict', id);
                 expect([x.state, x.decidedIn]).toEqual(['resolved', 'app']);

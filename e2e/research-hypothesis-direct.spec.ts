@@ -183,6 +183,31 @@ test.describe('a hypothesis decided in the app as paired here', () => {
         await inStep(page);
     });
 
+    test('its version read slowly: while it loads the research is never said to have a newer version (K1.5); then in step', async ({ page }) => {
+        const { bridge, decide, next } = await setup(page);
+        await radio(page, 'B').check();
+        decide.replies.push(ok({ variant: 'B', state: 'decided' }));
+        next(NEW_HEAD, ged({ head: NEW_HEAD, decided: { variant: 'B', by: 'app' }, linked: null }));
+        let release!: () => void;
+        bridge.treeHold = new Promise<void>(r => { release = r; });
+        const gets = bridge.treeGets ?? 0;
+        await send(page).click();
+        await expect.poll(() => decide.asks.length).toBe(1);
+        // The version is being read (held by the research): the tree still has the hypothesis open.
+        await expect.poll(() => bridge.treeGets ?? 0).toBeGreaterThan(gets);
+        expect(await statusOf(page)).toBe('open');
+        // The research says its new head meanwhile: that is the version on its way here, not a newer one.
+        await poll(page);
+        await openResearchMenu(page);
+        await expect(block(page)).toHaveAttribute('data-state', /^(inSync|written|loaded)$/);
+        await expect(block(page)).not.toContainText('newer version');
+        expect(await page.evaluate(() => window.Strom.UI.currentResearchSyncState().kind)).not.toBe('newer');
+        release();
+        await expect.poll(() => statusOf(page)).toBe('decided');
+        await expect(page.locator('#research-load-modal')).toHaveCount(0);
+        await inStep(page);
+    });
+
     test('Leave open: no reason, its sentence; the body only keepOpen', async ({ page }) => {
         const { decide, next } = await setup(page);
         await radio(page, 'keep-open').check();

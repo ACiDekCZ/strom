@@ -242,6 +242,10 @@ export interface DecideBatchRun {
     ids: string[];
     items: Map<string, DecideItemOutcome>;
     running: boolean;
+    /** What each item was called in "What waits" as the run started (its row there may go once decided). */
+    labels: Map<string, string>;
+    /** The overview was closed since the run ended: what of it left "What waits" is no longer said. */
+    closed: boolean;
 }
 
 const runs = new Map<string, DecideBatchRun>();
@@ -251,8 +255,10 @@ export function decideBatchRun(researchId: string): DecideBatchRun | null {
 }
 
 /** A run started: each item on its way (it replaces the run before and its rows' states). */
-export function startDecideBatchRun(researchId: string, group: DecideGroup, choice: DecideChoice, ids: readonly string[]): DecideBatchRun {
-    const run: DecideBatchRun = { group, choice, ids: [...ids], items: new Map(ids.map(id => [id, { state: 'running' as const }])), running: true };
+export function startDecideBatchRun(researchId: string, group: DecideGroup, choice: DecideChoice, ids: readonly string[],
+    labels?: ReadonlyMap<string, string>): DecideBatchRun {
+    const run: DecideBatchRun = { group, choice, ids: [...ids], items: new Map(ids.map(id => [id, { state: 'running' as const }])), running: true,
+        labels: new Map(labels ?? []), closed: false };
     runs.set(researchId.toLowerCase(), run);
     return run;
 }
@@ -279,6 +285,22 @@ export function decideBatchCounts(run: DecideBatchRun): { done: number; already:
     const c = { done: 0, already: 0, refused: 0, failed: 0, of: run.ids.length };
     for (const o of run.items.values()) if (o.state !== 'running') c[o.state]++;
     return c;
+}
+
+/**
+ * The items of a research's last run that are no longer in "What waits" (`waiting`: its ids now), in the run's order:
+ * once it ended, until the overview is closed (closeDecideBatchRuns). Their rows went with them, so the outcome and
+ * the summary are said apart from the rows (also when nothing waits any more).
+ */
+export function decideBatchGone(researchId: string, waiting: ReadonlySet<string>): string[] {
+    const run = decideBatchRun(researchId);
+    if (!run || run.running || run.closed) return [];
+    return run.ids.filter(id => !waiting.has(id));
+}
+
+/** The overview closed: what of the ended runs left "What waits" is no longer said (rows that stay keep their lines). */
+export function closeDecideBatchRuns(): void {
+    for (const run of runs.values()) if (!run.running) run.closed = true;
 }
 
 /** Forget the run (a research, or all). */

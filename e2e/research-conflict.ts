@@ -119,7 +119,12 @@ export function conflictGed(v: Version = {}): string {
  * (the research has no such route: 404) — a decision that left the page unsealed.
  */
 export interface Reply { status: number; body?: unknown; then?: Version; abort?: boolean }
-export interface DecideRoute { asks: { id: string; body: unknown }[]; replies: Reply[]; hold: Promise<void> | null; unsealed: string[] }
+/**
+ * The decisions the fake research got (`asks`) and its answers to them, first first (`replies`; `hold`: held until it
+ * settles). `removeDecided`: as the research does, a decided item leaves "What waits" (`bridge.waiting`) — one
+ * answered 200, or each item of a bulk answered `ok`; by default the items stay.
+ */
+export interface DecideRoute { asks: { id: string; body: unknown }[]; replies: Reply[]; hold: Promise<void> | null; unsealed: string[]; removeDecided?: boolean }
 
 export async function decideRoute(page: Page, bridge: FakeBridge | null): Promise<DecideRoute> {
     const d: DecideRoute = { asks: [], replies: [], hold: null, unsealed: [] };
@@ -131,6 +136,11 @@ export async function decideRoute(page: Page, bridge: FakeBridge | null): Promis
         if (reply.then && bridge) {
             bridge.head = reply.then.head ?? NEW_HEAD;
             bridge.treeGed = conflictGed(reply.then);
+        }
+        if (d.removeDecided && bridge?.waiting && reply.status === 200) {
+            const results = (reply.body as { results?: { id: string; ok: boolean }[] } | undefined)?.results;
+            const decided = new Set(results ? results.filter(r => r.ok).map(r => r.id) : [id]);
+            bridge.waiting = bridge.waiting.filter(w => !decided.has((w as { id: string }).id));
         }
         return reply;
     };

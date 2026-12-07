@@ -330,6 +330,12 @@ let lastActiveTree: TreeId | null = null;
 /** The research's numbers are going onto the tree: that is not the user's edit. */
 let quietLoading = false;
 /**
+ * The research's heads ("<research id>|<head>") a decision made here wrote and whose version this page loads next
+ * (spec 174 U4 K1.5): while it reads and loads (or asks to load), that head is no "newer version"
+ * (researchDecideLoadEnd forgets it).
+ */
+const decideLoading = new Set<string>();
+/**
  * A pairing here asked of the active research's bridge (spec 174 U4): its id and secret until the code shown in the
  * research's window is typed (researchHerePairFinish); never stored, never shown.
  */
@@ -859,6 +865,8 @@ export const researchSyncMethods = uiModule({
         if (answer.ok && answer.head && answer.parent && opts.ownHead) {
             this.researchTakeOwnWriteHead(ctx.link.id, '', answer.head, answer.parent);
         } else if (answer.ok && answer.head) {
+            // Its version loads next (the caller ends that: researchDecideLoadEnd), never said as newer meanwhile.
+            decideLoading.add(`${ctx.link.id}|${answer.head}`);
             const rt = runtime.get(ctx.link.id);
             if (rt?.status) runtime.set(ctx.link.id, { ...rt, status: { ...rt.status, head: answer.head } });
             noteResearchBridgeStatus(ctx.link.id, null, answer.head);
@@ -892,12 +900,24 @@ export const researchSyncMethods = uiModule({
         if (answer.ok && answer.decided > 0 && answer.head && answer.parent && opts.ownHead) {
             this.researchTakeOwnWriteHead(ctx.link.id, '', answer.head, answer.decided === 1 ? answer.parent : before);
         } else if (answer.ok && answer.head) {
+            if (answer.decided > 0) decideLoading.add(`${ctx.link.id}|${answer.head}`);
             const rt = runtime.get(ctx.link.id);
             if (rt?.status) runtime.set(ctx.link.id, { ...rt, status: { ...rt.status, head: answer.head } });
             noteResearchBridgeStatus(ctx.link.id, null, answer.head);
         }
         if (answer.ok && answer.decided > 0) this.researchViewedStatusAfterWrite(ctx.link.id);
         return answer;
+    },
+
+    /**
+     * The version of a decision made here is loaded, or left for later (the Load dialog's "Later", not readable,
+     * another tree): its head (the decision's answer's) is said as any again — a newer version when not loaded.
+     */
+    researchDecideLoadEnd(head: string | undefined): void {
+        if (!head || decideLoading.size === 0) return;
+        let gone = false;
+        for (const key of [...decideLoading]) if (key.endsWith(`|${head}`)) gone = decideLoading.delete(key) || gone;
+        if (gone) this.refreshResearchSyncUi();
     },
 
     /**
@@ -1306,6 +1326,7 @@ export const researchSyncMethods = uiModule({
             safari,
             remoteHead,
             ownHead: link.sent?.state === 'written' && link.sent.ownBase ? link.sent.replyHead ?? '' : '',
+            ownLoading: !!remoteHead && decideLoading.has(`${link.id}|${remoteHead}`),
             stale: isTreeStale(treeId),
             heldConflicts: (this.researchHeld(treeId)?.takeovers.length ?? 0) > 0,
             openConflicts: this.researchSendsOpenConflicts(treeId, link) > 0,

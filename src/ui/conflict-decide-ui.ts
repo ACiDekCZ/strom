@@ -859,12 +859,17 @@ export const conflictDecideMethods = uiModule({
         this.setResearchConflictCardState(conflictId, { kind: 'busy', take, ...(reasoning ? { note } : {}) });
         const result = await this.postDecide('conflict', conflictId, { take, ...(reasoning ? { reasoning } : {}), ...(removes ? { confirm: 'remove' as const } : {}) },
             { ownHead: decisionKeepsTree(c, take) });
-        // Another tree opened meanwhile: its cards are not this one's; this one's card is open again.
-        if (DataManager.getCurrentTreeId() !== treeId) {
-            cardStates.delete(`${treeId ?? ''}|${conflictId}`);
-            return;
+        try {
+            // Another tree opened meanwhile: its cards are not this one's; this one's card is open again.
+            if (DataManager.getCurrentTreeId() !== treeId) {
+                cardStates.delete(`${treeId ?? ''}|${conflictId}`);
+                return;
+            }
+            await this.researchConflictDecideAnswered(personId, c, take, values, result);
+        } finally {
+            // Its version loaded or left for later: from now on said as any (K1.5: never "newer" while it loads).
+            if (result.ok) this.researchDecideLoadEnd(result.head);
         }
-        await this.researchConflictDecideAnswered(personId, c, take, values, result);
     },
 
     /**

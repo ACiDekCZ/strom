@@ -1618,7 +1618,7 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         decideConfirmLead: (n: number, take: boolean) => `${take ? 'Przejęcie z badania' : 'Zachowanie z aplikacji'} dla ${nPl(n, 'sprzeczności', 'sprzeczności', 'sprzeczności')}.`,
         decideConfirmDelete: 'Usuń i rozstrzygnij',
         decideConfirmBack: 'Wstecz',
-        decideBatchToast: (n: number, m: number) => `Rozstrzygnięto ${n} z ${m}.`,
+        decideBatchToast: (group: 'conflicts' | 'hypotheses', n: number, m: number) => `${group === 'conflicts' ? 'Sprzeczności rozstrzygnięte' : 'Hipotezy rozstrzygnięte'}: ${n} z ${m}.`,
         bulkChildrenKeep: (n: number) => n === 1 ? '1 dziecko zostaje w rodzinie z aplikacji' : `${n} dzieci ${plPl(n, 'zostaje', 'zostają', 'zostaje')} w rodzinach z aplikacji`,
         bulkChildrenTake: (n: number) => n === 1 ? '1 dziecko przejdzie do innej rodziny' : `${n} dzieci ${plPl(n, 'przejdzie', 'przejdą', 'przejdzie')} do innych rodzin`,
         bulkRemoved: (n: number, names: string[]) => `${nPl(n, 'osoba', 'osoby', 'osób')} ${plPl(n, 'zostanie usunięta', 'zostaną usunięte', 'zostanie usuniętych')} (${names.join(', ')})`,

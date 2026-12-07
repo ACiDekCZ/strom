@@ -180,6 +180,35 @@ test.describe('several decided at once in What waits', () => {
         await expect(box(page, 'X0150')).toBeDisabled();
     });
 
+    test('nothing left waiting after the run: the summary and each row\'s outcome stay until the overview closes; the conflicts\' notice', async ({ page }) => {
+        const { decide } = await setup(page, { waiting: [WAITING[0], WAITING[2]] });
+        // As the research does: what is decided leaves "What waits".
+        decide.removeDecided = true;
+        await ov(page).locator('.dbk-head label.hp2-all').filter({ hasText: 'Select all conflicts' }).locator('input').check();
+        await expect(bar(page).locator('.dbk-count')).toHaveText('2 selected');
+        decide.replies.push(bulkOk([{ id: 'X0007', ok: true, take: 'user', written: 'E0101' }, { id: 'X0014', ok: true, take: 'user', written: 'E0102' }]));
+        await run(page).click();
+        await expect(page.locator('.toast[data-kind="conflict-decided"]')).toContainText('Conflicts decided: 2 of 2.');
+        // The research no longer has them: the rows go, what became of them stays on top of the section.
+        await poll(page);
+        await expect(row(page, 'X0007')).toHaveCount(0);
+        const gone = ov(page).locator('.research-overview__waiting .dbk-gone');
+        await expect(gone.locator('.dbk-result')).toHaveText('Decided 2 of 2');
+        await expect(gone.locator('.dbk-gone-row')).toHaveCount(2);
+        await expect(gone.locator('.dbk-gone-row[data-id="X0007"] .dbk-gone-what')).toHaveText('Narození Jana Fíška');
+        await expect(gone.locator('.dbk-gone-row[data-id="X0007"] .dbk-line')).toHaveText('Decided');
+        await expect(gone.locator('.dbk-gone-row[data-id="X0014"] .dbk-line')).toHaveText('Decided');
+        await expect(ov(page).locator('.dbk-result')).toHaveCount(1);
+        await expect(bar(page)).toHaveCount(0);
+        expect(await overflowing(gone)).toEqual([]);
+        // Closed and opened again: nothing waits, no section.
+        await page.evaluate(() => window.Strom.UI.closeResearchOverview());
+        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        await expect(ov(page)).toBeVisible();
+        await expect(ov(page).locator('.dbk-gone, .dbk-result')).toHaveCount(0);
+        await expect(ov(page).locator('.research-overview__waiting')).toHaveCount(0);
+    });
+
     test('an older research (no decide.bulk): no boxes for conflicts, no bar', async ({ page }) => {
         await setup(page, { features: [...DECIDE_FEATURES, GROUPS] });
         await expect(row(page, 'X0007')).toBeVisible();

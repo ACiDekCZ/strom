@@ -75,6 +75,14 @@ describe('the state of a research tree', () => {
         expect(researchSyncState(input({ link: conflicted, matchesBase: false, current: 'fp-sent', remoteHead: 'ccccccc', ownHead: 'ccccccc' })).kind).toBe('writtenConflicts');
     });
 
+    it('the version of a decision made here while it loads is not "newer" (spec 174 U4 K1.5); left for later, or moved past, it is', () => {
+        const base = link({ head: 'aaaaaaa' });
+        expect(researchSyncState(input({ link: base, matchesBase: true, remoteHead: 'bbbbbbb', ownLoading: true })).kind).toBe('inSync');
+        expect(researchSyncState(input({ link: base, matchesBase: true, remoteHead: 'bbbbbbb' })).kind).toBe('newer');
+        // Edited meanwhile: what waits to be sent, never "unsent and newer".
+        expect(researchSyncState(input({ link: base, matchesBase: false, current: 'fp-later', remoteHead: 'bbbbbbb', ownLoading: true })).kind).toBe('unsent');
+    });
+
     it('unsent, with the bridge down, together with a newer version', () => {
         expect(researchSyncState(input({ matchesBase: false })).kind).toBe('unsent');
         expect(researchSyncState(input({ matchesBase: false, bridgeUp: false })).kind).toBe('unsentBridgeDown');

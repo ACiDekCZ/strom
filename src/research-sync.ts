@@ -84,6 +84,11 @@ export interface ResearchSyncInput {
     remoteHead: string;
     /** The research's head right after the last send it wrote: that version is this tree's own, not newer. */
     ownHead?: string;
+    /**
+     * The research's head is the version of a decision made here whose loading is on its way (spec 174 U4 K1.5): not
+     * a newer version meanwhile — the state stays as it was until the load ends (loaded, or left for later).
+     */
+    ownLoading?: boolean;
     /** Another window saved the tree since this one read it: nothing of it may be sent. */
     stale?: boolean;
     /** Changes go by themselves (sendMode 'auto'). */
@@ -174,7 +179,7 @@ function sendsState(input: ResearchSyncInput): ResearchSyncState {
     // Moved on since the version loaded here; "newer" (to load) only past the research's own write of
     // this tree's send — that one is nothing new (its version loads only when the user asks).
     const moved = !!input.remoteHead && !!link.head && input.remoteHead !== link.head;
-    const newer = moved && input.remoteHead !== input.ownHead;
+    const newer = moved && input.remoteHead !== input.ownHead && !input.ownLoading;
     // A send the research took back waits for the user before anything else goes: a copy sent now
     // would carry what was taken back and write it there again (finding 43).
     if (sent?.state === 'undone') return st('rejected', { sent });

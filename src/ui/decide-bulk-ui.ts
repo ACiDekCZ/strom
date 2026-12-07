@@ -15,12 +15,12 @@
 
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
-import type { ResearchConflict } from '../types.js';
+import type { ResearchConflict, TreeId } from '../types.js';
 import { researchConflictRef, type LiveWaiting } from '../research-link.js';
 import { DECIDE_BULK_FEATURE, type DecideBulkResult } from '../research-decide.js';
 import {
     DecideChoice, DecideEntry, DecideGroup, clearDecideBatchRun, decideBatchCounts, decideBatchRun, decideBatchSummary,
-    decideBatchSummaryText, decideBulkItems, decideChoices, decideGroupOf, decideOtherGroup, decideSelection,
+    decideBatchGone, decideBatchSummaryText, decideBulkItems, decideChoices, decideGroupOf, decideOtherGroup, decideSelection,
     decideSelectionFull, entryRemoves, finishDecideBatchRun, pruneDecideSelection, selectAllDecide, startDecideBatchRun,
     toggleDecideSelection,
 } from '../research-decide-bulk.js';
@@ -282,6 +282,44 @@ export const decideBulkMethods = uiModule({
         return p;
     },
 
+    /**
+     * The last run's items no longer in "What waits" (`waiting`: what it holds now), until the overview closes.
+     * `researchId`: the research whose "What waits" it is (another's than the open tree's: none).
+     */
+    decideGoneIds(waiting: readonly LiveWaiting[], researchId: string): string[] {
+        const rid = this.activeResearchId();
+        if (!rid || rid.toLowerCase() !== researchId.toLowerCase()) return [];
+        return decideBatchGone(rid, new Set(waiting.map(w => w.id)));
+    },
+
+    /**
+     * On top of "What waits": what became of the last run's items that are no longer in it (decided, or gone there
+     * meanwhile) — the group's summary and a row for each with its outcome; also when nothing waits any more. Stays
+     * until the overview is closed. Null: none gone.
+     */
+    decideGoneEl(waiting: readonly LiveWaiting[], researchId: string): HTMLElement | null {
+        const rid = this.activeResearchId();
+        const run = rid ? decideBatchRun(rid) : null;
+        const ids = this.decideGoneIds(waiting, researchId);
+        if (!rid || !run || ids.length === 0) return null;
+        const wrap = el('div', 'dbk-gone');
+        wrap.dataset.group = run.group;
+        if (!summaryShown.has(run.group)) {
+            summaryShown.add(run.group);
+            const result = this.decideResultEl(rid, run.group);
+            if (result) wrap.appendChild(result);
+        }
+        const list = wrap.appendChild(el('ul', 'dbk-gone-rows'));
+        for (const id of ids) {
+            const li = list.appendChild(el('li', 'dbk-gone-row'));
+            li.dataset.id = id;
+            li.appendChild(el('span', 'dbk-gone-what', run.labels.get(id) ?? id));
+            const line = this.decideRowLineEl(rid, id);
+            if (line) li.appendChild(line);
+        }
+        return wrap;
+    },
+
     /** A new drawing of "What waits" starts: each group's summary of the last run shown once again. */
     decideRenderStart(): void {
         summaryShown.clear();
@@ -386,7 +424,7 @@ export const decideBulkMethods = uiModule({
         if (available === 'pair' && !await this.researchPairHereDialog()) return;
         const treeId = DataManager.getCurrentTreeId();
         const ids = items.map(it => it.id);
-        startDecideBatchRun(rid, group, bar.choice, ids);
+        startDecideBatchRun(rid, group, bar.choice, ids, new Map(ids.map(id => [id, byId.get(id)?.what ?? id])));
         this.renderResearchOverview();
         refocus(`dbk:run:${group}`);
         // The tree's data stay as they are only when every one keeps the app's side and none of it is a child's
@@ -394,6 +432,18 @@ export const decideBulkMethods = uiModule({
         const ownHead = group === 'conflicts' && bar.choice === 'keep' && removed.length === 0
             && entries.every(e => e.kind === 'conflict' && e.fact.trim().toUpperCase() !== 'FAMC');
         const result: DecideBulkResult = await this.postDecideBulk(group === 'conflicts' ? 'conflict' : 'hypothesis', items, bar.note, { ownHead });
+        try {
+            await this.decideBatchAnswered(rid, group, treeId, entries, bar, ownHead, result);
+        } finally {
+            // Its version loaded or left for later: from now on said as any (K1.5: never "newer" while it loads).
+            if (result.ok) this.researchDecideLoadEnd(result.head);
+        }
+    },
+
+    /** The research answered a run: each row's outcome, the group's summary and notice, then the research's version (§9). */
+    async decideBatchAnswered(rid: string, group: DecideGroup, treeId: TreeId | null, entries: readonly DecideEntry[],
+        bar: { choice: DecideChoice; note: string }, ownHead: boolean, result: DecideBulkResult): Promise<void> {
+        const k = strings.conflict;
         if (DataManager.getCurrentTreeId() !== treeId) {
             clearDecideBatchRun(rid);
             return;
@@ -410,7 +460,7 @@ export const decideBulkMethods = uiModule({
         if (result.ok && result.decided > 0) bar.note = '';
         this.renderResearchOverview();
         refocus(`dbk:run:${group}`);
-        if (counts && result.ok) this.showToast(k.decideBatchToast(counts.done, counts.of), TOAST_MS, { kind: 'hypothesis-decided' });
+        if (counts && result.ok) this.showToast(k.decideBatchToast(group, counts.done, counts.of), TOAST_MS, { kind: group === 'conflicts' ? 'conflict-decided' : 'hypothesis-decided' });
         if (!result.ok || result.decided === 0) return;
         if (ownHead) await this.researchConflictKeptLoad(result.head, true);
         else await this.decideBulkLoad(group, entries, bar.choice);
