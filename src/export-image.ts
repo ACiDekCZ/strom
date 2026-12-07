@@ -10,7 +10,7 @@ import {
     StromData, LayoutConfig, PartnershipStatus, PersonId, 
     CardPhotoSize, CardPhotoShape, 
 } from './types.js';
-import { DEFAULT_LAYOUT_CONFIG, personCardHeight, NORMAL_PHOTO_BOX } from './layout-config.js';
+import { DEFAULT_LAYOUT_CONFIG, personCardHeight, NORMAL_PHOTO_BOX, NORMAL_PHOTO_ABOVE_BOX, NORMAL_PHOTO_ABOVE_PAD } from './layout-config.js';
 import { LayoutResult } from './layout/pipeline/types.js';
 import { displayYear } from './dates.js';
 import { personInitials } from './initials.js';
@@ -23,6 +23,7 @@ import {
     CARD_VALUE_DATE_GAP, CARD_NAME_ROW_HEIGHT, CARD_YEARS_ROW_HEIGHT, CARD_BIRTH_ROW_HEIGHT, CARD_AVATAR_WIDTH, CARD_HEAD_GAP,
     MeasureTexts, CardRow, cardPlaceOffset, cardLinesTop, customCardRows, cardHeadBlock, CARD_STATUS_MARK_ROOM,
     CARD_NAME_MAX_ROWS, normalCardNameRows, NORMAL_CARD_NAME_ROW_HEIGHT, normalCardTextWidth, cardAvatarSize, avatarInitialsSize,
+    CARD_PHOTO_ABOVE_GAP,
 } from './card-width.js';
 import { shownName, shownNameParts, birthNoteText } from './person-name.js';
 import { strings } from './strings.js';
@@ -412,7 +413,9 @@ export interface PosterOptions extends PosterFooterMeta {
      * the avatar of that size, a photo or the initials (spec 103 K2.1; absent:
      * everyone with an avatar); a living-privacy mode takes the photo from the
      * data drawn, and such a card keeps its box, its initials in the photo's
-     * place. Absent: small and a circle, the card as it always was.
+     * place. `above`: the photo above the name (spec 176 K2.2), `hidden`: no
+     * photo on any card (K2.1). Absent: small and a circle beside the name,
+     * the card as it always was.
      */
     cardPhoto?: PosterCardPhoto;
 }
@@ -422,6 +425,10 @@ export interface PosterCardPhoto {
     size: CardPhotoSize;
     shape: CardPhotoShape;
     photoIds?: ReadonlySet<string>;
+    /** The photo above the name (spec 176 K2.2): the layout's cards were made for it. */
+    above?: boolean;
+    /** No photo on the cards (spec 176 K2.1): no avatar, the text in the whole card. */
+    hidden?: boolean;
 }
 
 /**
@@ -518,7 +525,7 @@ interface CustomCardLook {
 function customCardSvg(
     person: StromData['persons'][keyof StromData['persons']], pos: { x: number; y: number }, cw: number,
     lines: PosterCardLine[], ring: string, clipId: string, years: string, look: CustomCardLook,
-    photo?: CardPhotoSize, shape: CardPhotoShape = 'circle',
+    photo?: CardPhotoSize, shape: CardPhotoShape = 'circle', photoPlace: { above?: boolean; hidden?: boolean } = {},
 ): string {
     const { dateColumn, labelColumn, valueLines, nameMaxRows, style, measure, exact, statusRoom } = look;
     const out: string[] = [];
@@ -528,8 +535,11 @@ function customCardSvg(
     const birth = shownNameParts(person, '?').birthNote;
     const birthRow = birthNoteText(birth);
     const metrics = { cardWidth: cw, dateColumn, ...(style === 'labels' ? { labelColumn } : {}) };
-    const entry = { name, avatar: !person.isPlaceholder, lines, ...(years ? { years } : {}), ...(birthRow ? { birth: birthRow } : {}),
-        ...(photo ? { photo } : {}) };
+    // No photo (spec 176 K2.1): no avatar, as a placeholder; above the name (K2.2): the avatar on its own row.
+    const hasAvatar = !person.isPlaceholder && !photoPlace.hidden;
+    const above = hasAvatar && !!photoPlace.above;
+    const entry = { name, avatar: hasAvatar, lines, ...(years ? { years } : {}), ...(birthRow ? { birth: birthRow } : {}),
+        ...(photo ? { photo } : {}), ...(above ? { above: true } : {}) };
     let { rows, heads } = customCardRows([entry], metrics, measure, valueLines, style, nameMaxRows);
     // The last line clear of the status mark, as the screen wraps it, unless that
     // takes a row more than the card was laid out with (then it stays as it was).
@@ -540,26 +550,33 @@ function customCardSvg(
     }
     const head = heads[0];
     let textX = left;
-    if (!person.isPlaceholder) {
+    // Above the name: the header's text under the avatar, centred in the card's width.
+    let textTop = pos.y + 10;
+    if (hasAvatar) {
         // A medium or large avatar (spec 096 §3; a photo or the initials, spec 103 K2.1):
-        // 44 / 72px at the header's top left, a 2px ring.
+        // 44 / 72px at the header's top left, a 2px ring; above the name centred on top.
         const size = photo ? cardAvatarSize(photo) : CARD_AVATAR_WIDTH;
-        const cx = left + size / 2;
+        const cx = above ? pos.x + cw / 2 : left + size / 2;
         // The small avatar where a one-row name puts it (the middle of that header), however many rows the name takes (T39).
-        const cy = photo ? pos.y + 10 + size / 2 : pos.y + 10 + Math.min(head.block, cardHeadBlock(1, !!head.years)) / 2;
+        const cy = photo || above ? pos.y + 10 + size / 2 : pos.y + 10 + Math.min(head.block, cardHeadBlock(1, !!head.years)) / 2;
         out.push(...avatarSvg({
             cx, cy, size, shape, ring, stroke: photo ? 2 : 1.5, clipId, photo: person.photo,
             initials: personInitials(person.firstName, shownNameParts(person, '', false).surname) || '?',
             initialsSize: photo ? avatarInitialsSize(size) : 11,
         }));
-        textX = left + size + CARD_HEAD_GAP;
+        if (above) textTop = pos.y + 10 + size + CARD_PHOTO_ABOVE_GAP;
+        else textX = left + size + CARD_HEAD_GAP;
     }
     const nameRoom = right - textX;
+    // Above the name the texts stand in the middle of the card.
+    const tx = above ? left + nameRoom / 2 : textX;
+    const anchor = above ? ' text-anchor="middle"' : '';
     // The name's rows and the years, as a block in the middle of the header; a 15px text's baseline 14.5px into its 19px row.
     // Beside a medium or large photo the block keeps the place it has beside the small avatar (D13: the header's top).
     const birthH = head.birth ? CARD_BIRTH_ROW_HEIGHT : 0;
-    const textBlock = photo ? cardHeadBlock(head.name.length, !!head.years, !!head.birth) : head.block;
-    const blockTop = pos.y + 10 + (textBlock - CARD_NAME_ROW_HEIGHT * head.name.length - birthH - (head.years ? CARD_YEARS_ROW_HEIGHT : 0)) / 2;
+    const textBlock = above ? head.block - (textTop - pos.y - 10)
+        : photo ? cardHeadBlock(head.name.length, !!head.years, !!head.birth) : head.block;
+    const blockTop = textTop + (textBlock - CARD_NAME_ROW_HEIGHT * head.name.length - birthH - (head.years ? CARD_YEARS_ROW_HEIGHT : 0)) / 2;
     if (valueLines === 1) {
         const nameAt15 = measure('name', [name]).get(name) ?? 0;
         let fs = 15;
@@ -573,7 +590,7 @@ function customCardSvg(
         const clamp = exact && nameW > 0
             ? ` textLength="${nameW.toFixed(1)}" lengthAdjust="spacingAndGlyphs"`
             : nameAt15 * fs / 15 > nameRoom ? ` textLength="${nameRoom.toFixed(0)}" lengthAdjust="spacingAndGlyphs"` : '';
-        out.push(`<text x="${textX.toFixed(1)}" y="${(blockTop + 14.5).toFixed(1)}" font-size="${fs}" font-weight="600" fill="${COLORS.text}"${clamp}>${escapeXml(name)}</text>`);
+        out.push(`<text x="${tx.toFixed(1)}" y="${(blockTop + 14.5).toFixed(1)}"${anchor} font-size="${fs}" font-weight="600" fill="${COLORS.text}"${clamp}>${escapeXml(name)}</text>`);
     } else {
         // The rows the screen draws (two at most, or all of the Detailed card's), each at its measured width.
         const widths = measure('name', head.name);
@@ -581,7 +598,7 @@ function customCardSvg(
             const w = Math.min(widths.get(row) ?? 0, nameRoom);
             const clamp = exact && w > 0 ? ` textLength="${w.toFixed(1)}" lengthAdjust="spacingAndGlyphs"`
                 : (widths.get(row) ?? 0) > nameRoom ? ` textLength="${nameRoom.toFixed(0)}" lengthAdjust="spacingAndGlyphs"` : '';
-            out.push(`<text class="card-name-row" x="${textX.toFixed(1)}" y="${(blockTop + CARD_NAME_ROW_HEIGHT * i + 14.5).toFixed(1)}" font-size="15" font-weight="600" fill="${COLORS.text}"${clamp}>${escapeXml(row)}</text>`);
+            out.push(`<text class="card-name-row" x="${tx.toFixed(1)}" y="${(blockTop + CARD_NAME_ROW_HEIGHT * i + 14.5).toFixed(1)}"${anchor} font-size="15" font-weight="600" fill="${COLORS.text}"${clamp}>${escapeXml(row)}</text>`);
         });
     }
     // The 11px years 10.5px into their 14px row, under the name.
@@ -590,12 +607,12 @@ function customCardSvg(
     const birthText = head.birth ? fitBirthRow(birth, nameRoom, t => measure('years', [t]).get(t) ?? 0) : '';
     if (birthText) {
         const y = blockTop + CARD_NAME_ROW_HEIGHT * head.name.length + 10.5;
-        out.push(`<text class="card-birth" x="${textX.toFixed(1)}" y="${y.toFixed(1)}" font-size="11" fill="${COLORS.textFaint}" ${LINE_FONT}>${escapeXml(birthText)}</text>`);
+        out.push(`<text class="card-birth" x="${tx.toFixed(1)}" y="${y.toFixed(1)}"${anchor} font-size="11" fill="${COLORS.textFaint}" ${LINE_FONT}>${escapeXml(birthText)}</text>`);
     }
     if (head.years) {
         const w = Math.min(measure('years', [head.years]).get(head.years) ?? 0, nameRoom);
         const y = blockTop + CARD_NAME_ROW_HEIGHT * head.name.length + birthH + 10.5;
-        out.push(`<text class="card-years" x="${textX.toFixed(1)}" y="${y.toFixed(1)}" font-size="11" fill="${COLORS.textLight}"${pin(w)} ${LINE_FONT}>${escapeXml(head.years)}</text>`);
+        out.push(`<text class="card-years" x="${tx.toFixed(1)}" y="${y.toFixed(1)}"${anchor} font-size="11" fill="${COLORS.textLight}"${pin(w)} ${LINE_FONT}>${escapeXml(head.years)}</text>`);
     }
 
     const labels = style === 'labels';
@@ -985,6 +1002,9 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
     const photoView = options.cardPhoto?.size ?? 'small';
     const photoShape = options.cardPhoto?.shape ?? 'circle';
     const photoIds = options.cardPhoto?.photoIds;
+    // No photo on the cards (spec 176 K2.1); the photo above the name (K2.2).
+    const photoHidden = !!options.cardPhoto?.hidden;
+    const photoAbove = !photoHidden && !!options.cardPhoto?.above;
     const laidOutWithPhoto = (id: string, p: StromData['persons'][keyof StromData['persons']] | undefined): boolean =>
         photoView !== 'small' && !!p && !p.isPlaceholder && (photoIds ? photoIds.has(id) : true);
     const entries = [...result.positions.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -1043,7 +1063,7 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
                     style: options.cardStyle ?? 'marks',
                     measure: options.measureCardTexts ?? estimateCardTexts, exact: !!options.measureCardTexts,
                     statusRoom: !!markCls,
-                }, laidOutWithPhoto(personId, person) ? photoView : undefined, photoShape));
+                }, laidOutWithPhoto(personId, person) ? photoView : undefined, photoShape, { above: photoAbove, hidden: photoHidden }));
         } else if (person && !isPlaceholder && options.cardDensity === 'compact') {
             // Compact: the name only (no avatar, no meta), centred in the whole
             // box at 13px — the screen's 10px side padding inside the border.
@@ -1061,23 +1081,40 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
             // with a medium or large avatar (spec 096 §2, NORMAL_PHOTO_BOX):
             // the avatar's size and the card's padding of that box, a photo or
             // the initials alike (spec 103 K2.1).
-            const photoCard = laidOutWithPhoto(personId, person);
-            const box = NORMAL_PHOTO_BOX[photoCard ? photoView : 'small'];
+            // No photo on the cards (spec 176 K2.1): no avatar, the text in the card's whole width.
+            // The photo above the name (K2.2, NORMAL_PHOTO_ABOVE_BOX): the avatar centred on top,
+            // the text centred in the band under it (textTop/textH: the 64px card's text placed so
+            // its middle is the band's).
+            const photoCard = laidOutWithPhoto(personId, person) || (photoAbove && !!photoIds?.has(personId));
+            const box = photoAbove ? NORMAL_PHOTO_ABOVE_BOX[photoView] : NORMAL_PHOTO_BOX[photoCard ? photoView : 'small'];
             const pad = 1 + box.padX;
             const r = box.avatar / 2;
-            const cxAv = pos.x + pad + r;
-            const cyAv = pos.y + ch / 2;
-            out.push(...avatarSvg({
-                cx: cxAv, cy: cyAv, size: box.avatar, shape: photoShape, ring, stroke: 2,
-                photo: person.photo, clipId: person.photo ? `av${clipCounter++}` : '',
-                initials: personInitials(person.firstName, shownNameParts(person, '', false).surname) || '?',
-                initialsSize: photoCard ? avatarInitialsSize(box.avatar) : 12,
-            }));
-
-            // Text column right of the avatar (padding + avatar + gap): 125px beside a photo of any size.
-            const contentX = pos.x + pad + 2 * r + 9;
+            let contentX = pos.x + pad;
+            let textTop = pos.y;
+            if (photoAbove) {
+                const bandTop = pos.y + NORMAL_PHOTO_ABOVE_PAD.top + box.avatar + NORMAL_PHOTO_ABOVE_PAD.gap;
+                const bandH = pos.y + ch - NORMAL_PHOTO_ABOVE_PAD.bottom - bandTop;
+                textTop = bandTop + bandH / 2 - 32;
+            }
+            if (!photoHidden) {
+                const cxAv = photoAbove ? pos.x + cw / 2 : pos.x + pad + r;
+                const cyAv = photoAbove ? pos.y + NORMAL_PHOTO_ABOVE_PAD.top + r : pos.y + ch / 2;
+                out.push(...avatarSvg({
+                    cx: cxAv, cy: cyAv, size: box.avatar, shape: photoShape, ring, stroke: 2,
+                    photo: person.photo, clipId: person.photo ? `av${clipCounter++}` : '',
+                    initials: personInitials(person.firstName, shownNameParts(person, '', false).surname) || '?',
+                    initialsSize: photoCard ? avatarInitialsSize(box.avatar) : 12,
+                }));
+                // Text column right of the avatar (padding + avatar + gap): 125px beside a photo of any size.
+                if (!photoAbove) contentX = pos.x + pad + 2 * r + 9;
+            }
             const contentW = cw - (contentX - pos.x) - pad;
             const cx = contentX + contentW / 2;
+            // The 64px card's text box: the card itself, above the name the one around the band.
+            const textH = photoAbove ? 64 : ch;
+            // Above the name the dates stay in the middle, clear of the status mark on both sides.
+            const metaX = photoAbove ? cx : cx - markRoom / 2;
+            const metaW = contentW - (photoAbove ? 2 * markRoom : markRoom);
 
             const fullName = shownName(person, '?');
             // Meta row: life-year range + place; the range carries the deceased cue.
@@ -1098,8 +1135,9 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
             // (T40, config.personHeights).
             const measure = options.measureCardTexts ?? estimateCardTexts;
             // In a view of a medium or large photo the column of its box (src/card-width.ts normalCardTextWidth).
-            const split = normalCardNameRows([{ given: parts.given, surname: parts.surname, avatar: true,
-                ...(photoView === 'small' ? {} : { textWidth: normalCardTextWidth(photoView, true) }) }], measure)[0];
+            const split = normalCardNameRows([{ given: parts.given, surname: parts.surname, avatar: !photoHidden,
+                ...(photoAbove ? { textWidth: normalCardTextWidth(photoView, true, true) }
+                    : photoView === 'small' || photoHidden ? {} : { textWidth: normalCardTextWidth(photoView, true) }) }], measure)[0];
             const nameRows = [...split.given, ...split.surname];
             const wrapped = nameRows.length > 2;
             // One line as the screen fits it (renderer.ts fitCardNamesNow): 15 → 14 → 13px, measured in the
@@ -1110,22 +1148,22 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
                 // Measured by the screen: drawn at that width (inside the column in any font).
                 const nameW = nameAt15 * oneLine / 15;
                 const clamp = options.measureCardTexts && nameW > 0 ? ` textLength="${nameW.toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : '';
-                out.push(`<text x="${cx.toFixed(1)}" y="${(pos.y + 28).toFixed(1)}" text-anchor="middle" font-size="${oneLine}" font-weight="600" fill="${COLORS.text}"${clamp}>${escapeXml(fullName)}</text>`);
+                out.push(`<text x="${cx.toFixed(1)}" y="${(textTop + 28).toFixed(1)}" text-anchor="middle" font-size="${oneLine}" font-weight="600" fill="${COLORS.text}"${clamp}>${escapeXml(fullName)}</text>`);
                 if (meta) {
-                    out.push(fittedText(meta, cx - markRoom / 2, pos.y + 45, contentW - markRoom, [11, 10, 9], false, COLORS.textLight));
+                    out.push(fittedText(meta, metaX, textTop + 45, metaW, [11, 10, 9], false, COLORS.textLight));
                 }
             } else if (oneLine && birthText) {
-                out.push(`<text x="${cx.toFixed(1)}" y="${(pos.y + 24).toFixed(1)}" text-anchor="middle" font-size="${oneLine}" font-weight="600" fill="${COLORS.text}">${escapeXml(fullName)}</text>`);
-                out.push(`<text class="card-birth" x="${cx.toFixed(1)}" y="${(pos.y + 38.5).toFixed(1)}" text-anchor="middle" font-size="11" fill="${COLORS.textFaint}">${escapeXml(birthText)}</text>`);
-                if (meta) out.push(fittedText(meta, cx - markRoom / 2, pos.y + 52.5, contentW - markRoom, [11, 10, 9], false, COLORS.textLight));
+                out.push(`<text x="${cx.toFixed(1)}" y="${(textTop + 24).toFixed(1)}" text-anchor="middle" font-size="${oneLine}" font-weight="600" fill="${COLORS.text}">${escapeXml(fullName)}</text>`);
+                out.push(`<text class="card-birth" x="${cx.toFixed(1)}" y="${(textTop + 38.5).toFixed(1)}" text-anchor="middle" font-size="11" fill="${COLORS.textFaint}">${escapeXml(birthText)}</text>`);
+                if (meta) out.push(fittedText(meta, metaX, textTop + 52.5, metaW, [11, 10, 9], false, COLORS.textLight));
             } else {
                 // The rows (12.5px, 14.375px a row), then "roz. …" at 11px, then the
                 // years only, in 13.5px rows: one block in the middle of the card.
                 const smallRow = 13.5;
                 const blockH = nameRows.length * NORMAL_CARD_NAME_ROW_HEIGHT + (birthText ? smallRow : 0) + (meta ? smallRow : 0);
                 // Beside a large photo (D13): centred on y = 32 as on the 64px card, at least 15px from the top, growing down.
-                const top = photoCard && photoView === 'large' ? pos.y + Math.max(15, 32 - blockH / 2)
-                    : pos.y + (ch - nameRows.length * NORMAL_CARD_NAME_ROW_HEIGHT - (birthText ? smallRow : 0) - (meta ? smallRow : 0)) / 2;
+                const top = photoCard && photoView === 'large' && !photoAbove ? pos.y + Math.max(15, 32 - blockH / 2)
+                    : textTop + (textH - nameRows.length * NORMAL_CARD_NAME_ROW_HEIGHT - (birthText ? smallRow : 0) - (meta ? smallRow : 0)) / 2;
                 const widths = measure('nameSmall', nameRows);
                 nameRows.forEach((row, i) => {
                     const w = widths.get(row) ?? 0;
@@ -1141,7 +1179,7 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
                     out.push(`<text class="card-birth" x="${cx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="11" fill="${COLORS.textFaint}">${escapeXml(birthText)}</text>`);
                     y += smallRow;
                 }
-                if (metaYears) out.push(fittedText(metaYears, cx - markRoom / 2, y, contentW - markRoom, [10.5], false, COLORS.textLight));
+                if (metaYears) out.push(fittedText(metaYears, metaX, y, metaW, [10.5], false, COLORS.textLight));
             }
         }
 

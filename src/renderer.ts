@@ -212,6 +212,8 @@ interface OutputLayout {
     custom: CustomCardMetrics | null;
     /** The photo size its cards were laid out with (spec 096): the screen's, small when nobody it draws has an avatar (viewHasAvatar). */
     photo: CardPhotoSize;
+    /** Its cards were laid out with the photo above the name (spec 176 K2.2): the screen's, never when nobody it draws has an avatar. */
+    above: boolean;
 }
 
 /** How a tree line is drawn; `view` marks a line of the view layer (links "linked in the view only"). */
@@ -380,10 +382,12 @@ export function cardsOnScreen<T extends string>(cards: ReadonlyArray<{ id: T; x:
  * Whether the cards of `persons` take the view's photo size (spec 096 D3):
  * someone has an avatar — a photo, the initials (spec 103 K2.1), a portrait
  * still on its way alike (spec 116 §1.3: the cards do not grow when it
- * comes); the Compact card never has one.
+ * comes); the Compact card never has one, nor any card with no photo on the
+ * card (`shown` false, Settings → Photo on the card, spec 176 K2.1).
  */
-export function viewHasAvatar(persons: Iterable<Pick<Person, 'isPlaceholder'> | null | undefined>, density: string): boolean {
-    if (density === 'compact') return false;
+export function viewHasAvatar(persons: Iterable<Pick<Person, 'isPlaceholder'> | null | undefined>, density: string,
+    shown = true): boolean {
+    if (density === 'compact' || !shown) return false;
     for (const person of persons) if (person && !person.isPlaceholder) return true;
     return false;
 }
@@ -1032,13 +1036,19 @@ class TreeRendererClass {
         if (photoChanged) {
             this.viewHasAvatar = hasAvatar;
             const next = SettingsManager.getCardSize(hasAvatar);
-            if (density === 'normal' && next.cardWidth !== this.config.cardWidth) {
-                this.config = { ...this.config, cardWidth: next.cardWidth };
+            // The photo above the name (spec 176 K2.2) changes the Normal card's height too.
+            if (density === 'normal' && (next.cardWidth !== this.config.cardWidth || next.cardHeight !== this.config.cardHeight)) {
+                this.config = { ...this.config, cardWidth: next.cardWidth, cardHeight: next.cardHeight };
                 result = this.computeTreeLayout(descendantsOnly, viewLinks);
             }
         }
         document.body.dataset.cardPhoto = this.viewPhotoSize();
         document.body.dataset.cardPhotoShape = SettingsManager.getCardPhoto().shape;
+        // Where the photo stands (spec 176 K2.2) and a view with no photo on its cards (K2.1): index.html.
+        if (this.photoAbove()) document.body.dataset.cardPhotoPlace = 'above';
+        else delete document.body.dataset.cardPhotoPlace;
+        if (!SettingsManager.getCardPhoto().show && density !== 'compact') document.body.dataset.cardNoPhoto = '';
+        else delete document.body.dataset.cardNoPhoto;
         if (custom) {
             const metrics = this.measureCustomCards(result.positions);
             this.customMetrics = metrics;
@@ -1559,11 +1569,13 @@ class TreeRendererClass {
         // The outputs draw the photo on the card as the screen does (spec 096
         // P2): the screen's card box, the photo's size and shape.
         const screenPhoto = this.viewPhotoSize();
+        const screenAbove = this.photoAbove();
         if (!this.focusPersonId || this.positions.size === 0 || (own && !this.viewLayer && !this.config.roomBelow)) {
             return {
                 positions: this.positions, connections: this.withoutEdgeRoom(this.connections, this.config, this.edgeRoomIds, this.viewEdgeRoom),
                 spouseLines: this.spouseLines, omittedEdges: this.omittedEdges,
                 box: this.posterBox(this.config, this.edgeRoomIds, this.viewEdgeRoom), custom: this.customMetrics, photo: screenPhoto,
+                above: screenAbove,
             };
         }
         const cached = this.outputLayoutCache.get(spacing);
@@ -1577,8 +1589,10 @@ class TreeRendererClass {
         let result = this.computeTreeLayout(descendantsOnly, [], false, config);
         // Without the view links nobody laid out may have an avatar (D3): the small card then.
         let photo = screenPhoto;
-        if (photo !== 'small' && this.viewLayer && !this.avatarInView(result.positions)) {
+        let above = screenAbove;
+        if ((photo !== 'small' || above) && this.viewLayer && !this.avatarInView(result.positions)) {
             photo = 'small';
+            above = false;
             if (SettingsManager.getCardDensity() === 'normal') {
                 const small = this.smallPhotoConfig(screen);
                 config = own ? small : withSpacing(small, spacing);
@@ -1594,7 +1608,7 @@ class TreeRendererClass {
             edgeRoomIds = new Set(this.edgeRoomIds);
             viewEdgeRoom = this.viewEdgeRoom;
         } else if (this.customMetrics) {
-            const measured = this.customCardsOf(result.positions, photo);
+            const measured = this.customCardsOf(result.positions, photo, above);
             const next: LayoutConfig = {
                 ...config, cardWidth: measured.metrics.cardWidth, cardHeight: measured.metrics.cardHeight,
                 personHeights: measured.metrics.personHeights,
@@ -1609,7 +1623,7 @@ class TreeRendererClass {
         const output: OutputLayout = {
             positions: result.positions, connections: this.withoutEdgeRoom(result.connections, config, edgeRoomIds, viewEdgeRoom),
             spouseLines: result.spouseLines, omittedEdges: result.omittedEdges ?? [], box: this.posterBox(config, edgeRoomIds, viewEdgeRoom), custom,
-            photo,
+            photo, above,
         };
         this.outputLayoutCache.set(spacing, { seq: this.renderSeq, output });
         return output;
@@ -1631,7 +1645,7 @@ class TreeRendererClass {
      * people the screen laid out.
      */
     private smallPhotoConfig(config: LayoutConfig): LayoutConfig {
-        const heights = this.normalNameHeights(this.positions, 'small');
+        const heights = this.normalNameHeights(this.positions, 'small', false);
         return { ...config, cardWidth: NORMAL_PHOTO_BOX.small.cardWidth, cardHeight: NORMAL_PHOTO_BOX.small.cardHeight,
             personHeights: heights ?? undefined };
     }
@@ -1728,7 +1742,8 @@ class TreeRendererClass {
      * an avatar, a photo or the initials (spec 103 K2.1), gets the avatar of a
      * medium or large one.
      */
-    private customCardsOf(positions: Map<PersonId, Position>, view: CardPhotoSize = this.viewPhotoSize()): CustomCardsMeasure {
+    private customCardsOf(positions: Map<PersonId, Position>, view: CardPhotoSize = this.viewPhotoSize(),
+        above: boolean = this.photoAbove()): CustomCardsMeasure {
         const data = DataManager.getData();
         const fields = SettingsManager.getEffectiveCardFields() ?? SettingsManager.getCardFields();
         // The Detailed card shows the whole name on as many rows as it needs (T40), Register and Custom two at most.
@@ -1750,6 +1765,9 @@ class TreeRendererClass {
         let anyBirth = false;
         // The view's largest avatar (a card with a medium or large one): every card of one height is as tall.
         let viewAvatar = CARD_AVATAR_SIZE;
+        // No photo on the card (spec 176 K2.1): no card has an avatar, as a placeholder.
+        const shown = SettingsManager.getCardPhoto().show;
+        let anyAvatar = false;
         this.prepareCrossTreePills(positions.keys(), this.lastCrossTrees);
         for (const id of positions.keys()) {
             const person = DataManager.getPerson(id);
@@ -1769,10 +1787,14 @@ class TreeRendererClass {
             const birth = birthNoteText(shownNameParts(person, '?').birthNote);
             if (birth) anyBirth = true;
             // The avatar of the view's photo size, a photo or the initials (spec 103 K2.1).
-            const photo = view !== 'small' && !person.isPlaceholder;
+            const avatar = !person.isPlaceholder && shown;
+            if (avatar) anyAvatar = true;
+            const photo = view !== 'small' && avatar;
             if (photo) viewAvatar = Math.max(viewAvatar, cardAvatarSize(view));
             entries.push({
-                name: shownName(person, '?'), avatar: !person.isPlaceholder, lines: personLines,
+                name: shownName(person, '?'), avatar, lines: personLines,
+                // The avatar above the name (spec 176 K2.2).
+                ...(avatar && above ? { above: true } : {}),
                 ...(birth ? { birth } : {}),
                 ...(photo ? { photo: view } : {}),
                 // A whole name on rows ends before the lock of a locked card (index.html, 5px).
@@ -1802,10 +1824,11 @@ class TreeRendererClass {
         }
         // One height for the view: as tall as the tallest card with its pills' room
         // (a one-row card is as tall as every detail on: it grows when any card has pills).
-        const plain = customCardViewHeight(fields.on.length, fields.lines, heights, fields.years, anyBirth, viewAvatar);
+        const aboveView = above && anyAvatar;
+        const plain = customCardViewHeight(fields.on.length, fields.lines, heights, fields.years, anyBirth, viewAvatar, aboveView);
         const cardHeight = fields.lines === 1
             ? plain + (edgeRoomIds.size > 0 ? CARD_EDGE_PILL_ROOM : 0)
-            : customCardViewHeight(fields.on.length, fields.lines, heights.map(withRoom), fields.years, anyBirth, viewAvatar);
+            : customCardViewHeight(fields.on.length, fields.lines, heights.map(withRoom), fields.years, anyBirth, viewAvatar, aboveView);
         // The outputs draw no pills: without the room, unless the partner line runs
         // through the card's middle (one row a detail), which then stays there.
         const viewEdgeRoom = fields.lines === 1 ? 0 : cardHeight - plain;
@@ -1817,13 +1840,13 @@ class TreeRendererClass {
      * with their height (src/card-width.ts normalCardHeights); null: none.
      */
     private normalNameHeights(positions: ReadonlyMap<PersonId, Position>,
-        view: CardPhotoSize = this.viewPhotoSize()): Map<PersonId, number> | null {
+        view: CardPhotoSize = this.viewPhotoSize(), above: boolean = this.photoAbove()): Map<PersonId, number> | null {
         const names = new Map<PersonId, NormalCardName>();
         for (const id of positions.keys()) {
             const person = DataManager.getPerson(id);
             if (!person) continue;
             const { given, surname } = shownNameParts(person, '?');
-            names.set(id, { given, surname, ...this.normalNameColumn(person, view) });
+            names.set(id, { given, surname, ...this.normalNameColumn(person, view, above) });
         }
         return normalCardHeights(names, measureCardTexts);
     }
@@ -1835,15 +1858,20 @@ class TreeRendererClass {
      * (src/card-width.ts normalCardTextWidth) and the avatar's size, a photo
      * or the initials alike (spec 103 K2.1).
      */
-    private normalNameColumn(person: Person, view: CardPhotoSize): Pick<NormalCardName, 'avatar' | 'textWidth' | 'photo'> {
-        const avatar = !person.isPlaceholder;
+    private normalNameColumn(person: Person, view: CardPhotoSize,
+        above = false): Pick<NormalCardName, 'avatar' | 'textWidth' | 'photo' | 'above'> {
+        // No photo on the card (spec 176 K2.1): the column of a card without an avatar.
+        const avatar = !person.isPlaceholder && SettingsManager.getCardPhoto().show;
+        // The photo above the name (K2.2): the narrower card's whole width, every card that box's height.
+        if (above) return { avatar, textWidth: normalCardTextWidth(view, avatar, true), above: view };
         if (view === 'small') return { avatar };
         return { avatar, textWidth: normalCardTextWidth(view, avatar), ...(avatar ? { photo: view } : {}) };
     }
 
     /** Whether someone laid out has an avatar, a photo or the initials (not a placeholder; spec 096 D3, 103 K2.1). */
     private avatarInView(positions: ReadonlyMap<PersonId, Position>): boolean {
-        return viewHasAvatar([...positions.keys()].map(id => DataManager.getPerson(id)), SettingsManager.getCardDensity());
+        return viewHasAvatar([...positions.keys()].map(id => DataManager.getPerson(id)), SettingsManager.getCardDensity(),
+            SettingsManager.getCardPhoto().show);
     }
 
     /**
@@ -1854,6 +1882,17 @@ class TreeRendererClass {
     private viewPhotoSize(): CardPhotoSize {
         if (!this.viewHasAvatar || SettingsManager.getCardDensity() === 'compact') return 'small';
         return SettingsManager.getCardPhoto().size;
+    }
+
+    /**
+     * Whether the drawn view's cards have the photo above the name (spec 176
+     * K2.2, index.html body[data-card-photo-place]): chosen, the photo shown,
+     * and someone drawn has an avatar (D3); never on the Compact card.
+     */
+    private photoAbove(): boolean {
+        if (!this.viewHasAvatar || SettingsManager.getCardDensity() === 'compact') return false;
+        const photo = SettingsManager.getCardPhoto();
+        return photo.show && photo.place === 'above';
     }
 
     /** The custom card's width and date column of the drawn view (null in other densities). */
@@ -1891,16 +1930,20 @@ class TreeRendererClass {
      * avatar), the chosen shape, and who was laid out with the avatar of
      * that size: everyone with an avatar, a photo or the initials (spec 103 K2.1).
      */
-    getPosterCardPhoto(spacing?: TreeSpacing): { size: CardPhotoSize; shape: CardPhotoShape; photoIds: Set<PersonId> } {
+    getPosterCardPhoto(spacing?: TreeSpacing): {
+        size: CardPhotoSize; shape: CardPhotoShape; photoIds: Set<PersonId>; above: boolean; hidden: boolean;
+    } {
         const output = this.outputLayout(spacing);
         const photoIds = new Set<PersonId>();
-        if (output.photo !== 'small') {
+        if (output.photo !== 'small' || output.above) {
             for (const id of output.positions.keys()) {
                 const person = DataManager.getPerson(id);
                 if (person && !person.isPlaceholder) photoIds.add(id);
             }
         }
-        return { size: output.photo, shape: SettingsManager.getCardPhoto().shape, photoIds };
+        // No photo on the card (spec 176 K2.1); the photo above the name (K2.2).
+        const photo = SettingsManager.getCardPhoto();
+        return { size: output.photo, shape: photo.shape, photoIds, above: output.above, hidden: !photo.show };
     }
 
     /** The spacing the current view is laid out with (Settings → Spacing; the fan, timeline and map: normal). */
@@ -5473,6 +5516,8 @@ class TreeRendererClass {
         this.prepareCrossTreePills(this.positions.keys(), allTrees);
 
         const normalCard = SettingsManager.getCardDensity() === 'normal';
+        // No photo on the card (spec 176 K2.1): no avatar on any card, its signals on the card's corner (as on Compact).
+        const photoShown = SettingsManager.getCardPhoto().show;
         // View mode (spec 153 §2): the cards keep their size (the classes as today), without their edit and research marks.
         const browse = DataManager.isBrowse();
         for (const [id, pos] of this.positions) {
@@ -5495,7 +5540,7 @@ class TreeRendererClass {
             // with the avatar, which takes the view's photo size (index.html
             // body[data-card-photo], spec 103 K2.1). A portrait on its way
             // counts as a photo (spec 116 §1.3).
-            if (!person.isPlaceholder && SettingsManager.getCardDensity() !== 'compact') {
+            if (!person.isPlaceholder && SettingsManager.getCardDensity() !== 'compact' && photoShown) {
                 classes += ' has-avatar';
                 if (imgView.photo) classes += ' has-photo';
             }
@@ -5756,7 +5801,7 @@ class TreeRendererClass {
             // A ghost says last that it stands here only in the view.
             if (ghostOf) card.setAttribute('aria-label', `${card.getAttribute('aria-label') ?? ''}. ${strings.viewLinks.aria}`);
             // Placeholders are a dashed frame with no avatar (nothing to depict).
-            const showAvatar = density !== 'compact' && !person.isPlaceholder;
+            const showAvatar = density !== 'compact' && !person.isPlaceholder && photoShown;
             const showPhoto = showAvatar && !!person.photo;
 
             // Full name on one row (never shrunk — overflow ellipsizes).
@@ -6463,11 +6508,13 @@ class TreeRendererClass {
         // card's height was laid out for; between them the space the name had).
         // The text column of the view's photo size (spec 096 §2), as the card's height was laid out for.
         const view = this.viewPhotoSize();
+        // The photo above the name (spec 176 K2.2): the narrower card's whole width.
+        const above = this.photoAbove();
         const rowsOf = normalCardNameRows(left.map(it => {
             const card = it.nameEl.closest('.person-card');
             const avatar = !!card?.querySelector('.card-avatar');
             return { given: it.given, surname: it.surname, avatar,
-                ...(view === 'small' ? {} : { textWidth: normalCardTextWidth(view, avatar) }) };
+                ...(view === 'small' && !above ? {} : { textWidth: normalCardTextWidth(view, avatar, above) }) };
         }), measureCardTexts);
         const lineOf = (cls: string, text: string, rows: readonly string[]): HTMLElement => {
             const line = document.createElement('span');

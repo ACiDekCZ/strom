@@ -246,6 +246,10 @@ describe('the card in each state (spec 116 §1.3, §2)', () => {
         expect(viewHasAvatar(waiting, 'normal')).toBe(true);
         expect(viewHasAvatar([{ isPlaceholder: true }], 'normal')).toBe(false);
         expect(viewHasAvatar(waiting, 'compact')).toBe(false);
+        // No photo on the card (Settings → Photo on the card, spec 176 K2.1): nobody has an avatar.
+        expect(viewHasAvatar(waiting, 'normal', false)).toBe(false);
+        expect(viewHasAvatar(waiting, 'detailed', false)).toBe(false);
+        expect(viewHasAvatar(waiting, 'detailed', true)).toBe(true);
     });
 });
 

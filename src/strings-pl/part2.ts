@@ -35,6 +35,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         done: 'Gotowe',
         preview: 'Podgląd',
         onCard: (size: string) => `Karta · ${size}`,
+        notOnCard: 'Karty w drzewie nie pokazują zdjęcia (Ustawienia → Karta osoby).',
         personPage: 'Strona osoby',
         familyPages: 'Strony rodzinne',
         savedCircle: 'Na karcie koło, zapisuje się cały kwadrat.',

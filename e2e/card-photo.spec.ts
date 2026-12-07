@@ -49,7 +49,7 @@ test('the row sits between the card types and the preview; Small + Circle by def
     await expect(photoRow(page).locator('.card-photo-title')).toHaveText('Photo on the card');
     await expect(photoRow(page).locator('.card-look-photo-size')).toHaveAccessibleName('Size');
     await expect(photoRow(page).locator('.card-look-photo-shape')).toHaveAccessibleName('Shape');
-    await expect(photoRow(page).locator('[aria-pressed="true"]')).toHaveText(['Small', 'Circle']);
+    await expect(photoRow(page).locator('[aria-pressed="true"]')).toHaveText(['With photo', 'Small', 'Circle', 'Beside the name']);
     await expect(photoRow(page).locator('.card-photo-note')).toContainText('People without a photo get initials of the same size.');
     // The preview as it always was: the initials, 188 × 64.
     await expect(page.locator('#card-preview-settings .card-preview-size')).toHaveText('card 188 × 64 px');
@@ -99,7 +99,7 @@ test('a large photo: every card with an avatar 236 × 96, the initials as large 
     await expect(page.locator('body')).toHaveAttribute('data-card-photo-shape', 'rounded');
     await expect(card(page, 'Florimund').locator('.card-avatar')).toHaveCSS('border-radius', '12px');
     await expect(card(page, 'Kasimir').locator('.card-avatar')).toHaveCSS('border-radius', '12px');
-    expect(await page.evaluate(() => window.Strom.SettingsManager.getCardPhoto())).toEqual({ size: 'large', shape: 'rounded' });
+    expect(await page.evaluate(() => window.Strom.SettingsManager.getCardPhoto())).toEqual({ size: 'large', shape: 'rounded', show: true, place: 'beside' });
 
     await page.reload();
     await expect(card(page, 'Florimund')).toBeVisible();
@@ -175,10 +175,10 @@ test('a view without any photo: the initials at the chosen size (spec 103 K2.1),
     await page.evaluate(() => window.Strom.UI.setCardDensity('compact'));
     await expect(photoRow(page)).toHaveClass(/is-off/);
     await expect(photoRow(page).locator('.card-photo-note')).toHaveText('The Compact card has no photo.');
-    await expect(photoRow(page).locator('button:disabled')).toHaveCount(5);
+    await expect(photoRow(page).locator('button:disabled')).toHaveCount(9);
     await expect(photoRow(page).locator('.card-look-photo-size')).toHaveAttribute('aria-disabled', 'true');
     // The choice is kept.
-    await expect(photoRow(page).locator('[aria-pressed="true"]')).toHaveText(['Large', 'Circle']);
+    await expect(photoRow(page).locator('[aria-pressed="true"]')).toHaveText(['With photo', 'Large', 'Circle', 'Beside the name']);
 });
 
 /** The geometry of a card of details: its box, the avatar, the header, where its lines start and its name's top (CSS px). */

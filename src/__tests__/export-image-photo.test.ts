@@ -1,7 +1,8 @@
 /**
  * The photo on the card in the image export, the poster and its PDF (spec
  * 096 P2): the cards drawn with the view's photo size and shape as on
- * screen, and the default (small + circle) drawn exactly as before.
+ * screen, and the default (small + circle) drawn exactly as before; no photo
+ * on the cards and the photo above the name (spec 176 K2.3).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -10,8 +11,8 @@ import { buildTreeSvg, PosterLayout, PosterOptions, ROUNDED_AVATAR_RADIUS } from
 import {
     StromData, Person, PersonId, PartnershipId, Position, LayoutConfig, CardPhotoSize, CardPhotoShape, 
 } from '../types.js';
-import { DEFAULT_LAYOUT_CONFIG, NORMAL_PHOTO_BOX } from '../layout-config.js';
-import { MeasureTexts, normalCardHeights, normalCardTextWidth, cardAvatarSize } from '../card-width.js';
+import { DEFAULT_LAYOUT_CONFIG, NORMAL_PHOTO_BOX, NORMAL_PHOTO_ABOVE_BOX, NORMAL_PHOTO_ABOVE_PAD } from '../layout-config.js';
+import { MeasureTexts, normalCardHeights, normalCardTextWidth, cardAvatarSize, CARD_PHOTO_ABOVE_GAP } from '../card-width.js';
 import { cardLines, DEFAULT_CARD_FIELDS } from '../card-fields.js';
 
 /** A photo (a 1 × 1 PNG data URI). */
@@ -297,4 +298,113 @@ describe('a portrait whose frame reaches past its photo\'s edge (1123)', () => {
         expect(past).toContain(PHOTO);
         expect(past).toBe(draw(person('a', { photo: PHOTO })));
     });
+});
+
+describe('no photo on the cards and the photo above the name (spec 176 K2.3)', () => {
+    const PHOTO_IDS = new Set(normalPeople.filter(p => !p.isPlaceholder).map(p => p.id as string));
+
+    /** The Normal view above the name as the screen lays it out (renderer.ts normalNameColumn with `above`). */
+    function aboveView(size: CardPhotoSize, shape: CardPhotoShape): { svg: string; config: LayoutConfig } {
+        const names = new Map(normalPeople.map(p => [p.id, {
+            given: p.firstName, surname: p.lastName, avatar: !p.isPlaceholder, textWidth: normalCardTextWidth(size, true, true), above: size,
+        }]));
+        const config: LayoutConfig = {
+            ...DEFAULT_LAYOUT_CONFIG, cardWidth: NORMAL_PHOTO_ABOVE_BOX[size].cardWidth, cardHeight: NORMAL_PHOTO_ABOVE_BOX[size].cardHeight,
+            personHeights: normalCardHeights(names, measure) ?? new Map(),
+        };
+        return { svg: normalSvg({ cardPhoto: { size, shape, above: true, photoIds: PHOTO_IDS } }, config), config };
+    }
+
+    for (const size of SIZES) for (const shape of SHAPES) {
+        it(`Normal cards above the name, ${size} + ${shape}: 150 wide, the avatar centred on top, the texts centred under it`, () => {
+            const { svg, config } = aboveView(size, shape);
+            const box = NORMAL_PHOTO_ABOVE_BOX[size];
+            const rects = cardRects(svg);
+            expect(rects.length).toBe(normalPeople.length);
+            expect(rects.every(r => r.w === 150)).toBe(true);
+            for (const p of normalPeople.filter(q => !q.isPlaceholder)) {
+                const pos = normalPositions[p.id as keyof typeof normalPositions];
+                const rect = rects.find(r => r.x === pos.x && r.y === pos.y)!;
+                expect(rect.h, p.id).toBe(config.personHeights?.get(p.id) ?? box.cardHeight);
+                expect(rect.h, p.id).toBeGreaterThanOrEqual(box.cardHeight);
+            }
+            const imgs = images(svg);
+            expect(imgs).toHaveLength(4);
+            for (const img of imgs) {
+                expect(img.w).toBe(box.avatar);
+                // Centred on the card, 15px from its top.
+                expect((img.x + img.w / 2) % 260).toBeCloseTo(75, 1);
+                expect(img.y % 200).toBeCloseTo(NORMAL_PHOTO_ABOVE_PAD.top, 1);
+            }
+            // Quirinella's initials (no photo) as large and as placed.
+            const r = box.avatar / 2;
+            expect(svg).toMatch(shape === 'circle'
+                ? new RegExp(`<circle cx="${(260 + 75).toFixed(1)}" cy="${(NORMAL_PHOTO_ABOVE_PAD.top + r).toFixed(1)}" r="${r}" fill="#f0e9da"`)
+                : new RegExp(`<rect x="${(260 + 75 - r).toFixed(1)}" y="${NORMAL_PHOTO_ABOVE_PAD.top.toFixed(1)}" width="${box.avatar}" height="${box.avatar}" rx="[\\d.]+" fill="#f0e9da"`));
+            // The names centred in the card under the avatar: Kasimir on one line, Florimund's first row.
+            const under = NORMAL_PHOTO_ABOVE_PAD.top + box.avatar + CARD_PHOTO_ABOVE_GAP;
+            for (const [who, x, y] of [['Kasimir Pfefferkorn', 520, 200], ['Florimund', 0, 0], ['Quirinella', 260, 0]] as const) {
+                const t = texts(svg).find(q => q.text.startsWith(who))!;
+                expect(t, who).toBeTruthy();
+                expect(t.x, who).toBeCloseTo(x + 75, 1);
+                expect(t.y - y, who).toBeGreaterThan(under);
+            }
+            expect(allInsideCards(svg)).toBe(true);
+        });
+    }
+
+    it('Normal cards with no photo: no avatar, no initials, the text in the card\'s whole width', () => {
+        for (const size of SIZES) for (const shape of SHAPES) {
+            // The screen lays out no avatar (viewHasAvatar false): the small card, its column without one.
+            const svg = normalSvg({ cardPhoto: { size: 'small', shape, hidden: true } });
+            expect(images(svg), `${size} ${shape}`).toHaveLength(0);
+            expect(svg).not.toContain('fill="#f0e9da"');
+            expect(svg).not.toContain('<clipPath');
+            expect(cardRects(svg).every(r => r.w === DEFAULT_LAYOUT_CONFIG.cardWidth)).toBe(true);
+            // The column of a card without an avatar: 168px, centred.
+            const middle = 1 + NORMAL_PHOTO_BOX.small.padX + (188 - 2 - 2 * NORMAL_PHOTO_BOX.small.padX) / 2;
+            expect(texts(svg).find(t => t.text === 'Kasimir Pfefferkorn')!.x).toBeCloseTo(520 + middle, 1);
+            expect(texts(svg).find(t => t.text.startsWith('Quirinella'))!.x).toBeCloseTo(260 + middle, 1);
+            expect(allInsideCards(svg)).toBe(true);
+        }
+    });
+
+    it('cards of details with no photo: no avatar, the name from the card\'s left padding', () => {
+        for (const years of [false, true]) {
+            const svg = customSvg({ cardPhoto: { size: 'small', shape: 'circle', hidden: true } }, years);
+            expect(images(svg)).toHaveLength(0);
+            expect(svg).not.toContain('fill="#f0e9da"');
+            expect(texts(svg).find(t => t.text.startsWith('Florimund'))!.x).toBeCloseTo(12, 1);
+            expect(texts(svg).find(t => t.text.startsWith('Quirinella'))!.x).toBeCloseTo(312, 1);
+            expect(allInsideCards(svg)).toBe(true);
+        }
+    });
+
+    for (const size of SIZES) {
+        it(`cards of details above the name, ${size}: the avatar centred on top, the name centred under it, the lines under the header`, () => {
+            for (const years of [false, true]) for (const shape of SHAPES) {
+                const svg = customSvg({ cardPhoto: { size, shape, above: true } }, years, 260);
+                const avatar = cardAvatarSize(size === 'small' ? null : size);
+                const imgs = images(svg);
+                expect(imgs).toHaveLength(2);
+                for (const img of imgs) {
+                    expect(img.w).toBe(avatar);
+                    expect((img.x + img.w / 2) % 300).toBeCloseTo(120, 1);
+                    expect(img.y).toBeCloseTo(10, 1);
+                }
+                const name = texts(svg).find(t => t.text.startsWith('Florimund'))!;
+                expect(name.x).toBeCloseTo(120, 1);
+                expect(name.y).toBeGreaterThan(10 + avatar + CARD_PHOTO_ABOVE_GAP);
+                expect(svg).toMatch(/<text (?:class="card-name-row" )?x="120\.0" y="[\d.]+" text-anchor="middle" font-size="[\d.]+" font-weight="600"[^>]*>Florimund/);
+                // The lines under the name (and the years).
+                const lines = texts(svg).filter(t => t.x < 300 && /1850|1910/.test(t.text) && t.text !== '1850 – 1910');
+                expect(Math.min(...lines.map(l => l.y))).toBeGreaterThan(name.y);
+                if (years) expect(texts(svg).find(t => t.text === '1850 – 1910' && t.x < 300)!.y).toBeGreaterThan(name.y);
+                // Quirinella's initials centred too.
+                expect(svg).toContain(shape === 'rounded' ? `width="${avatar}" height="${avatar}" rx="${ROUNDED_AVATAR_RADIUS[avatar]}" fill="#f0e9da"`
+                    : `<circle cx="420.0" cy="${(10 + avatar / 2).toFixed(1)}" r="${avatar / 2}" fill="#f0e9da"`);
+                expect(allInsideCards(svg)).toBe(true);
+            }
+        });
+    }
 });

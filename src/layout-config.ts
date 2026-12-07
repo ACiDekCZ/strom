@@ -45,6 +45,26 @@ export const NORMAL_PHOTO_BOX: Record<CardPhotoSize, { cardWidth: number; cardHe
     large: { cardWidth: 236, cardHeight: 96, avatar: 80, padX: 10 },
 };
 
+/**
+ * The Normal card's box with the photo above the name (Settings → Photo on
+ * the card → Place, spec 176 K2.2), per photo size: narrower than beside the
+ * name (150px, the text column 130px, wider than the 126px beside the avatar)
+ * and taller: 15px on top (the avatar's marks clear the tabs on the top edge,
+ * as beside the name), the avatar, 4px, the 43px band of the name and the
+ * dates (the 64px card's text), 10px at the bottom (clear of the pills on the
+ * bottom edge): the avatar + 72px. Every card of such a view is this tall (a
+ * placeholder too); a name of more than two rows makes its card taller
+ * (src/card-width.ts normalCardHeight). MUST match index.html
+ * body[data-card-photo-place="above"].
+ */
+export const NORMAL_PHOTO_ABOVE_BOX: Record<CardPhotoSize, { cardWidth: number; cardHeight: number; avatar: number; padX: number }> = {
+    small: { cardWidth: 150, cardHeight: 106, avatar: 34, padX: 9 },
+    medium: { cardWidth: 150, cardHeight: 120, avatar: 48, padX: 9 },
+    large: { cardWidth: 150, cardHeight: 152, avatar: 80, padX: 9 },
+};
+/** The Normal card with the photo above the name (spec 176 K2.2): the room above the avatar, between it and the text, below the text. */
+export const NORMAL_PHOTO_ABOVE_PAD = { top: 15, gap: 4, bottom: 10 } as const;
+
 export const DEFAULT_LAYOUT_CONFIG: LayoutConfig = {
     cardWidth: 188,
     cardHeight: 64,

@@ -19,6 +19,7 @@ import { expandedData, poolRefSnapshot } from './image-expand.js';
 import { scriptSafeJson, htmlFileWithImages, jsonFileWithImages, countPoolRefs } from './image-stream.js';
 import type { Spool } from './spool.js';
 import { SettingsManager } from './settings.js';
+import type { CardPhoto } from './card-fields.js';
 import { nameDisplayNow } from './person-name.js';
 
 /**
@@ -220,6 +221,14 @@ function reliabilityPart(content: boolean | ContentOptions, treeId: TreeId | nul
 }
 
 /**
+ * The envelope's part for the photo on the card (spec 176 K2.3): the saved HTML tree draws its cards as the
+ * author's app does (shown or not, size, shape, place), when the author chose one; the reader's own choice wins.
+ */
+export function cardPhotoPart(): { cardPhoto?: CardPhoto } {
+    return SettingsManager.hasCardPhoto() ? { cardPhoto: SettingsManager.getCardPhoto() } : {};
+}
+
+/**
  * Insert a script before </head>. The function form of replace() is required:
  * a string replacement would interpret "$'", "$&" etc. inside user data.
  */
@@ -333,6 +342,7 @@ class AppExporterClass {
                 names: nameDisplayOfTree(targetTreeId),
                 // Each fact's mark goes with the file (spec 167 §4).
                 ...reliabilityPart(content, targetTreeId),
+                ...cardPhotoPart(),
             };
 
             // Track last export ID in the source tree, and keep a local baseline
@@ -422,6 +432,7 @@ class AppExporterClass {
                 ...(viewMode ? { viewMode: true as const } : {}),
                 names: nameDisplayOfTree(activeTreeId),
                 ...reliabilityPart(content, activeTreeId),
+                ...cardPhotoPart(),
                 ...(includeAuditLog && activeTreeId ? await (async () => {
                     const log = await AuditLogManager.exportForTree(activeTreeId);
                     return log ? { auditLog: log } : {};
@@ -492,6 +503,7 @@ class AppExporterClass {
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
                 ...reliabilityPart(content, share?.trackTreeId ?? DataManager.getCurrentTreeId()),
+                ...cardPhotoPart(),
             };
 
             // A shared branch must be traceable for the reply flow — track the

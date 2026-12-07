@@ -9,23 +9,24 @@
  * Any number of them can be on ("Turn all on" ticks every one). Under it,
  * "Card appearance": how the card is drawn (the line style, the detail
  * length, the width, the years under the name). Between the row of types
- * and the preview, "Photo on the card": its size and shape (spec 096 §1).
+ * and the preview, "Photo on the card": shown or not, its size, shape and
+ * place, beside or above the name (spec 096 §1, spec 176 K2).
  */
 
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager, CardSignals } from '../settings.js';
 import { strings } from '../strings.js';
 import {
-    CardDensity, CardPhotoShape, CardPhotoSize, Person, PersonId, Partnership, PartnershipId, StromData,
+    CardDensity, CardPhotoPlace, CardPhotoShape, CardPhotoSize, Person, PersonId, Partnership, PartnershipId, StromData,
 } from '../types.js';
-import { CARD_SIZE, NORMAL_PHOTO_BOX } from '../layout-config.js';
+import { CARD_SIZE, NORMAL_PHOTO_BOX, NORMAL_PHOTO_ABOVE_BOX } from '../layout-config.js';
 import { ActionSignal, ACTION_GLYPH, storyFoldHtml } from '../card-signals.js';
 import { statusMarkHtml } from './fact-status.js';
 import {
     CardFieldKey, CardFieldSettings, CardHeightMode, CardLineStyle, CardValueLines, CardWidthCap, CARD_FIELD_KEYS,
     CARD_HEIGHT_MODES, CARD_LINE_STYLES, CARD_MARKS, CARD_VALUE_LINES, CARD_WIDTH_CAPS, PLACE_KEYS, cardLines,
     cardLineHtml, cardYears, cardDateReferences, isFieldCardDensity, CARD_DENSITIES, CardPresetKey, cardTypeForKey,
-    customCardSize, matchCardPreset, presetAsCustom, CARD_PHOTO_SIZES, CARD_PHOTO_SHAPES,
+    customCardSize, matchCardPreset, presetAsCustom, CARD_PHOTO_SIZES, CARD_PHOTO_SHAPES, CARD_PHOTO_PLACES, CardPhoto,
 } from '../card-fields.js';
 import { CardHead, cardNameMaxRows, customCardMetrics, customCardRows, measureCardTexts } from '../card-width.js';
 import { uiModule } from './module.js';
@@ -109,7 +110,8 @@ const LINES_LABEL: Record<CardValueLines, () => string> = {
  * view's one-row height, or the sample's own when its details wrap or the
  * height is "by content".
  */
-function samplePreview(density: CardPresetKey | 'custom', viewWidth: number | undefined, photo: CardPhotoSize = 'small'): {
+function samplePreview(density: CardPresetKey | 'custom', viewWidth: number | undefined, photo: CardPhotoSize = 'small',
+    shown = true, above = false): {
     html: string; head: CardHead; wrapped: boolean; width: number; height: number; dateColumn: number; labelColumn: number;
 } {
     // The card type's own lines (Detailed, Register), Custom's stored ones.
@@ -117,8 +119,10 @@ function samplePreview(density: CardPresetKey | 'custom', viewWidth: number | un
     const { person, data } = samplePerson();
     const lines = cardLines(person, data, fields);
     const years = fields.years ? cardYears(person, true) : '';
-    // A medium or large photo: the header's avatar of that size (spec 096 §3).
-    const entry = { name: sampleName(), avatar: true, lines, ...(years ? { years } : {}), ...(photo !== 'small' ? { photo } : {}) };
+    // A medium or large photo: the header's avatar of that size (spec 096 §3); above the name
+    // on its own row (spec 176 K2.2); no photo: no avatar (K2.1).
+    const entry = { name: sampleName(), avatar: shown, lines, ...(years ? { years } : {}),
+        ...(shown && photo !== 'small' ? { photo } : {}), ...(shown && above ? { above: true } : {}) };
     // The view's card width; the date (or label) column of the sample's own lines.
     const own = customCardMetrics([entry], measureCardTexts, fields.widthCap, fields.lines, fields.style,
         cardDateReferences(fields.fullDate));
@@ -128,7 +132,9 @@ function samplePreview(density: CardPresetKey | 'custom', viewWidth: number | un
     const html = `<div class="card-lines${wrapped ? ' card-lines--rows' : ''}">${lines.map(l =>
         cardLineHtml(l, esc, false, wrapped ? rows.get(l) : undefined, fields.style, !!rows.get(l)?.longDate)).join('')}</div>`;
     // The sample's own height when its details wrap or every card is as tall as its content.
-    const height = wrapped || fields.height === 'content' ? heights[0] : customCardSize(fields.on.length, fields.years, photo).cardHeight;
+    // Without a photo the sample's own (the header as tall as its text, as the tree computes it).
+    const height = wrapped || fields.height === 'content' || !shown ? heights[0]
+        : customCardSize(fields.on.length, fields.years, photo, above).cardHeight;
     return { html, head: heads[0], wrapped, width: metrics.cardWidth, height, dateColumn: own.dateColumn, labelColumn: own.labelColumn ?? 0 };
 }
 
@@ -146,10 +152,8 @@ function lookSegment(name: string, label: string, options: { value: string; labe
         <div class="segment sel-seg card-look-segment card-look-${name}" role="group" aria-labelledby="${id}"${disabled ? ' aria-disabled="true"' : ''}>${buttons}</div>`;
 }
 
-/** The photo on the card (spec 096): its size and shape. */
-type CardPhoto = { size: CardPhotoSize; shape: CardPhotoShape };
-/** The card as it always was: a small photo in a circle. */
-const DEFAULT_PHOTO: CardPhoto = { size: 'small', shape: 'circle' };
+/** The card as it always was: a small photo in a circle beside the name. */
+const DEFAULT_PHOTO: CardPhoto = { size: 'small', shape: 'circle', show: true, place: 'beside' };
 
 /**
  * The preview's stand-in photo (spec 096 D12): a head and shoulders, drawn,
@@ -168,6 +172,10 @@ const PHOTO_SIZE_LABEL: Record<CardPhotoSize, () => string> = {
 const PHOTO_SHAPE_LABEL: Record<CardPhotoShape, () => string> = {
     circle: () => strings.cardDensity.photoCircle,
     rounded: () => strings.cardDensity.photoRounded,
+};
+const PHOTO_PLACE_LABEL: Record<CardPhotoPlace, () => string> = {
+    beside: () => strings.cardDensity.photoBeside,
+    above: () => strings.cardDensity.photoAbove,
 };
 
 /**
@@ -250,7 +258,9 @@ export function forgetCardTypeCopy(): void {
  * for `viewWidth`, the drawn view's card width, when given). With a photo
  * other than small + circle (spec 096 D12) the sample shows the stand-in
  * photo in that size and shape (the Normal card's box of that size); small +
- * circle: the card as it always was, the initials.
+ * circle: the card as it always was, the initials. Above the name (spec 176
+ * K2.2) the stand-in photo over the name; no photo (K2.1): no avatar, the
+ * marks on the card's corner as on the Compact card.
  */
 function sampleCard(density: CardDensity, on: CardSignals, viewWidth: number | undefined,
     photo: CardPhoto = DEFAULT_PHOTO): { html: string; width: number; height: number } {
@@ -263,17 +273,21 @@ function sampleCard(density: CardDensity, on: CardSignals, viewWidth: number | u
     const agent = on.agent;
     const badge = (agent ? '<span class="card-agent-mark"><span class="card-agent"></span></span>' : '')
         + (action ? `<span class="card-signal signal-${action}">${ACTION_GLYPH[action]}</span>` : '');
-    const dot = (agent && density === 'compact' ? `<span class="card-agent-dot${action ? ' card-agent-dot--badge' : ''}"></span>` : '')
+    const compact = density === 'compact';
+    const shown = !compact && photo.show;
+    const above = shown && photo.place === 'above';
+    const dot = (agent && !shown ? `<span class="card-agent-dot${action ? ' card-agent-dot--badge' : ''}"></span>` : '')
         + (action ? `<span class="card-signal-dot signal-${action}"></span>` : '');
-    // The card carries its own photo size and shape (index.html .card-signals-preview [data-photo]).
-    const touched = density !== 'compact' && (photo.size !== 'small' || photo.shape !== 'circle');
-    const photoAttrs = touched ? ` data-photo="${photo.size}" data-shape="${photo.shape}"` : '';
+    // The card carries its own photo size, shape and place (index.html .card-signals-preview [data-photo]).
+    const touched = shown && (photo.size !== 'small' || photo.shape !== 'circle' || above);
+    const photoAttrs = (touched ? ` data-photo="${photo.size}" data-shape="${photo.shape}"` : '')
+        + (above ? ' data-place="above"' : '') + (!compact && !shown ? ' data-no-photo' : '');
     const photoClass = touched ? ' has-photo' : '';
-    const avatar = (initials: string) =>
-        `<div class="card-avatar-wrap"><div class="card-avatar">${touched ? `<img src="${SAMPLE_PHOTO}" alt="">`
+    const avatar = (initials: string) => !shown ? ''
+        : `<div class="card-avatar-wrap"><div class="card-avatar">${touched ? `<img src="${SAMPLE_PHOTO}" alt="">`
             : `<span class="avatar-initials">${initials}</span>`}</div>${badge}</div>`;
     if (isFieldCardDensity(density)) {
-        const sample = samplePreview(density, viewWidth, touched ? photo.size : 'small');
+        const sample = samplePreview(density, viewWidth, touched ? photo.size : 'small', shown, above);
         // The width it was wrapped for (the view's; before any view, the sample's own) and its height.
         const box = `--card-date-col: ${sample.dateColumn}px; --card-label-col: ${sample.labelColumn}px; `
             + `width: ${sample.width}px; height: ${sample.height}px`;
@@ -294,13 +308,14 @@ function sampleCard(density: CardDensity, on: CardSignals, viewWidth: number | u
             </div>`,
         };
     }
-    const compact = density === 'compact';
-    // The Normal card with the photo: the box of its size (types.ts NORMAL_PHOTO_BOX).
-    const size = compact ? CARD_SIZE.compact : touched ? NORMAL_PHOTO_BOX[photo.size] : CARD_SIZE.normal;
+    // The Normal card with the photo: the box of its size (layout-config.ts NORMAL_PHOTO_BOX,
+    // above the name NORMAL_PHOTO_ABOVE_BOX); without a photo the card as it always was.
+    const size = compact ? CARD_SIZE.compact : above ? NORMAL_PHOTO_ABOVE_BOX[photo.size]
+        : touched ? NORMAL_PHOTO_BOX[photo.size] : CARD_SIZE.normal;
     return {
         width: size.cardWidth, height: size.cardHeight, html: `
         <div class="person-card male preview-card${photoClass}${action ? ' has-signal' : ''}" data-density="${density}"${photoAttrs}>
-            ${compact ? '' : avatar(sampleInitials())}
+            ${avatar(sampleInitials())}
             <div class="card-body">
                 <div class="name"><span class="name-text">${esc(sampleName())}</span></div>
                 ${compact ? '' : `<div class="birth-date"><span class="meta-text">1862 – 1919 · ${esc(strings.cardDensity.samplePlace)}</span></div>`}
@@ -426,9 +441,11 @@ export const cardFieldsUiMethods = uiModule({
     },
 
     /**
-     * "Photo on the card" (spec 096 §1, D1, D2): the photo's size and shape,
-     * for the Normal card and the cards of details; on the Compact card the
-     * row stays, its choices off, with the sentence why (the choice is kept).
+     * "Photo on the card" (spec 096 §1, D1, D2; spec 176 K2): shown or not,
+     * the photo's size, shape and place (beside or above the name), for the
+     * Normal card and the cards of details; on the Compact card the row
+     * stays, its choices off, with the sentence why (the choice is kept);
+     * without a photo the size, shape and place off, the choice kept.
      * A choice draws the preview and the tree again.
      */
     renderCardPhotoSettings(): void {
@@ -437,19 +454,29 @@ export const cardFieldsUiMethods = uiModule({
         const d = strings.cardDensity;
         const photo = SettingsManager.getCardPhoto();
         const off = SettingsManager.getCardDensity() === 'compact';
+        // No photo (spec 176 K2.1): the size, shape and place stay, off (the choice kept).
+        const hidden = !off && !photo.show;
         host.classList.toggle('is-off', off);
+        host.classList.toggle('is-hidden', hidden);
         const glyph = (shape: CardPhotoShape) => `<span class="card-photo-glyph is-${shape}" aria-hidden="true"></span>`;
         host.innerHTML = `
             <span class="settings-name card-photo-title">${esc(d.photoTitle)}</span>
             <div class="card-look-grid card-photo-grid">
+                ${lookSegment('photo-show', d.photoShow, [
+                    { value: 'on', label: d.photoOn, active: photo.show },
+                    { value: 'off', label: d.photoOff, active: !photo.show },
+                ], off)}
                 ${lookSegment('photo-size', d.photoSize, CARD_PHOTO_SIZES.map(size => ({
                     value: size, label: PHOTO_SIZE_LABEL[size](), active: photo.size === size,
-                })), off)}
+                })), off || hidden)}
                 ${lookSegment('photo-shape', d.photoShape, CARD_PHOTO_SHAPES.map(shape => ({
                     value: shape, label: PHOTO_SHAPE_LABEL[shape](), active: photo.shape === shape, glyph: glyph(shape),
-                })), off)}
+                })), off || hidden)}
+                ${lookSegment('photo-place', d.photoPlace, CARD_PHOTO_PLACES.map(place => ({
+                    value: place, label: PHOTO_PLACE_LABEL[place](), active: photo.place === place,
+                })), off || hidden)}
             </div>
-            <div class="card-photo-note">${esc(off ? d.photoCompact : d.photoScope)}</div>`;
+            <div class="card-photo-note">${esc(off ? d.photoCompact : hidden ? d.photoNone : d.photoScope)}</div>`;
         if (off) return;
         const choose = (next: CardPhoto, focus: string): void => {
             SettingsManager.setCardPhoto(next);
@@ -458,6 +485,15 @@ export const cardFieldsUiMethods = uiModule({
             void TreeRenderer.renderKeepingView();
             host.querySelector<HTMLElement>(focus)?.focus();
         };
+        host.querySelectorAll<HTMLButtonElement>('.card-look-photo-show [data-value]').forEach(btn => {
+            btn.onclick = () => choose({ ...SettingsManager.getCardPhoto(), show: btn.dataset.value === 'on' },
+                `.card-look-photo-show [data-value="${btn.dataset.value}"]`);
+        });
+        if (hidden) return;
+        host.querySelectorAll<HTMLButtonElement>('.card-look-photo-place [data-value]').forEach(btn => {
+            btn.onclick = () => choose({ ...SettingsManager.getCardPhoto(), place: btn.dataset.value as CardPhotoPlace },
+                `.card-look-photo-place [data-value="${btn.dataset.value}"]`);
+        });
         host.querySelectorAll<HTMLButtonElement>('.card-look-photo-size [data-value]').forEach(btn => {
             btn.onclick = () => choose({ ...SettingsManager.getCardPhoto(), size: btn.dataset.value as CardPhotoSize },
                 `.card-look-photo-size [data-value="${btn.dataset.value}"]`);

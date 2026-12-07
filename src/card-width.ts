@@ -37,7 +37,7 @@
 
 import type { CardHeightMode, CardLine, CardLineStyle, CardValueLines } from './card-fields.js';
 import type { CardDensity, CardPhotoSize } from './types.js';
-import { NORMAL_PHOTO_BOX } from './layout-config.js';
+import { NORMAL_PHOTO_BOX, NORMAL_PHOTO_ABOVE_BOX } from './layout-config.js';
 
 export const CUSTOM_CARD_MIN_WIDTH = 200;
 /** The medium width's cap: the card before the width choice, and the default. */
@@ -119,6 +119,12 @@ export interface CustomCardEntry<L extends CardLineText = CardLine> {
      * absent (initials, the small photo) 30px.
      */
     photo?: CardPhotoSize;
+    /**
+     * The avatar stands above the name (Settings → Photo on the card → Place,
+     * spec 176 K2.2): the header is the avatar, CARD_PHOTO_ABOVE_GAP and the
+     * name's rows under it, each across the card's whole width.
+     */
+    above?: boolean;
 }
 
 export interface CustomCardMetrics {
@@ -241,7 +247,9 @@ export function customCardMetrics<L extends CardLineText>(entries: Iterable<Cust
     let content = 0;
     for (const e of list) {
         const head = Math.max(w(nameW, e.name), e.years ? w(yearsW, e.years) : 0);
-        content = Math.max(content, (e.avatar ? cardAvatarSize(e.photo) + CARD_HEAD_GAP : 0) + head);
+        // Above the name the avatar takes no room beside it (spec 176 K2.2).
+        content = Math.max(content, e.avatar && e.above ? Math.max(cardAvatarSize(e.photo), head)
+            : (e.avatar ? cardAvatarSize(e.photo) + CARD_HEAD_GAP : 0) + head);
         for (const l of e.lines) {
             // Unwrapped: each piece of the place column on one row.
             // The place and its "+1" (set at 600) side by side.
@@ -555,6 +563,8 @@ export function avatarInitialsSize(avatar: number): number {
 }
 /** A row of the name (15px text). */
 export const CARD_NAME_ROW_HEIGHT = 19;
+/** Between the avatar above the name and the name (spec 176 K2.2; MUST match index.html body[data-card-photo-place="above"]). */
+export const CARD_PHOTO_ABOVE_GAP = 4;
 /** The years under the name (11px text). */
 export const CARD_YEARS_ROW_HEIGHT = 14;
 /** The birth surname under the name ("roz. Dvořáková", 11px text). */
@@ -613,11 +623,16 @@ export const CARD_HEAD_LINE_Y_YEARS = 10 + (CARD_NAME_ROW_HEIGHT + CARD_YEARS_RO
  * 52; one row, the birth surname and years 47. `avatar`: the avatar's size
  * (cardAvatarSize, spec 096 §3): beside a 44 or 72px photo the name, the
  * birth surname and the years fit without a taller header (three rows and
- * the years beside the 72px one).
+ * the years beside the 72px one). `above`: the avatar above the name (spec 176
+ * K2.2): its size, CARD_PHOTO_ABOVE_GAP and the text's rows under it.
  */
-export function cardHeadBlock(nameRows: number, years: boolean, birth = false, avatar: number = CARD_AVATAR_SIZE): number {
-    return Math.max(avatar, CARD_NAME_ROW_HEIGHT * Math.max(1, nameRows)
-        + (birth ? CARD_BIRTH_ROW_HEIGHT : 0) + (years ? CARD_YEARS_ROW_HEIGHT : 0));
+export function cardHeadBlock(nameRows: number, years: boolean, birth = false, avatar: number = CARD_AVATAR_SIZE,
+    above = false): number {
+    const text = CARD_NAME_ROW_HEIGHT * Math.max(1, nameRows)
+        + (birth ? CARD_BIRTH_ROW_HEIGHT : 0) + (years ? CARD_YEARS_ROW_HEIGHT : 0);
+    // Above the name (spec 176 K2.2): the avatar, 4px, then the text under it.
+    if (above) return avatar + CARD_PHOTO_ABOVE_GAP + text;
+    return Math.max(avatar, text);
 }
 
 /** Where the first line starts on a card with this header content, from the card's top. */
@@ -750,7 +765,7 @@ export function customCardRows<L extends CardLineText>(entries: Iterable<CustomC
     // else one (shrunk on screen when long).
     const names = valueLines === 1 ? null : wrapCardTexts(list.map(e => ({
         text: e.name, kind: 'name' as const, maxLines: nameMaxRows,
-        width: Math.max(1, room - (e.avatar ? cardAvatarSize(e.photo) + CARD_HEAD_GAP : 0) - (e.nameReserve ?? 0)),
+        width: Math.max(1, room - (e.avatar && !e.above ? cardAvatarSize(e.photo) + CARD_HEAD_GAP : 0) - (e.nameReserve ?? 0)),
     })), measure);
     const heads: CardHead[] = list.map((e, i) => {
         const wrapped = names?.[i];
@@ -758,7 +773,7 @@ export function customCardRows<L extends CardLineText>(entries: Iterable<CustomC
         const years = e.years ?? '';
         const birth = e.birth ?? '';
         const avatar = e.avatar ? cardAvatarSize(e.photo) : CARD_AVATAR_SIZE;
-        return { name, cut: !!wrapped?.cut, years, birth, block: cardHeadBlock(name.length, !!years, !!birth, avatar) };
+        return { name, cut: !!wrapped?.cut, years, birth, block: cardHeadBlock(name.length, !!years, !!birth, avatar, e.avatar && !!e.above) };
     });
     const detailGap = valueLines === 1 ? 0 : CARD_DETAIL_GAP;
     const heights = list.map((e, i) => customCardHeight(e.lines.map(l => valueLines === 1 ? 1 : rows.get(l)!.rows.length),
@@ -791,13 +806,14 @@ export function customCardHeight(rowCounts: readonly number[], headBlock: number
  * its own height (customCardRows heights, LayoutConfig.personHeights).
  */
 export function customCardViewHeight(detailsOn: number, valueLines: CardValueLines, heights: Iterable<number>,
-    years = false, birth = false, avatar: number = CARD_AVATAR_SIZE): number {
+    years = false, birth = false, avatar: number = CARD_AVATAR_SIZE, above = false): number {
     if (valueLines === 1) {
         // `birth`: a card of the view has the birth surname under its name
         // (src/person-name.ts); the header of every card makes room for it.
         // `avatar`: the view's largest avatar (a card with a medium or large
         // photo, spec 096 §3); every card is as tall as that one.
-        return customCardHeight([], cardHeadBlock(1, years, birth, avatar)) + CARD_LINES_GAP + CARD_ROW_HEIGHT * Math.max(0, detailsOn);
+        // `above`: the avatar above the name (spec 176 K2.2), the header that much taller.
+        return customCardHeight([], cardHeadBlock(1, years, birth, avatar, above)) + CARD_LINES_GAP + CARD_ROW_HEIGHT * Math.max(0, detailsOn);
     }
     let tallest = CARD_HEAD_HEIGHT;
     for (const h of heights) tallest = Math.max(tallest, h);
@@ -859,6 +875,12 @@ export interface NormalCardName {
     avatar: boolean;
     textWidth?: number;
     photo?: CardPhotoSize;
+    /**
+     * The view's cards have the photo above the name (spec 176 K2.2), of this
+     * size: every card is that box's height (NORMAL_PHOTO_ABOVE_BOX), taller
+     * for a name of more than two rows.
+     */
+    above?: CardPhotoSize;
 }
 
 /**
@@ -868,7 +890,12 @@ export interface NormalCardName {
  * card without an avatar (a placeholder) the card's width less its border
  * and padding of 9.
  */
-export function normalCardTextWidth(view: CardPhotoSize, avatar: boolean): number {
+export function normalCardTextWidth(view: CardPhotoSize, avatar: boolean, above = false): number {
+    // Above the name (spec 176 K2.2) the text takes the narrower card's whole width.
+    if (above) {
+        const up = NORMAL_PHOTO_ABOVE_BOX[view];
+        return up.cardWidth - 2 - 2 * up.padX;
+    }
     const box = NORMAL_PHOTO_BOX[view];
     if (!avatar) return box.cardWidth - 2 - 2 * NORMAL_PHOTO_BOX.small.padX;
     return box.cardWidth - 2 - 2 * box.padX - box.avatar - 8;
@@ -914,9 +941,16 @@ const LARGE_BOTTOM = 9;         // the bottom margin and the border
  * rounded up to whole pixels (the layout's card height, LayoutConfig.personHeights).
  * With a large photo (spec 096 §2) 96px, the name's rows beside the photo
  * from y = 15 and the dates under them; taller from the fifth row on.
- * A medium photo fits the 64px card: as without one.
+ * A medium photo fits the 64px card: as without one. `above`: the view's
+ * photo above the name, of that size (spec 176 K2.2, NORMAL_PHOTO_ABOVE_BOX).
  */
-export function normalCardHeight(nameRows: number, photo?: CardPhotoSize): number {
+export function normalCardHeight(nameRows: number, photo?: CardPhotoSize, above?: CardPhotoSize): number {
+    // The photo above the name (spec 176 K2.2): the box of its size, a name of more
+    // than two rows 14.375px taller a row (the text band under the photo grows).
+    if (above) {
+        const base = NORMAL_PHOTO_ABOVE_BOX[above].cardHeight;
+        return nameRows <= 2 ? base : base + Math.ceil((nameRows - 2) * NORMAL_CARD_NAME_ROW_HEIGHT);
+    }
     if (photo === 'large') {
         return Math.max(NORMAL_LARGE_PHOTO_HEIGHT,
             LARGE_TEXT_TOP + Math.ceil(nameRows * NORMAL_CARD_NAME_ROW_HEIGHT) + LARGE_META_ROW + LARGE_BOTTOM);
@@ -937,9 +971,9 @@ export function normalCardHeights<K>(names: ReadonlyMap<K, NormalCardName>, meas
     let out: Map<K, number> | null = null;
     rows.forEach((r, i) => {
         const n = r.given.length + r.surname.length;
-        const photo = names.get(keys[i])!.photo;
-        if (n <= 2 && photo !== 'large') return;
-        (out ??= new Map()).set(keys[i], normalCardHeight(n, photo));
+        const { photo, above } = names.get(keys[i])!;
+        if (n <= 2 && (above || photo !== 'large')) return;
+        (out ??= new Map()).set(keys[i], normalCardHeight(n, photo, above));
     });
     return out;
 }

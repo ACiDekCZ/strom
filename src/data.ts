@@ -67,7 +67,7 @@ import { sanitizeGedcomDates } from './gedcom-date-form.js';
 import { strings, getCurrentLanguage, getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
 import { TreeManager } from './tree-manager.js';
 import { SettingsManager } from './settings.js';
-import { embeddedCardView } from './card-fields.js';
+import { embeddedCardView, embeddedCardPhoto } from './card-fields.js';
 import { isEncrypted, EncryptedData, decrypt, classifyCryptoError, CryptoFailure } from './crypto.js';
 import { cryptoErrorText } from './crypto-errors.js';
 import * as CrossTree from './cross-tree.js';
@@ -819,6 +819,9 @@ class DataManagerClass {
      */
     private applyEmbeddedCardView(envelope: EmbeddedDataEnvelope): void {
         if (SettingsManager.isReadOnly()) return;
+        // The photo on the card as the author's app drew it (a saved HTML tree, spec 176 K2.3).
+        const photo = embeddedCardPhoto(envelope.cardPhoto, SettingsManager.hasCardPhoto());
+        if (photo) SettingsManager.setCardPhoto(photo);
         const view = embeddedCardView(envelope.view, SettingsManager.hasCardDensity());
         if (!view) return;
         if (view.fields) SettingsManager.setCardFields(view.fields);

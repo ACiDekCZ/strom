@@ -3,21 +3,30 @@
  * small + circle, the Normal card's box per photo size against the CSS, its
  * text column and height, the cards of details' header and height with a
  * medium or large photo, and the default (or a view without a photo) laid
- * out exactly as before. Widths come from a made-up measure. Invented names.
+ * out exactly as before; no photo and the photo above the name (spec 176
+ * K2): the stored choice, the boxes and headers of every card type, size,
+ * shape and place, the CSS, the saved HTML tree's part. Widths come from a
+ * made-up measure. Invented names.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { normalizeCardPhoto, CARD_PHOTO_SIZES, CARD_PHOTO_SHAPES, customCardSize, CardLine } from '../card-fields.js';
+import {
+    normalizeCardPhoto, embeddedCardPhoto, CARD_PHOTO_SIZES, CARD_PHOTO_SHAPES, CARD_PHOTO_PLACES, customCardSize, CardLine,
+} from '../card-fields.js';
 import {
     MeasureTexts, normalCardHeight, normalCardHeights, normalCardTextWidth, normalCardNameRows,
     NORMAL_CARD_NAME_WIDTH, NORMAL_CARD_NAME_WIDTH_BARE,
     cardAvatarSize, cardHeadBlock, cardLinesTop, customCardHeight, customCardViewHeight, customCardMetrics, customCardRows,
-    customCardSpouseLineY, CustomCardEntry, CARD_AVATAR_SIZE, avatarInitialsSize,
+    customCardSpouseLineY, CustomCardEntry, CARD_AVATAR_SIZE, avatarInitialsSize, CARD_PHOTO_ABOVE_GAP, CARD_NAME_ROW_HEIGHT,
+    CARD_YEARS_ROW_HEIGHT,
 } from '../card-width.js';
-import { PersonId } from '../types.js';
-import { CARD_SIZE, NORMAL_PHOTO_BOX, DEFAULT_LAYOUT_CONFIG, layoutConfigFor } from '../layout-config.js';
+import { PersonId, AppSettings } from '../types.js';
+import {
+    CARD_SIZE, NORMAL_PHOTO_BOX, NORMAL_PHOTO_ABOVE_BOX, NORMAL_PHOTO_ABOVE_PAD, DEFAULT_LAYOUT_CONFIG, layoutConfigFor,
+} from '../layout-config.js';
+import { cardPhotoPart } from '../export.js';
 import { SettingsManager } from '../settings.js';
 import { runLayoutPipeline } from '../layout/pipeline/index.js';
 import { loadFixture } from '../layout/__tests__/helpers/loadFixture.js';
@@ -42,35 +51,37 @@ const measure: MeasureTexts = (_kind, texts) => {
 
 describe('normalizeCardPhoto', () => {
     it('anything unknown is small and a circle', () => {
-        const plain = { size: 'small', shape: 'circle' };
+        const plain = { size: 'small', shape: 'circle', show: true, place: 'beside' };
         expect(normalizeCardPhoto(undefined)).toEqual(plain);
         expect(normalizeCardPhoto(null)).toEqual(plain);
         expect(normalizeCardPhoto('large')).toEqual(plain);
         expect(normalizeCardPhoto([])).toEqual(plain);
         expect(normalizeCardPhoto({ size: 'huge', shape: 'star' })).toEqual(plain);
-        expect(normalizeCardPhoto({ size: 'large' })).toEqual({ size: 'large', shape: 'circle' });
-        expect(normalizeCardPhoto({ shape: 'rounded' })).toEqual({ size: 'small', shape: 'rounded' });
+        expect(normalizeCardPhoto({ size: 'large' })).toEqual({ ...plain, size: 'large' });
+        expect(normalizeCardPhoto({ shape: 'rounded' })).toEqual({ ...plain, shape: 'rounded' });
     });
 
     it('keeps every known size and shape', () => {
         for (const size of CARD_PHOTO_SIZES) for (const shape of CARD_PHOTO_SHAPES) {
-            expect(normalizeCardPhoto({ size, shape })).toEqual({ size, shape });
+            expect(normalizeCardPhoto({ size, shape })).toEqual({ size, shape, show: true, place: 'beside' });
         }
     });
 
     it('is stored on this device, repaired, small + circle when absent', () => {
-        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'small', shape: 'circle' });
+        const plain = { show: true, place: 'beside' };
+        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'small', shape: 'circle', ...plain });
         SettingsManager.setCardPhoto({ size: 'medium', shape: 'rounded' });
-        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'medium', shape: 'rounded' });
-        expect(JSON.parse(store.get('strom-settings') ?? '{}').cardPhoto).toEqual({ size: 'medium', shape: 'rounded' });
+        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'medium', shape: 'rounded', ...plain });
+        expect(JSON.parse(store.get('strom-settings') ?? '{}').cardPhoto).toEqual({ size: 'medium', shape: 'rounded', ...plain });
+        // A choice of one keeps the others (spec 176 K2); an unknown value is repaired.
         SettingsManager.setCardPhoto({ size: 'x' as never });
-        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'small', shape: 'circle' });
+        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'small', shape: 'rounded', ...plain });
     });
 });
 
 describe('the Normal card box per photo size', () => {
     afterEach(() => {
-        SettingsManager.setCardPhoto({});
+        SettingsManager.setCardPhoto({ size: 'small', shape: 'circle', show: true, place: 'beside' });
         SettingsManager.setCardDensity('normal');
     });
 
@@ -209,7 +220,7 @@ describe('the default photo lays the tree out as before', () => {
         return [...result.positions].map(([id, p]) => `${id}:${p.x},${p.y}`).sort();
     };
 
-    afterEach(() => SettingsManager.setCardPhoto({}));
+    afterEach(() => SettingsManager.setCardPhoto({ size: 'small', shape: 'circle', show: true, place: 'beside' }));
 
     it('small, or no photo in the view: the positions are those of the 188 × 64 card', () => {
         SettingsManager.setCardDensity('normal');
@@ -335,5 +346,218 @@ describe('the cards of details with a photo (§3)', () => {
             expect(h, head).toBeGreaterThan(-1);
             expect(html.slice(html.indexOf('{', h) + 1, html.indexOf('}', h))).toContain(`min-height: ${cardAvatarSize(size)}px`);
         }
+    });
+});
+
+describe('no photo and the photo above the name (spec 176 K2)', () => {
+    const DEFAULT = { size: 'small', shape: 'circle', show: true, place: 'beside' } as const;
+    /** The settings as stored on a device (`stored`), read again. */
+    const fresh = (stored: Record<string, unknown>): void => {
+        const internals = SettingsManager as unknown as { load(): void; settings: AppSettings };
+        internals.settings = { theme: 'system', language: 'system', encryption: false, auditLog: false };
+        store.set('strom-settings', JSON.stringify(stored));
+        internals.load();
+    };
+    afterEach(() => {
+        SettingsManager.setCardPhoto(DEFAULT);
+        SettingsManager.setCardDensity('normal');
+    });
+
+    it('normalizeCardPhoto: a stored choice without show and place (an older version) is shown, beside the name', () => {
+        expect(normalizeCardPhoto({ size: 'large', shape: 'rounded' })).toEqual({ size: 'large', shape: 'rounded', show: true, place: 'beside' });
+        expect(normalizeCardPhoto({ show: false })).toEqual({ ...DEFAULT, show: false });
+        expect(normalizeCardPhoto({ place: 'above' })).toEqual({ ...DEFAULT, place: 'above' });
+        // Only false hides it, only 'above' moves it.
+        for (const show of [true, undefined, null, 0, 'false', 'no']) expect(normalizeCardPhoto({ show }).show).toBe(true);
+        for (const place of ['beside', undefined, 'top', 'below', 1]) expect(normalizeCardPhoto({ place }).place).toBe('beside');
+        for (const size of CARD_PHOTO_SIZES) for (const shape of CARD_PHOTO_SHAPES) for (const place of CARD_PHOTO_PLACES) {
+            for (const show of [true, false]) expect(normalizeCardPhoto({ size, shape, show, place })).toEqual({ size, shape, show, place });
+        }
+    });
+
+    it('the settings: an older stored choice reads as before; a choice of one keeps the others', () => {
+        fresh({ cardPhoto: { size: 'medium', shape: 'rounded' } });
+        expect(SettingsManager.hasCardPhoto()).toBe(true);
+        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'medium', shape: 'rounded', show: true, place: 'beside' });
+        SettingsManager.setCardPhoto({ show: false });
+        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'medium', shape: 'rounded', show: false, place: 'beside' });
+        SettingsManager.setCardPhoto({ shape: 'circle', size: 'large', place: 'above' });
+        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'large', shape: 'circle', show: false, place: 'above' });
+        SettingsManager.setCardPhoto({ show: true });
+        expect(SettingsManager.getCardPhoto()).toEqual({ size: 'large', shape: 'circle', show: true, place: 'above' });
+        expect(SettingsManager.hasCardPhoto()).toBe(true);
+    });
+
+    it('the saved HTML tree: carries the author\'s choice (cardPhotoPart), taken only when the reader never chose (embeddedCardPhoto)', () => {
+        expect(embeddedCardPhoto({ show: false, place: 'above' }, false)).toEqual({ ...DEFAULT, show: false, place: 'above' });
+        expect(embeddedCardPhoto({ size: 'huge' }, false)).toEqual(DEFAULT);
+        expect(embeddedCardPhoto({ show: false }, true)).toBeNull();
+        for (const raw of [undefined, null, 'above', 3]) expect(embeddedCardPhoto(raw, false)).toBeNull();
+        SettingsManager.setCardPhoto({ size: 'medium', show: false, place: 'above' });
+        expect(cardPhotoPart()).toEqual({ cardPhoto: { size: 'medium', shape: 'circle', show: false, place: 'above' } });
+        // Read back, the same choice.
+        expect(embeddedCardPhoto(cardPhotoPart().cardPhoto, false)).toEqual(SettingsManager.getCardPhoto());
+    });
+
+    it('the saved HTML tree: no choice made, no part (the reader\'s own drawing)', () => {
+        fresh({});
+        expect(SettingsManager.hasCardPhoto()).toBe(false);
+        expect(SettingsManager.getCardPhoto()).toEqual(DEFAULT);
+        expect(cardPhotoPart()).toEqual({});
+    });
+
+    it('the Normal card: 150 wide above the name, the avatar + 72 tall; no photo the card as without one', () => {
+        expect(NORMAL_PHOTO_ABOVE_BOX.small).toEqual({ cardWidth: 150, cardHeight: 106, avatar: 34, padX: 9 });
+        expect(NORMAL_PHOTO_ABOVE_BOX.medium.cardHeight).toBe(120);
+        expect(NORMAL_PHOTO_ABOVE_BOX.large.cardHeight).toBe(152);
+        const { top, gap, bottom } = NORMAL_PHOTO_ABOVE_PAD;
+        expect(gap).toBe(CARD_PHOTO_ABOVE_GAP);
+        for (const size of CARD_PHOTO_SIZES) {
+            const up = NORMAL_PHOTO_ABOVE_BOX[size];
+            // The same avatar as beside the name; the 64px card's text band (43px) under it.
+            expect(up.avatar).toBe(NORMAL_PHOTO_BOX[size].avatar);
+            expect(up.cardHeight).toBe(top + up.avatar + gap + 43 + bottom);
+            expect(up.cardWidth).toBeLessThan(NORMAL_PHOTO_BOX[size].cardWidth);
+        }
+        SettingsManager.setCardDensity('normal');
+        for (const size of CARD_PHOTO_SIZES) for (const shape of CARD_PHOTO_SHAPES) {
+            SettingsManager.setCardPhoto({ size, shape, show: true, place: 'above' });
+            expect(SettingsManager.getCardSize(true)).toEqual({ cardWidth: 150, cardHeight: NORMAL_PHOTO_ABOVE_BOX[size].cardHeight });
+            // Nobody drawn has an avatar (D3): the card as it always was.
+            expect(SettingsManager.getCardSize(false)).toEqual(CARD_SIZE.normal);
+            // No photo: the 188 × 64 card, whatever the size and place.
+            for (const place of CARD_PHOTO_PLACES) {
+                SettingsManager.setCardPhoto({ size, shape, show: false, place });
+                expect(SettingsManager.getCardSize(true)).toEqual(CARD_SIZE.normal);
+            }
+        }
+        // The Compact card has no photo.
+        SettingsManager.setCardPhoto({ size: 'large', show: true, place: 'above' });
+        SettingsManager.setCardDensity('compact');
+        expect(SettingsManager.getCardSize(true)).toEqual(CARD_SIZE.compact);
+    });
+
+    it('the Normal card\'s text column above the name: the narrower card\'s whole width (130px) in every size', () => {
+        for (const size of CARD_PHOTO_SIZES) {
+            expect(normalCardTextWidth(size, true, true)).toBe(130);
+            expect(normalCardTextWidth(size, false, true)).toBe(130);
+            // Beside the name as before.
+            expect(normalCardTextWidth(size, true, false)).toBe(NORMAL_CARD_NAME_WIDTH);
+        }
+    });
+
+    it('the Normal card\'s height above the name: the box up to two rows of the name, then 14.375px a row taller', () => {
+        for (const size of CARD_PHOTO_SIZES) {
+            const base = NORMAL_PHOTO_ABOVE_BOX[size].cardHeight;
+            expect(normalCardHeight(1, undefined, size)).toBe(base);
+            expect(normalCardHeight(2, undefined, size)).toBe(base);
+            expect(normalCardHeight(3, undefined, size)).toBe(base + 15);
+            expect(normalCardHeight(4, undefined, size)).toBe(base + 29);
+            // The photo beside the name does not count above it.
+            expect(normalCardHeight(2, 'large', size)).toBe(base);
+        }
+        // A view's heights: a short name none (the box's), a long name its own.
+        const heights = normalCardHeights(new Map([
+            ['short', { given: 'Kasimir', surname: 'Pfefferkorn', avatar: true, textWidth: 130, above: 'medium' as const }],
+            ['long', { given: 'Pankratius Fridolin Zebulonius Q', surname: 'Pfefferkorn', avatar: true, textWidth: 130, above: 'medium' as const }],
+        ]), measure);
+        expect(heights?.has('short')).toBe(false);
+        expect(heights?.get('long')).toBe(normalCardHeight(3, undefined, 'medium'));
+    });
+
+    it('the header of the cards of details above the name: the avatar, 4px, then the name\'s rows, the birth surname and the years', () => {
+        for (const size of CARD_PHOTO_SIZES) {
+            const avatar = cardAvatarSize(size);
+            for (const rows of [1, 2, 3]) for (const years of [false, true]) for (const birth of [false, true]) {
+                const text = CARD_NAME_ROW_HEIGHT * rows + (birth ? 14 : 0) + (years ? CARD_YEARS_ROW_HEIGHT : 0);
+                expect(cardHeadBlock(rows, years, birth, avatar, true)).toBe(avatar + CARD_PHOTO_ABOVE_GAP + text);
+                // Beside the name unchanged.
+                expect(cardHeadBlock(rows, years, birth, avatar, false)).toBe(Math.max(avatar, text));
+            }
+        }
+    });
+
+    it('the cards of details\' height "equal" above the name (customCardSize) agrees with the view\'s (customCardViewHeight)', () => {
+        const head = { small: 30, medium: 44, large: 72 } as const;
+        for (const size of CARD_PHOTO_SIZES) for (const n of [0, 1, 3, 5]) for (const years of [false, true]) {
+            const above = customCardSize(n, years, size, true);
+            expect(above.cardWidth).toBe(200);
+            expect(above.cardHeight).toBe(20 + head[size] + CARD_PHOTO_ABOVE_GAP + 19 + (years ? 14 : 0) + 6 + 17 * n);
+            expect(customCardViewHeight(n, 1, [], years, false, head[size], true)).toBe(above.cardHeight);
+            // Taller than beside the name, by the name's row and the gap at least.
+            expect(above.cardHeight).toBeGreaterThan(customCardSize(n, years, size).cardHeight);
+        }
+        // Without `above` as before.
+        expect(customCardSize(5, true, 'large', false)).toEqual(customCardSize(5, true, 'large'));
+    });
+
+    it('the cards of details measured above the name: the name in the whole room, no avatar beside it; no photo: as a placeholder', () => {
+        const name = 'Abcdefgh Ijklmnopqrs Tuvwxyz';
+        const entry = (over: Partial<CustomCardEntry>): CustomCardEntry => ({ name, avatar: true, lines: [], years: '1850 – 1920', ...over });
+        for (const photo of [undefined, 'medium', 'large'] as const) {
+            const above = entry({ above: true, ...(photo ? { photo } : {}) });
+            const beside = entry(photo ? { photo } : {});
+            const metricsAbove = customCardMetrics([above], measure, 400, 0);
+            const metricsBeside = customCardMetrics([beside], measure, 400, 0);
+            // The avatar takes no width beside the name: the card no wider than beside it.
+            expect(metricsAbove.cardWidth).toBeLessThanOrEqual(metricsBeside.cardWidth);
+            const { heads } = customCardRows([above], metricsAbove, measure, 0, 'marks', 2);
+            expect(heads[0].block).toBe(cardHeadBlock(heads[0].name.length, true, false, cardAvatarSize(photo), true));
+        }
+        // No avatar (no photo on the card): the header of a card without one.
+        const bare = entry({ avatar: false, above: true });
+        const metrics = customCardMetrics([bare], measure, 400, 0);
+        const { heads } = customCardRows([bare], metrics, measure, 0, 'marks', 2);
+        expect(heads[0].block).toBe(cardHeadBlock(heads[0].name.length, true));
+    });
+
+    it('the cards of details\' size from the settings: above the name taller, no photo as small without a photo', () => {
+        for (const density of ['detailed', 'register'] as const) {
+            SettingsManager.setCardDensity(density);
+            for (const size of CARD_PHOTO_SIZES) {
+                SettingsManager.setCardPhoto({ size, show: true, place: 'beside' });
+                const beside = SettingsManager.getCardSize(true);
+                SettingsManager.setCardPhoto({ place: 'above' });
+                const above = SettingsManager.getCardSize(true);
+                expect(above.cardWidth).toBe(beside.cardWidth);
+                expect(above.cardHeight).toBeGreaterThan(beside.cardHeight);
+                SettingsManager.setCardPhoto({ show: false });
+                expect(SettingsManager.getCardSize(true)).toEqual(SettingsManager.getCardSize(false));
+                SettingsManager.setCardPhoto({ show: false, place: 'beside', size: 'small' });
+                expect(SettingsManager.getCardSize(true)).toEqual(SettingsManager.getCardSize(false));
+            }
+        }
+    });
+
+    it('matches the CSS (index.html body[data-card-photo-place="above"])', () => {
+        const html = readFileSync(join(process.cwd(), 'index.html'), 'utf-8');
+        const rule = (selector: string): string => {
+            const at = html.indexOf(selector);
+            expect(at, selector).toBeGreaterThan(-1);
+            const open = html.indexOf('{', at);
+            return html.slice(open + 1, html.indexOf('}', open));
+        };
+        const px = (decls: string, prop: string): number | undefined => {
+            const m = new RegExp(`(?:^|[;\\s])${prop}:\\s*([0-9.]+)px`).exec(decls);
+            return m ? Number(m[1]) : undefined;
+        };
+        const view = 'body[data-card-photo-place="above"]:not([data-card-fields]):not([data-card-density="compact"]) #tree-canvas .person-card';
+        const base = rule(`${view},`);
+        expect(px(base, 'width')).toBe(NORMAL_PHOTO_ABOVE_BOX.small.cardWidth);
+        expect(px(base, 'height')).toBe(NORMAL_PHOTO_ABOVE_BOX.small.cardHeight);
+        expect(px(base, 'gap')).toBe(NORMAL_PHOTO_ABOVE_PAD.gap);
+        const { top, bottom } = NORMAL_PHOTO_ABOVE_PAD;
+        expect(base).toContain(`padding: ${top}px ${NORMAL_PHOTO_ABOVE_BOX.small.padX}px ${bottom}px`);
+        // The focus border's 1px a side less.
+        expect(rule(`${view}.focused {`)).toContain(`padding: ${top - 1}px ${NORMAL_PHOTO_ABOVE_BOX.small.padX - 1}px ${bottom - 1}px`);
+        for (const size of ['medium', 'large'] as const) {
+            const sel = `body[data-card-photo-place="above"][data-card-photo="${size}"]:not([data-card-fields]):not([data-card-density="compact"]) #tree-canvas .person-card,`;
+            expect(px(rule(sel), 'height')).toBe(NORMAL_PHOTO_ABOVE_BOX[size].cardHeight);
+        }
+        // The cards of details: the 4px between the avatar and the name, 19px rows of the name (cardHeadBlock).
+        const head = rule('body[data-card-fields][data-card-photo-place="above"] #tree-canvas .person-card.has-avatar .card-head,');
+        expect(px(head, 'gap')).toBe(CARD_PHOTO_ABOVE_GAP);
+        expect(px(rule('body[data-card-fields][data-card-photo-place="above"] #tree-canvas .person-card.has-avatar .card-head-text .name-text,'),
+            'line-height')).toBe(CARD_NAME_ROW_HEIGHT);
     });
 });

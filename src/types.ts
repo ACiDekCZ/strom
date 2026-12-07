@@ -2453,6 +2453,8 @@ export type CardDensity = 'compact' | 'normal' | 'detailed' | 'register' | 'cust
 export type CardPhotoSize = 'small' | 'medium' | 'large';
 /** The photo's (and the initials') shape on the card. */
 export type CardPhotoShape = 'circle' | 'rounded';
+/** Where the photo stands on the card (spec 176 K2.2): beside the name (as it always was) or above it (a narrower, taller card). */
+export type CardPhotoPlace = 'beside' | 'above';
 
 /**
  * Spacing of the tree view (Settings → Person card → Spacing): the normal
@@ -2564,6 +2566,12 @@ export interface EmbeddedDataEnvelope {
      * taken only when the reader never chose one; `cardFields` with 'custom'.
      */
     view?: { cardDensity: CardDensity; cardFields?: import('./card-fields.js').CardFieldSettings };
+    /**
+     * The photo on the card as the author's app drew it (spec 176 K2.3: shown
+     * or not, size, shape, place), written by an HTML export when the author
+     * chose one; taken only when the reader never chose. Absent: the reader's.
+     */
+    cardPhoto?: { size?: CardPhotoSize; shape?: CardPhotoShape; show?: boolean; place?: CardPhotoPlace };
     /**
      * The file opens in view mode (spec 153 §7): always in a gift's app,
      * by choice in an HTML export. Absent (older files): as before.
@@ -2694,8 +2702,11 @@ export interface AppSettings {
     historyPlacesFilter?: 'all' | 'none' | 'planned' | 'done';  // default: 'all' - History of places → Places: by the place's own history (spec 171 §6)
     placesSort?: 'state' | 'name' | 'people';  // default: 'state' - Places dialog order (a stored 'unplaced' reads as 'state')
     cardDensity?: CardDensity;  // default: 'normal' - how much detail a card shows
-    /** Settings → Person card → Photo on the card (spec 096); absent = small + circle (the card as before). This device only. */
-    cardPhoto?: { size?: CardPhotoSize; shape?: CardPhotoShape };
+    /**
+     * Settings → Person card → Photo on the card (spec 096, spec 176 K2): absent = small + circle, shown, beside the
+     * name (the card as before); `show` false: no photo on any card; `place` 'above': the photo above the name. This device only.
+     */
+    cardPhoto?: { size?: CardPhotoSize; shape?: CardPhotoShape; show?: boolean; place?: CardPhotoPlace };
     exportScope?: 'tree' | 'view' | 'list' | 'person';  // default: 'tree' - the export dialog's whole tree / current view / list of people / person's family tree switch
     exportListId?: string;  // the list of the export dialog's list scope (spec 084 §12)
     treeSpacing?: TreeSpacing;  // default: 'normal' - gaps between cards and generations in the tree view

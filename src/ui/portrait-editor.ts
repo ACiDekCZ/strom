@@ -162,8 +162,8 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
             <div class="pe-panel">
                 <section class="pe-sec pe-preview">
                     <h3 class="pe-sec-title">${esc(P.preview)}</h3>
-                    <div class="card-signals-preview pe-card-box">
-                        <div class="person-card preview-card has-photo" data-density="normal" data-photo="${cardPhoto.size}" data-shape="${cardPhoto.shape}">
+                    <div class="card-signals-preview pe-card-box"${cardPhoto.show ? '' : ' style="display:none"'}>
+                        <div class="person-card preview-card has-photo" data-density="normal" data-photo="${cardPhoto.size}" data-shape="${cardPhoto.shape}"${cardPhoto.place === 'above' ? ' data-place="above"' : ''}>
                             <div class="card-avatar-wrap"><div class="card-avatar"><canvas class="pe-live-canvas pe-av" width="${PHOTO_SIZE}" height="${PHOTO_SIZE}"></canvas><img class="pe-av-current" alt="" hidden></div></div>
                             <div class="card-body">
                                 <div class="name"><span class="name-text"></span></div>
@@ -171,7 +171,7 @@ export async function openPortraitEditor(input: PortraitEditorInput): Promise<Po
                             </div>
                         </div>
                     </div>
-                    <div class="pe-cap">${esc(P.onCard(sizeLabel))}</div>
+                    <div class="pe-cap">${esc(cardPhoto.show ? P.onCard(sizeLabel) : P.notOnCard)}</div>
                     <div class="pe-squares">
                         <figure><canvas class="pe-live-canvas pe-sq64" width="128" height="128"></canvas><figcaption>${esc(P.personPage)}</figcaption></figure>
                         <figure><canvas class="pe-live-canvas pe-sq45" width="104" height="130"></canvas><figcaption>${esc(P.familyPages)}</figcaption></figure>
