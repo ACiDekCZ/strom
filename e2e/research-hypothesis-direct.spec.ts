@@ -314,4 +314,28 @@ test.describe('a hypothesis decided in the app as paired here', () => {
         expect(decide.unsealed).toEqual([]);
         expect(seen.filter(r => DECIDING.test(r))).toEqual([]);
     });
+
+    for (const width of [1440, 390]) {
+        test(`every choice's radio sits in its line, before its words; the choice made is ringed as a conflict's side tile, no tint, no line under it (${width})`, async ({ page }) => {
+            await setup(page, { width });
+            const c = card(page);
+            await radio(page, 'keep-open').check();
+            await page.mouse.move(0, 0);
+            const rows = await c.locator('.person-research-variants > .person-research-variant').evaluateAll(els => els.map(e => {
+                const r = e.querySelector('input.prv-radio')!.getBoundingClientRect();
+                const t = e.querySelector('.prv-text')!.getBoundingClientRect();
+                const cs = getComputedStyle(e);
+                return { choice: (e as HTMLElement).dataset.choice ?? (e as HTMLElement).dataset.variant, inLine: Math.abs(r.top - t.top) < 8 && r.right <= t.left,
+                    picked: e.querySelector<HTMLInputElement>('input.prv-radio')!.checked, bg: cs.backgroundColor, shadow: cs.boxShadow, under: cs.borderBottomWidth };
+            }));
+            expect(rows.map(r => r.choice)).toEqual(['proposed', 'A', 'B', 'abandon', 'keep-open']);
+            expect(rows.filter(r => !r.inLine).map(r => r.choice)).toEqual([]);
+            const picked = rows.find(r => r.picked)!;
+            expect(picked.choice).toBe('keep-open');
+            expect(picked.bg).toBe('rgba(0, 0, 0, 0)');
+            expect(picked.shadow).toMatch(/^rgb\(.+\) 0px 0px 0px 2px inset$/);
+            expect(picked.under).toBe('0px');
+            for (const r of rows.filter(x => !x.picked)) expect(r.shadow, r.choice).toBe('none');
+        });
+    }
 });

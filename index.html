@@ -30144,7 +30144,14 @@
         .person-research-variant.prv-choosable { cursor: pointer; }
         .person-research-variant.prv-choosable:has(> .prv-radio:disabled) { cursor: default; }
         .person-research-variant.prv-choosable:has(> .prv-radio:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
-        .modal label.person-research-variant.prv-choice-row { margin: 0; font-size: inherit; font-weight: inherit; color: var(--text); }
+        /* A choice that is no version is a label: `.modal label { display: block }` put its radio on a line above its words. */
+        .modal label.person-research-variant.prv-choice-row { display: flex; align-items: flex-start; margin: 0; font-size: inherit; font-weight: inherit; color: var(--text); }
+        /* The choice made looks as a conflict's side tile chosen (spec 174 U4 §1): the ring, no tint, no line under it. */
+        .person-research-hypo[data-pick="direct"] .person-research-variants > .person-research-variant.prv-choosable:is(.is-selected, :has(> .prv-radio:checked)) {
+            background: transparent; border-bottom: 1px solid var(--divider); border-radius: var(--sel-r); box-shadow: inset 0 0 0 2px var(--sel-border); outline: 0;
+        }
+        .person-research-hypo[data-pick="direct"] .person-research-variants > .person-research-variant.prv-choosable:is(.is-selected, :has(> .prv-radio:checked)):last-child { border-bottom: 0; }
+        .person-research-hypo[data-pick="direct"] .person-research-variants > .person-research-variant.prv-choosable:has(> .prv-radio:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
         .prv-choice-row[data-choice="proposed"] .prv-title { font-weight: 600; }
         .prc-foot.prh-foot { margin-top: 10px; }
         .prh-big-line, .prh-foot .prh-leave-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
