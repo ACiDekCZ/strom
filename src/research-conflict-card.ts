@@ -27,7 +27,34 @@ export interface ConflictDecidedValues {
  * answer (try again), or `noEdit` — the research cannot decide it by a side
  * (422 conflict.no-edit; asking again never helps, it is decided there).
  */
-export type ConflictCardError = 'busy' | 'locked' | 'network' | 'noEdit';
+export type ConflictCardError = 'busy' | 'locked' | 'network' | 'noEdit' | 'refused';
+
+/** Who decided meanwhile elsewhere (409 `decided`): the terminal, an app paired here, a device (its name), an agent. */
+export interface ConflictDecidedBy {
+    by: 'terminal' | 'app' | 'device' | 'agent' | '';
+    /** The device's name (by: device; '' not said). */
+    device?: string;
+    /** When (ISO; '' not said). */
+    at: string;
+}
+
+/**
+ * A card pairing this page with the research (spec 174 U4 §7, D1), while the choice and the reason wait:
+ * - `asking`: the pairing asked, the research not answered yet;
+ * - `code`: the code shown in the research's window to be typed here — `left` the tries left after a wrong one,
+ *   `checking` the code typed being checked, `typed` what is typed so far (kept across the card's redraws);
+ * - `expired`: the code expired or was typed wrong too often (ask again);
+ * - `noWindow`: the research's computer cannot show the window with the code (decided in the terminal);
+ * - `failed`: not asked — another pairing waits for its code (`busy`), or no answer (`network`);
+ * - `lost`: the research forgot this page's pairing (401 while deciding): pair again, nothing was sent.
+ */
+export type ConflictPairStep =
+    | { step: 'asking' }
+    | { step: 'code'; left?: number; checking?: boolean; typed?: string }
+    | { step: 'expired' }
+    | { step: 'noWindow' }
+    | { step: 'failed'; why: 'busy' | 'network' }
+    | { step: 'lost' };
 
 /**
  * The card's state in this page (none: as the data say — open):
@@ -39,7 +66,7 @@ export type ConflictCardError = 'busy' | 'locked' | 'network' | 'noEdit';
  *   still builds on `base` (the research's head then; a load since makes it the data's again);
  * - `elsewhere`: decided meanwhile in the research (409 conflict.decided) — its decision and side when said;
  * - `error`: not decided (busy, locked, no answer) — the side asked, to try again; or not decidable from
- *   the app at all (`noEdit`);
+ *   the app at all (`noEdit`); or refused by the research (`refused`, its words in `reason`, why in `reasonCode`);
  * - `gone`: the research has no such conflict (404): the card goes;
  * - `draft`: not decided yet — the side chosen (none yet) and the reason typed, kept across the card's
  *   redraws until Send (spec 174 U4 §1). Busy, an error and decided elsewhere keep the reason sent (`note`).
@@ -49,8 +76,8 @@ export type ConflictCardState =
     | { kind: 'kept'; at: number; values: ConflictDecidedValues }
     | { kind: 'taken'; at: number; values: ConflictDecidedValues; loaded?: { from: string } }
     | { kind: 'takenPending'; values: ConflictDecidedValues; base?: string }
-    | { kind: 'elsewhere'; resolution: string; take?: ResearchConflictTake; values: ConflictDecidedValues; loaded?: { from: string }; note?: string }
-    | { kind: 'error'; take: ResearchConflictTake; error: ConflictCardError; note?: string }
+    | { kind: 'elsewhere'; resolution: string; take?: ResearchConflictTake; values: ConflictDecidedValues; loaded?: { from: string }; note?: string; decided?: ConflictDecidedBy }
+    | { kind: 'error'; take: ResearchConflictTake; error: ConflictCardError; note?: string; reason?: string; reasonCode?: string }
     | { kind: 'gone' }
     | { kind: 'draft'; take?: ResearchConflictTake; note: string };
 
@@ -66,9 +93,15 @@ export function conflictDraftOf(state: ConflictCardState | null | undefined): Co
 
 /** The row of the card's states (DEV §3) a card shows. */
 export type ConflictCardRow =
-    | 'open' | 'busy' | 'kept' | 'taken' | 'takenPending' | 'sendFirst' | 'elsewhere' | 'link' | 'none' | 'error' | 'noEdit' | 'gone';
+    | 'open' | 'busy' | 'kept' | 'taken' | 'takenPending' | 'sendFirst' | 'elsewhere' | 'link' | 'none' | 'error' | 'noEdit' | 'gone'
+    | 'pair' | 'refused' | 'down' | 'away';
 
-export type ConflictNoticeText = 'sendFirst' | 'remote' | 'alreadyDecided' | 'takenPending' | 'errBusy' | 'errLocked' | 'errNet' | 'noEdit';
+export type ConflictNoticeText = 'sendFirst' | 'remote' | 'alreadyDecided' | 'takenPending' | 'errBusy' | 'errLocked' | 'errNet' | 'noEdit'
+    | 'decideDown' | 'decideAway';
+
+/** The sentence in the foot of a card of two steps, by Send (spec 174 U4 §7): the pairing's step, why it did not go through. */
+export type ConflictLineText = 'pairNote' | 'pairAsking' | 'pairCode' | 'pairWrong' | 'pairExpired' | 'pairNoWindow' | 'pairBusy'
+    | 'pairFailed' | 'pairLost' | 'decideBusy' | 'errNet' | 'refused';
 
 export interface ConflictCardView {
     row: ConflictCardRow;
@@ -85,8 +118,15 @@ export interface ConflictCardView {
     choices: 'pick' | 'buttons' | 'links' | 'none';
     /** Two steps: the side chosen (null: none yet) — the move it makes is previewed under the sides. */
     picked: ResearchConflictTake | null;
-    /** Two steps: Send (off until a side is chosen; busy while asked); null: no Send. */
-    send: { disabled: boolean; busy: boolean } | null;
+    /**
+     * Two steps: Send (off until a side is chosen; busy while asked); null: no Send. `label`: Send, "Pair and send"
+     * (not paired here yet: pairs, then sends), "Try again" (the same choice and reason once more).
+     */
+    send: { disabled: boolean; busy: boolean; label: 'send' | 'pair' | 'retry' } | null;
+    /** Two steps: the sentence by Send (a plain line of text, no box). */
+    line: { tone: 'info' | 'warn' | 'error'; text: ConflictLineText } | null;
+    /** Pairing (mode `pair`): its step — `code` shows the code's field. */
+    pair: ConflictPairStep | null;
     /** Two steps: the reason field (off while busy). */
     reason: { disabled: boolean } | null;
     /** Both choices off (sending comes first); a busy card has the asked one busy, the other off. */
@@ -116,31 +156,41 @@ export interface ConflictCardInput {
     links: boolean;
     /** Nothing that leads to an agent (an archive, or its mode not known here). */
     noAgent: boolean;
+    /** The card's pairing with the research (mode `pair`). */
+    pair?: ConflictPairStep | null;
+    /**
+     * The research decides in the app (its bridge said `decide.here` when it last answered): without its bridge now
+     * the card says the research is not running (a link) or decided elsewhere (no link), not an older research's way.
+     */
+    knowsHere?: boolean;
 }
 
 /** What a decidable conflict's card shows, from its state, how it is decided here and the field's value. */
 export function conflictCardView(input: ConflictCardInput): ConflictCardView {
     const { sendFirst } = input;
-    // Decided in the app (sealed as paired here, or through a device's gateway); not paired yet: the research's link
-    // as an older research's (the pairing itself comes with the card's UI, spec 174 U4).
+    // Decided in the app (sealed as paired here, or through a device's gateway); not paired yet (`pair`): the same
+    // two steps, Send pairs first (spec 174 U4 §7).
     const direct = input.mode === 'here' || input.mode === 'device';
-    // Paired here: a choice, the reason, then Send (a device's gateway keeps its buttons for now).
-    const steps = input.mode === 'here';
-    const mode = direct ? 'direct' : input.mode === 'pair' ? 'link' : input.mode;
+    // Paired here or to be paired: a choice, the reason, then Send (a device's gateway keeps its buttons for now).
+    const steps = input.mode === 'here' || input.mode === 'pair';
+    const pairing = input.mode === 'pair';
+    const mode = direct || pairing ? 'direct' : input.mode;
     const state = input.state ?? null;
     const draft = input.draft ?? conflictDraftOf(state);
     const links = input.links && mode !== 'none';
+    const sendLabel = pairing ? 'pair' as const : 'send' as const;
     const base: ConflictCardView = {
         row: 'open', tag: 'open', body: 'sides', notice: null,
         choices: steps ? 'pick' : direct ? 'buttons' : mode === 'link' ? 'links' : 'none',
         picked: steps ? draft.take : null,
-        send: steps ? { disabled: draft.take === null, busy: false } : null,
+        send: steps ? { disabled: draft.take === null, busy: false, label: sendLabel } : null,
         reason: steps ? { disabled: false } : null,
+        line: null, pair: null,
         disabled: false, busyTake: null, notes: mode !== 'none', linkNote: mode === 'link',
         researchLinks: links, agent: links && !input.noAgent, unsent: false,
     };
     const decided = { tag: 'done' as const, body: 'decided' as const, choices: 'none' as const, picked: null, send: null, reason: null,
-        notes: false, linkNote: false, researchLinks: false, agent: false };
+        line: null, pair: null, notes: false, linkNote: false, researchLinks: false, agent: false };
     if (state?.kind === 'gone') return { ...base, ...decided, row: 'gone', body: 'none' };
     if (state?.kind === 'kept' || state?.kind === 'taken') return { ...base, ...decided, row: state.kind };
     if (state?.kind === 'elsewhere') {
@@ -152,7 +202,7 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
     if (state?.kind === 'busy') {
         // The request runs on whatever the mode became meanwhile: its answer decides.
         if (steps) {
-            return { ...base, row: 'busy', tag: 'busy', picked: state.take, send: { disabled: true, busy: true }, reason: { disabled: true },
+            return { ...base, row: 'busy', tag: 'busy', picked: state.take, send: { disabled: true, busy: true, label: 'send' }, reason: { disabled: true },
                 disabled: true, notes: true, linkNote: false, busyTake: state.take, researchLinks: false, agent: false };
         }
         return { ...base, row: 'busy', tag: 'busy', choices: 'buttons', picked: null, send: null, reason: null, notes: true, linkNote: false, busyTake: state.take, researchLinks: false, agent: false };
@@ -163,21 +213,53 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
         return {
             ...base, row: 'noEdit', notice: { tone: 'info', text: 'noEdit', action: links ? 'decide' : null },
             disabled: true, notes: false, linkNote: false, researchLinks: false,
-            ...(steps ? { send: { disabled: true, busy: false }, reason: { disabled: true } } : {}),
+            ...(steps ? { send: { disabled: true, busy: false, label: 'send' as const }, reason: { disabled: true } } : {}),
         };
     }
     if (mode === 'none') {
-        return { ...base, row: 'none', notice: { tone: 'info', text: 'remote', action: null }, researchLinks: false, agent: false };
+        // A research that decides in the app, its bridge not here now: decided on its computer or a paired device.
+        return { ...base, row: input.knowsHere ? 'away' : 'none', notice: { tone: 'info', text: input.knowsHere ? 'decideAway' : 'remote', action: null },
+            researchLinks: false, agent: false };
+    }
+    if (mode === 'link' && input.knowsHere) {
+        // Its bridge not running (the research decides in the app when it runs): the sides plain, decided in the terminal.
+        return { ...base, row: 'down', choices: 'none', notice: { tone: 'info', text: 'decideDown', action: null }, notes: false, linkNote: false };
     }
     if (sendFirst) {
         return { ...base, row: 'sendFirst', notice: { tone: 'warn', text: 'sendFirst', action: 'send' }, disabled: true, notes: false, linkNote: false, unsent: true,
-            ...(steps ? { send: { disabled: true, busy: false }, reason: { disabled: true } } : {}) };
+            ...(steps ? { send: { disabled: true, busy: false, label: sendLabel }, reason: { disabled: true } } : {}) };
+    }
+    if (steps && state?.kind === 'error') {
+        // Not through (spec 174 U4 §7): a line by Send, the choice and the reason kept; busy, locked or no answer
+        // "Try again" (the same once more), refused by the research Send again (another side may go through).
+        if (state.error === 'refused') return { ...base, row: 'refused', line: { tone: 'error', text: 'refused' } };
+        return { ...base, row: 'error', line: state.error === 'network' ? { tone: 'error', text: 'errNet' } : { tone: 'warn', text: 'decideBusy' },
+            send: { disabled: draft.take === null, busy: false, label: pairing ? 'pair' : 'retry' } };
     }
     if (state?.kind === 'error' && direct) {
         const text: ConflictNoticeText = state.error === 'busy' ? 'errBusy' : state.error === 'locked' ? 'errLocked' : 'errNet';
         return { ...base, row: 'error', notice: { tone: 'error', text, action: 'retry' } };
     }
+    if (pairing) return { ...base, ...pairView(input.pair ?? null, draft.take), row: 'pair' };
     return { ...base, row: mode === 'link' ? 'link' : 'open' };
+}
+
+/** A card not paired yet: its foot by the pairing's step (Send pairs, then sends; D1: the code typed here). */
+function pairView(pair: ConflictPairStep | null, take: ResearchConflictTake | null): Pick<ConflictCardView, 'line' | 'send' | 'pair'> & { reason?: { disabled: boolean } } {
+    const off = take === null;
+    switch (pair?.step) {
+        case 'asking': return { line: { tone: 'info', text: 'pairAsking' }, send: { disabled: true, busy: true, label: 'pair' }, pair };
+        case 'code': return {
+            line: pair.left !== undefined ? { tone: 'error', text: 'pairWrong' } : { tone: 'info', text: 'pairCode' },
+            send: { disabled: off, busy: !!pair.checking, label: 'pair' }, pair, ...(pair.checking ? { reason: { disabled: true } } : {}),
+        };
+        case 'expired': return { line: { tone: 'error', text: 'pairExpired' }, send: { disabled: off, busy: false, label: 'retry' }, pair };
+        // No window for the code on the research's computer: decided in the terminal (its link under the line).
+        case 'noWindow': return { line: { tone: 'info', text: 'pairNoWindow' }, send: null, pair };
+        case 'failed': return { line: { tone: 'error', text: pair.why === 'busy' ? 'pairBusy' : 'pairFailed' }, send: { disabled: off, busy: false, label: 'retry' }, pair };
+        case 'lost': return { line: { tone: 'warn', text: 'pairLost' }, send: { disabled: off, busy: false, label: 'pair' }, pair };
+        default: return { line: { tone: 'info', text: 'pairNote' }, send: { disabled: off, busy: false, label: 'pair' }, pair: null };
+    }
 }
 
 // ==================== THE FIELD'S VALUE AGAINST THE LAST SENDING ====================

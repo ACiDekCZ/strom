@@ -179,11 +179,13 @@ test.describe('the panel by the edit form\'s field', () => {
         await tag(page).click();
         decide.replies.push({ status: 423, body: { code: 'locked' } });
         await decidePanel(page, 'user');
-        await expect(panel(page).locator('.prc-notice--error .prc-notice-text')).toHaveText('The tree in the research is locked by another session; the decision did not go through.');
+        await expect(panel(page).locator('.prc-line--warn')).toHaveText('The research is writing right now. It works in a moment.');
+        await expect(panel(page).locator('.prc-notice')).toHaveCount(0);
         await expect(panel(page)).toHaveAttribute('data-state', 'error');
         await expect(page.locator('.toast').filter({ hasText: 'could not be decided' })).toHaveCount(0);
         decide.replies.push(KEEP_200);
-        await panel(page).locator('.prc-notice-action').click();
+        await expect(panel(page).locator('[data-send]')).toHaveText('Try again');
+        await panel(page).locator('[data-send]').click();
         await expect(panel(page)).toHaveCount(0);
         expect(decide.asks.map(a => a.body)).toEqual([{ take: 'user' }, { take: 'user' }]);
     });

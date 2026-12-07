@@ -49,6 +49,7 @@ import { safeFileName } from '../filenames.js';
 import { researchShortId } from '../tree-row.js';
 import type { ProgressToastHandle } from './toast.js';
 import { exportGedcomWithImages, gedcomText } from '../ged-export-images.js';
+import { offerHerePairingSoon } from './conflict-decide-ui.js';
 
 const ADOPT_ID = 'research-adopt-modal';
 /** "Research for a copy of a tree" (spec 139 §11.4). */
@@ -670,6 +671,8 @@ export const researchAdoptMethods = uiModule({
             }
             if (outcome.kind === 'linked') {
                 run.finish();
+                // Connected: deciding conflicts in the app needs this page paired (offered at the research's next status).
+                offerHerePairingSoon(outcome.researchId);
                 if (ctx.ownInstall || ctx.moved) {
                     close();
                     if (ctx.fromInstall) this.finishResearchInstall(ctx.offer.token);

@@ -269,7 +269,7 @@ test.describe('after deciding a conflict in the app', () => {
         await expect(toast(page)).toContainText('The conflict could not be decided');
         await toast(page).locator('.toast-action').click();
         await expect(cardOf(page)).toHaveAttribute('data-state', 'error');
-        await expect(cardOf(page).locator('.prc-notice--error .prc-notice-text')).toHaveText('The research is writing a send right now; the decision did not go through.');
+        await expect(cardOf(page).locator('.prc-line--warn')).toHaveText('The research is writing right now. It works in a moment.');
         expect(await page.evaluate(() => document.activeElement?.closest('[data-conflict-card]')?.getAttribute('data-conflict-card'))).toBe('X0007');
     });
 });

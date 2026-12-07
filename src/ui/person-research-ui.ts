@@ -450,15 +450,8 @@ export const personResearchMethods = uiModule({
             }
             const card = target.closest<HTMLElement>('[data-conflict-card]');
             // Two steps (spec 174 U4 §1): Send decides the side chosen, with the reason typed.
-            const send = target.closest<HTMLButtonElement>('[data-send]');
-            if (send && card) {
-                if (send.disabled || send.getAttribute('aria-busy') === 'true') return;
-                const id = card.dataset.conflictCard!;
-                const draft = this.researchConflictDraft(id);
-                const reason = card.querySelector<HTMLTextAreaElement>('textarea[data-reason]');
-                if (draft.take) void this.decideResearchConflict(personId, id, draft.take, reason?.value ?? draft.note);
-                return;
-            }
+            // "Pair and send", the pairing's code and Cancel, "Copy the reason" (spec 174 U4 §7).
+            if (card && this.researchConflictFootClick(personId, card.dataset.conflictCard!, target)) return;
             const decide = target.closest<HTMLButtonElement>('[data-decide]');
             // A choice of two steps only picks (its change below); a button decides at once (a device's gateway).
             if (decide && card && decide instanceof HTMLButtonElement) {
@@ -492,7 +485,11 @@ export const personResearchMethods = uiModule({
             if (!pick || !card || !pick.checked) return;
             this.setResearchConflictDraft(card.dataset.conflictCard!, { take: pick.value === 'research' ? 'research' : 'user' });
         });
+        body?.addEventListener('keydown', (e) => this.researchConflictCodeKey(e));
         body?.addEventListener('input', (e) => {
+            const code = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pair-code]');
+            const codeCard = code?.closest<HTMLElement>('[data-conflict-card]');
+            if (code && codeCard) this.setResearchConflictPairTyped(codeCard.dataset.conflictCard!, code.value);
             const field = (e.target as HTMLElement).closest<HTMLTextAreaElement>('textarea[data-reason]');
             const card = field?.closest<HTMLElement>('[data-conflict-card]');
             if (!field || !card) return;

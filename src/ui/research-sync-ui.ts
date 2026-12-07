@@ -592,6 +592,8 @@ export const researchSyncMethods = uiModule({
         lastActiveTree = DataManager.getCurrentTreeId();
         // A pairing here made, read or forgotten (spec 174 U4): the conflicts' cards decide here, or ask for it, again.
         onHerePairingChange(() => this.refreshResearchConflictCards());
+        // A research just connected: pairing offered once when it answers (spec 174 U4 §7).
+        onBridgeStatus((researchId, status) => this.researchHerePairOffer(researchId, status));
         void loadHerePairings();
         // The page was closed while something was written to the research: its result is not known (§2.7).
         const left = takeLeftPending();

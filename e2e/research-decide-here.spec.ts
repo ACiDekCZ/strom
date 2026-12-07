@@ -126,9 +126,11 @@ test.describe('not paired here: no decision leaves the page', () => {
         bridge.here!.x = 'unpaired';
         await openKnows(page);
         await decideSide(page, 'user');
-        // Not decided: the card no longer decides here — it offers what it does for a page not paired (until the
-        // pairing on the card, today's link into the research).
-        await expect(cardOf(page)).toHaveAttribute('data-state', 'link');
+        // Not decided: the card offers to pair again (spec 174 U4 §7), the side chosen kept, nothing sent.
+        await expect(cardOf(page)).toHaveAttribute('data-state', 'pair');
+        await expect(cardOf(page).locator('.prc-line--warn')).toHaveText('The pairing with the research no longer holds; the decision was not sent.');
+        await expect(cardOf(page).locator('[data-send]')).toHaveText('Pair and send');
+        await expect(side(page, 'user').locator('.prc-choice')).toBeChecked();
         expect(decide.asks).toEqual([]);
         expect(bridge.here!.tunnelled).toEqual([]);
         await expect.poll(() => page.evaluate(() => window.Strom.UI.researchConflictDecideMode())).toBe('pair');

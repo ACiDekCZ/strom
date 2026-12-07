@@ -11,7 +11,7 @@
  * the value the research's version brings.
  */
 
-import { decideReasonHtml, growDecideReasons, updateDecideReasonCount } from './decide-reason.js';
+import { growDecideReasons, updateDecideReasonCount } from './decide-reason.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { isHelpOpen } from './help-ui.js';
@@ -140,7 +140,10 @@ export const conflictPanelMethods = uiModule({
             if (!open || !pick?.checked) return;
             this.setResearchConflictDraft(open.conflictId, { take: pick.value === 'research' ? 'research' : 'user' });
         });
+        panel.addEventListener('keydown', (e) => this.researchConflictCodeKey(e));
         panel.addEventListener('input', (e) => {
+            const code = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pair-code]');
+            if (open && code) this.setResearchConflictPairTyped(open.conflictId, code.value);
             const field = (e.target as HTMLElement).closest<HTMLTextAreaElement>('textarea[data-reason]');
             if (!open || !field) return;
             this.setResearchConflictDraft(open.conflictId, { note: field.value }, false);
@@ -240,9 +243,11 @@ export const conflictPanelMethods = uiModule({
                 : n.text === 'errBusy' ? k.errBusy
                 : n.text === 'errLocked' ? k.errLocked
                 : n.text === 'noEdit' ? k.noEdit
+                : n.text === 'decideDown' ? k.decideDown
+                : n.text === 'decideAway' ? k.decideAway
                 : k.errNet;
             const label = n.action === 'send' ? strings.sync.barSend : n.action === 'retry' ? k.retry : n.action === 'decide' ? strings.research.decide : '';
-            notice = `<div class="prc-notice prc-notice--${n.tone}" role="status">
+            notice = `<div class="prc-notice prc-notice--${n.tone}${n.text === 'decideDown' || n.text === 'decideAway' ? ' prc-notice--plain' : ''}" role="status">
                     <span class="prc-notice-text">${esc(text)}</span>${label ? `
                     <button type="button" class="prc-notice-action" data-notice-action="${n.action}" data-focus="notice"${n.action === 'decide' ? showcaseOffAttrs('conflict', label) : ''}>${researchActionLabel(label, n.action === 'decide' ? researchLinkMark('conflict', { conflictDo: 'decide' }) : 'none')}</button>` : ''}
                 </div>`;
@@ -311,13 +316,7 @@ export const conflictPanelMethods = uiModule({
                 <button type="button" class="prc-panel-close" data-focus="close" aria-label="${esc(strings.buttons.close)}">&times;</button>
             </div>
             ${kind ? `<p class="prc-kind">${esc(kind === 'import' ? o.proposeImport : o.proposeUser)}.</p>` : ''}${notice}
-            <div class="prc-panel-box${view.choices === 'none' ? ' prc-panel-box--plain' : ''}">${row('user')}${row('research')}</div>${view.choices === 'pick' && view.send ? `
-            <div class="prc-foot prc-panel-foot">${decideReasonHtml(`panel-${id}`, this.researchConflictDraft(id).note, { disabled: view.reason?.disabled || saveFirst })}
-                <div class="prc-send-row">
-                    <button type="button" class="prc-send" data-send data-focus="send"${view.send.busy ? ' aria-busy="true" aria-disabled="true"' : view.send.disabled || saveFirst ? ' disabled' : ''}>${view.send.busy
-                        ? `<i class="busy-spin s12" aria-hidden="true"></i>${esc(k.busy)}` : esc(k.send)}</button>
-                </div>
-            </div>` : ''}
+            <div class="prc-panel-box${view.choices === 'none' ? ' prc-panel-box--plain' : ''}">${row('user')}${row('research')}</div>${this.researchConflictFootHtml(id, view, { field: `panel-${id}`, off: saveFirst, panel: true })}
             ${view.linkNote && !saveFirst ? `<p class="prc-link-note">${esc(k.linkNote)}</p>` : ''}
             <button type="button" class="link-button prc-panel-more" data-focus="more" data-conflict-id="${esc(id)}">${esc(k.moreInKnows)}</button>`;
     },
@@ -349,17 +348,12 @@ export const conflictPanelMethods = uiModule({
             return;
         }
         const send = target.closest<HTMLButtonElement>('[data-send]');
-        if (send) {
-            if (send.disabled || send.getAttribute('aria-busy') === 'true') return;
-            if (this.hasPersonModalChanges()) {
-                this.refreshResearchConflictPanel();
-                return;
-            }
-            const draft = this.researchConflictDraft(conflictId);
-            const reason = send.closest('.prc-foot')?.querySelector<HTMLTextAreaElement>('textarea[data-reason]');
-            if (draft.take) void this.decideResearchConflict(personId, conflictId, draft.take, reason?.value ?? draft.note);
+        if (send && this.hasPersonModalChanges()) {
+            this.refreshResearchConflictPanel();
             return;
         }
+        // Send, "Pair and send", the pairing's code and Cancel (spec 174 U4 §7).
+        if (this.researchConflictFootClick(personId, conflictId, target)) return;
         const choice = target.closest<HTMLButtonElement>('.prc-panel-choice');
         // A choice of two steps only picks (its change); a button decides at once.
         if (!choice || !(choice instanceof HTMLButtonElement) || choice.disabled || choice.getAttribute('aria-disabled') === 'true') return;

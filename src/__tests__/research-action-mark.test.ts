@@ -158,6 +158,9 @@ describe('the map of research actions to their marks', () => {
         // Stop one run and the most runs at once (spec 126 U10): through the bridge, no terminal, no new agent: nothing.
         expect(RESEARCH_BRIDGE_MARKS['run-stop']).toBe('none');
         expect(RESEARCH_BRIDGE_MARKS['run-limit']).toBe('none');
+        // Deciding in the app and "Pair and send" (spec 174 U4 §7, D2): sealed through the bridge, the code in the research's window.
+        for (const a of ['conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair'] as const) expect(RESEARCH_BRIDGE_MARKS[a]).toBe('none');
+        expect(researchBridgeActionLabel(strings.conflict.pairSend, 'here-pair')).toBe(strings.conflict.pairSend);
         expect(researchBridgeActionLabel(strings.materials.agentSort.sort, 'run-stop')).not.toContain('research-ai-badge');
         const sort = researchBridgeActionLabel(strings.materials.agentSort.sort, 'material-sort');
         expect(sort).toContain('research-ai-badge');

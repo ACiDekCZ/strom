@@ -93,15 +93,46 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
         expect(v).toMatchObject({ row: 'link', tag: 'open', body: 'sides', choices: 'links', disabled: false, notes: true, linkNote: true, researchLinks: true });
     });
 
-    it('decided in the app: paired here in two steps (a choice, then Send), through a device\'s gateway by buttons; not paired yet: as the link', () => {
+    it('decided in the app: paired here in two steps (a choice, then Send), through a device\'s gateway by buttons; not paired yet: the same steps with "Pair and send"', () => {
         expect(view({ mode: 'device' })).toMatchObject({ row: 'open', choices: 'buttons', linkNote: false, picked: null, send: null, reason: null });
-        expect(view({ mode: 'here' })).toMatchObject({ row: 'open', choices: 'pick', linkNote: false });
-        expect(view({ mode: 'pair' })).toMatchObject({ send: null, reason: null });
-        expect(view({ mode: 'link' })).toMatchObject({ send: null, reason: null });
-        expect(view({ mode: 'pair' })).toMatchObject({ row: 'link', choices: 'links', linkNote: true });
+        expect(view({ mode: 'here' })).toMatchObject({ row: 'open', choices: 'pick', linkNote: false, line: null, send: { label: 'send' } });
+        expect(view({ mode: 'link' })).toMatchObject({ send: null, reason: null, line: null });
+        expect(view({ mode: 'pair' })).toMatchObject({ row: 'pair', choices: 'pick', linkNote: false, reason: { disabled: false },
+            send: { disabled: true, busy: false, label: 'pair' }, line: { tone: 'info', text: 'pairNote' }, pair: null });
+        expect(view({ mode: 'pair', state: { kind: 'draft', take: 'research', note: 'x' } })).toMatchObject({ picked: 'research', send: { disabled: false, label: 'pair' } });
         // an error of a decision sent shows only where one is sent
         expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error: 'busy' } })).toMatchObject({ row: 'error' });
-        expect(view({ mode: 'pair', state: { kind: 'error', take: 'user', error: 'busy' } })).toMatchObject({ row: 'link', notice: null });
+        expect(view({ mode: 'pair', state: { kind: 'error', take: 'user', error: 'busy' } })).toMatchObject({ row: 'error', notice: null,
+            line: { tone: 'warn', text: 'decideBusy' }, send: { label: 'pair' } });
+    });
+
+    it('pairing on the card (§7, D1): asked, the code typed, a wrong code, expired, no window, failed, the pairing forgotten', () => {
+        const draft = { kind: 'draft', take: 'user', note: '' } as const;
+        const pair = (step: ConflictCardInput['pair']) => view({ mode: 'pair', state: draft, pair: step });
+        expect(pair({ step: 'asking' })).toMatchObject({ row: 'pair', line: { tone: 'info', text: 'pairAsking' }, send: { busy: true, label: 'pair' } });
+        expect(pair({ step: 'code' })).toMatchObject({ line: { tone: 'info', text: 'pairCode' }, send: { busy: false, disabled: false, label: 'pair' }, pair: { step: 'code' } });
+        expect(pair({ step: 'code', checking: true })).toMatchObject({ send: { busy: true } });
+        expect(pair({ step: 'code', left: 2 })).toMatchObject({ line: { tone: 'error', text: 'pairWrong' }, pair: { step: 'code', left: 2 } });
+        expect(pair({ step: 'expired' })).toMatchObject({ line: { tone: 'error', text: 'pairExpired' }, send: { label: 'retry' } });
+        expect(pair({ step: 'noWindow' })).toMatchObject({ line: { tone: 'info', text: 'pairNoWindow' }, send: null, pair: { step: 'noWindow' } });
+        expect(pair({ step: 'failed', why: 'busy' })).toMatchObject({ line: { tone: 'error', text: 'pairBusy' }, send: { label: 'retry' } });
+        expect(pair({ step: 'failed', why: 'network' })).toMatchObject({ line: { text: 'pairFailed' } });
+        // 401 while deciding: the choice and the reason stay, the card offers pairing again
+        expect(pair({ step: 'lost' })).toMatchObject({ row: 'pair', picked: 'user', line: { tone: 'warn', text: 'pairLost' }, send: { label: 'pair', disabled: false } });
+        // the choices and the reason stay fillable throughout
+        for (const v of [pair({ step: 'code' }), pair({ step: 'expired' }), pair({ step: 'lost' })]) expect(v).toMatchObject({ choices: 'pick', reason: { disabled: false } });
+    });
+
+    it('the bridge down: decided in the terminal (links) or not here at all; an older research keeps its link and "remote"', () => {
+        expect(view({ mode: 'link', knowsHere: true })).toMatchObject({ row: 'down', choices: 'none', notice: { tone: 'info', text: 'decideDown' }, researchLinks: true, send: null });
+        expect(view({ mode: 'none', knowsHere: true, links: false })).toMatchObject({ row: 'away', notice: { text: 'decideAway' } });
+        expect(view({ mode: 'link' })).toMatchObject({ row: 'link', choices: 'links', notice: null });
+        expect(view({ mode: 'none', links: false })).toMatchObject({ row: 'none', notice: { text: 'remote' } });
+    });
+
+    it('refused by the research (422 conflict.refused): its sentence as an error line, the card open, Send on', () => {
+        const v = view({ state: { kind: 'error', take: 'user', error: 'refused', reason: 'Nope.', reasonCode: 'parents.moved' } });
+        expect(v).toMatchObject({ row: 'refused', choices: 'pick', notice: null, line: { tone: 'error', text: 'refused' }, picked: 'user', send: { disabled: false, label: 'send' } });
     });
 
     it('none (not on this device): the sides without choices or sentences, "Decided in a terminal…", no links', () => {
@@ -112,12 +143,14 @@ describe('the card of a decidable conflict: its states (DEV §3)', () => {
         expect(view({ mode: 'none', sendFirst: true })).toMatchObject({ row: 'none', disabled: false, unsent: false });
     });
 
-    it('error (409 busy, 423 locked, no answer): the error row with "Try again", the choices stay on', () => {
-        for (const [error, text] of [['busy', 'errBusy'], ['locked', 'errLocked'], ['network', 'errNet']] as const) {
+    it('error (409 busy, 423 locked, no answer): a line under the reason and "Try again", the choices stay on; buttons of a device: the notice', () => {
+        for (const [error, line, text] of [['busy', { tone: 'warn', text: 'decideBusy' }, 'errBusy'], ['locked', { tone: 'warn', text: 'decideBusy' }, 'errLocked'],
+            ['network', { tone: 'error', text: 'errNet' }, 'errNet']] as const) {
             const v = view({ state: { kind: 'error', take: 'user', error } });
             expect(v).toMatchObject({ row: 'error', tag: 'open', body: 'sides', choices: 'pick', disabled: false, notes: true, researchLinks: true,
-                notice: { tone: 'error', text, action: 'retry' }, picked: 'user', send: { disabled: false, busy: false }, reason: { disabled: false } });
-            expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error } })).toMatchObject({ row: 'error', choices: 'buttons', disabled: false });
+                notice: null, line, picked: 'user', send: { disabled: false, busy: false, label: 'retry' }, reason: { disabled: false } });
+            expect(view({ mode: 'device', state: { kind: 'error', take: 'user', error } })).toMatchObject({ row: 'error', choices: 'buttons', disabled: false,
+                notice: { tone: 'error', text, action: 'retry' } });
         }
         // An error of the bridge says nothing once the choices are links.
         expect(view({ mode: 'link', state: { kind: 'error', take: 'user', error: 'network' } })).toMatchObject({ row: 'link', notice: null });

@@ -114,7 +114,7 @@ test.describe('a conflict decided by a side in the app', () => {
         expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'research' } }]);
     });
 
-    test('errors: busy, locked, no answer — the error row; "Try again" asks the same side; the choices stay on', async ({ page }) => {
+    test('errors: busy, locked, no answer — a line under the reason (no box); "Try again" asks the same side; the choices stay on', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 });
         const { decide } = await setup(page);
         await openKnows(page);
@@ -122,19 +122,22 @@ test.describe('a conflict decided by a side in the app', () => {
         decide.replies.push({ status: 409, body: { error: 'busy', code: 'busy' } });
         await decideSide(page, 'research');
         await expect(c).toHaveAttribute('data-state', 'error');
-        await expect(c.locator('.prc-notice--error .prc-notice-text')).toHaveText('The research is writing a send right now; the decision did not go through.');
+        await expect(c.locator('.prc-line--warn')).toHaveText('The research is writing right now. It works in a moment.');
+        await expect(c.locator('.prc-notice')).toHaveCount(0);
+        await expect(c.locator('[data-send]')).toHaveText('Try again');
         await expect(side(page, 'user').locator('.prc-choice')).toBeEnabled();
         await expect(side(page, 'research').locator('.prc-choice')).toBeEnabled();
         await expect(c.locator('.prc-links')).toBeVisible();
 
         decide.replies.push({ status: 423, body: { error: 'locked', code: 'locked' } });
-        await c.locator('.prc-notice-action').click();
-        await expect(c.locator('.prc-notice--error .prc-notice-text')).toHaveText('The tree in the research is locked by another session; the decision did not go through.');
+        await c.locator('[data-send]').click();
+        await expect.poll(() => decide.asks.length).toBe(2);
+        await expect(c.locator('.prc-line--warn')).toHaveText('The research is writing right now. It works in a moment.');
 
         decide.replies.push({ status: 0, abort: true });
-        await c.locator('.prc-notice-action').click();
-        await expect(c.locator('.prc-notice--error .prc-notice-text')).toHaveText('The research did not answer; the decision did not go through.');
-        await expect(c.locator('.prc-notice-action')).toHaveText('Try again');
+        await c.locator('[data-send]').click();
+        await expect(c.locator('.prc-line--error')).toHaveText('The research did not answer; the decision did not go through.');
+        await expect(c.locator('[data-send]')).toHaveText('Try again');
         expect(decide.asks.map(a => a.body)).toEqual([
             { take: 'research' }, { take: 'research' }, { take: 'research' },
         ]);
@@ -191,11 +194,11 @@ test.describe('a conflict decided by a side in the app', () => {
             decide.replies.push(reply);
             // The first from the choice, then "Try again".
             if (i === 0) await decideSide(page, 'user');
-            else await c.locator('.prc-notice-action').click();
+            else await c.locator('[data-send]').click();
             await expect.poll(() => decide.asks.length).toBe(i + 1);
             await expect(c).toHaveAttribute('data-state', 'error');
-            await expect(c.locator('.prc-notice--error .prc-notice-text')).toHaveText('The research did not answer; the decision did not go through.');
-            await expect(c.locator('.prc-notice-action')).toHaveText('Try again');
+            await expect(c.locator('.prc-line--error')).toHaveText('The research did not answer; the decision did not go through.');
+            await expect(c.locator('[data-send]')).toHaveText('Try again');
         }
     });
 
@@ -292,17 +295,17 @@ test.describe('a conflict decided by a side in the app', () => {
         await expect(c.locator('.prc-choice, .prc-note, .prc-links')).toHaveCount(0);
     });
 
-    test('dark theme: the decided tag and the error row in the dark tokens', async ({ page }) => {
+    test('dark theme: the decided tag and the error line in the dark tokens', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 });
         const { decide } = await setup(page);
         await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
         await openKnows(page);
         decide.replies.push({ status: 423, body: { code: 'locked' } });
         await decideSide(page, 'user');
-        await expect(cardOf(page).locator('.prc-notice--error')).toBeVisible();
-        expect(await cardOf(page).locator('.prc-notice--error').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--danger-soft'));
+        await expect(cardOf(page).locator('.prc-line--warn')).toBeVisible();
+        expect(await cardOf(page).locator('.prc-line--warn').evaluate(el => getComputedStyle(el).color)).toBe(await token(page, '--warning-text'));
         decide.replies.push({ status: 200, body: { decided: 'X0007', take: 'user', head: '' } });
-        await cardOf(page).locator('.prc-notice-action').click();
+        await cardOf(page).locator('[data-send]').click();
         await expect(cardOf(page).locator('.prc-tag--done')).toBeVisible();
         expect(await cardOf(page).locator('.prc-tag--done').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--primary-soft'));
     });
