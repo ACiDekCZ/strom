@@ -112,14 +112,14 @@ export interface ConflictDraft {
 /** The choice and the reason a card in this state shows (a draft, or what was asked when busy or not through). */
 export function conflictDraftOf(state: ConflictCardState | null | undefined): ConflictDraft {
     if (state?.kind === 'draft') {
-        return { take: state.take ?? null, note: state.note, claim: state.claim ?? null, own: state.own ?? '',
+        return { take: state.take ?? null, note: state.note, ...(state.claim ? { claim: state.claim } : {}), ...(state.own ? { own: state.own } : {}),
             ...(state.field ? { field: state.field } : {}), ...(state.changed ? { changed: state.changed } : {}) };
     }
     if (state?.kind === 'busy' || state?.kind === 'error') return { take: state.take, note: state.note ?? '' };
     if (state?.kind === 'claimsBusy' || state?.kind === 'claimsError') {
         return { take: null, note: state.note, claim: state.claim, own: state.own ?? '', ...(state.changed ? { changed: state.changed } : {}) };
     }
-    return { take: null, note: '', claim: null, own: '' };
+    return { take: null, note: '' };
 }
 
 /** The row of the card's states (DEV §3) a card shows. */

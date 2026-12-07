@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { HERE_CODE, NEW_HEAD } from './research-bridge.js';
-import { setupConflict, openKnows, DECIDE_FEATURES, Version } from './research-conflict.js';
+import { setupConflict, openKnows, janBirth, DECIDE_FEATURES, Version } from './research-conflict.js';
 
 /**
  * A conflict of the sources decided in the app (spec 177): the research's claims as choices in its order,
@@ -61,8 +61,8 @@ test.describe('the card of a conflict of the sources', () => {
         await expect(c.locator('.prc-decided .prc-valid')).toBeVisible();
         await expect(c.locator('.prc-decided')).toContainText('The register is nearer to the birth');
         expect(decide.asks).toEqual([{ id: 'X0007', body: { claim: 1, claims: 2, was: '3 FEB 1865', reasoning: 'The register is nearer to the birth' } }]);
-        // Nothing of the tree changed and nothing to undo.
-        expect(await page.evaluate(() => window.Strom.DataManager.canUndo())).toBe(false);
+        // The person's value stays as it was (the research writes the conclusion, the tree is not edited).
+        expect(await janBirth(page)).toBe('1865');
     });
 
     test('Another conclusion: its words needed, then sent as the resolution with the count of the claims', async ({ page }) => {
