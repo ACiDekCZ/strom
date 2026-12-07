@@ -192,6 +192,11 @@ export interface PersonPageOptions {
      */
     houseStory?: (id: HouseId) => boolean;
     /**
+     * A conflict of the sources the app decides here now (spec 177 §1, the window only): its row's link is "Decide"
+     * (no mark), opening the dialog What the research knows at its card. None, or false: "Open in research" (terminal).
+     */
+    claimsDecidable?: (conflictId: string) => boolean;
+    /**
      * Initial state of the switches (the page's default: all on): the timeline's
      * History / Children's events (they apply to the life chart too) and the
      * places map's Children's places (missing = on).
@@ -1407,7 +1412,7 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
     if (!person) return out;
     // A link into the research: the mark of the link it launches (RESEARCH_LINK_MARKS) at the end
     // (12 px, its meaning on the title and the spoken name). A conflict is decided there, anything else reviewed.
-    const act = (kind: 'research:open' | 'research:find', arg: string | undefined, label: string, mark: ResearchActionMark) =>
+    const act = (kind: 'research:open' | 'research:find' | 'research:claims', arg: string | undefined, label: string, mark: ResearchActionMark) =>
         c && c.app && !page.readOnly
             ? ` <button type="button" class="pp-act" data-pp-action="${kind}"${arg ? ` data-pp-arg="${esc(arg)}"` : ''}`
                 + (mark === 'none' ? `>${esc(label)}`
@@ -1425,7 +1430,10 @@ function researchItems(page: PersonPageData, lang: Language, c?: Ctx): ResearchI
             return titles.length ? esc(P.accordingTo('\u0000', titles.join(', '))).replace('\u0000', value) : value;
         });
         const title = stripResearchIds(k.title || factLabel(S, k.fact)).text;
-        out.conflicts.push(`<strong>${esc(title)}:</strong> ${values.join(', ')}${act('research:open', k.id, P.openResearch, researchLinkMark('conflict', { conflictDo: 'decide' }))}`);
+        const here = !!k.id && !!c?.opts.claimsDecidable?.(k.id);
+        out.conflicts.push(`<strong>${esc(title)}:</strong> ${values.join(', ')}${here
+            ? act('research:claims', k.id, P.decideClaims, 'none')
+            : act('research:open', k.id, P.openResearch, researchLinkMark('conflict', { conflictDo: 'decide' }))}`);
     }
     for (const item of page.history) {
         if (!item.tip) continue;

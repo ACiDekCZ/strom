@@ -30288,6 +30288,69 @@
         .person-research-conflict.prc.prc--highlight { outline-color: var(--primary); transition: none; }
         @media (prefers-reduced-motion: reduce) { .person-research-conflict.prc { transition: none; } }
 
+        /* A conflict of the sources decided in the app (spec 177): the research's claims as choices (the one selection
+           indicator, .sel-opt), "Another conclusion" in own words, the reason needed. No left border, no tinted box. */
+        .person-research-conflict[data-claims-card] { transition: outline-color 0.4s ease; outline: 2px solid transparent; outline-offset: 2px; scroll-margin-bottom: 16px; }
+        .person-research-conflict[data-claims-card].prc--highlight { outline-color: var(--primary); transition: none; }
+        @media (prefers-reduced-motion: reduce) { .person-research-conflict[data-claims-card] { transition: none; } }
+        .prs-lead { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .prs-claims { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+        .prs-claim { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 36px; padding: 8px 10px; box-sizing: border-box; cursor: pointer; }
+        .prs-claim > .prv-radio { margin-top: 1px; }
+        .prs-claim-main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .prs-claim-text, .modal label.prs-claim-text {
+            display: block; margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--text); cursor: pointer; overflow-wrap: anywhere;
+        }
+        /* A long claim: four lines, then "Full text" (no hover needed). */
+        .prs-claim-text.prs-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+        .prs-claim-src { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: 12.5px; line-height: 1.4; }
+        .prs-claim .link-button.prs-src, .modal .prs-claim button.link-button.prs-src {
+            padding: 0; margin: 0; border-radius: 0; min-height: 0; font-size: 12.5px; line-height: 1.4; text-align: left; color: var(--text-light);
+            font-weight: 400; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; position: relative; z-index: 1;
+        }
+        .prs-claim .link-button.prs-more, .modal .prs-claim button.link-button.prs-more {
+            padding: 0; margin: 0; border-radius: 0; min-height: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-light); text-decoration: underline; text-underline-offset: 2px;
+        }
+        .prs-nosource, .prs-srcid { color: var(--text-light); }
+        .prs-srcid { font-variant-numeric: tabular-nums; }
+        .prs-claim-note { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .prs-claim:has(> .prv-radio:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .prs-claim[aria-disabled="true"], .prs-claim[aria-disabled="true"] label { cursor: default; }
+        /* "Another conclusion": its field under it, only while it is the choice (the words typed are kept when it is not). */
+        .prs-claim--other .prs-other { display: none; }
+        .prs-claim--other:is(.is-selected, :has(> .prv-radio:checked)) .prs-other { display: flex; }
+        .prs-other { flex-direction: column; gap: 4px; margin-top: 6px; min-width: 0; }
+        .prs-other .prc-reason-input, .modal .prs-other textarea.prc-reason-input { cursor: text; }
+        /* On a phone the card's foot sticks at the bottom: a field focused stays clear of it. */
+        @media (max-width: 640px) { .prs .prs-other textarea.prc-reason-input { scroll-margin-bottom: 160px; } }
+        .prc-reason-input[aria-invalid="true"], .modal textarea.prc-reason-input[aria-invalid="true"] { border-color: var(--error-text); }
+        .prs-keep { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .prs-field-error { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--error-text); }
+        /* A folded conflict of the sources: today's table, "Decide" opens the card in place. */
+        .modal button.secondary.prs-open, button.secondary.prs-open {
+            min-height: 32px; padding: 4px 14px; margin: 0; border-radius: var(--r-md); font-size: 13.5px; font-weight: 600; line-height: 1.2;
+        }
+        .person-research-conflict-actions:has(.prs-open) { align-items: center; }
+        /* A decided conflict's row: its reason and who decided, quiet, two lines at most. */
+        .prs-why { flex: 1 1 100%; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light);
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        /* "What waits": a conflict of the sources is decided one by one – no box, the same room kept. */
+        .research-overview__waiting-rows.has-pick > li.dbk-item > .prs-nobox { grid-column: 1; grid-row: 1; width: 18px; }
+        .prs-one { color: var(--text-light); }
+        /* Touch and tablets: the choices and "Decide" at the finger's size. */
+        @media (pointer: coarse), (max-width: 1024px) {
+            .prs-claim { min-height: 44px; padding: 10px 12px; }
+            .modal button.secondary.prs-open, button.secondary.prs-open { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            .prs-claim-text, .modal label.prs-claim-text { font-size: 15px; }
+            .prs-claim .link-button.prs-src, .modal .prs-claim button.link-button.prs-src { font-size: 13px; padding: 2px 0; }
+            .modal .prs-other textarea.prc-reason-input { font-size: 16px; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .prs-claim { min-height: 40px; padding: 6px 10px; }
+        }
+
         /* The panel by an edit form's field ("conflict ›"): the card's content in small. A popover
            under the field with its arrow at the tag; a phone (either way up) takes it as a bottom sheet. */
         .prc-panel {

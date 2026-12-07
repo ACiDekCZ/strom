@@ -23,7 +23,7 @@ import { bindPrivacyBlock, closePrivacyPopover, openPrivacyPopover, privacyBlock
 import { placeKey, isMapKind } from '../places.js';
 import { SettingsManager } from '../settings.js';
 import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
-import { researchPersonRef } from '../research-link.js';
+import { researchConflictRef, researchPersonRef } from '../research-link.js';
 import { scopedWaiting, waitingNames } from '../research-waiting.js';
 import { personSourceRows } from '../person-sources.js';
 import { citationMainShown } from '../citation-gates.js';
@@ -729,8 +729,16 @@ export const personPageMethods = uiModule({
             fan: SettingsManager.getPersonPageFan(),
             // A fact's main citation ★ (spec 166 B-N5) where the tree keeps one (spec 095 R6): the window, the file, print.
             citationMain: citationMainShown(),
+            // A conflict of the sources the app decides here (spec 177 §1): "Decide" opens its card.
+            claimsDecidable: (conflictId: string) => {
+                const person = DataManager.getPerson(personId);
+                const c = person?.research?.conflicts?.find(k => k.id === conflictId);
+                const mode = this.researchClaimsDecideMode();
+                return !!c && c.status === 'open' && (mode === 'here' || mode === 'pair' || mode === 'device') && this.researchClaimsDecidable(c, person);
+            },
             ...over,
         };
+        if (opts.mode !== 'app') delete opts.claimsDecidable;
         // The window's link to the ancestors' path on the map (a saved page has none).
         if (opts.mode === 'app' && opts.mapPath === undefined) {
             const path = this.personPageMapPath(personId);
@@ -1215,6 +1223,14 @@ export const personPageMethods = uiModule({
             if (!ref || !person) return;
             this.closePersonPage({ focus: false });
             this.openWaitingScope({ kind: 'person', ref, name: shownName(person) });
+            return;
+        }
+        if (action === 'research:claims') {
+            // A conflict of the sources decided in the app (spec 177 §1): the dialog at its card, open and lit up.
+            const id = researchConflictRef(el.dataset.ppArg);
+            if (!id) return;
+            this.closePersonPage({ focus: false });
+            this.showPersonResearchDialog(personId, { conflict: id });
             return;
         }
         if (action === 'research:open' || action === 'research:find') {

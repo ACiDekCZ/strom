@@ -76,7 +76,7 @@ import {
 import { MATERIAL_ASSIGN_FEATURE } from '../materials.js';
 import { rememberedMaterialFeatures } from './materials-ui.js';
 import { setResearchConflictsProvider } from '../card-signals.js';
-import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp, canDecideClaimsInApp, DecideBulkItem, DecideBulkResult, postDecideBulk as postDecideBulkTo } from '../research-decide.js';
+import { ConflictDecideMode, DecideMode, decideMode, DecideKind, DecideBody, DecideResult, postDecide, decideTarget, canDecideInApp, canDecideClaimsInApp, DECIDE_CLAIMS_FEATURE, DECIDE_HERE_FEATURE, DecideBulkItem, DecideBulkResult, postDecideBulk as postDecideBulkTo } from '../research-decide.js';
 import { researchDeviceState } from '../research-link.js';
 import { finishHerePairing, herePairingFor, loadHerePairings, onHerePairingChange, startHerePairing, type HerePaired, type HerePairRefused, type HereStart } from '../research-here.js';
 import { postBridgeRevert, researchShowsOrigin, RevertRequest, RevertResult } from '../research-revert.js';
@@ -773,6 +773,10 @@ export const researchSyncMethods = uiModule({
      * §1) with the active research's features as its bridge says them now, else as it said them last in this page.
      */
     researchClaimsDecidable(c: ResearchConflict | null | undefined, person: Pick<Person, 'refn'> | null | undefined): boolean {
+        // A device of the home network: its gateway's actions say it (`conflict.claims`, spec 177 §9), not the features.
+        if (inDeviceMode() && !DataManager.isBrowse()) {
+            return canDecideClaimsInApp(c, person, researchDeviceAllows('conflict-claim') ? [DECIDE_CLAIMS_FEATURE, DECIDE_HERE_FEATURE] : []);
+        }
         const id = this.activeResearchId();
         const features = id ? (this.researchStatusOf(id) ?? lastBridgeStatus(id))?.features : null;
         return canDecideClaimsInApp(c, person, features);

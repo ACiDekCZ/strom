@@ -8,7 +8,7 @@
 
 import { Partnership, Person, PersonId, StromData } from './types.js';
 import { ResearchConflictTake } from './research-link.js';
-import { ConflictDecideMode } from './research-decide.js';
+import { ChangedClaim, ConflictDecideMode } from './research-decide.js';
 import { gedcomTagEventType } from './ged-parser.js';
 import { stable, ValueChange, ValueDiff, ValueField } from './research-changes.js';
 
@@ -70,6 +70,12 @@ export type ConflictPairStep =
  * - `gone`: the research has no such conflict (404): the card goes;
  * - `draft`: not decided yet — the side chosen (none yet) and the reason typed, kept across the card's
  *   redraws until Send (spec 174 U4 §1). Busy, an error and decided elsewhere keep the reason sent (`note`).
+ *
+ * A conflict of the sources (spec 177) has the claim chosen (`claim`, its order in the research from 1, or `other`:
+ * a conclusion in own words `own`), the reason typed (`note`, needed) and its own kinds: `claimsBusy`, `claimsError`,
+ * `claimed` (written, the person's fact unchanged), `claimsElsewhere` (decided meanwhile in the research); `gone` as
+ * any. A draft says which field is missing (`field`) and, after 409 conflict.changed, the claims the research has now
+ * (`changed`; true: none said).
  */
 export type ConflictCardState =
     | { kind: 'busy'; take: ResearchConflictTake; note?: string }
@@ -79,22 +85,47 @@ export type ConflictCardState =
     | { kind: 'elsewhere'; resolution: string; take?: ResearchConflictTake; values: ConflictDecidedValues; loaded?: { from: string }; note?: string; decided?: ConflictDecidedBy }
     | { kind: 'error'; take: ResearchConflictTake; error: ConflictCardError; note?: string; reason?: string; reasonCode?: string }
     | { kind: 'gone' }
-    | { kind: 'draft'; take?: ResearchConflictTake; note: string };
+    | { kind: 'draft'; take?: ResearchConflictTake; claim?: ClaimPick; own?: string; field?: ClaimsField; changed?: ChangedClaim[] | true; note: string }
+    | { kind: 'claimsBusy'; claim: ClaimPick; own?: string; note: string; changed?: ChangedClaim[] }
+    | { kind: 'claimsError'; claim: ClaimPick; own?: string; note: string; error: 'busy' | 'locked' | 'network' | 'refused'; reason?: string; changed?: ChangedClaim[] }
+    | { kind: 'claimed'; at: number; resolution: string; claim?: number; own?: string; note: string; device?: string }
+    | { kind: 'claimsElsewhere'; resolution: string; note?: string; decided?: ConflictDecidedBy };
 
-/** What is chosen and typed on an open card: the side (none yet) and the reason. */
-export interface ConflictDraft { take: ResearchConflictTake | null; note: string }
+/** A claim chosen on a card of a conflict of the sources: its order in the research (from 1), or a conclusion in own words. */
+export type ClaimPick = number | 'other';
+/** The field a Send of a conflict of the sources found empty: the reason, or the own conclusion. */
+export type ClaimsField = 'reason' | 'own';
+
+/**
+ * What is chosen and typed on an open card: the side (none yet) and the reason; a conflict of the sources the claim
+ * (none yet), the own conclusion, the empty field Send found and the claims the research has now (409 changed).
+ */
+export interface ConflictDraft {
+    take: ResearchConflictTake | null;
+    note: string;
+    claim?: ClaimPick | null;
+    own?: string;
+    field?: ClaimsField;
+    changed?: ChangedClaim[] | true;
+}
 
 /** The choice and the reason a card in this state shows (a draft, or what was asked when busy or not through). */
 export function conflictDraftOf(state: ConflictCardState | null | undefined): ConflictDraft {
-    if (state?.kind === 'draft') return { take: state.take ?? null, note: state.note };
+    if (state?.kind === 'draft') {
+        return { take: state.take ?? null, note: state.note, claim: state.claim ?? null, own: state.own ?? '',
+            ...(state.field ? { field: state.field } : {}), ...(state.changed ? { changed: state.changed } : {}) };
+    }
     if (state?.kind === 'busy' || state?.kind === 'error') return { take: state.take, note: state.note ?? '' };
-    return { take: null, note: '' };
+    if (state?.kind === 'claimsBusy' || state?.kind === 'claimsError') {
+        return { take: null, note: state.note, claim: state.claim, own: state.own ?? '', ...(state.changed ? { changed: state.changed } : {}) };
+    }
+    return { take: null, note: '', claim: null, own: '' };
 }
 
 /** The row of the card's states (DEV §3) a card shows. */
 export type ConflictCardRow =
     | 'open' | 'busy' | 'kept' | 'taken' | 'takenPending' | 'sendFirst' | 'elsewhere' | 'link' | 'none' | 'error' | 'noEdit' | 'gone'
-    | 'pair' | 'refused' | 'down' | 'away';
+    | 'pair' | 'refused' | 'down' | 'away' | 'claimed' | 'changed';
 
 export type ConflictNoticeText = 'sendFirst' | 'remote' | 'alreadyDecided' | 'takenPending' | 'errBusy' | 'errLocked' | 'errNet' | 'noEdit'
     | 'decideDown' | 'decideAway';
@@ -244,6 +275,48 @@ export function conflictCardView(input: ConflictCardInput): ConflictCardView {
     }
     if (pairing) return { ...base, ...conflictPairView(input.pair ?? null, draft.take !== null), row: 'pair' };
     return { ...base, row: mode === 'link' ? 'link' : 'open' };
+}
+
+export interface ClaimsCardInput {
+    /** How it is decided here (researchClaimsDecideMode): `here`, `device`, `pair` the card; `link`/`none` only its states. */
+    mode: ConflictDecideMode;
+    state?: ConflictCardState | null;
+    draft?: ConflictDraft | null;
+    pair?: ConflictPairStep | null;
+    /** Nothing that leads to an agent (an archive). */
+    noAgent: boolean;
+}
+
+/**
+ * What the card of a conflict of the sources shows (spec 177 §1–§8): the claims as choices, the reason (needed) and
+ * Send — on once a claim is chosen (a missing reason is said by the field on Send) —, "Pair and send" while not
+ * paired here; busy, not through (a line by Send, the choice and texts kept), written, decided elsewhere, gone.
+ */
+export function claimsCardView(input: ClaimsCardInput): ConflictCardView {
+    const state = input.state ?? null;
+    const draft = input.draft ?? conflictDraftOf(state);
+    const chosen = draft.claim !== null && draft.claim !== undefined;
+    const pairing = input.mode === 'pair';
+    const base: ConflictCardView = {
+        row: draft.changed ? 'changed' : 'open', tag: 'open', body: 'sides', notice: null, choices: 'pick', picked: null,
+        send: { disabled: !chosen, busy: false, label: pairing ? 'pair' : 'send' }, reason: { disabled: false },
+        line: null, pair: null, disabled: false, busyTake: null, notes: false, linkNote: false,
+        researchLinks: false, agent: !input.noAgent, unsent: false,
+    };
+    const decided = { tag: 'done' as const, body: 'decided' as const, choices: 'none' as const, send: null, reason: null, agent: false };
+    if (state?.kind === 'gone') return { ...base, ...decided, row: 'gone', body: 'none' };
+    if (state?.kind === 'claimed') return { ...base, ...decided, row: 'claimed' };
+    if (state?.kind === 'claimsElsewhere') return { ...base, ...decided, row: 'elsewhere' };
+    if (state?.kind === 'claimsBusy') {
+        return { ...base, row: 'busy', tag: 'busy', send: { disabled: true, busy: true, label: 'send' }, reason: { disabled: true }, disabled: true, agent: false };
+    }
+    if (state?.kind === 'claimsError') {
+        if (state.error === 'refused') return { ...base, row: 'refused', line: { tone: 'error', text: 'refused' } };
+        return { ...base, row: 'error', line: state.error === 'network' ? { tone: 'error', text: 'errNet' } : { tone: 'warn', text: 'decideBusy' },
+            send: { disabled: !chosen, busy: false, label: pairing ? 'pair' : 'retry' } };
+    }
+    if (pairing) return { ...base, ...conflictPairView(input.pair ?? null, chosen), row: draft.changed ? 'changed' : 'pair' };
+    return base;
 }
 
 /** A card not paired yet: its foot by the pairing's step (Send pairs, then sends; D1: the code typed here). */

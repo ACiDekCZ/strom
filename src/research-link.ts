@@ -3595,6 +3595,11 @@ export interface LiveWaiting {
      * to them. Absent: decided in the research's terminal only.
      */
     conflict?: WaitingConflict;
+    /**
+     * 'conflict' of the sources (spec 177 §8, V6: an archive or a research waiting for its agent, as in its terminal):
+     * how many claims it has (`claims`, no `take`). Decided one by one, in the dialog What the research knows.
+     */
+    claims?: number;
     /** 'import': the send it asks about (its input, day, how many people it added, up to 3 of them). */
     importAsk?: WaitingImportAsk;
     /**
@@ -6169,6 +6174,8 @@ const sideEffectOf = (v: unknown): 'keep' | 'remove' | null => v === 'keep' || v
  * the sides' effects, only when one keeps and the other removes. Anything else: none (decided in the terminal).
  */
 export function waitingConflictFields(r: Record<string, unknown>): Partial<LiveWaiting> {
+    // A conflict of the sources (spec 177 V6): its number of claims, never a side to take.
+    if (r.take !== true && typeof r.claims === 'number' && Number.isInteger(r.claims) && r.claims >= 2 && r.claims <= 99) return { claims: r.claims };
     if (r.take !== true || typeof r.fact !== 'string' || !WAITING_CONFLICT_FACTS.includes(r.fact)) return {};
     const s = asRecord(r.sides);
     const user = sideEffectOf(s?.user);

@@ -15,7 +15,10 @@ import {
     DECIDE_CLAIMS_FEATURE, DECIDE_HERE_FEATURE, CLAIMS_MAX, NOTE_MAX,
 } from '../research-decide.js';
 import { graphemes } from '../text-clip.js';
+import { claimsCardView } from '../research-conflict-card.js';
+import { claimOwnHtml, decideReasonHtml } from '../ui/decide-reason.js';
 import { ResearchConflict } from '../types.js';
+import { waitingConflictFields } from '../research-link.js';
 
 const HEAD_A = 'a'.repeat(40);
 const HEAD_B = 'b'.repeat(40);
@@ -118,6 +121,11 @@ describe('decideReply: the answers for a conflict of the sources', () => {
     it('409 conflict.changed, 400 conflict.needs-reasoning, 403 decide.link and an older gateway', () => {
         expect(decideReply('conflict', 'X0012', 409, { code: 'conflict.changed', text: 'Tvrzení se změnila', claims: ['1812', '1813', '1811'] }))
             .toEqual({ ok: false, code: 'conflict.changed', status: 409, reason: 'Tvrzení se změnila' });
+        // the claims now: their words, a source of the file, retracted only with one
+        expect(decideReply('conflict', 'X0012', 409, { code: 'conflict.changed', claims: [
+            { value: '1812', source: 'S0001' }, { value: ' 1813 ', source: 'S0002', retracted: true }, { value: '1811', retracted: true }, { value: '1810', source: 'x' },
+        ] })).toMatchObject({ claims: [{ value: '1812', source: 'S0001' }, { value: '1813', source: 'S0002', retracted: true }, { value: '1811' }, { value: '1810' }] });
+        expect(decideReply('conflict', 'X0012', 409, { code: 'conflict.changed', claims: [{ value: '' }] })).not.toHaveProperty('claims');
         expect(decideReply('conflict', 'X0012', 400, { code: 'conflict.needs-reasoning' }))
             .toMatchObject({ ok: false, code: 'conflict.needs-reasoning', status: 400 });
         expect(decideReply('hypothesis', 'H0001', 409, { code: 'conflict.changed' })).toMatchObject({ code: 'busy' });
@@ -175,5 +183,87 @@ describe('the research file: why, by whom and when a conflict was decided', () =
         const c = conflictsOf('1 _STROM_CONFLICT X0012\n2 TYPE BIRT\n2 STAT decided\n2 VAL 1812\n2 VAL 1813\n2 DECI asi 18\n3 CONC 12\n3 _STROM_WHY dvě\n4 CONC  matriky\n')[0]!;
         expect(c.decision).toEqual({ value: 'asi 1812' });
         expect(c.decided).toEqual({ why: 'dvě matriky' });
+    });
+});
+
+describe('the research file: a claim as the app shows it and its source not in the file', () => {
+    it('a claim with a batch label is shown without it and keeps its words as written (sent as was)', () => {
+        const c = conflictsOf('1 _STROM_CONFLICT X0012\n2 TYPE BIRT\n2 STAT open\n2 VAL dav-3: 1812\n2 VAL 1813\n')[0]!;
+        expect(c.values.map(v => v.value)).toEqual(['dav-3: 1812', '1813']);
+        const labelled = conflictsOf('1 _STROM_CONFLICT X0012\n2 TYPE BIRT\n2 STAT open\n2 VAL @@dav-3: 1812\n2 VAL 1813\n')[0]!;
+        expect(labelled.values[0]!.value).toBe('1812');
+        expect(labelled.values[0]!.asWritten).toMatch(/dav-3: 1812$/);
+        expect(labelled.values[1]!.asWritten).toBeUndefined();
+    });
+
+    it('a source the research did not give out: its number, never a link', () => {
+        const c = conflictsOf('1 _STROM_CONFLICT X0012\n2 TYPE BIRT\n2 STAT open\n2 VAL 1812\n3 SOUR @S0099@\n2 VAL 1813\n')[0]!;
+        expect(c.values[0]!.sourceIds).toBeUndefined();
+        expect(c.values[0]!.missingSourceIds).toEqual(['S0099']);
+        expect(c.values[1]!.missingSourceIds).toBeUndefined();
+    });
+});
+
+describe('claimsCardView: the card of a conflict of the sources', () => {
+    it('open: the claims to pick, Send off until one is chosen (also Another conclusion), the agent below', () => {
+        const none = claimsCardView({ mode: 'here', draft: { take: null, note: '' }, pair: null, noAgent: false });
+        expect(none).toMatchObject({ row: 'open', choices: 'pick', send: { disabled: true, busy: false, label: 'send' }, agent: true, body: 'sides' });
+        const picked = claimsCardView({ mode: 'here', draft: { take: null, note: '', claim: 2 }, pair: null, noAgent: true });
+        expect(picked).toMatchObject({ send: { disabled: false, label: 'send' }, agent: false });
+        expect(claimsCardView({ mode: 'device', draft: { take: null, note: '', claim: 'other' }, pair: null, noAgent: false }).send?.disabled).toBe(false);
+    });
+
+    it('not paired here: "Pair and send" with its line; the claims changed: the card says it', () => {
+        const pair = claimsCardView({ mode: 'pair', draft: { take: null, note: 'x', claim: 1 }, pair: null, noAgent: false });
+        expect(pair).toMatchObject({ row: 'pair', send: { label: 'pair', disabled: false }, line: { text: 'pairNote' } });
+        const changed = claimsCardView({ mode: 'here', draft: { take: null, note: 'x', changed: true }, pair: null, noAgent: false });
+        expect(changed).toMatchObject({ row: 'changed', send: { disabled: true } });
+    });
+
+    it('busy: everything off; written, decided elsewhere, gone: no choices nor Send', () => {
+        expect(claimsCardView({ mode: 'here', state: { kind: 'claimsBusy', claim: 1, note: 'x' }, pair: null, noAgent: false }))
+            .toMatchObject({ row: 'busy', tag: 'busy', send: { busy: true, disabled: true }, reason: { disabled: true }, disabled: true });
+        for (const state of [
+            { kind: 'claimed' as const, at: 0, resolution: '1812', claim: 1, note: 'x' },
+            { kind: 'claimsElsewhere' as const, resolution: '1812' },
+        ]) {
+            expect(claimsCardView({ mode: 'here', state, pair: null, noAgent: false })).toMatchObject({ tag: 'done', body: 'decided', choices: 'none', send: null, agent: false });
+        }
+        expect(claimsCardView({ mode: 'here', state: { kind: 'gone' }, pair: null, noAgent: false })).toMatchObject({ row: 'gone', body: 'none' });
+    });
+
+    it('not through: refused says why under the reason; busy, locked and the network offer Try again with the choice kept', () => {
+        expect(claimsCardView({ mode: 'here', state: { kind: 'claimsError', claim: 1, note: 'x', error: 'refused', reason: 'no' }, pair: null, noAgent: false }))
+            .toMatchObject({ row: 'refused', line: { tone: 'error', text: 'refused' }, send: { disabled: false } });
+        expect(claimsCardView({ mode: 'here', state: { kind: 'claimsError', claim: 1, note: 'x', error: 'locked' }, pair: null, noAgent: false }))
+            .toMatchObject({ row: 'error', line: { tone: 'warn', text: 'decideBusy' }, send: { label: 'retry', disabled: false } });
+        expect(claimsCardView({ mode: 'here', state: { kind: 'claimsError', claim: 'other', own: 'asi 1812', note: 'x', error: 'network' }, pair: null, noAgent: false }))
+            .toMatchObject({ line: { tone: 'error', text: 'errNet' }, send: { label: 'retry' } });
+    });
+});
+
+describe('the reason of a conflict of the sources: required, said under the field when missing', () => {
+    it('labelled as required, the error tied to the field', () => {
+        const plain = decideReasonHtml('X0012', '');
+        expect(plain).not.toContain('aria-required');
+        const required = decideReasonHtml('X0012', '', { required: true, error: 'Doplnit důvod.' });
+        expect(required).toContain('aria-required="true"');
+        expect(required).toContain('aria-invalid="true"');
+        expect(required).toMatch(/aria-describedby="[^"]*prc-reason-X0012-err/);
+        expect(required).toContain('<p class="prs-field-error" id="prc-reason-X0012-err">Doplnit důvod.</p>');
+        const own = claimOwnHtml('X0012', 'asi 1812', { error: 'x' });
+        expect(own).toContain('data-own');
+        expect(own).toContain('>asi 1812</textarea>');
+        expect(own).toContain('aria-invalid="true"');
+    });
+});
+
+describe('a conflict of the sources in Awaiting action (spec 177 V6)', () => {
+    it('the number of claims is kept, no side to take; nonsense counts and a take win over it', () => {
+        expect(waitingConflictFields({ id: 'X0007', kind: 'conflict', what: 'Jan', claims: 3, fact: 'BIRT' })).toEqual({ claims: 3 });
+        expect(waitingConflictFields({ claims: 1 })).toEqual({});
+        expect(waitingConflictFields({ claims: 2.5 })).toEqual({});
+        expect(waitingConflictFields({ claims: '3' })).toEqual({});
+        expect(waitingConflictFields({ claims: 3, take: true, fact: 'NOPE' })).toEqual({});
     });
 });

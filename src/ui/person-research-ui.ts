@@ -357,8 +357,12 @@ export const personResearchMethods = uiModule({
         const toAgent = !this.activeResearchNoAgent();
 
         const sourceCell = (v: ResearchConflictValue): string => this.researchConflictSourceCell(v);
+        // A conflict of the sources (spec 177 §1): the one asked for, else the first the app can decide, opens by itself.
+        this.researchClaimsDialogOpening(personId, conflicts, opts.conflict);
         const openHtml = conflicts.filter(c => c.status === 'open' || this.researchConflictCardState(researchConflictRef(c.id) ?? '')).map(c => {
             const id = researchConflictRef(c.id);
+            // The sources disagree and the app decides it (folded with "Decide", or open with the claims as choices).
+            if (this.researchClaimsShowsCard(personId, c)) return this.researchClaimsConflictHtml(personId, c);
             // Made by an edit here, both sides said: the two sides with their choices (conflict-decide-ui.ts).
             if (this.researchConflictDecidable(c, person) || (id && this.researchConflictCardState(id))) return this.researchConflictCardHtml(personId, c);
             if (c.status !== 'open') return '';
@@ -399,7 +403,7 @@ export const personResearchMethods = uiModule({
         overlay.id = DIALOG_ID;
         overlay.dataset.person = personId;
         overlay.innerHTML = `
-            <div class="modal modal--md person-research-modal${openHtml.includes('data-conflict-card=') ? ' person-research-modal--sides' : ''}" role="dialog" data-dialog-kind="info" aria-modal="true" aria-labelledby="person-research-title"${opts.hypo ? ` data-open-hypo="${esc(opts.hypo.id)}"${opts.hypo.variant ? ` data-open-variant="${esc(opts.hypo.variant)}"` : ''}` : ''}>
+            <div class="modal modal--md person-research-modal${openHtml.includes('data-conflict-card=') || openHtml.includes('prc prs" data-claims-card=') ? ' person-research-modal--sides' : ''}" role="dialog" data-dialog-kind="info" aria-modal="true" aria-labelledby="person-research-title"${opts.hypo ? ` data-open-hypo="${esc(opts.hypo.id)}"${opts.hypo.variant ? ` data-open-variant="${esc(opts.hypo.variant)}"` : ''}` : ''}>
                 <div class="modal-header">
                     <div class="audit-log-heading">
                         <h2 id="person-research-title">${esc(r.knows)}</h2>
@@ -449,6 +453,14 @@ export const personResearchMethods = uiModule({
                 this.showSourceViewer(source.dataset.source ?? '', { personId });
                 return;
             }
+            // A conflict of the sources (spec 177): "Decide" opens its card; its claims, Cancel and Send.
+            const open = target.closest<HTMLButtonElement>('[data-claims-open]');
+            if (open) {
+                this.researchClaimsOpen(open.dataset.claimsOpen ?? '');
+                return;
+            }
+            const claims = target.closest<HTMLElement>('[data-claims-card]');
+            if (claims && this.researchClaimsFootClick(personId, claims.dataset.claimsCard!, target)) return;
             const card = target.closest<HTMLElement>('[data-conflict-card]');
             // Two steps (spec 174 U4 §1): Send decides the side chosen, with the reason typed.
             // "Pair and send", the pairing's code and Cancel, "Copy the reason" (spec 174 U4 §7).
@@ -461,8 +473,8 @@ export const personResearchMethods = uiModule({
                 return;
             }
             const action = target.closest<HTMLButtonElement>('[data-notice-action]');
-            if (action && card) {
-                this.researchConflictNoticeAction(personId, card.dataset.conflictCard!, action.dataset.noticeAction ?? '');
+            if (action && (card || claims)) {
+                this.researchConflictNoticeAction(personId, card?.dataset.conflictCard ?? claims!.dataset.claimsCard!, action.dataset.noticeAction ?? '');
                 return;
             }
             const keep = target.closest<HTMLButtonElement>('[data-keep]');
@@ -481,6 +493,13 @@ export const personResearchMethods = uiModule({
         // A side chosen, the reason typed: kept as the card's draft (its redraws keep them).
         const body = overlay.querySelector<HTMLElement>('.person-research-body');
         body?.addEventListener('change', (e) => {
+            // A claim chosen (spec 177 §2): kept without drawing the card again.
+            const claim = (e.target as HTMLElement).closest<HTMLInputElement>('input[type="radio"][data-claim]');
+            const claimsCard = claim?.closest<HTMLElement>('[data-claims-card]');
+            if (claim && claimsCard && claim.checked) {
+                this.researchClaimsPick(claimsCard.dataset.claimsCard!, claim);
+                return;
+            }
             const pick = (e.target as HTMLElement).closest<HTMLInputElement>('input[type="radio"][data-decide]');
             const card = pick?.closest<HTMLElement>('[data-conflict-card]');
             if (!pick || !card || !pick.checked) return;
@@ -489,8 +508,15 @@ export const personResearchMethods = uiModule({
         body?.addEventListener('keydown', (e) => this.researchConflictCodeKey(e));
         body?.addEventListener('input', (e) => {
             const code = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pair-code]');
-            const codeCard = code?.closest<HTMLElement>('[data-conflict-card]');
-            if (code && codeCard) this.setResearchConflictPairTyped(codeCard.dataset.conflictCard!, code.value);
+            const codeCard = code?.closest<HTMLElement>('[data-conflict-card], [data-claims-card]');
+            if (code && codeCard) this.setResearchConflictPairTyped(codeCard.dataset.conflictCard ?? codeCard.dataset.claimsCard!, code.value);
+            // A conflict of the sources: its own words or its reason (spec 177 §3, §4).
+            const typed = (e.target as HTMLElement).closest<HTMLTextAreaElement>('textarea[data-reason], textarea[data-own]');
+            const typedCard = typed?.closest<HTMLElement>('[data-claims-card]');
+            if (typed && typedCard) {
+                this.researchClaimsTyped(typedCard.dataset.claimsCard!, typed);
+                return;
+            }
             const field = (e.target as HTMLElement).closest<HTMLTextAreaElement>('textarea[data-reason]');
             const card = field?.closest<HTMLElement>('[data-conflict-card]');
             if (!field || !card) return;
@@ -498,6 +524,8 @@ export const personResearchMethods = uiModule({
             updateDecideReasonCount(field);
         });
         growDecideReasons(overlay);
+        this.researchClaimsMeasure(overlay);
+        this.researchClaimsKeyboard(overlay);
         const verifySection = overlay.querySelector<HTMLElement>('[data-verify-section="person"]');
         if (verifySection) this.bindVerifySection(verifySection, () => this.closePersonResearchDialog());
         this.bindResearchEdgeSection(overlay, personId);
@@ -505,14 +533,15 @@ export const personResearchMethods = uiModule({
         this.bindResearchHypothesesOffer(overlay);
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
         const edgeHead = opts.edge ? overlay.querySelector<HTMLElement>('#research-edge-section summary') : null;
-        const conflictCard = opts.conflict ? overlay.querySelector<HTMLElement>(`[data-conflict-card="${CSS.escape(opts.conflict)}"]`) : null;
+        const cardSel = opts.conflict ? `[data-conflict-card="${CSS.escape(opts.conflict)}"], [data-claims-card="${CSS.escape(opts.conflict)}"]` : '';
+        const conflictCard = cardSel ? overlay.querySelector<HTMLElement>(cardSel) : null;
         if (conflictCard) {
             conflictCard.scrollIntoView({ block: 'center' });
-            (conflictCard.querySelector<HTMLElement>('.prc-choice:not(:disabled)') ?? conflictCard).focus({ preventScroll: true });
+            (conflictCard.querySelector<HTMLElement>('.prc-choice:not(:disabled), input[data-claim]:not(:disabled)') ?? conflictCard).focus({ preventScroll: true });
             // Lit up a moment, so it is clear where the way led (without motion when asked so: CSS).
             conflictCard.classList.add('prc--highlight');
             // (A card drawn again meanwhile carries the light over: conflict-decide-ui.ts.)
-            setTimeout(() => overlay.querySelector(`[data-conflict-card="${CSS.escape(opts.conflict!)}"]`)?.classList.remove('prc--highlight'), CONFLICT_HIGHLIGHT_MS);
+            setTimeout(() => overlay.querySelector(cardSel)?.classList.remove('prc--highlight'), CONFLICT_HIGHLIGHT_MS);
         } else if (opts.hypo && this.openResearchHypothesis(overlay, opts.hypo.id, opts.hypo.variant)) {
             // Opened from a line's label (or the edge's bubble): at the hypothesis, open, its version unfolded.
         } else if (opts.questions && overlay.querySelector('.person-research-question')) {
@@ -1169,8 +1198,24 @@ export const personResearchMethods = uiModule({
         return `
                 <div class="person-research-decided"${id ? ` data-decided="${esc(id)}"` : ''} tabindex="-1">
                     <span>${esc(researchConflictTitle(c))}: ${esc(values)}</span>
-                    ${decision ? `<span class="person-research-decision">${esc(decision)}</span>` : ''}
+                    ${decision ? `<span class="person-research-decision">${esc(decision)}</span>` : ''}${this.researchConflictWhyHtml(c)}
                 </div>`;
+    },
+
+    /**
+     * Why a conflict was decided, by whom and when (spec 177 §6: the research's 2 DECI › _STROM_WHY, _BY, _AT, also for
+     * one decided elsewhere): "7. 12. 2026 in the app · {reason}"; nothing without a reason.
+     */
+    researchConflictWhyHtml(c: ResearchConflict): string {
+        const why = c.decided?.why;
+        if (!why) return '';
+        const k = strings.conflict;
+        const b = k.decidedBy;
+        const d = c.decided!;
+        const who = d.by === 'terminal' ? b.terminal : d.by === 'app' ? b.app : d.by === 'device' ? b.device(d.device ?? '') : d.by === 'agent' ? b.agent : '';
+        const day = d.at ? formatFlexDate(d.at) : '';
+        return `
+                    <p class="prs-why">${esc(k.claimsWhy(day, who, why))}</p>`;
     },
 
     /**

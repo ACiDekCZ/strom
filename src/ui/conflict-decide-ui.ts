@@ -205,13 +205,32 @@ export const conflictDecideMethods = uiModule({
     setResearchConflictDraft(conflictId: string, patch: Partial<ConflictDraft>, redraw = true): void {
         const key = stateKey(conflictId);
         const state = cardStates.get(key);
-        if (state && state.kind !== 'draft' && state.kind !== 'error') return;
+        if (state && state.kind !== 'draft' && state.kind !== 'error' && state.kind !== 'claimsError') return;
         const now = conflictDraftOf(state);
         const take = patch.take !== undefined ? patch.take : now.take;
         const note = patch.note ?? now.note;
+        // A conflict of the sources (spec 177): the claim, the own words, the field found missing, the claims now.
+        const claim = 'claim' in patch ? patch.claim : now.claim;
+        const own = patch.own ?? now.own ?? '';
+        const field = 'field' in patch ? patch.field : now.field;
+        const changed = now.changed;
         if (state?.kind === 'error') cardStates.set(key, { ...state, ...(take ? { take } : {}), note });
-        else cardStates.set(key, { kind: 'draft', ...(take ? { take } : {}), note });
+        else if (state?.kind === 'claimsError') cardStates.set(key, { ...state, ...(claim !== null && claim !== undefined ? { claim } : {}), own, note });
+        else {
+            cardStates.set(key, { kind: 'draft', ...(take ? { take } : {}), note, ...(claim !== null && claim !== undefined ? { claim } : {}),
+                ...(own ? { own } : {}), ...(field ? { field } : {}), ...(changed ? { changed } : {}) });
+        }
         if (redraw) this.refreshResearchConflictCards(conflictId);
+    },
+
+    /** A card's state set without drawing it again (the answer's own redraw follows). */
+    researchConflictSetDraftState(conflictId: string, state: ConflictCardState): void {
+        cardStates.set(stateKey(conflictId), state);
+    },
+
+    /** A card of another tree (opened meanwhile) forgotten: opened again, the data say it. */
+    researchConflictForget(treeId: string, conflictId: string): void {
+        cardStates.delete(`${treeId}|${conflictId}`);
     },
 
     /** Set (null: clear) a card's state and draw its cards in the open dialog again. */
@@ -383,7 +402,9 @@ export const conflictDecideMethods = uiModule({
             return;
         }
         const draft = this.researchConflictDraft(conflictId);
-        if (draft.take) await this.decideResearchConflict(personId, conflictId, draft.take, draft.note);
+        // A conflict of the sources (spec 177 §4): its claim and reason go the same way.
+        if (draft.claim !== null && draft.claim !== undefined) await this.decideResearchClaims(personId, conflictId);
+        else if (draft.take) await this.decideResearchConflict(personId, conflictId, draft.take, draft.note);
     },
 
     /** The code as typed so far (kept across the card's redraws). */
@@ -394,7 +415,7 @@ export const conflictDecideMethods = uiModule({
 
     /** The keyboard into a card's code field (the dialog's card, else the panel's). */
     focusResearchConflictPairCode(conflictId: string): void {
-        const sel = `[data-conflict-card="${CSS.escape(conflictId)}"] input[data-pair-code], [data-hypo="${CSS.escape(conflictId)}"] input[data-pair-code], .prc-panel input[data-pair-code]`;
+        const sel = `[data-conflict-card="${CSS.escape(conflictId)}"] input[data-pair-code], [data-claims-card="${CSS.escape(conflictId)}"] input[data-pair-code], [data-hypo="${CSS.escape(conflictId)}"] input[data-pair-code], .prc-panel input[data-pair-code]`;
         document.querySelector<HTMLInputElement>(sel)?.focus({ preventScroll: false });
     },
 
@@ -404,7 +425,7 @@ export const conflictDecideMethods = uiModule({
      * here, "Try again" after busy or no answer. `field`: the reason's id part; `off`: everything off (the panel's
      * form not saved).
      */
-    researchConflictFootHtml(id: string, view: ConflictCardView, opts: { field: string; off?: boolean; panel?: boolean }): string {
+    researchConflictFootHtml(id: string, view: ConflictCardView, opts: { field: string; off?: boolean; panel?: boolean; claims?: boolean }): string {
         if (view.choices !== 'pick' || (!view.send && !view.line)) return '';
         const k = strings.conflict;
         const draft = this.researchConflictDraft(id);
@@ -412,7 +433,8 @@ export const conflictDecideMethods = uiModule({
         const pair = view.pair;
         const lineId = `prc-line-${opts.field}`;
         const refusedWhy = state?.kind === 'error' && state.error === 'refused'
-            ? (state.reasonCode && k.refused[state.reasonCode]) || state.reason || k.refusedPlain : '';
+            ? (state.reasonCode && k.refused[state.reasonCode]) || state.reason || k.refusedPlain
+            : state?.kind === 'claimsError' && state.error === 'refused' ? state.reason || k.refusedPlain : '';
         const text = !view.line ? '' : ({
             pairNote: k.pairNote, pairAsking: k.pairAsking, pairCode: '', pairWrong: k.pairWrong(pair?.step === 'code' ? pair.left ?? 0 : 0),
             pairExpired: k.pairExpired, pairNoWindow: k.pairNoWindow, pairBusy: k.pairBusy, pairFailed: k.pairFailed, pairLost: k.pairLost,
@@ -430,17 +452,21 @@ export const conflictDecideMethods = uiModule({
         const send = view.send;
         const label = send?.label === 'pair' ? k.pairSend : send?.label === 'retry' ? k.retry : k.send;
         // The marks of these actions come from the one map (research-link.ts): through the bridge, no terminal.
-        const shown = researchBridgeActionLabel(label, send?.label === 'pair' ? 'here-pair' : 'conflict-decide');
+        const shown = researchBridgeActionLabel(label, send?.label === 'pair' ? 'here-pair' : opts.claims ? 'conflict-claim' : 'conflict-decide');
         const kind = codeStep ? 'code' : send?.label ?? 'send';
         const button = send ? `<button type="button" class="prc-send${send.label === 'retry' ? ' prc-send--retry' : ''}" data-send="${kind}" data-focus="send"${send.busy ? ' aria-busy="true" aria-disabled="true"' : send.disabled || opts.off ? ' disabled' : ''}>${send.busy
             ? `<i class="busy-spin s12" aria-hidden="true"></i>${send.label === 'pair' ? shown : esc(k.busy)}` : shown}</button>` : '';
-        const cancel = codeStep ? `<button type="button" class="secondary prc-pair-cancel" data-pair-cancel data-focus="pair-cancel"${codeStep.checking ? ' disabled' : ''}>${esc(k.pairCancel)}</button>` : '';
+        const cancel = codeStep ? `<button type="button" class="secondary prc-pair-cancel" data-pair-cancel data-focus="pair-cancel"${codeStep.checking ? ' disabled' : ''}>${esc(k.pairCancel)}</button>`
+            // A conflict of the sources (spec 177 §4): Cancel before Send once something is chosen or typed, not while busy.
+            : opts.claims && !send?.busy && ((draft.claim !== null && draft.claim !== undefined) || !!draft.own?.trim() || !!draft.note.trim())
+                ? `<button type="button" class="secondary prs-cancel" data-claims-cancel data-focus="cancel">${esc(strings.buttons.cancel)}</button>` : '';
         // No research window to show the code (§7): decided in the research's terminal, as an older research's link.
         const decideLabel = strings.research.decide;
         const toTerminal = pair?.step === 'noWindow' && this.researchLinkAvailable('conflict')
             ? `<button type="button" class="secondary prc-notice-action" data-notice-action="decide" data-focus="notice"${showcaseOffAttrs('conflict', decideLabel)}>${researchActionLabel(decideLabel, researchLinkMark('conflict', { conflictDo: 'decide' }))}</button>` : '';
         return `
-                <div class="prc-foot${opts.panel ? ' prc-panel-foot' : ''}">${decideReasonHtml(opts.field, draft.note, { disabled: view.reason?.disabled || opts.off })}${codeStep ? code + line : line}${button || cancel || toTerminal ? `
+                <div class="prc-foot${opts.panel ? ' prc-panel-foot' : ''}">${decideReasonHtml(opts.field, draft.note, { disabled: view.reason?.disabled || opts.off,
+                    ...(opts.claims ? { required: true, ...(draft.field === 'reason' ? { error: k.reasonNeeded } : {}) } : {}) })}${codeStep ? code + line : line}${button || cancel || toTerminal ? `
                     <div class="prc-send-row">${cancel}${toTerminal}${button}</div>` : ''}
                 </div>`;
     },
@@ -451,6 +477,8 @@ export const conflictDecideMethods = uiModule({
      * Cancel ends the pairing; "Copy the reason" copies the reason a decision made elsewhere left unsent. True: handled.
      */
     researchConflictFootClick(personId: PersonId, conflictId: string, target: HTMLElement): boolean {
+        // A conflict of the sources (spec 177): its own choices, Cancel and Send.
+        if (target.closest('[data-claims-card]')) return this.researchClaimsFootClick(personId, conflictId, target);
         const copy = target.closest<HTMLElement>('[data-copy-reason]');
         if (copy) {
             const state = this.researchConflictCardState(conflictId);
@@ -782,16 +810,23 @@ export const conflictDecideMethods = uiModule({
         const personId = dialog.dataset.person as PersonId | undefined;
         if (!personId) return;
         // A decided conflict marked for review is a card of its own (person-research-ui.ts), drawn again here too.
-        const sel = conflictId ? `[data-conflict-card="${CSS.escape(conflictId)}"], [data-review-card="${CSS.escape(conflictId)}"]` : '[data-conflict-card], [data-review-card]';
+        // A conflict of the sources (spec 177): its card or its folded table, both by data-claims-card.
+        const sel = conflictId
+            ? `[data-conflict-card="${CSS.escape(conflictId)}"], [data-review-card="${CSS.escape(conflictId)}"], [data-claims-card="${CSS.escape(conflictId)}"]`
+            : '[data-conflict-card], [data-review-card], [data-claims-card]';
         dialog.querySelectorAll<HTMLElement>(sel).forEach(card => {
-            const id = card.dataset.conflictCard ?? card.dataset.reviewCard!;
+            const id = card.dataset.conflictCard ?? card.dataset.reviewCard ?? card.dataset.claimsCard!;
             const c = this.researchConflictsShown(personId).find(x => researchConflictRef(x.id) === id);
             const focused = card.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
             const focusKey = focused?.dataset.focus ?? '';
             // The reason being typed: its caret stays where it was.
             const caret = focused instanceof HTMLTextAreaElement || (focused instanceof HTMLInputElement && focused.type === 'text')
                 ? [focused.selectionStart ?? 0, focused.selectionEnd ?? 0] as const : null;
-            const html = c && (this.researchConflictDecidable(c, DataManager.getPerson(personId)) || this.researchConflictCardState(id))
+            const html = c && card.dataset.claimsCard !== undefined && this.researchClaimsShowsCard(personId, c)
+                ? this.researchClaimsConflictHtml(personId, c).trim()
+                : c && card.dataset.claimsCard !== undefined && c.status === 'open'
+                    ? this.researchClaimsFoldedHtml(personId, c).trim()
+                : c && (this.researchConflictDecidable(c, DataManager.getPerson(personId)) || this.researchConflictCardState(id))
                 ? this.researchConflictCardHtml(personId, c).trim()
                 // Folded: today's decided row (a card while marked for review), as the data say it now.
                 : c?.status === 'decided' ? this.researchConflictDecidedHtml(personId, c).trim() : '';
@@ -814,6 +849,7 @@ export const conflictDecideMethods = uiModule({
                 drawn.set(next, html);
                 card.replaceWith(next);
                 growDecideReasons(next);
+                if (next.dataset.claimsCard !== undefined) this.researchClaimsMeasure(next.parentElement ?? next);
             } else {
                 card.remove();
             }
@@ -1072,7 +1108,7 @@ export const conflictDecideMethods = uiModule({
     /** The card of a conflict is in the open dialog, or its panel by the edit form's field is open. */
     researchConflictCardInSight(conflictId: string): boolean {
         return this.isResearchConflictPanelOpen(conflictId)
-            || !!document.getElementById(DIALOG_ID)?.querySelector(`[data-conflict-card="${CSS.escape(conflictId)}"]`);
+            || !!document.getElementById(DIALOG_ID)?.querySelector(`[data-conflict-card="${CSS.escape(conflictId)}"], [data-claims-card="${CSS.escape(conflictId)}"]`);
     },
 
     /** A decided card whose value is here (or never comes by a load) folds into the decided row after a while. */
@@ -1090,12 +1126,13 @@ export const conflictDecideMethods = uiModule({
     /** A decided card done (nothing more to load for it): it folds, and the dialog closing ends it. */
     researchConflictCardFolds(state: ConflictCardState): boolean {
         return state.kind === 'kept' || (state.kind === 'taken' && !!state.loaded)
-            || (state.kind === 'elsewhere' && (state.take !== 'research' || !!state.loaded));
+            || (state.kind === 'elsewhere' && (state.take !== 'research' || !!state.loaded))
+            || state.kind === 'claimed' || state.kind === 'claimsElsewhere';
     },
 
     /** A decided card folds after a while — not one with a reason left unsent (its "Copy the reason" stays till closed). */
     researchConflictFoldsSoon(state: ConflictCardState): boolean {
-        return this.researchConflictCardFolds(state) && !(state.kind === 'elsewhere' && state.note);
+        return this.researchConflictCardFolds(state) && !((state.kind === 'elsewhere' || state.kind === 'claimsElsewhere') && state.note);
     },
 
     /** The dialog closed: the decided cards of this tree are done (opened again, the data say it). */
@@ -1106,6 +1143,8 @@ export const conflictDecideMethods = uiModule({
         }
         // A pairing not finished on a card ends with it (the research's code expires by itself).
         for (const key of [...pairSteps.keys()]) if (key.startsWith(prefix)) pairSteps.delete(key);
+        // A conflict of the sources: what was opened by "Decide" (spec 177 §1).
+        this.researchClaimsClosed();
     },
 
     /**

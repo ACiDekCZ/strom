@@ -488,6 +488,8 @@ export interface DecideRefused {
     blocked?: DecideLinkItem[];
     /** `device.computer-only`: the action named. */
     action?: string;
+    /** `conflict.changed` (spec 177): the claims the research has now, in its order (none said: not known). */
+    claims?: ChangedClaim[];
     /** `busy` of a 503: when to ask again (seconds), when said. */
     retryAfter?: number;
 }
@@ -599,7 +601,10 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
             });
         }
         if (kind === 'conflict' && code === 'conflict.removes') return refused('conflict.removes');
-        if (kind === 'conflict' && code === 'conflict.changed') return refused('conflict.changed');
+        if (kind === 'conflict' && code === 'conflict.changed') {
+            const claims = claimsNow(r.claims);
+            return refused('conflict.changed', claims ? { claims } : {});
+        }
         if (kind === 'hypothesis' && code === 'hypothesis.stays') {
             return refused('hypothesis.stays', { stays: linkItems(r.stays), blocked: linkItems(r.blocked) });
         }
@@ -632,6 +637,27 @@ export function decideReply(kind: DecideKind, id: string, status: number, body: 
     if (status === 423) return refused('locked');
     if (status === 503) return refused('busy', retryAfter !== undefined ? { retryAfter } : {});
     return refused('unknown');
+}
+
+/** A claim as the research has it now (409 conflict.changed): its words, its source's research id (S…), retracted. */
+export interface ChangedClaim { value: string; source?: string; retracted?: true }
+
+/**
+ * The claims of a conflict of the sources as the research has them now (409 conflict.changed): `{value, source?,
+ * retracted?}` each — the source only one of the file (S…), retracted its source deleted in the research. Null: none
+ * said or not one of them readable (the card then keeps what it shows).
+ */
+function claimsNow(v: unknown): ChangedClaim[] | null {
+    if (!Array.isArray(v) || v.length < 1 || v.length > CLAIMS_MAX) return null;
+    const out: ChangedClaim[] = [];
+    for (const item of v) {
+        const r = asRecord(item);
+        const value = r && typeof r.value === 'string' ? cleanText(r.value, 600) : '';
+        if (!r || !value) return null;
+        const source = typeof r.source === 'string' && /^S\d{1,9}$/.test(r.source.trim()) ? r.source.trim() : '';
+        out.push({ value, ...(source ? { source } : {}), ...(source && r.retracted === true ? { retracted: true as const } : {}) });
+    }
+    return out;
 }
 
 /** One result of a bulk decision: what it was about and its answer (the same as one decided alone). */

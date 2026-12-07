@@ -1196,6 +1196,13 @@ export interface ResearchConflictValue {
     /** The sex as a machine value (GEDCOM 3 _STROM_RAW), SEX conflicts only: the value itself is in the research's words. */
     raw?: 'M' | 'F' | 'U';
     /**
+     * The claim as the research wrote it (its 2 VAL), only when shown otherwise (a batch's label in front, dropped):
+     * what a decision of a conflict of the sources says it saw (spec 177, `was`).
+     */
+    asWritten?: string;
+    /** Sources the claim names that are not in the file (their research numbers, S…; spec 177 §5). */
+    missingSourceIds?: string[];
+    /**
      * Sources it stood on that the person deleted in the research (GEDCOM
      * 3 _STROM_RETRACTED S0042, in place of its 3 SOUR; spec 117 §8): the
      * value stays shown, its source as retracted.

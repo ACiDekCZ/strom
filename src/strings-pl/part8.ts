@@ -908,6 +908,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
             proof: 'Dowód potwierdzający dane jest jeszcze poszukiwany.',
         },
         openResearch: 'Otwórz w badaniu',
+        decideClaims: 'Rozstrzygnij',
         findSource: 'Znajdź źródło',
         materials: { open: 'Otwórz Materiały', pdfApp: 'otwiera się w Materiałach', pdfFile: 'w pliku tylko nazwa' },
         changed: (d: string) => `Ostatnia zmiana ${d}`,

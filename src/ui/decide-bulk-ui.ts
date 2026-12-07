@@ -374,6 +374,18 @@ export const decideBulkMethods = uiModule({
             const head = this.decideHeadEl(rid, group, ids, 'waiting');
             if (head) tops.push(head);
         }
+        // A conflict of the sources among them (spec 177 §8): decided one by one — no box, the same room kept, "one by one".
+        if (list.classList.contains('has-pick')) {
+            const one = new Set(items.filter(w => w.kind === 'conflict' && w.claims).map(w => w.id));
+            for (const li of [...list.querySelectorAll<HTMLElement>(':scope > li.research-overview__waiting-item')]) {
+                if (!one.has(li.dataset.id ?? '') || li.classList.contains('dbk-item')) continue;
+                li.classList.add('dbk-item');
+                const nobox = el('span', 'prs-nobox');
+                nobox.setAttribute('aria-hidden', 'true');
+                li.prepend(nobox);
+                li.querySelector('.research-overview__waiting-meta')?.appendChild(el('span', 'prs-one', strings.conflict.claimsOneByOne));
+            }
+        }
         if (tops.length === 0) return rows;
         const wrap = el('div', 'dbk-list');
         wrap.append(...tops, rows);

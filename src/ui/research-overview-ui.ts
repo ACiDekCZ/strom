@@ -28,7 +28,7 @@ import { guardEdit } from './browse-mode-ui.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { Person, PersonId, ResearchHypothesis } from '../types.js';
+import { Person, PersonId, ResearchConflict, ResearchHypothesis } from '../types.js';
 import { acceptBatch, acceptBatchRowResult } from '../research-hypothesis-waiting.js';
 import { computeEvidenceGaps } from '../stats.js';
 import { LiveBook, type LiveDirection, LiveChangeKind, LiveWaiting, LiveWorker, ResearchActionMark, WAITING_SECTIONS, type QueueTaskKind, booksOn, waitingGainOn, researchConflictRef, researchPersonRef, researchTaskRef, recentAddsCount, researchDeviceAllows, researchLinkMark, inShowcase, showcaseOff, researchNow } from '../research-link.js';
@@ -561,6 +561,13 @@ function scheduleRunsEndedRedraw(runs: readonly LiveRun[], redraw: () => void): 
         runsEndedTimer = null;
         redraw();
     }, wait);
+}
+
+/** The tree's conflict of the sources a waiting item is about, with its person (null: not in the tree). */
+function sourcesConflictOf(w: LiveWaiting): { person: Person; c: ResearchConflict } | null {
+    const person = personByRefn(w.person);
+    const c = person?.research?.conflicts?.find(k => researchConflictRef(k.id) === researchConflictRef(w.id));
+    return person && c ? { person, c } : null;
 }
 
 export const researchOverviewMethods = uiModule({
@@ -2643,6 +2650,12 @@ export const researchOverviewMethods = uiModule({
         if (w.kind === 'conflict' && w.conflict?.values) {
             meta.appendChild(el('span', 'research-overview__waiting-sides', strings.conflict.waitingSides(w.conflict.values.user, w.conflict.values.research)));
         }
+        // A conflict of the sources (spec 177 §8): its claims as the tree has them, else how many.
+        const claimsOf = w.kind === 'conflict' && w.claims ? sourcesConflictOf(w) : null;
+        if (w.kind === 'conflict' && w.claims) {
+            const values = claimsOf?.c.values.map(v => researchValueText(claimsOf.c.fact, v.value)) ?? [];
+            meta.appendChild(el('span', 'research-overview__waiting-sides', values.length > 0 ? strings.conflict.waitingClaims(values) : strings.conflict.claimsCount(w.claims)));
+        }
         const img = imagesState(w);
         if (img) meta.appendChild(imagesShortEl(itemKey(s, w.id), img));
         if (waitingPhase(w) === 'sent') {
@@ -2679,6 +2692,12 @@ export const researchOverviewMethods = uiModule({
             row.appendChild(side);
         }
         row.onclick = () => {
+            // A conflict of the sources: decided in the dialog What the research knows, at its card (not a detail here).
+            if (claimsOf) {
+                if (mode === 'sheet') this.closeResearchOverview();
+                this.showPersonResearchDialog(claimsOf.person.id, { conflict: researchConflictRef(claimsOf.c.id) ?? w.id });
+                return;
+            }
             view.detail = open ? null : w.id;
             // One thing at a time: an answer being written closes (its draft stays); what arrived was seen.
             closeAnswerForm();

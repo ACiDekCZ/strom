@@ -494,9 +494,14 @@ function toPersonResearch(raw: RawResearch | undefined, mapRefs: (refs: string[]
     const value = (v: RawResearchValue): ResearchConflictValue => {
         const ids = mapRefs(v.sourceRefs);
         // A batch's source label left in front of the claim goes (researchClaimValue).
+        const shown = researchClaimValue(v.value);
+        // A source the claim names that is not in the file (spec 177 §5): its research number, shown without a link.
+        const missing = v.sourceRefs.filter(r => mapRefs([r]).length === 0).map(r => r.replace(/@/g, '').trim()).filter(r => /^S\d{1,9}$/.test(r));
         return {
-            value: researchClaimValue(v.value),
+            value: shown,
+            ...(shown !== v.value ? { asWritten: v.value } : {}),
             ...(ids.length > 0 ? { sourceIds: ids } : {}),
+            ...(missing.length > 0 ? { missingSourceIds: [...new Set(missing)] } : {}),
             ...(v.retracted?.length ? { retracted: [...new Set(v.retracted)] } : {}),
         };
     };
