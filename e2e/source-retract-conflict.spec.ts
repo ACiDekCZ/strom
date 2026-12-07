@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { NEW_HEAD, poll } from './research-bridge.js';
-import { Version, conflictOf, setupConflict, openKnows, openEdit, cardOf, tag, panel } from './research-conflict.js';
+import { Version, conflictOf, setupConflict, openKnows, openEdit, cardOf, tag, panel, DECIDE_FEATURES } from './research-conflict.js';
 
 /**
  * Conflicts marked for review after a source was deleted in the research
@@ -30,7 +30,7 @@ const BAPTISM_DECIDED = (marked = true): string[] => ['1 _STROM_CONFLICT X0011',
 const OPENED: Version = { noBirthConflict: true, janConflicts: [...BIRTH_OPEN(), ...DEATH_OPEN, ...BAPTISM_DECIDED()] };
 /** The research's version after "Decision stands": the decided conflict without its marks. */
 const KEPT: Version = { head: NEW_HEAD, noBirthConflict: true, janConflicts: [...BIRTH_OPEN(), ...DEATH_OPEN, ...BAPTISM_DECIDED(false)] };
-const FEATURES = ['conflict.decide', 'source.retract'];
+const FEATURES = [...DECIDE_FEATURES, 'source.retract'];
 
 const review = (page: Page) => page.locator('#person-research-modal [data-review-card="X0011"]');
 const plain = (page: Page) => page.locator('#person-research-modal .person-research-conflict').filter({ hasText: 'Death' });
@@ -124,7 +124,7 @@ test.describe('conflicts marked for review (spec 117 §8)', () => {
 
     test('without the gate: no "Decision stands", the card and its sentence stay', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 });
-        await setup(page, ['conflict.decide']);
+        await setup(page, DECIDE_FEATURES);
         await openKnows(page);
         await expect(review(page).locator('.prc-review-tag')).toHaveText('to review');
         await expect(review(page).locator('[data-keep]')).toHaveCount(0);

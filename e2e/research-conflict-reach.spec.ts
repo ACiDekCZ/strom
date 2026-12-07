@@ -333,7 +333,7 @@ test.describe('a reader and the keyboard', () => {
         await expect(panel(page)).toHaveCount(0);
         await expect(page.locator('#input-birthdate')).not.toHaveValue('1865');
         expect(await activeId(page)).toBe('input-birthdate');
-        expect(decide.asks).toEqual([{ id: 'X0007', body: { do: 'decide', take: 'research' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'research' } }]);
     });
 
     test('the keyboard alone through the card: Tab from Keep to the links, Space on Keep; the keyboard stays in the card, Esc closes', async ({ page }) => {

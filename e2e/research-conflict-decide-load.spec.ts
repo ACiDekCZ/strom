@@ -54,7 +54,7 @@ test.describe('after deciding a conflict in the app', () => {
         await page.clock.fastForward(1100);
         await expect(cardOf(page)).toHaveCount(0);
         await expect(page.locator('#person-research-modal .person-research-decided[data-decided="X0007"]')).toBeVisible();
-        expect(decide.asks).toEqual([{ id: 'X0007', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'user' } }]);
     });
 
     test('keep with the tree changed since: nothing loads, the ≠ and the count gone all the same; the card goes after 6 s', async ({ page }) => {

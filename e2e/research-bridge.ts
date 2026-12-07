@@ -2,6 +2,7 @@ import { expect, Page, Route } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { openApp, card } from './helpers.js';
+import { b64url, deriveKey, openRequest, pairProof, randomBytes, sealPair, sealResponse, type RequestEnvelope } from '../src/device/device-crypto';
 
 /**
  * A Strom Research bridge answered by page.route (a research that tells what
@@ -267,6 +268,11 @@ export interface FakeBridge {
      * `POST /tasks`, `GET /tasks`, `GET /tasks/<T…>`, `…/changes`, `GET`/`POST …/undo`; open ones in `/status.queue`.
      */
     agentTasks?: FakeAgentTasks;
+    /**
+     * The app paired here (spec 174 U4, `decide.here` in `features`): `POST /device/here`, `POST /device/here/pair`,
+     * the sealed `POST /device/x`, `GET`/`DELETE /device/here…` — made by fakeBridge when `decide.here` is said.
+     */
+    here?: FakeHere;
 }
 
 /** The fake's tasks for the agent (spec 173 U4), what it was asked and how it answers. */
@@ -2891,6 +2897,145 @@ function serveMaterialMedia(b: FakeBridge, sha: string, url: URL):
     return null;
 }
 
+// ==================== THE APP PAIRED HERE (spec 174 U4) ====================
+
+/** The six digits the fake research's window shows (invented; the test types them, nothing prints them). */
+export const HERE_CODE = '503917';
+/** The research's id of the app paired here. */
+export const HERE_DEVICE = 'D0042';
+
+/** A sealed request as the fake bridge opened it: the path under the bridge, its body, the tree it names. */
+export interface HereAsk {
+    m: string;
+    p: string;
+    tree: string;
+    b?: unknown;
+}
+
+/** The answer inside a sealed request (`abort`: the connection closed, no answer). */
+export interface HereInnerReply {
+    status: number;
+    body?: unknown;
+    abort?: boolean;
+}
+
+/** The pairing here of the fake research and its sealed requests (the research's U4 bridge, its own cryptography). */
+export interface FakeHere {
+    pairId: string;
+    secret: Uint8Array;
+    /** Tries of the code left. */
+    tries: number;
+    /** The key of the pairing made (null: none, or forgotten by the research). */
+    key: Uint8Array | null;
+    deviceId: string;
+    /** `POST /device/here` answered so instead (e.g. 409 pair.asking). */
+    startReply?: { status: number; body: unknown };
+    /** The code expired: `POST /device/here/pair` answers 410 pair.expired. */
+    expired?: boolean;
+    /** How many pairings were asked, and every code typed (only counted: never printed). */
+    starts: number;
+    codes: number;
+    /** The nonces taken (a nonce again: 409 device.clock {replay: true}). */
+    nonces: Set<string>;
+    /** Every sealed request opened, in order. */
+    tunnelled: HereAsk[];
+    /** The next sealed request answered outside instead: the clock off once, a replay, the pairing unknown, not opened. */
+    x?: 'clock' | 'replay' | 'unpaired' | 'bad';
+    /**
+     * The inner answer of a sealed request (setupConflict's decideRoute answers the decisions); null or absent:
+     * 404 route.unknown, as the research's tunnel says of a path it does not carry.
+     */
+    onTunnel?: (ask: HereAsk) => Promise<HereInnerReply | null> | HereInnerReply | null;
+    /** The apps paired, as `GET /device/here` lists them. */
+    devices: { id: string; name: string; kind: string; pairedAt: string; lastSeenAt: string }[];
+}
+
+export function fakeHere(init: Partial<FakeHere> = {}): FakeHere {
+    return {
+        pairId: 'pair-7c41', secret: randomBytes(32), tries: 5, key: null, deviceId: HERE_DEVICE, starts: 0, codes: 0,
+        nonces: new Set(), tunnelled: [], devices: [], ...init,
+    };
+}
+
+/**
+ * The answer to `/device/here*` and `/device/x` (null: not one of them; a bridge without `decide.here`: 404 route.unknown);
+ * `abort`: no answer.
+ */
+async function serveHere(b: FakeBridge, method: string, url: URL, postData: string | null): Promise<{ status: number; body: unknown } | { abort: true } | null> {
+    const path = url.pathname.split('/').slice(2).join('/');
+    if (path !== 'device/x' && path !== 'device/here' && !path.startsWith('device/here/')) return null;
+    if (!(b.features ?? []).includes('decide.here')) return { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+    const h = (b.here ??= fakeHere());
+    let body: Record<string, unknown> = {};
+    try { body = JSON.parse(postData ?? '{}') as Record<string, unknown>; } catch { /* kept empty */ }
+    if (path === 'device/here' && method === 'POST') {
+        h.starts++;
+        if (h.startReply) return h.startReply;
+        h.tries = 5;
+        h.expired = false;
+        return { status: 200, body: { pairId: h.pairId, secret: b64url(h.secret), expiresAt: new Date(Date.now() + 120_000).toISOString(), tries: h.tries } };
+    }
+    if (path === 'device/here/pair' && method === 'POST') {
+        h.codes++;
+        const k = deriveKey(h.secret, h.pairId);
+        if (body.pairId !== h.pairId || body.proof !== pairProof(k, h.pairId)) return { status: 403, body: { code: 'device.bad' } };
+        if (h.expired || h.tries <= 0) return { status: 410, body: { code: 'pair.expired', error: 'Code expired.', text: 'Code expired.' } };
+        if (String(body.code ?? '').replace(/[\s-]/g, '') !== HERE_CODE) {
+            h.tries -= 1;
+            if (h.tries <= 0) return { status: 410, body: { code: 'pair.expired', error: 'Code expired.', text: 'Code expired.' } };
+            return { status: 403, body: { code: 'pair.code', error: 'Wrong code.', text: 'Wrong code.', params: { left: String(h.tries) }, left: h.tries } };
+        }
+        h.key = k;
+        const name = typeof body.name === 'string' && body.name ? body.name : 'Strom';
+        const now = new Date().toISOString();
+        h.devices = [...h.devices.filter(d => d.id !== h.deviceId), { id: h.deviceId, name, kind: 'here', pairedAt: now, lastSeenAt: now }];
+        return { status: 200, body: sealPair(k, h.pairId, { device: { id: h.deviceId, name, kind: 'here' }, computer: { name: 'Pracovna' }, trees: [] }) };
+    }
+    if (path === 'device/here' && method === 'GET') return { status: 200, body: { devices: h.devices, asking: false } };
+    if (path.startsWith('device/here/') && method === 'DELETE') {
+        const id = decodeURIComponent(path.slice('device/here/'.length));
+        if (!h.devices.some(d => d.id === id)) return { status: 404, body: { code: 'device.unknown', text: 'No such device.' } };
+        h.devices = h.devices.filter(d => d.id !== id);
+        if (id === h.deviceId) h.key = null;
+        return { status: 200, body: { devices: h.devices, asking: false } };
+    }
+    if (path !== 'device/x' || method !== 'POST') return { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+    const env = body as unknown as RequestEnvelope;
+    const x = h.x;
+    if (x !== 'clock') h.x = undefined;
+    if (x === 'unpaired' || !h.key || env.d !== h.deviceId) return { status: 401, body: { code: 'device.unpaired' } };
+    const r = openRequest(h.key, env);
+    if (!r || x === 'bad') return { status: 400, body: { code: 'device.bad' } };
+    if (x === 'replay' || h.nonces.has(env.n)) return { status: 409, body: { code: 'device.clock', now: Date.now(), replay: true } };
+    if (x === 'clock') {
+        h.x = undefined;
+        return { status: 409, body: { code: 'device.clock', now: Date.now() + 600_000, replay: false } };
+    }
+    h.nonces.add(env.n);
+    const ask: HereAsk = { m: r.m, p: r.p, tree: r.tree, ...(r.b !== undefined ? { b: r.b } : {}) };
+    h.tunnelled.push(ask);
+    const inner = (await h.onTunnel?.(ask)) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+    if (inner.abort) return { abort: true };
+    const bytes = new TextEncoder().encode(JSON.stringify(inner.body ?? {}));
+    return { status: 200, body: sealResponse(h.key, h.deviceId, env.n, { s: inner.status, h: { 'Content-Type': 'application/json; charset=utf-8' }, b: b64url(bytes) }) };
+}
+
+/**
+ * The page paired here with the research through its bridge (spec 174 U4): the app's own pairing (its bridge asked,
+ * the code the fake research's window shows typed) — the pairing kept in the page's IndexedDB as the app keeps it.
+ * The code is the test's own (HERE_CODE), never printed.
+ */
+export async function pairHere(page: Page, code: string = HERE_CODE): Promise<void> {
+    const r = await page.evaluate(async (c) => {
+        const ui = window.Strom.UI;
+        const s = await ui.researchHerePairStart();
+        if (!s.ok) return s.code;
+        const f = await ui.researchHerePairFinish(c);
+        return f.ok ? 'ok' : f.code;
+    }, code);
+    expect(r).toBe('ok');
+}
+
 export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Promise<FakeBridge> {
     const b: FakeBridge = {
         head: HEAD,
@@ -2930,6 +3075,11 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
         if (`${url.origin}/${url.pathname.split('/')[1]}` !== (b.rotated ? BRIDGE2 : BRIDGE)) {
             const code = b.tokenRefusal ?? 404;
             return code === 404 ? route.fulfill({ status: 404, headers: cors, body: '' }) : json(code, { error: 'unknown token' });
+        }
+        const here = await serveHere(b, method, url, route.request().postData());
+        if (here) {
+            if ('abort' in here) return route.abort('connectionrefused');
+            return json(here.status, here.body);
         }
         if (method === 'POST' && url.pathname.endsWith('/media/known') && (b.features ?? []).includes('media.known')) {
             let shas: string[] = [];

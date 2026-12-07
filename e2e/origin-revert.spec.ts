@@ -1,6 +1,6 @@
 import { test, expect, Page, Route } from '@playwright/test';
 import { BRIDGE, NEW_HEAD, HEAD, FakeBridge, poll } from './research-bridge.js';
-import { conflictGed, setupConflict, openEdit, openKnows, tag, panel, cardOf, Version } from './research-conflict.js';
+import { conflictGed, setupConflict, openEdit, openKnows, tag, panel, cardOf, Version, DECIDE_FEATURES } from './research-conflict.js';
 
 /**
  * "Originally from the family tree:" under a fact the research changed, and
@@ -15,7 +15,7 @@ import { conflictGed, setupConflict, openEdit, openKnows, tag, panel, cardOf, Ve
  */
 
 const cors = { 'access-control-allow-origin': '*' };
-const FEATURES = ['conflict.decide', 'origin'];
+const FEATURES = [...DECIDE_FEATURES, 'origin'];
 
 /** Jan's birth date corrected by the research from the family tree's 1865, by the register S0001. */
 const CORRECTED: Version = {
@@ -156,7 +156,7 @@ test.describe('Originally from the family tree and Revert', () => {
     });
 
     test('a bridge without origin: nothing of the row', async ({ page }) => {
-        await setup(page, { features: ['conflict.decide'] });
+        await setup(page, { features: DECIDE_FEATURES });
         await expect(page.locator('#person-modal .fact-origin')).toHaveCount(0);
         await expect(page.locator('#person-modal .fact-was')).toHaveCount(0);
     });

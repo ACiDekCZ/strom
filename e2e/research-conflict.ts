@@ -1,14 +1,16 @@
 import { expect, Locator, Page, Route } from '@playwright/test';
 import { openApp, card } from './helpers.js';
-import { BRIDGE, UUID, HEAD, NEW_HEAD, FakeBridge, fakeBridge, dropFile, poll } from './research-bridge.js';
+import { BRIDGE, UUID, HEAD, NEW_HEAD, FakeBridge, fakeBridge, fakeHere, dropFile, pairHere, poll } from './research-bridge.js';
 
 /**
  * A research tree whose conflicts the app can decide by a side, and its
- * bridge answering POST /conflict/<X…> by page.route — shared by the
- * research-conflict-* specs. Josef and Anna, their son Jan with a conflict of
- * his edit about his birth date (X0007); optionally a couple's conflict about
- * the wedding (X0009), a conflict of the sources about his death (X0010) and
- * conflicts about the name, its titles or the sex. Invented data only.
+ * bridge answering the decisions the app sends sealed as paired here
+ * (spec 174 U4: `device/conflict/<X…>` inside `POST /device/x`) — shared by
+ * the research-conflict-* specs. Josef and Anna, their son Jan with a
+ * conflict of his edit about his birth date (X0007); optionally a couple's
+ * conflict about the wedding (X0009), a conflict of the sources about his
+ * death (X0010) and conflicts about the name, its titles or the sex.
+ * Invented data only.
  */
 
 const cors = { 'access-control-allow-origin': '*' };
@@ -104,37 +106,74 @@ export function conflictGed(v: Version = {}): string {
 }
 
 /**
- * The bridge's answers to POST /conflict/<X…>: queued per test (none queued: a 500); `then` makes the
- * research's new version as it answers; `abort`: no answer; `hold` keeps the next answer until released.
+ * The bridge's answers to a decision (`device/conflict/<X…>`, `device/hypothesis/<H…>`, `device/decide` sealed
+ * through `POST /device/x` as the app paired here; `POST /conflict/keep` of a decision that stands, spec 117, straight):
+ * queued per test (none queued: a 500); `then` makes the research's new version as it answers; `abort`: no answer;
+ * `hold` keeps the next answer until released. `asks`: each decision's id (`keep` for /conflict/keep) and body as the
+ * research got it; `unsealed`: any other request straight to the bridge's `/conflict/…`, `/hypothesis/…` or `…/decide`
+ * (the research has no such route: 404) — a decision that left the page unsealed.
  */
 export interface Reply { status: number; body?: unknown; then?: Version; abort?: boolean }
-export interface DecideRoute { asks: { id: string; body: unknown }[]; replies: Reply[]; hold: Promise<void> | null }
+export interface DecideRoute { asks: { id: string; body: unknown }[]; replies: Reply[]; hold: Promise<void> | null; unsealed: string[] }
 
 export async function decideRoute(page: Page, bridge: FakeBridge | null): Promise<DecideRoute> {
-    const d: DecideRoute = { asks: [], replies: [], hold: null };
-    await page.route(`${BRIDGE}/conflict/**`, async (route: Route) => {
-        const req = route.request();
-        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': '*' } });
-        d.asks.push({ id: decodeURIComponent(new URL(req.url()).pathname.split('/').pop() ?? ''), body: JSON.parse(req.postData() ?? 'null') });
+    const d: DecideRoute = { asks: [], replies: [], hold: null, unsealed: [] };
+    const answer = async (id: string, body: unknown): Promise<Reply> => {
+        d.asks.push({ id, body });
         if (d.hold) await d.hold;
         const reply = d.replies.shift() ?? { status: 500, body: { error: 'no reply queued' } };
-        if (reply.abort) return route.abort('connectionrefused');
+        if (reply.abort) return reply;
         if (reply.then && bridge) {
             bridge.head = reply.then.head ?? NEW_HEAD;
             bridge.treeGed = conflictGed(reply.then);
         }
+        return reply;
+    };
+    if (bridge && (bridge.features ?? []).includes('decide.here')) {
+        const here = (bridge.here ??= fakeHere());
+        here.onTunnel = async (ask) => {
+            const m = /^device\/(?:(conflict|hypothesis)\/([^/]+)|decide)$/.exec(ask.p);
+            if (!m || ask.m !== 'POST') return null;
+            const reply = await answer(m[2] ? decodeURIComponent(m[2]) : 'decide', ask.b ?? null);
+            return reply.abort ? { status: 0, abort: true } : { status: reply.status, body: reply.body ?? {} };
+        };
+    }
+    const escaped = BRIDGE.replace(/[.*+?^$()|[\]\\/]/g, m => `\\${m}`);
+    await page.route(new RegExp(`^${escaped}/(conflict|hypothesis|hypotheses|decide)(/|$|\\?)`), async (route: Route) => {
+        const req = route.request();
+        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': '*' } });
+        const path = new URL(req.url()).pathname.split('/').slice(2).join('/');
+        if (path !== 'conflict/keep' || req.method() !== 'POST') {
+            // A bridge's own route (the hypotheses' `/hypotheses`) still goes to the fake bridge; any other is no route.
+            if (path === 'hypotheses') return route.fallback();
+            d.unsealed.push(`${req.method()} ${path}`);
+            return route.fulfill({ status: 404, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ error: 'Not found.', code: 'route.unknown' }) });
+        }
+        const reply = await answer('keep', JSON.parse(req.postData() ?? 'null'));
+        if (reply.abort) return route.abort('connectionrefused');
         return route.fulfill({ status: reply.status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(reply.body ?? {}) });
     });
     return d;
 }
+
+/** The features of a research whose conflicts the app decides by a side, sealed as paired here (spec 174 U4). */
+export const DECIDE_FEATURES = ['decide.here', 'decide.parents', 'decide.person', 'decide.note'];
 
 export interface SetupOpts {
     /** The research's file opened (default: Jan's birth conflict). */
     opened?: Version;
     /** What its bridge serves (default: the same version). */
     serving?: Version;
-    /** What its bridge says it can do (default: conflict.decide; none: decided by a link into the research). */
+    /**
+     * What its bridge says it can do (default: DECIDE_FEATURES; without `decide.here` an older research: decided by a
+     * link into the research).
+     */
     features?: string[];
+    /**
+     * The page paired here with the research (default: when its features say `decide.here`; false: not paired — the
+     * card offers the pairing, nothing is decided until then).
+     */
+    paired?: boolean;
     /** false: the bridge does not answer here (with no `conflict` link announced: not on this device). */
     bridge?: boolean;
     /** Its `accepts` (default: a research with an agent; `{ mode: 'archive', … }`: an archive). */
@@ -174,11 +213,12 @@ export async function setupConflict(page: Page, opts: SetupOpts = {}): Promise<{
     const serving = opts.serving ?? opened;
     const bridge = await fakeBridge(page, {
         treeGed: conflictGed({ ...serving, links: serving.links ?? opened.links, archive: serving.archive ?? opened.archive }),
-        head: serving.head ?? opened.head ?? HEAD, links: opened.links ?? LINKS, features: opts.features ?? ['conflict.decide'],
+        head: serving.head ?? opened.head ?? HEAD, links: opened.links ?? LINKS, features: opts.features ?? DECIDE_FEATURES,
         ...(opts.accepts ? { accepts: opts.accepts } : {}),
     });
     await poll(page);
     const decide = await decideRoute(page, bridge);
+    if (opts.paired ?? (bridge.features ?? []).includes('decide.here')) await pairHere(page);
     return { bridge, decide, treeId };
 }
 

@@ -61,7 +61,7 @@ test.describe('a value deleted on one side: still decidable', () => {
         await expect(c).toHaveAttribute('data-state', 'kept');
         await expect(c.locator('.prc-decided-row .prc-value')).toHaveText('(empty)');
         await expect(page.locator('.toast').filter({ hasText: 'Conflict decided' })).toHaveText(/^Conflict decided: \(empty\)(Undo)?$/);
-        expect(decide.asks).toEqual([{ id: 'X0013', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0013', body: { take: 'user' } }]);
         expect(await janTitle(page)).toBe('');
     });
 
@@ -82,7 +82,7 @@ test.describe('a value deleted on one side: still decidable', () => {
         await expect(page.locator('#input-title-before')).toHaveValue('MUDr.');
         expect(await page.evaluate(() => window.Strom.UI.hasPersonModalChanges())).toBe(false);
         await expect(page.locator('.toast').filter({ hasText: 'Conflict decided' })).toHaveText('Conflict decided: MUDr.');
-        expect(decide.asks).toEqual([{ id: 'X0013', body: { do: 'decide', take: 'research' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0013', body: { take: 'research' } }]);
     });
 });
 

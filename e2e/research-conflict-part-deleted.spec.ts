@@ -76,7 +76,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         await side(page, 'user', 'X0011').locator('.prc-choice').click();
         await expect(c).toHaveAttribute('data-state', 'kept');
         await expect(toast(page)).toHaveText(/^Conflict decided: Lipnice(Undo)?$/);
-        expect(decide.asks).toEqual([{ id: 'X0011', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0011', body: { take: 'user' } }]);
         expect(await jan(page)).toMatchObject({ deathDate: '', deathPlace: 'Lipnice' });
     });
 
@@ -91,7 +91,7 @@ test.describe('a part of a documented fact deleted in the app', () => {
         const c = cardOf(page, 'X0011');
         await expect(c).toHaveAttribute('data-state', 'taken');
         await expect(c.locator('.prc-decided-line')).toHaveText(/^The value here changed from Lipnice\. /);
-        expect(decide.asks).toEqual([{ id: 'X0011', body: { do: 'decide', take: 'research' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0011', body: { take: 'research' } }]);
     });
 
     test('the edit form: "conflict ›" at the death date (the part deleted); Take in the panel brings the date into the open form', async ({ page }) => {

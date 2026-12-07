@@ -7,7 +7,7 @@ import { DecideRoute, setupConflict, openKnows, cardOf, side, boxes, partBoxes, 
  * research knows": the two sides with their choices, and every state of the
  * card against a bridge answered by page.route — deciding, kept, taken,
  * decided elsewhere, gone, the errors with "Try again", sending first; by a
- * link without the bridge's conflict.decide; not on this device. A conflict
+ * link by an older research (no decide.here); not on this device. A conflict
  * of the sources keeps its table and says why there is no choice.
  * Invented data only.
  */
@@ -81,7 +81,7 @@ test.describe('a conflict decided by a side in the app', () => {
         await expect(c.locator('.prc-links')).toHaveCount(0);
         await keep.click({ force: true });
         await keep.dblclick({ force: true });
-        expect(decide.asks).toEqual([{ id: 'X0007', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'user' } }]);
         release();
         await expect(c).toHaveAttribute('data-state', 'kept');
         await expect(c.locator('.prc-tag--done')).toHaveText('Decided');
@@ -103,7 +103,7 @@ test.describe('a conflict decided by a side in the app', () => {
         const c = cardOf(page);
         await expect(c).toHaveAttribute('data-state', 'taken');
         await expect(c.locator('.prc-decided-row')).toHaveText(/Valid\s*.*1865\s*in the research · Oddací matrika Čáslav/);
-        expect(decide.asks).toEqual([{ id: 'X0007', body: { do: 'decide', take: 'research' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'research' } }]);
     });
 
     test('errors: busy, locked, no answer — the error row; "Try again" asks the same side; the choices stay on', async ({ page }) => {
@@ -128,7 +128,7 @@ test.describe('a conflict decided by a side in the app', () => {
         await expect(c.locator('.prc-notice--error .prc-notice-text')).toHaveText('The research did not answer; the decision did not go through.');
         await expect(c.locator('.prc-notice-action')).toHaveText('Try again');
         expect(decide.asks.map(a => a.body)).toEqual([
-            { do: 'decide', take: 'research' }, { do: 'decide', take: 'research' }, { do: 'decide', take: 'research' },
+            { take: 'research' }, { take: 'research' }, { take: 'research' },
         ]);
     });
 

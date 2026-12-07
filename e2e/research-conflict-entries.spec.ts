@@ -102,7 +102,7 @@ test.describe('the panel by the edit form\'s field', () => {
         await expect(page.locator('.toast')).toHaveText(/^Conflict decided: 1865(Undo)?$/);
         await expect(page.locator('#input-birthdate')).toHaveValue('1865');
         expect(await page.evaluate(() => window.Strom.UI.hasPersonModalChanges())).toBe(false);
-        expect(decide.asks).toEqual([{ id: 'X0007', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'user' } }]);
     });
 
     test('the form with unsaved edits: the choices wait, "The person\'s edit is saved first, then the decision."; saved, they are on', async ({ page }) => {
@@ -183,7 +183,7 @@ test.describe('the panel by the edit form\'s field', () => {
         decide.replies.push(KEEP_200);
         await panel(page).locator('.prc-notice-action').click();
         await expect(panel(page)).toHaveCount(0);
-        expect(decide.asks.map(a => a.body)).toEqual([{ do: 'decide', take: 'user' }, { do: 'decide', take: 'user' }]);
+        expect(decide.asks.map(a => a.body)).toEqual([{ take: 'user' }, { take: 'user' }]);
     });
 
     test('not decidable from the app (422 conflict.no-edit) with the panel open: its own sentence in the panel, no "Try again", the choices off, "Decide in the research"', async ({ page }) => {

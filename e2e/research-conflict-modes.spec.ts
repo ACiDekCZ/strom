@@ -57,10 +57,10 @@ test.describe('an archive: the choices, no agent', () => {
         decide.replies.push(KEEP_200);
         await side(page, 'user').locator('.prc-choice').click();
         await expect(c).toHaveAttribute('data-state', 'kept');
-        expect(decide.asks).toEqual([{ id: 'X0007', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0007', body: { take: 'user' } }]);
     });
 
-    test('by a link (no conflict.decide): the choices are links, no agent anywhere', async ({ page }) => {
+    test('by a link (an older research, no decide.here): the choices are links, no agent anywhere', async ({ page }) => {
         await setupConflict(page, { opened: { archive: true }, accepts: ARCHIVE_ACCEPTS, features: [] });
         await openKnows(page);
         const c = cardOf(page);
@@ -88,7 +88,7 @@ test.describe('an archive: the choices, no agent', () => {
 test.describe('the phone\'s sheet in every mode', () => {
     test.use({ locale: 'en-US' });
 
-    test('by a link (360 px, no conflict.decide): Keep and Take 44 px across the width, the note under them; a choice opens the research taking its side', async ({ page }) => {
+    test('by a link (360 px, an older research, no decide.here): Keep and Take 44 px across the width, the note under them; a choice opens the research taking its side', async ({ page }) => {
         await page.setViewportSize({ width: 360, height: 740 });
         const { decide } = await setupConflict(page, { features: [] });
         await openEdit(page);
@@ -269,7 +269,7 @@ test.describe('the panel for the name, the sex and the titles', () => {
         await expect(t).toHaveCount(0);
         expect(await activeId(page)).toBe('input-firstname');
         await expect(page.locator('#input-firstname')).toHaveValue('Jan');
-        expect(decide.asks).toEqual([{ id: 'X0011', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0011', body: { take: 'user' } }]);
     });
 
     test('the sex: "conflict ›" at the gender segment, the values by their machine value; Take loads the research\'s and the segment follows', async ({ page }) => {
@@ -290,7 +290,7 @@ test.describe('the panel for the name, the sex and the titles', () => {
         await expect(t).toHaveCount(0);
         await expect(page.locator('#gender-segment .segment-btn.active')).toHaveAttribute('data-gender', 'female');
         expect(await page.evaluate(() => window.Strom.UI.hasPersonModalChanges())).toBe(false);
-        expect(decide.asks).toEqual([{ id: 'X0012', body: { do: 'decide', take: 'research' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0012', body: { take: 'research' } }]);
         await expect(page.locator('.toast')).toHaveText('Conflict decided: Female');
     });
 
@@ -316,7 +316,7 @@ test.describe('the panel for the name, the sex and the titles', () => {
         await expect(panel(page)).toHaveCount(0);
         await expect(before).toHaveCount(0);
         await expect(after).toHaveCount(1);
-        expect(decide.asks).toEqual([{ id: 'X0013', body: { do: 'decide', take: 'user' } }]);
+        expect(decide.asks).toEqual([{ id: 'X0013', body: { take: 'user' } }]);
     });
 });
 
