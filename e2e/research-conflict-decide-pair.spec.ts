@@ -36,7 +36,7 @@ test.describe('pairing on the card', () => {
         await expect(code(page)).toBeFocused();
         await expect(code(page)).toHaveAttribute('inputmode', 'numeric');
         await expect(code(page)).toHaveAttribute('autocomplete', 'one-time-code');
-        await expect(c.locator('.prc-pair-label')).toHaveText('The research shows a code in a Strom Research window; it goes here:');
+        await expect(c.locator('.prc-pair-label')).toHaveText('The research shows a code in a window titled “Strom”; it goes here:');
         expect(bridge.here!.starts).toBe(1);
         // The choice and the reason stay while pairing.
         await expect(side(page, 'user').locator('.prc-choice')).toBeChecked();

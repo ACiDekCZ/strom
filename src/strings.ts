@@ -4569,10 +4569,10 @@ const stringsEN = {
         // Its states (spec 174 U4 §7): paired here first (the code from the research's window), decided meanwhile
         // elsewhere, refused, the research not running or not on this computer.
         pairSend: 'Pair and send',
-        pairNote: 'Once on this computer: the research shows a code in a Strom Research window, typed here. The choice and the reason are sent then.',
+        pairNote: 'Once on this computer: the research shows a code in a window titled “Strom”, typed here. The choice and the reason are sent then.',
         pairAsking: 'Waiting for the research…',
-        pairCode: 'The research shows a code in a Strom Research window; it goes here:',
-        pairCodeLabel: 'Code from the Strom Research window',
+        pairCode: 'The research shows a code in a window titled “Strom”; it goes here:',
+        pairCodeLabel: 'Code from the “Strom” window',
         pairWrong: (n: number) => `The code does not match. ${nEn(n, 'try', 'tries')} left.`,
         pairExpired: 'The code expired.',
         pairNoWindow: 'The research cannot show a window with the code on this computer; this is decided in the terminal.',
@@ -19486,10 +19486,10 @@ const stringsCZ: StringsType = {
         // Its states (spec 174 U4 §7): paired here first (the code from the research's window), decided meanwhile
         // elsewhere, refused, the research not running or not on this computer.
         pairSend: 'Spárovat a odeslat',
-        pairNote: 'Jednou na tomto počítači: výzkum ukáže v okně Strom Research kód, ten se opíše sem. Volba a důvod se pak odešlou.',
+        pairNote: 'Jednou na tomto počítači: výzkum ukáže v okně s titulkem „Strom“ kód, ten se opíše sem. Volba a důvod se pak odešlou.',
         pairAsking: 'Čeká se na výzkum…',
-        pairCode: 'Výzkum ukázal v okně Strom Research kód; ten patří sem:',
-        pairCodeLabel: 'Kód z okna Strom Research',
+        pairCode: 'Výzkum ukázal v okně s titulkem „Strom“ kód; ten patří sem:',
+        pairCodeLabel: 'Kód z okna „Strom“',
         pairWrong: (n: number) => `Kód nesedí. ${n > 1 && n < 5 ? 'Zbývají' : 'Zbývá'} ${nCs(n, 'pokus', 'pokusy', 'pokusů')}.`,
         pairExpired: 'Kód vypršel.',
         pairNoWindow: 'Výzkum na tomto počítači nemůže ukázat okno s kódem; rozhoduje se v terminálu.',
@@ -19522,7 +19522,7 @@ const stringsCZ: StringsType = {
         decideConfirmBack: 'Zpět',
         decideBatchToast: (group: 'conflicts' | 'hypotheses', n: number, m: number) => `${group === 'conflicts' ? 'Rozpory rozhodnuty' : 'Hypotézy rozhodnuty'}: ${n} ${csZ(m)} ${m}.`,
         bulkChildrenKeep: (n: number) => n === 1 ? '1 dítě zůstane v rodině z aplikace' : `${nCs(n, 'dítě', 'děti', 'dětí')} ${plural('cs', n, 'zůstane', 'zůstanou', 'zůstane')} v rodinách z aplikace`,
-        bulkChildrenTake: (n: number) => `${nCs(n, 'dítě', 'děti', 'dětí')} ${plural('cs', n, 'se přesune', 'se přesunou', 'se přesune')} do jiné rodiny`,
+        bulkChildrenTake: (n: number) => n === 1 ? '1 dítě se přesune do jiné rodiny' : `${nCs(n, 'dítě', 'děti', 'dětí')} ${plural('cs', n, 'se přesune', 'se přesunou', 'se přesune')} do jiných rodin`,
         bulkRemoved: (n: number, names: string[]) => `${nCs(n, 'osoba', 'osoby', 'osob')} ${plural('cs', n, 'se smaže', 'se smažou', 'se smaže')} (${names.join(', ')})`,
         bulkKept: (n: number, names: string[]) => n === 1 ? `${names[0] ?? ''} zůstane ve stromu` : `${nCs(n, 'osoba', 'osoby', 'osob')} ${plural('cs', n, 'zůstane', 'zůstanou', 'zůstane')} ve stromu (${names.join(', ')})`,
         bulkValuesKeep: (n: number) => `${nCs(n, 'hodnota', 'hodnoty', 'hodnot')} ${plural('cs', n, 'se zapíše', 'se zapíšou', 'se zapíše')} z aplikace`,
@@ -34051,10 +34051,10 @@ const stringsDE: StringsType = {
         // Its states (spec 174 U4 §7): paired here first (the code from the research's window), decided meanwhile
         // elsewhere, refused, the research not running or not on this computer.
         pairSend: 'Koppeln und senden',
-        pairNote: 'Einmal auf diesem Computer: Die Forschung zeigt in einem Fenster von Strom Research einen Code, der hier eingegeben wird. Auswahl und Begründung werden dann gesendet.',
+        pairNote: 'Einmal auf diesem Computer: Die Forschung zeigt in einem Fenster mit dem Titel „Strom“ einen Code, der hier eingegeben wird. Auswahl und Begründung werden dann gesendet.',
         pairAsking: 'Warten auf die Forschung…',
-        pairCode: 'Die Forschung zeigt in einem Fenster von Strom Research einen Code; er gehört hierher:',
-        pairCodeLabel: 'Code aus dem Fenster von Strom Research',
+        pairCode: 'Die Forschung zeigt in einem Fenster mit dem Titel „Strom“ einen Code; er gehört hierher:',
+        pairCodeLabel: 'Code aus dem Fenster „Strom“',
         pairWrong: (n: number) => `Der Code stimmt nicht. Noch ${nDe(n, 'Versuch', 'Versuche')}.`,
         pairExpired: 'Der Code ist abgelaufen.',
         pairNoWindow: 'Die Forschung kann auf diesem Computer kein Fenster mit dem Code zeigen; entschieden wird im Terminal.',

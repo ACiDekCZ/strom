@@ -1584,10 +1584,10 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         // Its states (spec 174 U4 §7): paired here first (the code from the research's window), decided meanwhile
         // elsewhere, refused, the research not running or not on this computer.
         pairSend: 'Sparuj i wyślij',
-        pairNote: 'Jednorazowo na tym komputerze: badanie pokaże w oknie Strom Research kod, który przepisuje się tutaj. Wybór i powód zostaną wtedy wysłane.',
+        pairNote: 'Jednorazowo na tym komputerze: badanie pokaże w oknie o tytule „Strom” kod, który przepisuje się tutaj. Wybór i powód zostaną wtedy wysłane.',
         pairAsking: 'Oczekiwanie na badanie…',
-        pairCode: 'Badanie pokazało w oknie Strom Research kod; należy go tu wpisać:',
-        pairCodeLabel: 'Kod z okna Strom Research',
+        pairCode: 'Badanie pokazało w oknie o tytule „Strom” kod; należy go tu wpisać:',
+        pairCodeLabel: 'Kod z okna „Strom”',
         pairWrong: (n: number) => `Kod się nie zgadza. Pozostałe próby: ${n}.`,
         pairExpired: 'Kod wygasł.',
         pairNoWindow: 'Badanie nie może pokazać na tym komputerze okna z kodem; rozstrzyga się w terminalu.',
@@ -1619,8 +1619,9 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         decideConfirmDelete: 'Usuń i rozstrzygnij',
         decideConfirmBack: 'Wstecz',
         decideBatchToast: (group: 'conflicts' | 'hypotheses', n: number, m: number) => `${group === 'conflicts' ? 'Sprzeczności rozstrzygnięte' : 'Hipotezy rozstrzygnięte'}: ${n} z ${m}.`,
-        bulkChildrenKeep: (n: number) => n === 1 ? '1 dziecko zostaje w rodzinie z aplikacji' : `${n} dzieci ${plPl(n, 'zostaje', 'zostają', 'zostaje')} w rodzinach z aplikacji`,
-        bulkChildrenTake: (n: number) => n === 1 ? '1 dziecko przejdzie do innej rodziny' : `${n} dzieci ${plPl(n, 'przejdzie', 'przejdą', 'przejdzie')} do innych rodzin`,
+        bulkChildrenKeep: (n: number) => n === 1 ? '1 dziecko zostaje w rodzinie z aplikacji' : `${n <= 4 ? ['dwoje', 'troje', 'czworo'][n - 2] : n} dzieci zostaje w rodzinach z aplikacji`,
+        // Children take a collective numeral: "dwoje dzieci przejdzie" (a verb in the singular)
+        bulkChildrenTake: (n: number) => n === 1 ? '1 dziecko przejdzie do innej rodziny' : `${n <= 4 ? ['dwoje', 'troje', 'czworo'][n - 2] : n} dzieci przejdzie do innych rodzin`,
         bulkRemoved: (n: number, names: string[]) => `${nPl(n, 'osoba', 'osoby', 'osób')} ${plPl(n, 'zostanie usunięta', 'zostaną usunięte', 'zostanie usuniętych')} (${names.join(', ')})`,
         bulkKept: (n: number, names: string[]) => n === 1 ? `${names[0] ?? ''} zostaje w drzewie` : `${nPl(n, 'osoba', 'osoby', 'osób')} ${plPl(n, 'zostaje', 'zostają', 'zostaje')} w drzewie (${names.join(', ')})`,
         bulkValuesKeep: (n: number) => `${nPl(n, 'wartość', 'wartości', 'wartości')} ${plPl(n, 'zostanie zapisana', 'zostaną zapisane', 'zostanie zapisanych')} z aplikacji`,
