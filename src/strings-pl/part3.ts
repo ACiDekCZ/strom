@@ -885,6 +885,8 @@ export const plPart3: Pick<StringsType, 'changes' | 'researchOlder' | 'material'
         reasonDown: 'Badanie nie odpowiada',
         textDown: 'Badanie mogło się w międzyczasie zakończyć. Pomoże uruchomić je ponownie i spróbować jeszcze raz.',
         reasonRefused: 'Badanie odrzuciło połączenie',
+        reasonBusy: 'Badanie jest zajęte',
+        textBusy: 'Badanie działa, ale jego stan nie był gotowy na czas (duże badanie potrzebuje chwili po uruchomieniu). Kolejna próba połączy je, gdy stan będzie gotowy.',
         textRefused: 'Pod tym adresem coś odpowiada, ale nie na ten link: jest nieaktualny (badanie dostało nowy klucz) albo należy do innego drzewa. Badanie trzeba ponownie otworzyć z aplikacji: strom app --live',
         reasonUnknown: 'Badanie nie odpowiada',
         textUnknown: 'Badanie mogło się w międzyczasie zakończyć albo przeglądarka je blokuje. Trzeba ponownie uruchomić badanie i sprawdzić, czy przeglądarka zezwala na dostęp do innych aplikacji i usług na tym urządzeniu.',

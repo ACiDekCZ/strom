@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { BRIDGE_ANSWER_MS, BridgeStatusBusy, HUNG_AFTER_TIMEOUTS, askOnce, statusBusyOf, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
+import { BRIDGE_ANSWER_MS, BridgeStatusBusy, HUNG_AFTER_TIMEOUTS, askOnce, askWhileBusy, statusBusyOf, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
 import { strings } from '../strings.js';
 
 const TREE = '0b4c7a52-1c1f-4d7e-9a53-2f4a3c1e8b10';
@@ -267,5 +267,36 @@ describe('statusBusyOf: which answers are research.busy', () => {
         expect(await statusBusyOf(new Response('busy', { status: 503 }))).toBeNull();
         expect(await statusBusyOf(new Response(JSON.stringify({ code: 'research.busy' }), { status: 404 }))).toBeNull();
         expect(await statusBusyOf(busy({}, { code: 'research.busy' }))).toBeInstanceOf(BridgeStatusBusy);
+    });
+});
+
+describe('askWhileBusy: the first contact waits out a research still working out its state (3.37.1)', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('busy answers are asked again after their Retry-After, each said; the answer once its state is made', async () => {
+        let asked = 0;
+        const told: number[] = [];
+        const p = askWhileBusy(async () => {
+            asked++;
+            if (asked <= 2) throw new BridgeStatusBusy(5000);
+            return 'status';
+        }, 60_000, (b) => told.push(b.retryMs));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await p).toBe('status');
+        expect(asked).toBe(3);
+        expect(told).toEqual([5000, 5000]);
+    });
+
+    it('still busy when the time is up: busy thrown (never a wait past it); any other failure at once', async () => {
+        let asked = 0;
+        const p = askWhileBusy(async () => { asked++; throw new BridgeStatusBusy(5000); }, 12_000);
+        const caught = p.catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(await caught).toBeInstanceOf(BridgeStatusBusy);
+        expect(asked).toBe(3);
+        let other = 0;
+        await expect(askWhileBusy(async () => { other++; throw new Error('HTTP 404'); }, 60_000)).rejects.toThrow('HTTP 404');
+        expect(other).toBe(1);
     });
 });

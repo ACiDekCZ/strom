@@ -91,3 +91,22 @@ export async function statusBusyOf(res: Response): Promise<BridgeStatusBusy | nu
     if (r?.code !== 'research.busy') return null;
     return new BridgeStatusBusy(busyRetryMs(res.headers.get('Retry-After'), r.retry));
 }
+
+/**
+ * The first contact from a link the research opened (?live=, ?send=): a research
+ * still working out its state answers busy (after 13 s, research 1.42) — asked
+ * again after its Retry-After until `ms` is up, `onBusy` told at each such answer.
+ * `ask` gets the time left. Any other failure, and busy still at the end, throw.
+ */
+export async function askWhileBusy<T>(ask: (ms: number) => Promise<T>, ms: number, onBusy?: (busy: BridgeStatusBusy) => void): Promise<T> {
+    const until = Date.now() + ms;
+    for (;;) {
+        try {
+            return await ask(Math.max(1000, until - Date.now()));
+        } catch (err) {
+            if (!(err instanceof BridgeStatusBusy) || until - Date.now() <= err.retryMs) throw err;
+            onBusy?.(err);
+            await new Promise<void>(resolve => setTimeout(resolve, err.retryMs));
+        }
+    }
+}

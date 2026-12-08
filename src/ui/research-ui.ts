@@ -140,7 +140,7 @@ import { localNetworkStatus } from '../local-network.js';
 import { pendingAdopt } from './pending-adopt.js';
 import { shownName, shownNameOrEmpty, fitNameHtml } from '../person-name.js';
 import { bindSectionMenu, keepSectionControlFocus, sectionClickSwallowed, sectionMovedNow } from './live-section-edit-ui.js';
-import { BRIDGE_ANSWER_MS, statusBusyOf } from '../bridge-ask.js';
+import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askWhileBusy, statusBusyOf } from '../bridge-ask.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, TREE_GED_TIMEOUT_MS, type TreeReplyHeads } from '../research-tree-file.js';
 import { addHeldImages, findImageRefs, findNamedFileShas, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
@@ -1891,7 +1891,8 @@ export function bridgeFailure(err: unknown): BridgeFailure {
 
 /** Why a bridge could not be reached, as far as the browser tells (the connect-failed dialog). */
 /** `refused`: something answered at the address, but not to it (an old token, another tree's bridge on that port). */
-export type ConnectReason = 'denied' | 'prompt' | 'down' | 'unknown' | 'safari' | 'refused';
+/** `busy`: the research runs but still answered busy (its state not made) when the time to connect was up. */
+export type ConnectReason = 'denied' | 'prompt' | 'down' | 'unknown' | 'safari' | 'refused' | 'busy';
 const CONNECT_FAILED_ID = 'research-connect-failed';
 
 /** denied / prompt as the browser says; granted and still unreachable = the research is down; no answer = unknown. */
@@ -1903,7 +1904,8 @@ async function localNetworkReason(): Promise<ConnectReason> {
 
 export async function fetchStatus(url: string, ms = BRIDGE_ANSWER_MS): Promise<LiveStatus | null> {
     const res = await fetchWithTimeout(statusAskUrl(url), ms);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // 503 research.busy (its state not made yet): BridgeStatusBusy, the first contact asks again (askWhileBusy).
+    if (!res.ok) throw await statusBusyOf(res) ?? new Error(`HTTP ${res.status}`);
     const json: unknown = await res.json();
     const status = sanitizeLiveStatus(await completeStatus(url, json, readStatusPart));
     // A showcase (spec 143 K4): its snapshot, answered in the page — read as any status, nothing of it kept as what
@@ -2889,14 +2891,23 @@ export const researchUiMethods = uiModule({
      * waited for (the browser may be asking about the local network). `say`:
      * a state that already says the connecting (an element, a progress toast)
      * takes these words, instead of a toast of their own over it.
+     * `ask` gets `busy`: a research answering busy (still working out its state) is said as such,
+     * never as waiting for the browser.
      */
-    async connectResearchBridge<T>(ask: () => Promise<T>, say?: (text: string) => void): Promise<T> {
+    async connectResearchBridge<T>(ask: (busy: () => void) => Promise<T>, say?: (text: string) => void): Promise<T> {
         const hint = setTimeout(() => {
             if (say) say(strings.research.connectingHint);
             else this.showToast(strings.research.connecting, CONNECT_TIMEOUT_MS, { spinner: true, kind: 'research-connect' });
         }, CONNECT_HINT_MS);
+        const busy = (): void => {
+            clearTimeout(hint);
+            const text = `${strings.sync.stateBusy}. ${strings.sync.busySub}`;
+            if (say) { say(text); return; }
+            document.querySelector('.toast[data-kind="research-connect"]')?.remove();
+            this.showToast(text, CONNECT_TIMEOUT_MS, { spinner: true, kind: 'research-connect' });
+        };
         try {
-            return await ask();
+            return await ask(busy);
         } finally {
             clearTimeout(hint);
             document.querySelector('.toast[data-kind="research-connect"]')?.remove();
@@ -2911,6 +2922,7 @@ export const researchUiMethods = uiModule({
      */
     async showResearchConnectFailed(err: unknown, request?: { param: 'adopt' | 'send' | 'live'; value: string }): Promise<boolean> {
         const reason: ConnectReason = bridgeFailure(err) === 'safari' ? 'safari'
+            : err instanceof BridgeStatusBusy ? 'busy'
             : err instanceof Error && /^HTTP (401|403|404)$/.test(err.message) ? 'refused' : await localNetworkReason();
         const c = strings.connect;
         const tree = TreeManager.getActiveTreeMetadata();
@@ -2920,7 +2932,7 @@ export const researchUiMethods = uiModule({
         const texts: Record<ConnectReason, [string, string]> = {
             denied: [c.reasonDenied(appBrowserName(currentAppBrowser())), c.textDenied], prompt: [c.reasonPrompt, c.textPrompt],
             down: [c.reasonDown, c.textDown], unknown: [c.reasonUnknown, c.textUnknown], safari: [c.reasonSafari, c.textSafari],
-            refused: [c.reasonRefused, c.textRefused],
+            refused: [c.reasonRefused, c.textRefused], busy: [c.reasonBusy, c.textBusy],
         };
         const [why, browserText] = texts[reason];
         // A ?live= link on a phone: the research runs on a computer, and a browser of the phone
@@ -3491,7 +3503,7 @@ export const researchUiMethods = uiModule({
         }
         let status: LiveStatus | null = null;
         try {
-            status = await this.connectResearchBridge(() => fetchStatus(bridge.status, CONNECT_TIMEOUT_MS));
+            status = await this.connectResearchBridge(busy => askWhileBusy(ms => fetchStatus(bridge.status, ms), CONNECT_TIMEOUT_MS, busy));
         } catch (err) {
             console.warn('The research bridge did not answer', err);
             if (await this.showResearchConnectFailed(err, { param: 'send', value: raw })) {
@@ -4534,7 +4546,7 @@ export const researchUiMethods = uiModule({
             try {
                 status = opts.resume || auto
                     ? await fetchStatus(bridge.status, auto ? AUTO_CONNECT_MS : undefined)
-                    : await this.connectResearchBridge(() => fetchStatus(bridge.status, CONNECT_TIMEOUT_MS), opts.progress?.hint);
+                    : await this.connectResearchBridge(busy => askWhileBusy(ms => fetchStatus(bridge.status, ms), CONNECT_TIMEOUT_MS, busy), opts.progress?.hint);
                 if (!status) throw new Error('bad status');
                 if (auto && status.treeId !== auto.researchId) {
                     passive();

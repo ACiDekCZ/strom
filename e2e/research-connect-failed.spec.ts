@@ -111,6 +111,57 @@ test.describe('couldn\'t connect to the research', () => {
         await expect(page.locator('.toast[data-kind="research-connect"]')).toHaveCount(0);
     });
 
+    test('a busy bridge on first connect (?live=, research 1.42 still working out its state): "busy", asked again after Retry-After, connected once its state is made (3.37.1)', async ({ page }) => {
+        await setup(page, 'granted');
+        const TREE = '7a1f3c2e-5b4d-4e6f-8a9b-0c1d2e3f4a5b';
+        const ged = ['0 HEAD', '1 SOUR STROM_RESEARCH', '1 DATE 8 DEC 2026', `1 _STROM_TREE ${TREE}`, '1 CHAR UTF-8', '1 NOTE Lhoťákovi',
+            '0 @P0001@ INDI', '1 NAME Vojtěch /Lhoťák/', '1 SEX M', '1 REFN P0001', '0 TRLR'].join('\n');
+        const cors = { 'access-control-allow-origin': '*' };
+        let busy = true;
+        let statusAsks = 0;
+        await page.unroute(`${BRIDGE}/**`);
+        await page.route(`${BRIDGE}/**`, async (route) => {
+            const path = new URL(route.request().url()).pathname;
+            if (path.endsWith('/status')) {
+                statusAsks++;
+                if (busy) {
+                    return route.fulfill({ status: 503, headers: { ...cors, 'content-type': 'application/json', 'Retry-After': '1' },
+                        body: JSON.stringify({ error: "the research's state is being worked out: ask again in a while", code: 'research.busy', retry: 1 }) });
+                }
+                return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' },
+                    body: JSON.stringify({ tree: { id: TREE, name: 'Lhoťákovi' }, head: 'h1', persons: 1, working: [], waiting: [], links: ['open'] }) });
+            }
+            if (path.endsWith('/tree.ged')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' }, body: ged });
+            if (path.endsWith('/events')) return new Promise(() => {});
+            return route.fulfill({ status: 404, headers: cors, body: '' });
+        });
+        void page.evaluate((b) => window.Strom.UI.openExternalRequest(new URLSearchParams({ live: b })), BRIDGE);
+        // Said where the start of following says its steps (the progress line), never the browser's question.
+        await expect.poll(() => page.evaluate(() => document.body.innerText.includes('The research is busy')), { timeout: 10_000 }).toBe(true);
+        expect(await page.evaluate(() => document.body.innerText.includes('waiting for permission'))).toBe(false);
+        expect(statusAsks).toBeGreaterThanOrEqual(2);
+        busy = false;
+        await expect(card(page, 'Vojtěch')).toBeVisible({ timeout: 15_000 });
+        await expect(dialog(page)).toHaveCount(0);
+    });
+
+    test('a bridge still busy when the time to connect is up: the dialog says busy, not the browser nor "not running" (3.37.1)', async ({ page }) => {
+        await page.clock.install();
+        await setup(page, 'prompt');
+        await page.unroute(`${BRIDGE}/**`);
+        await page.route(`${BRIDGE}/**`, route => route.fulfill({ status: 503,
+            headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'Retry-After': '5' },
+            body: JSON.stringify({ error: 'busy', code: 'research.busy', retry: 5 }) }));
+        void page.evaluate((b) => window.Strom.UI.openExternalRequest(new URLSearchParams({ send: b })), BRIDGE);
+        await expect(page.locator('.toast[data-kind="research-connect"]')).toContainText('The research is busy');
+        await page.clock.fastForward(61_000);
+        const d = dialog(page);
+        await expect(d).toBeVisible();
+        await expect(d.locator('.research-connect-failed')).toHaveAttribute('data-reason', 'busy');
+        await expect(d.locator('.connect-reason')).toHaveText('The research is busy');
+        await expect(d).not.toContainText('strom app --live');
+    });
+
     test('allowed and still unreachable: the research is not responding, Try again asks again', async ({ page }) => {
         await setup(page, 'granted');
         await page.evaluate((b) => window.Strom.UI.openExternalRequest(new URLSearchParams({ send: b })), BRIDGE);
