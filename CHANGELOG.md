@@ -2,6 +2,10 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.38.0
+
+- **Awaiting action at the card**: the *!* on a person's card first shows in the app what awaits action at the person, before anything opens: with the research followed, *Awaiting action* in the research overview is at the item, lit, with its whole text and what it waits on in view; otherwise the research panel lights its row. The research's terminal opens only with the row's own *Answer*. A person with more items gets the overview narrowed to that person, which a click on ✕ undoes. The person menu, the touch screen and the phone do the same.
+
 ## 3.37.1
 
 *Released 8 December 2026.*

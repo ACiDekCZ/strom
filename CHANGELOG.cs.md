@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.38.0
+
+- **Čeká na vyřízení u karty**: *!* na kartě osoby ukáže, na co u osoby výzkum čeká, nejdřív v aplikaci, než se cokoli otevře: při sledování výzkumu je *Čeká na vyřízení* v přehledu výzkumu přímo u položky, zvýrazněné, s celým textem a tím, na co čeká; jinak se zvýrazní její řádek v panelu výzkumu. Terminál výzkumu otevře až vlastní *Odpovědět* řádku. U osoby s více položkami se přehled zúží na tuto osobu, kliknutí na ✕ zúžení zruší. Stejně funguje nabídka osoby, dotyková obrazovka i telefon.
+
 ## 3.37.1
 
 *Vydáno 8. prosince 2026.*

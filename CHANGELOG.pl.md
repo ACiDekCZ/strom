@@ -4,6 +4,10 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.38.0
+
+- **Czeka na załatwienie przy karcie**: *!* na karcie osoby najpierw w aplikacji pokazuje, na co przy tej osobie czeka badanie, zanim cokolwiek się otworzy: gdy badanie jest śledzone, *Czeka na załatwienie* w przeglądzie badania stoi przy pozycji, wyróżnionej, z całym tekstem i tym, na co czeka; w przeciwnym razie wyróżnia się jej wiersz w panelu badania. Terminal badania otwiera dopiero własne *Odpowiedz* wiersza. Przy osobie z kilkoma pozycjami przegląd zawęża się do tej osoby, a kliknięcie ✕ to cofa. Tak samo działa menu osoby, ekran dotykowy i telefon.
+
 ## 3.37.1
 
 *Wydano 8 grudnia 2026.*
