@@ -6,7 +6,7 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 
 ## 3.37.0
 
-*Ta wersja jest w przygotowaniu; ta sekcja rośnie z każdą wersją testową.*
+*Wydano 8 grudnia 2026.*
 
 - **Duże drzewa**: drzewo z wieloma tysiącami osób otwiera się i przerysowuje szybciej, bo to, czego rysunek potrzebuje z całego drzewa, wylicza się tylko raz. Drzewo z ponad 20 000 osób zapisuje się w częściach, więc zmiana zapisuje tylko to, co się zmieniło; przed pierwszym podziałem drzewo jest archiwizowane. Otwieranie, eksport i kopie zapasowe dają to samo drzewo co wcześniej. *Zarządzanie drzewami › ⋯ › Zapisz jako jeden rekord…* zapisuje takie drzewo z powrotem jako jeden rekord dla starszej wersji aplikacji na tym urządzeniu, najpierw z kopią zapasową.
 - **Czytelne imiona na osi czasu i proste powiadomienia**: kolumna imion jest tak szeroka, jak potrzebują imiona; długie imię najpierw skraca tytuły i imiona, potem przechodzi na dwa wiersze, a nazwisko nigdy nie jest ucinane. Na telefonie lata stoją pod imieniem, a przytrzymany palec na imieniu pokazuje całe imię. Kolumna imion na plakacie mieści najdłuższe imię. Powiadomienia nie stoją już w kolorowych ramkach ani za kolorowymi paskami: *Nadchodzące rocznice* to prosta lista, scalenie dwóch osób podaje swoje ostrzeżenie znakiem ostrzeżenia i jednym zdaniem, a wiersze kontroli i wiadomość do udostępnienia to zwykły tekst.

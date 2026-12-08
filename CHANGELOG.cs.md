@@ -4,7 +4,7 @@
 
 ## 3.37.0
 
-*Tato verze se připravuje; oddíl se doplňuje s každou testovací verzí.*
+*Vydáno 8. prosince 2026.*
 
 - **Velké stromy**: rodokmen o mnoha tisících osob se otevře a překreslí dřív, protože co kreslení potřebuje z celého stromu, se spočítá jen jednou. Strom s více než 20 000 osobami se ukládá po částech, takže změna zapíše jen to, co se změnilo; před prvním rozdělením se strom zálohuje. Otevření, export i zálohy dávají stejný strom jako dřív. *Správa stromů › ⋯ › Uložit jako jeden záznam…* takový strom uloží zase jako jeden záznam pro starší verzi aplikace v tomto zařízení, nejdřív se zálohou.
 - **Čitelná jména na časové ose a prostá upozornění**: sloupec jmen je tak široký, jak jména potřebují; dlouhé jméno nejdřív zkrátí tituly a křestní jména, pak přejde na dva řádky a příjmení se nikdy neusekne. Na telefonu jsou roky pod jménem a podržený prst na jménu ukáže celé jméno. Sloupec jmen na plakátu se vejde i na nejdelší jméno. Upozornění už nestojí v barevných rámečcích ani za barevnými pruhy: *Nadcházející výročí* jsou prostý seznam, sloučení dvou osob dá své varování značkou varování a jednou větou a řádky kontroly i zpráva ke sdílení jsou prostý text.

@@ -4,7 +4,7 @@
 
 ## 3.37.0
 
-*Diese Version ist in Vorbereitung; dieser Abschnitt wächst mit jeder Testversion.*
+*Veröffentlicht am 8. Dezember 2026.*
 
 - **Große Stammbäume**: ein Stammbaum mit vielen tausend Personen öffnet und zeichnet sich früher, da das, was eine Zeichnung aus dem ganzen Stammbaum braucht, nur einmal ermittelt wird. Ein Stammbaum mit mehr als 20 000 Personen wird in Teilen gespeichert, sodass eine Änderung nur das Geänderte schreibt; vor der ersten Teilung wird der Stammbaum gesichert. Öffnen, Export und Sicherungen ergeben denselben Stammbaum wie bisher. *Stammbäume verwalten › ⋯ › Als einen Datensatz speichern…* speichert einen solchen Stammbaum wieder als einen Datensatz, für eine ältere Version der App auf diesem Gerät, zuerst mit einer Sicherung.
 - **Lesbare Namen in der Zeitleiste und schlichte Hinweise**: die Namensspalte ist so breit, wie die Namen es brauchen; ein langer Name kürzt erst Titel und Vornamen, geht dann auf zwei Zeilen, und der Nachname wird nie abgeschnitten. Am Telefon stehen die Jahre unter dem Namen, und ein auf dem Namen gehaltener Finger zeigt den ganzen Namen. Die Namensspalte des Plakats fasst auch den längsten Namen. Hinweise stehen nicht mehr in farbigen Kästen oder hinter farbigen Streifen: *Bevorstehende Jahrestage* sind eine schlichte Liste, das Zusammenführen zweier Personen gibt seine Warnung mit dem Warnzeichen und einem Satz, und die Zeilen einer Prüfung und die Nachricht zum Teilen sind schlichter Text.

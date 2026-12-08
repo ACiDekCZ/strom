@@ -4,7 +4,7 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 
 ## 3.37.0
 
-*This version is in preparation; this section grows with every test version.*
+*Released 8 December 2026.*
 
 - **Large trees**: a family tree of many thousands of people opens and redraws sooner, as what a drawing needs from the whole tree is worked out only once. A tree of more than 20 000 people is saved in parts, so a change writes only what changed; the tree is backed up before it is first split. Opening, export and backups give the same tree as before. *Manage trees › ⋯ › Store as one record…* stores such a tree as one record again, for an older version of the app on this device, with a backup first.
 - **Readable names on the Timeline and plain notices**: the name column is as wide as the names need; a long name first shortens its titles and given names, then goes on two lines, and the surname is never cut. On a phone the years stand under the name, and a finger held on a name shows the whole name. The poster's name column fits the longest name. Notices no longer stand in coloured boxes or behind coloured stripes: *Upcoming anniversaries* is a plain list, merging two people gives its warning with the warning mark and one sentence, and the rows of a check and the share message are plain text.
