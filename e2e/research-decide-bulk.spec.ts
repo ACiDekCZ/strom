@@ -216,6 +216,24 @@ test.describe('several decided at once in What waits', () => {
         await expect(bar(page)).toHaveCount(0);
     });
 
+    test('a conflict of the sources among them: no box, "one by one" before the time at every width (spec 177 §8)', async ({ page }) => {
+        const sources = { ...conflictItem('X0020', 'Rok narození Jana Fíška', 'value'), take: undefined, claims: 2 };
+        await setup(page, { waiting: [...WAITING, sources] });
+        for (const width of [1440, 1024, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            await expect(row(page, 'X0020').locator('.prs-nobox')).toHaveCount(1);
+            await expect(box(page, 'X0020')).toHaveCount(0);
+            const meta = row(page, 'X0020').locator('.research-overview__waiting-meta');
+            await expect(meta.locator('.prs-one')).toHaveText('one by one');
+            const order = await meta.evaluate(m => [...m.children].map(c => c.classList.contains('prs-one') ? 'one' : c.classList.contains('live-time') ? 'time' : 'other'));
+            expect(order.filter(x => x !== 'other'), `width ${width}`).toEqual(['one', 'time']);
+            const one = (await meta.locator('.prs-one').boundingBox())!;
+            const time = (await meta.locator('.live-time').boundingBox())!;
+            // Beside it on one line, or the time wrapped below.
+            expect(one.x + one.width <= time.x + 0.5 || time.y >= one.y + one.height - 0.5, `width ${width}`).toBe(true);
+        }
+    });
+
     test('a phone (390): the bar held at the bottom, nothing overflows, 44 px targets', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 780 });
         await page.emulateMedia({ colorScheme: 'dark' });

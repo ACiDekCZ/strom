@@ -383,7 +383,9 @@ export const decideBulkMethods = uiModule({
                 const nobox = el('span', 'prs-nobox');
                 nobox.setAttribute('aria-hidden', 'true');
                 li.prepend(nobox);
-                li.querySelector('.research-overview__waiting-meta')?.appendChild(el('span', 'prs-one', strings.conflict.claimsOneByOne));
+                // Before the time, as the design has it (person · claims · "one by one" · time).
+                const meta = li.querySelector<HTMLElement>('.research-overview__waiting-meta');
+                if (meta) meta.insertBefore(el('span', 'prs-one', strings.conflict.claimsOneByOne), meta.querySelector(':scope > .live-time, :scope > .research-overview__waiting-sent'));
             }
         }
         if (tops.length === 0) return rows;
