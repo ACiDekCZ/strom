@@ -48,6 +48,26 @@ function tasksOf(extra: Record<string, unknown>[] = []): FakeAgentTasks {
     ], { changes: { T0900: DONE_CHANGES } });
 }
 
+/** Nothing has drawn the overview again for 500 ms (real timers: the clock here is only fixed). */
+async function overviewStill(page: Page): Promise<void> {
+    const draws = () => page.evaluate(() => {
+        const w = window as unknown as { __ovDraws?: number };
+        if (w.__ovDraws === undefined) {
+            w.__ovDraws = 0;
+            new MutationObserver(ms => { if (ms.some(m => (m.target as HTMLElement).id === 'research-overview')) w.__ovDraws!++; })
+                .observe(document.body, { childList: true, subtree: true });
+        }
+        return w.__ovDraws;
+    });
+    let seen = await draws();
+    let since = Date.now();
+    await expect.poll(async () => {
+        const now = await draws();
+        if (now !== seen) { seen = now; since = Date.now(); }
+        return Date.now() - since;
+    }, { intervals: [100], timeout: 10_000 }).toBeGreaterThanOrEqual(500);
+}
+
 async function setup(page: Page, opts: { tasks?: FakeAgentTasks; features?: string[]; width?: number; lang?: string; clock?: boolean } = {}):
     Promise<{ bridge: FakeBridge; tasks: FakeAgentTasks }> {
     if (opts.clock) await page.clock.setFixedTime(T);
@@ -134,6 +154,9 @@ test.describe('A task for the agent in the queue (spec 173 U4 §1, §4)', () => 
         await expect(toggle).toHaveText('Whole instruction');
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(r.locator('.live-queue-instr')).toHaveCount(0);
+        // The overview is drawn again a moment after a poll (the sync state's refresh, the research's marks); "Less"
+        // has no focus key, so a drawing right after the click took its focus on a loaded runner (CI of 3.37.1).
+        await overviewStill(page);
         await toggle.click();
         await expect(row(page, 'T0901').locator('.live-queue-instr-text')).toHaveText(/^Also their spouses/);
         await expect(row(page, 'T0901').locator('.live-queue-instr .mdlg-task-file')).toHaveCount(2);
