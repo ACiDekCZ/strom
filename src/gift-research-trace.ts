@@ -14,7 +14,7 @@
 import type { GedcomResearchTrace, GedcomTraceEdge, GedcomTracePerson } from './ged-exporter.js';
 import { shownName } from './person-name.js';
 import { getStringsForLang, type Language } from './strings.js';
-import type { Person, PersonId, ResearchEdgeHypo, ResearchHypothesis, ResearchVariantLink, StromData } from './types.js';
+import type { Person, PersonId, ResearchConflict, ResearchConflictValue, ResearchEdgeHypo, ResearchHypothesis, ResearchVariantLink, StromData } from './types.js';
 
 /** A version of a hypothesis the view of the tree shows as joined (spec 135): its letter. */
 export interface ShownJoin {
@@ -408,11 +408,46 @@ function scrubTexts<T>(value: T, scrub: (text: string) => string): T {
 }
 
 /**
+ * The fields of a conflict record that are the research's words or numbers, not texts: they pass as they are
+ * (a side's parents and the conflict's child are filtered by `protectResearchRefs`, not renamed). Every other
+ * string of it (the question, the claims as written, the decision, why and the device it was decided on) is a
+ * text a person or the research wrote, so a field added later is scrubbed too.
+ */
+const CONFLICT_REF_FIELDS = new Set([
+    'id', 'fact', 'status', 'take', 'kind', 'review', 'child', 'by', 'at',
+    'sourceIds', 'missingSourceIds', 'retracted', 'side', 'raw', 'parents', 'effect', 'sent',
+]);
+
+/** Every text of a conflict record through `scrub` (`CONFLICT_REF_FIELDS` as they are, at any depth). */
+function scrubConflictTexts<T>(value: T, scrub: (text: string) => string): T {
+    if (typeof value === 'string') return scrub(value) as T;
+    if (Array.isArray(value)) return value.map(v => scrubConflictTexts(v, scrub)) as T;
+    if (value && typeof value === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value)) out[k] = CONFLICT_REF_FIELDS.has(k) ? v : scrubConflictTexts(v, scrub);
+        return out as T;
+    }
+    return value;
+}
+
+/** A conflict as a protected copy carries it: its texts scrubbed, the numbers of people not in the file gone (an unknown parent, no child). */
+function protectConflict(c: ResearchConflict, scrub: (text: string) => string, ok: (ref: string) => boolean): ResearchConflict {
+    const out = scrubConflictTexts(c, scrub);
+    const side = (v: ResearchConflictValue): ResearchConflictValue =>
+        v.parents ? { ...v, parents: { ...v.parents, persons: v.parents.persons.filter(ok) } } : v;
+    out.values = out.values.map(side);
+    if (out.decision) out.decision = side(out.decision);
+    if (out.child && !ok(out.child)) delete out.child;
+    return out;
+}
+
+/**
  * The research kept in a protected copy (`data`, `source` the same cut before
  * the protection) names no one more than the file does (spec 163 K1.4, 093
  * K6.4): the numbers of people the protection shortened or left out go from
- * the joins and the versions' links, and the hypotheses' texts name them as
- * the file does (`livingNames`). `outside`: for a cut, the people of the
+ * the joins and the versions' links, and the hypotheses' and the conflicts' texts
+ * (spec 177: the claims, the decision, why and the device it was decided on)
+ * name them as the file does (`livingNames`). `outside`: for a cut, the people of the
  * whole tree outside it (a living one is named as left out). Mutates `data`.
  */
 export function protectResearchRefs(data: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside): StromData {
@@ -444,6 +479,7 @@ export function protectResearchRefs(data: StromData, source: StromData, omittedL
         if (r.island) {
             for (const h of r.island.hypos) if (h.join && !ok(h.join)) delete h.join;
         }
+        if (r.conflicts) r.conflicts = r.conflicts.map(c => protectConflict(c, scrub, ok));
         if (r.hypotheses) {
             r.hypotheses = r.hypotheses.map(h => {
                 const out = scrubTexts(h, scrub);

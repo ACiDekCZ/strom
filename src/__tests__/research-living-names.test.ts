@@ -138,4 +138,52 @@ describe('protectResearchRefs', () => {
         expect(h.variants![0].title).toBe('H. L. is a grandson');
         expect(h.variants![0].links).toEqual([{ kind: 'child', child: 'P0101', parents: ['P0001'] }]);
     });
+
+    /** A decided conflict of the deceased Thomas naming the living Halvar (spec 177: the reason, the device, the claims). */
+    function withConflict(): StromData {
+        const src = structuredClone(source);
+        src.persons['thomas' as PersonId].research = {
+            conflicts: [{
+                id: 'X0007', fact: 'FAMC', title: 'Parents of Halvar Lunde', status: 'decided', child: 'P0103', kind: 'user',
+                values: [
+                    { value: 'Thomas Berg (P0001), says Halvar Lunde (P0103)', sourceIds: ['S0001'], side: 'research', parents: { family: 'F0003', persons: ['P0001', 'P0103'] } },
+                    { value: '1850', asWritten: '1850 — Halvar\'s letter' },
+                ],
+                decision: { value: 'Thomas Berg (Halvar Lunde)', sourceIds: ['S0001'] },
+                decided: { why: 'pravnuk Halvar Lunde to potvrdil, Walshová taky', by: 'app', at: '2026-12-08', device: 'Telefon Halvara' },
+            }],
+        } as never;
+        return src;
+    }
+
+    it('a conflict\'s texts scrubbed (the question, the claims, the decision, why, the device); the words and numbers of the research as they are', () => {
+        const src = withConflict();
+        const out = protectResearchRefs(protect(src, LIVING), src, OMITTED);
+        const c = out.persons['thomas' as PersonId].research!.conflicts![0];
+        expect(c.title).toBe('Parents of H. L.');
+        expect(c.values[0].value).toBe('Thomas Berg (P0001), says H. L.');
+        expect(c.values[1].asWritten).toBe('1850 — …\'s letter');
+        expect(c.decision!.value).toBe('Thomas Berg (H. L.)');
+        expect(c.decided).toEqual({ why: 'pravnuk H. L. to potvrdil, … taky', by: 'app', at: '2026-12-08', device: 'Telefon …' });
+        expect(c).toMatchObject({ id: 'X0007', fact: 'FAMC', status: 'decided', kind: 'user' });
+        expect(c.values[0]).toMatchObject({ sourceIds: ['S0001'], side: 'research' });
+        // The numbers of the protected are not in the file: the parent unknown, no child.
+        expect(c.values[0].parents).toEqual({ family: 'F0003', persons: ['P0001'] });
+        expect(c.child).toBeUndefined();
+        expect(JSON.stringify(out)).not.toMatch(/Halvar|Lunde \(|Walsh|P0103/);
+    });
+
+    it('a conflict of a person left out of a cut, the living outside the cut named as left out', () => {
+        const src = withConflict();
+        const out = protectResearchRefs(protect(src, [], LIVING), src, OMITTED);
+        const c = out.persons['thomas' as PersonId].research!.conflicts![0];
+        expect(c.title).toBe(`Parents of ${OMITTED}`);
+        expect(c.decided!.why).toBe(`pravnuk ${OMITTED} to potvrdil, … taky`);
+    });
+
+    it('no protection: the conflict as it is', () => {
+        const src = withConflict();
+        const out = protectResearchRefs(structuredClone(src), src, OMITTED);
+        expect(out.persons['thomas' as PersonId].research).toEqual(src.persons['thomas' as PersonId].research);
+    });
 });

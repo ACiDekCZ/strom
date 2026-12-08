@@ -9,6 +9,8 @@
  * - godmother of her deceased nephew Corran (linked: personId + the register's name),
  * - witness at her deceased brother Brennick's wedding (linked the same way),
  * - named in a hypothesis and in a waiting task of the research about her father,
+ * - named in a decided conflict of the sources about her father's birth: its question, the claims, the
+ *   decision, why it was decided so and the device (spec 177),
  * - the person of a book "Family tree of".
  * Her surname is her own (not the deceased's), so a surname found is hers.
  * Fixed clock.
@@ -65,6 +67,12 @@ function tree(): StromData {
                 research: {
                     hypotheses: [{ id: 'H0001', title: `Orvald had a brother (${GIVEN} ${SURNAME} remembers)`, note: `${GIVEN} ${SURNAME} keeps his letters.`, status: 'open' }],
                     waits: [{ id: 'T0001', type: 'letter', title: `Ask ${GIVEN} ${SURNAME} about the letters`, on: `${GIVEN} ${SURNAME}`, stat: 'todo' }],
+                    conflicts: [{
+                        id: 'X0001', fact: 'BIRT', title: `Orvald's birth (${GIVEN} asked)`, status: 'decided',
+                        values: [{ value: `1900 (${GIVEN} ${SURNAME}'s bible)`, sourceIds: ['S0001'] }, { value: '1901', asWritten: `1901, says ${GIVEN} ${SURNAME}` }],
+                        decision: { value: `1900 (${GIVEN} ${SURNAME})`, sourceIds: ['S0001'] },
+                        decided: { why: `${GIVEN} ${SURNAME} confirmed it from the bible`, by: 'app', at: '2026-06-01', device: `${GIVEN}'s phone` },
+                    }],
                 },
             },
             d0: { ...p, id: 'd0', firstName: 'Ilvaine', lastName: 'Ashgrove', gender: 'female', birthDate: '1905', deathDate: '1980', partnerships: ['u0'], childIds: ['d2', 'l1'], refn: 'P0002' },
@@ -132,7 +140,7 @@ describe('every output names a protected living person as its mode does (spec 16
 
     it('the tree holds her name where every output would take it from (the test reads them)', () => {
         const full = JSON.stringify(tree());
-        for (const where of ['"name":"Ysolde Quillfeather"', 'Ysolde Quillfeather keeps his letters', 'Ask Ysolde Quillfeather']) expect(full).toContain(where);
+        for (const where of ['"name":"Ysolde Quillfeather"', 'Ysolde Quillfeather keeps his letters', 'Ask Ysolde Quillfeather', 'Ysolde Quillfeather confirmed it', 'Ysolde\'s phone']) expect(full).toContain(where);
         expect(bookTitlePage(tree(), bookOpts('full', { kind: 'gift', personId: 'l1' as PersonId, depth: 'all' })).title).toContain(GIVEN);
     });
 
@@ -222,6 +230,20 @@ describe('every output names a protected living person as its mode does (spec 16
                     if (/\.(png|jpe?g|webp|pdf)$/i.test(f.path)) continue;
                     expectNoName(new TextDecoder().decode(f.data), `gift ${f.path}`);
                 }
+            });
+
+            it('the Gift\'s app (the tree it embeds: the research\'s conflicts of her father, spec 177)', async () => {
+                let embedded = '';
+                const result = await buildGiftPackage({
+                    data: tree(), settings: { ...giftSettings(mode), parts: { ...giftSettings(mode).parts, app: true } }, treeName: 'Tarnweck',
+                    env: {
+                        now: NOW, pause: async () => {}, embedWeb: async (html: string) => html,
+                        app: async data => { embedded = JSON.stringify(data); return new Blob([embedded]); },
+                    },
+                });
+                expect(result.blob.size).toBeGreaterThan(0);
+                expect(embedded, 'the conflict goes with the app').toContain('X0001');
+                expectNoName(embedded, 'gift app');
             });
 
             it('the Statistics\' CSV (given names, surnames, the scope of her family)', () => {
