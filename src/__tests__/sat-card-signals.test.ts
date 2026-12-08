@@ -58,6 +58,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
             hideContextMenu: vi.fn(),
             clearDialogStack: vi.fn(),
             showPersonWaiting: vi.fn(),
+            showPersonWaitingItems: vi.fn(),
             personWaitingItems: vi.fn(() => []),
             openWaitingStoryCompare: vi.fn(() => false),
             showResearchWaiting: vi.fn(),
@@ -90,7 +91,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
             const u = ui();
             u.openCardSignal(PID, 'waiting');
             expect(f.run).toHaveBeenCalledWith(CARD_SIGNAL_ACTION, { personId: PID, signal: 'waiting' }, true);
-            expect(u.showPersonWaiting).not.toHaveBeenCalled();
+            expect(u.showPersonWaitingItems).not.toHaveBeenCalled();
             expect(u.openWaitingStoryCompare).not.toHaveBeenCalled();
             expect(u.hideContextMenu).toHaveBeenCalled();
         });
@@ -114,7 +115,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
             const u = ui();
             u.answerPersonWaiting(PID);
             expect(f.run).toHaveBeenCalledWith(CARD_SIGNAL_ACTION, { personId: PID, signal: 'waiting' }, true);
-            expect(u.showPersonWaiting).not.toHaveBeenCalled();
+            expect(u.showPersonWaitingItems).not.toHaveBeenCalled();
         });
 
         it('the person menu\'s "Awaiting action" (touch) and the story\'s fallback', () => {
@@ -127,7 +128,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
                 [CARD_SIGNAL_ACTION, { personId: PID, signal: 'waiting-list' }, true],
                 [CARD_SIGNAL_ACTION, { personId: PID, signal: 'story-compare' }, true],
             ]);
-            expect(u.showPersonWaiting).not.toHaveBeenCalled();
+            expect(u.showPersonWaitingItems).not.toHaveBeenCalled();
             expect(u.showResearchWaiting).not.toHaveBeenCalled();
         });
 
@@ -157,7 +158,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
             u.runPersonMenuAction(PID, 'signal-waiting-list');
             u.runPersonMenuAction(PID, 'signal-story-compare');
             expect(f.run).not.toHaveBeenCalled();
-            expect(u.showPersonWaiting).toHaveBeenCalledTimes(2);
+            expect(u.showPersonWaitingItems).toHaveBeenCalledTimes(2);
             expect(u.showResearchWaiting).toHaveBeenCalledTimes(1);
         });
 
@@ -167,7 +168,55 @@ describe('card signals and "What the research knows" in a satellite window', () 
             u.openCardSignal(PID, 'waiting');
             u.runPersonMenuAction(PID, 'signal-waiting-list');
             expect(f.run).not.toHaveBeenCalled();
-            expect(u.showPersonWaiting).toHaveBeenCalledTimes(2);
+            expect(u.showPersonWaitingItems).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe('the card\'s ! shows what waits before the terminal (1208)', () => {
+        const W1 = { id: 'T0007', what: 'Uložte snímek oddací matriky', person: 'P0013' };
+        const W2 = { id: 'T0008', what: 'Potvrďte otce', person: 'P0013' };
+
+        it('one item answered in the app: its answer opens, nothing else', () => {
+            const u = ui();
+            const run = vi.fn();
+            u.personWaitingItems.mockReturnValue([W1]);
+            u.waitingAnswerAction.mockReturnValue({ go: run, terminal: false });
+            u.answerPersonWaiting(PID);
+            expect(run).toHaveBeenCalledTimes(1);
+            expect(u.showPersonWaitingItems).not.toHaveBeenCalled();
+        });
+
+        it('one item answered only in the research\'s terminal: the item shown first, the terminal not opened', () => {
+            const u = ui();
+            const run = vi.fn();
+            u.personWaitingItems.mockReturnValue([W1]);
+            u.waitingAnswerAction.mockReturnValue({ go: run, terminal: true });
+            u.answerPersonWaiting(PID);
+            expect(run).not.toHaveBeenCalled();
+            expect(u.showPersonWaitingItems).toHaveBeenCalledWith(PID, [W1], false);
+        });
+
+        it('more items: the person\'s items (narrowed and lit there), none run; none answerable here says why', () => {
+            const u = ui();
+            const run = vi.fn();
+            u.personWaitingItems.mockReturnValue([W1, W2]);
+            u.waitingAnswerAction.mockReturnValue({ go: run, terminal: false });
+            u.answerPersonWaiting(PID);
+            expect(run).not.toHaveBeenCalled();
+            expect(u.showPersonWaitingItems).toHaveBeenLastCalledWith(PID, [W1, W2], false);
+            u.waitingAnswerAction.mockReturnValue(null);
+            u.answerPersonWaiting(PID);
+            expect(u.showPersonWaitingItems).toHaveBeenLastCalledWith(PID, [W1, W2], true);
+            u.personWaitingItems.mockReturnValue([W1]);
+            u.answerPersonWaiting(PID);
+            expect(u.showPersonWaitingItems).toHaveBeenLastCalledWith(PID, [W1], true);
+        });
+
+        it('the touch menu\'s "Awaiting action" leads to the same place', () => {
+            const u = ui();
+            u.personWaitingItems.mockReturnValue([W1, W2]);
+            u.runPersonMenuAction(PID, 'signal-waiting-list');
+            expect(u.showPersonWaitingItems).toHaveBeenCalledWith(PID, [W1, W2]);
         });
     });
 
@@ -238,7 +287,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
         const deps = (): Record<keyof SatResearchMainDeps, Fn> => ({
             showPlacesManager: vi.fn(), openPlacesBulk: vi.fn(), showHousesWindow: vi.fn(), openHousePage: vi.fn(() => true),
             placesIdentifyHere: vi.fn(async () => null), placesLiveHere: vi.fn(async () => null),
-            openCardSignal: vi.fn(), personWaitingItems: vi.fn(() => [{ id: 'w-3' }]), showPersonWaiting: vi.fn(),
+            openCardSignal: vi.fn(), personWaitingItems: vi.fn(() => [{ id: 'w-3' }]), showPersonWaitingItems: vi.fn(),
             openWaitingStoryCompare: vi.fn(() => false), showResearchWaiting: vi.fn(),
         }) as never;
 
@@ -251,7 +300,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
             }
             runMainResearchAction(CARD_SIGNAL_ACTION, { personId: PID, signal: 'waiting-list' });
             expect(d.personWaitingItems).toHaveBeenCalledWith(PID);
-            expect(d.showPersonWaiting).toHaveBeenCalledWith([{ id: 'w-3' }]);
+            expect(d.showPersonWaitingItems).toHaveBeenCalledWith(PID, [{ id: 'w-3' }]);
             runMainResearchAction(CARD_SIGNAL_ACTION, { personId: PID, signal: 'story-compare' });
             expect(d.openWaitingStoryCompare).toHaveBeenCalledWith(PID);
             expect(d.showResearchWaiting).toHaveBeenCalledTimes(1);
@@ -269,7 +318,7 @@ describe('card signals and "What the research knows" in a satellite window', () 
                 expect(runMainResearchAction(CARD_SIGNAL_ACTION, bad)).toEqual({ handled: true });
             }
             expect(d.openCardSignal).not.toHaveBeenCalled();
-            expect(d.showPersonWaiting).not.toHaveBeenCalled();
+            expect(d.showPersonWaitingItems).not.toHaveBeenCalled();
             expect(readCardSignalArgs({ personId: PID, signal: 'question' })).toEqual({ personId: PID, signal: 'question' });
         });
 

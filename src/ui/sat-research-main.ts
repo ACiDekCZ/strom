@@ -36,7 +36,7 @@ export interface SatResearchMainDeps {
     /** A card's signal as its badge here opens it (the answer, "What the research knows"). */
     openCardSignal(personId: PersonId, signal: string): void;
     personWaitingItems(personId: PersonId): LiveWaiting[];
-    showPersonWaiting(items: readonly LiveWaiting[]): void;
+    showPersonWaitingItems(personId: PersonId, items: readonly LiveWaiting[]): void;
     openWaitingStoryCompare(personId: PersonId): boolean;
     showResearchWaiting(): void;
     /** "Verify facts" of a person: the preview of what the research would verify (or "Verify first"). */
@@ -96,7 +96,7 @@ export function registerSatelliteResearchActions(ui: SatResearchMainDeps): void 
         read: readCardSignalArgs,
         run: (a) => {
             const personId = a.personId as PersonId;
-            if (a.signal === 'waiting-list') ui.showPersonWaiting(ui.personWaitingItems(personId));
+            if (a.signal === 'waiting-list') ui.showPersonWaitingItems(personId, ui.personWaitingItems(personId));
             else if (a.signal === 'story-compare') {
                 if (!ui.openWaitingStoryCompare(personId)) ui.showResearchWaiting();
             } else ui.openCardSignal(personId, a.signal);

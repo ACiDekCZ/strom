@@ -763,7 +763,7 @@ export const contextMenuMethods = uiModule({
             case 'signal-waiting-list':
                 // Touch: the person's items in Waiting for you, lit (each answered from its row).
                 this.hideContextMenu();
-                if (!this.cardSignalInMain(personId, 'waiting-list')) this.showPersonWaiting(this.personWaitingItems(personId));
+                if (!this.cardSignalInMain(personId, 'waiting-list')) this.showPersonWaitingItems(personId, this.personWaitingItems(personId));
                 break;
             case 'signal-story-compare':
                 // Nothing to compare here: "Awaiting action" (the main window's in a window of its own).

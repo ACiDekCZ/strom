@@ -154,9 +154,11 @@ export const cardSignalsUiMethods = uiModule({
 
     /**
      * The card's ! and the menu's "Answer · N waiting" do what they say: a
-     * story's new version opens its comparison; one item opens its answer as
-     * its row's button does; more items (or one nothing answers here) open the
-     * panel at the person's items, lit — then with the line why not. Never
+     * story's new version opens its comparison; one item answered in the app
+     * opens its answer as its row's button does; one answered only in the
+     * research's terminal, or more items, show the person's items first
+     * (`showPersonWaitingItems`, 1208) — the terminal opens only by a row's
+     * own button; one nothing answers here is lit with the line why. Never
      * nothing: with no item known the panel says how things are.
      */
     answerPersonWaiting(personId: PersonId): void {
@@ -164,12 +166,13 @@ export const cardSignalsUiMethods = uiModule({
         if (this.cardSignalInMain(personId, 'waiting')) return;
         if (this.openWaitingStoryCompare(personId)) return;
         const items = this.personWaitingItems(personId);
-        const runs = items.map(w => this.waitingAnswerAction(w));
-        if (items.length === 1 && runs[0]) {
-            runs[0]();
+        const answers = items.map(w => this.waitingAnswerAction(w));
+        const one = items.length === 1 ? answers[0] : null;
+        if (one && !one.terminal) {
+            one.go();
             return;
         }
-        this.showPersonWaiting(items, items.length > 0 && runs.every(r => !r));
+        this.showPersonWaitingItems(personId, items, items.length > 0 && answers.every(a => !a));
     },
 
     /**

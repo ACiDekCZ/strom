@@ -102,6 +102,12 @@ function onEscape(run: () => void): () => void {
  * fix's own states (loading, preview, writing) are kept here too, by
  * `openWaitingAuditFix` (its preview replaces the row's actions).
  */
+/** What the card's ! does at one waiting item (`waitingAnswerAction`): its action, and whether it opens the research's terminal. */
+export interface WaitingAnswer {
+    go: () => void;
+    terminal: boolean;
+}
+
 export interface AuditUiState {
     /**
      * `keeping`/`kept`: Leave as is written / done; `loading`: the fix's
@@ -544,24 +550,26 @@ export const waitingTaskMethods = uiModule({
      * What "Answer" does at one waiting item, as its row's button in the
      * panel does: a task with images, a website or a check by its main action
      * (while following), a question about a place in the Places window, else
-     * the task in the research by its link. Null: nothing answers it here.
+     * the task in the research by its link. `terminal`: it opens the
+     * research's terminal (a research link), so the card's ! shows the item
+     * first (1208). Null: nothing answers it here.
      */
-    waitingAnswerAction(w: LiveWaiting): (() => void) | null {
+    waitingAnswerAction(w: LiveWaiting): WaitingAnswer | null {
         const s = liveSession();
         const proposal = this.waitingProposalButton(s, w, 'live-waiting-answer');
-        if (proposal) return () => proposal.click();
+        if (proposal) return { go: () => proposal.click(), terminal: false };
         if (s && !s.ended) {
             const phone = isPhone();
             const views = waitingActions(w, { writes: this.liveWaitingWrites(s), links: !phone && this.researchLinkAvailable('task'), phone });
             if (views) {
                 const action = views[0] ? this.panelWaitingAction(s, w, views[0]) : null;
-                return action ? () => action.click() : null;
+                return action ? { go: () => action.click(), terminal: action.classList.contains('is-terminal') } : null;
             }
         }
-        if (w.kind === 'place' && this.waitingPlacesAccess().canAnswer) return () => this.showWaitingPlaces(w.place ?? w.id);
+        if (w.kind === 'place' && this.waitingPlacesAccess().canAnswer) return { go: () => this.showWaitingPlaces(w.place ?? w.id), terminal: false };
         // A file of a book's inbox set aside: decided in the overview's row.
-        if (w.kind === 'aside') return s && !s.ended && this.canExpandLivePanel() ? () => this.showOverviewWaitingItem(w.id) : null;
-        if (this.canAnswerResearchWaiting(w)) return () => this.answerResearchTask(w);
+        if (w.kind === 'aside') return s && !s.ended && this.canExpandLivePanel() ? { go: () => this.showOverviewWaitingItem(w.id), terminal: false } : null;
+        if (this.canAnswerResearchWaiting(w)) return { go: () => this.answerResearchTask(w), terminal: !this.researchTaskAnswersInApp(w) };
         return null;
     },
 

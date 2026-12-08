@@ -139,6 +139,7 @@ import { currentAppBrowser, appBrowserName } from '../research-transfer.js';
 import { localNetworkStatus } from '../local-network.js';
 import { pendingAdopt } from './pending-adopt.js';
 import { shownName, shownNameOrEmpty, fitNameHtml } from '../person-name.js';
+import { researchPersonRef } from '../verify.js';
 import { bindSectionMenu, keepSectionControlFocus, sectionClickSwallowed, sectionMovedNow } from './live-section-edit-ui.js';
 import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askWhileBusy, statusBusyOf } from '../bridge-ask.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, TREE_GED_TIMEOUT_MS, type TreeReplyHeads } from '../research-tree-file.js';
@@ -3817,6 +3818,31 @@ export const researchUiMethods = uiModule({
         this.openResearchWaiting();
     },
 
+    /**
+     * One person's waiting items where they can be read before anything opens (the card's !, the person menu,
+     * the phone's bubble, a satellite's; 1208): while following the tree on screen, the overview's Awaiting
+     * action — one item at it (lit, its detail open with its whole text, in view), more narrowed to the person
+     * ("Person: … ✕", spec 150 K2.3) and lit; the research's terminal only by a row's own button. Not following
+     * (or a person without their research record): the panel lit as before (`showPersonWaiting`).
+     */
+    showPersonWaitingItems(personId: PersonId, items: readonly LiveWaiting[], why = false): void {
+        const treeId = DataManager.getCurrentTreeId();
+        const s = live && !live.ended && live.treeId === treeId ? live : null;
+        const person = DataManager.getPerson(personId);
+        const ref = researchPersonRef(person?.refn);
+        if (!treeId || !s || !person || items.length === 0 || DataManager.isBrowse() || (items.length > 1 && !ref)) {
+            this.showPersonWaiting(items, why);
+            return;
+        }
+        waitingFocus = { treeId, ids: new Set(items.map(w => w.id)), why };
+        if (items.length === 1) {
+            this.showOverviewWaitingItem(items[0].id);
+            return;
+        }
+        this.openWaitingScope({ kind: 'person', ref: ref!, name: shownName(person) });
+        document.querySelector<HTMLElement>('#research-overview .research-overview__waiting-item.is-person-focus')?.scrollIntoView({ block: 'nearest' });
+    },
+
     /** The panel open at "Waiting for you": at the lit person's first row, else at the heading. */
     openResearchWaiting(): void {
         const treeId = DataManager.getCurrentTreeId();
@@ -4191,6 +4217,15 @@ export const researchUiMethods = uiModule({
         const task = researchTaskRef(w.id);
         const url = (task ? this.activeResearchLink('task', { task }) : null) ?? this.activeResearchLink('open');
         if (url) this.launchResearchLink(url);
+    },
+
+    /**
+     * "Answer (research)" at this item stays in the app (1208): a send's question in the overview's row, a house's
+     * story on its page; everything else goes by a research link to its terminal.
+     */
+    researchTaskAnswersInApp(w: LiveWaiting): boolean {
+        if (w.kind === 'import') return true;
+        return w.kind === 'houseStory' && !!w.house && !!this.treeHouseOf(w.house);
     },
 
     /** "Answer (research)" can be offered at this waiting item (a link the research takes leads there). */
@@ -5676,7 +5711,8 @@ export const researchUiMethods = uiModule({
                 // A hypothesis: decided in its card (or in the overview's row), "More ›" leads there.
                 const personId = this.waitingHypothesisPerson(w);
                 if (personId) li.appendChild(this.waitingHypothesisMoreEl(w.id, personId, 'panel'));
-            } else if (answerable && this.canAnswerResearchWaiting(w)) {
+            } else if ((answerable || waitingFocusIds().has(w.id)) && this.canAnswerResearchWaiting(w)) {
+                // Not following, the rows the card's ! lit (1208): the research at the task, only by this button.
                 const answer = setResearchActionLabel(el('button', 'live-waiting-answer'), r.answer, researchLinkMark('task'));
                 answer.type = 'button';
                 answer.onclick = () => this.answerResearchTask(w);

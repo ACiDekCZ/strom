@@ -3,12 +3,14 @@ import { openApp, card } from './helpers.js';
 
 /**
  * The card's ! ("Awaiting action … Click: answer") and the person menu's
- * "Answer · N waiting" do what they say (1109): one item opens its answer as
- * its row's Answer does (the task in the research by its link); two or more
- * open the panel at the person's items, first and lit; an item nothing
- * answers here gets its row lit with the line why — never nothing. With the
- * panel closed and open, by mouse and by touch, without following and while
- * following. Invented data only.
+ * "Answer · N waiting" do what they say (1109, 1208): one item answered in the
+ * app opens its answer; one answered only in the research's terminal is shown
+ * first — the panel lit at it, or while following the overview at it with its
+ * whole text — and the terminal opens only by its row's button with the
+ * terminal mark; two or more open at the person's items, lit (while following
+ * narrowed by "Person: … ✕"); an item nothing answers here gets its row lit
+ * with the line why — never nothing. By mouse and by touch, without following
+ * and while following. Invented data only.
  */
 
 const UUID = '3f2c9a10-7b1e-4c55-9d2a-0e8f6b4a1c77';
@@ -33,7 +35,7 @@ const GED = [
  */
 const WAITING = [
     ...Array.from({ length: 6 }, (_, i) => ({ id: `T000${i + 1}`, what: `Josefův úkol ${i + 1}`, person: 'P0001' })),
-    { id: 'T0007', what: 'Uložte snímek oddací matriky', person: 'P0013' },
+    { id: 'T0007', what: 'Uložte snímek oddací matriky', person: 'P0013', on: 'Oddací list z domácích dokladů' },
     { id: 'T0008', what: 'Potvrďte otce Jana', person: 'P0012' },
     { id: 'T0009', what: 'Opište zápis o křtu Jana', person: 'P0012' },
 ];
@@ -86,27 +88,37 @@ async function expectJanLit(page: Page): Promise<void> {
 }
 
 test.describe('the card\'s ! answers (1109)', () => {
-    test('mouse, not following: one item opens its answer in the research, with the panel closed and open; two light the person\'s rows', async ({ page }) => {
+    test('mouse, not following: one item answered in the terminal is shown first, its row opens the terminal; two light the person\'s rows', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await idle(page, LINKS);
         await expect(panel(page)).toHaveCount(0);
 
-        // Eva: one task — the research at that task, nothing else opens.
+        // Eva: one task the research answers in its terminal — the panel at it, lit, in view; nothing launched (1208).
         await card(page, 'Eva').locator('.card-signal').click();
-        await expect.poll(() => launched(page)).toEqual([expect.stringMatching(/:\/\/task\?tree=.*task=T0007/)]);
+        await expect(panel(page)).toBeVisible();
+        await expect(lit(page)).toHaveCount(1);
+        await expect(lit(page)).toHaveAttribute('data-waiting-id', 'T0007');
+        await expect(lit(page)).toContainText('Uložte snímek oddací matriky');
+        await expect(lit(page)).toBeInViewport();
         await expect(page.locator('.context-menu')).toHaveCount(0);
+        expect(await launched(page)).toEqual([]);
+
+        // The terminal only by the row's own Answer, which carries the terminal mark.
+        const answer = lit(page).locator('.live-waiting-answer');
+        await expect(answer.locator('.research-open-mark')).toHaveCount(1);
+        await answer.click();
+        await expect.poll(() => launched(page)).toEqual([expect.stringMatching(/:\/\/task\?tree=.*task=T0007/)]);
 
         // Jan: two — the panel at them, first and lit, even though Josef's five came before.
         await card(page, 'Jan').locator('.card-signal').click();
         await expectJanLit(page);
         expect(await launched(page)).toHaveLength(1);
 
-        // With the panel open, Eva's ! still answers (a second after the first: a start of the same link within
-        // a second is a double activation, nothing handed over again).
-        await page.waitForTimeout(1100);
+        // With the panel open, Eva's ! lights her row again, never the terminal.
         await card(page, 'Eva').locator('.card-signal').click();
-        await expect.poll(async () => (await launched(page)).length).toBe(2);
-        expect((await launched(page))[1]).toMatch(/task=T0007/);
+        await expect(lit(page)).toHaveCount(1);
+        await expect(lit(page)).toHaveAttribute('data-waiting-id', 'T0007');
+        expect(await launched(page)).toHaveLength(1);
 
         // The research menu's "Waiting for you" (everyone): the research's own order again, nothing lit.
         await page.evaluate(() => window.Strom.UI.showResearchWaiting());
@@ -126,7 +138,9 @@ test.describe('the card\'s ! answers (1109)', () => {
         await card(page, 'Eva').locator('.name').click();
         await expect(item).toHaveText(/Answer · 1 waiting/);
         await item.click();
-        await expect.poll(() => launched(page)).toEqual([expect.stringMatching(/task=T0007/)]);
+        await expect(lit(page)).toHaveCount(1);
+        await expect(lit(page)).toHaveAttribute('data-waiting-id', 'T0007');
+        expect(await launched(page)).toEqual([]);
     });
 
     test('mouse, the research not taking its links here: the item\'s row lit with why it cannot be answered here, never nothing', async ({ page }) => {
@@ -194,21 +208,35 @@ test.describe('the card\'s ! answers (1109)', () => {
         await catchLinks(page);
     }
 
-    test('following: one item answers, two are lit in the open panel and in a folded one it unfolds', async ({ page }) => {
+    test('following: one item answered in the terminal opens the overview at it, whole; two narrow it to the person (1208)', async ({ page }) => {
         await follow(page);
+        const ov = page.locator('#research-overview');
         await card(page, 'Eva').locator('.card-signal').click();
+        await expect(ov).toBeVisible();
+        const eva = ov.locator('.research-overview__waiting-item[data-id="T0007"]');
+        await expect(eva).toHaveClass(/is-person-focus/);
+        await expect(eva).toBeInViewport();
+        await expect(eva).toContainText('Uložte snímek oddací matriky');
+        await expect(eva.locator('.research-overview__waiting-on')).toHaveText('Oddací list z domácích dokladů');
+        expect(await launched(page)).toEqual([]);
+        // The terminal only by the item's own button with the terminal mark.
+        const toTerminal = eva.locator('button:has(.research-open-mark)');
+        await expect(toTerminal.first()).toBeVisible();
+        await toTerminal.first().click();
         await expect.poll(() => launched(page)).toEqual([expect.stringMatching(/task=T0007/)]);
 
+        // Jan: two — "Person: Jan Fíšek ✕" over his two items, both lit; nothing launched.
         await card(page, 'Jan').locator('.card-signal').click();
-        await expectJanLit(page);
+        await expect(ov.locator('.research-overview__scope-chip')).toHaveText('Person: Jan Fíšek✕');
+        const rows = ov.locator('.research-overview__waiting-item');
+        await expect(rows).toHaveCount(2);
+        await expect(ov.locator('.research-overview__waiting-item.is-person-focus')).toHaveCount(2);
+        await expect(rows.first()).toBeInViewport();
+        expect(await launched(page)).toHaveLength(1);
 
-        // The panel folded: the ! unfolds it at Jan's items.
-        await page.locator('#live-panel .live-panel-toggle').click();
-        await expect(panel(page)).toHaveClass(/collapsed/);
-        await expect(lit(page)).toHaveCount(0);
-        await card(page, 'Jan').locator('.card-signal').click();
-        await expect(panel(page)).not.toHaveClass(/collapsed/);
-        await expectJanLit(page);
+        // The scope's ✕: everything again.
+        await ov.locator('.research-overview__scope-chip').click();
+        await expect(rows).toHaveCount(WAITING.length);
     });
 
     test('everyone a task is about (spec 150 K2.2, K2.3): the ! and Answer · N count persons once; the person page leads to their items', async ({ page }) => {
@@ -241,11 +269,12 @@ test.describe('the card\'s ! answers (1109)', () => {
         expect(await launched(page)).toEqual([]);
     });
 
-    test('following on a phone: the panel is a strip, so the overview opens at the person\'s items, lit', async ({ page }) => {
+    test('following on a phone: the panel is a strip, so the overview opens at the person\'s items, narrowed and lit', async ({ page }) => {
         await follow(page, { width: 390, height: 844 });
         await card(page, 'Jan').locator('.card-signal').click();
         const ov = page.locator('#research-overview');
         await expect(ov).toBeVisible();
+        await expect(ov.locator('.research-overview__scope-chip')).toHaveText('Person: Jan Fíšek✕');
         const rows = ov.locator('.research-overview__waiting-item.is-person-focus');
         await expect(rows).toHaveCount(2);
         await expect(rows.first()).toBeInViewport();
