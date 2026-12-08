@@ -36,7 +36,7 @@ import { HypothesisPick, hypothesisPickable } from '../research-hypothesis-pick.
 import { formatLiveClock } from '../live-time.js';
 import { PhoneSummary } from '../phone.js';
 import { localNetworkDenied } from '../local-network.js';
-import { BRIDGE_ANSWER_MS, askOnce, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
+import { BRIDGE_ANSWER_MS, BridgeStatusBusy, askOnce, statusBusyOf, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
 import { completeStatus, statusAskUrl } from '../status-parts.js';
 import { currentAppBrowser } from '../research-transfer.js';
 import { isTreeStale } from '../tab-sync.js';
@@ -223,6 +223,11 @@ interface BridgeRuntime {
     blocked: boolean;
     /** It answered 503 (busy): asked again from this time (ms), sooner than a bridge that is down. */
     busyUntil?: number;
+    /**
+     * It said 503 `research.busy` before any state of it was known in this page: it runs but
+     * is still working its state out ("busy", never "not running" nor the way to start it).
+     */
+    busy?: boolean;
     /** Since when it does not answer (ms; 0 = it answers). */
     downSince: number;
     /**
@@ -497,6 +502,11 @@ export function researchStatusNow(researchId: string): LiveStatus | null {
 
 /** How fresh a failed ask must be to call the bridge down (waiting buttons §3.1). */
 const BRIDGE_DOWN_FRESH_MS = 30_000;
+
+/** How a research not reached is named on its marks: busy working its state out, else not running. */
+function bridgeDownWord(researchId: string): string {
+    return runtime.get(researchId)?.busy ? strings.sync.stateBusy : strings.sync.stateBridgeDown;
+}
 
 /**
  * The research's bridge is down for sure: its last ask, less than 30 s ago, got no answer (not a slow or stuck
@@ -1258,6 +1268,7 @@ export const researchSyncMethods = uiModule({
         const rt = runtime.get(researchId);
         if (!rt || rt.up) return null;
         const s = strings.sync;
+        if (rt.busy) return { title: s.stateBusy, sub: s.busySub, warn: false };
         if (rt.why === 'hung') return { title: s.stateNotResponding, sub: s.notRespondingSub, warn: true };
         if (rt.why === 'refused') return { title: s.stateAddressRefused, sub: s.addressRefusedSub, warn: true };
         if (rt.why === 'denied') return { title: s.stateBlocked, sub: blockedSub(), warn: true };
@@ -1400,6 +1411,7 @@ export const researchSyncMethods = uiModule({
             let status: LiveStatus | null = null;
             let blocked = false;
             let busyFor = 0;
+            let busy: BridgeStatusBusy | null = null;
             let why: BridgeRuntime['why'] = '';
             let timedOut = false;
             let deviceActions: unknown;
@@ -1415,11 +1427,16 @@ export const researchSyncMethods = uiModule({
                     status = sanitizeLiveStatus(await completeStatus(url, json, readStatusPart));
                 }
                 // Busy (starting up, a long write): ask again after the time it names.
-                else if (res.status === 503) busyFor = retryAfterMs(res.headers.get('Retry-After'));
+                else if (res.status === 503) {
+                    busy = await statusBusyOf(res);
+                    busyFor = busy?.retryMs ?? retryAfterMs(res.headers.get('Retry-After'));
+                }
                 // Something answers there, but not to this address (an old token, another tree's bridge).
                 else if (res.status === 401 || res.status === 403 || res.status === 404) why = 'refused';
             } catch (err) {
-                blocked = err instanceof TypeError;
+                // A part of the status said research.busy (/status/<part>): busy as the status itself.
+                if (err instanceof BridgeStatusBusy) { busy = err; busyFor = err.retryMs; }
+                else blocked = err instanceof TypeError;
                 // No answer in time: slow, or stuck once it happens a few times in a row (B5 of the rc.22 round).
                 if ((err as { name?: string })?.name === 'AbortError' || (err as { name?: string })?.name === 'TimeoutError') timedOut = true;
                 // Refused by the browser itself: never said as "not running" (F4 of the Windows round).
@@ -1430,6 +1447,15 @@ export const researchSyncMethods = uiModule({
             const prev = runtime.get(researchId);
             // Slow, not stuck: what it said last stands (nothing is called off, no "strom live stop").
             if (tally.keepLast) return prev?.up ? prev.status : null;
+            // Busy working its state out (503 research.busy): it runs. What it said last stands, as with
+            // a slow answer; asked again after its Retry-After. Nothing known yet: "busy", not "not running".
+            if (busy && !status) {
+                const until = Date.now() + busyFor;
+                if (prev?.up) { prev.busyUntil = until; return prev.status; }
+                runtime.set(researchId, { up: false, checkedAt: Date.now(), status: null, blocked: false,
+                    downSince: prev?.downSince || Date.now(), busyUntil: until, busy: true, why: '' });
+                return null;
+            }
             if (tally.hung) why = 'hung';
             // An address of another research (the port went to another tree's bridge): not ours.
             if (status && status.treeId !== researchId) { status = null; why = 'refused'; }
@@ -3745,7 +3771,9 @@ export const researchSyncMethods = uiModule({
             waitThenLoad: () => ({ tone: 'neutral', title: s.stateSent(when(state.sent?.at), state.sent?.changes ?? null),
                 sub: s.waitThenLoadSub, actions: [{ action: 'cancelLoad', label: s.cancelLoad, asLink: true }] }),
             // Stuck or blocked by the browser: the way out first, starting the research always beside it (never neither).
-            bridgeDown: () => rt?.why === 'hung'
+            bridgeDown: () => rt?.busy
+                ? { tone: 'quiet', title: s.stateBusy, sub: s.busySub }
+                : rt?.why === 'hung'
                 ? { tone: 'warn', title: s.stateNotResponding, sub: s.notRespondingSub, actions: start.map(a => ({ ...a, asLink: true })) }
                 : rt?.why === 'denied'
                     ? { tone: 'warn', title: s.stateBlocked, sub: blockedSub(), actions: [{ action: 'allowHow', label: s.allowHow }, ...start.map(a => ({ ...a, asLink: true }))] }
@@ -3801,6 +3829,14 @@ export const researchSyncMethods = uiModule({
         if (connNote && !['bridgeDown', 'unsentBridgeDown', 'autoBridgeDown', 'writtenConflicts', 'rejected', 'safari', 'stale'].includes(state.kind)) {
             b.sub = [b.sub, `${connNote.title}.`, connNote.sub].filter(Boolean).join(' ');
             if (connNote.warn) b.tone = 'warn';
+        }
+        // The bridge there but busy working its state out: no "not running", no way to start it.
+        if (rt && !rt.up && rt.busy && ['unsentBridgeDown', 'autoBridgeDown'].includes(state.kind)) {
+            b.tone = 'quiet';
+            b.title = s.stateBusy;
+            b.note = undefined;
+            b.sub = [b.sub, s.busySub].filter(Boolean).join(' ');
+            b.actions = [];
         }
         // The bridge there but stuck, or answering not to this app: said as such whatever waits (B4, B5).
         if (rt && !rt.up && (rt.why === 'hung' || rt.why === 'refused' || rt.why === 'denied') && ['unsentBridgeDown', 'autoBridgeDown'].includes(state.kind)) {
@@ -4384,7 +4420,7 @@ export const researchSyncMethods = uiModule({
             if (researchSendMode(link) === 'off') {
                 if (quietMarkOff) { hide(); return; }
                 const down = kind === 'bridgeDown';
-                const label = down ? s.stateBridgeDown : s.sendOffLine;
+                const label = down ? bridgeDownWord(ctx.link.id) : s.sendOffLine;
                 set('is-send', `<button type="button" class="research-sync-mark" id="research-sync-mark" data-look="${down ? 'ghost' : 'off'}"`
                     + ` title="${esc(label)}" aria-label="${esc(label)}" onclick="${call('openResearchSyncMenu')}">`
                     + `<span class="research-sync-mark-${down ? 'ghost' : 'dot'}" aria-hidden="true"></span></button>`);
@@ -4398,8 +4434,9 @@ export const researchSyncMethods = uiModule({
                 // Changes waiting for a research that is not running: their number stays in sight beside the mark (audit 017 a-D6).
                 const waiting = kind === 'unsentBridgeDown' ? this.researchRestingWaitingCount() : 0;
                 const lwm = researchAutoState(ctx.treeId).lastWritten;
-                const label = waiting ? `${s.stateBridgeDown} · ${s.waitingN(waiting)}`
-                    : down ? (lwm ? s.markBridgeDown(when(lwm.at)) : s.stateBridgeDown) : lwm ? s.writtenAt(when(lwm.at)) : s.stateInSync;
+                const downWord = bridgeDownWord(ctx.link.id);
+                const label = waiting ? `${downWord} · ${s.waitingN(waiting)}`
+                    : down ? (lwm && !runtime.get(ctx.link.id)?.busy ? s.markBridgeDown(when(lwm.at)) : downWord) : lwm ? s.writtenAt(when(lwm.at)) : s.stateInSync;
                 set('is-send is-reserved', `<button type="button" class="research-sync-mark research-sync-mark--reserved${waiting ? ' research-sync-mark--count' : ''}" id="research-sync-mark" data-look="${down ? 'ghost' : 'dot'}"`
                     + ` title="${esc(label)}" aria-label="${esc(label)}" onclick="${call('openResearchSyncMenu')}">`
                     + `<span class="research-sync-mark-${down ? 'ghost' : 'dot'}" aria-hidden="true"></span>${markCount(waiting)}</button>`
@@ -4442,7 +4479,7 @@ export const researchSyncMethods = uiModule({
             look = known ? 'ghost' : 'ring';
             count = this.researchRestingWaitingCount();
             const waiting = count ? s.waitingN(count) : s.stateUnsentShort;
-            label = known ? `${s.stateBridgeDown} · ${waiting}` : waiting;
+            label = known ? `${bridgeDownWord(ctx.link.id)} · ${waiting}` : waiting;
         } else if (kind === 'autoWaiting') {
             look = 'ring';
             label = s.markWaiting(this.researchAutoDueClock(ctx.treeId));
@@ -4451,7 +4488,7 @@ export const researchSyncMethods = uiModule({
             label = s.markPending(when(state.sent?.at));
         } else if (kind === 'bridgeDown' || kind === 'autoBridgeDown') {
             look = 'ghost';
-            label = lw ? s.markBridgeDown(when(lw.at)) : s.stateBridgeDown;
+            label = lw && !runtime.get(ctx.link.id)?.busy ? s.markBridgeDown(when(lw.at)) : bridgeDownWord(ctx.link.id);
         } else if (kind === 'notTaken') {
             look = 'dot';
             label = s.stateUnsent;

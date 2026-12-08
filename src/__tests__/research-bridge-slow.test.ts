@@ -8,7 +8,8 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { BRIDGE_ANSWER_MS, HUNG_AFTER_TIMEOUTS, askOnce, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
+import { BRIDGE_ANSWER_MS, BridgeStatusBusy, HUNG_AFTER_TIMEOUTS, askOnce, statusBusyOf, tallyBridgeAsk, waitAtMost } from '../bridge-ask.js';
+import { strings } from '../strings.js';
 
 const TREE = '0b4c7a52-1c1f-4d7e-9a53-2f4a3c1e8b10';
 const BRIDGE = 'http://127.0.0.1:5997/0123456789abcdef0123456789abcdef';
@@ -17,7 +18,7 @@ type Answer = { up: boolean; why: string; busy: boolean; at: number; status: { h
 type Ui = {
     askResearchBridge(researchId: string, timeout: number): Promise<{ head?: string } | null>;
     researchBridgeAnswer(researchId: string): Answer;
-    researchConnectionNote(researchId: string): { title: string } | null;
+    researchConnectionNote(researchId: string): { title: string; sub: string } | null;
     researchBridgeMoved(researchId: string): void;
 };
 
@@ -69,7 +70,7 @@ describe('askResearchBridge: slow is not stuck', () => {
     let methods: Record<string, unknown>;
     let store: Map<string, string>;
     /** How the fake bridge answers the next asks: in ms with a head, never, refused, or a code. */
-    let mode: { kind: 'answer'; ms: number; head: string } | { kind: 'hang' } | { kind: 'refused' } | { kind: 'code'; code: number };
+    let mode: { kind: 'answer'; ms: number; head: string } | { kind: 'hang' } | { kind: 'refused' } | { kind: 'code'; code: number } | { kind: 'busy' };
     let asks: number;
 
     beforeAll(async () => {
@@ -98,7 +99,11 @@ describe('askResearchBridge: slow is not stuck', () => {
                 const abort = (): void => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
                 init.signal?.addEventListener('abort', abort);
                 if (m.kind === 'hang') return;
-                const body = m.kind === 'code'
+                const body = m.kind === 'busy'
+                    // research 1.42: /status not made within 13 s (the first after its start).
+                    ? new Response(JSON.stringify({ error: "the research's state is being worked out", code: 'research.busy', retry: 5 }),
+                        { status: 503, headers: { 'Retry-After': '5', 'content-type': 'application/json' } })
+                    : m.kind === 'code'
                     ? new Response(JSON.stringify({ error: 'x' }), { status: m.code, headers: { 'Retry-After': '5' } })
                     : new Response(JSON.stringify({ tree: { id: TREE, name: 'Fíškovi' }, head: m.head, links: ['open'] }),
                         { status: 200, headers: { 'content-type': 'application/json' } });
@@ -200,5 +205,67 @@ describe('askResearchBridge: slow is not stuck', () => {
         mode = { kind: 'code', code: 503 };
         expect(await ask(u, 3000, 10)).toBeNull();
         expect(u.researchBridgeAnswer(TREE)).toMatchObject({ up: false, busy: true });
+    });
+
+    describe('503 research.busy (the status not made in time): busy, not "not running" (3.37.1)', () => {
+        it('after a known state: that state and "up" stay, nothing is said about the connection', async () => {
+            const u = ui();
+            expect((await ask(u, 3000, 10))?.head).toBe('a1');
+            mode = { kind: 'busy' };
+            expect((await ask(u, 3000, 10))?.head).toBe('a1');
+            expect(u.researchBridgeAnswer(TREE)).toMatchObject({ up: true, why: '' });
+            expect(u.researchBridgeAnswer(TREE)?.status?.head).toBe('a1');
+            expect(u.researchConnectionNote(TREE)).toBeNull();
+        });
+
+        it('with nothing known yet: "busy", never "not running" nor the terminal command', async () => {
+            const u = ui();
+            mode = { kind: 'busy' };
+            expect(await ask(u, 3000, 10)).toBeNull();
+            const note = u.researchConnectionNote(TREE);
+            expect(note?.title).toBe(strings.sync.stateBusy);
+            expect(note?.title).not.toBe(strings.sync.stateBridgeDown);
+            expect(note?.sub).not.toContain('strom app --live');
+            // Its first state then taken in as any.
+            mode = { kind: 'answer', ms: 0, head: 'b2' };
+            expect((await ask(u, 3000, 10))?.head).toBe('b2');
+            expect(u.researchConnectionNote(TREE)).toBeNull();
+        });
+
+        it('three and more busy answers in a row are not "not responding", nor with slow asks between them', async () => {
+            const u = ui();
+            await ask(u, 3000, 10);
+            mode = { kind: 'busy' };
+            for (let i = 0; i < HUNG_AFTER_TIMEOUTS + 1; i++) await ask(u, 3000, 10);
+            expect(u.researchBridgeAnswer(TREE)).toMatchObject({ up: true, why: '' });
+            for (let i = 0; i < 3; i++) {
+                mode = { kind: 'hang' };
+                await ask(u, 3000, BRIDGE_ANSWER_MS + 10);
+                mode = { kind: 'busy' };
+                await ask(u, 3000, 10);
+            }
+            expect(u.researchBridgeAnswer(TREE)).toMatchObject({ up: true, why: '' });
+        });
+
+        it('another 503 (no research.busy) stays as it was: not up, "not running"', async () => {
+            const u = ui();
+            mode = { kind: 'code', code: 503 };
+            expect(await ask(u, 3000, 10)).toBeNull();
+            expect(u.researchBridgeAnswer(TREE)).toMatchObject({ up: false, busy: true });
+            expect(u.researchConnectionNote(TREE)?.title).toBe(strings.sync.stateBridgeDown);
+        });
+    });
+});
+
+describe('statusBusyOf: which answers are research.busy', () => {
+    it('503 with the code: its Retry-After (else the body\'s retry); any other answer: none', async () => {
+        const busy = (headers: Record<string, string>, body: unknown): Response =>
+            new Response(JSON.stringify(body), { status: 503, headers });
+        expect((await statusBusyOf(busy({ 'Retry-After': '7' }, { code: 'research.busy', retry: 5 })))?.retryMs).toBe(7000);
+        expect((await statusBusyOf(busy({}, { code: 'research.busy', retry: 3 })))?.retryMs).toBe(3000);
+        expect(await statusBusyOf(busy({ 'Retry-After': '7' }, { code: 'live.failed' }))).toBeNull();
+        expect(await statusBusyOf(new Response('busy', { status: 503 }))).toBeNull();
+        expect(await statusBusyOf(new Response(JSON.stringify({ code: 'research.busy' }), { status: 404 }))).toBeNull();
+        expect(await statusBusyOf(busy({}, { code: 'research.busy' }))).toBeInstanceOf(BridgeStatusBusy);
     });
 });

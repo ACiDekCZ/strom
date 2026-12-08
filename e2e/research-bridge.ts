@@ -196,6 +196,8 @@ export interface FakeBridge {
     statusOpenMax?: number;
     /** `/status` answers with this code instead (404: an old token). */
     statusCode?: number;
+    /** `/status` answers 503 research.busy with Retry-After (research 1.42: its state not made within 13 s). */
+    statusBusy?: boolean;
     /** `/status.tree.state` (read with `tree.state` in `features`): an archive, a research waiting for its agent. */
     treeState?: 'research' | 'waiting' | 'archive';
     /** A send fails on the way (the connection drops). */
@@ -3464,6 +3466,10 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
                 b.statusOpen--;
             }
             if (b.statusCode) return json(b.statusCode, { error: 'not here' });
+            if (b.statusBusy) {
+                return route.fulfill({ status: 503, headers: { ...cors, 'content-type': 'application/json', 'Retry-After': '5' },
+                    body: JSON.stringify({ error: "the research's state is being worked out: ask again in a while", code: 'research.busy', retry: 5 }) });
+            }
             // The light status: its heavy parts left out, their revs said instead.
             const light = b.features?.includes('status.parts') && url.searchParams.get('parts') === '1';
             (b.statusAsks ??= []).push(url.searchParams.get('parts') === '1' ? 'parts' : 'full');

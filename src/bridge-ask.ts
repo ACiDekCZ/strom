@@ -56,3 +56,38 @@ export async function waitAtMost<T>(p: Promise<T>, ms: number): Promise<{ done: 
         if (timer) clearTimeout(timer);
     }
 }
+
+/**
+ * A 503 `research.busy` of the status (`/status`, `/status/<part>`): the research
+ * runs but has not worked out its state in time (the first ask after its start, a
+ * change of who is at work). Not "not running" and not a strike towards "not
+ * responding": what it said last stands, asked again after its Retry-After.
+ */
+export class BridgeStatusBusy extends Error {
+    constructor(readonly retryMs: number) {
+        super('research.busy');
+        this.name = 'BridgeStatusBusy';
+    }
+}
+
+/** Retry-After (or the body's `retry`) in seconds as ms, between 1 s and 30 s; 5 s when neither says anything usable. */
+function busyRetryMs(header: string | null, retry: unknown): number {
+    for (const v of [header, retry]) {
+        const n = Number(v);
+        if (v !== null && v !== undefined && v !== '' && Number.isFinite(n) && n > 0) return Math.min(30_000, Math.max(1000, n * 1000));
+    }
+    return 5000;
+}
+
+/**
+ * A status answer that says `research.busy` (503 with that code): its BridgeStatusBusy,
+ * null for any other answer (another 503 stays as it was).
+ */
+export async function statusBusyOf(res: Response): Promise<BridgeStatusBusy | null> {
+    if (res.status !== 503) return null;
+    let body: unknown = null;
+    try { body = await res.clone().json(); } catch { /* not JSON: not research.busy */ }
+    const r = body && typeof body === 'object' ? body as { code?: unknown; retry?: unknown } : null;
+    if (r?.code !== 'research.busy') return null;
+    return new BridgeStatusBusy(busyRetryMs(res.headers.get('Retry-After'), r.retry));
+}

@@ -290,6 +290,26 @@ test.describe('the state of the tree and sending straight', () => {
         expect(await items()).toEqual(['T0001', 'T0002']);
     });
 
+    test('a busy bridge (503 research.busy, its state not made yet): the last state stays; nothing known yet: "busy", no way to start it (3.37.1)', async ({ page }) => {
+        await openResearch(page);
+        const bridge = await fakeBridge(page);
+        bridge.statusBusy = true;
+        await poll(page);
+        await openResearchMenu(page);
+        await expect(block(page).locator('.research-sync-title')).toHaveText('The research is busy');
+        await expect(block(page)).not.toContainText('strom app --live');
+        await expect(block(page).locator('[data-action="startResearch"]')).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.closeActionsMenu());
+        bridge.statusBusy = false;
+        await poll(page);
+        bridge.statusBusy = true;
+        for (let i = 0; i < 3; i++) await poll(page);
+        await openResearchMenu(page);
+        await expect(block(page)).toHaveAttribute('data-state', 'inSync');
+        await expect(block(page)).not.toContainText("isn't running");
+        await expect(block(page)).not.toContainText('busy');
+    });
+
     test('a stuck bridge (no answer in time): the way out, and "Start the research" beside it', async ({ page }) => {
         // The time an ask may take runs on the page clock (research-auto-send.spec.ts does the same).
         await page.clock.install();

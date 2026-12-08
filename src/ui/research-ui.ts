@@ -140,7 +140,7 @@ import { localNetworkStatus } from '../local-network.js';
 import { pendingAdopt } from './pending-adopt.js';
 import { shownName, shownNameOrEmpty, fitNameHtml } from '../person-name.js';
 import { bindSectionMenu, keepSectionControlFocus, sectionClickSwallowed, sectionMovedNow } from './live-section-edit-ui.js';
-import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
+import { BRIDGE_ANSWER_MS, statusBusyOf } from '../bridge-ask.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, TREE_GED_TIMEOUT_MS, type TreeReplyHeads } from '../research-tree-file.js';
 import { addHeldImages, findImageRefs, findNamedFileShas, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
@@ -1547,7 +1547,7 @@ export async function fetchWithTimeout(url: string, ms: number, headers?: Record
 /** One heavy part of a light status (`GET <token>/status/<part>`, research 1.26.0). */
 export async function readStatusPart(url: string): Promise<unknown> {
     const res = await fetchWithTimeout(url, BRIDGE_ANSWER_MS);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw await statusBusyOf(res) ?? new Error(`HTTP ${res.status}`);
     return res.json();
 }
 

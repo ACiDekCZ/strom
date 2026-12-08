@@ -454,6 +454,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         unsentNewerSub: 'W badaniu jest też nowsza wersja. Najpierw wymagane jest wysłanie zmian; wczytać ją można w dowolnej chwili później (wcześniej zapisywana jest kopia zapasowa).',
         waitThenLoadSub: 'Po potwierdzeniu w badaniu zostanie wczytana nowa wersja.',
         stateBridgeDown: 'Badanie nie działa',
+        stateBusy: 'Badanie jest zajęte',
+        busySub: 'Ustala swój stan; status pojawi się za chwilę.',
         stateBlocked: 'Przeglądarka nie dopuszcza aplikacji do badania',
         blockedSub: (setting: string) => `Badanie być może działa. W ustawieniach witryny (ikona na lewo od adresu) wymagane jest zezwolenie: ${setting}.`,
         settingApps: '„Aplikacje na urządzeniu” (Apps on device; w starszych wersjach „Dostęp do sieci lokalnej”)',
