@@ -98,6 +98,19 @@ const inFlight = new Map<string, HistoryHideOp>();
 const loadedRev = new Map<string, string>();
 /** Read from the bridge in this page (a research that says no rev is read once per page). */
 const readHere = new Set<string>();
+
+/**
+ * The same history as the copy shown: its rev (when it has one) and its content, the time of the read aside
+ * (`cachedAt` is said only without the bridge, whose going redraws anyway).
+ */
+function sameHistoryPayload(a: HistoryPayload | null | undefined, b: HistoryPayload): boolean {
+    if (!a || (a.rev ?? '') !== (b.rev ?? '')) return false;
+    try {
+        return JSON.stringify({ ...a, cachedAt: '' }) === JSON.stringify({ ...b, cachedAt: '' });
+    } catch {
+        return false;
+    }
+}
 /** A read running; the rev asked meanwhile waits for it. */
 const reading = new Set<string>();
 const readAgain = new Map<string, string | undefined>();
@@ -324,6 +337,7 @@ export const historyMethods = uiModule({
         reading.add(rid);
         try {
             const r = await fetchBridgeHistory(base, rev ? { rev } : {});
+            const failedBefore = readFailed.has(rid);
             if (!r.ok && (r.code === 'timeout' || r.code === 'network')) {
                 readFailed.set(rid, r.code);
                 // §10.3: the manager waiting for its first read says so instead of "Loading…" for ever.
@@ -332,11 +346,14 @@ export const historyMethods = uiModule({
             } else readFailed.delete(rid);
             if (r.ok) {
                 await this.ensureHistoryCache(rid);
+                const same = sameHistoryPayload(cache.get(rid), r.payload);
                 cache.set(rid, r.payload);
                 loadedRev.set(rid, r.payload.rev ?? rev ?? '');
                 readHere.add(rid);
                 await saveHistoryCache(rid, r.payload);
-                this.historyChanged();
+                // A read that brings what is shown already (the fresh read on opening the manager) draws nothing
+                // again: rows replaced under the pointer lose a click (CI flake history-manage-tasks:397, 3.37.0).
+                if (!same || failedBefore) this.historyChanged();
             }
         } finally {
             reading.delete(rid);

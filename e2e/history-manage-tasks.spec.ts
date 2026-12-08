@@ -95,6 +95,28 @@ test.describe('the tasks of history in the manager (spec 171 §3)', () => {
     });
 });
 
+test.describe('a read that brings the same history (CI flake :397, 3.37.0)', () => {
+    test('the rows stay as drawn; a read with a change draws them again', async ({ page }) => {
+        const { history } = await setup(page);
+        await openManager(page);
+        const read = () => page.evaluate(uuid => (window.Strom.UI as unknown as { readBridgeHistory(r: string): Promise<void> }).readBridgeHistory(uuid), UUID);
+        const mark = () => regionRow(page, 'cz-moravia').evaluate((el) => { (el as HTMLElement & { __kept?: boolean }).__kept = true; });
+        const kept = () => regionRow(page, 'cz-moravia').evaluate(el => (el as HTMLElement & { __kept?: boolean }).__kept === true);
+        // The fresh read of the opening done, the row marked; the same history read again: the same row, not a copy.
+        await expect.poll(async () => { await read(); return history.reads; }).toBeGreaterThan(1);
+        await mark();
+        const before = history.reads;
+        await read();
+        expect(history.reads).toBe(before + 1);
+        expect(await kept()).toBe(true);
+        // A changed history (one more event) is drawn.
+        const first = history.payload.events[0] as Record<string, unknown>;
+        history.payload.events = [...history.payload.events, { ...first, id: 'E901', from: 1901 }];
+        await read();
+        await expect.poll(kept).toBe(false);
+    });
+});
+
 test.describe('the ⋯ by the task\'s state (spec 171 §4)', () => {
     test('open, own next, parked, running, cancelled: each its own items', async ({ page }) => {
         await setup(page);
