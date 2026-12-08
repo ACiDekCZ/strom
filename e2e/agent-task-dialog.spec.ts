@@ -9,7 +9,8 @@ import {
  * selection bar behind its gate (greyed while the research is off, missing without `task.instruction` or an
  * agent), the dialog (an empty instruction gives nothing, Esc with text asks first, a refused material marked),
  * the task given (its body, the toast, the tag on the file), the material detail's tasks, a phone (the action
- * in ⋯, the dialog a sheet) and German without a sideways scroll. Invented data.
+ * in ⋯, the dialog a sheet), German without a sideways scroll and the tile's tag with its state whole in every
+ * language and width (3.37.0 note N2). Invented data.
  */
 
 const MEDIA_ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true,
@@ -271,6 +272,46 @@ test.describe('Task for the agent in German (spec 173 U4)', () => {
             await page.keyboard.press('Escape');
             const over = await bar(page).evaluate(el => el.scrollWidth - el.clientWidth);
             expect(over).toBeLessThanOrEqual(1);
+            await page.evaluate(() => window.Strom.UI.setLanguage('en' as never));
+        });
+    }
+});
+
+/** Every state a tile's tag says (spec 173 U4 §5): one file each, the last one's changes undone. */
+const TAG_STATES: { state: string; undone?: boolean }[] = [
+    { state: 'open' }, { state: 'doing' }, { state: 'done' }, { state: 'parked' }, { state: 'dropped' }, { state: 'done', undone: true },
+];
+
+test.describe('The task tag on a tile (3.37.0 note N2)', () => {
+    for (const width of [390, 1024, 1440]) {
+        test(`at ${width} in cs, en, de and pl: the tag's words and its state whole, none cut off`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            const files = TAG_STATES.map((t, i) => {
+                const f = materialFile(i + 1, { name: `Hochzeitsfoto_Quellmoser_Talvanen_${1920 + i}.jpg` });
+                f.tasks = [{ id: `T09${10 + i}`, state: t.state, ...(t.undone ? { undone: true } : {}) }];
+                return f;
+            });
+            await setup(page, { files });
+            for (const lang of ['cs', 'en', 'de', 'pl']) {
+                await page.evaluate(l => window.Strom.UI.setLanguage(l as never), lang);
+                await openWindow(page);
+                const tags = win(page).locator('.mw-thumb .mw-task-tag');
+                await expect(tags).toHaveCount(TAG_STATES.length);
+                // The state itself on the tag, not only in its title (a phone has no hover).
+                const waiting = tags.and(page.locator('[data-state="waiting"]'));
+                await expect(waiting).toBeVisible();
+                await expect(waiting).toContainText(lang === 'de' ? 'wartet' : lang === 'pl' ? 'czeka' : lang === 'cs' ? 'čeká' : 'waiting');
+                await expect(tags.last()).toBeVisible();
+                // Measured once the window settles (the poll after opening draws its tiles again).
+                await expect.poll(() => tags.evaluateAll(els => els.flatMap((el) => {
+                    const box = el.getBoundingClientRect();
+                    const words = [...el.querySelectorAll('.mw-task-tag-w')].map(w => w.getBoundingClientRect());
+                    const bad = el.scrollHeight > el.clientHeight + 1 || words.length < 2
+                        || words.some(w => w.right > box.right - 1 || w.left < box.left || w.bottom > box.bottom);
+                    return bad ? [`${el.textContent} (${Math.round(box.width)}×${Math.round(box.height)}, ${words.length})`] : [];
+                })), { message: `${lang} ${width}` }).toEqual([]);
+                await page.evaluate(() => (window.Strom.UI as unknown as { closeMaterials(): void }).closeMaterials());
+            }
             await page.evaluate(() => window.Strom.UI.setLanguage('en' as never));
         });
     }

@@ -38266,9 +38266,11 @@
         .mv-task-acts { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; }
         .mw-thumb .mw-task-tag { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); box-sizing: border-box; padding: 0 5px; border: 1px solid var(--border);
           border-radius: var(--r-tag); background: var(--surface); box-shadow: var(--shadow-sm); font-size: 10.5px; line-height: 16px; color: var(--text);
-          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+        /* The tag's words and its state each whole: a narrow tile wraps between them, the state stays readable (3.37.0 N2). */
+        .mw-task-tag-w { white-space: nowrap; }
         @media (max-width: 640px) {
-          .mw-thumb .mw-task-tag { left: 3px; bottom: 3px; max-width: calc(100% - 6px); font-size: 10px; padding: 0 3px; }
+          .mw-thumb .mw-task-tag { left: 3px; bottom: 3px; max-width: calc(100% - 6px); font-size: 10px; line-height: 13px; padding: 1px 3px; }
           .mdlg-overlay:has(.mdlg--task, .mdlg--changes) { align-items: flex-end; padding: 0; }
           .mdlg--task, .mdlg--changes { width: 100%; max-height: calc(100vh - 24px); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
         }

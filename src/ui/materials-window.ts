@@ -1237,7 +1237,7 @@ export const materialsWindowMethods = uiModule({
      * A file's task for the agent (spec 173 U4 §5): its newest task's state on the tag ("Agent task: done"), the
      * whole state and how many tasks in its title. Also read on a device; null: none (or nothing to read).
      */
-    mwTaskTag(item: MaterialItem): { text: string; title: string; state: string } | null {
+    mwTaskTag(item: MaterialItem): { text: string; title: string; state: string; stateText: string } | null {
         const tasks = item.file?.tasks;
         const last = latestMaterialTask(tasks);
         if (!last || item.tree || !this.agentTaskReadOn()) return null;
@@ -1245,13 +1245,19 @@ export const materialsWindowMethods = uiModule({
         const state = agentTaskTagState(last);
         const whole = s.tag(last.undone ? s.st.undone : s.st[last.state] ?? s.tagSt[state]);
         const n = tasks?.length ?? 0;
-        return { text: s.tag(s.tagSt[state]), title: n > 1 ? `${whole} · ${s.tagMore(n)}` : whole, state };
+        return { text: s.tag(s.tagSt[state]), title: n > 1 ? `${whole} · ${s.tagMore(n)}` : whole, state, stateText: s.tagSt[state] };
     },
 
     /** The task tag's markup: on a tile's preview (`mw-task-tag`), first before the people of a list row. */
     mwTaskTagHtml(item: MaterialItem, cls: string): string {
         const tag = this.mwTaskTag(item);
-        return tag ? `<span class="${cls}" data-tag="task" data-state="${esc(tag.state)}" title="${esc(tag.title)}">${esc(tag.text)}</span>` : '';
+        if (!tag) return '';
+        // The tag's words and the state each whole, so a narrow tile wraps it between them ("Agentenaufgabe:" over
+        // "wartet") instead of cutting the state off (3.37.0 note N2: on a phone only its title said it).
+        const sep = '\u0001';
+        const body = strings.agentTask.tag(sep).split(sep).map(x => x.trim()).flatMap((x, i) => i ? [tag.stateText, x] : [x])
+            .filter(Boolean).map(x => `<span class="mw-task-tag-w">${esc(x)}</span>`).join(' ');
+        return `<span class="${cls}" data-tag="task" data-state="${esc(tag.state)}" title="${esc(tag.title)}">${body}</span>`;
     },
 
     /** A task given or changed here: the files' tags drawn again (the window's items keep the list's records). */
