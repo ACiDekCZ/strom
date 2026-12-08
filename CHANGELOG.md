@@ -2,6 +2,12 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.37.1
+
+*Released 8 December 2026.*
+
+- **Research status**: a research still working out its state after its start or a change of who is at work (Strom Research 1.42 answers "busy") is no longer shown as *The research isn't running* with the terminal command: the last known state stays, and while none is known yet the state reads *The research is busy* until it answers. Opening the app from the research right after its start (`strom app --live`) likewise waits for it with *The research is busy* instead of ending in *Couldn't connect to the research*.
+
 ## 3.37.0
 
 *Released 8 December 2026.*

@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.37.1
+
+*Veröffentlicht am 8. Dezember 2026.*
+
+- **Status der Forschung**: Eine Forschung, die nach dem Start oder einem Wechsel dessen, wer arbeitet, ihren Stand noch ermittelt (Strom Research 1.42 antwortet „beschäftigt“), erscheint nicht mehr als *Die Forschung läuft nicht* mit dem Befehl für das Terminal: Der zuletzt bekannte Status bleibt, und solange noch keiner bekannt ist, lautet er *Die Forschung ist beschäftigt*, bis sie antwortet. Wird die App direkt nach dem Start der Forschung aus ihr geöffnet (`strom app --live`), wartet sie ebenso mit *Die Forschung ist beschäftigt*, statt mit *Verbindung zur Forschung fehlgeschlagen* zu enden.
+
 ## 3.37.0
 
 *Veröffentlicht am 8. Dezember 2026.*

@@ -4,6 +4,12 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.37.1
+
+*Wydano 8 grudnia 2026.*
+
+- **Stan badania**: badanie, które po uruchomieniu lub po zmianie tego, kto pracuje, wciąż ustala swój stan (Strom Research 1.42 odpowiada „zajęte”), nie jest już pokazywane jako *Badanie nie działa* z poleceniem dla terminala: zostaje ostatni znany stan, a dopóki żaden nie jest znany, stan brzmi *Badanie jest zajęte*, aż badanie odpowie. Otwarcie aplikacji z badania zaraz po jego uruchomieniu (`strom app --live`) tak samo czeka na nie z *Badanie jest zajęte*, zamiast kończyć się oknem *Nie udało się połączyć z badaniem*.
+
 ## 3.37.0
 
 *Wydano 8 grudnia 2026.*

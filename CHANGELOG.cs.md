@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.37.1
+
+*Vydáno 8. prosince 2026.*
+
+- **Stav výzkumu**: výzkum, který po spuštění nebo po změně toho, kdo pracuje, ještě zjišťuje svůj stav (Strom Research 1.42 odpoví „zaneprázdněn“), se už neukazuje jako *Výzkum neběží* s příkazem do terminálu: zůstává poslední známý stav, a dokud žádný známý není, stav zní *Výzkum je zaneprázdněný*, než odpoví. Otevření aplikace z výzkumu hned po jeho spuštění (`strom app --live`) na něj stejně počká s *Výzkum je zaneprázdněný*, místo aby skončilo oknem *Výzkum se nepodařilo spojit*.
+
 ## 3.37.0
 
 *Vydáno 8. prosince 2026.*
