@@ -57,6 +57,20 @@ test.describe('pairing on the card', () => {
         expect(await page.evaluate(() => window.Strom.UI.researchConflictDecideMode())).toBe('here');
     });
 
+    test('the code typed as the window shows it, with a space ("503 917"): all of it fits and sends (1209)', async ({ page }) => {
+        const { decide } = await setupConflict(page, { paired: false });
+        await openKnows(page);
+        await side(page, 'user').locator('.prc-choice').check();
+        await cardOf(page).locator('textarea[data-reason]').fill('Kept as in the family bible');
+        await send(page).click();
+        await expect(code(page)).toBeFocused();
+        // Keys one by one, as a person types: a field of six characters cut the last digit off.
+        await code(page).pressSequentially(`${HERE_CODE.slice(0, 3)} ${HERE_CODE.slice(3)}`);
+        await expect(code(page)).toHaveValue(`${HERE_CODE.slice(0, 3)} ${HERE_CODE.slice(3)}`);
+        await code(page).press('Enter');
+        await expect.poll(() => decide.asks).toEqual([{ id: 'X0007', body: { take: 'user', reasoning: 'Kept as in the family bible' } }]);
+    });
+
     test('Cancel ends the pairing, the choice kept; an expired code offers "Try again", which asks for a new one', async ({ page }) => {
         const { bridge } = await setupConflict(page, { paired: false });
         await openKnows(page);

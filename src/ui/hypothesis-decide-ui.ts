@@ -303,7 +303,7 @@ export const hypothesisDecideMethods = uiModule({
                     <div class="prc-pair">
                         <label class="prc-pair-label" for="prc-code-h-${esc(id)}">${esc(k.pairCode)}</label>
                         <input type="text" class="prc-code" id="prc-code-h-${esc(id)}" data-pair-code data-focus="code" inputmode="numeric"
-                            autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" spellcheck="false" aria-label="${esc(k.pairCodeLabel)}"
+                            autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" spellcheck="false" aria-label="${esc(k.pairCodeLabel)}"
                             value="${esc(codeStep.typed ?? '')}"${codeStep.checking ? ' disabled' : ''}${line ? ` aria-describedby="${esc(lineId)}"` : ''}${codeStep.left !== undefined ? ' aria-invalid="true"' : ''}>
                     </div>` : '';
         const big = d.big && d.picked ? (() => {
