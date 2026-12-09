@@ -4,10 +4,11 @@
 
 ## 3.38.0
 
-- **Čeká na vyřízení u karty**: *!* na kartě osoby ukáže, na co u osoby výzkum čeká, nejdřív v aplikaci, než se cokoli otevře: kdykoli přehled výzkumu výzkum ukáže – výzkum je sledovaný, přehled je otevřený nebo výzkum na tomto počítači běží – je *Čeká na vyřízení* v přehledu přímo u položky, zvýrazněné, s celým textem a tím, na co čeká, i v samostatném okně přehledu; jinak se zvýrazní její řádek v panelu výzkumu. Terminál výzkumu otevře až vlastní *Odpovědět* řádku. U osoby s více položkami se přehled zúží na tuto osobu, kliknutí na ✕ zúžení zruší. Stejně funguje nabídka osoby, dotyková obrazovka i telefon.
+- **Čeká na vyřízení u karty**: *!* na kartě osoby ukáže, na co u osoby výzkum čeká, nejdřív v aplikaci, než se cokoli otevře: kdykoli přehled výzkumu výzkum ukáže – výzkum je sledovaný, přehled je otevřený nebo výzkum na tomto počítači běží – je *Čeká na vyřízení* v přehledu přímo u položky, zvýrazněné, s celým textem a tím, na co čeká, i v samostatném okně přehledu; jinak se zvýrazní její řádek v panelu výzkumu. Terminál výzkumu otevře až vlastní *Odpovědět* řádku. U osoby s více položkami se přehled zúží na tuto osobu a zvýrazní všechny její položky, i úkol o více osobách; kliknutí na ✕ zúžení zruší. Stejně funguje nabídka osoby, dotyková obrazovka i telefon.
 - **Domy v deníku výzkumu**: v *Deník › Změny* počítá druh *Domy* vyprávění o domech, která zůstávají i pod *Vyprávění*, a kliknutí na něj je ukáže.
 - **Rozpory pramenů na telefonu**: rozpor rozhodnutý na spárovaném zařízení to říká, *Rozhodnuto … na zařízení …* se jménem zařízení, místo *v aplikaci*.
 - **Kód párování s mezerou**: kód napsaný na kartě rozporu nebo hypotézy tak, jak ho ukazuje okno výzkumu, *939 712*, se vejde celý; mezera se nepočítá.
+- **Skrýt ukázané na telefonu**: *Skrýt ukázané · n* stojí dole vedle ↩, už nezakrývá horní kartu po rozbalení rodičů nebo větví.
 - **Materiály jako seznam**: štítek úkolu agenta ve sloupci *Osoby* má vlastní řádek, stav je vždy celý a osoby jsou pod ním.
 
 ## 3.37.1
