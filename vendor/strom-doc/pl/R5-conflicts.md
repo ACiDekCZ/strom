@@ -319,7 +319,14 @@ również.
   parowanie** w panelu badania; okno systemu **Strom** z kodem. Terminal: `strom phone list`, `strom phone remove
   dv_…`.
 - **Obowiązuje od:** aplikacja 3.37.0 z badaniem 1.42.0
+- **Od badania 1.43.0:** okno **Strom** zamknięte bez przepisania kodu nie blokuje już kolejnego parowania. Jego kod
+  obowiązuje, dopóki aplikacja nie poprosi ponownie (**Sparuj**, **Sparuj i wyślij**). Wtedy badanie kończy to
+  parowanie i pokazuje nowy kod w nowym oknie; stary kod aplikacja zgłasza jako „Kod wygasł.”. „Badanie czeka już na
+  kod innego parowania. Za chwilę będzie można.” zostaje tylko, dopóki okno jest otwarte. Na Linuksie badanie nie
+  rozpozna okna zamkniętego klawiszem Esc lub krzyżykiem: kolejna próba dostanie tam to samo zdanie, dopóki kod nie
+  wygaśnie.
 
+<!-- zdroj: 1.43.0: research:4f859b72 src/core/herepair.ts (zavřené okno → další POST device/here ukončí párování, 410 pair.expired pro starý kód, nový kód, 200; otevřené okno 409 pair.asking), src/core/dialog.ts (Windows značka strom:notice-closed, macOS osascript 0, Linux zenity 0; Esc/X zenity 1 = okno neukázáno), src/core/live-here.ts windowClosed v GET device/here, live.log „asked to pair again after the window of its code was closed“ · CHANGELOG.cs.md 1.43.0 „Spárování aplikace Strom“ · app:src/research-here.ts (200 → kód, 410 → pairExpired) · dirigent:prace/1208-vyzkum-b079-win bod 2 -->
 <!-- zdroj: research:c8e74f30, 5bff8324 src/core/live-here.ts (POST device/here jen ze stránek aplikace, jinak 403 app.only; kód jen v paměti; device/here/pair; 10 min, 5 pokusů → 410 pair.expired; 409 pair.asking; 409 pair.no-window) · src/core/device-gateway.ts (kind computer, here: true, jen most na 127.0.0.1, nezávisle na devices.mode) · src/core/live.ts POST /conflict/X → 403 decide.link · assets/lang/cs.json ui.here.window.message, ui.phone.kind.here · help phone remove (dv_…) · app:982ba692, e45c6855 src/research-here.ts · src/ui/conflict-decide-ui.ts researchConflictFootHtml (pairSend, toTerminal při noWindow) · strings.ts conflict.pairOffer, pairOfferAction, pairSend, pairNote, pairAsking, pairCode, pairCodeLabel, pairWrong, pairExpired, pairNoWindow, pairBusy, pairLost, pairCancel, pairedToast · research-here.ts listHereDevices, removeHereDevice (bez UI) · dirigent:spec/174 rozhodnutí 1 -->
 <!-- zdroj panel: research:5d187c35 src/core/live-here.ts device/me (401 device.unpaired), features here.state · app:5d40004f src/ui/here-pair-ui.ts herePairRowShown (ne skončené sezení, telefon, zařízení, ukázka; jen here.state), HERE_STATE_RECHECK_MS 5 min, pairHereFromPanel, unpairHereFromPanel · src/research-here.ts hereState (401 → unpaired, jinak unknown a klíč drží), unpairHere · strings.ts conflict.herePaired, hereUnpaired, hereUnpair, hereUnpairedToast, hereHint, pairOfferAction · app:57de9ad9 pairNote, pairCode, pairCodeLabel „Strom“ · dirigent:spec/175 K4.1, K4.2 -->
 

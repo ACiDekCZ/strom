@@ -1082,7 +1082,23 @@ a co jen ve výzkumu, říká [R6.5](R6-awaiting-action.md#R6.5).
   - tlačítko na stránce osoby je jen v aplikaci a jen při sledování výzkumu živě. Zavře stránku a otevře přehled
     s položkami osoby v obou fázích;
   - se starším výzkumem (bez linie a lidí u položek) vše jako dřív.
+- **Od aplikace 3.38.0:** značka **!** a **Odpovědět · N čeká** ukážou, co u osoby čeká, nejdřív v aplikaci.
+  Terminál výzkumu otevře až tlačítko v řádku položky:
+  - jedna položka, kterou aplikace vyřídí sama (návrh znění přepisu, otázka k místu, nová verze vyprávění, soubor
+    odložený z knihy …), otevře svou odpověď jako dřív;
+  - jedna položka, na kterou se odpovídá jen v terminálu výzkumu: při sledování výzkumu živě se otevře **Přehled
+    výzkumu** u té položky v oddílu **Čeká na vyřízení**. Položka je zvýrazněná, otevřená s celým textem a blokem
+    **Čeká na** a posunutá do zorného pole; výběr druhu, hledání nebo zúžení, které by ji skryly, se zruší. Terminál
+    otevře až **Odpovědět** v jejím řádku se značkou terminálu ([S4.5.1](#S4.5.1)). Dřív se terminál otevřel rovnou;
+  - víc položek: při sledování výzkumu živě se **Přehled výzkumu** zúží na osobu štítkem „Osoba: Jan Horák ✕“
+    a položky osoby jsou zvýrazněné. U osoby, kterou výzkum nezná, se otevře panel jako dřív;
+  - bez sledování výzkumu živě se otevře panel se zvýrazněnými řádky osoby jako dřív. Zvýrazněný řádek položky pro
+    terminál má **Odpovědět** se značkou terminálu, kde jde odkaz do výzkumu otevřít;
+  - stejně se chová nabídka osoby, na dotykovém zařízení **Čeká na vyřízení · N ›**, telefon i značka v dalším
+    okně aplikace. Je-li **Přehled výzkumu** nebo oddíl **Čeká na vyřízení** v samostatném okně, položka se ukáže
+    tam ([S4.1.6](#S4.1.6), [S4.1.12](#S4.1.12)).
 
+<!-- zdroj: 3.38.0: app:43112f04 src/ui/card-signals-ui.ts answerPersonWaiting (jedna položka bez terminal → go; jinak showPersonWaitingItems) · src/ui/waiting-task-ui.ts waitingAnswerAction → { go, terminal } (is-terminal akce řádku; answerResearchTask terminal kromě researchTaskAnswersInApp: import, houseStory s domem) · src/ui/research-ui.ts showPersonWaitingItems (živé sezení stromu, ne prohlížení; 1 položka → showOverviewWaitingItem; víc → openWaitingScope person jen s researchPersonRef, jinak showPersonWaiting), panel: Odpovědět s researchLinkMark('task') i u waitingFocusIds · src/ui/research-overview-ui.ts showOverviewWaitingItem (okno Přehledu nebo okno sekce → revealWaitingInWindows), revealOverviewWaitingItem (filtr, hledání, scope pryč; detail; scrollIntoView) · src/ui/context-menu.ts signal-waiting-list · src/ui/sat-research-main.ts · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1208-app-znacka-ceka -->
 <!-- zdroj: app:e4360924 src/research-waiting.ts WaitingScope (line/person), waitingInScope, scopedWaiting, waitingNames (person + personIds) · src/ui/research-overview-ui.ts štítek waitingScopeLine/waitingScopePerson, waitingScopeClear, waitingScopeNone (scope před druhy, fázemi, místy a hledáním) · src/ui/overview-window-ui.ts, overview-window-view.ts (okno se ptá hlavního) · src/ui/research-ui.ts researchCardInfo, todoWaiting (person a personIds jednou) · src/ui/person-page-ui.ts (research:waiting → closePersonPage, openWaitingScope kind person) · src/person-page.ts waitingOpen (jen groups.research, c.app) · src/research-link.ts persons · strings.ts live.waitingScope*, personPage waitingOpen · e2e/card-waiting-answer.spec.ts · research:1bc0d87c src/core/waiting.ts personsOf (subject, pořadí, bez duplicit; mergedInto, retracted vynechán; bez nich pole chybí), src/core/live.ts BRIDGE_FEATURES waiting.persons · app:6112d1eb (den odeslání) -->
 <!-- zdroj: app:7d7c0783 src/ui/research-overview-ui.ts overviewWaitingGroupHead, overviewWaitingBookHead (pás .research-overview__waiting-grouphead, akce skupiny v pásu, ul.is-grouped; bez skupin a Bez knihy bez linky), src/ui/waiting-order-ui.ts groupTitleMoreEl (strop GROUP_TITLE_LINES 3, telefon, panel a úzký sloupec 4; víc/méně stav title:<skupina>, stopPropagation), src/ui/research-ui.ts (panel: pás, víc, is-grouped), appendWaitingWebHost, strings.ts live.titleMore, titleLess, waitingWebHostAria · app:1176f465 overviewWaitingRow (text celý v řádku, detail ho neopakuje), overviewWaitingOnBox (waitsOnUser → bez bloku; appendLinkedText; waitingOnMoreEl 10 / na šířku 3 řádky; waitingToLabel Adresát), strings.ts live.waitingOnLabel, waitingToLabel · app:96b35bbd src/research-link.ts sanitizeWaiting MAX_WAITING_ON 1500, panel .live-waiting-on 2 řádky + title · CHANGELOG.cs.md 3.30.0 · dirigent:prace/1117-app-knihy-zahlavi, 1117-app-cekana-cely-text · app:docs/ZADANI_DEV_knihy-zahlavi.md §1–§3 -->
 

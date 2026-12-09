@@ -264,6 +264,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R12.9 | R12-where-the-agent-works.md | výzkum 1.0.0 | koncept | OpenCode | OpenCode | OpenCode | OpenCode |
 | R12.10 | R12-where-the-agent-works.md | výzkum 1.29.0 | koncept | Ovládání počítače (computer use) | Computer use | Computersteuerung (Computer Use) | Sterowanie komputerem (computer use) |
 | R12.11 | R12-where-the-agent-works.md | výzkum 1.14.0 | platí | Hloubka uvažování agenta: `model.effort` | The agent's reasoning effort: `model.effort` | Der Denkaufwand des Agenten: `model.effort` | Głębokość rozumowania agenta: `model.effort` |
+| R12.12 | R12-where-the-agent-works.md | výzkum 1.43.0 | platí | Strom z příkazové řádky agenta na Windows | strom from the agent's command line on Windows | strom aus der Kommandozeile des Agenten unter Windows | strom z wiersza poleceń agenta w Windows |
 | R13 | R13-reporting-a-problem.md | výzkum 1.30.0 | koncept | Nahlásit problém: `strom error` | Report a problem: `strom error` | Ein Problem melden: `strom error` | Zgłosić problem: `strom error` |
 | R13.1 | R13-reporting-a-problem.md | výzkum 1.30.0 | koncept | Jeden příkaz, jeden soubor | One command, one file | Ein Befehl, eine Datei | Jedno polecenie, jeden plik |
 | R13.2 | R13-reporting-a-problem.md | výzkum 1.30.0 | koncept | Co zpráva obsahuje a co ne | What the report holds and what not | Was der Bericht enthält und was nicht | Co zawiera raport, a czego nie |
