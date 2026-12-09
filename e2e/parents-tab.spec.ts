@@ -390,3 +390,70 @@ test('"▸ parents" of an in-law left out by a pedigree collapse: in place, the 
     await expect.poll(() => page.evaluate(() => window.Strom.TreeRenderer.getFocusPersonId())).toBe(PERSON_X);
     for (const id of PARENTS_X) await expect(cardOf(page, id)).toBeVisible();
 });
+
+/**
+ * A phone held upright (1209, Milan 9. 12.): "Hide shown · n" floated at the top centre over the top card once
+ * parents or branches were shown; it stands at the bottom now, on the line of ↩ / ↪, between them and the zoom
+ * stack. It crosses none of the cards a step brought (they come in at the top), nor the card the step was taken
+ * on, nor those buttons, and a tap reaches it. (Floating over the tree as ↩ and the zoom stack do, it may lie
+ * over a card of a lower row the view was panned to, as they may.)
+ */
+test.describe('phone 390 × 844: the chip at the bottom', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    type Box = { x: number; y: number; width: number; height: number };
+    const crosses = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+    /** The chip against the cards shown here and the card a step was taken on, and every visible control at the bottom. */
+    async function expectChipClear(page: Page, label: string, anchors: string[]): Promise<void> {
+        const chip = page.locator('#hide-shown-children-chip');
+        await expect(chip).toBeVisible();
+        const c = (await chip.boundingBox())!;
+        const { cards, controls } = await page.evaluate((anchors) => {
+            const box = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, id: (e as HTMLElement).dataset.id ?? e.id ?? '' }; };
+            const seen = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+            return {
+                cards: [...document.querySelectorAll<HTMLElement>('#tree-canvas .person-card[data-id]')]
+                    .filter(e => e.classList.contains('shown-here') || anchors.includes(e.dataset.id!)).filter(seen).map(box),
+                controls: [...document.querySelectorAll('.focus-nav-btn, .zoom-controls button, .bottom-bar')].filter(seen).map(box),
+            };
+        }, anchors);
+        expect(cards.length, label).toBeGreaterThan(anchors.length);
+        expect(cards.filter(k => crosses(c, k)).map(k => k.id), `${label}: cards under the chip`).toEqual([]);
+        expect(controls.filter(k => crosses(c, k)).map(k => k.id || 'control'), `${label}: controls under the chip`).toEqual([]);
+        expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('#hide-shown-children-chip') !== null, [c.x + c.width / 2, c.y + c.height / 2])).toBe(true);
+    }
+
+    /** At the bottom, on the line of ↩ (its centre within 2px of theirs), between it and the zoom stack. */
+    async function expectChipOnNavLine(page: Page): Promise<void> {
+        const c = (await page.locator('#hide-shown-children-chip').boundingBox())!;
+        const back = (await page.locator('#focus-back-btn').boundingBox())!;
+        expect(Math.abs(c.y + c.height / 2 - (back.y + back.height / 2))).toBeLessThanOrEqual(2);
+        expect(c.x).toBeGreaterThanOrEqual(back.x + back.width + 8);
+        expect(c.x + c.width).toBeLessThanOrEqual(390 - 68);
+    }
+
+    test('parents, the parents above them, a branch: the chip at the bottom crosses no card, ↩ / ↪ or zoom', async ({ page }) => {
+        await setup(page);
+        await parentsTab(page, PERSON).tap();
+        for (const id of PARENTS) await expect(cardOf(page, id)).toBeVisible();
+        await expectChipClear(page, 'parents', [PERSON]);
+        await parentsTab(page, PARENTS[0]).tap();
+        await expect.poll(() => shownCount(page)).toBe(2);
+        await expectChipClear(page, 'parents and a branch', [PERSON, PARENTS[0]]);
+        // ↪ too (one step back): the chip keeps right of it
+        await page.evaluate(() => window.Strom.TreeRenderer.goBack());
+        await expect(page.locator('#focus-forward-btn')).toBeVisible();
+        await expectChipClear(page, 'with ↪', [PERSON]);
+        await expectChipOnNavLine(page);
+        const fwd = (await page.locator('#focus-forward-btn').boundingBox())!;
+        expect((await page.locator('#hide-shown-children-chip').boundingBox())!.x).toBeGreaterThanOrEqual(fwd.x + fwd.width + 8);
+        await page.locator('#hide-shown-children-chip').tap();
+        await expect(page.locator('#hide-shown-children-chip')).toBeHidden();
+        expect(await shownCount(page)).toBe(0);
+        // A branch: the parents with their children in one step
+        await siblingsTab(page, PERSON).tap();
+        for (const id of [...PARENTS, ...SIBLINGS]) await expect(cardOf(page, id)).toHaveCount(1);
+        await expectChipClear(page, 'a branch', [PERSON]);
+    });
+});

@@ -761,7 +761,7 @@ test.describe('phone 390 × 844', () => {
         for (const id of SIBLINGS) await expect(cardOf(page, id)).toHaveCount(0);
     });
 
-    test('a chip at the top of the tree hides the shown children', async ({ page }) => {
+    test('a chip at the bottom of the tree hides the shown children', async ({ page }) => {
         await setup(page);
         const chip = page.locator('#hide-shown-children-chip');
         await expect(chip).toBeHidden();
@@ -772,7 +772,9 @@ test.describe('phone 390 × 844', () => {
         await expect(page.locator('#hide-shown-children')).toBeHidden();
         const box = (await chip.boundingBox())!;
         expect(box.height).toBe(36);
-        // At the top centre of the tree, within the phone's width
+        // At the bottom (1209), on the line of ↩, centred between it and the zoom stack (68px each side here)
+        const back = (await page.locator('#focus-back-btn').boundingBox())!;
+        expect(Math.abs(box.y + box.height / 2 - (back.y + back.height / 2))).toBeLessThanOrEqual(2);
         expect(Math.abs(box.x + box.width / 2 - 195)).toBeLessThanOrEqual(2);
         expect(box.x).toBeGreaterThanOrEqual(16);
         await chip.tap();

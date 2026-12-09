@@ -17027,6 +17027,30 @@
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .hide-shown-children-chip { top: 8px; }
         }
+        /* A phone held upright (Milan 9. 12., 1209): at the top the chip lay over the top card once parents or
+           branches were shown, so it stands at the bottom, on the line of ↩ / ↪ (44px, the chip 36px: 4px higher),
+           centred in the gap between them (16 / 68 + 44 + 8px) and the zoom stack (12 + 48 + 8px from the right);
+           it rises with them over the evidence pills, the research's strip and the legend (--nav-lift). */
+        @media (max-width: 640px) and (orientation: portrait), (max-width: 640px) and (min-height: 501px) {
+            .hide-shown-children-chip {
+                position: fixed;
+                top: auto;
+                bottom: calc(var(--bottom-bar-h, 64px) + 20px);
+                left: 16px;
+                right: 68px;
+                width: fit-content;
+                max-width: none;
+                margin: 0 auto var(--nav-lift, 0px);
+                transform: none;
+            }
+            body.focus-nav-shown .hide-shown-children-chip { left: 68px; }
+            body.focus-nav-forward .hide-shown-children-chip { left: 120px; }
+            body:has(> .evidence-pill) .hide-shown-children-chip { bottom: calc(var(--bottom-bar-h, 64px) + 76px); }
+            body:has(> .evidence-pill ~ .live-follow-pill) .hide-shown-children-chip { bottom: calc(var(--bottom-bar-h, 64px) + 136px); }
+            body:has(> #live-panel.phone-strip:not([hidden])) .hide-shown-children-chip { bottom: calc(var(--bottom-bar-h, 64px) + 20px + var(--live-strip-h, 0px)); }
+            body:has(> #live-panel.phone-strip:not([hidden])):has(> .evidence-pill) .hide-shown-children-chip { bottom: calc(var(--bottom-bar-h, 64px) + 76px + var(--live-strip-h, 0px)); }
+            body:has(> #live-panel.phone-strip:not([hidden])):has(> .evidence-pill ~ .live-follow-pill) .hide-shown-children-chip { bottom: calc(var(--bottom-bar-h, 64px) + 136px + var(--live-strip-h, 0px)); }
+        }
         /* The evidence pill (and the follow pill under it) stand at the top
            centre above the phone width too: the chip goes below them, not under. */
         @media (min-width: 641px) and (max-width: 1024px) {
