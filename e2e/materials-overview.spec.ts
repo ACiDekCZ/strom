@@ -202,6 +202,8 @@ test.describe('Materials window: loading, grouping and views', () => {
     });
 
     test('grouping by date and list view are remembered', async ({ page }) => {
+        // A fixed day a week after the files (ZAKLAD §10): from December their days fall into "Earlier".
+        await page.clock.setFixedTime(new Date(2026, 9, 19, 14, 30));
         await setup(page, {
             files: [
                 materialFile(1, { batch: 'b-a', path: 'a/scan-1.jpg', at: '2026-10-10T10:00:00.000Z' }),
