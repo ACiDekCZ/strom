@@ -29,6 +29,16 @@ import {
 import { decidedByWords } from './conflict-decide-ui.js';
 import { satMainForward, personResearchArgs } from '../windows/window-sat-research.js';
 import { uiModule } from './module.js';
+import { inDeviceMode } from './device-mode-ui.js';
+import { pairingNow } from '../device/device-store.js';
+
+/**
+ * Where this app decided a conflict of the sources, for the card's "Decided … " line: on a device of the research's
+ * gateway (a paired phone) its own name, else "in the app" (1209; spec 177).
+ */
+export function claimsDecidedWhere(onDevice: boolean, deviceName: string): string {
+    return onDevice ? strings.conflict.claimsOnDevice(deviceName.trim()) : strings.conflict.claimsInApp;
+}
 
 const DIALOG_ID = 'person-research-modal';
 
@@ -255,7 +265,7 @@ export const conflictClaimsMethods = uiModule({
                         <span class="prc-value">${v ? conflictValueHtml(text) : esc(text)}</span>
                         ${side ? `<span class="prc-decided-side">${esc(side)}</span>` : ''}
                     </div>
-                    <p class="prc-decided-line">${esc(k.claimsDecidedLine(dayOfTime(state.at), k.claimsInApp, state.note))}</p>
+                    <p class="prc-decided-line">${esc(k.claimsDecidedLine(dayOfTime(state.at), claimsDecidedWhere(inDeviceMode(), pairingNow()?.name ?? ''), state.note))}</p>
                     <p class="prc-decided-line">${esc(now ? k.claimsFactKept(now) : k.claimsFactKeptPlain)}</p>
                 </div>`;
         } else if (state?.kind === 'claimsElsewhere') {

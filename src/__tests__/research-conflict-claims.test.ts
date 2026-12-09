@@ -267,3 +267,16 @@ describe('a conflict of the sources in Awaiting action (spec 177 V6)', () => {
         expect(waitingConflictFields({ claims: 3, take: true, fact: 'NOPE' })).toEqual({});
     });
 });
+
+describe('where a conflict of the sources was decided (1209)', () => {
+    it('on a paired device: its name (or "another device" without one); in the app otherwise', async () => {
+        const { claimsDecidedWhere } = await import('../ui/conflict-claims-ui.js');
+        const { setLanguage } = await import('../strings.js');
+        setLanguage('cs');
+        expect(claimsDecidedWhere(true, 'Telefon Evy')).toBe('na zařízení Telefon Evy');
+        expect(claimsDecidedWhere(true, ' ')).toBe('na jiném zařízení');
+        expect(claimsDecidedWhere(false, 'Telefon Evy')).toBe('v aplikaci');
+        setLanguage('en');
+        expect(claimsDecidedWhere(true, 'Eva\'s phone')).toBe('on the device Eva\'s phone');
+    });
+});
