@@ -1087,9 +1087,27 @@ let idlePanel: string | null = null;
  */
 let waitingFocus: { treeId: TreeId; ids: ReadonlySet<string>; why: boolean } | null = null;
 
+/**
+ * The overview's own window: the items the main window lit for one person (its snapshot's `waitingFocus`,
+ * 1209 N1); null there while none is lit, and always in the main window.
+ */
+let windowWaitingFocus: { ids: ReadonlySet<string>; why: boolean } | null = null;
+
 /** The ids of the waiting items lit for one person (empty: none, or another tree's). */
 function waitingFocusIds(): ReadonlySet<string> {
+    if (windowWaitingFocus) return windowWaitingFocus.ids;
     return waitingFocus && waitingFocus.treeId === DataManager.getCurrentTreeId() ? waitingFocus.ids : new Set();
+}
+
+/** The items lit for one person, for the overview's own window (null: none lit). */
+export function waitingFocusForWindows(): { ids: string[]; why: boolean } | null {
+    const ids = waitingFocusIds();
+    return ids.size > 0 ? { ids: [...ids], why: !!waitingFocus?.why } : null;
+}
+
+/** The overview's own window: the items the main window lit, as its snapshot says (null: none). */
+export function setWindowWaitingFocus(focus: { ids: readonly string[]; why: boolean } | null | undefined): void {
+    windowWaitingFocus = focus && focus.ids.length > 0 ? { ids: new Set(focus.ids), why: focus.why } : null;
 }
 
 /** Light a waiting item's row when it is one of the person's the card led to. */
@@ -1104,7 +1122,7 @@ export function markWaitingFocus(li: HTMLElement, w: LiveWaiting): void {
 /** The line under a lit row that cannot be answered here (null: none). */
 export function waitingWhyEl(w: LiveWaiting): HTMLElement | null {
     // A device of the home network answers through the bridge: no "not answerable here" (spec 094 §4).
-    if (!waitingFocus?.why || !waitingFocusIds().has(w.id) || inDeviceMode()) return null;
+    if (!(windowWaitingFocus ?? waitingFocus)?.why || !waitingFocusIds().has(w.id) || inDeviceMode()) return null;
     const p = el('p', 'live-waiting-why', strings.live.waitingNoAnswerHere);
     p.setAttribute('role', 'note');
     return p;

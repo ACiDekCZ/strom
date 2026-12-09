@@ -23,7 +23,7 @@ import { diaryViewHandover } from './research-diary-ui.js';
 import { researchHypotheses } from '../view-links.js';
 import { uiModule } from './module.js';
 import { scopedWaiting } from '../research-waiting.js';
-import { followStartOf, liveSession, overviewViewing, overviewViewingForWindows, queuePaged, researchSession, setOverviewViewingForWindows, type LiveSession } from './research-ui.js';
+import { followStartOf, liveSession, overviewViewing, overviewViewingForWindows, queuePaged, researchSession, setOverviewViewingForWindows, waitingFocusForWindows, type LiveSession } from './research-ui.js';
 import { directionsWindowState, retryDirectionProblem } from './research-directions-ui.js';
 import { queueNextOffered, taskOrderWindowState } from './research-offline-ui.js';
 import { hoverCard } from './research-overview-ui.js';
@@ -204,6 +204,7 @@ export const overviewWindowMethods = uiModule({
         if (away.length) extras.sectionWindows = away;
         extras.taskOrder = taskOrderWindowState();
         extras.waitingWrite = this.waitingRowsWindowState(w?.s ?? null);
+        extras.waitingFocus = waitingFocusForWindows();
         const meta = treeId ? TreeManager.getTreeMetadata(treeId as TreeId) : null;
         const state: OverviewResearchState = {
             v: OVERVIEW_STATE_VERSION,

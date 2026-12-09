@@ -105,7 +105,7 @@ export interface StoredResearchWaiting {
 }
 
 /**
- * Remember the research's "waiting" list (task id, text, time and person ref only; an
+ * Remember the research's "waiting" list (task id, text, time and person refs only; an
  * archive's question also its host and terms; from a research with `waiting.groups`
  * also its kind, group, phase, order and actions), the
  * update it announced and its last intake, per research tree.
@@ -128,6 +128,8 @@ export function noteResearchWaiting(
         }] : []));
         const kept = items.filter(w => w.kind !== 'aside' && w.kind !== 'import').map(w => ({
             id: w.id, what: w.what, at: w.at, ...(w.person ? { person: w.person } : {}),
+            // Everyone the task is about (spec 150 K2.2): the card's ! lights them without following too (1209 N1).
+            ...(w.personIds?.length ? { personIds: w.personIds } : {}),
             // An archive's question keeps what answers it there, and its terms.
             ...(w.kind === 'permission' && w.host ? { kind: w.kind, host: w.host, on: w.on } : {}),
             // A question about a place keeps what it asks (read with or without the research's groups).

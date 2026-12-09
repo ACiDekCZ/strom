@@ -393,14 +393,43 @@ test.describe('the card\'s ! with the overview (1209)', () => {
         expect(await handed(page)).toEqual([]);
     });
 
+    /**
+     * 1209 N1: Jan's five, and two more naming him only among everyone the task is about (`persons`): one of
+     * Anna's with Jan in it, one with no `person` at all.
+     */
+    const WITH_PERSONS = [
+        ...ITEMS,
+        { id: 'T0030', what: 'Matka Anna a syn Jan v jednom zápisu', kind: 'family', section: 'family', group: family, person: 'P0002', persons: ['P0002', 'P0003'], actions: ['answer', 'file'], order: 7 },
+        { id: 'T0031', what: 'Kmotři při křtu', kind: 'letter', section: 'letter', group: office, persons: ['P0003'], actions: ['answer', 'file'], order: 8 },
+    ];
+    const JAN_ALL = [...JAN, 'T0030', 'T0031'];
+    for (const following of [false, true]) {
+        test(`everyone a task is about${following ? ', following' : ', not following'}: the ! narrows to all the person's items and lights every one (1209 N1)`, async ({ page }) => {
+            await viewed(page, WITH_PERSONS);
+            if (following) {
+                await page.evaluate(() => window.Strom.UI.startFollowLive());
+                await expect.poll(() => page.evaluate(() => window.Strom.UI.isFollowingActiveResearch())).toBe(true);
+            }
+            await card(page, 'Jan').locator('.card-signal').click();
+            await expect(ov(page).locator('.research-overview__scope-chip')).toHaveText('Person: Jan Fíšek✕');
+            await expect(ov(page).locator('.research-overview__waiting-item')).toHaveCount(JAN_ALL.length);
+            const litIds = ov(page).locator('.research-overview__waiting-item.is-person-focus');
+            await expect(litIds).toHaveCount(JAN_ALL.length);
+            expect((await litIds.evaluateAll(rows => rows.map(r => r.getAttribute('data-id')))).sort()).toEqual([...JAN_ALL].sort());
+            expect(await handed(page)).toEqual([]);
+        });
+    }
+
     test('not following, the overview in a window of its own: the ! narrows it there or opens the item there', async ({ page }) => {
-        await viewed(page);
+        await viewed(page, WITH_PERSONS);
         await page.locator('#view-window-btn').click();
         const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#view-window-menu [data-view="overview"]').click()]);
         await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
         await card(page, 'Jan').locator('.card-signal').click();
         await expect(popup.locator('.research-overview__scope-chip')).toHaveText('Person: Jan Fíšek✕');
-        await expect(popup.locator('.research-overview__waiting-item')).toHaveCount(JAN.length);
+        await expect(popup.locator('.research-overview__waiting-item')).toHaveCount(JAN_ALL.length);
+        // Lit there as in the main window (1209 N1), those only among `persons` too.
+        await expect(popup.locator('.research-overview__waiting-item.is-person-focus')).toHaveCount(JAN_ALL.length);
         await card(page, 'Josef').locator('.card-signal').click();
         const josef = popup.locator('.research-overview__waiting-item[data-id="T0001"]');
         await expect(josef.locator('.research-overview__waiting-detail')).toBeVisible();

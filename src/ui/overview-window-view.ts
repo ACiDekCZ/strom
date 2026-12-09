@@ -30,7 +30,7 @@ import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { VERIFY_TIMEOUT_MS } from '../research-verify.js';
 import { strings } from '../strings.js';
 import type { UIClass } from './index.js';
-import { el, setOverviewWindowDrawn, type LiveSession, type OverviewViewing } from './research-ui.js';
+import { el, setOverviewWindowDrawn, setWindowWaitingFocus, type LiveSession, type OverviewViewing } from './research-ui.js';
 import { applyDirectionsWindowState, setQueueDirectionFilter } from './research-directions-ui.js';
 import { setOverviewOwnWindow } from './research-overview-ui.js';
 import { openResearchBusy, type OpenBusyResult } from './research-open-busy.js';
@@ -196,6 +196,14 @@ export interface OverviewWindowView {
 }
 
 /** The tasks for the agent of the main window's snapshot, each read again (a record that is no task: left out). */
+/** The snapshot's lit items (`extras.waitingFocus`): ids as strings only; none: null. */
+export function readWaitingFocus(raw: unknown): { ids: string[]; why: boolean } | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const r = raw as { ids?: unknown; why?: unknown };
+    const ids = Array.isArray(r.ids) ? r.ids.filter((x): x is string => typeof x === 'string').slice(0, 500) : [];
+    return ids.length > 0 ? { ids, why: r.why === true } : null;
+}
+
 function windowAgentTasks(raw: unknown[] | undefined): AgentTask[] {
     return (Array.isArray(raw) ? raw : []).map(parseAgentTask).filter((t): t is AgentTask => t !== null);
 }
@@ -747,6 +755,8 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             mirrorStatus(next, s);
             // What only the main window knows: the lines' writes, the hypotheses waited for, the queue's pages.
             applyDirectionsWindowState(next.extras.lines, s, (id) => port.send('line-retry', { directionId: id }));
+            // The person's items the main window's ! lit (1209 N1): lit here too.
+            setWindowWaitingFocus(readWaitingFocus(next.extras.waitingFocus));
             if (next.researchId) {
                 replacePendingHypotheses(next.researchId, next.extras.hypotheses.pending as Record<string, PendingHypothesis>);
                 setAcceptBatch(next.researchId, next.extras.hypotheses.batch as AcceptBatch | null);
@@ -784,6 +794,7 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             if (typeof document !== 'undefined') document.removeEventListener(SECTION_PREFS_EVENT, onPrefs);
             setOverviewOwnWindow(null);
             setOverviewWindowDrawn(null);
+            setWindowWaitingFocus(null);
             onQueueListsChange(null);
             setQueueRemote(null);
             onDiaryChange(null);

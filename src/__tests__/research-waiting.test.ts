@@ -168,6 +168,24 @@ describe('the remembered list', () => {
         noteResearchWaiting(TREE, items, {});
         expect(storedResearchWaiting(TREE)!.items[0]).toEqual({ id: 'T0197', what: 'Napsat matrice do Vzorova', on: '', at: '2026-09-20T08:00:00Z', person: 'P0012' });
     });
+
+    // 1209 N1: without following the card's ! reads the remembered list; a person only among `persons` was not lit.
+    it('keeps everyone a task is about, with or without the research\'s groups', () => {
+        const store = new Map<string, string>();
+        vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } });
+        const todo = { ...FULL, phase: 'todo', sentAt: undefined };
+        const list = [
+            { ...todo, persons: ['P0012', 'P0040'] },
+            { ...todo, id: 'T0198', person: undefined, persons: ['P0040'] },
+            { ...todo, id: 'T0199', person: 'P0012' },
+        ];
+        for (const features of [[WAITING_GROUPS_FEATURE], []]) {
+            noteResearchWaiting(TREE, sanitizeWaiting(list, features.length > 0), { features });
+            const kept = storedResearchWaiting(TREE)!.items;
+            expect(kept.map(w => w.personIds ?? null)).toEqual([['P0012', 'P0040'], ['P0040'], null]);
+            expect(personWaiting(kept, 'P0040').map(w => w.id).sort()).toEqual(['T0197', 'T0198']);
+        }
+    });
 });
 
 const items = (list: Record<string, unknown>[]): LiveWaiting[] => sanitizeWaiting(list, true);

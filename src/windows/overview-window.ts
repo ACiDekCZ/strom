@@ -131,6 +131,11 @@ export interface OverviewExtras {
      * again here). The task is given and its changes shown in the main window. Absent: none.
      */
     agentTask?: { gate: 'on' | 'offRun' | null; undo: 'on' | 'offRun' | null; read: boolean; tasks: unknown[] } | null;
+    /**
+     * The items of Awaiting action the card's ! lit for one person in the main window (1209 N1), lit here too;
+     * `why`: none of them can be answered here. Absent or null: none lit.
+     */
+    waitingFocus?: { ids: string[]; why: boolean } | null;
 }
 
 /** The tree's verification as the overview's "Verifying" block draws it. */
