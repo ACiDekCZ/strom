@@ -3,7 +3,7 @@
  * the timeline (merged rows, segments, switches), links per mode, what only
  * the window may carry, privacy of the living, escaping, unsafe images,
  * no external references in the file, file names and the size estimate.
- * Pure, fictional data (Jan Fíšek of Čapkov).
+ * Pure, fictional data (Jan Horák of Čapkov).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -43,10 +43,10 @@ function setFiles(d: StromData, personId: PersonId, files: Omit<Attachment, 'pla
     for (const f of files) addPersonMedia(d, personId, f);
 }
 
-function fiskTree(): StromData {
+function horakTree(): StromData {
     const persons: StromData['persons'] = {};
     const add = (x: Person) => { persons[x.id] = x; };
-    add(p('jan', 'Jan', 'Fíšek', 'male', {
+    add(p('jan', 'Jan', 'Horák', 'male', {
         birthDate: '1860-03-12', birthPlace: 'Čapkov', deathDate: '1910-11-02', deathPlace: 'Čapkov',
         parentIds: ids('otec', 'matka'), childIds: ids('petr', 'rosa'), partnerships: ['u1' as PartnershipId],
         birthSourceIds: ['s1'], deathSourceIds: ['s3'], notes: 'Rolník z čísla 12 [S0042]',
@@ -57,15 +57,15 @@ function fiskTree(): StromData {
         ],
         story: { status: 'final', title: 'Rolník z Čapkova', text: 'Jan se narodil v Čapkově. [S0042]\n\nOženil se s Marií.', facts: ['Narozen 1860 [S0042]'], note: 'Nic nedokazuje.' },
     }));
-    add(p('otec', 'Václav', 'Fíšek', 'male', { birthDate: '1830', deathDate: '1890', childIds: ids('jan', 'karel') }));
+    add(p('otec', 'Václav', 'Horák', 'male', { birthDate: '1830', deathDate: '1890', childIds: ids('jan', 'karel') }));
     add(p('matka', 'Anna', 'Nová', 'female', { birthDate: '1835', deathDate: '1895', childIds: ids('jan', 'karel') }));
-    add(p('karel', 'Karel', 'Fíšek', 'male', { birthDate: '1862', deathDate: '1930', parentIds: ids('otec', 'matka') }));
+    add(p('karel', 'Karel', 'Horák', 'male', { birthDate: '1862', deathDate: '1930', parentIds: ids('otec', 'matka') }));
     add(p('marie', 'Marie', 'Dvořáková', 'female', { birthDate: '1865', deathDate: '1930', partnerships: ['u1' as PartnershipId], childIds: ids('petr', 'rosa') }));
-    add(p('petr', 'Petr', 'Fíšek', 'male', {
+    add(p('petr', 'Petr', 'Horák', 'male', {
         birthDate: '1890-01-01', deathDate: '1892-05-05', parentIds: ids('jan', 'marie'),
         events: [{ id: 'b2', type: 'burial', date: '1892-05-07' }],
     }));
-    add(p('rosa', 'Rosa', 'Fíšková', 'female', { birthDate: '1893', parentIds: ids('jan', 'marie') }));
+    add(p('rosa', 'Rosa', 'Horáková', 'female', { birthDate: '1893', parentIds: ids('jan', 'marie') }));
     add(p('cizi', 'Tomáš', 'Neznámý', 'male', { birthDate: '1800', deathDate: '1870', notes: 'Cizí poznámka' }));
     return {
         persons,
@@ -105,7 +105,7 @@ const sectionIds = (html: string) => [...html.matchAll(/<section class="pp-sec[^
 
 describe('sections', () => {
     it('come in the agreed order; header first, footer last', () => {
-        const html = body(fiskTree(), { open: new Set(['research']) });
+        const html = body(horakTree(), { open: new Set(['research']) });
         expect(html.startsWith('<article class="pp"')).toBe(true);
         expect(html.indexOf('<header class="pp-hero"')).toBeLessThan(html.indexOf('pp-sec-family'));
         expect(sectionIds(html)).toEqual(['pp-sec-family', 'pp-sec-ancestors', 'pp-sec-story', 'pp-sec-places', 'pp-sec-timeline', 'pp-sec-materials', 'pp-sec-notes', 'pp-sec-sources', 'pp-sec-research']);
@@ -123,7 +123,7 @@ describe('sections', () => {
 
     // Changed 28. 11. (spec 145 T8, Milan: "platí pro všechno vyprávění"): the file prints a draft as the story, untagged.
     it('a story in draft is shown, marked as a draft in the window only, as the story in the file; the researchers section needs a research tree', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].story!.status = 'draft';
         const html = body(d, { research: false });
         expect(html).toContain('pp-sec-story');
@@ -138,11 +138,11 @@ describe('sections', () => {
         delete d.persons['jan' as PersonId].story!.title;
         expect(body(d, { lang: 'en' })).toContain('<h2 class="pp-kicker pp-story-kicker">Story <span class="pp-draft-tag">Draft</span></h2>');
         // An approved story has no tag.
-        expect(body(fiskTree())).not.toContain('pp-draft-tag">');
+        expect(body(horakTree())).not.toContain('pp-draft-tag">');
     });
 
     it('under each story one folded section "What the text is based on": the sources once, the facts readable, the caveat (a couple’s too, 1104)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].story!.sources = ['s1', 's3', 'gone'];
         d.persons['jan' as PersonId].story!.facts = ['Narozen 1860 [S0042]', 'DEAT 25 SEP 1857 Čapkov [S0042]'];
         d.partnerships['u1' as PartnershipId].story = { status: 'final', text: 'Jan a Marie hospodařili na čísle 12.', sources: ['s2'], facts: ['MARR 2 FEB 1888 Čapkov'] };
@@ -181,7 +181,7 @@ describe('sections', () => {
     });
 
     it('a source only a story rests on (no event cites it): in its section, its bare code named, in the Sources section and its count', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.sources!['s9'].refn = 'S0077';
         d.sources!['s8'] = { id: 's8', title: 'Kronika obce Čapkov', url: 'https://example.org/kronika' };
         d.persons['jan' as PersonId].story = { status: 'final', text: 'Obec vyhořela roku 1868 [S0077].', sources: ['s9'] };
@@ -206,7 +206,7 @@ describe('sections', () => {
     });
 
     it('a couple’s story follows the person’s own, on both partners’ pages; alone it still makes the section', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.partnerships['u1' as PartnershipId].story = { status: 'draft', text: 'Jan a Marie hospodařili na čísle 12. [S0042]' };
         const html = body(d);
         const own = html.indexOf('Oženil se s Marií.');
@@ -214,26 +214,26 @@ describe('sections', () => {
         const couple = html.indexOf('<div class="pp-couple-story pp-couple-story--tint" id="pp-story-u1" tabindex="-1">');
         expect(own).toBeGreaterThan(0);
         expect(couple).toBeGreaterThan(own);
-        expect(html).toContain('<h3 class="pp-ch-title">Jan Fíšek a Marie Dvořáková <span class="pp-draft-tag">Návrh</span></h3>');
+        expect(html).toContain('<h3 class="pp-ch-title">Jan Horák a Marie Dvořáková <span class="pp-draft-tag">Návrh</span></h3>');
         expect(html).toContain('Jan a Marie hospodařili na čísle 12.');
         expect(html).not.toContain('hospodařili na čísle 12. [S0042]');
         // Marie's page tells it too, she first (monogram and names); a title replaces the names as the heading.
         const marie = body(d, { personId: 'marie' as PersonId });
-        expect(marie).toContain('<h3 class="pp-ch-title">Marie Dvořáková a Jan Fíšek <span class="pp-draft-tag">Návrh</span></h3>');
+        expect(marie).toContain('<h3 class="pp-ch-title">Marie Dvořáková a Jan Horák <span class="pp-draft-tag">Návrh</span></h3>');
         // The file prints the couple's draft as its story, untagged (spec 145 T8, 28. 11.).
         const file = doc(d);
-        expect(file).toContain('<h3 class="pp-ch-title">Jan Fíšek a Marie Dvořáková</h3>');
+        expect(file).toContain('<h3 class="pp-ch-title">Jan Horák a Marie Dvořáková</h3>');
         expect(file).not.toContain('pp-draft-tag">');
         // Her page has the chapter alone: no monogram; with her own story too, the monogram puts her first.
         expect(marie).not.toContain('pp-ch-mono');
         d.persons['marie' as PersonId].story = { status: 'final', text: 'Marie byla z mlýna.' };
-        expect(body(d, { personId: 'marie' as PersonId })).toContain('<span class="pp-ch-mono" aria-hidden="true"><span>MD</span><span>JF</span></span>');
+        expect(body(d, { personId: 'marie' as PersonId })).toContain('<span class="pp-ch-mono" aria-hidden="true"><span>MD</span><span>JH</span></span>');
         delete d.persons['marie' as PersonId].story;
         d.partnerships['u1' as PartnershipId].story!.title = 'Dvůr pod kopcem';
         d.partnerships['u1' as PartnershipId].story!.status = 'final';
         const de = body(d, { lang: 'de' });
         expect(de).toContain('<h3 class="pp-ch-title">Dvůr pod kopcem</h3>');
-        expect(de).toContain('<p class="pp-ch-pair">Jan Fíšek und Marie Dvořáková</p>');
+        expect(de).toContain('<p class="pp-ch-pair">Jan Horák und Marie Dvořáková</p>');
         // Only the couple's story: the section and its place in the contents remain, in the file as well.
         delete d.persons['jan' as PersonId].story;
         const only = body(d);
@@ -247,7 +247,7 @@ describe('sections', () => {
     });
 
     it('the couple’s chapter: kicker with the marriage’s years, the partner named under it (spec 027 §5.2)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.partnerships['u1' as PartnershipId].story = { status: 'final', text: 'Hospodařili spolu.' };
         const html = body(d);
         // 1888 (wedding) → 1910 (Jan, the first to die).
@@ -258,7 +258,7 @@ describe('sections', () => {
     });
 
     it('continued reading: the own story leads on to the chapters; after it a chapter folds to its first paragraph (spec 027 §6.1)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.partnerships['u1' as PartnershipId].story = { status: 'final', text: 'Svatba byla v únoru.\n\nPak přišel mlýn.\n\nA pak děti.' };
         const html = body(d);
         expect(html).toContain('<p class="pp-story-cont"><span>Pokračuje vyprávěním manželství:</span> <button type="button" class="pp-link pp-story-jump" data-pp-story="pp-story-u1">Jan a Marie ↓</button></p>');
@@ -295,7 +295,7 @@ describe('sections', () => {
     });
 
     it('privacy leaves out a couple’s story with a living partner; a deceased couple keeps theirs', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.partnerships['u1' as PartnershipId].story = { status: 'final', text: 'Jan a Marie hospodařili na čísle 12.' };
         // Karel (deceased) with a second wife still living, no children to date her.
         d.persons['lida' as PersonId] = p('lida', 'Lída', 'Malá', 'female', { birthDate: '1950', partnerships: ['u2' as PartnershipId] });
@@ -312,7 +312,7 @@ describe('sections', () => {
     });
 
     it('the gallery shows safe images, with or without research (§3.3)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         setFiles(d, 'jan' as PersonId, [
             { id: 'a1', name: 'dum.jpg', mimeType: 'image/jpeg', dataUrl: IMG, sizeBytes: 100, note: 'Dům čp. 12' },
             { id: 'a2', name: 'zlé.svg', mimeType: 'image/svg+xml', dataUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=', sizeBytes: 10 },
@@ -329,33 +329,33 @@ describe('family', () => {
     const tree = (html: string) => html.match(/<div class="pp-ft"[^>]*>.*?<\/div><div class="pp-rail">/)?.[0] ?? '';
     const rail = (html: string) => html.match(/<div class="pp-rail">.*?<\/div>(?=<div class="pp-ft-more">|<\/div><\/section>)/)?.[0] ?? '';
     it('the tree: parents above, the person marked, the partner beside with the marriage year, children under the union', () => {
-        const app = tree(body(fiskTree()));
+        const app = tree(body(horakTree()));
         expect(app).toMatch(/<button type="button" class="pp-ft-card pp-ft-card--partner pp-ft-link" data-pp-person="marie"[^>]*><span class="pp-ft-name" title="Marie Dvořáková">Marie Dvořáková<\/span><span class="pp-ft-years">1865–1930<\/span><\/button>/);
         expect(app).toContain('data-pp-person="otec"');
         expect(app).toContain('data-pp-person="petr"');
-        expect(app).toMatch(/<span class="pp-ft-card pp-ft-card--me"[^>]*><span class="pp-ft-name" title="Jan Fíšek">/);
+        expect(app).toMatch(/<span class="pp-ft-card pp-ft-card--me"[^>]*><span class="pp-ft-name" title="Jan Horák">/);
         expect(app).toContain('<span>⚭ 1888</span>');
         // Parents first, the person, the partner, the children (top to bottom).
         const top = (id: string) => Number(app.match(new RegExp(`data-pp-person="${id}" style="[^"]*top:(\\d+)px`))?.[1]);
         expect(top('otec')).toBeLessThan(top('marie'));
         expect(top('marie')).toBeLessThan(top('petr'));
         // The file: plain text cards, no buttons.
-        const file = doc(fiskTree());
+        const file = doc(horakTree());
         expect(tree(file)).toContain('<span class="pp-ft-card pp-ft-card--partner" style=');
         expect(tree(file)).not.toContain('<button');
     });
     it('the rail (narrow pages): the union\'s date and place, the partner, the children', () => {
-        const r = rail(body(fiskTree()));
+        const r = rail(body(horakTree()));
         expect(r).toContain('⚭ 2. 2. 1888, Čapkov');
         expect(r).toContain('Děti (2)');
         expect(r.indexOf('data-pp-person="marie"')).toBeLessThan(r.indexOf('data-pp-person="petr"'));
     });
     it('three unions and more: the upright tree on every width, a union a row with the children in a grid (round 2, point 2)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         const jan = d.persons['jan' as PersonId];
         for (const [k, name] of [['u2', 'Ludmila'], ['u3', 'Terezie']] as const) {
             const w = `w${k}`;
-            d.persons[w as PersonId] = p(w, name, 'Fíšková', 'female', { birthDate: '1866', deathDate: '1931', partnerships: [k as PartnershipId] });
+            d.persons[w as PersonId] = p(w, name, 'Horáková', 'female', { birthDate: '1866', deathDate: '1931', partnerships: [k as PartnershipId] });
             d.partnerships[k as PartnershipId] = { id: k as PartnershipId, person1Id: 'jan' as PersonId, person2Id: w as PersonId, status: 'married', childIds: [] };
             jan.partnerships.push(k as PartnershipId);
         }
@@ -376,13 +376,13 @@ describe('family', () => {
         expect(two).not.toContain('pp-rail--wide');
     });
     it('a union without a wedding date sorts by its first child, after a dated one of that year, no year last; its label says so (round 3, §4.5)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         const jan = d.persons['jan' as PersonId];
         // u1 (1888) as data has it; u0 undated with a child of 1886; u2 undated with a child of 1888; u3 nothing; u4 an event of 1900.
         const add = (k: string, name: string, kids: [string, string][], extra: Partial<Partnership> = {}) => {
             const w = `w${k}`;
-            d.persons[w as PersonId] = p(w, name, 'Fíšková', 'female', { birthDate: '1862', deathDate: '1931', partnerships: [k as PartnershipId] });
-            for (const [kid, born] of kids) d.persons[kid as PersonId] = p(kid, `Dítě${kid}`, 'Fíšek', 'male', { birthDate: born, deathDate: '1950', parentIds: ids('jan', w) });
+            d.persons[w as PersonId] = p(w, name, 'Horáková', 'female', { birthDate: '1862', deathDate: '1931', partnerships: [k as PartnershipId] });
+            for (const [kid, born] of kids) d.persons[kid as PersonId] = p(kid, `Dítě${kid}`, 'Horák', 'male', { birthDate: born, deathDate: '1950', parentIds: ids('jan', w) });
             d.partnerships[k as PartnershipId] = { id: k as PartnershipId, person1Id: 'jan' as PersonId, person2Id: w as PersonId, status: 'married', childIds: ids(...kids.map(x => x[0])), ...extra };
             jan.partnerships.push(k as PartnershipId);
             jan.childIds.push(...ids(...kids.map(x => x[0])));
@@ -414,10 +414,10 @@ describe('family', () => {
         expect(ft.indexOf('data-pp-person="wu0"')).toBeLessThan(ft.indexOf('data-pp-person="marie"'));
     });
     it('over five children: every row has its own bus with ticks, a trunk runs to the last row\'s bus (round 2, K2-2b)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         const kids = ['k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
         for (const [i, k] of kids.entries()) {
-            d.persons[k as PersonId] = p(k, `Dítě${i + 1}`, 'Fíšek', 'male', { birthDate: `${1889 + i}`, deathDate: '1950', parentIds: ids('jan', 'marie') });
+            d.persons[k as PersonId] = p(k, `Dítě${i + 1}`, 'Horák', 'male', { birthDate: `${1889 + i}`, deathDate: '1950', parentIds: ids('jan', 'marie') });
         }
         d.persons['jan' as PersonId].childIds = ids(...kids);
         d.persons['marie' as PersonId].childIds = ids(...kids);
@@ -444,10 +444,10 @@ describe('family', () => {
     });
     it('children\'s cards are CHILD_GAP (10 px) apart in the 680 px tree too, narrowed cards included (round 6, point 44)', () => {
         expect(CHILD_GAP).toBe(10);
-        const d = fiskTree();
+        const d = horakTree();
         const kids = ['k1', 'k2', 'k3', 'k4', 'k5'];
         for (const [i, k] of kids.entries()) {
-            d.persons[k as PersonId] = p(k, `Dítě${i + 1}`, 'Fíšek', 'male', { birthDate: `${1889 + i}`, deathDate: '1950', parentIds: ids('jan', 'marie') });
+            d.persons[k as PersonId] = p(k, `Dítě${i + 1}`, 'Horák', 'male', { birthDate: `${1889 + i}`, deathDate: '1950', parentIds: ids('jan', 'marie') });
         }
         d.persons['jan' as PersonId].childIds = ids(...kids);
         d.persons['marie' as PersonId].childIds = ids(...kids);
@@ -466,10 +466,10 @@ describe('family', () => {
         for (let i = 1; i < row.length; i++) expect(row[i].left - row[i - 1].left - row[i - 1].w).toBeCloseTo(CHILD_GAP, 0);
         // A second union with children: the cards narrow, the gap stays 10 px.
         const jan = d.persons['jan' as PersonId];
-        d.persons['w2' as PersonId] = p('w2', 'Ludmila', 'Fíšková', 'female', { birthDate: '1862', deathDate: '1931', partnerships: ['u2' as PartnershipId] });
+        d.persons['w2' as PersonId] = p('w2', 'Ludmila', 'Horáková', 'female', { birthDate: '1862', deathDate: '1931', partnerships: ['u2' as PartnershipId] });
         const more = ['m1', 'm2', 'm3'];
         for (const [i, k] of more.entries()) {
-            d.persons[k as PersonId] = p(k, `Druhé${i + 1}`, 'Fíšek', 'male', { birthDate: `${1900 + i}`, deathDate: '1960', parentIds: ids('jan', 'w2') });
+            d.persons[k as PersonId] = p(k, `Druhé${i + 1}`, 'Horák', 'male', { birthDate: `${1900 + i}`, deathDate: '1960', parentIds: ids('jan', 'w2') });
         }
         d.partnerships['u2' as PartnershipId] = { id: 'u2' as PartnershipId, person1Id: 'jan' as PersonId, person2Id: 'w2' as PersonId, status: 'married', childIds: ids(...more) };
         jan.partnerships.push('u2' as PartnershipId);
@@ -484,12 +484,12 @@ describe('family', () => {
         }
     });
     it('in the 960 px column the tree keeps 680 px in the middle, only the children\'s row is wider: up to 7 cards (round 5, K5-37)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         // Two children fit the 680 px tree as they are: no wide variant.
         expect(body(d)).not.toContain('<div class="pp-ft9"');
         const kids = ['k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
         for (const [i, k] of kids.entries()) {
-            d.persons[k as PersonId] = p(k, `Dítě${i + 1}`, 'Fíšek', 'male', { birthDate: `${1889 + i}`, deathDate: '1950', parentIds: ids('jan', 'marie') });
+            d.persons[k as PersonId] = p(k, `Dítě${i + 1}`, 'Horák', 'male', { birthDate: `${1889 + i}`, deathDate: '1950', parentIds: ids('jan', 'marie') });
         }
         d.persons['jan' as PersonId].childIds = ids(...kids);
         d.persons['marie' as PersonId].childIds = ids(...kids);
@@ -538,7 +538,7 @@ describe('family', () => {
         expect(PERSON_PAGE_CSS).toContain('.pp-ft9 { display: none !important; }');
     });
     it('a step-parent is labelled and joined by a dashed line; a couple without children says so', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].parentRelTypes = { otec: 'step' } as Person['parentRelTypes'];
         d.persons['jan' as PersonId].childIds = [];
         d.partnerships['u1' as PartnershipId].childIds = [];
@@ -548,7 +548,7 @@ describe('family', () => {
         expect(tree(html)).toContain('bez dětí');
     });
     it('the cards and chips keep the precision of a life date in the short form of every output: "~1798", "<1850", a range of years (1206)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['otec' as PersonId].birthDate = '~1798';
         d.persons['matka' as PersonId].birthDate = '1802..1804';
         d.persons['matka' as PersonId].deathDate = '<1850';
@@ -577,31 +577,31 @@ describe('family', () => {
         expect(fan).not.toMatch(/class="fan-years"[^>]*>(<textPath[^>]*>)?[^<]*\bum /);
     });
     it('siblings over three and the grandchildren are folded rows of chips', () => {
-        const d = fiskTree();
+        const d = horakTree();
         for (const k of ['s2', 's3', 's4']) {
-            d.persons[k as PersonId] = p(k, `Sourozenec${k}`, 'Fíšek', 'male', { birthDate: '1870', parentIds: ids('otec', 'matka') });
+            d.persons[k as PersonId] = p(k, `Sourozenec${k}`, 'Horák', 'male', { birthDate: '1870', parentIds: ids('otec', 'matka') });
             d.persons['otec' as PersonId].childIds.push(k as PersonId);
         }
-        d.persons['vnucka' as PersonId] = p('vnucka', 'Božena', 'Fíšková', 'female', { birthDate: '1915', deathDate: '1990', parentIds: ids('rosa') });
+        d.persons['vnucka' as PersonId] = p('vnucka', 'Božena', 'Horáková', 'female', { birthDate: '1915', deathDate: '1990', parentIds: ids('rosa') });
         d.persons['rosa' as PersonId].childIds = ids('vnucka');
         const html = body(d);
         expect(html).toContain('aria-controls="pp-sibs-body"');
         expect(html).toMatch(/id="pp-sibs-body" hidden/);
         expect(html).toContain('Sourozenci (4)');
         expect(html).toContain('Vnoučata (1)');
-        expect(html).toMatch(/id="pp-grand-body" hidden><div class="pp-chips"><button type="button" class="pp-chip pp-chip-link" data-pp-person="vnucka"><span class="pp-chip-name">Božena Fíšková<\/span> <span class="pp-chip-years">1915–1990<\/span><\/button>/);
+        expect(html).toMatch(/id="pp-grand-body" hidden><div class="pp-chips"><button type="button" class="pp-chip pp-chip-link" data-pp-person="vnucka"><span class="pp-chip-name">Božena Horáková<\/span> <span class="pp-chip-years">1915–1990<\/span><\/button>/);
         // Three siblings or fewer: a plain row.
-        expect(body(fiskTree())).toContain('<div class="pp-ft-row pp-ft-row--open"><span class="pp-ft-row-h">Sourozenci (1)</span>');
+        expect(body(horakTree())).toContain('<div class="pp-ft-row pp-ft-row--open"><span class="pp-ft-row-h">Sourozenci (1)</span>');
         // The file: <details>, the chips plain text.
         const file = doc(d);
         expect(file).toContain('<details class="pp-coll pp-ft-row pp-grand" id="pp-grand">');
-        expect(file).toContain('<span class="pp-chip"><span class="pp-chip-name">Božena Fíšková</span>');
+        expect(file).toContain('<span class="pp-chip"><span class="pp-chip-name">Božena Horáková</span>');
     });
 });
 
 describe('default folds', () => {
     it('siblings, sources, each source, the basis and the researchers section start closed', () => {
-        const html = body(fiskTree());
+        const html = body(horakTree());
         for (const id of ['pp-sources', 'pp-src-s1', 'pp-basis', 'pp-research']) {
             expect(html).toContain(`aria-controls="${id}-body"`);
             expect(html).toMatch(new RegExp(`id="${id}-body" hidden`));
@@ -612,30 +612,30 @@ describe('default folds', () => {
     });
 
     it('open keys open them', () => {
-        const html = body(fiskTree(), { open: new Set(['sources', 's:s1']) });
+        const html = body(horakTree(), { open: new Set(['sources', 's:s1']) });
         expect(html).toContain('id="pp-sources-body">');
         expect(html).toContain('id="pp-src-s1-body">');
         expect(html).toContain('id="pp-basis-body" hidden');
     });
 
     it('the file uses <details> (closed) and no window toggles', () => {
-        const html = doc(fiskTree());
+        const html = doc(horakTree());
         expect(html).toContain('<details class="pp-coll pp-sources" id="pp-sources-fold">');
         expect(html).not.toContain('data-pp-toggle');
         expect(html).toContain('<p class="pp-eyebrow">');
-        expect(body(fiskTree())).not.toContain('pp-eyebrow');
+        expect(body(horakTree())).not.toContain('pp-eyebrow');
     });
 });
 
 describe('header', () => {
-    const html = body(fiskTree());
+    const html = body(horakTree());
     it('writes dates as the person card (spec 166 C18), the age at death and the baptism when it differs', () => {
         expect(html).toContain('<dt>Narozen</dt><dd>12. 3. 1860');
         expect(html).toContain('<dt>Pokřtěn</dt><dd>13. 3. 1860');
         // The number and its unit never part at a line break.
         expect(html).toContain('ve věku 50\u00a0let');
-        expect(body(fiskTree(), { lang: 'en' })).toContain('aged\u00a050');
-        expect(body(fiskTree(), { lang: 'de' })).toContain('im Alter von 50\u00a0Jahren');
+        expect(body(horakTree(), { lang: 'en' })).toContain('aged\u00a050');
+        expect(body(horakTree(), { lang: 'de' })).toContain('im Alter von 50\u00a0Jahren');
     });
     it('approximate dates and English', () => {
         expect(personPageDate('~1835', 'cs')).toBe('kolem 1835');
@@ -645,7 +645,7 @@ describe('header', () => {
         expect(personPageDate('1860-03-12', 'de')).toBe('12.3.1860');
     });
     it('an occupation keeps the precision of its date: before, after, about, a period (round 3, finding 3)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].events!.push(
             { id: 'o1', type: 'occupation', date: '<1895', note: 'zámečník' },
             { id: 'o2', type: 'occupation', date: '1896/1901', note: 'hostinský' },
@@ -663,7 +663,7 @@ describe('header', () => {
         expect(personPageYear('1890-05-01', 'cs')).toBe('1890');
     });
     it('occupations in the order of their dates, the undated last, whatever order they were entered in (K068 b)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].events!.push(
             { id: 'o1', type: 'occupation', date: '1790', note: 'tkadlec' },
             { id: 'o2', type: 'occupation', note: 'výměnkář' },
@@ -674,7 +674,7 @@ describe('header', () => {
         expect(body(d)).toContain('čeledín (1778), tkadlec (1790), domkář (1797), rychtář (1805), výměnkář');
     });
     it('for researchers: how many of the facts a source backs, counted as the outputs count them (§0.6, spec 167 §2)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].birthStatus = 'proven';
         d.partnerships['u1' as PartnershipId].startStatus = 'probable';
         const html = body(d);
@@ -689,7 +689,7 @@ describe('header', () => {
         expect(body(d, { lang: 'de' })).toContain('Durch Quellen belegt: 4 von 7 Angaben');
         expect(body(d, { research: false })).not.toContain('Doložení údajů');
         // A protected file: a marriage to a living partner counts neither its facts nor its sources.
-        const live = fiskTree();
+        const live = horakTree();
         live.partnerships['u1' as PartnershipId].startStatus = 'probable';
         // Marie living: no death and no children born long ago to date her.
         Object.assign(live.persons['marie' as PersonId], { birthDate: '1950', deathDate: undefined, childIds: [] });
@@ -705,7 +705,7 @@ describe('header', () => {
         expect(doc(live, { personId: 'marie' as PersonId, privacy: 'initials' })).not.toContain('Doložení údajů');
     });
     it('an occupation keeps the precision of its date in the places, on the map and on the timeline too (round 3, N1)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.places = { [placeKey('Čapkov')]: { lat: 49.6, lon: 15.6 }, [placeKey('Vídeň')]: { lat: 48.21, lon: 16.37 }, [placeKey('Brno')]: { lat: 49.19, lon: 16.61 } };
         d.persons['jan' as PersonId].events!.push(
             { id: 'o1', type: 'occupation', date: '<1895', note: 'zámečník', place: 'Brno' },
@@ -722,7 +722,7 @@ describe('header', () => {
         expect(body(d, { lang: 'de' })).toContain('vor 1895');
     });
     it('an open birth conflict gives the differs badge leading to the researchers section', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].research = {
             conflicts: [{ id: 'k1', fact: 'BIRT', status: 'open', values: [{ value: '1860', sourceIds: ['s1'] }, { value: '1861 [S0042]' }] }],
         };
@@ -737,7 +737,7 @@ describe('header', () => {
 
 describe('timeline', () => {
     it('a recorded age shows in the row only when it differs from the dates, or the dates give none (§0.6)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         const jan = d.persons['jan' as PersonId];
         // Jan died aged 50 by the dates (1860-03-12 → 1910-11-02).
         jan.deathAge = '50 let';
@@ -761,7 +761,7 @@ describe('timeline', () => {
         expect(getStringsForLang('cs').personPage.detail.recordedAge(3)).toBe('podle záznamu 3 roky');
     });
 
-    const d = fiskTree();
+    const d = horakTree();
     const points = computePersonLifeline(d, 'jan', { childEvents: true });
 
     it('merges birth + baptism, death + burial, and a child’s death + burial', () => {
@@ -786,7 +786,7 @@ describe('timeline', () => {
         expect(segs.map(s => s.key)).toEqual(['before', 'married']);
         expect(segs[0].titled).toBe(true);
         // Rosa's marriage after Jan's death lands after.
-        const later: typeof points = [...points, { ...points[0], kind: 'childEvent', childEvent: 'marriage', year: 1915, relatedId: 'rosa', relatedName: 'Rosa Fíšková' } as typeof points[0]];
+        const later: typeof points = [...points, { ...points[0], kind: 'childEvent', childEvent: 'marriage', year: 1915, relatedId: 'rosa', relatedName: 'Rosa Horáková' } as typeof points[0]];
         const segs2 = personPageTimeline(later, [], { childEvents: true, history: true, living: false });
         expect(segs2.map(s => s.key)).toEqual(['before', 'married', 'after']);
         expect(personPageTimeline(later, [], { childEvents: false, history: true, living: false }).map(s => s.key)).toEqual(['before', 'married']);
@@ -812,40 +812,40 @@ describe('timeline', () => {
     });
 
     it('the switches are drawn only for rows that exist and set the article classes', () => {
-        const html = body(fiskTree(), { toggles: { history: true, childEvents: false } });
+        const html = body(horakTree(), { toggles: { history: true, childEvents: false } });
         expect(html).toContain('data-pp-switch="childEvents"');
         expect(html).toContain('aria-checked="false" data-pp-switch="childEvents"');
         expect(html).not.toContain('data-pp-switch="history"');
         expect(html).toMatch(/<article class="pp pp-no-kids"/);
         expect(html).toContain('pp-seg--kid');
-        expect(body(fiskTree(), { groups: { ...PERSON_PAGE_ALL_GROUPS, childEvents: false } })).not.toContain('pp-row--kid');
+        expect(body(horakTree(), { groups: { ...PERSON_PAGE_ALL_GROUPS, childEvents: false } })).not.toContain('pp-row--kid');
     });
 
     it('the saved file starts with every switch as the window shows it (what is visible is what gets saved)', () => {
         expect(personPageFileToggles({ history: false, childEvents: false, kidPlaces: false })).toEqual({ history: false, childEvents: false, kidPlaces: false });
         expect(personPageFileToggles({ history: true, childEvents: true })).toEqual({ history: true, childEvents: true, kidPlaces: true });
-        const off = doc(fiskTree(), { toggles: personPageFileToggles({ history: false, childEvents: false, kidPlaces: true }) });
+        const off = doc(horakTree(), { toggles: personPageFileToggles({ history: false, childEvents: false, kidPlaces: true }) });
         // The rows stay in the file (its own switch turns them back on), hidden by the article's classes.
         expect(off).toMatch(/<article class="pp pp-no-history pp-no-kids"/);
         expect(off).toContain('aria-checked="false" data-pp-switch="childEvents"');
         expect(off).toContain('pp-row--kid');
-        expect(doc(fiskTree(), { toggles: personPageFileToggles({ history: true, childEvents: true }) })).toMatch(/<article class="pp"/);
+        expect(doc(horakTree(), { toggles: personPageFileToggles({ history: true, childEvents: true }) })).toMatch(/<article class="pp"/);
     });
 
     it('main excerpts sit at the birth and marriage rows; the source refers to them', () => {
-        const html = body(fiskTree(), { open: new Set(['sources', 's:s1']) });
+        const html = body(horakTree(), { open: new Set(['sources', 's:s1']) });
         expect(html).toContain('id="pp-ex-birth"');
         expect(html).toContain('Zápis o narození a křtu v matrice narozených, Čapkov 1860');
         expect(html).toContain('id="pp-ex-marriage-1"');
         expect(html).toContain('href="#pp-ex-birth"');
         // Two at the rows, both again in the gallery.
         expect((html.match(/<img /g) ?? []).length).toBe(4);
-        const noEx = body(fiskTree(), { groups: { ...PERSON_PAGE_ALL_GROUPS, excerpts: false } });
+        const noEx = body(horakTree(), { groups: { ...PERSON_PAGE_ALL_GROUPS, excerpts: false } });
         expect(noEx).not.toContain('<img');
     });
 
     it('the birth\'s excerpt is that of its first citation in the K1.1 order: the birth record before a death record cited first (spec 095 M8)', () => {
-        const d = fiskTree();
+        const d = horakTree();
         const jan = d.persons['jan' as PersonId];
         // The death record (numbered, so first by number alone) cited before the birth record.
         jan.birthSourceIds = ['s3', 's1'];
@@ -874,7 +874,7 @@ describe('links to the scans in the archive (K1.5)', () => {
     const fig = (html: string, id: string) => html.match(new RegExp(`<figure class="pp-fig" id="${id}">[\\s\\S]*?</figure>`))?.[0] ?? '';
     const card = (html: string, sid: string) => html.match(new RegExp(`<li class="pp-src">(?:(?!<li class="pp-src">)[\\s\\S])*?id="pp-src-${sid}-body"[\\s\\S]*?</li>`))?.[0] ?? '';
     function scans(): StromData {
-        const d = fiskTree();
+        const d = horakTree();
         d.sources!.s1.excerpts![0].pageUrl = 'https://example.org/scan/12';
         d.sources!.s1.excerpts!.push(
             { id: 'x1b', dataUrl: IMG, width: 1, height: 1, sizeBytes: 100, caption: 'Druhý výřez', pageUrl: 'https://example.org/scan/13' },
@@ -887,9 +887,9 @@ describe('links to the scans in the archive (K1.5)', () => {
         const own = fig(body(scans()), 'pp-ex-birth');
         expect(own).toContain('<p class="pp-fig-scan"><a href="https://example.org/scan/12" rel="noopener noreferrer" target="_blank">Sken v archivu ↗</a></p>');
         // s1's excerpt without a page of its own: the source's page.
-        expect(fig(body(fiskTree()), 'pp-ex-birth')).toContain('<a href="https://example.org/scan" rel="noopener noreferrer" target="_blank">Stránka v archivu ↗</a>');
+        expect(fig(body(horakTree()), 'pp-ex-birth')).toContain('<a href="https://example.org/scan" rel="noopener noreferrer" target="_blank">Stránka v archivu ↗</a>');
         // s2 has neither: no line under the image.
-        expect(fig(body(fiskTree()), 'pp-ex-marriage-1')).not.toContain('pp-fig-scan');
+        expect(fig(body(horakTree()), 'pp-ex-marriage-1')).not.toContain('pp-fig-scan');
     });
 
     it('each excerpt in a source card links its own scan; the card\'s link is a page not linked yet', () => {
@@ -935,8 +935,8 @@ describe('links to the scans in the archive (K1.5)', () => {
     it('a protected file links no scan of a living person\'s record (initials)', () => {
         const d: StromData = {
             persons: {
-                karel: p('karel', 'Karel', 'Fíšek', 'male', { birthDate: '1925', deathDate: '1999', childIds: ids('eva'), birthSourceIds: ['s1'] }),
-                eva: p('eva', 'Eva', 'Fíšková', 'female', { birthDate: '1952-07-14', parentIds: ids('karel'), birthSourceIds: ['s2'] }),
+                karel: p('karel', 'Karel', 'Horák', 'male', { birthDate: '1925', deathDate: '1999', childIds: ids('eva'), birthSourceIds: ['s1'] }),
+                eva: p('eva', 'Eva', 'Horáková', 'female', { birthDate: '1952-07-14', parentIds: ids('karel'), birthSourceIds: ['s2'] }),
             },
             partnerships: {},
             sources: {
@@ -968,13 +968,13 @@ describe('history layer', () => {
 
     it('shows history rows with a safe external link, only in a research tree', () => {
         const op = opts();
-        const page = preparePersonPageData(fiskTree(), op, { history: { payload } });
+        const page = preparePersonPageData(horakTree(), op, { history: { payload } });
         expect(page.counts.history).toBe(1);
         const html = buildPersonPageBody(page, op);
         expect(html).toContain('Prusko-rakouská válka');
         expect(html).toContain('href="https://cs.wikipedia.org/wiki/X" rel="noopener noreferrer" target="_blank"');
         expect(html).toContain('data-pp-switch="history"');
-        const plain = preparePersonPageData(fiskTree(), opts({ research: false }), { history: { payload } });
+        const plain = preparePersonPageData(horakTree(), opts({ research: false }), { history: { payload } });
         expect(plain.history).toEqual([]);
         expect(plain.groups.history).toBe(false);
     });
@@ -984,7 +984,7 @@ describe('history layer', () => {
         const sentence = `<p class="pp-hist-none">${S.history.stateNoPlace}</p>`;
         for (const mode of ['app', 'file'] as const) {
             const op = opts({ mode, links: mode === 'app' ? 'app' : 'plain', personId: 'karel' as PersonId });
-            const page = preparePersonPageData(fiskTree(), op, { history: { payload } });
+            const page = preparePersonPageData(horakTree(), op, { history: { payload } });
             expect(page.historyNoPlace).toBe(true);
             const html = mode === 'app' ? buildPersonPageBody(page, op) : buildPersonPageDocument(page, op);
             const timeline = html.match(/<section class="pp-sec[^"]*" id="pp-sec-timeline"[\s\S]*?<\/section>/)?.[0] ?? '';
@@ -993,13 +993,13 @@ describe('history layer', () => {
             expect(personBookTimelineHtml(page, op, { rows: 'all', figures: false, people: false, historyMax: 0, moreChildren: () => '' })).not.toContain(sentence);
         }
         // A person with places: no sentence.
-        expect(preparePersonPageData(fiskTree(), opts(), { history: { payload } }).historyNoPlace).toBeUndefined();
+        expect(preparePersonPageData(horakTree(), opts(), { history: { payload } }).historyNoPlace).toBeUndefined();
         // Without the history group: none.
         const off = opts({ personId: 'karel' as PersonId, groups: { ...PERSON_PAGE_ALL_GROUPS, history: false } });
-        expect(buildPersonPageBody(preparePersonPageData(fiskTree(), off, { history: { payload } }), off)).not.toContain(S.history.stateNoPlace);
+        expect(buildPersonPageBody(preparePersonPageData(horakTree(), off, { history: { payload } }), off)).not.toContain(S.history.stateNoPlace);
         // A living person (no place) under privacy: the places are gone on purpose, no sentence; full data: the sentence.
-        const d = fiskTree();
-        d.persons['lida' as PersonId] = p('lida', 'Lída', 'Fíšková', 'female', { birthDate: '1995', parentIds: ids('karel') });
+        const d = horakTree();
+        d.persons['lida' as PersonId] = p('lida', 'Lída', 'Horáková', 'female', { birthDate: '1995', parentIds: ids('karel') });
         d.persons['karel' as PersonId].childIds = ids('lida');
         for (const privacy of ['initials', 'anonymous', 'minimal'] as const) {
             const op = opts({ personId: 'lida' as PersonId, privacy, mode: 'file', links: 'plain' });
@@ -1014,7 +1014,7 @@ describe('history layer', () => {
     it('the legend names only the kinds of history the rows carry, in the window and the file', () => {
         for (const mode of ['app', 'file'] as const) {
             const op = opts({ mode, links: mode === 'app' ? 'app' : 'plain' });
-            const page = preparePersonPageData(fiskTree(), op, { history: { payload } });
+            const page = preparePersonPageData(horakTree(), op, { history: { payload } });
             const html = mode === 'app' ? buildPersonPageBody(page, op) : buildPersonPageDocument(page, op);
             const legend = html.match(/<p class="pp-legend">([\s\S]*?)<\/p>/)?.[1] ?? '';
             expect(legend).toContain('Dějiny regionu');
@@ -1030,7 +1030,7 @@ describe('history layer', () => {
     it('a history row: the kind\'s symbol in the circle in the origin\'s colour, the origin at its corner; own rows carry the card\'s glyphs (round 3 §10)', () => {
         for (const mode of ['app', 'file'] as const) {
             const op = opts({ mode, links: mode === 'app' ? 'app' : 'plain' });
-            const page = preparePersonPageData(fiskTree(), op, { history: { payload } });
+            const page = preparePersonPageData(horakTree(), op, { history: { payload } });
             const html = mode === 'app' ? buildPersonPageBody(page, op) : buildPersonPageDocument(page, op);
             expect(html).toContain(`<span class="pp-mk pp-mk-h is-region" style="--dy:1px" title="válka" aria-hidden="true">${historyKindSvg('war', 14)}<span class="pp-mk-o" aria-hidden="true"></span></span>`);
             // No Unicode marks left in the circles: the glyphs are SVG (13 px), nothing in the text.
@@ -1063,7 +1063,7 @@ describe('history symbols: optical centring in the circle (Kolo 4 point 5)', () 
     it('war and state circles carry --dy:1px, other kinds none; the circle CSS moves only the glyph inside .pp-mk-h', () => {
         for (const mode of ['app', 'file', 'print'] as const) {
             const op = opts({ mode, links: mode === 'app' ? 'app' : 'plain' });
-            const page = preparePersonPageData(fiskTree(), op, { history: { payload } });
+            const page = preparePersonPageData(horakTree(), op, { history: { payload } });
             const html = mode === 'app' ? buildPersonPageBody(page, op) : buildPersonPageDocument(page, op);
             const circles = [...html.matchAll(/<span class="pp-mk pp-mk-h [^"]*"([^>]*)>(<svg[\s\S]*?<\/svg>)/g)];
             const byKind = (kind: 'war' | 'state' | 'epidemic') => circles.find(m => m[2] === historyKindSvg(kind, 14))?.[1] ?? '';
@@ -1091,7 +1091,7 @@ describe('history spans and the folded sources', () => {
             }],
             places: { 'Čapkov': { events: ['cz-bohemia-0002'] } },
         }, '2026-10-27T14:05:00Z')!;
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].events!.push({ id: 'e4', type: 'residence', date: 'FROM 1895 TO 1900', place: 'Lhota' });
         for (const mode of ['app', 'file'] as const) {
             const op = opts({ mode, links: mode === 'app' ? 'app' : 'plain' });
@@ -1109,7 +1109,7 @@ describe('history spans and the folded sources', () => {
     });
 
     it('folded, the sources name three titles in plain text under the heading and count the rest', () => {
-        const d = fiskTree();
+        const d = horakTree();
         for (let i = 0; i < 28; i++) {
             const id = `m${i}`;
             d.sources![id] = { id, title: `Velmi dlouhý název pramene číslo ${i} z archivu v Čapkově, fol. ${i}` };
@@ -1154,24 +1154,24 @@ describe('the contents mark the section being read', () => {
 
 describe('links per mode', () => {
     it('app: people and places are buttons', () => {
-        const html = body(fiskTree());
+        const html = body(horakTree());
         expect(html).toContain('data-pp-person="otec"');
         expect(html).toContain('data-pp-place="Čapkov"');
         expect(html).toContain('data-pp-action="source"');
     });
     it('plain: text only', () => {
-        const html = doc(fiskTree());
+        const html = doc(horakTree());
         expect(html).not.toMatch(/data-pp-(person|place|action|source|toggle|differs)/);
         expect(html).not.toContain('<a class="pp-link"');
-        expect(html).toContain('Václav Fíšek');
+        expect(html).toContain('Václav Horák');
     });
     it('set: anchors to members only', () => {
-        const html = doc(fiskTree(), { links: 'set', setMembers: new Set(ids('otec', 'jan')) });
-        expect(html).toContain('href="#vaclav-fisek-1830-1890"');
+        const html = doc(horakTree(), { links: 'set', setMembers: new Set(ids('otec', 'jan')) });
+        expect(html).toContain('href="#vaclav-horak-1830-1890"');
         expect(html).not.toContain('href="#anna-nova');
     });
     it('read-only: no way into the research', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].research = { hypotheses: [{ id: 'h1', title: 'Otec mohl být mlynář' }] };
         expect(body(d)).toContain('data-pp-action="research:open"');
         const op = opts();
@@ -1182,12 +1182,12 @@ describe('links per mode', () => {
 });
 
 describe('the file holds only the page', () => {
-    const html = doc(fiskTree());
+    const html = doc(horakTree());
     it('no other people, sources or notes of the tree', () => {
         expect(html).not.toContain('Neznámý');
         expect(html).not.toContain('Cizí poznámka');
         expect(html).not.toContain('Nepoužitý pramen');
-        const page = preparePersonPageData(fiskTree(), opts());
+        const page = preparePersonPageData(horakTree(), opts());
         expect(Object.keys(page.tree.persons).sort()).toEqual(['jan', 'karel', 'marie', 'matka', 'otec', 'petr', 'rosa']);
         expect(page.tree.persons['otec' as PersonId].notes).toBeUndefined();
     });
@@ -1196,12 +1196,12 @@ describe('the file holds only the page', () => {
         expect(html).not.toContain('javascript:');
         expect(html).toMatch(/^<!doctype html><html lang="cs"/);
         expect(html).toContain('<meta name="generator" content="Strom">');
-        expect(html).toContain('<title>Jan Fíšek (1860–1910)</title>');
+        expect(html).toContain('<title>Jan Horák (1860–1910)</title>');
         // Only a birth year: "(* 1860)", as the header has it, never "(1860–)" (round 2, a).
-        const born = fiskTree();
+        const born = horakTree();
         delete born.persons['jan' as PersonId].deathDate;
         born.persons['jan' as PersonId].isDeceased = true;
-        expect(doc(born)).toContain('<title>Jan Fíšek (* 1860)</title>');
+        expect(doc(born)).toContain('<title>Jan Horák (* 1860)</title>');
         // http(s) links leave with rel + target.
         for (const m of html.matchAll(/<a [^>]*href="https?:[^"]*"[^>]*>/g)) {
             expect(m[0]).toContain('rel="noopener noreferrer"');
@@ -1214,7 +1214,7 @@ describe('the file holds only the page', () => {
         expect(stripResearchIds('A [M-12] b [G0001] c [D-x1]')).toEqual({ text: 'A b c', ids: ['M-12', 'G0001', 'D-x1'] });
     });
     it('the font CSS is embedded when given, with no way out of the style element', () => {
-        const withFont = doc(fiskTree(), { fontCss: "@font-face{font-family:'Strom Serif';src:url(data:font/woff2;base64,AAAA)}</style><script>" });
+        const withFont = doc(horakTree(), { fontCss: "@font-face{font-family:'Strom Serif';src:url(data:font/woff2;base64,AAAA)}</style><script>" });
         expect(withFont).toContain("font-family:'Strom Serif'");
         expect(withFont).not.toContain('</style><script>');
     });
@@ -1222,7 +1222,7 @@ describe('the file holds only the page', () => {
 
 describe('escaping and unsafe content', () => {
     function hostile(): StromData {
-        const d = fiskTree();
+        const d = horakTree();
         const jan = d.persons['jan' as PersonId];
         jan.firstName = '<script>alert(1)</script>';
         jan.lastName = 'O"Brien\'s';
@@ -1258,7 +1258,7 @@ describe('the contents "On this page" in the file (round 3 §0.7)', () => {
     const navOf = (html: string) => html.slice(html.indexOf('<nav class="pp-toc"'), html.indexOf('</nav>', html.indexOf('<nav class="pp-toc"')) + 6);
     const hrefs = (html: string) => [...html.matchAll(/href="#([^"]+)"/g)].map(m => m[1]);
     it('on: a column beside the page and a closed fold under the header, plain anchors to the sections the file has', () => {
-        const html = doc(fiskTree(), { toc: true });
+        const html = doc(horakTree(), { toc: true });
         expect(html).toContain('<div class="pp-file-layout"><nav class="pp-toc" aria-label="Na stránce"><div class="pp-toc-h">Na stránce</div><ol>');
         const nav = navOf(html);
         expect(hrefs(nav)).toEqual(['pp-sec-facts', ...sectionIds(html)]);
@@ -1271,31 +1271,31 @@ describe('the contents "On this page" in the file (round 3 §0.7)', () => {
         expect(fold).toContain('<summary>Na stránce<span class="pp-toc-m-arr" aria-hidden="true">▾</span></summary>');
         expect(hrefs(fold)).toEqual(hrefs(nav));
         // Section names only: no name of a person.
-        for (const name of ['Jan', 'Fíšek', 'Marie', 'Rosa', 'Petr']) expect(nav + fold).not.toContain(name);
+        for (const name of ['Jan', 'Horák', 'Marie', 'Rosa', 'Petr']) expect(nav + fold).not.toContain(name);
         // Desktop / phone / print.
         expect(html).toContain('.pp-toc-m { display: none; }');
         expect(html).toMatch(/@media \(max-width: 899px\) \{[^@]*\.pp-file-layout > \.pp-toc \{ display: none; \}/);
         expect(html).toContain('.pp-toc, .pp-toc-m { display: none !important; }');
-        expect(doc(fiskTree(), { toc: true, lang: 'en' })).toContain('aria-label="On this page"');
+        expect(doc(horakTree(), { toc: true, lang: 'en' })).toContain('aria-label="On this page"');
     });
     it('off, under four sections, or in the window: none', () => {
-        const off = doc(fiskTree());
+        const off = doc(horakTree());
         for (const c of ['<div class="pp-file-layout">', '<nav class="pp-toc"', '<details class="pp-toc-m">']) expect(off).not.toContain(c);
         const poor: StromData = { persons: { x: p('x', 'Jakub', 'Prostý', 'male') }, partnerships: {} } as StromData;
         const small = doc(poor, { personId: 'x' as PersonId, toc: true });
         expect(small).not.toContain('<nav class="pp-toc"');
         expect(small).not.toContain('<details class="pp-toc-m">');
-        expect(body(fiskTree(), { toc: true })).not.toContain('pp-toc-m');
+        expect(body(horakTree(), { toc: true })).not.toContain('pp-toc-m');
     });
     it('a group left out of the file has no entry', () => {
-        const html = doc(fiskTree(), { toc: true, groups: { ...PERSON_PAGE_ALL_GROUPS, sources: false, research: false } });
+        const html = doc(horakTree(), { toc: true, groups: { ...PERSON_PAGE_ALL_GROUPS, sources: false, research: false } });
         const nav = navOf(html);
         expect(hrefs(nav)).toEqual(['pp-sec-facts', ...sectionIds(html)]);
         expect(nav).not.toContain('pp-sec-sources');
         expect(nav).not.toContain('pp-sec-research');
     });
     it('protects the living: hidden in the whole file and the contents; with full data the contents follow the file', () => {
-        const d = fiskTree();
+        const d = horakTree();
         delete d.persons['rosa' as PersonId].deathDate;
         d.persons['rosa' as PersonId].birthDate = '1950-04-04';
         const prot = doc(d, { toc: true, privacy: 'initials' });
@@ -1311,9 +1311,9 @@ describe('privacy of the living', () => {
     function living(): StromData {
         const d: StromData = {
             persons: {
-                karel: p('karel', 'Karel', 'Fíšek', 'male', { birthDate: '1925', deathDate: '1999', childIds: ids('eva'), partnerships: ['u2' as PartnershipId], birthSourceIds: ['s1'] }),
+                karel: p('karel', 'Karel', 'Horák', 'male', { birthDate: '1925', deathDate: '1999', childIds: ids('eva'), partnerships: ['u2' as PartnershipId], birthSourceIds: ['s1'] }),
                 lida: p('lida', 'Lída', 'Malá', 'female', { birthDate: '1950-05-05', partnerships: ['u2' as PartnershipId], childIds: ids('eva') }),
-                eva: p('eva', 'Eva', 'Fíšková', 'female', { birthDate: '1952-07-14', birthPlace: 'Čapkov', parentIds: ids('karel', 'lida'), notes: 'Učitelka' }),
+                eva: p('eva', 'Eva', 'Horáková', 'female', { birthDate: '1952-07-14', birthPlace: 'Čapkov', parentIds: ids('karel', 'lida'), notes: 'Učitelka' }),
             },
             partnerships: {
                 u2: { id: 'u2' as PartnershipId, person1Id: 'karel' as PersonId, person2Id: 'lida' as PersonId, status: 'married', childIds: ids('eva'), startDate: '1951-06-01', startPlace: 'Čapkov' } as Partnership,
@@ -1327,11 +1327,11 @@ describe('privacy of the living', () => {
         const page = preparePersonPageData(living(), op);
         const html = buildPersonPageDocument(page, op);
         expect(html).not.toContain('Eva');
-        expect(html).not.toContain('Fíšková');
+        expect(html).not.toContain('Horáková');
         expect(html).not.toContain('Učitelka');
         expect(html).not.toContain('14. července');
-        expect(html).toContain('E. F.');
-        expect(personPageFileName(page)).toBe('stranka-osoby-e-f-1952.html');
+        expect(html).toContain('E. H.');
+        expect(personPageFileName(page)).toBe('stranka-osoby-e-h-1952.html');
     });
     it('a living relative is initials on another page, never a link', () => {
         const op = opts({ personId: 'karel' as PersonId, mode: 'file', links: 'set', setMembers: new Set(ids('eva', 'karel')), privacy: 'initials' });
@@ -1347,8 +1347,8 @@ describe('privacy of the living', () => {
         expect(prot.living.has('eva' as PersonId)).toBe(true);
         const op = opts({ personId: 'eva' as PersonId, mode: 'file', links: 'plain', privacy: 'full' });
         const page = preparePersonPageData(living(), op, { protected: prot });
-        expect(buildPersonPageDocument(page, op)).toContain('Eva Fíšková');
-        expect(personPageFileName(page)).toBe('eva-fiskova-1952.html');
+        expect(buildPersonPageDocument(page, op)).toContain('Eva Horáková');
+        expect(personPageFileName(page)).toBe('eva-horakova-1952.html');
     });
     it('the export starts with initials + birth year; a remembered choice wins; full data without the living', () => {
         expect(personPageExportPrivacy(true, undefined)).toBe('initials');
@@ -1389,22 +1389,22 @@ describe('privacy of the living', () => {
     it('names the living people the privacy choice is about; none on a page of the dead', () => {
         const op = opts({ personId: 'karel' as PersonId, mode: 'file', links: 'plain', privacy: 'full' });
         // Each with the relation to the page's person, in the page's language.
-        expect(personPageLivingNames(preparePersonPageData(living(), op)).sort()).toEqual(['Eva Fíšková (dcera)', 'Lída Malá (manželka / partnerka)']);
-        expect(personPageLivingNames(preparePersonPageData(living(), { ...op, lang: 'de' })).sort()).toEqual(['Eva Fíšková (Tochter)', 'Lída Malá (Ehefrau / Partnerin)']);
+        expect(personPageLivingNames(preparePersonPageData(living(), op)).sort()).toEqual(['Eva Horáková (dcera)', 'Lída Malá (manželka / partnerka)']);
+        expect(personPageLivingNames(preparePersonPageData(living(), { ...op, lang: 'de' })).sort()).toEqual(['Eva Horáková (Tochter)', 'Lída Malá (Ehefrau / Partnerin)']);
         // A living person's own page: the name alone for the person, the relation for the others.
-        expect(personPageLivingNames(preparePersonPageData(living(), { ...op, personId: 'eva' as PersonId, lang: 'en' })).sort()).toEqual(['Eva Fíšková', 'Lída Malá (mother)']);
-        expect(personPageLivingNames(preparePersonPageData(fiskTree(), opts({ personId: 'karel' as PersonId })))).toEqual([]);
+        expect(personPageLivingNames(preparePersonPageData(living(), { ...op, personId: 'eva' as PersonId, lang: 'en' })).sort()).toEqual(['Eva Horáková', 'Lída Malá (mother)']);
+        expect(personPageLivingNames(preparePersonPageData(horakTree(), opts({ personId: 'karel' as PersonId })))).toEqual([]);
         // A great-great-grandchild on the page only as a witness (the great-grandchild between is not on
         // the page; grandchildren are, for the family tree): the relation comes from the whole tree.
         const d = living();
-        d.persons['vnuk' as PersonId] = p('vnuk', 'Ota', 'Fíšek', 'male', { birthDate: '1975', parentIds: ids('eva'), childIds: ids('pravnuk') });
-        d.persons['pravnuk' as PersonId] = p('pravnuk', 'Petr', 'Fíšek', 'male', { birthDate: '1995', parentIds: ids('vnuk'), childIds: ids('prapra') });
-        d.persons['prapra' as PersonId] = p('prapra', 'Jakub', 'Fíšek', 'male', { birthDate: '2015', parentIds: ids('pravnuk') });
+        d.persons['vnuk' as PersonId] = p('vnuk', 'Ota', 'Horák', 'male', { birthDate: '1975', parentIds: ids('eva'), childIds: ids('pravnuk') });
+        d.persons['pravnuk' as PersonId] = p('pravnuk', 'Petr', 'Horák', 'male', { birthDate: '1995', parentIds: ids('vnuk'), childIds: ids('prapra') });
+        d.persons['prapra' as PersonId] = p('prapra', 'Jakub', 'Horák', 'male', { birthDate: '2015', parentIds: ids('pravnuk') });
         d.persons['eva' as PersonId].childIds = ids('vnuk');
-        d.persons['karel' as PersonId].events = [{ id: 'e9', type: 'burial', date: '1999', participants: [{ id: 'g9', role: 'witness', name: 'Jakub Fíšek', personId: 'prapra' as PersonId }] }];
+        d.persons['karel' as PersonId].events = [{ id: 'e9', type: 'burial', date: '1999', participants: [{ id: 'g9', role: 'witness', name: 'Jakub Horák', personId: 'prapra' as PersonId }] }];
         const page = preparePersonPageData(d, op);
-        expect(personPageLivingNames(page, d)).toContainEqual(expect.stringMatching(/^Jakub Fíšek \(.+\)$/));
-        expect(personPageLivingNames(page)).toContain('Jakub Fíšek');
+        expect(personPageLivingNames(page, d)).toContainEqual(expect.stringMatching(/^Jakub Horák \(.+\)$/));
+        expect(personPageLivingNames(page)).toContain('Jakub Horák');
     });
 });
 
@@ -1421,7 +1421,7 @@ describe('person page 2 (§0, §3, §4)', () => {
     }
     const PDF = `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n2 0 obj<</Type /Page>>endobj\n%%EOF').toString('base64')}`;
     function withAttachments(n: number): StromData {
-        const d = fiskTree();
+        const d = horakTree();
         setFiles(d, 'jan' as PersonId, [
             ...Array.from({ length: n }, (_, i) => ({ id: `a${i}`, name: `foto${i}.png`, mimeType: 'image/png', dataUrl: png(10 + i, 20), sizeBytes: 50, note: `Fotografie ${i + 1}` })),
             { id: 'pdf1', name: 'smlouva-1902.pdf', mimeType: 'application/pdf', dataUrl: PDF, sizeBytes: 90 },
@@ -1438,14 +1438,14 @@ describe('person page 2 (§0, §3, §4)', () => {
     });
 
     it('the summary needs three cells; a poor person has none and small initials', () => {
-        const html = body(fiskTree());
+        const html = body(horakTree());
         const sum = html.match(/<div class="pp-sum[^"]*" role="list"[^>]*>.*?<\/div><\/div>(?=<section|<div class="pp-sum-cell")/)?.[0] ?? html;
         expect(html).toContain('<div class="pp-sum pp-sum--3 pp-wide" role="list" aria-label="V kostce">');
         expect(sum).toContain('<span class="pp-sum-big">50 let</span><span class="pp-sum-lab">dožitý věk</span>');
         expect(sum).toContain('<span class="pp-sum-big">2 děti</span>');
         expect(sum).toMatch(/<span class="pp-sum-big">\d+ let manželství<\/span><span class="pp-sum-lab">oženil se ve 27 letech<\/span>/);
         // An unknown gender: neutral forms, no declined pronoun (round 2, point 8).
-        const u = fiskTree();
+        const u = horakTree();
         u.persons['jan' as PersonId].gender = 'unknown';
         expect(body(u)).toContain('<span class="pp-sum-lab">uzavřel/a sňatek ve 27 letech</span>');
         // Before the family, after the header.
@@ -1460,11 +1460,11 @@ describe('person page 2 (§0, §3, §4)', () => {
     });
 
     it('a person without a portrait who has photos (spec 107 §2): the initials and "Portrait from a photo…" open the picker, in the window only', () => {
-        const d = fiskTree();
+        const d = horakTree();
         expect(d.persons['jan' as PersonId].photo).toBeUndefined();
         const html = body(d, { portraitPick: true });
         expect(html.match(/data-pp-action="portrait-pick"/g)).toHaveLength(2);
-        expect(html).toContain('<div class="pp-portrait-col pp-portrait-col--pick"><button type="button" class="pp-initials pp-initials--pick" data-pp-action="portrait-pick" aria-haspopup="dialog" aria-label="Portrét z fotky…" title="Portrét z fotky…">JF</button>');
+        expect(html).toContain('<div class="pp-portrait-col pp-portrait-col--pick"><button type="button" class="pp-initials pp-initials--pick" data-pp-action="portrait-pick" aria-haspopup="dialog" aria-label="Portrét z fotky…" title="Portrét z fotky…">JH</button>');
         expect(html).toContain('<button type="button" class="link-button pp-portrait-link" data-pp-action="portrait-pick" aria-haspopup="dialog">Portrét z fotky…</button>');
         // Without the option, read-only, a file and print: the initials as before.
         expect(body(d)).not.toContain('portrait-pick');
@@ -1476,7 +1476,7 @@ describe('person page 2 (§0, §3, §4)', () => {
     });
 
     it('the open question: in the window, in the file only for the deceased', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].question = 'Odkud přišel jeho otec? [S0042]';
         const html = body(d);
         expect(html).toContain('<section class="pp-sec pp-sec--question" id="pp-sec-question"><div class="pp-question"><h2 class="pp-kicker">Otevřená otázka</h2><p class="pp-question-text">Odkud přišel jeho otec?</p></div></section>');
@@ -1496,10 +1496,10 @@ describe('person page 2 (§0, §3, §4)', () => {
     });
 
     it('people around: the baptism, the marriage and the godchildren; one name alone makes no section', () => {
-        expect(body(fiskTree())).not.toContain('pp-sec-people');
-        const d = fiskTree();
+        expect(body(horakTree())).not.toContain('pp-sec-people');
+        const d = horakTree();
         d.partnerships['u1' as PartnershipId].participants = [{ id: 'w1', role: 'witness', name: 'František Svědek', note: 'soused' }];
-        d.persons['cizi' as PersonId].events = [{ id: 'cb', type: 'baptism', date: '1870', participants: [{ id: 'g2', role: 'godparent', name: 'Jan Fíšek', personId: 'jan' as PersonId }] }];
+        d.persons['cizi' as PersonId].events = [{ id: 'cb', type: 'baptism', date: '1870', participants: [{ id: 'g2', role: 'godparent', name: 'Jan Horák', personId: 'jan' as PersonId }] }];
         const html = body(d);
         const sec = html.match(/<section class="pp-sec pp-sec--people" id="pp-sec-people">.*?<\/section>/)?.[0] ?? '';
         // The role lives in the group's heading; each name stands alone, without a declined role after it (round 2, point 8).
@@ -1532,7 +1532,7 @@ describe('person page 2 (§0, §3, §4)', () => {
     });
 
     it('the gallery (round 4, K4-31): a record or document whole on a paper ground, a wide one (2 : 1) over two columns, a photo cropped', () => {
-        const d = fiskTree();
+        const d = horakTree();
         // A register line 900 x 300 (3 : 1), a near-square entry, a wide photo and a wide document attachment.
         d.sources!['s1'].excerpts = [{ id: 'x1', dataUrl: png(900, 300), width: 900, height: 300, sizeBytes: 100 }];
         d.sources!['s2'].excerpts = [{ id: 'x2', dataUrl: png(400, 300), width: 400, height: 300, sizeBytes: 100 }];
@@ -1563,7 +1563,7 @@ describe('person page 2 (§0, §3, §4)', () => {
     });
 
     it("a titled file (spec 102 §2): the caption is its whole title, the kind and the year are the file's own", () => {
-        const d = fiskTree();
+        const d = horakTree();
         const long = 'Svatba před kostelem v Čapkově, celá rodina s hosty na schodech, květen 1924, vpravo strýc s houslemi';
         setFiles(d, 'jan' as PersonId, [
             { id: 'a1', name: 'scan-0042.png', mimeType: 'image/png', dataUrl: png(400, 300), sizeBytes: 50, note: 'z alba', title: long, kind: 'record', date: 'ABT 1931' },
@@ -1650,25 +1650,25 @@ describe('person page 2 (§0, §3, §4)', () => {
         expect(doc(d)).not.toContain('obr-p-full');
     });
 
-    it('the family tree in the file: a living card is "E. F. · * 1952" with a dashed border, no living name anywhere', () => {
+    it('the family tree in the file: a living card is "E. H. · * 1952" with a dashed border, no living name anywhere', () => {
         const d: StromData = {
             persons: {
-                karel: p('karel', 'Karel', 'Fíšek', 'male', { birthDate: '1925', deathDate: '1999', childIds: ids('eva'), partnerships: ['u2' as PartnershipId], question: 'Kdo byl otec?' }),
+                karel: p('karel', 'Karel', 'Horák', 'male', { birthDate: '1925', deathDate: '1999', childIds: ids('eva'), partnerships: ['u2' as PartnershipId], question: 'Kdo byl otec?' }),
                 lida: p('lida', 'Lída', 'Malá', 'female', { birthDate: '1950-05-05', partnerships: ['u2' as PartnershipId], childIds: ids('eva') }),
-                eva: p('eva', 'Eva', 'Fíšková', 'female', { birthDate: '1952-07-14', parentIds: ids('karel', 'lida'), childIds: ids('ota'), question: 'Kde žije?' }),
-                ota: p('ota', 'Ota', 'Fíšek', 'male', { birthDate: '1975', parentIds: ids('eva') }),
+                eva: p('eva', 'Eva', 'Horáková', 'female', { birthDate: '1952-07-14', parentIds: ids('karel', 'lida'), childIds: ids('ota'), question: 'Kde žije?' }),
+                ota: p('ota', 'Ota', 'Horák', 'male', { birthDate: '1975', parentIds: ids('eva') }),
             },
             partnerships: {
-                u2: { id: 'u2' as PartnershipId, person1Id: 'karel' as PersonId, person2Id: 'lida' as PersonId, status: 'married', childIds: ids('eva'), startDate: '1951-06-01', participants: [{ id: 'w', role: 'witness', name: 'Ota Fíšek', personId: 'ota' as PersonId }, { id: 'w2', role: 'witness', name: 'Eva Fíšková', personId: 'eva' as PersonId }] } as Partnership,
+                u2: { id: 'u2' as PartnershipId, person1Id: 'karel' as PersonId, person2Id: 'lida' as PersonId, status: 'married', childIds: ids('eva'), startDate: '1951-06-01', participants: [{ id: 'w', role: 'witness', name: 'Ota Horák', personId: 'ota' as PersonId }, { id: 'w2', role: 'witness', name: 'Eva Horáková', personId: 'eva' as PersonId }] } as Partnership,
             },
             sources: {},
         } as StromData;
         setFiles(d, 'karel' as PersonId, [{ id: 'ph', name: 'dum-1960.png', mimeType: 'image/png', dataUrl: png(5, 5), sizeBytes: 9, note: 'Dům čp. 12' }]);
         const html = doc(d, { personId: 'karel' as PersonId, privacy: 'initials' });
         expect(html).toContain('<span class="pp-ft-card pp-ft-card--kid pp-ft-card--living" style=');
-        expect(html).toContain('<span class="pp-ft-name" title="E. F.">E. F.</span><span class="pp-ft-years">* 1952</span>');
-        expect(html).toContain('<span class="pp-chip pp-chip--living"><span class="pp-chip-name">O. F.</span> · <span class="pp-chip-years">* 1975</span></span>');
-        for (const name of ['Eva', 'Fíšková', 'Lída', 'Malá', 'Ota', 'Kde žije?', '14. července', '1952-07']) expect(html).not.toContain(name);
+        expect(html).toContain('<span class="pp-ft-name" title="E. H.">E. H.</span><span class="pp-ft-years">* 1952</span>');
+        expect(html).toContain('<span class="pp-chip pp-chip--living"><span class="pp-chip-name">O. H.</span> · <span class="pp-chip-years">* 1975</span></span>');
+        for (const name of ['Eva', 'Horáková', 'Lída', 'Malá', 'Ota', 'Kde žije?', '14. července', '1952-07']) expect(html).not.toContain(name);
         // The dead person's own question and the summary stay; the living witnesses leave the people around.
         expect(html).toContain('Kdo byl otec?');
         expect(html).not.toContain('pp-sec-people');
@@ -1677,26 +1677,26 @@ describe('person page 2 (§0, §3, §4)', () => {
         // A living person's own page: the header with initials and the birth year, the note, nothing else.
         const eva = doc(d, { personId: 'eva' as PersonId, privacy: 'initials' });
         const art = eva.match(/<article class="pp".*<\/article>/s)?.[0] ?? '';
-        expect(art).toContain('<h1 class="pp-name">E. F.</h1>');
+        expect(art).toContain('<h1 class="pp-name">E. H.</h1>');
         expect(art).toContain('<p class="pp-living-note">Žijící osoba. Další údaje se v souboru neuvádějí.</p>');
         expect(art).not.toMatch(/<section /);
         expect(art).not.toContain('pp-sum');
         for (const name of ['Eva', 'Karel', 'Ota', 'Lída', 'Kde žije?']) expect(art).not.toContain(name);
         // Full data: the names are there.
-        expect(doc(d, { personId: 'karel' as PersonId, privacy: 'full' })).toContain('Eva Fíšková');
+        expect(doc(d, { personId: 'karel' as PersonId, privacy: 'full' })).toContain('Eva Horáková');
     });
 });
 
 describe('file name and size', () => {
     it('names the file after the person and the years', () => {
-        expect(personPageFileName(preparePersonPageData(fiskTree(), opts()))).toBe('jan-fisek-1860-1910.html');
-        const d = fiskTree();
+        expect(personPageFileName(preparePersonPageData(horakTree(), opts()))).toBe('jan-horak-1860-1910.html');
+        const d = horakTree();
         delete d.persons['jan' as PersonId].birthDate;
-        expect(personPageFileName(preparePersonPageData(d, opts()))).toBe('jan-fisek.html');
+        expect(personPageFileName(preparePersonPageData(d, opts()))).toBe('jan-horak.html');
     });
     it('the estimate matches the saved file', () => {
         const op = opts({ mode: 'file', links: 'plain' });
-        const page = preparePersonPageData(fiskTree(), op);
+        const page = preparePersonPageData(horakTree(), op);
         const est = estimatePersonPageSize(page, op);
         const real = new TextEncoder().encode(buildPersonPageDocument(page, op)).length;
         expect(Math.abs(est.bytes - real) / real).toBeLessThan(0.1);
@@ -1704,7 +1704,7 @@ describe('file name and size', () => {
         expect(est.images).toBe(1);
     });
     it('counts what each group holds', () => {
-        const page = preparePersonPageData(fiskTree(), opts());
+        const page = preparePersonPageData(horakTree(), opts());
         expect(page.counts).toMatchObject({ childEvents: 1, excerpts: 2, sources: 3, materials: 0, pdf: 0 });
         expect(page.counts.research).toBeGreaterThan(0);
     });
@@ -1720,7 +1720,7 @@ describe('file name and size', () => {
 
 describe('person sources (shared with the Sources dialog)', () => {
     it('one row per source with what it supports', () => {
-        const rows = personSourceRows(fiskTree(), 'jan' as PersonId, getStringsForLang('cs'));
+        const rows = personSourceRows(horakTree(), 'jan' as PersonId, getStringsForLang('cs'));
         expect(rows.map(r => r.source.id)).toEqual(['s1', 's2', 's3']);
         expect(rows[0].cites.map(c => c.label)).toEqual(['Narození 1860', 'Křest 1860']);
         expect(rows[1].cites[0].ctx).toEqual({ partnershipId: 'u1' });
@@ -1729,14 +1729,14 @@ describe('person sources (shared with the Sources dialog)', () => {
 
 describe('languages', () => {
     it('English and German pages use their strings', () => {
-        expect(body(fiskTree(), { lang: 'en' })).toContain('Family');
-        expect(body(fiskTree(), { lang: 'de' })).toContain('Familie');
+        expect(body(horakTree(), { lang: 'en' })).toContain('Family');
+        expect(body(horakTree(), { lang: 'de' })).toContain('Familie');
     });
 });
 
 describe('person page 2: the places map and the life chart wired in (§1, §2)', () => {
     const geoTree = (): StromData => {
-        const d = fiskTree();
+        const d = horakTree();
         d.places = {
             [placeKey('Čapkov')]: { lat: 49.85, lon: 15.2, label: 'Čapkov, Česko' },
             [placeKey('Vídeň')]: { lat: 48.21, lon: 16.37 },
@@ -1785,7 +1785,7 @@ describe('person page 2: the places map and the life chart wired in (§1, §2)',
         one.persons['jan' as PersonId].events = one.persons['jan' as PersonId].events!.filter(e => e.place !== 'Vídeň');
         expect(body(one)).not.toContain('id="pp-sec-places"');
         expect(doc(one)).not.toContain("el.closest('.pp-places')");
-        const noGeo = fiskTree();
+        const noGeo = horakTree();
         const w = body(noGeo);
         expect(w).toContain('id="pp-sec-places"');
         expect(w).not.toContain('class="pp-map pp-wide');
@@ -1921,12 +1921,12 @@ describe('person page 2: the places map and the life chart wired in (§1, §2)',
 });
 
 describe('the family line row in the header (spec 1031 §3)', () => {
-    /** Jan's line down to a living great-granddaughter (Eva Fíšková, * 1952). */
+    /** Jan's line down to a living great-granddaughter (Eva Horáková, * 1952). */
     function withLiving(): StromData {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['karel' as PersonId].childIds = ids('jiri');
-        d.persons['jiri' as PersonId] = p('jiri', 'Jiří', 'Fíšek', 'male', { birthDate: '1900', deathDate: '1975', parentIds: ids('karel'), childIds: ids('eva') });
-        d.persons['eva' as PersonId] = p('eva', 'Eva', 'Fíšková', 'female', { birthDate: '1952', parentIds: ids('jiri') });
+        d.persons['jiri' as PersonId] = p('jiri', 'Jiří', 'Horák', 'male', { birthDate: '1900', deathDate: '1975', parentIds: ids('karel'), childIds: ids('eva') });
+        d.persons['eva' as PersonId] = p('eva', 'Eva', 'Horáková', 'female', { birthDate: '1952', parentIds: ids('jiri') });
         return d;
     }
     const rodDd = (html: string): string | null => /<dd class="pp-fact-rod">(.*?)<\/dd>/.exec(html)?.[1] ?? null;
@@ -1938,26 +1938,26 @@ describe('the family line row in the header (spec 1031 §3)', () => {
         expect(facts.endsWith('</dd>')).toBe(true);
         expect([...facts.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map(m => m[1]).pop()).toBe('Rod');
         expect(rodDd(html)).toContain('data-pp-rod="otec"');
-        expect(plain(rodDd(html))).toBe('Fíšek');
+        expect(plain(rodDd(html))).toBe('Horák');
     });
 
     it('a wife who married in: wife in the lineage (en, de)', () => {
-        expect(plain(rodDd(body(withLiving(), { personId: 'marie' as PersonId, lang: 'en' })))).toBe('wife in Fíšek line');
-        expect(plain(rodDd(body(withLiving(), { personId: 'marie' as PersonId, lang: 'de' })))).toBe('Ehefrau in Stammlinie Fíšek');
+        expect(plain(rodDd(body(withLiving(), { personId: 'marie' as PersonId, lang: 'en' })))).toBe('wife in Horák line');
+        expect(plain(rodDd(body(withLiving(), { personId: 'marie' as PersonId, lang: 'de' })))).toBe('Ehefrau in Stammlinie Horák');
     });
 
     it('a saved file says it as text, no links', () => {
         const html = doc(withLiving());
         expect(rodDd(html)).not.toContain('data-pp-rod');
         expect(rodDd(html)).not.toContain('<button');
-        expect(plain(rodDd(html))).toBe('Fíšek');
+        expect(plain(rodDd(html))).toBe('Horák');
     });
 
     it('a living person: full data and surname only keep it; initials and hidden names leave it out (§3.4)', () => {
         const d = withLiving();
         const eva = (privacy: PersonPageOptions['privacy']) => rodDd(doc(d, { personId: 'eva' as PersonId, privacy }));
-        expect(plain(eva('full'))).toBe('Fíšek');
-        expect(plain(eva('minimal'))).toBe('Fíšek');
+        expect(plain(eva('full'))).toBe('Horák');
+        expect(plain(eva('minimal'))).toBe('Horák');
         expect(eva('initials')).toBeNull();
         expect(eva('anonymous')).toBeNull();
     });
@@ -1965,7 +1965,7 @@ describe('the family line row in the header (spec 1031 §3)', () => {
     it('the dead keep it in every mode', () => {
         const d = withLiving();
         for (const privacy of ['full', 'minimal', 'initials', 'anonymous'] as const) {
-            expect(plain(rodDd(doc(d, { privacy })))).toBe('Fíšek');
+            expect(plain(rodDd(doc(d, { privacy })))).toBe('Horák');
         }
     });
 
@@ -1978,9 +1978,9 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
     const anc = (html: string) => html.match(/<section class="pp-sec pp-sec--ancestors"[\s\S]*?<\/section>/)?.[0] ?? '';
     /** Jan's grandparents on his father's side; a placeholder mother of Anna. */
     function deepTree(): StromData {
-        const d = fiskTree();
-        d.persons['deda' as PersonId] = p('deda', 'Matěj', 'Fíšek', 'male', { birthDate: '1800', deathDate: '1860', childIds: ids('otec') });
-        d.persons['baba' as PersonId] = p('baba', 'Dorota', 'Fíšková', 'female', { birthDate: '1805', deathDate: '1870', childIds: ids('otec') });
+        const d = horakTree();
+        d.persons['deda' as PersonId] = p('deda', 'Matěj', 'Horák', 'male', { birthDate: '1800', deathDate: '1860', childIds: ids('otec') });
+        d.persons['baba' as PersonId] = p('baba', 'Dorota', 'Horáková', 'female', { birthDate: '1805', deathDate: '1870', childIds: ids('otec') });
         d.persons['nik' as PersonId] = { ...p('nik', '', '', 'female'), isPlaceholder: true, childIds: ids('matka') };
         d.persons['otec' as PersonId].parentIds = ids('deda', 'baba');
         d.persons['matka' as PersonId].parentIds = ids('nik');
@@ -1996,38 +1996,38 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         const half = { fan: { shape: 'half' as const } };
         expect(personPageSections(body(deepTree(), half), 'cs').find(s => s.key === 'ancestors')?.label).toBe('Předci');
         expect(anc(body(deepTree(), half))).toContain('<span class="pp-anc-meta">4 generace · 4 osoby</span>');
-        expect(anc(body(fiskTree(), { lang: 'en', ...half }))).toContain('<span class="pp-anc-meta">4 generations · 2 people</span>');
-        expect(anc(body(fiskTree(), { lang: 'de', ...half }))).toContain('<span class="pp-anc-meta">4 Generationen · 2 Personen</span>');
+        expect(anc(body(horakTree(), { lang: 'en', ...half }))).toContain('<span class="pp-anc-meta">4 generations · 2 people</span>');
+        expect(anc(body(horakTree(), { lang: 'de', ...half }))).toContain('<span class="pp-anc-meta">4 Generationen · 2 Personen</span>');
         // Jan has children: by default the two-way fan, its descendants (and their mother) counted too.
         expect(anc(html)).toContain('<span class="pp-anc-meta">4 generace předků · 1 generace potomků · 7 osob</span>');
-        expect(anc(body(fiskTree(), { lang: 'en' }))).toContain('<span class="pp-anc-meta">4 generations of ancestors · 1 generation of descendants · 5 people</span>');
-        expect(anc(body(fiskTree(), { lang: 'de' }))).toContain('<span class="pp-anc-meta">4 Generationen Vorfahren · 1 Generation Nachkommen · 5 Personen</span>');
+        expect(anc(body(horakTree(), { lang: 'en' }))).toContain('<span class="pp-anc-meta">4 generations of ancestors · 1 generation of descendants · 5 people</span>');
+        expect(anc(body(horakTree(), { lang: 'de' }))).toContain('<span class="pp-anc-meta">4 Generationen Vorfahren · 1 Generation Nachkommen · 5 Personen</span>');
         expect(anc(html)).toContain('data-fan-person="deda"');
         expect(anc(html)).not.toContain('data-fan-person="nik"');
     });
 
     it('a person with no known parent has no section and no entry', () => {
         for (const personId of ['cizi', 'marie'] as const) {
-            const html = body(fiskTree(), { personId: personId as PersonId });
+            const html = body(horakTree(), { personId: personId as PersonId });
             expect(sectionIds(html)).not.toContain('pp-sec-ancestors');
             expect(personPageSections(html, 'cs').map(s => s.key)).not.toContain('ancestors');
-            expect(doc(fiskTree(), { personId: personId as PersonId })).not.toContain('data-fan-zoom');
+            expect(doc(horakTree(), { personId: personId as PersonId })).not.toContain('data-fan-zoom');
         }
     });
 
     it('the window: zoom buttons, the Ctrl hint and the tap line; the theme from the app (no embedded colours)', () => {
-        const html = anc(body(fiskTree()));
+        const html = anc(body(horakTree()));
         expect(html).toContain('data-fan-zoom ');
         for (const act of ['in', 'out', 'fit']) expect(html).toContain(`data-fan-zoom-act="${act}"`);
         expect(html).toMatch(/<div class="pp-anc-hint" data-fan-zoom-hint hidden aria-live="polite" data-mac="[^"]*⌘[^"]*">[^<]*Ctrl/);
         expect(html).toContain('<p class="pp-anc-tap">Klepnutí na osobu ve vějíři ukáže nabídku s její stránkou.</p>');
-        expect(anc(body(fiskTree(), { fan: { shape: 'half' } }))).toContain('<p class="pp-anc-tap">Klepnutí na předka ukáže nabídku s jeho stránkou.</p>');
+        expect(anc(body(horakTree(), { fan: { shape: 'half' } }))).toContain('<p class="pp-anc-tap">Klepnutí na předka ukáže nabídku s jeho stránkou.</p>');
         expect(html).not.toContain('<a href=');
         expect(html).toContain('[data-theme="dark"]');
     });
 
     it('print: the whole fan, no buttons and no hint', () => {
-        const html = anc(body(fiskTree(), { mode: 'print', links: 'plain' }));
+        const html = anc(body(horakTree(), { mode: 'print', links: 'plain' }));
         expect(html).toContain('<svg');
         expect(html).not.toContain('data-fan-zoom');
         expect(html).not.toContain('pp-anc-hint');
@@ -2035,10 +2035,10 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
     });
 
     it('a living ancestor is "Living person" in the label and the title, without years; the export asks about them', () => {
-        const d = fiskTree();
-        d.persons['vnuk' as PersonId] = p('vnuk', 'Ota', 'Fíšek', 'male', { birthDate: '1990', deathDate: '2010', parentIds: ids('tata') });
-        d.persons['tata' as PersonId] = p('tata', 'Radek', 'Fíšek', 'male', { birthDate: '1965', childIds: ids('vnuk'), parentIds: ids('deda2') });
-        d.persons['deda2' as PersonId] = p('deda2', 'Bohumil', 'Fíšek', 'male', { birthDate: '1930', deathDate: '1999', childIds: ids('tata') });
+        const d = horakTree();
+        d.persons['vnuk' as PersonId] = p('vnuk', 'Ota', 'Horák', 'male', { birthDate: '1990', deathDate: '2010', parentIds: ids('tata') });
+        d.persons['tata' as PersonId] = p('tata', 'Radek', 'Horák', 'male', { birthDate: '1965', childIds: ids('vnuk'), parentIds: ids('deda2') });
+        d.persons['deda2' as PersonId] = p('deda2', 'Bohumil', 'Horák', 'male', { birthDate: '1930', deathDate: '1999', childIds: ids('tata') });
         const o = { personId: 'vnuk' as PersonId, privacy: 'initials' as const };
         const html = anc(body(d, o));
         const tata = html.match(/<g[^>]*data-fan-person="tata"[\s\S]*?<\/g>/)?.[0] ?? '';
@@ -2050,7 +2050,7 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         // The export's privacy question names living ancestors from the fan too.
         const live = { ...d, persons: { ...d.persons } };
         live.persons['deda2' as PersonId] = { ...live.persons['deda2' as PersonId], deathDate: undefined, birthDate: '1940' };
-        expect(personPageLivingNames(preparePersonPageData(live, opts({ personId: 'vnuk' as PersonId })))).toEqual(expect.arrayContaining([expect.stringContaining('Radek Fíšek'), expect.stringContaining('Bohumil Fíšek')]));
+        expect(personPageLivingNames(preparePersonPageData(live, opts({ personId: 'vnuk' as PersonId })))).toEqual(expect.arrayContaining([expect.stringContaining('Radek Horák'), expect.stringContaining('Bohumil Horák')]));
         // Full privacy shows the name.
         expect(anc(body(d, { personId: 'vnuk' as PersonId }))).toContain('Radek');
     });
@@ -2062,7 +2062,7 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         expect(plain).not.toContain('pp-anc-tap');
         const set = anc(doc(d, { links: 'set', setMembers: new Set(ids('jan', 'otec', 'deda')) }));
         const hrefs = [...set.matchAll(/<a href="([^"]+)"/g)].map(m => m[1]);
-        expect(hrefs).toEqual(['#vaclav-fisek-1830-1890', '#matej-fisek-1800-1860']);
+        expect(hrefs).toEqual(['#vaclav-horak-1830-1890', '#matej-horak-1800-1860']);
         expect(set).toContain('<p class="pp-anc-tap">');
     });
 
@@ -2073,7 +2073,7 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
         expect(scripts.filter(s => s.includes('data-fan-zoom')).length).toBe(1);
         expect(file).not.toMatch(/<script[^>]+src=/);
         expect(file).toContain('[data-fan-zoom]');
-        expect(doc(fiskTree(), { personId: 'cizi' as PersonId })).not.toContain('[data-fan-zoom]');
+        expect(doc(horakTree(), { personId: 'cizi' as PersonId })).not.toContain('[data-fan-zoom]');
         // The file embeds light colours (no dark rule) and keeps the page's language in the fan.
         expect(anc(file)).not.toContain('[data-theme="dark"]');
         // No address in the file but its links (not even the SVG namespace).
@@ -2081,7 +2081,7 @@ describe('the Ancestors section: a four-generation fan under the family (1031, �
     });
 
     it('the fan speaks the page language, not the interface one', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['otec' as PersonId].birthDate = '1830-05-04';
         const html = anc(body(d, { lang: 'de' }));
         expect(html).toContain('4.5.1830');
@@ -2097,7 +2097,7 @@ describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12.
     const anc = (html: string) => html.match(/<section class="pp-sec pp-sec--ancestors"[\s\S]*?<\/section>/)?.[0] ?? '';
     const pressed = (html: string, attr: string) => [...html.matchAll(new RegExp(`aria-pressed="true" ${attr}="([^"]+)"`, 'g'))].map(m => m[1]);
     const offered = (html: string, attr: string) => [...html.matchAll(new RegExp(`${attr}="([^"]+)"`, 'g'))].map(m => m[1]);
-    /** Two lines over the drawn people: Fíšek (Jan, his father and children) and Nová (his mother). */
+    /** Two lines over the drawn people: Horák (Jan, his father and children) and Nová (his mother). */
     const look = (data: StromData, o: Partial<PersonPageOptions> = {}) => {
         const op = opts(o);
         const page = preparePersonPageData(data, op);
@@ -2106,14 +2106,14 @@ describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12.
     };
     /** One line only: a son and his father of the same surname, no mother known, no children. */
     function oneLine(): StromData {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['karel' as PersonId] = { ...d.persons['karel' as PersonId], parentIds: ids('otec') };
         d.persons['otec' as PersonId] = { ...d.persons['otec' as PersonId], childIds: ids('karel') };
         return d;
     }
 
     it('family lines by default when the drawn fan shows two of them or more; by sex with one line or none', () => {
-        const two = look(fiskTree());
+        const two = look(horakTree());
         expect(two.rods.rods.length).toBeGreaterThanOrEqual(2);
         expect(two.mode).toBe('rod');
         expect(fanDefaultColorMode(two.model, two.rods)).toBe('rod');
@@ -2128,28 +2128,28 @@ describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12.
         expect(pressed(html, 'data-pp-fan-color')).toEqual(['gender']);
         expect(html).not.toContain('pp-anc-legend');
         // Two lines: the legend by sides, the father's line under its heading.
-        const rod = anc(body(fiskTree()));
+        const rod = anc(body(horakTree()));
         expect(offered(rod, 'data-pp-fan-color')).toEqual(['rod', 'gender', 'line']);
         expect(pressed(rod, 'data-pp-fan-color')).toEqual(['rod']);
-        expect(rod).toMatch(/<div class="pp-anc-lg-h">Otcova strana<\/div><ul class="pp-anc-lg-items"><li class="pp-anc-lg-i"><i class="pp-anc-sw"[^>]*><\/i><span>Fíšek · 4×<\/span>/);
+        expect(rod).toMatch(/<div class="pp-anc-lg-h">Otcova strana<\/div><ul class="pp-anc-lg-items"><li class="pp-anc-lg-i"><i class="pp-anc-sw"[^>]*><\/i><span>Horák · 4×<\/span>/);
         // The window's swatch has its dark colour too; a file only the light one.
         expect(rod).toMatch(/--sw:#[0-9a-f]{6};--swd:#[0-9a-f]{6}/);
-        expect(anc(doc(fiskTree()))).not.toContain('--swd');
+        expect(anc(doc(horakTree()))).not.toContain('--swd');
     });
 
     it('the gift draws the same default: by family lines with two of them, by sex with one', () => {
-        const two = buildFanModel(fiskTree(), 'jan' as PersonId, { generations: 4, shape: 'half' })!;
+        const two = buildFanModel(horakTree(), 'jan' as PersonId, { generations: 4, shape: 'half' })!;
         expect(fanDefaultColorMode(two)).toBe('rod');
         const one = buildFanModel(oneLine(), 'karel' as PersonId, { generations: 4, shape: 'half' })!;
         expect(fanDefaultColorMode(one)).toBe('gender');
     });
 
     it('two-way only for a person with children: descendants below, three generations at most', () => {
-        const d = fiskTree();
+        const d = horakTree();
         // Rosa's daughter, granddaughter and great-granddaughter's son: the fourth generation stays out.
         const chain = [['eva', 'rosa', '1915'], ['iva', 'eva', '1940'], ['ema', 'iva', '1965'], ['ota', 'ema', '1990']] as const;
         for (const [id, parent, y] of chain) {
-            d.persons[id as PersonId] = p(id, id, 'Fíšková', 'female', { birthDate: y, deathDate: String(Number(y) + 5), parentIds: ids(parent) });
+            d.persons[id as PersonId] = p(id, id, 'Horáková', 'female', { birthDate: y, deathDate: String(Number(y) + 5), parentIds: ids(parent) });
             d.persons[parent as PersonId] = { ...d.persons[parent as PersonId], childIds: [...d.persons[parent as PersonId].childIds, id as PersonId] };
         }
         const jan = look(d);
@@ -2167,9 +2167,9 @@ describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12.
         expect(half.model.shape).toBe('half');
         expect(half.model.desc).toEqual([]);
         // No child (Karel): ancestors only, the shape not offered even if two-way was chosen.
-        const karel = look(fiskTree(), { personId: 'karel' as PersonId, fan: { shape: 'two' } });
+        const karel = look(horakTree(), { personId: 'karel' as PersonId, fan: { shape: 'two' } });
         expect(karel.model.shape).toBe('half');
-        expect(anc(body(fiskTree(), { personId: 'karel' as PersonId }))).not.toContain('data-pp-fan-shape');
+        expect(anc(body(horakTree(), { personId: 'karel' as PersonId }))).not.toContain('data-pp-fan-shape');
     });
 
     it('the section\'s heading says what the fan shows: the ancestors, or the ancestors and descendants (157 P1)', () => {
@@ -2177,30 +2177,30 @@ describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12.
         const two: Record<string, string> = { cs: 'Předci a potomci', en: 'Ancestors and descendants', de: 'Vorfahren und Nachkommen', pl: 'Przodkowie i potomkowie' };
         const half: Record<string, string> = { cs: 'Předci', en: 'Ancestors', de: 'Vorfahren', pl: 'Przodkowie' };
         for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
-            expect(heading(body(fiskTree(), { lang }))).toBe(two[lang]);
-            expect(heading(doc(fiskTree(), { lang }))).toBe(two[lang]);
-            expect(heading(body(fiskTree(), { lang, fan: { shape: 'half' } }))).toBe(half[lang]);
+            expect(heading(body(horakTree(), { lang }))).toBe(two[lang]);
+            expect(heading(doc(horakTree(), { lang }))).toBe(two[lang]);
+            expect(heading(body(horakTree(), { lang, fan: { shape: 'half' } }))).toBe(half[lang]);
             // No child: ancestors only.
-            expect(heading(body(fiskTree(), { lang, personId: 'karel' as PersonId }))).toBe(half[lang]);
+            expect(heading(body(horakTree(), { lang, personId: 'karel' as PersonId }))).toBe(half[lang]);
         }
     });
 
     it('the saved page and print draw the choice, without the switch', () => {
         const choice = { fan: { shape: 'half' as const, color: 'line' as const } };
-        for (const html of [anc(doc(fiskTree(), choice)), anc(body(fiskTree(), { mode: 'print', links: 'plain', ...choice }))]) {
+        for (const html of [anc(doc(horakTree(), choice)), anc(body(horakTree(), { mode: 'print', links: 'plain', ...choice }))]) {
             expect(html).toContain('data-fan-shape="half"');
             expect(html).not.toContain('pp-anc-switch');
             // By lines: the four grandparents' lines in the legend.
             expect(html.match(/class="pp-anc-lg-i"/g)?.length).toBe(4);
         }
-        expect(anc(doc(fiskTree()))).toContain('data-fan-shape="two"');
+        expect(anc(doc(horakTree()))).toContain('data-fan-shape="two"');
     });
 
     it('a living descendant of the fan is protected there and named in the export question only when drawn', () => {
         // A great-grandchild: in the fan only, not among the page's people.
-        const d = fiskTree();
-        d.persons['eva' as PersonId] = p('eva', 'Eva', 'Fíšková', 'female', { birthDate: '1915', deathDate: '1990', parentIds: ids('rosa'), childIds: ids('ida') });
-        d.persons['ida' as PersonId] = p('ida', 'Ida', 'Fíšková', 'female', { birthDate: '1960', parentIds: ids('eva') });
+        const d = horakTree();
+        d.persons['eva' as PersonId] = p('eva', 'Eva', 'Horáková', 'female', { birthDate: '1915', deathDate: '1990', parentIds: ids('rosa'), childIds: ids('ida') });
+        d.persons['ida' as PersonId] = p('ida', 'Ida', 'Horáková', 'female', { birthDate: '1960', parentIds: ids('eva') });
         d.persons['rosa' as PersonId] = { ...d.persons['rosa' as PersonId], childIds: ids('eva') };
         const html = anc(body(d, { privacy: 'initials' }));
         const ida = html.match(/<g[^>]*data-fan-person="ida"[\s\S]*?<\/g>/)?.[0] ?? '';
@@ -2213,7 +2213,7 @@ describe('the person page fan: family lines, two-way, the switch (157 P1, 1. 12.
 
 describe('a shared event on the person page (spec 085 §2b–2c)', () => {
     function census(): StromData {
-        const d = fiskTree();
+        const d = horakTree();
         const ev = (pid: string, age: string) => ({ id: `c_${pid}`, type: 'census' as const, date: '1900-12-31', place: 'Čapkov', age, shareId: 'sh_c1900' });
         for (const [pid, age] of [['jan', '40'], ['marie', '35'], ['rosa', '7']] as const) {
             const per = d.persons[pid as PersonId];
@@ -2257,7 +2257,7 @@ describe('a shared event on the person page (spec 085 §2b–2c)', () => {
         const html = doc(census(), { mode: 'print' });
         const line = html.match(/<span class="shared-line[^"]*"[^>]*>[\s\S]*?<\/span><\/span>/)?.[0] ?? '';
         expect(line).toContain('Marie Dvořáková');
-        expect(line).toContain('Rosa Fíšková');
+        expect(line).toContain('Rosa Horáková');
         expect(line).not.toContain('shared-line-mark');
         expect(line).not.toContain('data-pp-action');
     });
@@ -2297,7 +2297,7 @@ describe('a shared event on the person page (spec 085 §2b–2c)', () => {
 
 describe('the person\'s contact (spec 134 K0.10)', () => {
     it('in the app\'s window an e-mail line with a mail link under the notes; never in a page a file carries', () => {
-        const d = fiskTree();
+        const d = horakTree();
         d.persons['jan' as PersonId].emails = ['hromoslav@example.org'];
         const app = body(d);
         expect(app).toContain('<p class="pp-contact">E-mail: <a href="mailto:hromoslav@example.org">hromoslav@example.org</a></p>');
