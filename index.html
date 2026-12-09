@@ -37488,6 +37488,15 @@
         .mw-li-source.is-sourceof { color: var(--text); }
         .mw-li-source .mw-intree-tag { margin-right: 2px; font-size: 10.5px; padding: 0 5px; vertical-align: 1px; font-style: normal; }
         .mw-li-persons .mw-li-srctag { display: none; }
+        /* A file's task tag in a list row (1209): one line (the rows of the virtual list keep their height), its state
+           always whole, only the leading words shortened where the column is narrow ("Agentenauf…: zurückgenommen";
+           the whole in its title); above the phone a line of its own, the people under it whole. */
+        .mw-li-persons > [data-tag="task"] { display: inline-flex; gap: 0.3em; max-width: 100%; vertical-align: -3px; }
+        .mw-li-persons > [data-tag="task"] > .mw-task-tag-w { flex: 0 0 auto; }
+        .mw-li-persons > [data-tag="task"] > .mw-task-tag-w:first-child { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; }
+        @media (min-width: 641px) {
+            .mw-li-persons > [data-tag="task"] { display: flex; width: fit-content; margin: 0 0 2px; }
+        }
         /* The list's column header (sort by a click or Enter; aria-sort). */
         .mw-lhead { padding: 0 24px; border-bottom: 1px solid var(--divider); }
         .mw-lh { height: 34px; padding: 0 8px; border-bottom: none; cursor: default; font-size: 12px; }

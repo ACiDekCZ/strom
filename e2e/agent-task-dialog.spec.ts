@@ -316,3 +316,42 @@ test.describe('The task tag on a tile (3.37.0 note N2)', () => {
         });
     }
 });
+
+test.describe('The task tag in a list row (1209)', () => {
+    for (const width of [1024, 1440]) {
+        test(`at ${width} in cs, en, de and pl: the tag a line of its own, its state whole, the people under it whole, all in the row`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            const files = TAG_STATES.map((t, i) => {
+                const f = materialFile(i + 1, { name: `Hochzeitsfoto_Quellmoser_Talvanen_${1920 + i}.jpg` });
+                f.tasks = [{ id: `T09${10 + i}`, state: t.state, ...(t.undone ? { undone: true } : {}) }];
+                return f;
+            });
+            await setup(page, { files });
+            for (const lang of ['cs', 'en', 'de', 'pl']) {
+                await page.evaluate(l => window.Strom.UI.setLanguage(l as never), lang);
+                await openWindow(page);
+                await win(page).locator('[data-mw="view-list"]').click();
+                const cells = win(page).locator('.mw-li-persons');
+                await expect(cells.locator('[data-tag="task"]')).toHaveCount(TAG_STATES.length);
+                await expect.poll(() => cells.evaluateAll(els => els.flatMap((cell) => {
+                    const tag = cell.querySelector<HTMLElement>('[data-tag="task"]');
+                    if (!tag) return [];
+                    const c = cell.getBoundingClientRect(), box = tag.getBoundingClientRect();
+                    const words = [...tag.querySelectorAll('.mw-task-tag-w')].map(w => w.getBoundingClientRect());
+                    const people = [...cell.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
+                    // One line (the virtual list's rows keep their height): only the leading words may shorten, never the state.
+                    const state = tag.querySelectorAll<HTMLElement>('.mw-task-tag-w')[1];
+                    const row = cell.closest('.mw-li')!.getBoundingClientRect();
+                    const bad = tag.scrollWidth > tag.clientWidth + 1 || box.right > c.right + 0.5 || words.length < 2 || box.height > 24
+                        || !state || state.scrollWidth > state.clientWidth + 1
+                        || words.some(w => w.right > box.right - 1 || w.left < box.left || w.bottom > box.bottom)
+                        || cell.scrollWidth > cell.clientWidth + 1 || !people || box.top < row.top || c.bottom > row.bottom;
+                    return bad ? [`${tag.textContent} | ${people} (${Math.round(c.width)}: tag ${Math.round(box.width)}×${Math.round(box.height)}, cell over ${cell.scrollWidth - cell.clientWidth})`] : [];
+                })), { message: `${lang} ${width}` }).toEqual([]);
+                await win(page).locator('[data-mw="view-grid"]').click();
+                await page.evaluate(() => (window.Strom.UI as unknown as { closeMaterials(): void }).closeMaterials());
+            }
+            await page.evaluate(() => window.Strom.UI.setLanguage('en' as never));
+        });
+    }
+});
