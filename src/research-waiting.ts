@@ -331,11 +331,13 @@ export function waitingPhases<T extends LiveWaiting>(items: readonly T[], filter
 
 /**
  * Whether a place's group in the overview is open until it is folded by hand:
- * under a filter, with a new item, or a lone item (its heading is there to
- * say its place, not to hide one row behind a click); else folded.
+ * under a filter, narrowed to one person (their items are what was asked for,
+ * the card's ! or their page; 1209), with a new item, or a lone item (its
+ * heading is there to say its place, not to hide one row behind a click); else
+ * folded.
  */
-export function waitingGroupOpenByDefault(items: readonly LiveWaiting[], filter: WaitingFilter, fresh: ReadonlySet<string>): boolean {
-    return items.length === 1 || filter !== 'all' || items.some(w => fresh.has(w.id));
+export function waitingGroupOpenByDefault(items: readonly LiveWaiting[], filter: WaitingFilter, fresh: ReadonlySet<string>, person = false): boolean {
+    return items.length === 1 || filter !== 'all' || person || items.some(w => fresh.has(w.id));
 }
 
 /**

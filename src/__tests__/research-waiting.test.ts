@@ -210,6 +210,9 @@ describe('to do, sent, chips and groups', () => {
         expect(waitingGroupOpenByDefault(archive.items, 'all', new Set())).toBe(false);
         expect(waitingGroupOpenByDefault(archive.items, 'images', new Set())).toBe(true);
         expect(waitingGroupOpenByDefault(archive.items, 'all', new Set(['T0004']))).toBe(true);
+        // Narrowed to one person (the card's !, their page; 1209): their places open, as under a filter.
+        expect(waitingGroupOpenByDefault(archive.items, 'all', new Set(), true)).toBe(true);
+        expect(waitingGroupOpenByDefault(archive.items, 'all', new Set(), false)).toBe(false);
     });
 
     it('splits the phases after the filter', () => {

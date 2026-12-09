@@ -1551,11 +1551,24 @@ export const researchOverviewMethods = uiModule({
      * front, its own window too) at the section, narrowed until ✕ or until it closes.
      */
     openWaitingScope(scope: WaitingScope): void {
-        const s = liveSession();
-        if (!s || s.ended || s.treeId !== DataManager.getCurrentTreeId()) return;
+        // The followed research, else the one viewed without following (spec 057 §7): its overview opened first
+        // when it is not (1209: the card's ! and the person page did nothing while the overview was not followed).
+        const treeId = DataManager.getCurrentTreeId();
+        const target = (): LiveSession | null => {
+            const l = liveSession();
+            if (l && !l.ended && l.treeId === treeId) return l;
+            const v = overviewViewing();
+            return v && v.treeId === treeId ? v.session : null;
+        };
+        let s = target();
+        if (!s && !overviewInWindow()) {
+            this.openResearchOverview();
+            s = target();
+        }
+        if (!s || s.ended) return;
         s.waitingScope = { ...scope };
         // The place groups unfold as a chip's filter unfolds them.
-        for (const key of [...s.waitingView.open.keys()]) if (key.startsWith('group:')) s.waitingView.open.delete(key);
+        for (const key of [...s.waitingView.open.keys()]) if (key.startsWith('group:') || key.startsWith('phase:')) s.waitingView.open.delete(key);
         if (overviewInWindow()) {
             this.renderLivePanel();
             focusOverviewWindow();
@@ -1749,7 +1762,8 @@ export const researchOverviewMethods = uiModule({
             if (groups.length === 0) continue;
             const count = groups.reduce((n, g) => n + g.items.length, 0);
             const phaseKey = `phase:${phase}`;
-            const open = sectionPartOpen(phaseKey, phase === 'todo', searching, view.open, searchOpen);
+            // Narrowed to one person: what awaits a reply too (all of theirs was asked for; 1209).
+            const open = sectionPartOpen(phaseKey, phase === 'todo' || scope?.kind === 'person', searching, view.open, searchOpen);
             const ph = el('button', 'research-overview__phase-head');
             ph.type = 'button';
             ph.dataset.phase = phase;
@@ -1780,7 +1794,7 @@ export const researchOverviewMethods = uiModule({
                 if (g.afterBooks) wrap.appendChild(el('div', 'research-overview__nobook', L.books.noBook));
                 // Every place has its heading, a lone item's too: a bare row would read as an item of the place above.
                 const key = `group:${phase}:${g.key}`;
-                const gOpen = sectionPartOpen(key, waitingGroupOpenByDefault(g.items, filter, view.fresh), searching, view.open, searchOpen);
+                const gOpen = sectionPartOpen(key, waitingGroupOpenByDefault(g.items, filter, view.fresh, scope?.kind === 'person'), searching, view.open, searchOpen);
                 wrap.appendChild(this.overviewWaitingGroupHead(s, g, phase, gOpen, () => {
                     toggleSectionPart(key, gOpen, searching, view.open, searchOpen);
                     this.renderResearchOverview();

@@ -4,7 +4,7 @@
 
 ## 3.38.0
 
-- **Wartet auf Bearbeitung an der Karte**: Das *!* auf der Karte einer Person zeigt zuerst in der App, worauf bei der Person gewartet wird, bevor sich etwas öffnet: Wird der Forschung gefolgt, steht *Wartet auf Bearbeitung* in der Übersicht der Forschung beim Eintrag, hervorgehoben, mit seinem ganzen Text und dem, worauf er wartet; sonst wird seine Zeile im Forschungspanel hervorgehoben. Das Terminal der Forschung öffnet erst das eigene *Antworten* der Zeile. Bei einer Person mit mehreren Einträgen wird die Übersicht auf diese Person eingeschränkt; ein Klick auf ✕ hebt das auf. Das Personenmenü, der Touchscreen und das Telefon verhalten sich ebenso.
+- **Wartet auf Bearbeitung an der Karte**: Das *!* auf der Karte einer Person zeigt zuerst in der App, worauf bei der Person gewartet wird, bevor sich etwas öffnet: Wann immer die Übersicht der Forschung die Forschung zeigen kann – der Forschung wird gefolgt, die Übersicht ist offen oder die Forschung läuft auf diesem Computer –, steht *Wartet auf Bearbeitung* in der Übersicht beim Eintrag, hervorgehoben, mit seinem ganzen Text und dem, worauf er wartet, auch im eigenen Fenster der Übersicht; sonst wird seine Zeile im Forschungspanel hervorgehoben. Das Terminal der Forschung öffnet erst das eigene *Antworten* der Zeile. Bei einer Person mit mehreren Einträgen wird die Übersicht auf diese Person eingeschränkt; ein Klick auf ✕ hebt das auf. Das Personenmenü, der Touchscreen und das Telefon verhalten sich ebenso.
 
 ## 3.37.1
 

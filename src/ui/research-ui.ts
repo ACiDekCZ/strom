@@ -3820,17 +3820,19 @@ export const researchUiMethods = uiModule({
 
     /**
      * One person's waiting items where they can be read before anything opens (the card's !, the person menu,
-     * the phone's bubble, a satellite's; 1208): while following the tree on screen, the overview's Awaiting
-     * action — one item at it (lit, its detail open with its whole text, in view), more narrowed to the person
-     * ("Person: … ✕", spec 150 K2.3) and lit; the research's terminal only by a row's own button. Not following
-     * (or a person without their research record): the panel lit as before (`showPersonWaiting`).
+     * the phone's bubble, a satellite's; 1208): the overview's Awaiting action — one item at it (lit, its detail
+     * open with its whole text, in view), more narrowed to the person ("Person: … ✕", spec 150 K2.3, its groups
+     * unfolded) and lit; the research's terminal only by a row's own button. The overview whenever it can draw the
+     * research: while following, while it is open without following (spec 057 §7), or while its bridge answers
+     * (it opens; 1209: the ! did nothing with the overview open and not followed). Otherwise (no bridge, a phone,
+     * a person without their research record) the panel lit as before (`showPersonWaiting`).
      */
     showPersonWaitingItems(personId: PersonId, items: readonly LiveWaiting[], why = false): void {
         const treeId = DataManager.getCurrentTreeId();
         const s = live && !live.ended && live.treeId === treeId ? live : null;
         const person = DataManager.getPerson(personId);
         const ref = researchPersonRef(person?.refn);
-        if (!treeId || !s || !person || items.length === 0 || DataManager.isBrowse() || (items.length > 1 && !ref)) {
+        if (!treeId || !person || items.length === 0 || DataManager.isBrowse() || (items.length > 1 && !ref) || !(s || this.overviewDrawsResearch())) {
             this.showPersonWaiting(items, why);
             return;
         }
@@ -3841,6 +3843,18 @@ export const researchUiMethods = uiModule({
         }
         this.openWaitingScope({ kind: 'person', ref: ref!, name: shownName(person) });
         document.querySelector<HTMLElement>('#research-overview .research-overview__waiting-item.is-person-focus')?.scrollIntoView({ block: 'nearest' });
+    },
+
+    /**
+     * Without following, whether the overview shows the open tree's research with what awaits action: it is open
+     * (here or in its own window), or the research's bridge answers (it opens viewed, spec 057 §7; a phone never asks it).
+     */
+    overviewDrawsResearch(): boolean {
+        const treeId = DataManager.getCurrentTreeId();
+        if (!treeId) return false;
+        if (viewing && viewing.treeId === treeId) return true;
+        const rid = this.activeResearchId();
+        return !!rid && this.researchBridgeUp(rid);
     },
 
     /** The panel open at "Waiting for you": at the lit person's first row, else at the heading. */

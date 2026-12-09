@@ -935,7 +935,7 @@ export const researchOffLineMethods = uiModule({
      * focus on the chip (its × brings the focus back to the link).
      */
     showBranchTasks(id: string, where: 'section' | 'detail' = 'section'): void {
-        const s = liveSession();
+        const s = researchSession();
         if (!s) return;
         this.closeLiveTaskMenu();
         setQueueBranchFilter(s, id);
@@ -1101,7 +1101,8 @@ export const researchOffLineMethods = uiModule({
      */
     async changeBranchMode(b: OffLineBranch, to: BranchModeWrite, opts: { undo?: boolean } = {}): Promise<boolean> {
         this.closeBranchPopups();
-        const s = liveSession();
+        // Followed, or viewed through its bridge without following (spec 057 §7, 1209).
+        const s = researchSession();
         if (!s || s.ended || !s.offLine || branchRows.has(b.id) || !this.directionsView(s).canWrite || !researchDeviceAllows('branch-mode')) return false;
         const L = strings.live;
         const before = s.offLine.branches.find(x => x.id === b.id) ?? b;
@@ -1112,7 +1113,7 @@ export const researchOffLineMethods = uiModule({
         const head = await this.waitingHeadBeforeWrite(s);
         const r = await withBusyRetry(() => setBranchMode(s.bridge.base, b.id, to));
         await branchRows.end(b.id);
-        if (liveSession() !== s || s.ended || !s.offLine) return false;
+        if (researchSession() !== s || s.ended || !s.offLine) return false;
         if (!r.ok) {
             branchProblems.set(b.id, {
                 text: r.code === 'none' && r.errorCode !== 'directions.none' ? L.branchGone : directionRefusedText(r),
@@ -1543,7 +1544,8 @@ export const researchOffLineMethods = uiModule({
 
     /** Answer a growing branch through the bridge: the item leaves at once, a toast with Undo (the branch's choice before). */
     async answerGrowingBranch(w: LiveWaiting, what: BranchWaitingDo, line?: string): Promise<boolean> {
-        const s = liveSession();
+        // Followed, or viewed through its bridge without following (spec 057 §7; 1209: the buttons did nothing there).
+        const s = researchSession();
         if (!s || s.ended || branchAnswering.has(w.id)) return false;
         const L = strings.live;
         const before = s.offLine?.branches.find(x => x.id === w.branch);
@@ -1558,7 +1560,7 @@ export const researchOffLineMethods = uiModule({
         } finally {
             branchAnswering.delete(w.id);
         }
-        if (liveSession() !== s || s.ended) return false;
+        if (researchSession() !== s || s.ended) return false;
         if (!r.ok) {
             // Answered elsewhere meanwhile: the item just goes.
             if (r.code === 'none') {

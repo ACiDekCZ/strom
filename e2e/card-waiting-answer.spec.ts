@@ -1,5 +1,6 @@
 import { test, expect, Page, Browser } from '@playwright/test';
 import { openApp, card } from './helpers.js';
+import { fakeBridge, openResearch, poll, researchGed, UUID as R_UUID } from './research-bridge.js';
 
 /**
  * The card's ! ("Awaiting action … Click: answer") and the person menu's
@@ -38,6 +39,14 @@ const WAITING = [
     { id: 'T0007', what: 'Uložte snímek oddací matriky', person: 'P0013', on: 'Oddací list z domácích dokladů' },
     { id: 'T0008', what: 'Potvrďte otce Jana', person: 'P0012' },
     { id: 'T0009', what: 'Opište zápis o křtu Jana', person: 'P0012' },
+];
+
+/** 1209: Josef one letter, Jan five items in two places, Eva one (a research with `waiting.groups`). */
+const ITEMS_1209 = [
+    { id: 'T0001', what: 'Napsat matrice o křest Josefa', kind: 'letter', section: 'letter', group: { key: 'to:MěÚ Vzorov', name: 'MěÚ Vzorov', kind: 'office' }, to: 'MěÚ Vzorov', person: 'P0001', actions: ['answer', 'file', 'note', 'sent', 'chat'], order: 0 },
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `T001${i}`, what: `Janův úkol ${i + 1}`, kind: i % 2 ? 'family' : 'letter', section: i % 2 ? 'family' : 'letter',
+        group: i % 2 ? { key: 'family', name: 'Rodina', kind: 'family' } : { key: 'to:MěÚ Vzorov', name: 'MěÚ Vzorov', kind: 'office' }, person: 'P0012', actions: ['answer', 'file'], order: 1 + i })),
+    { id: 'T0020', what: 'Evin úkol', kind: 'other', section: 'other', person: 'P0013', actions: ['answer'], order: 6 },
 ];
 
 async function dropFile(page: Page, content: string): Promise<void> {
@@ -181,7 +190,7 @@ test.describe('the card\'s ! answers (1109)', () => {
     });
 
     /** Following the research: its bridge says what waits and takes the links. */
-    async function follow(page: Page, size = { width: 1440, height: 900 }, waiting: Record<string, unknown>[] = WAITING): Promise<void> {
+    async function follow(page: Page, size = { width: 1440, height: 900 }, waiting: Record<string, unknown>[] = WAITING, features?: string[]): Promise<void> {
         await page.setViewportSize(size);
         await page.addInitScript((links) => {
             if (sessionStorage.getItem('seeded')) return;
@@ -191,7 +200,7 @@ test.describe('the card\'s ! answers (1109)', () => {
         const status = () => ({
             tree: { id: UUID, name: 'Fíškovi' }, head: 'h1', persons: 4,
             working: [{ who: 'agent-matriky', since: new Date().toISOString(), task: 'T0101 Matriky', person: 'P0001' }],
-            waiting, queue: [], links: LINKS,
+            waiting, queue: [], links: LINKS, ...(features ? { features } : {}),
         });
         await page.route(`${BRIDGE}/**`, async (route) => {
             const path = new URL(route.request().url()).pathname;
@@ -269,6 +278,15 @@ test.describe('the card\'s ! answers (1109)', () => {
         expect(await launched(page)).toEqual([]);
     });
 
+    test('following a research with places (1209): more items narrowed, their places unfolded and lit', async ({ page }) => {
+        await follow(page, undefined, ITEMS_1209, ['waiting.groups']);
+        await card(page, 'Jan').locator('.card-signal').click();
+        await expect(page.locator('#research-overview').locator('.research-overview__scope-chip')).toHaveText('Person: Jan Fíšek✕');
+        const rows = page.locator('#research-overview').locator('.research-overview__waiting-item.is-person-focus');
+        await expect(rows).toHaveCount(5);
+        await expect(rows.first()).toBeInViewport();
+    });
+
     test('following on a phone: the panel is a strip, so the overview opens at the person\'s items, narrowed and lit', async ({ page }) => {
         await follow(page, { width: 390, height: 844 });
         await card(page, 'Jan').locator('.card-signal').click();
@@ -281,3 +299,150 @@ test.describe('the card\'s ! answers (1109)', () => {
         expect(await launched(page)).toEqual([]);
     });
 });
+
+/**
+ * 1209: the ! did nothing with the overview open and the research not followed (the panel lit out of sight), a
+ * person's items narrowed stayed in folded places (`waiting.groups`), and a growing branch's buttons did nothing
+ * without following. The ! goes to the overview whenever it can draw the research: while following, while it is
+ * open, or while the research's bridge answers (it opens). Every kind of item ends in view or in its answer,
+ * never in the terminal and never in nothing. Invented data (the Fíškovi of research-bridge.ts: Josef, Anna, Jan).
+ */
+test.describe('the card\'s ! with the overview (1209)', () => {
+    const office = { key: 'to:MěÚ Vzorov', name: 'MěÚ Vzorov', kind: 'office' };
+    const family = { key: 'family', name: 'Rodina', kind: 'family' };
+    const R_LINKS = ['send', 'open', 'live', 'app', 'setup', 'chat', 'task'];
+    const CAPS = { directionsWrite: true, directionsOrder: true, orderMode: 'weight', directionKinds: ['ancestors', 'descendants', 'question'],
+        duplicateDirections: false, offLineBranches: true };
+    const DIRECTIONS = [
+        { id: 'G0001', name: 'Předci Josefa Fíška', state: 'active', direction: 'ancestors', focus: 'P0001', order: 1, tasks: 3, waiting: 0, working: false, since: '2026-11-01T08:00:00Z' },
+        { id: 'G0002', name: 'Předci Anny Svobodové', state: 'active', direction: 'ancestors', focus: 'P0002', order: 2, tasks: 1, waiting: 0, working: false, since: '2026-11-02T08:00:00Z' },
+    ];
+    const OFF_LINE = { mode: 'occasional', own: false, share: 10, suggest: true, tasks: 14, queued: 14, ownTasks: 0,
+        branches: [{ id: 'B-P0002', person: 'P0002', via: { person: 'P0001', rel: 'spouse' }, nearest: 'G0001', tasks: 14, persons: 6, samples: [], mode: 'occasional', own: false, grows: true }] };
+    /** Josef: one letter; Anna: a growing branch; Jan: five letters and questions to the family in two places. */
+    const ITEMS = [
+        { id: 'T0001', what: 'Napsat matrice o křest Josefa', kind: 'letter', section: 'letter', group: office, to: 'MěÚ Vzorov', person: 'P0001', actions: ['answer', 'file', 'note', 'sent', 'chat'], order: 0 },
+        { id: 'W-B-P0002', kind: 'branch', branch: 'B-P0002', person: 'P0002', research: 'G0001', tasks: 14, persons: 6, what: 'Větev Anna roste', on: 'user', order: 1 },
+        ...Array.from({ length: 5 }, (_, i) => ({ id: `T001${i}`, what: `Janův úkol ${i + 1}`, kind: i % 2 ? 'family' : 'letter', section: i % 2 ? 'family' : 'letter',
+            group: i % 2 ? family : office, person: 'P0003', actions: ['answer', 'file'], order: 2 + i })),
+    ];
+    const JAN = ITEMS.filter(w => w.person === 'P0003').map(w => w.id);
+
+    /** The research tree, not followed, its bridge answering; what waits known on this device as after a reload. */
+    async function viewed(page: Page, waiting: Record<string, unknown>[] = ITEMS, features = ['waiting.groups', 'offLine.branches', 'directions.edit', 'directions.order']): Promise<void> {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.addInitScript(({ uuid, waiting }) => {
+            if (sessionStorage.getItem('seeded-1209')) return;
+            sessionStorage.setItem('seeded-1209', '1');
+            localStorage.setItem(`strom-research-waiting:${uuid}`, JSON.stringify({ items: waiting, groups: true, at: new Date().toISOString() }));
+        }, { uuid: R_UUID, waiting });
+        await openResearch(page, { ged: researchGed() });
+        await fakeBridge(page, { links: R_LINKS, waiting, features, statusExtra: { caps: CAPS, researches: DIRECTIONS, offLine: OFF_LINE, working: [], queue: [] } });
+        await poll(page);
+        await expect(card(page, 'Jan').locator('.card-signal')).toBeVisible();
+    }
+    const ov = (page: Page) => page.locator('#research-overview');
+    const itemOf = (page: Page, id: string) => ov(page).locator(`.research-overview__waiting-item[data-id="${id}"]`);
+    const handed = (page: Page) => page.evaluate(() => (window.Strom.UI as unknown as { __links: string[] }).__links);
+
+    /** Jan's five: "Person: Jan Fíšek ✕", each in view of its unfolded place, lit; nothing launched. */
+    async function expectJanNarrowed(page: Page): Promise<void> {
+        await expect(ov(page).locator('.research-overview__scope-chip')).toHaveText('Person: Jan Fíšek✕');
+        await expect(ov(page).locator('.research-overview__waiting-item')).toHaveCount(JAN.length);
+        await expect(ov(page).locator('.research-overview__waiting-item.is-person-focus')).toHaveCount(JAN.length);
+        await expect(itemOf(page, JAN[0])).toBeInViewport();
+        expect(await handed(page)).toEqual([]);
+    }
+
+    for (const open of [false, true]) {
+        test(`not following, the overview ${open ? 'open' : 'closed'}: one item at it, more narrowed in unfolded places`, async ({ page }) => {
+            await viewed(page);
+            const ensure = async () => {
+                if (open) await page.evaluate(() => window.Strom.UI.openResearchOverview());
+                else await page.evaluate(() => window.Strom.UI.closeResearchOverview());
+                await expect(ov(page)).toHaveCount(open ? 1 : 0);
+            };
+            await ensure();
+            await card(page, 'Jan').locator('.card-signal').click();
+            await expectJanNarrowed(page);
+            // Josef's one letter (answered in the terminal): at it, its detail open, in view; the terminal not opened.
+            await ensure();
+            await card(page, 'Josef').locator('.card-signal').click();
+            await expect(itemOf(page, 'T0001')).toHaveClass(/is-person-focus/);
+            await expect(itemOf(page, 'T0001')).toBeInViewport();
+            await expect(itemOf(page, 'T0001').locator('button:has(.research-open-mark)').first()).toBeVisible();
+            expect(await handed(page)).toEqual([]);
+        });
+    }
+
+    test('not following: a growing branch at its buttons, which answer through the bridge', async ({ page }) => {
+        await viewed(page);
+        const posts: string[] = [];
+        await page.route(/\/waiting\/W-B-P0002(\?|$)/, (r) => {
+            posts.push(r.request().postData() ?? '');
+            return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify({ answer: 'keep' }) });
+        });
+        await card(page, 'Anna').locator('.card-signal').click();
+        const branch = itemOf(page, 'W-B-P0002');
+        await expect(branch).toBeInViewport();
+        await expect(branch.locator('[data-do="line"]')).toHaveText('Add to the direction Předci Josefa Fíška');
+        await expect(branch.locator('.research-open-mark')).toHaveCount(0);
+        await branch.locator('[data-do="keep"]').click();
+        await expect.poll(() => posts).toEqual([JSON.stringify({ do: 'keep' })]);
+        await expect(branch).toHaveCount(0);
+        expect(await handed(page)).toEqual([]);
+    });
+
+    test('not following, the overview in a window of its own: the ! narrows it there or opens the item there', async ({ page }) => {
+        await viewed(page);
+        await page.locator('#view-window-btn').click();
+        const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#view-window-menu [data-view="overview"]').click()]);
+        await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
+        await card(page, 'Jan').locator('.card-signal').click();
+        await expect(popup.locator('.research-overview__scope-chip')).toHaveText('Person: Jan Fíšek✕');
+        await expect(popup.locator('.research-overview__waiting-item')).toHaveCount(JAN.length);
+        await card(page, 'Josef').locator('.card-signal').click();
+        const josef = popup.locator('.research-overview__waiting-item[data-id="T0001"]');
+        await expect(josef.locator('.research-overview__waiting-detail')).toBeVisible();
+        await expect(josef).toBeInViewport();
+        await expect(page.locator('#research-overview')).toHaveCount(0);
+        expect(await handed(page)).toEqual([]);
+        await popup.close();
+    });
+
+    /** One item of each kind a card can carry, on Jan; its id as the app makes it. */
+    const KINDS: Record<string, unknown>[] = [
+        { id: 'N-P0003', kind: 'story', what: 'Nová verze příběhu', on: 'user' },
+        { id: 'permission:archiv.example', kind: 'permission', host: 'archiv.example', what: 'Smí výzkum stahovat z archiv.example?', on: 'podmínky' },
+        { id: 'W-B-P0003', kind: 'branch', branch: 'B-P0003', research: 'G0001', tasks: 4, persons: 2, what: 'Větev roste', on: 'user' },
+        { id: 'H0001', kind: 'hypothesis', proposal: 'a', pick: true, what: 'Kdo je otec?' },
+        { id: 'X0001', kind: 'conflict', conflict: { take: true, fact: 'value', values: { user: '1862', research: '1863' } }, what: 'Rok narození' },
+        { id: 'T0021', kind: 'takeover', what: 'Převzít úkol', section: 'decide', actions: ['answer'] },
+        { id: 'T0022', kind: 'check', what: 'Ověřit, zda badatelna funguje', section: 'decide', url: 'https://archiv.example/b', actions: ['answer'] },
+        { id: 'T0023', kind: 'images', what: 'Uložit snímky matriky', section: 'images', inbox: { dir: 'inbox/T1', have: 1, want: 4 }, actions: ['folder', 'chat'] },
+        { id: 'T0024', kind: 'letter', what: 'Napsat matrice', section: 'letter', to: 'MěÚ Vzorov', actions: ['answer', 'file', 'note', 'sent', 'chat'] },
+        { id: 'T0025', kind: 'family', what: 'Zeptat se rodiny', section: 'family', actions: ['answer', 'file'] },
+        { id: 'T0026', kind: 'web', what: 'Dohledat sňatek', section: 'web', url: 'https://archiv.example/z/1', actions: ['answer', 'chat'] },
+        { id: 'T0027', kind: 'other', what: 'Něco jiného', section: 'other', actions: ['answer'] },
+        { id: 'T0028', what: 'Starší úkol bez druhu' },
+    ];
+    for (const following of [false, true]) {
+        for (const k of KINDS) {
+            const kind = String(k.kind ?? 'none');
+            test(`a ${kind} item${following ? ' while following' : ''}: the ! ends at it in view or in its answer, never the terminal`, async ({ page }) => {
+                await viewed(page, [{ person: 'P0003', order: 0, ...k }], ['waiting.groups', 'waiting.answer']);
+                if (following) {
+                    await page.evaluate(() => window.Strom.UI.startFollowLive());
+                    await expect.poll(() => page.evaluate(() => window.Strom.UI.isFollowingActiveResearch())).toBe(true);
+                    await expect(card(page, 'Jan').locator('.card-signal')).toBeVisible();
+                }
+                await card(page, 'Jan').locator('.card-signal').click();
+                const item = itemOf(page, String(k.id));
+                await expect(item.or(page.locator('#waiting-dialog')).first()).toBeVisible();
+                if (await item.isVisible()) await expect(item).toBeInViewport();
+                expect(await handed(page)).toEqual([]);
+            });
+        }
+    }
+});
+
