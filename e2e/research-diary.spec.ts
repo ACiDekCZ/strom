@@ -868,6 +868,21 @@ test.describe('the research diary: houses (spec 145 T11)', () => {
         expect(await section(page).innerText()).not.toMatch(/\bA\d{4}\b/);
     });
 
+    test('Changes with diary.houses: a house\'s story counted under Stories and Houses, Houses shows it (1209)', async ({ page }) => {
+        const log = { entries: [
+            { head: 'h2', at: `${TODAY}T12:10:00Z`, what: ['A0007 _STORY navrh'], task: 'T0701', text: ['Story: A0007'], kinds: ['story'] },
+            { head: 'h1', at: `${TODAY}T09:30:00Z`, what: ['+S0031 Census 1890'], task: 'T0701', text: ['New source: Census 1890'], kinds: ['source'] },
+        ] };
+        await followManaged(page, { features: [...FEATURES, 'diary.houses'], log });
+        await fakeDiary(page, { [TODAY]: housesDay() });
+        await openOverview(page);
+        await views(page).nth(3).click();
+        await expect(kinds(page)).toHaveText(['People 0', 'Houses 1', 'Sources 1', 'Stories 1', 'In vain 0', 'Waiting 0']);
+        await kinds(page).filter({ hasText: 'Houses' }).click();
+        await expect(section(page)).toContainText('Story: A0007');
+        await expect(section(page)).not.toContainText('Census 1890');
+    });
+
     test('without diary.houses: no kind Houses, no house rows, the house items not drawn', async ({ page }) => {
         await follow(page, { [TODAY]: housesDay() });
         await expect(kinds(page)).toHaveText([/^People \d+$/, /^Sources \d+$/, /^Stories \d+$/, /^In vain \d+$/, /^Waiting \d+$/]);

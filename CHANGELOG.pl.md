@@ -7,6 +7,7 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 ## 3.38.0
 
 - **Czeka na załatwienie przy karcie**: *!* na karcie osoby najpierw w aplikacji pokazuje, na co przy tej osobie czeka badanie, zanim cokolwiek się otworzy: zawsze, gdy przegląd badania może je pokazać – badanie jest śledzone, przegląd jest otwarty albo badanie działa na tym komputerze – *Czeka na załatwienie* w przeglądzie stoi przy pozycji, wyróżnionej, z całym tekstem i tym, na co czeka, także w osobnym oknie przeglądu; w przeciwnym razie wyróżnia się jej wiersz w panelu badania. Terminal badania otwiera dopiero własne *Odpowiedz* wiersza. Przy osobie z kilkoma pozycjami przegląd zawęża się do tej osoby, a kliknięcie ✕ to cofa. Tak samo działa menu osoby, ekran dotykowy i telefon.
+- **Domy w dzienniku badania**: w *Dziennik › Zmiany* rodzaj *Domy* liczy opowieści o domach, które zostają też pod *Opowieści*, a kliknięcie go je pokazuje.
 
 ## 3.37.1
 

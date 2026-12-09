@@ -441,7 +441,9 @@ const isWaiting = (e: DiaryEntry): boolean => e.result === 'waiting-images' || e
 
 function changeOn(c: Ctx, ch: DiaryChangeIn): boolean {
     if (!lineOn(c.pick, ch.line)) return false;
-    if (c.kinds && (ch.kind === 'other' || !c.kinds.has(ch.kind))) return false;
+    // Houses chosen keep a change about a house besides its own kind (a story of a house; 1209), where houses are shown.
+    const house = c.houses && !!c.kinds?.has('houses') && (ch.houseRefs?.length ?? 0) > 0;
+    if (c.kinds && !house && (ch.kind === 'other' || !c.kinds.has(ch.kind))) return false;
     // A house chosen keeps the stories about it (spec 145 T11).
     if (c.person && !ch.personRefs.includes(c.person) && !ch.houseRefs?.includes(c.person)) return false;
     if (c.place && !foldSearch2(ch.text).includes(c.placeFold)) return false;
@@ -937,7 +939,8 @@ export function diaryByPerson(days: readonly DiaryDay[], f: DiaryFilters, change
 /** The rows a kind chip stands for in a view (that kind alone chosen, the other filters kept). */
 function kindCount(days: readonly DiaryDay[], f: DiaryFilters, changes: readonly DiaryChangeIn[], view: DiaryView, hit: Hit | undefined, k: DiaryKind): number {
     const g: DiaryFilters = { ...f, kinds: [k] };
-    if (view === 'changes') return k === 'vain' || k === 'waiting' || k === 'houses' ? 0 : diaryChangesOf(changes, g, hit).length;
+    // Changes: Houses counts the changes about a house its click shows (1209, K5.7), only where houses are shown.
+    if (view === 'changes') return k === 'vain' || k === 'waiting' || (k === 'houses' && !f.houses) ? 0 : diaryChangesOf(changes, g, hit).length;
     if (view === 'sessions') return k === 'sources' || k === 'stories' ? 0 : composed(days, g, NO_CHANGES, hit).entriesKept.length;
     const x = composed(days, g, changes, hit);
     switch (k) {
@@ -1048,7 +1051,21 @@ export function diaryChangeOf(c: DiaryChangeSource, refOf: (personId: string) =>
         const ref = researchPersonRef(refOf(id));
         if (ref && !refs.includes(ref)) refs.push(ref);
     }
-    return { text: c.text, at: c.at, kind: c.kind, personRefs: refs, line: c.research && /^G\d{1,9}$/.test(c.research) ? c.research : null };
+    const houses = changeHouseRefs(c);
+    return {
+        text: c.text, at: c.at, kind: c.kind, personRefs: refs, line: c.research && /^G\d{1,9}$/.test(c.research) ? c.research : null,
+        ...(houses.length > 0 ? { houseRefs: houses } : {}),
+    };
+}
+
+/**
+ * The houses (A…) a change names (1209): a "[A0007]" mark in any line, and a story's own record ("Story: A0007",
+ * the research's line of a house's story names the house by its record).
+ */
+function changeHouseRefs(c: Pick<DiaryChangeSource, 'text' | 'kind'>): string[] {
+    const ids = [...c.text.matchAll(/\[(A\d{1,9})\]/g)].map(m => m[1]);
+    if (c.kind === 'stories') ids.push(...[...c.text.matchAll(/(?<![\w[])(A\d{1,9})(?![\w\]])/g)].map(m => m[1]));
+    return [...new Set(ids)];
 }
 
 const changesMemo = new WeakMap<readonly DiaryChangeSource[], { persons: unknown; out: DiaryChangeIn[] }>();

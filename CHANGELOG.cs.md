@@ -5,6 +5,7 @@
 ## 3.38.0
 
 - **Čeká na vyřízení u karty**: *!* na kartě osoby ukáže, na co u osoby výzkum čeká, nejdřív v aplikaci, než se cokoli otevře: kdykoli přehled výzkumu výzkum ukáže – výzkum je sledovaný, přehled je otevřený nebo výzkum na tomto počítači běží – je *Čeká na vyřízení* v přehledu přímo u položky, zvýrazněné, s celým textem a tím, na co čeká, i v samostatném okně přehledu; jinak se zvýrazní její řádek v panelu výzkumu. Terminál výzkumu otevře až vlastní *Odpovědět* řádku. U osoby s více položkami se přehled zúží na tuto osobu, kliknutí na ✕ zúžení zruší. Stejně funguje nabídka osoby, dotyková obrazovka i telefon.
+- **Domy v deníku výzkumu**: v *Deník › Změny* počítá druh *Domy* vyprávění o domech, která zůstávají i pod *Vyprávění*, a kliknutí na něj je ukáže.
 
 ## 3.37.1
 

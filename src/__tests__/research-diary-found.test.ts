@@ -974,4 +974,29 @@ describe('houses in the diary (spec 145 T11)', () => {
         expect(diaryFoundOf([day], ON, [], diaryHit('resident')).houses.map(h => h.house.id)).toEqual(['A0012']);
         expect(diaryFoundOf([day], ON, [], diaryHit('1856')).houses.map(h => h.facts.length)).toEqual([1]);
     });
+
+    it('Changes: Houses counts the changes about a house its click shows, beside their own kind (1209)', () => {
+        const day = houseDay();
+        const persons = { p1: { refn: 'P0401' } };
+        const ins = diaryChangesIn([
+            { text: 'Vyprávění: A0007', at: '2026-11-30T10:00:00Z', kind: 'stories', personIds: [] },
+            { text: 'Vyprávění: Anselm Brambůrek (1856–1920)', at: '2026-11-30T10:01:00Z', kind: 'stories', personIds: ['p1'] },
+            { text: 'Nový pramen: Pozemková kniha A12', at: '2026-11-30T10:02:00Z', kind: 'sources', personIds: [] },
+            { text: 'Nová osoba: Anselm Brambůrek', at: '2026-11-30T10:03:00Z', kind: 'persons', personIds: ['p1'] },
+        ], persons);
+        expect(ins.map(c => c.houseRefs)).toEqual([['A0007'], undefined, undefined, undefined]);
+        // A story of a house: Stories 2 and Houses 1; Houses shows that story; a person's or a source's change is no house's.
+        const c = diaryFilterCounts([day], ON, ins, 'changes');
+        expect([c.kinds.stories, c.kinds.houses, c.kinds.sources, c.kinds.persons]).toEqual([2, 1, 1, 1]);
+        expect(diaryChangesOf(ins, { ...ON, kinds: ['houses'] }).map(ch => ch.text)).toEqual(['Vyprávění: A0007']);
+        expect(diaryChangesOf(ins, { ...ON, kinds: ['houses', 'sources'] }).map(ch => ch.text)).toEqual(['Vyprávění: A0007', 'Nový pramen: Pozemková kniha A12']);
+        // The house chosen keeps it too.
+        expect(diaryChangesOf(ins, { ...ON, person: 'A0007' }).map(ch => ch.text)).toEqual(['Vyprávění: A0007']);
+        // Houses not shown (no `diary.houses`): none, and the chip keeps nothing.
+        const off: DiaryFilters = { line: 'all', kinds: [] };
+        expect(diaryFilterCounts([day], off, ins, 'changes').kinds.houses).toBe(0);
+        expect(diaryChangesOf(ins, { ...off, kinds: ['houses'] })).toEqual([]);
+        // A day with no change about a house: 0.
+        expect(diaryFilterCounts([day], ON, ins.slice(1), 'changes').kinds.houses).toBe(0);
+    });
 });
