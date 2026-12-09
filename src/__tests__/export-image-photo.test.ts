@@ -44,11 +44,11 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex').slice(0,
 
 /** A view of Normal cards: with and without a photo, a placeholder, a long name, a birth surname, an unknown sex. */
 const normalPeople = [
-    person('a', { photo: PHOTO, birthDate: '1850', deathDate: '1910', birthPlace: 'Lindenau' }),
+    person('a', { photo: PHOTO, birthDate: '1850', deathDate: '1910', birthPlace: 'Smrkov' }),
     person('b', { firstName: 'Quirinella', lastName: 'Pfefferkornová', gender: 'female', birthDate: '1855' }),
     person('c', { isPlaceholder: true, firstName: '', lastName: '' }),
     person('d', { photo: PHOTO, firstName: 'Bartoloměj Kryštof Maximilián', lastName: 'Wolfensteiner-Hohenbrandt', birthDate: '1888', deathDate: '1950' }),
-    person('e', { photo: PHOTO, gender: 'female', firstName: 'Bartolomějka', lastName: 'Lindenthalová', marriedSurname: 'Wolfensteinerová' }),
+    person('e', { photo: PHOTO, gender: 'female', firstName: 'Bartolomějka', lastName: 'Brambůrková', marriedSurname: 'Wolfensteinerová' }),
     person('f', { photo: PHOTO, gender: 'unknown', firstName: 'Kasimir', lastName: 'Pfefferkorn' }),
 ];
 const normalPositions = {
@@ -72,7 +72,7 @@ function normalSvg(extra: Partial<PosterOptions> = {}, config: LayoutConfig = { 
 
 /** A view of custom cards (the default details) with and without a photo. */
 const customPeople = [
-    person('a', { photo: PHOTO, birthDate: '1850', birthPlace: 'Lindenau', deathDate: '1910' }),
+    person('a', { photo: PHOTO, birthDate: '1850', birthPlace: 'Smrkov', deathDate: '1910' }),
     person('b', { firstName: 'Quirinella', lastName: 'Pfefferkornová', gender: 'female', birthDate: '1855' }),
     person('d', { photo: PHOTO, firstName: 'Bartoloměj Kryštof Maximilián', lastName: 'Wolfensteiner-Hohenbrandt', birthDate: '1888' }),
 ];
@@ -90,8 +90,9 @@ function customSvg(extra: Partial<PosterOptions> = {}, years = false, cardHeight
 
 describe('the default photo (small + circle): the image as before', () => {
     // The images of these views as the export drew them before the photo's size and shape reached it
-    // (Normal: since 1118 a name fits one line as the screen does, 15 → 14 → 13px measured, then two rows).
-    const BEFORE = { normal: '9bbf28d0e1812189', custom: 'f365ec70c3ea607a', customYears: '1c3abca8a9313cd9' };
+    // (Normal: since 1118 a name fits one line as the screen does, 15 → 14 → 13px measured, then two rows;
+    // 1209: taken anew with invented names in place of a real research's, the code unchanged).
+    const BEFORE = { normal: '45d97a68f5bd733e', custom: 'e3d440c71f2a0d3a', customYears: '094f57acaa476e94' };
 
     // The paternal hex before spec 112, written apart so no retired hex stays in the sources.
     const OLD_PATERNAL = ['d08a', '5a'].join('');
@@ -279,9 +280,9 @@ describe('cards of details with the view\'s photo (spec 096 §3)', () => {
     }
 
     it('the name beside a medium or large photo stands where it stands beside the small avatar (D13)', () => {
-        const short = [person('a', { photo: PHOTO, firstName: 'Ivo', lastName: 'Lind', birthDate: '1850' })];
+        const short = [person('a', { photo: PHOTO, firstName: 'Ivo', lastName: 'Fíšek', birthDate: '1850' })];
         for (const years of [false, true]) {
-            const nameY = (svg: string) => texts(svg).find(t => t.text === 'Ivo Lind')!.y;
+            const nameY = (svg: string) => texts(svg).find(t => t.text === 'Ivo Fíšek')!.y;
             const small = nameY(custom('small', 'circle', years, short));
             expect(nameY(custom('medium', 'circle', years, short))).toBe(small);
             expect(nameY(custom('large', 'rounded', years, short))).toBe(small);

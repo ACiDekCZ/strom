@@ -20,7 +20,7 @@ function line(kind: DeviceFindLine['kind'], o: Partial<DeviceFindLine> = {}): De
 }
 
 function group(o: Partial<DeviceFindGroup> = {}): DeviceFindGroup {
-    return { key: 'a1b2c3d4e5f6', kind: 'person', name: 'Bohumil Pýchavka', title: 'Bohumil Pýchavka (1861–1934)', span: '1861–1934', at: at(10), lines: [], ...o };
+    return { key: 'a1b2c3d4e5f6', kind: 'person', name: 'Kvido Pýchavka', title: 'Kvido Pýchavka (1861–1934)', span: '1861–1934', at: at(10), lines: [], ...o };
 }
 
 beforeAll(() => setLanguage('en'));
@@ -38,10 +38,10 @@ describe('what a line of finds says', () => {
     });
 
     it('a new person or family, a name, a child with its years as the prefix of its kind', () => {
-        expect(phoneFindText(line('person'), person)).toEqual({ prefix: 'New in the tree:', text: 'Bohumil Pýchavka · 1861–1934' });
-        expect(phoneFindText(line('family'), group({ kind: 'family', title: 'Mlýnek family', name: undefined, span: undefined })))
-            .toEqual({ prefix: 'New in the tree:', text: 'Mlýnek family' });
-        expect(phoneFindText(line('name', { text: 'Bohumil Pýchavka' }), person)).toEqual({ prefix: 'Name:', text: 'Bohumil Pýchavka' });
+        expect(phoneFindText(line('person'), person)).toEqual({ prefix: 'New in the tree:', text: 'Kvido Pýchavka · 1861–1934' });
+        expect(phoneFindText(line('family'), group({ kind: 'family', title: 'Pečárka family', name: undefined, span: undefined })))
+            .toEqual({ prefix: 'New in the tree:', text: 'Pečárka family' });
+        expect(phoneFindText(line('name', { text: 'Kvido Pýchavka' }), person)).toEqual({ prefix: 'Name:', text: 'Kvido Pýchavka' });
         expect(phoneFindText(line('child', { text: 'Marie Pýchavková (1890–1891)', span: '1890–1891', person: 'P0007' }), person))
             .toEqual({ prefix: 'Child:', text: 'Marie Pýchavková · 1890–1891' });
         expect(phoneFindText(line('child', { text: 'Marie Pýchavková' }), person)).toEqual({ prefix: 'Child:', text: 'Marie Pýchavková' });
@@ -51,7 +51,7 @@ describe('what a line of finds says', () => {
         expect(phoneFindText(line('source', { text: 'Register N 1860–1880' }), person)).toEqual({ prefix: 'Source:', text: 'Register N 1860–1880' });
         expect(phoneFindText(line('source', { text: 'Register N 1860–1880' }), group({ kind: 'sources' }))).toEqual({ text: 'Register N 1860–1880' });
         const resolved = group({ kind: 'resolved', name: undefined, title: undefined, span: undefined });
-        expect(phoneFindText(line('conflict', { text: 'Marriage of Josef Mlýnek' }), resolved)).toEqual({ prefix: 'Conflict:', text: 'Marriage of Josef Mlýnek' });
+        expect(phoneFindText(line('conflict', { text: 'Marriage of Josef Pečárka' }), resolved)).toEqual({ prefix: 'Conflict:', text: 'Marriage of Josef Pečárka' });
         expect(phoneFindText(line('hypothesis', { text: 'Was Anna the daughter of Jan Bedla?' }), resolved))
             .toEqual({ prefix: 'Question:', text: 'Was Anna the daughter of Jan Bedla?' });
         expect(phoneFindText(line('hypothesis', { text: 'Was Anna the daughter of Jan Bedla?', decided: 'yes' }), resolved))
@@ -72,13 +72,13 @@ describe('what a line of finds says', () => {
 
 describe('a group of finds', () => {
     it('its heading: a person by its name and years (serif), sources and resolved by the app’s words', () => {
-        expect(phoneFindHead(group())).toEqual({ name: 'Bohumil Pýchavka', years: '1861–1934', plain: false });
-        expect(phoneFindHead(group({ name: undefined }))).toEqual({ name: 'Bohumil Pýchavka', years: '1861–1934', plain: false });
-        expect(phoneFindHead(group({ kind: 'family', title: 'Mlýnek family', span: undefined }))).toEqual({ name: 'Mlýnek family', plain: false });
+        expect(phoneFindHead(group())).toEqual({ name: 'Kvido Pýchavka', years: '1861–1934', plain: false });
+        expect(phoneFindHead(group({ name: undefined }))).toEqual({ name: 'Kvido Pýchavka', years: '1861–1934', plain: false });
+        expect(phoneFindHead(group({ kind: 'family', title: 'Pečárka family', span: undefined }))).toEqual({ name: 'Pečárka family', plain: false });
         // The research's marriage place of a family (K3.13) beside its years; a person never shows one.
-        expect(phoneFindHead(group({ kind: 'family', title: 'Mlýnek family', span: '1880', place: 'Sloup' }))).toEqual({ name: 'Mlýnek family', years: '1880 · Sloup', plain: false });
-        expect(phoneFindHead(group({ kind: 'family', title: 'Mlýnek family', span: undefined, place: 'Sloup' }))).toEqual({ name: 'Mlýnek family', years: 'Sloup', plain: false });
-        expect(phoneFindHead(group({ place: 'Sloup' }))).toEqual({ name: 'Bohumil Pýchavka', years: '1861–1934', plain: false });
+        expect(phoneFindHead(group({ kind: 'family', title: 'Pečárka family', span: '1880', place: 'Sloup' }))).toEqual({ name: 'Pečárka family', years: '1880 · Sloup', plain: false });
+        expect(phoneFindHead(group({ kind: 'family', title: 'Pečárka family', span: undefined, place: 'Sloup' }))).toEqual({ name: 'Pečárka family', years: 'Sloup', plain: false });
+        expect(phoneFindHead(group({ place: 'Sloup' }))).toEqual({ name: 'Kvido Pýchavka', years: '1861–1934', plain: false });
         expect(phoneFindHead(group({ kind: 'sources' }))).toEqual({ name: 'New sources', plain: true });
         expect(phoneFindHead(group({ kind: 'resolved' }))).toEqual({ name: 'Resolved', plain: true });
     });
