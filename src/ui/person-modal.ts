@@ -1951,7 +1951,6 @@ export const personModalMethods = uiModule({
         const hint = document.createElement('span');
         hint.className = 'pm-date-hint photo-saved-hint';
         hint.textContent = note.file ? P.portraitSavedAs(note.file) : P.portraitSavedCrop;
-        if (note.file) hint.title = hint.textContent;
         line.append(title, hint);
         actions.prepend(line);
     },
