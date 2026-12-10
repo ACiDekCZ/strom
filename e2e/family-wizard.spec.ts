@@ -137,3 +137,38 @@ test('surnames on an English tree: no feminine form', async ({ page }) => {
     await expect(child.locator('.wiz-last')).toHaveValue('Smith');
     await expect(wizard.locator('.wiz-row[data-kind="mother"] .wiz-last')).toHaveValue('');
 });
+
+test.describe('German UI on a desktop', () => {
+    test.use({ locale: 'de-DE' });
+
+    test('the wizard rows fit: "Geburtsname" and "Hochzeitsjahr" are not cut, the × stays inside the row', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openApp(page);
+        await seedTree(page, {
+            max: { firstName: 'Maximilian Alexander', lastName: 'Dvořáček-Hohenstein', gender: 'male' },
+        }, 'Dvořáček');
+        await page.evaluate(() => window.Strom.UI.showFamilyWizard('max' as never));
+        const wizard = page.locator('#family-wizard-modal');
+        await expect(wizard).toBeVisible();
+        await expect(wizard.locator('.wiz-row[data-kind="mother"] .wiz-last')).toHaveAttribute('placeholder', 'Geburtsname');
+        const cut = await wizard.evaluate(root => {
+            const out: string[] = [];
+            const ctx = document.createElement('canvas').getContext('2d')!;
+            for (const el of root.querySelectorAll<HTMLInputElement>('.wiz-row input')) {
+                if (!el.offsetParent || !el.placeholder) continue;
+                const cs = getComputedStyle(el);
+                ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+                const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                if (ctx.measureText(el.placeholder).width > room + 1) out.push(el.placeholder);
+            }
+            for (const row of root.querySelectorAll<HTMLElement>('.wiz-row')) {
+                const right = row.getBoundingClientRect().right;
+                for (const c of row.children) {
+                    if ((c as HTMLElement).offsetParent && c.getBoundingClientRect().right > right + 1) out.push(`${row.dataset.kind}: ${c.className}`);
+                }
+            }
+            return out;
+        });
+        expect(cut).toEqual([]);
+    });
+});

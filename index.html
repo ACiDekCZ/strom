@@ -12334,6 +12334,9 @@
 
         /* Family wizard */
         .family-wizard-modal { max-width: 640px; width: 100%; }
+        /* Desktop: six columns in a row. At the medium 560 px the name fields got ~100 px and cut "Geburtsname",
+           "Geburtsjahr" and the long surname; 680 px gives them room. */
+        @media (min-width: 1025px) { .modal.modal--md.family-wizard-modal { width: 680px; max-width: min(680px, 94vw); } }
         .wiz-anchor { color: var(--text-light, #888); font-size: 13px; margin-bottom: 12px; }
         .wiz-section { margin-bottom: 14px; }
         .wiz-section-title {
@@ -12342,7 +12345,7 @@
         }
         .wiz-row {
             display: grid;
-            grid-template-columns: 70px 1fr 1fr 88px 90px 28px;
+            grid-template-columns: 70px 1fr 1fr 88px 120px 36px; /* 120: "Hochzeitsjahr"; 36: the × button's own width */
             gap: 6px;
             align-items: center;
             margin-bottom: 6px;
