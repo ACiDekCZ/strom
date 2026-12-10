@@ -14,7 +14,7 @@ import { TreeRenderer } from '../renderer.js';
 import { SettingsManager } from '../settings.js';
 import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
-import { classifyShareFile } from '../share.js';
+import { classifyShareFile, replyProtectedIds } from '../share.js';
 import { strings } from '../strings.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
@@ -531,9 +531,11 @@ export const shareUiMethods = uiModule({
         const { applyChangePacket } = await import('../share-diff.js');
         if (this.pendingChangePacket !== packet) return;
         const incoming = applyChangePacket(base, packet);
+        const replyProtected = await this.replyProtected(packet.baseExportId, incoming);
+        if (this.pendingChangePacket !== packet) return;
         await runHeavy(el?.isConnected ? el : null, () => {
             this.closeChangePacketPreview();
-            MergerUI.startMerge(incoming, packet.senderName || strings.share.unknownSender, false, undefined, { kind: 'share' });
+            MergerUI.startMerge(incoming, packet.senderName || strings.share.unknownSender, false, undefined, { kind: 'share' }, { replyProtected });
         }, { label: strings.merge.analyzing, atOnce: mergeAnalysisLong(DataManager.getData(), incoming) });
     },
 
@@ -623,7 +625,18 @@ export const shareUiMethods = uiModule({
         });
         this.updateTreeSwitcher();
         await TreeRenderer.renderAsync();
-        MergerUI.startMerge(incoming, sender, false, undefined, { kind: 'share' });
+        const replyProtected = await this.replyProtected(envelope.replyToExportId, incoming);
+        MergerUI.startMerge(incoming, sender, false, undefined, { kind: 'share' }, { replyProtected });
+    },
+
+    /**
+     * The open tree's people a reply to the share `baseExportId` holds
+     * protected (1210 C9): the share's protection from its baseline.
+     */
+    async replyProtected(baseExportId: string | undefined, incoming: StromData): Promise<PersonId[]> {
+        if (!baseExportId) return [];
+        const { getBaselinePrivacy } = await import('../share-baselines.js');
+        return replyProtectedIds(DataManager.getData(), incoming, await getBaselinePrivacy(baseExportId));
     },
 
     /** Reply → import as a completely new tree (fallback). */

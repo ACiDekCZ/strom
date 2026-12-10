@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, mergeCount } from './helpers.js';
+import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, mergeCount, mergeSetScope, mergeWrite, mergeDone } from './helpers.js';
 
 /**
  * "Send to family" there and back with the living protected (Initials, the
@@ -11,6 +11,9 @@ import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, merge
  * - C5: merging the returned whole file joins the protected living with the
  *   tree's people by their ids: step 2 has nothing to decide and only the
  *   relative's addition is new;
+ * - C9: written into the tree (whole file and change packet), the protected
+ *   living take nothing of their shape in the reply: no initials as other
+ *   spellings of the name, the dates stay whole;
  *
  * Shared files are served AS strom.html (route), as in share-packets.spec.ts.
  * All people are invented.
@@ -146,4 +149,51 @@ test('C5: the returned whole file joins the protected living by id, nothing doub
     await expect(mergeCount(wizard, 'pending')).toHaveText('0');
     await expect(mergeCount(wizard, 'added')).toHaveText('1');
     await expect(mergeCount(wizard, 'joined')).toHaveText(String(Object.keys(FAMILY).length));
+});
+
+/** The tree's protected living after the write: names, other spellings and birth dates. */
+async function livingAfter(page: Page) {
+    return page.evaluate(() => {
+        const persons = window.Strom.DataManager.getData().persons as Record<string, { firstName: string; lastName: string; birthDate?: string; birthPlace?: string; nameVariants?: unknown[] }>;
+        return ['radim', 'alena', 'petra', 'ondrej'].map(id => {
+            const p = persons[id];
+            return { id, firstName: p.firstName, lastName: p.lastName, birthDate: p.birthDate, birthPlace: p.birthPlace, variants: p.nameVariants?.length ?? 0 };
+        });
+    });
+}
+
+function expectUntouched(rows: Awaited<ReturnType<typeof livingAfter>>) {
+    for (const r of rows) {
+        const f = FAMILY[r.id as keyof typeof FAMILY] as { firstName: string; lastName: string; birthDate: string; birthPlace?: string };
+        expect(r, r.id).toEqual({ id: r.id, firstName: f.firstName, lastName: f.lastName, birthDate: f.birthDate, birthPlace: f.birthPlace, variants: 0 });
+    }
+}
+
+test('C9: the whole reply written with the differences leaves the protected living as they are', async ({ page, browser }, testInfo) => {
+    const first = await ownerSharesTwice(page, testInfo);
+    const { whole } = await relativeAnswers(browser, first, testInfo);
+    const wizard = await mergeReply(page, whole);
+    await mergeSetScope(page, 'c');
+    await mergeWrite(wizard, 'tree');
+    await mergeDone(wizard);
+    expectUntouched(await livingAfter(page));
+    const sisters = await page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons).filter(p => p.firstName === 'Jaroslava').length);
+    expect(sisters).toBe(1);
+});
+
+test('C9: the change packet reviewed in detail and written leaves the protected living as they are', async ({ page, browser }, testInfo) => {
+    const first = await ownerSharesTwice(page, testInfo);
+    const { packet } = await relativeAnswers(browser, first, testInfo);
+    await page.locator('#file-input').setInputFiles(packet);
+    const preview = page.locator('#share-packet-modal');
+    await expect(preview).toBeVisible();
+    await preview.getByRole('button', { name: 'Review in detail' }).click();
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await mergeCompare(wizard);
+    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
+    await mergeSetScope(page, 'b');
+    await mergeWrite(wizard, 'tree');
+    await mergeDone(wizard);
+    expectUntouched(await livingAfter(page));
 });

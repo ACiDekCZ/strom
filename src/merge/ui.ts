@@ -189,6 +189,8 @@ class MergerUIClass {
     private gedcomLive = false;
     /** A protected file (spec 151 §13): its mark, for step 1's sentences; null otherwise (or resumed). */
     private protectedImport: PrivacyMark | null = null;
+    /** A reply's protected people of the tree (startMerge's replyProtected). */
+    private replyProtected: PersonId[] | null = null;
     /** Step 1: the scope's example, for the target and comparison it was found over. */
     private exampleCache: { key: string; value: ScopeExample | null } | null = null;
     /** K9.5: the import's people keys and, per tree linked to a research, whether it has them (null: being read). */
@@ -214,7 +216,12 @@ class MergerUIClass {
              * A protected file (spec 151 §13, B6): New tree first unless a target
              * was asked for, its living never write their details over the tree's.
              */
-            protectedImport?: PrivacyMark | null } = {},
+            protectedImport?: PrivacyMark | null;
+            /**
+             * A reply to a share of the tree (1210 C9): the tree's people the
+             * share protected, whose names and dates in the reply are the share's.
+             */
+            replyProtected?: PersonId[] } = {},
     ): void {
         const existingData = DataManager.getData();
         this.gedcomImport = gedcomImport;
@@ -231,6 +238,7 @@ class MergerUIClass {
         this.resumedState = false;
         this.gedcomLive = !!opts.gedcomLive;
         this.protectedImport = opts.protectedImport ?? null;
+        this.replyProtected = opts.replyProtected?.length ? [...opts.replyProtected] : null;
         this.initialMode = opts.mode ?? (this.protectedImport && !opts.target ? 'new' : undefined);
         this.exampleCache = null;
         this.backups.clear();
@@ -302,6 +310,7 @@ class MergerUIClass {
         this.gedcomImport = undefined;
         this.gedcomLive = false;
         this.protectedImport = null;
+        this.replyProtected = null;
         this.initialMode = undefined;
         this.exampleCache = null;
         this.targetLoaded = state.target?.treeId ?? null;
@@ -724,7 +733,8 @@ class MergerUIClass {
                 ...(this.sourceInfo.treeId ? { treeId: this.sourceInfo.treeId } : {}),
                 ...(this.sourceInfo.kind === 'tree' && TreeManager.canSendToResearch(this.sourceInfo.treeId) ? { research: true as const } : {}),
                 ...(this.gedcomImport?.importId ? { importId: this.gedcomImport.importId } : {}),
-                ...(this.protectedImport ? { protectedIds: protectedPersonIds(state.incomingData) } : {}),
+                ...(this.protectedImport ? { protectedIds: protectedPersonIds(state.incomingData) }
+                    : this.replyProtected ? { protectedIds: [...this.replyProtected] } : {}),
             },
             ...(this.initialMode ? { mode: this.initialMode } : {}),
             targetTreeId,

@@ -3,14 +3,20 @@
  * - C5: the reply's people of the tree's ids are the tree's people, also the
  *   living the share protected (they come back as initials): joined, never
  *   "maybe the same" or new.
+ * - C9: joined, the protected living write nothing of the reply's shape of
+ *   them over the tree's person: no initials as other spellings of the name,
+ *   no birth year over the date (replyProtectedIds → PlanSource.protectedIds).
  * Invented persons only.
  */
 
-import { describe, it, expect } from 'vitest';
-import { findMatches } from '../merge/matching.js';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+import { createMergeState, findMatches } from '../merge/matching.js';
 import { AUTO_CONFIRM_SCORE } from '../merge/executor.js';
+import { applyPlan, buildPlan, type WizardChoices } from '../merge/plan.js';
 import { applyOutputPrivacy } from '../privacy.js';
-import type { Person, PersonId, StromData } from '../types.js';
+import { replyProtectedIds } from '../share.js';
+import { StorageManager } from '../storage.js';
+import type { Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
 
 const YEAR = 2026;
 
@@ -26,15 +32,17 @@ function parentOf(data: StromData, parent: string, child: string): void {
     data.persons[child as PersonId].parentIds.push(parent as PersonId);
 }
 
-/** The owner's tree: Otakar (died 2004), his living son Radim and grandchildren Petra and Ondřej. */
+/** The owner's tree: Bohuslav (died 1968), his son Otakar (died 2004), Otakar's living son Radim and grandchildren Petra and Ondřej. */
 function ownerTree(): StromData {
     const data: StromData = { persons: {}, partnerships: {} };
     for (const p of [
+        person('bohuslav', 'Bohuslav', 'Klenovec', { birthDate: '1901-03-02', deathDate: '1968-10-09' }),
         person('otakar', 'Otakar', 'Klenovec', { birthDate: '1931-05-14', deathDate: '2004-02-01' }),
         person('radim', 'Radim', 'Klenovec', { birthDate: '1958-06-12', birthPlace: 'Tábor' }),
         person('petra', 'Petra', 'Klenovcová', { gender: 'female', birthDate: '1985-01-20' }),
         person('ondrej', 'Ondřej', 'Klenovec', { birthDate: '1988-07-07' }),
     ]) data.persons[p.id] = p;
+    parentOf(data, 'bohuslav', 'otakar');
     parentOf(data, 'otakar', 'radim');
     parentOf(data, 'radim', 'petra');
     parentOf(data, 'radim', 'ondrej');
@@ -45,6 +53,7 @@ function ownerTree(): StromData {
 function replyOf(tree: StromData): StromData {
     const reply = applyOutputPrivacy(tree, 'initials', YEAR, { shared: true });
     reply.persons['jaroslava' as PersonId] = person('jaroslava', 'Jaroslava', 'Klenovcová', { gender: 'female', birthDate: '1936-02-11', deathDate: '2015-06-01' });
+    parentOf(reply, 'bohuslav', 'jaroslava');
     return reply;
 }
 
@@ -81,5 +90,72 @@ describe('C5: a reply pairs the tree\'s people by their ids', () => {
         reply.persons['ondrej' as PersonId].gender = 'female';
         const m = findMatches(tree, reply, { sameIds: true }).find(x => x.incomingId === 'ondrej');
         expect(m?.reasons ?? []).not.toContain('shared_tree');
+    });
+});
+
+function choices(source: PlanSource, scope: WizardChoices['scope']): WizardChoices {
+    return {
+        mode: 'add', targetTreeId: 'tree-klenovec' as TreeId, scope, swapped: false,
+        source, targetName: 'Klenovcovi', targetFingerprint: 'fp-target',
+        planId: 'mp-reply', createdAt: '2026-06-15T12:00:00.000Z',
+    };
+}
+
+/** The reply merged as the guide writes it: pairs by id, everyone else added. */
+async function mergeReply(tree: StromData, reply: StromData, source: PlanSource, scope: WizardChoices['scope']): Promise<StromData> {
+    const state = createMergeState(tree, reply, { match: false });
+    state.matches = findMatches(tree, reply, { sameIds: true });
+    state.unmatchedIncoming = (Object.keys(reply.persons) as PersonId[]).filter(id => !state.matches.some(m => m.incomingId === id));
+    for (const m of state.matches) state.decisions.set(m.incomingId, { type: 'confirm' });
+    delete state.updateOnly;
+    const result = await applyPlan(buildPlan(state, choices(source, scope)), tree, reply);
+    expect(result.issues).toEqual([]);
+    expect(result.ok).toBe(true);
+    return result.data;
+}
+
+describe('C9: the protected living take nothing of the reply\'s shape of them', () => {
+    beforeAll(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+    });
+    afterAll(() => { vi.useRealTimers(); });
+    beforeEach(() => {
+        vi.spyOn(StorageManager, 'set').mockResolvedValue(undefined as never);
+    });
+
+    it('the reply\'s living of the tree are protected when the share protected them', () => {
+        const tree = ownerTree();
+        const reply = replyOf(tree);
+        expect(new Set(replyProtectedIds(tree, reply, 'initials', YEAR))).toEqual(new Set(['radim', 'petra', 'ondrej']));
+        expect(replyProtectedIds(tree, reply, 'full', YEAR)).toEqual([]);
+        expect(replyProtectedIds(tree, reply, null, YEAR)).toEqual([]);
+    });
+
+    for (const scope of ['b', 'c'] as const) {
+        it(`scope ${scope}: no initials as other spellings, the dates and places stay the tree's`, async () => {
+            const tree = ownerTree();
+            const reply = replyOf(tree);
+            const source: PlanSource = { kind: 'share', label: 'Bratranec', persons: 5, protectedIds: replyProtectedIds(tree, reply, 'initials', YEAR) };
+            const after = await mergeReply(tree, reply, source, scope);
+            for (const id of ['radim', 'petra', 'ondrej']) {
+                const p = after.persons[id as PersonId];
+                expect(p.nameVariants ?? [], id).toEqual([]);
+                expect(p.firstName).toBe(tree.persons[id as PersonId].firstName);
+                expect(p.birthDate).toBe(tree.persons[id as PersonId].birthDate);
+            }
+            expect(after.persons['radim' as PersonId].birthPlace).toBe('Tábor');
+            // The relative's addition comes, as Bohuslav's daughter.
+            const added = Object.values(after.persons).filter(p => p.firstName === 'Jaroslava');
+            expect(added).toHaveLength(1);
+            expect(added[0].parentIds).toEqual(['bohuslav']);
+        });
+    }
+
+    it('without the protection the initials would come as other spellings (the guard is what keeps them out)', async () => {
+        const tree = ownerTree();
+        const reply = replyOf(tree);
+        const after = await mergeReply(tree, reply, { kind: 'share', label: 'Bratranec', persons: 5 }, 'c');
+        expect(after.persons['radim' as PersonId].nameVariants ?? []).not.toEqual([]);
     });
 });

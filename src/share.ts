@@ -5,7 +5,8 @@
  * which lets the original sender's app offer a merge into the right tree.
  */
 
-import { EmbeddedDataEnvelope, TreeMetadata } from './types.js';
+import { EmbeddedDataEnvelope, PersonId, StromData, TreeMetadata } from './types.js';
+import { livingPersonIds, type PrivacyMode } from './privacy.js';
 
 export type ShareFileKind =
     | { kind: 'reply'; tree: TreeMetadata }   // a relative returns MY tree → offer merge
@@ -29,4 +30,21 @@ export function classifyShareFile(
     }
     if (envelope.senderName || envelope.senderMessage) return { kind: 'welcome' };
     return { kind: 'plain' };
+}
+
+/**
+ * The people of the tree a reply holds protected (1210 C9): the share it
+ * answers was written with `privacy` (the owner's baseline), and a mode that
+ * protects the living gave the relative their initials and birth years only,
+ * so the reply's living people of the tree's ids carry the share's shape, not
+ * their details. Merged back, they take nothing of it (PlanSource.protectedIds).
+ * None when the share was in full or its protection is not known.
+ */
+export function replyProtectedIds(
+    tree: StromData, incoming: StromData, privacy: PrivacyMode | null,
+    currentYear: number = new Date().getFullYear(),
+): PersonId[] {
+    if (!privacy || privacy === 'full') return [];
+    const living = livingPersonIds(tree, currentYear);
+    return (Object.keys(incoming.persons) as PersonId[]).filter(id => living.has(id) && !!tree.persons[id]);
 }
