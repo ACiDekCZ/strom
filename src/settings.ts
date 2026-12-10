@@ -5,7 +5,7 @@
 
 import { personMediaCount } from './media.js';
 import type { PrivacyMode } from './privacy.js';
-import { AppSettings, BranchMarker, ThemeMode, SurnameDisplay, LanguageSetting, CardDensity, TreeSpacing, StromData, CardPhotoSize, CardPhotoShape, SavedMergeRule, ListTemplate } from './types.js';
+import { AppSettings, BranchMarker, ThemeMode, SurnameDisplay, LanguageSetting, CardDensity, TreeSpacing, StromData, CardPhotoSize, CardPhotoShape, SavedMergeRule, ListTemplate, SharePhotos } from './types.js';
 import { sanitizeCustomRule } from './person-lists-data.js';
 import { CARD_SIZE, NORMAL_PHOTO_BOX, NORMAL_PHOTO_ABOVE_BOX } from './layout-config.js';
 import { BRANCH_MARKERS, SURNAME_DISPLAYS, SETTINGS_KEY, personSourceIds } from './model-values.js';
@@ -1343,6 +1343,17 @@ class SettingsManagerClass {
         const trimmed = name.trim();
         if (trimmed) this.settings.senderName = trimmed;
         else delete this.settings.senderName;
+        this.save();
+    }
+
+    /** The share dialog's photos (spec 179 §4): the last choice, else smaller. */
+    getSharePhotos(): SharePhotos {
+        const v = this.settings.shareDefaults?.photos;
+        return v === 'full' || v === 'none' || v === 'small' ? v : 'small';
+    }
+
+    setSharePhotos(photos: SharePhotos): void {
+        this.settings.shareDefaults = { ...this.settings.shareDefaults, photos };
         this.save();
     }
 

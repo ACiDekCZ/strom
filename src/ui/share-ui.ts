@@ -20,7 +20,7 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
-import { EmbeddedDataEnvelope, HouseId, PersonId, ShareRecord, StromData, TreeId } from '../types.js';
+import { EmbeddedDataEnvelope, HouseId, PersonId, SharePhotos, ShareRecord, StromData, TreeId } from '../types.js';
 import type { OwnerChangeResult, ShareChoice } from '../share-owner.js';
 import type { PacketSummary } from '../share-diff.js';
 import { formatTreeSize } from '../format.js';
@@ -34,6 +34,7 @@ import { holdLeave } from './busy-leave.js';
 import { autoGrowAll } from './autogrow.js';
 import { safeFileName } from '../filenames.js';
 import { scopedExportData } from '../subtree.js';
+import { SHARE_SIZE_WARN_BYTES, shareSizeSentence, shareSizeText, shareSizeWarns, type ShareSizeEstimate } from '../share-photos.js';
 
 function esc(text: string): string {
     return text
@@ -45,6 +46,14 @@ const COLLAB_HIDE_KEY = (treeId: string) => `strom-collab-hide-${treeId}`;
 
 /** The select's value of "Only the changes" for a named share (spec 179 K3.1). */
 const OWNER_CHANGES = 'changes:';
+
+/** The size line waits this long after a change before it counts (a quick click after another counts once). */
+const SHARE_SIZE_DEBOUNCE_MS = 150;
+
+/** The warning icon (the stroked triangle of index.html's warnings). */
+const WARNING_ICON = '<span class="warning-icon" aria-hidden="true"><svg width="15" height="14" viewBox="0 0 15 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" focusable="false"><path d="M7.5 1.2 14 12.8H1z"/><path d="M7.5 5.4v3.4M7.5 10.5v.3" stroke-linecap="round"/></svg></span>';
+
+export { SHARE_SIZE_WARN_BYTES, shareSizeText, shareSizeSentence, type ShareSizeEstimate };
 
 /** A share's day with its year ("10. 12. 2026"): the unnamed share's name, the earlier shares' list. */
 function shareFullDate(at: string | number | Date): string {
@@ -108,6 +117,11 @@ export const shareUiMethods = uiModule({
     shareEarlierOpen: false,
     /** The newest sentence under the select (a later one wins over a slower earlier one). */
     shareSumToken: 0,
+    /** The share's photos (spec 179 §4): the last choice at each opening. */
+    sharePhotos: 'small' as SharePhotos,
+    /** The size line's count under way (a newer one stops it) and its wait. */
+    shareSizeAbort: null as AbortController | null,
+    shareSizeTimer: null as ReturnType<typeof setTimeout> | null,
 
     // ==================== SHARE DIALOG ====================
 
@@ -136,6 +150,9 @@ export const shareUiMethods = uiModule({
         this.sharePrivacyTouched = false;
         this.shareChangesPrivacy = null;
         this.shareLivingCounts = new Map();
+        this.sharePhotos = SettingsManager.getSharePhotos();
+        const photosHost = document.getElementById('share-photos-section');
+        if (photosHost) this.renderSharePhotos(photosHost, this.sharePhotos, (mode) => this.onSharePhotosChange(mode));
         const scope = document.getElementById('share-scope') as HTMLSelectElement | null;
         const personOpt = document.getElementById('share-scope-person') as HTMLOptionElement | null;
         if (personOpt) {
@@ -292,22 +309,24 @@ export const shareUiMethods = uiModule({
         const s = strings.share;
         if (!await this.showConfirm(s.deleteRecordConfirm(shareName(share)), s.deleteRecord, { confirmLabel: s.deleteRecord, variant: 'danger' })) return;
         await TreeManager.deleteShare(treeId, exportId);
-        this.shareOwnerPreviews.delete(exportId);
+        for (const key of [...this.shareOwnerPreviews.keys()]) if (key.startsWith(`${exportId}|`)) this.shareOwnerPreviews.delete(key);
         await this.refreshShareScopeOption();
     },
 
     /** The change file for a share, worked out once per opening (spec 179 K3.1). */
     shareOwnerPreview(exportId: string): Promise<OwnerChangeResult> {
-        const known = this.shareOwnerPreviews.get(exportId);
+        const photos = this.sharePhotos;
+        const key = `${exportId}|${photos}`;
+        const known = this.shareOwnerPreviews.get(key);
         if (known) return known;
         const made = (async (): Promise<OwnerChangeResult> => {
             const treeId = TreeManager.getActiveTreeId();
             if (!treeId) return { ok: false, reason: 'noShare' };
             const { ownerChangePreview } = await import('../share-owner.js');
             const treeName = TreeManager.getTreeMetadata(treeId)?.name;
-            return ownerChangePreview(treeId, exportId, await expandedData(DataManager.getData()), treeName ? { treeName } : {});
+            return ownerChangePreview(treeId, exportId, await expandedData(DataManager.getData()), { photos, ...(treeName ? { treeName } : {}) });
         })().catch((): OwnerChangeResult => ({ ok: false, reason: 'noBaseline' }));
-        this.shareOwnerPreviews.set(exportId, made);
+        this.shareOwnerPreviews.set(key, made);
         return made;
     },
 
@@ -346,6 +365,7 @@ export const shareUiMethods = uiModule({
             if (res.empty) { show(null, strings.share.changesNone(since)); return; }
             show(strings.share.changesSince(esc(since), `<b>${esc(ownerChangesWhat(res.summary))}</b>`,
                 esc(formatTreeSize(res.size, getCurrentLanguage())), esc(shareDateText(Date.parse(res.share.createdAt)))));
+            this.showSharePacketPhotos(res.photoCount);
             if (btn) btn.disabled = false;
             return;
         }
@@ -456,10 +476,156 @@ export const shareUiMethods = uiModule({
         const hint = document.getElementById('share-changes-hint') as HTMLElement | null;
         if (hint) hint.style.display = isChanges ? '' : 'none';
         void this.renderShareScopeSum();
+        this.updateShareSize();
+    },
+
+    // ==================== PHOTOS AND SIZE (spec 179 §4) ====================
+
+    /**
+     * The row Photos (Smaller · Full size · No photos) and, under it, the
+     * size line and its warning into `host` (spec 179 §4). Reused by the
+     * relative's "Send back" (the whole tree). `onChange` gets the choice.
+     */
+    renderSharePhotos(host: HTMLElement, mode: SharePhotos, onChange: (mode: SharePhotos) => void): void {
+        const s = strings.share;
+        const id = `${host.id || 'sh'}-label`;
+        const opt = (m: SharePhotos, label: string) => `<button type="button" class="sel-opt" data-sel-form="seg" data-photos="${m}" aria-pressed="${m === mode}">${esc(label)}</button>`;
+        host.innerHTML = '<div class="form-group sh-photos">'
+            + `<label id="${id}">${esc(s.photosLabel)}</label>`
+            + `<div class="sel-seg sh-seg" role="radiogroup" aria-labelledby="${id}">`
+            + opt('small', s.photosSmall) + opt('full', s.photosFull) + opt('none', s.photosNone) + '</div>'
+            + '<p class="sh-sum" data-sh-size aria-live="polite" hidden></p>'
+            + '<p class="sh-warn" data-sh-warn role="status" hidden></p></div>';
+        host.querySelector('.sh-seg')?.addEventListener('click', (e) => {
+            const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-photos]');
+            if (!btn) return;
+            onChange(btn.dataset.photos as SharePhotos);
+        });
+    },
+
+    /** Mark the chosen cell of a photo row. */
+    markSharePhotos(host: HTMLElement, mode: SharePhotos): void {
+        host.querySelectorAll<HTMLButtonElement>('button[data-photos]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.photos === mode)));
+    },
+
+    /** A photo choice in the share dialog: kept for next time, the size or the change file worked out again. */
+    onSharePhotosChange(mode: SharePhotos): void {
+        this.sharePhotos = mode;
+        SettingsManager.setSharePhotos(mode);
+        const host = document.getElementById('share-photos-section');
+        if (host) this.markSharePhotos(host, mode);
+        const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value ?? 'whole';
+        // A change file's photos change its size too (the sentence under the select).
+        if (scope.startsWith(OWNER_CHANGES) || this.shareChoices.length) void this.renderShareScopeSum();
+        this.updateShareSize();
+    },
+
+    /** The change file's photo line (spec 179 §4): only the new and changed ones, as chosen. */
+    showSharePacketPhotos(count: number): void {
+        const host = document.getElementById('share-photos-section');
+        const line = host?.querySelector<HTMLElement>('[data-sh-size]');
+        if (!line) return;
+        const s = strings.share;
+        line.textContent = this.sharePhotos === 'none' ? s.packetPhotosOff
+            : count ? s.packetPhotos(count, this.sharePhotos === 'small') : s.packetPhotosNone;
+        line.hidden = false;
+    },
+
+    /**
+     * The size line of the share dialog after a change of the scope or the
+     * photos (spec 179 §4): counted after SHARE_SIZE_DEBOUNCE_MS, an older
+     * count stopped. "Only the changes" (a reply's change file) shows no row;
+     * an owner's change file says its photos instead (showSharePacketPhotos).
+     */
+    updateShareSize(): void {
+        const host = document.getElementById('share-photos-section');
+        if (!host) return;
+        if (this.shareSizeTimer) clearTimeout(this.shareSizeTimer);
+        this.shareSizeTimer = null;
+        this.shareSizeAbort?.abort();
+        this.shareSizeAbort = null;
+        const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value ?? 'whole';
+        host.hidden = scope === 'changes';
+        const line = host.querySelector<HTMLElement>('[data-sh-size]');
+        const warn = host.querySelector<HTMLElement>('[data-sh-warn]');
+        if (!line || !warn) return;
+        warn.hidden = true;
+        if (scope === 'changes') return;
+        if (scope.startsWith(OWNER_CHANGES)) { line.hidden = true; return; }
+        line.textContent = strings.share.sizeCounting;
+        line.hidden = false;
+        const abort = new AbortController();
+        this.shareSizeAbort = abort;
+        const photos = this.sharePhotos;
+        this.shareSizeTimer = setTimeout(() => {
+            this.shareSizeTimer = null;
+            void this.estimateShareSize(scope, photos, abort.signal).then((e) => {
+                if (abort.signal.aborted) return;
+                line.innerHTML = shareSizeSentence(e);
+                this.showShareSizeWarning(warn, e.total, photos, scope);
+            }, () => {
+                // Stopped by a newer count, or the estimate failed: no line (nothing else changes).
+                if (!abort.signal.aborted) line.hidden = true;
+            });
+        }, SHARE_SIZE_DEBOUNCE_MS);
+    },
+
+    /**
+     * What a share's file will weigh (spec 179 §4): the app (its page,
+     * measured once), the scope's data and its files with the photo choice
+     * (share-photos.ts estimateShareData, in batches; `signal` stops it).
+     */
+    async estimateShareSize(scope: string, photos: SharePhotos, signal?: AbortSignal): Promise<ShareSizeEstimate> {
+        const whole = DataManager.getData();
+        const person = scope === 'person' ? this.sharePersonScope : null;
+        const data = scope === 'branch' ? TreeRenderer.getFocusedData() : person ? scopedExportData(whole, person) : whole;
+        if (!data) throw new Error('No data');
+        const { estimateShareData, countImageFiles } = await import('../share-photos.js');
+        const { ensureImageMeta } = await import('../media-pool.js');
+        const d = await estimateShareData(data, photos, { signal, ensureMeta: ensureImageMeta });
+        const app = AppExporter.appBytes();
+        const scoped = data !== whole;
+        return {
+            total: app + d.bytes, app, rest: d.bytes, photos: d.photos, persons: d.persons,
+            scoped, treePhotos: scoped ? countImageFiles(whole, photos) : d.photos,
+        };
+    },
+
+    /**
+     * Over SHARE_SIZE_WARN_BYTES: the warning line with the quick changes
+     * (smaller photos, no photos, only the changes when a share can take
+     * them). The Create button stays.
+     */
+    showShareSizeWarning(warn: HTMLElement, total: number, photos: SharePhotos, scope: string): void {
+        if (!shareSizeWarns(total)) { warn.hidden = true; return; }
+        const s = strings.share;
+        const typed = (document.getElementById('share-recipient') as HTMLInputElement | null)?.value.trim().toLocaleLowerCase() ?? '';
+        const usable = scope === 'whole' && !this.shareReplyToExportId ? this.shareChoices.filter(c => c.hasBaseline && !c.reason) : [];
+        const changes = usable.find(c => typed && c.name?.trim().toLocaleLowerCase() === typed) ?? usable[0];
+        warn.innerHTML = WARNING_ICON + esc(s.sizeWarn(shareSizeText(total)))
+            + (photos === 'full' ? `<button type="button" class="link-button" data-sh-act="small">${esc(s.shrinkPhotos)}</button>` : '')
+            + (photos !== 'none' ? `<button type="button" class="link-button" data-sh-act="none">${esc(s.noPhotos)}</button>` : '')
+            + (changes ? `<button type="button" class="link-button" data-sh-act="changes">${esc(s.suggestChangesBtn)}</button>` : '');
+        warn.hidden = false;
+        warn.onclick = (e) => {
+            const act = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-sh-act]')?.dataset.shAct;
+            if (act === 'small' || act === 'none') this.onSharePhotosChange(act);
+            else if (act === 'changes' && changes) {
+                const select = document.getElementById('share-scope') as HTMLSelectElement | null;
+                if (!select) return;
+                select.value = OWNER_CHANGES + changes.exportId;
+                this.onShareScopeChange();
+                select.focus();
+            }
+        };
     },
 
     closeShareDialog(): void {
         document.getElementById('share-modal')?.classList.remove('active');
+        if (this.shareSizeTimer) clearTimeout(this.shareSizeTimer);
+        this.shareSizeTimer = null;
+        this.shareSizeAbort?.abort();
+        this.shareSizeAbort = null;
         this.shareReplyToExportId = null;
         this.sharePersonScope = null;
     },
@@ -485,8 +651,11 @@ export const shareUiMethods = uiModule({
         const recipient = val('share-recipient').trim();
         const lastExportId = TreeManager.getTreeMetadata(treeId)?.lastExportId;
 
+        // The share's photos (spec 179 §4): a reply's change file ("Only the changes") as before.
+        const photos = this.sharePhotos;
         const share = {
             shared: true,
+            photos,
             senderName,
             ...(senderMessage ? { senderMessage } : {}),
             ...(this.shareReplyToExportId ? { replyToExportId: this.shareReplyToExportId } : {}),
@@ -511,7 +680,7 @@ export const shareUiMethods = uiModule({
             const release = holdLeave('export');
             try {
                 if (ownerShare) {
-                    return await this.exportOwnerChangePacket(treeId, ownerShare, senderName, senderMessage) === 'saved';
+                    return await this.exportOwnerChangePacket(treeId, ownerShare, senderName, senderMessage, photos) === 'saved';
                 }
                 if (scope === 'changes') {
                     await this.exportChangePacket(treeId, senderName, senderMessage);
@@ -538,7 +707,7 @@ export const shareUiMethods = uiModule({
                     TreeManager.recordShare(treeId, {
                         exportId, ...(recipient ? { name: recipient } : {}), createdAt: new Date().toISOString(),
                         scope: person ? person.kind : scope === 'branch' ? 'branch' : 'whole',
-                        ...(person ? { scopeLabel: person.name } : {}), privacy: privacyMode,
+                        ...(person ? { scopeLabel: person.name } : {}), privacy: privacyMode, photos,
                     });
                 }
                 return true;
@@ -713,12 +882,12 @@ export const shareUiMethods = uiModule({
      * after this one. 'empty': nothing changed, nothing saved; 'unavailable':
      * only the whole file can go (no baseline, protection not known).
      */
-    async exportOwnerChangePacket(treeId: TreeId, exportId: string, senderName: string, senderMessage?: string): Promise<'saved' | 'empty' | 'unavailable'> {
+    async exportOwnerChangePacket(treeId: TreeId, exportId: string, senderName: string, senderMessage?: string, photos: SharePhotos = 'small'): Promise<'saved' | 'empty' | 'unavailable'> {
         const { ownerChangePreview, ownerChangeFileName, advanceShareBaseline } = await import('../share-owner.js');
         const meta = TreeManager.getTreeMetadata(treeId);
         const current = await expandedData(DataManager.getData());
         const res = await ownerChangePreview(treeId, exportId, current,
-            { senderName, ...(senderMessage ? { senderMessage } : {}), ...(meta?.name ? { treeName: meta.name } : {}) });
+            { senderName, photos, ...(senderMessage ? { senderMessage } : {}), ...(meta?.name ? { treeName: meta.name } : {}) });
         if (!res.ok) { this.showAlert(strings.shareDiff.baselineMissing, 'warning'); return 'unavailable'; }
         if (res.empty) { this.showToast(strings.shareDiff.noChanges); return 'empty'; }
         const blob = new Blob([res.json], { type: 'application/json' });
@@ -727,7 +896,8 @@ export const shareUiMethods = uiModule({
         a.download = ownerChangeFileName(meta?.name, res.share.name);
         a.click();
         URL.revokeObjectURL(a.href);
-        await advanceShareBaseline(treeId, exportId, res.packet.seq ?? 1, current, res.privacy);
+        // The share's next state is the tree as the file sent it (its photos as they went, spec 179 §4).
+        await advanceShareBaseline(treeId, exportId, res.packet.seq ?? 1, res.sent, res.privacy);
         this.showToast(strings.shareDiff.packetSaved);
         return 'saved';
     },

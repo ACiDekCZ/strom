@@ -40,13 +40,22 @@ export function attachmentResizeState(att: { mimeType: string; dataUrl: string; 
     return Math.max(size.w, size.h) === ATTACHMENT_MAX_SIDE ? 'resized' : null;
 }
 
+/** An image compressed by compressImageBlob: its JPEG data URL, its size and the size it was made from. */
+export interface CompressedImage {
+    dataUrl: string;
+    width: number;
+    height: number;
+    sourceWidth: number;
+    sourceHeight: number;
+}
+
 /**
- * Compress a user-selected image into an aspect-preserving JPEG data URL whose
- * longest side is at most ATTACHMENT_MAX_SIDE. Browser-only (needs canvas +
- * createImageBitmap).
+ * Compress an image (a picked file, or a tree's image read from the pool)
+ * into an aspect-preserving JPEG data URL whose longest side is at most
+ * ATTACHMENT_MAX_SIDE. Browser-only (needs canvas + createImageBitmap).
  */
-export async function compressImageAttachment(file: File): Promise<string> {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+export async function compressImageBlob(blob: Blob): Promise<CompressedImage> {
+    const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
     try {
         const scale = Math.min(1, ATTACHMENT_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
         const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -57,10 +66,19 @@ export async function compressImageAttachment(file: File): Promise<string> {
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas 2D context unavailable');
         ctx.drawImage(bitmap, 0, 0, width, height);
-        return canvas.toDataURL('image/jpeg', ATTACHMENT_QUALITY);
+        return { dataUrl: canvas.toDataURL('image/jpeg', ATTACHMENT_QUALITY), width, height, sourceWidth: bitmap.width, sourceHeight: bitmap.height };
     } finally {
         bitmap.close();
     }
+}
+
+/**
+ * Compress a user-selected image into an aspect-preserving JPEG data URL whose
+ * longest side is at most ATTACHMENT_MAX_SIDE. Browser-only (needs canvas +
+ * createImageBitmap).
+ */
+export async function compressImageAttachment(file: File): Promise<string> {
+    return (await compressImageBlob(file)).dataUrl;
 }
 
 /** Read a file as a data URL (used for PDFs, kept verbatim). */

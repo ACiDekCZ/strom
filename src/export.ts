@@ -6,7 +6,8 @@ import { TreeManager } from './tree-manager.js';
 import { noteExportAll } from './research-device.js';
 import { getUI } from './ui-ref.js';
 import { strings } from './strings.js';
-import { PersonId, TreeId, StromData, EmbeddedDataEnvelope, EmbeddedReliability, TreeNameDisplay } from './types.js';
+import { PersonId, TreeId, StromData, EmbeddedDataEnvelope, EmbeddedReliability, TreeNameDisplay, SharePhotos } from './types.js';
+import { shareContent, shrinkMediaForShare } from './share-photos.js';
 import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
@@ -249,7 +250,16 @@ export interface ShareOptions {
     whole?: StromData;
     /** People who go whole whatever the protection (spec 179 K1.2): those a relative added to the share being answered. */
     keepFull?: PersonId[];
+    /**
+     * The photos of a share (spec 179 §4): smaller (image files over 1600 px as a smaller JPEG), whole, or
+     * none (Export's "without photos"). Missing: whole. The owner's tree keeps its own; the share's baseline
+     * is the data as they went.
+     */
+    photos?: SharePhotos;
 }
+
+/** AppExporter.appBytes, once measured. */
+let appBytesKnown: number | null = null;
 
 class AppExporterClass {
     /**
@@ -260,6 +270,12 @@ class AppExporterClass {
         // Check if script is inlined (no external bundle.js reference)
         const scripts = document.querySelectorAll('script[src="dist/bundle.js"]');
         return scripts.length === 0;
+    }
+
+    /** The app's own bytes in a saved file (its page without data), measured once (spec 179 §4, the share's size line). */
+    appBytes(): number {
+        appBytesKnown ??= new Blob([this.getExportHtml()]).size;
+        return appBytesKnown;
     }
 
     /**
@@ -313,7 +329,9 @@ class AppExporterClass {
             }
             let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html',
                 share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {});
-            data = applyContentOptions(data, content);
+            data = applyContentOptions(data, shareContent(content, share?.photos));
+            // Smaller photos after the protection (a protected photo is never shrunk), before the file and its baseline.
+            if (share?.photos) data = await shrinkMediaForShare(data, share.photos);
 
             // Get tree metadata
             const treeMetadata = TreeManager.getTreeMetadata(targetTreeId);
@@ -485,7 +503,8 @@ class AppExporterClass {
             // Prepare data for embedding (privacy filter, then optional encryption: sealed whole);
             // the pooled images stay references until the file is written.
             let filteredData = protectForOutput(focusedData, privacyMode, share?.shared ? 'share' : 'html', share?.whole ? { whole: share.whole } : {});
-            filteredData = applyContentOptions(filteredData, content);
+            filteredData = applyContentOptions(filteredData, shareContent(content, share?.photos));
+            if (share?.photos) filteredData = await shrinkMediaForShare(filteredData, share.photos);
             let embedDataContent: StromData | EncryptedData = filteredData;
             if (password) {
                 embedDataContent = await encrypt(JSON.stringify(await expandedData(filteredData)), password);

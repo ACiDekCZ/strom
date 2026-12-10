@@ -15,7 +15,8 @@
  * No DOM; the tree's current data comes from the caller.
  */
 
-import type { ShareRecord, StromData, TreeId, TreeMetadata } from './types.js';
+import type { SharePhotos, ShareRecord, StromData, TreeId, TreeMetadata } from './types.js';
+import { sharePacketMedia, type ShrinkOptions } from './share-photos.js';
 import type { PrivacyMode } from './privacy.js';
 import { TreeManager } from './tree-manager.js';
 import {
@@ -83,6 +84,10 @@ export interface OwnerChangePreview {
     privacy: PrivacyMode;
     /** When the baseline the file follows was saved (the share, or its last change file), ms. */
     since: number;
+    /** The tree as the file sends it (sharePacketMedia): the share's next baseline once the file is saved. */
+    sent: StromData;
+    /** The new and changed photos the file carries (spec 179 §4). */
+    photoCount: number;
 }
 
 export type OwnerChangeResult = OwnerChangePreview | { ok: false; reason: 'noShare' | ShareChoiceBlock };
@@ -92,12 +97,18 @@ export interface OwnerChangeMeta {
     senderName?: string;
     senderMessage?: string;
     treeName?: string;
+    /** The photos of the file (spec 179 §4): only the new and changed ones, smaller, whole or none. Missing: whole. */
+    photos?: SharePhotos;
+    /** Shrinks a photo (tests); default the canvas. */
+    shrink?: ShrinkOptions;
 }
 
 /**
  * The owner's change file for the share `exportId` (spec 179 K3.1): the tree
  * `current` (with its images, expandedData) against the share's newest
- * baseline, both sides through the share's protection; the people added
+ * baseline, both sides through the share's protection, its photos only the
+ * new and changed ones as `meta.photos` says (`sent`: the share's next
+ * baseline); the people added
  * since go protected too (never whole, S11). Its number is the share's next
  * (ChangePacket.seq); it keeps the share's exportId and says when the share
  * was made. Nothing is stored.
@@ -114,7 +125,10 @@ export async function ownerChangePreview(
     if (!base) return { ok: false, reason: 'noBaseline' };
     if (!privacy) return { ok: false, reason: 'privacyUnknown' };
     const seq = (share.seq ?? 0) + 1;
-    const packet = buildProtectedChangePacket(base, current, privacy, {
+    // Only the new and changed photos, as chosen; the share's smaller copies of unchanged ones are no change.
+    const sentMedia = await sharePacketMedia(base, current, meta.photos ?? 'full', meta.shrink);
+    const sent = sentMedia.data;
+    const packet = buildProtectedChangePacket(base, sent, privacy, {
         baseExportId: exportId, seq, baseSharedAt: share.createdAt,
         ...(meta.senderName ? { senderName: meta.senderName } : {}),
         ...(meta.senderMessage ? { senderMessage: meta.senderMessage } : {}),
@@ -126,7 +140,7 @@ export async function ownerChangePreview(
     // The protected people's changes alone (heldBack) bring the relative nothing.
     const empty = isEmptyPacket({ ...packet, heldBack: undefined });
     const since = await getBaselineSavedAt(key) ?? Date.parse(share.createdAt);
-    return { ok: true, share, packet, json, size: new Blob([json]).size, summary, empty, privacy, since };
+    return { ok: true, share, packet, json, size: new Blob([json]).size, summary, empty, privacy, since, sent, photoCount: sentMedia.photos };
 }
 
 /** The change file's name: `{tree}-{recipient}.strom-changes.json`. */

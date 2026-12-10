@@ -2757,6 +2757,8 @@ export interface AppSettings {
     geocoding?: boolean;   // default: undefined (never asked) - user allowed sending place names to the geocoder
     mapTiles?: boolean;    // default: undefined (not seen) - user saw that map tiles come from openstreetmap.org
     senderName?: string;   // collaboration: name shown to relatives in shared files
+    /** The share dialog's last choices (spec 179 §4): its photos (default 'small'). */
+    shareDefaults?: { photos?: SharePhotos };
     // Strom Research promotion (3.0) — per browser, never in tree data:
     researchNewFirstSeen?: string;   // ISO date the "New" marker was first shown
     researchNewDismissed?: boolean;  // the "New" marker went out for good
