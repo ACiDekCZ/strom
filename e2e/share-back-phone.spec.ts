@@ -134,6 +134,22 @@ test('179 §1 §7: Send back on a phone (390): one sentence, two tiles, nothing 
     // Held sideways and on a tablet: as on a desktop, the body scrolls when it must, the buttons stay in view.
     for (const size of [{ width: 844, height: 390 }, { width: 1024, height: 768 }]) {
         await rel.setViewportSize(size);
+        // The bar above the tree takes the width its line needs (left 50% alone capped it at half the screen): nothing cut,
+        // with the German sentence too.
+        const bar = await rel.locator('#collab-bar').evaluate((el) => {
+            const text = el.querySelector('#collab-bar-text')!;
+            const was = text.textContent;
+            text.textContent = 'Ein Stammbaum wird ergänzt für: Milan.';
+            const now = el.getBoundingClientRect().width;
+            (el as HTMLElement).style.width = 'max-content';
+            const wants = Math.min(el.getBoundingClientRect().width, innerWidth * 0.92, 640);
+            (el as HTMLElement).style.width = '';
+            const cut = text.scrollWidth > text.clientWidth + 1;
+            text.textContent = was;
+            return { now, wants, cut };
+        });
+        expect(bar.now).toBeGreaterThanOrEqual(bar.wants - 1);
+        expect(bar.cut).toBe(false);
         await rel.locator('#collab-bar .collab-send').click();
         await expect(share).toBeVisible();
         await expect(share.locator('#share-submit')).toBeEnabled();

@@ -50,8 +50,9 @@ import type { ShareRecord, StromData, TreeId, TreeMetadata } from '../types.js';
 import { applyOutputPrivacy } from '../privacy.js';
 import { protectForOutput } from '../output-privacy.js';
 import {
-    applyPacketOntoData, buildProtectedChangePacket, isChangePacket, type ChangePacket,
+    applyPacketOntoData, buildProtectedChangePacket, isChangePacket, shareDateText, type ChangePacket,
 } from '../share-diff.js';
+import { setLanguage, strings, type Language } from '../strings.js';
 import {
     deleteBaseline, getBaselinePrivacy, getBaselineSeq, hasBaseline, listBaselines, loadBaseline, parseShareBaselineKey,
     pruneShareBaselines, reencodeAllBaselines, saveBaseline, shareBaselineKey,
@@ -234,6 +235,21 @@ describe('the owner\'s change file for a named share (spec 179 K3.1)', () => {
         vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
     });
     afterEach(() => vi.useRealTimers());
+
+    it('the sentence of what changed ends with one period after a date that ends in one (cs "10. 12.", de "10.12.")', () => {
+        const at = Date.parse('2026-12-03T09:00:00Z');
+        try {
+            for (const lang of ['en', 'cs', 'de', 'pl'] as Language[]) {
+                setLanguage(lang);
+                const d = shareDateText(at);
+                const text = strings.share.changesSince(d, '1', '2 kB', d);
+                expect(text, lang).not.toMatch(/\.\.$/);
+                expect(text, lang).toMatch(/\.$/);
+            }
+        } finally {
+            setLanguage('en');
+        }
+    });
 
     it('the share dialog\'s choices: the share with a baseline, one whose baseline went, a branch', async () => {
         await shared();

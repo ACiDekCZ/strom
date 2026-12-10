@@ -17830,6 +17830,11 @@
             padding: 8px 12px; border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
             font-size: 13px; max-width: min(92vw, 640px);
         }
+        /* Its own width: left 50% alone caps a fitted width at half the screen (the sender cut, the button in two lines);
+           a phone keeps the narrow wrapped bar clear of the canvas controls. */
+        @media (min-width: 641px) {
+            .collab-bar { width: max-content; }
+        }
         .collab-bar #collab-bar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .collab-bar button { border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 12.5px; }
         .collab-bar .collab-send { background: var(--surface); color: var(--primary); font-weight: 600; }
