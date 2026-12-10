@@ -330,7 +330,7 @@ export const appModeMethods = uiModule({
                 // one of my shares keeps its merge offer.
                 const envelope = DataManager.getEmbeddedEnvelope();
                 const isReply = !!envelope?.replyToExportId
-                    && !!TreeManager.findTreeByExportId(envelope.replyToExportId);
+                    && !!TreeManager.findTreeBySharedExportId(envelope.replyToExportId);
                 if (!isReply && DataManager.getExistingTreeFromExport()) {
                     this.showExistingExportDialog();
                 } else {

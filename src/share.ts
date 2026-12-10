@@ -14,7 +14,7 @@ export type ShareFileKind =
 
 /**
  * Classify an opened embedded file. `findByExportId` is injected
- * (TreeManager.findTreeByExportId) so the logic stays pure and testable.
+ * (TreeManager.findTreeBySharedExportId) so the logic stays pure and testable.
  * Reply detection wins over the welcome screen: when a file both replies to
  * my export AND carries a message, the merge offer is the right surface.
  */

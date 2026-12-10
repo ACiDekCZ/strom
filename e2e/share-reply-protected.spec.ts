@@ -1,0 +1,125 @@
+import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, mergeCount } from './helpers.js';
+
+/**
+ * "Send to family" there and back with the living protected (Initials, the
+ * default), as a relative really answers (1210):
+ * - C4: the reply to the FIRST of two shares of the tree is still a reply
+ *   (the merge offer, not "Import as a new tree"), the whole file and the
+ *   change packet alike;
+ *
+ * Shared files are served AS strom.html (route), as in share-packets.spec.ts.
+ * All people are invented.
+ */
+
+test.describe.configure({ timeout: 90_000 });
+
+/** Living: Radim, Alena, Petra, Ondřej (protected by Initials); the rest died. */
+const FAMILY = {
+    radim: { firstName: 'Radim', lastName: 'Klenovec', birthDate: '1958-06-12', birthPlace: 'Tábor', parents: ['otakar', 'zdenka'], partners: ['alena'] },
+    otakar: { firstName: 'Otakar', lastName: 'Klenovec', birthDate: '1931-05-14', deathDate: '2004-02-01', parents: ['bohuslav', 'marta'], partners: ['zdenka'] },
+    zdenka: { firstName: 'Zdenka', lastName: 'Klenovcová', gender: 'female' as const, birthDate: '1934-08-30', deathDate: '2010-10-10', partners: ['otakar'] },
+    bohuslav: { firstName: 'Bohuslav', lastName: 'Klenovec', birthDate: '1901-03-02', deathDate: '1968-11-20', partners: ['marta'] },
+    marta: { firstName: 'Marta', lastName: 'Klenovcová', gender: 'female' as const, birthDate: '1905-04-17', deathDate: '1983-01-09', partners: ['bohuslav'] },
+    alena: { firstName: 'Alena', lastName: 'Klenovcová', gender: 'female' as const, birthDate: '1960-09-03', partners: ['radim'] },
+    petra: { firstName: 'Petra', lastName: 'Klenovcová', gender: 'female' as const, birthDate: '1985-01-20', parents: ['radim', 'alena'] },
+    ondrej: { firstName: 'Ondřej', lastName: 'Klenovec', birthDate: '1988-07-07', parents: ['radim', 'alena'] },
+};
+
+/** Serve `filePath` as /strom.html for the next navigation(s) of `page`, then open it. */
+async function openFileAsApp(page: Page, filePath: string): Promise<void> {
+    const body = readFileSync(filePath, 'utf-8');
+    await page.route('**/strom.html', route => route.fulfill({ body, contentType: 'text/html; charset=utf-8' }));
+    await openApp(page);
+    await page.unroute('**/strom.html');
+}
+
+/** Share dialog → Create file to send; the file's path. */
+async function createShareFile(page: Page, testInfo: TestInfo, file: string, opts: { privacy?: 'full'; scope?: 'changes' } = {}): Promise<string> {
+    const share = page.locator('#share-modal');
+    await expect(share).toBeVisible();
+    await share.locator('#share-sender-name').fill(opts.scope || opts.privacy ? 'Bratranec' : 'Radim');
+    if (opts.scope === 'changes') {
+        await expect.poll(() => page.evaluate(() => document.getElementById('share-scope-changes')?.style.display !== 'none')).toBe(true);
+        await page.evaluate(() => {
+            const s = document.getElementById('share-scope') as HTMLSelectElement;
+            s.value = 'changes';
+            s.dispatchEvent(new Event('change'));
+        });
+    } else if (opts.privacy) {
+        await choosePrivacyIn(share, '#share-privacy-section', opts.privacy);
+    } else {
+        // The default protects the living: Initials.
+        await expect(share.locator('#share-privacy-section input[type="radio"][value="initials"]')).toBeChecked();
+    }
+    const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        share.getByRole('button', { name: 'Create file to send' }).click(),
+    ]);
+    const path = testInfo.outputPath(file);
+    await download.saveAs(path);
+    await expect(share).toBeHidden();
+    return path;
+}
+
+/** Owner: the family seeded, shared whole twice (A, then B): returns A. */
+async function ownerSharesTwice(page: Page, testInfo: TestInfo): Promise<string> {
+    await openApp(page);
+    await seedTree(page, FAMILY, 'Klenovcovi', 'radim');
+    await page.evaluate(() => window.Strom.UI.showShareDialog());
+    const first = await createShareFile(page, testInfo, 'share-a.html');
+    await page.evaluate(() => window.Strom.UI.showShareDialog());
+    await createShareFile(page, testInfo, 'share-b.html');
+    return first;
+}
+
+/**
+ * Relative: opens share A, adds Otakar's sister Jaroslava, edits the protected
+ * Radim (birth place, note), and sends back the whole file (full data) and
+ * the change packet. Returns both paths.
+ */
+async function relativeAnswers(browser: Browser, sharedPath: string, testInfo: TestInfo): Promise<{ whole: string; packet: string }> {
+    const ctx = await browser.newContext();
+    const rel = await ctx.newPage();
+    await openFileAsApp(rel, sharedPath);
+    const welcome = rel.locator('#share-welcome-modal');
+    await expect(welcome).toBeVisible();
+    await welcome.getByRole('button', { name: 'Add what I know' }).click();
+    await expect(rel.locator('#collab-bar')).toBeVisible();
+    // Radim reaches the relative protected: initials and the birth year only.
+    const radim = await rel.evaluate(() => window.Strom.DataManager.getData().persons['radim' as never] as { firstName: string; birthDate?: string; birthPlace?: string });
+    expect(radim).toMatchObject({ firstName: 'R.', birthDate: '1958' });
+    expect(radim.birthPlace).toBeUndefined();
+    await rel.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        const sister = DM.createPerson({ firstName: 'Jaroslava', lastName: 'Klenovcová', gender: 'female', birthDate: '1936-02-11', deathDate: '2015-06-01' } as never);
+        DM.addParentChild('bohuslav' as never, sister.id);
+        DM.updatePerson('radim' as never, { birthPlace: 'Jihlava', notes: 'Doplnil bratranec.' });
+    });
+    await waitForPersist(rel, 'Jaroslava');
+    await waitForPersist(rel, 'Jihlava');
+
+    await rel.locator('#collab-bar .collab-send').click();
+    const whole = await createShareFile(rel, testInfo, 'reply-whole.html', { privacy: 'full' });
+    await rel.locator('#collab-bar .collab-send').click();
+    const packet = await createShareFile(rel, testInfo, 'reply.strom-changes.json', { scope: 'changes' });
+    await ctx.close();
+    return { whole, packet };
+}
+
+test('C4: a reply to the first of two shares is recognised (whole file and change packet)', async ({ page, browser }, testInfo) => {
+    const first = await ownerSharesTwice(page, testInfo);
+    const { whole, packet } = await relativeAnswers(browser, first, testInfo);
+
+    await page.locator('#html-input').setInputFiles(whole);
+    const reply = page.locator('#share-reply-modal');
+    await expect(reply).toBeVisible();
+    await expect(page.locator('#share-reply-title')).toHaveText('Bratranec returned the tree');
+    await reply.locator('[data-dismiss]').click();
+    await expect(reply).toBeHidden();
+
+    await page.locator('#file-input').setInputFiles(packet);
+    await expect(page.locator('#share-packet-modal')).toBeVisible();
+    await expect(page.locator('#share-packet-title')).toHaveText('Bratranec sent changes');
+});

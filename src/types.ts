@@ -2807,6 +2807,13 @@ export interface TreeMetadata {
     sourceExportId?: string;
     /** Last export ID created from this tree */
     lastExportId?: string;
+    /**
+     * The export ids of this tree's earlier files (oldest first, at most
+     * SHARED_EXPORT_IDS_KEPT, lastExportId among them): a reply to any of
+     * them, not only to the last one, is recognised as a reply to this tree.
+     * Absent in an index of an older version (only lastExportId then).
+     */
+    sharedExportIds?: string[];
     /** Whether tree is hidden from switcher and cross-tree matching */
     isHidden?: boolean;
     /** Whether tree is locked (all persons read-only) */

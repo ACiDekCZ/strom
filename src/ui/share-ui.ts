@@ -252,7 +252,7 @@ export const shareUiMethods = uiModule({
      */
     maybeShowShareSurface(): boolean {
         const envelope = DataManager.getEmbeddedEnvelope();
-        const kind = classifyShareFile(envelope, (id) => TreeManager.findTreeByExportId(id));
+        const kind = classifyShareFile(envelope, (id) => TreeManager.findTreeBySharedExportId(id));
         if (kind.kind === 'reply') {
             this.showShareReplyDialog(kind.tree.id);
             return true;
@@ -405,9 +405,9 @@ export const shareUiMethods = uiModule({
      */
     async importChangePacket(packet: import('../share-diff.js').ChangePacket): Promise<void> {
         const { loadBaseline, getBaselineTreeId } = await import('../share-baselines.js');
-        // Primary: the tree whose lastExportId is the packet's base. Fallback: the
-        // tree recorded on the local baseline (survives a re-export since sharing).
-        let tree = TreeManager.findTreeByExportId(packet.baseExportId);
+        // Primary: the tree that made the packet's base (any of its kept shares).
+        // Fallback: the tree recorded on the local baseline.
+        let tree = TreeManager.findTreeBySharedExportId(packet.baseExportId);
         if (!tree) {
             const treeId = await getBaselineTreeId(packet.baseExportId);
             if (treeId) tree = TreeManager.getTreeMetadata(treeId as TreeId);
@@ -558,7 +558,7 @@ export const shareUiMethods = uiModule({
      * Returns true when handled (the caller skips the regular import flow).
      */
     handleImportedShareEnvelope(envelope: EmbeddedDataEnvelope): boolean {
-        const kind = classifyShareFile(envelope, (id) => TreeManager.findTreeByExportId(id));
+        const kind = classifyShareFile(envelope, (id) => TreeManager.findTreeBySharedExportId(id));
         if (kind.kind !== 'reply') return false;
         if (envelope.data && typeof envelope.data === 'object' && 'encrypted' in envelope.data) {
             return false; // encrypted import path handles its own messaging

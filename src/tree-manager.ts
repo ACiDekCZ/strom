@@ -144,6 +144,9 @@ const TREE_INDEX_VERSION = 1;
 /** IDB key for the tree index inside 'trees' store */
 const INDEX_KEY = '_index';
 
+/** How many export ids of a tree's files are kept to recognise a reply (TreeMetadata.sharedExportIds). */
+export const SHARED_EXPORT_IDS_KEPT = 50;
+
 /** Per-tree research keys in localStorage (the tree's id follows the prefix); the view links too. */
 const RESEARCH_TREE_KEYS = ['strom-research-auto:', 'strom-research-base-fp:', 'strom-research-written:', ...VIEW_LINK_KEY_PREFIXES];
 
@@ -2344,9 +2347,26 @@ class TreeManagerClass {
     setLastExportId(treeId: TreeId, exportId: string): void {
         const tree = this.index.trees.find(t => t.id === treeId);
         if (tree) {
+            // Every file of the tree stays traceable, not only the last one: a
+            // relative may answer an earlier share (a second share since).
+            const ids = (tree.sharedExportIds ?? (tree.lastExportId ? [tree.lastExportId] : []))
+                .filter(id => id !== exportId);
+            ids.push(exportId);
+            tree.sharedExportIds = ids.slice(-SHARED_EXPORT_IDS_KEPT);
             tree.lastExportId = exportId;
             this.saveIndex();
         }
+    }
+
+    /**
+     * The tree a file answers (its `replyToExportId`, a change packet's
+     * `baseExportId`): as findTreeByExportId, and also a tree that made the
+     * file before its last share (sharedExportIds).
+     */
+    findTreeBySharedExportId(exportId: string): TreeMetadata | null {
+        return this.findTreeByExportId(exportId)
+            ?? this.index.trees.find(t => t.sharedExportIds?.includes(exportId))
+            ?? null;
     }
 
     /** Collaboration: remember which shared file this tree was saved from. */
