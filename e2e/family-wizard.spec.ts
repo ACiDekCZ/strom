@@ -141,7 +141,7 @@ test('surnames on an English tree: no feminine form', async ({ page }) => {
 test.describe('German UI on a desktop', () => {
     test.use({ locale: 'de-DE' });
 
-    test('the wizard rows fit: "Geburtsname" and "Hochzeitsjahr" are not cut, the × stays inside the row', async ({ page }) => {
+    test('the wizard rows fit: "Geburtsname", "Unbekannt" and the date examples are not cut, the × stays inside the row', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await openApp(page);
         await seedTree(page, {
@@ -160,6 +160,14 @@ test.describe('German UI on a desktop', () => {
                 ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
                 const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
                 if (ctx.measureText(el.placeholder).width > room + 1) out.push(el.placeholder);
+            }
+            // The sex's choice shows whole ("Unbekannt"), its arrow beside it.
+            for (const el of root.querySelectorAll<HTMLSelectElement>('.wiz-row select')) {
+                if (!el.offsetParent) continue;
+                const cs = getComputedStyle(el);
+                ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+                const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 16;
+                for (const o of el.options) if (ctx.measureText(o.text).width > room + 1) out.push(o.text);
             }
             for (const row of root.querySelectorAll<HTMLElement>('.wiz-row')) {
                 const right = row.getBoundingClientRect().right;

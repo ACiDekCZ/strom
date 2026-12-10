@@ -8528,7 +8528,7 @@
            (0,2,0) beats the per-dialog single-class widths; phones go full width. */
         .modal.modal--sm { width: 440px; max-width: min(440px, 94vw); }
         .modal.modal--md { width: 560px; max-width: min(560px, 94vw); }
-        .modal.modal--lg { width: 720px; max-width: min(720px, 94vw); }
+        .modal.modal--lg { width: 780px; max-width: min(780px, 94vw); }
         /* The import guide (spec 134 §1): 94vw on a tablet, 960 px from a 1100 px window, one height for every
            step so the footer does not jump; full screen on a phone (below). */
         @media (min-width: 641px) { .modal.modal--lg.merge-modal { width: 94vw; max-width: 94vw; height: min(760px, 88vh); max-height: min(760px, 88vh); } }
@@ -12335,8 +12335,8 @@
         /* Family wizard */
         .family-wizard-modal { max-width: 640px; width: 100%; }
         /* Desktop: six columns in a row. At the medium 560 px the name fields got ~100 px and cut "Geburtsname",
-           "Geburtsjahr" and the long surname; 680 px gives them room. */
-        @media (min-width: 1025px) { .modal.modal--md.family-wizard-modal { width: 680px; max-width: min(680px, 94vw); } }
+           "Geburtsjahr" and the long surname; 780 px gives them room beside the date column. */
+        @media (min-width: 1025px) { .modal.modal--md.family-wizard-modal { width: 780px; max-width: min(780px, 94vw); } }
         .wiz-anchor { color: var(--text-light, #888); font-size: 13px; margin-bottom: 12px; }
         .wiz-section { margin-bottom: 14px; }
         .wiz-section-title {
@@ -12345,7 +12345,7 @@
         }
         .wiz-row {
             display: grid;
-            grid-template-columns: 70px 1fr 1fr 88px 120px 36px; /* 120: "Hochzeitsjahr"; 36: the × button's own width */
+            grid-template-columns: 70px 1fr 1fr 116px 170px 36px; /* 116: "Unbekannt" with its arrow; 170: the date's example ("Geburt, z. B. um 1950"); 36: the × button's own width */
             gap: 6px;
             align-items: center;
             margin-bottom: 6px;
@@ -36653,7 +36653,7 @@
         .ssp-modal .ssp-foot button { width: auto; }
         .ssp-modal .ssp-foot button:disabled { opacity: 0.6; cursor: default; }
         @media (min-width: 641px) and (max-width: 1024px) {
-            .modal.modal--lg.ssp-modal, .modal.modal--lg.ssp-modal.has-call-number { width: 720px; max-width: min(720px, 94vw); }
+            .modal.modal--lg.ssp-modal, .modal.modal--lg.ssp-modal.has-call-number { width: 780px; max-width: min(780px, 94vw); }
         }
         @media (max-width: 640px) {
             .table-bulk { padding: 6px 12px; }
@@ -40134,7 +40134,7 @@
         }
         /* Custom rule (spec 136 §1, §2, §5; src/ui/person-list-rule-ui.ts): "Based on: Custom rule ▾", the template
            button and ⋯, the builder (rows of conditions, groups under a 1 px line, no fill), the count in the footer. */
-        .modal.modal--md.pln-modal.pln-modal--rule { width: 720px; max-width: min(720px, 94vw); }
+        .modal.modal--md.pln-modal.pln-modal--rule { width: 780px; max-width: min(780px, 94vw); }
         .modal.modal--md.pln-modal.pln-modal--rule.pln-modal--de { width: 760px; max-width: min(760px, 94vw); }
         .pln-tline { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
         .pln-tline > .pln-legend { flex: 1 1 auto; margin-top: 0; }

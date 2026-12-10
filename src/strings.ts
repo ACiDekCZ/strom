@@ -2194,8 +2194,8 @@ const stringsEN = {
         lastName: 'Last name',
         /** The surname field of the mother and of a female partner: hers from her own family. */
         birthSurname: 'Surname at birth',
-        year: 'Birth year',
-        weddingYear: 'Wedding year',
+        year: 'Born, e.g. about 1950',
+        weddingYear: 'Wedding, e.g. 1975',
         addSibling: '+ Sibling',
         addChild: '+ Child',
         remove: 'Remove',
@@ -4825,7 +4825,7 @@ const stringsEN = {
         emails: 'e.g. name@example.org, more separated by commas',
         question: 'e.g. does anyone know her birth date?',
         flexDateShort: 'e.g. 1880',
-        flexDate: '15 May 1880 · 5/15/1880 · 1880-05-15 · about 1880'
+        flexDate: '15 May 1880 · about 1880 · before 1900 · 1880–1885'
     },
 
     // Archive search
@@ -5790,7 +5790,7 @@ const stringsEN = {
         completeTitle: 'Complete person',
         enterName: 'Please enter first name or last name',
         unsavedMessage: 'Person details have unsaved changes.',
-        invalidDate: 'Invalid date. Use e.g. 15 May 1880, May 1880, 1880 or "about 1880".',
+        invalidDate: 'Invalid date. It can be e.g. 15 May 1880, May 1880, 1880, "about 1880", "before 1900" or 1880–1885.',
         photoError: 'Could not process the image.',
         // Header + section labels (Letopis redesign)
         newPersonName: 'New person',
@@ -5836,7 +5836,7 @@ const stringsEN = {
         kinParted: (g: 'm' | 'f' | 'u', rel: string, who: string) => `${capLead(rel)} ${who} separated`,
         kinAge: (n: number) => (n < 1 ? 'under 1 year' : nEn(n, 'year', 'years')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
-        dateHint: 'Exact, year or estimate: 15 May 1880 · May 1880 · about 1880 · before 1900',
+        dateHint: 'Exact, year or estimate: 15 May 1880 · about 1880 · before 1900 · 1880–1885',
         deletePerson: 'Delete person…',
         // Live summaries shown next to each section header
         sumParents: 'parents',
@@ -17240,8 +17240,8 @@ const stringsCZ: StringsType = {
         firstName: 'Jméno',
         lastName: 'Příjmení',
         birthSurname: 'Rodné příjmení',
-        year: 'Rok narození',
-        weddingYear: 'Rok svatby',
+        year: 'Nar., např. kolem 1950',
+        weddingYear: 'Svatba, např. 1975',
         addSibling: '+ Sourozenec',
         addChild: '+ Dítě',
         remove: 'Odebrat',
@@ -19809,7 +19809,7 @@ const stringsCZ: StringsType = {
         emails: 'např. jmeno@example.org, další oddělené čárkou',
         question: 'např. neví někdo, kdy se narodila?',
         flexDateShort: 'např. 1880',
-        flexDate: '15.5.1880 · 5.1880 · 1880 · kolem 1880'
+        flexDate: '15. 5. 1880 · kolem 1880 · před 1900 · 1880–1885'
     },
 
     // Archive search
@@ -20746,7 +20746,7 @@ const stringsCZ: StringsType = {
         completeTitle: 'Doplnit osobu',
         enterName: 'Je potřeba zadat jméno nebo příjmení',
         unsavedMessage: 'Údaje osoby mají neuložené změny.',
-        invalidDate: 'Neplatné datum. Jde zadat např. 15.5.1880, 5/1880, 1880 nebo „kolem 1880“.',
+        invalidDate: 'Neplatné datum. Jde zadat např. 15. 5. 1880, 5/1880, 1880, „kolem 1880“, „před 1900“ nebo 1880–1885.',
         photoError: 'Obrázek se nepodařilo zpracovat.',
         // Header + section labels (Letopis redesign)
         newPersonName: 'Nová osoba',
@@ -20791,7 +20791,7 @@ const stringsCZ: StringsType = {
         kinParted: (g: 'm' | 'f' | 'u', rel: string, who: string) => (g === 'm' ? `Rozešel se ${rel} ${who}` : g === 'f' ? `Rozešla se ${rel} ${who}` : `Rozchod: ${rel} ${who}`),
         kinAge: (n: number) => (n < 1 ? 'do 1 roku' : nCs(n, 'rok', 'roky', 'let')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
-        dateHint: 'Přesně, rok, nebo odhad: 15. 5. 1880 · 5/1880 · kolem 1880 · před 1900',
+        dateHint: 'Přesně, rok, nebo odhad: 15. 5. 1880 · kolem 1880 · před 1900 · 1880–1885',
         deletePerson: 'Smazat osobu…',
         // Live summaries shown next to each section header
         sumParents: 'rodiče',
@@ -31877,8 +31877,8 @@ const stringsDE: StringsType = {
         firstName: 'Vorname',
         lastName: 'Nachname',
         birthSurname: 'Geburtsname',
-        year: 'Geburtsjahr',
-        weddingYear: 'Hochzeitsjahr',
+        year: 'Geburt, z. B. um 1950',
+        weddingYear: 'Hochzeit, z. B. 1975',
         addSibling: '+ Geschwister',
         addChild: '+ Kind',
         remove: 'Entfernen',
@@ -34441,7 +34441,7 @@ const stringsDE: StringsType = {
         emails: 'z. B. name@example.org, weitere durch Kommas getrennt',
         question: 'z. B. Kennt jemand ihr Geburtsdatum?',
         flexDateShort: 'z. B. 1880',
-        flexDate: '15.5.1880 · 5.1880 · 1880 · um 1880'
+        flexDate: '15.5.1880 · um 1880 · vor 1900 · 1880–1885'
     },
 
     // Archive search
@@ -35373,7 +35373,7 @@ const stringsDE: StringsType = {
         completeTitle: 'Person vervollständigen',
         enterName: 'Bitte einen Vor- oder Nachnamen eingeben',
         unsavedMessage: 'Die Personendetails haben ungespeicherte Änderungen.',
-        invalidDate: 'Ungültiges Datum. Möglich sind z. B. 15.5.1880, 5.1880, 1880 oder „um 1880“.',
+        invalidDate: 'Ungültiges Datum. Möglich sind z. B. 15.5.1880, 5/1880, 1880, „um 1880“, „vor 1900“ oder 1880–1885.',
         photoError: 'Das Bild konnte nicht verarbeitet werden.',
         newPersonName: 'Neue Person',
         moreDetails: 'Weitere Angaben',
@@ -35416,7 +35416,7 @@ const stringsDE: StringsType = {
         kinParted: (g: 'm' | 'f' | 'u', rel: string, who: string) => `${capLead(rel)} ${who} getrennt`,
         kinAge: (n: number) => (n < 1 ? 'unter 1 Jahr' : nDe(n, 'Jahr', 'Jahre')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
-        dateHint: 'Genau, Jahr oder Schätzung: 15.5.1880 · 5/1880 · um 1880 · vor 1900',
+        dateHint: 'Genau, Jahr oder Schätzung: 15.5.1880 · um 1880 · vor 1900 · 1880–1885',
         deletePerson: 'Person löschen…',
         sumParents: 'Eltern',
         sumPartners: (n: number) => n === 1 ? '1 Partner' : `${n} Partner`,

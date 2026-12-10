@@ -97,7 +97,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         emails: 'np. imie@example.org, kolejne oddzielone przecinkami',
         question: 'np. czy ktoś wie, kiedy się urodziła?',
         flexDateShort: 'np. 1880',
-        flexDate: '15.5.1880 · 5.1880 · 1880 · ok. 1880'
+        flexDate: '15.5.1880 · ok. 1880 · przed 1900 · 1880–1885'
     },
 
     // Archive search
@@ -1029,7 +1029,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         completeTitle: 'Uzupełnianie osoby',
         enterName: 'Wymagane jest imię lub nazwisko',
         unsavedMessage: 'Dane osoby mają niezapisane zmiany.',
-        invalidDate: 'Nieprawidłowa data. Można wpisać np. 15.5.1880, 5/1880, 1880 lub „ok. 1880”.',
+        invalidDate: 'Nieprawidłowa data. Można wpisać np. 15.5.1880, 5/1880, 1880, „ok. 1880”, „przed 1900” lub 1880–1885.',
         photoError: 'Nie udało się przetworzyć obrazu.',
         // Header + section labels (Letopis redesign)
         newPersonName: 'Nowa osoba',
@@ -1074,7 +1074,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         kinParted: (g: 'm' | 'f' | 'u', rel: string, who: string) => (g === 'm' ? `Rozstał się ${rel} ${who}` : g === 'f' ? `Rozstała się ${rel} ${who}` : `Rozstanie: ${rel} ${who}`),
         kinAge: (n: number) => (n < 1 ? 'poniżej roku' : nPl(n, 'rok', 'lata', 'lat')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
-        dateHint: 'Dokładnie, rok lub szacunkowo: 15.5.1880 · 5/1880 · ok. 1880 · przed 1900',
+        dateHint: 'Dokładnie, rok lub szacunkowo: 15.5.1880 · ok. 1880 · przed 1900 · 1880–1885',
         deletePerson: 'Usuń osobę…',
         // Live summaries shown next to each section header
         sumParents: 'rodzice',
