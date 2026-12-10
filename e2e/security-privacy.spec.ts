@@ -301,7 +301,9 @@ test('XSS: markup in GEDCOM names and places stays text', async ({ page }, testI
 // ---------------------------------------------------------------------------
 
 /** Persons of two unrelated trees; A's names must never reach B's export. */
-const TREE_A = ['Quintus', 'Ottilie', 'Barnaby'];
+// Invented names: a real given name (Ottilie) is in the app's own given-name list
+// (src/given-name-gender.ts), so it would be in every export.
+const TREE_A = ['Quintus', 'Orsolinda', 'Barnaby'];
 
 async function buildTwoTrees(page: Page, bNote?: string): Promise<{ aId: string; bId: string }> {
     return page.evaluate(({ aNames, note }) => {
