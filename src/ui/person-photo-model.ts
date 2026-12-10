@@ -61,6 +61,16 @@ export function setModelPhoto(model: PhotoModel, value: string | undefined): voi
 }
 
 /**
+ * The portrait written at once from the dialog (spec 178 §13): the dialog
+ * holds it as the person's stored one — not a change of its own, so Save
+ * does not write it again and Cancel has nothing to keep.
+ */
+export function photoStored(model: PhotoModel, value: string | undefined): void {
+    model.value = value || undefined;
+    model.touched = false;
+}
+
+/**
  * How the dialog shows its portrait: as the evidence says while it was not
  * changed in the dialog ('loading', 'refresh', 'failed'), else 'none' (the
  * dialog's own value, as always). A photo that came is 'none' too.

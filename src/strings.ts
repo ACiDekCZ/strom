@@ -2012,6 +2012,22 @@ const stringsEN = {
         pdfTooLarge: 'PDF is too large (max 2 MB).',
         unsupportedType: 'Unsupported file type. Use JPG, PNG or PDF.',
         readError: 'Could not read the file.',
+        /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
+        skip: 'Skip',
+        done: 'Done',
+        kindFromFile: 'from the file',
+        addDate: '+ date',
+        detailsOf: (name: string) => `Details of the attachment ${name}`,
+        /** A photo's row (spec 178 §14): who is on it, and Link to… with the family first. */
+        whoIsOnPhoto: 'Who is in the photo?',
+        morePeople: '+ more people…',
+        familyOf: (name: string) => `Family: ${name}`,
+        /** A portrait chosen in the person dialog is saved at once (spec 178 §13). */
+        portraitSaved: 'Portrait saved',
+        portraitSavedAs: (file: string) => `as the attachment ${file}; the crop can be changed`,
+        portraitSavedCrop: 'The crop can be changed.',
+        /** A phone's header circle of a person without a portrait (spec 178 §14). */
+        addPhoto: 'Add a photo',
     },
 
     // Duplicate suggestions
@@ -10307,6 +10323,8 @@ const stringsEN = {
         mediaTitle: (name: string) => `title of ${name}`,
         mediaDetails: (name: string) => `details of ${name}`,
         mediaDetailsN: (n: number) => `details of ${nEn(n, 'file', 'files')}`,
+        /** Done in an attachment's opened row (spec 178 §13). */
+        attachmentDetails: (name: string) => `details of the attachment ${name}`,
         mediaKind: (name: string) => `kind of ${name}`,
         mediaDate: (name: string) => `date of ${name}`,
         mediaPlaceAdd: (name: string) => `linking ${name}`,
@@ -17366,6 +17384,22 @@ const stringsCZ: StringsType = {
         pdfTooLarge: 'PDF je příliš velké (max 2 MB).',
         unsupportedType: 'Nepodporovaný typ souboru. Podporované jsou JPG, PNG a PDF.',
         readError: 'Soubor se nepodařilo načíst.',
+        /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
+        skip: 'Přeskočit',
+        done: 'Hotovo',
+        kindFromFile: 'podle souboru',
+        addDate: '+ datum',
+        detailsOf: (name: string) => `Údaje přílohy ${name}`,
+        /** A photo's row (spec 178 §14): who is on it, and Link to… with the family first. */
+        whoIsOnPhoto: 'Kdo je na fotce?',
+        morePeople: '+ další osoby…',
+        familyOf: (name: string) => `Rodina: ${name}`,
+        /** A portrait chosen in the person dialog is saved at once (spec 178 §13). */
+        portraitSaved: 'Portrét uložen',
+        portraitSavedAs: (file: string) => `jako příloha ${file}; výřez jde změnit`,
+        portraitSavedCrop: 'Výřez jde změnit.',
+        /** A phone's header circle of a person without a portrait (spec 178 §14). */
+        addPhoto: 'Přidat fotku',
     },
 
     // Duplicate suggestions
@@ -25415,6 +25449,8 @@ const stringsCZ: StringsType = {
         mediaTitle: (name: string) => `titulek souboru ${name}`,
         mediaDetails: (name: string) => `údaje souboru ${name}`,
         mediaDetailsN: (n: number) => `údaje ${nCs(n, 'souboru', 'souborů', 'souborů')}`,
+        /** Done in an attachment's opened row (spec 178 §13). */
+        attachmentDetails: (name: string) => `údaje přílohy ${name}`,
         mediaKind: (name: string) => `druh souboru ${name}`,
         mediaDate: (name: string) => `datum souboru ${name}`,
         mediaPlaceAdd: (name: string) => `připojení souboru ${name}`,
@@ -32266,6 +32302,22 @@ const stringsDE: StringsType = {
         pdfTooLarge: 'PDF ist zu groß (max. 2 MB).',
         unsupportedType: 'Nicht unterstützter Dateityp. Erlaubt sind JPG, PNG oder PDF.',
         readError: 'Die Datei konnte nicht gelesen werden.',
+        /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
+        skip: 'Überspringen',
+        done: 'Fertig',
+        kindFromFile: 'nach der Datei',
+        addDate: '+ Datum',
+        detailsOf: (name: string) => `Angaben zum Anhang ${name}`,
+        /** A photo's row (spec 178 §14): who is on it, and Link to… with the family first. */
+        whoIsOnPhoto: 'Wer ist auf dem Foto?',
+        morePeople: '+ weitere Personen…',
+        familyOf: (name: string) => `Familie: ${name}`,
+        /** A portrait chosen in the person dialog is saved at once (spec 178 §13). */
+        portraitSaved: 'Porträt gespeichert',
+        portraitSavedAs: (file: string) => `als Anhang ${file}; der Ausschnitt lässt sich ändern`,
+        portraitSavedCrop: 'Der Ausschnitt lässt sich ändern.',
+        /** A phone's header circle of a person without a portrait (spec 178 §14). */
+        addPhoto: 'Foto hinzufügen',
     },
 
     // Duplicate suggestions
@@ -40240,6 +40292,8 @@ const stringsDE: StringsType = {
         mediaTitle: (name: string) => `Titel von ${name}`,
         mediaDetails: (name: string) => `Angaben zu ${name}`,
         mediaDetailsN: (n: number) => `Angaben zu ${nDe(n, 'Datei', 'Dateien')}`,
+        /** Done in an attachment's opened row (spec 178 §13). */
+        attachmentDetails: (name: string) => `Angaben zum Anhang ${name}`,
         mediaKind: (name: string) => `Art von ${name}`,
         mediaDate: (name: string) => `Datum von ${name}`,
         mediaPlaceAdd: (name: string) => `${name} verknüpfen`,

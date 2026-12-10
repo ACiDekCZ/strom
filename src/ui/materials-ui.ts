@@ -1148,6 +1148,8 @@ export const materialsMethods = uiModule({
      */
     materialsTreeChanged(): void {
         this.refreshMaterialsWindow();
+        // An undone portrait saved from the open dialog leaves its preview too (spec 178 §13).
+        this.personModalPhotoFollows();
         const person = this.currentId ? DataManager.getPerson(this.currentId) : null;
         if (person && document.getElementById('person-modal')?.classList.contains('active')
             && personAttachmentIds(person) !== sectionAttachments) {

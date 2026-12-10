@@ -90,7 +90,7 @@ async function closeWindow(page: Page): Promise<void> {
 test.describe('Use as portrait… on a picture of the research (1121)', () => {
     test.use({ viewport: DESKTOP });
 
-    test('the person dialog: in the ⋯ of a picture the research names them in (not a PDF); Cancel writes nothing; Done waits for Save, which links the file', async ({ page }) => {
+    test('the person dialog: in the ⋯ of a picture the research names them in (not a PDF); Cancel writes nothing; Done links the file at once', async ({ page }) => {
         const { material } = await setup(page);
         await editModal(page, 'Josef');
         await expect(row(page, 'Svatba')).toBeVisible();
@@ -113,10 +113,9 @@ test.describe('Use as portrait… on a picture of the research (1121)', () => {
         await expect(editor(page)).toBeVisible();
         await editor(page).getByRole('button', { name: 'Done' }).click();
         await expect(editor(page)).toHaveCount(0);
-        // Waiting for Save: nothing in the tree yet.
+        // Written at once (spec 178 §13); Save has nothing more to write.
         let s = await stored(page, 'Josef');
-        expect(s.media).toEqual([]);
-        expect(s.photo).toBeNull();
+        expect(s.photo).not.toBeNull();
         await page.locator('#person-modal').getByRole('button', { name: 'Save' }).click();
         await expect(page.locator('#person-modal')).not.toHaveClass(/active/);
         s = await stored(page, 'Josef');

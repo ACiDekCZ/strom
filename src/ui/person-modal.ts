@@ -86,7 +86,7 @@ import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, imageLoads, type ImagesArrive
 import { setImgState, type ImgState } from './image-slot.js';
 import { busySpinHtml } from './busy.js';
 import {
-    openPhotoModel, setModelPhoto, photoModelState, photoArrived, photoFollowsData, photoSaveFields, photoSaved,
+    openPhotoModel, setModelPhoto, photoStored, photoModelState, photoArrived, photoFollowsData, photoSaveFields, photoSaved,
     photoChanged, canRecropPhoto, personPhotoKey,
 } from './person-photo-model.js';
 import { guardEdit } from './browse-mode-ui.js';
@@ -213,6 +213,8 @@ export const personModalMethods = uiModule({
         if (residenceMoreNew) residenceMoreNew.hidden = true;
         this.fillStoryFields(null);
         this.pendingPortrait = null;
+        this.portraitSavedNote = null;
+        this.resetAttachmentRows();
         this.photoModel = openPhotoModel(null, undefined);
         this.showPhotoModel();
 
@@ -1075,6 +1077,8 @@ export const personModalMethods = uiModule({
 
         // Photo preview: the portrait as a value of its own (a photo still on its way shows as such, spec 116 I2).
         this.pendingPortrait = null;
+        this.portraitSavedNote = null;
+        this.resetAttachmentRows();
         this.photoModel = openPhotoModel(person.id, person.photo);
         this.wirePersonModalImages();
         this.showPhotoModel();
@@ -1537,6 +1541,7 @@ export const personModalMethods = uiModule({
         if (recropBtn) recropBtn.style.display = shown ? '' : 'none';
         if (sizeEl) sizeEl.textContent = shown && dataUrl ? `${Math.round(dataUrlByteSize(dataUrl) / 1024)} kB` : '';
         this.renderPhotoState(state, !!dataUrl);
+        this.renderPortraitSavedNote();
         // Mirror the photo into the header avatar (falls back to initials).
         this.updateHeaderAvatar();
         this.updatePortraitOffer();
@@ -1820,10 +1825,16 @@ export const personModalMethods = uiModule({
         }
         const step = result?.steps[0];
         if (!result || !step) return;
-        // The person's own choice: Save writes it, and a photo on its way no longer comes over it (spec 116 I2).
+        const original = result.original ?? opts.original;
+        // A saved person: the portrait is written at once (spec 178 §13), one undo step; Cancel does not take it back.
+        const savedId = this.currentId;
+        if (savedId && DataManager.getPerson(savedId)) {
+            await this.savePortraitFromDialog(savedId, step, original, opts);
+            return;
+        }
+        // A person not saved yet: Save writes it, and a photo on its way no longer comes over it (spec 116 I2).
         setModelPhoto(this.photoModel, step.photo);
         this.showPhotoModel();
-        const original = result.original ?? opts.original;
         const pending: PendingPortrait | null = opts.squareOnly ? null
             : opts.link ? { photo: step.photo, crop: step.crop, link: opts.link }
             : opts.origin ? { photo: step.photo, crop: step.crop, origin: opts.origin }
@@ -1839,6 +1850,101 @@ export const personModalMethods = uiModule({
             const meta = opts.originalMeta ?? await this.preparePhotoOriginal(file, opts.fileName || (file instanceof File ? file.name : '') || 'photo.jpg', 'portrait');
             if (meta && this.pendingPortrait === pending) { pending.file = file; pending.originalMeta = meta; }
         }
+    },
+
+    /**
+     * The editor's portrait of a saved person written at once (spec 178 §13):
+     * a new file as the person's attachment, or the attachment / couple's
+     * photo / research picture it is cut from, the portrait and its crop —
+     * one undo step "portrait of {name}" with its pill. The dialog then holds
+     * it as stored (Save does not write it again, Cancel keeps it) and says
+     * "Portrait saved" under the photo.
+     */
+    async savePortraitFromDialog(personId: PersonId, step: { photo: string; crop: PortraitCrop }, original: string | undefined, opts: {
+        source: string | Blob; origin?: PortraitOrigin; fileName?: string; squareOnly?: boolean;
+        file?: Blob; originalMeta?: MediaOriginal; link?: PortraitFileLink;
+    }): Promise<void> {
+        if (!canEditPortrait(personId)) return;
+        const fileName = opts.fileName || 'photo.jpg';
+        // A new file's whole photo becomes the attachment; the file as it was is its original (spec 108 K2.4).
+        const newFile = !opts.squareOnly && !opts.origin && !opts.link && !!original;
+        const blob = newFile ? opts.file ?? (opts.source instanceof Blob ? opts.source : undefined) : undefined;
+        const meta = blob ? opts.originalMeta ?? await this.preparePhotoOriginal(blob, opts.fileName || (blob instanceof File ? blob.name : '') || 'photo.jpg', 'portrait') : null;
+        // The tree may have changed while the editor was open (another window, a sync).
+        const now = DataManager.getPerson(personId);
+        if (!now) {
+            this.showToast(strings.portrait.personGone);
+            return;
+        }
+        if (!canEditPortrait(personId)) return;
+        let source: string | null = null;
+        DataManager.runBatch(strings.undo.portrait(auditPersonName(now)), () => {
+            let origin = opts.squareOnly ? null : opts.origin ?? null;
+            if (opts.link) origin = linkPortraitFile(personId, opts.link);
+            if (origin && !portraitOriginImage(now, origin)) origin = null;
+            if (!origin && newFile && original) {
+                const att = DataManager.addAttachment(personId, {
+                    name: fileName,
+                    mimeType: 'image/jpeg',
+                    dataUrl: original,
+                    sizeBytes: dataUrlByteSize(original),
+                    ...(meta ? { original: meta } : {}),
+                });
+                if (att) origin = { attachmentId: att.id };
+            }
+            if (origin && 'attachmentId' in origin) {
+                const att = DataManager.getMedia(origin.attachmentId);
+                source = att ? att.title || att.name : null;
+            }
+            DataManager.updatePerson(personId, {
+                photo: step.photo,
+                photoSource: origin ? { ...origin, ...step.crop } : undefined,
+            });
+        });
+        // The person's own portrait: one still on its way no longer comes over it (spec 116 I2).
+        this.dropImageWait(personPhotoKey(personId));
+        this.pendingPortrait = null;
+        if (this.currentId === personId) {
+            const stored = DataManager.getPerson(personId)?.photo;
+            photoStored(this.photoModel, stored);
+            if (this.personModalSnapshot) this.personModalSnapshot.photo = stored ?? '';
+            this.portraitSavedNote = stored ? { photo: stored, file: source } : null;
+            this.showPhotoModel();
+            this.renderAttachmentsList();
+        }
+        if (blob && meta) await this.sendPortraitOriginal(personId, meta, blob);
+    },
+
+    /** "Portrait saved" under the photo while the preview shows the portrait saved from the dialog (spec 178 §13). */
+    renderPortraitSavedNote(): void {
+        const actions = document.querySelector('#person-modal .photo-actions');
+        if (!actions) return;
+        actions.querySelector('.photo-saved')?.remove();
+        const note = this.portraitSavedNote;
+        if (!note || !note.photo || this.photoModel.value !== note.photo) return;
+        const P = strings.attachments;
+        const line = document.createElement('div');
+        line.className = 'photo-saved';
+        line.setAttribute('role', 'status');
+        const title = document.createElement('span');
+        title.className = 'photo-saved-title';
+        title.textContent = P.portraitSaved;
+        const hint = document.createElement('span');
+        hint.className = 'pm-date-hint photo-saved-hint';
+        hint.textContent = note.file ? P.portraitSavedAs(note.file) : P.portraitSavedCrop;
+        if (note.file) hint.title = hint.textContent;
+        line.append(title, hint);
+        actions.prepend(line);
+    },
+
+    /** The open dialog after an undo or redo: a portrait not changed in it follows the person's (spec 178 §13: Undo takes back the saved portrait). */
+    personModalPhotoFollows(): void {
+        const id = this.currentId;
+        if (!id || !document.getElementById('person-modal')?.classList.contains('active')) return;
+        const person = DataManager.getPerson(id);
+        if (!person || !photoFollowsData(this.photoModel, person.photo)) return;
+        if (this.personModalSnapshot) this.personModalSnapshot.photo = this.photoModel.value ?? '';
+        this.showPhotoModel();
     },
 
     removePersonPhoto(): void {
@@ -2489,6 +2595,8 @@ export const personModalMethods = uiModule({
         document.querySelectorAll('#person-modal .pm-window-conflict').forEach(n => n.remove());
         this.closePersonModalRodMenu();
         this.closePortraitPicker(false, 'dialog');
+        this.resetAttachmentRows();
+        this.portraitSavedNote = null;
         this.closeResearchConflictPanel({ focus: false });
         this.closeLifelineHistoryPopups();
         this.dropLifelineHistoryToastLift();

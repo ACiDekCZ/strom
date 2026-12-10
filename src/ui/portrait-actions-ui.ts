@@ -3,9 +3,9 @@
  * crop" in the person dialog and on the person page, "As portrait…" on an
  * attachment and "Use as portrait…" in the materials.
  *
- * In the person dialog the result waits for Save (the preview and the
- * dialog's pending portrait); anywhere else Done writes at once as one undo
- * step with its own toast. A person who is gone by the time of Done (another
+ * Done writes at once as one undo step (spec 178 §13: also from the dialog
+ * of a saved person, which then holds it as stored; only a person not saved
+ * yet keeps it pending until Save). A person who is gone by the time of Done (another
  * window, a sync) gets nothing written and a toast says so.
  */
 
@@ -266,8 +266,8 @@ export const portraitActionsMethods = uiModule({
     /**
      * "As portrait…" / "Use as portrait…" (spec 107 §4): the editor over the
      * attachment; the portrait names it (no new attachment). From the open
-     * person dialog of its owner the portrait waits for Save; elsewhere Done
-     * writes at once, a person with a portrait seeing Current → New.
+     * person dialog of its owner it goes through the dialog (spec 178 §13:
+     * written at once there too); a person with a portrait sees Current → New.
      */
     async useAttachmentAsPortrait(personId: PersonId, attachmentId: string, opts: { initial?: PortraitCrop } = {}): Promise<void> {
         const person = DataManager.getPerson(personId);
@@ -345,9 +345,8 @@ export const portraitActionsMethods = uiModule({
 
     /**
      * The editor over a research's picture (the tree's copy or its working
-     * copy): from the person's open dialog the portrait waits for Save, else
-     * Done writes at once; the picture becomes the tree's file at the person
-     * only then (1121).
+     * copy): Done writes at once, from the person's open dialog too (spec 178
+     * §13); the picture becomes the tree's file at the person only then (1121).
      */
     async useMaterialLink(personId: PersonId, link: PortraitFileLink, opts: { initial?: PortraitCrop } = {}): Promise<void> {
         if (!DataManager.getPerson(personId) || !canEditPortrait(personId)) return;

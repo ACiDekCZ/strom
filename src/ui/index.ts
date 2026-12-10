@@ -398,6 +398,12 @@ export class UIClass {
      */
     pendingPortrait: PendingPortrait | null = null;
     /**
+     * Person modal: the portrait saved at once from the editor (spec 178 §13)
+     * and the file it is cut from — "Portrait saved" under the photo while
+     * the preview shows it; dropped on the next open.
+     */
+    portraitSavedNote: { photo: string; file: string | null } | null = null;
+    /**
      * Person modal: its portrait as a value of its own (spec 116 I2) — never
      * read from the preview; Save writes it only when changed in the dialog.
      */

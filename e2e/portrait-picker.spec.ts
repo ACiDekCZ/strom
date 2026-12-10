@@ -83,7 +83,7 @@ const editor = (page: Page) => page.locator('.pe-overlay');
 test.describe('The portrait picker with a mouse (1440)', () => {
     test.use({ viewport: DESKTOP });
 
-    test('the person dialog: Choose photo, a tile, Done, then Save writes the portrait and links the file', async ({ page }) => {
+    test('the person dialog: Choose photo, a tile, Done writes the portrait and links the file at once', async ({ page }) => {
         await setup(page);
         await editModal(page, 'Josef');
         const choose = modal(page).locator('#photo-choose-btn');
@@ -100,8 +100,8 @@ test.describe('The portrait picker with a mouse (1440)', () => {
         await expect(popover(page)).toHaveCount(0);
         await editor(page).getByRole('button', { name: 'Done' }).click();
         await expect(editor(page)).toHaveCount(0);
-        // Waits for Save: nothing written yet, the header's offer gone.
-        expect((await stored(page, 'Josef')).photo).toBeNull();
+        // Written at once (spec 178 §13), the header's offer gone.
+        expect((await stored(page, 'Josef')).photo).not.toBeNull();
         await expect(modal(page).locator('#pm-portrait-link')).toBeHidden();
         await modal(page).locator('#btn-save').click();
         await expect(modal(page)).toBeHidden();

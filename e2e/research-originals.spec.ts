@@ -26,6 +26,8 @@ async function attachToJan(page: Page) {
     const modal = personModal(page);
     await modal.locator('#input-attachment').setInputFiles(AVATAR);
     await expect(modal.locator('#attachments-list .attachment-row')).toHaveCount(1);
+    // The added file's row opens for its details (spec 178 §13): skipped here.
+    await modal.locator('.attachment-details-skip').click();
     return modal;
 }
 

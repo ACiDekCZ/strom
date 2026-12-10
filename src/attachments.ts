@@ -5,7 +5,7 @@
  * inline so they travel with the single-file export.
  */
 
-import { Person, StromData } from './types.js';
+import { MaterialKind, Person, StromData } from './types.js';
 import { personSourceIds, partnershipSourceIds } from './model-values.js';
 import { dataUrlByteSize, dataUrlImageSize, stripPhotos } from './photo.js';
 import { isImageValue } from './image-ref.js';
@@ -265,4 +265,17 @@ export function countImages(data: StromData): ImageCount {
         }
     }
     return out;
+}
+
+/**
+ * The kind a newly added file starts with (spec 178 §13): a picture is a
+ * photo, a PDF a document, anything else other. Only a suggestion: the
+ * opened row says "from the file" beside it until the kind is changed.
+ */
+export function kindFromFile(mimeType: string, name = ''): MaterialKind {
+    const mime = mimeType.toLowerCase();
+    const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '';
+    if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'tif', 'tiff', 'heic', 'heif'].includes(ext)) return 'photo';
+    if (mime === 'application/pdf' || ext === 'pdf') return 'document';
+    return 'other';
 }

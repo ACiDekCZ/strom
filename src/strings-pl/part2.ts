@@ -150,6 +150,22 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         pdfTooLarge: 'Plik PDF jest za duży (maks. 2 MB).',
         unsupportedType: 'Nieobsługiwany typ pliku. Obsługiwane są JPG, PNG i PDF.',
         readError: 'Nie udało się wczytać pliku.',
+        /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
+        skip: 'Pomiń',
+        done: 'Gotowe',
+        kindFromFile: 'według pliku',
+        addDate: '+ data',
+        detailsOf: (name: string) => `Dane załącznika ${name}`,
+        /** A photo's row (spec 178 §14): who is on it, and Link to… with the family first. */
+        whoIsOnPhoto: 'Kto jest na zdjęciu?',
+        morePeople: '+ kolejne osoby…',
+        familyOf: (name: string) => `Rodzina: ${name}`,
+        /** A portrait chosen in the person dialog is saved at once (spec 178 §13). */
+        portraitSaved: 'Portret zapisany',
+        portraitSavedAs: (file: string) => `jako załącznik ${file}; kadr można zmienić`,
+        portraitSavedCrop: 'Kadr można zmienić.',
+        /** A phone's header circle of a person without a portrait (spec 178 §14). */
+        addPhoto: 'Dodaj zdjęcie',
     },
 
     // Duplicate suggestions

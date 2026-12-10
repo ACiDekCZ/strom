@@ -323,7 +323,7 @@ test.describe('portrait editor (desktop)', () => {
         await page.evaluate(() => window.Strom.SettingsManager.setTheme('system'));
     });
 
-    test('Cancel keeps the dialog as it was; the dialog closed without Save keeps nothing', async ({ page }) => {
+    test('Cancel keeps the dialog as it was; Done writes at once, the dialog closed without Save keeps it, Undo takes it back', async ({ page }) => {
         await openForZbyhoslav(page);
         const png = await quartersPng(page, 600, 600);
         await choose(page, png);
@@ -331,23 +331,19 @@ test.describe('portrait editor (desktop)', () => {
         await expect(editor(page)).toHaveCount(0);
         await expect(personModal(page)).toBeVisible();
         await expect(personModal(page).locator('#photo-preview img')).toHaveCount(0);
-        // Done, then the dialog closed without saving: no portrait, no attachment.
+        // Done writes the portrait and its file at once (spec 178 §13); the dialog closed without saving keeps them.
         await choose(page, png);
         await editor(page).getByRole('button', { name: 'Done' }).click();
         await expect(personModal(page).locator('#photo-preview img')).toHaveCount(1);
         await page.evaluate(() => window.Strom.UI.forceCloseModal());
-        await cardAction(page, 'Zbyhoslav', 'edit');
-        await personModal(page).getByRole('button', { name: 'Save' }).click();
         const s = await stored(page);
-        expect(s.photo).toBeFalsy();
-        expect(s.attachments).toHaveLength(0);
-        // A portrait removed before Save leaves no attachment either.
-        await cardAction(page, 'Zbyhoslav', 'edit');
-        await choose(page, png);
-        await editor(page).getByRole('button', { name: 'Done' }).click();
-        await personModal(page).locator('#photo-remove-btn').click();
-        await personModal(page).getByRole('button', { name: 'Save' }).click();
-        expect((await stored(page)).attachments).toHaveLength(0);
+        expect(s.photo).toBeTruthy();
+        expect(s.attachments).toHaveLength(1);
+        // One undo step takes both back.
+        await page.evaluate(() => window.Strom.UI.performUndo());
+        const undone = await stored(page);
+        expect(undone.photo).toBeFalsy();
+        expect(undone.attachments).toHaveLength(0);
     });
 
     test('a file that is not an image: the dialog says so and no editor opens', async ({ page }) => {
@@ -478,10 +474,10 @@ test('a large photo opens and is done within the budget (perf)', async ({ page }
     console.log(`[portrait-editor perf] ${log.join(' / ')}; best normalized open ${best.open.toFixed(0)}, done ${best.done.toFixed(0)} ms`);
     expect(best.open).toBeLessThan(PERF_OPEN_BUDGET_MS);
     expect(best.done).toBeLessThan(PERF_DONE_BUDGET_MS);
-    // Save with the original: the attachment is there.
+    // Each Done wrote its photo at once (spec 178 §13): an attachment per round.
     const t2 = Date.now();
     await personModal(page).getByRole('button', { name: 'Save' }).click();
     await expect(personModal(page)).toBeHidden();
     console.log(`[portrait-editor perf] save ${Date.now() - t2} ms`);
-    expect((await stored(page)).attachments).toHaveLength(1);
+    expect((await stored(page)).attachments).toHaveLength(3);
 });

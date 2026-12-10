@@ -127,8 +127,8 @@ test.describe('Edit crop later (desktop)', () => {
         await expect(editor(page)).toHaveCount(0);
         const preview = await personModal(page).locator('#photo-preview img').getAttribute('src');
         expect(preview).not.toBe(before);
-        // Nothing is written before Save.
-        expect((await stored(page)).photo).toBe(before);
+        // Written at once (spec 178 §13); Save has nothing more to write.
+        expect((await stored(page)).photo).toBe(preview);
         await personModal(page).getByRole('button', { name: 'Save' }).click();
         await expect(personModal(page)).toBeHidden();
         const s = await stored(page);
@@ -306,8 +306,8 @@ test.describe('The portrait\'s source among the attachments (desktop)', () => {
         await expect(editor(page)).toHaveCount(0);
         await expect(attRow(page, 'louka.jpg').locator('.attachment-tag')).toHaveText('Portrait');
         await expect(attRow(page, 'svatba.jpg').locator('.attachment-tag')).toHaveCount(0);
-        // Nothing written before Save.
-        expect((await stored(page)).source).toMatchObject({ attachmentId: 'att_svatba' });
+        // Written at once (spec 178 §13), naming the attachment it is cut from.
+        expect((await stored(page)).source).not.toMatchObject({ attachmentId: 'att_svatba' });
         await personModal(page).getByRole('button', { name: 'Save' }).click();
         await expect(personModal(page)).toBeHidden();
         const s = await stored(page);

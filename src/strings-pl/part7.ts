@@ -303,6 +303,8 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         mediaTitle: (name: string) => `tytuł pliku ${name}`,
         mediaDetails: (name: string) => `dane pliku ${name}`,
         mediaDetailsN: (n: number) => `dane ${nPl(n, 'pliku', 'plików', 'plików')}`,
+        /** Done in an attachment's opened row (spec 178 §13). */
+        attachmentDetails: (name: string) => `dane załącznika ${name}`,
         mediaKind: (name: string) => `rodzaj pliku ${name}`,
         mediaDate: (name: string) => `data pliku ${name}`,
         mediaPlaceAdd: (name: string) => `połączenie pliku ${name}`,

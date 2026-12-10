@@ -22,8 +22,9 @@ import { canEditPortrait } from './portrait-actions-ui.js';
 import { ORIGINAL_ONLY_DATA_URL } from '../validation.js';
 import {
     compressImageAttachment, readFileAsDataUrl, personMedia,
-    MAX_PDF_BYTES, ATTACHMENT_IMAGE_TYPES,
+    MAX_PDF_BYTES, ATTACHMENT_IMAGE_TYPES, kindFromFile,
 } from '../attachments.js';
+import { MaterialDetails, materialDetailsFields, detailsKeys } from './material-details-ui.js';
 import { uiModule } from './module.js';
 import { openImageViewer, ViewerOriginal } from './image-viewer.js';
 import { runBusy, activatedElement, BUSY_TIMEOUTS } from './busy.js';
@@ -100,6 +101,22 @@ function attachmentMeta(att: Attachment, size: string): string {
     ].filter(Boolean).join(' · ');
 }
 
+/**
+ * The attachment row opened after its file was added (spec 178 §13): the
+ * details form under the row's head, kept as it is (typed text, focus)
+ * while the list is drawn again; the other files added at once wait their
+ * turn and open after Done or Skip.
+ */
+interface OpenAttachmentRow {
+    personId: PersonId;
+    id: string;
+    panel: HTMLElement;
+    /** "Who is in the photo?" of a picture (spec 178 §14), drawn again with the list. */
+    who: HTMLElement | null;
+}
+let openRow: OpenAttachmentRow | null = null;
+let rowQueue: { personId: PersonId; id: string }[] = [];
+
 /** The row's ⋯ (not on a phone, whose row keeps its own buttons). */
 function attachmentMoreHtml(att: Attachment, esc: (t: string) => string): string {
     const label = strings.materials.moreActions;
@@ -126,6 +143,9 @@ export const attachmentsMethods = uiModule({
         // The files still on their way after the tree are the person's too: their rows wait (spec 116 §5).
         const attachments = shownPersonMedia(imageLoads.view(DataManager.getData()), person.id);
         const locked = DataManager.isPersonLocked(this.currentId);
+        // The opened row of another person's dialog (closed meanwhile) goes; its form keeps focus across a redraw.
+        if (openRow && openRow.personId !== person.id) this.resetAttachmentRows();
+        const focused = openRow && openRow.panel.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
         // The attachment the portrait is cut from: its tag, and no "As portrait…" (spec 107 §4).
         const sourceId = this.portraitSourceAttachmentShown(person);
         const canPortrait = canEditPortrait(this.currentId);
@@ -176,7 +196,7 @@ export const attachmentsMethods = uiModule({
                     { sha: att.original?.sha256, bytes: att.original?.bytes, personId: this.currentId ?? undefined, previewBytes: att.sizeBytes },
                     att.original?.mimeType ?? att.mimeType, `data-attachment-id="${esc(att.id)}"`);
                 return `
-                    <div class="attachment-row has-more">
+                    <div class="attachment-row has-more" data-row-id="${esc(att.id)}">
                         ${thumb}
                         <div class="attachment-main">
                             <span class="attachment-name-row">${attachmentNameHtml(att, esc)}${tag}</span>
@@ -216,6 +236,7 @@ export const attachmentsMethods = uiModule({
                 });
             });
         }
+        this.placeOpenAttachmentRow(container, locked, focused);
 
         // The person's files in the Materials window (a tree without a research that lists them; spec 102 §1).
         const all = document.getElementById('attachments-all-materials');
@@ -262,20 +283,125 @@ export const attachmentsMethods = uiModule({
         this.renderMaterialsSection();
     },
 
-    /** Handle a picked file: compress images, size-check PDFs, then attach. */
+    /**
+     * Handle picked files: compress images, size-check PDFs, then attach,
+     * one after another; each added file's row opens for its details in turn
+     * (spec 178 §13).
+     */
     async handleAttachmentInput(event: Event): Promise<void> {
         const input = event.target as HTMLInputElement;
-        const file = input.files?.[0];
+        const files = Array.from(input.files ?? []);
         input.value = '';
-        if (!file || !this.currentId) return;
+        if (!files.length || !this.currentId) return;
         const personId = this.currentId;
-        // A large file for a research: its row says "Preparing the original…" while it is read (hash, preview).
-        const preparing = file.size >= PREPARING_MIN_BYTES && this.researchOriginalsLink() ? this.showPreparingRow(file.name, file.size) : null;
-        try {
-            await this.addAttachmentFile(personId, file);
-        } finally {
-            preparing?.remove();
+        for (const file of files) {
+            // The dialog closed or went to another person meanwhile: the rest is not added.
+            if (this.currentId !== personId) return;
+            // A large file for a research: its row says "Preparing the original…" while it is read (hash, preview).
+            const preparing = file.size >= PREPARING_MIN_BYTES && this.researchOriginalsLink() ? this.showPreparingRow(file.name, file.size) : null;
+            try {
+                await this.addAttachmentFile(personId, file);
+            } finally {
+                preparing?.remove();
+            }
         }
+    },
+
+    /** The opened row and the files waiting their turn forgotten (the dialog closed or opened on someone). */
+    resetAttachmentRows(): void {
+        openRow = null;
+        rowQueue = [];
+    },
+
+    /** The attachment just added: its row opens for the details, or waits while another one is open (spec 178 §13). */
+    openAddedAttachment(personId: PersonId, id: string): void {
+        if (this.currentId !== personId || DataManager.isPersonLocked(personId) || !DataManager.canEditMedia(id)) return;
+        if (openRow && openRow.personId === personId) {
+            rowQueue.push({ personId, id });
+            return;
+        }
+        this.openAttachmentRow(personId, id);
+    },
+
+    /** Open one row: the details form built once, put under the row by every drawing of the list. */
+    openAttachmentRow(personId: PersonId, id: string): boolean {
+        const att = DataManager.personMedia(personId).find(a => a.id === id);
+        if (!att || att.originalOnly) return false;
+        const before: MaterialDetails = { title: att.title ?? '', kind: att.kind ?? null, date: att.date ?? '', note: att.note ?? '' };
+        const suggested = att.kind ? null : kindFromFile(att.mimeType, att.name);
+        const fields = materialDetailsFields({ ...before, kind: att.kind ?? suggested },
+            { hint: true, dateCollapsed: true, ...(suggested ? { kindNote: strings.attachments.kindFromFile } : {}) });
+        const panel = document.createElement('div');
+        panel.className = 'attachment-details';
+        panel.setAttribute('role', 'group');
+        panel.setAttribute('aria-label', strings.attachments.detailsOf(att.name));
+        panel.appendChild(fields.root);
+        const buttons = document.createElement('div');
+        buttons.className = 'attachment-details-buttons';
+        const skip = document.createElement('button');
+        skip.type = 'button';
+        skip.className = 'secondary attachment-details-skip';
+        skip.textContent = strings.attachments.skip;
+        const done = document.createElement('button');
+        done.type = 'button';
+        done.className = 'primary attachment-details-done';
+        done.textContent = strings.attachments.done;
+        buttons.append(skip, done);
+        panel.appendChild(buttons);
+        const save = () => {
+            const after = fields.read();
+            if (!after) return;
+            this.saveAttachmentRow(id, before, after);
+        };
+        skip.addEventListener('click', () => this.closeAttachmentRow());
+        done.addEventListener('click', save);
+        detailsKeys(panel, save, () => this.closeAttachmentRow());
+        openRow = { personId, id, panel, who: null };
+        this.renderAttachmentsList();
+        fields.title.focus();
+        return true;
+    },
+
+    /** Done: what changed as one undo step "details of the attachment {name}", then the next file's row. */
+    saveAttachmentRow(id: string, before: MaterialDetails, after: MaterialDetails): void {
+        const changed: { title?: string; kind?: MaterialDetails['kind']; date?: string; note?: string } = {};
+        if (after.title !== before.title) changed.title = after.title;
+        if (after.kind !== before.kind) changed.kind = after.kind;
+        if (after.date !== before.date) changed.date = after.date;
+        if (after.note !== undefined && after.note !== before.note) changed.note = after.note;
+        if (Object.keys(changed).length && DataManager.canEditMedia(id)) {
+            const att = DataManager.getMedia(id);
+            const name = after.title || att?.title || att?.name || '';
+            DataManager.runBatch(strings.undo.attachmentDetails(name), () => DataManager.setMediaDetails(id, changed));
+        }
+        this.closeAttachmentRow();
+    },
+
+    /** Skip (or after Done): the row closes, the next file waiting opens; else the focus goes to Add attachment. */
+    closeAttachmentRow(): void {
+        openRow = null;
+        while (rowQueue.length) {
+            const next = rowQueue.shift()!;
+            if (next.personId === this.currentId && this.openAttachmentRow(next.personId, next.id)) return;
+        }
+        this.renderAttachmentsList();
+        document.getElementById('btn-add-attachment')?.focus();
+    },
+
+    /** The opened row's form under its row (drawn again), focus kept; a row gone (undone, deleted) lets the next one open. */
+    placeOpenAttachmentRow(container: HTMLElement, locked: boolean, focused: HTMLElement | null): void {
+        if (!openRow) return;
+        const row = locked ? null : container.querySelector<HTMLElement>(`.attachment-row[data-row-id="${CSS.escape(openRow.id)}"]`);
+        if (!row) {
+            // Not now: the next file's turn after this drawing.
+            const gone = openRow;
+            openRow = null;
+            if (gone.personId === this.currentId && rowQueue.length) setTimeout(() => { if (!openRow) this.closeAttachmentRow(); }, 0);
+            return;
+        }
+        row.classList.add('is-open');
+        row.appendChild(openRow.panel);
+        if (focused && openRow.panel.contains(focused)) focused.focus();
     },
 
     /** A row at the end of the list while a file is being prepared (removed when it is added or fails). */
@@ -325,7 +451,7 @@ export const attachmentsMethods = uiModule({
         // The same file already in the tree (spec 102 §12h): linked there instead, or asked.
         const same = await this.sameFileTwice(personId, { original, dataUrl });
         if (same && same !== 'new') return;
-        DataManager.addAttachment(personId, {
+        const added = DataManager.addAttachment(personId, {
             name: file.name,
             mimeType,
             dataUrl,
@@ -333,6 +459,8 @@ export const attachmentsMethods = uiModule({
             ...(original ? { original } : {}),
         });
         this.renderAttachmentsList();
+        // Its row opens for the title, kind and note (spec 178 §13).
+        if (added) this.openAddedAttachment(personId, added.id);
         if (original) {
             const outcome = await this.queueOriginal(original, file, { personId });
             this.noteOriginalOutcome(outcome, file.size, { personId });

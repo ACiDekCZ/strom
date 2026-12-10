@@ -82,9 +82,11 @@ export function materialDetailsEdit(item: MaterialItem, ctx: MaterialsContext | 
 /**
  * The fields: Title (with its hint in the dialog), Kind (a segment; the
  * chosen kind clicked again is no kind), Date (a flexible date), and the
- * note when `init.note` is given.
+ * note when `init.note` is given. `kindNote`: where the kind came from, said
+ * beside the segment until it is changed (spec 178 §13); `dateCollapsed`:
+ * the date waits behind "+ date" (an attachment's opened row).
  */
-export function materialDetailsFields(init: MaterialDetails, opts: { hint?: boolean } = {}): DetailsFields {
+export function materialDetailsFields(init: MaterialDetails, opts: { hint?: boolean; kindNote?: string; dateCollapsed?: boolean } = {}): DetailsFields {
     const m = strings.materials;
     const id = `mat-edit-${++fieldsSeq}`;
     const root = h('div', 'mat-edit-fields');
@@ -124,6 +126,8 @@ export function materialDetailsFields(init: MaterialDetails, opts: { hint?: bool
         b.dataset.kind = k;
         b.addEventListener('click', () => {
             kind = kind === k ? null : k;
+            // Chosen by hand: the note where it came from goes.
+            if (kindNote) kindNote.hidden = true;
             paint();
         });
         return b;
@@ -144,7 +148,14 @@ export function materialDetailsFields(init: MaterialDetails, opts: { hint?: bool
     });
     seg.append(...opts2);
     paint();
-    kindRow.append(kindLabel, seg);
+    let kindNote: HTMLElement | null = null;
+    if (opts.kindNote) {
+        // The segment and where its choice came from on one line (`.pm-date-hint`'s look).
+        const line = h('div', 'mat-edit-kind-line');
+        kindNote = h('span', 'pm-date-hint mat-edit-kind-note', opts.kindNote);
+        line.append(seg, kindNote);
+        kindRow.append(kindLabel, line);
+    } else kindRow.append(kindLabel, seg);
 
     const dateRow = h('div', 'mat-edit-row');
     const dateLabel = h('label', 'mat-edit-label', m.f.date);
@@ -164,6 +175,18 @@ export function materialDetailsFields(init: MaterialDetails, opts: { hint?: bool
     date.addEventListener('input', () => mark(materialDateFromInput(date.value) === null));
     dateRow.append(dateLabel, date);
     root.append(titleRow, kindRow, dateRow);
+    if (opts.dateCollapsed && !date.value) {
+        // "+ date": the field only when asked for (most files are added without one).
+        dateRow.hidden = true;
+        const more = h('button', 'link-button mat-edit-add-date', strings.attachments.addDate);
+        more.type = 'button';
+        more.addEventListener('click', () => {
+            more.remove();
+            dateRow.hidden = false;
+            date.focus();
+        });
+        root.insertBefore(more, dateRow);
+    }
 
     let note: HTMLTextAreaElement | null = null;
     if (init.note !== undefined) {

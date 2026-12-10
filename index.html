@@ -2652,6 +2652,10 @@
         /* Its sentence on a line of its own under the buttons. */
         .photo-actions .photo-state { flex-basis: 100%; margin-top: 0; }
         .photo-actions .busy-st.photo-state { font-size: 12.5px; color: var(--text-light); }
+        /* The portrait saved at once from the dialog (spec 178 §13): "Portrait saved" and its file above the buttons. */
+        .photo-actions .photo-saved { flex-basis: 100%; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        .photo-saved-title { font-size: 13px; font-weight: 600; color: var(--text); }
+        .pm-date-hint.photo-saved-hint { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .photo-actions {
             display: flex;
             flex-wrap: wrap;
@@ -38347,6 +38351,35 @@
         @media (pointer: coarse) { .attachments-all-materials { min-height: 44px; } }
         .attachments-empty { color: var(--text-light); font-size: 13px; padding: 4px 0; }
         .attachments-empty.empty-block--compact { font-size: inherit; padding: 8px 0 4px; }
+        /* An added file's row opens for its details (spec 178 §13): the form under the row's head, Skip / Done. */
+        .attachment-row.is-open { flex-wrap: wrap; }
+        .attachment-details {
+            flex-basis: 100%; min-width: 0; box-sizing: border-box; margin: 4px -10px -6px; padding: 12px;
+            border-top: 1px solid var(--divider); display: flex; flex-direction: column; gap: 10px;
+        }
+        .attachment-details .mat-edit-note { min-height: 44px; }
+        .mat-edit-kind-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+        .mat-edit-kind-line .mat-edit-kind.sel-seg { align-self: auto; }
+        .pm-date-hint.mat-edit-kind-note { margin-top: 0; }
+        .mat-edit-kind-note[hidden] { display: none; }
+        .mat-edit-row[hidden] { display: none; }
+        .mat-edit-add-date { align-self: flex-start; font-size: 13px; }
+        .attachment-details-buttons { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+        .modal .attachment-details-buttons button { min-height: 32px; padding: 0 14px; font-size: 13px; }
+        @media (pointer: coarse) {
+            .mat-edit-add-date { min-height: 44px; }
+            .modal .attachment-details-buttons button { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            /* The phone's row keeps its own note field: the opened form has the note. */
+            .attachment-row.is-open > .attachment-main .attachment-note-input { display: none; }
+            .attachment-details .mat-edit-kind-line { flex-direction: column; align-items: stretch; }
+            .attachment-details .mat-edit-kind-line .mat-edit-kind.sel-seg { align-self: stretch; }
+            .attachment-details-buttons button { flex: 1 1 0; }
+        }
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .attachment-details { gap: 6px; padding: 8px 12px; }
+        }
         /* Fullscreen image preview */
         /* Fullscreen image viewer (excerpts, scans): pinch / wheel / double-tap
            zoom, drag to pan (src/image-zoom.ts, attachments-ui.ts). */
@@ -41780,7 +41813,7 @@
                         <div id="attachments-list" class="attachments-list"></div>
                         <button type="button" class="link-button attachments-all-materials" id="attachments-all-materials" hidden onclick="window.Strom.UI.openPersonMaterialsWindow()"></button>
                         <div id="attachments-total" class="attachments-total"></div>
-                        <input type="file" id="input-attachment" accept="image/jpeg,image/png,application/pdf" style="display:none" onchange="window.Strom.UI.handleAttachmentInput(event)">
+                        <input type="file" id="input-attachment" multiple accept="image/jpeg,image/png,application/pdf" style="display:none" onchange="window.Strom.UI.handleAttachmentInput(event)">
                         <button type="button" class="secondary" id="btn-add-attachment" onclick="document.getElementById('input-attachment').click()" data-i18n="attachments.add"></button>
                     </div>
                     <div class="form-group materials-section" id="materials-section" hidden></div>

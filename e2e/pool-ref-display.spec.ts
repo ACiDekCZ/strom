@@ -362,8 +362,8 @@ test.describe('Images from the pool (desktop)', () => {
         await expect(editor).toHaveCount(0);
         const preview = await page.locator('#person-modal #photo-preview img').getAttribute('src');
         expect(preview).toMatch(/^data:image\//);
-        // Nothing written before Save: the tree still holds the reference.
-        expect(await page.evaluate(() => window.Strom.DataManager.getData().persons['walpurga' as never].photo)).toBe(refs[big]);
+        // Written at once (spec 178 §13): the tree holds another picture than the pooled one.
+        expect(await page.evaluate(() => window.Strom.DataManager.getData().persons['walpurga' as never].photo)).not.toBe(refs[big]);
     });
 
     test('the fan poster and a saved person page carry the pooled pictures whole (D5a)', async ({ page }) => {
