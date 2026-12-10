@@ -1976,6 +1976,10 @@ const stringsEN = {
         alreadyChildOf: (name: string, parent: string) => `${name} is already a child of ${parent}.`,
         settingLabel: 'Duplicate suggestions',
         settingHint: 'Suggest existing similar people while entering a new one',
+        /** Spec 178 §10: the new person is not added, the existing one is shown. */
+        notAdd: 'It’s the same person – don’t add',
+        /** The undo pill after adding a person a duplicate hint pointed at. */
+        mergeWith: (name: string) => `Merge with ${name}…`,
     },
 
     // Overview minimap
@@ -7864,7 +7868,16 @@ const stringsEN = {
         confirmMerge: 'Merge people',
         mergeComplete: 'People merged successfully',
         willBeDeleted: 'will be deleted',
-        relationshipsTransferred: 'Relationships will be transferred'
+        relationshipsTransferred: 'Relationships will be transferred',
+        /** Spec 178 §9: the defaults, the swap and what the merge does. */
+        swap: 'Swap',
+        swapAria: 'Swap which person is kept',
+        keepWhy: (name: string) => `more data and links · opened from ${name}`,
+        into: (a: string, b: string) => `${a} will be merged into ${b}. Links, sources and photos move over.`,
+        why: { source: 'has a source', confirmed: 'confirmed', precise: 'more precise', richer: 'more data' },
+        variantKept: (v: string) => `${v} will be kept as another form of the name.`,
+        /** Spec 178 §10: the person to merge with filled in. */
+        nearest: 'most similar person – another can be picked',
     },
 
     // Settings
@@ -17190,6 +17203,8 @@ const stringsCZ: StringsType = {
         alreadyChildOf: (name: string, parent: string) => `${name} už je dítětem osoby ${parent}.`,
         settingLabel: 'Našeptávání duplicit',
         settingHint: 'Při zadávání nové osoby nabízet podobné existující',
+        notAdd: 'Je to tatáž osoba – nepřidávat',
+        mergeWith: (name: string) => `Sloučit s ${name}…`,
     },
 
     // Overview minimap
@@ -22895,7 +22910,14 @@ const stringsCZ: StringsType = {
         confirmMerge: 'Sloučit osoby',
         mergeComplete: 'Osoby byly sloučeny',
         willBeDeleted: 'bude smazána',
-        relationshipsTransferred: 'Vztahy budou přeneseny'
+        relationshipsTransferred: 'Vztahy budou přeneseny',
+        swap: 'Prohodit',
+        swapAria: 'Prohodit, kterou osobu ponechat',
+        keepWhy: (name: string) => `víc údajů a vazeb · otevřeno z ${name}`,
+        into: (a: string, b: string) => `${a} se sloučí do ${b}. Vazby, prameny a fotky se přenesou.`,
+        why: { source: 'má pramen', confirmed: 'potvrzeno', precise: 'přesnější', richer: 'víc údajů' },
+        variantKept: (v: string) => `${v} se uloží jako další tvar jména.`,
+        nearest: 'nejpodobnější osoba – jde vybrat jinou',
     },
 
     // Settings
@@ -31960,6 +31982,8 @@ const stringsDE: StringsType = {
         alreadyChildOf: (name: string, parent: string) => `${name} ist bereits ein Kind von ${parent}.`,
         settingLabel: 'Duplikat-Vorschläge',
         settingHint: 'Beim Anlegen einer neuen Person ähnliche vorhandene vorschlagen',
+        notAdd: 'Dieselbe Person – nicht hinzufügen',
+        mergeWith: (name: string) => `Mit ${name} zusammenführen…`,
     },
 
     // Overview minimap
@@ -37609,7 +37633,14 @@ const stringsDE: StringsType = {
         confirmMerge: 'Personen zusammenführen',
         mergeComplete: 'Personen erfolgreich zusammengeführt',
         willBeDeleted: 'wird gelöscht',
-        relationshipsTransferred: 'Beziehungen werden übertragen'
+        relationshipsTransferred: 'Beziehungen werden übertragen',
+        swap: 'Tauschen',
+        swapAria: 'Tauschen, welche Person behalten wird',
+        keepWhy: (name: string) => `mehr Angaben und Verbindungen · geöffnet von ${name}`,
+        into: (a: string, b: string) => `${a} wird in ${b} übernommen. Verbindungen, Quellen und Fotos werden übertragen.`,
+        why: { source: 'hat eine Quelle', confirmed: 'bestätigt', precise: 'genauer', richer: 'mehr Angaben' },
+        variantKept: (v: string) => `${v} wird als weitere Form des Namens gespeichert.`,
+        nearest: 'ähnlichste Person – eine andere kann gewählt werden',
     },
 
     // Settings

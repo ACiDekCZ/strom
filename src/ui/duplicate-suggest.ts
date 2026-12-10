@@ -9,6 +9,7 @@
 
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
+import { ZoomPan } from '../zoom.js';
 import { SettingsManager } from '../settings.js';
 import { PersonId, Gender, RelationContext } from '../types.js';
 import { strings } from '../strings.js';
@@ -34,6 +35,12 @@ const config = {
 } as const;
 
 type SuggestContext = keyof typeof config;
+
+/**
+ * The first person the hint shows, per context: saved anyway, the new
+ * person's undo pill offers "Merge with {name}…" (spec 178 §10).
+ */
+const shownCandidate: Record<SuggestContext, PersonId | null> = { person: null, relation: null };
 
 export const duplicateSuggestMethods = uiModule({
     /** Debounced re-check for the given context (called from input listeners). */
@@ -65,6 +72,7 @@ export const duplicateSuggestMethods = uiModule({
         const c = config[context];
         const panel = document.getElementById(c.container);
         if (panel) { panel.style.display = 'none'; panel.innerHTML = ''; }
+        shownCandidate[context] = null;
     },
 
     /** Detach listeners + hide the panel (e.g. when editing an existing person). */
@@ -128,11 +136,18 @@ export const duplicateSuggestMethods = uiModule({
     renderDuplicateSuggest(context: SuggestContext, results: SimilarPersonResult[], notes: string[] = []): void {
         const panel = document.getElementById(config[context].container);
         if (!panel) return;
+        shownCandidate[context] = results[0]?.person.id ?? null;
         if (results.length === 0 && notes.length === 0) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
         const noteHtml = notes.map(n => `<div class="duplicate-suggest-note">${esc(n)}</div>`).join('');
         if (results.length === 0) { panel.innerHTML = noteHtml; panel.style.display = ''; return; }
 
         const action = context === 'person' ? strings.duplicates.goToPerson : strings.duplicates.useExisting;
+        // The safer choice first (spec 178 §10): in the person editor "don't add" before "Go to person".
+        const buttons = (id: string) => {
+            const main = `<button type="button" class="duplicate-suggest-action" data-person-id="${esc(id)}">${esc(action)}</button>`;
+            const notAdd = `<button type="button" class="duplicate-suggest-notadd" data-person-id="${esc(id)}">${esc(strings.duplicates.notAdd)}</button>`;
+            return context === 'person' ? notAdd + main : main + notAdd;
+        };
         panel.innerHTML = `
             <div class="duplicate-suggest-title">${esc(strings.duplicates.title)}</div>
             ${results.map(({ person }) => {
@@ -151,7 +166,7 @@ export const duplicateSuggestMethods = uiModule({
                             <span class="duplicate-suggest-name">${esc(name)}</span>
                             ${meta ? `<span class="duplicate-suggest-meta"> — ${esc(meta)}</span>` : ''}
                         </div>
-                        <button type="button" class="duplicate-suggest-action" data-person-id="${esc(person.id)}">${esc(action)}</button>
+                        <div class="duplicate-suggest-actions">${buttons(person.id)}</div>
                     </div>`;
             }).join('')}
             ${noteHtml}
@@ -165,7 +180,46 @@ export const duplicateSuggestMethods = uiModule({
                 else this.useSuggestedPerson(id);
             });
         });
+        panel.querySelectorAll<HTMLButtonElement>('.duplicate-suggest-notadd').forEach(btn => {
+            btn.addEventListener('click', () => this.notAddSuggestedPerson(context, btn.dataset.personId ?? ''));
+        });
         panel.style.display = '';
+    },
+
+    /**
+     * "It's the same person – don't add" (spec 178 §10): the form closes
+     * without saving and without the unsaved-changes question, the tree
+     * shows the existing person.
+     */
+    notAddSuggestedPerson(context: SuggestContext, personId: string): void {
+        const id = personId as PersonId;
+        if (!DataManager.getPerson(id)) return;
+        this.clearDuplicateSuggest(context);
+        if (context === 'person') this.forceCloseModal();
+        else this.closeRelationModal();
+        void TreeRenderer.setFocus(id).then(() => {
+            ZoomPan.centerOnPerson(id);
+            ZoomPan.highlightPerson(id);
+        });
+    },
+
+    /**
+     * After saving a new person the hint pointed at an existing one for: the
+     * undo pill carries "Merge with {name}…" too, opening the person merge
+     * with both filled in (its defaults decide which one is kept).
+     */
+    offerDuplicateMerge(context: SuggestContext, newId: PersonId): void {
+        const candidate = shownCandidate[context];
+        shownCandidate[context] = null;
+        const other = candidate ? DataManager.getPerson(candidate) : undefined;
+        if (!other || candidate === newId || !DataManager.getPerson(newId)) return;
+        this.addUndoToastAction(strings.duplicates.mergeWith(shownNameOrEmpty(other)), () => {
+            if (DataManager.getPerson(newId) && DataManager.getPerson(other.id)) {
+                this.clearDialogStack();
+                this.pushDialog('person-merge-modal');
+                this.showPersonMergeDialog(newId, other.id);
+            }
+        });
     },
 
     /** Person-modal suggestion: close the modal and focus the existing person. */

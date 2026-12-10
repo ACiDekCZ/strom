@@ -2930,3 +2930,24 @@ export function findSimilarPersons(
     results.sort((a, b) => b.score - a.score);
     return results;
 }
+
+/**
+ * The existing person most like `personId` (spec 178 §10: Merge with… filled
+ * in): the merge scoring of the person as recorded (name, birth, parents)
+ * against everyone else, once when the dialog opens. Never the person, a
+ * placeholder, or a parent or child of the person; null below the hint's bar.
+ */
+export function bestDuplicateOf(data: StromData, personId: PersonId): Person | null {
+    const person = data.persons[personId];
+    if (!person || person.isPlaceholder) return null;
+    const near = new Set<PersonId>([personId, ...person.parentIds, ...person.childIds]);
+    let best: SimilarPersonResult | null = null;
+    inMatchPass([data], () => {
+        for (const other of Object.values(data.persons)) {
+            if (near.has(other.id) || other.isPlaceholder) continue;
+            const { score } = calculateMatchScore(other, person, data, data);
+            if (score >= SIMILAR_PERSON_THRESHOLD && (!best || score > best.score)) best = { person: other, score };
+        }
+    });
+    return (best as SimilarPersonResult | null)?.person ?? null;
+}

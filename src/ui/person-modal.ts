@@ -2338,6 +2338,8 @@ export const personModalMethods = uiModule({
         // added or renamed here is unfindable until an import or tree switch.
         this.refreshSearch();
 
+        // Saved past the duplicate hint: the undo pill offers the merge too (spec 178 §10).
+        if (createdFirstId) this.offerDuplicateMerge('person', createdFirstId);
         // After the very first person, offer to add the rest of the family — as
         // a non-blocking action toast, so it never interrupts other flows.
         if (createdFirstId) this.showFamilyOffer(createdFirstId);

@@ -84,6 +84,11 @@ const BACKDROP = '.modal-overlay, .bottom-sheet-overlay';
 /** The sample name under Settings > Surname display (no titles shown). */
 const SURNAME_SAMPLE = { firstName: 'Marie', lastName: 'Dvořáková', marriedSurname: 'Nováková' };
 
+/** A second button for the undo pill still waiting for its turn (addUndoToastAction). */
+let pendingUndoAction: { label: string; run: () => void } | null = null;
+/** The latest undo pill's buttons that ride along (its lender's parts). */
+let undoToastParts: HTMLElement[] | null = null;
+
 export const miscMethods = uiModule({
     // ---- ABOUT DIALOG ----
     showAboutDialog(): void {
@@ -845,6 +850,7 @@ export const miscMethods = uiModule({
             document.body.classList.toggle('has-active-modal', modal);
             document.body.classList.toggle('has-undo-toast', undo);
             document.body.classList.toggle('has-toast', document.querySelector('.toast.show') !== null);
+            document.body.classList.toggle('has-undo-extra', document.querySelector('.undo-toast.undo-toast-has-extra') !== null);
         };
         new MutationObserver(sync).observe(document.body, {
             childList: true, subtree: true, attributes: true, attributeFilter: ['class'],
@@ -2037,6 +2043,8 @@ export const miscMethods = uiModule({
      * back for the time left.
      */
     showUndoToast(description: string, note?: string, ownToast = false): void {
+        // An action waiting for the pill belonged to the one before (addUndoToastAction).
+        pendingUndoAction = null;
         // A newer pill replaces the one standing at once (its "Undo" would undo the newer change);
         // over another toast to be read it waits for that toast's 3 s (round 7 §53)
         this.dismissUndoToast();
@@ -2091,6 +2099,13 @@ export const miscMethods = uiModule({
         el.appendChild(msg);
         el.appendChild(sep);
         el.appendChild(btn);
+        // Its buttons ride along together ("Undo", then a second action of addUndoToastAction).
+        const parts: HTMLElement[] = [sep, btn];
+        undoToastParts = parts;
+        if (pendingUndoAction) {
+            this.putUndoToastAction(el, pendingUndoAction.label, pendingUndoAction.run);
+            pendingUndoAction = null;
+        }
         document.body.appendChild(el);
         this.undoToastEl = el;
 
@@ -2114,13 +2129,45 @@ export const miscMethods = uiModule({
         el.addEventListener('mouseenter', pause);
         el.addEventListener('mouseleave', resume);
         arm();
-        addLender({ kind: 'undo', el, home: el, parts: [sep, btn], pause, resume });
+        addLender({ kind: 'undo', el, home: el, parts, pause, resume });
 
         // An open "What will be sent" panel ends above the pill.
         this.positionResearchChanges();
 
         // A toast dismissed before this frame (a second change right after) stays hidden.
         requestAnimationFrame(() => { if (this.undoToastEl === el) el.classList.add('show'); });
+    },
+
+    /**
+     * A second button on the latest undo pill (spec 178 §10: "Merge with
+     * {name}…" after adding a person the duplicate hint pointed at). Called
+     * right after the change: on the pill when it stands, else when it shows.
+     */
+    addUndoToastAction(label: string, run: () => void): void {
+        if (this.undoToastEl) this.putUndoToastAction(this.undoToastEl, label, run);
+        else pendingUndoAction = { label, run };
+    },
+
+    /** The pill's own second button (it does not ride in another message as "Undo" does). */
+    putUndoToastAction(el: HTMLElement, label: string, run: () => void): void {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'undo-toast-btn undo-toast-extra';
+        btn.textContent = label;
+        btn.addEventListener('click', () => {
+            this.dismissUndoToast();
+            run();
+        });
+        el.classList.add('undo-toast-roomy', 'undo-toast-has-extra');
+        // After "Undo", wherever "Undo" stands (its own pill or another message carrying it).
+        const undo = undoToastParts && el === (this.undoToastEl ?? el) ? undoToastParts : null;
+        const last = undo?.[undo.length - 1];
+        if (undo && last?.parentElement) {
+            last.after(btn);
+            undo.push(btn);
+        } else {
+            el.appendChild(btn);
+        }
     },
 
     /** Remove the Undo toast (if any) and cancel its countdown. */

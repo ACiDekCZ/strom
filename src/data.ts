@@ -6403,6 +6403,7 @@ class DataManagerClass {
      * @param removeId The person to merge into keepId (will be deleted)
      * @param resolvedFields Field values to apply (already resolved conflicts)
      * @param partnershipResolutions How to handle conflicting partnerships
+     * @param extra.nameVariants Forms of the name not taken, kept as other forms of the kept person's name
      * @returns true if successful
      */
     mergePersons(
@@ -6411,6 +6412,7 @@ class DataManagerClass {
         resolvedFields: { [key: string]: string | undefined },
         partnershipResolutions: Map<PartnershipId, 'merge' | 'keep_both'>,
         sharedChoices: PersonMergeShareChoices = {},
+        extra: { nameVariants?: readonly string[] } = {},
     ): boolean {
         const keepPerson = this.data.persons[keepId];
         const removePerson = this.data.persons[removeId];
@@ -6446,6 +6448,12 @@ class DataManagerClass {
         if (resolvedFields.birthPlace !== undefined) keepPerson.birthPlace = resolvedFields.birthPlace || undefined;
         if (resolvedFields.deathDate !== undefined) keepPerson.deathDate = resolvedFields.deathDate || undefined;
         if (resolvedFields.deathPlace !== undefined) keepPerson.deathPlace = resolvedFields.deathPlace || undefined;
+        // The forms of the name not taken (spec 178 §9): other forms of the kept person's name, each once.
+        for (const form of extra.nameVariants ?? []) {
+            const v = form.trim();
+            if (!v || (keepPerson.nameVariants ?? []).some(x => x.toLowerCase() === v.toLowerCase())) continue;
+            keepPerson.nameVariants = [...(keepPerson.nameVariants ?? []), v];
+        }
         // The note: the value chosen in the dialog, else both texts, each part once.
         const notes = resolvedFields.notes !== undefined
             ? resolvedFields.notes || undefined

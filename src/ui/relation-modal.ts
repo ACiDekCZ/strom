@@ -945,6 +945,8 @@ export const relationModalMethods = uiModule({
             this.resetRelationForNext();
             return;
         }
+        // Saved past the duplicate hint: the undo pill offers the merge too (spec 178 §10).
+        if (batchOpen) this.offerDuplicateMerge('relation', newPersonId);
 
         this.closeRelationModal();
         TreeRenderer.render();

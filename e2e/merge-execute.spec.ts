@@ -661,8 +661,13 @@ async function openPersonMergeWithSharedPartner(page: Page): Promise<Locator> {
 
     await modal.locator('#person-merge-picker .person-picker-input').fill('Honza');
     await modal.locator('#person-merge-picker .person-picker-item', { hasText: 'Honza' }).first().click();
+    // Honza has more links: kept by default (spec 178 §9), said under "Keep"; Swap keeps Jan.
+    await expect(modal.locator('#person-merge-keep')).toHaveText('Honza Novak (*1900)');
+    await expect(modal.locator('#person-merge-keep-why')).toHaveText('more data and links · opened from Jan Novak');
+    await modal.locator('#merge-swap').click();
+    await expect(modal.locator('#person-merge-keep')).toHaveText('Jan Novak (*1900)');
     await expect(modal.locator('#person-merge-other')).toHaveText('Honza Novak (*1900)');
-    await expect(modal.locator('#person-merge-delete-info')).toContainText('"Honza Novak"');
+    await expect(modal.locator('#person-merge-delete-info')).toHaveText('Honza Novak will be merged into Jan Novak. Links, sources and photos move over.');
 
     // Field conflicts: first name and birthplace.
     const fields = modal.locator('#person-merge-conflicts');
@@ -684,7 +689,11 @@ async function openPersonMergeWithSharedPartner(page: Page): Promise<Locator> {
     await compare.locator('.tree-preview-close').click();
     await expect(compare).toHaveCount(0);
 
-    // Take Honza's birthplace; keep Jan's first name.
+    // Take Honza's birthplace; keep Jan's first name (the richer Honza's is the default, "Honza" then another form).
+    const nameRow = fields.locator('.person-merge-conflict-row[data-field="firstName"]');
+    await expect(nameRow.locator('input[value="other"]')).toBeChecked();
+    await nameRow.locator('.person-merge-conflict-option[data-value="keep"]').click();
+    await expect(nameRow.locator('.person-merge-variant')).toHaveText('Honza will be kept as another form of the name.');
     const birthRow = fields.locator('.person-merge-conflict-row[data-field="birthPlace"]');
     await birthRow.locator('.person-merge-conflict-option[data-value="other"]').click();
     await expect(birthRow.locator('.person-merge-conflict-option[data-value="other"]')).toHaveClass(/selected/);
@@ -700,7 +709,8 @@ async function checkPersonMergeResult(page: Page) {
     const marie = d.one('Marie');
     const eva = d.one('Eva');
     expect(jan.birthPlace).toBe('Praha');      // chosen: the other person's value
-    expect(jan.firstName).toBe('Jan');         // default: keep
+    expect(jan.firstName).toBe('Jan');         // chosen: the kept person's value
+    expect(jan.nameVariants).toEqual(['Honza']); // the form not taken (spec 178 §9)
     const withMarie = d.unions.filter(u => [u.person1Id, u.person2Id].includes(jan.id) && [u.person1Id, u.person2Id].includes(marie.id));
     // Jan & Eva: Honza's other union moved over intact.
     const withEva = d.unions.filter(u => [u.person1Id, u.person2Id].includes(eva.id));

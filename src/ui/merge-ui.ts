@@ -55,6 +55,17 @@ import { formatFlexDate } from '../dates.js';
 import { sharedEventMarkSvg } from '../icons.js';
 import { dialogScopeSource } from './search-scope-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { bestDuplicateOf } from '../merge/matching.js';
+import { defaultConflictChoice, defaultKeep, namesNotTaken, personRichness, NAME_FIELDS, type MergeWhy } from '../person-merge-defaults.js';
+
+/** The person the merge dialog was opened for (the tie of the defaults, "opened from …"). */
+let mergeOpenedId: PersonId | null = null;
+/** The pair filled in as the most similar one ({opened, nearest}) while it stands; null after another pick. */
+let mergeNearestPair: [PersonId, PersonId] | null = null;
+/** Everyone the picker may offer (the kept person left out when it is set). */
+let mergeCandidates: Person[] = [];
+/** The field conflicts shown, for the forms of the name not taken. */
+let mergeConflicts: Array<{ field: string; keepValue: string; otherValue: string }> = [];
 
 /** A conflict's value as the dialog shows it: a date read as a date ("10. 8. 1851", "kolem 1850"), not as stored. */
 function shownConflictValue(field: string, value: string): string {
@@ -256,6 +267,9 @@ export const mergeUiMethods = uiModule({
 
         this.personMergeKeepId = keepId;
         this.personMergeOtherId = null;
+        mergeOpenedId = keepId;
+        mergeNearestPair = null;
+        mergeConflicts = [];
         this.personMergeFieldResolutions.clear();
         this.personMergePartnershipResolutions.clear();
         this.personMergeShareDetach.clear();
@@ -272,9 +286,7 @@ export const mergeUiMethods = uiModule({
 
         if (!modal || !keepDisplay) return;
 
-        // Show keep person info
-        const birthYear = person.birthDate?.split('-')[0] || '';
-        keepDisplay.innerHTML = fitNameHtml(person, shownNameOrEmpty(person), birthYear ? `(*${birthYear})` : '');
+        this.renderPersonMergeKeep(person);
 
         // Hide sections initially
         if (previewSection) previewSection.style.display = 'none';
@@ -289,28 +301,114 @@ export const mergeUiMethods = uiModule({
             this.personMergePicker = null;
         }
 
-        // Get persons to choose from (exclude the keep person and placeholders)
-        const allPersons = Object.values(DataManager.getData().persons)
-            .filter(p => p.id !== keepId && !p.isPlaceholder);
+        // Get persons to choose from (exclude placeholders; the kept person is left out below)
+        mergeCandidates = Object.values(DataManager.getData().persons).filter(p => !p.isPlaceholder);
+        const allPersons = mergeCandidates.filter(p => p.id !== keepId);
 
         // Initialize PersonPicker
         this.personMergePicker = new PersonPicker({
             containerId: 'person-merge-picker',
             onSelect: (selectedId) => {
-                if (selectedId) {
-                    this.updatePersonMergePreview(selectedId);
-                }
+                if (!selectedId || !this.personMergeKeepId || selectedId === this.personMergeKeepId) return;
+                // Another pick: the richer of the two is kept again, the one in "Keep" on a tie.
+                mergeNearestPair = null;
+                this.setPersonMergePair(this.personMergeKeepId, selectedId);
             },
             placeholder: strings.personMerge.selectPerson,
             persons: allPersons,
-            scope: dialogScopeSource(() => keepId),
+            scope: dialogScopeSource(() => this.personMergeKeepId ?? keepId),
         });
+        // Without the other person: the most similar one filled in (spec 178 §10), from the duplicate scoring.
+        let nearest = false;
+        if (!otherId) {
+            otherId = bestDuplicateOf(DataManager.getData(), keepId)?.id;
+            nearest = !!otherId;
+        }
         if (otherId && allPersons.some(p => p.id === otherId)) {
-            this.personMergePicker.setValue(otherId);
-            this.updatePersonMergePreview(otherId);
+            if (nearest) mergeNearestPair = [keepId, otherId];
+            this.setPersonMergePair(keepId, otherId);
+        } else {
+            this.updatePersonMergeHints();
         }
 
         modal.classList.add('active');
+    },
+
+    /** The kept person's line: name and birth year. */
+    renderPersonMergeKeep(person: Person): void {
+        const keepDisplay = document.getElementById('person-merge-keep');
+        if (!keepDisplay) return;
+        const birthYear = person.birthDate?.split('-')[0] || '';
+        keepDisplay.innerHTML = fitNameHtml(person, shownNameOrEmpty(person), birthYear ? `(*${birthYear})` : '');
+    },
+
+    /**
+     * The two persons of the merge (spec 178 §9): the richer one kept, `anchor`
+     * (the one in "Keep") on a tie; the other in the picker; the preview and
+     * its defaults drawn again.
+     */
+    setPersonMergePair(anchor: PersonId, other: PersonId, ordered = false): void {
+        const data = DataManager.getData();
+        const a = data.persons[anchor];
+        const b = data.persons[other];
+        if (!a || !b) return;
+        const keep = ordered ? a : defaultKeep(data, a, b);
+        const rest = keep === a ? b : a;
+        this.personMergeKeepId = keep.id;
+        this.renderPersonMergeKeep(keep);
+        if (this.personMergePicker) {
+            this.personMergePicker.setPersons(mergeCandidates.filter(p => p.id !== keep.id));
+            this.personMergePicker.setValue(rest.id);
+        }
+        this.updatePersonMergePreview(rest.id);
+        this.updatePersonMergeHints();
+    },
+
+    /** ⇄ Swap: the other person kept, the defaults of the conflicts worked out again. */
+    swapPersonMerge(): void {
+        if (!this.personMergeKeepId || !this.personMergeOtherId) return;
+        this.setPersonMergePair(this.personMergeOtherId, this.personMergeKeepId, true);
+    },
+
+    /**
+     * The quiet lines of the two fields: why the other person is kept ("more
+     * data and links · opened from …") while the one the dialog was opened
+     * for is the other one; the most similar person filled in; Swap with a pair.
+     */
+    updatePersonMergeHints(): void {
+        const keepId = this.personMergeKeepId;
+        const otherId = this.personMergeOtherId;
+        const data = DataManager.getData();
+        const keep = keepId ? data.persons[keepId] : undefined;
+        const other = otherId ? data.persons[otherId] : undefined;
+        const why = document.getElementById('person-merge-keep-why');
+        if (why) {
+            const show = !!keep && !!other && other.id === mergeOpenedId && personRichness(data, keep) > personRichness(data, other);
+            why.textContent = show ? strings.personMerge.keepWhy(shownNameOrEmpty(other!)) : '';
+            why.hidden = !show;
+        }
+        const nearest = document.getElementById('person-merge-nearest');
+        if (nearest) {
+            const pair = mergeNearestPair;
+            nearest.hidden = !(pair && keepId && otherId && pair.includes(keepId) && pair.includes(otherId));
+        }
+        const swap = document.getElementById('merge-swap');
+        if (swap) swap.hidden = !keep || !other;
+    },
+
+    /** Under each name conflict: the form not taken is kept as another form of the name. */
+    updatePersonMergeVariantNotes(): void {
+        const keep = this.personMergeKeepId ? DataManager.getPerson(this.personMergeKeepId) : undefined;
+        const list = document.getElementById('person-merge-field-conflicts');
+        if (!keep || !list) return;
+        for (const c of mergeConflicts) {
+            if (!NAME_FIELDS.has(c.field)) continue;
+            const note = list.querySelector<HTMLElement>(`.person-merge-conflict-row[data-field="${c.field}"] .person-merge-variant`);
+            if (!note) continue;
+            const [lost] = namesNotTaken(keep, [c], this.personMergeFieldResolutions);
+            note.textContent = lost ? strings.personMerge.variantKept(lost) : '';
+            note.hidden = !lost;
+        }
     },
 
     /**
@@ -344,35 +442,44 @@ export const mergeUiMethods = uiModule({
             otherDisplay.innerHTML = fitNameHtml(otherPerson, shownNameOrEmpty(otherPerson), birthYear ? `(*${birthYear})` : '');
         }
 
-        // Show delete warning
+        // What the merge does: the other one goes into the kept one, with its links, sources and photos.
         if (deleteInfo) {
-            const name = shownNameOrEmpty(otherPerson);
-            deleteInfo.textContent = `"${name}" ${strings.personMerge.willBeDeleted}. ${strings.personMerge.relationshipsTransferred}.`;
+            deleteInfo.textContent = strings.personMerge.into(shownNameOrEmpty(otherPerson), shownNameOrEmpty(keepPerson));
         }
 
         if (previewSection) previewSection.style.display = 'block';
 
         // Detect field conflicts
         const fieldConflicts = this.detectFieldConflicts(keepPerson, otherPerson);
+        mergeConflicts = fieldConflicts;
 
         if (fieldConflicts.length > 0 && conflictsSection && fieldConflictsList) {
+            // The defaults (spec 178 §9): a source or a confirmation, then the more precise date, then the richer person's name.
+            const data = DataManager.getData();
+            const richness = { keep: personRichness(data, keepPerson), other: personRichness(data, otherPerson) };
+            const defaults = new Map(fieldConflicts.map(c => [c.field, defaultConflictChoice(data, keepPerson, otherPerson, c.field, richness)]));
+            const whyText = (why: MergeWhy | null) => why
+                ? `<span class="person-merge-why">${this.escapeHtml(strings.personMerge.why[why])}</span>` : '';
+            const option = (conflict: { field: string; keepValue: string; otherValue: string }, side: 'keep' | 'other') => {
+                const d = defaults.get(conflict.field)!;
+                const on = d.choice === side;
+                const value = side === 'keep' ? conflict.keepValue : conflict.otherValue;
+                const badge = side === 'keep' ? strings.personMerge.keepValue : strings.personMerge.useOther;
+                return `<label class="person-merge-conflict-option sel-opt${on ? ' selected' : ''}" data-sel-form="tile" data-value="${side}">
+                            <input type="radio" name="conflict-${conflict.field}" value="${side}"${on ? ' checked' : ''}>
+                            <span class="person-merge-conflict-value">${this.escapeHtml(shownConflictValue(conflict.field, value) || '—')}</span>
+                            <span class="person-merge-conflict-badge">${badge}</span>${on ? whyText(d.why) : ''}
+                        </label>`;
+            };
             fieldConflictsList.innerHTML = fieldConflicts.map(conflict => `
                 <div class="person-merge-conflict-row" data-field="${conflict.field}">
                     <div class="person-merge-conflict-label">
                         ${strings.labels[conflict.field as keyof typeof strings.labels] || conflict.field}
                     </div>
                     <div class="person-merge-conflict-options">
-                        <label class="person-merge-conflict-option sel-opt selected" data-sel-form="tile" data-value="keep">
-                            <input type="radio" name="conflict-${conflict.field}" value="keep" checked>
-                            <span class="person-merge-conflict-value">${this.escapeHtml(shownConflictValue(conflict.field, conflict.keepValue) || '—')}</span>
-                            <span class="person-merge-conflict-badge">${strings.personMerge.keepValue}</span>
-                        </label>
-                        <label class="person-merge-conflict-option sel-opt" data-sel-form="tile" data-value="other">
-                            <input type="radio" name="conflict-${conflict.field}" value="other">
-                            <span class="person-merge-conflict-value">${this.escapeHtml(shownConflictValue(conflict.field, conflict.otherValue) || '—')}</span>
-                            <span class="person-merge-conflict-badge">${strings.personMerge.useOther}</span>
-                        </label>
-                    </div>
+                        ${option(conflict, 'keep')}
+                        ${option(conflict, 'other')}
+                    </div>${NAME_FIELDS.has(conflict.field) ? '<div class="pm-date-hint person-merge-variant" hidden></div>' : ''}
                 </div>
             `).join('');
 
@@ -388,12 +495,14 @@ export const mergeUiMethods = uiModule({
                         row?.querySelectorAll('.person-merge-conflict-option').forEach(opt => {
                             opt.classList.toggle('selected', opt.getAttribute('data-value') === target.value);
                         });
+                        this.updatePersonMergeVariantNotes();
                     }
                 });
             });
 
             // Set default resolutions
-            fieldConflicts.forEach(c => this.personMergeFieldResolutions.set(c.field, 'keep'));
+            fieldConflicts.forEach(c => this.personMergeFieldResolutions.set(c.field, defaults.get(c.field)!.choice));
+            this.updatePersonMergeVariantNotes();
 
             conflictsSection.style.display = 'block';
         } else if (conflictsSection) {
@@ -603,6 +712,10 @@ export const mergeUiMethods = uiModule({
         this.personMergeOtherId = null;
         this.personMergeFieldResolutions.clear();
         this.personMergePartnershipResolutions.clear();
+        mergeOpenedId = null;
+        mergeNearestPair = null;
+        mergeCandidates = [];
+        mergeConflicts = [];
 
         // Return to parent dialog (person-modal)
         const mergeIdx = this.dialogStack.indexOf('person-merge-modal');
@@ -700,6 +813,10 @@ export const mergeUiMethods = uiModule({
             }
         }
 
+        // The forms of the name not taken stay as other forms of the kept person's name (spec 178 §9).
+        const keepNow = DataManager.getPerson(this.personMergeKeepId);
+        const nameVariants = keepNow ? namesNotTaken(keepNow, mergeConflicts, this.personMergeFieldResolutions) : [];
+
         // Execute merge in DataManager
         const success = DataManager.mergePersons(
             this.personMergeKeepId,
@@ -707,6 +824,7 @@ export const mergeUiMethods = uiModule({
             resolvedFields,
             this.personMergePartnershipResolutions,
             { detach: new Set(this.personMergeShareDetach), ages },
+            { nameVariants },
         );
 
         if (success) {

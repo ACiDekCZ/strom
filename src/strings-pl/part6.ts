@@ -683,7 +683,14 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         confirmMerge: 'Scal osoby',
         mergeComplete: 'Osoby zostały scalone',
         willBeDeleted: 'zostanie usunięta',
-        relationshipsTransferred: 'Relacje zostaną przeniesione'
+        relationshipsTransferred: 'Relacje zostaną przeniesione',
+        swap: 'Zamień',
+        swapAria: 'Zamień, którą osobę zachować',
+        keepWhy: (name: string) => `więcej danych i powiązań · otwarto dla: ${name}`,
+        into: (a: string, b: string) => `Osoba ${a} zostanie włączona do osoby ${b}. Powiązania, źródła i zdjęcia zostaną przeniesione.`,
+        why: { source: 'ma źródło', confirmed: 'potwierdzone', precise: 'dokładniejsze', richer: 'więcej danych' },
+        variantKept: (v: string) => `Zapis ${v} zostanie zachowany jako inna forma imienia lub nazwiska.`,
+        nearest: 'najbardziej podobna osoba – można wybrać inną',
     },
 
     // Export dialog (grouped menu)

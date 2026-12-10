@@ -162,6 +162,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         alreadyChildOf: (name: string, parent: string) => `${name} jest już dzieckiem osoby ${parent}.`,
         settingLabel: 'Podpowiedzi duplikatów',
         settingHint: 'Przy wpisywaniu nowej osoby proponowanie podobnych istniejących',
+        notAdd: 'To ta sama osoba – nie dodawać',
+        mergeWith: (name: string) => `Scal z ${name}…`,
     },
 
     // Overview minimap

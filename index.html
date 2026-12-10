@@ -22181,6 +22181,25 @@
             border-radius: 6px;
             color: var(--text-light);
         }
+        /* Why a value is taken by default (spec 178 §9): quiet, at the end of its tile. */
+        .person-merge-why { font-size: 11px; color: var(--text-light); white-space: nowrap; }
+        .person-merge-variant { margin-top: 6px; overflow-wrap: anywhere; }
+        .person-merge-variant[hidden], #person-merge-keep-why[hidden], #person-merge-nearest[hidden] { display: none; }
+        #person-merge-keep-why, #person-merge-nearest { overflow-wrap: anywhere; }
+        /* Swap which person is kept: a small secondary button between the two fields. */
+        .person-merge-swap-row { margin: -6px 0 10px; }
+        #person-merge-modal .person-merge-swap {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 5px 12px; font-size: 13px; min-height: 32px;
+        }
+        #person-merge-modal .person-merge-swap[hidden] { display: none; }
+        @media (max-width: 640px) {
+            .person-merge-conflict-option { flex-wrap: wrap; row-gap: 2px; }
+            .person-merge-conflict-value { min-width: 0; overflow-wrap: anywhere; }
+        }
+        @media (pointer: coarse) {
+            #person-merge-modal .person-merge-swap { min-height: 44px; }
+        }
         /* Shared events after a person merge (spec 085 §7, 7a). */
         .person-merge-shared[hidden] { display: none; }
         .person-merge-shared-row {
@@ -33078,6 +33097,10 @@
             transition: background 0.15s;
         }
         @media (hover: hover) { .undo-toast-btn:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); } }
+        /* A second action on the pill ("Merge with …", spec 178 §10): a long name wraps, never wider than the pill. */
+        .undo-toast.undo-toast-has-extra { flex-wrap: wrap; row-gap: 2px; }
+        .undo-toast-btn.undo-toast-extra { flex-shrink: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+        @media (pointer: coarse) { .undo-toast-btn.undo-toast-extra { min-height: 44px; } }
         /* Hidden while a modal is open (the toast would sit behind the overlay). */
         body:has(.modal-overlay.active) .undo-toast { display: none; }
         body:has(.modal-overlay.active) .undo-toast.undo-toast-over-dialog { display: flex; }
@@ -33087,12 +33110,16 @@
         /* A message toast stands where the offer stands (bottom centre) and below it (z-index 150 under 250):
            the offer steps aside while one shows ("Undone: adding …" sat under it), one message at a time. */
         body:has(.toast.show) .family-offer { opacity: 0; visibility: hidden; pointer-events: none; }
+        /* The undo pill offering "Merge with…" (spec 178 §10) is taller and, on a phone, at the offer's place:
+           the offer steps aside until the pill goes (its time does not run meanwhile). */
+        body:has(.undo-toast.undo-toast-has-extra) .family-offer { opacity: 0; visibility: hidden; pointer-events: none; }
         /* :has() fallback (older Safari) — body classes kept in sync by JS. */
         @supports not (selector(:has(*))) {
             body.has-active-modal .undo-toast { display: none; }
             body.has-active-modal .undo-toast.undo-toast-over-dialog { display: flex; }
             body.has-undo-toast .family-offer { bottom: 84px; }
             body.has-toast .family-offer { opacity: 0; visibility: hidden; pointer-events: none; }
+            body.has-undo-extra .family-offer { opacity: 0; visibility: hidden; pointer-events: none; }
         }
         /* Mobile regime (bottom bar ≤1024px): sit above the bar. */
         @media (max-width: 1024px) {
@@ -39002,7 +39029,18 @@
         }
         .duplicate-suggest-title { font-weight: 600; margin-bottom: 6px; }
         .duplicate-suggest-item {
-            display: flex; align-items: center; gap: 8px; padding: 4px 0;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0;
+        }
+        /* The person's line, its actions under it (spec 178 §10). */
+        .duplicate-suggest-item > .duplicate-suggest-main { flex: 1 1 100%; overflow-wrap: anywhere; }
+        .duplicate-suggest-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+        .duplicate-suggest-actions button { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+        @media (max-width: 640px) {
+            .duplicate-suggest-actions { flex-direction: column; flex: 1 1 100%; }
+            .duplicate-suggest-actions button { width: 100%; min-height: 44px; }
+        }
+        @media (pointer: coarse) {
+            .duplicate-suggest-actions button { min-height: 44px; }
         }
         .duplicate-suggest-item + .duplicate-suggest-item { border-top: 1px solid var(--border-color, #ecd9a0); }
         .duplicate-suggest-main { flex: 1; min-width: 0; }
@@ -43454,10 +43492,15 @@
                 <div class="form-group">
                     <label data-i18n="personMerge.keepPerson">Keep</label>
                     <div id="person-merge-keep" class="person-merge-person"></div>
+                    <div id="person-merge-keep-why" class="pm-date-hint" hidden></div>
+                </div>
+                <div class="person-merge-swap-row">
+                    <button type="button" class="secondary person-merge-swap" id="merge-swap" hidden aria-label="Swap which person is kept" data-i18n-aria-label="personMerge.swapAria" onclick="window.Strom.UI.swapPersonMerge()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4v16M7 4L3 8M7 4l4 4"/><path d="M17 20V4M17 20l-4-4M17 20l4-4"/></svg><span data-i18n="personMerge.swap">Swap</span></button>
                 </div>
                 <div class="form-group">
                     <label data-i18n="personMerge.mergeWith">Merge with</label>
                     <div id="person-merge-picker"></div>
+                    <div id="person-merge-nearest" class="pm-date-hint" hidden data-i18n="personMerge.nearest">most similar person – another can be picked</div>
                 </div>
                 <div id="person-merge-preview" class="person-merge-preview" style="display: none;">
                     <div id="person-merge-other" class="person-merge-person other"></div>
