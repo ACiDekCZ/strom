@@ -162,15 +162,15 @@ export const familyWizardMethods = uiModule({
         const ls = this.escapeHtml(lastName);
         return `<div class="wiz-row" data-kind="${kind}" data-default-last="${ls}">
             <span class="wiz-role">${label}</span>
-            <input class="wiz-first" type="text" placeholder="${fw.firstName}">
-            <input class="wiz-last" type="text" placeholder="${fw.lastName}" value="${ls}">
+            <input class="wiz-first" type="text" placeholder="${fw.firstName}" autocapitalize="words" enterkeyhint="next">
+            <input class="wiz-last" type="text" placeholder="${fw.lastName}" value="${ls}" autocapitalize="words" enterkeyhint="next">
             <select class="wiz-gender">
                 <option value="male"${gender === 'male' ? ' selected' : ''}>${strings.gender.male}</option>
                 <option value="female"${gender === 'female' ? ' selected' : ''}>${strings.gender.female}</option>
                 <option value="unknown"${gender === 'unknown' ? ' selected' : ''}>${strings.gender.unknown}</option>
             </select>
-            <input class="wiz-birth" type="text" placeholder="${fw.year}">
-            ${kind === 'partner' ? `<input class="wiz-wedding" type="text" placeholder="${fw.weddingYear}">` : ''}
+            <input class="wiz-birth" type="text" placeholder="${fw.year}" enterkeyhint="next">
+            ${kind === 'partner' ? `<input class="wiz-wedding" type="text" placeholder="${fw.weddingYear}" enterkeyhint="next">` : ''}
             ${removable ? `<button class="wiz-remove" type="button" title="${fw.remove}" aria-label="${fw.remove}">×</button>` : '<span class="wiz-spacer"></span>'}
             <div class="wiz-hint"></div>
         </div>`;
@@ -313,6 +313,26 @@ export const familyWizardMethods = uiModule({
         modal.addEventListener('change', (e) => {
             const row = (e.target as HTMLElement).closest('.wiz-row') as HTMLElement | null;
             if (row && !row.dataset.existingId) this.checkWizardDuplicate(row);
+        });
+        // Enter moves to the next field of the rows, as in the other dialogs; the
+        // last one says "done" on a phone's keyboard and Enter there only
+        // closes the keyboard (Add family stays a button press).
+        const editable = (): HTMLInputElement[] => [...modal.querySelectorAll<HTMLInputElement>('.wiz-row input')]
+            .filter(i => !i.readOnly && !i.disabled && i.offsetParent !== null);
+        modal.addEventListener('focusin', (e) => {
+            const t = e.target;
+            if (!(t instanceof HTMLInputElement) || !t.closest('.wiz-row')) return;
+            const list = editable();
+            t.setAttribute('enterkeyhint', list.indexOf(t) === list.length - 1 ? 'done' : 'next');
+        });
+        modal.addEventListener('keydown', (e) => {
+            const t = e.target;
+            if (e.key !== 'Enter' || e.isComposing || !(t instanceof HTMLInputElement) || !t.closest('.wiz-row')) return;
+            e.preventDefault();
+            const list = editable();
+            const next = list[list.indexOf(t) + 1];
+            if (next) next.focus();
+            else t.blur();
         });
         // Live red border on an unreadable date, like the person modal.
         modal.addEventListener('input', (e) => {

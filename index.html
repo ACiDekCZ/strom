@@ -41062,11 +41062,11 @@
                 <div class="form-grid">
                     <div class="form-group">
                         <label for="input-firstname" data-i18n="labels.firstName"></label>
-                        <input type="text" id="input-firstname" data-i18n-placeholder="placeholders.firstName" autocomplete="off">
+                        <input type="text" id="input-firstname" autocapitalize="words" data-i18n-placeholder="placeholders.firstName" autocomplete="off">
                     </div>
                     <div class="form-group">
                         <label for="input-lastname" id="lastname-label" data-i18n="labels.lastName"></label>
-                        <input type="text" id="input-lastname" data-i18n-placeholder="placeholders.lastName" autocomplete="off">
+                        <input type="text" id="input-lastname" autocapitalize="words" data-i18n-placeholder="placeholders.lastName" autocomplete="off">
                     </div>
                 </div>
                 <!-- Titles of the name ("Ing.", "ml."): shown when filled, otherwise
@@ -41080,7 +41080,7 @@
                         <div class="detail-spacer"></div>
                         <div class="form-group">
                             <label for="input-married-surname" data-i18n="person.marriedSurname"></label>
-                            <input type="text" id="input-married-surname" autocomplete="off" aria-describedby="married-surname-hint">
+                            <input type="text" id="input-married-surname" autocapitalize="words" autocomplete="off" aria-describedby="married-surname-hint">
                             <!-- Which surname goes where: under the empty field of a woman. -->
                             <span class="married-surname-hint" id="married-surname-hint" data-i18n="person.marriedSurnameHint" hidden></span>
                             <div class="married-suggestion" id="married-suggestion" hidden>
@@ -41144,7 +41144,7 @@
                     </div>
                     <div class="form-group">
                         <label for="input-birthplace" data-i18n="labels.birthPlace"></label>
-                        <input type="text" id="input-birthplace" autocomplete="off" list="places-datalist">
+                        <input type="text" id="input-birthplace" autocapitalize="words" autocomplete="off" list="places-datalist">
                     </div>
                 </div>
                 <!-- What the register adds: shown when filled, otherwise behind
@@ -41186,7 +41186,7 @@
                         <!-- The house and the date are the residence event's: the link opens it (src/ui/person-modal.ts). -->
                         <div class="form-group detail-group">
                             <label for="input-residence" data-i18n="personModal.residenceField"></label>
-                            <input type="text" id="input-residence" autocomplete="off" list="places-datalist">
+                            <input type="text" id="input-residence" autocapitalize="words" autocomplete="off" list="places-datalist">
                             <button type="button" class="detail-more residence-more" id="residence-more" hidden data-i18n="personModal.residenceMore" onclick="window.Strom.UI.openResidenceEvent()"></button>
                         </div>
                     </div>
@@ -41228,7 +41228,7 @@
                         </div>
                         <div class="form-group">
                             <label for="input-deathplace" data-i18n="labels.deathPlace"></label>
-                            <input type="text" id="input-deathplace" autocomplete="off" list="places-datalist">
+                            <input type="text" id="input-deathplace" autocapitalize="words" autocomplete="off" list="places-datalist">
                         </div>
                     </div>
                     <div class="detail-group" id="death-details">
@@ -41276,7 +41276,7 @@
                     </div>
                     <div class="form-group" id="name-variants-group">
                         <label for="input-name-variants" data-i18n="labels.nameVariants" data-help="nameVariants"></label>
-                        <input type="text" id="input-name-variants" autocomplete="off" data-i18n-placeholder="placeholders.nameVariants">
+                        <input type="text" id="input-name-variants" autocapitalize="words" autocomplete="off" data-i18n-placeholder="placeholders.nameVariants">
                     </div>
                     <div class="form-group" id="refn-group">
                         <label for="input-refn" data-i18n="labels.refn"></label>
@@ -41724,11 +41724,11 @@
             <div id="new-person-fields">
                 <div class="form-group">
                     <label for="rel-firstname" data-i18n="labels.firstName"></label>
-                    <input type="text" id="rel-firstname" data-i18n-placeholder="placeholders.firstName" autocomplete="off">
+                    <input type="text" id="rel-firstname" autocapitalize="words" data-i18n-placeholder="placeholders.firstName" autocomplete="off">
                 </div>
                 <div class="form-group">
                     <label for="rel-lastname" data-i18n="labels.lastName"></label>
-                    <input type="text" id="rel-lastname" data-i18n-placeholder="placeholders.lastName" autocomplete="off">
+                    <input type="text" id="rel-lastname" autocapitalize="words" data-i18n-placeholder="placeholders.lastName" autocomplete="off">
                 </div>
                 <div class="form-group">
                     <label for="rel-gender" data-i18n="labels.gender"></label>
@@ -41745,7 +41745,7 @@
                 </div>
                 <div class="form-group">
                     <label for="rel-birthplace" data-i18n="labels.birthPlace"></label>
-                    <input type="text" id="rel-birthplace" autocomplete="off" list="places-datalist">
+                    <input type="text" id="rel-birthplace" autocapitalize="words" autocomplete="off" list="places-datalist">
                 </div>
                 <button type="button" id="rel-expand-btn" class="expand-btn">
                     <span class="expand-icon">▶&#xFE0E;</span> <span data-i18n="labels.moreInfo"></span>
@@ -41758,7 +41758,7 @@
                         </div>
                         <div class="form-group half">
                             <label for="rel-deathplace" data-i18n="labels.deathPlace"></label>
-                            <input type="text" id="rel-deathplace" autocomplete="off" list="places-datalist">
+                            <input type="text" id="rel-deathplace" autocapitalize="words" autocomplete="off" list="places-datalist">
                         </div>
                     </div>
                     <div class="form-group" id="rel-deceased-group">

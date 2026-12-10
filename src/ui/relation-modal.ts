@@ -273,8 +273,9 @@ export const relationModalMethods = uiModule({
         // Duplicate suggestions while typing a new related person.
         this.initDuplicateSuggest('relation');
 
-        // Setup Enter as Tab for form fields (only when creating new person)
-        this.setupEnterAsTab('relation-modal', ['rel-firstname', 'rel-lastname', 'rel-gender'], () => this.saveRelation());
+        // Enter as Tab through the form, as in the person dialog: the last visible field adds.
+        this.setupEnterAsTab('relation-modal', ['rel-firstname', 'rel-lastname', 'rel-gender', 'rel-birthdate', 'rel-birthplace',
+            'rel-deathdate', 'rel-deathplace'], () => this.saveRelation());
     },
 
     /**

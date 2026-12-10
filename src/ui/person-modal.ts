@@ -293,25 +293,34 @@ export const personModalMethods = uiModule({
     },
 
     /**
-     * Setup Enter key to move to next field (like Tab), and submit on last field
+     * Setup Enter key to move to next field (like Tab), and submit on last field.
+     * A phone's keyboard says the same on its Enter key (enterkeyhint): "next"
+     * where a visible field follows, "done" on the one that saves — worked out
+     * on focus, as a collapsed section ("More information") changes the last.
      */
     setupEnterAsTab(modalId: string, fieldIds: string[], onSubmit: () => void): void {
         const fields = fieldIds.map(id => document.getElementById(id) as HTMLInputElement | HTMLSelectElement).filter(f => f);
+        // The next field that is visible (not in a collapsed section), else -1.
+        const nextVisible = (index: number): number => {
+            for (let i = index + 1; i < fields.length; i++) {
+                if (fields[i].offsetParent !== null) return i;
+            }
+            return -1;
+        };
 
         fields.forEach((field, index) => {
+            const hint = (): void => {
+                if (field instanceof HTMLInputElement) field.setAttribute('enterkeyhint', nextVisible(index) >= 0 ? 'next' : 'done');
+            };
+            hint();
+            field.onfocus = hint;
             field.onkeydown = (e: KeyboardEvent) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    // Find next visible field
-                    let nextIndex = index + 1;
-                    while (nextIndex < fields.length) {
-                        const nextField = fields[nextIndex];
-                        // Check if field is visible (not in collapsed section)
-                        if (nextField.offsetParent !== null) {
-                            nextField.focus();
-                            return;
-                        }
-                        nextIndex++;
+                    const next = nextVisible(index);
+                    if (next >= 0) {
+                        fields[next].focus();
+                        return;
                     }
                     // No more visible fields - submit
                     onSubmit();

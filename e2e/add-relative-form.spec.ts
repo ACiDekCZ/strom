@@ -82,3 +82,62 @@ test('birth and death place of a new relative offer the places of the tree', asy
             [...(el.list?.options ?? [])].map(o => o.value))).toContain('Vymyslice');
     }
 });
+
+test('Enter goes through date and place and adds from the last field; phone keyboard hints on names and places', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await createFirstPerson(page, 'Jan', 'Novak');
+    await cardAction(page, 'Jan', 'child');
+    const modal = page.locator('#relation-modal');
+    await expect(modal).toBeVisible();
+
+    for (const id of ['#rel-firstname', '#rel-lastname', '#rel-birthplace', '#rel-deathplace']) {
+        await expect(modal.locator(id)).toHaveAttribute('autocapitalize', 'words');
+    }
+    await expect(modal.locator('#rel-firstname')).toHaveAttribute('enterkeyhint', 'next');
+
+    await modal.locator('#rel-firstname').fill('Petr');
+    await page.keyboard.press('Enter');
+    await expect(modal.locator('#rel-lastname')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(modal.locator('#rel-gender')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(modal.locator('#rel-birthdate')).toBeFocused();
+    await page.keyboard.type('1910');
+    await page.keyboard.press('Enter');
+    await expect(modal.locator('#rel-birthplace')).toBeFocused();
+    // "More information" collapsed: the birth place is the last field and says so.
+    await expect(modal.locator('#rel-birthplace')).toHaveAttribute('enterkeyhint', 'done');
+
+    // Expanded, the death date and place follow; the death place adds.
+    await modal.locator('#rel-expand-btn').click();
+    await modal.locator('#rel-birthplace').focus();
+    await expect(modal.locator('#rel-birthplace')).toHaveAttribute('enterkeyhint', 'next');
+    await page.keyboard.type('Lhota');
+    await page.keyboard.press('Enter');
+    await expect(modal.locator('#rel-deathdate')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(modal.locator('#rel-deathplace')).toBeFocused();
+    await expect(modal.locator('#rel-deathplace')).toHaveAttribute('enterkeyhint', 'done');
+    await page.keyboard.press('Enter');
+    await expect(modal).toBeHidden();
+    const petr = await page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons)
+        .find((p: { firstName: string }) => p.firstName === 'Petr') as { birthDate?: string; birthPlace?: string } | undefined);
+    expect(petr?.birthDate).toBe('1910');
+    expect(petr?.birthPlace).toBe('Lhota');
+
+    // The person dialog's names and places, the family wizard's names.
+    for (const id of ['#input-firstname', '#input-lastname', '#input-birthplace', '#input-deathplace']) {
+        await expect(page.locator(id)).toHaveAttribute('autocapitalize', 'words');
+    }
+    await cardAction(page, 'Jan', 'add-family');
+    const wizard = page.locator('#family-wizard-modal');
+    await expect(wizard).toBeVisible();
+    const father = wizard.locator('.wiz-row[data-kind="father"]');
+    await expect(father.locator('.wiz-first')).toHaveAttribute('autocapitalize', 'words');
+    await expect(father.locator('.wiz-last')).toHaveAttribute('autocapitalize', 'words');
+    await father.locator('.wiz-first').fill('Karel');
+    await page.keyboard.press('Enter');
+    await expect(father.locator('.wiz-last')).toBeFocused();
+    await expect(father.locator('.wiz-last')).toHaveAttribute('enterkeyhint', 'next');
+});
