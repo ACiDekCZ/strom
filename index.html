@@ -12377,6 +12377,27 @@
             color: var(--text-color); min-width: 0;
         }
         .wiz-row .wiz-wedding { grid-column: 5; }
+        /* Where the surnames come from, once under "Around …" (spec 178 §5). */
+        .wiz-surname-note { margin: -8px 0 12px; }
+        .wiz-surname-note[hidden] { display: none; }
+        /* The sex: a narrow M | F | ? segment filling the 116 px column; the hidden select holds the value. */
+        .wiz-row .segment.wiz-gender-seg { display: flex; width: 100%; min-width: 0; align-self: stretch; }
+        .modal .wiz-row .segment.wiz-gender-seg { --sel-r: var(--r-md); }
+        .wiz-row .wiz-gender-seg .segment-btn { flex: 1; min-width: 0; padding: 0; font-size: 13px; }
+        .wiz-row .wiz-guess { grid-column: 2 / 6; margin: -2px 0 2px; overflow-wrap: anywhere; }
+        .wiz-row .wiz-guess[hidden] { display: none; }
+        /* One birthplace for a section's new siblings or children: the role column says it, the field spans the names. */
+        .wiz-place-row {
+            display: grid; grid-template-columns: 70px 1fr 1fr 116px 170px 36px;
+            gap: 6px; align-items: center; margin-bottom: 6px;
+        }
+        .modal .wiz-place-label { grid-column: 1; margin: 0; font-size: 12px; font-weight: 400; line-height: 1.2; color: var(--text-light); overflow-wrap: anywhere; }
+        .wiz-place-long { display: none; }
+        .wiz-place-row .wiz-place {
+            grid-column: 2 / 4; padding: 7px 8px; border: 1px solid var(--border-color, #ccc);
+            border-radius: 6px; font-size: 13px; background: var(--card-bg, #fff); color: var(--text-color); min-width: 0;
+        }
+        .wiz-place-row .wiz-place-from { grid-column: 4 / 7; margin-top: 0; }
         .wiz-remove {
             border: none; background: none; cursor: pointer; font-size: 18px;
             color: var(--text-light); line-height: 1;
@@ -12419,12 +12440,28 @@
             .wiz-section { margin-bottom: 4px; }
             .wiz-row .wiz-first { grid-column: 1; }
             .wiz-row .wiz-last { grid-column: 2; }
-            .wiz-row .wiz-gender { grid-column: 1; }
+            .wiz-row .wiz-gender-seg { grid-column: 1; }
+            .wiz-row .wiz-gender-seg .segment-btn { min-height: 38px; font-size: 14px; }
             .wiz-row .wiz-birth { grid-column: 2; }
+            .wiz-row .wiz-guess { grid-column: 1 / -1; margin: 0; }
+            /* The section's birthplace: its whole name above the field, across the width. */
+            .wiz-place-row { display: block; margin-bottom: 14px; }
+            .modal .wiz-place-label { display: block; font-weight: 600; color: var(--text-color, #222); margin-bottom: 6px; }
+            .wiz-place-short { display: none; }
+            .wiz-place-long { display: inline; }
+            .wiz-place-row .wiz-place { display: block; width: 100%; box-sizing: border-box; padding: 9px 10px; font-size: 14px; }
+            .wiz-place-row .wiz-place-from { margin-top: 5px; }
             .wiz-row .wiz-wedding { grid-column: 1 / -1; }
-            .wiz-remove { grid-column: 2; justify-self: end; }
+            /* × beside the row's heading, not on a line of its own (the sex's note goes under the fields). */
+            .wiz-row:has(> .wiz-remove) .wiz-role { grid-column: 1; }
+            .wiz-remove { grid-row: 1; grid-column: 2; justify-self: end; }
+            .wiz-spacer { display: none; }
             /* …and room to actually tap them. */
             .wiz-row input, .wiz-row select { padding: 9px 10px; font-size: 14px; }
+        }
+        /* A thumb's 44 px on a phone and on any touch screen. */
+        @media (max-width: 640px), (pointer: coarse) {
+            .wiz-row .wiz-gender-seg .segment-btn { min-height: 44px; }
         }
 
         /* ==================== TIMELINE VIEW ==================== */
@@ -42693,16 +42730,27 @@
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeFamilyWizard()">&times;</button>
             </div>
             <div id="family-wizard-anchor" class="wiz-anchor"></div>
+            <div id="family-wizard-surname-note" class="pm-date-hint wiz-surname-note" hidden></div>
             <div class="wiz-section"><div class="wiz-section-title" data-i18n="familyWizard.roles.father"></div><div id="wiz-parents"></div></div>
             <div class="wiz-section"><div class="wiz-section-title" data-i18n="familyWizard.roles.partner"></div><div id="wiz-partner"></div></div>
             <div class="wiz-section">
                 <div class="wiz-section-title" data-i18n="familyWizard.roles.sibling"></div>
                 <div id="wiz-siblings"></div>
+                <div class="wiz-place-row" data-kind="sibling">
+                    <label class="wiz-place-label" for="wiz-place-siblings"><span class="wiz-place-short" data-i18n="familyWizard.place"></span><span class="wiz-place-long" data-i18n="familyWizard.placeSiblings"></span></label>
+                    <input type="text" id="wiz-place-siblings" class="wiz-place" autocapitalize="words" enterkeyhint="next" autocomplete="off" data-i18n-aria-label="familyWizard.placeSiblings">
+                    <div class="pm-date-hint rel-from wiz-place-from" hidden><span class="rel-from-text"></span><button type="button" class="rel-from-clear wiz-place-clear" data-i18n-aria-label="relationModal.clearPrefill" data-i18n-title="relationModal.clearPrefill">&times;</button></div>
+                </div>
                 <button class="wiz-add" type="button" onclick="window.Strom.UI.wizardAddRow('sibling')" data-i18n="familyWizard.addSibling"></button>
             </div>
             <div class="wiz-section">
                 <div class="wiz-section-title" data-i18n="familyWizard.roles.child"></div>
                 <div id="wiz-children"></div>
+                <div class="wiz-place-row" data-kind="child">
+                    <label class="wiz-place-label" for="wiz-place-children"><span class="wiz-place-short" data-i18n="familyWizard.place"></span><span class="wiz-place-long" data-i18n="familyWizard.placeChildren"></span></label>
+                    <input type="text" id="wiz-place-children" class="wiz-place" autocapitalize="words" enterkeyhint="next" autocomplete="off" data-i18n-aria-label="familyWizard.placeChildren">
+                    <div class="pm-date-hint rel-from wiz-place-from" hidden><span class="rel-from-text"></span><button type="button" class="rel-from-clear wiz-place-clear" data-i18n-aria-label="relationModal.clearPrefill" data-i18n-title="relationModal.clearPrefill">&times;</button></div>
+                </div>
                 <button class="wiz-add" type="button" onclick="window.Strom.UI.wizardAddRow('child')" data-i18n="familyWizard.addChild"></button>
             </div>
             <div class="buttons wiz-actions">

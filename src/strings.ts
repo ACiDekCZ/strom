@@ -2207,6 +2207,19 @@ const stringsEN = {
         added: (n: number) => n === 1 ? '1 person added' : `${n} people added`,
         continuePrompt: 'Continue with the rest of the family?',
         continueYes: 'Add family',
+        /** Under "Around …" (spec 178 §5): where the rows' surnames come from, once for all of them. */
+        surnameNote: (name: string, feminine: boolean) => `Surnames from ${name}${feminine ? ' (women in the feminine form)' : ''}; the mother and a female partner by surname at birth.`,
+        /** A section's one birthplace field (siblings, children): short beside the rows, whole above the field on a tablet and a phone. */
+        place: 'Birthplace',
+        placeSiblings: "Siblings' birthplace",
+        placeChildren: "Children's birthplace",
+        /** Where a prefilled value came from (the note under the place, the title of a prefilled field). */
+        fromPerson: (name: string) => `from ${name}`,
+        /** The narrow sex segment of a row; each cell's aria-label and title say the whole word. */
+        genderShort: { male: 'M', female: 'F', unknown: '?' },
+        /** Under a row whose sex was set from the given name; the second part when the surname turned feminine with it. */
+        genderGuessed: 'sex guessed from the given name',
+        feminineSurname: ' · feminine form of the surname',
     },
 
     // Progressive web app (offline + updates)
@@ -17400,6 +17413,14 @@ const stringsCZ: StringsType = {
         added: (n: number) => `${plural('cs', n, 'Přidána', 'Přidány', 'Přidáno')} ${nCs(n, 'osoba', 'osoby', 'osob')}`,
         continuePrompt: 'Pokračovat zbytkem rodiny?',
         continueYes: 'Přidat rodinu',
+        surnameNote: (name: string, feminine: boolean) => `Příjmení podle osoby ${name}${feminine ? ' (ženy v ženském tvaru)' : ''}; matka a partnerka rodným příjmením.`,
+        place: 'Místo nar.',
+        placeSiblings: 'Místo narození sourozenců',
+        placeChildren: 'Místo narození dětí',
+        fromPerson: (name: string) => `podle osoby ${name}`,
+        genderShort: { male: 'M', female: 'Ž', unknown: '?' },
+        genderGuessed: 'pohlaví odhadnuto podle jména',
+        feminineSurname: ' · ženský tvar příjmení',
     },
 
     // Progressive web app (offline + updates)
@@ -32161,6 +32182,14 @@ const stringsDE: StringsType = {
         added: (n: number) => n === 1 ? '1 Person hinzugefügt' : `${n} Personen hinzugefügt`,
         continuePrompt: 'Mit dem Rest der Familie fortfahren?',
         continueYes: 'Familie hinzufügen',
+        surnameNote: (name: string, feminine: boolean) => `Nachnamen wie ${name}${feminine ? ' (Frauen in weiblicher Form)' : ''}; Mutter und Partnerin mit Geburtsnamen.`,
+        place: 'Geburtsort',
+        placeSiblings: 'Geburtsort der Geschwister',
+        placeChildren: 'Geburtsort der Kinder',
+        fromPerson: (name: string) => `wie ${name}`,
+        genderShort: { male: 'M', female: 'W', unknown: '?' },
+        genderGuessed: 'Geschlecht nach dem Vornamen',
+        feminineSurname: ' · weibliche Form des Nachnamens',
     },
 
     // Progressive web app (offline + updates)

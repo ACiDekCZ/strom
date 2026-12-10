@@ -19,8 +19,50 @@ import { uiModule } from './module.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { feminineFormIn, masculineFormIn } from '../surnames.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { guessGender } from '../given-name-gender.js';
 
 type RowKind = 'father' | 'mother' | 'partner' | 'sibling' | 'child';
+
+/** The wait after the last keystroke of a given name before the sex is guessed (as in Add …, spec 178 §2). */
+const GUESS_DEBOUNCE_MS = 300;
+/** A row's guess still waiting for the end of typing. */
+const guessTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+
+function clearGuessTimers(): void {
+    for (const t of guessTimers.values()) clearTimeout(t);
+    guessTimers.clear();
+}
+
+/** The row's sex (its hidden select holds the value; scripts and tests read it). */
+function rowGender(row: HTMLElement): Gender {
+    const v = (row.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value;
+    return isGender(v) ? v : 'unknown';
+}
+
+/** Set the row's sex: the hidden select and its segment. */
+function setRowGender(row: HTMLElement, gender: Gender): void {
+    const sel = row.querySelector('.wiz-gender') as HTMLSelectElement | null;
+    if (sel) sel.value = gender;
+    syncRowSegment(row);
+}
+
+/** The segment shows the hidden select's value. */
+function syncRowSegment(row: HTMLElement): void {
+    const value = rowGender(row);
+    row.querySelectorAll<HTMLButtonElement>('.wiz-gender-seg .segment-btn').forEach(btn => {
+        const on = btn.dataset.gender === value;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
+    });
+}
+
+/** The anchor's given name for "from …" (the whole shown name where there is none). */
+function anchorCallName(anchorId: PersonId | null | undefined): string {
+    const anchor = anchorId ? DataManager.getPerson(anchorId) : null;
+    if (!anchor) return '';
+    const first = anchor.firstName.trim();
+    return first && first !== '?' ? first : shownNameOrEmpty(anchor);
+}
 
 export const familyWizardMethods = uiModule({
     /**
@@ -49,6 +91,7 @@ export const familyWizardMethods = uiModule({
         this.wizardAnchorId = anchorId;
         const fw = strings.familyWizard;
 
+        clearGuessTimers();
         document.getElementById('family-wizard-anchor')!.textContent = fw.aroundName(shownNameOrEmpty(anchor));
         document.getElementById('wiz-parents')!.innerHTML =
             this.wizardRowHtml('father', 'male', '') + this.wizardRowHtml('mother', 'female', '');
@@ -61,6 +104,59 @@ export const familyWizardMethods = uiModule({
         this.wireFamilyWizardOnce();
         this.prefillWizardParents(anchorId);
         this.refreshWizardSurnames();
+        this.showWizardSurnameNote();
+        this.prefillWizardPlaces();
+    },
+
+    /**
+     * Once under "Around …" (spec 178 §5): where the rows' surnames come
+     * from — not under every field, the grid stays quiet. "(women in the
+     * feminine form)" only where the tree's rules give one.
+     */
+    showWizardSurnameNote(): void {
+        const note = document.getElementById('family-wizard-surname-note');
+        if (!note) return;
+        const anchor = this.wizardAnchorId ? DataManager.getPerson(this.wizardAnchorId) : null;
+        const family = this.wizardFamilySurname();
+        if (!anchor || !family) { note.textContent = ''; note.hidden = true; return; }
+        const feminine = (feminineFormIn(family, DataManager.getData()) ?? family) !== family;
+        note.textContent = strings.familyWizard.surnameNote(shownNameOrEmpty(anchor), feminine);
+        note.hidden = false;
+    },
+
+    /**
+     * The siblings' and the children's birthplace start as the anchor's, with
+     * where it came from and × (spec 178 §5); a place typed over or cleared is
+     * the user's.
+     */
+    prefillWizardPlaces(): void {
+        const anchor = this.wizardAnchorId ? DataManager.getPerson(this.wizardAnchorId) : null;
+        const place = anchor?.birthPlace?.trim() ?? '';
+        const from = place ? strings.familyWizard.fromPerson(anchorCallName(this.wizardAnchorId)) : '';
+        document.querySelectorAll<HTMLElement>('#family-wizard-modal .wiz-place-row').forEach(r => {
+            const input = r.querySelector('.wiz-place') as HTMLInputElement | null;
+            if (!input) return;
+            delete input.dataset.manual;
+            input.value = place;
+            input.title = from;
+            this.setWizardPlaceFrom(r, from);
+        });
+    },
+
+    /** The note under a section's birthplace: where it came from, or none. */
+    setWizardPlaceFrom(placeRow: HTMLElement, from: string): void {
+        const note = placeRow.querySelector('.wiz-place-from') as HTMLElement | null;
+        if (!note) return;
+        const text = note.querySelector('.rel-from-text') as HTMLElement | null;
+        if (text) { text.textContent = from; text.title = from; }
+        note.hidden = !from;
+    },
+
+    /** The place a sibling's or a child's row writes: its section's field. */
+    wizardPlaceFor(kind: RowKind): string {
+        if (kind !== 'sibling' && kind !== 'child') return '';
+        const input = document.querySelector<HTMLInputElement>(`#family-wizard-modal .wiz-place-row[data-kind="${kind}"] .wiz-place`);
+        return input?.value.trim() ?? '';
     },
 
     /**
@@ -84,18 +180,31 @@ export const familyWizardMethods = uiModule({
      * tree's rules give one (Novák → Nováková; never on an English tree).
      */
     wizardSurnameFor(row: HTMLElement): string {
+        return this.wizardSurnameSource(row).value;
+    },
+
+    /**
+     * The row's surname suggestion with whose it is ("from …", the field's
+     * title) and whether it was put in the feminine form.
+     */
+    wizardSurnameSource(row: HTMLElement): { value: string; from: string; feminine: boolean } {
         const kind = row.dataset.kind as RowKind | undefined;
-        if (kind === 'mother' || kind === 'partner') return '';
+        if (kind === 'mother' || kind === 'partner') return { value: '', from: '', feminine: false };
         let base = this.wizardFamilySurname();
+        let from = anchorCallName(this.wizardAnchorId);
         if (kind === 'child') {
             const anchor = this.wizardAnchorId ? DataManager.getPerson(this.wizardAnchorId) : null;
             const partner = document.querySelector<HTMLElement>('#wiz-partner .wiz-row[data-kind="partner"]');
+            const partnerFirst = (partner?.querySelector('.wiz-first') as HTMLInputElement | null)?.value.trim() ?? '';
             const partnerLast = (partner?.querySelector('.wiz-last') as HTMLInputElement | null)?.value.trim() ?? '';
-            const partnerMale = (partner?.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value === 'male';
-            if (anchor?.gender !== 'male' && partnerMale && partnerLast) base = partnerLast;
+            const partnerMale = !!partner && rowGender(partner) === 'male';
+            if (anchor?.gender !== 'male' && partnerMale && partnerLast) {
+                base = partnerLast;
+                from = partnerFirst || partnerLast;
+            }
         }
-        const female = (row.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value === 'female';
-        return female ? (feminineFormIn(base, DataManager.getData()) ?? base) : base;
+        const value = rowGender(row) === 'female' ? (feminineFormIn(base, DataManager.getData()) ?? base) : base;
+        return { value, from: value ? from : '', feminine: value !== base };
     },
 
     /**
@@ -111,11 +220,59 @@ export const familyWizardMethods = uiModule({
             const female = (row.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value === 'female';
             const atBirth = row.dataset.kind === 'mother' || (row.dataset.kind === 'partner' && female);
             last.placeholder = atBirth ? fw.birthSurname : fw.lastName;
-            if (row.dataset.autoLast !== '1' || row.dataset.existingId) return;
-            const surname = this.wizardSurnameFor(row);
-            last.value = surname;
-            row.dataset.defaultLast = surname;
+            if (row.dataset.autoLast === '1' && !row.dataset.existingId) {
+                const { value, from } = this.wizardSurnameSource(row);
+                last.value = value;
+                row.dataset.defaultLast = value;
+                // Each suggested field says whose surname it is on hover (spec 178 §5).
+                last.title = value && from ? fw.fromPerson(from) : '';
+            }
+            this.renderWizardGuessNote(row);
         });
+    },
+
+    /**
+     * Guess a row's sex from its given name (spec 178 §2, §5): a sibling, a
+     * child, and a partner whose sex the anchor's did not preset — until
+     * the sex is chosen by hand or the row is linked to an existing person.
+     * A name the list does not know leaves the sex unknown.
+     */
+    applyWizardGuess(row: HTMLElement): void {
+        const t = guessTimers.get(row);
+        if (t !== undefined) clearTimeout(t);
+        guessTimers.delete(row);
+        if (row.dataset.guess !== '1' || row.dataset.genderManual === '1' || row.dataset.existingId) return;
+        const typed = (row.querySelector('.wiz-first') as HTMLInputElement | null)?.value.trim() ?? '';
+        const guess = typed ? guessGender(typed) : null;
+        if (guess) row.dataset.guessed = guess;
+        else delete row.dataset.guessed;
+        const value: Gender = guess ?? 'unknown';
+        if (rowGender(row) !== value) {
+            setRowGender(row, value);
+            // The surname's form follows, as with a choice by hand.
+            this.refreshWizardSurnames();
+            this.checkWizardDuplicate(row);
+        } else {
+            this.renderWizardGuessNote(row);
+        }
+    },
+
+    /** "sex guessed from the given name (· feminine form of the surname)" under a guessed row. */
+    renderWizardGuessNote(row: HTMLElement): void {
+        const note = row.querySelector('.wiz-guess') as HTMLElement | null;
+        if (!note) return;
+        const guessed = row.dataset.guessed && row.dataset.genderManual !== '1' && !row.dataset.existingId
+            && rowGender(row) === row.dataset.guessed;
+        if (!guessed) { note.textContent = ''; note.hidden = true; return; }
+        const fw = strings.familyWizard;
+        const feminine = row.dataset.autoLast === '1' && rowGender(row) === 'female' && this.wizardSurnameSource(row).feminine;
+        note.textContent = fw.genderGuessed + (feminine ? fw.feminineSurname : '');
+        note.hidden = false;
+    },
+
+    /** Guesses still waiting for the end of typing are made now (before a save). */
+    flushWizardGuesses(): void {
+        for (const row of [...guessTimers.keys()]) this.applyWizardGuess(row);
     },
 
     /**
@@ -143,6 +300,7 @@ export const familyWizardMethods = uiModule({
             row.querySelectorAll<HTMLInputElement>('input').forEach(i => { i.readOnly = true; });
             const gender = row.querySelector('.wiz-gender') as HTMLSelectElement | null;
             if (gender) gender.disabled = true;
+            row.querySelectorAll<HTMLButtonElement>('.wiz-gender-seg .segment-btn').forEach(b => { b.disabled = true; });
             // A fixed link: no "unlink" — the parent is already the anchor's.
             row.querySelector('.wiz-unlink')?.remove();
             row.dataset.fixed = '1';
@@ -158,6 +316,7 @@ export const familyWizardMethods = uiModule({
     },
 
     closeFamilyWizard(): void {
+        clearGuessTimers();
         document.getElementById('family-wizard-modal')?.classList.remove('active');
         this.wizardAnchorId = null;
     },
@@ -216,11 +375,20 @@ export const familyWizardMethods = uiModule({
         const label = fw.roles[kind];
         const removable = kind === 'sibling' || kind === 'child';
         const ls = this.escapeHtml(lastName);
-        return `<div class="wiz-row" data-kind="${kind}" data-default-last="${ls}" data-auto-last="1">
+        // The sex from the given name where the relation does not give it (spec 178 §5).
+        const guess = kind === 'sibling' || kind === 'child' || (kind === 'partner' && gender === 'unknown');
+        const opt = (g: Gender) => {
+            const word = this.escapeHtml(strings.gender[g]);
+            const on = g === gender;
+            return `<button type="button" class="segment-btn sel-opt${on ? ' active' : ''}" data-sel-form="seg" data-gender="${g}"`
+                + ` aria-pressed="${on}" aria-label="${word}" title="${word}">${this.escapeHtml(fw.genderShort[g])}</button>`;
+        };
+        return `<div class="wiz-row" data-kind="${kind}" data-default-last="${ls}" data-auto-last="1"${guess ? ' data-guess="1"' : ''}>
             <span class="wiz-role">${label}</span>
             <input class="wiz-first" type="text" placeholder="${fw.firstName}" autocapitalize="words" enterkeyhint="next">
             <input class="wiz-last" type="text" placeholder="${fw.lastName}" value="${ls}" autocapitalize="words" enterkeyhint="next">
-            <select class="wiz-gender">
+            <div class="segment sel-seg gender-segment wiz-gender-seg" role="group" aria-label="${this.escapeHtml(strings.labels.gender)}">${opt('male')}${opt('female')}${opt('unknown')}</div>
+            <select class="wiz-gender pm-hidden-select" tabindex="-1" aria-hidden="true">
                 <option value="male"${gender === 'male' ? ' selected' : ''}>${strings.gender.male}</option>
                 <option value="female"${gender === 'female' ? ' selected' : ''}>${strings.gender.female}</option>
                 <option value="unknown"${gender === 'unknown' ? ' selected' : ''}>${strings.gender.unknown}</option>
@@ -228,6 +396,7 @@ export const familyWizardMethods = uiModule({
             <input class="wiz-birth" type="text" placeholder="${fw.year}" enterkeyhint="next">
             ${kind === 'partner' ? `<input class="wiz-wedding" type="text" placeholder="${fw.weddingYear}" enterkeyhint="next">` : ''}
             ${removable ? `<button class="wiz-remove" type="button" title="${fw.remove}" aria-label="${fw.remove}">×</button>` : '<span class="wiz-spacer"></span>'}
+            <div class="pm-date-hint wiz-guess" role="status" hidden></div>
             <div class="wiz-hint"></div>
         </div>`;
     },
@@ -255,13 +424,15 @@ export const familyWizardMethods = uiModule({
             && val('.wiz-last') === (row.dataset.defaultLast ?? '').trim()) {
             return { firstName: '', lastName: '', gender: 'unknown' };
         }
+        // A new sibling or child takes its section's birthplace; a linked person keeps its own.
+        const place = existingId ? '' : this.wizardPlaceFor(row.dataset.kind as RowKind);
         return {
             ...(existingId ? { existingId } : {}),
             firstName: val('.wiz-first'),
             lastName: val('.wiz-last'),
-            gender: isGender((row.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value)
-                ? (row.querySelector('.wiz-gender') as HTMLSelectElement).value as Gender : 'unknown',
+            gender: rowGender(row),
             ...(birth ? { birthDate: birth } : {}),
+            ...(place ? { birthPlace: place } : {}),
             ...(wedding ? { weddingDate: wedding } : {}),
         };
     },
@@ -285,6 +456,7 @@ export const familyWizardMethods = uiModule({
     saveFamilyWizard(): void {
         const anchorId = this.wizardAnchorId;
         if (!anchorId) return;
+        this.flushWizardGuesses();
         if (!this.validateWizardDates()) {
             this.clearDialogStack();
             this.pushDialog('family-wizard-modal');
@@ -319,7 +491,7 @@ export const familyWizardMethods = uiModule({
         if (!hint || row.dataset.existingId) return;
         const first = (row.querySelector('.wiz-first') as HTMLInputElement).value.trim();
         const last = (row.querySelector('.wiz-last') as HTMLInputElement).value.trim();
-        const gender = (row.querySelector('.wiz-gender') as HTMLSelectElement).value as Gender;
+        const gender = rowGender(row);
         const birthDate = (row.querySelector('.wiz-birth') as HTMLInputElement).value.trim();
         if (!first && !last) { hint.innerHTML = ''; return; }
 
@@ -340,7 +512,11 @@ export const familyWizardMethods = uiModule({
         delete row.dataset.autoLast;
         (row.querySelector('.wiz-first') as HTMLInputElement).value = p.firstName;
         (row.querySelector('.wiz-last') as HTMLInputElement).value = p.lastName;
-        (row.querySelector('.wiz-gender') as HTMLSelectElement).value = p.gender;
+        setRowGender(row, p.gender);
+        // The person's own sex: no guessing over it, now or after an unlink.
+        row.dataset.genderManual = '1';
+        (row.querySelector('.wiz-last') as HTMLInputElement).title = '';
+        this.renderWizardGuessNote(row);
         row.classList.add('wiz-linked');
         const hint = row.querySelector('.wiz-hint') as HTMLElement | null;
         if (hint) hint.innerHTML = `<span class="wiz-linked-label">${strings.familyWizard.linked}</span>`
@@ -355,7 +531,40 @@ export const familyWizardMethods = uiModule({
 
         modal.addEventListener('click', (e) => {
             const t = e.target as HTMLElement;
-            if (t.classList.contains('wiz-remove')) { t.closest('.wiz-row')?.remove(); return; }
+            if (t.classList.contains('wiz-remove')) {
+                const row = t.closest('.wiz-row') as HTMLElement | null;
+                if (row) { const timer = guessTimers.get(row); if (timer !== undefined) clearTimeout(timer); guessTimers.delete(row); row.remove(); }
+                return;
+            }
+            // The sex chosen by hand: no more guessing in this row; the surname's form follows.
+            const seg = t.closest('.wiz-gender-seg .segment-btn') as HTMLButtonElement | null;
+            if (seg && !seg.disabled) {
+                const row = seg.closest('.wiz-row') as HTMLElement | null;
+                const g = seg.dataset.gender;
+                if (row && isGender(g)) {
+                    const timer = guessTimers.get(row);
+                    if (timer !== undefined) clearTimeout(timer);
+                    guessTimers.delete(row);
+                    row.dataset.genderManual = '1';
+                    setRowGender(row, g);
+                    this.refreshWizardSurnames();
+                    if (!row.dataset.existingId) this.checkWizardDuplicate(row);
+                }
+                return;
+            }
+            // × beside a section's birthplace: empty, and nothing fills it in again.
+            if (t.closest('.wiz-place-clear')) {
+                const placeRow = t.closest('.wiz-place-row') as HTMLElement | null;
+                const input = placeRow?.querySelector('.wiz-place') as HTMLInputElement | null;
+                if (placeRow && input) {
+                    input.value = '';
+                    input.dataset.manual = '1';
+                    input.title = '';
+                    this.setWizardPlaceFrom(placeRow, '');
+                    input.focus();
+                }
+                return;
+            }
             if (t.classList.contains('wiz-use')) {
                 const row = t.closest('.wiz-row') as HTMLElement | null;
                 const id = t.dataset.existing as PersonId | undefined;
@@ -370,28 +579,36 @@ export const familyWizardMethods = uiModule({
         modal.addEventListener('change', (e) => {
             const row = (e.target as HTMLElement).closest('.wiz-row') as HTMLElement | null;
             // Another sex: the surname's form follows (and a partner's sex decides the children's).
-            if ((e.target as HTMLElement).classList.contains('wiz-gender')) this.refreshWizardSurnames();
+            // The hidden select changed by a script counts as a choice by hand.
+            if ((e.target as HTMLElement).classList.contains('wiz-gender') && row) {
+                row.dataset.genderManual = '1';
+                syncRowSegment(row);
+                this.refreshWizardSurnames();
+            }
+            if ((e.target as HTMLElement).classList.contains('wiz-first') && row) this.applyWizardGuess(row);
             if (row && !row.dataset.existingId) this.checkWizardDuplicate(row);
         });
-        // Enter moves to the next field of the rows, as in the other dialogs; the
-        // last one says "done" on a phone's keyboard and Enter there only
-        // closes the keyboard (Add family stays a button press).
-        const editable = (): HTMLInputElement[] => [...modal.querySelectorAll<HTMLInputElement>('.wiz-row input')]
+        // Enter moves to the next field of the rows and the sections' places, as
+        // in the other dialogs; the last one says "done" on a phone's keyboard
+        // and Enter there adds the family (spec 178 §5, K12.2).
+        const isField = (t: EventTarget | null): t is HTMLInputElement =>
+            t instanceof HTMLInputElement && (!!t.closest('.wiz-row') || t.classList.contains('wiz-place'));
+        const editable = (): HTMLInputElement[] => [...modal.querySelectorAll<HTMLInputElement>('.wiz-row input, .wiz-place')]
             .filter(i => !i.readOnly && !i.disabled && i.offsetParent !== null);
         modal.addEventListener('focusin', (e) => {
             const t = e.target;
-            if (!(t instanceof HTMLInputElement) || !t.closest('.wiz-row')) return;
+            if (!isField(t)) return;
             const list = editable();
             t.setAttribute('enterkeyhint', list.indexOf(t) === list.length - 1 ? 'done' : 'next');
         });
         modal.addEventListener('keydown', (e) => {
             const t = e.target;
-            if (e.key !== 'Enter' || e.isComposing || !(t instanceof HTMLInputElement) || !t.closest('.wiz-row')) return;
+            if (e.key !== 'Enter' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !isField(t)) return;
             e.preventDefault();
             const list = editable();
             const next = list[list.indexOf(t) + 1];
             if (next) next.focus();
-            else t.blur();
+            else this.saveFamilyWizard();
         });
         // Live red border on an unreadable date, like the person modal.
         modal.addEventListener('input', (e) => {
@@ -400,8 +617,26 @@ export const familyWizardMethods = uiModule({
             // partner's is the children's father's.
             if (t.classList.contains('wiz-last')) {
                 const row = t.closest('.wiz-row') as HTMLElement | null;
-                if (row) delete row.dataset.autoLast;
+                if (row) { delete row.dataset.autoLast; t.title = ''; }
                 if (row?.dataset.kind === 'partner') this.refreshWizardSurnames();
+                else if (row) this.renderWizardGuessNote(row);
+            }
+            // The given name: the sex is guessed once typing pauses (spec 178 §5).
+            if (t.classList.contains('wiz-first')) {
+                const row = t.closest('.wiz-row') as HTMLElement | null;
+                if (row?.dataset.kind === 'partner') this.refreshWizardSurnames();
+                if (row && row.dataset.guess === '1' && row.dataset.genderManual !== '1' && !row.dataset.existingId) {
+                    const prev = guessTimers.get(row);
+                    if (prev !== undefined) clearTimeout(prev);
+                    guessTimers.set(row, setTimeout(() => this.applyWizardGuess(row), GUESS_DEBOUNCE_MS));
+                }
+            }
+            // A place typed over is the user's: the note of where it came from goes.
+            if (t.classList.contains('wiz-place')) {
+                t.dataset.manual = '1';
+                t.title = '';
+                const placeRow = t.closest('.wiz-place-row') as HTMLElement | null;
+                if (placeRow) this.setWizardPlaceFrom(placeRow, '');
             }
             if (t.classList.contains('wiz-birth') || t.classList.contains('wiz-wedding')) {
                 t.classList.toggle('invalid', normalizeDateInput(t.value) === null);

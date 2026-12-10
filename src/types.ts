@@ -1407,6 +1407,8 @@ export interface FamilyWizardMember {
     lastName: string;
     gender: Gender;
     birthDate?: string;
+    /** Only for a NEW person (the wizard's place of a sibling or child section); a linked one keeps its own. */
+    birthPlace?: string;
 }
 
 /** A whole family added around an anchor person in one undo batch. */

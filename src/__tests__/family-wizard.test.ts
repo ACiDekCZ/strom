@@ -107,6 +107,22 @@ describe('DataManager.addFamily', () => {
         expect(parents[0]).toBe(existingDad.id);
         expect(DataManager.getPerson(parents[1])!.isPlaceholder).toBe(true);
     });
+
+    it('writes the section birthplace to the new siblings and children only (spec 178 §5)', () => {
+        const anchor = DataManager.createPerson({ firstName: 'Ego', lastName: 'X', gender: 'male', birthPlace: 'Ostrovidov' });
+        const linked = DataManager.createPerson({ firstName: 'Bro', lastName: 'X', gender: 'male', birthPlace: 'Brodec' });
+        DataManager.addFamily({
+            anchorId: anchor.id,
+            siblings: [
+                { ...member('Sis', 'X', 'female'), birthPlace: ' Ostrovidov ' },
+                { existingId: linked.id, firstName: 'Bro', lastName: 'X', gender: 'male', birthPlace: 'Ostrovidov' },
+            ],
+            children: [{ ...member('Kid', 'X', 'male'), birthPlace: '' }],
+        });
+        expect(byName('Sis')!.birthPlace).toBe('Ostrovidov');
+        expect(DataManager.getPerson(linked.id)!.birthPlace).toBe('Brodec');
+        expect(byName('Kid')!.birthPlace).toBeUndefined();
+    });
 });
 
 it('a throw inside the batch still closes it — later mutations keep saving/undoing', () => {

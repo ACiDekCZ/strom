@@ -386,6 +386,14 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         added: (n: number) => `Dodano ${nPl(n, 'osobę', 'osoby', 'osób')}`,
         continuePrompt: 'Kontynuować z resztą rodziny?',
         continueYes: 'Dodaj rodzinę',
+        surnameNote: (name: string, feminine: boolean) => `Nazwiska jak u osoby ${name}${feminine ? ' (kobiety w formie żeńskiej)' : ''}; matka i partnerka z nazwiskiem rodowym.`,
+        place: 'Miejsce ur.',
+        placeSiblings: 'Miejsce urodzenia rodzeństwa',
+        placeChildren: 'Miejsce urodzenia dzieci',
+        fromPerson: (name: string) => `jak u osoby ${name}`,
+        genderShort: { male: 'M', female: 'K', unknown: '?' },
+        genderGuessed: 'płeć odgadnięta z imienia',
+        feminineSurname: ' · żeńska forma nazwiska',
     },
 
     // Progressive web app (offline + updates)

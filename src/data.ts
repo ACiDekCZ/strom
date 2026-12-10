@@ -3489,6 +3489,7 @@ class DataManagerClass {
                 lastName: m.lastName.trim(),
                 gender: m.gender,
                 ...(m.birthDate ? { birthDate: m.birthDate } : {}),
+                ...(m.birthPlace?.trim() ? { birthPlace: m.birthPlace.trim() } : {}),
             });
             created++;
             return p.id;
