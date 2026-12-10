@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
-import { openApp, createFirstPerson, addRelation, card, cardAction, waitForPersist, mergeCompare, mergeGroup, choosePrivacyIn } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, card, cardAction, waitForPersist, mergeCompare, mergeGroup, choosePrivacyIn, chooseSendBack } from './helpers.js';
 
 /**
  * Collaboration beyond the basic round trip (share.spec.ts, share-diff.spec.ts):
@@ -29,8 +29,8 @@ async function openFileAsApp(page: Page, filePath: string): Promise<void> {
     await page.unroute('**/strom.html');
 }
 
-/** Owner: Milan with his son Petr, shared whole (full names) with a message. */
-async function shareOwnerTree(page: Page, testInfo: TestInfo): Promise<string> {
+/** Owner: Milan with his son Petr, shared whole (full names unless `privacy` says otherwise) with a message. */
+async function shareOwnerTree(page: Page, testInfo: TestInfo, privacy: 'full' | 'initials' = 'full'): Promise<string> {
     await openApp(page);
     await createFirstPerson(page, 'Milan', 'Odesilatel');
     await addRelation(page, 'Milan', 'child', 'Petr', 'Odesilatel');
@@ -47,7 +47,7 @@ async function shareOwnerTree(page: Page, testInfo: TestInfo): Promise<string> {
         await expect(pv.locator('input[type="radio"][value="initials"]')).toBeChecked();
         await expect(pv.locator('.pv-origin')).toBeVisible();
     }
-    await choosePrivacyIn(share, '#share-privacy-section', 'full');
+    await choosePrivacyIn(share, '#share-privacy-section', privacy);
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         share.getByRole('button', { name: 'Create file to send' }).click(),
@@ -75,28 +75,20 @@ async function openAsRecipient(browser: Browser, sharedPath: string): Promise<Pa
     return uncle;
 }
 
-/** Recipient: collaboration bar → "Send the file back" → share dialog (scope picked). */
+/** Recipient: collaboration bar → "Send the file back" → the form "Send back" (spec 179 §1), a tile picked. */
 async function openSendBack(uncle: Page, scope: 'whole' | 'changes'): Promise<void> {
     await uncle.locator('#collab-bar .collab-send').click();
     const share = uncle.locator('#share-modal');
     await expect(share).toBeVisible();
+    await expect(share.locator('h2')).toHaveText('Send back: Milan');
     await share.locator('#share-sender-name').fill('Strejda');
-    if (scope === 'changes') {
-        await expect.poll(() => uncle.evaluate(() =>
-            document.getElementById('share-scope-changes')?.style.display !== 'none')).toBe(true);
-        // Set the value directly — selectOption on a just-revealed <option> is flaky.
-        await uncle.evaluate(() => {
-            const s = document.getElementById('share-scope') as HTMLSelectElement;
-            s.value = 'changes';
-            s.dispatchEvent(new Event('change'));
-        });
-        // A change file carries no password and no choice of protection: it keeps the original share's (spec 151 §3).
-        await expect(share.locator('#share-privacy-section input[type="radio"]')).toHaveCount(0);
-        await expect(share.locator('#share-privacy-section .pv-line')).toContainText('same protection as the original share');
-        await expect(share.locator('#share-password')).toBeHidden();
-    } else {
-        await choosePrivacyIn(share, '#share-privacy-section', 'full');
-    }
+    // No choice of protection: the file keeps the original share's (spec 179 K1.1).
+    await expect(share.locator('#share-privacy-section input[type="radio"]')).toHaveCount(0);
+    await expect(share.locator('#share-scope')).toBeHidden();
+    await chooseSendBack(share, scope);
+    // A change file carries no password; the whole tree may have one.
+    if (scope === 'changes') await expect(share.locator('#share-password')).toBeHidden();
+    else await expect(share.locator('#share-password')).toBeVisible();
 }
 
 function persons(page: Page): Promise<PersonLite[]> {
@@ -109,15 +101,16 @@ test('change packet with edits on both sides: preview names the fields, Accept k
     // ---- RECIPIENT ----
     const uncle = await openAsRecipient(browser, sharedPath);
 
-    // Nothing changed yet: "only changes" makes no file, just says so.
-    let uncleDownloads = 0;
-    uncle.on('download', () => { uncleDownloads++; });
-    await openSendBack(uncle, 'changes');
-    await uncle.locator('#share-modal').getByRole('button', { name: 'Create file to send' }).click();
-    await expect(uncle.locator('#share-modal')).toBeHidden();
-    await expect(uncle.locator('.toast', { hasText: 'Nothing has changed since the last share' })).toBeVisible();
-    expect(uncleDownloads).toBe(0);
-    await uncle.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
+    // Nothing changed yet: "Only the changes" says so, its button stays off (spec 179 §1).
+    await uncle.locator('#collab-bar .collab-send').click();
+    const backDialog = uncle.locator('#share-modal');
+    await expect(backDialog.locator('.modal-description')).toHaveText('Nothing has changed since it arrived.');
+    await expect(backDialog.locator('[data-back-scope="changes"] .merge-s1-scope-desc')).toHaveText('Nothing has changed since it arrived.');
+    await expect(backDialog.locator('[data-back-scope="changes"] input')).toBeChecked();
+    await expect(backDialog.locator('#share-submit')).toBeDisabled();
+    await expect(backDialog.locator('#share-submit')).toHaveText('Save the file with the changes');
+    await backDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(backDialog).toBeHidden();
 
     // Hide the bar: a badge stays; the badge brings the bar back.
     await uncle.locator('#collab-bar .collab-hide').click();
@@ -138,9 +131,11 @@ test('change packet with edits on both sides: preview names the fields, Accept k
     await uncle.evaluate(() => window.Strom.UI.dismissUndoToast?.());
 
     await openSendBack(uncle, 'changes');
+    // One sentence: what goes and how big it is (spec 179 §1).
+    await expect(uncle.locator('#share-modal .modal-description')).toContainText(/^Sends .*1 new person.*\(\d+\u00a0kB\)\. The file is added to the tree the share came from\.$/);
     const [packet] = await Promise.all([
         uncle.waitForEvent('download'),
-        uncle.locator('#share-modal').getByRole('button', { name: 'Create file to send' }).click(),
+        uncle.locator('#share-modal').getByRole('button', { name: 'Save the file with the changes' }).click(),
     ]);
     expect(packet.suggestedFilename()).toMatch(/\.strom-changes\.json$/);
     const packetPath = testInfo.outputPath('reply.strom-changes.json');
@@ -275,11 +270,13 @@ test('a returned file opened as the app offers the merge and leaves view mode in
 });
 
 test('179: a living person the recipient added goes whole in a file sent back under Initials, the share\'s living protected', async ({ page, browser }, testInfo) => {
-    const sharedPath = await shareOwnerTree(page, testInfo);
+    // The share protects the living (Initials): the whole tree sent back keeps that protection (spec 179 K1.1).
+    const sharedPath = await shareOwnerTree(page, testInfo, 'initials');
     const uncle = await openAsRecipient(browser, sharedPath);
     await uncle.evaluate(() => {
         const DM = window.Strom.DataManager;
-        const petr = Object.values(DM.getData().persons).find(p => p.firstName === 'Petr')!;
+        // Petr (the child) arrives protected: "P.".
+        const petr = Object.values(DM.getData().persons).find(p => p.parentIds.length > 0)!;
         DM.updatePerson(petr.id, { birthDate: '1980-02-03' });
         const anna = DM.createPerson({ firstName: 'Anna', lastName: 'Odesilatel', gender: 'female', birthDate: '2015-03-01', birthPlace: 'Brno' } as never);
         DM.addParentChild(petr.id, anna.id);
@@ -289,7 +286,9 @@ test('179: a living person the recipient added goes whole in a file sent back un
     const share = uncle.locator('#share-modal');
     await expect(share).toBeVisible();
     await share.locator('#share-sender-name').fill('Strejda');
-    await choosePrivacyIn(share, '#share-privacy-section', 'initials');
+    await chooseSendBack(share, 'whole');
+    // No choice of protection, the share's line instead.
+    await expect(share.locator('#share-back-keep')).toContainText('Protected living people stay protected as in the file that arrived');
     const [download] = await Promise.all([
         uncle.waitForEvent('download'),
         share.getByRole('button', { name: 'Create file to send' }).click(),

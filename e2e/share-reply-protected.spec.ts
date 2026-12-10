@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo, Locator } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, mergeCount, mergeSetScope, mergeWrite, mergeDone, mergeToStep5 } from './helpers.js';
+import { openApp, seedTree, waitForPersist, choosePrivacyIn, chooseSendBack, mergeCompare, mergeCount, mergeSetScope, mergeWrite, mergeDone, mergeToStep5 } from './helpers.js';
 
 /**
  * "Send to family" there and back with the living protected (Initials, the
@@ -44,18 +44,36 @@ async function openFileAsApp(page: Page, filePath: string): Promise<void> {
     await page.unroute('**/strom.html');
 }
 
-/** Share dialog → Create file to send; the file's path. */
+/**
+ * Share dialog → Create file to send; the file's path. A relative's "Send
+ * back" (spec 179 §1) picks its tile and keeps the share's protection;
+ * `privacy: 'full'` there is the whole file a relative on an older app (3.37)
+ * could make with Full chosen.
+ */
 async function createShareFile(page: Page, testInfo: TestInfo, file: string, opts: { privacy?: 'full'; scope?: 'changes' } = {}): Promise<string> {
     const share = page.locator('#share-modal');
     await expect(share).toBeVisible();
     await share.locator('#share-sender-name').fill(opts.scope || opts.privacy ? 'Bratranec' : 'Radim');
-    if (opts.scope === 'changes') {
-        await expect.poll(() => page.evaluate(() => document.getElementById('share-scope-changes')?.style.display !== 'none')).toBe(true);
-        await page.evaluate(() => {
-            const s = document.getElementById('share-scope') as HTMLSelectElement;
-            s.value = 'changes';
-            s.dispatchEvent(new Event('change'));
-        });
+    const back = await share.locator('#share-back-scope').isVisible();
+    if (back && opts.privacy === 'full') {
+        await share.getByRole('button', { name: 'Cancel' }).click();
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            page.evaluate(() => {
+                const S = window.Strom;
+                const treeId = S.TreeManager.getActiveTreeId()!;
+                const replyToExportId = S.TreeManager.getTreeMetadata(treeId)!.receivedExportId!;
+                return S.AppExporter.exportApp(treeId, null, 'full', false, { shared: true, senderName: 'Bratranec', replyToExportId });
+            }),
+        ]);
+        const path = testInfo.outputPath(file);
+        await download.saveAs(path);
+        return path;
+    }
+    if (back) {
+        // No choice of protection: the share's (spec 179 K1.1).
+        await expect(share.locator('#share-privacy-section input[type="radio"]')).toHaveCount(0);
+        await chooseSendBack(share, opts.scope === 'changes' ? 'changes' : 'whole');
     } else if (opts.privacy) {
         await choosePrivacyIn(share, '#share-privacy-section', opts.privacy);
     } else {
@@ -64,7 +82,7 @@ async function createShareFile(page: Page, testInfo: TestInfo, file: string, opt
     }
     const [download] = await Promise.all([
         page.waitForEvent('download'),
-        share.getByRole('button', { name: 'Create file to send' }).click(),
+        share.locator('#share-submit').click(),
     ]);
     const path = testInfo.outputPath(file);
     await download.saveAs(path);
@@ -85,8 +103,8 @@ async function ownerSharesTwice(page: Page, testInfo: TestInfo): Promise<string>
 
 /**
  * Relative: opens share A, adds Otakar's sister Jaroslava, edits the protected
- * Radim (birth place, note), and sends back the whole file (full data) and
- * the change packet. Returns both paths.
+ * Radim (birth place, note), and sends back the whole file (full data, as an
+ * older app could) and the change packet. Returns both paths.
  */
 async function relativeAnswers(browser: Browser, sharedPath: string, testInfo: TestInfo): Promise<{ whole: string; packet: string }> {
     const ctx = await browser.newContext();

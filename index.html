@@ -17904,6 +17904,12 @@
         .sh-warn[hidden], #share-photos-section[hidden] { display: none; }
         .sh-warn .warning-icon { margin-right: 4px; }
         .sh-warn .link-button { font-size: 12.5px; padding: 0; margin-left: 8px; }
+        /* A relative's "Send back" (spec 179 §1): the sentence of what goes in the text colour, the two tiles of the
+           merge guide (.merge-s1-scope, 44 px on touch there) with their lines wrapped whole. */
+        #share-modal.is-back .modal-description { color: var(--text); }
+        #share-modal.is-back .modal-description b { font-weight: 600; }
+        #share-back-scope .merge-s1-scope-desc { white-space: normal; overflow: visible; }
+        #share-back-scope[hidden], #share-scope-group[hidden] { display: none; }
         /* A phone (and one held sideways): the three cells share the row; a label too long wraps in its cell. */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .sh-seg.sel-seg { display: flex; width: 100%; }
@@ -43983,7 +43989,9 @@
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeShareDialog()">&times;</button>
             </div>
             <p class="modal-description" data-i18n="share.dialogIntro"></p>
-            <div class="form-group">
+            <!-- A relative's "Send back" (spec 179 §1): What to send as two tiles; the select's group hidden -->
+            <div class="form-group" id="share-back-scope" hidden></div>
+            <div class="form-group" id="share-scope-group">
                 <!-- Earlier shares (spec 179 K3.1): the link only when the tree has named shares -->
                 <div class="sh-row">
                     <label for="share-scope" data-i18n="share.scopeLabel"></label>

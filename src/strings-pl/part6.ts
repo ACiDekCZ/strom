@@ -1221,6 +1221,19 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         packetPhotos: (n: number, small: boolean) => `Tylko nowe i zmienione zdjęcia: ${nPl(n, 'zdjęcie', 'zdjęcia', 'zdjęć')}, ${small ? 'zmniejszone' : 'w pełnym rozmiarze'}.`,
         packetPhotosNone: 'Brak nowych i zmienionych zdjęć.',
         packetPhotosOff: 'Nowe i zmienione zdjęcia nie trafią do pliku.',
+        backTitle: (s: string) => `Odeślij: ${s}`,
+        backSummary: (n: number, m: number, f: number, size: string) => `Plik zawiera <b>${joinAndPl([
+            n ? nPl(n, 'nowa osoba', 'nowe osoby', 'nowych osób') : '', m ? nPl(m, 'zmieniona osoba', 'zmienione osoby', 'zmienionych osób') : '', f ? nPl(f, 'zdjęcie', 'zdjęcia', 'zdjęć') : '',
+        ].filter(Boolean)) || 'zmiany innych danych'} (${size})</b>. Zostanie dodany do drzewa, z którego przyszło udostępnienie.`,
+        backWholeSummary: (size: string | null) => `Całe drzewo pójdzie jako jeden plik${size ? `, <b>około ${size}</b>` : ''}. Otworzy się także w starszej aplikacji; odesłany plik zostanie dodany do drzewa przez kreator scalania.`,
+        backChanges: 'Tylko zmiany',
+        backChangesSize: (size: string) => `Od otrzymania: ${size}`,
+        backWhole: (size: string | null) => size ? `Całe drzewo (około ${size})` : 'Całe drzewo',
+        backWholeWhy: 'Tylko gdy zmian nie da się wysłać, np. dla starszej aplikacji po drugiej stronie.',
+        backKeep: 'Chronione żyjące osoby pozostają chronione jak w otrzymanym pliku; osoby dodane tutaj idą w całości.',
+        backNothing: 'Od otrzymania nic się nie zmieniło.',
+        backCounting: 'Trwa liczenie zmian…',
+        backSave: 'Zapisz plik ze zmianami',
         unknownSender: 'Ktoś z rodziny'
     },
 
@@ -1228,8 +1241,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
     shareDiff: {
         scopeChanges: 'Tylko zmiany od ostatniego udostępnienia',
         changesHint: 'Wysyła tylko uzupełnienia. Plik wraca do osoby, która udostępniła drzewo.',
-        samePrivacy: (mode: string) => `Zmiany są udostępniane z tą samą ochroną co pierwotne udostępnienie: ${mode}.`,
-        privacyUnknown: (mode: string) => `Pierwotna ochrona nie jest znana (udostępnienie ze starszej wersji); użyta zostanie domyślna z Ustawień: ${mode}.`,
         packetSaved: 'Zapisano plik ze zmianami',
         noChanges: 'Od ostatniego udostępnienia nic się nie zmieniło',
         baselineMissing: 'Brak stanu bazowego dla tych zmian – lepiej poprosić o cały plik',

@@ -25,7 +25,7 @@ import {
 } from './share-baselines.js';
 import {
     applyChangePacket, buildProtectedChangePacket, isEmptyPacket, summarizeChangePacket,
-    type ChangePacket, type PacketSummary,
+    type ChangePacket, type ChangePacketMeta, type PacketSummary,
 } from './share-diff.js';
 import { protectForOutput } from './output-privacy.js';
 import { safeFileName } from './filenames.js';
@@ -235,4 +235,36 @@ export async function advanceReceivedBaseline(
     if (!packet.seq) return false;
     const privacy = await getBaselinePrivacy(baseKey);
     return saveBaseline(treeId, baseKey, applyChangePacket(base, packet), now, privacy ?? undefined, packet.seq);
+}
+
+/** The relative's change file back to the owner (relativeBackPacket). */
+export interface BackPacket {
+    packet: ChangePacket;
+    json: string;
+    size: number;
+    /** Counted against the share as it arrived (through the same protection). */
+    summary: PacketSummary;
+    /** Photos new or changed since the share the file carries. */
+    photos: number;
+    empty: boolean;
+}
+
+/**
+ * The relative's "Only the changes" (spec 179 §1, K1.1): the tree against the
+ * share's baseline with the share's protection, never one chosen here (the
+ * Settings' default is not used). A share of unknown protection (an older
+ * version): the data go as they arrived — what came protected is protected in
+ * the tree already — and the people added here go whole (K1.2). Only the new
+ * and changed photos go, as `photos` says (spec 179 §4).
+ */
+export async function relativeBackPacket(
+    base: StromData, current: StromData, privacy: PrivacyMode | null, meta: ChangePacketMeta, photos: SharePhotos,
+    year: number = new Date().getFullYear(),
+): Promise<BackPacket> {
+    const mode = privacy ?? 'full';
+    const sent = await sharePacketMedia(base, current, photos);
+    const packet = buildProtectedChangePacket(base, sent.data, mode, meta, year);
+    const json = JSON.stringify(packet, null, 2);
+    const summary = summarizeChangePacket(protectForOutput(base, mode, 'sharePacket', { year }), packet);
+    return { packet, json, size: new Blob([json]).size, summary, photos: sent.photos, empty: isEmptyPacket(packet) };
 }

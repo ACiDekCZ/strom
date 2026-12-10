@@ -8364,6 +8364,20 @@ const stringsEN = {
         packetPhotos: (n: number, small: boolean) => `Only new and changed photos: ${nEn(n, 'photo', 'photos')}, ${small ? 'smaller' : 'full size'}.`,
         packetPhotosNone: 'No new or changed photos.',
         packetPhotosOff: 'New and changed photos stay out of the file.',
+        // A relative's "Send back" (spec 179 §1); `size` keeps a no-break space, the counts are marked up.
+        backTitle: (s: string) => `Send back: ${s}`,
+        backSummary: (n: number, m: number, f: number, size: string) => `Sends <b>${joinAnd('en', [
+            n ? nEn(n, 'new person', 'new people') : '', m ? nEn(m, 'changed person', 'changed people') : '', f ? nEn(f, 'photo', 'photos') : '',
+        ]) || 'changes to other details'} (${size})</b>. The file is added to the tree the share came from.`,
+        backWholeSummary: (size: string | null) => `Sends the whole tree as one file${size ? `, <b>about ${size}</b>` : ''}. It opens in an older app too; the returned file is added to the tree through the merge guide.`,
+        backChanges: 'Only the changes',
+        backChangesSize: (size: string) => `Since it arrived: ${size}`,
+        backWhole: (size: string | null) => size ? `The whole tree (about ${size})` : 'The whole tree',
+        backWholeWhy: 'Only when the changes cannot be sent, e.g. for an older app on the other side.',
+        backKeep: 'Protected living people stay protected as in the file that arrived; people added here go in full.',
+        backNothing: 'Nothing has changed since it arrived.',
+        backCounting: 'Counting the changes…',
+        backSave: 'Save the file with the changes',
         unknownSender: 'A relative'
     },
 
@@ -8371,9 +8385,6 @@ const stringsEN = {
     shareDiff: {
         scopeChanges: 'Only the changes since the last share',
         changesHint: 'This sends only the additions made here. Send the file back to whoever shared the tree.',
-        // The protection of "Only the changes" (spec 151 §3): `mode` is the mode's label, already marked up.
-        samePrivacy: (mode: string) => `Changes are shared with the same protection as the original share: ${mode}.`,
-        privacyUnknown: (mode: string) => `The original protection is not known (a share from an older version); the default from Settings is used: ${mode}.`,
         packetSaved: 'Change file saved',
         noChanges: 'Nothing has changed since the last share',
         baselineMissing: 'The baseline for these changes is missing — ask for the whole file instead',
@@ -23326,6 +23337,19 @@ const stringsCZ: StringsType = {
         packetPhotos: (n: number, small: boolean) => `Fotky jen nové a změněné: ${nCs(n, 'fotka', 'fotky', 'fotek')}, ${small ? (n === 1 ? 'zmenšená' : 'zmenšené') : (n === 1 ? 'plná' : 'plné')}.`,
         packetPhotosNone: 'Žádné nové ani změněné fotky.',
         packetPhotosOff: 'Nové a změněné fotky do souboru nepůjdou.',
+        backTitle: (s: string) => `Poslat zpět: ${s}`,
+        backSummary: (n: number, m: number, f: number, size: string) => `Pošle se <b>${joinAnd('cs', [
+            n ? nCs(n, 'nová osoba', 'nové osoby', 'nových osob') : '', m ? nCs(m, 'upravená osoba', 'upravené osoby', 'upravených osob') : '', f ? nCs(f, 'fotka', 'fotky', 'fotek') : '',
+        ]) || 'změna dalších údajů'} (${size})</b>. Soubor se přidá ke stromu, ze kterého sdílení přišlo.`,
+        backWholeSummary: (size: string | null) => `Pošle se celý strom jako jeden soubor${size ? `, <b>asi ${size}</b>` : ''}. Otevře se i ve starší aplikaci; vrácený soubor se ke stromu přidá přes průvodce sloučením.`,
+        backChanges: 'Jen změny',
+        backChangesSize: (size: string) => `Od doručení: ${size}`,
+        backWhole: (size: string | null) => size ? `Celý strom (asi ${size})` : 'Celý strom',
+        backWholeWhy: 'Jen když se změny nedají poslat, např. pro starší aplikaci na druhé straně.',
+        backKeep: 'Chránění žijící zůstávají chránění jako v doručeném souboru; osoby přidané tady jdou celé.',
+        backNothing: 'Od doručení se nic nezměnilo.',
+        backCounting: 'Změny se počítají…',
+        backSave: 'Uložit soubor se změnami',
         unknownSender: 'Někdo z rodiny'
     },
 
@@ -23333,8 +23357,6 @@ const stringsCZ: StringsType = {
     shareDiff: {
         scopeChanges: 'Jen změny od posledního sdílení',
         changesHint: 'Pošle jen doplnění. Soubor patří zpět tomu, kdo strom sdílel.',
-        samePrivacy: (mode: string) => `Změny se sdílejí se stejnou ochranou jako původní sdílení: ${mode}.`,
-        privacyUnknown: (mode: string) => `Původní ochrana není známá (sdílení ze starší verze), použije se výchozí z Nastavení: ${mode}.`,
         packetSaved: 'Soubor se změnami uložen',
         noChanges: 'Od posledního sdílení se nic nezměnilo',
         baselineMissing: 'Chybí baseline pro tyto změny — je lepší vyžádat si celý soubor',
@@ -37980,6 +38002,19 @@ const stringsDE: StringsType = {
         packetPhotos: (n: number, small: boolean) => `Nur neue und geänderte Fotos: ${nDe(n, 'Foto', 'Fotos')}, ${small ? 'verkleinert' : 'in voller Größe'}.`,
         packetPhotosNone: 'Keine neuen oder geänderten Fotos.',
         packetPhotosOff: 'Neue und geänderte Fotos kommen nicht in die Datei.',
+        backTitle: (s: string) => `Zurücksenden: ${s}`,
+        backSummary: (n: number, m: number, f: number, size: string) => `Die Datei enthält <b>${joinAnd('de', [
+            n ? nDe(n, 'neue Person', 'neue Personen') : '', m ? nDe(m, 'geänderte Person', 'geänderte Personen') : '', f ? nDe(f, 'Foto', 'Fotos') : '',
+        ]) || 'Änderungen weiterer Angaben'} (${size})</b> und kommt in den Stammbaum, aus dem die Freigabe stammt.`,
+        backWholeSummary: (size: string | null) => `Der ganze Stammbaum geht als eine Datei${size ? `, <b>etwa ${size}</b>` : ''}. Die Datei öffnet sich auch in einer älteren App; die zurückgesendete Datei kommt über den Zusammenführungs-Assistenten in den Stammbaum.`,
+        backChanges: 'Nur die Änderungen',
+        backChangesSize: (size: string) => `Seit dem Eingang: ${size}`,
+        backWhole: (size: string | null) => size ? `Der ganze Stammbaum (etwa ${size})` : 'Der ganze Stammbaum',
+        backWholeWhy: 'Nur wenn sich die Änderungen nicht senden lassen, z. B. für eine ältere App auf der anderen Seite.',
+        backKeep: 'Geschützte lebende Personen bleiben geschützt wie in der erhaltenen Datei; hier hinzugefügte Personen gehen vollständig mit.',
+        backNothing: 'Seit dem Eingang hat sich nichts geändert.',
+        backCounting: 'Die Änderungen werden ermittelt…',
+        backSave: 'Datei mit den Änderungen speichern',
         unknownSender: 'Ein Familienmitglied'
     },
 
@@ -37987,8 +38022,6 @@ const stringsDE: StringsType = {
     shareDiff: {
         scopeChanges: 'Nur die Änderungen seit dem letzten Teilen',
         changesHint: 'Dies sendet nur die eigenen Ergänzungen. Die Datei an die Person zurückschicken, die den Stammbaum geteilt hat.',
-        samePrivacy: (mode: string) => `Änderungen werden mit demselben Schutz wie die ursprüngliche Freigabe geteilt: ${mode}.`,
-        privacyUnknown: (mode: string) => `Der ursprüngliche Schutz ist nicht bekannt (Freigabe aus einer älteren Version); es gilt der Standard aus den Einstellungen: ${mode}.`,
         packetSaved: 'Änderungsdatei gespeichert',
         noChanges: 'Seit dem letzten Teilen hat sich nichts geändert',
         baselineMissing: 'Die Ausgangsbasis für diese Änderungen fehlt — stattdessen um die ganze Datei bitten',

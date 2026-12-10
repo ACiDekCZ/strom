@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, createFirstPerson, addRelation, waitForPersist, choosePrivacyIn } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, waitForPersist, choosePrivacyIn, chooseSendBack } from './helpers.js';
 
 /**
  * Spec 179 K3.1, the owner's side of the share dialog: a share kept under the
@@ -163,7 +163,7 @@ test('179 K3.1: a share kept under its recipient, only the changes for it in thr
     await expect(back.locator('#share-recipient-group')).toBeHidden();
     await expect(back.locator('#share-earlier-toggle')).toBeHidden();
     await back.locator('#share-sender-name').fill('Strejda');
-    await choosePrivacyIn(back, '#share-privacy-section', 'full');
+    await chooseSendBack(back, 'whole');
     const [replyDownload] = await Promise.all([
         uncle.waitForEvent('download'),
         back.getByRole('button', { name: 'Create file to send' }).click(),

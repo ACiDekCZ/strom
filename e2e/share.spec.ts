@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { pathToFileURL } from 'url';
-import { openApp, createFirstPerson, card, addRelation, mergeCompare, mergeGroup, choosePrivacyIn } from './helpers.js';
+import { openApp, createFirstPerson, card, addRelation, mergeCompare, mergeGroup, choosePrivacyIn, chooseSendBack } from './helpers.js';
 
 /**
  * Collaboration round-trip ("send to a relative"):
@@ -52,7 +52,7 @@ test('share round-trip: welcome, collaboration bar, reply merge offer', { tag: '
     const uncleShare = uncle.locator('#share-modal');
     await expect(uncleShare).toBeVisible();
     await uncleShare.locator('#share-sender-name').fill('Strejda');
-    await choosePrivacyIn(uncleShare, '#share-privacy-section', 'full');
+    await chooseSendBack(uncleShare, 'whole');
     const [reply] = await Promise.all([
         uncle.waitForEvent('download'),
         uncleShare.getByRole('button', { name: 'Create file to send' }).click(),

@@ -453,6 +453,19 @@ export async function choosePrivacyIn(
     if (await radio.count() > 0) await radio.check();
 }
 
+/**
+ * A relative's "Send back" (spec 179 §1): choose the tile "Only the changes"
+ * or "The whole tree" in the share dialog; for the changes, wait until they
+ * are counted (the button on). The protection is the share's, not chosen.
+ */
+export async function chooseSendBack(root: Locator, as: 'changes' | 'whole'): Promise<void> {
+    const tile = root.locator(`#share-back-scope [data-back-scope="${as}"]`);
+    await expect(tile).toBeVisible();
+    await tile.click();
+    await expect(tile.locator('input')).toBeChecked();
+    if (as === 'changes') await expect(root.locator('#share-submit')).toBeEnabled();
+}
+
 export async function exportTreeJson(
     page: Page,
     privacy: 'full' | 'initials' | 'minimal' | 'anonymous' = 'full'

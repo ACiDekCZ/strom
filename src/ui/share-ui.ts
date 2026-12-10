@@ -21,7 +21,7 @@ import { formatFlexDate } from '../dates.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
 import { EmbeddedDataEnvelope, HouseId, PersonId, SharePhotos, ShareRecord, StromData, TreeId } from '../types.js';
-import type { OwnerChangeResult, ShareChoice } from '../share-owner.js';
+import type { BackPacket, OwnerChangeResult, ShareChoice } from '../share-owner.js';
 import type { PacketSummary } from '../share-diff.js';
 import { formatTreeSize } from '../format.js';
 import { uiModule } from './module.js';
@@ -32,6 +32,7 @@ import { confirmMemoryForOutput } from './memory-limit-ui.js';
 import { expandedData } from '../image-expand.js';
 import { holdLeave } from './busy-leave.js';
 import { autoGrowAll } from './autogrow.js';
+import { helpMark } from './help-mark.js';
 import { safeFileName } from '../filenames.js';
 import { scopedExportData } from '../subtree.js';
 import { SHARE_SIZE_WARN_BYTES, shareSizeSentence, shareSizeText, shareSizeWarns, type ShareSizeEstimate } from '../share-photos.js';
@@ -122,6 +123,21 @@ export const shareUiMethods = uiModule({
     /** The size line's count under way (a newer one stops it) and its wait. */
     shareSizeAbort: null as AbortController | null,
     shareSizeTimer: null as ReturnType<typeof setTimeout> | null,
+    /**
+     * A relative's "Send back" (spec 179 §1): the tree has the share's baseline,
+     * the dialog is two tiles (Only the changes, The whole tree), no choice of
+     * protection. Set at the opening of a reply until the baseline is looked at.
+     */
+    shareBackMode: false,
+    /** The share's protection (the baseline's); null: not known or no baseline. */
+    shareBackPrivacy: null as PrivacyMode | null,
+    /** The change file worked out at the opening (null while counting, or none). */
+    shareBackPacket: null as BackPacket | null,
+    /** The newest count of the change file (a later one wins). */
+    shareBackToken: 0,
+    /** What the whole tree would weigh (the tile's "about …"); null while counting. */
+    shareBackWholeBytes: null as number | null,
+    shareBackWholeAbort: null as AbortController | null,
 
     // ==================== SHARE DIALOG ====================
 
@@ -161,7 +177,16 @@ export const shareUiMethods = uiModule({
             const own = this.sharePersonScope;
             personOpt.textContent = !own ? '' : own.kind === 'list' ? strings.exportMenu.listShare(own.name) : strings.exportMenu.personShare(own.name);
         }
-        if (scope) scope.value = this.sharePersonScope ? 'person' : scoped?.kind === 'view' ? 'branch' : 'whole';
+        if (scope) scope.value = this.sharePersonScope ? 'person' : scoped?.kind === 'view' ? 'branch' : replyToExportId ? 'changes' : 'whole';
+        // A reply (spec 179 §1): the form "Send back" until the baseline is looked at (refreshShareScopeOption).
+        this.shareBackMode = !!replyToExportId;
+        this.shareBackPrivacy = null;
+        this.shareBackPacket = null;
+        this.shareBackToken++;
+        this.shareBackWholeBytes = null;
+        this.shareBackWholeAbort?.abort();
+        this.shareBackWholeAbort = null;
+        this.renderShareBack();
         // Reveal "send only changes" only when a baseline exists for this tree.
         void this.refreshShareScopeOption();
         this.onShareScopeChange();
@@ -187,6 +212,19 @@ export const shareUiMethods = uiModule({
         }
         opt.style.display = show ? '' : 'none';
         this.shareChangesPrivacy = privacy;
+        if (this.shareReplyToExportId && meta?.receivedExportId === this.shareReplyToExportId) {
+            // Send back (spec 179 §1): with the baseline the two tiles; without it only the whole tree.
+            this.shareBackMode = show;
+            this.shareBackPrivacy = privacy;
+            const select = document.getElementById('share-scope') as HTMLSelectElement | null;
+            if (select && !show) select.value = 'whole';
+            this.renderShareBack();
+            if (show) {
+                this.computeShareBackPacket();
+                this.estimateShareBackWhole();
+            }
+            this.onShareScopeChange();
+        }
         if ((document.getElementById('share-scope') as HTMLSelectElement | null)?.value === 'changes') this.renderSharePrivacyBlock();
         // The tree's named shares (spec 179 K3.1); not offered when a relative sends the tree back.
         const { listShareChoices } = await import('../share-owner.js');
@@ -349,6 +387,12 @@ export const shareUiMethods = uiModule({
             if (html !== null) sum.innerHTML = html;
             else sum.textContent = text ?? '';
         };
+        if (this.shareReplyToExportId) {
+            // Send back (spec 179 §1): the sentence at the top says it; without the baseline only the whole tree goes.
+            if (this.shareBackMode) { show(null); this.renderShareBackTexts(); }
+            else { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } show(null, strings.shareDiff.baselineMissing); }
+            return;
+        }
         if (btn) btn.disabled = false;
         if (scope.startsWith(OWNER_CHANGES)) {
             const exportId = scope.slice(OWNER_CHANGES.length);
@@ -411,33 +455,35 @@ export const shareUiMethods = uiModule({
 
     /**
      * The block "Protecting living people" of the share dialog (spec 151 §3):
-     * the Settings' default (or the mode chosen by hand); "Only the changes"
-     * chooses nothing — its line says the original share's protection, or
-     * that it is not known and the Settings' default is used.
+     * the Settings' default (or the mode chosen by hand). A reply ("Send
+     * back") and "Only the changes" choose nothing (spec 179 §1): one line
+     * that the share's protection stays and the people added here go whole.
      */
     renderSharePrivacyBlock(): void {
         const host = document.getElementById('share-privacy-section');
         if (!host) return;
         const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value || 'whole';
+        if (this.shareReplyToExportId || scope === 'changes') {
+            // Send back (spec 179 §1, K1.1) and "Only the changes" of a tree from a share: no choice of protection,
+            // the share's stays. One line when the share protected the living (or its protection is not known),
+            // none without the baseline.
+            host.replaceChildren();
+            const privacy = this.shareReplyToExportId ? this.shareBackPrivacy : this.shareChangesPrivacy;
+            if ((this.shareBackMode || scope === 'changes') && privacy !== 'full') {
+                const line = document.createElement('p');
+                line.className = 'pv-line';
+                line.id = 'share-back-keep';
+                line.append(strings.share.backKeep, ' ', helpMark('privacy'));
+                host.append(line);
+            }
+            return;
+        }
         const owned = scope.startsWith(OWNER_CHANGES) ? this.shareChoices.find(c => OWNER_CHANGES + c.exportId === scope) : undefined;
         if (owned) {
             // "Only the changes for …" (spec 179 K3.1): the share's protection, not chosen again.
             const line = strings.share.samePrivacyAs(esc(shareDateText(Date.parse(owned.createdAt))), `<b>${esc(privacyModeLabel(owned.privacy))}</b>`);
             host.innerHTML = privacyBlockHtml({
                 name: 'share-privacy', mode: owned.privacy, origin: null, heading: 'field',
-                living: this.shareLivingCount('whole'), noCount: true, line,
-            });
-            bindPrivacyBlock(host, () => {});
-            return;
-        }
-        if (scope === 'changes') {
-            const known = this.shareChangesPrivacy;
-            const label = `<b>${esc(privacyModeLabel(known ?? SettingsManager.getOutputPrivacy()))}</b>`;
-            const line = known ? strings.shareDiff.samePrivacy(label) : strings.shareDiff.privacyUnknown(label);
-            // The packet's people are known only when it is made: no count line, and the block says "no living
-            // people" only for a tree without any (spec 151 P2.5).
-            host.innerHTML = privacyBlockHtml({
-                name: 'share-privacy', mode: known ?? SettingsManager.getOutputPrivacy(), origin: null, heading: 'field',
                 living: this.shareLivingCount('whole'), noCount: true, line,
             });
             bindPrivacyBlock(host, () => {});
@@ -467,16 +513,195 @@ export const shareUiMethods = uiModule({
         if (recipient) recipient.hidden = isChanges || owner || !!this.shareReplyToExportId;
         const submit = document.getElementById('share-submit');
         if (submit) {
-            const key = owner ? 'saveChanges' : 'createFile';
+            const key = owner ? 'saveChanges' : this.shareBackMode && isChanges ? 'backSave' : 'createFile';
             submit.dataset.i18n = `share.${key}`;
             submit.textContent = strings.share[key];
         }
         this.renderSharePrivacyBlock();
         // One narration line explaining where the change file should go.
         const hint = document.getElementById('share-changes-hint') as HTMLElement | null;
-        if (hint) hint.style.display = isChanges ? '' : 'none';
+        if (hint) hint.style.display = isChanges && !this.shareBackMode ? '' : 'none';
+        this.markShareBackScope();
         void this.renderShareScopeSum();
         this.updateShareSize();
+    },
+
+    // ==================== SEND BACK (spec 179 §1) ====================
+
+    /**
+     * The share dialog's form for a reply (spec 179 §1): "Send back: {sender}",
+     * the sentence of what goes, "What to send" as two tiles (the select
+     * hidden, its value set from them), the photos under them. Outside a
+     * reply the dialog as for a new share; a reply without the baseline offers
+     * the whole tree alone.
+     */
+    renderShareBack(): void {
+        const modal = document.getElementById('share-modal');
+        if (!modal) return;
+        const back = this.shareBackMode;
+        const reply = !!this.shareReplyToExportId;
+        const s = strings.share;
+        modal.classList.toggle('is-back', back);
+        const title = modal.querySelector<HTMLElement>('.modal-header h2');
+        if (title) {
+            if (reply) {
+                const treeId = TreeManager.getActiveTreeId();
+                const sender = (treeId ? TreeManager.getTreeMetadata(treeId)?.receivedFrom?.trim() : '') || s.unknownSender;
+                title.removeAttribute('data-i18n');
+                title.textContent = s.backTitle(sender);
+            } else {
+                title.dataset.i18n = 'share.dialogTitle';
+                title.textContent = s.dialogTitle;
+            }
+        }
+        const desc = modal.querySelector<HTMLElement>('.modal-description');
+        if (desc && !back) {
+            desc.dataset.i18n = 'share.dialogIntro';
+            desc.textContent = s.dialogIntro;
+        } else desc?.removeAttribute('data-i18n');
+        // A reply without the baseline: the whole tree only (no branch, no person's tree).
+        const branch = modal.querySelector<HTMLOptionElement>('#share-scope option[value="branch"]');
+        if (branch) { branch.hidden = reply; branch.disabled = reply; }
+        const group = document.getElementById('share-scope-group');
+        if (group) group.hidden = back;
+        const host = document.getElementById('share-back-scope');
+        if (host) {
+            host.hidden = !back;
+            if (back && !host.firstChild) {
+                const tile = (v: 'changes' | 'whole') => `<label class="sel-opt merge-s1-scope" data-sel-form="tile" data-back-scope="${v}">`
+                    + `<input type="radio" name="share-back-scope" value="${v}">`
+                    + '<span class="merge-s1-scope-text"><span class="merge-s1-scope-title"></span><span class="merge-s1-scope-desc"></span></span></label>';
+                host.innerHTML = `<label id="share-back-scope-h">${esc(s.scopeLabel)}</label>`
+                    + `<div class="merge-s1-scopes" role="radiogroup" aria-labelledby="share-back-scope-h">${tile('changes')}${tile('whole')}</div>`;
+                host.addEventListener('change', (e) => {
+                    const v = (e.target as HTMLInputElement).value;
+                    const select = document.getElementById('share-scope') as HTMLSelectElement | null;
+                    if (!select || (v !== 'changes' && v !== 'whole')) return;
+                    select.value = v;
+                    this.onShareScopeChange();
+                });
+            }
+        }
+        // The photos under "What to send" (the whole tree's file), elsewhere before the password.
+        const photos = document.getElementById('share-photos-section');
+        const pwd = document.getElementById('share-password')?.closest('.form-group');
+        if (photos && host && pwd) {
+            if (back) { if (host.nextElementSibling !== photos) host.after(photos); }
+            else if (pwd.previousElementSibling !== photos) pwd.before(photos);
+        }
+        this.markShareBackScope();
+    },
+
+    /** The tile of the select's value chosen. */
+    markShareBackScope(): void {
+        if (!this.shareBackMode) return;
+        const v = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value;
+        document.querySelectorAll<HTMLInputElement>('#share-back-scope input[name="share-back-scope"]').forEach(i => { i.checked = i.value === v; });
+    },
+
+    /**
+     * The sentence at the top, the tiles' lines and the button of "Send
+     * back" (spec 179 §1): the change file's counts and size, "Nothing has
+     * changed" (the button off), "Counting the changes…" (the button busy), or
+     * the whole tree's size.
+     */
+    renderShareBackTexts(): void {
+        if (!this.shareBackMode) return;
+        const s = strings.share;
+        const desc = document.querySelector<HTMLElement>('#share-modal .modal-description');
+        const btn = document.getElementById('share-submit') as HTMLButtonElement | null;
+        const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value;
+        const bp = this.shareBackPacket;
+        const counting = !bp;
+        const whole = this.shareBackWholeBytes === null ? null : esc(shareSizeText(this.shareBackWholeBytes));
+        const changesLine = counting ? s.backCounting : bp.empty ? s.backNothing : s.backChangesSize(shareSizeText(bp.size));
+        const host = document.getElementById('share-back-scope');
+        const tileText = (v: string, title: string, line: string) => {
+            const tile = host?.querySelector(`[data-back-scope="${v}"]`);
+            const t = tile?.querySelector('.merge-s1-scope-title');
+            const d = tile?.querySelector('.merge-s1-scope-desc');
+            if (t) t.textContent = title;
+            if (d) d.textContent = line;
+        };
+        tileText('changes', s.backChanges, changesLine);
+        tileText('whole', s.backWhole(this.shareBackWholeBytes === null ? null : shareSizeText(this.shareBackWholeBytes)), s.backWholeWhy);
+        if (scope === 'whole') {
+            if (desc) desc.innerHTML = s.backWholeSummary(whole);
+            if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+            return;
+        }
+        if (desc) {
+            if (counting || bp.empty) desc.textContent = changesLine;
+            else desc.innerHTML = s.backSummary(bp.summary.newPersons.length, bp.summary.modifiedPersons.length, bp.photos, esc(shareSizeText(bp.size)));
+        }
+        if (btn) {
+            btn.disabled = counting || bp.empty;
+            if (counting) btn.setAttribute('aria-busy', 'true');
+            else btn.removeAttribute('aria-busy');
+        }
+    },
+
+    /** Work out the change file of "Send back" after the dialog is up (the photos as chosen). */
+    computeShareBackPacket(): void {
+        const token = ++this.shareBackToken;
+        this.shareBackPacket = null;
+        this.renderShareBackTexts();
+        const treeId = TreeManager.getActiveTreeId();
+        if (!treeId) return;
+        setTimeout(() => {
+            if (token !== this.shareBackToken) return;
+            void this.buildBackPacket(treeId).then((bp) => {
+                if (token !== this.shareBackToken || !this.shareBackMode) return;
+                if (!bp) {
+                    // The baseline went meanwhile: only the whole tree.
+                    this.shareBackMode = false;
+                    const select = document.getElementById('share-scope') as HTMLSelectElement | null;
+                    if (select) select.value = 'whole';
+                    this.renderShareBack();
+                    this.onShareScopeChange();
+                    return;
+                }
+                this.shareBackPacket = bp;
+                this.renderShareBackTexts();
+            }, () => {
+                if (token === this.shareBackToken) this.shareBackPacket = null;
+            });
+        }, 0);
+    },
+
+    /** What the whole tree would weigh (the tile "The whole tree (about …)"). */
+    estimateShareBackWhole(): void {
+        this.shareBackWholeAbort?.abort();
+        const abort = new AbortController();
+        this.shareBackWholeAbort = abort;
+        void this.estimateShareSize('whole', this.sharePhotos, abort.signal).then((e) => {
+            if (abort.signal.aborted) return;
+            this.shareBackWholeBytes = e.total;
+            this.renderShareBackTexts();
+        }, () => { /* stopped, or not known: the tile without a size */ });
+    },
+
+    /**
+     * The relative's change file (spec 179 §1): the tree against the share's
+     * baseline with the share's protection, the new and changed photos as
+     * chosen. null: no baseline.
+     */
+    async buildBackPacket(treeId: TreeId, senderName?: string, senderMessage?: string): Promise<BackPacket | null> {
+        const meta = TreeManager.getTreeMetadata(treeId);
+        const baseId = meta?.receivedExportId;
+        if (!baseId) return null;
+        const { loadBaseline, getBaselinePrivacy, getBaselineSeq } = await import('../share-baselines.js');
+        const base = await loadBaseline(baseId);
+        if (!base) return null;
+        const { relativeBackPacket } = await import('../share-owner.js');
+        const privacy = await getBaselinePrivacy(baseId);
+        // The owner's change file the baseline is the state after (spec 179 K3.1): the owner diffs against the same state.
+        const baseSeq = await getBaselineSeq(baseId);
+        const treeName = meta?.name;
+        return relativeBackPacket(base, await expandedData(DataManager.getData()), privacy, {
+            baseExportId: baseId, ...(senderName ? { senderName } : {}), ...(senderMessage ? { senderMessage } : {}),
+            ...(treeName ? { treeName } : {}), ...(baseSeq ? { baseSeq } : {}),
+        }, this.sharePhotos);
     },
 
     // ==================== PHOTOS AND SIZE (spec 179 §4) ====================
@@ -517,6 +742,13 @@ export const shareUiMethods = uiModule({
         const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value ?? 'whole';
         // A change file's photos change its size too (the sentence under the select).
         if (scope.startsWith(OWNER_CHANGES) || this.shareChoices.length) void this.renderShareScopeSum();
+        if (this.shareBackMode) {
+            // Send back: the change file's photos and the whole tree's size follow the choice.
+            this.computeShareBackPacket();
+            this.shareBackWholeBytes = null;
+            if (scope === 'changes') this.estimateShareBackWhole();
+            else this.renderShareBackTexts();
+        }
         this.updateShareSize();
     },
 
@@ -562,6 +794,7 @@ export const shareUiMethods = uiModule({
             void this.estimateShareSize(scope, photos, abort.signal).then((e) => {
                 if (abort.signal.aborted) return;
                 line.innerHTML = shareSizeSentence(e);
+                if (this.shareBackMode && scope === 'whole') { this.shareBackWholeBytes = e.total; this.renderShareBackTexts(); }
                 this.showShareSizeWarning(warn, e.total, photos, scope);
             }, () => {
                 // Stopped by a newer count, or the estimate failed: no line (nothing else changes).
@@ -626,6 +859,11 @@ export const shareUiMethods = uiModule({
         this.shareSizeTimer = null;
         this.shareSizeAbort?.abort();
         this.shareSizeAbort = null;
+        this.shareBackWholeAbort?.abort();
+        this.shareBackWholeAbort = null;
+        this.shareBackToken++;
+        this.shareBackMode = false;
+        this.shareBackPacket = null;
         this.shareReplyToExportId = null;
         this.sharePersonScope = null;
     },
@@ -644,7 +882,10 @@ export const shareUiMethods = uiModule({
         const password = val('share-password') || null;
         const host = document.getElementById('share-privacy-section');
         // No living people (the block is one sentence): the default stays, nothing is filtered anyway.
-        const privacyMode = (host ? privacyBlockMode(host) : null) ?? this.sharePrivacyMode;
+        // A reply (spec 179 §1, K1.1): the share's protection, never one chosen here; not known or no baseline: the
+        // data as they arrived (what came protected is protected in the tree already).
+        const privacyMode = this.shareReplyToExportId ? this.shareBackPrivacy ?? 'full'
+            : (host ? privacyBlockMode(host) : null) ?? this.sharePrivacyMode;
         const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value || 'whole';
         // "Only the changes for …" a named share (spec 179 K3.1).
         const ownerShare = scope.startsWith(OWNER_CHANGES) ? scope.slice(OWNER_CHANGES.length) : null;
@@ -845,26 +1086,18 @@ export const shareUiMethods = uiModule({
         this.updateCollabBar();
     },
 
-    /** Export a small change packet (current tree vs the shared baseline). */
+    /**
+     * Save the relative's change file (spec 179 §1): the one worked out at the
+     * opening (its signature and message as now), else made now.
+     */
     async exportChangePacket(treeId: TreeId, senderName: string, senderMessage?: string): Promise<void> {
-        const meta = TreeManager.getTreeMetadata(treeId);
-        const baseId = meta?.receivedExportId;
-        if (!baseId) return;
-        const { loadBaseline, getBaselinePrivacy, getBaselineSeq } = await import('../share-baselines.js');
-        const base = await loadBaseline(baseId);
-        if (!base) { this.showAlert(strings.shareDiff.baselineMissing, 'warning'); return; }
-
-        const { buildProtectedChangePacket, isEmptyPacket } = await import('../share-diff.js');
-        const treeName = meta?.name;
-        // The original share's protection on both sides of the diff (spec 151 §3); not known: the Settings' default.
-        const privacy = (await getBaselinePrivacy(baseId)) ?? SettingsManager.getOutputPrivacy();
-        // The owner's change file the baseline is the state after (spec 179 K3.1): the owner diffs against the same state.
-        const baseSeq = await getBaselineSeq(baseId);
-        const packet = buildProtectedChangePacket(base, await expandedData(DataManager.getData()), privacy,
-            { baseExportId: baseId, senderName, ...(senderMessage ? { senderMessage } : {}), ...(treeName ? { treeName } : {}), ...(baseSeq ? { baseSeq } : {}) });
-        if (isEmptyPacket(packet)) { this.showToast(strings.shareDiff.noChanges); return; }
-
-        const safe = safeFileName(treeName, 'strom');
+        const bp = this.shareBackPacket ?? await this.buildBackPacket(treeId);
+        if (!bp) { this.showAlert(strings.shareDiff.baselineMissing, 'warning'); return; }
+        if (bp.empty) { this.showToast(strings.shareDiff.noChanges); return; }
+        const packet = { ...bp.packet, senderName };
+        if (senderMessage) packet.senderMessage = senderMessage;
+        else delete packet.senderMessage;
+        const safe = safeFileName(TreeManager.getTreeMetadata(treeId)?.name, 'strom');
         const blob = new Blob([JSON.stringify(packet, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
