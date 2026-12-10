@@ -19433,6 +19433,10 @@
         .person-card:has(.card-signal-stack[aria-expanded="true"]) .card-tooltip {
             opacity: 0 !important; visibility: hidden !important; transition: none !important;
         }
+        /* A menu open (the card's own, a fan's, a list's): the card's bubble does not stand beside it (UX review 1210, O5). */
+        body:has(> .context-menu) .person-card .card-tooltip {
+            opacity: 0 !important; visibility: hidden !important; transition: none !important;
+        }
         /* Touch (§9 round 2): a tap on a mark opens its bubble; the areas a finger hits, none over another:
            C the badge 32 × 32 (the agent: the avatar), D 44 × 32 in the card's bottom-right corner (the
            status mark's, with the story in its tip; the story's own without a status mark), E ⇄ and the
