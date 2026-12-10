@@ -1526,7 +1526,7 @@ export const researchOverviewMethods = uiModule({
      * The scope's chip over "Awaiting action" (spec 150): "Direction: … ✕" / "Person: … ✕", pressed; a click drops it.
      * Nothing of it waits now: a quiet line under it says so.
      */
-    waitingScopeChip(scope: WaitingScope, none: boolean): HTMLElement {
+    waitingScopeChip(scope: WaitingScope, none: boolean, session?: LiveSession): HTMLElement {
         const L = strings.live;
         const box = el('div', 'research-overview__waiting-scope');
         const chip = el('button', 'research-overview__filter sel-opt research-overview__scope-chip');
@@ -1540,7 +1540,7 @@ export const researchOverviewMethods = uiModule({
         chip.appendChild(x);
         chip.setAttribute('aria-label', `${text}, ${L.waitingScopeClear}`);
         chip.title = L.waitingScopeClear;
-        chip.onclick = () => this.clearWaitingScope();
+        chip.onclick = () => this.clearWaitingScope(session);
         box.appendChild(chip);
         if (none) box.appendChild(el('p', 'research-overview__muted research-overview__scope-none', L.waitingScopeNone));
         return box;
@@ -1578,9 +1578,13 @@ export const researchOverviewMethods = uiModule({
         else this.openResearchOverview({ showWaiting: true });
     },
 
-    /** ✕ of the scope's chip: all of "Awaiting action" again. */
-    clearWaitingScope(): void {
-        const s = liveSession();
+    /**
+     * ✕ of the scope's chip: all of "Awaiting action" again, on the research
+     * it is drawn for (`session`; else the drawn one: followed, or viewed
+     * without following, as openWaitingScope sets it on either).
+     */
+    clearWaitingScope(session?: LiveSession | null): void {
+        const s = session ?? drawnSession() ?? liveSession();
         if (!s?.waitingScope) return;
         s.waitingScope = null;
         this.renderLivePanel();
@@ -1692,7 +1696,7 @@ export const researchOverviewMethods = uiModule({
             const foot = this.hypothesisAcceptFootEl(rid, 'waiting', hypoSearch);
             if (foot) host.appendChild(foot);
         };
-        if (scope) host.appendChild(this.waitingScopeChip(scope, waiting.length === 0));
+        if (scope) host.appendChild(this.waitingScopeChip(scope, waiting.length === 0, s));
         this.decideRenderStart();
         // What the last run decided at once here that left "What waits": its summary and outcomes on top (spec 174 U4 §6).
         const gone = this.decideGoneEl(s.waiting, s.researchId);

@@ -365,6 +365,11 @@ test.describe('the card\'s ! with the overview (1209)', () => {
             await ensure();
             await card(page, 'Jan').locator('.card-signal').click();
             await expectJanNarrowed(page);
+            // ✕ of the chip: the whole list again, on the research viewed without following (1210 N4).
+            await ov(page).locator('.research-overview__scope-chip').click();
+            await expect(ov(page).locator('.research-overview__scope-chip')).toHaveCount(0);
+            // Anna's growing branch (not Jan's) is back.
+            await expect(itemOf(page, 'W-B-P0002')).toBeVisible();
             // Josef's one letter (answered in the terminal): at it, its detail open, in view; the terminal not opened.
             await ensure();
             await card(page, 'Josef').locator('.card-signal').click();
@@ -430,6 +435,10 @@ test.describe('the card\'s ! with the overview (1209)', () => {
         await expect(popup.locator('.research-overview__waiting-item')).toHaveCount(JAN_ALL.length);
         // Lit there as in the main window (1209 N1), those only among `persons` too.
         await expect(popup.locator('.research-overview__waiting-item.is-person-focus')).toHaveCount(JAN_ALL.length);
+        // ✕ of the chip there: the whole list again (1210 N4).
+        await popup.locator('.research-overview__scope-chip').click();
+        await expect(popup.locator('.research-overview__scope-chip')).toHaveCount(0);
+        await expect(popup.locator('.research-overview__waiting-item[data-id="W-B-P0002"]')).toBeVisible();
         await card(page, 'Josef').locator('.card-signal').click();
         const josef = popup.locator('.research-overview__waiting-item[data-id="T0001"]');
         await expect(josef.locator('.research-overview__waiting-detail')).toBeVisible();

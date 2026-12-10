@@ -406,7 +406,7 @@ export const overviewWindowMethods = uiModule({
             case 'waiting-scope':
                 if (!s) return false;
                 if (a.args.scope) this.openWaitingScope(a.args.scope);
-                else this.clearWaitingScope();
+                else this.clearWaitingScope(s);
                 return true;
             case 'waiting-retry':
                 return !!s && this.retryWaitingRow(s, a.args.itemId);

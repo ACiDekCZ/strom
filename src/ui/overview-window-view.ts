@@ -462,7 +462,7 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         async markWaitingGroupSent(_s: LiveSession, key: string, day?: string): Promise<void> { run('waiting-group-sent', { group: key, ...(day ? { day } : {}) }); },
         // The scope of Awaiting action is the main window's (spec 150): it sets it, its next snapshot draws it here.
         openWaitingScope(scope: WaitingScope): void { run('waiting-scope', { scope }); },
-        clearWaitingScope(): void { run('waiting-scope', { scope: null }); },
+        clearWaitingScope(_s?: LiveSession | null): void { run('waiting-scope', { scope: null }); },
         // A row's own write (§7) as the main window has it: "saving", or refused with its sentence; Try again asks it.
         waitingRowNote(_s: LiveSession, id: string): RowNote | null {
             const ww = extras().waitingWrite;
