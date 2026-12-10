@@ -43,7 +43,7 @@ function tree(): StromData {
                 events: [{ id: 'e1', type: 'occupation', note: 'ferryman' } as never],
             }),
             w: person('w', 'Ysolde', 'Quennby', { gender: 'female', partnerships: ['u1' as PartnershipId], childIds: ['c' as PersonId] }),
-            c: person('c', 'Oswin', 'Quennby', { parentIds: ['a', 'w'] as PersonId[] }),
+            c: person('c', 'Tavrin', 'Quennby', { parentIds: ['a', 'w'] as PersonId[] }),
         } as unknown as StromData['persons'],
         partnerships: { u1: union('u1', 'a', 'w', { childIds: ['c' as PersonId] }) } as unknown as StromData['partnerships'],
         sources: { s1: { id: 's1', title: 'Parish register Velmorov' } } as unknown as StromData['sources'],
