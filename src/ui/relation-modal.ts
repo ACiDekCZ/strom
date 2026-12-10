@@ -953,8 +953,12 @@ export const relationModalMethods = uiModule({
         // Saved past the duplicate hint: the undo pill offers the merge too (spec 178 §10).
         if (batchOpen) this.offerDuplicateMerge('relation', newPersonId);
 
+        // The ones added before with "Add and another" are not shown on the way out: this one is (spec 178 §12).
+        addMore.added = [];
         this.closeRelationModal();
-        TreeRenderer.render();
+        // The new card shown and lit, "Show" on its undo pill (spec 178 §12).
+        if (linked) this.revealAdded([newPersonId], personId);
+        else TreeRenderer.render();
         this.refreshSearch();
 
         // If relationships panel was open, refresh it (closeRelationModal already handled stack)
@@ -1208,6 +1212,9 @@ export const relationModalMethods = uiModule({
         document.getElementById('relation-modal')?.classList.remove('active');
         // Children / siblings added with Add and another: the dialog under this one shows them (spec 178 §3).
         const addedMore = addMore.added.length > 0;
+        // Closed after "Add and another": the last one added is shown (spec 178 §3, §12).
+        const lastAdded = addMore.added[addMore.added.length - 1]?.id ?? null;
+        const anchorId = this.relationContext?.personId ?? null;
         addMore.added = [];
         addMore.kept.clear();
         twinSaved = null;
@@ -1234,6 +1241,7 @@ export const relationModalMethods = uiModule({
                 if (addedMore && parentDialog === 'relationships-modal' && this.relationshipsPanelPersonId) this.refreshRelationshipsPanel();
             }
         }
+        if (lastAdded) void this.revealNewPerson(lastAdded, anchorId, { render: false });
     },
 
     /**

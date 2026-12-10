@@ -10231,6 +10231,8 @@ const stringsEN = {
     undo: {
         undo: 'Undo',
         redo: 'Redo',
+        /** The undo pill of an addition: the people added shown again (spec 178 §12). */
+        show: 'Show',
         addPerson: (name: string) => `adding ${name}`,
         /** Add partner with its wedding and how an earlier marriage ended: one step (spec 178 §4). */
         addPartner: (name: string) => `adding partner ${name}`,
@@ -25304,6 +25306,8 @@ const stringsCZ: StringsType = {
     undo: {
         undo: 'Vrátit',
         redo: 'Znovu',
+        /** The undo pill of an addition: the people added shown again (spec 178 §12). */
+        show: 'Ukázat',
         addPerson: (name: string) => `přidání osoby ${name}`,
         addPartner: (name: string) => `přidání partnera ${name}`,
         marriageOrder: (name: string) => `Pořadí sňatků: ${name}`,
@@ -40092,6 +40096,8 @@ const stringsDE: StringsType = {
     undo: {
         undo: 'Rückgängig',
         redo: 'Wiederholen',
+        /** The undo pill of an addition: the people added shown again (spec 178 §12). */
+        show: 'Zeigen',
         addPerson: (name: string) => `${name} hinzufügen`,
         addPartner: (name: string) => `Partner ${name} hinzufügen`,
         marriageOrder: (name: string) => `Reihenfolge der Ehen: ${name}`,

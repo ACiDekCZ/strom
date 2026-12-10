@@ -228,6 +228,7 @@ import { verifyUiMethods } from './verify-ui.js';
 import { factOriginMethods } from './fact-origin-ui.js';
 import { exportGedcomMethods } from './export-gedcom-ui.js';
 import { familyWizardMethods } from './family-wizard.js';
+import { revealMethods } from './reveal.js';
 import { pwaUiMethods } from './pwa-ui.js';
 import { fileAccessMethods } from './file-access-ui.js';
 import { fileCopyMethods } from './file-copy-ui.js';
@@ -1398,6 +1399,9 @@ Object.assign(UIClass.prototype, surnameSuggestMethods);
 type FamilyWizardMethods = typeof familyWizardMethods;
 export interface UIClass extends FamilyWizardMethods {}
 Object.assign(UIClass.prototype, familyWizardMethods);
+type RevealMethods = typeof revealMethods;
+export interface UIClass extends RevealMethods {}
+Object.assign(UIClass.prototype, revealMethods);
 
 type ShareUiMethods = typeof shareUiMethods;
 export interface UIClass extends ShareUiMethods {}

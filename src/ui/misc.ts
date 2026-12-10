@@ -86,6 +86,8 @@ const SURNAME_SAMPLE = { firstName: 'Marie', lastName: 'Dvořáková', marriedSu
 
 /** A second button for the undo pill still waiting for its turn (addUndoToastAction). */
 let pendingUndoAction: { label: string; run: () => void } | null = null;
+/** "Show" for the undo pill still waiting for its turn (addUndoToastLead, spec 178 §12). */
+let pendingUndoLead: { label: string; run: () => void } | null = null;
 /** The latest undo pill's buttons that ride along (its lender's parts). */
 let undoToastParts: HTMLElement[] | null = null;
 
@@ -2045,6 +2047,7 @@ export const miscMethods = uiModule({
     showUndoToast(description: string, note?: string, ownToast = false): void {
         // An action waiting for the pill belonged to the one before (addUndoToastAction).
         pendingUndoAction = null;
+        pendingUndoLead = null;
         // A newer pill replaces the one standing at once (its "Undo" would undo the newer change);
         // over another toast to be read it waits for that toast's 3 s (round 7 §53)
         this.dismissUndoToast();
@@ -2099,9 +2102,13 @@ export const miscMethods = uiModule({
         el.appendChild(msg);
         el.appendChild(sep);
         el.appendChild(btn);
-        // Its buttons ride along together ("Undo", then a second action of addUndoToastAction).
+        // Its buttons ride along together ("Show", "Undo", then a second action of addUndoToastAction).
         const parts: HTMLElement[] = [sep, btn];
         undoToastParts = parts;
+        if (pendingUndoLead) {
+            this.putUndoToastLead(pendingUndoLead.label, pendingUndoLead.run);
+            pendingUndoLead = null;
+        }
         if (pendingUndoAction) {
             this.putUndoToastAction(el, pendingUndoAction.label, pendingUndoAction.run);
             pendingUndoAction = null;
@@ -2146,6 +2153,30 @@ export const miscMethods = uiModule({
     addUndoToastAction(label: string, run: () => void): void {
         if (this.undoToastEl) this.putUndoToastAction(this.undoToastEl, label, run);
         else pendingUndoAction = { label, run };
+    },
+
+    /**
+     * "Show" before "Undo" on the latest undo pill (spec 178 §12: the person
+     * just added shown again). It rides along with "Undo" in another message
+     * and leaves the pill standing (Undo stays at hand).
+     */
+    addUndoToastLead(label: string, run: () => void): void {
+        if (this.undoToastEl) this.putUndoToastLead(label, run);
+        else pendingUndoLead = { label, run };
+    },
+
+    /** Put "Show" just before "Undo", wherever "Undo" stands now. */
+    putUndoToastLead(label: string, run: () => void): void {
+        const parts = undoToastParts;
+        const undo = parts?.find(p => p.classList.contains('undo-toast-btn'));
+        if (!parts || !undo) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'undo-toast-show';
+        btn.textContent = label;
+        btn.addEventListener('click', run);
+        undo.before(btn);
+        parts.splice(parts.indexOf(undo), 0, btn);
     },
 
     /** The pill's own second button (it does not ride in another message as "Undo" does). */

@@ -236,6 +236,8 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
     undo: {
         undo: 'Cofnij',
         redo: 'Ponów',
+        /** The undo pill of an addition: the people added shown again (spec 178 §12). */
+        show: 'Pokaż',
         addPerson: (name: string) => `dodanie osoby ${name}`,
         addPartner: (name: string) => `dodanie partnera ${name}`,
         marriageOrder: (name: string) => `Kolejność małżeństw: ${name}`,

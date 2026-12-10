@@ -2381,7 +2381,9 @@ export const personModalMethods = uiModule({
         photoSaved(this.photoModel);
 
         this.forceCloseModal();
-        TreeRenderer.render();
+        // A new person on its own: the focus on it, its card lit, "Show" on its undo pill (spec 178 §12).
+        if (createdFirstId) this.revealAdded([createdFirstId], null);
+        else TreeRenderer.render();
         // The toolbar picker caches the person list — without this, a person
         // added or renamed here is unfindable until an import or tree switch.
         this.refreshSearch();

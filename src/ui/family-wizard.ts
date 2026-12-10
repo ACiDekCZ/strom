@@ -65,6 +65,16 @@ function anchorCallName(anchorId: PersonId | null | undefined): string {
     return first && first !== '?' ? first : shownNameOrEmpty(anchor);
 }
 
+/** The anchor's parents, siblings, partners and children (what the wizard adds), read once at its save. */
+function wizardFamilyIds(anchorId: PersonId): PersonId[] {
+    const anchor = DataManager.getPerson(anchorId);
+    if (!anchor) return [];
+    const out = new Set<PersonId>([...anchor.parentIds, ...anchor.childIds]);
+    for (const pid of anchor.parentIds) for (const cid of DataManager.getPerson(pid)?.childIds ?? []) if (cid !== anchorId) out.add(cid);
+    for (const u of DataManager.getPartnerships(anchorId)) out.add(u.person1Id === anchorId ? u.person2Id : u.person1Id);
+    return [...out];
+}
+
 export const familyWizardMethods = uiModule({
     /**
      * Toolbar "Add family" shortcut: the wizard needs an anchor person, so it
@@ -479,11 +489,15 @@ export const familyWizardMethods = uiModule({
             children: rows('.wiz-row[data-kind="child"]').map(r => this.readWizardRow(r)),
         };
 
+        const before = new Set(wizardFamilyIds(anchorId));
         const created = DataManager.addFamily(spec);
         this.closeFamilyWizard();
-        TreeRenderer.render();
         this.refreshSearch();
         this.showToast(strings.familyWizard.added(created));
+        // The people the wizard put around the anchor shown and lit, "Show" on the step's pill (spec 178 §12).
+        const added = wizardFamilyIds(anchorId).filter(id => !before.has(id) && !DataManager.getPerson(id)?.isPlaceholder);
+        if (added.length > 0) this.revealAdded(added, anchorId);
+        else TreeRenderer.render();
     },
 
     /** Duplicate hint for a row: suggest linking to an existing similar person. */

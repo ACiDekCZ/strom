@@ -1667,6 +1667,8 @@
             box-shadow: 0 0 0 3px var(--accent), 0 4px 12px rgba(0,0,0,0.15) !important;
             z-index: 50;
         }
+        /* A person just added lit for ~2 s (spec 178 §12, src/ui/reveal.ts): without the fade when motion is reduced. */
+        @media (prefers-reduced-motion: reduce) { #tree-canvas .person-card.reveal-glow { transition: none; } }
         /* The person selected in another window (spec 079 §2): the ring stays until the selection moves. */
         .person-card.window-selected {
             box-shadow: 0 0 0 3px var(--primary), 0 4px 12px rgba(0,0,0,0.15) !important;
@@ -20177,6 +20179,7 @@
             background: color-mix(in srgb, var(--surface) 40%, transparent);
         }
         .toast-actions > .focus-toast-back,
+        .toast-actions > .undo-toast-show,
         .toast-actions > .undo-toast-btn {
             height: auto; min-width: 0; margin: -6px 0; padding: 6px 8px; vertical-align: baseline;
             border: none; border-radius: var(--r-md); background: transparent; cursor: pointer;
@@ -20184,9 +20187,11 @@
         }
         @media (hover: hover) {
             .toast-actions > .focus-toast-back:hover,
+            .toast-actions > .undo-toast-show:hover,
             .toast-actions > .undo-toast-btn:hover { background: color-mix(in srgb, var(--surface) 15%, transparent); }
         }
         .toast-actions > .focus-toast-back:focus-visible,
+        .toast-actions > .undo-toast-show:focus-visible,
         .toast-actions > .undo-toast-btn:focus-visible { outline: 2px solid var(--surface); outline-offset: 1px; }
         .undo-toast > .focus-toast-sep { margin: 4px 0; }
         /* The other kinds' places where they stand apart: a tablet (the focus
@@ -33124,14 +33129,15 @@
         .undo-toast.undo-toast-over-dialog { z-index: 1020; }
         /* Made in the image viewer or a materials dialog (spec 102 §3's "×"): over them, as the materials' toasts. */
         .undo-toast.undo-toast-over-viewer { z-index: 3200; }
-        .undo-toast-btn {
+        /* "Show" before "Undo" after an addition (spec 178 §12): the same quiet button. */
+        .undo-toast-btn, .undo-toast-show {
             flex-shrink: 0;
             border: none; background: transparent; cursor: pointer;
             color: var(--primary); font-weight: 600; font-size: 13px;
             padding: 5px 12px; border-radius: var(--r-sm);
             transition: background 0.15s;
         }
-        @media (hover: hover) { .undo-toast-btn:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); } }
+        @media (hover: hover) { :is(.undo-toast-btn, .undo-toast-show):hover { background: color-mix(in srgb, var(--primary) 12%, transparent); } }
         /* A second action on the pill ("Merge with …", spec 178 §10): a long name wraps, never wider than the pill. */
         .undo-toast.undo-toast-has-extra { flex-wrap: wrap; row-gap: 2px; }
         .undo-toast-btn.undo-toast-extra { flex-shrink: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: start; }

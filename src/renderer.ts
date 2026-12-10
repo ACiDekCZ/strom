@@ -4320,6 +4320,16 @@ class TreeRendererClass {
         return this.focusDepthDown;
     }
 
+    /** How far the depth steppers reach from the focus now (spec 178 §12: a new ancestor beyond the depth). */
+    getMaxFocusDepth(): { up: number; down: number } {
+        return this.focusPersonId ? this.maxGenerations(this.focusPersonId) : { up: 0, down: 0 };
+    }
+
+    /** A drawn card whose parents the Family view leaves out only for the ancestor depth (the last drawing). */
+    isAtDepthEdge(id: PersonId): boolean {
+        return this.viewMode === 'family' && this.depthEdge.has(id);
+    }
+
     /**
      * Set + persist the view mode WITHOUT rendering. For callers that follow
      * up with setFocus (which renders) — avoids two overlapping renders.
