@@ -2487,6 +2487,8 @@
         @media (hover: hover) { #about-modal .about-share:hover { background: var(--hover-bg); } }
         /* What Share Strom did (the address copied, or the address itself): over the About dialog. */
         .toast[data-kind="about-share"] { z-index: 250; }
+        /* What the relationships dialog did there (the children of a removed couple stay, a locked person): over it. */
+        .toast[data-kind="relationships"] { z-index: 250; }
         /* Step 3 of the import guide left people out (5b): over the guide (300), its Undo reachable; below the guide's dialogs (400). */
         .toast[data-kind="merge-guide"] { z-index: 350; }
         /* An output's wait for the photos (spec 116 §8): above the dialog it was asked from (the poster's 300, the
@@ -9584,6 +9586,9 @@
             .detail-group .detail-more { min-height: 44px; margin: -8px 0 4px; }
             .detail-group .residence-more { margin: 0; }
         }
+        /* Male ↔ female of a person with partners (UX review 1210, O4): the relationships change their names too. */
+        .pm-date-hint.pm-gender-note { color: var(--warning-text); font-size: 12px; }
+        .pm-date-hint.pm-gender-note[hidden] { display: none; }
         .pm-date-hint {
             font-size: 11px;
             /* --text-light (not --text-faint) to keep the hint ≥4.5:1 on the
@@ -41131,6 +41136,7 @@
                         <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="female" onclick="window.Strom.UI.setGenderFromSegment('female')" data-i18n="gender.female"></button>
                         <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="unknown" onclick="window.Strom.UI.setGenderFromSegment('unknown')" data-i18n="gender.unknown"></button>
                     </div>
+                    <div class="pm-date-hint pm-gender-note" id="gender-change-note" role="status" hidden></div>
                     <select id="input-gender" class="pm-hidden-select" tabindex="-1" aria-hidden="true">
                         <option value="male" data-i18n="gender.male"></option>
                         <option value="female" data-i18n="gender.female"></option>

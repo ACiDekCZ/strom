@@ -1014,7 +1014,7 @@ export const relationshipsPanelMethods = uiModule({
             }
         }
         if (involved.some(id => DataManager.isPersonLocked(id))) {
-            this.showToast(strings.relationships.removeLocked);
+            this.showToast(strings.relationships.removeLocked, 3000, { kind: 'relationships' });
             return;
         }
         switch (type) {
@@ -1026,6 +1026,9 @@ export const relationshipsPanelMethods = uiModule({
                 // union, the portraits cut from it stay (spec 107, 10d). One
                 // without a photo goes at once, as before (undo brings it back).
                 const union = DataManager.getPartnershipBetween(personId, relatedId);
+                // The couple's children keep both parents (UX review 1210, O4): said with the removal.
+                const children = (union?.childIds ?? []).filter(id => DataManager.getPerson(id)).length;
+                const childrenStay = children > 0 ? strings.relationships.unionChildrenStay(children) : '';
                 if (union?.photo) {
                     const d = strings.danger;
                     const name = (id: PersonId): string => {
@@ -1033,11 +1036,14 @@ export const relationshipsPanelMethods = uiModule({
                         return (p && shownNameOrEmpty(p)) || strings.addChild.unknownPerson;
                     };
                     const confirmed = await this.showConfirm(d.undoHint, d.deleteUnionTitle(name(personId), name(relatedId)), {
-                        confirmLabel: d.deleteUnion, variant: 'danger', note: { text: d.deleteUnionPhotoNote },
+                        confirmLabel: d.deleteUnion, variant: 'danger',
+                        note: { text: [d.deleteUnionPhotoNote, childrenStay].filter(Boolean).join(' ') },
                     });
                     if (!confirmed) return;
+                    DataManager.removePartnership(personId, relatedId);
+                    break;
                 }
-                DataManager.removePartnership(personId, relatedId);
+                if (DataManager.removePartnership(personId, relatedId) && childrenStay) this.showToast(childrenStay, 5000, { kind: 'relationships' });
                 break;
             }
             case 'child':

@@ -96,6 +96,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         reassignDone: (child: string, parent: string) => `Osoba ${child} jest teraz podłączona do: ${parent}`,
         reassignFailed: 'Nie udało się przenieść powiązania.',
         removeLocked: 'Relacji zablokowanej osoby nie można zmieniać. Najpierw wymagane jest odblokowanie osoby.',
+        unionChildrenStay: (n: number) => n === 1 ? 'Dziecko pary zostaje przy obojgu rodzicach.' : `Dzieci pary (${n}) zostają przy obojgu rodzicach.`,
         unsavedTitle: 'Niezapisane zmiany',
         unsavedMessage: 'Ustawienia relacji mają niezapisane zmiany.',
         unsavedSave: 'Zapisz i zamknij',

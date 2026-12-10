@@ -5837,6 +5837,8 @@ const stringsEN = {
         kinAge: (n: number) => (n < 1 ? 'under 1 year' : nEn(n, 'year', 'years')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Exact, year or estimate: 15 May 1880 · about 1880 · before 1900 · 1880–1885',
+        /** Male ↔ female of a person with partners (UX review 1210, O4). */
+        genderChangeNote: (name: string, n: number) => `${name || 'The person'} has ${n === 1 ? 'a partner' : `${n} partners`}: the relationships change their names with the sex too (husband ↔ wife, father ↔ mother).`,
         deletePerson: 'Delete person…',
         // Live summaries shown next to each section header
         sumParents: 'parents',
@@ -5984,6 +5986,8 @@ const stringsEN = {
         reassignDone: (child: string, parent: string) => `${child} now links to ${parent}`,
         reassignFailed: 'The link could not be moved.',
         removeLocked: 'A locked person\'s relationships cannot be changed. Unlock the person first.',
+        /** After a partner is removed (UX review 1210, O4): the couple's children keep both parents. */
+        unionChildrenStay: (n: number) => n === 1 ? 'The couple\'s child stays with both parents.' : `The couple's children (${n}) stay with both parents.`,
         unsavedTitle: 'Unsaved changes',
         unsavedMessage: 'Relationship settings have unsaved changes.',
         unsavedSave: 'Save & close',
@@ -20792,6 +20796,7 @@ const stringsCZ: StringsType = {
         kinAge: (n: number) => (n < 1 ? 'do 1 roku' : nCs(n, 'rok', 'roky', 'let')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Přesně, rok, nebo odhad: 15. 5. 1880 · kolem 1880 · před 1900 · 1880–1885',
+        genderChangeNote: (name: string, n: number) => `${name || 'Osoba'} má ${n === 1 ? 'partnera' : `partnery (${n})`}: s pohlavím se změní i označení vztahů (manžel ↔ manželka, otec ↔ matka).`,
         deletePerson: 'Smazat osobu…',
         // Live summaries shown next to each section header
         sumParents: 'rodiče',
@@ -20938,6 +20943,7 @@ const stringsCZ: StringsType = {
         reassignDone: (child: string, parent: string) => `${child} je nyní napojen(a) na: ${parent}`,
         reassignFailed: 'Vazbu se nepodařilo přepojit.',
         removeLocked: 'Vztahy zamčené osoby nelze měnit. Nejprve je potřeba osobu odemknout.',
+        unionChildrenStay: (n: number) => n === 1 ? 'Dítě páru zůstane u obou rodičů.' : `Děti páru (${n}) zůstanou u obou rodičů.`,
         unsavedTitle: 'Neuložené změny',
         unsavedMessage: 'Nastavení vztahů má neuložené změny.',
         unsavedSave: 'Uložit a zavřít',
@@ -35417,6 +35423,7 @@ const stringsDE: StringsType = {
         kinAge: (n: number) => (n < 1 ? 'unter 1 Jahr' : nDe(n, 'Jahr', 'Jahre')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Genau, Jahr oder Schätzung: 15.5.1880 · um 1880 · vor 1900 · 1880–1885',
+        genderChangeNote: (name: string, n: number) => `${name || 'Die Person'} hat ${n === 1 ? 'einen Partner' : `${n} Partner`}: Mit dem Geschlecht ändern sich auch die Bezeichnungen der Beziehungen (Ehemann ↔ Ehefrau, Vater ↔ Mutter).`,
         deletePerson: 'Person löschen…',
         sumParents: 'Eltern',
         sumPartners: (n: number) => n === 1 ? '1 Partner' : `${n} Partner`,
@@ -35561,6 +35568,7 @@ const stringsDE: StringsType = {
         reassignDone: (child: string, parent: string) => `${child} ist jetzt mit ${parent} verknüpft`,
         reassignFailed: 'Die Verknüpfung konnte nicht verschoben werden.',
         removeLocked: 'Die Beziehungen einer gesperrten Person können nicht geändert werden. Zuerst die Person entsperren.',
+        unionChildrenStay: (n: number) => n === 1 ? 'Das Kind des Paares bleibt bei beiden Eltern.' : `Die Kinder des Paares (${n}) bleiben bei beiden Eltern.`,
         unsavedTitle: 'Ungespeicherte Änderungen',
         unsavedMessage: 'Die Beziehungseinstellungen haben ungespeicherte Änderungen.',
         unsavedSave: 'Speichern & schließen',

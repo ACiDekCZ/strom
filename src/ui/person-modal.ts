@@ -39,7 +39,7 @@ import { dataUrlByteSize } from '../photo.js';
 import { openPortraitEditor } from './portrait-editor.js';
 import { PendingPortrait, PortraitFileLink, PortraitOrigin, portraitCropOf, portraitOriginOf, portraitOriginImage, canEditPortrait, linkPortraitFile, portraitLinkImage } from './portrait-actions-ui.js';
 import { personInitials } from '../initials.js';
-import { shownName, nameHtml } from '../person-name.js';
+import { shownName, shownNameOrEmpty, nameHtml } from '../person-name.js';
 import { parseGedcom, convertToStrom, GedcomConversionResult } from '../ged-parser.js';
 import {
     validateJsonImport,
@@ -349,10 +349,28 @@ export const personModalMethods = uiModule({
             this.syncGenderSegment();
             // A woman with a union has the married surname at hand (and maybe its suggestion).
             this.refreshMarriedSurname();
+            this.updateGenderChangeNote();
         };
 
         genderSelect.onchange = updateLastnameLabel;
         updateLastnameLabel();
+    },
+
+    /**
+     * Male ↔ female of a saved person with partners says that the
+     * relationships change their names too (husband ↔ wife, father ↔ mother;
+     * UX review 1210, O4): a slip of the click shows before it is saved.
+     */
+    updateGenderChangeNote(): void {
+        const note = document.getElementById('gender-change-note');
+        if (!note) return;
+        const value = (document.getElementById('input-gender') as HTMLSelectElement | null)?.value;
+        const person = this.currentId ? DataManager.getPerson(this.currentId) : null;
+        const partners = person ? DataManager.getPartners(person.id).filter(p => !p.isPlaceholder).length : 0;
+        const flipped = !!person && partners > 0 && value !== person.gender
+            && (value === 'male' || value === 'female') && (person.gender === 'male' || person.gender === 'female');
+        note.textContent = flipped ? strings.personModal.genderChangeNote(shownNameOrEmpty(person!), partners) : '';
+        note.hidden = !flipped;
     },
 
     /**
