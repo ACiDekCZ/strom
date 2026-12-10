@@ -18,7 +18,7 @@ async function seedOstrovid(page: Page, language?: string): Promise<void> {
         halvard: { firstName: 'Halvard', lastName: 'Berg', gender: 'male', partners: ['anezka'] },
         josef: {
             firstName: 'Josef', lastName: 'Ostrovid', gender: 'male', parents: ['tomas', 'anezka'],
-            birthDate: '1880', birthPlace: 'Vrbnice nad Ostrovem',
+            birthDate: '1880', birthPlace: 'Hostivínov nad Ostrovem',
         },
     }, 'Ostrovid', 'anezka');
 }
@@ -42,7 +42,7 @@ test('Add child: surname and birth place from the family, the note says from whe
     await rel.locator('#rel-other-parent-select').selectOption('tomas');
     await expect(last).toHaveValue('Ostrovid');
     await expect(lastFrom).toHaveText(/from the father/);
-    await expect(place).toHaveValue('Vrbnice nad Ostrovem');
+    await expect(place).toHaveValue('Hostivínov nad Ostrovem');
     await expect(placeFrom).toHaveText(/from the sibling \(Josef\)/);
 
     // A daughter: the feminine form, and the note says so.
@@ -62,7 +62,7 @@ test('Add child: surname and birth place from the family, the note says from whe
     await rel.locator('#rel-other-parent-select').selectOption('__new_placeholder__');
     await expect(last).toHaveValue('Ostrovid');
     await expect(lastFrom).toHaveText(/from the mother/);
-    await expect(place).toHaveValue('Vrbnice nad Ostrovem');
+    await expect(place).toHaveValue('Hostivínov nad Ostrovem');
 
     // Only the dialog's own suggestions and a typed name: Escape asks; without the name it just closes.
     await rel.locator('#rel-firstname').fill('');
@@ -137,7 +137,7 @@ test('Add sibling: the anchor\'s surname, in Czech with the Czech notes', async 
     await rel.locator('#rel-firstname').fill('Marie');
     await expect(rel.locator('#rel-lastname')).toHaveValue('Ostrovidová');
     await expect(rel.locator('#rel-lastname-from')).toHaveText(/podle sourozence, ženský tvar/);
-    await expect(rel.locator('#rel-birthplace')).toHaveValue('Vrbnice nad Ostrovem');
+    await expect(rel.locator('#rel-birthplace')).toHaveValue('Hostivínov nad Ostrovem');
     await expect(rel.locator('#rel-birthplace-from')).toHaveText(/podle sourozence \(Josef\)/);
     await expect(rel.locator('#toggle-link-mode')).toContainText('Propojit existující osobu');
 });

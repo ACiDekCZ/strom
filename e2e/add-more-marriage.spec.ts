@@ -78,7 +78,7 @@ test('twin of the previous child takes its birth date and place; closing after A
         lumir: { firstName: 'Lumír', lastName: 'Ostrovid', gender: 'male', partners: ['radoslava'] },
         radoslava: { firstName: 'Radoslava', lastName: 'Velhornová', gender: 'female', partners: ['lumir'] },
         zbyhnev: { firstName: 'Zbyhněv', lastName: 'Ostrovid', gender: 'male', parents: ['lumir', 'radoslava'],
-            birthDate: '1882-04-03', birthPlace: 'Vrbnice nad Ostrovem' },
+            birthDate: '1882-04-03', birthPlace: 'Hostivínov nad Ostrovem' },
     }, 'lumir');
     await cardAction(page, 'Lumír', 'child');
     const rel = page.locator('#relation-modal');
@@ -90,7 +90,7 @@ test('twin of the previous child takes its birth date and place; closing after A
     await rel.locator('#rel-twin').check();
     await expect(rel.locator('#rel-birthdate')).toHaveValue('3.4.1882');
     await expect(rel.locator('#rel-birthdate-from')).toHaveText(/jako Zbyhněv \(dvojče\)/);
-    await expect(rel.locator('#rel-birthplace')).toHaveValue('Vrbnice nad Ostrovem');
+    await expect(rel.locator('#rel-birthplace')).toHaveValue('Hostivínov nad Ostrovem');
     // Off: back to what was there.
     await rel.locator('#rel-twin').uncheck();
     await expect(rel.locator('#rel-birthdate')).toHaveValue('');
@@ -104,7 +104,7 @@ test('twin of the previous child takes its birth date and place; closing after A
     await expect(rel.locator('#rel-twin')).not.toBeChecked();
     await expect(rel.locator('#rel-twin-detail')).toHaveText('(Dobroslav, * 3. 4. 1882)');
     const dobroslav = (await persons(page)).find(p => p.firstName === 'Dobroslav');
-    expect(dobroslav).toMatchObject({ birthDate: '1882-04-03', birthPlace: 'Vrbnice nad Ostrovem' });
+    expect(dobroslav).toMatchObject({ birthDate: '1882-04-03', birthPlace: 'Hostivínov nad Ostrovem' });
 
     // Nothing typed since the last save: Escape closes without the Unsaved changes question.
     await page.keyboard.press('Escape');
