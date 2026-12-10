@@ -15,7 +15,7 @@ import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, researchSourceRef } from '../research-link.js';
 import { rememberDeletedSource, sourceRetractEditMode, sourceRetractOffered } from '../source-retract.js';
 import { DataManager, CitedFact, personCitationField, SourceCitationRef } from '../data.js';
-import { bookReference, entryDateLine, sameBookReference } from '../source-page.js';
+import { bookReference, bookUrl, entryDateLine, sameBookReference } from '../source-page.js';
 import { sourcePlaceSearchText, recognizeLocation, imageWord, hasPlaceFields, sourcePlaceParts, sourcePlaceLine } from '../source-location.js';
 import { MQ_MOBILE } from '../breakpoints.js';
 import { sourceTranslation } from '../source-translation.js';
@@ -2186,7 +2186,7 @@ export const sourcesMethods = uiModule({
             && book.title.toLocaleLowerCase().includes(`${p.firstName} ${p.lastName}`.toLocaleLowerCase()));
         const suggested = namesPerson ? this.suggestedSourceTitle() : '';
         this.showAddSourceModal({
-            title: suggested || book.title, repository: book.repository, url: book.url, note,
+            title: suggested || book.title, repository: book.repository, url: bookUrl(book.url, book.image), note,
             ...(fields && book.callNumber ? { callNumber: book.callNumber } : {}),
             ...(reference ? { reference } : {}),
             ...(book.quality !== undefined ? { quality: book.quality } : {}),

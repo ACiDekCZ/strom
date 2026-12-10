@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bookReference, entryDateLine, sameBookReference } from '../source-page.js';
+import { bookReference, bookUrl, entryDateLine, sameBookReference } from '../source-page.js';
 
 describe('another page of the same book', () => {
     it('keeps the book of a reference, without its page', () => {
@@ -56,5 +56,23 @@ describe('another entry from the same book: the reference without the entry', ()
         // Only the entry: nothing of the book would stay.
         expect(cut('6. zápis (21. 2. 1755)')).toEqual({ reference: '6. zápis (21. 2. 1755)', whole: true });
         expect(cut('')).toEqual({ reference: '', whole: true });
+    });
+});
+
+describe('the book\'s link for another page', () => {
+    it('leaves out the image of the entry, wherever the link names it', () => {
+        expect(bookUrl('https://archiv.example/matriky/voss-n/48', '48')).toBe('https://archiv.example/matriky/voss-n/');
+        expect(bookUrl('https://archiv.example/matriky/voss-n/48/', '48')).toBe('https://archiv.example/matriky/voss-n/');
+        expect(bookUrl('https://archiv.example/book/01-005/?pg=48', '48')).toBe('https://archiv.example/book/01-005/');
+        expect(bookUrl('https://archiv.example/view/10467?lang=cs&strana=048', '48')).toBe('https://archiv.example/view/10467?lang=cs');
+        expect(bookUrl('https://archiv.example/view/10467#page=57', '57–58')).toBe('https://archiv.example/view/10467');
+    });
+
+    it('a link that does not show the image, or no image known: kept as it is', () => {
+        expect(bookUrl('https://archiv.example/matriky/voss-n', '48')).toBe('https://archiv.example/matriky/voss-n');
+        expect(bookUrl('https://archiv.example/view/10467/', '48')).toBe('https://archiv.example/view/10467/');
+        expect(bookUrl('https://archiv.example/matriky/voss-n/48', undefined)).toBe('https://archiv.example/matriky/voss-n/48');
+        expect(bookUrl('not a link 48', '48')).toBe('not a link 48');
+        expect(bookUrl(undefined, '48')).toBeUndefined();
     });
 });

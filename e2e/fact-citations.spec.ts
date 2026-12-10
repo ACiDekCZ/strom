@@ -107,7 +107,22 @@ test.describe('birth and death citations', () => {
         expect(page2).toMatchObject({ reference: 'Voss, Ministerialbok 1820–1835, s. 113', note: 'Farní úřad Voss' });
     });
 
-    test('"Another page" of an entry titled after another person: the title made from what is cited, not that person\'s', async ({ page }) => {
+    test('"Another page" takes the book\'s link without the image of the entry it was made from', async ({ page }) => {
+        await tree(page, { j: { firstName: 'Jan', lastName: 'Fíšek', birthDate: '1865', deathDate: '1932', birthSourceIds: ['s1'] } }, true);
+        await page.evaluate(() => {
+            window.Strom.DataManager.updateSource('s1', { callNumber: 'Voss N 3', folio: 'fol. 45', image: '48',
+                url: 'https://archiv.example/matriky/voss-n/48' } as never);
+        });
+        await page.evaluate(() => window.Strom.UI.showEditPersonModal('j' as never));
+        await page.locator('#death-sources-group .fact-cite-btn').click();
+        await page.locator('#source-picker-modal .source-picker-row', { hasText: 'Matrika' }).getByRole('button', { name: 'Another page' }).click();
+        const editor = page.locator('#source-editor-modal');
+        await expect(editor.locator('#input-source-folio')).toBeFocused();
+        await expect(editor.locator('#input-source-image')).toHaveValue('');
+        await expect(editor.locator('#input-source-url')).toHaveValue('https://archiv.example/matriky/voss-n/');
+    });
+
+    test('"Another page" of an entry titled after another person:the title made from what is cited, not that person\'s', async ({ page }) => {
         await tree(page, {
             j: { firstName: 'Jan', lastName: 'Fíšek', birthDate: '1865', deathDate: '1932' },
             o: { firstName: 'Dušan', lastName: 'Pecivál', birthDate: '1915', birthSourceIds: ['s3'] },

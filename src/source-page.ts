@@ -23,6 +23,41 @@ export function bookReference(reference: string): string {
     return `${m[1]}${m[2] || ', '}${m[3]} `;
 }
 
+/** A number as written, without leading zeros ("048" → "48"). */
+function plainNumber(text: string): string {
+    return text.replace(/^0+(?=\d)/, '');
+}
+
+/**
+ * The book's link for another page: an entry's link may name its image
+ * ("…/voss-n/48", "?pg=48", "#page=48" for image 48); that image is left out,
+ * so the new page does not point at the entry it was made from. A link that
+ * does not show the image is kept as it is (without a known image nothing tells
+ * an image's number from the book's own).
+ */
+export function bookUrl(url: string | undefined, image: string | undefined): string | undefined {
+    if (!url) return url;
+    const images = new Set(((image ?? '').match(/\d+/g) ?? []).map(plainNumber));
+    if (images.size === 0) return url;
+    const isImage = (value: string) => /^\d+$/.test(value) && images.has(plainNumber(value));
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return url; }
+    let changed = false;
+    const params = [...parsed.searchParams];
+    const kept = params.filter(([, value]) => !isImage(value));
+    if (kept.length < params.length) {
+        parsed.search = new URLSearchParams(kept).toString();
+        changed = true;
+    }
+    const hash = parsed.hash.replace(/^#\/?/, '').replace(/^[\p{L}_-]+=/u, '');
+    if (hash && isImage(hash)) { parsed.hash = ''; changed = true; }
+    if (!changed) {
+        const path = /^(.*\/)([^/]+)\/?$/.exec(parsed.pathname);
+        if (path && isImage(path[2])) { parsed.pathname = path[1]; changed = true; }
+    }
+    return changed ? parsed.toString() : url;
+}
+
 /** A note line that is the recording date of an entry (not of the book). */
 export function entryDateLine(line: string): boolean {
     return DATE_LINE.test(line);
