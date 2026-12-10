@@ -192,6 +192,22 @@ export function siblingsOf(data: StromData, id: PersonId): PersonId[] {
 }
 
 /**
+ * A person's family for "Who is in the photo?" (spec 178 §14): the person,
+ * their parents, partners, children and siblings — each once, in this order,
+ * only people the data has. Read from the person's own links (no walk of the
+ * tree).
+ */
+export function familyGroupIds(data: StromData, id: PersonId): PersonId[] {
+    const p = data.persons[id];
+    if (!p) return [];
+    const out = new Set<PersonId>([id]);
+    for (const x of [...p.parentIds, ...partnersOf(data, id), ...p.childIds, ...siblingsOf(data, id)]) {
+        if (data.persons[x]) out.add(x);
+    }
+    return [...out];
+}
+
+/**
  * Deterministic order: by birth as inBirthOrder reads it (the year, month and
  * day where known, "about 1840" before 1845, those without a birth date
  * last), then id, so nothing ever wobbles.

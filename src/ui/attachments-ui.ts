@@ -32,7 +32,8 @@ import { emptyStateHtml } from './empty-state.js';
 
 import { iconSvg } from '../icons.js';
 import { imageLoads } from '../image-loads.js';
-import { personMedia as shownPersonMedia } from '../media.js';
+import { mediaPersonIds, personMedia as shownPersonMedia } from '../media.js';
+import { shownName } from '../person-name.js';
 import { standInState, waitingTileHtml } from './image-slot.js';
 
 /** Kinds the app cannot preview: only the original, for a research that takes it. */
@@ -347,6 +348,13 @@ export const attachmentsMethods = uiModule({
         done.className = 'primary attachment-details-done';
         done.textContent = strings.attachments.done;
         buttons.append(skip, done);
+        // A picture: "Who is in the photo?" with the people it is at, and "+ more people…" into Link to… (spec 178 §14).
+        let who: HTMLElement | null = null;
+        if (att.mimeType.startsWith('image/')) {
+            who = document.createElement('p');
+            who.className = 'attachment-details-who';
+            panel.appendChild(who);
+        }
         panel.appendChild(buttons);
         const save = () => {
             const after = fields.read();
@@ -356,7 +364,7 @@ export const attachmentsMethods = uiModule({
         skip.addEventListener('click', () => this.closeAttachmentRow());
         done.addEventListener('click', save);
         detailsKeys(panel, save, () => this.closeAttachmentRow());
-        openRow = { personId, id, panel, who: null };
+        openRow = { personId, id, panel, who };
         this.renderAttachmentsList();
         fields.title.focus();
         return true;
@@ -400,8 +408,36 @@ export const attachmentsMethods = uiModule({
             return;
         }
         row.classList.add('is-open');
+        if (openRow.who) this.fillAttachmentWho(openRow.who, openRow.personId, openRow.id);
         row.appendChild(openRow.panel);
         if (focused && openRow.panel.contains(focused)) focused.focus();
+    },
+
+    /** "Who is in the photo? {people} · + more people…" of the opened row, drawn again with the list (spec 178 §14). */
+    fillAttachmentWho(who: HTMLElement, personId: PersonId, id: string): void {
+        const att = DataManager.getMedia(id);
+        const person = DataManager.getPerson(personId);
+        if (!att || !person) return;
+        const names = mediaPersonIds(att).map(pid => DataManager.getPerson(pid)).filter((p): p is NonNullable<typeof p> => !!p).map(p => shownName(p));
+        const P = strings.attachments;
+        const label = document.createElement('span');
+        label.className = 'attachment-details-who-label';
+        label.textContent = P.whoIsOnPhoto;
+        const people = document.createElement('b');
+        people.className = 'attachment-details-who-names';
+        people.textContent = names.join(', ');
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'link-button attachment-details-more';
+        more.textContent = P.morePeople;
+        more.addEventListener('click', () => {
+            const now = DataManager.getMedia(id);
+            if (!now) return;
+            this.openAttachDialog([attachmentItem(now, researchPersonRef(person.refn))], {
+                personId, familyOf: personId, done: () => this.renderAttachmentsList(),
+            });
+        });
+        who.replaceChildren(label, ' ', people, ' · ', more);
     },
 
     /** A row at the end of the list while a file is being prepared (removed when it is added or fails). */

@@ -1802,6 +1802,12 @@ export interface MultiPersonPickerOptions {
     moreLabel?: (n: number) => string;
     /** The search scope (spec 137 §1.5): the same head as PersonPicker's above the list. */
     scope?: PickerScopeSource;
+    /**
+     * A person's family on top (spec 178 §14, "Who is in the photo?"): under
+     * `label` these people (in this order), then the rest under "Whole tree";
+     * a typed search drops the groups. `ids` are worked out once by the host.
+     */
+    family?: { label: string; ids: readonly PersonId[] };
 }
 
 const MULTI_BATCH = 100;
@@ -2011,7 +2017,7 @@ export class MultiPersonPicker {
             this.list.innerHTML = `<div class="person-picker-empty">${strings.personPicker.noResults}</div>`;
         } else {
             const full = this.full();
-            this.list.innerHTML = this.filtered.slice(0, this.shown).map(p => {
+            const row = (p: Person): string => {
                 const why = this.options.blocked?.(p) ?? null;
                 const fixed = !why && !!this.options.fixed?.(p);
                 const on = fixed || this.chosen.includes(p.id);
@@ -2023,12 +2029,31 @@ export class MultiPersonPicker {
                     <input type="checkbox" class="ppm-check"${on ? ' checked' : ''}${off ? ' disabled' : ''}>
                     <span class="ppm-text"><span class="ppm-name">${nameHtml(p)}${year}</span>${why ? `<span class="ppm-why">${this.esc(why)}</span>` : ''}</span>
                 </label>`;
-            }).join('');
+            };
+            const family = this.familyRows();
+            if (family) {
+                const ids = new Set(family.map(p => p.id));
+                const rest = this.filtered.filter(p => !ids.has(p.id));
+                const head = (label: string) => `<div class="source-picker-section ppm-section" role="presentation">${this.esc(label)}</div>`;
+                this.list.innerHTML = head(this.options.family!.label) + family.map(row).join('')
+                    + (rest.length ? head(strings.searchScope.tree) + rest.slice(0, this.shown).map(row).join('') : '');
+            } else {
+                this.list.innerHTML = this.filtered.slice(0, this.shown).map(row).join('');
+            }
         }
         this.list.scrollTop = scroll;
         const max = this.options.max ?? 50;
         this.note.hidden = !this.full() || !this.options.maxLabel;
         this.note.textContent = this.full() && this.options.maxLabel ? this.options.maxLabel(max) : '';
+    }
+
+    /** The family group's people on top (spec 178 §14): only while nothing is typed, those the list shows. */
+    private familyRows(): Person[] | null {
+        const fam = this.options.family;
+        if (!fam || !fam.ids.length || this.input.value.trim()) return null;
+        const shown = new Map(this.filtered.map(p => [p.id, p] as const));
+        const rows = fam.ids.map(id => shown.get(id)).filter((p): p is Person => !!p);
+        return rows.length ? rows : null;
     }
 
     /** The chosen people (in the order chosen). */

@@ -8763,6 +8763,18 @@
         button.pm-avatar { padding: 0; border: 0; font: inherit; color: inherit; cursor: pointer; }
         button.pm-avatar:disabled { cursor: default; opacity: 1; }
         button.pm-avatar:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+        /* The phone's "Add a photo" circle (spec 178 §14): a camera badge on its edge, 44 px to tap. */
+        @media (max-width: 640px) {
+            button.pm-avatar.has-camera { position: relative; overflow: visible; }
+            .pm-avatar-camera {
+                position: absolute; right: -6px; bottom: -6px; width: 26px; height: 26px; box-sizing: border-box;
+                border-radius: 50%; background: var(--surface); border: 1px solid var(--border); color: var(--text);
+                display: flex; align-items: center; justify-content: center;
+            }
+            /* The tap reaches past the badge: 44 × 44 around it. */
+            .pm-avatar-camera::after { content: ''; position: absolute; inset: -9px; }
+        }
+        @media (min-width: 641px) { .pm-avatar-camera { display: none; } }
         .pm-header .close-btn { flex: none; align-self: flex-start; }
         /* "Family line" row (spec 1031 §3.1): label, value with lineage links, ⋯ menu. */
         .pm-rod {
@@ -38380,6 +38392,11 @@
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .attachment-details { gap: 6px; padding: 8px 12px; }
         }
+        /* "Who is in the photo? {people} · + more people…" of a picture (spec 178 §14). */
+        .attachment-details-who { margin: 0; font-size: 13px; color: var(--text-light); overflow-wrap: anywhere; }
+        .attachment-details-who-names { color: var(--text); font-weight: 600; }
+        .attachment-details-more { font-size: 13px; }
+        @media (pointer: coarse) { .attachment-details-more { min-height: 44px; } }
         /* Fullscreen image preview */
         /* Fullscreen image viewer (excerpts, scans): pinch / wheel / double-tap
            zoom, drag to pan (src/image-zoom.ts, attachments-ui.ts). */
@@ -39301,6 +39318,9 @@
         .ppm-note[hidden] { display: none; }
         @media (max-width: 640px) { .ppm-list { max-height: 42vh; } }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) { .ppm-list { max-height: 140px; } }
+        /* "Who is in the photo?" (spec 178 §14): the family's heading, then "Whole tree". */
+        .ppm-list .ppm-section { flex: none; padding: 8px 4px 2px; }
+        .ppm-list .ppm-section:first-child { padding-top: 2px; }
         /* Material toasts stay above the viewer and its dialogs. */
         .toast[data-kind="materials"] { z-index: 3200; }
         /* A hiding's "Undo" is made in the person card: its toast is above the card's overlay. */

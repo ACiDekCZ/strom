@@ -26,6 +26,8 @@ import { mediaPlaceLabel, mediaUseLabel, mediaUses } from '../media-uses.js';
 import { MultiPersonPicker, PersonPicker } from '../person-picker.js';
 import { researchPersonRef } from '../research-link.js';
 import { yearOf } from '../dates.js';
+import { shownName } from '../person-name.js';
+import { familyGroupIds } from '../lineage.js';
 import { ATTACHMENT_IMAGE_TYPES, MAX_PDF_BYTES, compressImageAttachment, readFileAsDataUrl } from '../attachments.js';
 import { ORIGINAL_ONLY_DATA_URL } from '../validation.js';
 import { dataUrlByteSize } from '../photo.js';
@@ -41,7 +43,7 @@ import { houseFeature, sendHouseMaterial } from '../house-bridge.js';
 import { houseMaterialError } from './house-material-ui.js';
 import type { HouseId } from '../types.js';
 
-type Target = 'person' | 'event' | 'couple' | 'source' | 'house';
+export type Target = 'person' | 'event' | 'couple' | 'source' | 'house';
 const TARGETS: Target[] = ['person', 'event', 'couple', 'source'];
 /** A material of the research (I…): what a house takes (`POST /houses/material`, 1128). */
 const RESEARCH_FILE = /^I\d{1,9}$/;
@@ -56,6 +58,13 @@ export interface AttachCtx {
     personId?: PersonId | null;
     /** After the link was written (the window's selection ends, a dialog redraws). */
     done?: () => void;
+    /**
+     * "Who is in the photo?" (spec 178 §14): this person's family heads the
+     * person list ("Family: {name}", then "Whole tree"), the head asks the question.
+     */
+    familyOf?: PersonId | null;
+    /** The tab it opens on (spec 178 §14: Union from a family's file); Person when absent or not offered. */
+    firstTab?: Target;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -183,8 +192,9 @@ export const materialAttachMethods = uiModule({
         const bridgeUp = !!mc?.caps.bridgeUp && !!mc.base;
         const one = files.length === 1 ? files[0] : null;
         const batches = new Set(files.map(i => i.batch?.name ?? ''));
-        const sub = one
-            ? `${one.name} · ${outside.length ? m.attachOnlyArchive : m.attachInTree}`
+        const familyOf = ctx.familyOf ? DataManager.getPerson(ctx.familyOf) : undefined;
+        const sub = one && familyOf && !outside.length ? strings.attachments.whoIsOnPhoto
+            : one ? `${one.name} · ${outside.length ? m.attachOnlyArchive : m.attachInTree}`
             : m.attachSub(batches.size === 1 && files[0].batch ? files[0].batch.name : null, outside.length);
         const dialog = materialDialog({ title: one ? m.attachTitle : m.attachTitleN(files.length), sub, modifier: 'attach' });
         if (one) {
@@ -372,6 +382,7 @@ export const materialAttachMethods = uiModule({
                     fixedLabel: m.attachAlready,
                     initial: preselect,
                     scope: materialScopeSource(fromPerson?.id),
+                    ...(familyOf ? { family: { label: strings.attachments.familyOf(shownName(familyOf)), ids: familyGroupIds(DataManager.getData(), familyOf.id) } } : {}),
                 });
                 chosenPeople = [...preselect];
                 multi.focusInput();
@@ -482,7 +493,7 @@ export const materialAttachMethods = uiModule({
                 void run();
             }
         });
-        show('person');
+        show(ctx.firstTab && targets.includes(ctx.firstTab) ? ctx.firstTab : 'person');
 
         /** A click that wrote nothing says why in the dialog, with Try again where another try may go (1122 F). */
         const refused = (text: string, retry: boolean) => {

@@ -316,6 +316,17 @@ export function defaultPortraitCrop(width: number, height: number): PortraitCrop
     return { region: { x: c.sx / width, y: c.sy / height, w: c.size / width, h: c.size / height } };
 }
 
+/**
+ * The opening crop of a group photo (spec 178 §14): the centred square
+ * zoomed in `zoom` times (each person on it then cuts their own face).
+ */
+export function zoomedPortraitCrop(width: number, height: number, zoom: number): PortraitCrop {
+    const d = defaultPortraitCrop(width, height).region;
+    const f = zoom > 1 ? 1 / zoom : 1;
+    const w = d.w * f, h = d.h * f;
+    return { region: { x: d.x + (d.w - w) / 2, y: d.y + (d.h - h) / 2, w, h } };
+}
+
 /** Whether a crop is the opening one (defaultPortraitCrop, no turn, no straightening, no mirror), within a hair. */
 export function isDefaultPortraitCrop(crop: PortraitCrop, width: number, height: number): boolean {
     if (toQuarterTurns(crop.quarterTurns) || (crop.angle ?? 0) !== 0 || crop.mirror) return false;

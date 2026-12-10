@@ -45,6 +45,8 @@ export interface PortraitEditorStep {
     initial?: PortraitCrop;
     /** Today's portrait (one step: "Done replaces it" with Current → New; a couple: Keep / Replace). */
     current?: string;
+    /** Without `initial`: the centred square zoomed in this many times (a group photo, spec 178 §14). */
+    zoom?: number;
 }
 
 export interface PortraitEditorInput {

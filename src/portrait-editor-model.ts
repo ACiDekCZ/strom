@@ -9,7 +9,7 @@
 import { PortraitCrop } from './types.js';
 import {
     PortraitView, PHOTO_SIZE, portraitViewFromCrop, portraitCropFromView, clampPortraitView,
-    defaultPortraitCrop, isDefaultPortraitCrop, portraitSourcePixels,
+    defaultPortraitCrop, zoomedPortraitCrop, isDefaultPortraitCrop, portraitSourcePixels,
 } from './photo.js';
 
 /** Where a step stands: not yet left, left with Next / Done, or skipped. */
@@ -30,7 +30,7 @@ export interface PortraitStepState {
 
 /** What the editor was opened with, as far as the steps go. */
 export interface PortraitStepsInput {
-    steps: { initial?: PortraitCrop; current?: string }[];
+    steps: { initial?: PortraitCrop; current?: string; zoom?: number }[];
     /** Portraits of a couple's partners (steps in the header, Skip, Keep / Replace). */
     couple: boolean;
 }
@@ -59,7 +59,8 @@ export function coupleHalfCrop(width: number, height: number, index: number, cou
 export function initialPortraitSteps(input: PortraitStepsInput, width: number, height: number): PortraitStepState[] {
     const n = input.steps.length;
     return input.steps.map((step, i) => {
-        const crop = step.initial ?? (input.couple ? coupleHalfCrop(width, height, i, n) : defaultPortraitCrop(width, height));
+        const crop = step.initial ?? (input.couple ? coupleHalfCrop(width, height, i, n)
+            : step.zoom ? zoomedPortraitCrop(width, height, step.zoom) : defaultPortraitCrop(width, height));
         return {
             view: clampPortraitView(portraitViewFromCrop(crop, width, height), width, height),
             status: 'open',

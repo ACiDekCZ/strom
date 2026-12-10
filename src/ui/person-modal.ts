@@ -63,6 +63,7 @@ import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
 import { uiModule } from './module.js';
 import { isMobile, isPhoneBar, MQ_MOBILE } from '../breakpoints.js';
+import { iconSvg } from '../icons.js';
 import { suggestMarriedSurname, MarriedSurnameSuggestion } from '../married-suggestion.js';
 import { normalizeDateInput, formatDateForInput, yearOf } from '../dates.js';
 import { focusFirstInvalidDate, refreshDateChecks } from './date-field-check.js';
@@ -140,6 +141,9 @@ const PERSON_DETAIL_FIELDS = [
     ['input-death-age', 'deathAge'],
     ['input-death-address', 'deathAddress'],
 ] as const;
+
+/** The camera badge of the phone's "Add a photo" circle (spec 178 §14). */
+const CAMERA_BADGE = (): string => `<span class="pm-avatar-camera" aria-hidden="true">${iconSvg('camera', { size: 14, strokeWidth: 1.8 })}</span>`;
 
 export const personModalMethods = uiModule({
     showAddPersonModal(): void {
@@ -736,6 +740,8 @@ export const personModalMethods = uiModule({
         } else {
             const initials = personInitials(first, last);
             avatar.innerHTML = `<span class="pm-avatar-initials">${this.escapeHtml(initials || '?')}</span>`;
+            // The phone's camera badge stays while the name is typed (spec 178 §14).
+            if (avatar.classList.contains('has-camera')) avatar.insertAdjacentHTML('beforeend', CAMERA_BADGE());
         }
         // The same state as the preview while a photo is on its way (one that did not come: calm, as without one).
         const state = photoModelState(this.photoModel);
@@ -1567,7 +1573,18 @@ export const personModalMethods = uiModule({
         const row = link?.parentElement;
         if (row) row.hidden = !offer && !ctxShown;
         const avatar = document.getElementById('pm-avatar') as HTMLButtonElement | null;
-        if (avatar) {
+        // The phone (spec 178 §14): a person without a portrait has the circle as "Add a photo" with a camera badge, always.
+        const camera = isMobile() && !this.photoModel.value && !DataManager.isReadOnly() && (!id || canEditPortrait(id));
+        avatar?.querySelector('.pm-avatar-camera')?.remove();
+        avatar?.classList.toggle('has-camera', camera);
+        if (avatar && camera) {
+            const add = strings.attachments.addPhoto;
+            avatar.disabled = false;
+            avatar.setAttribute('aria-label', add);
+            avatar.title = add;
+            avatar.removeAttribute('aria-hidden');
+            avatar.insertAdjacentHTML('beforeend', CAMERA_BADGE());
+        } else if (avatar) {
             avatar.disabled = !offer;
             if (offer) {
                 avatar.setAttribute('aria-label', label);
@@ -1806,8 +1823,10 @@ export const personModalMethods = uiModule({
         /** A recrop of a new file still waiting for Save: the file and its original's identity (spec 108 K2.4). */
         file?: Blob;
         originalMeta?: MediaOriginal;
-        /** A research's picture: it becomes the tree's file at the person on Save (1121). */
+        /** A research's picture: it becomes the tree's file at the person (1121). */
         link?: PortraitFileLink;
+        /** A group photo: the crop starts zoomed in (spec 178 §14). */
+        zoom?: number;
     }): Promise<void> {
         const current = this.photoModel.value;
         let result: Awaited<ReturnType<typeof openPortraitEditor>>;
@@ -1816,7 +1835,7 @@ export const personModalMethods = uiModule({
                 source: opts.source,
                 squareOnly: opts.squareOnly,
                 onChooseAgain: opts.onChooseAgain,
-                steps: [{ person: this.personFromForm(), ...(opts.initial ? { initial: opts.initial } : {}), ...(opts.replace && current ? { current } : {}) }],
+                steps: [{ person: this.personFromForm(), ...(opts.initial ? { initial: opts.initial } : opts.zoom ? { zoom: opts.zoom } : {}), ...(opts.replace && current ? { current } : {}) }],
             });
         } catch (e) {
             console.error('Photo processing failed:', e);

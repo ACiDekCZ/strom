@@ -12,7 +12,7 @@
 import { DataManager, auditPersonName } from '../data.js';
 import { Attachment, MediaOriginal, Person, PersonId, PortraitCrop, PortraitSource } from '../types.js';
 import { MaterialCaps, MaterialItem, isMaterialPortraitCandidate, isPortraitCandidate } from '../materials.js';
-import { mediaAt } from '../media.js';
+import { mediaAt, mediaPersonIds } from '../media.js';
 import { researchPersonRef } from '../research-link.js';
 import { strings } from '../strings.js';
 import { dataUrlByteSize } from '../photo.js';
@@ -131,6 +131,11 @@ export function pickImageFile(onFile: (file: File) => void): void {
     input.click();
 }
 
+/** The opening zoom of a photo of `people` people (spec 178 §14): 2× from two on, else the whole square. */
+export function groupPhotoZoom(people: number): { zoom?: number } {
+    return people >= 2 ? { zoom: 2 } : {};
+}
+
 export const portraitActionsMethods = uiModule({
     /**
      * The original of a portrait's new file (spec 108 K2.4) to the research, as
@@ -177,6 +182,8 @@ export const portraitActionsMethods = uiModule({
         replace?: boolean;
         /** A research's picture: on Done it becomes the tree's file at the person in the same step (1121). */
         link?: PortraitFileLink;
+        /** A group photo: the crop starts zoomed in (spec 178 §14). */
+        zoom?: number;
     }): Promise<void> {
         const person = DataManager.getPerson(personId);
         if (!person || !canEditPortrait(personId)) return;
@@ -186,7 +193,7 @@ export const portraitActionsMethods = uiModule({
                 source: input.source,
                 squareOnly: input.squareOnly,
                 onChooseAgain: input.onChooseAgain,
-                steps: [{ person, ...(input.initial ? { initial: input.initial } : {}), ...(input.replace && person.photo ? { current: person.photo } : {}) }],
+                steps: [{ person, ...(input.initial ? { initial: input.initial } : input.zoom ? { zoom: input.zoom } : {}), ...(input.replace && person.photo ? { current: person.photo } : {}) }],
             });
         } catch (e) {
             console.error('Photo processing failed:', e);
@@ -275,7 +282,9 @@ export const portraitActionsMethods = uiModule({
         const origin: PortraitOrigin = { attachmentId };
         const image = portraitOriginImage(person, origin);
         if (!image) return;
-        const initial = opts.initial ? { initial: opts.initial } : {};
+        // A photo of several people: each cuts their own face, the crop starts zoomed in 2× (spec 178 §14).
+        const att = DataManager.getMedia(attachmentId);
+        const initial = opts.initial ? { initial: opts.initial } : groupPhotoZoom(att ? mediaPersonIds(att).length : 0);
         const dialogOpen = this.currentId === personId && !!document.getElementById('person-modal')?.classList.contains('active');
         if (dialogOpen) {
             await this.portraitIntoPersonModal({ source: image, origin, replace: true, ...initial });
@@ -340,7 +349,7 @@ export const portraitActionsMethods = uiModule({
             }
             link = { record };
         }
-        await this.useMaterialLink(personId, link, opts);
+        await this.useMaterialLink(personId, link, { ...opts, people: item.persons.length });
     },
 
     /**
@@ -348,11 +357,11 @@ export const portraitActionsMethods = uiModule({
      * copy): Done writes at once, from the person's open dialog too (spec 178
      * §13); the picture becomes the tree's file at the person only then (1121).
      */
-    async useMaterialLink(personId: PersonId, link: PortraitFileLink, opts: { initial?: PortraitCrop } = {}): Promise<void> {
+    async useMaterialLink(personId: PersonId, link: PortraitFileLink, opts: { initial?: PortraitCrop; people?: number } = {}): Promise<void> {
         if (!DataManager.getPerson(personId) || !canEditPortrait(personId)) return;
         const image = portraitLinkImage(link);
         if (!image) return;
-        const initial = opts.initial ? { initial: opts.initial } : {};
+        const initial = opts.initial ? { initial: opts.initial } : groupPhotoZoom(opts.people ?? 0);
         const dialogOpen = this.currentId === personId && !!document.getElementById('person-modal')?.classList.contains('active');
         if (dialogOpen) await this.portraitIntoPersonModal({ source: image, link, replace: true, ...initial });
         else await this.editPortraitNow(personId, { source: image, link, replace: true, ...initial });
