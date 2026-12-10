@@ -1034,8 +1034,10 @@ function applyThreeWay<T extends { id: string }>(
 
     for (const obj of changes.added) {
         const cur = out[obj.id];
-        // A new object; if it is already here the packet was applied before.
-        out[obj.id] = cur ? mergeObject(cur, obj, undefined) : structuredClone(obj);
+        // A new object; already here, the packet was applied before or the object is this tree's own come back
+        // (a relative's addition in the owner's change file, through the share's protection: initials, a year):
+        // it brings only what the tree lacks, never a coarser shape of what it has (spec 179).
+        out[obj.id] = cur ? mergeObject(cur, obj, undefined, true) : structuredClone(obj);
     }
     for (const obj of changes.changed) {
         const cur = out[obj.id];
@@ -1045,8 +1047,11 @@ function applyThreeWay<T extends { id: string }>(
     return out;
 }
 
-/** Apply the sender's edits (theirs vs base) onto a clone of `cur`. */
-function mergeObject<T>(cur: T, theirs: T, base: T | undefined): T {
+/**
+ * Apply the sender's edits (theirs vs base) onto a clone of `cur`. `fill`
+ * (no base): only the details `cur` lacks are taken, its own stay.
+ */
+function mergeObject<T>(cur: T, theirs: T, base: T | undefined, fill = false): T {
     const result = structuredClone(cur) as unknown as Obj;
     const t = theirs as unknown as Obj;
     const b = base as unknown as Obj | undefined;
@@ -1069,8 +1074,8 @@ function mergeObject<T>(cur: T, theirs: T, base: T | undefined): T {
             if (tv === undefined || same(tv, result[key])) continue;
             if (ID_LIST_FIELDS.has(key)) result[key] = applyIdList(result[key], tv, []);
             else if (RECORD_LIST_FIELDS.has(key)) result[key] = applyRecordList(result[key], tv, []);
-            else if (MAP_FIELDS.has(key)) result[key] = applyMap(result[key], tv, {});
-            else result[key] = structuredClone(tv);
+            else if (MAP_FIELDS.has(key)) result[key] = fill ? { ...(tv as Obj), ...((result[key] ?? {}) as Obj) } : applyMap(result[key], tv, {});
+            else if (!fill || result[key] === undefined || result[key] === '') result[key] = structuredClone(tv);
         }
     }
     for (const key of Object.keys(result)) {

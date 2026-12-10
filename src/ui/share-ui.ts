@@ -390,7 +390,7 @@ export const shareUiMethods = uiModule({
         if (this.shareReplyToExportId) {
             // Send back (spec 179 §1): the sentence at the top says it; without the baseline only the whole tree goes.
             if (this.shareBackMode) { show(null); this.renderShareBackTexts(); }
-            else { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } show(null, strings.shareDiff.baselineMissing); }
+            else { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } show(null, strings.share.backNoBaseline); }
             return;
         }
         if (btn) btn.disabled = false;

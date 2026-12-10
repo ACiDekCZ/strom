@@ -3,7 +3,8 @@
  * - shrinkMediaForShare: image files over 1600 px go as a smaller JPEG under
  *   the same id with `shrunkFrom`; smaller pictures and PDFs as they are; a
  *   portrait's crop kept; the owner's tree never changed;
- * - 'none' leaves the photos out as Export's "without photos" (documents stay);
+ * - 'none' leaves the photos out as Export's "without photos" (documents stay,
+ *   the image files among them smaller as with 'small');
  * - a change file carries only new and changed photos, as chosen; the share's
  *   smaller copy of an unchanged photo is no change, also after the share's
  *   baseline moved on (the owner's change file, ownerChangePreview);
@@ -149,13 +150,32 @@ describe('shrinkMediaForShare (spec 179 §4)', () => {
         expect(owner).toEqual(before);
     });
 
-    it('full and none leave the pictures; nothing over 1600 px: the same data', async () => {
+    it('full leaves the pictures; nothing over 1600 px: the same data', async () => {
         const owner = tree();
         expect(await shrinkMediaForShare(owner, 'full', shrink)).toBe(owner);
-        expect(await shrinkMediaForShare(owner, 'none', shrink)).toBe(owner);
         delete owner.media!.m_big;
         expect(await shrinkMediaForShare(owner, 'small', shrink)).toBe(owner);
+        expect(await shrinkMediaForShare(owner, 'none', shrink)).toBe(owner);
         expect(compressed).toEqual([]);
+    });
+
+    it('none: an image file the file keeps without its photos (a scan) goes smaller as with Smaller', async () => {
+        const SCAN = png(3200, 2400, 11, 2000000);
+        const owner = tree();
+        owner.media!.m_scan = file('m_scan', SCAN, 'd1');
+        const before = structuredClone(owner);
+        const out = await shrinkMediaForShare(applyContentOptions(owner, shareContent(false, 'none')), 'none', shrink);
+        // The portrait's file is left out, never decoded; the scan goes smaller under its id; the PDF as it is.
+        expect(out.media?.m_big).toBeUndefined();
+        expect(compressed).toEqual([SCAN]);
+        expect(out.media!.m_scan).toMatchObject({ id: 'm_scan', mimeType: 'image/jpeg', shrunkFrom: { w: 3200, h: 2400 } });
+        expect(dataUrlTextImageSize(out.media!.m_scan.dataUrl)).toEqual({ w: 1600, h: 1200 });
+        expect(out.media!.m_pdf.dataUrl).toBe(PDF);
+        expect(owner).toEqual(before);
+        // The size line guesses it smaller too.
+        const none = await estimateShareData(owner, 'none');
+        const noneFull = await estimateShareData(applyContentOptions(owner, shareContent(false, 'none')), 'full');
+        expect(none.bytes).toBeLessThan(noneFull.bytes - SCAN.length / 2);
     });
 
     it('a picture that cannot be decoded goes as it is', async () => {

@@ -50,7 +50,8 @@ export function isSharePhotos(value: unknown): value is SharePhotos {
 /**
  * The content of a share's file for its photo choice: 'none' leaves the
  * photos out as Export's "without photos" does (the portraits, the files
- * they were cut from, the couples' photos); documents stay.
+ * they were cut from, the couples' photos); documents stay, the image files
+ * among them smaller (shrinkMediaForShare).
  */
 export function shareContent(content: boolean | ContentOptions, photos: SharePhotos | undefined): boolean | ContentOptions {
     if (photos !== 'none') return content;
@@ -89,13 +90,14 @@ async function readBlobsDefault(values: string[]): Promise<(Blob | null)[]> {
 
 /**
  * `data` with its image files over ATTACHMENT_MAX_SIDE as smaller JPEGs
- * (mode 'small'); any other mode, or nothing to shrink: `data` itself. A
- * picture that cannot be read or decoded goes as it is. Runs on the data
- * that leave (after the protection and the cut): a protected photo is
- * never shrunk for nothing.
+ * (mode 'small'; also 'none': the image files the file keeps without its
+ * photos, e.g. scans, go smaller too); 'full', or nothing to shrink: `data`
+ * itself. A picture that cannot be read or decoded goes as it is. Runs on
+ * the data that leave (after the protection, the cut and the content
+ * choice): a protected or left-out photo is never shrunk for nothing.
  */
 export async function shrinkMediaForShare(data: StromData, mode: SharePhotos, opts: ShrinkOptions = {}): Promise<StromData> {
-    if (mode !== 'small' || !data.media) return data;
+    if (mode === 'full' || !data.media) return data;
     const todo = allMedia(data).filter(a => isImageFile(a) && maybeTooLarge(a) && (!opts.only || opts.only(a)));
     if (!todo.length) return data;
     const compress = opts.compress ?? compressImageBlob;
@@ -246,10 +248,10 @@ function writtenBytes(value: string): number {
     return Math.ceil(raw / 3) * 4 + 24;
 }
 
-/** What an image file weighs in the file for the choice: a smaller photo guessed from its pixels, never above its own size. */
+/** What an image file weighs in the file for the choice: a smaller one ('small', 'none') guessed from its pixels, never above its own size. */
 function fileBytes(att: Attachment, photos: SharePhotos): number {
     const whole = att.dataUrl ? writtenBytes(att.dataUrl) : 0;
-    if (photos !== 'small' || !isImageFile(att)) return whole;
+    if (photos === 'full' || !isImageFile(att)) return whole;
     const size = dataUrlImageSize(att.dataUrl);
     if (!size || Math.max(size.w, size.h) <= ATTACHMENT_MAX_SIDE) return whole;
     const s = ATTACHMENT_MAX_SIDE / Math.max(size.w, size.h);

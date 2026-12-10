@@ -1231,6 +1231,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         backWhole: (size: string | null) => size ? `Całe drzewo (około ${size})` : 'Całe drzewo',
         backWholeWhy: 'Tylko gdy zmian nie da się wysłać, np. dla starszej aplikacji po drugiej stronie.',
         backKeep: 'Chronione żyjące osoby pozostają chronione jak w otrzymanym pliku; osoby dodane tutaj idą w całości.',
+        backNoBaseline: 'Nie znaleziono stanu, w jakim drzewo dotarło; wysyłane jest całe drzewo.',
         backNothing: 'Od otrzymania nic się nie zmieniło.',
         backCounting: 'Trwa liczenie zmian…',
         backSave: 'Zapisz plik ze zmianami',

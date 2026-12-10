@@ -388,6 +388,33 @@ describe('the relative opens the owner\'s change file (spec 179 K3.1)', () => {
         if (t.kind === 'tree') expect(t.tree.id).toBe(OWN);
     });
 
+    it('the relative\'s own addition, taken by the owner, comes back protected: the relative\'s tree keeps its details', async () => {
+        const { owner, relative } = await shared();
+        // The relative added a living child of Ysolde; the owner took it (whole, K1.2) and adds a death place.
+        const mira = {
+            id: 'r1', firstName: 'Mira', lastName: 'Tarnweck', gender: 'female', isPlaceholder: false,
+            birthDate: '2012-05-09', birthPlace: 'Wenlow', partnerships: [], parentIds: ['l1'], childIds: [],
+        } as never;
+        const theirs = structuredClone(relative);
+        theirs.persons['r1' as never] = structuredClone(mira);
+        theirs.persons['l1' as never].childIds = ['r1' as never];
+        const ownerNow = structuredClone(owner);
+        ownerNow.persons['r1' as never] = structuredClone(mira);
+        ownerNow.persons['l1' as never].childIds = ['r1' as never];
+        ownerNow.persons['d1' as never].deathPlace = 'Harrowmoor';
+        const res = await ownerChangePreview(OWN, 'exp_S', ownerNow, { senderName: 'Oskar Talvanen' }, YEAR);
+        if (!res.ok) throw new Error(res.reason);
+        // The living child goes protected (S11), as an addition against the share.
+        expect(res.packet.persons.added).toEqual([expect.objectContaining({ id: 'r1', firstName: 'M.', birthDate: '2012' })]);
+        const after = applyPacketOntoData(theirs, res.packet, relative);
+        // Never a coarser shape of what the relative's tree has; the owner's change arrives.
+        expect(after.persons['r1' as never]).toMatchObject({ firstName: 'Mira', lastName: 'Tarnweck', birthDate: '2012-05-09', birthPlace: 'Wenlow', parentIds: ['l1'] });
+        expect(after.persons['d1' as never].deathPlace).toBe('Harrowmoor');
+        // A person the tree does not have yet still arrives as the file has it.
+        const fresh = applyPacketOntoData(relative, res.packet, relative);
+        expect(fresh.persons['r1' as never]).toMatchObject({ firstName: 'M.', birthDate: '2012' });
+    });
+
     it('a reply of a relative that took no change file follows the share itself', async () => {
         await shared();
         const t = await findPacketTarget({ kind: 'strom-changes', formatVersion: 1, baseExportId: 'exp_S',
