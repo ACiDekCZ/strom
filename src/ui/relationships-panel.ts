@@ -36,6 +36,8 @@ import {
     renameMergeSession
 } from '../merge/index.js';
 import { PersonPicker } from '../person-picker.js';
+import { reassignGrouping, REASSIGN_GROUPS, moveCoupleOptions, filterCouples, type CoupleOption } from '../relink-candidates.js';
+import { shownYear } from '../dates.js';
 import { AppExporter } from '../export.js';
 import { SettingsManager } from '../settings.js';
 import { ThemeMode, LanguageSetting, AppMode, AuditLog } from '../types.js';
@@ -177,6 +179,8 @@ export const relationshipsPanelMethods = uiModule({
                     target.dataset.relType as 'parent' | 'child');
             });
         });
+
+        content.querySelector<HTMLButtonElement>('.rel-move-pair-btn')?.addEventListener('click', () => this.openMovePairPicker(personId));
 
         // Attach event listeners for add buttons
         content.querySelectorAll('.rel-add-btn').forEach(btn => {
@@ -831,9 +835,13 @@ export const relationshipsPanelMethods = uiModule({
             </div>
         `;
         }
+        // Parents: "Move to another couple…" on the right of the heading (spec 178 §15).
+        const movePair = type === 'parents' && !isLocked && persons.length > 0
+            ? `<button type="button" class="link-button rel-move-pair-btn">${this.escapeHtml(strings.relationships.moveToPair)}</button>` : '';
         return `
             <div class="rel-section">
-                <div class="rel-section-title">${title}</div>
+                ${movePair ? `<div class="rel-sec-head"><div class="rel-section-title">${title}</div>${movePair}</div>`
+                    : `<div class="rel-section-title">${title}</div>`}
                 ${items || `<div style="color: var(--text-light); font-size: 13px; padding: 8px 0;">—</div>`}
                 ${canAdd && !isLocked ? `<button class="rel-add-btn" data-rel-type="${relType[type]}">${addBtnText[type]}</button>` : ''}
             </div>
@@ -984,24 +992,162 @@ export const relationshipsPanelMethods = uiModule({
                 if (!excluded.has(ch)) { excluded.add(ch); stack.push(ch); }
             }
         }
+        const persons = DataManager.getAllPersons().filter(p => !excluded.has(p.id as PersonId));
+        // The groups (spec 178 §15), worked out once now: the other parent's partners, a fitting age, the others,
+        // born after the child last and dimmed.
+        const grouping = reassignGrouping(DataManager.getData(), childId, oldParentId, persons);
+        const G = strings.relationships.reassignGroups;
+        const order = REASSIGN_GROUPS;
         new PersonPicker({
             containerId: 'reassign-picker',
-            persons: DataManager.getAllPersons().filter(p => !excluded.has(p.id as PersonId)),
+            persons,
             scope: dialogScopeSource(() => childId),
+            groups: {
+                labels: order.map(g => g === 'bornAfter' ? G.other : G[g]),
+                of: (p) => order.indexOf(grouping.groupOf(p.id)),
+                note: (p) => {
+                    const g = grouping.groupOf(p.id);
+                    if (g === 'bornAfter') return G.bornAfter;
+                    const m = grouping.marriedTo.get(p.id);
+                    const partner = m ? DataManager.getPerson(m.partnerId) : null;
+                    return m && partner ? G.marriedTo(name(partner), m.year !== null ? String(m.year) : '') : '';
+                },
+                muted: order.indexOf('bornAfter'),
+            },
             onSelect: (newParentId) => {
                 close();
                 const newParent = DataManager.getPerson(newParentId);
-                if (DataManager.reassignParentChild(childId, oldParentId, newParentId)) {
-                    this.showToast(strings.relationships.reassignDone(
-                        name(child), newParent ? name(newParent) : '?'));
-                } else {
-                    this.showToast(strings.relationships.reassignFailed);
-                }
+                const done = DataManager.reassignParentChild(childId, oldParentId, newParentId);
                 TreeRenderer.render();
                 this.refreshSearch();
-                if (this.relationshipsPanelPersonId) this.refreshRelationshipsPanel();
+                const text = done ? strings.relationships.reassignDone(name(child), newParent ? name(newParent) : '?')
+                    : strings.relationships.reassignFailed;
+                // Said in the dialog, not in a toast under it (spec 178 §15).
+                if (this.relationshipsPanelPersonId) {
+                    this.refreshRelationshipsPanel();
+                    this.setRelationshipsNote(text);
+                } else this.showToast(text);
             },
         });
+    },
+
+    /**
+     * "Move to another couple…" (spec 178 §15): the couples nearby (the
+     * parents' other unions, their siblings' and the grandparents') and the
+     * others, worked out once on opening; a search narrows them. Move unlinks
+     * the child from its parents and links it to both of the couple, one
+     * undo step; the result is said in the Relationships dialog.
+     */
+    openMovePairPicker(childId: PersonId): void {
+        const child = DataManager.getPerson(childId);
+        if (!child) return;
+        const M = strings.relationships.movePair;
+        const data = DataManager.getData();
+        const couples = moveCoupleOptions(data, childId, p => shownName(p), id => DataManager.isPersonLocked(id));
+        const nameOf = (id: PersonId): string => {
+            const p = DataManager.getPerson(id);
+            return (p && shownName(p)) || '?';
+        };
+        const year = shownYear(child.birthDate);
+        const childLabel = `${shownName(child) || '?'}${year ? ` (*${year})` : ''}`;
+        const fromIds = couples.parents;
+        const nowText = fromIds.length >= 2 ? M.now(childLabel, nameOf(fromIds[0]), nameOf(fromIds[1]))
+            : fromIds.length === 1 ? M.nowOne(childLabel, nameOf(fromIds[0])) : '';
+        const esc = (t: string): string => this.escapeHtml(t);
+        const total = couples.near.length + couples.other.length;
+
+        document.getElementById('move-pair-modal')?.remove();
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.id = 'move-pair-modal';
+        overlay.innerHTML = `
+            <div class="modal move-pair-modal modal--md" role="dialog" data-dialog-kind="picker" aria-modal="true" aria-labelledby="move-pair-title">
+                <div class="modal-header">
+                    <h2 id="move-pair-title">${esc(M.title)}</h2>
+                    <button class="close-btn" id="move-pair-close" aria-label="${esc(strings.buttons.close)}">&times;</button>
+                </div>
+                ${nowText ? `<p class="reassign-hint move-pair-now">${esc(nowText)}</p>` : ''}
+                ${total ? `<input type="search" class="move-pair-q" autocomplete="off" spellcheck="false" autocapitalize="off"
+                    enterkeyhint="search" placeholder="${esc(M.search)}" aria-label="${esc(M.search)}">` : ''}
+                <div class="move-pair-list" role="listbox" aria-label="${esc(M.title)}"></div>
+                <div class="buttons">
+                    <button type="button" class="secondary" id="move-pair-cancel" data-dismiss>${esc(strings.buttons.cancel)}</button>
+                    <button type="button" class="primary" id="move-pair-go" disabled>${esc(M.move)}</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        const close = (): void => overlay.remove();
+        overlay.onclick = (e) => { if (e.target === overlay) close(); };
+        (overlay.querySelector('#move-pair-close') as HTMLButtonElement).onclick = close;
+        (overlay.querySelector('#move-pair-cancel') as HTMLButtonElement).onclick = close;
+        const list = overlay.querySelector('.move-pair-list') as HTMLElement;
+        const q = overlay.querySelector('.move-pair-q') as HTMLInputElement | null;
+        const go = overlay.querySelector('#move-pair-go') as HTMLButtonElement;
+        let picked: PartnershipId | null = null;
+        // A long tree: the first rows of Other couples, the search narrows the rest.
+        const OTHER_SHOWN = 200;
+        const row = (c: CoupleOption): string => {
+            const meta = M.meta(c.year !== null ? String(c.year) : '', c.children);
+            const on = c.id === picked;
+            return `<button type="button" class="move-pair-row sel-opt" data-sel-form="row" role="option" aria-selected="${on}"
+                data-union="${esc(c.id)}" aria-label="${esc(`${c.label} · ${meta}`)}">
+                <span class="move-pair-names" title="${esc(c.label)}">${esc(c.label)}</span>
+                <span class="move-pair-meta">${esc(meta)}</span></button>`;
+        };
+        const draw = (): void => {
+            if (!total) { list.innerHTML = `<p class="move-pair-empty">${esc(M.none)}</p>`; return; }
+            const query = q?.value ?? '';
+            const near = filterCouples(couples.near, query);
+            const other = filterCouples(couples.other, query);
+            if (!near.length && !other.length) {
+                list.innerHTML = `<p class="move-pair-empty">${esc(M.noMatch)}</p>`;
+                return;
+            }
+            const section = (label: string): string => `<div class="source-picker-section" role="presentation">${esc(label)}</div>`;
+            list.innerHTML = (near.length ? section(M.near) + near.map(row).join('') : '')
+                + (other.length ? section(M.other) + other.slice(0, OTHER_SHOWN).map(row).join('') : '')
+                + (other.length > OTHER_SHOWN ? `<p class="move-pair-more">${esc(M.more(other.length - OTHER_SHOWN))}</p>` : '');
+        };
+        draw();
+        q?.addEventListener('input', draw);
+        const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('.move-pair-row')];
+        list.addEventListener('click', (e) => {
+            const r = (e.target as HTMLElement).closest<HTMLElement>('.move-pair-row');
+            if (!r) return;
+            picked = r.dataset.union as PartnershipId;
+            for (const el of rows()) el.setAttribute('aria-selected', String(el === r));
+            go.disabled = false;
+        });
+        // The arrows walk the rows; ↓ from the search goes to the first one.
+        list.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            const all = rows();
+            const at = all.indexOf(document.activeElement as HTMLElement);
+            const next = e.key === 'ArrowDown' ? at + 1 : at - 1;
+            e.preventDefault();
+            if (next < 0) q?.focus();
+            else all[Math.min(next, all.length - 1)]?.focus();
+        });
+        q?.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            rows()[0]?.focus();
+        });
+        go.onclick = () => {
+            if (!picked) return;
+            const c = [...couples.near, ...couples.other].find(x => x.id === picked);
+            close();
+            const from = fromIds.map(nameOf).join(' + ') || '?';
+            const done = DataManager.moveChildToCouple(childId, picked);
+            TreeRenderer.render();
+            this.refreshSearch();
+            const text = done && c ? M.done(shownName(child) || '?', from, c.label) : M.failed;
+            if (this.relationshipsPanelPersonId) {
+                this.refreshRelationshipsPanel();
+                this.setRelationshipsNote(text);
+            } else this.showToast(text);
+        };
+        (q ?? go).focus();
     },
 
     /** What the dialog just did, said in it above its buttons ('' hides it). */

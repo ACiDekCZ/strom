@@ -327,6 +327,22 @@ export interface PersonPickerOptions {
      * all results. Without it the picker searches people only.
      */
     fulltext?: PickerFulltext;
+    /**
+     * The list in groups (spec 178 §15, Reassign…): the rows in the order of
+     * the groups (within a group as the search ranks them), the group's
+     * heading over its first row, a quiet note after a row's name, the rows
+     * of the `muted` group dimmed. `of` is a lookup worked out when the
+     * picker opens, never a walk of the tree.
+     */
+    groups?: PickerGroups;
+}
+
+/** The groups of a picker's list (PersonPickerOptions.groups). */
+export interface PickerGroups {
+    labels: readonly string[];
+    of(person: Person): number;
+    note?(person: Person): string;
+    muted?: number;
 }
 
 /** What the search of the tree needs from its host (spec 165, `src/ui/search.ts`). */
@@ -895,6 +911,12 @@ export class PersonPicker {
         // The scope narrows the matches (a Set lookup per row): the direct line or the view.
         const narrow = this.head ? narrowIds(getSearchScope(), this.currentSets()) : null;
         this.filteredPersons = narrow ? whole.filter(p => narrow.has(p.id)) : whole;
+        const groups = this.options.groups;
+        if (groups) {
+            // The groups' order, each group as ranked (a stable sort).
+            const at = new Map(this.filteredPersons.map(p => [p.id, groups.of(p)] as const));
+            this.filteredPersons = [...this.filteredPersons].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
+        }
         const houses = this.options.houses && data && query ? this.options.houses.of(data) : null;
         this.houseHits = houses ? findHousesByQuery(houses.houses, query) : [];
         // Same names of the whole result are counted now; each row's line is worked out when it is drawn.
@@ -954,8 +976,18 @@ export class PersonPicker {
         const itemsToShow = this.filteredPersons.slice(0, this.displayedCount);
         const hasMore = this.displayedCount < this.filteredPersons.length;
 
+        const groups = this.options.groups;
+        let last = '';
         this.list.innerHTML = this.listPrefix + this.housesHtml() + itemsToShow
-            .map((person, index) => this.renderItem(person, index))
+            .map((person, index) => {
+                if (!groups) return this.renderItem(person, index);
+                // A group's heading over its first row (groups of one label share it).
+                const label = groups.labels[groups.of(person)] ?? '';
+                const head = label && label !== last
+                    ? `<div class="source-picker-section person-picker-section" role="presentation">${this.escapeHtml(label)}</div>` : '';
+                last = label;
+                return head + this.renderItem(person, index);
+            })
             .join('') + (hasMore ? '<div class="person-picker-loading">…</div>' : this.listSuffix);
         this.wireRows();
     }
@@ -1601,6 +1633,11 @@ export class PersonPicker {
             ? ` aria-label="${this.escapeHtml(label)}" title="${this.escapeHtml(label)}"`
             : '';
         const tag = note ? ` <span class="tagx person-picker-tagx">${this.escapeHtml(note.tag)}</span>` : '';
+        // A group's note after the name ("∞ Erik Berg 1886", "born after the child"), the muted group dimmed.
+        const groups = this.options.groups;
+        const gNote = groups?.note?.(person) ?? '';
+        const gHtml = gNote ? ` <span class="person-picker-gnote">${this.escapeHtml(gNote)}</span>` : '';
+        const muted = !!groups && groups.muted !== undefined && groups.of(person) === groups.muted;
         const act = note?.action
             ? `<button type="button" class="map-link person-picker-rowact">${this.escapeHtml(note.action.label)}</button>` : '';
         const house = this.houseOfPerson(person);
@@ -1616,9 +1653,9 @@ export class PersonPicker {
         }
 
         return `
-            <div class="person-picker-item sel-opt${selected ? ' selected' : ''}${dist ? ' has-dist' : ''}${note ? ' has-note' : ''}" data-sel-form="row" role="option" aria-selected="${selected}"${labelAttrs}
+            <div class="person-picker-item sel-opt${selected ? ' selected' : ''}${dist ? ' has-dist' : ''}${note ? ' has-note' : ''}${muted ? ' is-muted' : ''}" data-sel-form="row" role="option" aria-selected="${selected}"${labelAttrs}
                  data-id="${this.escapeHtml(person.id)}">
-                <span class="person-picker-name"><span class="person-picker-nm">${nameHtml(person)}</span> ${birthYear}${tag}</span>${below}${act}${houseAct}
+                <span class="person-picker-name"><span class="person-picker-nm">${nameHtml(person)}</span> ${birthYear}${tag}${gHtml}</span>${below}${act}${houseAct}
             </div>
         `;
     }

@@ -34920,6 +34920,38 @@
         }
         @media (hover: hover) { .source-prefill-x:hover { color: var(--text); background: var(--surface-2); } }
         @media (pointer: coarse) { .source-prefill-x::after { content: ''; position: absolute; inset: -14px -10px; } }
+        /* Reassign… in groups and Move to another couple… (spec 178 §15): a group's heading and its note after the
+           name, born after the child dimmed; the Parents heading with its link on the right; a couple's row: the
+           names in the serif, the wedding and the children on the right. Tokens only. */
+        .person-picker-dropdown .person-picker-section { padding: 8px 12px 2px; }
+        .person-picker-gnote { margin-left: 4px; font-size: 12px; color: var(--text-light); white-space: nowrap; }
+        .person-picker-item.is-muted .person-picker-nm, .person-picker-item.is-muted .birth-year,
+        .person-picker-item.is-muted .person-picker-gnote { color: var(--text-faint); }
+        .rel-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+        .rel-sec-head .rel-section-title { margin-bottom: 0; }
+        .link-button.rel-move-pair-btn { position: relative; margin-left: auto; padding: 0; font-size: 12.5px; text-align: right; }
+        .move-pair-modal .move-pair-now { overflow-wrap: anywhere; }
+        .modal .move-pair-q { width: 100%; box-sizing: border-box; margin: 0 0 8px; }
+        .move-pair-list { display: flex; flex-direction: column; min-width: 0; }
+        .modal button.move-pair-row {
+            display: flex; align-items: baseline; gap: 12px; width: 100%; min-width: 0; margin: 0; padding: 10px 8px;
+            text-align: left; font: inherit; color: var(--text); cursor: pointer;
+        }
+        .move-pair-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-serif); font-size: 15px; font-weight: 600; }
+        .move-pair-meta { flex: none; font-size: 12.5px; color: var(--text-light); white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .move-pair-empty, .move-pair-more { margin: 8px 2px; font-size: 13px; color: var(--text-light); }
+        @media (hover: hover) { .modal button.move-pair-row:hover { background: var(--hover-bg); } }
+        /* A touch screen: the heading's link reaches 44 px without growing the heading; a row is 44 px high. */
+        @media (pointer: coarse) {
+            .link-button.rel-move-pair-btn::after { content: ""; position: absolute; inset: -14px -6px; }
+            .modal button.move-pair-row { min-height: 44px; align-items: center; }
+        }
+        /* A phone: the dialog takes the screen's height, the list scrolls, the footer stands. */
+        @media (max-width: 640px) {
+            .modal.move-pair-modal { height: 100%; max-height: 100%; }
+            .move-pair-meta { font-size: 12px; }
+        }
+
         /* Same book for the siblings (spec 178 §7): the offer under the birth's chips and its dialog. */
         .sibling-sources-offer[hidden] { display: none; }
         .sibling-sources-offer { margin: 8px 0 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }

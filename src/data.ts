@@ -5807,6 +5807,71 @@ class DataManagerClass {
         return true;
     }
 
+    /**
+     * Move a child to another couple in one step (spec 178 §15, "Move to
+     * another couple…"): unlinked from its parents who are not in the couple,
+     * linked to both people of the couple and in the couple's children. A
+     * parent in both keeps the link and its kind; a new parent takes the kind
+     * the replaced parents shared (adoptive, step…), else biological. Refused
+     * (nothing touched) for a cycle, a locked person, a "?" stand-in couple or
+     * the couple the child already has.
+     */
+    moveChildToCouple(childId: PersonId, unionId: PartnershipId): boolean {
+        const child = this.data.persons[childId];
+        const union = this.data.partnerships[unionId];
+        if (!child || !union) return false;
+        const pair = [union.person1Id, union.person2Id];
+        if (pair.some(id => !this.data.persons[id] || isPurePlaceholder(this.data, id)) || pair[0] === pair[1]) return false;
+        if (pair.every(id => child.parentIds.includes(id))) return false;
+        if (pair.some(id => this.isSelfOrDescendantOf(id, childId))) return false;
+        const leaving = child.parentIds.filter(pid => !pair.includes(pid));
+        if ([childId, ...pair, ...leaving.filter(pid => !isPurePlaceholder(this.data, pid))].some(id => this.isPersonLocked(id))) return false;
+
+        const coupleName = (ids: readonly PersonId[]): string =>
+            ids.map(id => this.data.persons[id]).filter((p): p is Person => !!p && !isPurePlaceholder(this.data, p.id))
+                .map(p => auditPersonName(p)).join(' + ') || '?';
+        const fromIds = child.parentIds.filter(pid => !isPurePlaceholder(this.data, pid));
+        const step = strings.undo.moveToCouple(auditPersonName(child), coupleName(fromIds), coupleName(pair));
+        // The kind of the link the replaced parents shared goes to the new ones.
+        const kinds = new Set(leaving.filter(pid => !isPurePlaceholder(this.data, pid)).map(pid => child.parentRelTypes?.[pid] ?? 'biological'));
+        const carried = kinds.size === 1 ? [...kinds][0] : 'biological';
+
+        this.beginMutation();
+        for (const pid of leaving) {
+            const parent = this.data.persons[pid];
+            if (parent) parent.childIds = parent.childIds.filter(id => id !== childId);
+            child.parentIds = child.parentIds.filter(id => id !== pid);
+            if (child.parentRelTypes) delete child.parentRelTypes[pid];
+            dropImportedParent(child, pid);
+        }
+        // Under the couple only: out of every other union's children.
+        for (const u of Object.values(this.data.partnerships)) {
+            if (u.id !== unionId && u.childIds.includes(childId)) u.childIds = u.childIds.filter(id => id !== childId);
+        }
+        for (const pid of pair) {
+            const parent = this.data.persons[pid];
+            if (!parent.childIds.includes(childId)) parent.childIds.push(childId);
+            if (!child.parentIds.includes(pid)) {
+                child.parentIds.push(pid);
+                if (carried !== 'biological') child.parentRelTypes = { ...(child.parentRelTypes ?? {}), [pid]: carried };
+            }
+        }
+        if (child.parentRelTypes && Object.keys(child.parentRelTypes).length === 0) delete child.parentRelTypes;
+        if (!union.childIds.includes(childId)) union.childIds.push(childId);
+        // A "?" family left without the child goes; the stand-ins keep only what they stand for.
+        tidyPlaceholders(this.data, leaving);
+        this.commitMutation(step);
+        for (const pid of leaving.filter(id => this.data.persons[id])) {
+            AuditLogManager.log(this.currentTreeId, 'parentChild.remove',
+                strings.auditLog.removedParentChild(auditPersonName(this.data.persons[pid]), auditPersonName(child)));
+        }
+        for (const pid of pair.filter(id => !fromIds.includes(id))) {
+            AuditLogManager.log(this.currentTreeId, 'parentChild.add',
+                strings.auditLog.addedParentChild(auditPersonName(this.data.persons[pid]), auditPersonName(child)));
+        }
+        return true;
+    }
+
     removeParentChild(parentId: PersonId, childId: PersonId): boolean {
         const parent = this.data.persons[parentId];
         const child = this.data.persons[childId];

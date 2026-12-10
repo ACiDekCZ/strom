@@ -116,6 +116,7 @@ test('every dialog follows its kind: ×, one Close|Cancel before the primary', a
         ['surnames-modal', 'window.Strom.UI.showSurnamesDialog()'],
         ['split-modal', 'window.Strom.UI.showSplitDialog()'],
         ['reassign-modal', `window.Strom.UI.openReassignPicker('${petrId}', '${janId}', 'parent')`],
+        ['move-pair-modal', `window.Strom.UI.openMovePairPicker('${petrId}')`],
         ['research-info-modal', 'window.Strom.UI.showResearchInfoDialog()'],
         ['person-sources-modal', `window.Strom.UI.showPersonSourcesDialog('${janId}')`],
         ['person-story-modal', `window.Strom.UI.showPersonStoryDialog('${janId}')`],
