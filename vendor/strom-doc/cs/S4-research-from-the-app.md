@@ -572,8 +572,11 @@ když období nekončí dneškem. Filtry pod ním zúží každý ze čtyř pohl
 - **Ovládání:** aplikace: **Přehled výzkumu → Deník**, řádek období a filtry; v okně Přehledu totéž
   ([S4.1.6](#S4.1.6)).
 - **Platí od:** aplikace 3.34.0 (výzkum 1.39.0)
+- **Od aplikace 3.38.0:** v pohledu **Změny** počítá druh **Domy** i změny, které jmenují dům, například vyprávění
+  o domě; to zůstává i pod **Vyprávění**. Klik na **Domy** je ukáže.
 
 <!-- zdroj: app:53d6d993 src/research-diary.ts (periodDays, periodReads po 31 dnech, DIARY_RANGE_MAX 92, shiftPeriod, periodLast, diaryPeriodLabel), src/live-last-followed.ts (strom-live-last-followed, nejvýš 200 stromů) · app:eb2b238d, 28b9dd11, 3ac66c2c src/ui/research-diary-ui.ts (řádek období, live.diary.period, periodItem, prevPeriod/nextPeriod, backToday, periodTooLong, periodLast, periodEmpty, changesSince; appendDiaryControls: čipy linií lineFilter jen ≥ 2, druhy DIARY_KINDS více najednou, prázdný --empty, Archiv nebo místo placeArchives/Books/Places po 30, placeSearch nad 12, personOnly/personShow, pilulka ×, clearFilters, filtersNone; diaryFilterCounts) · src/ui/research-diary-range.ts (rangeNote, rangeError, rangeShow, rangeCancel) · app:239481ab (diary.range jedním dotazem, odmítnuté po dnech, brief nikdy) · app:d1bec16e src/research-period-log.ts (/log?since=&until=, cut, LOG_PERIOD_PAGES 6, znovu po pohybu hlavy) · strings.ts live.diary.* · e2e/research-diary-period.spec.ts · CHANGELOG.cs.md 3.34.0 · dirigent:spec/142 §19, §20, D4 -->
+<!-- zdroj: 3.38.0: app:a572fddd src/research-diary-found.ts (změna nese domy, které jmenuje: značka [A…] nebo záznam vyprávění „Story: A…“; druh houses je drží vedle vlastního druhu, čip počítá, co klik ukáže; K5.7) · e2e/research-diary.spec.ts · CHANGELOG.cs.md 3.38.0 „Domy v deníku výzkumu“ -->
 
 <a id="S4.1.11"></a>
 ### S4.1.11 Deník: hledání a výchozí pohled
@@ -1083,21 +1086,28 @@ a co jen ve výzkumu, říká [R6.5](R6-awaiting-action.md#R6.5).
     s položkami osoby v obou fázích;
   - se starším výzkumem (bez linie a lidí u položek) vše jako dřív.
 - **Od aplikace 3.38.0:** značka **!** a **Odpovědět · N čeká** ukážou, co u osoby čeká, nejdřív v aplikaci.
-  Terminál výzkumu otevře až tlačítko v řádku položky:
+  Terminál výzkumu otevře až tlačítko v řádku položky, klik na **!** nikdy:
   - jedna položka, kterou aplikace vyřídí sama (návrh znění přepisu, otázka k místu, nová verze vyprávění, soubor
     odložený z knihy …), otevře svou odpověď jako dřív;
-  - jedna položka, na kterou se odpovídá jen v terminálu výzkumu: při sledování výzkumu živě se otevře **Přehled
-    výzkumu** u té položky v oddílu **Čeká na vyřízení**. Položka je zvýrazněná, otevřená s celým textem a blokem
-    **Čeká na** a posunutá do zorného pole; výběr druhu, hledání nebo zúžení, které by ji skryly, se zruší. Terminál
-    otevře až **Odpovědět** v jejím řádku se značkou terminálu ([S4.5.1](#S4.5.1)). Dřív se terminál otevřel rovnou;
-  - víc položek: při sledování výzkumu živě se **Přehled výzkumu** zúží na osobu štítkem „Osoba: Jan Horák ✕“
-    a položky osoby jsou zvýrazněné. U osoby, kterou výzkum nezná, se otevře panel jako dřív;
-  - bez sledování výzkumu živě se otevře panel se zvýrazněnými řádky osoby jako dřív. Zvýrazněný řádek položky pro
-    terminál má **Odpovědět** se značkou terminálu, kde jde odkaz do výzkumu otevřít;
+  - ostatní jde do **Přehledu výzkumu**, kdykoli přehled výzkum ukázat umí: výzkum se sleduje živě, přehled je
+    otevřený i bez sledování, nebo most výzkumu odpovídá (přehled se otevře bez sledování, [S4.1.5](#S4.1.5));
+  - jedna položka, na kterou se odpovídá jen v terminálu výzkumu: **Přehled výzkumu** se otevře u té položky v oddílu
+    **Čeká na vyřízení**. Položka je zvýrazněná, otevřená s celým textem a blokem **Čeká na** a posunutá do zorného
+    pole; výběr druhu, hledání nebo zúžení, které by ji skryly, se zruší. Terminál otevře až **Odpovědět** v jejím
+    řádku se značkou terminálu ([S4.5.1](#S4.5.1)). Dřív se terminál otevřel rovnou;
+  - víc položek: **Přehled výzkumu** se zúží na osobu štítkem „Osoba: Jan Horák ✕“. Místa i obě fáze (**K vyřízení**
+    a **Čeká na odpověď**) jsou rozbalené a zvýrazněné jsou všechny položky osoby, i úkoly o více osobách. U osoby,
+    kterou výzkum nezná, se otevře panel jako dřív;
+  - otázku k rostoucí větvi rozhodnou tlačítka v přehledu i bez sledování; zapíše ji most výzkumu
+    ([S4.3.2](#S4.3.2));
+  - když přehled výzkum ukázat neumí (most neodpovídá a přehled není otevřený), otevře se panel se zvýrazněnými
+    řádky osoby jako dřív. Zvýrazněný řádek položky pro terminál má **Odpovědět** se značkou terminálu, kde jde
+    odkaz do výzkumu otevřít;
   - stejně se chová nabídka osoby, na dotykovém zařízení **Čeká na vyřízení · N ›**, telefon i značka v dalším
-    okně aplikace. Je-li **Přehled výzkumu** nebo oddíl **Čeká na vyřízení** v samostatném okně, položka se ukáže
-    tam ([S4.1.6](#S4.1.6), [S4.1.12](#S4.1.12)).
+    okně aplikace. Je-li **Přehled výzkumu** nebo oddíl **Čeká na vyřízení** v samostatném okně, položky se ukážou
+    a zvýrazní tam ([S4.1.6](#S4.1.6), [S4.1.12](#S4.1.12)).
 
+<!-- zdroj: 3.38.0 (1209): app:5fd52189 src/ui/research-ui.ts showPersonWaitingItems (live, jinak overviewDrawsResearch: viewing nebo researchBridgeUp; jinak showPersonWaiting) · src/ui/research-overview-ui.ts openWaitingScope (sledovaný, jinak overviewViewing; neotevřený → openResearchOverview; group: i phase: pryč), sectionPartOpen fáze při scope person · src/research-waiting.ts waitingGroupOpenByDefault(person) · src/ui/research-offline-ui.ts answerGrowingBranch, changeBranchMode, showBranchTasks přes researchSession · app:74110722 src/research-device.ts noteResearchWaiting (personIds), src/ui/overview-window-view.ts setWindowWaitingFocus (extras.waitingFocus) · strings.ts live.waitingPhaseTodo, waitingPhaseSent · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1209-app-drobnosti-338, 338b -->
 <!-- zdroj: 3.38.0: app:43112f04 src/ui/card-signals-ui.ts answerPersonWaiting (jedna položka bez terminal → go; jinak showPersonWaitingItems) · src/ui/waiting-task-ui.ts waitingAnswerAction → { go, terminal } (is-terminal akce řádku; answerResearchTask terminal kromě researchTaskAnswersInApp: import, houseStory s domem) · src/ui/research-ui.ts showPersonWaitingItems (živé sezení stromu, ne prohlížení; 1 položka → showOverviewWaitingItem; víc → openWaitingScope person jen s researchPersonRef, jinak showPersonWaiting), panel: Odpovědět s researchLinkMark('task') i u waitingFocusIds · src/ui/research-overview-ui.ts showOverviewWaitingItem (okno Přehledu nebo okno sekce → revealWaitingInWindows), revealOverviewWaitingItem (filtr, hledání, scope pryč; detail; scrollIntoView) · src/ui/context-menu.ts signal-waiting-list · src/ui/sat-research-main.ts · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1208-app-znacka-ceka -->
 <!-- zdroj: app:e4360924 src/research-waiting.ts WaitingScope (line/person), waitingInScope, scopedWaiting, waitingNames (person + personIds) · src/ui/research-overview-ui.ts štítek waitingScopeLine/waitingScopePerson, waitingScopeClear, waitingScopeNone (scope před druhy, fázemi, místy a hledáním) · src/ui/overview-window-ui.ts, overview-window-view.ts (okno se ptá hlavního) · src/ui/research-ui.ts researchCardInfo, todoWaiting (person a personIds jednou) · src/ui/person-page-ui.ts (research:waiting → closePersonPage, openWaitingScope kind person) · src/person-page.ts waitingOpen (jen groups.research, c.app) · src/research-link.ts persons · strings.ts live.waitingScope*, personPage waitingOpen · e2e/card-waiting-answer.spec.ts · research:1bc0d87c src/core/waiting.ts personsOf (subject, pořadí, bez duplicit; mergedInto, retracted vynechán; bez nich pole chybí), src/core/live.ts BRIDGE_FEATURES waiting.persons · app:6112d1eb (den odeslání) -->
 <!-- zdroj: app:7d7c0783 src/ui/research-overview-ui.ts overviewWaitingGroupHead, overviewWaitingBookHead (pás .research-overview__waiting-grouphead, akce skupiny v pásu, ul.is-grouped; bez skupin a Bez knihy bez linky), src/ui/waiting-order-ui.ts groupTitleMoreEl (strop GROUP_TITLE_LINES 3, telefon, panel a úzký sloupec 4; víc/méně stav title:<skupina>, stopPropagation), src/ui/research-ui.ts (panel: pás, víc, is-grouped), appendWaitingWebHost, strings.ts live.titleMore, titleLess, waitingWebHostAria · app:1176f465 overviewWaitingRow (text celý v řádku, detail ho neopakuje), overviewWaitingOnBox (waitsOnUser → bez bloku; appendLinkedText; waitingOnMoreEl 10 / na šířku 3 řádky; waitingToLabel Adresát), strings.ts live.waitingOnLabel, waitingToLabel · app:96b35bbd src/research-link.ts sanitizeWaiting MAX_WAITING_ON 1500, panel .live-waiting-on 2 řádky + title · CHANGELOG.cs.md 3.30.0 · dirigent:prace/1117-app-knihy-zahlavi, 1117-app-cekana-cely-text · app:docs/ZADANI_DEV_knihy-zahlavi.md §1–§3 -->
@@ -2174,8 +2184,11 @@ přiložené materiály a větu, kam úkol ve frontě přijde.
 - **Ovládání:** aplikace: **Přehled výzkumu** → **Fronta**, **Deník**; okno **Materiály**. Terminál:
   `strom task list --kind instruction`, `strom task show T…`.
 - **Platí od:** aplikace 3.37.0, výzkum 1.42.0
+- **Od aplikace 3.38.0:** v seznamu Materiálů stojí štítek úkolu agenta ve sloupci **Osoby** na vlastním řádku nad
+  osobami; stav je vždy celý, v úzkém okně se zkracuje jen začátek štítku.
 
 <!-- zdroj: app:src/ui/agent-task-ui.ts (listAgentTasks days 14, showQueueTask), src/agent-task-bridge.ts:53 (GET /material tasks 14 dní), :368 listAgentTasks · src/research-link.ts QUEUE_TASK_KINDS instruction · strings.ts agentTask.kind, mats, madeApp, madeTerm, whole, less, gone, doneHead, st, showChanges, tag, tagSt, tagMore, tasksRow, dropQ, undoneAt, live.taskKinds.instruction · research:7520279b GET /tasks?days=1…90, /status queue[].instruction, GET /material tasks · dirigent:spec/173 K1.5, K1.6 -->
+<!-- zdroj: 3.38.0: app:6ba7d597 src/ui/materials-window.ts (řádek seznamu: mw-li-persons, štítek úkolu na vlastním řádku, stav celý, zkracuje se jen úvod) · strings.ts materials colPersons · e2e/agent-task-dialog.spec.ts „The task tag in a list row“ · CHANGELOG.cs.md 3.38.0 „Materiály jako seznam“ -->
 
 <a id="S4.9.3"></a>
 ### S4.9.3 Co úkol změnil

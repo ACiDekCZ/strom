@@ -632,8 +632,11 @@ and **Today** when the period does not end today. The filters under it narrow ea
 - **Controls:** app: **Research overview → Diary**, the period row and the filters; the same in the overview's
   window ([S4.1.6](#S4.1.6)).
 - **Since:** app 3.34.0 (research 1.39.0)
+- **From app 3.38.0:** in the view **Changes** the kind **Houses** also counts the changes that name a house, such
+  as a story of a house; it stays under **Stories** too. A click on **Houses** shows them.
 
 <!-- zdroj: app:53d6d993 src/research-diary.ts (periodDays, periodReads po 31 dnech, DIARY_RANGE_MAX 92, shiftPeriod, periodLast, diaryPeriodLabel), src/live-last-followed.ts (strom-live-last-followed, nejvýš 200 stromů) · app:eb2b238d, 28b9dd11, 3ac66c2c src/ui/research-diary-ui.ts (řádek období, live.diary.period, periodItem, prevPeriod/nextPeriod, backToday, periodTooLong, periodLast, periodEmpty, changesSince; appendDiaryControls: čipy linií lineFilter jen ≥ 2, druhy DIARY_KINDS více najednou, prázdný --empty, Archiv nebo místo placeArchives/Books/Places po 30, placeSearch nad 12, personOnly/personShow, pilulka ×, clearFilters, filtersNone; diaryFilterCounts) · src/ui/research-diary-range.ts (rangeNote, rangeError, rangeShow, rangeCancel) · app:239481ab (diary.range jedním dotazem, odmítnuté po dnech, brief nikdy) · app:d1bec16e src/research-period-log.ts (/log?since=&until=, cut, LOG_PERIOD_PAGES 6, znovu po pohybu hlavy) · strings.ts live.diary.* · e2e/research-diary-period.spec.ts · CHANGELOG.cs.md 3.34.0 · dirigent:spec/142 §19, §20, D4 -->
+<!-- zdroj: 3.38.0: app:a572fddd src/research-diary-found.ts (změna nese domy, které jmenuje: značka [A…] nebo záznam vyprávění „Story: A…“; druh houses je drží vedle vlastního druhu, čip počítá, co klik ukáže; K5.7) · e2e/research-diary.spec.ts · CHANGELOG.cs.md 3.38.0 „Domy v deníku výzkumu“ -->
 
 <a id="S4.1.11"></a>
 ### S4.1.11 Diary: search and default view
@@ -1202,23 +1205,29 @@ with in the app and what only in the research is said in [R6.5](R6-awaiting-acti
     page and opens the overview with the person's items in both phases;
   - with an older research (no direction and people at the items) all as before.
 - **From app 3.38.0:** the mark **!** and **Answer · N waiting** show what waits on the person in the app first.
-  The research's terminal opens only through the button in the item's row:
+  The research's terminal opens only through the button in the item's row, never by a click on **!**:
   - one item the app deals with itself (a proposed wording of a transcript, a question about a place, a new version
     of a story, a file set aside from a book …) opens its answer as before;
-  - one item answered only in the research's terminal: while the research is followed live, the **Research
-    overview** opens at that item in the section **Awaiting action**. The item is highlighted, open with its whole
-    text and the block **Waiting on**, and scrolled into view; a choice of kind, a search or a narrowing that would
-    hide it is removed. Only **Answer** in its row, with the terminal mark ([S4.5.1](#S4.5.1)), opens the terminal.
-    Before, the terminal opened at once;
-  - more items: while the research is followed live, the **Research overview** narrows to the person with the label
-    “Person: Jan Horák ✕” and the person's items are highlighted. For a person the research does not know, the
-    panel opens as before;
-  - without following the research live, the panel opens with the person's rows highlighted as before. A highlighted
-    row of an item for the terminal has **Answer** with the terminal mark where a link to the research can be opened;
+  - everything else goes to the **Research overview** whenever the overview can show the research: the research is
+    followed live, the overview is open even without following, or the research's bridge answers (the overview opens
+    without following, [S4.1.5](#S4.1.5));
+  - one item answered only in the research's terminal: the **Research overview** opens at that item in the section
+    **Awaiting action**. The item is highlighted, open with its whole text and the block **Waiting on**, and scrolled
+    into view; a choice of kind, a search or a narrowing that would hide it is removed. Only **Answer** in its row,
+    with the terminal mark ([S4.5.1](#S4.5.1)), opens the terminal. Before, the terminal opened at once;
+  - more items: the **Research overview** narrows to the person with the label “Person: Jan Horák ✕”. The places and
+    both phases (**To do** and **Awaiting a reply**) are unfolded, and all the person's items are highlighted, tasks
+    about several people too. For a person the research does not know, the panel opens as before;
+  - a question about a growing branch is decided by the buttons in the overview without following too; the
+    research's bridge writes it ([S4.3.2](#S4.3.2));
+  - where the overview cannot show the research (the bridge does not answer and the overview is not open), the panel
+    opens with the person's rows highlighted as before. A highlighted row of an item for the terminal has **Answer**
+    with the terminal mark where a link to the research can be opened;
   - the person's menu, **Waiting · N ›** on a touch device, the phone and the mark in another window of the app
     behave the same. With the **Research overview** or the section **Awaiting action** in a window of its own, the
-    item is shown there ([S4.1.6](#S4.1.6), [S4.1.12](#S4.1.12)).
+    items are shown and highlighted there ([S4.1.6](#S4.1.6), [S4.1.12](#S4.1.12)).
 
+<!-- zdroj: 3.38.0 (1209): app:5fd52189 src/ui/research-ui.ts showPersonWaitingItems (live, jinak overviewDrawsResearch: viewing nebo researchBridgeUp; jinak showPersonWaiting) · src/ui/research-overview-ui.ts openWaitingScope (sledovaný, jinak overviewViewing; neotevřený → openResearchOverview; group: i phase: pryč), sectionPartOpen fáze při scope person · src/research-waiting.ts waitingGroupOpenByDefault(person) · src/ui/research-offline-ui.ts answerGrowingBranch, changeBranchMode, showBranchTasks přes researchSession · app:74110722 src/research-device.ts noteResearchWaiting (personIds), src/ui/overview-window-view.ts setWindowWaitingFocus (extras.waitingFocus) · strings.ts live.waitingPhaseTodo, waitingPhaseSent · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1209-app-drobnosti-338, 338b -->
 <!-- zdroj: 3.38.0: app:43112f04 src/ui/card-signals-ui.ts answerPersonWaiting (jedna položka bez terminal → go; jinak showPersonWaitingItems) · src/ui/waiting-task-ui.ts waitingAnswerAction → { go, terminal } (is-terminal akce řádku; answerResearchTask terminal kromě researchTaskAnswersInApp: import, houseStory s domem) · src/ui/research-ui.ts showPersonWaitingItems (živé sezení stromu, ne prohlížení; 1 položka → showOverviewWaitingItem; víc → openWaitingScope person jen s researchPersonRef, jinak showPersonWaiting), panel: Odpovědět s researchLinkMark('task') i u waitingFocusIds · src/ui/research-overview-ui.ts showOverviewWaitingItem (okno Přehledu nebo okno sekce → revealWaitingInWindows), revealOverviewWaitingItem (filtr, hledání, scope pryč; detail; scrollIntoView) · src/ui/context-menu.ts signal-waiting-list · src/ui/sat-research-main.ts · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1208-app-znacka-ceka -->
 <!-- zdroj: app:e4360924 src/research-waiting.ts WaitingScope (line/person), waitingInScope, scopedWaiting, waitingNames (person + personIds) · src/ui/research-overview-ui.ts štítek waitingScopeLine/waitingScopePerson, waitingScopeClear, waitingScopeNone (scope před druhy, fázemi, místy a hledáním) · src/ui/overview-window-ui.ts, overview-window-view.ts (okno se ptá hlavního) · src/ui/research-ui.ts researchCardInfo, todoWaiting (person a personIds jednou) · src/ui/person-page-ui.ts (research:waiting → closePersonPage, openWaitingScope kind person) · src/person-page.ts waitingOpen (jen groups.research, c.app) · src/research-link.ts persons · strings.ts live.waitingScope*, personPage waitingOpen · e2e/card-waiting-answer.spec.ts · research:1bc0d87c src/core/waiting.ts personsOf (subject, pořadí, bez duplicit; mergedInto, retracted vynechán; bez nich pole chybí), src/core/live.ts BRIDGE_FEATURES waiting.persons · app:6112d1eb (den odeslání) -->
 <!-- zdroj: app:7d7c0783 src/ui/research-overview-ui.ts overviewWaitingGroupHead, overviewWaitingBookHead (pás .research-overview__waiting-grouphead, akce skupiny v pásu, ul.is-grouped; bez skupin a Bez knihy bez linky), src/ui/waiting-order-ui.ts groupTitleMoreEl (strop GROUP_TITLE_LINES 3, telefon, panel a úzký sloupec 4; víc/méně stav title:<skupina>, stopPropagation), src/ui/research-ui.ts (panel: pás, víc, is-grouped), appendWaitingWebHost, strings.ts live.titleMore, titleLess, waitingWebHostAria · app:1176f465 overviewWaitingRow (text celý v řádku, detail ho neopakuje), overviewWaitingOnBox (waitsOnUser → bez bloku; appendLinkedText; waitingOnMoreEl 10 / na šířku 3 řádky; waitingToLabel Adresát), strings.ts live.waitingOnLabel, waitingToLabel · app:96b35bbd src/research-link.ts sanitizeWaiting MAX_WAITING_ON 1500, panel .live-waiting-on 2 řádky + title · CHANGELOG.cs.md 3.30.0 · dirigent:prace/1117-app-knihy-zahlavi, 1117-app-cekana-cely-text · app:docs/ZADANI_DEV_knihy-zahlavi.md §1–§3 -->
@@ -2397,8 +2406,11 @@ The dialog **Task for the agent** has "General task" or "N materials attached" u
 - **Controls:** app: **Research overview** → **Queue**, **Diary**; the window **Materials**. Terminal:
   `strom task list --kind instruction`, `strom task show T…`.
 - **Since:** app 3.37.0, research 1.42.0
+- **From app 3.38.0:** in the list of Materials the agent task's label stands in the column **People** on a line of
+  its own above the people; the state is always whole, in a narrow window only the start of the label shortens.
 
 <!-- zdroj: app:src/ui/agent-task-ui.ts (listAgentTasks days 14, showQueueTask), src/agent-task-bridge.ts:53 (GET /material tasks 14 dní), :368 listAgentTasks · src/research-link.ts QUEUE_TASK_KINDS instruction · strings.ts agentTask.kind, mats, madeApp, madeTerm, whole, less, gone, doneHead, st, showChanges, tag, tagSt, tagMore, tasksRow, dropQ, undoneAt, live.taskKinds.instruction · research:7520279b GET /tasks?days=1…90, /status queue[].instruction, GET /material tasks · dirigent:spec/173 K1.5, K1.6 -->
+<!-- zdroj: 3.38.0: app:6ba7d597 src/ui/materials-window.ts (řádek seznamu: mw-li-persons, štítek úkolu na vlastním řádku, stav celý, zkracuje se jen úvod) · strings.ts materials colPersons · e2e/agent-task-dialog.spec.ts „The task tag in a list row“ · CHANGELOG.cs.md 3.38.0 „Materiály jako seznam“ -->
 
 <a id="S4.9.3"></a>
 ### S4.9.3 What the task changed

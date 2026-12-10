@@ -679,8 +679,11 @@ beschränken jede der vier Ansichten.
 - **Bedienung:** App: **Forschungsübersicht → Tagebuch**, die Zeile des Zeitraums und die Filter; dasselbe im
   Fenster der Übersicht ([S4.1.6](#S4.1.6)).
 - **Gilt seit:** App 3.34.0 (Forschung 1.39.0)
+- **Ab App 3.38.0:** in der Ansicht **Änderungen** zählt die Art **Häuser** auch die Änderungen, die ein Haus nennen,
+  etwa eine Erzählung über ein Haus; sie bleibt auch unter **Erzählungen**. Ein Klick auf **Häuser** zeigt sie.
 
 <!-- zdroj: app:53d6d993 src/research-diary.ts (periodDays, periodReads po 31 dnech, DIARY_RANGE_MAX 92, shiftPeriod, periodLast, diaryPeriodLabel), src/live-last-followed.ts (strom-live-last-followed, nejvýš 200 stromů) · app:eb2b238d, 28b9dd11, 3ac66c2c src/ui/research-diary-ui.ts (řádek období, live.diary.period, periodItem, prevPeriod/nextPeriod, backToday, periodTooLong, periodLast, periodEmpty, changesSince; appendDiaryControls: čipy linií lineFilter jen ≥ 2, druhy DIARY_KINDS více najednou, prázdný --empty, Archiv nebo místo placeArchives/Books/Places po 30, placeSearch nad 12, personOnly/personShow, pilulka ×, clearFilters, filtersNone; diaryFilterCounts) · src/ui/research-diary-range.ts (rangeNote, rangeError, rangeShow, rangeCancel) · app:239481ab (diary.range jedním dotazem, odmítnuté po dnech, brief nikdy) · app:d1bec16e src/research-period-log.ts (/log?since=&until=, cut, LOG_PERIOD_PAGES 6, znovu po pohybu hlavy) · strings.ts live.diary.* · e2e/research-diary-period.spec.ts · CHANGELOG.cs.md 3.34.0 · dirigent:spec/142 §19, §20, D4 -->
+<!-- zdroj: 3.38.0: app:a572fddd src/research-diary-found.ts (změna nese domy, které jmenuje: značka [A…] nebo záznam vyprávění „Story: A…“; druh houses je drží vedle vlastního druhu, čip počítá, co klik ukáže; K5.7) · e2e/research-diary.spec.ts · CHANGELOG.cs.md 3.38.0 „Domy v deníku výzkumu“ -->
 
 <a id="S4.1.11"></a>
 ### S4.1.11 Tagebuch: Suche und Standardansicht
@@ -1296,26 +1299,34 @@ erledigen lässt und was nur in der Forschung, sagt [R6.5](R6-awaiting-action.md
     Sie schließt die Seite und öffnet die Übersicht mit den Einträgen der Person in beiden Phasen;
   - mit einer älteren Forschung (ohne Richtung und Personen bei den Einträgen) alles wie bisher.
 - **Ab App 3.38.0:** die Marke **!** und **Antworten · N wartend** zeigen zuerst in der App, was bei der Person
-  wartet. Das Terminal der Forschung öffnet erst die Schaltfläche in der Zeile des Eintrags:
+  wartet. Das Terminal der Forschung öffnet erst die Schaltfläche in der Zeile des Eintrags, nie ein Klick auf **!**:
   - ein Eintrag, den die App selbst erledigt (ein Vorschlag für den Wortlaut einer Transkription, eine Frage zu einem
     Ort, eine neue Version einer Erzählung, eine aus einem Buch zurückgelegte Datei …), öffnet seine Antwort wie
     bisher;
-  - ein Eintrag, auf den nur im Terminal der Forschung geantwortet wird: während die Forschung live verfolgt wird,
-    öffnet sich die **Forschungsübersicht** bei diesem Eintrag im Abschnitt **Wartet auf Bearbeitung**. Der Eintrag
-    ist hervorgehoben, mit seinem ganzen Text und dem Block **Wartet auf** geöffnet und in den Sichtbereich gerollt;
-    eine Wahl der Art, eine Suche oder eine Eingrenzung, die ihn verbergen würde, wird aufgehoben. Das Terminal öffnet
-    erst **Antworten** in seiner Zeile mit dem Zeichen Terminal ([S4.5.1](#S4.5.1)). Bisher öffnete sich das Terminal
-    sofort;
-  - mehrere Einträge: während die Forschung live verfolgt wird, wird die **Forschungsübersicht** mit dem Schild
-    „Person: Jan Horák ✕“ auf die Person eingegrenzt, und die Einträge der Person sind hervorgehoben. Bei einer Person,
-    die die Forschung nicht kennt, öffnet sich das Panel wie bisher;
-  - ohne Live-Verfolgen der Forschung öffnet sich das Panel mit den hervorgehobenen Zeilen der Person wie bisher. Eine
-    hervorgehobene Zeile eines Eintrags für das Terminal hat **Antworten** mit dem Zeichen Terminal, wo sich ein Link
-    in die Forschung öffnen lässt;
+  - alles andere geht in die **Forschungsübersicht**, wann immer die Übersicht die Forschung zeigen kann: die
+    Forschung wird live verfolgt, die Übersicht ist auch ohne Verfolgen offen, oder die Brücke der Forschung antwortet
+    (die Übersicht öffnet sich ohne Verfolgen, [S4.1.5](#S4.1.5));
+  - ein Eintrag, auf den nur im Terminal der Forschung geantwortet wird: die **Forschungsübersicht** öffnet sich bei
+    diesem Eintrag im Abschnitt **Wartet auf Bearbeitung**. Der Eintrag ist hervorgehoben, mit seinem ganzen Text und
+    dem Block **Wartet auf** geöffnet und in den Sichtbereich gerollt; eine Wahl der Art, eine Suche oder eine
+    Eingrenzung, die ihn verbergen würde, wird aufgehoben. Das Terminal öffnet erst **Antworten** in seiner Zeile mit
+    dem Zeichen Terminal ([S4.5.1](#S4.5.1)). Bisher öffnete sich das Terminal sofort;
+  - mehrere Einträge: die **Forschungsübersicht** wird mit dem Schild „Person: Jan Horák ✕“ auf die Person
+    eingegrenzt. Die Orte und beide Phasen (**Zu erledigen** und **Wartet auf Antwort**) sind aufgeklappt, und alle
+    Einträge der Person sind hervorgehoben, auch Aufgaben zu mehreren Personen. Bei einer Person, die die Forschung
+    nicht kennt, öffnet sich das Panel wie bisher;
+  - eine Frage zu einem wachsenden Zweig entscheiden die Schaltflächen in der Übersicht auch ohne Verfolgen; die
+    Brücke der Forschung schreibt sie ([S4.3.2](#S4.3.2));
+  - wo die Übersicht die Forschung nicht zeigen kann (die Brücke antwortet nicht und die Übersicht ist nicht offen),
+    öffnet sich das Panel mit den hervorgehobenen Zeilen der Person wie bisher. Eine hervorgehobene Zeile eines
+    Eintrags für das Terminal hat **Antworten** mit dem Zeichen Terminal, wo sich ein Link in die Forschung öffnen
+    lässt;
   - ebenso verhalten sich das Menü der Person, **Wartet auf Erledigung · N ›** auf einem Touch-Gerät, das Telefon
     und die Marke in einem weiteren Fenster der App. Sind die **Forschungsübersicht** oder der Abschnitt **Wartet auf
-    Bearbeitung** in einem eigenen Fenster, wird der Eintrag dort gezeigt ([S4.1.6](#S4.1.6), [S4.1.12](#S4.1.12)).
+    Bearbeitung** in einem eigenen Fenster, werden die Einträge dort gezeigt und hervorgehoben ([S4.1.6](#S4.1.6),
+    [S4.1.12](#S4.1.12)).
 
+<!-- zdroj: 3.38.0 (1209): app:5fd52189 src/ui/research-ui.ts showPersonWaitingItems (live, jinak overviewDrawsResearch: viewing nebo researchBridgeUp; jinak showPersonWaiting) · src/ui/research-overview-ui.ts openWaitingScope (sledovaný, jinak overviewViewing; neotevřený → openResearchOverview; group: i phase: pryč), sectionPartOpen fáze při scope person · src/research-waiting.ts waitingGroupOpenByDefault(person) · src/ui/research-offline-ui.ts answerGrowingBranch, changeBranchMode, showBranchTasks přes researchSession · app:74110722 src/research-device.ts noteResearchWaiting (personIds), src/ui/overview-window-view.ts setWindowWaitingFocus (extras.waitingFocus) · strings.ts live.waitingPhaseTodo, waitingPhaseSent · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1209-app-drobnosti-338, 338b -->
 <!-- zdroj: 3.38.0: app:43112f04 src/ui/card-signals-ui.ts answerPersonWaiting (jedna položka bez terminal → go; jinak showPersonWaitingItems) · src/ui/waiting-task-ui.ts waitingAnswerAction → { go, terminal } (is-terminal akce řádku; answerResearchTask terminal kromě researchTaskAnswersInApp: import, houseStory s domem) · src/ui/research-ui.ts showPersonWaitingItems (živé sezení stromu, ne prohlížení; 1 položka → showOverviewWaitingItem; víc → openWaitingScope person jen s researchPersonRef, jinak showPersonWaiting), panel: Odpovědět s researchLinkMark('task') i u waitingFocusIds · src/ui/research-overview-ui.ts showOverviewWaitingItem (okno Přehledu nebo okno sekce → revealWaitingInWindows), revealOverviewWaitingItem (filtr, hledání, scope pryč; detail; scrollIntoView) · src/ui/context-menu.ts signal-waiting-list · src/ui/sat-research-main.ts · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1208-app-znacka-ceka -->
 <!-- zdroj: app:e4360924 src/research-waiting.ts WaitingScope (line/person), waitingInScope, scopedWaiting, waitingNames (person + personIds) · src/ui/research-overview-ui.ts štítek waitingScopeLine/waitingScopePerson, waitingScopeClear, waitingScopeNone (scope před druhy, fázemi, místy a hledáním) · src/ui/overview-window-ui.ts, overview-window-view.ts (okno se ptá hlavního) · src/ui/research-ui.ts researchCardInfo, todoWaiting (person a personIds jednou) · src/ui/person-page-ui.ts (research:waiting → closePersonPage, openWaitingScope kind person) · src/person-page.ts waitingOpen (jen groups.research, c.app) · src/research-link.ts persons · strings.ts live.waitingScope*, personPage waitingOpen · e2e/card-waiting-answer.spec.ts · research:1bc0d87c src/core/waiting.ts personsOf (subject, pořadí, bez duplicit; mergedInto, retracted vynechán; bez nich pole chybí), src/core/live.ts BRIDGE_FEATURES waiting.persons · app:6112d1eb (den odeslání) -->
 <!-- zdroj: app:7d7c0783 src/ui/research-overview-ui.ts overviewWaitingGroupHead, overviewWaitingBookHead (pás .research-overview__waiting-grouphead, akce skupiny v pásu, ul.is-grouped; bez skupin a Bez knihy bez linky), src/ui/waiting-order-ui.ts groupTitleMoreEl (strop GROUP_TITLE_LINES 3, telefon, panel a úzký sloupec 4; víc/méně stav title:<skupina>, stopPropagation), src/ui/research-ui.ts (panel: pás, víc, is-grouped), appendWaitingWebHost, strings.ts live.titleMore, titleLess, waitingWebHostAria · app:1176f465 overviewWaitingRow (text celý v řádku, detail ho neopakuje), overviewWaitingOnBox (waitsOnUser → bez bloku; appendLinkedText; waitingOnMoreEl 10 / na šířku 3 řádky; waitingToLabel Adresát), strings.ts live.waitingOnLabel, waitingToLabel · app:96b35bbd src/research-link.ts sanitizeWaiting MAX_WAITING_ON 1500, panel .live-waiting-on 2 řádky + title · CHANGELOG.cs.md 3.30.0 · dirigent:prace/1117-app-knihy-zahlavi, 1117-app-cekana-cely-text · app:docs/ZADANI_DEV_knihy-zahlavi.md §1–§3 -->
@@ -2570,8 +2581,12 @@ der Warteschlange kommt.
 - **Bedienung:** App: **Forschungsübersicht** → **Warteschlange**, **Tagebuch**; Fenster **Materialien**. Terminal:
   `strom task list --kind instruction`, `strom task show T…`.
 - **Gilt seit:** App 3.37.0, Forschung 1.42.0
+- **Ab App 3.38.0:** in der Liste der Materialien steht das Etikett der Agentenaufgabe in der Spalte **Personen** in
+  einer eigenen Zeile über den Personen; der Zustand ist immer ganz, in einem schmalen Fenster wird nur der Anfang des
+  Etiketts gekürzt.
 
 <!-- zdroj: app:src/ui/agent-task-ui.ts (listAgentTasks days 14, showQueueTask), src/agent-task-bridge.ts:53 (GET /material tasks 14 dní), :368 listAgentTasks · src/research-link.ts QUEUE_TASK_KINDS instruction · strings.ts agentTask.kind, mats, madeApp, madeTerm, whole, less, gone, doneHead, st, showChanges, tag, tagSt, tagMore, tasksRow, dropQ, undoneAt, live.taskKinds.instruction · research:7520279b GET /tasks?days=1…90, /status queue[].instruction, GET /material tasks · dirigent:spec/173 K1.5, K1.6 -->
+<!-- zdroj: 3.38.0: app:6ba7d597 src/ui/materials-window.ts (řádek seznamu: mw-li-persons, štítek úkolu na vlastním řádku, stav celý, zkracuje se jen úvod) · strings.ts materials colPersons · e2e/agent-task-dialog.spec.ts „The task tag in a list row“ · CHANGELOG.cs.md 3.38.0 „Materiály jako seznam“ -->
 
 <a id="S4.9.3"></a>
 ### S4.9.3 Was die Aufgabe geändert hat
