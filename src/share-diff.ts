@@ -340,6 +340,18 @@ export function buildProtectedChangePacket(
 }
 
 /**
+ * The protected houses a whole file sent back loses (spec 179 K5.2): what
+ * the packet's `heldBack` would name of them, the share's baseline `base`
+ * against `current` through the share's protection `mode`. The file carries
+ * them as its envelope's `heldBack` (which details only, never their values),
+ * so the owner's merge lists them under Not taken over.
+ */
+export function heldBackHousesOfReply(base: StromData, current: StromData, mode: PrivacyMode, currentYear: number = new Date().getFullYear()): HeldBackChange[] {
+    const protect = (data: StromData): StromData => protectForOutput(data, mode, 'sharePacket', { year: currentYear });
+    return heldBackHouses(base, current, protect(base), protect(current));
+}
+
+/**
  * The people of `current` the share `base` never had (spec 179 K1.2): added
  * by its recipient, they go whole in what goes back (ProtectOptions.keepFull).
  */
@@ -465,6 +477,26 @@ function heldOutOfHouseChanges(c: EntityChanges<HouseEntry>, held: ReadonlyMap<s
     const was: Record<string, HouseEntry> = { ...Object.fromEntries((c.changedBase ?? []).map(e => [e.id, e] as const)), ...(base ?? {}) };
     const fix = (list: HouseEntry[]): HouseEntry[] => Object.values(withoutHeldHouseFields(Object.fromEntries(list.map(e => [e.id, e] as const)), held, was));
     return { ...c, added: fix(c.added), changed: fix(c.changed) };
+}
+
+/**
+ * A packet's changed houses whose location the sender hid by hand and so did
+ * not send (the protection leaves it out, HouseUserData.hideLocation): the
+ * location as the baseline had it, so the three-way apply sees no change to
+ * it. Hiding a location keeps it out of outputs; it never removes the
+ * receiver's. Only `hideLocation` itself is taken.
+ */
+function withHiddenLocationsKept(c: EntityChanges<HouseEntry>, base: Record<string, HouseEntry> | undefined): EntityChanges<HouseEntry> {
+    const packetBase = new Map((c.changedBase ?? []).map(e => [e.id, e] as const));
+    let touched = false;
+    const changed = c.changed.map(e => {
+        if (e.hideLocation !== true || e.location) return e;
+        const was = (base?.[e.id] ?? packetBase.get(e.id))?.location;
+        if (!was) return e;
+        touched = true;
+        return { ...e, location: structuredClone(was) };
+    });
+    return touched ? { ...c, changed } : c;
 }
 
 /** A merge's incoming houses without the details the tree does not take (PlanSource.heldBack's houses, spec 179 K5.2). */
@@ -851,7 +883,8 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
         // A protected house's details the share did not carry stay as the tree has them (spec 179 K5.2).
         const held = packetHeldHouses(current, packet, base);
         const baseHouses = base?.houses ? houseEntries(base.houses) : undefined;
-        const changes = held.size ? heldOutOfHouseChanges(packet.houses, held, baseHouses) : packet.houses;
+        const kept = withHiddenLocationsKept(packet.houses, baseHouses);
+        const changes = held.size ? heldOutOfHouseChanges(kept, held, baseHouses) : kept;
         const houses = housesOf(applyThreeWay(houseEntries(out.houses), changes, baseHouses));
         if (houses) out.houses = houses; else delete out.houses;
     }

@@ -2596,6 +2596,12 @@ export interface EmbeddedDataEnvelope {
      */
     privacy?: import('./privacy.js').PrivacyMode;
     /**
+     * A whole file sent back (spec 179 K5.2): the owner's protected houses the
+     * sender changed whose details the share's protection left out, which
+     * details only (as a change packet's `heldBack`). Absent: none, or an older app.
+     */
+    heldBack?: { id: string; kind?: 'person' | 'house'; name?: string; fields: string[] }[];
+    /**
      * The card type the file opens with (a gift package's app, spec 093 K5.7),
      * taken only when the reader never chose one; `cardFields` with 'custom'.
      */

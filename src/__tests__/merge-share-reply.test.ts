@@ -19,8 +19,8 @@ import { AUTO_CONFIRM_SCORE } from '../merge/executor.js';
 import { applyPlan, buildPlan, type WizardChoices } from '../merge/plan.js';
 import { planList } from '../merge/steps/step5-plan.js';
 import {
-    applyPacketOntoData, buildChangePacket, buildProtectedChangePacket, heldHouseFields, incomingHousesWithoutHeld, isEmptyPacket,
-    summarizeChangePacket,
+    applyPacketOntoData, buildChangePacket, buildProtectedChangePacket, heldBackHousesOfReply, heldHouseFields, incomingHousesWithoutHeld,
+    isEmptyPacket, summarizeChangePacket,
 } from '../share-diff.js';
 import { applyOutputPrivacy } from '../privacy.js';
 import { looksProtected, replyProtectedIds } from '../share.js';
@@ -406,5 +406,64 @@ describe('spec 179 K5.3: a reply to a share of unknown protection merges with ca
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+/** The owner's tree with Bohuslav's father Václav (1862–1911) born at Tábor čp. 9, the house named "U Jasanů" with its location, not hidden. */
+function ownerTreeWithOpenHouse(): StromData {
+    const data = ownerTree();
+    data.persons['vaclav' as PersonId] = person('vaclav', 'Václav', 'Klenovec', { birthDate: '1862-04-01', deathDate: '1911-01-05', birthPlace: 'Tábor', birthAddress: 'čp. 9' });
+    parentOf(data, 'vaclav', 'bohuslav');
+    data.houses = { 'tabor|9': { name: 'U Jasanů', location: { lat: 49.41, lng: 14.67, how: 'manual' } } };
+    return data;
+}
+
+describe('a location the relative hid by hand never removes the owner\'s (1210 N1)', () => {
+    const META = { baseExportId: 'exp_A', senderName: 'Bratranec' };
+    /** The relative hides the house's location (it stays there) and changes Otakar's note. */
+    function relative() {
+        const tree = ownerTreeWithOpenHouse();
+        const received = applyOutputPrivacy(tree, 'initials', YEAR, { shared: true });
+        expect(received.houses?.['tabor|9']).toMatchObject({ name: 'U Jasanů', location: { lat: 49.41 } });
+        const now = structuredClone(received);
+        now.houses = { ...now.houses, 'tabor|9': { ...now.houses!['tabor|9'], hideLocation: true } };
+        now.persons['otakar' as PersonId].notes = 'Pracoval na dráze.';
+        return { tree, received, now };
+    }
+
+    for (const withBase of [true, false]) {
+        it(`the packet${withBase ? '' : ' without the share\'s baseline'}: the location stays, hidden by hand is taken`, () => {
+            const { tree, received, now } = relative();
+            const packet = buildProtectedChangePacket(received, now, 'initials', META, YEAR);
+            // The packet carries the house without its location (hidden by hand), its baseline with it.
+            expect(packet.houses?.changed).toEqual([{ id: 'tabor|9', name: 'U Jasanů', hideLocation: true }]);
+            const base = withBase ? received : null;
+            const after = applyPacketOntoData(tree, packet, base);
+            expect(after.houses?.['tabor|9']).toEqual({ name: 'U Jasanů', location: { lat: 49.41, lng: 14.67, how: 'manual' }, hideLocation: true });
+            expect(after.persons['otakar' as PersonId].notes).toBe('Pracoval na dráze.');
+            expect(summarizeChangePacket(tree, packet, base).houseCount).toBe(1);
+        });
+    }
+
+    it('the whole file: the merge keeps the location, takes hidden by hand', async () => {
+        const { tree, now } = relative();
+        const reply = applyOutputPrivacy(now, 'initials', YEAR, { shared: true });
+        expect(reply.houses?.['tabor|9']).toEqual({ name: 'U Jasanů', hideLocation: true });
+        const source: PlanSource = { kind: 'share', label: 'Bratranec', persons: 6, protectedIds: replyProtectedIds(tree, reply, 'initials', YEAR) };
+        const merged = await mergeReply(tree, reply, source, 'c');
+        expect(merged.houses?.['tabor|9']).toEqual({ name: 'U Jasanů', location: { lat: 49.41, lng: 14.67, how: 'manual' }, hideLocation: true });
+    });
+});
+
+describe('spec 179 K5.2: a whole file sent back under Initials names the protected houses it changed', () => {
+    it('heldBackHousesOfReply: the house the relative named, which details only; nothing changed, nothing', () => {
+        const tree = ownerTreeWithHouse();
+        const received = applyOutputPrivacy(tree, 'initials', YEAR, { shared: true });
+        const now = structuredClone(received);
+        now.houses = { ...now.houses, [HOUSE]: { ...now.houses?.[HOUSE], name: 'U Vršků', location: { lat: 49.5, lng: 14.7, how: 'manual' } } };
+        const held = heldBackHousesOfReply(received, now, 'initials', YEAR);
+        expect(held).toEqual([{ id: HOUSE, kind: 'house', name: 'Tábor čp.\u00a07', fields: ['houseName', 'location'] }]);
+        expect(JSON.stringify(held)).not.toContain('U Vršků');
+        expect(heldBackHousesOfReply(received, received, 'initials', YEAR)).toEqual([]);
     });
 });

@@ -250,6 +250,8 @@ export interface ShareOptions {
     whole?: StromData;
     /** People who go whole whatever the protection (spec 179 K1.2): those a relative added to the share being answered. */
     keepFull?: PersonId[];
+    /** A whole file sent back: the protected houses changed here that the protection left out (spec 179 K5.2). */
+    heldBack?: EmbeddedDataEnvelope['heldBack'];
     /**
      * The photos of a share (spec 179 §4): smaller (image files over 1600 px as a smaller JPEG), whole, or
      * none (Export's "without photos"). Missing: whole. The owner's tree keeps its own; the share's baseline
@@ -357,6 +359,7 @@ class AppExporterClass {
                 ...(share?.senderName ? { senderName: share.senderName } : {}),
                 ...(share?.replyToExportId ? { replyToExportId: share.replyToExportId } : {}),
                 ...(share?.viewMode ? { viewMode: true as const } : {}),
+                ...(share?.heldBack?.length ? { heldBack: share.heldBack } : {}),
                 // The protection it was written with: a reply of changes keeps it (spec 151 §3).
                 privacy: privacyMode,
                 // How names show here: the file's tree shows them so (spec 166 C23).

@@ -18,6 +18,7 @@ import {
 import { newPersons, unlinkedGroups } from '../merge/plan-select.js';
 import { MergeState } from '../merge/types.js';
 import { StorageManager } from '../storage.js';
+import { setLanguage } from '../strings.js';
 import { Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
 import { dangling, mulberry32, randomDecisions, sourceTree, targetTree } from './helpers/merge-trees.js';
 
@@ -524,6 +525,29 @@ describe('scopeExample', () => {
         // The detail the tree lacks (the death) fills in b), one the tree has stays.
         expect(ex!.b).toContain('1911');
         expect(ex!.b).toContain('Velemír');
+    });
+
+    it('names as coming only a relative the tree does not have (a reply keeps the ids), one dot after initials', () => {
+        // The owner's tree: Velemír and his son Radim. The reply (same ids): Radim under initials, a new daughter "B. M.".
+        const t = tree();
+        const tHim = t.person('t1', 'Velemír', 'Modřín', { birthDate: '1850-03-12', birthPlace: 'Lipová' });
+        const tHer = t.person('t2', 'Dobroslava', 'Modřínová', { gender: 'female', birthDate: '1852' });
+        t.couple(tHim, tHer, [t.person('t3', 'Radim', 'Modřín', { birthDate: '1958' })]);
+        const s = tree();
+        const sHim = s.person('t1', 'Velemír', 'Modřín', { birthDate: '1850-03-12', birthPlace: 'Lipová' });
+        s.couple(sHim, s.person('t2', 'Dobroslava', 'Modřínová', { gender: 'female', birthDate: '1852' }),
+            [s.person('t3', 'R.', 'M.'), s.person('t4', 'B.', 'M.', { gender: 'female' })]);
+        const ex = scopeExample(s.data, t.data);
+        expect(ex!.a).toBe('Velemír Modřín stays as is; B. M. is added.');
+        expect(ex!.d).toBe('Velemír Modřín is enriched as set in step 4; B. M. is not added.');
+        // Czech and Polish end the sentence with the name: one dot after the initials.
+        setLanguage('cs');
+        try {
+            expect(scopeExample(s.data, t.data)!.a).toBe('Velemír Modřín zůstane, jak je; přibude B. M.');
+        } finally { setLanguage('en'); }
+        // Only Radim, who is in the tree already: no one comes, the general sentence.
+        delete s.data.persons['t4' as PersonId];
+        expect(scopeExample(s.data, t.data)!.a).not.toContain('R. M.');
     });
 
     it('is null without a sure pair: another name, or the same name with no birth to go by', () => {

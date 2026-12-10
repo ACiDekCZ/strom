@@ -15,7 +15,7 @@ import { SettingsManager } from '../settings.js';
 import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
 import { classifyShareFile, replyProtectedIds } from '../share.js';
-import { shareDateText, type HeldBackChange } from '../share-diff.js';
+import { packetHeldBack, shareDateText, type ChangePacket, type HeldBackChange } from '../share-diff.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
@@ -682,6 +682,19 @@ export const shareUiMethods = uiModule({
     },
 
     /**
+     * The protected houses a whole file sent back to the share `exportId`
+     * loses under `mode` (spec 179 K5.2, heldBackHousesOfReply); none
+     * without the share's baseline.
+     */
+    async replyHeldHouses(exportId: string, mode: PrivacyMode): Promise<HeldBackChange[]> {
+        const { loadBaseline } = await import('../share-baselines.js');
+        const base = await loadBaseline(exportId);
+        if (!base) return [];
+        const { heldBackHousesOfReply } = await import('../share-diff.js');
+        return heldBackHousesOfReply(base, DataManager.getData(), mode);
+    },
+
+    /**
      * The relative's change file (spec 179 §1): the tree against the share's
      * baseline with the share's protection, the new and changed photos as
      * chosen. null: no baseline.
@@ -939,7 +952,11 @@ export const shareUiMethods = uiModule({
                     const { addedSinceShare } = await import('../share-baselines.js');
                     const keepFull = this.shareReplyToExportId
                         ? await addedSinceShare(this.shareReplyToExportId, DataManager.getData()) : [];
-                    await AppExporter.exportApp(treeId, password, privacyMode, false, keepFull.length ? { ...share, keepFull } : share);
+                    // The protected houses changed here go named, without their details (spec 179 K5.2), as in a packet.
+                    const heldBack = this.shareReplyToExportId ? await this.replyHeldHouses(this.shareReplyToExportId, privacyMode) : [];
+                    await AppExporter.exportApp(treeId, password, privacyMode, false, {
+                        ...share, ...(keepFull.length ? { keepFull } : {}), ...(heldBack.length ? { heldBack } : {}),
+                    });
                 }
                 // A new share is kept under its recipient's name (spec 179 K3.1): next time only the changes can go.
                 // No name typed: none kept, the share shows as the share of its date (and a reply names no one).
@@ -1479,7 +1496,9 @@ export const shareUiMethods = uiModule({
         });
         this.updateTreeSwitcher();
         await TreeRenderer.renderAsync();
-        const protection = await this.replyProtection(envelope.replyToExportId, incoming);
+        // A whole file's own list of the protected houses it changed (spec 179 K5.2), as a packet's.
+        const fileHeld = packetHeldBack({ heldBack: envelope.heldBack } as ChangePacket).filter(h => h.kind === 'house');
+        const protection = await this.replyProtection(envelope.replyToExportId, incoming, fileHeld);
         MergerUI.startMerge(incoming, sender, false, undefined, { kind: 'share' }, protection);
     },
 

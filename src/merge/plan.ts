@@ -1337,8 +1337,11 @@ export function scopeExample(source: StromData, target: StromData, state?: Merge
             ...i.partnerships.map(u => source.partnerships[u]).filter(u => !!u).map(u => u.person1Id === i.id ? u.person2Id : u.person1Id)]
             .map(id => source.persons[id])
             .filter((p): p is Person => !!p && !p.isPlaceholder && !joinedSource.has(p.id));
-        const treeNames = new Set([...e.childIds, ...e.parentIds].map(id => target.persons[id]).filter(p => !!p).map(p => normalizeName(personName(p))));
-        return rel.find(p => !treeNames.has(normalizeName(personName(p))));
+        const treeRel = [...e.childIds, ...e.parentIds,
+            ...e.partnerships.map(u => target.partnerships[u]).filter(u => !!u).map(u => u.person1Id === e.id ? u.person2Id : u.person1Id)];
+        const treeNames = new Set(treeRel.map(id => target.persons[id]).filter(p => !!p).map(p => normalizeName(personName(p))));
+        // Already in the tree: by name, or by its id (a reply keeps the share's ids, its protected under initials).
+        return rel.find(p => !target.persons[p.id] && !treeNames.has(normalizeName(personName(p))));
     };
     const pair = pairs.find(p => !!relativeNew(p)) ?? pairs[0];
     const [e, i] = pair;
@@ -1352,12 +1355,14 @@ export function scopeExample(source: StromData, target: StromData, state?: Merge
     const fills = simple.find(f => !fieldText(e, f) && !!fieldText(i, f));
     const keeps = simple.find(f => !!fieldText(e, f));
     const differs = simple.find(f => !!fieldText(e, f) && !!fieldText(i, f) && fieldText(e, f) !== fieldText(i, f));
+    // A name ending in a dot ("R. K.") at a sentence's end: one dot.
+    const end = (text: string): string => text.replace(/\.\.$/, '.');
     return {
         person: who,
-        a: rel ? t.exA(who, rel) : t.scopeADesc,
-        b: fills && keeps ? t.exB(who, shown(fills, i), shown(keeps, e)) : t.scopeBDesc,
-        c: differs ? t.exC(who, fieldText(e, differs), fieldText(i, differs), '') : t.scopeCDesc,
-        d: rel ? t.exD(who, rel) : t.scopeDDesc,
+        a: end(rel ? t.exA(who, rel) : t.scopeADesc),
+        b: end(fills && keeps ? t.exB(who, shown(fills, i), shown(keeps, e)) : t.scopeBDesc),
+        c: end(differs ? t.exC(who, fieldText(e, differs), fieldText(i, differs), '') : t.scopeCDesc),
+        d: end(rel ? t.exD(who, rel) : t.scopeDDesc),
     };
 }
 

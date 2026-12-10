@@ -356,13 +356,21 @@ async function mergeHouseReply(page: Page, path: string): Promise<Locator> {
     return wizard;
 }
 
-test('179: the whole file under Initials carries the added grandson whole and no house name', async ({ page, browser }, testInfo) => {
+test('179: the whole file under Initials carries the added grandson whole, no house name, and names the protected house', async ({ page, browser }, testInfo) => {
     const shared = await ownerSharesHouse(page, testInfo);
     const { whole } = await relativeAddsAndRenames(browser, shared, testInfo);
+    // The file names the changed protected house, which details only (spec 179 K5.2), never the relative's name for it.
+    const html = readFileSync(whole, 'utf8');
+    expect(html).not.toContain('U Vršků');
     const wizard = await mergeHouseReply(page, whole);
     await mergeToStep5(wizard);
-    // Under Initials the house went without its name: nothing to hold back.
-    await expect(wizard.locator('.merge-s5-gh[data-group="notTaken"]')).toHaveCount(0);
+    // Step 5 lists it under Not taken over, by the tree's name for it (paired by its id).
+    await expect(wizard.locator('.merge-s5-gh[data-group="notTaken"] .merge-s5-gsum')).toHaveText('protected houses 1');
+    await wizard.locator('[data-toggle="notTaken"]').click();
+    const row = wizard.locator(`.merge-s5-row[data-key="hh:${HOUSE}"]`);
+    await expect(row.locator('.merge-s5-name')).toHaveText('Tábor čp.\u00a07 · Na Vršku');
+    await expect(row.locator('.merge-s5-text')).toHaveText('protected house, changed in the reply: Name');
+    await expect(row.locator('input')).toBeDisabled();
     await mergeWrite(wizard, 'tree');
     await mergeDone(wizard);
     await expect.poll(() => treeAfter(page)).toEqual({ house: 'Na Vršku', vilem: VILEM });
