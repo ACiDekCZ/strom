@@ -5906,7 +5906,7 @@ class TreeRendererClass {
             // the card's right corner) never shift when the chain appears or
             // expands on hover.
             const chainHtml = !isLocked && !browse
-                ? `<button class="rel-link-icon" data-action="relationships" title="${strings.buttons.manageRelationships}" aria-label="${strings.buttons.manageRelationships}"><span class="rel-link-glyph">${chainLinkSvg({ stroke: 'currentColor', size: 11, strokeWidth: 3 })}</span><span class="rel-link-label">${strings.card.relTab}</span></button>`
+                ? `<button class="rel-link-icon" data-action="relationships" title="${strings.buttons.manageRelationships}" aria-label="${strings.buttons.manageRelationships}"><span class="rel-link-glyph">${chainLinkSvg({ stroke: 'currentColor', size: 13, strokeWidth: 3 })}</span><span class="rel-link-label">${strings.card.relTab}</span></button>`
                 : '';
 
             // Add tabs (hidden for locked persons). Each rests as a small circle

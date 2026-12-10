@@ -31,3 +31,20 @@ test('the card\'s bubble hides while the person\'s menu is open', async ({ page 
     await card.locator('.name').hover({ position: { x: 3, y: 3 } });
     await expect(card.locator('.card-tooltip')).toBeVisible();
 });
+
+test('the card\'s relations tab is a target of at least 24 × 24', async ({ page }) => {
+    await openApp(page);
+    await seedTree(page, FAMILY as never, 'Vendrell', 'oskar');
+    const card = cardOf(page, 'oskar');
+    await card.locator('.name').hover();
+    const tab = card.locator('.rel-link-icon');
+    await expect(tab).toBeVisible();
+    // In the card's own pixels (the tree's zoom aside), the resting circle before its label grows.
+    const size = await tab.evaluate(el => ({ w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight }));
+    expect(size.w).toBeGreaterThanOrEqual(24);
+    expect(size.h).toBeGreaterThanOrEqual(24);
+    // Pointed at, it grows into its labelled pill no lower than that.
+    await tab.hover();
+    await expect(tab.locator('.rel-link-label')).toBeVisible();
+    expect(await tab.evaluate(el => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(24);
+});
