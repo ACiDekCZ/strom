@@ -68,3 +68,17 @@ test('×, Cancel and Escape ask before discarding a typed relative; an empty for
     await expect(card(page, 'Pavel')).toBeVisible();
     expect(await realPersonCount(page)).toBe(2);
 });
+
+test('birth and death place of a new relative offer the places of the tree', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await createFirstPerson(page, 'Jan', 'Novak', { birthPlace: 'Vymyslice' });
+    await cardAction(page, 'Jan', 'child');
+    const modal = page.locator('#relation-modal');
+    await expect(modal).toBeVisible();
+    for (const id of ['#rel-birthplace', '#rel-deathplace']) {
+        // The input's own list: the tree's places (the same datalist as the person dialog's).
+        await expect.poll(() => modal.locator(id).evaluate((el: HTMLInputElement) =>
+            [...(el.list?.options ?? [])].map(o => o.value))).toContain('Vymyslice');
+    }
+});
