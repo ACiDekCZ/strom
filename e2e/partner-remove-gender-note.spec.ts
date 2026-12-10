@@ -14,22 +14,26 @@ const FAMILY = {
 } as const;
 
 test('removing a partner says the couple\'s children stay with both parents', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 640 });
     await openApp(page);
     await seedTree(page, FAMILY as never, 'Lindqvar');
     await page.evaluate(() => window.Strom.UI.showRelationshipsPanel('erik' as never));
     const panel = page.locator('#relationships-modal');
     await expect(panel).toBeVisible();
     await panel.locator('.rel-remove-btn[data-rel-type="partner"][data-rel-id="rosa"]').click();
-    const toast = page.locator('.toast').filter({ hasText: 'The couple\'s children (2) stay with both parents.' });
-    await expect(toast).toBeVisible();
-    // Over the dialog, not under it.
-    await expect.poll(() => toast.evaluate(t => {
-        const r = t.getBoundingClientRect();
-        return t.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    })).toBe(true);
+    // Said in the dialog (a toast stood under it, or over its buttons).
+    const note = panel.locator('#relationships-note');
+    await expect(note).toHaveText('The couple\'s children (2) stay with both parents.');
+    await expect(note).toBeVisible();
+    // Seen above the buttons on a phone too, where the list scrolls under them.
+    await expect(note).toBeInViewport({ ratio: 1 });
     // They do: each child keeps both parents.
     const parents = await page.evaluate(() => ['tom', 'ida'].map(id => window.Strom.DataManager.getPerson(id as never)?.parentIds.length));
     expect(parents).toEqual([2, 2]);
+    // A new opening of the dialog starts without it.
+    await page.evaluate(() => window.Strom.UI.cancelRelationshipsPanel());
+    await page.evaluate(() => window.Strom.UI.showRelationshipsPanel('erik' as never));
+    await expect(panel.locator('#relationships-note')).toBeHidden();
 });
 
 test('male ↔ female of a person with partners says the relationships change their names', async ({ page }) => {

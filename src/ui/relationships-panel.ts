@@ -89,6 +89,7 @@ export const relationshipsPanelMethods = uiModule({
         // Clear pending changes only if not preserving (e.g. on refresh after structural change)
         if (!preservePending) {
             this.pendingPartnershipChanges.clear();
+            this.setRelationshipsNote('');
         }
 
         // Track if we should return to edit dialog when closing
@@ -1003,6 +1004,14 @@ export const relationshipsPanelMethods = uiModule({
         });
     },
 
+    /** What the dialog just did, said in it above its buttons ('' hides it). */
+    setRelationshipsNote(text: string): void {
+        const note = document.getElementById('relationships-note');
+        if (!note) return;
+        note.textContent = text;
+        note.hidden = !text;
+    },
+
     async removeRelationship(personId: PersonId, relatedId: PersonId, type: 'parent' | 'partner' | 'child' | 'sibling'): Promise<void> {
         // A locked person's links cannot change — say so instead of silently
         // doing nothing (the data layer refuses the removal).
@@ -1014,7 +1023,7 @@ export const relationshipsPanelMethods = uiModule({
             }
         }
         if (involved.some(id => DataManager.isPersonLocked(id))) {
-            this.showToast(strings.relationships.removeLocked, 3000, { kind: 'relationships' });
+            this.setRelationshipsNote(strings.relationships.removeLocked);
             return;
         }
         switch (type) {
@@ -1043,7 +1052,7 @@ export const relationshipsPanelMethods = uiModule({
                     DataManager.removePartnership(personId, relatedId);
                     break;
                 }
-                if (DataManager.removePartnership(personId, relatedId) && childrenStay) this.showToast(childrenStay, 5000, { kind: 'relationships' });
+                if (DataManager.removePartnership(personId, relatedId) && childrenStay) this.setRelationshipsNote(childrenStay);
                 break;
             }
             case 'child':

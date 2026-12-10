@@ -2487,8 +2487,6 @@
         @media (hover: hover) { #about-modal .about-share:hover { background: var(--hover-bg); } }
         /* What Share Strom did (the address copied, or the address itself): over the About dialog. */
         .toast[data-kind="about-share"] { z-index: 250; }
-        /* What the relationships dialog did there (the children of a removed couple stay, a locked person): over it. */
-        .toast[data-kind="relationships"] { z-index: 250; }
         /* Step 3 of the import guide left people out (5b): over the guide (300), its Undo reachable; below the guide's dialogs (400). */
         .toast[data-kind="merge-guide"] { z-index: 350; }
         /* An output's wait for the photos (spec 116 §8): above the dialog it was asked from (the poster's 300, the
@@ -9587,6 +9585,10 @@
             .detail-group .detail-more { min-height: 44px; margin: -8px 0 4px; }
             .detail-group .residence-more { margin: 0; }
         }
+        /* What the relationships dialog did there (UX review 1210, O4): in the dialog, above its buttons, not in a toast
+           that would stand under the dialog or over its buttons. Sticky: seen above the buttons wherever the list is scrolled. */
+        .rel-panel-note { position: sticky; bottom: 0; z-index: 1; margin: 12px 0 0; padding: 8px 12px; box-shadow: 0 -6px 10px -6px rgba(0, 0, 0, 0.18); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+        .rel-panel-note[hidden] { display: none; }
         /* Male ↔ female of a person with partners (UX review 1210, O4): the relationships change their names too. */
         .pm-date-hint.pm-gender-note { color: var(--warning-text); font-size: 12px; }
         .pm-date-hint.pm-gender-note[hidden] { display: none; }
@@ -41822,6 +41824,7 @@
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.cancelRelationshipsPanel()">&times;</button>
             </div>
             <div id="relationships-content"></div>
+            <p class="rel-panel-note" id="relationships-note" role="status" hidden></p>
             <div class="buttons">
                 <button class="secondary" data-dismiss onclick="window.Strom.UI.cancelRelationshipsPanel()" data-i18n="buttons.cancel"></button>
                 <button class="primary" onclick="window.Strom.UI.saveRelationships()" data-i18n="buttons.save"></button>
