@@ -1226,6 +1226,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         toDecideNote: 'Drzewo ma inną informację ze źródłem. „Przyjmij zmiany” zostawi ją tak, jak jest w drzewie; wybrać można w „Przejrzyj szczegółowo”.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: drzewo ${tree}, zmiana ${theirs}`,
         appliedKept: (n: number) => `${nPl(n, 'informacja pozostawiona', 'informacje pozostawione', 'informacji pozostawionych')} według drzewa`,
+        otherShareTitle: 'Te zmiany należą do innego udostępnienia',
+        otherShare: (sender: string, sharedOn: string, treeSharedOn: string) => `Plik ze zmianami, który wysyła ${sender}, nawiązuje do udostępnienia z ${sharedOn}, z którego to drzewo nie pochodzi. Zmian nie da się użyć; potrzebny jest cały plik albo zmiany do tego udostępnienia (${treeSharedOn}).`,
     },
 
     // View Mode (embedded data)

@@ -19,6 +19,7 @@ import {
     TreeSampleMark,
     TreeNameDisplay,
     LastFocusedMarker,
+    ShareRecord,
 } from './types.js';
 import { generateTreeId, uniqueIdSuffix } from './ids.js';
 import { LAST_FOCUSED } from './model-values.js';
@@ -2369,14 +2370,82 @@ class TreeManagerClass {
             ?? null;
     }
 
-    /** Collaboration: remember which shared file this tree was saved from. */
-    setReceivedInfo(treeId: TreeId, exportId: string, from?: string): void {
+    /**
+     * The tree saved from a shared file (its `receivedExportId`): a change
+     * file of that share's owner follows it (spec 179 K3.1).
+     */
+    findTreeByReceivedExportId(exportId: string): TreeMetadata | null {
+        return this.index.trees.find(t => t.receivedExportId === exportId) ?? null;
+    }
+
+    /** Collaboration: remember which shared file this tree was saved from (and when it was made, `at`). */
+    setReceivedInfo(treeId: TreeId, exportId: string, from?: string, at?: string): void {
         const tree = this.index.trees.find(t => t.id === treeId);
         if (tree) {
             tree.receivedExportId = exportId;
             if (from) tree.receivedFrom = from;
+            if (at) tree.receivedAt = at;
             this.saveIndex();
         }
+    }
+
+    // ==================== NAMED SHARES (spec 179 K3.1) ====================
+
+    /** The tree's shares under a name, oldest first (none in an older index). */
+    getShares(treeId: TreeId): ShareRecord[] {
+        return [...(this.getTreeMetadata(treeId)?.shares ?? [])];
+    }
+
+    /**
+     * Keep a share under a name after its file was made (spec 179 K3.1): at
+     * most SHARED_EXPORT_IDS_KEPT, the oldest go first. The same exportId
+     * again replaces its record.
+     */
+    recordShare(treeId: TreeId, rec: ShareRecord): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (!tree) return;
+        const name = rec.name?.trim();
+        const next: ShareRecord = { ...rec };
+        if (name) next.name = name.slice(0, 200);
+        else delete next.name;
+        const list = (tree.shares ?? []).filter(s => s.exportId !== rec.exportId);
+        list.push(next);
+        tree.shares = list.slice(-SHARED_EXPORT_IDS_KEPT);
+        this.saveIndex();
+    }
+
+    /** Rename a share in place; an empty name leaves it as the share of its date. */
+    renameShare(treeId: TreeId, exportId: string, name: string): void {
+        const share = this.index.trees.find(t => t.id === treeId)?.shares?.find(s => s.exportId === exportId);
+        if (!share) return;
+        const n = name.trim();
+        if (n) share.name = n.slice(0, 200);
+        else delete share.name;
+        this.saveIndex();
+    }
+
+    /**
+     * Delete a share's record and its baselines (Delete record): "only the
+     * changes" can no longer go to it. A reply to its file is still
+     * recognised (sharedExportIds stays).
+     */
+    async deleteShare(treeId: TreeId, exportId: string): Promise<void> {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (tree?.shares) {
+            tree.shares = tree.shares.filter(s => s.exportId !== exportId);
+            if (!tree.shares.length) delete tree.shares;
+            this.saveIndex();
+        }
+        const { deleteBaseline } = await import('./share-baselines.js');
+        await deleteBaseline(exportId);
+    }
+
+    /** The change file `seq` went to a share (ChangePacket.seq): the next one follows its baseline. */
+    markShareSent(treeId: TreeId, exportId: string, seq: number): void {
+        const share = this.index.trees.find(t => t.id === treeId)?.shares?.find(s => s.exportId === exportId);
+        if (!share) return;
+        share.seq = seq;
+        this.saveIndex();
     }
 
     updateTreeFromImport(treeId: TreeId, data: StromData): void {

@@ -2813,6 +2813,34 @@ export interface TreeSampleMark {
     asOf: string;
 }
 
+/** What a share of the tree sent (spec 179 K3.1): the tree, the view's branch, a person's family tree, a list. */
+export type ShareScopeKind = 'whole' | 'branch' | 'person' | 'list';
+
+/** The photos a share carried (spec 179 §4). */
+export type SharePhotos = 'small' | 'full' | 'none';
+
+/** One share of a tree under a name (TreeMetadata.shares, spec 179 K3.1). */
+export interface ShareRecord {
+    /** The share's file's exportId (the relative's tree keeps it as `receivedExportId`). */
+    exportId: string;
+    /** Who it went to, as typed ("Ilsa"); absent: shown as the share of its date. */
+    name?: string;
+    /** ISO time the share was made. */
+    createdAt: string;
+    scope: ShareScopeKind;
+    /** The branch's, person's or list's name, for a scope other than the whole tree. */
+    scopeLabel?: string;
+    privacy: import('./privacy.js').PrivacyMode;
+    /** Absent: a share made before §4 (its photos whole). */
+    photos?: SharePhotos;
+    /**
+     * The number of the last change file sent to this share (1, 2, …;
+     * ChangePacket.seq): its baseline is kept under `${exportId}#${seq}`
+     * (shareBaselineKey). Absent: none sent yet, the baseline is the share's own.
+     */
+    seq?: number;
+}
+
 /** Metadata for a tree (lightweight, always in memory) */
 export interface TreeMetadata {
     id: TreeId;
@@ -2874,6 +2902,16 @@ export interface TreeMetadata {
     receivedExportId?: string;
     /** Collaboration: sender name of the file this tree was saved from. */
     receivedFrom?: string;
+    /** Collaboration: ISO time the file this tree was saved from was made (its `exportedAt`). Absent in older indexes. */
+    receivedAt?: string;
+    /**
+     * The shares of this tree under a name (spec 179 K3.1), oldest first, at
+     * most SHARED_EXPORT_IDS_KEPT: "only the changes" can go to each of them
+     * while its baseline is kept. Beside `sharedExportIds`, which stays the
+     * index of the files a reply is recognised by. Absent: an index of an
+     * older version (no named shares).
+     */
+    shares?: ShareRecord[];
     /**
      * The tree holds a research opened from Strom Research (GEDCOM header
      * `1 _STROM_TREE <uuid>`). Lets the next open of the same research update

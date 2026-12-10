@@ -17869,6 +17869,8 @@
         .share-welcome-buttons { justify-content: center; margin-top: 14px; flex-wrap: wrap; }
         /* A reply (spec 179 §5): "Import as a new tree" less prominent, on its own row under the two choices. */
         .share-welcome-buttons > .share-reply-import { flex-basis: 100%; text-align: center; }
+        /* The change-packet preview shows either its three choices or, for a file of another share, Close alone (spec 179 K3.1). */
+        #share-packet-modal .share-welcome-buttons > button[hidden] { display: none; }
         /* Sender hint under the "only changes" scope option. */
         .share-changes-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--text-secondary, #777); line-height: 1.45; }
         /* Recipient change-packet preview: stats chips + named person lists. */
@@ -44014,6 +44016,8 @@
                 <button type="button" class="secondary" data-dismiss onclick="window.Strom.UI.closeChangePacketPreview()" data-i18n="buttons.cancel"></button>
                 <button type="button" class="secondary" onclick="window.Strom.UI.reviewChangePacketInMerge()" data-i18n="shareDiff.reviewDetail" data-i18n-busy="busy.analyzing"></button>
                 <button type="button" class="primary" onclick="window.Strom.UI.acceptChangePacket()" data-i18n="shareDiff.accept" data-i18n-busy="busy.accepting"></button>
+                <!-- A change file of another share (spec 179 K3.1): its only button. -->
+                <button type="button" class="primary" id="share-packet-close" data-dismiss onclick="window.Strom.UI.closeChangePacketPreview()" data-i18n="buttons.close" hidden></button>
             </div>
         </div>
     </div>

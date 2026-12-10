@@ -8369,6 +8369,9 @@ const stringsEN = {
         toDecideNote: 'The tree has another detail with a source. Accept changes keeps it as the tree has it; Review in detail lets it be chosen.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: the tree ${tree}, the change ${theirs}`,
         appliedKept: (n: number) => `${nEn(n, 'detail', 'details')} kept as in the tree`,
+        // The owner's change file of another share than the tree's (spec 179 K3.1).
+        otherShareTitle: 'These changes belong to another share',
+        otherShare: (sender: string, sharedOn: string, treeSharedOn: string) => `The change file from ${sender} follows the share of ${sharedOn}, which this tree does not come from. The changes cannot be used; the whole file or the changes for this share (${treeSharedOn}) are needed.`,
     },
 
     // View Mode (embedded data)
@@ -23288,6 +23291,8 @@ const stringsCZ: StringsType = {
         toDecideNote: 'Strom má jiný údaj s pramenem. Přijmout změny ho nechá, jak je ve stromu; vybrat jde v Prohlédnout podrobně.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: strom ${tree}, změna ${theirs}`,
         appliedKept: (n: number) => `${nCs(n, 'údaj ponechán', 'údaje ponechány', 'údajů ponecháno')} podle stromu`,
+        otherShareTitle: 'Tyto změny patří k jinému sdílení',
+        otherShare: (sender: string, sharedOn: string, treeSharedOn: string) => `Soubor se změnami, který posílá ${sender}, navazuje na sdílení z ${sharedOn}, ze kterého tento strom nepochází. Změny nejde použít; je potřeba celý soubor nebo změny k tomuto sdílení (${treeSharedOn}).`,
     },
 
     // View Mode (embedded data)
@@ -37902,6 +37907,8 @@ const stringsDE: StringsType = {
         toDecideNote: 'Der Stammbaum hat eine andere Angabe mit Quelle. „Änderungen übernehmen“ lässt sie, wie sie im Stammbaum ist; auswählen lässt sie sich unter „Im Detail prüfen“.',
         toDecideRow: (field: string, tree: string, theirs: string) => `${field}: Stammbaum ${tree}, Änderung ${theirs}`,
         appliedKept: (n: number) => `${nDe(n, 'Angabe', 'Angaben')} wie im Stammbaum belassen`,
+        otherShareTitle: 'Diese Änderungen gehören zu einer anderen Freigabe',
+        otherShare: (sender: string, sharedOn: string, treeSharedOn: string) => `Die Änderungsdatei von ${sender} schließt an die Freigabe vom ${sharedOn} an, aus der dieser Stammbaum nicht stammt. Die Änderungen lassen sich nicht verwenden; nötig ist die ganze Datei oder die Änderungen zu dieser Freigabe (${treeSharedOn}).`,
     },
 
     // View Mode (embedded data)

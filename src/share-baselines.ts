@@ -34,6 +34,27 @@ interface StoredBaseline {
      * sides of its diff. Absent: a share of an older version (not known).
      */
     privacy?: PrivacyMode;
+    /**
+     * The number of the owner's change file this baseline is the state after
+     * (spec 179 K3.1, ChangePacket.seq): on the owner's side the key says it
+     * too (shareBaselineKey), on the relative's the baseline keeps the
+     * share's exportId and the number is here. Absent: the share itself.
+     */
+    seq?: number;
+}
+
+/**
+ * The key of a share's baseline after its change file `seq` (spec 179 K3.1):
+ * the share's exportId, then `${exportId}#${seq}` for each change file sent.
+ */
+export function shareBaselineKey(exportId: string, seq?: number): string {
+    return seq && seq > 0 ? `${exportId}#${seq}` : exportId;
+}
+
+/** The share's exportId and the change file's number of a baseline's key (shareBaselineKey). */
+export function parseShareBaselineKey(key: string): { exportId: string; seq: number } {
+    const m = /^(.*)#(\d+)$/.exec(key);
+    return m ? { exportId: m[1], seq: Number(m[2]) } : { exportId: key, seq: 0 };
 }
 
 /** A baseline over this many bytes is stored as a Blob (StoredBaseline.blob), not as text. */
@@ -44,8 +65,8 @@ export const BASELINE_TEXT_MAX = 64 * 1024 * 1024;
  * is locked, nothing is stored (and "send only changes" won't be offered).
  * Returns true when a baseline was written.
  */
-export async function saveBaseline(treeId: string, exportId: string, data: StromData, now: number, privacy?: PrivacyMode): Promise<boolean> {
-    return saveBaselineJson(treeId, exportId, JSON.stringify(data), now, privacy);
+export async function saveBaseline(treeId: string, exportId: string, data: StromData, now: number, privacy?: PrivacyMode, seq?: number): Promise<boolean> {
+    return saveBaselineJson(treeId, exportId, JSON.stringify(data), now, privacy, seq);
 }
 
 /**
@@ -54,8 +75,8 @@ export async function saveBaseline(treeId: string, exportId: string, data: Strom
  * over BASELINE_TEXT_MAX is stored as it is; with encryption on it is not
  * kept ("send only changes" is not offered for that export).
  */
-export async function saveBaselineJson(treeId: string, exportId: string, json: string | Blob, now: number, privacy?: PrivacyMode): Promise<boolean> {
-    const rec: StoredBaseline = { exportId, treeId, savedAt: now, ...(privacy ? { privacy } : {}) };
+export async function saveBaselineJson(treeId: string, exportId: string, json: string | Blob, now: number, privacy?: PrivacyMode, seq?: number): Promise<boolean> {
+    const rec: StoredBaseline = { exportId, treeId, savedAt: now, ...(privacy ? { privacy } : {}), ...(seq ? { seq } : {}) };
     const large = typeof json !== 'string' && json.size > BASELINE_TEXT_MAX;
     if (SettingsManager.isEncryptionEnabled()) {
         if (!CryptoSession.isUnlocked() || large) return false;
@@ -120,12 +141,65 @@ export async function getBaselineSavedAt(exportId: string): Promise<number | nul
     return typeof rec?.savedAt === 'number' ? rec.savedAt : null;
 }
 
+/** The number of the owner's change file a baseline is the state after (StoredBaseline.seq); 0: the share itself or none. */
+export async function getBaselineSeq(exportId: string): Promise<number> {
+    const rec = await StorageManager.get<StoredBaseline>('shareBaselines', exportId);
+    return typeof rec?.seq === 'number' ? rec.seq : 0;
+}
+
 /** Whether a usable baseline exists for an exportId (decryptable if encrypted). */
 export async function hasBaseline(exportId: string): Promise<boolean> {
     const rec = await StorageManager.get<StoredBaseline>('shareBaselines', exportId);
     if (!rec) return false;
     if (rec.encrypted) return CryptoSession.isUnlocked();
     return rec.plain !== undefined || rec.blob !== undefined;
+}
+
+/** A tree's baseline as listBaselines gives it: no data, only what the share dialog needs. */
+export interface BaselineInfo {
+    /** The baseline's key (a share's exportId, or shareBaselineKey after a change file). */
+    exportId: string;
+    savedAt: number;
+    privacy: PrivacyMode | null;
+    seq: number;
+    /** Readable now: stored in plain text, or encrypted with the session unlocked. */
+    usable: boolean;
+}
+
+/** The baselines of a tree in one read (spec 179 K3.1: the share dialog's choices), newest first. */
+export async function listBaselines(treeId: string): Promise<BaselineInfo[]> {
+    return (await allForTree(treeId))
+        .sort((a, b) => b.savedAt - a.savedAt)
+        .map(b => ({
+            exportId: b.exportId, savedAt: b.savedAt, privacy: b.privacy ?? null,
+            seq: typeof b.seq === 'number' ? b.seq : parseShareBaselineKey(b.exportId).seq,
+            usable: b.encrypted ? CryptoSession.isUnlocked() : b.plain !== undefined || b.blob !== undefined,
+        }));
+}
+
+/**
+ * Delete a share's baselines (spec 179 K3.1, Delete record): the share's own
+ * and every one after its change files (`${exportId}#n`).
+ */
+export async function deleteBaseline(exportId: string): Promise<void> {
+    for (const b of await StorageManager.getAll<StoredBaseline>('shareBaselines')) {
+        if (b?.exportId && parseShareBaselineKey(b.exportId).exportId === exportId) {
+            await StorageManager.delete('shareBaselines', b.exportId);
+        }
+    }
+}
+
+/**
+ * After the change file `seq` of a share: its baselines before the previous
+ * one go (the relative may not have taken the last file yet, a reply then
+ * still follows the previous state). Keeps the tree's other shares' baselines
+ * from being rotated out by one share's change files.
+ */
+export async function pruneShareBaselines(treeId: string, exportId: string, seq: number): Promise<void> {
+    for (const b of await allForTree(treeId)) {
+        const k = parseShareBaselineKey(b.exportId);
+        if (k.exportId === exportId && k.seq < seq - 1) await StorageManager.delete('shareBaselines', b.exportId);
+    }
 }
 
 async function allForTree(treeId: string): Promise<StoredBaseline[]> {
@@ -171,7 +245,11 @@ export async function reencodeAllBaselines(): Promise<number> {
                 json = b.plain ?? (b.blob ? await b.blob.text() : undefined);
             }
             if (json === undefined) continue;
-            const next: StoredBaseline = { exportId: b.exportId, treeId: b.treeId, savedAt: b.savedAt };
+            // What the baseline is besides its text stays (the share's protection, the change file's number).
+            const next: StoredBaseline = {
+                exportId: b.exportId, treeId: b.treeId, savedAt: b.savedAt,
+                ...(b.privacy ? { privacy: b.privacy } : {}), ...(b.seq ? { seq: b.seq } : {}),
+            };
             if (encryptionOn) {
                 if (!CryptoSession.isUnlocked()) { failed++; continue; }
                 next.encrypted = await CryptoSession.encrypt(json);

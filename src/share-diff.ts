@@ -96,6 +96,19 @@ export interface ChangePacket {
      * id names none of its people, so an app of 3.38 betas drops its row).
      */
     heldBack?: HeldBackChange[];
+    /**
+     * The owner's change file's number among those sent to one share (spec
+     * 179 K3.1; 1, 2, …): it brings the share from the state after file
+     * `seq - 1` (0: the share itself) to the next. The relative keeps the
+     * number with the baseline it saves after Accept; a file already taken
+     * is not applied again. An older app ignores it and applies the file
+     * against its baseline as before.
+     */
+    seq?: number;
+    /** A reply's change file (spec 179 K3.1): the owner's change file its baseline is the state after; absent: the share itself. */
+    baseSeq?: number;
+    /** ISO time the share the file follows was made (an owner's change file): "belongs to another share" names it. */
+    baseSharedAt?: string;
 }
 
 /** A protected living person or house changed at the sender: which of their details did not go (1210 C8, spec 179 K5.2). */
@@ -123,14 +136,21 @@ export interface ChangePacketMeta {
     senderName?: string;
     senderMessage?: string;
     treeName?: string;
+    seq?: number;
+    baseSeq?: number;
+    baseSharedAt?: string;
 }
 
-/** Deterministic JSON with recursively sorted keys — for deep-equality checks. */
+/**
+ * Deterministic JSON with recursively sorted keys — for deep-equality checks.
+ * A key holding `undefined` is left out, as JSON leaves it: a baseline read
+ * back from its JSON equals the tree it was written from (spec 179 K3.1).
+ */
 function stableStringify(value: unknown): string {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
     if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
     const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj).sort();
+    const keys = Object.keys(obj).filter(k => obj[k] !== undefined).sort();
     return `{${keys.map(k => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`;
 }
 
@@ -275,6 +295,9 @@ export function buildChangePacket(base: StromData, current: StromData, meta: Cha
         ...(meta.senderName ? { senderName: meta.senderName } : {}),
         ...(meta.senderMessage ? { senderMessage: meta.senderMessage } : {}),
         ...(meta.treeName ? { treeName: meta.treeName } : {}),
+        ...(meta.seq ? { seq: meta.seq } : {}),
+        ...(meta.baseSeq ? { baseSeq: meta.baseSeq } : {}),
+        ...(meta.baseSharedAt ? { baseSharedAt: meta.baseSharedAt } : {}),
         persons: diffCollection(base.persons as Record<string, Person>, current.persons as Record<string, Person>),
         partnerships: diffCollection(base.partnerships as Record<string, Partnership>, current.partnerships as Record<string, Partnership>),
         sources: diffCollection(base.sources ?? {}, current.sources ?? {}),
@@ -299,9 +322,11 @@ export function buildChangePacket(base: StromData, current: StromData, meta: Cha
 export function buildProtectedChangePacket(
     base: StromData, current: StromData, mode: PrivacyMode, meta: ChangePacketMeta,
     currentYear: number = new Date().getFullYear(),
+    opts: { addedWhole?: boolean } = {},
 ): ChangePacket {
-    // People added here since the share go whole (spec 179 K1.2): the share never protected them.
-    const keepFull = addedPersonIds(base, current);
+    // People a relative added since the share go back whole (spec 179 K1.2): the share never protected them.
+    // The owner's change file (addedWhole: false) protects them like the share did (S11).
+    const keepFull = opts.addedWhole === false ? new Set<PersonId>() : addedPersonIds(base, current);
     const protect = (data: StromData, opts: { keepFull?: ReadonlySet<PersonId> } = {}): StromData =>
         protectForOutput(data, mode, 'sharePacket', { year: currentYear, ...opts });
     const pb = protect(base), pc = protect(current, keepFull.size ? { keepFull } : {});

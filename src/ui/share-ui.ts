@@ -15,7 +15,7 @@ import { SettingsManager } from '../settings.js';
 import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
 import { classifyShareFile, replyProtectedIds } from '../share.js';
-import type { HeldBackChange } from '../share-diff.js';
+import { shareDateText, type HeldBackChange } from '../share-diff.js';
 import { strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
@@ -49,6 +49,8 @@ export const shareUiMethods = uiModule({
     pendingChangePacket: null as import('../share-diff.js').ChangePacket | null,
     /** The baseline the pending packet was built against (for the merge path). */
     pendingChangePacketBase: null as StromData | null,
+    /** That baseline's key, and whether the packet is the owner's change file to the relative's tree (spec 179 K3.1). */
+    pendingChangePacketTarget: null as { treeId: TreeId; baseKey: string; fromOwner: boolean } | null,
     /** The person's family tree (Export's person scope, spec 093 §10) or the list (its list scope, spec 166 N10) the share dialog sends. */
     sharePersonScope: null as { kind: 'person' | 'list'; ids: Set<PersonId>; defaultPersonId?: PersonId; name: string } | null,
     /** The protection of the living the share dialog has (spec 151 §3): the Settings' default until chosen by hand. */
@@ -329,7 +331,7 @@ export const shareUiMethods = uiModule({
         const treeId = DataManager.getCurrentTreeId();
         if (envelope && treeId) {
             TreeManager.setReceivedInfo(treeId, envelope.exportId,
-                envelope.senderName || strings.share.unknownSender);
+                envelope.senderName || strings.share.unknownSender, envelope.exportedAt || undefined);
             // Keep the received data as a baseline so B can later send only changes.
             const { saveBaseline } = await import('../share-baselines.js');
             // With the protection it was shared with: the changes sent back keep it (spec 151 §3).
@@ -381,7 +383,7 @@ export const shareUiMethods = uiModule({
         const meta = TreeManager.getTreeMetadata(treeId);
         const baseId = meta?.receivedExportId;
         if (!baseId) return;
-        const { loadBaseline, getBaselinePrivacy } = await import('../share-baselines.js');
+        const { loadBaseline, getBaselinePrivacy, getBaselineSeq } = await import('../share-baselines.js');
         const base = await loadBaseline(baseId);
         if (!base) { this.showAlert(strings.shareDiff.baselineMissing, 'warning'); return; }
 
@@ -389,8 +391,10 @@ export const shareUiMethods = uiModule({
         const treeName = meta?.name;
         // The original share's protection on both sides of the diff (spec 151 §3); not known: the Settings' default.
         const privacy = (await getBaselinePrivacy(baseId)) ?? SettingsManager.getOutputPrivacy();
+        // The owner's change file the baseline is the state after (spec 179 K3.1): the owner diffs against the same state.
+        const baseSeq = await getBaselineSeq(baseId);
         const packet = buildProtectedChangePacket(base, await expandedData(DataManager.getData()), privacy,
-            { baseExportId: baseId, senderName, ...(senderMessage ? { senderMessage } : {}), ...(treeName ? { treeName } : {}) });
+            { baseExportId: baseId, senderName, ...(senderMessage ? { senderMessage } : {}), ...(treeName ? { treeName } : {}), ...(baseSeq ? { baseSeq } : {}) });
         if (isEmptyPacket(packet)) { this.showToast(strings.shareDiff.noChanges); return; }
 
         const safe = safeFileName(treeName, 'strom');
@@ -404,23 +408,54 @@ export const shareUiMethods = uiModule({
     },
 
     /**
+     * The owner's change file for a named share (spec 179 K3.1): the tree
+     * against the share's newest baseline, saved as
+     * `{tree}-{recipient}.strom-changes.json`; then the share's baseline moves
+     * on (advanceShareBaseline), so the next file holds only what changed
+     * after this one. 'empty': nothing changed, nothing saved; 'unavailable':
+     * only the whole file can go (no baseline, protection not known).
+     */
+    async exportOwnerChangePacket(treeId: TreeId, exportId: string, senderName: string, senderMessage?: string): Promise<'saved' | 'empty' | 'unavailable'> {
+        const { ownerChangePreview, ownerChangeFileName, advanceShareBaseline } = await import('../share-owner.js');
+        const meta = TreeManager.getTreeMetadata(treeId);
+        const current = await expandedData(DataManager.getData());
+        const res = await ownerChangePreview(treeId, exportId, current,
+            { senderName, ...(senderMessage ? { senderMessage } : {}), ...(meta?.name ? { treeName: meta.name } : {}) });
+        if (!res.ok) { this.showAlert(strings.shareDiff.baselineMissing, 'warning'); return 'unavailable'; }
+        if (res.empty) { this.showToast(strings.shareDiff.noChanges); return 'empty'; }
+        const blob = new Blob([res.json], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = ownerChangeFileName(meta?.name, res.share.name);
+        a.click();
+        URL.revokeObjectURL(a.href);
+        await advanceShareBaseline(treeId, exportId, res.packet.seq ?? 1, current, res.privacy);
+        this.showToast(strings.shareDiff.packetSaved);
+        return 'saved';
+    },
+
+    /**
      * Open a change packet: find the tree it was based on, switch to it, and show
      * a dedicated preview of what it changes. From there the user can Accept (a
      * direct, undoable apply) or Review in detail (the full merge engine). The
      * heavy merge wizard is no longer the only door.
      */
     async importChangePacket(packet: import('../share-diff.js').ChangePacket): Promise<void> {
-        const { loadBaseline, getBaselineTreeId } = await import('../share-baselines.js');
-        // Primary: the tree that made the packet's base (any of its kept shares).
-        // Fallback: the tree recorded on the local baseline.
-        let tree = TreeManager.findTreeBySharedExportId(packet.baseExportId);
-        if (!tree) {
-            const treeId = await getBaselineTreeId(packet.baseExportId);
-            if (treeId) tree = TreeManager.getTreeMetadata(treeId as TreeId);
-        }
-        if (!tree) { this.showAlert(strings.shareDiff.treeNotFound, 'warning'); return; }
-        const base = await loadBaseline(packet.baseExportId);
+        const { loadBaseline } = await import('../share-baselines.js');
+        const { findPacketTarget, ownerPacketTaken } = await import('../share-owner.js');
+        // The relative's tree saved from the owner's share (spec 179 K3.1), the tree that made the share
+        // (any of its kept shares), the tree recorded on the local baseline; another share of the same sender.
+        const target = await findPacketTarget(packet, TreeManager.getActiveTreeId());
+        if (target.kind === 'otherShare') { this.showOtherSharePacket(packet, target.sharedAt, target.treeSharedAt); return; }
+        if (target.kind === 'none') { this.showAlert(strings.shareDiff.treeNotFound, 'warning'); return; }
+        const tree = target.tree;
+        const base = await loadBaseline(target.baseKey);
         if (!base) { this.showAlert(strings.shareDiff.baselineMissing, 'warning'); return; }
+        // The owner's change file taken already (its number is not above the baseline's): never applied twice.
+        if (target.fromOwner && await ownerPacketTaken(packet, target.baseKey)) {
+            await this.showAlert(strings.shareDiff.alreadyApplied, 'info');
+            return;
+        }
 
         if (TreeManager.getActiveTreeId() !== tree.id) {
             await DataManager.switchTree(tree.id);
@@ -440,7 +475,39 @@ export const shareUiMethods = uiModule({
 
         this.pendingChangePacket = packet;
         this.pendingChangePacketBase = base;
+        this.pendingChangePacketTarget = { treeId: tree.id, baseKey: target.baseKey, fromOwner: target.fromOwner };
         this.showChangePacketPreview(packet, summary, tree.name);
+    },
+
+    /**
+     * The owner's change file of another share than the one this tree was
+     * saved from (spec 179 K3.1, P3-jine-sdileni): the preview's window says
+     * so, its one button closes it.
+     */
+    showOtherSharePacket(packet: import('../share-diff.js').ChangePacket, sharedAt: string, treeSharedAt: string): void {
+        const modal = document.getElementById('share-packet-modal');
+        if (!modal) return;
+        this.pendingChangePacket = null;
+        this.pendingChangePacketBase = null;
+        this.pendingChangePacketTarget = null;
+        const day = (iso: string): string => shareDateText(Date.parse(iso)) || iso;
+        const title = document.getElementById('share-packet-title');
+        if (title) title.textContent = strings.shareDiff.otherShareTitle;
+        const intro = document.getElementById('share-packet-intro');
+        if (intro) intro.textContent = strings.shareDiff.otherShare(packet.senderName || strings.share.unknownSender, day(sharedAt), day(treeSharedAt));
+        const msg = document.getElementById('share-packet-message');
+        if (msg) { msg.style.display = 'none'; msg.textContent = ''; }
+        const body = document.getElementById('share-packet-body');
+        if (body) body.innerHTML = '';
+        this.setChangePacketButtons(true);
+        modal.classList.add('active');
+    },
+
+    /** The preview's buttons (Cancel, Review in detail, Accept), or only Close for a file of another share. */
+    setChangePacketButtons(otherShare: boolean): void {
+        for (const b of document.querySelectorAll<HTMLButtonElement>('#share-packet-modal .share-welcome-buttons > button')) {
+            b.hidden = b.id === 'share-packet-close' ? !otherShare : otherShare;
+        }
     },
 
     /** Populate and show the change-packet preview dialog. */
@@ -465,6 +532,7 @@ export const shareUiMethods = uiModule({
         }
         const body = document.getElementById('share-packet-body');
         if (body) body.innerHTML = this.renderPacketSummary(summary);
+        this.setChangePacketButtons(false);
 
         modal.classList.add('active');
     },
@@ -548,7 +616,13 @@ export const shareUiMethods = uiModule({
             const { summarizeChangePacket } = await import('../share-diff.js');
             if (this.pendingChangePacket !== packet) return;
             const summary = summarizeChangePacket(DataManager.getData(), packet);
+            const target = this.pendingChangePacketTarget, base = this.pendingChangePacketBase;
             DataManager.applyChangePacketDirect(packet);
+            // The owner's change file taken: the share's state moves on, the next reply follows it (spec 179 K3.1).
+            if (target?.fromOwner && base) {
+                const { advanceReceivedBaseline } = await import('../share-owner.js');
+                await advanceReceivedBaseline(target.treeId, target.baseKey, base, packet).catch(() => false);
+            }
             await TreeRenderer.renderAsync();
             this.closeChangePacketPreview();
             // A detail the tree has a source for stays as the tree has it: said, never silently (spec 179 §5).
@@ -568,7 +642,7 @@ export const shareUiMethods = uiModule({
         if (this.pendingChangePacket !== packet) return;
         const incoming = applyChangePacket(base, packet);
         const { packetHeldBack } = await import('../share-diff.js');
-        const protection = await this.replyProtection(packet.baseExportId, incoming, packetHeldBack(packet));
+        const protection = await this.replyProtection(this.pendingChangePacketTarget?.baseKey ?? packet.baseExportId, incoming, packetHeldBack(packet));
         if (this.pendingChangePacket !== packet) return;
         await runHeavy(el?.isConnected ? el : null, () => {
             this.closeChangePacketPreview();
@@ -580,6 +654,7 @@ export const shareUiMethods = uiModule({
         document.getElementById('share-packet-modal')?.classList.remove('active');
         this.pendingChangePacket = null;
         this.pendingChangePacketBase = null;
+        this.pendingChangePacketTarget = null;
     },
 
     /** Collaboration bar → reply export with the remembered lineage. */

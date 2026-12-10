@@ -1,5 +1,5 @@
 import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
-import { readFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
 import { openApp, createFirstPerson, addRelation, card, cardAction, waitForPersist, mergeCompare, mergeGroup, choosePrivacyIn } from './helpers.js';
 
 /**
@@ -308,4 +308,60 @@ test('179: a living person the recipient added goes whole in a file sent back un
     expect(people.find(p => p.firstName === 'Anna')).toMatchObject({ birthDate: '2015-03-01', birthPlace: 'Brno' });
     // Petr was in the share: the file protects him (Initials).
     expect(people.find(p => p.birthDate?.startsWith('1980'))).toMatchObject({ firstName: 'P.', birthDate: '1980' });
+});
+
+test('179 K3.1: the owner\'s change file for a named share goes to the relative\'s tree once; a file of another share is named so', async ({ page, browser }, testInfo) => {
+    const sharedPath = await shareOwnerTree(page, testInfo);
+    // The share kept under a name (the dialog's Shared with: part C2).
+    const share = await page.evaluate(() => {
+        const treeId = window.Strom.TreeManager.getActiveTreeId()!;
+        const exportId = window.Strom.TreeManager.getTreeMetadata(treeId)!.lastExportId!;
+        window.Strom.TreeManager.recordShare(treeId, { exportId, name: 'Strejda', createdAt: new Date().toISOString(), scope: 'whole', privacy: 'full' });
+        return { treeId, exportId };
+    });
+    await addRelation(page, 'Milan', 'child', 'Ota', 'Odesilatel');
+    await waitForPersist(page, 'Ota');
+
+    const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.evaluate(s => window.Strom.UI.exportOwnerChangePacket(s.treeId, s.exportId, 'Milan'), share),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/-strejda\.strom-changes\.json$/);
+    const packetPath = testInfo.outputPath('owner.strom-changes.json');
+    await download.saveAs(packetPath);
+    const packet = JSON.parse(readFileSync(packetPath, 'utf-8'));
+    expect(packet).toMatchObject({ kind: 'strom-changes', baseExportId: share.exportId, seq: 1 });
+    expect(packet.persons.added.map((p: PersonLite) => p.firstName)).toEqual(['Ota']);
+    // The share's baseline moved on: nothing changed since this file.
+    expect(await page.evaluate(s => window.Strom.UI.exportOwnerChangePacket(s.treeId, s.exportId, 'Milan'), share)).toBe('empty');
+
+    // ---- RELATIVE: the file goes to the tree saved from the share ----
+    const uncle = await openAsRecipient(browser, sharedPath);
+    await uncle.locator('#file-input').setInputFiles(packetPath);
+    const preview = uncle.locator('#share-packet-modal');
+    await expect(preview).toBeVisible();
+    await expect(uncle.locator('#share-packet-title')).toHaveText('Milan sent changes');
+    await expect(preview.locator('#share-packet-close')).toBeHidden();
+    await preview.getByRole('button', { name: 'Accept changes' }).click();
+    await expect(preview).toBeHidden();
+    await expect.poll(async () => (await persons(uncle)).some(p => p.firstName === 'Ota')).toBe(true);
+    await waitForPersist(uncle, 'Ota');
+    // Taken: the same file again is not applied twice.
+    await uncle.locator('#file-input').setInputFiles(packetPath);
+    await expect(uncle.locator('#confirm-message')).toHaveText('These changes are already in the tree — nothing to apply.');
+    await uncle.locator('#confirm-buttons button').first().click();
+    await expect(uncle.locator('#confirmation-modal')).toBeHidden();
+
+    // ---- RELATIVE: a change file of another share of the same sender ----
+    const otherPath = testInfo.outputPath('other.strom-changes.json');
+    writeFileSync(otherPath, JSON.stringify({ ...packet, baseExportId: 'exp_other_share', baseSharedAt: '2026-12-01T10:00:00Z' }));
+    await uncle.locator('#file-input').setInputFiles(otherPath);
+    await expect(preview).toBeVisible();
+    await expect(uncle.locator('#share-packet-title')).toHaveText('These changes belong to another share');
+    await expect(uncle.locator('#share-packet-intro')).toContainText('The change file from Milan follows the share of');
+    await expect(preview.getByRole('button', { name: 'Accept changes' })).toBeHidden();
+    await expect(preview.getByRole('button', { name: 'Review in detail' })).toBeHidden();
+    await preview.locator('#share-packet-close').click();
+    await expect(preview).toBeHidden();
+    await uncle.context().close();
 });
