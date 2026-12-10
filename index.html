@@ -17871,6 +17871,31 @@
         .share-welcome-buttons > .share-reply-import { flex-basis: 100%; text-align: center; }
         /* The change-packet preview shows either its three choices or, for a file of another share, Close alone (spec 179 K3.1). */
         #share-packet-modal .share-welcome-buttons > button[hidden] { display: none; }
+        /* The share dialog's named shares (spec 179 K3.1): the scope label's row with "Earlier shares", the muted
+           sentences under the select and the recipient, the list of earlier shares. */
+        .sh-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+        .sh-row > label { margin-bottom: 0; }
+        .sh-row > .link-button, .sh-sum .link-button { font-size: 12.5px; padding: 0; }
+        #share-modal .sh-row { margin-bottom: 6px; }
+        .sh-sum { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
+        .sh-sum b { color: var(--text); font-weight: 600; }
+        .sh-sum[hidden], .sh-shares[hidden], #share-earlier-toggle[hidden] { display: none; }
+        .sh-shares { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); }
+        .sh-shares > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 7px 10px; border-bottom: 1px solid var(--divider); font-size: 13px; }
+        .sh-shares > li:last-child { border-bottom: 0; }
+        .sh-shares .sh-who { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+        .sh-shares .sh-who input { width: 100%; font: inherit; font-weight: 400; }
+        .sh-shares .sh-meta { grid-column: 1; font-size: 12px; color: var(--text-light); }
+        .sh-shares .sh-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 12px; }
+        .sh-shares .sh-acts .link-button { font-size: 12.5px; padding: 0; }
+        /* Phone: a row's actions under its text (spec 179 §7). */
+        @media (max-width: 640px) {
+            .sh-shares > li { grid-template-columns: minmax(0, 1fr); }
+            .sh-shares .sh-acts { grid-column: 1; grid-row: 3; }
+        }
+        @media (pointer: coarse) {
+            .sh-shares .sh-acts .link-button, .sh-sum .link-button, .sh-row > .link-button { min-height: 44px; }
+        }
         /* Sender hint under the "only changes" scope option. */
         .share-changes-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--text-secondary, #777); line-height: 1.45; }
         /* Recipient change-packet preview: stats chips + named person lists. */
@@ -43942,7 +43967,11 @@
             </div>
             <p class="modal-description" data-i18n="share.dialogIntro"></p>
             <div class="form-group">
-                <label for="share-scope" data-i18n="share.scopeLabel"></label>
+                <!-- Earlier shares (spec 179 K3.1): the link only when the tree has named shares -->
+                <div class="sh-row">
+                    <label for="share-scope" data-i18n="share.scopeLabel"></label>
+                    <button type="button" class="link-button" id="share-earlier-toggle" aria-expanded="false" aria-controls="share-earlier-list" hidden onclick="window.Strom.UI.toggleShareEarlier()"></button>
+                </div>
                 <select id="share-scope" onchange="window.Strom.UI.onShareScopeChange()">
                     <option value="whole" data-i18n="share.scopeWhole"></option>
                     <option value="branch" data-i18n="share.scopeBranch"></option>
@@ -43950,6 +43979,13 @@
                     <option id="share-scope-changes" value="changes" style="display:none;" data-i18n="shareDiff.scopeChanges"></option>
                 </select>
                 <p id="share-changes-hint" class="share-changes-hint" style="display:none;" data-i18n="shareDiff.changesHint"></p>
+                <p id="share-scope-sum" class="sh-sum" aria-live="polite" hidden></p>
+                <ul id="share-earlier-list" class="sh-shares" hidden></ul>
+            </div>
+            <div class="form-group" id="share-recipient-group">
+                <label for="share-recipient"><span data-i18n="share.recipientLabel"></span> <span class="optional-hint" data-i18n="share.recipientOptional"></span></label>
+                <input type="text" id="share-recipient" maxlength="60" autocomplete="off" data-i18n-placeholder="share.recipientPlaceholder" oninput="window.Strom.UI.onShareRecipientInput()">
+                <p class="sh-sum" data-i18n="share.recipientHint"></p>
             </div>
             <div class="form-group">
                 <label for="share-sender-name" data-i18n="share.senderNameLabel"></label>
@@ -43961,13 +43997,15 @@
             </div>
             <!-- Protecting living people (spec 151 §3): the block, or for "Only the changes" the original share's line -->
             <div id="share-privacy-section"></div>
+            <!-- Photos and the file's size (spec 179 §4) -->
+            <div id="share-photos-section"></div>
             <div class="form-group">
                 <label for="share-password" data-i18n="share.passwordLabel"></label>
                 <input type="password" id="share-password" autocomplete="new-password">
             </div>
             <div class="buttons">
                 <button type="button" class="secondary" data-dismiss onclick="window.Strom.UI.closeShareDialog()" data-i18n="buttons.cancel"></button>
-                <button type="button" class="primary" onclick="window.Strom.UI.submitShareDialog()" data-i18n="share.createFile"></button>
+                <button type="button" class="primary" id="share-submit" onclick="window.Strom.UI.submitShareDialog()" data-i18n="share.createFile"></button>
             </div>
         </div>
     </div>
@@ -44017,7 +44055,7 @@
                 <button type="button" class="secondary" onclick="window.Strom.UI.reviewChangePacketInMerge()" data-i18n="shareDiff.reviewDetail" data-i18n-busy="busy.analyzing"></button>
                 <button type="button" class="primary" onclick="window.Strom.UI.acceptChangePacket()" data-i18n="shareDiff.accept" data-i18n-busy="busy.accepting"></button>
                 <!-- A change file of another share (spec 179 K3.1): its only button. -->
-                <button type="button" class="primary" id="share-packet-close" data-dismiss onclick="window.Strom.UI.closeChangePacketPreview()" data-i18n="buttons.close" hidden></button>
+                <button type="button" class="secondary" id="share-packet-close" data-dismiss onclick="window.Strom.UI.closeChangePacketPreview()" data-i18n="buttons.close" hidden></button>
             </div>
         </div>
     </div>

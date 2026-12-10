@@ -1177,12 +1177,35 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         replyUnknownPrivacy: 'Ochrona pierwotnego udostępnienia nie jest znana (starsza wersja); imiona z inicjałów i skrócone daty nie nadpiszą danych drzewa.',
         replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
             const brings = [n ? nPl(n, 'nową osobę', 'nowe osoby', 'nowych osób') : '', m ? `zmiany u ${nPl(m, 'osoby', 'osób', 'osób')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' i ');
-            return `Plik odpowiada na udostępnienie „${tree}”${name ? ` dla ${name}` : ''} (${d}) i wnosi ${brings}${k ? `; ${nPl(k, 'informacja czeka', 'informacje czekają', 'informacji czeka')} na rozstrzygnięcie` : ''}.`;
+            return `Plik odpowiada na udostępnienie „${tree}” (${[name, d].filter(Boolean).join(', ')}) i wnosi ${brings}${k ? `; ${nPl(k, 'informacja czeka', 'informacje czekają', 'informacji czeka')} na rozstrzygnięcie` : ''}.`;
         },
         replyKind: { date: 'data', note: 'notatka', photo: 'zdjęcie', place: 'miejsce', name: 'imię i nazwisko', other: 'inne dane' },
         replyMerge: 'Przejrzyj i scal',
         replyView: 'Najpierw podgląd',
         replyImport: 'Importuj jako nowe drzewo',
+        recipientLabel: 'Dla kogo',
+        recipientOptional: '(opcjonalnie)',
+        recipientPlaceholder: 'np. Ilsa',
+        recipientHint: 'Udostępnienie zostanie zapisane pod tą nazwą; następnym razem da się wysłać tylko zmiany.',
+        unnamedShare: (d: string) => `Udostępnienie ${d}`,
+        changesGroup: 'Tylko zmiany od wcześniejszego udostępnienia',
+        // The name stays as typed (no declension).
+        changesFor: (name: string, d: string, scope: string) => `Tylko zmiany – ${name} · ${d} · ${scope}`,
+        wholeOnly: (name: string, d: string) => `${name} · ${d} · tylko cały plik`,
+        changesCounting: 'Trwa liczenie zmian…',
+        changesSince: (d: string, what: string, size: string, shared: string) => `Od udostępnienia ${d} zmieniło się: ${what} (${size}). Plik zostanie dodany do drzewa z udostępnienia ${shared}.`,
+        changesNone: (d: string) => `Od udostępnienia ${d} nic się nie zmieniło.`,
+        samePrivacyAs: (d: string, mode: string) => `Ta sama ochrona co przy udostępnieniu ${d}: ${mode}. Nie wybiera się jej ponownie.`,
+        suggestChanges: (name: string, d: string, size: string) => `${name}: da się wysłać tylko zmiany od udostępnienia ${d} (${size}).`,
+        suggestChangesBtn: 'Wyślij tylko zmiany',
+        noBaseline: (name: string, d: string) => `${name} (udostępnienie ${d}): nie da się wysłać tylko zmian, stan tego udostępnienia nie jest już zapisany. Zostanie wysłany cały plik.`,
+        earlier: (n: number) => `Wcześniejsze udostępnienia (${n})`,
+        earlierHide: 'Ukryj wcześniejsze udostępnienia',
+        rename: 'Zmień nazwę',
+        deleteRecord: 'Usuń wpis',
+        deleteRecordConfirm: (name: string) => `Udostępnienie „${name}” zniknie z listy razem z zapisanym stanem; potem da się wysłać tylko cały plik. Odpowiedź na jego plik nadal zostanie rozpoznana.`,
+        recordMeta: (d: string, scope: string, mode: string, ok: boolean) => `${d} · ${scope} · ${mode} · ${ok ? 'zmiany da się wysłać' : 'zmian nie da się obliczyć, tylko cały plik'}`,
+        saveChanges: 'Zapisz plik ze zmianami',
         unknownSender: 'Ktoś z rodziny'
     },
 

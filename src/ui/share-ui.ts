@@ -16,11 +16,14 @@ import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
 import { classifyShareFile, replyProtectedIds } from '../share.js';
 import { shareDateText, type HeldBackChange } from '../share-diff.js';
-import { strings } from '../strings.js';
+import { getCurrentLanguage, strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
-import { EmbeddedDataEnvelope, HouseId, PersonId, StromData, TreeId } from '../types.js';
+import { EmbeddedDataEnvelope, HouseId, PersonId, ShareRecord, StromData, TreeId } from '../types.js';
+import type { OwnerChangeResult, ShareChoice } from '../share-owner.js';
+import type { PacketSummary } from '../share-diff.js';
+import { formatTreeSize } from '../format.js';
 import { uiModule } from './module.js';
 import { activatedElement, busyLocal, busyToast, runHeavy } from './busy.js';
 import { imagesToAwait } from '../image-loads.js';
@@ -39,6 +42,43 @@ function esc(text: string): string {
 }
 
 const COLLAB_HIDE_KEY = (treeId: string) => `strom-collab-hide-${treeId}`;
+
+/** The select's value of "Only the changes" for a named share (spec 179 K3.1). */
+const OWNER_CHANGES = 'changes:';
+
+/** A share's day with its year ("10. 12. 2026"): the unnamed share's name, the earlier shares' list. */
+function shareFullDate(at: string | number | Date): string {
+    const d = new Date(at);
+    if (Number.isNaN(d.getTime())) return '';
+    const lang = getCurrentLanguage();
+    return d.toLocaleDateString(lang, { day: 'numeric', month: lang === 'en' ? 'short' : 'numeric', year: 'numeric' });
+}
+
+/** A share's name: as typed, or the share of its date. */
+function shareName(s: ShareRecord): string {
+    return s.name || strings.share.unnamedShare(shareFullDate(s.createdAt));
+}
+
+/** What a share sent: the whole tree, the view's branch, a person's family tree, a list. */
+function shareScopeText(s: ShareRecord): string {
+    switch (s.scope) {
+        case 'branch': return strings.share.scopeBranch;
+        case 'person': return strings.exportMenu.personShare(s.scopeLabel ?? '');
+        case 'list': return strings.exportMenu.listShare(s.scopeLabel ?? '');
+        default: return strings.share.scopeWhole;
+    }
+}
+
+/** What an owner's change file brings ("4 new people, 2 updated, 1 photo or file"). */
+function ownerChangesWhat(s: PacketSummary): string {
+    const d = strings.shareDiff;
+    const parts = [
+        s.newPersons.length ? d.newPeople(s.newPersons.length) : '',
+        s.modifiedPersons.length ? d.updatedPeople(s.modifiedPersons.length) : '',
+        s.mediaCount ? d.media(s.mediaCount) : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(', ') : d.fieldOther;
+}
 
 export const shareUiMethods = uiModule({
     /** Pending reply lineage when sharing back from the collaboration bar. */
@@ -60,6 +100,14 @@ export const shareUiMethods = uiModule({
     shareChangesPrivacy: null as PrivacyMode | null,
     /** The living people of each scope, counted once per opening (B2). */
     shareLivingCounts: new Map<string, number>(),
+    /** The tree's named shares as the dialog offers them (spec 179 K3.1), newest first; read at each opening. */
+    shareChoices: [] as ShareChoice[],
+    /** Each share's change file, worked out once per opening (its counts and size). */
+    shareOwnerPreviews: new Map<string, Promise<OwnerChangeResult>>(),
+    /** The list "Earlier shares" is open. */
+    shareEarlierOpen: false,
+    /** The newest sentence under the select (a later one wins over a slower earlier one). */
+    shareSumToken: 0,
 
     // ==================== SHARE DIALOG ====================
 
@@ -77,6 +125,12 @@ export const shareUiMethods = uiModule({
         if (msgInput) msgInput.value = '';
         const pwdInput = document.getElementById('share-password') as HTMLInputElement | null;
         if (pwdInput) pwdInput.value = '';
+        const recipient = document.getElementById('share-recipient') as HTMLInputElement | null;
+        if (recipient) recipient.value = '';
+        this.shareChoices = [];
+        this.shareOwnerPreviews = new Map();
+        this.shareEarlierOpen = false;
+        this.renderShareChoices();
         // The protection of the living (spec 151 §3): the Settings' default at each opening.
         this.sharePrivacyMode = SettingsManager.getOutputPrivacy();
         this.sharePrivacyTouched = false;
@@ -117,6 +171,210 @@ export const shareUiMethods = uiModule({
         opt.style.display = show ? '' : 'none';
         this.shareChangesPrivacy = privacy;
         if ((document.getElementById('share-scope') as HTMLSelectElement | null)?.value === 'changes') this.renderSharePrivacyBlock();
+        // The tree's named shares (spec 179 K3.1); not offered when a relative sends the tree back.
+        const { listShareChoices } = await import('../share-owner.js');
+        const choices = treeId && !this.shareReplyToExportId ? await listShareChoices(treeId) : [];
+        if (TreeManager.getActiveTreeId() !== treeId) return;
+        this.shareChoices = choices;
+        const select = document.getElementById('share-scope') as HTMLSelectElement | null;
+        const before = select?.value;
+        this.renderShareChoices();
+        if (select && select.value !== before) this.onShareScopeChange();
+        else void this.renderShareScopeSum();
+    },
+
+    /**
+     * The named shares in the dialog (spec 179 K3.1): the group "Only the
+     * changes since an earlier share" of the select (a share that can take
+     * only the whole file is there, off), the link "Earlier shares (N)" and
+     * its list. None in an older index: the select as before.
+     */
+    renderShareChoices(): void {
+        const select = document.getElementById('share-scope') as HTMLSelectElement | null;
+        if (!select) return;
+        const choices = this.shareChoices;
+        let group = document.getElementById('share-scope-shares') as HTMLOptGroupElement | null;
+        if (!choices.length) {
+            group?.remove();
+        } else {
+            if (!group) {
+                group = document.createElement('optgroup');
+                group.id = 'share-scope-shares';
+                select.appendChild(group);
+            }
+            group.label = strings.share.changesGroup;
+            const selected = select.value;
+            group.replaceChildren(...choices.map(c => {
+                const o = document.createElement('option');
+                o.value = OWNER_CHANGES + c.exportId;
+                const d = shareDateText(Date.parse(c.createdAt));
+                o.textContent = c.hasBaseline ? strings.share.changesFor(shareName(c), d, shareScopeText(c)) : strings.share.wholeOnly(shareName(c), d);
+                o.disabled = !c.hasBaseline;
+                return o;
+            }));
+            if (selected && [...select.options].some(o => o.value === selected && !o.disabled)) select.value = selected;
+        }
+        if (!select.value || select.selectedOptions[0]?.disabled) select.value = 'whole';
+        this.renderShareEarlier();
+    },
+
+    /** The link "Earlier shares (N)" and, open, its list: rename in place, delete the record. */
+    renderShareEarlier(): void {
+        const toggle = document.getElementById('share-earlier-toggle') as HTMLButtonElement | null;
+        const list = document.getElementById('share-earlier-list') as HTMLUListElement | null;
+        if (!toggle || !list) return;
+        const choices = this.shareChoices;
+        const n = choices.length;
+        const open = this.shareEarlierOpen && n > 0;
+        toggle.hidden = n === 0;
+        toggle.textContent = open ? strings.share.earlierHide : strings.share.earlier(n);
+        toggle.setAttribute('aria-expanded', String(open));
+        list.hidden = !open;
+        list.setAttribute('aria-label', strings.share.earlier(n));
+        if (!open) { list.replaceChildren(); return; }
+        const s = strings.share;
+        list.innerHTML = choices.map(c => `<li data-export-id="${esc(c.exportId)}">`
+            + `<span class="sh-who">${esc(shareName(c))}</span>`
+            + `<span class="sh-acts"><button type="button" class="link-button" data-share-act="rename">${esc(s.rename)}</button>`
+            + `<button type="button" class="link-button" data-share-act="delete">${esc(s.deleteRecord)}</button></span>`
+            + `<span class="sh-meta">${esc(s.recordMeta(shareFullDate(c.createdAt), shareScopeText(c), privacyModeLabel(c.privacy), c.hasBaseline))}</span>`
+            + '</li>').join('');
+        list.onclick = (e) => {
+            const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-share-act]');
+            const li = btn?.closest<HTMLLIElement>('li[data-export-id]');
+            if (!btn || !li) return;
+            const exportId = li.dataset.exportId ?? '';
+            if (btn.dataset.shareAct === 'rename') this.startShareRename(li, exportId);
+            else void this.deleteShareRecord(exportId);
+        };
+    },
+
+    toggleShareEarlier(): void {
+        this.shareEarlierOpen = !this.shareEarlierOpen;
+        this.renderShareEarlier();
+    },
+
+    /** Rename a share in place: Enter or leaving the field keeps the name, Escape keeps the old one. */
+    startShareRename(li: HTMLElement, exportId: string): void {
+        const treeId = TreeManager.getActiveTreeId();
+        const who = li.querySelector('.sh-who');
+        const share = this.shareChoices.find(c => c.exportId === exportId);
+        if (!treeId || !who || !share) return;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 60;
+        input.value = share.name ?? '';
+        input.setAttribute('aria-label', strings.share.recipientLabel);
+        who.replaceChildren(input);
+        input.focus();
+        input.select();
+        let done = false;
+        const finish = (keep: boolean) => {
+            if (done) return;
+            done = true;
+            if (keep && input.value.trim() !== (share.name ?? '')) TreeManager.renameShare(treeId, exportId, input.value);
+            void this.refreshShareScopeOption();
+        };
+        input.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            finish(e.key === 'Enter');
+        });
+        input.addEventListener('blur', () => finish(true));
+    },
+
+    /** Delete a share's record and its kept state (asked first): only the whole file can go to it then. */
+    async deleteShareRecord(exportId: string): Promise<void> {
+        const treeId = TreeManager.getActiveTreeId();
+        const share = this.shareChoices.find(c => c.exportId === exportId);
+        if (!treeId || !share) return;
+        const s = strings.share;
+        if (!await this.showConfirm(s.deleteRecordConfirm(shareName(share)), s.deleteRecord, { confirmLabel: s.deleteRecord, variant: 'danger' })) return;
+        await TreeManager.deleteShare(treeId, exportId);
+        this.shareOwnerPreviews.delete(exportId);
+        await this.refreshShareScopeOption();
+    },
+
+    /** The change file for a share, worked out once per opening (spec 179 K3.1). */
+    shareOwnerPreview(exportId: string): Promise<OwnerChangeResult> {
+        const known = this.shareOwnerPreviews.get(exportId);
+        if (known) return known;
+        const made = (async (): Promise<OwnerChangeResult> => {
+            const treeId = TreeManager.getActiveTreeId();
+            if (!treeId) return { ok: false, reason: 'noShare' };
+            const { ownerChangePreview } = await import('../share-owner.js');
+            const treeName = TreeManager.getTreeMetadata(treeId)?.name;
+            return ownerChangePreview(treeId, exportId, await expandedData(DataManager.getData()), treeName ? { treeName } : {});
+        })().catch((): OwnerChangeResult => ({ ok: false, reason: 'noBaseline' }));
+        this.shareOwnerPreviews.set(exportId, made);
+        return made;
+    },
+
+    /**
+     * The muted sentence under the select (spec 179 K3.1): for "Only the
+     * changes for …" what changed since and the file's size (nothing changed:
+     * the button stays off); for the whole tree to a recipient whose share can
+     * take only the changes, the offer "Send only the changes"; to one whose
+     * share's state is no longer kept, that the whole file goes.
+     */
+    async renderShareScopeSum(): Promise<void> {
+        const sum = document.getElementById('share-scope-sum');
+        const btn = document.getElementById('share-submit') as HTMLButtonElement | null;
+        const select = document.getElementById('share-scope') as HTMLSelectElement | null;
+        if (!sum || !select) return;
+        const token = ++this.shareSumToken;
+        const scope = select.value;
+        const show = (html: string | null, text?: string) => {
+            sum.hidden = html === null && !text;
+            if (html !== null) sum.innerHTML = html;
+            else sum.textContent = text ?? '';
+        };
+        if (btn) btn.disabled = false;
+        if (scope.startsWith(OWNER_CHANGES)) {
+            const exportId = scope.slice(OWNER_CHANGES.length);
+            show(null, strings.share.changesCounting);
+            if (btn) btn.disabled = true;
+            const res = await this.shareOwnerPreview(exportId);
+            if (token !== this.shareSumToken) return;
+            if (!res.ok) {
+                const c = this.shareChoices.find(x => x.exportId === exportId);
+                show(null, c ? strings.share.noBaseline(shareName(c), shareDateText(Date.parse(c.createdAt))) : '');
+                return;
+            }
+            const since = shareDateText(res.since);
+            if (res.empty) { show(null, strings.share.changesNone(since)); return; }
+            show(strings.share.changesSince(esc(since), `<b>${esc(ownerChangesWhat(res.summary))}</b>`,
+                esc(formatTreeSize(res.size, getCurrentLanguage())), esc(shareDateText(Date.parse(res.share.createdAt)))));
+            if (btn) btn.disabled = false;
+            return;
+        }
+        const typed = (document.getElementById('share-recipient') as HTMLInputElement | null)?.value.trim().toLocaleLowerCase() ?? '';
+        const share = scope === 'whole' && typed && !this.shareReplyToExportId
+            ? this.shareChoices.find(c => c.scope === 'whole' && c.name?.trim().toLocaleLowerCase() === typed) : undefined;
+        if (share?.hasBaseline) {
+            show(null);
+            const res = await this.shareOwnerPreview(share.exportId);
+            if (token !== this.shareSumToken || !res.ok || res.empty) return;
+            show(`${strings.share.suggestChanges(esc(shareName(share)), esc(shareDateText(res.since)), esc(formatTreeSize(res.size, getCurrentLanguage())))} `
+                + `<button type="button" class="link-button" id="share-suggest-changes">${esc(strings.share.suggestChangesBtn)}</button>`);
+            sum.querySelector('#share-suggest-changes')?.addEventListener('click', () => {
+                select.value = OWNER_CHANGES + share.exportId;
+                this.onShareScopeChange();
+                select.focus();
+            });
+            return;
+        }
+        if (share?.reason === 'noBaseline') {
+            show(null, strings.share.noBaseline(shareName(share), shareDateText(Date.parse(share.createdAt))));
+            return;
+        }
+        show(null);
+    },
+
+    /** The recipient typed: the offer of only the changes follows the name. */
+    onShareRecipientInput(): void {
+        void this.renderShareScopeSum();
     },
 
     /** The living people of what a scope sends (B2): the tree, the view's branch or the person's family tree. */
@@ -141,6 +399,17 @@ export const shareUiMethods = uiModule({
         const host = document.getElementById('share-privacy-section');
         if (!host) return;
         const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value || 'whole';
+        const owned = scope.startsWith(OWNER_CHANGES) ? this.shareChoices.find(c => OWNER_CHANGES + c.exportId === scope) : undefined;
+        if (owned) {
+            // "Only the changes for …" (spec 179 K3.1): the share's protection, not chosen again.
+            const line = strings.share.samePrivacyAs(esc(shareDateText(Date.parse(owned.createdAt))), `<b>${esc(privacyModeLabel(owned.privacy))}</b>`);
+            host.innerHTML = privacyBlockHtml({
+                name: 'share-privacy', mode: owned.privacy, origin: null, heading: 'field',
+                living: this.shareLivingCount('whole'), noCount: true, line,
+            });
+            bindPrivacyBlock(host, () => {});
+            return;
+        }
         if (scope === 'changes') {
             const known = this.shareChangesPrivacy;
             const label = `<b>${esc(privacyModeLabel(known ?? SettingsManager.getOutputPrivacy()))}</b>`;
@@ -168,13 +437,25 @@ export const shareUiMethods = uiModule({
 
     /** Change-packets carry no password and keep the original share's protection (spec 151 §3). */
     onShareScopeChange(): void {
-        const isChanges = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value === 'changes';
+        const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value ?? 'whole';
+        const isChanges = scope === 'changes';
+        const owner = scope.startsWith(OWNER_CHANGES);
         const pwd = (document.getElementById('share-password') as HTMLElement | null)?.closest('.form-group') as HTMLElement | null;
-        if (pwd) pwd.style.display = isChanges ? 'none' : '';
+        if (pwd) pwd.style.display = isChanges || owner ? 'none' : '';
+        // Shared with (spec 179 K3.1): a new share only, not a change file nor a file sent back.
+        const recipient = document.getElementById('share-recipient-group');
+        if (recipient) recipient.hidden = isChanges || owner || !!this.shareReplyToExportId;
+        const submit = document.getElementById('share-submit');
+        if (submit) {
+            const key = owner ? 'saveChanges' : 'createFile';
+            submit.dataset.i18n = `share.${key}`;
+            submit.textContent = strings.share[key];
+        }
         this.renderSharePrivacyBlock();
         // One narration line explaining where the change file should go.
         const hint = document.getElementById('share-changes-hint') as HTMLElement | null;
         if (hint) hint.style.display = isChanges ? '' : 'none';
+        void this.renderShareScopeSum();
     },
 
     closeShareDialog(): void {
@@ -199,6 +480,10 @@ export const shareUiMethods = uiModule({
         // No living people (the block is one sentence): the default stays, nothing is filtered anyway.
         const privacyMode = (host ? privacyBlockMode(host) : null) ?? this.sharePrivacyMode;
         const scope = (document.getElementById('share-scope') as HTMLSelectElement | null)?.value || 'whole';
+        // "Only the changes for …" a named share (spec 179 K3.1).
+        const ownerShare = scope.startsWith(OWNER_CHANGES) ? scope.slice(OWNER_CHANGES.length) : null;
+        const recipient = val('share-recipient').trim();
+        const lastExportId = TreeManager.getTreeMetadata(treeId)?.lastExportId;
 
         const share = {
             shared: true,
@@ -220,11 +505,14 @@ export const shareUiMethods = uiModule({
         const focused = scope === 'branch' ? TreeRenderer.getFocusedData()
             : person ? scopedExportData(DataManager.getData(), person) : null;
         if (await confirmMemoryForOutput({
-            treeId, whole: scope === 'changes' || !!password, ...(focused ? { data: focused } : {}),
+            treeId, whole: scope === 'changes' || !!ownerShare || !!password, ...(focused ? { data: focused } : {}),
         }) === 'cancel') return;
         const made = await busyLocal(btn, strings.busy.saving, async () => {
             const release = holdLeave('export');
             try {
+                if (ownerShare) {
+                    return await this.exportOwnerChangePacket(treeId, ownerShare, senderName, senderMessage) === 'saved';
+                }
                 if (scope === 'changes') {
                     await this.exportChangePacket(treeId, senderName, senderMessage);
                 } else if (scope === 'branch' || person) {
@@ -242,6 +530,16 @@ export const shareUiMethods = uiModule({
                     const keepFull = this.shareReplyToExportId
                         ? await addedSinceShare(this.shareReplyToExportId, DataManager.getData()) : [];
                     await AppExporter.exportApp(treeId, password, privacyMode, false, keepFull.length ? { ...share, keepFull } : share);
+                }
+                // A new share is kept under its recipient's name (spec 179 K3.1): next time only the changes can go.
+                // No name typed: none kept, the share shows as the share of its date (and a reply names no one).
+                const exportId = TreeManager.getTreeMetadata(treeId)?.lastExportId;
+                if (scope !== 'changes' && !this.shareReplyToExportId && exportId && exportId !== lastExportId) {
+                    TreeManager.recordShare(treeId, {
+                        exportId, ...(recipient ? { name: recipient } : {}), createdAt: new Date().toISOString(),
+                        scope: person ? person.kind : scope === 'branch' ? 'branch' : 'whole',
+                        ...(person ? { scopeLabel: person.name } : {}), privacy: privacyMode,
+                    });
                 }
                 return true;
             } finally {
@@ -737,7 +1035,9 @@ export const shareUiMethods = uiModule({
         const { shareDateText, shareKindsText, shareReplySummary } = await import('../share-diff.js');
         const s = shareReplySummary(tree, incoming, base, { protectedIds: replyProtectedIds(tree, incoming, privacy) });
         if (!s.newPersons && !s.changedPersons) return null;
-        return strings.share.replyCounts(treeName, '', shareDateText(await getBaselineSavedAt(exportId)), s.newPersons, s.changedPersons,
+        // Whom the share went to, when it was kept under a name (spec 179 K3.1).
+        const name = TreeManager.getShares(targetTreeId).find(r => r.exportId === exportId)?.name ?? '';
+        return strings.share.replyCounts(treeName, name, shareDateText(await getBaselineSavedAt(exportId)), s.newPersons, s.changedPersons,
             shareKindsText(s.fieldKinds), s.toDecide);
     },
 
