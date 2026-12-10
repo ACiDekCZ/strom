@@ -1683,6 +1683,22 @@ export class PersonPicker {
     }
 
     /**
+     * Search for `query` (a name typed elsewhere): in the field, focused, the
+     * matches listed. The list opens after the click that asked for it has
+     * passed, or that click (outside the picker) would close it at once.
+     */
+    search(query: string): void {
+        this.input.value = query;
+        this.selectedPersonId = null;
+        this.selectedIndex = -1;
+        this.input.focus();
+        if (!query.trim()) return;
+        setTimeout(() => {
+            if (document.activeElement === this.input && this.input.value === query && !this.isOpen) this.show();
+        }, 0);
+    }
+
+    /**
      * Destroy the picker
      */
     destroy(): void {

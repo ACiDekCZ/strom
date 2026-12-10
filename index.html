@@ -38837,6 +38837,9 @@
             background: var(--surface); color: var(--text); cursor: pointer; padding: 3px 8px; font-size: 12px;
         }
         @media (hover: hover) { .duplicate-suggest-item button:hover { background: var(--accent-soft, #e8f0fe); } }
+        /* Add child: "Clara Berg (*1911) is already a child of this couple." */
+        .duplicate-suggest-note { font-weight: 600; overflow-wrap: anywhere; }
+        .duplicate-suggest-item + .duplicate-suggest-note { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--border-color, #ecd9a0); }
 
         /* Card tooltip */
         /* Unified hover-tooltip surface (shared with .badge-tooltip and

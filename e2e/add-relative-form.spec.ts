@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, card, cardAction } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, seedTree } from './helpers.js';
 
 /**
  * The Add parent / partner / child / sibling dialog (1210): what was typed is
@@ -140,4 +140,33 @@ test('Enter goes through date and place and adds from the last field; phone keyb
     await page.keyboard.press('Enter');
     await expect(father.locator('.wiz-last')).toBeFocused();
     await expect(father.locator('.wiz-last')).toHaveAttribute('enterkeyhint', 'next');
+});
+
+test('Link existing person searches for the typed name; a child of the couple typed again is said', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await seedTree(page, {
+        erik: { firstName: 'Erik', lastName: 'Berg', gender: 'male', partners: ['sofia'] },
+        sofia: { firstName: 'Sofia', lastName: 'Lund', gender: 'female', partners: ['erik'] },
+        clara: { firstName: 'Clara', lastName: 'Berg', gender: 'female', birthDate: '1911', parents: ['erik', 'sofia'] },
+        oskar: { firstName: 'Oskar', lastName: 'Berg', gender: 'male', birthDate: '1913' },
+    }, 'Berg');
+    await cardAction(page, 'Erik', 'child');
+    const modal = page.locator('#relation-modal');
+    await expect(modal).toBeVisible();
+
+    // Clara is a child of Erik and Sofia (the other parent chosen): said, not offered.
+    await modal.locator('#rel-firstname').fill('Clara');
+    await modal.locator('#rel-lastname').fill('Berg');
+    const panel = page.locator('#duplicate-suggest-relation');
+    await expect(panel).toContainText('Clara Berg (*1911) is already a child of this couple.');
+    await expect(panel.getByRole('button', { name: 'Use existing' })).toHaveCount(0);
+
+    // Link existing person: the typed name is in the search, focused, its matches listed.
+    await modal.locator('#rel-firstname').fill('Oskar');
+    await modal.locator('#toggle-link-mode').click();
+    const search = modal.locator('#existing-person-picker .person-picker-input');
+    await expect(search).toHaveValue('Oskar Berg');
+    await expect(search).toBeFocused();
+    await expect(page.locator('.person-picker-dropdown.active')).toContainText('Oskar');
 });

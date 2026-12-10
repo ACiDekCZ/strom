@@ -53,6 +53,11 @@ export const duplicateSuggestMethods = uiModule({
             const el = document.getElementById(id) as HTMLInputElement | null;
             if (el) el.oninput = () => this.scheduleDuplicateCheck(context);
         }
+        // Add child: another other parent changes whose child a match already is.
+        if (context === 'relation') {
+            const other = document.getElementById('rel-other-parent-select') as HTMLSelectElement | null;
+            if (other) other.onchange = () => this.scheduleDuplicateCheck(context);
+        }
         this.clearDuplicateSuggest(context);
     },
 
@@ -93,14 +98,39 @@ export const duplicateSuggestMethods = uiModule({
         // "Use existing" must not offer someone the link would refuse (a third
         // parent, a cycle in the ancestry) — same rule as the link picker.
         const ctx = context === 'relation' ? this.relationContext as RelationContext | null : null;
+        // Add child: a match who is already a child of the person is no one to
+        // link, but is said (review S2 14) — a second Clara is likely a mistake.
+        const notes = ctx?.relationType === 'child'
+            ? this.alreadyChildNotes(ctx.personId, results.map(r => r.person.id)) : [];
         if (ctx) results = results.filter(r => this.canLinkRelation(ctx.personId, r.person.id, ctx.relationType));
-        this.renderDuplicateSuggest(context, results.slice(0, MAX_SUGGESTIONS));
+        this.renderDuplicateSuggest(context, results.slice(0, MAX_SUGGESTIONS), notes);
     },
 
-    renderDuplicateSuggest(context: SuggestContext, results: SimilarPersonResult[]): void {
+    /**
+     * "Clara Berg (*1911) is already a child of this couple." for each of
+     * `ids` who is a child of `personId` — of this couple when the other
+     * parent chosen in the dialog is theirs too, else of the person.
+     */
+    alreadyChildNotes(personId: PersonId, ids: PersonId[]): string[] {
+        const parent = DataManager.getPerson(personId);
+        if (!parent) return [];
+        const other = this.selectedOtherParent();
+        return ids.filter(id => parent.childIds.includes(id)).slice(0, MAX_SUGGESTIONS).map(id => {
+            const child = DataManager.getPerson(id)!;
+            const year = displayYear(child.birthDate);
+            const name = year ? `${shownNameOrEmpty(child)} (*${year})` : shownNameOrEmpty(child);
+            return other && child.parentIds.includes(other)
+                ? strings.duplicates.alreadyChildOfCouple(name)
+                : strings.duplicates.alreadyChildOf(name, shownNameOrEmpty(parent));
+        });
+    },
+
+    renderDuplicateSuggest(context: SuggestContext, results: SimilarPersonResult[], notes: string[] = []): void {
         const panel = document.getElementById(config[context].container);
         if (!panel) return;
-        if (results.length === 0) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
+        if (results.length === 0 && notes.length === 0) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
+        const noteHtml = notes.map(n => `<div class="duplicate-suggest-note">${esc(n)}</div>`).join('');
+        if (results.length === 0) { panel.innerHTML = noteHtml; panel.style.display = ''; return; }
 
         const action = context === 'person' ? strings.duplicates.goToPerson : strings.duplicates.useExisting;
         panel.innerHTML = `
@@ -124,6 +154,7 @@ export const duplicateSuggestMethods = uiModule({
                         <button type="button" class="duplicate-suggest-action" data-person-id="${esc(person.id)}">${esc(action)}</button>
                     </div>`;
             }).join('')}
+            ${noteHtml}
         `;
         // Person ids come from data files: never inline them into onclick JS
         // (the browser decodes &#39; back to a quote inside an attribute).

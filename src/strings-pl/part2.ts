@@ -158,6 +158,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         goToPerson: 'Przejdź do osoby',
         useExisting: 'Użyj istniejącej',
         parentsLabel: (names: string) => `rodzice: ${names}`,
+        alreadyChildOfCouple: (name: string) => `${name} jest już dzieckiem tej pary.`,
+        alreadyChildOf: (name: string, parent: string) => `${name} jest już dzieckiem osoby ${parent}.`,
         settingLabel: 'Podpowiedzi duplikatów',
         settingHint: 'Przy wpisywaniu nowej osoby proponowanie podobnych istniejących',
     },

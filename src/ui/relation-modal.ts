@@ -251,8 +251,11 @@ export const relationModalMethods = uiModule({
                 submitBtn.textContent = strings.relationModal.linkButton;
                 newFields.style.display = 'none';
                 existingField.style.display = 'block';
-                // Clear picker when switching to link mode
-                this.relationPicker?.clear();
+                // The name typed for a new person is searched for (review S2 13).
+                const typed = ['rel-firstname', 'rel-lastname']
+                    .map(id => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '')
+                    .filter(Boolean).join(' ');
+                this.relationPicker?.search(typed);
                 // Hide preview button until selection
                 if (previewBtn) previewBtn.style.display = 'none';
             } else {
