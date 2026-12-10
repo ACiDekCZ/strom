@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp, createFirstPerson, card, cardAction } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, seedTree } from './helpers.js';
 
 /**
  * Family wizard: add parents, a partner and children in one form; the tree
@@ -60,4 +60,80 @@ test('optional toolbar Add-family button opens the wizard around the focus', asy
     const wizard = page.locator('#family-wizard-modal');
     await expect(wizard).toBeVisible();
     await expect(page.locator('#family-wizard-anchor')).toContainText('Jan');
+});
+
+test('surnames: the mother and a female partner start empty with "Surname at birth", women get the feminine form, a child the father\'s', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    // A Czech surname (a Czech letter): the tree's rules give feminine forms, also in the English UI.
+    await seedTree(page, {
+        jan: { firstName: 'Jan', lastName: 'Novák', gender: 'male' },
+        eva: { firstName: 'Eva', lastName: 'Nováková', gender: 'female' },
+    }, 'Novák');
+    const wizard = page.locator('#family-wizard-modal');
+    const row = (kind: string, n = 0) => wizard.locator(`.wiz-row[data-kind="${kind}"]`).nth(n);
+    const last = (kind: string, n = 0) => row(kind, n).locator('.wiz-last');
+
+    await page.evaluate(() => window.Strom.UI.showFamilyWizard('jan' as never));
+    await expect(wizard).toBeVisible();
+    await expect(last('father')).toHaveValue('Novák');
+    await expect(last('mother')).toHaveValue('');
+    await expect(last('mother')).toHaveAttribute('placeholder', 'Surname at birth');
+    // The partner of a man: a woman, her surname at birth asked for; a man's partner field just "Last name".
+    await expect(last('partner')).toHaveValue('');
+    await expect(last('partner')).toHaveAttribute('placeholder', 'Surname at birth');
+    await row('partner').locator('.wiz-gender').selectOption('male');
+    await expect(last('partner')).toHaveAttribute('placeholder', 'Last name');
+    await row('partner').locator('.wiz-gender').selectOption('female');
+
+    // A sister and a daughter: the feminine form, back with the sex until typed in.
+    await expect(last('sibling')).toHaveValue('Novák');
+    await row('sibling').locator('.wiz-gender').selectOption('female');
+    await expect(last('sibling')).toHaveValue('Nováková');
+    await row('child').locator('.wiz-gender').selectOption('female');
+    await expect(last('child')).toHaveValue('Nováková');
+    await row('child').locator('.wiz-gender').selectOption('male');
+    await expect(last('child')).toHaveValue('Novák');
+    await last('sibling').fill('Dvořáková');
+    await row('sibling').locator('.wiz-gender').selectOption('male');
+    await expect(last('sibling')).toHaveValue('Dvořáková');
+    // A row added later starts the same way.
+    await wizard.getByRole('button', { name: '+ Child' }).click();
+    await row('child', 1).locator('.wiz-gender').selectOption('female');
+    await expect(last('child', 1)).toHaveValue('Nováková');
+
+    // Saved: the mother without a surname, the daughter Nováková.
+    await row('mother').locator('.wiz-first').fill('Marie');
+    await row('child', 1).locator('.wiz-first').fill('Anna');
+    await wizard.getByRole('button', { name: 'Add family' }).click();
+    await expect(wizard).toBeHidden();
+    const saved = await page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons)
+        .map((p: { firstName: string; lastName: string }) => `${p.firstName}|${p.lastName}`));
+    expect(saved).toContain('Marie|');
+    expect(saved).toContain('Anna|Nováková');
+
+    // Around a woman: her father Novák; a child takes the surname of the male partner typed in.
+    await page.evaluate(() => window.Strom.UI.showFamilyWizard('eva' as never));
+    await expect(wizard).toBeVisible();
+    await expect(last('father')).toHaveValue('Novák');
+    await expect(last('sibling')).toHaveValue('Novák');
+    await expect(last('child')).toHaveValue('Novák');
+    await expect(row('partner').locator('.wiz-gender')).toHaveValue('male');
+    await last('partner').fill('Svoboda');
+    await expect(last('child')).toHaveValue('Svoboda');
+    await row('child').locator('.wiz-gender').selectOption('female');
+    await expect(last('child')).toHaveValue('Svobodová');
+});
+
+test('surnames on an English tree: no feminine form', async ({ page }) => {
+    await openApp(page);
+    await createFirstPerson(page, 'John', 'Smith');
+    await page.locator('.family-offer-close').click();
+    await cardAction(page, 'John', 'add-family');
+    const wizard = page.locator('#family-wizard-modal');
+    await expect(wizard).toBeVisible();
+    const child = wizard.locator('.wiz-row[data-kind="child"]');
+    await child.locator('.wiz-gender').selectOption('female');
+    await expect(child.locator('.wiz-last')).toHaveValue('Smith');
+    await expect(wizard.locator('.wiz-row[data-kind="mother"] .wiz-last')).toHaveValue('');
 });

@@ -372,6 +372,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         roles: { father: 'Ojciec', mother: 'Matka', partner: 'Partner', sibling: 'Rodzeństwo', child: 'Dziecko' },
         firstName: 'Imię',
         lastName: 'Nazwisko',
+        birthSurname: 'Nazwisko rodowe',
         year: 'Rok urodzenia',
         weddingYear: 'Rok ślubu',
         addSibling: '+ Rodzeństwo',

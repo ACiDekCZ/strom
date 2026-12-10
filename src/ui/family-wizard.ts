@@ -17,6 +17,7 @@ import { findSimilarPersons } from '../merge/matching.js';
 import { normalizeDateInput } from '../dates.js';
 import { uiModule } from './module.js';
 import { shownNameOrEmpty } from '../person-name.js';
+import { feminineFormIn, masculineFormIn } from '../surnames.js';
 import { guardEdit } from './browse-mode-ui.js';
 
 type RowKind = 'father' | 'mother' | 'partner' | 'sibling' | 'child';
@@ -48,18 +49,73 @@ export const familyWizardMethods = uiModule({
         this.wizardAnchorId = anchorId;
         const fw = strings.familyWizard;
 
-        const surname = anchor.lastName;
         document.getElementById('family-wizard-anchor')!.textContent = fw.aroundName(shownNameOrEmpty(anchor));
         document.getElementById('wiz-parents')!.innerHTML =
-            this.wizardRowHtml('father', 'male', surname) + this.wizardRowHtml('mother', 'female', surname);
+            this.wizardRowHtml('father', 'male', '') + this.wizardRowHtml('mother', 'female', '');
         // A partner the opposite of a person of known sex; siblings and children unknown until set (U01).
         document.getElementById('wiz-partner')!.innerHTML = this.wizardRowHtml('partner', oppositeGender(anchor.gender), '');
-        document.getElementById('wiz-siblings')!.innerHTML = this.wizardRowHtml('sibling', 'unknown', surname);
-        document.getElementById('wiz-children')!.innerHTML = this.wizardRowHtml('child', 'unknown', surname);
+        document.getElementById('wiz-siblings')!.innerHTML = this.wizardRowHtml('sibling', 'unknown', '');
+        document.getElementById('wiz-children')!.innerHTML = this.wizardRowHtml('child', 'unknown', '');
 
         document.getElementById('family-wizard-modal')!.classList.add('active');
         this.wireFamilyWizardOnce();
         this.prefillWizardParents(anchorId);
+        this.refreshWizardSurnames();
+    },
+
+    /**
+     * The surname of the anchor's father's family: the anchor's own, a
+     * woman's in its masculine form where the tree's rules give one
+     * (Nováková → Novák; Smith stays Smith).
+     */
+    wizardFamilySurname(): string {
+        const anchor = this.wizardAnchorId ? DataManager.getPerson(this.wizardAnchorId) : null;
+        if (!anchor) return '';
+        const surname = anchor.lastName.trim();
+        return anchor.gender === 'female' ? (masculineFormIn(surname, DataManager.getData()) ?? surname) : surname;
+    },
+
+    /**
+     * The surname a row starts with until it is typed in (review S1 2, 10):
+     * a mother and a partner none (their surname at birth is another
+     * family's); a father and a sibling the family's; a child its father's —
+     * the man of the couple (the anchor, or a male partner with a surname
+     * entered), else the family's. A woman gets the feminine form where the
+     * tree's rules give one (Novák → Nováková; never on an English tree).
+     */
+    wizardSurnameFor(row: HTMLElement): string {
+        const kind = row.dataset.kind as RowKind | undefined;
+        if (kind === 'mother' || kind === 'partner') return '';
+        let base = this.wizardFamilySurname();
+        if (kind === 'child') {
+            const anchor = this.wizardAnchorId ? DataManager.getPerson(this.wizardAnchorId) : null;
+            const partner = document.querySelector<HTMLElement>('#wiz-partner .wiz-row[data-kind="partner"]');
+            const partnerLast = (partner?.querySelector('.wiz-last') as HTMLInputElement | null)?.value.trim() ?? '';
+            const partnerMale = (partner?.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value === 'male';
+            if (anchor?.gender !== 'male' && partnerMale && partnerLast) base = partnerLast;
+        }
+        const female = (row.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value === 'female';
+        return female ? (feminineFormIn(base, DataManager.getData()) ?? base) : base;
+    },
+
+    /**
+     * Fill the surname of every row not typed in (nor linked to an existing
+     * person) anew, and say "Surname at birth" where a woman's is asked for
+     * (the mother, a female partner).
+     */
+    refreshWizardSurnames(): void {
+        const fw = strings.familyWizard;
+        document.querySelectorAll<HTMLElement>('#family-wizard-modal .wiz-row').forEach(row => {
+            const last = row.querySelector('.wiz-last') as HTMLInputElement | null;
+            if (!last) return;
+            const female = (row.querySelector('.wiz-gender') as HTMLSelectElement | null)?.value === 'female';
+            const atBirth = row.dataset.kind === 'mother' || (row.dataset.kind === 'partner' && female);
+            last.placeholder = atBirth ? fw.birthSurname : fw.lastName;
+            if (row.dataset.autoLast !== '1' || row.dataset.existingId) return;
+            const surname = this.wizardSurnameFor(row);
+            last.value = surname;
+            row.dataset.defaultLast = surname;
+        });
     },
 
     /**
@@ -160,7 +216,7 @@ export const familyWizardMethods = uiModule({
         const label = fw.roles[kind];
         const removable = kind === 'sibling' || kind === 'child';
         const ls = this.escapeHtml(lastName);
-        return `<div class="wiz-row" data-kind="${kind}" data-default-last="${ls}">
+        return `<div class="wiz-row" data-kind="${kind}" data-default-last="${ls}" data-auto-last="1">
             <span class="wiz-role">${label}</span>
             <input class="wiz-first" type="text" placeholder="${fw.firstName}" autocapitalize="words" enterkeyhint="next">
             <input class="wiz-last" type="text" placeholder="${fw.lastName}" value="${ls}" autocapitalize="words" enterkeyhint="next">
@@ -178,10 +234,9 @@ export const familyWizardMethods = uiModule({
 
     /** Append another sibling/child row. */
     wizardAddRow(kind: 'sibling' | 'child'): void {
-        const anchor = this.wizardAnchorId ? DataManager.getPerson(this.wizardAnchorId) : null;
-        const surname = anchor?.lastName ?? '';
         const container = document.getElementById(kind === 'sibling' ? 'wiz-siblings' : 'wiz-children');
-        container?.insertAdjacentHTML('beforeend', this.wizardRowHtml(kind, 'unknown', surname));
+        container?.insertAdjacentHTML('beforeend', this.wizardRowHtml(kind, 'unknown', ''));
+        this.refreshWizardSurnames();
     },
 
     /** Read one row into a member (empty rows collapse to a blank member). */
@@ -281,6 +336,8 @@ export const familyWizardMethods = uiModule({
         const p = DataManager.getPerson(personId);
         if (!p) return;
         row.dataset.existingId = personId;
+        // The person's own surname: no longer the row's suggestion.
+        delete row.dataset.autoLast;
         (row.querySelector('.wiz-first') as HTMLInputElement).value = p.firstName;
         (row.querySelector('.wiz-last') as HTMLInputElement).value = p.lastName;
         (row.querySelector('.wiz-gender') as HTMLSelectElement).value = p.gender;
@@ -312,6 +369,8 @@ export const familyWizardMethods = uiModule({
         });
         modal.addEventListener('change', (e) => {
             const row = (e.target as HTMLElement).closest('.wiz-row') as HTMLElement | null;
+            // Another sex: the surname's form follows (and a partner's sex decides the children's).
+            if ((e.target as HTMLElement).classList.contains('wiz-gender')) this.refreshWizardSurnames();
             if (row && !row.dataset.existingId) this.checkWizardDuplicate(row);
         });
         // Enter moves to the next field of the rows, as in the other dialogs; the
@@ -337,6 +396,13 @@ export const familyWizardMethods = uiModule({
         // Live red border on an unreadable date, like the person modal.
         modal.addEventListener('input', (e) => {
             const t = e.target as HTMLInputElement;
+            // A surname typed in is the user's: no suggestion replaces it. The
+            // partner's is the children's father's.
+            if (t.classList.contains('wiz-last')) {
+                const row = t.closest('.wiz-row') as HTMLElement | null;
+                if (row) delete row.dataset.autoLast;
+                if (row?.dataset.kind === 'partner') this.refreshWizardSurnames();
+            }
             if (t.classList.contains('wiz-birth') || t.classList.contains('wiz-wedding')) {
                 t.classList.toggle('invalid', normalizeDateInput(t.value) === null);
             }
