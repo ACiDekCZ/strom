@@ -6174,6 +6174,10 @@ const stringsEN = {
         ttCrossN: (n: number) => `Also in ${n} other trees`,
         crossTreeGo: 'Go to the tree',
         ttFooter: 'Click opens the person menu',
+        // "+ Family" on the bottom edge of a card of someone with no parents, partner or children (spec 178 §12).
+        addFamily: '+ Family',
+        /** The tooltip's footer where Enter edits the person (spec 178 §12). */
+        tooltipFoot: 'Click opens the menu · Enter edits',
         // The person menu's actions of the card's marks, and each mark's own bubble (spec 065 round 2).
         menuAnswer: (n: number) => `Answer · ${n} waiting`,
         menuWaiting: (n: number) => `Waiting · ${n} ›`,
@@ -21369,6 +21373,10 @@ const stringsCZ: StringsType = {
         ttCrossN: (n: number) => `Také v ${n} ${plural('cs', n, 'dalším stromu', 'dalších stromech', 'dalších stromech')}`,
         crossTreeGo: 'Přejít do stromu',
         ttFooter: 'Klik otevře nabídku osoby',
+        // "+ Family" on the bottom edge of a card of someone with no parents, partner or children (spec 178 §12).
+        addFamily: '+ Rodina',
+        /** The tooltip's footer where Enter edits the person (spec 178 §12). */
+        tooltipFoot: 'Klik otevře nabídku · Enter upraví',
         menuAnswer: (n: number) => `Odpovědět · ${n} čeká`,
         menuWaiting: (n: number) => `Čeká na vyřízení · ${n} ›`,
         menuKnows: (p: string) => `Co ví výzkum · ${p} ›`,
@@ -36219,6 +36227,10 @@ const stringsDE: StringsType = {
         ttCrossN: (n: number) => `Auch in ${n} weiteren Bäumen`,
         crossTreeGo: 'Zum Baum wechseln',
         ttFooter: 'Klick öffnet das Personenmenü',
+        // "+ Family" on the bottom edge of a card of someone with no parents, partner or children (spec 178 §12).
+        addFamily: '+ Familie',
+        /** The tooltip's footer where Enter edits the person (spec 178 §12). */
+        tooltipFoot: 'Klick öffnet das Menü · Eingabe bearbeitet',
         menuAnswer: (n: number) => `Antworten · ${n} wartend`,
         menuWaiting: (n: number) => `Wartet auf Erledigung · ${n} ›`,
         menuKnows: (p: string) => `Was die Forschung weiß · ${p} ›`,

@@ -492,7 +492,8 @@ test('keyboard only: first person, then a child, from the empty state', async ({
     const janCard = '.person-card[aria-label="Jan Novak"]';
     for (let i = 0; i < 80 && !(await activeIs(janCard)); i++) await page.keyboard.press('Tab');
     expect(await activeIs(janCard)).toBe(true);
-    await page.keyboard.press('Enter');
+    // Space opens the menu (Enter edits, spec 178 §12).
+    await page.keyboard.press('Space');
     await expect(page.locator('.context-menu')).toBeVisible();
     const childItem = '.context-menu-item[data-action="child"]';
     for (let i = 0; i < 20 && !(await activeIs(childItem)); i++) await page.keyboard.press('ArrowDown');

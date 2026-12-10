@@ -171,7 +171,7 @@ test.describe('card signals', () => {
         await expect(tt.locator('.tt-status')).toHaveText('Backed by sources · 1 source');
         await expect(tt.locator('.tt-status > .card-status-mark.cs-p2')).toHaveCount(1);
         await expect(card(page, 'Jan').locator('.card-status-mark[title]')).toHaveCount(0);
-        await expect(card(page, 'Jan').locator('.card-tooltip .tt-foot')).toHaveText('Click opens the person menu');
+        await expect(card(page, 'Jan').locator('.card-tooltip .tt-foot')).toHaveText('Click opens the menu · Enter edits');
         await expect(tt.locator('.tt-story')).toHaveText('Story (draft)');
         await expect(tt.locator('.tt-action')).toHaveText(['1 conflict · 1 hypothesis']);
         await expect(card(page, 'Eva').locator('.card-tooltip .tt-action')).toHaveText(['Awaiting action: Uložte snímek oddací matriky', '1 conflict']);

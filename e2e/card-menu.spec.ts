@@ -89,7 +89,8 @@ test('desktop: the keyboard — ↓ to More, → opens it on Lock, ← back to M
     await openApp(page);
     await createFirstPerson(page, 'Jan', 'Novak');
     await card(page, 'Jan').focus();
-    await page.keyboard.press('Enter');
+    // Space opens the menu (Enter edits, spec 178 §12).
+    await page.keyboard.press('Space');
     const menu = page.locator('.context-menu');
     await expect(menu.locator('[data-action="focus"]')).toBeFocused();
     // Up from the first row reaches the header (the person page, spec 025), then wraps to the last one: More ›.

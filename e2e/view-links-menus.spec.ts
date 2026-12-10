@@ -161,9 +161,9 @@ test.describe('linked in the view only: the card’s menu (desktop)', () => {
         await expect(h).toBeInViewport();
         await page.locator('#person-research-close').click();
 
-        // From the keyboard: the card's menu, the row, Enter; Esc closes the dialog and the card has the keyboard again.
+        // From the keyboard: the card's menu (Space), the row, Enter; Esc closes the dialog and the card has the keyboard again.
         await card(page, 'Marie').focus();
-        await page.keyboard.press('Enter');
+        await page.keyboard.press('Space');
         await menu(page).locator('[data-action="view-link-about:H0022"]').focus();
         await page.keyboard.press('Enter');
         await expect(dialog.locator('.person-research-modal')).toBeVisible();

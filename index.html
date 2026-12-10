@@ -2816,6 +2816,44 @@
             opacity: 1;
             margin-left: 3px;
         } }
+        /* "+ Family" (spec 178 §12): on the bottom edge of a card of someone with no parents, partner or
+           children, always shown (also on touch), until someone is added; the family wizard. The edge pill's
+           look; it keeps its size on hover. Hidden wherever the add tabs are (view mode, locks, browse,
+           print, slideshow, the tiny zoom). */
+        .person-card .add-btn.add-family-tab {
+            display: inline-flex;
+            gap: 3px;
+            height: 20px;
+            min-height: 0;
+            padding: 0 7px;
+            font-size: 11px;
+            overflow: visible;
+            box-shadow: none;
+        }
+        @media (hover: hover) { .person-card .add-btn.add-family-tab:hover {
+            height: 20px;
+            min-height: 0;
+            padding: 0 7px;
+            background: var(--surface-2);
+            color: var(--primary);
+            border-color: var(--primary);
+        } }
+        .person-card .add-btn.add-family-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        /* Touch: 28px high, the tap reaching it on 44 × 44 px (the edge pills' transparent area). */
+        @media (pointer: coarse) {
+            .person-card .add-btn.add-family-tab { height: 28px; }
+            .person-card .add-btn.add-family-tab::before {
+                content: '';
+                position: absolute;
+                z-index: -1;
+                top: 50%;
+                left: 50%;
+                width: 100%;
+                min-width: 44px;
+                height: 44px;
+                transform: translate(-50%, -50%);
+            }
+        }
 
         /* Position of every add tab now comes from its card-edge container
            (.edge-top-left / .edge-right-center / .edge-bottom-center); the

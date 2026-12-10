@@ -161,6 +161,10 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         ttCrossN: (n: number) => `Także w ${n} ${plPl(n, 'innym drzewie', 'innych drzewach', 'innych drzewach')}`,
         crossTreeGo: 'Przejdź do drzewa',
         ttFooter: 'Kliknięcie otwiera menu osoby',
+        // "+ Family" on the bottom edge of a card of someone with no parents, partner or children (spec 178 §12).
+        addFamily: '+ Rodzina',
+        /** The tooltip's footer where Enter edits the person (spec 178 §12). */
+        tooltipFoot: 'Kliknięcie otwiera menu · Enter edytuje',
         menuAnswer: (n: number) => `Odpowiedz · ${n} czeka`,
         menuWaiting: (n: number) => `Czeka na załatwienie · ${n} ›`,
         menuKnows: (p: string) => `Co wie badanie · ${p} ›`,

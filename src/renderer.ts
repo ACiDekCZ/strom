@@ -5653,8 +5653,9 @@ class TreeRendererClass {
                 getUI().showContextMenu(id, e);
             };
 
-            // Keyboard (review S37): the card is a button; Enter / Space open
-            // the same person menu as a click. setAttribute keeps the name
+            // Keyboard (review S37): the card is a button; Space (the menu key,
+            // Shift+F10) opens the same person menu as a click, Enter the
+            // person's editor (spec 178 §12). setAttribute keeps the name
             // plain text (never parsed as HTML).
             card.tabIndex = 0;
             card.setAttribute('role', 'button');
@@ -5671,7 +5672,16 @@ class TreeRendererClass {
                     getUI().openCardSignalsMenu(id, stack, true);
                     return;
                 }
-                if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+                if (e.target !== card) return;
+                // Enter edits the person (spec 178 §12) where the tree can be edited; Space, the menu key and
+                // Shift+F10 open the person menu (Enter too in view mode and a copy to read only).
+                const menuKey = e.key === ' ' || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey);
+                if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !DataManager.isReadOnly()) {
+                    e.preventDefault();
+                    getUI().openPersonEditorFromCard(id);
+                    return;
+                }
+                if (!menuKey && e.key !== 'Enter') return;
                 e.preventDefault();
                 openCardMenuFromKeyboard(card);
             });
@@ -5936,7 +5946,14 @@ class TreeRendererClass {
                 ? addTab('top', 'parent', strings.contextMenu.addParent, strings.card.addTabParent) : '';
             const partnerAddHtml = !isLocked && !browse
                 ? addTab('right', 'partner', strings.contextMenu.addPartner, strings.card.addTabPartner) : '';
-            const childAddHtml = !isLocked && !browse
+            // "+ Family" (spec 178 §12): someone with no parents, partner or children has the family wizard on the
+            // bottom edge, always shown, until someone is added (the "+ child" tab gives it the place).
+            const familyAddHtml = !isLocked && !browse && !person.isPlaceholder && person.parentIds.length === 0
+                && person.partnerships.length === 0 && person.childIds.length === 0
+                ? `<button type="button" class="add-btn add-family-tab" data-action="family" title="${this.escapeHtml(strings.familyWizard.menu)}"`
+                    + ` aria-label="${this.escapeHtml(strings.familyWizard.menu)}">${this.escapeHtml(strings.card.addFamily)}</button>`
+                : '';
+            const childAddHtml = !isLocked && !browse && !familyAddHtml
                 ? addTab('bottom', 'child', strings.contextMenu.addChild, strings.card.addTabChild) : '';
 
             // Cross-tree badge (bottom-right edge slot) if the person exists elsewhere.
@@ -6017,6 +6034,7 @@ class TreeRendererClass {
             }
             if (partnerAddHtml) html += `<div class="card-edge edge-right-center">${partnerAddHtml}</div>`;
             if (childAddHtml) html += `<div class="card-edge edge-bottom-center">${childAddHtml}</div>`;
+            else if (familyAddHtml) html += `<div class="card-edge edge-bottom-center edge-family">${familyAddHtml}</div>`;
 
             // Default hover tooltip (round 6): a fixed 5-part structure —
             //   1. full name (serif)
@@ -6105,7 +6123,8 @@ class TreeRendererClass {
                     siblingOrder ? `<div class="tt-line tt-so">${this.escapeHtml(strings.focus.siblingOrderTooltip(siblingOrder.n, siblingOrder.total))}</div>` : '',
                     ttViewLink,
                     ttImgRow,
-                    `<div class="tt-foot">${this.escapeHtml(strings.card.ttFooter)}</div>`,
+                    // Enter edits where the tree can be edited (spec 178 §12).
+                    `<div class="tt-foot">${this.escapeHtml(DataManager.isReadOnly() ? strings.card.ttFooter : strings.card.tooltipFoot)}</div>`,
                 ].filter(Boolean).join('');
                 // A photo (round 9): reuse the SAME thumbnail the card avatar shows
                 // (person.photo) — no extra load, so the hover card never waits on
@@ -6240,8 +6259,9 @@ class TreeRendererClass {
             card.querySelectorAll('.add-btn').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const action = (btn as HTMLElement).dataset.action as 'parent' | 'child' | 'partner' | 'sibling';
-                    getUI().addRelation(id, action);
+                    const action = (btn as HTMLElement).dataset.action as 'parent' | 'child' | 'partner' | 'sibling' | 'family';
+                    if (action === 'family') getUI().showFamilyWizard(id);
+                    else getUI().addRelation(id, action);
                 });
             });
 

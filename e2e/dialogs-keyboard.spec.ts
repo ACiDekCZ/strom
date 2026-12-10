@@ -67,7 +67,8 @@ test('a dialog takes focus on open, traps Tab, and gives focus back on close', a
     await createFirstPerson(page, 'Jan', 'Novak');
     const jan = card(page, 'Jan');
     await jan.focus();
-    await page.keyboard.press('Enter');
+    // Space opens the menu (Enter edits, spec 178 §12).
+    await page.keyboard.press('Space');
     const menu = page.locator('.context-menu');
     await expect(menu).toBeVisible();
     await expect(menu.locator('.context-menu-item').first()).toBeFocused();
@@ -97,9 +98,9 @@ test('person card and actions menu work from the keyboard', async ({ page }) => 
     await expect(jan).toHaveAttribute('role', 'button');
     await expect(jan).toHaveAttribute('aria-label', 'Jan Novak');
 
-    // Card: Enter opens the menu, arrows move, Escape returns to the card.
+    // Card: Space opens the menu (Enter edits, spec 178 §12), arrows move, Escape returns to the card.
     await jan.focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
     const items = page.locator('.context-menu .context-menu-item');
     await expect(items.first()).toBeFocused();
     await page.keyboard.press('ArrowDown');
