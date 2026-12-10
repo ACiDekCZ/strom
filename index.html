@@ -9436,6 +9436,18 @@
             box-shadow: none;
         }
         @media (hover: hover) { .detail-group .detail-more:hover { color: var(--primary-dark); background: none; } }
+        /* Under the residence field: below the input, as under a register field. */
+        .detail-group .residence-more { margin: 4px 0 0; }
+        /* The denomination's offer under its field: values to take with one click. */
+        .event-value-offer[hidden] { display: none !important; }
+        .event-value-offer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; min-width: 0; }
+        .modal .event-value-offer button {
+            min-height: 0; max-width: 100%; padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--sel-r);
+            background: var(--surface-2); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.5;
+            white-space: normal; overflow-wrap: anywhere; text-align: left; cursor: pointer; box-shadow: none;
+        }
+        @media (hover: hover) { .modal .event-value-offer button:hover { border-color: var(--primary); color: var(--primary); } }
+        @media (pointer: coarse) { .modal .event-value-offer button { min-height: 36px; } }
         /* Cause · age · house under an event (events list, life timeline). */
         .event-details-line { display: block; font-size: 12px; line-height: 1.4; color: var(--text-faint); }
         /* An address at a house of the tree: the link to the house (spec 030 §5). */
@@ -9570,6 +9582,7 @@
             .detail-group .detail-spacer { display: none; }
             /* A tap target, not a hairline of text. */
             .detail-group .detail-more { min-height: 44px; margin: -8px 0 4px; }
+            .detail-group .residence-more { margin: 0; }
         }
         .pm-date-hint {
             font-size: 11px;
@@ -41170,9 +41183,11 @@
                             <label for="input-occupation" data-i18n="personModal.occupationField"></label>
                             <input type="text" id="input-occupation" autocomplete="off">
                         </div>
-                        <div class="form-group">
+                        <!-- The house and the date are the residence event's: the link opens it (src/ui/person-modal.ts). -->
+                        <div class="form-group detail-group">
                             <label for="input-residence" data-i18n="personModal.residenceField"></label>
                             <input type="text" id="input-residence" autocomplete="off" list="places-datalist">
+                            <button type="button" class="detail-more residence-more" id="residence-more" hidden data-i18n="personModal.residenceMore" onclick="window.Strom.UI.openResidenceEvent()"></button>
                         </div>
                     </div>
                     <div class="pm-date-hint" data-i18n="personModal.originHint"></div>
@@ -41430,6 +41445,8 @@
             <div class="form-group">
                 <label for="input-event-note" id="event-note-label" data-i18n="events.note"></label>
                 <textarea id="input-event-note" rows="2" autocomplete="off"></textarea>
+                <!-- A denomination: the tree's values and common ones (src/ui/person-events.ts). -->
+                <div class="event-value-offer" id="event-value-offer" role="group" hidden></div>
             </div>
             <div class="form-group" id="event-sources-section">
                 <label data-i18n="sources.sectionTitle"></label>

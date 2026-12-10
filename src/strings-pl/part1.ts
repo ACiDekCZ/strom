@@ -885,6 +885,8 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         occupationHint: 'Tylko samo rzemiosło – „kowal”, nie „pracował w Kladnie jako kowal”. Trafia do GEDCOM jako zawód.',
         religionLabel: 'Wyznanie',
         religionHint: 'Tylko samo wyznanie – „rzymskokatolickie”, „ewangelicko-augsburskie”. Zmiana wyznania to osobne zdarzenie, z miejscem i datą, kiedy do niej doszło.',
+        religionCommon: ['rzymskokatolickie', 'ewangelicko-augsburskie', 'ewangelicko-reformowane', 'greckokatolickie', 'prawosławne', 'mojżeszowe'],
+        valueOffer: 'Wartości użyte w drzewie i typowe',
         participants: 'Chrzestni i świadkowie',
         addParticipant: '+ Dodaj',
         participantName: 'Imię i nazwisko, jak zapisano',

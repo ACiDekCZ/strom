@@ -1040,6 +1040,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         sectionOrigin: 'Zawód i miejsce zamieszkania',
         occupationField: 'Zawód / rzemiosło',
         residenceField: 'Miejsce zamieszkania („z Wólki”)',
+        residenceMore: '+ dom, od kiedy',
         originHint: 'Zapisuje się jako wydarzenia zawodu i miejsca zamieszkania; rzemiosło widać na karcie przy szczegółowej gęstości.',
         sectionRelations: 'Relacje',
         sectionDeathEvents: 'Zgon i inne wydarzenia',

@@ -77,7 +77,7 @@ import { houseLabel } from '../houses.js';
 import { clearRodSelection, getSelectedRod, setRodSelection } from './rod-view.js';
 import { interleaveHistory } from '../history.js';
 import { storyWithDraft } from './story-compare-ui.js';
-import { offeredDetails, resetDetailGroup, renderAgeCheck, ageBirthDate, eventDetailLineHtml } from './event-details-ui.js';
+import { offeredDetails, refreshDetailGroup, resetDetailGroup, renderAgeCheck, ageBirthDate, eventDetailLineHtml } from './event-details-ui.js';
 import { bindDeceasedAutoTick } from './deceased-autotick.js';
 import { TreeEditLock } from './tree-edit-lock.js';
 import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, imageLoads, type ImagesArrivedDetail } from '../image-loads.js';
@@ -202,6 +202,9 @@ export const personModalMethods = uiModule({
         if (occupationClear) { occupationClear.value = ''; occupationClear.readOnly = false; }
         const residenceClear = document.getElementById('input-residence') as HTMLInputElement | null;
         if (residenceClear) { residenceClear.value = ''; residenceClear.readOnly = false; }
+        // Not saved yet: no event to open.
+        const residenceMoreNew = document.getElementById('residence-more');
+        if (residenceMoreNew) residenceMoreNew.hidden = true;
         this.fillStoryFields(null);
         this.pendingPortrait = null;
         this.photoModel = openPhotoModel(null, undefined);
@@ -1009,6 +1012,8 @@ export const personModalMethods = uiModule({
             residenceInput.value = this.latestQuickEvent(person, 'residence', 'place')?.place?.trim() || '';
             residenceInput.readOnly = false;
         }
+        const residenceMore = document.getElementById('residence-more');
+        if (residenceMore) residenceMore.hidden = DataManager.isPersonLocked(person.id);
 
         // "Deceased" checkbox reflects the current (heuristic or explicit) status.
         const deceasedInput = document.getElementById('input-is-deceased') as HTMLInputElement;
@@ -1786,6 +1791,31 @@ export const personModalMethods = uiModule({
         this.showPhotoModel();
         // The Portrait tag leaves the source attachment (spec 107 §4).
         this.renderAttachmentsList();
+    },
+
+    /**
+     * "+ house, since when" under the residence field: the residence event the
+     * field shows, where its house and date are; with none, a new residence
+     * event at the place typed in the field.
+     */
+    openResidenceEvent(): void {
+        if (!this.currentId || DataManager.isPersonLocked(this.currentId)) return;
+        const person = DataManager.getPerson(this.currentId);
+        if (!person) return;
+        const latest = this.latestQuickEvent(person, 'residence', 'place');
+        if (latest) {
+            this.showEditEventModal(latest.id);
+        } else {
+            const place = (document.getElementById('input-residence') as HTMLInputElement | null)?.value.trim() ?? '';
+            this.showAddEventModal({ type: 'residence', place });
+        }
+        // The house is behind its own quiet link when empty: shown at once, it is what was asked for.
+        const group = document.getElementById('event-details');
+        if (group) {
+            group.dataset.open = '1';
+            refreshDetailGroup(group, offeredDetails('residence'));
+        }
+        (document.getElementById('input-event-date') as HTMLInputElement | null)?.focus();
     },
 
     /**

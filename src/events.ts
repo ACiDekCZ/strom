@@ -54,6 +54,27 @@ export function eventValueIsOnTag(type: LifeEventType): boolean {
 }
 
 /**
+ * What to offer for an event's own value (a denomination): the values the
+ * tree's events of the type carry, most used first (the first spelling seen
+ * of each), then the `common` ones not among them.
+ */
+export function eventValueOffer(data: StromData, type: LifeEventType, common: readonly string[]): string[] {
+    const counts = new Map<string, { value: string; n: number }>();
+    for (const person of Object.values(data.persons)) {
+        for (const ev of person.events ?? []) {
+            const value = ev.type === type ? ev.note?.trim() : '';
+            if (!value || value.includes('\n')) continue;
+            const key = value.toLocaleLowerCase();
+            const hit = counts.get(key);
+            if (hit) hit.n++;
+            else counts.set(key, { value, n: 1 });
+        }
+    }
+    const used = [...counts.values()].sort((a, b) => b.n - a.n || a.value.localeCompare(b.value)).map(v => v.value);
+    return [...used, ...common.filter(v => !counts.has(v.toLocaleLowerCase()))];
+}
+
+/**
  * Event types where a register names people besides the subject.
  *
  * Parish books record witnesses for the sacramental and legal acts —

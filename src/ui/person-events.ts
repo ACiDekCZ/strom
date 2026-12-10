@@ -16,7 +16,7 @@ import { PersonPicker } from '../person-picker.js';
 import { extraParticipantRole } from '../godparents.js';
 import { strings } from '../strings.js';
 import { SettingsManager } from '../settings.js';
-import { SELECTABLE_EVENT_TYPES, orderLifeList, eventTakesParticipants, eventValueIsOnTag } from '../events.js';
+import { SELECTABLE_EVENT_TYPES, orderLifeList, eventTakesParticipants, eventValueIsOnTag, eventValueOffer } from '../events.js';
 import { formatFlexDate, normalizeDateInput, formatDateForInput, yearOf, yearFraction } from '../dates.js';
 import { chainLinkSvg, iconSvg } from '../icons.js';
 import { uiModule } from './module.js';
@@ -471,8 +471,8 @@ export const personEventsMethods = uiModule({
         this.eventParticipants = [];
     },
 
-    /** Open the event editor in "add" mode. */
-    showAddEventModal(): void {
+    /** Open the event editor in "add" mode (a residence from the person form: its type and place given). */
+    showAddEventModal(preset?: { type: LifeEventType; place?: string }): void {
         if (!this.currentId) return;
         if (DataManager.isPersonLocked(this.currentId)) return;
         this.resetRecordOwnEditor();
@@ -482,7 +482,7 @@ export const personEventsMethods = uiModule({
         this.eventParticipants = [];
         this.eventParticipantsPinned = false;
         this.populateEventTypeSelect();
-        this.setEventEditorFields('baptism', '', '', '', '');
+        this.setEventEditorFields(preset?.type ?? 'baptism', '', '', preset?.place ?? '', '');
         this.renderEventParticipants();
         this.sharedEventInit(null);
         // Citations need a saved event id — hide the section while adding.
@@ -614,6 +614,45 @@ export const personEventsMethods = uiModule({
             input.placeholder = own ? own.hint : '';
             input.rows = own ? 1 : 2;
         }
+        this.renderEventValueOffer(type);
+    },
+
+    /**
+     * A denomination: the values the tree uses (most used first) and common
+     * ones under the field, narrowed by what is typed; a click takes one.
+     */
+    renderEventValueOffer(type: LifeEventType): void {
+        const box = document.getElementById('event-value-offer');
+        const input = document.getElementById('input-event-note') as HTMLTextAreaElement | null;
+        if (!box || !input) return;
+        if (!input.dataset.valueOffer) {
+            input.dataset.valueOffer = '1';
+            input.addEventListener('input', () => {
+                const select = document.getElementById('input-event-type') as HTMLSelectElement | null;
+                this.renderEventValueOffer((select?.value ?? '') as LifeEventType);
+            });
+        }
+        const readOnly = input.readOnly || (!!this.currentId && DataManager.isPersonLocked(this.currentId));
+        const values = type === 'religion' && !readOnly && !this.coupleEventPartnershipId
+            ? eventValueOffer(DataManager.getData(), 'religion', strings.events.religionCommon) : [];
+        const typed = input.value.trim().toLocaleLowerCase();
+        const shown = values.filter(v => {
+            const value = v.toLocaleLowerCase();
+            return value !== typed && value.includes(typed);
+        }).slice(0, 8);
+        box.hidden = shown.length === 0;
+        box.setAttribute('aria-label', strings.events.valueOffer);
+        box.replaceChildren(...shown.map(value => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = value;
+            btn.addEventListener('click', () => {
+                input.value = value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.focus();
+            });
+            return btn;
+        }));
     },
 
     setEventEditorFields(type: LifeEventType, customLabel: string, date: string, place: string, note: string,
