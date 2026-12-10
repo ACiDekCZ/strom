@@ -8,6 +8,9 @@ import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, merge
  * - C4: the reply to the FIRST of two shares of the tree is still a reply
  *   (the merge offer, not "Import as a new tree"), the whole file and the
  *   change packet alike;
+ * - C5: merging the returned whole file joins the protected living with the
+ *   tree's people by their ids: step 2 has nothing to decide and only the
+ *   relative's addition is new;
  *
  * Shared files are served AS strom.html (route), as in share-packets.spec.ts.
  * All people are invented.
@@ -122,4 +125,25 @@ test('C4: a reply to the first of two shares is recognised (whole file and chang
     await page.locator('#file-input').setInputFiles(packet);
     await expect(page.locator('#share-packet-modal')).toBeVisible();
     await expect(page.locator('#share-packet-title')).toHaveText('Bratranec sent changes');
+});
+
+/** Owner: open the reply file → Review and merge → step 2 compared. */
+async function mergeReply(page: Page, replyPath: string) {
+    await page.locator('#html-input').setInputFiles(replyPath);
+    const reply = page.locator('#share-reply-modal');
+    await expect(reply).toBeVisible();
+    await reply.getByRole('button', { name: 'Review and merge' }).click();
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await mergeCompare(wizard);
+    return wizard;
+}
+
+test('C5: the returned whole file joins the protected living by id, nothing doubles', async ({ page, browser }, testInfo) => {
+    const first = await ownerSharesTwice(page, testInfo);
+    const { whole } = await relativeAnswers(browser, first, testInfo);
+    const wizard = await mergeReply(page, whole);
+    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
+    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expect(mergeCount(wizard, 'joined')).toHaveText(String(Object.keys(FAMILY).length));
 });

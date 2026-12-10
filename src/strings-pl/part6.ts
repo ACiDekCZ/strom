@@ -57,6 +57,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             unknown_name_relative: 'Nieznane imię – dopasowano przez krewnego',
             id: 'Ten sam identyfikator w pliku',
             merged_before: 'Już wcześniej scalono z tego źródła',
+            shared_tree: 'Ta sama osoba udostępnionego drzewa',
             manual: 'Przypisanie ręczne'
         },
 

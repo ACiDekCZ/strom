@@ -562,15 +562,31 @@ function withBonus(base: ScoreResult, bonus: number): number {
  */
 export function findMatches(
     existingData: StromData,
-    incomingData: StromData
+    incomingData: StromData,
+    opts: MatchOptions = {}
 ): PersonMatch[] {
     return inMatchPass([existingData, incomingData], () => {
-        const steps = findMatchesSteps(existingData, incomingData, { done: 0 });
+        const steps = findMatchesSteps(existingData, incomingData, { done: 0 }, opts);
         for (;;) {
             const step = steps.next();
             if (step.done) return step.value;
         }
     });
+}
+
+/** What the import is, for the matching. */
+export interface MatchOptions {
+    /**
+     * The import answers a share of the tree (a relative's reply, a change
+     * packet): its person of a tree person's id is that person, whatever its
+     * names say (the living come back protected, as initials).
+     */
+    sameIds?: boolean;
+}
+
+/** The matching options of a merge: a reply to a share pairs by the tree's ids (1210 C5). */
+export function matchOptionsOf(state: Pick<MergeState, 'wizard'>): MatchOptions {
+    return state.wizard?.choices.source.kind === 'share' ? { sameIds: true } : {};
 }
 
 /** How far a matching run is: work units done (each incoming person with a name counts twice, see findMatchesAsync). */
@@ -586,6 +602,8 @@ export interface FindMatchesAsyncOptions {
     signal?: AbortSignal;
     /** The most incoming persons compared in one part (a part also ends after about 40 ms). */
     chunk?: number;
+    /** What the import is (matchOptionsOf). */
+    match?: MatchOptions;
 }
 
 /** A part of an asynchronous matching run ends after this long, so the window keeps answering. */
@@ -612,12 +630,12 @@ export async function findMatchesAsync(
     incomingData: StromData,
     options: FindMatchesAsyncOptions = {}
 ): Promise<PersonMatch[]> {
-    const { onProgress, signal, chunk = 250 } = options;
+    const { onProgress, signal, chunk = 250, match = {} } = options;
     const total = 2 * Object.values(incomingData.persons).filter(p => !p.isPlaceholder).length;
     const progress: MatchProgress = { done: 0 };
     const pass = newMatchPass();
     const trees = [existingData, incomingData];
-    const steps = findMatchesSteps(existingData, incomingData, progress);
+    const steps = findMatchesSteps(existingData, incomingData, progress, match);
     try {
         for (;;) {
             if (signal?.aborted) throw abortError();
@@ -668,7 +686,7 @@ function matchesOf(state: MergeState): PersonMatch[] {
         && memo.size === treesSize(state.existingData, state.incomingData)) {
         return memo.matches.map(copyMatch);
     }
-    const found = findMatches(state.existingData, state.incomingData);
+    const found = findMatches(state.existingData, state.incomingData, matchOptionsOf(state));
     rememberMatches(state, found);
     return found;
 }
@@ -684,11 +702,15 @@ function rememberMatches(state: MergeState, found: readonly PersonMatch[]): void
 function* findMatchesSteps(
     existingData: StromData,
     incomingData: StromData,
-    progress: MatchProgress
+    progress: MatchProgress,
+    opts: MatchOptions = {}
 ): Generator<void, PersonMatch[], void> {
     const matches: PersonMatch[] = [];
     const usedExisting = new Set<PersonId>();
     const usedIncoming = new Set<PersonId>();
+
+    // A reply to a share of the tree: its people of the tree's ids are the tree's people (1210 C5).
+    if (opts.sameIds) matches.push(...matchSharedTree(existingData, incomingData, usedExisting, usedIncoming));
 
     // Phase 0: the people an earlier merge of the same source brought or
     // joined are those people again (K1.5), whatever their details score.
@@ -827,6 +849,40 @@ function matchFamilyRecordStandIns(
 /**
  * Phase 1: Find direct matches using multiple strategies
  */
+/**
+ * A reply to a share of the tree (MatchOptions.sameIds, 1210 C5): the file
+ * the relative answers was made from this tree, so its person of a tree
+ * person's id is that person, also a living one whose names came back as
+ * initials (never a "maybe" or a new person). A person the relative added
+ * has an id of its own. Only while the "?" and the sex agree.
+ */
+function matchSharedTree(
+    existingData: StromData,
+    incomingData: StromData,
+    usedExisting: Set<PersonId>,
+    usedIncoming: Set<PersonId>,
+): PersonMatch[] {
+    const out: PersonMatch[] = [];
+    for (const incoming of Object.values(incomingData.persons)) {
+        const existing = existingData.persons[incoming.id];
+        if (!existing || usedExisting.has(existing.id) || usedIncoming.has(incoming.id)) continue;
+        if (!!existing.isPlaceholder !== !!incoming.isPlaceholder || !gendersCompatible(existing.gender, incoming.gender)) continue;
+        out.push({
+            existingId: existing.id,
+            incomingId: incoming.id,
+            confidence: scoreToConfidence(MERGED_BEFORE_SCORE),
+            reasons: ['shared_tree'],
+            score: MERGED_BEFORE_SCORE,
+            existingPerson: existing,
+            incomingPerson: incoming,
+            conflicts: detectConflicts(existing, incoming),
+        });
+        usedExisting.add(existing.id);
+        usedIncoming.add(incoming.id);
+    }
+    return out;
+}
+
 /** A person an earlier merge of the same source brought or joined (Phase 0). */
 const MERGED_BEFORE_SCORE = 100;
 

@@ -7148,6 +7148,7 @@ const stringsEN = {
             unknown_name_relative: 'Unknown given name – matched through a relative',
             id: 'Same ID in the file',
             merged_before: 'Merged before from this source',
+            shared_tree: 'The same person of the shared tree',
             manual: 'Manual match'
         },
 
@@ -22030,6 +22031,7 @@ const stringsCZ: StringsType = {
             unknown_name_relative: 'Neznámé křestní jméno – spárováno přes příbuzného',
             id: 'Stejné ID v souboru',
             merged_before: 'Už sloučeno dřív z tohoto zdroje',
+            shared_tree: 'Tatáž osoba sdíleného stromu',
             manual: 'Ruční přiřazení'
         },
 
@@ -36618,6 +36620,7 @@ const stringsDE: StringsType = {
             unknown_name_relative: 'Unbekannter Vorname – über eine verwandte Person zugeordnet',
             id: 'Gleiche ID in der Datei',
             merged_before: 'Schon früher aus dieser Quelle zusammengeführt',
+            shared_tree: 'Dieselbe Person des geteilten Stammbaums',
             manual: 'Manueller Abgleich'
         },
 

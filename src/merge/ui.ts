@@ -27,6 +27,7 @@ import {
     reanalyzeMatches,
     rebaseMergeState,
     findMatchesAsync,
+    matchOptionsOf,
     recalcUndecided
 } from './matching.js';
 import {
@@ -1052,6 +1053,7 @@ class MergerUIClass {
         let found: PersonMatch[];
         try {
             found = await findMatchesAsync(target, state.incomingData, {
+                match: matchOptionsOf(state),
                 ...(run.onProgress ? { onProgress: run.onProgress } : {}),
                 ...(run.signal ? { signal: run.signal } : {}),
             });
@@ -1608,7 +1610,7 @@ class MergerUIClass {
         // in parts (the window stays usable, K3.5).
         return runHeavy(activatedElement(), async () => {
             await this.incomingPooling;
-            const found = await findMatchesAsync(state.existingData, state.incomingData);
+            const found = await findMatchesAsync(state.existingData, state.incomingData, { match: matchOptionsOf(state) });
             if (this.mergeState !== state) return;
             reanalyzeMatches(state, found);
             this.wizard.refresh({ body: true });
@@ -1653,7 +1655,7 @@ class MergerUIClass {
         state.existingData = now;
         state.target = { treeId: id, fingerprint };
         if (state.wizard) state.wizard.choices = { ...state.wizard.choices, targetFingerprint: fingerprint };
-        const found = await findMatchesAsync(now, state.incomingData);
+        const found = await findMatchesAsync(now, state.incomingData, { match: matchOptionsOf(state) });
         if (this.mergeState !== state) return;
         reanalyzeMatches(state, found);
         this.exampleCache = null;
