@@ -1835,6 +1835,25 @@ const stringsEN = {
         },
     },
 
+    // Same book for the siblings (spec 178 §7): a birth source of their own for a person's siblings, from the person's.
+    siblingSources: {
+        offer: 'Same book for the siblings…',
+        offerCount: (n: number, m: number) => `${n} of ${nEn(m, 'sibling', 'siblings')} without a birth source`,
+        title: 'Same book for the siblings',
+        intro: 'Each sibling ticked gets a source of their own (another page of the same book) at their birth.',
+        colSibling: 'Sibling',
+        has: 'already has a birth source',
+        noFolio: 'Without a folio the source is saved with the note “add the page”.',
+        todoPage: 'add the page',
+        afterFolio: (f: string) => /^\d/.test(f) ? `after fol. ${f}` : `after ${f}`,
+        imagePlus: (k: number) => `previous + ${k}`,
+        folioLabel: (name: string) => `${name}: folio`,
+        imageLabel: (name: string) => `${name}: image`,
+        add: (n: number) => n === 1 ? 'Add the source (1)' : `Add sources (${n})`,
+        done: (n: number, names: string) => `Birth sources added for ${nEn(n, 'sibling', 'siblings')} (${names}).`,
+        undo: (n: number) => `birth sources for ${nEn(n, 'sibling', 'siblings')}`,
+    },
+
     // Crop editor (source excerpts; shared with the photo crop)
     crop: {
         title: 'Crop the entry',
@@ -17081,6 +17100,27 @@ const stringsCZ: StringsType = {
         },
     },
 
+    // Stejná kniha i pro sourozence (spec 178 §7).
+    siblingSources: {
+        offer: 'Stejná kniha i pro sourozence…',
+        offerCount: (n: number, m: number) => `${n} z ${m} ${m === 1 ? 'sourozence' : 'sourozenců'} bez pramene narození`,
+        title: 'Stejná kniha pro sourozence',
+        intro: 'Každý zaškrtnutý dostane vlastní pramen (jiná stránka téže knihy) u svého narození.',
+        colSibling: 'Sourozenec',
+        has: 'už má pramen narození',
+        noFolio: 'Bez folia se pramen uloží s poznámkou „doplnit stránku“.',
+        todoPage: 'doplnit stránku',
+        afterFolio: (f: string) => /^\d/.test(f) ? `po fol. ${f}` : `po ${f}`,
+        imagePlus: (k: number) => `předchozí + ${k}`,
+        folioLabel: (name: string) => `${name}: folium`,
+        imageLabel: (name: string) => `${name}: snímek`,
+        add: (n: number) => n === 1 ? 'Přidat pramen (1)' : `Přidat prameny (${n})`,
+        done: (n: number, names: string) => n === 1
+            ? `Pramen narození přidán 1 sourozenci (${names}).`
+            : `Prameny narození přidány ${n} sourozencům (${names}).`,
+        undo: (n: number) => `${n === 1 ? 'pramen' : 'prameny'} narození pro ${nCs(n, 'sourozence', 'sourozence', 'sourozenců')}`,
+    },
+
     // Ořezávač (výřezy pramenů; sdílený s ořezem fotky)
     crop: {
         title: 'Vyříznout zápis',
@@ -31877,6 +31917,27 @@ const stringsDE: StringsType = {
             editMode: 'Die Forschung zieht die Quelle beim nächsten Schreiben der Änderungen zurück.',
             editModeOld: 'Die Forschung behält die Quelle; beim nächsten Laden kehrt sie zurück.',
         },
+    },
+
+    // Dasselbe Buch auch für die Geschwister (spec 178 §7).
+    siblingSources: {
+        offer: 'Dasselbe Buch auch für die Geschwister…',
+        offerCount: (n: number, m: number) => `${n} von ${m} ${m === 1 ? 'Geschwisterkind' : 'Geschwistern'} ohne Geburtsquelle`,
+        title: 'Dasselbe Buch für die Geschwister',
+        intro: 'Jedes angehakte Geschwisterkind erhält eine eigene Quelle (eine andere Seite desselben Buches) bei seiner Geburt.',
+        colSibling: 'Geschwister',
+        has: 'hat schon eine Geburtsquelle',
+        noFolio: 'Ohne Folio wird die Quelle mit der Notiz „Seite ergänzen“ gespeichert.',
+        todoPage: 'Seite ergänzen',
+        afterFolio: (f: string) => /^\d/.test(f) ? `nach fol. ${f}` : `nach ${f}`,
+        imagePlus: (k: number) => `vorherige + ${k}`,
+        folioLabel: (name: string) => `${name}: Folio`,
+        imageLabel: (name: string) => `${name}: Bild`,
+        add: (n: number) => n === 1 ? 'Quelle hinzufügen (1)' : `Quellen hinzufügen (${n})`,
+        done: (n: number, names: string) => n === 1
+            ? `Geburtsquelle für 1 Geschwisterkind hinzugefügt (${names}).`
+            : `Geburtsquellen für ${n} Geschwister hinzugefügt (${names}).`,
+        undo: (n: number) => n === 1 ? 'Geburtsquelle für 1 Geschwisterkind' : `Geburtsquellen für ${n} Geschwister`,
     },
 
     // Zuschneiden (Quellenausschnitte; auch für das Foto)

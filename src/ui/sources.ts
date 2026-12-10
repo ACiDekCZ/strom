@@ -1955,6 +1955,8 @@ export const sourcesMethods = uiModule({
         const person = DataManager.getPerson(this.currentId);
         this.renderSourceChips(`${fact}-sources-chips`, person?.[personCitationField(fact)],
             fact === 'birth' ? 'unciteBirthSource' : 'unciteDeathSource', { personId: this.currentId, fact });
+        // "Same book for the siblings…" under the birth's chips (spec 178 §7).
+        if (fact === 'birth') this.renderSiblingSourcesOffer();
     },
 
     unciteBirthSource(sourceId: string): void {

@@ -34885,6 +34885,45 @@
         }
         @media (hover: hover) { .source-prefill-x:hover { color: var(--text); background: var(--surface-2); } }
         @media (pointer: coarse) { .source-prefill-x::after { content: ''; position: absolute; inset: -14px -10px; } }
+        /* Same book for the siblings (spec 178 §7): the offer under the birth's chips and its dialog. */
+        .sibling-sources-offer[hidden] { display: none; }
+        .sibling-sources-offer { margin: 8px 0 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+        .sibling-sources-offer .detail-more {
+            display: inline; background: none; border: none; padding: 2px 0; margin: 0 6px 0 0; min-height: 0; font: inherit; font-size: 13px;
+            color: var(--primary); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; box-shadow: none;
+        }
+        @media (hover: hover) { .sibling-sources-offer .detail-more:hover { color: var(--primary-dark); background: none; } }
+        @media (pointer: coarse) { .sibling-sources-offer .detail-more { display: inline-block; min-height: 44px; } }
+        .sibling-sources-count, .sibling-sources-done { color: var(--text-light); font-size: 12px; }
+        .sibling-sources-modal .sibling-sources-book { margin: 0 0 4px; font-size: 14px; overflow-wrap: anywhere; }
+        .sibling-sources-modal .sibling-sources-intro { margin: 0 0 10px; }
+        .sibling-sources-modal .sibling-sources-nofolio { margin: 12px 0 0; }
+        .sibling-sources-head, .sibling-sources-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 92px; column-gap: 10px; }
+        .sibling-sources-head { font-size: 12px; font-weight: 500; color: var(--text-light); padding: 0 2px 4px; }
+        .sibling-sources-head > :first-child { padding-left: 28px; }
+        .sibling-sources-row { align-items: start; padding: 8px 2px; border-top: 1px solid var(--divider); }
+        .sibling-sources-fields { display: contents; }
+        .modal label.sibling-sources-pick { display: flex; align-items: center; gap: 10px; margin: 0; min-width: 0; min-height: 34px; font-size: 14px; font-weight: 400; cursor: pointer; }
+        .modal .sibling-sources-pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+        .sibling-sources-name { font-family: var(--font-serif); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sibling-sources-year { flex: none; color: var(--text-light); font-size: 12px; font-variant-numeric: tabular-nums; }
+        .sibling-sources-row.is-cited { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+        .sibling-sources-row.is-cited .sibling-sources-pick { cursor: default; }
+        .sibling-sources-has { color: var(--text-light); font-size: 12px; text-align: right; }
+        .sibling-sources-cell { min-width: 0; }
+        .modal .sibling-sources-cell input { width: 100%; height: 34px; padding: 6px 10px; box-sizing: border-box; }
+        .sibling-sources-image-note { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sibling-sources-image-note[hidden] { display: none; }
+        /* Phone: the name on its own line, folio and image under it in two columns. */
+        @media (max-width: 640px) {
+            .sibling-sources-head { display: none; }
+            .sibling-sources-row { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding: 10px 2px; }
+            .sibling-sources-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-left: 28px; }
+            .modal label.sibling-sources-pick { min-height: 44px; }
+            .sibling-sources-row.is-cited { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+            .sibling-sources-has { text-align: left; padding-left: 28px; }
+            .modal .sibling-sources-cell input { height: 44px; }
+        }
         #source-url-image { overflow-wrap: anywhere; }
         .sources-total { color: var(--text-secondary, #777); font-size: 12px; margin: 0 0 8px; }
         .link-button {
@@ -41411,6 +41450,8 @@
                         <div id="birth-sources-chips" class="sources-chips"></div>
                         <button type="button" class="secondary fact-cite-btn" onclick="window.Strom.UI.showSourcePickerForFact('birth')" data-i18n="sources.citeAdd"></button>
                     </div>
+                    <!-- "Same book for the siblings…" (spec 178 §7): the offer, then what Add did. -->
+                    <p class="sibling-sources-offer" id="birth-source-siblings" hidden></p>
                 </div>
                 <div id="duplicate-suggest-person" class="duplicate-suggest" style="display:none;"></div>
             </div>
@@ -41868,6 +41909,27 @@
     </div>
 
     <!-- Source Picker Modal (cite an existing source or create a new one) -->
+    <!-- Same book for the siblings (spec 178 §7): a birth source of their own for each sibling ticked. -->
+    <div class="modal-overlay" id="sibling-sources-modal">
+        <div class="modal form-modal modal--md sibling-sources-modal" role="dialog" data-dialog-kind="form" aria-modal="true" aria-labelledby="sibling-sources-title">
+            <div class="modal-header">
+                <h2 id="sibling-sources-title" data-i18n="siblingSources.title"></h2>
+                <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeSiblingSources()">&times;</button>
+            </div>
+            <p class="sibling-sources-book" id="sibling-sources-book"></p>
+            <p class="field-hint sibling-sources-intro" data-i18n="siblingSources.intro"></p>
+            <div class="sibling-sources-head" aria-hidden="true">
+                <span data-i18n="siblingSources.colSibling"></span><span data-i18n="sources.fieldFolio"></span><span data-i18n="sources.fieldImage"></span>
+            </div>
+            <div id="sibling-sources-list" class="sibling-sources-list"></div>
+            <p class="field-hint sibling-sources-nofolio" data-i18n="siblingSources.noFolio"></p>
+            <div class="buttons">
+                <button type="button" class="secondary" data-dismiss onclick="window.Strom.UI.closeSiblingSources()" data-i18n="buttons.cancel"></button>
+                <button type="button" class="primary" id="sibling-sources-add" onclick="window.Strom.UI.addSiblingSources()"></button>
+            </div>
+        </div>
+    </div>
+
     <!-- Picking someone from the tree for an event (a godparent who IS a relative) -->
     <div class="modal-overlay" id="wedding-witnesses-modal">
         <div class="modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true" aria-labelledby="wedding-witnesses-title">

@@ -3,7 +3,7 @@ import { nPl, plPl } from './helpers.js';
 
 export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'mobileMenu' | 'emptyState' | 'demo' | 'sample' | 'book'
     | 'memoryLimit' | 'fileCopy' | 'snapshots' | 'split' | 'splitFamilies' | 'advanced' | 'surnames' | 'lineage' | 'surnameSuggest'
-    | 'fields' | 'events' | 'factStatus' | 'reliability' | 'verify' | 'origin' | 'partnerEvents' | 'sources'> = {
+    | 'fields' | 'events' | 'factStatus' | 'reliability' | 'verify' | 'origin' | 'partnerEvents' | 'sources' | 'siblingSources'> = {
     toolbar: {
         title: 'Strom',
         // The "+" affordance is drawn by the button markup (glyph span), so the
@@ -1497,5 +1497,26 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             editMode: 'Badanie wycofa źródło przy następnym zapisie zmian.',
             editModeOld: 'Badanie zachowa źródło; wróci przy następnym wczytaniu.',
         },
+    },
+
+    // Ta sama księga także dla rodzeństwa (spec 178 §7).
+    siblingSources: {
+        offer: 'Ta sama księga także dla rodzeństwa…',
+        offerCount: (n: number, m: number) => `${n} z ${m} ${m === 1 ? 'osoby' : 'osób'} z rodzeństwa bez źródła urodzenia`,
+        title: 'Ta sama księga dla rodzeństwa',
+        intro: 'Każda zaznaczona osoba dostaje własne źródło (inną stronę tej samej księgi) przy swoim urodzeniu.',
+        colSibling: 'Rodzeństwo',
+        has: 'ma już źródło urodzenia',
+        noFolio: 'Bez folio źródło zostanie zapisane z notatką „uzupełnić stronę”.',
+        todoPage: 'uzupełnić stronę',
+        afterFolio: (f: string) => /^\d/.test(f) ? `po fol. ${f}` : `po ${f}`,
+        imagePlus: (k: number) => `poprzedni + ${k}`,
+        folioLabel: (name: string) => `${name}: folio`,
+        imageLabel: (name: string) => `${name}: skan`,
+        add: (n: number) => n === 1 ? 'Dodaj źródło (1)' : `Dodaj źródła (${n})`,
+        done: (n: number, names: string) => n === 1
+            ? `Źródło urodzenia dodane dla 1 osoby z rodzeństwa (${names}).`
+            : `Źródła urodzenia dodane dla ${n} osób z rodzeństwa (${names}).`,
+        undo: (n: number) => `${n === 1 ? 'źródło' : 'źródła'} urodzenia dla ${n} ${n === 1 ? 'osoby' : 'osób'} z rodzeństwa`,
     },
 };

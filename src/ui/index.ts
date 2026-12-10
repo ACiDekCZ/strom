@@ -71,6 +71,7 @@ import { relationModalMethods } from './relation-modal.js';
 import { dialogsMethods } from './dialogs.js';
 import { relationshipsPanelMethods } from './relationships-panel.js';
 import { marriageOrderDialogMethods } from './marriage-order-ui.js';
+import { siblingSourcesMethods } from './sibling-sources.js';
 import { searchMethods } from './search.js';
 import { fulltextRevealMethods } from './fulltext-reveal.js';
 import { fulltextResultsMethods } from './fulltext-results-ui.js';
@@ -784,6 +785,10 @@ Object.assign(UIClass.prototype, relationshipsPanelMethods);
 type MarriageOrderDialogMethods = typeof marriageOrderDialogMethods;
 export interface UIClass extends MarriageOrderDialogMethods {}
 Object.assign(UIClass.prototype, marriageOrderDialogMethods);
+
+type SiblingSourcesMethods = typeof siblingSourcesMethods;
+export interface UIClass extends SiblingSourcesMethods {}
+Object.assign(UIClass.prototype, siblingSourcesMethods);
 
 type SearchMethods = typeof searchMethods;
 export interface UIClass extends SearchMethods {}
