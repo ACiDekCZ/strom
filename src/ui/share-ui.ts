@@ -15,6 +15,7 @@ import { SettingsManager } from '../settings.js';
 import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
 import { classifyShareFile, replyProtectedIds } from '../share.js';
+import type { HeldBackChange } from '../share-diff.js';
 import { strings } from '../strings.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
@@ -425,8 +426,9 @@ export const shareUiMethods = uiModule({
         // Summarise against the CURRENT tree — that is what the recipient gains.
         const { summarizeChangePacket } = await import('../share-diff.js');
         const summary = summarizeChangePacket(DataManager.getData(), packet);
-        if (!summary.hasEffect) {
+        if (!summary.hasEffect && !summary.heldBack.length) {
             // Idempotent: a packet re-opened after it was already applied.
+            // (Changes of the protected living not in it are still listed, 1210 C8.)
             await this.showAlert(strings.shareDiff.alreadyApplied, 'info');
             return;
         }
@@ -499,6 +501,20 @@ export const shareUiMethods = uiModule({
             html += `<div class="share-packet-section"><h3>${esc(strings.shareDiff.sectionUpdated)}</h3><ul>${rows.join('')}</ul></div>`;
         }
 
+        // The sender's changes of the protected living: not in the file, not taken over (1210 C8).
+        if (summary.heldBack.length) {
+            const labels = strings.labels as unknown as Record<string, string>;
+            const rows = summary.heldBack.slice(0, CAP).map(m => {
+                const fields = m.changedFieldKeys
+                    .map(k => k === 'fieldOther' ? strings.shareDiff.fieldOther : (labels[k] ?? k))
+                    .join(', ');
+                return `<li>${esc(m.name)} — <span class="share-packet-fields">${esc(strings.shareDiff.changedFields(fields))}</span></li>`;
+            });
+            if (summary.heldBack.length > CAP) rows.push(`<li>${esc(strings.shareDiff.andMore(summary.heldBack.length - CAP))}</li>`);
+            html += `<div class="share-packet-section share-packet-held"><h3>${esc(strings.shareDiff.sectionHeldBack)}</h3>`
+                + `<p class="share-packet-note">${esc(strings.shareDiff.heldBackNote)}</p><ul>${rows.join('')}</ul></div>`;
+        }
+
         return html;
     },
 
@@ -531,11 +547,12 @@ export const shareUiMethods = uiModule({
         const { applyChangePacket } = await import('../share-diff.js');
         if (this.pendingChangePacket !== packet) return;
         const incoming = applyChangePacket(base, packet);
-        const replyProtected = await this.replyProtected(packet.baseExportId, incoming);
+        const { packetHeldBack } = await import('../share-diff.js');
+        const protection = await this.replyProtection(packet.baseExportId, incoming, packetHeldBack(packet));
         if (this.pendingChangePacket !== packet) return;
         await runHeavy(el?.isConnected ? el : null, () => {
             this.closeChangePacketPreview();
-            MergerUI.startMerge(incoming, packet.senderName || strings.share.unknownSender, false, undefined, { kind: 'share' }, { replyProtected });
+            MergerUI.startMerge(incoming, packet.senderName || strings.share.unknownSender, false, undefined, { kind: 'share' }, protection);
         }, { label: strings.merge.analyzing, atOnce: mergeAnalysisLong(DataManager.getData(), incoming) });
     },
 
@@ -625,18 +642,37 @@ export const shareUiMethods = uiModule({
         });
         this.updateTreeSwitcher();
         await TreeRenderer.renderAsync();
-        const replyProtected = await this.replyProtected(envelope.replyToExportId, incoming);
-        MergerUI.startMerge(incoming, sender, false, undefined, { kind: 'share' }, { replyProtected });
+        const protection = await this.replyProtection(envelope.replyToExportId, incoming);
+        MergerUI.startMerge(incoming, sender, false, undefined, { kind: 'share' }, protection);
     },
 
     /**
      * The open tree's people a reply to the share `baseExportId` holds
-     * protected (1210 C9): the share's protection from its baseline.
+     * protected (1210 C9: the share's protection from its baseline), and
+     * which of them the sender changed (C8: what the reply holds of them
+     * against the share, with a packet's own `heldBack`): not taken over.
      */
-    async replyProtected(baseExportId: string | undefined, incoming: StromData): Promise<PersonId[]> {
-        if (!baseExportId) return [];
-        const { getBaselinePrivacy } = await import('../share-baselines.js');
-        return replyProtectedIds(DataManager.getData(), incoming, await getBaselinePrivacy(baseExportId));
+    async replyProtection(baseExportId: string | undefined, incoming: StromData, packetHeld: readonly HeldBackChange[] = []): Promise<{ replyProtected: PersonId[]; replyHeldBack: { id: PersonId; fields: string[] }[] }> {
+        if (!baseExportId) return { replyProtected: [], replyHeldBack: [] };
+        const { getBaselinePrivacy, loadBaseline } = await import('../share-baselines.js');
+        const { changedDetailKeys } = await import('../share-diff.js');
+        const replyProtected = replyProtectedIds(DataManager.getData(), incoming, await getBaselinePrivacy(baseExportId));
+        if (!replyProtected.length) return { replyProtected, replyHeldBack: [] };
+        const base = await loadBaseline(baseExportId);
+        const held = new Map<PersonId, Set<string>>();
+        for (const id of replyProtected) {
+            const before = base?.persons[id], now = incoming.persons[id];
+            const fields = before && now ? changedDetailKeys(before, now) : [];
+            if (fields.length) held.set(id, new Set(fields));
+        }
+        const ours = new Set<string>(replyProtected);
+        for (const h of packetHeld) {
+            if (!ours.has(h.id) || !h.fields.length) continue;
+            const set = held.get(h.id as PersonId) ?? new Set<string>();
+            for (const f of h.fields) set.add(f);
+            held.set(h.id as PersonId, set);
+        }
+        return { replyProtected, replyHeldBack: [...held].map(([id, f]) => ({ id, fields: [...f] })) };
     },
 
     /** Reply → import as a completely new tree (fallback). */

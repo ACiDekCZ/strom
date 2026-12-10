@@ -2078,6 +2078,12 @@ export interface PlanSource {
      * and dates over the tree's person; an added one comes as protected.
      */
     protectedIds?: PersonId[];
+    /**
+     * A reply to a share (1210 C8): the tree's protected living people the
+     * sender changed, with which details (keys of strings.labels, 'fieldOther');
+     * none of it is taken over, step 5 lists them as not taken over.
+     */
+    heldBack?: { id: PersonId; fields: string[] }[];
 }
 
 export interface PlanCounts {

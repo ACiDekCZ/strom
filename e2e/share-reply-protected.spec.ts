@@ -1,6 +1,6 @@
-import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
+import { test, expect, Page, Browser, TestInfo, Locator } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, mergeCount, mergeSetScope, mergeWrite, mergeDone } from './helpers.js';
+import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, mergeCount, mergeSetScope, mergeWrite, mergeDone, mergeToStep5 } from './helpers.js';
 
 /**
  * "Send to family" there and back with the living protected (Initials, the
@@ -14,6 +14,9 @@ import { openApp, seedTree, waitForPersist, choosePrivacyIn, mergeCompare, merge
  * - C9: written into the tree (whole file and change packet), the protected
  *   living take nothing of their shape in the reply: no initials as other
  *   spellings of the name, the dates stay whole;
+ * - C8: the relative's edit of the protected Radim does not vanish silently:
+ *   step 5 of the merge and the change packet's preview list it as not taken
+ *   over, with the details, never their values;
  *
  * Shared files are served AS strom.html (route), as in share-packets.spec.ts.
  * All people are invented.
@@ -196,4 +199,43 @@ test('C9: the change packet reviewed in detail and written leaves the protected 
     await mergeWrite(wizard, 'tree');
     await mergeDone(wizard);
     expectUntouched(await livingAfter(page));
+});
+
+/** Step 5: Not taken over holds Radim with the details the relative changed. */
+async function expectHeldBackInStep5(wizard: Locator) {
+    await mergeToStep5(wizard);
+    const head = wizard.locator('.merge-s5-gh[data-group="notTaken"]');
+    await expect(head.locator('.merge-s5-gsum')).toHaveText('protected living people 1');
+    await wizard.locator('[data-toggle="notTaken"]').click();
+    const row = wizard.locator('.merge-s5-row[data-key="h:radim"]');
+    await expect(row.locator('.merge-s5-name')).toHaveText('Radim Klenovec');
+    await expect(row.locator('.merge-s5-text')).toHaveText('protected living person, the sender’s changes: Birth place, Notes');
+    await expect(row.locator('input')).not.toBeChecked();
+}
+
+test('C8: the relative\'s edit of a protected person is listed as not taken over (whole file)', async ({ page, browser }, testInfo) => {
+    const first = await ownerSharesTwice(page, testInfo);
+    const { whole } = await relativeAnswers(browser, first, testInfo);
+    const wizard = await mergeReply(page, whole);
+    await expectHeldBackInStep5(wizard);
+});
+
+test('C8: the relative\'s edit of a protected person is listed as not taken over (change packet)', async ({ page, browser }, testInfo) => {
+    const first = await ownerSharesTwice(page, testInfo);
+    const { packet } = await relativeAnswers(browser, first, testInfo);
+    const raw = readFileSync(packet, 'utf-8');
+    expect(JSON.parse(raw).heldBack).toEqual([{ id: 'radim', fields: ['birthPlace', 'notes'] }]);
+    expect(raw).not.toContain('Jihlava');
+
+    await page.locator('#file-input').setInputFiles(packet);
+    const preview = page.locator('#share-packet-modal');
+    await expect(preview).toBeVisible();
+    const held = preview.locator('.share-packet-held');
+    await expect(held.locator('h3')).toHaveText('Not taken over: protected living people');
+    await expect(held.locator('li')).toHaveText(['Radim Klenovec (*1958) — changed: Birth place, Notes']);
+    await preview.getByRole('button', { name: 'Review in detail' }).click();
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await mergeCompare(wizard);
+    await expectHeldBackInStep5(wizard);
 });

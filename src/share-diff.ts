@@ -35,7 +35,7 @@ import { moveLegacyAttachments, personMediaCount, pruneMedia } from './media.js'
 import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId, PartnershipId, HouseId, HouseUserData, LineageOverrides, PersonList } from './types.js';
 import { STROM_DATA_VERSION } from './version.js';
 import { addSurnameGroup } from './surnames.js';
-import type { PrivacyMode } from './privacy.js';
+import { livingPersonIds, type PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { sameImageSync, sameWithImages } from './image-equal.js';
@@ -81,6 +81,20 @@ export interface ChangePacket {
     lineageOverrides?: LineageChanges;
     /** The lists of people (StromData.personLists). */
     personLists?: EntityChanges<PersonList>;
+    /**
+     * Living people of the share the sender changed but the packet does not
+     * carry, the share having protected them (1210 C8): only which details
+     * (PREVIEW_FIELD_KEYS, 'fieldOther'), never their values. The recipient's
+     * preview lists them as not taken over. An older app ignores it.
+     */
+    heldBack?: HeldBackChange[];
+}
+
+/** A protected living person changed at the sender: which of their details did not go (1210 C8). */
+export interface HeldBackChange {
+    id: string;
+    /** Keys into strings.labels, plus 'fieldOther'. */
+    fields: string[];
 }
 
 /** A house's entry as the packet carries it: its id beside what was said about it. */
@@ -274,7 +288,48 @@ export function buildProtectedChangePacket(
     currentYear: number = new Date().getFullYear(),
 ): ChangePacket {
     const protect = (data: StromData): StromData => protectForOutput(data, mode, 'sharePacket', { year: currentYear });
-    return buildChangePacket(protect(base), protect(current), meta);
+    const pb = protect(base), pc = protect(current);
+    const packet = buildChangePacket(pb, pc, meta);
+    const heldBack = mode === 'full' ? [] : heldBackChanges(base, current, pb, pc, currentYear);
+    if (heldBack.length) packet.heldBack = heldBack;
+    return packet;
+}
+
+/**
+ * The details of a person besides their links (parents, children, partners):
+ * which of them differ (PREVIEW_FIELD_KEYS, 'fieldOther' for the rest).
+ */
+export function changedDetailKeys(before: Person, after: Person): string[] {
+    const own = (p: Person): Person => ({ ...p, parentIds: [], childIds: [], partnerships: [] });
+    return diffPersonFields(own(before), own(after));
+}
+
+/**
+ * The living people of the share (in `base`) changed here whose changes the
+ * protected packet loses (1210 C8): the details that differ between the
+ * baseline and now but not between their protected forms.
+ */
+function heldBackChanges(base: StromData, current: StromData, pb: StromData, pc: StromData, currentYear: number): HeldBackChange[] {
+    const living = livingPersonIds(current, currentYear);
+    const out: HeldBackChange[] = [];
+    for (const id of living) {
+        const before = base.persons[id], now = current.persons[id];
+        if (!before || !now) continue;
+        const raw = changedDetailKeys(before, now);
+        if (!raw.length) continue;
+        const pBefore = pb.persons[id], pNow = pc.persons[id];
+        const carried = new Set(pBefore && pNow ? changedDetailKeys(pBefore, pNow) : []);
+        const fields = raw.filter(f => !carried.has(f));
+        if (fields.length) out.push({ id, fields });
+    }
+    return out;
+}
+
+/** A packet's held back changes as read from a file: well formed entries only. */
+export function packetHeldBack(packet: ChangePacket): HeldBackChange[] {
+    if (!Array.isArray(packet.heldBack)) return [];
+    return packet.heldBack.filter((h): h is HeldBackChange => !!h && typeof h.id === 'string'
+        && Array.isArray(h.fields) && h.fields.every(f => typeof f === 'string'));
 }
 
 function applyChanges<T extends { id: string }>(
@@ -358,7 +413,8 @@ export function isEmptyPacket(packet: ChangePacket): boolean {
     return empty(packet.persons) && empty(packet.partnerships) && empty(packet.sources)
         && (!packet.media || empty(packet.media))
         && placesEmpty && surnamesEmpty
-        && emptyChanges(packet.houses) && lineageEmpty && emptyChanges(packet.personLists);
+        && emptyChanges(packet.houses) && lineageEmpty && emptyChanges(packet.personLists)
+        && !packet.heldBack?.length;
 }
 
 // ==================== RECIPIENT-SIDE SUMMARY & DIRECT APPLY ====================
@@ -395,6 +451,8 @@ export interface PacketSummary {
     lineageCount: number;
     /** Lists of people the packet adds, changes or removes. */
     listCount: number;
+    /** The tree's people the sender changed but the share protected: not in the packet (1210 C8; no effect). */
+    heldBack: ModifiedPersonSummary[];
     hasEffect: boolean;
 }
 
@@ -503,10 +561,15 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
         || sourceChangeCount > 0 || placeCount > 0 || surnameGroupCount > 0
         || houseCount > 0 || lineageCount > 0 || listCount > 0;
 
+    const heldBack = packetHeldBack(packet).flatMap(h => {
+        const p = curPersons[h.id];
+        return p ? [{ id: h.id, name: personLabel(p), changedFieldKeys: h.fields }] : [];
+    });
+
     return {
         newPersons, modifiedPersons, removedPersonCount,
         newPartnershipCount, modifiedPartnershipCount, removedPartnershipCount,
-        sourceChangeCount, mediaCount, placeCount, surnameGroupCount, houseCount, lineageCount, listCount, hasEffect,
+        sourceChangeCount, mediaCount, placeCount, surnameGroupCount, houseCount, lineageCount, listCount, heldBack, hasEffect,
     };
 }
 

@@ -6,6 +6,10 @@
  * - C9: joined, the protected living write nothing of the reply's shape of
  *   them over the tree's person: no initials as other spellings of the name,
  *   no birth year over the date (replyProtectedIds → PlanSource.protectedIds).
+ * - C8: the sender's changes of a protected living person never vanish
+ *   silently: the change packet names which details stayed home
+ *   (ChangePacket.heldBack), its preview and step 5 of the merge list them
+ *   as not taken over.
  * Invented persons only.
  */
 
@@ -13,6 +17,8 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import { createMergeState, findMatches } from '../merge/matching.js';
 import { AUTO_CONFIRM_SCORE } from '../merge/executor.js';
 import { applyPlan, buildPlan, type WizardChoices } from '../merge/plan.js';
+import { planList } from '../merge/steps/step5-plan.js';
+import { buildProtectedChangePacket, isEmptyPacket, summarizeChangePacket } from '../share-diff.js';
 import { applyOutputPrivacy } from '../privacy.js';
 import { replyProtectedIds } from '../share.js';
 import { StorageManager } from '../storage.js';
@@ -157,5 +163,68 @@ describe('C9: the protected living take nothing of the reply\'s shape of them', 
         const reply = replyOf(tree);
         const after = await mergeReply(tree, reply, { kind: 'share', label: 'Bratranec', persons: 5 }, 'c');
         expect(after.persons['radim' as PersonId].nameVariants ?? []).not.toEqual([]);
+    });
+});
+
+describe('C8: the sender\'s changes of a protected living person are named, not lost', () => {
+    /** The relative's side: the share as received, Radim given a birth place and a note there. */
+    function relative() {
+        const tree = ownerTree();
+        const received = applyOutputPrivacy(tree, 'initials', YEAR, { shared: true });
+        const now = structuredClone(received);
+        Object.assign(now.persons['radim' as PersonId], { birthPlace: 'Jihlava', notes: 'Doplnil bratranec.' });
+        return { tree, received, now };
+    }
+    const META = { baseExportId: 'exp_A', senderName: 'Bratranec' };
+
+    it('the packet names the details that stayed home, never their values', () => {
+        const { received, now } = relative();
+        const packet = buildProtectedChangePacket(received, now, 'initials', META, YEAR);
+        expect(packet.persons.changed).toEqual([]);
+        expect(packet.heldBack).toEqual([{ id: 'radim', fields: ['birthPlace', 'notes'] }]);
+        expect(JSON.stringify(packet)).not.toContain('Jihlava');
+        // A packet of nothing else is still made: the change is not dropped silently.
+        expect(isEmptyPacket(packet)).toBe(false);
+    });
+
+    it('shared in full nothing is held back', () => {
+        const { received, now } = relative();
+        expect(buildProtectedChangePacket(received, now, 'full', META, YEAR).heldBack).toBeUndefined();
+    });
+
+    it('a change the protected form carries is not listed as held back', () => {
+        const { received, now } = relative();
+        now.persons['otakar' as PersonId].deathPlace = 'Písek';
+        const packet = buildProtectedChangePacket(received, now, 'initials', META, YEAR);
+        expect(packet.persons.changed.map(p => p.id)).toEqual(['otakar']);
+        expect(packet.heldBack?.map(h => h.id)).toEqual(['radim']);
+    });
+
+    it('the owner\'s preview lists the person by the tree\'s name with the details', () => {
+        const { tree, received, now } = relative();
+        const packet = buildProtectedChangePacket(received, now, 'initials', META, YEAR);
+        const summary = summarizeChangePacket(tree, packet, received);
+        expect(summary.heldBack).toEqual([{ id: 'radim', name: 'Radim Klenovec (*1958)', changedFieldKeys: ['birthPlace', 'notes'] }]);
+        expect(summary.hasEffect).toBe(false);
+    });
+
+    it('step 5 of the merge lists them under Not taken over', () => {
+        const tree = ownerTree();
+        const reply = replyOf(tree);
+        const state = createMergeState(tree, reply, { match: false });
+        state.matches = findMatches(tree, reply, { sameIds: true });
+        state.unmatchedIncoming = ['jaroslava' as PersonId];
+        for (const m of state.matches) state.decisions.set(m.incomingId, { type: 'confirm' });
+        delete state.updateOnly;
+        const source: PlanSource = {
+            kind: 'share', label: 'Bratranec', persons: 6, protectedIds: replyProtectedIds(tree, reply, 'initials', YEAR),
+            heldBack: [{ id: 'radim' as PersonId, fields: ['birthPlace', 'notes'] }],
+        };
+        const group = planList(buildPlan(state, choices(source, 'c')), state).find(g => g.key === 'notTaken');
+        expect(group?.count).toBe(1);
+        expect(group?.lines).toEqual([expect.objectContaining({
+            key: 'h:radim', name: 'Radim Klenovec', on: false, can: false, living: true,
+            text: 'protected living person, the sender’s changes: Birth place, Notes',
+        })]);
     });
 });

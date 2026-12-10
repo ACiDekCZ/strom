@@ -48,7 +48,8 @@ export interface PlanLine {
      * Unique within the list: `p:<id>` a new person, `j:<id>` a joined one,
      * `s:<id>` one not added, `f:<treePerson>|<field>` a detail, `l:<id>` a
      * couple or a link the import adds, `c:`/`d:` one a group connects or the
-     * tree loses, `r:<kind>:<id>` a record, `x:<tag>` what is not taken over.
+     * tree loses, `r:<kind>:<id>` a record, `x:<tag>` what is not taken over,
+     * `h:<id>` a protected living person's changes not taken over (1210 C8).
      */
     key: string;
     /** Ticked: it happens. */
@@ -256,13 +257,26 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
     }
     add('skipped', W.gSkipped, c.skipped, [...why].map(([l, n]) => `${l} ${n.toLocaleString()}`).join(' · '), skipped);
 
-    // What the tree does not take over (K1.6).
+    // What the tree does not take over (K1.6), the reply's changes of the protected living too (1210 C8).
     const dropped = plan.notTaken.filter(d => d.count > 0);
-    if (dropped.length) {
-        add('notTaken', W.gNotTaken, dropped.length, dropped.map(d => `${d.tag} ${d.count.toLocaleString()}×`).join(' · '), dropped.map(d => {
+    const held = (plan.source.heldBack ?? []).filter(h => h.fields.length && (tree.persons[h.id] || source.persons[h.id]));
+    if (dropped.length || held.length) {
+        const labels = strings.labels as unknown as Record<string, string>;
+        const heldLines = held.map((h): PlanLine => {
+            const p = tree.persons[h.id] ?? source.persons[h.id];
+            const name = displayName(p) || '?';
+            const fields = h.fields.map(f => f === 'fieldOther' ? strings.shareDiff.fieldOther : (labels[f] ?? f)).join(', ');
+            const text = W.heldBackItem(fields);
+            return { key: `h:${h.id}`, on: false, can: false, name, years: personYears(p), text, living: true, find: fold(`${name} ${text}`) };
+        });
+        const summary = [
+            ...dropped.map(d => `${d.tag} ${d.count.toLocaleString()}×`),
+            ...(held.length ? [`${W.heldBackLabel} ${held.length.toLocaleString()}`] : []),
+        ].join(' · ');
+        add('notTaken', W.gNotTaken, dropped.length + held.length, summary, [...heldLines, ...dropped.map(d => {
             const name = W.notTakenItem(d.label ? `${d.tag} – ${d.label}` : d.tag, d.count, d.example);
             return { key: `x:${d.tag}`, on: false, can: false, name, years: '', text: '', find: fold(name) };
-        }));
+        })]);
     }
     return groups;
 }
@@ -573,7 +587,7 @@ function lineHtml(line: PlanLine, group: PlanGroupKey, readOnly = false): string
         ? `<input type="checkbox" class="merge-s5-cb" data-line="${escapeHtml(line.key)}" data-vkey="cb:${escapeHtml(line.key)}"${line.on ? ' checked' : ''} aria-label="${escapeHtml(line.name)}">`
         : `<input type="checkbox" class="merge-s5-cb" disabled${line.on ? ' checked' : ''} aria-label="${escapeHtml(line.name)}">`;
     const mark = group === 'new' ? `<span class="merge-s5-glyph">${glyph('added', 11, 3)}</span>` : '';
-    const serif = line.person || group === 'fields' || group === 'fills' ? ' is-person' : '';
+    const serif = line.person || group === 'fields' || group === 'fills' || line.key.startsWith('h:') ? ' is-person' : '';
     const years = line.years ? `<span class="merge-s5-years">${escapeHtml(line.years)}</span>` : '';
     const living = line.living ? `<span class="merge-s5-tag">${escapeHtml(W.livingTag)}</span>` : '';
     const text = `<span class="merge-s5-text"${line.text ? ` title="${escapeHtml(line.text)}"` : ''}>${escapeHtml(line.text)}</span>`;
