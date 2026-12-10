@@ -1135,7 +1135,8 @@ class MergerUIClass {
         if (!state || !ws || !this.targetLoaded) return null;
         const key = `${this.targetLoaded}|${ws.compared}`;
         if (this.exampleCache?.key !== key) {
-            this.exampleCache = { key, value: scopeExample(state.incomingData, state.existingData, ws.compared ? state : undefined) };
+            this.exampleCache = { key, value: scopeExample(state.incomingData, state.existingData, ws.compared ? state : undefined,
+                this.protectedImport ? protectedPersonIds(state.incomingData) : this.replyProtected ?? undefined) };
         }
         return this.exampleCache.value;
     }

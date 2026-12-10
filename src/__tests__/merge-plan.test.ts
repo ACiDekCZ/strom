@@ -18,7 +18,7 @@ import {
 import { newPersons, unlinkedGroups } from '../merge/plan-select.js';
 import { MergeState } from '../merge/types.js';
 import { StorageManager } from '../storage.js';
-import { setLanguage } from '../strings.js';
+import { setLanguage, strings } from '../strings.js';
 import { Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
 import { dangling, mulberry32, randomDecisions, sourceTree, targetTree } from './helpers/merge-trees.js';
 
@@ -548,6 +548,21 @@ describe('scopeExample', () => {
         // Only Radim, who is in the tree already: no one comes, the general sentence.
         delete s.data.persons['t4' as PersonId];
         expect(scopeExample(s.data, t.data)!.a).not.toContain('R. M.');
+    });
+
+    it("a protected person of a reply under initials: no difference of its details is said, nor a gap it would fill (1210 179 N1)", () => {
+        // The owner's tree: Velemír, born 1850 in Lipová. The reply (same ids) has him under initials, protected.
+        const t = tree();
+        t.person('t1', 'Velemír', 'Modřín', { birthDate: '1850-03-12', birthPlace: 'Lipová' });
+        const s = tree();
+        s.person('t1', 'V.', 'M.', { birthDate: '1850-03-12', birthPlace: 'Lipová', deathDate: '1911' });
+        const state = { matches: [{ existingId: 't1', incomingId: 't1', score: 100 }] } as unknown as MergeState;
+        const open = scopeExample(s.data, t.data, state)!;
+        expect(open.c).toContain('V.');
+        const ex = scopeExample(s.data, t.data, state, ['t1'])!;
+        expect(ex.c).toBe(strings.mergeWizard.scopeCDesc);
+        expect(ex.b).toBe(strings.mergeWizard.scopeBDesc);
+        expect(ex.c).not.toContain('V.');
     });
 
     it('is null without a sure pair: another name, or the same name with no birth to go by', () => {

@@ -1306,7 +1306,9 @@ const personName = (p: Person): string => [p.firstName, p.lastName].filter(n => 
  * A relative the source adds stands for "what comes"; a detail the tree
  * lacks for b), a difference for c). Null without a sure pair.
  */
-export function scopeExample(source: StromData, target: StromData, state?: MergeState): ScopeExample | null {
+export function scopeExample(source: StromData, target: StromData, state?: MergeState, protectedIds?: Iterable<string>): ScopeExample | null {
+    // A protected file's living person (spec 151 §13) takes nothing from the file: no difference of its to say.
+    const isProtected = new Set<string>(protectedIds ?? []);
     const pairs: Array<[Person, Person]> = [];
     if (state) {
         for (const m of state.matches) {
@@ -1352,9 +1354,10 @@ export function scopeExample(source: StromData, target: StromData, state?: Merge
     const label = (field: string): string => (t.fieldNames as Record<string, string>)[field] ?? field;
     const shown = (field: string, p: Person): string => `${label(field)} ${fieldText(p, field)}`;
     const simple = PERSON_FIELDS.map(([f]) => f).filter(f => f !== 'notes' && f !== 'photo' && f !== 'gender' && f in t.fieldNames);
-    const fills = simple.find(f => !fieldText(e, f) && !!fieldText(i, f));
+    const fills = isProtected.has(i.id) ? undefined : simple.find(f => !fieldText(e, f) && !!fieldText(i, f));
     const keeps = simple.find(f => !!fieldText(e, f));
-    const differs = simple.find(f => !!fieldText(e, f) && !!fieldText(i, f) && fieldText(e, f) !== fieldText(i, f));
+    const differs = isProtected.has(i.id) ? undefined
+        : simple.find(f => !!fieldText(e, f) && !!fieldText(i, f) && fieldText(e, f) !== fieldText(i, f));
     // A name ending in a dot ("R. K.") at a sentence's end: one dot.
     const end = (text: string): string => text.replace(/\.\.$/, '.');
     return {
