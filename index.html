@@ -17303,7 +17303,23 @@
             white-space: nowrap;
         }
         .modal .content-preset { border: 1px solid var(--border); border-radius: var(--sel-r); }
-        .modal #toggle-link-mode.sel-opt { border-radius: var(--sel-r); }
+        /* Add …: Link existing person is a text link on the left of the footer (spec 178 §1, as Manage sources
+           in Cite a source), so Add and another fits beside the buttons; the footer wraps where it does not fit. */
+        #relation-modal .buttons { flex-wrap: wrap; }
+        #relation-modal .link-button.rel-link-toggle { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; margin-right: auto; }
+        @media (max-width: 640px) { #relation-modal .link-button.rel-link-toggle { white-space: normal; min-height: 44px; } }
+        /* Where a value Add … filled in came from, under its field, with × to empty it (spec 178 §1): one line. */
+        .rel-from { display: flex; align-items: center; gap: 2px; min-width: 0; }
+        .rel-from[hidden] { display: none; }
+        .rel-from-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rel-from-clear {
+            position: relative; flex: none; border: 0; background: none; padding: 0 4px; margin: 0;
+            font: inherit; font-size: 14px; line-height: 1; color: var(--text-light); cursor: pointer; border-radius: var(--r-sm);
+        }
+        .rel-from-clear:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+        @media (hover: hover) { .rel-from-clear:hover { color: var(--text); } }
+        /* A thumb's 44 px around the small ×, invisible. */
+        @media (pointer: coarse) { .rel-from-clear::after { content: ''; position: absolute; inset: -15px -14px; } }
         .content-checks {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -41824,6 +41840,7 @@
                 <div class="form-group">
                     <label for="rel-lastname" data-i18n="labels.lastName"></label>
                     <input type="text" id="rel-lastname" autocapitalize="words" data-i18n-placeholder="placeholders.lastName" autocomplete="off">
+                    <div class="pm-date-hint rel-from" id="rel-lastname-from" hidden><span class="rel-from-text"></span><button type="button" class="rel-from-clear" data-i18n-aria-label="relationModal.clearPrefill" data-i18n-title="relationModal.clearPrefill">&times;</button></div>
                 </div>
                 <div class="form-group">
                     <label id="rel-gender-label" data-i18n="labels.gender"></label>
@@ -41849,6 +41866,7 @@
                 <div class="form-group">
                     <label for="rel-birthplace" data-i18n="labels.birthPlace"></label>
                     <input type="text" id="rel-birthplace" autocapitalize="words" autocomplete="off" list="places-datalist">
+                    <div class="pm-date-hint rel-from" id="rel-birthplace-from" hidden><span class="rel-from-text"></span><button type="button" class="rel-from-clear" data-i18n-aria-label="relationModal.clearPrefill" data-i18n-title="relationModal.clearPrefill">&times;</button></div>
                 </div>
                 <button type="button" id="rel-expand-btn" class="expand-btn">
                     <span class="expand-icon">▶&#xFE0E;</span> <span data-i18n="labels.moreInfo"></span>
@@ -41879,7 +41897,7 @@
                 </div>
             </div>
             <div class="buttons">
-                <button class="secondary sel-opt" data-sel-form="chip" id="toggle-link-mode" data-i18n-title="relationModal.linkExistingTitle"><svg class="chain-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <span data-i18n="relationModal.linkExisting"></span></button>
+                <button type="button" class="link-button rel-link-toggle" id="toggle-link-mode" data-i18n-title="relationModal.linkExistingTitle"><svg class="chain-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <span data-i18n="relationModal.linkExisting"></span></button>
                 <button class="secondary merge-btn-preview-wide" id="rel-preview-btn" onclick="window.Strom.UI.previewRelationPerson()" style="display:none;" aria-label="Preview" data-i18n-aria-label="treePreview.preview" data-i18n-title="treePreview.preview" data-i18n="treePreview.preview">Preview</button>
                 <button class="secondary" data-dismiss onclick="window.Strom.UI.requestCloseRelationModal()" data-i18n="buttons.cancel"></button>
                 <button class="primary" id="rel-submit-btn" onclick="window.Strom.UI.saveRelation()" data-i18n="buttons.add"></button>

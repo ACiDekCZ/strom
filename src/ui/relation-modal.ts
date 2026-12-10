@@ -51,6 +51,50 @@ import { viewLinkChildOf } from '../view-links.js';
 import { dialogScopeSource } from './search-scope-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { armGenderGuess, flushGenderGuess, RELATION_GENDER_IDS } from './gender-guess.js';
+import { prefillSurname, prefillBirthPlace, PrefillContext } from './relation-prefill.js';
+
+/** The fields Add … fills in itself (spec 178 §1); each has its "from …" note `<id>-from` under it. */
+const PREFILL_FIELDS = ['rel-lastname', 'rel-birthplace'] as const;
+type PrefillField = typeof PREFILL_FIELDS[number];
+const boundPrefill = new WeakSet<HTMLElement>();
+
+/**
+ * A field filled in by the dialog until the user touches it: typing in it,
+ * or × beside its note (which empties it), makes it the user's own
+ * (data-manual) — then it is never filled in again during this open.
+ */
+function bindPrefillField(id: PrefillField): void {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    const note = document.getElementById(`${id}-from`);
+    if (!input || !note || boundPrefill.has(input)) return;
+    boundPrefill.add(input);
+    const own = (): void => {
+        input.dataset.manual = '1';
+        note.hidden = true;
+    };
+    input.addEventListener('input', own);
+    note.querySelector('.rel-from-clear')?.addEventListener('click', () => {
+        input.value = '';
+        own();
+        input.focus();
+    });
+}
+
+/** Fill a field (unless it is the user's own): the value and the note where it came from, or empty. */
+function showPrefill(id: PrefillField, prefill: { value: string; note: string } | null): void {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    const note = document.getElementById(`${id}-from`);
+    if (!input || !note || input.dataset.manual === '1') return;
+    // A field whose whole content is selected (Tab into it, or about to be typed over) keeps it
+    // selected: what is typed next replaces the new value instead of joining it.
+    const allSelected = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    input.value = prefill?.value ?? '';
+    if (allSelected) input.setSelectionRange(0, input.value.length);
+    const text = note.querySelector('.rel-from-text');
+    if (text) text.textContent = prefill?.note ?? '';
+    note.title = prefill?.note ?? '';
+    note.hidden = !prefill;
+}
 export const relationModalMethods = uiModule({
     // ---- RELATION MODAL ----
     addRelation(personId: PersonId, relationType: RelationType, gender?: Gender): void {
@@ -198,19 +242,31 @@ export const relationModalMethods = uiModule({
         linkBtn.title = strings.relationModal.linkExistingTitle;
         submitBtn.textContent = strings.buttons.add;
         (document.getElementById('rel-firstname') as HTMLInputElement).value = '';
-        (document.getElementById('rel-lastname') as HTMLInputElement).value = '';
 
         // The sex the relation gives (a parent or partner opposite the other) stays; else it is
         // guessed from the given name as it is typed (spec 178 §2).
         const presetGender = this.newRelativeGender(this.relationContext);
         genderSelect.value = presetGender;
         armGenderGuess(RELATION_GENDER_IDS, presetGender === 'unknown');
-        genderSelect.onchange = () => this.syncRelGenderSegment();
+        // Another sex (chosen or guessed) gives the surname another form; another other parent another family.
+        genderSelect.onchange = () => {
+            this.syncRelGenderSegment();
+            this.prefillRelation('surname');
+        };
         this.syncRelGenderSegment();
+        if (otherParentSelect && !boundPrefill.has(otherParentSelect)) {
+            boundPrefill.add(otherParentSelect);
+            otherParentSelect.addEventListener('change', () => this.prefillRelation('all'));
+        }
 
-        // Reset date and place fields
+        // Reset date and place fields; the surname and the birth place the family gives are filled in.
         (document.getElementById('rel-birthdate') as HTMLInputElement).value = '';
-        (document.getElementById('rel-birthplace') as HTMLInputElement).value = '';
+        for (const id of PREFILL_FIELDS) {
+            bindPrefillField(id);
+            const input = document.getElementById(id) as HTMLInputElement | null;
+            if (input) delete input.dataset.manual;
+        }
+        this.prefillRelation('all');
         (document.getElementById('rel-deathdate') as HTMLInputElement).value = '';
         (document.getElementById('rel-deathplace') as HTMLInputElement).value = '';
         const relDeceased = document.getElementById('rel-is-deceased') as HTMLInputElement | null;
@@ -259,9 +315,11 @@ export const relationModalMethods = uiModule({
                 newFields.style.display = 'none';
                 existingField.style.display = 'block';
                 // The name typed for a new person is searched for (review S2 13).
-                const typed = ['rel-firstname', 'rel-lastname']
-                    .map(id => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '')
-                    .filter(Boolean).join(' ');
+                // A surname the dialog filled in joins only a name typed (alone it would narrow the list unasked).
+                const first = (document.getElementById('rel-firstname') as HTMLInputElement | null)?.value.trim() ?? '';
+                const lastEl = document.getElementById('rel-lastname') as HTMLInputElement | null;
+                const last = first || lastEl?.dataset.manual === '1' ? lastEl?.value.trim() ?? '' : '';
+                const typed = [first, last].filter(Boolean).join(' ');
                 this.relationPicker?.search(typed);
                 // Hide preview button until selection
                 if (previewBtn) previewBtn.style.display = 'none';
@@ -286,6 +344,41 @@ export const relationModalMethods = uiModule({
         // Enter as Tab through the form, as in the person dialog: the last visible field adds.
         this.setupEnterAsTab('relation-modal', ['rel-firstname', 'rel-lastname', 'rel-gender', 'rel-birthdate', 'rel-birthplace',
             'rel-deathdate', 'rel-deathplace'], () => this.saveRelation());
+    },
+
+    /**
+     * Fill in what the family gives (spec 178 §1): the surname ('surname':
+     * after the sex changed) or also the birth place ('all': at the open,
+     * after another other parent). A field the user touched stays as it is.
+     */
+    prefillRelation(which: 'surname' | 'all'): void {
+        if (!this.relationContext) return;
+        const { personId, relationType } = this.relationContext;
+        const data = DataManager.getData();
+        const genderValue = (document.getElementById('rel-gender') as HTMLSelectElement | null)?.value;
+        const gender: Gender = isGender(genderValue) ? genderValue : 'unknown';
+        const ctx: PrefillContext = { personId, relationType, otherParentId: this.selectedOtherParent() };
+        const rm = strings.relationModal;
+
+        const surname = prefillSurname(data, ctx, gender);
+        const surnameFrom = surname
+            ? ({ father: rm.fromFather, mother: rm.fromMother, child: rm.fromChild, sibling: rm.fromSibling })[surname.from]
+                + (surname.feminine ? rm.femForm : '')
+            : '';
+        showPrefill('rel-lastname', surname ? { value: surname.value, note: surnameFrom } : null);
+        // A woman's surname at birth is another family's: a mother and a female partner are asked for it.
+        const lastInput = document.getElementById('rel-lastname') as HTMLInputElement | null;
+        if (lastInput) {
+            const atBirth = gender === 'female' && (relationType === 'parent' || relationType === 'partner');
+            lastInput.placeholder = atBirth ? strings.familyWizard.birthSurname : strings.placeholders.lastName;
+        }
+        if (which === 'surname') return;
+
+        const place = prefillBirthPlace(data, ctx);
+        const placeFrom = !place ? ''
+            : place.from === 'parentsMarriage' ? rm.fromParentsMarriage
+            : place.siblingName ? rm.fromSiblingNamed(place.siblingName) : rm.fromSibling;
+        showPrefill('rel-birthplace', place ? { value: place.value, note: placeFrom } : null);
     },
 
     /** A click on the Male / Female / Unknown segment of Add …: the user's own choice (no more guessing). */
@@ -688,14 +781,19 @@ export const relationModalMethods = uiModule({
     /**
      * Something typed in the dialog would be lost by closing it: a name, a
      * date, a place or the "deceased" tick of the new person, or in link mode
-     * a person chosen in the picker. The preset sex and other parent are no
-     * input of the user's own.
+     * a person chosen in the picker. The preset sex and other parent, and the
+     * surname and birth place the dialog filled in, are no input of the user's own.
      */
     hasRelationModalChanges(): boolean {
         if (!document.getElementById('relation-modal')?.classList.contains('active') || !this.relationContext) return false;
         if (this.linkMode) return !!this.relationPicker?.getValue();
+        // A surname or birth place the dialog filled in itself is nothing the user typed (spec 178 §1).
         const typed = ['rel-firstname', 'rel-lastname', 'rel-birthdate', 'rel-birthplace', 'rel-deathdate', 'rel-deathplace']
-            .some(id => !!(document.getElementById(id) as HTMLInputElement | null)?.value.trim());
+            .some(id => {
+                const el = document.getElementById(id) as HTMLInputElement | null;
+                if (!el?.value.trim()) return false;
+                return !(PREFILL_FIELDS as readonly string[]).includes(id) || el.dataset.manual === '1';
+            });
         return typed || !!(document.getElementById('rel-is-deceased') as HTMLInputElement | null)?.checked;
     },
 

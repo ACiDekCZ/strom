@@ -88,6 +88,19 @@ export function masculineFormIn(surname: string, data: StromData): string | null
     return ruleForms(surname, data).masculine[0] ?? null;
 }
 
+/**
+ * The masculine form of a feminine surname for a man of the family (the son
+ * of a Svobodová, spec 178 §1): of the forms the rules allow, the one the
+ * tree already has (Svoboda rather than Svobod), else the first one
+ * (Ostrovidová → Ostrovid); null where the rules give none.
+ */
+export function masculineFormInTree(surname: string, data: StromData): string | null {
+    const forms = ruleForms(surname, data).masculine;
+    if (forms.length === 0) return null;
+    const known = treeSignals(data).surnames;
+    return forms.find(f => known.has(surnameKey(f))) ?? forms[0];
+}
+
 /** Polish letters; "ó" counts only in a name without a Czech letter (Czech writes it in loanwords). */
 const POLISH_LETTERS = /[ąćęłńóśźż]/i;
 
