@@ -37,6 +37,7 @@ import { STROM_DATA_VERSION } from './version.js';
 import { strings } from './strings.js';
 import { localAge } from './recorded-age.js';
 import { placeKey } from './places.js';
+import { placeGeoHash } from './place-records.js';
 import { givePortraitsRecords } from './media.js';
 
 /** A drawn register entry: the page it sits on and the crop of the entry. */
@@ -160,7 +161,9 @@ class DemoFamily {
 
     build(): StromData {
         const places: Record<string, PlaceGeo> = {};
-        for (const [name, geo] of Object.entries(PLACES)) places[placeKey(name)] = geo;
+        // The locations are right: kept as they are (an emigrant family's places lie far apart, and the free
+        // check would mark every one of them "Check" — a sample that looks full of errors; UX review 1210, O5).
+        for (const [name, geo] of Object.entries(PLACES)) places[placeKey(name)] = { ...geo, keptAt: placeGeoHash(geo) };
         const data: StromData = {
             version: STROM_DATA_VERSION,
             persons: this.persons,
