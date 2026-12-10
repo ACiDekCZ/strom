@@ -2839,8 +2839,8 @@
             border-color: var(--primary);
         } }
         .person-card .add-btn.add-family-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-        /* Touch: 28px high, the tap reaching it on 44 × 44 px (the edge pills' transparent area). */
-        @media (pointer: coarse) {
+        /* Touch and a phone: 28px high, the tap reaching it on 44 × 44 px (the edge pills' transparent area). */
+        @media (pointer: coarse), (max-width: 640px) {
             .person-card .add-btn.add-family-tab { height: 28px; }
             .person-card .add-btn.add-family-tab::before {
                 content: '';
