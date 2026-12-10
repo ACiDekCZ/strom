@@ -34,6 +34,7 @@ import { autoGrowAll } from './autogrow.js';
 import { iconSvg } from '../icons.js';
 import { safeHttpUrl } from '../validation.js';
 import { formatFlexDate, normalizeDateInput, formatDateForInput, yearOf } from '../dates.js';
+import { focusFirstInvalidDate, refreshDateChecks } from './date-field-check.js';
 import { dataUrlByteSize } from '../photo.js';
 import { totalExcerptBytes } from '../attachments.js';
 import { excerptFromDataUrl, excerptImageUrl } from '../excerpts.js';
@@ -904,6 +905,7 @@ export const sourcesMethods = uiModule({
         set('input-source-note', src.note);
         set('input-source-transcript', src.transcript);
         set('input-source-recorddate', formatDateForInput(src.recordDate));
+        refreshDateChecks(document.getElementById('source-editor-modal') ?? document);
         const titleInput = document.getElementById('input-source-title') as HTMLInputElement | null;
         if (titleInput) titleInput.placeholder = titlePlaceholder;
         this.excerptDrafts = (src.excerpts ?? []).map(e => ({ excerpt: structuredClone(e) }));
@@ -1150,7 +1152,8 @@ export const sourcesMethods = uiModule({
             return;
         }
         if (recordDate === null) {
-            this.showAlert(strings.personModal.invalidDate, 'warning');
+            // No window: the date field takes the focus, its sentence under it (spec 178 §11).
+            if (!focusFirstInvalidDate(document.getElementById('source-editor-modal'))) this.showAlert(strings.personModal.invalidDate, 'warning');
             return;
         }
 

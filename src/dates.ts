@@ -15,7 +15,7 @@
  * 'about 1880', 'bef 1880', 'um 1880', 'vor 1880', 'nach 1880', '~1880'...
  */
 
-import { getCurrentLanguage } from './strings.js';
+import { getCurrentLanguage, getStringsForLang } from './strings.js';
 import { isAboutWord, isBetweenWord, readDateWords } from './date-words.js';
 
 export type DateQualifier = '' | '~' | '<' | '>';
@@ -200,7 +200,106 @@ export function toCanonical(date: FlexDate): string {
 export function normalizeDateInput(input: string, lang?: 'cs' | 'en' | 'de' | 'pl'): string | null {
     const s = input.trim();
     if (!s) return '';
+    const guessed = questionMarkDate(s, lang);
+    if (guessed !== undefined) return guessed;
     return normalizeDateForm(s, lang) ?? readWrittenForms(s, lang);
+}
+
+/**
+ * A date with a question mark after it ('1926?', '5. 1926?'): the writer's
+ * guess, read as about that date (spec 178 §11). Only a plain date takes the
+ * mark ('Cca 1850?' stays unread: two guesses at once). Undefined when the
+ * text does not end in a question mark.
+ */
+function questionMarkDate(s: string, lang?: 'cs' | 'en' | 'de' | 'pl'): string | null | undefined {
+    const m = /^(.*\d)\s*\?$/.exec(s);
+    if (!m) return undefined;
+    const plain = normalizeDateForm(m[1].trim(), lang);
+    return plain && PLAIN_RE.test(plain) ? `~${plain}` : null;
+}
+
+/** True when the text is a date with a question mark that reads as about it ('1926?' → about 1926). */
+export function isQuestionMarkDate(input: string, lang?: 'cs' | 'en' | 'de' | 'pl'): boolean {
+    return !!questionMarkDate(input.trim(), lang);
+}
+
+/** What is wrong with a date the field cannot read (explainInvalidDate). */
+export type DateProblem =
+    | { kind: 'day'; day: number; month: number; max: number }
+    | { kind: 'month'; month: number }
+    | { kind: 'unreadable' };
+
+/**
+ * Why the field cannot read a date: a day its month does not have ('31. 2.
+ * 1880', also 29 February of a common year), a month past 12, or text that is
+ * not a date. Null when the text is empty or a date. The day and month are
+ * found where normalizeDateInput looks for them, in the same order of day and
+ * month for the language.
+ */
+export function dateProblem(input: string, lang?: 'cs' | 'en' | 'de' | 'pl'): DateProblem | null {
+    if (normalizeDateInput(input, lang) !== null) return null;
+    const cur = lang ?? getCurrentLanguage();
+    const monthFirstSlash = cur !== 'cs' && cur !== 'de' && cur !== 'pl';
+    let s = input.trim();
+    const parts: { day?: number; month: number; year: number }[] = [];
+    const take = (re: RegExp, read: (m: RegExpExecArray) => { day?: number; month: number; year: number } | null) => {
+        s = s.replace(re, (...args: unknown[]) => {
+            const m = args.slice(0, -2) as unknown as RegExpExecArray;
+            const part = read(m);
+            if (part) parts.push(part);
+            return ' ';
+        });
+    };
+    // '31.2.1880', '31/2/1880' (day first), '2/31/1880' (English, month first)
+    take(/(?<!\d)(\d{1,2})\s*([./])\s*(\d{1,2})\s*([./])\s*(\d{3,4})(?!\d)/g, m => {
+        const first = +m[1], second = +m[3];
+        const monthFirst = m[2] === '/' && m[4] === '/' && monthFirstSlash && first <= 12;
+        return monthFirst ? { month: first, day: second, year: +m[5] } : { day: first, month: second, year: +m[5] };
+    });
+    // '1880-02-31', '1880-13'
+    take(/(?<!\d)(\d{3,4})-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/g, m =>
+        ({ year: +m[1], month: +m[2], ...(m[3] !== undefined ? { day: +m[3] } : {}) }));
+    // '31 Feb 1880', 'Feb 31, 1880'
+    take(/(?<!\d)(\d{1,2})\.?\s+([a-zA-Z]+)\.?,?\s+(\d{3,4})(?!\d)/g, m =>
+        MONTH_NAMES[m[2].toLowerCase()] ? { day: +m[1], month: MONTH_NAMES[m[2].toLowerCase()], year: +m[3] } : null);
+    take(/([a-zA-Z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{3,4})(?!\d)/g, m =>
+        MONTH_NAMES[m[1].toLowerCase()] ? { day: +m[2], month: MONTH_NAMES[m[1].toLowerCase()], year: +m[3] } : null);
+    // '13/1880', '13. 1880'
+    take(/(?<!\d)(\d{1,2})\s*[./]\s*(\d{3,4})(?!\d)/g, m => ({ month: +m[1], year: +m[2] }));
+    for (const p of parts) {
+        if (p.month < 1 || p.month > 12) return { kind: 'month', month: p.month };
+        if (p.day !== undefined && p.day >= 1) {
+            const max = daysInMonth(p.year, p.month);
+            if (p.day > max) return { kind: 'day', day: p.day, month: p.month, max };
+        }
+    }
+    return { kind: 'unreadable' };
+}
+
+/**
+ * The sentence under a date field the app cannot read (spec 178 §11): "31. 2.
+ * does not exist (February has at most 29 days).", "Month 13 does not
+ * exist.", or what can be written. Null when the text is empty or a date.
+ */
+export function explainInvalidDate(input: string, lang?: 'cs' | 'en' | 'de' | 'pl'): string | null {
+    const problem = dateProblem(input, lang);
+    if (!problem) return null;
+    const t = getStringsForLang(lang ?? getCurrentLanguage()).dates;
+    if (problem.kind === 'day') return t.noSuchDay(problem.day, problem.month, problem.max);
+    if (problem.kind === 'month') return t.noSuchMonth(problem.month);
+    return t.unreadable;
+}
+
+/**
+ * The note under a date written with a question mark: how it will be saved
+ * ("will be saved as about 1926"). Null for any other text.
+ */
+export function questionMarkNote(input: string, lang?: 'cs' | 'en' | 'de' | 'pl'): string | null {
+    const l = lang ?? getCurrentLanguage();
+    const value = questionMarkDate(input.trim(), l);
+    if (!value) return null;
+    const parts = flexDateParts(value, l);
+    return parts ? getStringsForLang(l).dates.savedAsAbout(parts.main) : null;
 }
 
 /** The date forms of normalizeDateInput the field has always read. */

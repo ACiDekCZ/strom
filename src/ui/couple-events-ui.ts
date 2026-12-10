@@ -22,6 +22,7 @@ import { CoupleEvent, CoupleEventType, Partnership, PartnershipId, Person } from
 import { strings } from '../strings.js';
 import { SettingsManager } from '../settings.js';
 import { formatDateForInput, formatFlexDate, normalizeDateInput } from '../dates.js';
+import { focusFirstInvalidDate, refreshDateChecks } from './date-field-check.js';
 import {
     COUPLE_EVENT_GROUPS, coupleEventDetails, coupleEventLabel, isCoupleEventType, sortCoupleEvents,
 } from '../events.js';
@@ -271,6 +272,7 @@ export const coupleEventsMethods = uiModule({
         set('input-event-age-1', a ? ev.ages?.[a.id] : '');
         set('input-event-age-2', b ? ev.ages?.[b.id] : '');
         this.updateCoupleEventType(true);
+        refreshDateChecks(document.getElementById('event-editor-modal') ?? document);
     },
 
     /**
@@ -342,7 +344,8 @@ export const coupleEventsMethods = uiModule({
         const customLabel = val('input-event-custom-label');
         const date = normalizeDateInput(val('input-event-date'));
         if (date === null) {
-            this.showAlert(strings.personModal.invalidDate, 'warning');
+            // No window: the date field takes the focus, its sentence under it (spec 178 §11).
+            if (!focusFirstInvalidDate(document.getElementById('event-editor-modal'))) this.showAlert(strings.personModal.invalidDate, 'warning');
             return;
         }
         if (type === 'custom' && !customLabel) {

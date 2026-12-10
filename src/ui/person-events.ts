@@ -18,6 +18,7 @@ import { strings } from '../strings.js';
 import { SettingsManager } from '../settings.js';
 import { SELECTABLE_EVENT_TYPES, orderLifeList, eventTakesParticipants, eventValueIsOnTag, eventValueOffer } from '../events.js';
 import { formatFlexDate, normalizeDateInput, formatDateForInput, yearOf, yearFraction } from '../dates.js';
+import { focusFirstInvalidDate, refreshDateChecks } from './date-field-check.js';
 import { chainLinkSvg, iconSvg } from '../icons.js';
 import { uiModule } from './module.js';
 import { autoGrowAll } from './autogrow.js';
@@ -673,6 +674,7 @@ export const personEventsMethods = uiModule({
         }
         this.updateEventCustomLabelVisibility();
         this.updateEventDetails(type, true);
+        refreshDateChecks(document.getElementById('event-editor-modal') ?? document);
     },
 
     openEventEditor(title: string): void {
@@ -754,7 +756,8 @@ export const personEventsMethods = uiModule({
         const note = noteInput?.value.trim() || '';
 
         if (date === null) {
-            this.showAlert(strings.personModal.invalidDate, 'warning');
+            // No window: the date field takes the focus, its sentence under it (spec 178 §11).
+            if (!focusFirstInvalidDate(document.getElementById('event-editor-modal'))) this.showAlert(strings.personModal.invalidDate, 'warning');
             return null;
         }
         if (type === 'custom' && !customLabel) {

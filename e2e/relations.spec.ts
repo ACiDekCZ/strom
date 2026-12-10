@@ -79,14 +79,14 @@ test('add-relation birth date rejects an unparseable value', async ({ page }) =>
     await modal.locator('#rel-firstname').fill('Petr');
     const birth = modal.locator('#rel-birthdate');
     await birth.fill('not a date');
-    // Live validation flags the field red, exactly like the person modal.
+    // Live validation (after a pause in typing) flags the field, exactly like the person modal.
     await expect(birth).toHaveClass(/invalid/);
+    await expect(birth).toHaveAttribute('aria-invalid', 'true');
     await modal.locator('#rel-submit-btn').click();
-    // Save is blocked with the same alert the person modal shows.
-    const alert = page.locator('#confirmation-modal');
-    await expect(alert).toBeVisible();
-    await expect(alert.locator('#confirm-message')).toContainText('Invalid date');
-    await alert.locator('#confirm-ok-btn').click();
+    // Save is blocked without a window (spec 178 §11): the field has the focus, its sentence under it.
+    await expect(page.locator('#confirmation-modal')).toBeHidden();
+    await expect(birth).toBeFocused();
+    await expect(modal.locator('.date-error')).toContainText("The date can't be read");
     // The relation modal stays open and no child card was created.
     await expect(modal).toBeVisible();
     await expect(card(page, 'Petr')).toHaveCount(0);

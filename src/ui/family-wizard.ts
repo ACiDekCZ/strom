@@ -15,6 +15,7 @@ import { PersonId, Gender, FamilyWizardMember, FamilyWizardSpec } from '../types
 import { isGender, oppositeGender } from '../model-values.js';
 import { findSimilarPersons } from '../merge/matching.js';
 import { normalizeDateInput } from '../dates.js';
+import { checkDateField, focusFirstInvalidDate } from './date-field-check.js';
 import { uiModule } from './module.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { feminineFormIn, masculineFormIn } from '../surnames.js';
@@ -446,9 +447,7 @@ export const familyWizardMethods = uiModule({
         let ok = true;
         document.querySelectorAll<HTMLInputElement>('#family-wizard-modal .wiz-birth, #family-wizard-modal .wiz-wedding')
             .forEach(input => {
-                const invalid = !input.readOnly && normalizeDateInput(input.value) === null;
-                input.classList.toggle('invalid', invalid);
-                if (invalid) ok = false;
+                if (!checkDateField(input)) ok = false;
             });
         return ok;
     },
@@ -458,6 +457,8 @@ export const familyWizardMethods = uiModule({
         if (!anchorId) return;
         this.flushWizardGuesses();
         if (!this.validateWizardDates()) {
+            // No window: the field that cannot be read takes the focus, its sentence under it (spec 178 §11).
+            if (focusFirstInvalidDate(document.getElementById('family-wizard-modal'))) return;
             this.clearDialogStack();
             this.pushDialog('family-wizard-modal');
             this.showAlert(strings.personModal.invalidDate, 'warning');
@@ -637,9 +638,6 @@ export const familyWizardMethods = uiModule({
                 t.title = '';
                 const placeRow = t.closest('.wiz-place-row') as HTMLElement | null;
                 if (placeRow) this.setWizardPlaceFrom(placeRow, '');
-            }
-            if (t.classList.contains('wiz-birth') || t.classList.contains('wiz-wedding')) {
-                t.classList.toggle('invalid', normalizeDateInput(t.value) === null);
             }
         });
     },

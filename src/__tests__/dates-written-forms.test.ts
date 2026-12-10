@@ -3,8 +3,9 @@
  * "Mezi 1850-1852", "Cca 3-4/1850", "Cca 14/6/1850" … read in the date field,
  * in a GEDCOM import and as text already in the data (shown, sorted, aged and
  * exported as the date they say, the text itself unchanged). Forms GEDCOM has
- * no word for ("Cca po 1850", "1850?", "18XX", "Q4/1850", "… nebo …") and
- * impossible dates stay text.
+ * no word for ("Cca po 1850", "Cca 1850?", "18XX", "Q4/1850", "… nebo …") and
+ * impossible dates stay text; "1850?" alone is about 1850 in the field (spec
+ * 178 §11), a GEDCOM import keeps it as written.
  *
  * Every value here is invented; the forms follow the tester's.
  */
@@ -43,7 +44,7 @@ const READ: [string, string][] = [
 const KEPT = [
     'Cca 1850/1851', 'Po 1850/1851', 'Před 1850/1851', 'Cca 1850/1851/1852', 'Cca po 1850/1851',
     'Cca po 1850', 'Cca před 1850', 'Asi po 1850', 'Před cca 1850', 'Možná 3/4/1850',
-    'Cca 1850?', '1850?', 'Cca 14/6/1850?', 'Cca 14/6/18XX', 'Cca 4/3/18XX', 'Cca Q4/1850', 'Cca podzim 1850',
+    'Cca 1850?', 'Cca 14/6/1850?', 'Cca 14/6/18XX', 'Cca 4/3/18XX', 'Cca Q4/1850', 'Cca podzim 1850',
     '14/6/1850 nebo 14/11/1850', '14(15)/6/1850',
     'N/A', 'N/A?', 'Viz partner', 'Nehledám', 'Není online',
     '31/4/1850', '31/11/1850', '2/2/18500', '1852-1850', 'Mezi 1852-1850', 'Cca 1850-52',
@@ -56,6 +57,12 @@ describe('the date field reads written forms (T42)', () => {
 
     it('keeps forms GEDCOM has no word for, and impossible dates, unread', () => {
         for (const text of KEPT) expect(normalizeDateInput(text, 'cs'), text).toBeNull();
+    });
+
+    it('reads a plain date with a question mark as about it in the field (spec 178 §11), not in a GEDCOM import', () => {
+        expect(normalizeDateInput('1850?', 'cs')).toBe('~1850');
+        expect(parseGedcomDate('1850?')).toBe('');
+        expect(gedcomDatePhrase('1850?')).toBe('1850?');
     });
 
     it('reads the same words in English, German and Polish, and keeps their old forms', () => {

@@ -15,14 +15,15 @@ test('editing: a valid flex date is accepted and normalized; nonsense is rejecte
     await cardAction(page, 'Jan', 'edit');
     await expect(modal.locator('#input-birthdate')).toHaveValue('~1880');
 
-    // Nonsense is rejected: an alert appears and the modal stays open.
-    await modal.locator('#input-birthdate').fill('nonsense');
+    // Nonsense is rejected without a window (spec 178 §11): the sentence under
+    // the field says what can be written, Save puts the focus back on the field.
+    const birth = modal.locator('#input-birthdate');
+    await birth.fill('nonsense');
     await modal.getByRole('button', { name: 'Save' }).click();
-    const alert = page.locator('#confirmation-modal');
-    await expect(alert).toBeVisible();
-    await expect(alert.locator('#confirm-message')).toContainText('Invalid date');
-    await alert.locator('#confirm-ok-btn').click();
+    await expect(page.locator('#confirmation-modal')).toBeHidden();
     await expect(modal).toBeVisible();
+    await expect(birth).toBeFocused();
+    await expect(modal.locator('.date-error')).toHaveText("The date can't be read; e.g. 15 May 1880, about 1880, before 1900.");
 });
 
 // Delete → Ctrl+Z → Ctrl+Shift+Z: person-crud.spec.ts (deleting a person via the context menu).

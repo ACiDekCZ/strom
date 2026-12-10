@@ -52,6 +52,7 @@ import { dialogScopeSource } from './search-scope-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { armGenderGuess, flushGenderGuess, RELATION_GENDER_IDS } from './gender-guess.js';
 import { prefillSurname, prefillBirthPlace, PrefillContext, twinSource, openMarriages } from './relation-prefill.js';
+import { focusFirstInvalidDate } from './date-field-check.js';
 
 /**
  * The fields Add … fills in itself (spec 178 §1: the surname and the birth
@@ -660,6 +661,14 @@ export const relationModalMethods = uiModule({
         }
     },
 
+    /** Add… with a date that cannot be read: no window, the field takes the focus (spec 178 §11). */
+    refuseRelationDates(): void {
+        if (focusFirstInvalidDate(document.getElementById('relation-modal'))) return;
+        this.clearDialogStack();
+        this.pushDialog('relation-modal');
+        this.showAlert(strings.personModal.invalidDate, 'warning');
+    },
+
     /** The wedding typed in Add partner and the ends chosen; null when the date does not parse. */
     readRelationPartnerExtras(): PartnerExtras | null {
         const val = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
@@ -888,17 +897,13 @@ export const relationModalMethods = uiModule({
             if (relationType === 'partner') {
                 const read = this.readRelationPartnerExtras();
                 if (!read) {
-                    this.clearDialogStack();
-                    this.pushDialog('relation-modal');
-                    this.showAlert(strings.personModal.invalidDate, 'warning');
+                    this.refuseRelationDates();
                     return;
                 }
                 extras = read;
             }
             if (birthDateRaw === null || deathDateRaw === null) {
-                this.clearDialogStack();
-                this.pushDialog('relation-modal');
-                this.showAlert(strings.personModal.invalidDate, 'warning');
+                this.refuseRelationDates();
                 return;
             }
             const birthDate = birthDateRaw || undefined;

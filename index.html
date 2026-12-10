@@ -8458,8 +8458,23 @@
         .partnership-start-date.invalid,
         .partnership-end-date.invalid,
         .wiz-row input.invalid {
-            border-color: #d9534f !important;
-            background: rgba(217, 83, 79, 0.08);
+            border-color: var(--error-text) !important;
+        }
+        /* A date the app cannot read, said under its field (spec 178 §11, src/ui/date-field-check.ts). */
+        .date-error {
+            font-size: 12px;
+            color: var(--error-text);
+            margin-top: 5px;
+            overflow-wrap: anywhere;
+        }
+        .wiz-row .date-error, .wiz-row .date-about { grid-column: 2 / 6; margin: -2px 0 2px; }
+        @media (max-width: 1024px) {
+            .wiz-row .date-error, .wiz-row .date-about { grid-column: 1 / -1; margin: 0; }
+        }
+        /* Phone, the on-screen keyboard up while a date field has the focus: the dialog in the part the keyboard leaves. */
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal-overlay.kb-fit { top: var(--kb-top, 0px); bottom: auto; height: var(--kb-h, 100%); }
+            .modal-overlay.kb-fit > .modal { max-height: var(--kb-h, 94vh); }
         }
 
         .modal .radio-group {

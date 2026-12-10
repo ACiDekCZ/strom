@@ -21,6 +21,7 @@ import { plPart13 } from './part13.js';
 import { plPart14 } from './part14.js';
 import { plPart15 } from './part15.js';
 import { plPart16 } from './part16.js';
+import { plDates } from './dates.js';
 
 export const stringsPL: StringsType = {
     ...plPart1,
@@ -39,4 +40,5 @@ export const stringsPL: StringsType = {
     ...plPart14,
     ...plPart15,
     ...plPart16,
+    ...plDates,
 };

@@ -4868,6 +4868,14 @@ const stringsEN = {
         moreUnions: (n: number) => `and ${n} more`,
     },
 
+    // A date field the app cannot read, said under the field (spec 178 §11).
+    dates: {
+        noSuchDay: (d: number, m: number, max: number) =>
+            `${d} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} does not exist (at most ${max} days).`,
+        noSuchMonth: (m: number) => `Month ${m} does not exist.`,
+        unreadable: "The date can't be read; e.g. 15 May 1880, about 1880, before 1900.",
+        savedAsAbout: (y: string) => `will be saved as about ${y}`,
+    },
     // Placeholders
     placeholders: {
         nameVariants: 'Brauschek, Prousek, Smithfield',
@@ -20054,6 +20062,14 @@ const stringsCZ: StringsType = {
         moreUnions: (n: number) => `a ${n} ${n >= 5 ? 'dalších' : 'další'}`,
     },
 
+    // A date field the app cannot read, said under the field (spec 178 §11).
+    dates: {
+        noSuchDay: (d: number, m: number, max: number) =>
+            `${d}. ${m}. neexistuje (${['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'][m - 1]} má nejvýš ${max} dní).`,
+        noSuchMonth: (m: number) => `Měsíc ${m} neexistuje.`,
+        unreadable: 'Zápis nejde přečíst; jde např. 15. 5. 1880, kolem 1880, před 1900.',
+        savedAsAbout: (y: string) => `uloží se jako kolem ${y}`,
+    },
     // Placeholders
     placeholders: {
         nameVariants: 'Brauschek, Prousek, Kovářovic',
@@ -34865,6 +34881,14 @@ const stringsDE: StringsType = {
         moreUnions: (n: number) => `und ${n} weitere`,
     },
 
+    // A date field the app cannot read, said under the field (spec 178 §11).
+    dates: {
+        noSuchDay: (d: number, m: number, max: number) =>
+            `Den ${d}. ${['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][m - 1]} gibt es nicht (höchstens ${max} Tage).`,
+        noSuchMonth: (m: number) => `Einen Monat ${m} gibt es nicht.`,
+        unreadable: 'Das Datum ist nicht lesbar; möglich ist z. B. 15.5.1880, um 1880, vor 1900.',
+        savedAsAbout: (y: string) => `wird als „um ${y}“ gespeichert`,
+    },
     // Placeholders
     placeholders: {
         nameVariants: 'Brauschek, Prousek, Schmieds',

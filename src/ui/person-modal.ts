@@ -64,7 +64,8 @@ import { AuditLogManager } from '../audit-log.js';
 import { uiModule } from './module.js';
 import { isMobile, isPhoneBar, MQ_MOBILE } from '../breakpoints.js';
 import { suggestMarriedSurname, MarriedSurnameSuggestion } from '../married-suggestion.js';
-import { isValidDateInput, normalizeDateInput, formatDateForInput, yearOf } from '../dates.js';
+import { normalizeDateInput, formatDateForInput, yearOf } from '../dates.js';
+import { focusFirstInvalidDate, refreshDateChecks } from './date-field-check.js';
 import { autoGrowAll } from './autogrow.js';
 import { computePersonLifeline, LifelinePoint } from '../timeline.js';
 import { kinPointHtml, kinCoupleEventHtml, twinNames, type KinRowCtx } from '../chronology-kin.js';
@@ -874,18 +875,10 @@ export const personModalMethods = uiModule({
     },
 
     setupDateInputs(): void {
-        // Flex-date text inputs (person modal + add-relation modal): live
-        // validation — red border while the value doesn't parse.
-        const dateInputs = document.querySelectorAll('.modal input.flex-date');
-        dateInputs.forEach(input => {
-            const dateInput = input as HTMLInputElement;
-            const updateClass = () => {
-                dateInput.classList.toggle('invalid', !isValidDateInput(dateInput.value));
-            };
-            dateInput.addEventListener('change', updateClass);
-            dateInput.addEventListener('input', updateClass);
-            updateClass(); // Initial state
-        });
+        // Flex-date text inputs (person modal + add-relation modal): a date
+        // that cannot be read is said under its field (spec 178 §11); the
+        // values just put in are checked now, an earlier open's sentence goes.
+        refreshDateChecks();
     },
 
     /**
@@ -2222,6 +2215,8 @@ export const personModalMethods = uiModule({
         this.pendingPortrait = null;
 
         if (birthDate === null || deathDate === null) {
+            // No window: the field that cannot be read takes the focus, its sentence under it (spec 178 §11).
+            if (focusFirstInvalidDate(document.getElementById('person-modal'))) return;
             this.clearDialogStack();
             this.pushDialog('person-modal');
             this.showAlert(strings.personModal.invalidDate, 'warning');
