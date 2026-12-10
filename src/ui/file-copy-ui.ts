@@ -42,6 +42,16 @@ let stateRead = false;
 let privateWindow = false;
 /** sessionStorage: the private window was said once in this window. */
 const PRIVATE_NOTICE_KEY = 'strom-private-notice';
+/** sessionStorage: the "changes only in the browser" notice was shown in this window (then only the pill says it). */
+const FILE_COPY_NOTICE_KEY = 'strom-file-copy-notice';
+
+function noticeShownThisSession(): boolean {
+    try { return sessionStorage.getItem(FILE_COPY_NOTICE_KEY) === '1'; } catch { return false; }
+}
+
+function noteNoticeShownThisSession(): void {
+    try { sessionStorage.setItem(FILE_COPY_NOTICE_KEY, '1'); } catch { /* storage refused: shown again later */ }
+}
 
 function currentAdvice(): StorageAdvice {
     const nav = typeof navigator !== 'undefined' ? navigator : undefined;
@@ -285,6 +295,8 @@ export const fileCopyMethods = uiModule({
      */
     async handleFileCopyChange(treeId: string): Promise<void> {
         const wasShown = unsavedShown;
+        // The notice of this session stays only until the next change (once a session, then the pill alone).
+        const noticeOfEarlierChange = noticeShownThisSession();
         // An edit's save asks for persistent storage: act on the answer.
         knownState = await settledPersistenceState();
         stateRead = true;
@@ -296,14 +308,16 @@ export const fileCopyMethods = uiModule({
         if (document.getElementById('storage-status-modal')?.classList.contains('active')) {
             void this.refreshStorageStatusDialog();
         }
+        if (noticeOfEarlierChange) document.getElementById('file-copy-notice')?.remove();
         const tree = activeTree();
         if (tree && tree.id === treeId) this.renderFileCopyNotice();
     },
 
     /**
      * The "changes only in the browser" notice for the open tree: it only
-     * informs (no save buttons), stays until closed, and once closed returns
-     * only after the tree is saved to a file and changed again.
+     * informs (no save buttons), once a session (window) — it goes at the next
+     * change or when closed, then the pill alone says it; once closed it
+     * returns only at an edit a day later (shouldShowNotice).
      */
     renderFileCopyNotice(): void {
         const tree = activeTree();
@@ -327,6 +341,8 @@ export const fileCopyMethods = uiModule({
             if (text) text.textContent = message;
             return;
         }
+        if (noticeShownThisSession()) return;
+        noteNoticeShownThisSession();
         const treeId = fresh.id;
         const el = document.createElement('div');
         el.id = 'file-copy-notice';

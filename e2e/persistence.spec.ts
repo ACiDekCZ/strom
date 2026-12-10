@@ -67,7 +67,9 @@ test('edits no file holds: an information-only notice, the indicator until the n
     await page.waitForTimeout(300);
     await expect(notice).toHaveCount(0);
 
-    // A day after closing: the next edit brings the reminder back.
+    // A day after closing: the next edit of a new session (window) brings the
+    // reminder back (in a session the notice shows once, then the pill alone).
+    await page.evaluate(() => sessionStorage.clear());
     const closedAt = await page.evaluate(() => {
         const id = window.Strom.DataManager.getCurrentTreeId()!;
         const meta = window.Strom.TreeManager.getTreeMetadata(id)!;
@@ -77,10 +79,11 @@ test('edits no file holds: an information-only notice, the indicator until the n
     await addPerson(page, 'Fifth');
     await expect(notice).toBeVisible();
 
-    // Not closed: it is there after a reload too. The tree index is written in
-    // the background: reloaded before it landed, the close of the same day was
-    // still the stored one.
+    // Not closed: it is there after a reload in a new session too. The tree
+    // index is written in the background: reloaded before it landed, the close
+    // of the same day was still the stored one.
     await waitForPersist(page, closedAt);
+    await page.evaluate(() => sessionStorage.clear());
     await page.reload();
     await expect(page.locator('.toolbar')).toBeVisible();
     await expect(notice).toBeVisible();
@@ -497,4 +500,37 @@ test('storage made persistent by an edit: the pill goes without claiming a file 
     await expect(pill).toBeHidden();
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => (window as unknown as { __savedFlash?: number }).__savedFlash)).toBe(0);
+});
+
+test('the notice once a session: the next edit leaves only the pill, a reload in the same tab does not bring it back', async ({ page }) => {
+    await stubPersistence(page, false);
+    await openApp(page, { fileCopyReminders: true });
+    const notice = page.locator('#file-copy-notice');
+    const indicator = page.locator('#unsaved-copy-indicator');
+    await importBigTree(page, 'Session');
+    await page.waitForFunction(() => (window as unknown as { __persistAsked?: number }).__persistAsked === 1);
+
+    // The first edit: the notice, and the pill with it.
+    await addPerson(page, 'First');
+    await expect(notice).toBeVisible();
+    await expect(indicator).toBeVisible();
+
+    // The next edit: the pill alone.
+    await addPerson(page, 'Second');
+    await expect(notice).toHaveCount(0);
+    await expect(indicator).toBeVisible();
+
+    // A reload in the same tab: still the pill alone.
+    await page.reload();
+    await expect(page.locator('.toolbar')).toBeVisible();
+    await expect(indicator).toBeVisible();
+    await addPerson(page, 'Third');
+    await page.waitForTimeout(300);
+    await expect(notice).toHaveCount(0);
+
+    // A new session (a new tab): the notice again, the reminder was never closed.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expect(page.locator('.toolbar')).toBeVisible();
+    await expect(notice).toBeVisible();
 });
