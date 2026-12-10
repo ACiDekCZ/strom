@@ -217,7 +217,9 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
     gender: {
         male: 'Mężczyzna',
         female: 'Kobieta',
-        unknown: 'Nieznana'
+        unknown: 'Nieznana',
+        guessed: 'odgadnięto z imienia',
+        notGuessed: 'z imienia nie da się odgadnąć'
     },
 
     // Partnership status

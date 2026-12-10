@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, createFirstPerson, card, cardAction, personModal, exportTreeJson } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, personModal, exportTreeJson, pickGender } from './helpers.js';
 
 /**
  * "Deceased" while adding a person, in every form that adds one: the person
@@ -27,7 +27,7 @@ async function openRelative(page: Page, from: string, action: 'parent' | 'partne
     await expect(rel).toBeVisible();
     await rel.locator('#rel-firstname').fill(first);
     await rel.locator('#rel-lastname').fill('Hrubec');
-    await rel.locator('#rel-gender').selectOption(gender);
+    await pickGender(rel, gender);
     await rel.locator('#rel-expand-btn').click();
     await expect(rel.locator('#rel-is-deceased')).toBeVisible();
     return rel;

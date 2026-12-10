@@ -9411,6 +9411,14 @@
         @media (pointer: coarse) {
             .gender-segment .segment-btn { min-height: 44px; }
         }
+        /* The segment and, beside it, where its value came from ("guessed from the given name",
+           spec 178 §2); the note wraps under the segment where there is no room (a phone). */
+        .gender-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+        .gender-row .gender-note { margin-top: 0; min-width: 0; overflow-wrap: anywhere; }
+        .gender-row .gender-note[hidden] { display: none; }
+        @media (max-width: 640px) {
+            .gender-row .gender-segment { flex: 1 1 100%; }
+        }
 
         /* Register details under an event's date and place (cause, age as
            recorded, house): filled fields show, empty ones wait behind one
@@ -9648,6 +9656,10 @@
         .form-modal > .modal-header { background: transparent; }
         .form-modal > .modal-header h2 { font-size: 20px; }
 
+        /* The first person of an empty tree (spec 178 §2): a plain muted line above the footer. */
+        .pm-first-gender-hint { margin: 0; padding: 0 24px 14px; }
+        .pm-first-gender-hint[hidden] { display: none; }
+        @media (max-width: 640px) { .pm-first-gender-hint { padding: 0 16px 12px; } }
         /* Delete person at the end of the content: filled on a phone only. */
         .pm-delete-slot:empty { display: none; }
         .pm-delete-slot { padding: 4px 24px 20px; }
@@ -41197,10 +41209,13 @@
                 </div>
                 <div class="form-group">
                     <label data-i18n="labels.gender"></label>
-                    <div class="segment sel-seg gender-segment" id="gender-segment" role="group">
-                        <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="male" onclick="window.Strom.UI.setGenderFromSegment('male')" data-i18n="gender.male"></button>
-                        <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="female" onclick="window.Strom.UI.setGenderFromSegment('female')" data-i18n="gender.female"></button>
-                        <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="unknown" onclick="window.Strom.UI.setGenderFromSegment('unknown')" data-i18n="gender.unknown"></button>
+                    <div class="gender-row">
+                        <div class="segment sel-seg gender-segment" id="gender-segment" role="group">
+                            <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="male" onclick="window.Strom.UI.setGenderFromSegment('male')" data-i18n="gender.male"></button>
+                            <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="female" onclick="window.Strom.UI.setGenderFromSegment('female')" data-i18n="gender.female"></button>
+                            <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="unknown" onclick="window.Strom.UI.setGenderFromSegment('unknown')" data-i18n="gender.unknown"></button>
+                        </div>
+                        <span class="pm-date-hint gender-note" id="gender-guess-note" role="status" hidden></span>
                     </div>
                     <div class="pm-date-hint pm-gender-note" id="gender-change-note" role="status" hidden></div>
                     <select id="input-gender" class="pm-hidden-select" tabindex="-1" aria-hidden="true">
@@ -41431,6 +41446,8 @@
                     </div>
                 </div>
             </div>
+            <!-- The first person of an empty tree, sex Unknown (spec 178 §2) -->
+            <p class="pm-date-hint pm-first-gender-hint" id="pm-first-gender-hint" hidden data-i18n="personModal.firstGenderHint"></p>
             <!-- Phone: Delete person moves here, the end of the content (src/ui/person-modal.ts) -->
             <div class="pm-delete-slot" id="pm-delete-slot"></div>
             <div class="buttons pm-footer">
@@ -41809,8 +41826,16 @@
                     <input type="text" id="rel-lastname" autocapitalize="words" data-i18n-placeholder="placeholders.lastName" autocomplete="off">
                 </div>
                 <div class="form-group">
-                    <label for="rel-gender" data-i18n="labels.gender"></label>
-                    <select id="rel-gender">
+                    <label id="rel-gender-label" data-i18n="labels.gender"></label>
+                    <div class="gender-row">
+                        <div class="segment sel-seg gender-segment" id="rel-gender-segment" role="group" aria-labelledby="rel-gender-label">
+                            <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="male" onclick="window.Strom.UI.setRelGenderFromSegment('male')" data-i18n="gender.male"></button>
+                            <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="female" onclick="window.Strom.UI.setRelGenderFromSegment('female')" data-i18n="gender.female"></button>
+                            <button type="button" class="segment-btn sel-opt" data-sel-form="seg" data-gender="unknown" onclick="window.Strom.UI.setRelGenderFromSegment('unknown')" data-i18n="gender.unknown"></button>
+                        </div>
+                        <span class="pm-date-hint gender-note" id="rel-gender-note" role="status" hidden></span>
+                    </div>
+                    <select id="rel-gender" class="pm-hidden-select" tabindex="-1" aria-hidden="true">
                         <option value="male" data-i18n="gender.male"></option>
                         <option value="female" data-i18n="gender.female"></option>
                         <option value="unknown" data-i18n="gender.unknown"></option>

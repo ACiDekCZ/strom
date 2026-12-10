@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, card, importAsNewTree } from './helpers.js';
+import { openApp, card, importAsNewTree, pickGender } from './helpers.js';
 
 /**
  * The order of marriages set by hand in Relationships › Partners (spec 152
@@ -198,7 +198,7 @@ test.describe('order of marriages in Relationships (spec 152)', () => {
         await expect(rel).toBeVisible();
         await rel.locator('#rel-firstname').fill('Eva');
         await rel.locator('#rel-lastname').fill('Sasanková');
-        await rel.locator('#rel-gender').selectOption('female');
+        await pickGender(rel, 'female');
         await rel.locator('#rel-submit-btn').click();
         await expect(rel).toBeHidden();
         await expect(panel(page)).toBeVisible();

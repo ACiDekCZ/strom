@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, card, cardAction } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, pickGender } from './helpers.js';
 
 async function addRelation(
     page: Page,
@@ -15,7 +15,7 @@ async function addRelation(
     await modal.locator('#rel-firstname').fill(firstName);
     await modal.locator('#rel-lastname').fill(lastName);
     if (gender === 'female') {
-        await modal.locator('#rel-gender').selectOption('female');
+        await pickGender(modal, 'female');
     }
     await modal.locator('#rel-submit-btn').click();
     await expect(modal).toBeHidden();

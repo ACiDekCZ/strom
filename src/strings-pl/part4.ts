@@ -1077,6 +1077,7 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         kinAge: (n: number) => (n < 1 ? 'poniżej roku' : nPl(n, 'rok', 'lata', 'lat')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Dokładnie, rok lub szacunkowo: 15.5.1880 · ok. 1880 · przed 1900 · 1880–1885',
+        firstGenderHint: 'Płeć pomoże podpowiedzieć partnera i nazwisko po ślubie.',
         genderChangeNote: (name: string, n: number) => `${name || 'Osoba'} ma ${n === 1 ? 'partnera' : `partnerów (${n})`}: wraz z płcią zmienią się też nazwy relacji (mąż ↔ żona, ojciec ↔ matka).`,
         deletePerson: 'Usuń osobę…',
         // Live summaries shown next to each section header

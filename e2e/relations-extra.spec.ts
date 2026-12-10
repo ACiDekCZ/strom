@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, card, cardAction, addRelation, fillPerson } from './helpers.js';
+import { openApp, createFirstPerson, card, cardAction, addRelation, fillPerson, pickGender } from './helpers.js';
 
 function realPersonCount(page: Page): Promise<number> {
     return page.evaluate(() =>
@@ -23,7 +23,7 @@ test('adding a sibling via the context menu renders the new card', async ({ page
     await expect(modal).toBeVisible();
     await modal.locator('#rel-firstname').fill('Anna');
     await modal.locator('#rel-lastname').fill('Novak');
-    await modal.locator('#rel-gender').selectOption('female');
+    await pickGender(modal, 'female');
     await modal.locator('#rel-submit-btn').click();
     await expect(modal).toBeHidden();
 

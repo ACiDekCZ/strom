@@ -33,6 +33,7 @@ import {
 import { GENDERS, isGender, LAST_FOCUSED } from '../model-values.js';
 import { coupleEventLabel, newestLifeEvent } from '../events.js';
 import { strings, getCurrentLanguage } from '../strings.js';
+import { armGenderGuess, flushGenderGuess, PERSON_GENDER_IDS } from './gender-guess.js';
 import { storyFactText } from '../story-sources.js';
 import { isLivingPerson, inferBirthUpperBounds } from '../privacy.js';
 import { dataUrlByteSize } from '../photo.js';
@@ -229,6 +230,11 @@ export const personModalMethods = uiModule({
             deceased: false, photo: '', details: this.personDetailsSnapshot(),
         };
 
+        // A new person entered by hand: the sex is guessed from the given name (spec 178 §2);
+        // the first person of an empty tree says what the sex is good for.
+        armGenderGuess(PERSON_GENDER_IDS, true);
+        const firstHint = document.getElementById('pm-first-gender-hint');
+        if (firstHint) firstHint.dataset.armed = treeHasNoPerson() ? '1' : '';
         // Setup gender change listener for dynamic labels
         this.setupGenderChangeListener();
         // Setup date input styling
@@ -350,6 +356,7 @@ export const personModalMethods = uiModule({
             // A woman with a union has the married surname at hand (and maybe its suggestion).
             this.refreshMarriedSurname();
             this.updateGenderChangeNote();
+            this.updateFirstGenderHint();
         };
 
         genderSelect.onchange = updateLastnameLabel;
@@ -371,6 +378,14 @@ export const personModalMethods = uiModule({
             && (value === 'male' || value === 'female') && (person.gender === 'male' || person.gender === 'female');
         note.textContent = flipped ? strings.personModal.genderChangeNote(shownNameOrEmpty(person!), partners) : '';
         note.hidden = !flipped;
+    },
+
+    /** The first person of an empty tree while the sex is not Male or Female: what the sex is good for (spec 178 §2). */
+    updateFirstGenderHint(): void {
+        const hint = document.getElementById('pm-first-gender-hint');
+        if (!hint) return;
+        const value = (document.getElementById('input-gender') as HTMLSelectElement | null)?.value;
+        hint.hidden = !(hint.dataset.armed === '1' && value !== 'male' && value !== 'female');
     },
 
     /**
@@ -395,6 +410,7 @@ export const personModalMethods = uiModule({
             seg.querySelectorAll('.segment-btn').forEach((b) => {
                 const btn = b as HTMLButtonElement;
                 btn.classList.toggle('active', btn.dataset.gender === sel.value);
+                btn.setAttribute('aria-pressed', String(btn.dataset.gender === sel.value));
                 btn.disabled = sel.disabled;
             });
         }
@@ -1094,6 +1110,10 @@ export const personModalMethods = uiModule({
         };
 
         // Setup gender change listener for dynamic labels
+        // A saved person's sex is never guessed (spec 178 §2).
+        armGenderGuess(PERSON_GENDER_IDS, false);
+        const firstHintEdit = document.getElementById('pm-first-gender-hint');
+        if (firstHintEdit) firstHintEdit.dataset.armed = '';
         this.setupGenderChangeListener();
         // Setup date input styling
         this.setupDateInputs();
@@ -2159,6 +2179,8 @@ export const personModalMethods = uiModule({
     savePerson(): void {
         // The tree is being replaced (a load of the research's version): the edit waits, the dialog stays (§2.6).
         if (TreeEditLock.refuse()) return;
+        // A sex still to be guessed from a name typed just now is guessed before the save.
+        if (this.currentId === null) flushGenderGuess(PERSON_GENDER_IDS);
         const firstNameInput = document.getElementById('input-firstname') as HTMLInputElement;
         const lastNameInput = document.getElementById('input-lastname') as HTMLInputElement;
         const genderSelect = document.getElementById('input-gender') as HTMLSelectElement;
@@ -2587,3 +2609,9 @@ export const personModalMethods = uiModule({
         modal.classList.add('active');
     },
 });
+
+/** An empty tree: no person in it yet (stops at the first one, no pass over a big tree). */
+function treeHasNoPerson(): boolean {
+    for (const _ in DataManager.getData().persons) return false;
+    return true;
+}

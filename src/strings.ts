@@ -5841,6 +5841,8 @@ const stringsEN = {
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Exact, year or estimate: 15 May 1880 · about 1880 · before 1900 · 1880–1885',
         /** Male ↔ female of a person with partners (UX review 1210, O4). */
+        /** Editor of the first person of an empty tree, sex Unknown (spec 178 §2). */
+        firstGenderHint: 'The sex helps suggest a partner and a married surname.',
         genderChangeNote: (name: string, n: number) => `${name || 'The person'} has ${n === 1 ? 'a partner' : `${n} partners`}: the relationships change their names with the sex too (husband ↔ wife, father ↔ mother).`,
         deletePerson: 'Delete person…',
         // Live summaries shown next to each section header
@@ -6118,7 +6120,11 @@ const stringsEN = {
         male: 'Male',
         female: 'Female',
         /** A sex the records do not give (GEDCOM SEX U). */
-        unknown: 'Unknown'
+        unknown: 'Unknown',
+        /** Beside the segment: the sex was preset from the given name typed (spec 178 §2). */
+        guessed: 'guessed from the given name',
+        /** Beside the segment: the given name says no sex (either sex, or not in the list). */
+        notGuessed: "can't tell from the given name"
     },
 
     // Partnership status
@@ -20896,6 +20902,7 @@ const stringsCZ: StringsType = {
         kinAge: (n: number) => (n < 1 ? 'do 1 roku' : nCs(n, 'rok', 'roky', 'let')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Přesně, rok, nebo odhad: 15. 5. 1880 · kolem 1880 · před 1900 · 1880–1885',
+        firstGenderHint: 'Pohlaví pomůže doplnit partnera a příjmení po sňatku.',
         genderChangeNote: (name: string, n: number) => `${name || 'Osoba'} má ${n === 1 ? 'partnera' : `partnery (${n})`}: s pohlavím se změní i označení vztahů (manžel ↔ manželka, otec ↔ matka).`,
         deletePerson: 'Smazat osobu…',
         // Live summaries shown next to each section header
@@ -21164,7 +21171,9 @@ const stringsCZ: StringsType = {
     gender: {
         male: 'Muž',
         female: 'Žena',
-        unknown: 'Neznámé'
+        unknown: 'Neznámé',
+        guessed: 'odhadnuto podle jména',
+        notGuessed: 'podle jména nejde odhadnout'
     },
 
     // Partnership status
@@ -35613,6 +35622,7 @@ const stringsDE: StringsType = {
         kinAge: (n: number) => (n < 1 ? 'unter 1 Jahr' : nDe(n, 'Jahr', 'Jahre')),
         kinTwin: (year: number, age?: string) => `(*\u00a0${year}${age ? `, ${age}` : ''})`,
         dateHint: 'Genau, Jahr oder Schätzung: 15.5.1880 · um 1880 · vor 1900 · 1880–1885',
+        firstGenderHint: 'Das Geschlecht hilft, Partner und Ehenamen vorzuschlagen.',
         genderChangeNote: (name: string, n: number) => `${name || 'Die Person'} hat ${n === 1 ? 'einen Partner' : `${n} Partner`}: Mit dem Geschlecht ändern sich auch die Bezeichnungen der Beziehungen (Ehemann ↔ Ehefrau, Vater ↔ Mutter).`,
         deletePerson: 'Person löschen…',
         sumParents: 'Eltern',
@@ -35876,7 +35886,9 @@ const stringsDE: StringsType = {
     gender: {
         male: 'Männlich',
         female: 'Weiblich',
-        unknown: 'Unbekannt'
+        unknown: 'Unbekannt',
+        guessed: 'nach dem Vornamen geschätzt',
+        notGuessed: 'aus dem Vornamen nicht erkennbar'
     },
 
     // Partnership status

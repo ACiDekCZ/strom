@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { card, cardAction, openApp } from './helpers.js';
+import { card, cardAction, openApp, pickGender } from './helpers.js';
 
 /**
  * Polish UI smoke: a browser in Polish gets the Polish UI by itself
@@ -63,7 +63,7 @@ async function buildPolishFamily(page: Page): Promise<void> {
         await expect(rel).toBeVisible();
         await rel.locator('#rel-firstname').fill(first);
         await rel.locator('#rel-lastname').fill('Zaremba');
-        await rel.locator('#rel-gender').selectOption(gender);
+        await pickGender(rel, gender);
         await rel.locator('#rel-submit-btn').click();
         await expect(rel).toBeHidden();
     }

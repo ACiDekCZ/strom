@@ -397,6 +397,15 @@ export async function focusViaSearch(page: Page, firstName: string): Promise<voi
 }
 
 /**
+ * Choose Male / Female / Unknown on the sex segment of a dialog (Add …, the
+ * person editor): a click, as a user does (spec 178 §2). The hidden select
+ * behind the segment keeps the value for reading.
+ */
+export async function pickGender(scope: Locator, gender: 'male' | 'female' | 'unknown'): Promise<void> {
+    await scope.locator(`.gender-segment .segment-btn[data-gender="${gender}"]`).click();
+}
+
+/**
  * Add a related person (parent/partner/child/sibling) via the relation modal.
  * Without `gender`: a parent or partner keeps the dialog's choice (the other
  * parent's / partner's opposite), a child or sibling is male (the dialog
@@ -416,7 +425,7 @@ export async function addRelation(
     await modal.locator('#rel-firstname').fill(firstName);
     await modal.locator('#rel-lastname').fill(lastName);
     const sex = gender ?? (action === 'child' || action === 'sibling' ? 'male' : undefined);
-    if (sex) await modal.locator('#rel-gender').selectOption(sex);
+    if (sex) await pickGender(modal, sex);
     await modal.locator('#rel-submit-btn').click();
     await expect(modal).toBeHidden();
 }

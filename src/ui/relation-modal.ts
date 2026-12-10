@@ -50,6 +50,7 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { viewLinkChildOf } from '../view-links.js';
 import { dialogScopeSource } from './search-scope-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { armGenderGuess, flushGenderGuess, RELATION_GENDER_IDS } from './gender-guess.js';
 export const relationModalMethods = uiModule({
     // ---- RELATION MODAL ----
     addRelation(personId: PersonId, relationType: RelationType, gender?: Gender): void {
@@ -199,7 +200,13 @@ export const relationModalMethods = uiModule({
         (document.getElementById('rel-firstname') as HTMLInputElement).value = '';
         (document.getElementById('rel-lastname') as HTMLInputElement).value = '';
 
-        genderSelect.value = this.newRelativeGender(this.relationContext);
+        // The sex the relation gives (a parent or partner opposite the other) stays; else it is
+        // guessed from the given name as it is typed (spec 178 §2).
+        const presetGender = this.newRelativeGender(this.relationContext);
+        genderSelect.value = presetGender;
+        armGenderGuess(RELATION_GENDER_IDS, presetGender === 'unknown');
+        genderSelect.onchange = () => this.syncRelGenderSegment();
+        this.syncRelGenderSegment();
 
         // Reset date and place fields
         (document.getElementById('rel-birthdate') as HTMLInputElement).value = '';
@@ -279,6 +286,24 @@ export const relationModalMethods = uiModule({
         // Enter as Tab through the form, as in the person dialog: the last visible field adds.
         this.setupEnterAsTab('relation-modal', ['rel-firstname', 'rel-lastname', 'rel-gender', 'rel-birthdate', 'rel-birthplace',
             'rel-deathdate', 'rel-deathplace'], () => this.saveRelation());
+    },
+
+    /** A click on the Male / Female / Unknown segment of Add …: the user's own choice (no more guessing). */
+    setRelGenderFromSegment(gender: Gender): void {
+        const sel = document.getElementById('rel-gender') as HTMLSelectElement | null;
+        if (!sel) return;
+        sel.value = gender;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+
+    /** The segment of Add … shows the hidden select's value. */
+    syncRelGenderSegment(): void {
+        const sel = document.getElementById('rel-gender') as HTMLSelectElement | null;
+        document.querySelectorAll<HTMLButtonElement>('#rel-gender-segment .segment-btn').forEach(btn => {
+            const on = btn.dataset.gender === sel?.value;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', String(on));
+        });
     },
 
     /**
@@ -435,7 +460,8 @@ export const relationModalMethods = uiModule({
                 this.showLinkRefused();
                 return;
             }
-            // Create new person
+            // Create new person (a sex still to be guessed from the name typed just now is guessed first)
+            flushGenderGuess(RELATION_GENDER_IDS);
             const firstName = (document.getElementById('rel-firstname') as HTMLInputElement)?.value.trim() || '';
             const lastName = (document.getElementById('rel-lastname') as HTMLInputElement)?.value.trim() || '';
             const genderValue = (document.getElementById('rel-gender') as HTMLSelectElement)?.value;

@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { card, cardAction, openApp } from './helpers.js';
+import { card, cardAction, openApp, pickGender } from './helpers.js';
 import { fakeBridge, poll, openResearchMenu, researchGed, HEAD, UUID, BRIDGE, dropFile, block } from './research-bridge.js';
 
 /**
@@ -62,7 +62,7 @@ async function buildGermanFamily(page: Page): Promise<void> {
         await expect(rel).toBeVisible();
         await rel.locator('#rel-firstname').fill(first);
         await rel.locator('#rel-lastname').fill('Müller');
-        if (gender === 'female') await rel.locator('#rel-gender').selectOption('female');
+        if (gender === 'female') await pickGender(rel, 'female');
         await rel.locator('#rel-submit-btn').click();
         await expect(rel).toBeHidden();
     }

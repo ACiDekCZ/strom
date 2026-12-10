@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, addRelation, card, focusViaSearch, cardAction, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, card, focusViaSearch, cardAction, mergeCreateNewTree, chooseExportPrivacy, pickGender } from './helpers.js';
 
 /**
  * A child with one known parent, made either way in the app: "Add child"
@@ -67,7 +67,7 @@ test.describe('a child with one known parent', () => {
         await also.locator('label', { hasText: 'Kari' }).locator('input').check();
         await modal.locator('#rel-firstname').fill('Marta');
         await modal.locator('#rel-lastname').fill('Berg');
-        await modal.locator('#rel-gender').selectOption('female');
+        await pickGender(modal, 'female');
         await modal.locator('#rel-submit-btn').click();
         await expect(modal).toBeHidden();
         expect(await parentsOf(page, 'Ida')).toEqual(['Marta', 'Ole']);
