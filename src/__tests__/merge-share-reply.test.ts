@@ -224,7 +224,7 @@ describe('C8: the sender\'s changes of a protected living person are named, not 
         expect(group?.count).toBe(1);
         expect(group?.lines).toEqual([expect.objectContaining({
             key: 'h:radim', name: 'Radim Klenovec', on: false, can: false, living: true,
-            text: 'protected living person, the sender’s changes: Birth place, Notes',
+            text: 'protected living person, changed in the reply: Birth place, Notes',
         })]);
     });
 });

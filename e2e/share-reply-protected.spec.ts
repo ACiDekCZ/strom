@@ -209,7 +209,7 @@ async function expectHeldBackInStep5(wizard: Locator) {
     await wizard.locator('[data-toggle="notTaken"]').click();
     const row = wizard.locator('.merge-s5-row[data-key="h:radim"]');
     await expect(row.locator('.merge-s5-name')).toHaveText('Radim Klenovec');
-    await expect(row.locator('.merge-s5-text')).toHaveText('protected living person, the sender’s changes: Birth place, Notes');
+    await expect(row.locator('.merge-s5-text')).toHaveText('protected living person, changed in the reply: Birth place, Notes');
     await expect(row.locator('input')).not.toBeChecked();
 }
 
