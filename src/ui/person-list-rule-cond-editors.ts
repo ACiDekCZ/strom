@@ -459,7 +459,7 @@ export function rulePersonText(ctx: RuleEditorCtx, id: PersonId, stored: string)
     if (!id) return { text: t.pick.choose, missing: true, gone: false };
     const p = ctx.index.data.persons[id];
     if (!p || p.isPlaceholder) return { text: stored || '?', missing: false, gone: true };
-    const years = cardYears(p);
+    const years = cardYears(p, false, 'signs');
     return { text: years ? `${shownName(p)} · ${years}` : shownName(p), missing: false, gone: false };
 }
 

@@ -365,9 +365,10 @@ export class UIClass {
         question: string;
         /** The contact's e-mails as typed (comma-separated). */
         emails: string;
-        /** Quick-entry event fields (occupation note / residence place). */
+        /** Quick-entry event fields (occupation note / residence place / denomination note). */
         occupation: string;
         residence: string;
+        religion: string;
         /** The narrative fields, as typed. */
         storyTitle: string;
         storyText: string;

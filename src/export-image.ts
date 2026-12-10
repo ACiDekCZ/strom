@@ -12,10 +12,10 @@ import {
 } from './types.js';
 import { DEFAULT_LAYOUT_CONFIG, personCardHeight, NORMAL_PHOTO_BOX, NORMAL_PHOTO_ABOVE_BOX, NORMAL_PHOTO_ABOVE_PAD } from './layout-config.js';
 import { LayoutResult } from './layout/pipeline/types.js';
-import { displayYear } from './dates.js';
 import { personInitials } from './initials.js';
 import { parentRelKind, parentRelDash, connectionDash } from './parent-rel-style.js';
-import type { CardLine, CardLineStyle, CardValueLines } from './card-fields.js';
+import type { CardLine, CardLineStyle, CardValueLines, CardYearForm } from './card-fields.js';
+import { cardYear } from './card-fields.js';
 import type { CardStatusClass } from './reliability.js';
 import type { StoryMark } from './card-signals.js';
 import {
@@ -1118,15 +1118,19 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
 
             const fullName = shownName(person, '?');
             // Meta row: life-year range + place; the range carries the deceased cue.
-            const birthY = displayYear(person.birthDate);
-            const deathY = displayYear(person.deathDate);
+            // An estimate in words as on the screen's card (spec 178 §17), its short words
+            // ("kol. 1855 – př. 1919") when the row is too narrow for them at the smallest size.
             const isDeceasedP = !!options.deceasedSet?.has(personId);
-            let metaYears = '';
-            if (deathY) metaYears = `${birthY || '?'} – ${deathY}`;
-            else if (birthY) metaYears = isDeceasedP ? `${birthY} †` : `* ${birthY}`;
-            else if (isDeceasedP) metaYears = '†';
+            const yearsOf = (form: CardYearForm): string => {
+                const birthY = cardYear(person.birthDate, form);
+                const deathY = cardYear(person.deathDate, form);
+                if (deathY) return `${birthY || '?'} – ${deathY}`;
+                if (birthY) return isDeceasedP ? `${birthY} †` : `* ${birthY}`;
+                return isDeceasedP ? '†' : '';
+            };
             const metaPlace = person.birthPlace?.trim() || '';
-            const meta = [metaYears, metaPlace].filter(Boolean).join(' · ');
+            const metaOf = (form: CardYearForm): string => [yearsOf(form), metaPlace].filter(Boolean).join(' · ');
+            const meta = estWidth(metaOf('words'), 9, false) <= metaW ? metaOf('words') : metaOf('short');
             const parts = shownNameParts(person, '?');
             const birthText = parts.birthNote ? fitBirthRow(parts.birthNote, contentW, t => estWidth(t, 11, false)) : '';
             // The name on the screen's rows (renderer.ts fitCardNames, src/card-width.ts
@@ -1179,6 +1183,7 @@ export function buildTreeSvg(data: StromData, result: PosterLayout, options: Pos
                     out.push(`<text class="card-birth" x="${cx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="11" fill="${COLORS.textFaint}">${escapeXml(birthText)}</text>`);
                     y += smallRow;
                 }
+                const metaYears = estWidth(yearsOf('words'), 10.5, false) <= metaW ? yearsOf('words') : yearsOf('short');
                 if (metaYears) out.push(fittedText(metaYears, metaX, y, metaW, [10.5], false, COLORS.textLight));
             }
         }

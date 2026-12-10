@@ -21,7 +21,7 @@ describe('card life years with a range of years', () => {
     });
     it('single years keep the spaced dash', () => {
         expect(cardYears(person('1841', '1922'))).toBe('1841 – 1922');
-        expect(cardYears(person('<1930', '1990'))).toBe('<1930 – 1990');
+        expect(cardYears(person('<1930', '1990'))).toBe('before 1930 – 1990');
         expect(cardLifeYears('1872–1875', '', true)).toBe('1872–1875 †');
         expect(cardLifeYears('1958', '')).toBe('* 1958');
     });

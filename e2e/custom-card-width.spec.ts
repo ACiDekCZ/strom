@@ -36,7 +36,7 @@ const MEDIUM_PLACE = 'Horní Lhota u Bystřice pod Hostýnem';
 const LONG_PLACE = 'Nové Město na Moravě, okres Žďár nad Sázavou, Kraj Vysočina, Česká republika';
 /**
  * Longer still: more than three rows in the place column beside the view's
- * short dates (an estimate is "~1880", spec 166 C18, so the date column is narrow).
+ * short dates (an estimate of a year is "c. 1880", spec 178 §17, so the date column is narrow).
  */
 const LONGER_PLACE = `${LONG_PLACE}, Evropská unie, střední Evropa`;
 
@@ -208,10 +208,10 @@ test.describe('the custom card width', () => {
         expect(anna[0]).toMatchObject({ date: '1890', place: LONG_PLACE, placeCut: true, dateCut: false });
         // The shortened place is said in full in a native tooltip (U02); whole places carry none.
         expect(anna[0].placeTitle).toBe(LONG_PLACE);
-        // ">1919" (an estimate short, spec 166 C18) sets the date column; "1862" and "1890" leave it alone.
+        // "after 1919" (an estimate in words, spec 178 §17) sets the date column; "1862" and "1890" leave it alone.
         const marie = await lineCells(page, 'Marie');
         const jan = await lineCells(page, 'Jan');
-        expect(marie[1]).toMatchObject({ date: '>1919', dateCut: false, place: 'Brno', placeCut: false, placeTitle: null });
+        expect(marie[1]).toMatchObject({ date: 'after 1919', dateCut: false, place: 'Brno', placeCut: false, placeTitle: null });
         expect([...jan, ...marie, ...anna.slice(1)].every(c => !c.placeClipped && c.placeTitle === null)).toBe(true);
         const xs = [...jan, ...marie, ...anna].map(c => c.placeX);
         expect(new Set(xs).size).toBe(1);
@@ -774,9 +774,9 @@ test.describe('the date column cap and the digits (N15)', () => {
     for (const fullDate of [true, false]) {
         test(`${fullDate ? 'whole dates' : 'years'}: an ordinary date with wide digits stays on one row with its place in cs, en and de; a range of whole dates stays long`, async ({ page }) => {
             await setupGed(page, gedWideDigits(), 'Jan', 1440, { fullDate, height: 'content' });
-            for (const [lang, word] of [['cs', 'kolem'], ['en', 'about'], ['de', 'um']] as const) {
-                // An estimate of a year: in words with whole dates, short "~1755" with years (spec 166 C18).
-                const about = fullDate ? `${word} ` : '~';
+            for (const [lang, word, yearWord] of [['cs', 'kolem', 'kolem'], ['en', 'about', 'c.'], ['de', 'um', 'um']] as const) {
+                // An estimate of a year in words: "about 1755" with whole dates, en "c. 1755" with years (spec 178 §17).
+                const about = `${fullDate ? word : yearWord} `;
                 await page.evaluate(l => window.Strom.UI.setLanguage(l), lang);
                 await expect.poll(() => viewLines(page).then(ls => ls.some(l => l.date?.text.startsWith(about)))).toBe(true);
                 await expect.poll(() => cardBoxesMatchLayout(page)).toBe(true);

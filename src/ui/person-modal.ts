@@ -31,7 +31,7 @@ import {
     PortraitSource
 } from '../types.js';
 import { GENDERS, isGender, LAST_FOCUSED } from '../model-values.js';
-import { coupleEventLabel, newestLifeEvent } from '../events.js';
+import { coupleEventLabel, eventValueOffer, newestLifeEvent, sortLifeEvents } from '../events.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { armGenderGuess, flushGenderGuess, PERSON_GENDER_IDS } from './gender-guess.js';
 import { storyFactText } from '../story-sources.js';
@@ -92,6 +92,9 @@ import {
 import { guardEdit } from './browse-mode-ui.js';
 import { selectionPersonIds } from '../view-selection.js';
 import { selectionIndex } from './view-selection-ui.js';
+
+/** The event types the person form edits by a field of its own (occupation, residence, denomination). */
+type QuickEventType = 'occupation' | 'residence' | 'religion';
 
 /**
  * Delete person sits in the footer, except on a phone (T24): there the footer
@@ -204,6 +207,7 @@ export const personModalMethods = uiModule({
         if (occupationClear) { occupationClear.value = ''; occupationClear.readOnly = false; }
         const residenceClear = document.getElementById('input-residence') as HTMLInputElement | null;
         if (residenceClear) { residenceClear.value = ''; residenceClear.readOnly = false; }
+        this.fillReligionField(null);
         // Not saved yet: no event to open.
         const residenceMoreNew = document.getElementById('residence-more');
         if (residenceMoreNew) residenceMoreNew.hidden = true;
@@ -226,7 +230,7 @@ export const personModalMethods = uiModule({
             firstName: '', lastName: '', gender: 'unknown',
             birthDate: '', birthPlace: '', deathDate: '', deathPlace: '', notes: '',
             nameVariants: '', refn: '', question: '', emails: '',
-            occupation: '', residence: '',
+            occupation: '', residence: '', religion: '',
             storyTitle: '', storyText: '',
             deceased: false, photo: '', details: this.personDetailsSnapshot(),
         };
@@ -286,7 +290,7 @@ export const personModalMethods = uiModule({
     setPersonFormReadOnly(readOnly: boolean): void {
         for (const id of ['input-firstname', 'input-lastname', 'input-birthdate', 'input-birthplace',
             'input-deathdate', 'input-deathplace', 'input-notes', 'input-name-variants', 'input-refn',
-            'input-question', 'input-emails', 'input-occupation', 'input-residence', 'input-story-title', 'input-story',
+            'input-question', 'input-emails', 'input-occupation', 'input-residence', 'input-religion', 'input-story-title', 'input-story',
             ...PERSON_DETAIL_FIELDS.map(([inputId]) => inputId)]) {
             const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
             if (el) el.readOnly = readOnly;
@@ -1057,6 +1061,7 @@ export const personModalMethods = uiModule({
         }
         const residenceMore = document.getElementById('residence-more');
         if (residenceMore) residenceMore.hidden = DataManager.isPersonLocked(person.id);
+        this.fillReligionField(person);
 
         // "Deceased" checkbox reflects the current (heuristic or explicit) status.
         const deceasedInput = document.getElementById('input-is-deceased') as HTMLInputElement;
@@ -1096,6 +1101,7 @@ export const personModalMethods = uiModule({
             emails: (document.getElementById('input-emails') as HTMLInputElement | null)?.value || '',
             occupation: occupationInput?.value || '',
             residence: residenceInput?.value || '',
+            religion: (document.getElementById('input-religion') as HTMLInputElement | null)?.value || '',
             ...this.storySnapshot(),
             deceased: deceasedInput?.checked ?? false,
             photo: person.photo || '',
@@ -1870,11 +1876,45 @@ export const personModalMethods = uiModule({
     /**
      * The newest event of the type whose given field is filled — the same one
      * the detailed card density shows, so the form edits what the user sees.
+     * The denomination is the first one (spec 178 §17): the others stand in
+     * the events, the field says how many.
      */
-    latestQuickEvent(person: Person, type: 'occupation' | 'residence', field: 'note' | 'place'): LifeEvent | null {
+    latestQuickEvent(person: Person, type: QuickEventType, field: 'note' | 'place'): LifeEvent | null {
         const hits = (person.events ?? []).filter(e => e.type === type && e[field]?.trim());
+        if (type === 'religion') return sortLifeEvents(hits)[0] ?? null;
         // The newest DATED one — an undated entry is not "the latest" (review).
         return newestLifeEvent(hits);
+    },
+
+    /**
+     * The denomination field (spec 178 §17): the first religion event's value,
+     * under it "and {n} more in the events" when the person has more of them.
+     * The offer (the tree's values, then the common ones) is filled on the
+     * field's first focus, not on every open.
+     */
+    fillReligionField(person: Person | null): void {
+        const input = document.getElementById('input-religion') as HTMLInputElement | null;
+        if (!input) return;
+        const shown = person ? this.latestQuickEvent(person, 'religion', 'note') : null;
+        input.value = shown?.note?.trim() ?? '';
+        const all = (person?.events ?? []).filter(e => e.type === 'religion').length;
+        const more = all - (shown ? 1 : 0);
+        const hint = document.getElementById('religion-more');
+        if (hint) {
+            hint.hidden = more <= 0;
+            hint.textContent = more > 0 ? strings.personModal.religionMore(more) : '';
+        }
+        const list = document.getElementById('religion-datalist');
+        if (list) list.replaceChildren();
+        if (!input.dataset.offerWired) {
+            input.dataset.offerWired = '1';
+            input.addEventListener('focus', () => {
+                const box = document.getElementById('religion-datalist');
+                if (!box || box.childElementCount > 0) return;
+                box.replaceChildren(...eventValueOffer(DataManager.getData(), 'religion', strings.events.religionCommon)
+                    .map(value => Object.assign(document.createElement('option'), { value })));
+            });
+        }
     },
 
     /**
@@ -1887,6 +1927,14 @@ export const personModalMethods = uiModule({
         const person = DataManager.getPerson(this.currentId);
         if (!person) return;
         const snap = this.personModalSnapshot;
+        const religionInput = document.getElementById('input-religion') as HTMLInputElement | null;
+        if (religionInput) {
+            const typed = religionInput.value;
+            this.fillReligionField(person);
+            // Typed into: its text wins on Save; untouched: it follows the events.
+            if (typed !== snap.religion) religionInput.value = typed;
+            else snap.religion = religionInput.value;
+        }
         const occupationInput = document.getElementById('input-occupation') as HTMLInputElement | null;
         if (occupationInput && occupationInput.value === snap.occupation) {
             const value = this.latestQuickEvent(person, 'occupation', 'note')?.note?.trim() || '';
@@ -1906,7 +1954,7 @@ export const personModalMethods = uiModule({
      * update the newest one, or remove it when the field was emptied. Other
      * events of the type (an occupation history) are left alone.
      */
-    syncQuickEvent(personId: PersonId, type: 'occupation' | 'residence', field: 'note' | 'place', value: string): void {
+    syncQuickEvent(personId: PersonId, type: QuickEventType, field: 'note' | 'place', value: string): void {
         const person = DataManager.getPerson(personId);
         if (!person) return;
         const latest = this.latestQuickEvent(person, type, field);
@@ -2200,6 +2248,7 @@ export const personModalMethods = uiModule({
         const emails = emailsFromInput((document.getElementById('input-emails') as HTMLInputElement | null)?.value ?? '');
         const occupation = (document.getElementById('input-occupation') as HTMLInputElement | null)?.value.trim() || '';
         const residence = (document.getElementById('input-residence') as HTMLInputElement | null)?.value.trim() || '';
+        const religion = (document.getElementById('input-religion') as HTMLInputElement | null)?.value.trim() || '';
         // Explicit alive/deceased override; a death date already implies deceased.
         // The box opens showing the HEURISTIC status, so only a real toggle is
         // an explicit statement — writing it on every save froze a guess
@@ -2279,6 +2328,9 @@ export const personModalMethods = uiModule({
                 if (!snapshot || residence !== snapshot.residence.trim()) {
                     this.syncQuickEvent(id, 'residence', 'place', residence);
                 }
+                if (!snapshot || religion !== snapshot.religion.trim()) {
+                    this.syncQuickEvent(id, 'religion', 'note', religion);
+                }
             }));
         } else {
             // Create new — create + details + quick events are ONE undo step.
@@ -2316,6 +2368,7 @@ export const personModalMethods = uiModule({
                 // Register-style quick entry: "Jan Novák, blacksmith of Lipany".
                 if (occupation) DataManager.addLifeEvent(created.id, { type: 'occupation', note: occupation });
                 if (residence) DataManager.addLifeEvent(created.id, { type: 'residence', place: residence });
+                if (religion) DataManager.addLifeEvent(created.id, { type: 'religion', note: religion });
                 return created;
             });
             // A person added from the toolbar has no relatives yet — the form
@@ -2470,6 +2523,7 @@ export const personModalMethods = uiModule({
         const emails = (document.getElementById('input-emails') as HTMLInputElement | null)?.value || '';
         const occupation = (document.getElementById('input-occupation') as HTMLInputElement | null)?.value || '';
         const residence = (document.getElementById('input-residence') as HTMLInputElement | null)?.value || '';
+        const religion = (document.getElementById('input-religion') as HTMLInputElement | null)?.value || '';
         const nameVariants = (document.getElementById('input-name-variants') as HTMLInputElement | null)?.value || '';
         const deceased = (document.getElementById('input-is-deceased') as HTMLInputElement | null)?.checked ?? false;
         const story = this.storySnapshot();
@@ -2478,7 +2532,7 @@ export const personModalMethods = uiModule({
             || birthDate !== s.birthDate || birthPlace !== s.birthPlace
             || deathDate !== s.deathDate || deathPlace !== s.deathPlace
             || notes !== s.notes || refn !== s.refn || question !== s.question || emails !== s.emails
-            || occupation !== s.occupation || residence !== s.residence
+            || occupation !== s.occupation || residence !== s.residence || religion !== s.religion
             || nameVariants !== s.nameVariants || deceased !== s.deceased || photoChanged(this.photoModel, s.photo)
             || story.storyTitle !== s.storyTitle || story.storyText !== s.storyText
             || this.personDetailsSnapshot() !== s.details

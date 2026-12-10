@@ -149,6 +149,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         stackLabel: (parts: string[]) => parts.join(', '),
         stackWaiting: (n: number) => `Czeka ${n}`,
         stackMenuLabel: (name: string) => `${name}: co czeka`,
+        dateWords: { about: 'ok.', before: 'przed', after: 'po', aboutShort: 'ok.', beforeShort: 'przed', afterShort: 'po' },
         tipClickChoose: 'Kliknięcie: wybór, co otworzyć',
         tipClickStory: 'Kliknięcie: otwórz opowieść',
         tipClickCross: 'Kliknięcie: przejdź do drzewa',

@@ -88,8 +88,8 @@ describe('customCardMetrics', () => {
         };
         const data: StromData = { persons: { [p.id]: p }, partnerships: {} as StromData['partnerships'] };
         const lines = cardLines(p, data, normalizeCardFields(DEFAULT_CARD_FIELDS));
-        expect(lines).toEqual([expect.objectContaining({ date: '>1919', rest: 'Brno', text: '>1919 Brno' })]);
-        expect(customCardMetrics([{ name: 'Marie Vlková', avatar: true, lines }], measure).dateColumn).toBe(30);
+        expect(lines).toEqual([expect.objectContaining({ date: 'after 1919', rest: 'Brno', text: 'after 1919 Brno' })]);
+        expect(customCardMetrics([{ name: 'Marie Vlková', avatar: true, lines }], measure).dateColumn).toBe(60);
     });
 });
 
@@ -541,9 +541,8 @@ describe('a long date does not widen the date column (U02)', () => {
     const texts = (r: { rows: { text: string; tail?: string }[] }) => r.rows.map(x => x.text + (x.tail ?? ''));
 
     it('the ordinary dates of each language and date setting: the real days and months, no leading zero (N25)', () => {
-        // Years only: an estimate short as every year shows it (spec 166 C18), the same in each language.
-        const kinds = ['~1888', '<1888', '>1888', '1888–1888', '1888'];
-        expect(cardDateReferences(false)).toEqual(kinds);
+        // Years only: an estimate in the language's words (spec 178 §17).
+        expect(cardDateReferences(false)).toEqual(['kolem 1888', 'před 1888', 'po 1888', '1888–1888', '1888']);
         const cs = cardDateReferences(true);
         // The 366 days of 1888 + 12 months and years + the 5 kinds; each one a date, no raw text.
         expect(cs).toHaveLength(366 + 12 + 5);
@@ -551,10 +550,10 @@ describe('a long date does not widen the date column (U02)', () => {
         expect(cs).toEqual(expect.arrayContaining(['1. 1. 1888', '28. 12. 1888', '31. 12. 1888', '12/1888', 'kolem 1888', 'před 1888', 'po 1888', '1888–1888', '1888']));
         expect(cs.some(d => /\b0\d/.test(d))).toBe(false);
         setLanguage('en');
-        expect(cardDateReferences(false)).toEqual(kinds);
+        expect(cardDateReferences(false)).toEqual(['c. 1888', 'before 1888', 'after 1888', '1888–1888', '1888']);
         expect(cardDateReferences(true)).toEqual(expect.arrayContaining(['1 Jan 1888', '28 Dec 1888', '31 Dec 1888', 'Dec 1888', 'about 1888']));
         setLanguage('de');
-        expect(cardDateReferences(false)).toEqual(kinds);
+        expect(cardDateReferences(false)).toEqual(['um 1888', 'vor 1888', 'nach 1888', '1888–1888', '1888']);
         expect(cardDateReferences(true)).toEqual(expect.arrayContaining(['1.1.1888', '28.12.1888', '31.12.1888', 'um 1888']));
     });
 
@@ -643,7 +642,7 @@ describe('a long date does not widen the date column (U02)', () => {
             expect(customCardDateCap(cardDateReferences(true), uneven), lang).toBe(expected[lang]);
         }
         setLanguage('cs');
-        expect(customCardDateCap(cardDateReferences(false), uneven)).toBe(62);   // "0000–0000": years only, estimates short (spec 166 C18)
+        expect(customCardDateCap(cardDateReferences(false), uneven)).toBe(64);   // "kolem 0000": years only, estimates in words (spec 178 §17)
         expect(customCardDateCap([], uneven)).toBe(Infinity);
         // "po 1. 1. 1811" (cs 68px), "c. 1 Jan 1811" (en 70), "um 1.1.1811" (de 56), "vor …" (de 62): under the cap
         // (in English above the view's ordinary "20 Oct 1800", 67), still long by their kind; the column stays the ordinary date's.
@@ -667,14 +666,15 @@ describe('a long date does not widen the date column (U02)', () => {
         }
     });
 
-    it('the limit per language and date setting: cs 72 / 54, en 66 / 54, de 60 / 54 (6px a character)', () => {
+    it('the limit per language and date setting: cs 72 / 60, en 66 / 66, de 60 / 54 (6px a character)', () => {
         const all = (full: boolean) => [{ name: 'A', avatar: true, lines: [
             ...cardDateReferences(full).map(d => line(d, 'Brno')), line('x'.repeat(30), 'Brno'),
         ] }];
         const column = (full: boolean) => customCardMetrics(all(full), measure, 320, 0, 'marks', cardDateReferences(full)).dateColumn;
-        expect([column(true), column(false)]).toEqual([72, 54]);
+        // Years only, the widest is an estimate in words: "kolem 1888", "before 1888", "nach 1888" (spec 178 §17).
+        expect([column(true), column(false)]).toEqual([72, 60]);
         setLanguage('en');
-        expect([column(true), column(false)]).toEqual([66, 54]);
+        expect([column(true), column(false)]).toEqual([66, 66]);
         setLanguage('de');
         expect([column(true), column(false)]).toEqual([60, 54]);
         // Years only, a range of whole dates is a range of years: an ordinary date.

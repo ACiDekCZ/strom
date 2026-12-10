@@ -57,10 +57,10 @@ test('add-relation birth date is a flex-date: "~1930" saves, renders and round-t
     await modal.locator('#rel-submit-btn').click();
     await expect(modal).toBeHidden();
 
-    // Renders on the card meta ("* ~1930").
+    // Renders on the card meta in words ("* c. 1930", spec 178 §17).
     const petr = card(page, 'Petr');
     await expect(petr).toBeVisible();
-    await expect(petr.locator('.birth-date')).toContainText('~1930');
+    await expect(petr.locator('.birth-date')).toContainText('c. 1930');
 
     // Round-trips: the person modal shows the same flex value on edit.
     await cardAction(page, 'Petr', 'edit');

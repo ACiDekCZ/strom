@@ -1,7 +1,8 @@
 /**
  * One form of a date and one rule of a name across the outputs (spec 166
  * C18, C19, C20, B-N10, C23). An estimated date is short "~1880" wherever a
- * year stands for it (cards, fan, book, family pages, gift cover, pickers)
+ * year stands for it (fan, book, family pages, gift cover, pickers; the card
+ * says it in words since spec 178 §17: "kolem 1880")
  * and long in formatFlexDate's words wherever a date is written out (person
  * page, family pages, fan labels, the timeline's reader text, by gender).
  * The shown name — married surname, primary name, titles — is the one rule
@@ -84,9 +85,10 @@ afterEach(() => {
 });
 
 describe('C18: an estimate is short where a year stands, long where a date is written', () => {
-    it('short "~1880" on the cards, the fan and every year shown', () => {
-        expect(cardDate(JOSEF.birthDate, false)).toBe('~1880');
-        expect(cardYears(JOSEF)).toBe('~1880 – <1940');
+    it('short "~1880" on the fan and every year shown, in words on the cards (spec 178 §17)', () => {
+        expect(cardDate(JOSEF.birthDate, false)).toBe('kolem 1880');
+        expect(cardYears(JOSEF)).toBe('kolem 1880 – před 1940');
+        expect(cardYears(JOSEF, false, 'signs')).toBe('~1880 – <1940');
         expect(fanYears(JOSEF)).toBe('~1880–<1940');
         expect(shownYear('<1798')).toBe('<1798');
         expect(shownYear('nonsense')).toBe('');
@@ -94,7 +96,7 @@ describe('C18: an estimate is short where a year stands, long where a date is wr
         expect(lifeYears('1801..1803', '1870')).toBe('1801–1803 – 1870');
         expect(lifeYears('~1880')).toBe('* ~1880');
         setLanguage('en');
-        expect(cardDate(JOSEF.birthDate, false)).toBe('~1880');
+        expect(cardDate(JOSEF.birthDate, false)).toBe('c. 1880');
     });
 
     it('long in the words of the output language: person page, fan label, the full-date card', () => {

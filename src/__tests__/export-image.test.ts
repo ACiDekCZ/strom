@@ -71,11 +71,11 @@ describe('buildTreeSvg', () => {
         expect(svg).toContain('#a1706e'); // female ring
     });
 
-    it('renders the full name and birth year via displayYear', () => {
+    it('renders the full name and the birth year as the card says it', () => {
         const data = makeData(person('a', { firstName: 'Jan', lastName: 'Novák', birthDate: '~1880-06' }));
         const svg = buildTreeSvg(data, layout({ a: { x: 0, y: 0 } }));
         expect(svg).toContain('>Jan Novák<');   // full name on one row
-        expect(svg).toContain('~1880');          // meta: "* ~1880" (qualifier kept, month dropped)
+        expect(svg).toContain('>* c. 1880<');    // meta: the estimate in words, month dropped (spec 178 §17)
     });
 
     it('escapes XML special characters in names', () => {

@@ -1176,6 +1176,20 @@ const stringsEN = {
         /** Offered under the denomination after the tree's own values. */
         religionCommon: ['Roman Catholic', 'Lutheran', 'Reformed', 'Greek Catholic', 'Orthodox', 'Jewish'],
         valueOffer: 'Values used in the tree and common ones',
+        /**
+         * Words that find a type in the type list besides its name (spec 178 §17); the list
+         * shows the word that matched, muted. Every language's words find it in any language.
+         */
+        keywords: {
+            religion: ['religion', 'faith', 'denomination', 'church'],
+            occupation: ['job', 'profession', 'trade', 'work'],
+            residence: ['address', 'home', 'dwelling'],
+            military: ['army', 'soldier'],
+            education: ['school', 'studies'],
+            burial: ['funeral', 'grave', 'cemetery'],
+        },
+        typeSearch: 'Event type search',
+        typeSearchNone: 'No event type matches',
         participants: 'Godparents & witnesses',
         addParticipant: '+ Add',
         participantName: 'Name as written',
@@ -5866,7 +5880,11 @@ const stringsEN = {
         residenceField: 'Residence ("of Voss")',
         /** Under the residence field: opens the residence event (its house and date). */
         residenceMore: '+ address, since when',
-        originHint: 'Stored as occupation and residence events; the trade shows on the card in the detailed density.',
+        /** The denomination beside the residence: one religion event (spec 178 §17). */
+        religionField: 'Religion',
+        /** Under it, when the person has more religion events than the one the field edits. */
+        religionMore: (n: number) => `and ${n} more in the events`,
+        originHint: 'Stored as occupation, residence and religion events; the trade shows on the card in the detailed density.',
         sectionRelations: 'Relationships',
         sectionDeathEvents: 'Death and other events',
         sectionSources: 'Sources and attachments',
@@ -6145,6 +6163,11 @@ const stringsEN = {
         stackLabel: (parts: string[]) => parts.join(', '),
         stackWaiting: (n: number) => `${n} waiting`,
         stackMenuLabel: (name: string) => `${name}: what waits`,
+        /**
+         * An estimated year on a card in words, as the history says it (spec 178 §17): "c. 1957",
+         * "before 1930", "after 1919"; the short forms where the row is too narrow for them.
+         */
+        dateWords: { about: 'c.', before: 'before', after: 'after', aboutShort: 'c.', beforeShort: 'bef.', afterShort: 'aft.' },
         tipClickChoose: 'Click: choose what to open',
         tipClickStory: 'Click: open the story',
         tipClickCross: 'Click: go to the tree',
@@ -16497,6 +16520,16 @@ const stringsCZ: StringsType = {
         religionHint: 'Jen samo vyznání — „římskokatolické“, „evangelické augsburského vyznání“. Přestup je samostatná událost, patří tam, kde k němu došlo.',
         religionCommon: ['římskokatolické', 'evangelické a. v.', 'evangelické h. v.', 'řeckokatolické', 'pravoslavné', 'židovské'],
         valueOffer: 'Hodnoty použité ve stromu a běžné',
+        keywords: {
+            religion: ['náboženství', 'víra', 'církev', 'konfese'],
+            occupation: ['zaměstnání', 'profese', 'řemeslo', 'práce'],
+            residence: ['adresa', 'bydlení', 'domov'],
+            military: ['armáda', 'voják'],
+            education: ['škola', 'studium'],
+            burial: ['hrob', 'hřbitov', 'pohřbení'],
+        },
+        typeSearch: 'Hledání typu události',
+        typeSearchNone: 'Žádný typ události neodpovídá',
         participants: 'Kmotři a svědci',
         addParticipant: '+ Přidat',
         participantName: 'Jméno, jak je zapsáno',
@@ -21031,7 +21064,9 @@ const stringsCZ: StringsType = {
         occupationField: 'Povolání / řemeslo',
         residenceField: 'Bydliště („z Lipan“)',
         residenceMore: '+ dům, od kdy',
-        originHint: 'Uloží se jako události povolání a bydliště; řemeslo je vidět na kartě v podrobné hustotě.',
+        religionField: 'Vyznání',
+        religionMore: (n: number) => `a ${n} ${plural('cs', n, 'další', 'další', 'dalších')} v událostech`,
+        originHint: 'Uloží se jako události povolání, bydliště a vyznání; řemeslo je vidět na kartě v podrobné hustotě.',
         sectionRelations: 'Vztahy',
         sectionDeathEvents: 'Úmrtí a další události',
         sectionSources: 'Prameny a přílohy',
@@ -21294,6 +21329,7 @@ const stringsCZ: StringsType = {
         stackLabel: (parts: string[]) => parts.join(', '),
         stackWaiting: (n: number) => `Čeká ${n}`,
         stackMenuLabel: (name: string) => `${name}: co čeká`,
+        dateWords: { about: 'kolem', before: 'před', after: 'po', aboutShort: 'kol.', beforeShort: 'př.', afterShort: 'po' },
         tipClickChoose: 'Klik: vybrat, co otevřít',
         tipClickStory: 'Klik: otevřít vyprávění',
         tipClickCross: 'Klik: přejít do stromu',
@@ -31321,6 +31357,16 @@ const stringsDE: StringsType = {
         religionHint: 'Nur die Konfession selbst — „römisch-katholisch“, „evangelisch A.B.“. Ein Übertritt ist ein eigenes Ereignis; er wird dort eingetragen, wo er stattfand.',
         religionCommon: ['römisch-katholisch', 'evangelisch A.B.', 'evangelisch H.B.', 'griechisch-katholisch', 'orthodox', 'jüdisch'],
         valueOffer: 'Im Stammbaum verwendete und übliche Werte',
+        keywords: {
+            religion: ['Religion', 'Glaube', 'Kirche', 'Bekenntnis'],
+            occupation: ['Arbeit', 'Stelle', 'Handwerk', 'Gewerbe'],
+            residence: ['Adresse', 'Wohnung', 'wohnhaft'],
+            military: ['Armee', 'Soldat'],
+            education: ['Schule', 'Studium'],
+            burial: ['Grab', 'Friedhof', 'Beerdigung'],
+        },
+        typeSearch: 'Suche nach dem Ereignistyp',
+        typeSearchNone: 'Kein Ereignistyp passt',
         participants: 'Paten & Zeugen',
         addParticipant: '+ Hinzufügen',
         participantName: 'Name wie geschrieben',
@@ -35844,7 +35890,9 @@ const stringsDE: StringsType = {
         occupationField: 'Beruf / Handwerk',
         residenceField: 'Wohnort („aus Voss“)',
         residenceMore: '+ Adresse, seit wann',
-        originHint: 'Wird als Ereignisse Beruf und Wohnort gespeichert; der Beruf erscheint auf der Karte in der detaillierten Dichte.',
+        religionField: 'Konfession',
+        religionMore: (n: number) => `und ${n} weitere in den Ereignissen`,
+        originHint: 'Wird als Ereignisse Beruf, Wohnort und Konfession gespeichert; der Beruf erscheint auf der Karte in der detaillierten Dichte.',
         sectionRelations: 'Beziehungen',
         sectionDeathEvents: 'Tod und weitere Ereignisse',
         sectionSources: 'Quellen und Anhänge',
@@ -36104,6 +36152,7 @@ const stringsDE: StringsType = {
         stackLabel: (parts: string[]) => parts.join(', '),
         stackWaiting: (n: number) => `${n} wartend`,
         stackMenuLabel: (name: string) => `${name}: was wartet`,
+        dateWords: { about: 'um', before: 'vor', after: 'nach', aboutShort: 'um', beforeShort: 'v.', afterShort: 'n.' },
         tipClickChoose: 'Klick: auswählen, was sich öffnet',
         tipClickStory: 'Klick: Erzählung öffnen',
         tipClickCross: 'Klick: zum Baum wechseln',

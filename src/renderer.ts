@@ -30,7 +30,7 @@ import * as CrossTree from './cross-tree.js';
 import { ViewMode, ResearchEdgeMode, ResearchEdgeHypo, CardPhotoSize, CardPhotoShape } from './types.js';
 import { NORMAL_PHOTO_BOX } from './layout-config.js';
 import { STANDALONE_VIEWS } from './model-values.js';
-import { cardLines, CardLine, cardLineHtml, cardYears, cardLifeYears, CardLineStyle, cardDateReferences, cardAge, formatAge, isFieldCardDensity } from './card-fields.js';
+import { cardLines, CardLine, cardLineHtml, cardYears, cardYear, cardYearsCuts, cardLifeYears, CardLineStyle, cardDateReferences, cardAge, formatAge, isFieldCardDensity } from './card-fields.js';
 import {
     CustomCardMetrics, CardLineRows, CardHead, customCardMetrics, customCardRows, customCardViewHeight, customCardSpouseLineY,
     measureCardTexts, cardFontsPending, CARD_HEAD_HEIGHT, CARD_EDGE_PILL_ROOM, CARD_STATUS_MARK_ROOM,
@@ -5680,7 +5680,8 @@ class TreeRendererClass {
             const fullTitle = shownNameFull(person, '?');
 
             // Birth year for the card meta row (the year range replaces the dagger).
-            const birthYear = person.birthDate ? displayYear(person.birthDate) : '';
+            // An estimate in words (spec 178 §17): "kolem 1855 – před 1919".
+            const birthYear = person.birthDate ? cardYear(person.birthDate) : '';
 
             const partnerships = DataManager.getPartnerships(id);
 
@@ -5812,7 +5813,7 @@ class TreeRendererClass {
             // Meta row (row 2): life-year range. The year range carries the
             // "deceased" cue (the † dagger is gone from the name row): a dead
             // person reads "1902 – 1968", a living one "* 1958".
-            const deathYear = person.deathDate ? displayYear(person.deathDate) : '';
+            const deathYear = person.deathDate ? cardYear(person.deathDate) : '';
             let metaYears = '';
             const presumedDead = !person.isPlaceholder && presumedDeceased.has(id);
             if (deathYear || birthYear) metaYears = cardLifeYears(birthYear, deathYear, presumedDead);
@@ -5820,8 +5821,13 @@ class TreeRendererClass {
             const metaPlace = person.birthPlace?.trim() ?? '';
             // Normal cards pack "years · place" onto one ellipsized meta row.
             const metaText = [metaYears, metaPlace].filter(Boolean).join(' · ');
-            // The years with their ranges short, for a row too narrow for them whole (fitCardMetaYears).
-            const metaYearsShort = shortYearRanges(metaYears);
+            // The years with their ranges and the words of an estimate short, for a row too narrow
+            // for them whole (fitCardMetaYears): "kol. 1855 – př. 1919"; an estimate's row always
+            // has it, as it may still be cut by whole dates ("kol. 1855 – …").
+            const estimated = birthYear !== cardYear(person.birthDate, 'signs') || deathYear !== cardYear(person.deathDate, 'signs');
+            const metaYearsShort = estimated && metaYears !== '†'
+                ? shortYearRanges(cardLifeYears(cardYear(person.birthDate, 'short'), cardYear(person.deathDate, 'short'), presumedDead))
+                : shortYearRanges(metaYears);
 
             // Person status: the story's fold in the card's bottom-right corner, in
             // every density (decoration; the tooltip and aria-label say it).
@@ -5893,7 +5899,7 @@ class TreeRendererClass {
                 ${avatarHtml}
                 <div class="card-body">
                     ${nameHtml}${birthHtml}
-                    ${density !== 'compact' && metaText ? `<div class="birth-date" data-years="${this.escapeHtml(metaYears)}"${metaYearsShort !== metaYears ? ` data-years-short="${this.escapeHtml(metaYearsShort)}"` : ''}><span class="meta-text">${this.escapeHtml(metaText)}</span></div>` : ''}
+                    ${density !== 'compact' && metaText ? `<div class="birth-date" data-years="${this.escapeHtml(metaYears)}"${metaYearsShort !== metaYears || estimated ? ` data-years-short="${this.escapeHtml(metaYearsShort)}"` : ''}><span class="meta-text">${this.escapeHtml(metaText)}</span></div>` : ''}
                 </div>
             `;
             // The lock, the status mark, the fold and the corner dot: on every card type, the custom one too (N34).
@@ -6611,6 +6617,24 @@ class TreeRendererClass {
             return !showsWhole({ ...row, text }, row.short.length);
         });
         for (const { metaText, short } of yearsOnly) metaText.textContent = short;
+        // Not even the short years alone (a narrow card, two estimates): cut by whole dates,
+        // never in the middle of a word (spec 178 §17): "kol. 1855 – …". Each step a write
+        // and a read for the rows still too wide; the last cut stays (its ellipsis then CSS's).
+        const fitsAlone = (row: Row): boolean => {
+            const text = row.metaText.firstChild;
+            return text instanceof Text && showsWhole({ ...row, text }, text.data.length);
+        };
+        let cutting = rows
+            .filter(row => (row.metaText.textContent ?? '') === row.short && !fitsAlone(row))
+            .map(row => ({ row, cuts: cardYearsCuts(row.short) }))
+            .filter(c => c.cuts.length > 0);
+        for (let step = 0; cutting.length > 0; step++) {
+            for (const { row, cuts } of cutting) {
+                if (row.meta.dataset.full === undefined) row.meta.dataset.full = row.metaText.textContent ?? '';
+                row.metaText.textContent = cuts[step];
+            }
+            cutting = cutting.filter(({ row, cuts }) => step + 1 < cuts.length && !fitsAlone(row));
+        }
     }
 
     /**

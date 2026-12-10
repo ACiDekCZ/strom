@@ -883,7 +883,7 @@ export const personListNewMethods = uiModule({
             case 'ancestors':
             case 'descendants': {
                 const p = personOf(st.personId);
-                const years = p ? cardYears(p) : '';
+                const years = p ? cardYears(p, false, 'signs') : '';
                 const text = p ? (years ? `${shownName(p)} · ${years}` : shownName(p)) : n.choosePerson;
                 const person = `<button type="button" class="pln-ctl pln-person" data-act="person" data-key="ctl-person" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`${n.person}: ${text}`)}">`
                     + `<span class="pln-ctl-t">${esc(text)}</span><span class="pln-caret" aria-hidden="true">▾</span></button>`;

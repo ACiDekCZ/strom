@@ -5570,6 +5570,26 @@
         .sw-menu-label { overflow-wrap: anywhere; }
         .sw-menu-hint { font-size: 12.5px; color: var(--text-light); line-height: 1.35; overflow-wrap: anywhere; }
         .sw-menu-sep { height: 1px; background: var(--divider); margin: 4px 6px; }
+        /* The event type list with a search (spec 178 §17, src/ui/event-type-search-ui.ts): the field on top,
+           the rows under it scrolling; a type found by a word of its own shows the word, muted, on the right. */
+        .sw-menu.event-type-menu { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+        .event-type-menu .ets-search { flex: none; padding: 8px; border-bottom: 1px solid var(--divider); }
+        .event-type-menu .ets-input { width: 100%; box-sizing: border-box; }
+        .event-type-menu .ets-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px; }
+        .ets-row {
+            display: flex; align-items: baseline; gap: 12px; min-height: 36px; box-sizing: border-box;
+            padding: 7px 10px; border-radius: var(--r-sm); font-size: 14px; color: var(--text); cursor: pointer;
+        }
+        .ets-row.is-active { background: var(--hover-bg); }
+        .ets-row[aria-disabled="true"] { color: var(--text-faint); cursor: default; }
+        @media (hover: hover) { .ets-row:not([aria-disabled="true"]):hover { background: var(--hover-bg); } }
+        .ets-label { min-width: 0; overflow-wrap: anywhere; }
+        .ets-kw { margin-left: auto; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-light); }
+        .ets-group { padding: 8px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); }
+        .ets-none { padding: 8px 10px; font-size: 13px; color: var(--text-light); }
+        /* Under the denomination: how many more religion events the person has (spec 178 §17). */
+        .religion-more[hidden] { display: none; }
+        .religion-more { margin-top: 4px; }
         .sw-delete-btn { display: inline-flex; align-items: center; gap: 4px; }
         .sw-delete-btn[hidden] { display: none; }
         .sw-caret { font-size: 11px; }
@@ -41490,6 +41510,13 @@
                             <label for="input-residence" data-i18n="personModal.residenceField"></label>
                             <input type="text" id="input-residence" autocapitalize="words" autocomplete="off" list="places-datalist">
                             <button type="button" class="detail-more residence-more" id="residence-more" hidden data-i18n="personModal.residenceMore" onclick="window.Strom.UI.openResidenceEvent()"></button>
+                        </div>
+                        <!-- The denomination: one religion event (the first), the tree's and the common values offered (spec 178 §17). -->
+                        <div class="form-group">
+                            <label for="input-religion" data-i18n="personModal.religionField"></label>
+                            <input type="text" id="input-religion" autocomplete="off" autocapitalize="off" enterkeyhint="next" list="religion-datalist" aria-describedby="religion-more">
+                            <datalist id="religion-datalist"></datalist>
+                            <div class="pm-date-hint religion-more" id="religion-more" hidden></div>
                         </div>
                     </div>
                     <div class="pm-date-hint" data-i18n="personModal.originHint"></div>

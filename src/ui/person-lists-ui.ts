@@ -588,7 +588,7 @@ export const personListsMethods = uiModule({
                 ? `<button type="button" class="pl-dots pl-person-dots${narrow ? '' : ' pl-person-dots--quiet'}${open ? ' is-open' : ''}" data-act="person-menu" data-key="pdots-${esc(id)}" aria-label="${esc(`${t.actions}: ${name}`)}" aria-haspopup="menu" aria-expanded="${open}"${manual && !narrow ? ' tabindex="-1"' : ''}>${DOTS}</button>` : '';
             const focus = manual ? ` tabindex="${id === tabPid ? 0 : -1}" data-key="p-${esc(id)}"` : '';
             return `<div class="pl-person${isDone ? ' is-done' : ''}" role="listitem" data-pid="${esc(id)}"${focus}>${handle}<span class="pl-num">${pos.get(id) ?? i + 1}</span>${box}`
-                + `<span class="pl-pname" title="${esc(name)}">${esc(name)}</span><span class="pl-years">${esc(cardYears(p))}</span>`
+                + `<span class="pl-pname" title="${esc(name)}">${esc(name)}</span><span class="pl-years">${esc(cardYears(p, false, 'signs'))}</span>`
                 + `<span class="pl-meta${meta.quiet ? ' is-quiet' : ''}" title="${esc(meta.text)}">${esc(meta.text)}</span>${dots}${x}</div>`;
         }).join('');
     },
@@ -761,7 +761,7 @@ export const personListsMethods = uiModule({
         }
         const remove = { label: t.remove, id: 'pl-sheet-remove', icon: '×', run: () => { DataManager.removePersonsFromList(listId, [personId]); } };
         const pos = listPersonIds(DataManager.getLineageIndex(), list).indexOf(personId) + 1;
-        const years = cardYears(p);
+        const years = cardYears(p, false, 'signs');
         this.presentMenuSheet(shownName(p), moves.length ? [{ rows: moves }, { rows: [remove], divider: true }] : [{ rows: [remove] }],
             { subtitle: list.sort === 'manual' && pos > 0 ? [String(pos), years].filter(Boolean).join(' · ') : years || undefined });
     },

@@ -245,7 +245,7 @@ export const personListAddMethods = uiModule({
             ? `<p class="pla-none">${esc(strings.treeOverview.noMatch)}</p>`
             : found.map(p => {
                 const inIt = have.has(p.id);
-                const years = cardYears(p);
+                const years = cardYears(p, false, 'signs');
                 return `<label class="sel-opt pla-row" data-sel-form="row"${inIt ? ' aria-disabled="true"' : ''}>`
                     + `<input type="checkbox" class="pla-check" value="${esc(p.id)}"${inIt ? ' checked disabled' : st.chosen.has(p.id) ? ' checked' : ''}>`
                     + `<span class="pla-name">${esc(shownName(p))}</span>`

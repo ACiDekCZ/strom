@@ -27,6 +27,7 @@ import { shownNameOrEmpty, fitNameHtml } from '../person-name.js';
 import { sharedWith } from '../shared-events.js';
 import { isEmptyResidence } from '../person-contact.js';
 import { dialogScopeSource } from './search-scope-ui.js';
+import { closeEventTypeSearch, wireEventTypeSearch } from './event-type-search-ui.js';
 
 /**
  * The person's events as the list shows them: an empty residence (what an
@@ -533,6 +534,8 @@ export const personEventsMethods = uiModule({
             .join('');
         delete select.dataset.sharedLock;
         select.onchange = () => this.updateEventCustomLabelVisibility();
+        // The list with a search: "náboženství" finds Vyznání (spec 178 §17).
+        wireEventTypeSearch(select);
     },
 
     /** Show the custom-label field only for the 'custom' event type. */
@@ -731,6 +734,7 @@ export const personEventsMethods = uiModule({
         this.coupleEventPartnershipId = null;
         this.eventEditorSnapshot = null;
         this.closeSharedMenus();
+        closeEventTypeSearch();
         if (this.sharedPicker) this.closeSharedPicker();
         this.sharedDraft = null;
         this.resetRecordOwnEditor();

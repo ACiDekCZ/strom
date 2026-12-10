@@ -27,6 +27,7 @@ import {
     COUPLE_EVENT_GROUPS, coupleEventDetails, coupleEventLabel, isCoupleEventType, sortCoupleEvents,
 } from '../events.js';
 import { uiModule } from './module.js';
+import { wireEventTypeSearch } from './event-type-search-ui.js';
 import { DetailKey, refreshDetailGroup, renderAgeCheck, resetDetailGroup, ageBirthDate } from './event-details-ui.js';
 import { shownName } from '../person-name.js';
 
@@ -231,6 +232,7 @@ export const coupleEventsMethods = uiModule({
             select.innerHTML = COUPLE_EVENT_GROUPS.map(g => `<optgroup label="${esc(pe.groups[g.group])}">${
                 g.types.map(t => `<option value="${t}">${esc(pe.types[t])}</option>`).join('')}</optgroup>`).join('');
             select.onchange = () => this.updateCoupleEventType(false);
+            wireEventTypeSearch(select);
         }
         // Each partner named under their field (the age check line carries it).
         const [a, b] = this.couplePartners(partnership);

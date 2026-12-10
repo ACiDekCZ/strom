@@ -349,20 +349,78 @@ export interface CardLine {
 }
 
 /**
- * A date for a card line, in the app's two forms of a date (spec 166 C18):
- * the year as every short place writes it (displayYear: "1855", "~1855",
- * "<1919"), the whole date as the person's card says it (formatFlexDate:
- * "12. 3. 1919", "kolem 1855", "před 12. 3. 1919"); a range with a dash
- * ("1850–1855", "22. 11. 1830–28. 12. 1831").
+ * How a card writes an estimated year (spec 178 §17): in words as the history
+ * says it ("kolem 1957", "před 1930", en "c. 1957"), in the words' short
+ * forms for a row too narrow for them ("kol. 1957", "př. 1930"), or with the
+ * signs of the short places ("~1957", "<1930": the lists).
  */
-export function cardDate(value: string | undefined, full: boolean): string {
+export type CardYearForm = 'words' | 'short' | 'signs';
+
+/** A year with its estimate ('~', '<', '>') in the card's form: "kolem 1957", "kol. 1957", "~1957". */
+export function cardQualifiedYear(qualifier: string, year: number, form: CardYearForm = 'words'): string {
+    if (!qualifier || form === 'signs') return `${qualifier}${year}`;
+    const w = strings.card.dateWords;
+    const word = qualifier === '~' ? (form === 'short' ? w.aboutShort : w.about)
+        : qualifier === '<' ? (form === 'short' ? w.beforeShort : w.before)
+        : qualifier === '>' ? (form === 'short' ? w.afterShort : w.after) : '';
+    return word ? `${word} ${year}` : `${qualifier}${year}`;
+}
+
+/**
+ * The year of a normal card's row (as displayYear: a range of years says
+ * both, a value that is no date its first part), an estimate in the card's
+ * form: "kolem 1855", "kol. 1855", "~1855".
+ */
+export function cardYear(value: string | undefined, form: CardYearForm = 'words'): string {
+    const d = parseFlexDate(value);
+    if (!d) return value ? value.split('-')[0] : '';
+    if (d.end && d.end.year !== d.year) return `${d.year}–${d.end.year}`;
+    return cardQualifiedYear(d.qualifier, d.year, form);
+}
+
+/**
+ * A date for a card line, in the app's two forms of a date (spec 166 C18):
+ * the year ("1855"; an estimate in words, spec 178 §17: "kolem 1855", "před
+ * 1919", `form` says which), the whole date as the person's card says it
+ * (formatFlexDate: "12. 3. 1919", "kolem 1855", "před 12. 3. 1919"); a range
+ * with a dash ("1850–1855", "22. 11. 1830–28. 12. 1831").
+ */
+export function cardDate(value: string | undefined, full: boolean, form: CardYearForm = 'words'): string {
     const d = parseFlexDate(value);
     if (!d) return value?.trim() ?? '';
     const core = (x: { year: number; month?: number; day?: number }): string =>
         full ? formatFlexDate(toCanonical({ year: x.year, month: x.month, day: x.day, qualifier: '' })) : String(x.year);
     if (d.end) return `${core(d)}–${core(d.end)}`;
     if (!d.qualifier) return core(d);
-    return full ? formatFlexDate(value) : `${d.qualifier}${d.year}`;
+    return full ? formatFlexDate(value) : cardQualifiedYear(d.qualifier, d.year, form);
+}
+
+/** The marks of a life's years that stand on their own: the dash between the two years, birth, death, an unknown year. */
+const CARD_YEARS_MARKS = new Set(['–', '*', '†', '?']);
+
+/**
+ * A card's years cut by whole dates for a row too narrow even for their
+ * short form (spec 178 §17), the longest first: "kol. 1855 – př. 1919" →
+ * "kol. 1855 – …", "kol. 1855 …". A word of an estimate stays with its year
+ * ("př." is never left without 1919); a cut keeps at least one year.
+ */
+export function cardYearsCuts(years: string): string[] {
+    const units: string[] = [];
+    let words: string[] = [];
+    for (const token of years.split(' ').filter(Boolean)) {
+        if (/\d/.test(token) || CARD_YEARS_MARKS.has(token)) {
+            units.push([...words, token].join(' '));
+            words = [];
+        } else words.push(token);
+    }
+    if (words.length) units.push(words.join(' '));
+    const out: string[] = [];
+    for (let k = units.length - 1; k >= 1; k--) {
+        const head = units.slice(0, k);
+        if (!head.some(u => /\d/.test(u))) break;
+        out.push(`${head.join(' ')} …`);
+    }
+    return out;
 }
 
 /**
@@ -410,14 +468,14 @@ export function cardDateReferences(full: boolean): string[] {
 
 /**
  * The life years under the name (the option "Years under the name"), as the
- * detailed card says them: "1841 – 1922", estimates short ("~1855 –
- * >1919"), "* 1958" for the living, "1841 †" for one presumed dead
- * without a death date; '' without any year (no such row); a range as
- * cardLifeYears says it.
+ * detailed card says them: "1841 – 1922", estimates in words ("kolem 1855 –
+ * po 1919", spec 178 §17; `form` 'signs' for the lists: "~1855 – >1919"),
+ * "* 1958" for the living, "1841 †" for one presumed dead without a death
+ * date; '' without any year (no such row); a range as cardLifeYears says it.
  */
-export function cardYears(person: Person, presumedDead = false): string {
+export function cardYears(person: Person, presumedDead = false, form: CardYearForm = 'words'): string {
     if (person.isPlaceholder) return '';
-    return cardLifeYears(cardDate(person.birthDate, false), cardDate(person.deathDate, false), presumedDead);
+    return cardLifeYears(cardDate(person.birthDate, false, form), cardDate(person.deathDate, false, form), presumedDead);
 }
 
 /**
