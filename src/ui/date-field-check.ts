@@ -251,6 +251,8 @@ function ensureInstalled(): void {
     document.addEventListener('focusin', e => {
         if (isDateField(e.target)) keepAboveKeyboard(e.target);
     });
+    // A test's stub document may come without a window.
+    if (typeof window === 'undefined') return;
     window.visualViewport?.addEventListener('resize', () => {
         const active = document.activeElement;
         if (isDateField(active)) keepAboveKeyboard(active);
