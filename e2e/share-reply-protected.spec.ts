@@ -366,3 +366,68 @@ test('179: the whole file in full names the protected house in step 5, the write
     await mergeDone(wizard);
     await expect.poll(() => treeAfter(page)).toEqual({ house: 'Na Vršku', vilem: VILEM });
 });
+
+/**
+ * Spec 179 §5 (K2.1): the relative corrects Bohuslav's birth date and adds a
+ * note to Otakar (both died: shared whole). The reply window counts what it
+ * brings against the share, Import as a new tree a link under the two
+ * choices; step 1 starts at "Changes from the share" with its counts, on a
+ * phone a)–d) wait behind More options; merged, the fixes are in the tree.
+ */
+test('179: a reply\'s fixes of people already in the tree are merged under scope s)', async ({ page, browser }, testInfo) => {
+    await openApp(page);
+    await seedTree(page, FAMILY, 'Klenovcovi', 'radim');
+    await page.evaluate(() => window.Strom.UI.showShareDialog());
+    const shared = await createShareFile(page, testInfo, 'share-fixes.html');
+
+    const ctx = await browser.newContext();
+    const rel = await ctx.newPage();
+    await openFileAsApp(rel, shared);
+    await rel.locator('#share-welcome-modal').getByRole('button', { name: 'Add what I know' }).click();
+    await expect(rel.locator('#collab-bar')).toBeVisible();
+    await rel.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        DM.updatePerson('bohuslav' as never, { birthDate: '1901-03-12' });
+        DM.updatePerson('otakar' as never, { notes: 'Pracoval na dráze.' });
+    });
+    await waitForPersist(rel, 'Pracoval na dráze.');
+    await rel.locator('#collab-bar .collab-send').click();
+    const whole = await createShareFile(rel, testInfo, 'reply-fixes.html', { privacy: 'full' });
+    await ctx.close();
+
+    await page.locator('#html-input').setInputFiles(whole);
+    const reply = page.locator('#share-reply-modal');
+    await expect(reply).toBeVisible();
+    await expect(page.locator('#share-reply-intro')).toHaveText(/^The file replies to the share “Klenovcovi” \(.+\) and brings changes to 2 people \(date, note\)\.$/);
+    const buttons = reply.locator('.share-welcome-buttons > button');
+    await expect(buttons).toHaveText(['Just look first', 'Review and merge', 'Import as a new tree']);
+    await expect(reply.locator('.share-reply-import')).toHaveClass(/link-button/);
+    await reply.getByRole('button', { name: 'Review and merge' }).click();
+
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await expect(wizard.locator('.merge-s1-scope[data-scope="s"] input')).toBeChecked();
+    await expect(wizard.locator('#merge-s1-share')).toHaveText(/^Against the share of .+ the file brings: fixes to people already in the tree 2 \(date, note\)\.$/);
+    await expect(wizard.locator('.merge-s1-more')).toBeHidden();
+    await expect(wizard.locator('.merge-s1-scope[data-scope="c"]')).toBeVisible();
+
+    // On a phone: the reply's option alone, a)–d) behind More options.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(wizard.locator('.merge-s1-scope[data-scope="s"]')).toBeVisible();
+    for (const s of ['a', 'b', 'c', 'd']) await expect(wizard.locator(`.merge-s1-scope[data-scope="${s}"]`), s).toBeHidden();
+    await expect(wizard.locator('.merge-s1-more')).toBeVisible();
+    await mergeSetScope(page, 'a');
+    await expect(wizard.locator('#merge-s1-share-warn')).toHaveText('The file changes 2 details of people already in the tree; option a) does not take them over.');
+    await mergeSetScope(page, 's');
+    await expect(wizard.locator('#merge-s1-share-warn')).toHaveCount(0);
+    await page.setViewportSize(size);
+
+    await mergeCompare(wizard);
+    await mergeWrite(wizard, 'tree');
+    await mergeDone(wizard);
+    await expect.poll(() => page.evaluate(() => {
+        const persons = window.Strom.DataManager.getData().persons as Record<string, { birthDate?: string; notes?: string }>;
+        return { bohuslav: persons.bohuslav.birthDate, otakar: persons.otakar.notes };
+    })).toEqual({ bohuslav: '1901-03-12', otakar: 'Pracoval na dráze.' });
+});

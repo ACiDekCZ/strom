@@ -528,6 +528,12 @@ export interface Attachment {
     removed?: { at: string; reason?: 'unrelated' | 'duplicate'; places: MediaPlace[] };
     /** When the file came into the tree (ISO); missing = earlier. */
     addedAt?: string;
+    /**
+     * A smaller copy written for a share (spec 179 §4): the size of the
+     * picture it was made from. A merge back never lets it replace the tree's
+     * own file of the same id. An older app ignores it and keeps it.
+     */
+    shrunkFrom?: { w: number; h: number };
 }
 
 /** What a file of the tree is (spec 102): the same words as the research's materials. */

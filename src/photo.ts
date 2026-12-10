@@ -6,7 +6,7 @@
  * of exported data.
  */
 
-import { StromData, PortraitCrop, PortraitSource, Person } from './types.js';
+import { Attachment, StromData, PortraitCrop, PortraitSource, Person } from './types.js';
 import { deleteMedia, personMediaById } from './media.js';
 import { pendingImageOf } from './research-image-refs.js';
 import { dataUrlTextByteSize, dataUrlTextImageSize } from './data-url-size.js';
@@ -576,6 +576,27 @@ export function isPortraitSourceShape(v: unknown): v is PortraitSource {
     if (s.angle !== undefined && !(typeof s.angle === 'number' && Number.isFinite(s.angle) && Math.abs(s.angle) <= PORTRAIT_MAX_ANGLE)) return false;
     if (s.mirror !== undefined && s.mirror !== true) return false;
     return true;
+}
+
+/**
+ * A share's smaller copy of the tree's own file (spec 179 §4): the same id,
+ * marked `shrunkFrom` by the sender, or a picture smaller than the tree's.
+ * Merging it back never replaces the tree's file.
+ */
+export function isShrunkCopy(incoming: Pick<Attachment, 'id' | 'dataUrl' | 'shrunkFrom'>, tree: Pick<Attachment, 'id' | 'dataUrl'> | undefined): boolean {
+    if (!tree || tree.id !== incoming.id) return false;
+    if (incoming.shrunkFrom) return true;
+    if (!incoming.dataUrl || !tree.dataUrl) return false;
+    return isShrunkImage(incoming.dataUrl, tree.dataUrl);
+}
+
+/** A picture smaller than another of the same shape (within 2 %): a smaller copy of it, as a share writes (spec 179 §4). */
+export function isShrunkImage(smaller: string, larger: string): boolean {
+    const a = dataUrlImageSize(smaller);
+    const b = dataUrlImageSize(larger);
+    if (!a || !b || a.w <= 0 || a.h <= 0 || b.h <= 0) return false;
+    if (!(a.w <= b.w && a.h <= b.h && (a.w < b.w || a.h < b.h))) return false;
+    return Math.abs(a.w / a.h - b.w / b.h) <= 0.02 * (b.w / b.h);
 }
 
 /**

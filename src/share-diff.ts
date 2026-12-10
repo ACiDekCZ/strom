@@ -40,6 +40,11 @@ import { collectHouses, houseNamedTitle, houseOfId, houseTitle, type TreeHouse }
 import { protectForOutput } from './output-privacy.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { sameImageSync, sameWithImages } from './image-equal.js';
+import { PERSON_FIELDS, changedSinceShare, fieldText, resolveShareField, treeBacks } from './merge/plan-rules.js';
+import { mergeNoteText } from './merge/notes.js';
+import { isShrunkCopy } from './photo.js';
+import type { HeldBackEntry } from './types.js';
+import { getCurrentLanguage, strings } from './strings.js';
 
 export interface EntityChanges<T> {
     added: T[];
@@ -612,6 +617,12 @@ export interface PacketSummary {
     listCount: number;
     /** The tree's people and houses the sender changed but the share protected: not taken over (1210 C8, spec 179 K5.2; no effect). */
     heldBack: HeldBackSummary[];
+    /**
+     * The details the sender changed that the tree has another value of with
+     * a source or a confirmation (spec 179 §5): Accept keeps the tree's,
+     * Review in detail lets them be chosen.
+     */
+    toDecide: { name: string; field: string; tree: string; theirs: string }[];
     hasEffect: boolean;
 }
 
@@ -657,7 +668,8 @@ function diffPersonFields(before: Person, after: Person): string[] {
  * staying as they are. `base` is the recipient's stored baseline, if any.
  */
 export function summarizeChangePacket(current: StromData, packet: ChangePacket, base?: StromData | null): PacketSummary {
-    const after = applyPacketOntoData(current, packet, base);
+    const kept: KeptByTree[] = [];
+    const after = applyPacketOntoData(current, packet, base, kept);
     const curPersons = current.persons as Record<string, Person>;
     const newPersons: { id: string; name: string }[] = [];
     const modifiedPersons: ModifiedPersonSummary[] = [];
@@ -733,10 +745,15 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
         heldBack.push({ id, kind: 'house', name, changedFieldKeys: ['houseName', 'location', 'fieldOther'].filter(f => fields.has(f)) });
     }
 
+    const toDecide = kept.flatMap(k => {
+        const p = curPersons[k.id];
+        return p ? [{ name: personLabel(p), field: k.field, tree: k.tree, theirs: k.theirs }] : [];
+    });
+
     return {
         newPersons, modifiedPersons, removedPersonCount,
         newPartnershipCount, modifiedPartnershipCount, removedPartnershipCount,
-        sourceChangeCount, mediaCount, placeCount, surnameGroupCount, houseCount, lineageCount, listCount, heldBack, hasEffect,
+        sourceChangeCount, mediaCount, placeCount, surnameGroupCount, houseCount, lineageCount, listCount, heldBack, toDecide, hasEffect,
     };
 }
 
@@ -760,12 +777,14 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
  * conservative: fields the packet holds overwrite, nothing is ever deleted
  * and id lists only grow.
  */
-export function applyPacketOntoData(current: StromData, packet: ChangePacket, base?: StromData | null): StromData {
+export function applyPacketOntoData(current: StromData, packet: ChangePacket, base?: StromData | null, kept?: KeptByTree[]): StromData {
     const out: StromData = structuredClone(current);
     out.persons = applyThreeWay(
         out.persons as Record<string, Person>, packet.persons,
         (base?.persons ?? undefined) as Record<string, Person> | undefined,
     ) as Record<PersonId, Person>;
+    // A detail the tree has a source or a confirmation for stays as the tree has it (spec 179 §5).
+    keepBackedDetails(current, out, packet, kept);
     out.partnerships = applyThreeWay(
         out.partnerships as Record<string, Partnership>, packet.partnerships,
         (base?.partnerships ?? undefined) as Record<string, Partnership> | undefined,
@@ -774,6 +793,14 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
     if (Object.keys(sources).length > 0 || out.sources) out.sources = sources;
     if (packet.media) {
         const media = applyThreeWay(out.media ?? {}, packet.media, base?.media ?? undefined);
+        // A share's smaller copy of the tree's own file never replaces it (spec 179 §4).
+        for (const m of [...packet.media.added, ...packet.media.changed]) {
+            const own = current.media?.[m.id];
+            if (!own || !media[m.id] || !isShrunkCopy(m, own)) continue;
+            const next: Attachment = { ...media[m.id], ...fileOf(own) };
+            delete next.shrunkFrom;
+            media[m.id] = next;
+        }
         out.media = Object.keys(media).length > 0 ? media : undefined;
         if (!out.media) delete out.media;
     }
@@ -817,6 +844,135 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
     // A packet of an older app carries its files on its persons (data v23).
     moveLegacyAttachments(out);
     pruneMedia(out);
+    return out;
+}
+
+/** The file's own content of a record (its picture), as a share's smaller copy must not replace it. */
+function fileOf(a: Attachment): Partial<Attachment> {
+    const out: Partial<Attachment> = { dataUrl: a.dataUrl, sizeBytes: a.sizeBytes, mimeType: a.mimeType };
+    if (a.original) out.original = a.original;
+    if (a.originalOnly) out.originalOnly = a.originalOnly;
+    return out;
+}
+
+/** A detail of a packet kept as the tree has it: the tree's person, the field, both values. */
+export interface KeptByTree { id: PersonId; field: string; tree: string; theirs: string }
+
+/** The details of a person a packet's change of may be kept as the tree has it (those step 4 asks about). */
+const BACKED_FIELDS: ReadonlyArray<keyof Person & string> = [
+    'firstName', 'lastName', 'marriedSurname', 'gender', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace',
+];
+
+/**
+ * "Does not make the tree's detail worse" on Accept (spec 179 §5): a detail
+ * the sender changed to another value than the tree's, where the tree has a
+ * source or a confirmation for its own, is put back as the tree has it, and
+ * listed in `kept` (the preview's "To decide", Accept's toast).
+ */
+function keepBackedDetails(current: StromData, out: StromData, packet: ChangePacket, kept?: KeptByTree[]): void {
+    for (const obj of [...packet.persons.added, ...packet.persons.changed]) {
+        const cur = current.persons[obj.id as PersonId];
+        const res = out.persons[obj.id as PersonId] as unknown as Record<string, unknown> | undefined;
+        if (!cur || !res) continue;
+        for (const field of BACKED_FIELDS) {
+            const was = cur[field];
+            if (typeof was !== 'string' || !was || same(res[field], was) || !treeBacks(cur, field)) continue;
+            const theirs = res[field];
+            res[field] = was;
+            kept?.push({ id: cur.id, field, tree: was, theirs: typeof theirs === 'string' ? theirs : '' });
+        }
+    }
+}
+
+/** A share's date as the counts say it ("3. 12.", "Dec 3"; with the year when not this one), '' when not known. */
+export function shareDateText(ms: number | null | undefined, now: Date = new Date()): string {
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
+    const d = new Date(ms);
+    const lang = getCurrentLanguage();
+    return d.toLocaleDateString(lang, {
+        day: 'numeric', month: lang === 'en' ? 'short' : 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}),
+    });
+}
+
+/** The words of a reply's kinds of detail, in their order ("date, note, photo"). */
+export function shareKindsText(kinds: ReadonlySet<ShareFieldKind>): string {
+    const words = strings.share.replyKind as Record<ShareFieldKind, string>;
+    return SHARE_FIELD_KINDS.filter(k => kinds.has(k)).map(k => words[k]).join(', ');
+}
+
+/** A kind of detail a reply to a share changes (the counts' words, spec 179 §5). */
+export type ShareFieldKind = 'date' | 'note' | 'photo' | 'place' | 'name' | 'other';
+
+const SHARE_FIELD_KIND: Readonly<Record<string, ShareFieldKind>> = {
+    birthDate: 'date', deathDate: 'date',
+    birthPlace: 'place', deathPlace: 'place', birthAddress: 'place', deathAddress: 'place',
+    notes: 'note', photo: 'photo',
+    firstName: 'name', lastName: 'name', marriedSurname: 'name', titleBefore: 'name', titleAfter: 'name',
+};
+
+/** The kinds in the order the counts name them. */
+export const SHARE_FIELD_KINDS: readonly ShareFieldKind[] = ['date', 'place', 'name', 'note', 'photo', 'other'];
+
+/** What a reply to a share brings against the share (spec 179 §5): step 1's and the reply window's counts. */
+export interface ShareReplySummary {
+    /** People neither the share nor the tree has. */
+    newPersons: number;
+    /** People of the tree with a detail the sender changed to another value than the tree's. */
+    changedPersons: number;
+    /** Those details. */
+    changedFields: number;
+    fieldKinds: Set<ShareFieldKind>;
+    /** Of those, the ones that wait to be decided (the tree has a reason for its value, a name, a sex). */
+    toDecide: number;
+    /** Protected people of the tree the sender changed: not taken over. */
+    heldBack: number;
+    /** Protected houses of the tree the sender changed: not taken over. */
+    heldHouses: number;
+}
+
+/**
+ * What a reply to a share brings against the share (`base`), counted by the
+ * people's ids (the reply keeps the share's ids), before any matching: new
+ * people, the details the sender changed that differ from the tree's, what
+ * waits to be decided (resolveShareField), and what the tree does not take
+ * over (`protection`: the share's protected people, the held back entries).
+ */
+export function shareReplySummary(tree: StromData, incoming: StromData, base: StromData,
+    protection: { protectedIds?: Iterable<PersonId>; heldBack?: readonly HeldBackEntry[] } = {}): ShareReplySummary {
+    const out: ShareReplySummary = { newPersons: 0, changedPersons: 0, changedFields: 0, fieldKinds: new Set(), toDecide: 0, heldBack: 0, heldHouses: 0 };
+    const protectedIds = new Set<string>(protection.protectedIds ?? []);
+    for (const p of Object.values(incoming.persons)) {
+        if (!p || p.isPlaceholder) continue;
+        const own = tree.persons[p.id];
+        if (!own) {
+            if (!base.persons[p.id]) out.newPersons++;
+            continue;
+        }
+        if (protectedIds.has(p.id)) continue;
+        const was = base.persons[p.id];
+        let changed = 0;
+        for (const [field] of PERSON_FIELDS) {
+            const after = fieldText(p, field);
+            if (!after || !changedSinceShare(p, was, field)) continue;
+            const before = fieldText(own, field);
+            if (field === 'notes') {
+                if (mergeNoteText(own.notes, p.notes) === own.notes) continue;
+            } else if (field === 'photo') {
+                if (own.photo && sameImageSync(own.photo, p.photo)) continue;
+            } else if (after === before) continue;
+            changed++;
+            out.fieldKinds.add(SHARE_FIELD_KIND[field] ?? 'other');
+            if (before && field !== 'notes' && resolveShareField(own, field, before, after) === 'walk') out.toDecide++;
+        }
+        if (changed) {
+            out.changedPersons++;
+            out.changedFields += changed;
+        }
+    }
+    for (const h of protection.heldBack ?? []) {
+        if (h.kind === 'house') out.heldHouses++;
+        else out.heldBack++;
+    }
     return out;
 }
 

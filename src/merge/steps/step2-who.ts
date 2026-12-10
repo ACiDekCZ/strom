@@ -790,7 +790,7 @@ function footHtml(view: PairView): string {
  */
 export function isCopyOfTarget(ctx: Pick<StepContext, 'counts' | 'choices'>): boolean {
     if (ctx.choices.mode === 'new' || !ctx.counts || !bringsNothingNew(ctx.counts)) return false;
-    return !((ctx.choices.scope === 'c' || ctx.choices.scope === 'd') && ctx.counts.differencesKept > 0);
+    return !((ctx.choices.scope === 'c' || ctx.choices.scope === 'd' || ctx.choices.scope === 's') && ctx.counts.differencesKept > 0);
 }
 
 /** The view stands on `row`: its group, the row chosen, a search that hides it cleared. */

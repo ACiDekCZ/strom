@@ -7318,6 +7318,23 @@ const stringsEN = {
         scopeCDesc: 'Differences are chosen in step 4.',
         scopeD: 'd) Only enrich existing people',
         scopeDDesc: 'No one new is added.',
+        // A reply to a share (spec 179 §5): new people and what the sender changed against the share.
+        scopeS: 'Changes from the share: new people and fixes',
+        scopeSDesc: 'Takes what does not make the tree’s details worse; differing values are decided in step 4.',
+        shareCounts: (d: string, n: number, m: number, kinds: string, k: number, h: number, what: string) => {
+            const parts = [
+                n ? nEn(n, 'new person', 'new people') : '',
+                m ? `fixes to people already in the tree ${m}${kinds ? ` (${kinds})` : ''}` : '',
+                k ? `to decide ${k}` : '',
+                h ? `not taken over ${h}${what ? ` (${what})` : ''}` : '',
+            ].filter(Boolean);
+            return parts.length ? `Against the share of ${d} the file brings: ${parts.join(' · ')}.` : `Against the share of ${d} the file brings nothing new.`;
+        },
+        shareHeldWhat: (persons: number, houses: number) => [persons ? (persons === 1 ? 'a protected living person' : 'protected living people') : '',
+            houses ? (houses === 1 ? 'a house' : 'houses') : ''].filter(Boolean).join(' and '),
+        scopeLoses: (n: number, s: string) => `The file changes ${nEn(n, 'detail', 'details')} of people already in the tree; option ${s}) does not take them over.`,
+        scopeBFills: (n: number) => `The file changes ${nEn(n, 'detail', 'details')} of people already in the tree; option b) takes over only empty details.`,
+        shareRuleNote: 'For a reply to a share the default is “More precise, if not contradicting”: what does not make the tree’s detail worse is taken. A differing detail the tree has a source or confirmation for waits here.',
         exA: (p: string, rel: string) => `${p} stays as is; ${rel} is added.`,
         exB: (p: string, what: string, keep: string) => `${p} gets ${what}; ${keep} stays.`,
         exC: (p: string, a: string, b: string, t: string) => `${p}: ${a}${t ? ` (${t})` : ''} or ${b} (import).`,
@@ -7436,6 +7453,9 @@ const stringsEN = {
         gMedia: 'Photos and files',
         gSkipped: 'Not added',
         gNotTaken: 'Not taken over',
+        gFixes: 'Fixes to people already in the tree',
+        gDecided: 'Decided in step 4',
+        decidedSum: (tree: number, imp: number) => [tree ? `the tree’s ${tree}` : '', imp ? `the file’s ${imp}` : ''].filter(Boolean).join(' · '),
         heldBackLabel: 'protected living people',
         heldBackItem: (fields: string) => `protected living person, changed in the reply: ${fields}`,
         heldHousesLabel: 'protected houses',
@@ -8295,6 +8315,12 @@ const stringsEN = {
         replyTitle: (sender: string) => `${sender} returned the tree`,
         replyIntro: (tree: string) => `This file replies to the shared tree “${tree}”. Merge their additions into it?`,
         replyUnknownPrivacy: 'The original share’s protection is not known (older version); names from initials and shortened dates will not overwrite the tree’s details.',
+        // The reply's counts against the share (spec 179 §5); `name`: whom it was shared with ('' when not known), `d`: its date.
+        replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
+            const brings = [n ? nEn(n, 'new person', 'new people') : '', m ? `changes to ${nEn(m, 'person', 'people')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' and ');
+            return `The file replies to the share “${tree}”${name ? ` with ${name}` : ''} (${d}) and brings ${brings}${k ? `; ${nEn(k, 'detail', 'details')} to decide` : ''}.`;
+        },
+        replyKind: { date: 'date', note: 'note', photo: 'photo', place: 'place', name: 'name', other: 'other details' },
         replyMerge: 'Review and merge',
         replyView: 'Just look first',
         replyImport: 'Import as a new tree',
@@ -8338,6 +8364,11 @@ const stringsEN = {
         andMore: (n: number) => `+${n} more`,
         applied: (added: number, updated: number) => `Applied — ${added} added, ${updated} updated`,
         alreadyApplied: 'These changes are already in the tree — nothing to apply.',
+        // A detail the tree has a source or a confirmation for (spec 179 §5): Accept keeps the tree's.
+        sectionToDecide: (n: number) => `To decide: ${n}`,
+        toDecideNote: 'The tree has another detail with a source. Accept changes keeps it as the tree has it; Review in detail lets it be chosen.',
+        toDecideRow: (field: string, tree: string, theirs: string) => `${field}: the tree ${tree}, the change ${theirs}`,
+        appliedKept: (n: number) => `${nEn(n, 'detail', 'details')} kept as in the tree`,
     },
 
     // View Mode (embedded data)
@@ -22224,6 +22255,22 @@ const stringsCZ: StringsType = {
         scopeCDesc: 'Rozdíly se vyberou v kroku 4.',
         scopeD: 'd) Jen doplnit stávající osoby',
         scopeDDesc: 'Nikdo nový nepřibude.',
+        scopeS: 'Změny ze sdílení: nové osoby a opravy',
+        scopeSDesc: 'Převezme, co nezhorší údaje stromu; rozdílné hodnoty se rozhodnou v kroku 4.',
+        shareCounts: (d: string, n: number, m: number, kinds: string, k: number, h: number, what: string) => {
+            const parts = [
+                n ? nCs(n, 'novou osobu', 'nové osoby', 'nových osob') : '',
+                m ? `opravy u stávajících osob ${m}${kinds ? ` (${kinds})` : ''}` : '',
+                k ? `k rozhodnutí ${k}` : '',
+                h ? `strom nepřevezme ${h}${what ? ` (${what})` : ''}` : '',
+            ].filter(Boolean);
+            return parts.length ? `Proti sdílení ${d} soubor přináší: ${parts.join(' · ')}.` : `Proti sdílení ${d} soubor nepřináší nic nového.`;
+        },
+        shareHeldWhat: (persons: number, houses: number) => [persons ? (persons === 1 ? 'chráněná žijící osoba' : 'chránění žijící') : '',
+            houses ? (houses === 1 ? 'dům' : 'domy') : ''].filter(Boolean).join(' a '),
+        scopeLoses: (n: number, s: string) => `Soubor mění ${nCs(n, 'údaj', 'údaje', 'údajů')} u stávajících osob; volba ${s}) je nepřevezme.`,
+        scopeBFills: (n: number) => `Soubor mění ${nCs(n, 'údaj', 'údaje', 'údajů')} u stávajících osob; volba b) převezme jen prázdné údaje.`,
+        shareRuleNote: 'U odpovědi na sdílení je výchozí „Přesnější, když neodporuje“: převezme se, co nezhorší údaj stromu. Údaj, který má ve stromu pramen nebo potvrzení a liší se, čeká tady.',
         exA: (p: string, rel: string) => `${p} zůstane, jak je; přibude ${rel}.`,
         // Names are not declined reliably: "{p}: …" instead of a dative
         exB: (p: string, what: string, keep: string) => `${p}: přibude ${what}; ${keep} zůstane.`,
@@ -22336,6 +22383,9 @@ const stringsCZ: StringsType = {
         gMedia: 'Fotky a soubory',
         gSkipped: 'Nepřidaní',
         gNotTaken: 'Strom nepřevezme',
+        gFixes: 'Opravy u stávajících osob',
+        gDecided: 'Rozhodnuto v kroku 4',
+        decidedSum: (tree: number, imp: number) => [tree ? `platí strom ${tree}` : '', imp ? `platí soubor ${imp}` : ''].filter(Boolean).join(' · '),
         heldBackLabel: 'chránění žijící',
         heldBackItem: (fields: string) => `chráněná žijící osoba, v odpovědi změněno: ${fields}`,
         heldHousesLabel: 'chráněné domy',
@@ -23187,6 +23237,11 @@ const stringsCZ: StringsType = {
         replyTitle: (sender: string) => `${sender} vrací sdílený strom`,
         replyIntro: (tree: string) => `Tento soubor odpovídá na sdílený strom „${tree}“. Sloučit doplněné údaje?`,
         replyUnknownPrivacy: 'Ochrana původního sdílení není známá (starší verze); jména z iniciál a zkrácená data nepřepíšou údaje stromu.',
+        replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
+            const brings = [n ? nCs(n, 'novou osobu', 'nové osoby', 'nových osob') : '', m ? `změny u ${nCs(m, 'osoby', 'osob', 'osob')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' a ');
+            return `Soubor odpovídá na sdílení „${tree}“${name ? ` s ${name}` : ''} (${d}) a přináší ${brings}${k ? `; ${nCs(k, 'údaj je', 'údaje jsou', 'údajů je')} k rozhodnutí` : ''}.`;
+        },
+        replyKind: { date: 'datum', note: 'poznámka', photo: 'fotka', place: 'místo', name: 'jméno', other: 'jiné údaje' },
         replyMerge: 'Prohlédnout a sloučit',
         replyView: 'Nejdřív se podívat',
         replyImport: 'Importovat jako nový strom',
@@ -23229,6 +23284,10 @@ const stringsCZ: StringsType = {
         andMore: (n: number) => `+${n} ${plural('cs', n, 'další', 'další', 'dalších')}`,
         applied: (added: number, updated: number) => `Přijato — ${added} přidáno, ${updated} upraveno`,
         alreadyApplied: 'Tyto změny už ve stromu jsou — není co přijmout.',
+        sectionToDecide: (n: number) => `K rozhodnutí: ${n}`,
+        toDecideNote: 'Strom má jiný údaj s pramenem. Přijmout změny ho nechá, jak je ve stromu; vybrat jde v Prohlédnout podrobně.',
+        toDecideRow: (field: string, tree: string, theirs: string) => `${field}: strom ${tree}, změna ${theirs}`,
+        appliedKept: (n: number) => `${nCs(n, 'údaj ponechán', 'údaje ponechány', 'údajů ponecháno')} podle stromu`,
     },
 
     // View Mode (embedded data)
@@ -36829,6 +36888,22 @@ const stringsDE: StringsType = {
         scopeCDesc: 'Unterschiede werden in Schritt 4 gewählt.',
         scopeD: 'd) Nur vorhandene Personen ergänzen',
         scopeDDesc: 'Niemand Neues kommt hinzu.',
+        scopeS: 'Änderungen aus der Freigabe: neue Personen und Korrekturen',
+        scopeSDesc: 'Übernimmt, was die Angaben des Stammbaums nicht verschlechtert; abweichende Werte werden in Schritt 4 entschieden.',
+        shareCounts: (d: string, n: number, m: number, kinds: string, k: number, h: number, what: string) => {
+            const parts = [
+                n ? nDe(n, 'neue Person', 'neue Personen') : '',
+                m ? `Korrekturen an vorhandenen Personen ${m}${kinds ? ` (${kinds})` : ''}` : '',
+                k ? `zu entscheiden ${k}` : '',
+                h ? `nicht übernommen ${h}${what ? ` (${what})` : ''}` : '',
+            ].filter(Boolean);
+            return parts.length ? `Gegenüber der Freigabe vom ${d} bringt die Datei: ${parts.join(' · ')}.` : `Gegenüber der Freigabe vom ${d} bringt die Datei nichts Neues.`;
+        },
+        shareHeldWhat: (persons: number, houses: number) => [persons ? (persons === 1 ? 'eine geschützte lebende Person' : 'geschützte lebende Personen') : '',
+            houses ? (houses === 1 ? 'ein Haus' : 'Häuser') : ''].filter(Boolean).join(' und '),
+        scopeLoses: (n: number, s: string) => `Die Datei ändert ${nDe(n, 'Angabe', 'Angaben')} vorhandener Personen; Option ${s}) übernimmt sie nicht.`,
+        scopeBFills: (n: number) => `Die Datei ändert ${nDe(n, 'Angabe', 'Angaben')} vorhandener Personen; Option b) übernimmt nur leere Angaben.`,
+        shareRuleNote: 'Bei einer Antwort auf eine Freigabe gilt standardmäßig „Genauer, wenn nicht widersprüchlich“: Übernommen wird, was die Angabe des Stammbaums nicht verschlechtert. Eine abweichende Angabe, für die der Stammbaum eine Quelle oder Bestätigung hat, wartet hier.',
         exA: (p: string, rel: string) => `${p} bleibt unverändert; ${rel} kommt hinzu.`,
         exB: (p: string, what: string, keep: string) => `Bei ${p} wird ${what} ergänzt; ${keep} bleibt.`,
         exC: (p: string, a: string, b: string, t: string) => `${p}: ${a}${t ? ` (${t})` : ''} oder ${b} (Import).`,
@@ -36938,6 +37013,9 @@ const stringsDE: StringsType = {
         gMedia: 'Fotos und Dateien',
         gSkipped: 'Nicht übernommen',
         gNotTaken: 'Wird nicht übernommen',
+        gFixes: 'Korrekturen an vorhandenen Personen',
+        gDecided: 'In Schritt 4 entschieden',
+        decidedSum: (tree: number, imp: number) => [tree ? `Stammbaum gilt ${tree}` : '', imp ? `Datei gilt ${imp}` : ''].filter(Boolean).join(' · '),
         heldBackLabel: 'geschützte Lebende',
         heldBackItem: (fields: string) => `geschützte lebende Person, in der Antwort geändert: ${fields}`,
         heldHousesLabel: 'geschützte Häuser',
@@ -37774,6 +37852,11 @@ const stringsDE: StringsType = {
         replyTitle: (sender: string) => `${sender} hat den Stammbaum zurückgeschickt`,
         replyIntro: (tree: string) => `Diese Datei antwortet auf den geteilten Stammbaum „${tree}“. Die Ergänzungen einfügen?`,
         replyUnknownPrivacy: 'Der Schutz der ursprünglichen Freigabe ist nicht bekannt (ältere Version); Namen aus Initialen und gekürzte Daten überschreiben die Angaben des Stammbaums nicht.',
+        replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
+            const brings = [n ? nDe(n, 'neue Person', 'neue Personen') : '', m ? `Änderungen an ${nDe(m, 'Person', 'Personen')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' und ');
+            return `Die Datei antwortet auf die Freigabe „${tree}“${name ? ` an ${name}` : ''} (${d}) und bringt ${brings}${k ? `; ${nDe(k, 'Angabe ist', 'Angaben sind')} zu entscheiden` : ''}.`;
+        },
+        replyKind: { date: 'Datum', note: 'Notiz', photo: 'Foto', place: 'Ort', name: 'Name', other: 'weitere Angaben' },
         replyMerge: 'Prüfen und zusammenführen',
         replyView: 'Erst nur ansehen',
         replyImport: 'Als neuen Stammbaum importieren',
@@ -37815,6 +37898,10 @@ const stringsDE: StringsType = {
         andMore: (n: number) => `+${n} weitere`,
         applied: (added: number, updated: number) => `Übernommen — ${added} hinzugefügt, ${updated} aktualisiert`,
         alreadyApplied: 'Diese Änderungen sind bereits im Stammbaum — nichts zu übernehmen.',
+        sectionToDecide: (n: number) => `Zu entscheiden: ${n}`,
+        toDecideNote: 'Der Stammbaum hat eine andere Angabe mit Quelle. „Änderungen übernehmen“ lässt sie, wie sie im Stammbaum ist; auswählen lässt sie sich unter „Im Detail prüfen“.',
+        toDecideRow: (field: string, tree: string, theirs: string) => `${field}: Stammbaum ${tree}, Änderung ${theirs}`,
+        appliedKept: (n: number) => `${nDe(n, 'Angabe', 'Angaben')} wie im Stammbaum belassen`,
     },
 
     // View Mode (embedded data)

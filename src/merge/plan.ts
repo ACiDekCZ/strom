@@ -17,10 +17,10 @@ import { generateAttachmentId, generateLifeEventId } from '../ids.js';
 import { mergeNoteText } from './notes.js';
 import { checkMergeResult, MergeCheckProblem } from './merge-check.js';
 import { FieldConflict, MergeRelations, MergeState, MergeTrace, PartnershipConflictField, PersonMatch } from './types.js';
-import { addPersonMedia, allMedia } from '../media.js';
+import { addPersonMedia, allMedia, findMedia } from '../media.js';
 import { imageFinder, sameImageSync } from '../image-equal.js';
 import { imageMetaOf, headMime } from '../image-meta.js';
-import { dataUrlByteSize } from '../photo.js';
+import { dataUrlByteSize, isShrunkCopy } from '../photo.js';
 import { contentFingerprint } from '../research-link.js';
 import { withoutResearchMarks } from './research-marks.js';
 import { withMergedTreeImport } from './merged-import.js';
@@ -32,21 +32,29 @@ import {
 } from './plan-select.js';
 
 import {
-    PERSON_FIELDS, EndOf, RelChoice, RelKind, fieldText, isUnionProtected, personDifferences, relationChoice, relationConflicts, resolveField, ruleFor,
+    PERSON_FIELDS, EndOf, RelChoice, RelKind, changedSinceShare, fieldText, isUnionProtected, personDifferences, relationChoice, relationConflicts, resolveField, ruleFor,
+    shareDifferences,
 } from './plan-rules.js';
 
 export type { GroupDecision, NewRel, SelectVariant, UnlinkedGroup } from './plan-select.js';
 export type { FieldDifference, FieldResult, Protection, RelChoice, RelConflict, RelKind, RuleCounts, RuleExample, RuleTile } from './plan-rules.js';
 export {
-    FIELD_KINDS, fieldKind, isProtected, isRefinement, mergeDifferences, planNeedsStep4, protectionOf, relationConflicts, resolveField, ruleCounts,
+    FIELD_KINDS, fieldKind, isProtected, isRefinement, mergeDifferences, planNeedsStep4, protectionOf, relationConflicts, resolveField, resolveShareField, ruleCounts,
+    treeBacks,
 } from './plan-rules.js';
 
 // ==================== TYPES (§0.2) ====================
 
 /** New tree · Add to a tree · Only compare. */
 export type PlanMode = 'new' | 'add' | 'compare';
-/** What happens to a person already in the tree (K2.3): a) only missing people, b) + empty details, c) detail by detail, d) only enrich. */
-export type PlanScope = 'a' | 'b' | 'c' | 'd';
+/**
+ * What happens to a person already in the tree (K2.3): a) only missing
+ * people, b) + empty details, c) detail by detail, d) only enrich; s) a
+ * reply to a share with its baseline (spec 179 §5): new people and what the
+ * sender changed against the share, where it does not make the tree's
+ * detail worse.
+ */
+export type PlanScope = 'a' | 'b' | 'c' | 'd' | 's';
 export type PersonFate = 'joined' | 'added' | 'skipped' | 'pending';
 /** Who is right (K5.2); default 'mine'. */
 export type RuleChoice = 'mine' | 'import' | 'both' | 'precise' | 'each';
@@ -86,7 +94,8 @@ export type PlanItem =
     | { kind: 'person-join'; id: PersonId; target: PersonId; on: boolean; standIn?: boolean }
     /** An offered match nobody decided yet (K0.1: not counted as new). */
     | { kind: 'person-pending'; id: PersonId; candidate: PersonId; score: number }
-    | { kind: 'field'; person: PersonId; field: string; before: string; after: string; rule: RuleSource; on: boolean; protected: boolean }
+    /** `walk`: a difference of a reply to a share still to be decided (step 4, scope 's'); the tree's value stays until then. */
+    | { kind: 'field'; person: PersonId; field: string; before: string; after: string; rule: RuleSource; on: boolean; protected: boolean; walk?: true }
     | { kind: 'field-both'; person: PersonId; field: string; value: string; rule: RuleSource; on: boolean }
     /** An empty detail of a joined person of the tree beside the listed ones the write fills from the import (134 S-N1; always written). */
     | { kind: 'fill'; person: PersonId; field: FillKey }
@@ -306,7 +315,7 @@ export function buildPlan(state: MergeState, w: WizardChoices): MergePlan {
                 if (w.source.protectedIds?.includes(p.id)) break;
                 differences += detectConflicts(tree.persons[at], p).length;
                 // Two of the import joined with one person of the tree: the first one's detail is written (as the write does).
-                for (const f of fieldItems(tree.persons[at], p, w.scope, rules)) {
+                for (const f of fieldItems(tree.persons[at], p, w.scope, rules, state.base?.persons[p.id])) {
                     if (seenFields.has(`${f.person}|${f.field}`)) continue;
                     seenFields.add(`${f.person}|${f.field}`);
                     items.push(f);
@@ -428,7 +437,8 @@ export function buildPlan(state: MergeState, w: WizardChoices): MergePlan {
     for (const m of allMedia(source)) {
         const at = m.places.find(pl => 'personId' in pl && fate.has(pl.personId) && !standInSet.has(pl.personId));
         if (!at && m.places.some(pl => 'personId' in pl)) continue;
-        const same = m.dataUrl ? treeFiles(m.dataUrl) : undefined;
+        // A smaller copy of the tree's own file (a share's, spec 179 §4) is the tree's file: nothing changes.
+        const same = (m.dataUrl ? treeFiles(m.dataUrl) : undefined) ?? (!newTree && isShrunkCopy(m, findMedia(tree, m.id)) ? m.id : undefined);
         items.push(same ? { kind: 'media', id: m.id, joinedWith: same, on: true } : { kind: 'media', id: m.id, on: true });
     }
     // The other empty details of joined persons the write fills (134 S-N1): scope a) takes none.
@@ -572,7 +582,7 @@ function relationEffects(state: MergeState, w: WizardChoices, rules: PlanRules, 
     const loops = new Set<string>();
     const items: PlanItem[] = [];
     const parentsOf = (id: PersonId): PersonId[] => source.persons[id]?.parentIds ?? [];
-    for (const c of relationConflicts(state, ends, w.scope === 'c' || w.scope === 'd')) {
+    for (const c of relationConflicts(state, ends, w.scope === 'c' || w.scope === 'd' || w.scope === 's')) {
         const choice = relationChoice(c, w.relations, rules, c.union ? isUnionProtected(tree.partnerships[c.union.tree]) : false);
         items.push({ kind: 'relation', key: c.key, rel: c.kind, choice, ...(c.union ? { union: c.union.tree } : {}) });
         if (c.kind === 'loop') { loops.add(`${c.sourcePerson}<${c.theirs[0]}`); continue; }
@@ -669,8 +679,9 @@ function groupDecisions(
  */
 type FieldItem = Extract<PlanItem, { kind: 'field' | 'field-both' }>;
 
-function fieldItems(existing: Person, incoming: Person, scope: PlanScope, rules: PlanRules): FieldItem[] {
+function fieldItems(existing: Person, incoming: Person, scope: PlanScope, rules: PlanRules, base?: Person): FieldItem[] {
     if (scope === 'a') return [];
+    if (scope === 's') return shareFieldItems(existing, incoming, rules, base);
     const out: FieldItem[] = [];
     const differing = new Map(personDifferences(existing, incoming).map(d => [d.field, d] as const));
     for (const [field] of PERSON_FIELDS) {
@@ -699,6 +710,52 @@ function fieldItems(existing: Person, incoming: Person, scope: PlanScope, rules:
         }
     }
     return out;
+}
+
+/**
+ * The detail items of a person of a reply to a share (scope 's', spec 179
+ * §5), against the share (`base`: the person as the share had it): what
+ * the sender did not change is not taken (the tree may have changed it
+ * since); a gap is filled, a note joined (never overwritten), a difference
+ * by its rule (resolveField with the reply's default, resolveShareField).
+ */
+function shareFieldItems(existing: Person, incoming: Person, rules: PlanRules, base: Person | undefined): FieldItem[] {
+    const out: FieldItem[] = [];
+    const differing = new Map(shareDifferences(existing, incoming, base).map(d => [d.field, d] as const));
+    for (const [field] of PERSON_FIELDS) {
+        const before = fieldText(existing, field);
+        let after = fieldText(incoming, field);
+        if (!after || !changedSinceShare(incoming, base, field)) continue;
+        const rule = ruleFor(rules, existing.id, field);
+        if (field === 'notes') {
+            after = mergeNoteText(existing.notes, incoming.notes) ?? '';
+            if (after === before) continue;
+            out.push({ kind: 'field', person: existing.id, field, before, after, rule, on: !keptByValue(rule), protected: false });
+        } else if (!before) {
+            out.push({ kind: 'field', person: existing.id, field, before, after, rule, on: !keptByValue(rule), protected: false });
+        } else {
+            const d = differing.get(field);
+            if (!d) continue;
+            const { result, source } = resolveField(d, rules);
+            if (result === 'both') out.push({ kind: 'field-both', person: existing.id, field, value: after, rule: source, on: true });
+            else out.push({ kind: 'field', person: existing.id, field, before, after, rule: source, on: result === 'import', protected: !!d.protection,
+                ...(result === 'walk' ? { walk: true as const } : {}) });
+        }
+    }
+    return out;
+}
+
+/**
+ * The rules when step 1's scope changes: scope s) starts under "More
+ * precise, unless it contradicts" for the whole merge (spec 179 §5), unless
+ * other rules were chosen; leaving it, that default alone goes with it.
+ */
+export function rulesForScope(rules: PlanRules | undefined, from: PlanScope, to: PlanScope): PlanRules | undefined {
+    const only = (r: PlanRules | undefined, all: RuleChoice): boolean =>
+        !!r && r.all === all && !Object.keys(r.kind ?? {}).length && !Object.keys(r.person ?? {}).length && !Object.keys(r.value ?? {}).length;
+    if (to === 's' && from !== 's' && (!rules || only(rules, 'mine'))) return { ...(rules ?? {}), all: 'precise' };
+    if (from === 's' && to !== 's' && only(rules, 'precise')) return undefined;
+    return rules;
 }
 
 /** A gap or a note kept as the tree has it by a choice of the value itself (unticked in step 5). */
@@ -953,6 +1010,8 @@ export async function applyPlan(plan: MergePlan, target: StromData, source: Stro
         trace = result.trace;
         // A gap or a note unticked in step 5 stays as the tree has it.
         keepTreeValues(plan, data, target);
+        // A reply to a share: what the sender did not change stays as the tree has it now (spec 179 §5).
+        if (plan.scope === 's') keepUnchangedSinceShare(plan, data, target);
         // "Keep both" (K5.3): the import's values alongside the tree's.
         keepAlongside(plan, data, source);
         // The groups linked to a person (§6): each link the plan names.
@@ -995,6 +1054,34 @@ function keepTreeValues(plan: MergePlan, data: StromData, target: StromData): vo
         for (const key of keys) {
             if (was[key] === undefined) delete person[key];
             else person[key] = was[key];
+        }
+    }
+}
+
+/**
+ * A reply to a share (scope 's', spec 179 §5): a joined person's detail the
+ * plan has no item for (the sender carried it on unchanged) is put back as
+ * the tree has it — the write would fill a gap the tree's owner made since
+ * the share, or join a note line the owner took out.
+ */
+function keepUnchangedSinceShare(plan: MergePlan, data: StromData, target: StromData): void {
+    const listed = new Set<string>();
+    const joined = new Set<PersonId>();
+    for (const item of plan.items) {
+        if ((item.kind === 'field' || item.kind === 'field-both')) listed.add(`${item.person}|${item.field}`);
+        else if (item.kind === 'person-join' && !item.standIn && item.on) joined.add(item.target);
+    }
+    for (const id of joined) {
+        const person = data.persons[id] as unknown as Record<string, unknown> | undefined;
+        const was = target.persons[id] as unknown as Record<string, unknown> | undefined;
+        if (!person || !was) continue;
+        for (const [field] of PERSON_FIELDS) {
+            if (listed.has(`${id}|${field}`)) continue;
+            const keys = field === 'photo' ? ['photo', 'photoOriginalName', 'photoDate'] : [field];
+            for (const key of keys) {
+                if (was[key] === undefined) delete person[key];
+                else person[key] = was[key];
+            }
         }
     }
 }

@@ -35,7 +35,8 @@ export function ruleFromChoices(c: WizardChoices, now: Date = new Date()): Saved
     const kind = c.rules?.kind ? Object.fromEntries(Object.entries(c.rules.kind).filter(([, v]) => !!v)) : {};
     return {
         program: sourceProgram(c),
-        scope: c.scope,
+        // A reply to a share names no program (canRemember): its scope s) is never saved.
+        scope: c.scope === 's' ? 'c' : c.scope,
         rules: { all: c.rules?.all ?? 'mine', ...(Object.keys(kind).length ? { kind } : {}) },
         savedAt: now.toISOString(),
     };

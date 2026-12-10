@@ -72,6 +72,7 @@ import { notTakenText } from './wizard-text.js';
 import { listSnapshots } from '../snapshots.js';
 import { formatRelativeDateTime } from '../format.js';
 import { getCurrentLanguage } from '../strings.js';
+import { shareDateText, shareReplySummary, type ShareReplySummary } from '../share-diff.js';
 import { SettingsManager } from '../settings.js';
 import { CryptoSession } from '../crypto.js';
 import { importProgramName } from '../import-next.js';
@@ -195,6 +196,10 @@ class MergerUIClass {
     private replyHeldBack: HeldBackEntry[] | null = null;
     /** A reply to a share whose protection is not known (spec 179 K5.3): step 1 says how it merges. */
     private replyUnknownPrivacy = false;
+    /** A reply to a share: when the share was written (ms), for step 1's counts. */
+    private replyShareDate: number | null = null;
+    /** Step 1: a reply's counts against the share, for the tree they were counted over. */
+    private shareCache: { tree: StromData; value: ShareReplySummary } | null = null;
     /** Step 1: the scope's example, for the target and comparison it was found over. */
     private exampleCache: { key: string; value: ScopeExample | null } | null = null;
     /** K9.5: the import's people keys and, per tree linked to a research, whether it has them (null: being read). */
@@ -231,7 +236,11 @@ class MergerUIClass {
             /** The tree's protected houses the reply changed (spec 179 K5.2, PlanSource.heldBack). */
             replyHeldHouses?: { kind: 'house'; id: string; fields: string[] }[];
             /** A reply to a share whose protection is not known (K5.3). */
-            replyUnknownPrivacy?: boolean } = {},
+            replyUnknownPrivacy?: boolean;
+            /** A reply to a share: the tree as it was shared (its baseline), for scope s) (spec 179 §5). */
+            replyBase?: StromData | null;
+            /** When that share was written (ms), for step 1's counts. */
+            replyShareDate?: number | null } = {},
     ): void {
         const existingData = DataManager.getData();
         this.gedcomImport = gedcomImport;
@@ -245,6 +254,9 @@ class MergerUIClass {
         this.written = null;
         this.mergeState = createMergeState(existingData, incomingData, { match: false });
         this.mergeState.phase = 'reviewing';
+        if (opts.replyBase) this.mergeState.base = opts.replyBase;
+        this.replyShareDate = opts.replyShareDate ?? null;
+        this.shareCache = null;
         this.resumedState = false;
         this.gedcomLive = !!opts.gedcomLive;
         this.protectedImport = opts.protectedImport ?? null;
@@ -329,6 +341,8 @@ class MergerUIClass {
         this.replyProtected = null;
         this.replyHeldBack = null;
         this.replyUnknownPrivacy = false;
+        this.replyShareDate = null;
+        this.shareCache = null;
         this.initialMode = undefined;
         this.exampleCache = null;
         this.targetLoaded = state.target?.treeId ?? null;
@@ -755,6 +769,7 @@ class MergerUIClass {
                     : this.replyProtected ? { protectedIds: [...this.replyProtected] } : {}),
                 ...(this.replyHeldBack ? { heldBack: this.replyHeldBack.map(h => ({ ...h, fields: [...h.fields] })) } : {}),
             },
+            ...(state.base ? { base: state.base } : {}),
             ...(this.initialMode ? { mode: this.initialMode } : {}),
             targetTreeId,
             targetName: (targetTreeId ? TreeManager.getTreeMetadata(targetTreeId)?.name || this.targetTreeName : undefined)
@@ -781,6 +796,7 @@ class MergerUIClass {
             gedcomSummary: () => (this.gedcomLive ? document.getElementById('gedcom-summary') : null),
             protectedImport: () => this.protectedImport,
             replyUnknownPrivacy: () => this.replyUnknownPrivacy,
+            shareInfo: () => this.shareInfo(),
             sourceMeta: () => this.sourceMeta(),
             sourceTiles: () => this.sourceTiles(),
             notTaken: () => this.notTaken(),
@@ -807,6 +823,17 @@ class MergerUIClass {
             samePeople: () => this.samePeopleTree(),
             saveNotTaken: () => this.saveNotTaken(),
         };
+    }
+
+    /** A reply to a share with its baseline: what it brings against the share, and the share's date (spec 179 §5); null otherwise. */
+    private shareInfo(): { date: string; summary: ShareReplySummary } | null {
+        const state = this.mergeState;
+        if (!state?.base || this.sourceInfo.kind !== 'share') return null;
+        if (this.shareCache?.tree !== state.existingData) {
+            this.shareCache = { tree: state.existingData, value: shareReplySummary(state.existingData, state.incomingData, state.base,
+                { protectedIds: this.replyProtected ?? [], heldBack: this.replyHeldBack ?? [] }) };
+        }
+        return { date: shareDateText(this.replyShareDate), summary: this.shareCache.value };
     }
 
     /** The GEDCOM file's program, date and encoding ("MyHeritage · 14 NOV 2026 · UTF-8"). */

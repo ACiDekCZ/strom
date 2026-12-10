@@ -41,7 +41,7 @@ import { sourceText } from './step4-rules.js';
 import { VirtualList } from '../virtual-list.js';
 
 /** The groups of the list, in their order. */
-export type PlanGroupKey = 'new' | 'joined' | 'fields' | 'fills' | 'sourcesJoined' | 'links' | 'sources' | 'places' | 'media' | 'skipped' | 'notTaken';
+export type PlanGroupKey = 'new' | 'joined' | 'fields' | 'shareFixes' | 'decided4' | 'fills' | 'sourcesJoined' | 'links' | 'sources' | 'places' | 'media' | 'skipped' | 'notTaken';
 
 /** One line of the list. */
 export interface PlanLine {
@@ -175,13 +175,17 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
         const can = !(i.kind === 'field' && i.protected);
         return { key: `f:${i.person}|${i.field}`, on, can, name, years: personYears(tree.persons[i.person]), text, living: hide, find: fold(`${name} ${text}`) };
     };
-    const fieldsOn = [
-        ...byKind('field').filter(i => i.on && changesValue(i)).map(i => fieldLine(i, true)),
-        ...byKind('field-both').filter(i => i.on).map(i => fieldLine(i, true)),
-    ];
-    const fieldsOff = byKind('field').filter(i => !i.on && changesValue(i)).map(i => fieldLine(i, false));
-    const keptText = fieldsOff.length ? W.fieldsKept(fieldsOff.length, plan.target.name) : '';
-    add('fields', W.gFields, c.fieldChanges + c.alongside, keptText, fieldsOn, fieldsOff, keptText);
+    if (plan.scope === 's') {
+        shareGroups(plan, tree, treeLiving, nameIn, fieldName, add);
+    } else {
+        const fieldsOn = [
+            ...byKind('field').filter(i => i.on && changesValue(i)).map(i => fieldLine(i, true)),
+            ...byKind('field-both').filter(i => i.on).map(i => fieldLine(i, true)),
+        ];
+        const fieldsOff = byKind('field').filter(i => !i.on && changesValue(i)).map(i => fieldLine(i, false));
+        const keptText = fieldsOff.length ? W.fieldsKept(fieldsOff.length, plan.target.name) : '';
+        add('fields', W.gFields, c.fieldChanges + c.alongside, keptText, fieldsOn, fieldsOff, keptText);
+    }
 
     // The other empty details of joined people the write fills (134 S-N1): shown only when there are some.
     const fills = byKind('fill').map(i => fillLine(tree, i.person, i.field, treeLiving(i.person)));
@@ -294,6 +298,58 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
     return groups;
 }
 
+/**
+ * A reply to a share (scope 's', spec 179 §5): "Fixes to people already in
+ * the tree" — every detail the default takes, a row each, "{field}: {before}
+ * → {after}" — and "Decided in step 4" — every difference a narrower rule,
+ * a choice of the value or the tree's reason for its value decides, a row
+ * also for the value the tree keeps. No fix is left without a row.
+ */
+function shareGroups(plan: MergePlan, tree: StromData, treeLiving: (id: PersonId) => boolean, nameIn: (data: StromData, id: string) => string,
+    fieldName: (f: string) => string, add: (key: PlanGroupKey, title: string, count: number, summary: string, lines: PlanLine[]) => void): void {
+    const W = strings.mergeWizard;
+    const kinds = strings.share.replyKind as Record<string, string>;
+    const line = (i: Extract<PlanItem, { kind: 'field' | 'field-both' }>, on: boolean): PlanLine => {
+        const name = nameIn(tree, i.person);
+        const hide = treeLiving(i.person);
+        const value = i.kind === 'field' ? `${i.before || '—'} → ${afterText(i.field, i.before, i.after) || '—'}` : `+ ${i.value}`;
+        const text = hide ? fieldName(i.field) : `${fieldName(i.field)}: ${value}`;
+        const can = !(i.kind === 'field' && i.protected);
+        return { key: `f:${i.person}|${i.field}`, on, can, name, years: personYears(tree.persons[i.person]), text, living: hide, find: fold(`${name} ${text}`) };
+    };
+    const fixes: PlanLine[] = [];
+    const decided: PlanLine[] = [];
+    const byKindCount = new Map<string, number>();
+    let keeps = 0, takes = 0;
+    for (const i of plan.items) {
+        if (i.kind !== 'field' && i.kind !== 'field-both') continue;
+        if (i.kind === 'field' && !changesValue(i)) continue;
+        // A difference decided by more than the whole merge's default, or one still to decide.
+        const difference = i.kind === 'field' && i.before !== '' && i.field !== 'notes';
+        if (difference && (i.walk || i.rule.level !== 'all' || !i.on)) {
+            decided.push(line(i, i.on));
+            if (i.on) takes++; else keeps++;
+            continue;
+        }
+        if (!i.on) continue;
+        fixes.push(line(i, true));
+        const k = kinds[shareFieldKindOf(i.field)] ?? kinds.other;
+        byKindCount.set(k, (byKindCount.get(k) ?? 0) + 1);
+    }
+    add('shareFixes', W.gFixes, fixes.length, [...byKindCount].map(([k, n]) => `${k} ${n.toLocaleString()}`).join(' · '), fixes);
+    if (decided.length) add('decided4', W.gDecided, decided.length, W.decidedSum(keeps, takes), decided);
+}
+
+/** The word of a detail in a reply's counts (share-diff's kinds). */
+function shareFieldKindOf(field: string): string {
+    if (field === 'birthDate' || field === 'deathDate') return 'date';
+    if (/Place$|Address$/.test(field)) return 'place';
+    if (field === 'notes') return 'note';
+    if (field === 'photo') return 'photo';
+    if (['firstName', 'lastName', 'marriedSurname', 'titleBefore', 'titleAfter'].includes(field)) return 'name';
+    return 'other';
+}
+
 // ==================== CHOICES ====================
 
 /**
@@ -323,7 +379,9 @@ export function setLines(ctx: StepContext, lines: readonly PlanLine[], on: boole
             delete value[key];
             // A difference the other rules keep as the tree's: the import's value chosen for it alone.
             const item = ctx.plan?.items.find(i => i.kind === 'field' && i.person === person && i.field === field);
-            if (item?.kind === 'field' && item.before !== '' && field !== 'notes' && ruleWithout(c.rules ?? { all: 'mine' }, person, field) === 'mine') value[key] = 'import';
+            // A reply to a share (scope s): a difference ticked is the import's value, whatever the default would do with it.
+            if (item?.kind === 'field' && item.before !== '' && field !== 'notes'
+                && (c.scope === 's' || ruleWithout(c.rules ?? { all: 'mine' }, person, field) === 'mine')) value[key] = 'import';
         } else if (l.key.startsWith('l:')) {
             rel = true;
             if (on) off.delete(l.key.slice(2)); else off.add(l.key.slice(2));
@@ -600,7 +658,7 @@ function lineHtml(line: PlanLine, group: PlanGroupKey, readOnly = false): string
         ? `<input type="checkbox" class="merge-s5-cb" data-line="${escapeHtml(line.key)}" data-vkey="cb:${escapeHtml(line.key)}"${line.on ? ' checked' : ''} aria-label="${escapeHtml(line.name)}">`
         : `<input type="checkbox" class="merge-s5-cb" disabled${line.on ? ' checked' : ''} aria-label="${escapeHtml(line.name)}">`;
     const mark = group === 'new' ? `<span class="merge-s5-glyph">${glyph('added', 11, 3)}</span>` : '';
-    const serif = line.person || group === 'fields' || group === 'fills' || line.key.startsWith('h:') ? ' is-person' : '';
+    const serif = line.person || group === 'fields' || group === 'shareFixes' || group === 'decided4' || group === 'fills' || line.key.startsWith('h:') ? ' is-person' : '';
     const years = line.years ? `<span class="merge-s5-years">${escapeHtml(line.years)}</span>` : '';
     const living = line.living ? `<span class="merge-s5-tag">${escapeHtml(W.livingTag)}</span>` : '';
     const text = `<span class="merge-s5-text"${line.text ? ` title="${escapeHtml(line.text)}"` : ''}>${escapeHtml(line.text)}</span>`;

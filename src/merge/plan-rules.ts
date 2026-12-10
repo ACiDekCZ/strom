@@ -14,7 +14,9 @@ import { detectConflicts, suggestResolution } from './matching.js';
 import { detectPartnershipConflicts, existingTargetOf, incomingAddedAsNew } from './executor.js';
 import { isAncestorOrSelf } from './merge-check.js';
 import { factStatusOf, reliabilityStep, userTreeOrigin } from '../reliability.js';
-import { factVerifyInfo, factVerifyReaders } from '../verify.js';
+import { factSourceIds, factVerifyInfo, factVerifyReaders } from '../verify.js';
+import { sameImageSync } from '../image-equal.js';
+import { isShrunkImage } from '../photo.js';
 import { MergeState, PartnershipConflictField } from './types.js';
 import type { FieldKind, PlanRules, RuleChoice, RuleSource } from './plan.js';
 
@@ -118,6 +120,11 @@ export interface FieldDifference {
     before: string;
     after: string;
     protection: Protection | null;
+    /**
+     * A reply to a share (scope 's', spec 179 §5): what "More precise, unless
+     * it contradicts" for the whole merge does with it (resolveShareField).
+     */
+    share?: FieldResult;
 }
 
 /** The rule for a person's detail: the most specific level that says one (value > person > kind > all). */
@@ -150,11 +157,13 @@ export function isRefinement(field: string, before: string, after: string): bool
  * protected value of the tree stays under every rule but a choice of the
  * value itself (`held`).
  */
-export function resolveField(diff: Pick<FieldDifference, 'person' | 'field' | 'before' | 'after' | 'protection'>, rules: PlanRules, also?: PersonId): { result: FieldResult; source: RuleSource; held?: true } {
+export function resolveField(diff: Pick<FieldDifference, 'person' | 'field' | 'before' | 'after' | 'protection' | 'share'>, rules: PlanRules, also?: PersonId): { result: FieldResult; source: RuleSource; held?: true } {
     const source = ruleFor(rules, diff.person, diff.field, also);
     const bulk = source.level !== 'value';
     const writes = (): { result: FieldResult; source: RuleSource; held?: true } =>
         bulk && diff.protection ? { result: 'mine', source, held: true } : { result: 'import', source };
+    // A reply to a share: the whole merge's "More precise" takes what does not make the tree's detail worse (spec 179 §5).
+    if (diff.share && source.level === 'all' && source.choice === 'precise') return diff.share === 'import' ? writes() : { result: diff.share, source };
     switch (source.choice) {
         case 'import': return writes();
         case 'both': return { result: 'both', source };
@@ -173,6 +182,71 @@ export function personDifferences(existing: Person, incoming: Person): FieldDiff
             before: fieldText(existing, field), after: fieldText(incoming, field), protection: protectionOf(existing, field),
         };
     });
+}
+
+// ==================== A REPLY TO A SHARE (spec 179 §5) ====================
+
+/** The details of a person whose difference in a reply is always decided (the name, the sex). */
+const SHARE_ASKED: ReadonlySet<string> = new Set(['firstName', 'lastName', 'marriedSurname', 'titleBefore', 'titleAfter', 'gender']);
+
+/**
+ * The tree has a reason for its value of the detail: a source cited for its
+ * fact, its fact proven or probable, confirmed by a person or from the
+ * research (protectionOf).
+ */
+export function treeBacks(person: Person | undefined, field: string): boolean {
+    const fact = FACT_OF[field];
+    if (!person || !fact) return false;
+    if (protectionOf(person, field)) return true;
+    const status = factStatusOf(person, fact);
+    if (status === 'proven' || status === 'probable') return true;
+    // A person's name and sex: the person's own citations are no reason for one spelling.
+    return (fact === 'birth' || fact === 'death') && factSourceIds(person, fact).length > 0;
+}
+
+/**
+ * "Does not make the tree's detail worse" (spec 179 §5): what a reply to a
+ * share does with a detail the sender changed, the tree holding another
+ * value (`before`, `after` both set). A value the tree has a reason for
+ * (treeBacks) waits to be decided ('walk'); a name or a sex likewise unless
+ * the reply only says it more precisely; another portrait comes alongside;
+ * a date, a place and the other details are the sender's correction.
+ */
+export function resolveShareField(tree: Person | undefined, field: string, before: string, after: string): FieldResult {
+    if (field === 'photo') return 'both';
+    if (treeBacks(tree, field)) return 'walk';
+    if (SHARE_ASKED.has(field)) return isRefinement(field, before, after) ? 'import' : 'walk';
+    return 'import';
+}
+
+/** A portrait of a reply as the share or the tree has it: the same picture in either form, or a smaller copy of it (spec 179 §4). */
+function samePhoto(incoming: string | undefined, other: string | undefined): boolean {
+    if (!incoming || !other) return !incoming === !other;
+    return sameImageSync(incoming, other) || isShrunkImage(incoming, other);
+}
+
+/**
+ * The detail the sender of a reply changed against the share (`base`: the
+ * person as the share had it; missing: a person the share did not have,
+ * everything counts as changed). A smaller copy of the shared portrait is
+ * no change.
+ */
+export function changedSinceShare(incoming: Person, base: Person | undefined, field: string): boolean {
+    if (!base) return true;
+    if (field === 'photo') return !samePhoto(incoming.photo, base.photo);
+    return fieldText(incoming, field) !== fieldText(base, field);
+}
+
+/**
+ * The differences of a person of a reply to a share (scope 's'): those of
+ * personDifferences the sender changed against the share, with what the
+ * reply's default does with each (`share`). A smaller copy of the tree's
+ * portrait is none.
+ */
+export function shareDifferences(existing: Person, incoming: Person, base: Person | undefined): FieldDifference[] {
+    return personDifferences(existing, incoming)
+        .filter(d => changedSinceShare(incoming, base, d.field) && !(d.field === 'photo' && samePhoto(incoming.photo, existing.photo)))
+        .map(d => ({ ...d, share: resolveShareField(existing, d.field, d.before, d.after) }));
 }
 
 /** The import's persons joined with a person of the tree: source id → the tree's id. */
@@ -232,13 +306,21 @@ export interface RuleCounts {
 
 const RULE_CHOICES: readonly RuleChoice[] = ['mine', 'import', 'both', 'precise', 'each'];
 
-/** The differences of the merge (joined persons' details and the details of couples both trees know). */
-export function mergeDifferences(state: MergeState): FieldDifference[] {
+/**
+ * The differences of the merge (joined persons' details and the details of
+ * couples both trees know); for a reply to a share (scope 's') only what the
+ * sender changed against the share (shareDifferences).
+ */
+export function mergeDifferences(state: MergeState, scope?: string): FieldDifference[] {
     const out: FieldDifference[] = [];
+    const share = scope === 's';
     // Two of the import joined with one person: the first one's detail is the difference (as in the plan, 134 N4).
     const seen = new Set<string>();
     for (const [sourceId, treeId] of joinedPairs(state)) {
-        for (const d of personDifferences(state.existingData.persons[treeId], state.incomingData.persons[sourceId])) {
+        const existing = state.existingData.persons[treeId];
+        const incoming = state.incomingData.persons[sourceId];
+        const diffs = share ? shareDifferences(existing, incoming, state.base?.persons[sourceId]) : personDifferences(existing, incoming);
+        for (const d of diffs) {
             if (seen.has(`${d.person}|${d.field}`)) continue;
             seen.add(`${d.person}|${d.field}`);
             out.push(d);
@@ -257,8 +339,8 @@ export function mergeDifferences(state: MergeState): FieldDifference[] {
  * it would do with every difference (the narrower rules standing), the
  * differences by kind and by person, and the exceptions.
  */
-export function ruleCounts(state: MergeState, rules: PlanRules): RuleCounts {
-    const diffs = mergeDifferences(state);
+export function ruleCounts(state: MergeState, rules: PlanRules, scope?: string): RuleCounts {
+    const diffs = mergeDifferences(state, scope);
     const tile = (choice: RuleChoice): RuleTile => {
         const r: PlanRules = { ...rules, all: choice };
         const t: RuleTile = { choice, stays: 0, changes: 0, protected: 0, side: 0, walk: 0, example: null };

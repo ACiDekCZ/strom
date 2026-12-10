@@ -11,7 +11,8 @@
  */
 
 import { strings } from '../../strings.js';
-import type { PlanScope, WizardChoices } from '../plan.js';
+import { rulesForScope, type PlanScope, type WizardChoices } from '../plan.js';
+import { shareKindsText } from '../../share-diff.js';
 import { notTakenLine } from '../wizard-text.js';
 import type { Step1Env, StepContext, TargetRow } from './context.js';
 import { escapeHtml, stepHeading } from './context.js';
@@ -142,24 +143,41 @@ function scopeHtml(ctx: StepContext, env: Step1Env | undefined): string {
     const scope = ctx.choices.scope;
     const tile = (s: PlanScope, title: string, desc: string): string => {
         // One line of description: the option said on one person of the tree when there is one (§3).
-        const example = ex ? ex[s] : '';
+        const example = ex && s !== 's' ? ex[s] : '';
         const line = example || desc;
         return `<label class="sel-opt merge-s1-scope" data-sel-form="tile" data-scope="${s}" title="${escapeHtml(example ? `${desc} ${example}` : desc)}">`
             + `<input type="radio" name="merge-scope" value="${s}"${scope === s ? ' checked' : ''}>`
             + `<span class="merge-s1-scope-text"><span class="merge-s1-scope-title">${escapeHtml(title)}</span>`
             + `<span class="merge-s1-scope-desc${example ? ' is-example' : ''}">${escapeHtml(line)}</span></span></label>`;
     };
-    // On a phone c) and d) wait behind "More options" unless one of them is chosen (14a).
-    const more = scope === 'c' || scope === 'd';
-    // A reply to a share of unknown protection (spec 179 K5.3): how its protected-looking people merge.
+    // A reply to a share with its baseline (spec 179 §5): its own tile above a)–d), with what it brings against the share.
+    const share = ctx.choices.source.kind === 'share' ? env?.shareInfo() ?? null : null;
+    // On a phone c) and d) wait behind "More options" unless one of them is chosen (14a); for a reply all four do.
+    const more = share ? scope !== 's' : scope === 'c' || scope === 'd';
+    // A reply to a share of unknown protection (spec 179 K5.3): how its protected-looking people merge (under the s) tile in place of the counts).
     const unknown = ctx.choices.source.kind === 'share' && !!env?.replyUnknownPrivacy()
         ? `<p class="merge-s1-note" id="merge-s1-share-privacy">${escapeHtml(strings.share.replyUnknownPrivacy)}</p>` : '';
+    const moreBtn = `<button type="button" class="link-button merge-s1-more" data-s1="more" aria-expanded="${more}">${escapeHtml(W.moreOptions)}</button>`;
+    const prefilled = ctx.choices.prefilledFrom ? `<p class="merge-s1-note merge-s1-prefilled">${escapeHtml(W.prefilledFrom(ctx.choices.prefilledFrom))}</p>` : '';
+    if (share) {
+        const s = share.summary;
+        const counts = unknown || `<p class="merge-s1-note" id="merge-s1-share">${escapeHtml(W.shareCounts(share.date, s.newPersons, s.changedPersons,
+            shareKindsText(s.fieldKinds), s.toDecide, s.heldBack + s.heldHouses, W.shareHeldWhat(s.heldBack, s.heldHouses)))}</p>`;
+        // a), b) and d) leave the reply's fixes of people already in the tree: said where one of them is chosen.
+        const loses = s.changedFields > 0 && (scope === 'a' || scope === 'b' || scope === 'd')
+            ? `<p class="merge-s1-warn" id="merge-s1-share-warn">${escapeHtml(scope === 'b' ? W.scopeBFills(s.changedFields) : W.scopeLoses(s.changedFields, scope))}</p>` : '';
+        return `<h4 class="merge-s1-h" id="merge-s1-scope-h">${escapeHtml(W.existingWhat)}</h4>
+        <div class="merge-s1-scopes has-share${more ? ' is-more' : ''}" role="radiogroup" aria-labelledby="merge-s1-scope-h">
+            ${tile('s', W.scopeS, W.scopeSDesc)}${counts}${moreBtn}
+            ${tile('a', W.scopeA, W.scopeADesc)}${tile('b', W.scopeB, W.scopeBDesc)}${tile('c', W.scopeC, W.scopeCDesc)}${tile('d', W.scopeD, W.scopeDDesc)}
+        </div>${loses}${prefilled}`;
+    }
     return `<h4 class="merge-s1-h" id="merge-s1-scope-h">${escapeHtml(W.existingWhat)}</h4>${unknown}
         <div class="merge-s1-scopes${more ? ' is-more' : ''}" role="radiogroup" aria-labelledby="merge-s1-scope-h">
             ${tile('a', W.scopeA, W.scopeADesc)}${tile('b', W.scopeB, W.scopeBDesc)}
-            <button type="button" class="link-button merge-s1-more" data-s1="more" aria-expanded="${more}">${escapeHtml(W.moreOptions)}</button>
+            ${moreBtn}
             ${tile('c', W.scopeC, W.scopeCDesc)}${tile('d', W.scopeD, W.scopeDDesc)}
-        </div>${ctx.choices.prefilledFrom ? `<p class="merge-s1-note merge-s1-prefilled">${escapeHtml(W.prefilledFrom(ctx.choices.prefilledFrom))}</p>` : ''}`;
+        </div>${prefilled}`;
 }
 
 function fromToHtml(ctx: StepContext, env: Step1Env): string {
@@ -298,7 +316,9 @@ export function renderStep1(host: HTMLElement, ctx: StepContext): void {
         if (i.checked && env) env.selectTarget(i.value as TreeId);
     }));
     host.querySelectorAll<HTMLInputElement>('input[name="merge-scope"]').forEach(i => i.addEventListener('change', () => {
-        if (i.checked) ctx.update({ scope: i.value as PlanScope });
+        if (!i.checked) return;
+        const scope = i.value as PlanScope;
+        ctx.update({ scope, rules: rulesForScope(ctx.choices.rules, ctx.choices.scope, scope) });
     }));
     host.querySelector('.merge-step1')?.addEventListener('click', e => {
         const b = (e.target as HTMLElement).closest<HTMLElement>('[data-s1]');

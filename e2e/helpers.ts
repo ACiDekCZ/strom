@@ -817,7 +817,7 @@ export async function mergePickValue(wizard: Locator, person: string, field: str
  * what the tree lacks, c: also the differences, d: only update existing
  * people, §3): from a later step through step 1 and back to that step.
  */
-export async function mergeSetScope(page: Page, scope: 'a' | 'b' | 'c' | 'd'): Promise<void> {
+export async function mergeSetScope(page: Page, scope: 'a' | 'b' | 'c' | 'd' | 's'): Promise<void> {
     const wizard = page.locator('#merge-modal');
     const current = mergeCurrentStep(wizard);
     const was = await current.getAttribute('data-step');
@@ -826,7 +826,8 @@ export async function mergeSetScope(page: Page, scope: 'a' | 'b' | 'c' | 'd'): P
         await expect(current).toHaveAttribute('data-step', '1');
     }
     const more = wizard.locator('.merge-s1-more');
-    if (await more.isVisible() && (scope === 'c' || scope === 'd')) await more.click();
+    // On a phone the options behind "More options": c) and d), for a reply to a share all of a)-d).
+    if (await more.isVisible() && !await wizard.locator(`.merge-s1-scope[data-scope="${scope}"]`).isVisible()) await more.click();
     await wizard.locator(`.merge-s1-scope[data-scope="${scope}"]`).click();
     await expect(wizard.locator(`.merge-s1-scope[data-scope="${scope}"] input`)).toBeChecked();
     if (was && was !== '1') {

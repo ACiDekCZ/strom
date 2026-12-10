@@ -17867,6 +17867,8 @@
             color: var(--text); overflow-wrap: anywhere;
         }
         .share-welcome-buttons { justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+        /* A reply (spec 179 §5): "Import as a new tree" less prominent, on its own row under the two choices. */
+        .share-welcome-buttons > .share-reply-import { flex-basis: 100%; text-align: center; }
         /* Sender hint under the "only changes" scope option. */
         .share-changes-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--text-secondary, #777); line-height: 1.45; }
         /* Recipient change-packet preview: stats chips + named person lists. */
@@ -20705,12 +20707,14 @@
             .merge-s1-more { display: inline-block; }
             .merge-s1-scopes:not(.is-more) > .merge-s1-scope:is([data-scope="c"], [data-scope="d"]) { display: none; }
             .merge-s1-scopes.is-more > .merge-s1-more { display: none; }
+            /* A reply to a share (spec 179 §5): its own option on top, all of a)-d) behind "More options". */
+            .merge-s1-scopes.has-share:not(.is-more) > .merge-s1-scope:not([data-scope="s"]) { display: none; }
             .merge-s1-tname { max-width: 140px; }
             .merge-s1-route { flex-wrap: wrap; }
             .merge-s1-res-swap { white-space: normal; }
         }
         @media (pointer: coarse) {
-            .merge-s1-target { min-height: 44px; }
+            .merge-s1-target, .merge-s1-scope { min-height: 44px; }
             .merge-s1-res-swap { min-height: 44px; }
         }
         @media (hover: hover) {
@@ -43992,8 +43996,8 @@
             <p id="share-reply-privacy" class="pv-line" style="margin-top: 10px" hidden data-i18n="share.replyUnknownPrivacy"></p>
             <div class="buttons share-welcome-buttons">
                 <button type="button" class="secondary" data-dismiss onclick="window.Strom.UI.closeShareReplyDialog()" data-i18n="share.replyView"></button>
-                <button type="button" class="secondary" onclick="window.Strom.UI.shareReplyImport()" data-i18n="share.replyImport"></button>
                 <button type="button" class="primary" onclick="window.Strom.UI.shareReplyMerge()" data-i18n="share.replyMerge"></button>
+                <button type="button" class="link-button share-reply-import" onclick="window.Strom.UI.shareReplyImport()" data-i18n="share.replyImport"></button>
             </div>
         </div>
     </div>

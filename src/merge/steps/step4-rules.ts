@@ -156,7 +156,7 @@ function planRelations(plan: MergePlan, state: MergeState): Array<{ c: RelConfli
     const chosen = new Map<string, RelChoice>();
     for (const i of plan.items) if (i.kind === 'relation') chosen.set(i.key, i.choice);
     if (!chosen.size) return [];
-    return relationConflicts(state, planEnds(plan, state), plan.scope === 'c' || plan.scope === 'd')
+    return relationConflicts(state, planEnds(plan, state), plan.scope === 'c' || plan.scope === 'd' || plan.scope === 's')
         .filter(c => chosen.has(c.key)).map(c => ({ c, choice: chosen.get(c.key)! }));
 }
 
@@ -188,7 +188,7 @@ export function renderStep4(host: HTMLElement, ctx: StepContext): void {
     if (need === 'skip') html = skippedHtml(ctx, v);
     else if (need === 'relations-only') {
         const W = strings.mergeWizard;
-        const n = mergeDifferences(ctx.state).length;
+        const n = mergeDifferences(ctx.state, ctx.choices.scope).length;
         html = stepHeading(4)
             + `<div class="merge-s4 is-rels-only"><p class="merge-s4-note">${escapeHtml(W.step4Skipped(scopeLabel(plan), n))} ${escapeHtml(W.relOnly)}</p>`
             + `${relationsHtml(ctx, rels)}${joinedSameHtml(ctx)}</div>`;
@@ -208,7 +208,7 @@ function scopeLabel(plan: MergePlan): string {
 /** 7e: the step is skipped by the scope; the differences can be read. */
 function skippedHtml(ctx: StepContext, v: View): string {
     const W = strings.mergeWizard;
-    const diffs = mergeDifferences(ctx.state);
+    const diffs = mergeDifferences(ctx.state, ctx.choices.scope);
     const list = v.diffsOpen ? `<ul class="merge-s4-diffs">${diffs.map(d =>
         `<li><span class="merge-s4-pname">${escapeHtml(nameOf(ctx.state.existingData.persons[d.person]))}</span>, ${escapeHtml(fieldLabel(d.field))}: `
         + `<span class="tnum">${escapeHtml(valueText(d.field, d.before))} → ${escapeHtml(valueText(d.field, afterText(d.field, d.before, d.after)))}</span></li>`).join('')}</ul>` : '';
@@ -225,8 +225,8 @@ function fullHtml(ctx: StepContext, v: View, rels: Array<{ c: RelConflict; choic
     const W = strings.mergeWizard;
     const { state } = ctx;
     const rules = rulesOf(ctx);
-    const counts = ruleCounts(state, rules);
-    const all = mergeDifferences(state);
+    const counts = ruleCounts(state, rules, ctx.choices.scope);
+    const all = mergeDifferences(state, ctx.choices.scope);
     const diffs = all.filter(d => d.field !== 'marriage');
     const persons = personsOf(diffs);
     const tile = (c: RuleChoice): string => {
@@ -255,6 +255,8 @@ function fullHtml(ctx: StepContext, v: View, rels: Array<{ c: RelConflict; choic
         + `<div class="merge-s4-head"><span class="merge-s4-h" id="merge-s4-all-l">${escapeHtml(W.ruleAll)}</span><span class="merge-s4-order">${escapeHtml(W.ruleOrder)}</span></div>`
         + `<div class="merge-s4-tiles" role="radiogroup" aria-labelledby="merge-s4-all-l">${RULES.map(tile).join('')}</div>`
         + prot
+        // A reply to a share (spec 179 §5): what its default does, and that a detail the tree has a reason for waits here.
+        + (ctx.choices.scope === 's' ? `<p class="merge-s4-note" id="merge-s4-share-note">${escapeHtml(W.shareRuleNote)}</p>` : '')
         + `<div class="merge-s4-bar"><div class="merge-s4-tabs" role="tablist">${tab('kinds', W.byKind)}${tab('persons', W.byPerson, persons.length)}${tab('rels', W.relConf, relationRows(rels).length)}</div>`
         + `<input type="search" class="merge-s4-search" placeholder="${escapeHtml(W.s4Search)}" aria-label="${escapeHtml(W.s4Search)}" value="${escapeHtml(v.query)}" data-fk="search"></div>`
         + `<div class="merge-s4-panel" role="tabpanel" id="merge-s4-${v.tab}" aria-labelledby="merge-s4-tab-${v.tab}">${panel}</div>`
@@ -550,7 +552,7 @@ function pickValue(ctx: StepContext, b: HTMLElement): void {
         else if (r.value) { delete r.value[key]; if (!Object.keys(r.value).length) delete r.value; }
     });
     if (rulesOf(ctx).value?.[key] === pick) { set(null); return; }
-    const d = mergeDifferences(ctx.state).find(x => x.person === person && x.field === field);
+    const d = mergeDifferences(ctx.state, ctx.choices.scope).find(x => x.person === person && x.field === field);
     if (pick === 'import' && d?.protection) { openProtected(ctx, d, () => set('import'), () => set('mine')); return; }
     set(pick);
 }

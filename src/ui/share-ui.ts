@@ -17,6 +17,7 @@ import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/in
 import { classifyShareFile, replyProtectedIds } from '../share.js';
 import type { HeldBackChange } from '../share-diff.js';
 import { strings } from '../strings.js';
+import { formatFlexDate } from '../dates.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
 import { EmbeddedDataEnvelope, HouseId, PersonId, StromData, TreeId } from '../types.js';
@@ -521,6 +522,17 @@ export const shareUiMethods = uiModule({
                 + `<p class="share-packet-note">${esc(houses ? strings.shareDiff.heldBackNoteHouses : strings.shareDiff.heldBackNote)}</p><ul>${rows.join('')}</ul></div>`;
         }
 
+        // The sender's changes of details the tree has a source for (spec 179 §5): Accept keeps the tree's.
+        if (summary.toDecide.length) {
+            const labels = strings.labels as unknown as Record<string, string>;
+            const shown = (field: string, v: string): string => !v ? '—' : field.endsWith('Date') ? formatFlexDate(v) || v : v;
+            const rows = summary.toDecide.slice(0, CAP).map(t => `<li>${esc(t.name)} — <span class="share-packet-fields">`
+                + `${esc(strings.shareDiff.toDecideRow(labels[t.field] ?? t.field, shown(t.field, t.tree), shown(t.field, t.theirs)))}</span></li>`);
+            if (summary.toDecide.length > CAP) rows.push(`<li>${esc(strings.shareDiff.andMore(summary.toDecide.length - CAP))}</li>`);
+            html += `<div class="share-packet-section share-packet-decide"><h3>${esc(strings.shareDiff.sectionToDecide(summary.toDecide.length))}</h3>`
+                + `<p class="share-packet-note">${esc(strings.shareDiff.toDecideNote)}</p><ul>${rows.join('')}</ul></div>`;
+        }
+
         return html;
     },
 
@@ -539,7 +551,9 @@ export const shareUiMethods = uiModule({
             DataManager.applyChangePacketDirect(packet);
             await TreeRenderer.renderAsync();
             this.closeChangePacketPreview();
-            this.showToast(strings.shareDiff.applied(summary.newPersons.length, summary.modifiedPersons.length));
+            // A detail the tree has a source for stays as the tree has it: said, never silently (spec 179 §5).
+            const applied = strings.shareDiff.applied(summary.newPersons.length, summary.modifiedPersons.length);
+            this.showToast(summary.toDecide.length ? `${applied} · ${strings.shareDiff.appliedKept(summary.toDecide.length)}` : applied);
         }, { label: strings.busy.applyingChanges, atOnce: n >= MERGE_ANALYSIS_LONG_AT });
     },
 
@@ -610,6 +624,14 @@ export const shareUiMethods = uiModule({
             msg.textContent = envelope.senderMessage ?? '';
         }
         modal.dataset.targetTreeId = targetTreeId;
+        // What the reply brings against the share (spec 179 §5): the counts replace the sentence once counted.
+        const data = envelope.data;
+        const exportId = envelope.replyToExportId;
+        if (intro && exportId && data && typeof data === 'object' && !('encrypted' in data)) {
+            void this.replyCountsText(targetTreeId, exportId, data as StromData, target?.name || envelope.treeName).then(text => {
+                if (text && modal.dataset.targetTreeId === targetTreeId && modal.classList.contains('active')) intro.textContent = text;
+            }).catch(() => { /* the sentence stays */ });
+        }
         // The original share's protection not known (spec 179 K5.3): how the merge treats what looks protected.
         const unknown = document.getElementById('share-reply-privacy');
         if (unknown) {
@@ -622,6 +644,26 @@ export const shareUiMethods = uiModule({
             }
         }
         modal.classList.add('active');
+    },
+
+    /**
+     * The reply window's sentence with counts (spec 179 §5): what the reply
+     * brings against the share's baseline, for the tree it replies to; null
+     * when the baseline or the tree cannot be read, or it brings nothing.
+     */
+    async replyCountsText(targetTreeId: TreeId, exportId: string, incoming: StromData, treeName: string): Promise<string | null> {
+        const { getBaselinePrivacy, getBaselineSavedAt, loadBaseline } = await import('../share-baselines.js');
+        const base = await loadBaseline(exportId);
+        if (!base) return null;
+        const open = !DataManager.isViewMode() && DataManager.getCurrentTreeId() === targetTreeId;
+        const tree = open ? DataManager.getData() : await TreeManager.getTreeData(targetTreeId);
+        if (!tree) return null;
+        const privacy = await getBaselinePrivacy(exportId);
+        const { shareDateText, shareKindsText, shareReplySummary } = await import('../share-diff.js');
+        const s = shareReplySummary(tree, incoming, base, { protectedIds: replyProtectedIds(tree, incoming, privacy) });
+        if (!s.newPersons && !s.changedPersons) return null;
+        return strings.share.replyCounts(treeName, '', shareDateText(await getBaselineSavedAt(exportId)), s.newPersons, s.changedPersons,
+            shareKindsText(s.fieldKinds), s.toDecide);
     },
 
     closeShareReplyDialog(): void {
@@ -674,10 +716,11 @@ export const shareUiMethods = uiModule({
      */
     async replyProtection(baseExportId: string | undefined, incoming: StromData, packetHeld: readonly HeldBackChange[] = []): Promise<{
         replyProtected: PersonId[]; replyHeldBack: { id: PersonId; fields: string[] }[];
-        replyHeldHouses: { kind: 'house'; id: HouseId; fields: string[] }[]; replyUnknownPrivacy: boolean;
+        replyHeldHouses: { kind: 'house'; id: HouseId; fields: string[] }[]; replyUnknownPrivacy: boolean; replyBase: StromData | null;
+        replyShareDate: number | null;
     }> {
-        if (!baseExportId) return { replyProtected: [], replyHeldBack: [], replyHeldHouses: [], replyUnknownPrivacy: false };
-        const { getBaselinePrivacy, loadBaseline } = await import('../share-baselines.js');
+        if (!baseExportId) return { replyProtected: [], replyHeldBack: [], replyHeldHouses: [], replyUnknownPrivacy: false, replyBase: null, replyShareDate: null };
+        const { getBaselinePrivacy, getBaselineSavedAt, loadBaseline } = await import('../share-baselines.js');
         const { changedDetailKeys, heldHouseFields } = await import('../share-diff.js');
         const tree = DataManager.getData();
         const privacy = await getBaselinePrivacy(baseExportId);
@@ -709,6 +752,9 @@ export const shareUiMethods = uiModule({
             replyHeldBack: [...held].map(([id, f]) => ({ id, fields: [...f] })),
             replyHeldHouses: [...houses].map(([id, f]) => ({ kind: 'house' as const, id, fields: ['houseName', 'location'].filter(k => f.has(k)) })),
             replyUnknownPrivacy: privacy === null,
+            // The share as it was shared: the merge's scope s) takes what the reply changed against it (spec 179 §5).
+            replyBase: base,
+            replyShareDate: base ? await getBaselineSavedAt(baseExportId) : null,
         };
     },
 

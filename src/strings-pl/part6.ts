@@ -201,6 +201,22 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         scopeCDesc: 'Różnice wybiera się w kroku 4.',
         scopeD: 'd) Tylko uzupełnij istniejące osoby',
         scopeDDesc: 'Nikt nowy nie zostanie dodany.',
+        scopeS: 'Zmiany z udostępnienia: nowe osoby i poprawki',
+        scopeSDesc: 'Przejmuje to, co nie pogorszy danych drzewa; różniące się wartości rozstrzyga krok 4.',
+        shareCounts: (d: string, n: number, m: number, kinds: string, k: number, h: number, what: string) => {
+            const parts = [
+                n ? nPl(n, 'nowa osoba', 'nowe osoby', 'nowych osób') : '',
+                m ? `poprawki u istniejących osób ${m}${kinds ? ` (${kinds})` : ''}` : '',
+                k ? `do rozstrzygnięcia ${k}` : '',
+                h ? `drzewo nie przejmie ${h}${what ? ` (${what})` : ''}` : '',
+            ].filter(Boolean);
+            return parts.length ? `Względem udostępnienia z ${d} plik wnosi: ${parts.join(' · ')}.` : `Względem udostępnienia z ${d} plik nie wnosi nic nowego.`;
+        },
+        shareHeldWhat: (persons: number, houses: number) => [persons ? (persons === 1 ? 'chroniona osoba żyjąca' : 'chronione osoby żyjące') : '',
+            houses ? (houses === 1 ? 'dom' : 'domy') : ''].filter(Boolean).join(' i '),
+        scopeLoses: (n: number, s: string) => `Plik zmienia ${nPl(n, 'informację', 'informacje', 'informacji')} u istniejących osób; opcja ${s}) ich nie przejmie.`,
+        scopeBFills: (n: number) => `Plik zmienia ${nPl(n, 'informację', 'informacje', 'informacji')} u istniejących osób; opcja b) przejmie tylko puste dane.`,
+        shareRuleNote: 'W odpowiedzi na udostępnienie domyślna jest reguła „Dokładniejsze, jeśli nie przeczy”: przejmuje się to, co nie pogorszy danych drzewa. Informacja, do której drzewo ma źródło lub potwierdzenie i która się różni, czeka tutaj.',
         exA: (p: string, rel: string) => `${p} zostaje bez zmian; dochodzi ${rel}.`,
         exB: (p: string, what: string, keep: string) => `${p}: uzupełnione zostanie ${what}; ${keep} zostaje.`,
         exC: (p: string, a: string, b: string, t: string) => `${p}: ${a}${t ? ` (${t})` : ''} lub ${b} (import).`,
@@ -307,6 +323,9 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         gMedia: 'Zdjęcia i pliki',
         gSkipped: 'Niedodani',
         gNotTaken: 'Nie zostanie przejęte',
+        gFixes: 'Poprawki u istniejących osób',
+        gDecided: 'Rozstrzygnięte w kroku 4',
+        decidedSum: (tree: number, imp: number) => [tree ? `obowiązuje drzewo ${tree}` : '', imp ? `obowiązuje plik ${imp}` : ''].filter(Boolean).join(' · '),
         heldBackLabel: 'chronione osoby żyjące',
         heldBackItem: (fields: string) => `chroniona osoba żyjąca, zmienione w odpowiedzi: ${fields}`,
         heldHousesLabel: 'chronione domy',
@@ -1156,6 +1175,11 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         replyTitle: (sender: string) => `${sender} odsyła udostępnione drzewo`,
         replyIntro: (tree: string) => `Ten plik jest odpowiedzią na udostępnione drzewo „${tree}”. Scalić uzupełnione dane?`,
         replyUnknownPrivacy: 'Ochrona pierwotnego udostępnienia nie jest znana (starsza wersja); imiona z inicjałów i skrócone daty nie nadpiszą danych drzewa.',
+        replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
+            const brings = [n ? nPl(n, 'nową osobę', 'nowe osoby', 'nowych osób') : '', m ? `zmiany u ${nPl(m, 'osoby', 'osób', 'osób')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' i ');
+            return `Plik odpowiada na udostępnienie „${tree}”${name ? ` dla ${name}` : ''} (${d}) i wnosi ${brings}${k ? `; ${nPl(k, 'informacja czeka', 'informacje czekają', 'informacji czeka')} na rozstrzygnięcie` : ''}.`;
+        },
+        replyKind: { date: 'data', note: 'notatka', photo: 'zdjęcie', place: 'miejsce', name: 'imię i nazwisko', other: 'inne dane' },
         replyMerge: 'Przejrzyj i scal',
         replyView: 'Najpierw podgląd',
         replyImport: 'Importuj jako nowe drzewo',
@@ -1198,6 +1222,10 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         andMore: (n: number) => `+${n} więcej`,
         applied: (added: number, updated: number) => `Przyjęto – dodano: ${added}, zaktualizowano: ${updated}`,
         alreadyApplied: 'Te zmiany już są w drzewie – nie ma czego przyjąć.',
+        sectionToDecide: (n: number) => `Do rozstrzygnięcia: ${n}`,
+        toDecideNote: 'Drzewo ma inną informację ze źródłem. „Przyjmij zmiany” zostawi ją tak, jak jest w drzewie; wybrać można w „Przejrzyj szczegółowo”.',
+        toDecideRow: (field: string, tree: string, theirs: string) => `${field}: drzewo ${tree}, zmiana ${theirs}`,
+        appliedKept: (n: number) => `${nPl(n, 'informacja pozostawiona', 'informacje pozostawione', 'informacji pozostawionych')} według drzewa`,
     },
 
     // View Mode (embedded data)

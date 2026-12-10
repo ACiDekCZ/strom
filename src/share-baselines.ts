@@ -114,6 +114,12 @@ export async function getBaselinePrivacy(exportId: string): Promise<PrivacyMode 
     return rec?.privacy ?? null;
 }
 
+/** When a baseline's share was written (ms since the epoch), null when there is none. */
+export async function getBaselineSavedAt(exportId: string): Promise<number | null> {
+    const rec = await StorageManager.get<StoredBaseline>('shareBaselines', exportId);
+    return typeof rec?.savedAt === 'number' ? rec.savedAt : null;
+}
+
 /** Whether a usable baseline exists for an exportId (decryptable if encrypted). */
 export async function hasBaseline(exportId: string): Promise<boolean> {
     const rec = await StorageManager.get<StoredBaseline>('shareBaselines', exportId);

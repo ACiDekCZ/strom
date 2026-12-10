@@ -13,7 +13,7 @@
  */
 
 import type { MergeState, MergeWizardState } from './types.js';
-import type { SavedMergeRule, TreeId } from '../types.js';
+import type { SavedMergeRule, StromData, TreeId } from '../types.js';
 import { SettingsManager } from '../settings.js';
 import { applySavedRule, ruleFromChoices } from './saved-rules.js';
 import { planCounts, wizardPlan, type MergePlan, type PlanCounts, type PlanMode, type PlanSource, type WizardChoices } from './plan.js';
@@ -90,18 +90,27 @@ export interface WizardSource {
     research?: boolean;
     /** The rule saved for the file's program (K10.4): step 1 starts filled in from it. */
     saved?: SavedMergeRule | null;
+    /** A reply to a share: the tree as it was shared (MergeState.base); scope s) is its default (spec 179 §5). */
+    base?: StromData;
 }
 
 function newPlanId(): string {
     return `plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** The choices a guide starts with: Add to a tree (or the given mode), scope a), my tree applies; or the scope and rules saved for the file's program (K10.4). */
+/**
+ * The choices a guide starts with: Add to a tree (or the given mode), scope
+ * a), my tree applies; or the scope and rules saved for the file's program
+ * (K10.4). A reply to a share with its baseline: scope s) under "More
+ * precise, unless it contradicts" (spec 179 §5).
+ */
 export function freshChoices(src: WizardSource, state: MergeState): WizardChoices {
+    const share = src.source.kind === 'share' && !!src.base;
     return applySavedRule({
         mode: src.mode ?? 'add',
         targetTreeId: src.targetTreeId,
-        scope: 'a',
+        scope: share ? 's' : 'a',
+        ...(share ? { rules: { all: 'precise' as const } } : {}),
         swapped: false,
         source: src.source,
         targetName: src.targetName,

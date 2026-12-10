@@ -169,6 +169,11 @@ export interface MergeState {
      */
     heldHouses?: { id: string; fields: string[] }[];
     /**
+     * A reply to a share (spec 179 §5): the tree as it was shared (its
+     * baseline). Scope 's' takes only what the reply changed against it.
+     */
+    base?: StromData;
+    /**
      * What the conflicts of relations decided (spec 134 K5.5), when the
      * import guide's plan has any. Absent: every couple and parent link of
      * the import comes as before.
