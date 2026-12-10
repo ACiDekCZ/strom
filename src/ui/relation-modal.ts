@@ -655,6 +655,35 @@ export const relationModalMethods = uiModule({
         AuditLogManager.cancelBatch();
     },
 
+    /**
+     * Something typed in the dialog would be lost by closing it: a name, a
+     * date, a place or the "deceased" tick of the new person, or in link mode
+     * a person chosen in the picker. The preset sex and other parent are no
+     * input of the user's own.
+     */
+    hasRelationModalChanges(): boolean {
+        if (!document.getElementById('relation-modal')?.classList.contains('active') || !this.relationContext) return false;
+        if (this.linkMode) return !!this.relationPicker?.getValue();
+        const typed = ['rel-firstname', 'rel-lastname', 'rel-birthdate', 'rel-birthplace', 'rel-deathdate', 'rel-deathplace']
+            .some(id => !!(document.getElementById(id) as HTMLInputElement | null)?.value.trim());
+        return typed || !!(document.getElementById('rel-is-deceased') as HTMLInputElement | null)?.checked;
+    },
+
+    /**
+     * ×, Cancel and Escape: with something typed, the same Unsaved changes
+     * question as the person dialog (Stay / Discard changes / Add); else the
+     * dialog just closes.
+     */
+    requestCloseRelationModal(): void {
+        if (!this.hasRelationModalChanges()) {
+            this.closeRelationModal();
+            return;
+        }
+        const saveLabel = this.linkMode ? strings.relationModal.linkButton : strings.buttons.add;
+        this.showUnsavedEditorDialog(strings.personModal.unsavedMessage,
+            () => this.saveRelation(), () => this.closeRelationModal(), saveLabel);
+    },
+
     closeRelationModal(): void {
         document.getElementById('relation-modal')?.classList.remove('active');
         this.linkMode = false;  // Reset link mode when closing

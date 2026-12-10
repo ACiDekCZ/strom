@@ -1186,9 +1186,16 @@ export const miscMethods = uiModule({
                         return;
                     }
 
-                    // Special handling for relation-modal
+                    // Add parent / partner / child / sibling: asks before
+                    // throwing away what was typed; with that question open,
+                    // Escape = stay in the form.
                     if (currentDialog === 'relation-modal') {
-                        this.closeRelationModal();
+                        const confirmModal = document.getElementById('confirmation-modal');
+                        if (confirmModal?.classList.contains('active')) {
+                            confirmModal.classList.remove('active');
+                            return;
+                        }
+                        this.requestCloseRelationModal();
                         return;
                     }
 
@@ -1487,6 +1494,13 @@ export const miscMethods = uiModule({
                 // Check for unsaved person modal changes before closing
                 if (this.hasPersonModalChanges()) {
                     this.showPersonUnsavedChangesDialog();
+                    return;
+                }
+                // The same for a new relative typed in Add parent / child / …
+                if (this.hasRelationModalChanges()) {
+                    const confirmModal = document.getElementById('confirmation-modal');
+                    if (confirmModal?.classList.contains('active')) confirmModal.classList.remove('active');
+                    else this.requestCloseRelationModal();
                     return;
                 }
                 this.forceCloseModal();

@@ -41710,7 +41710,7 @@
         <div class="modal form-modal modal--md" role="dialog" data-dialog-kind="form" aria-modal="true">
             <div class="modal-header">
                 <h2 id="relation-title"></h2>
-                <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.closeRelationModal()">&times;</button>
+                <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.requestCloseRelationModal()">&times;</button>
             </div>
             <div id="rel-view-link-note" class="rel-view-link-note" hidden></div>
             <div id="rel-other-parent" class="form-group" style="display:none;">
@@ -41778,7 +41778,7 @@
             <div class="buttons">
                 <button class="secondary sel-opt" data-sel-form="chip" id="toggle-link-mode" data-i18n-title="relationModal.linkExistingTitle"><svg class="chain-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <span data-i18n="relationModal.linkExisting"></span></button>
                 <button class="secondary merge-btn-preview-wide" id="rel-preview-btn" onclick="window.Strom.UI.previewRelationPerson()" style="display:none;" aria-label="Preview" data-i18n-aria-label="treePreview.preview" data-i18n-title="treePreview.preview" data-i18n="treePreview.preview">Preview</button>
-                <button class="secondary" data-dismiss onclick="window.Strom.UI.closeRelationModal()" data-i18n="buttons.cancel"></button>
+                <button class="secondary" data-dismiss onclick="window.Strom.UI.requestCloseRelationModal()" data-i18n="buttons.cancel"></button>
                 <button class="primary" id="rel-submit-btn" onclick="window.Strom.UI.saveRelation()" data-i18n="buttons.add"></button>
             </div>
         </div>

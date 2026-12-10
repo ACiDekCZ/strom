@@ -2531,9 +2531,10 @@ export const personModalMethods = uiModule({
 
     /**
      * The same Save & Close | Discard | Stay question for the smaller editors
-     * (event, source) opened on top of another dialog.
+     * (event, source, a new relative) opened on top of another dialog.
+     * `saveLabel` names the keeping action where it is no plain save (Add).
      */
-    showUnsavedEditorDialog(message: string, onSave: () => void, onDiscard: () => void): void {
+    showUnsavedEditorDialog(message: string, onSave: () => void, onDiscard: () => void, saveLabel?: string): void {
         const modal = document.getElementById('confirmation-modal');
         const titleEl = document.getElementById('confirm-title');
         const messageEl = document.getElementById('confirm-message');
@@ -2549,7 +2550,7 @@ export const personModalMethods = uiModule({
         buttonsEl.innerHTML = `
             <button class="secondary" id="confirm-stay-btn">${strings.relationships.unsavedStay}</button>
             <button class="secondary" id="confirm-discard-btn">${strings.relationships.unsavedDiscard}</button>
-            <button class="primary" id="confirm-save-btn">${strings.relationships.unsavedSave}</button>
+            <button class="primary" id="confirm-save-btn">${this.escapeHtml(saveLabel ?? strings.relationships.unsavedSave)}</button>
         `;
         const closeConfirm = () => { modal.classList.remove('active'); };
         document.getElementById('confirm-stay-btn')!.onclick = () => { closeConfirm(); };

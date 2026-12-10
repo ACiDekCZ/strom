@@ -55,7 +55,9 @@ test('a relative added with "Deceased" ticked is saved as deceased and is no liv
     // The box starts unticked on the next opening (no carry-over).
     rel = await openRelative(page, 'Radim', 'sibling', 'Tomas', 'male');
     await expect(rel.locator('#rel-is-deceased')).not.toBeChecked();
+    // A typed name is asked about before it is thrown away.
     await page.keyboard.press('Escape');
+    await page.locator('#confirmation-modal').getByRole('button', { name: 'Discard changes' }).click();
     await expect(rel).toBeHidden();
 
     // Export with initials for the living: the deceased mother keeps her name.
