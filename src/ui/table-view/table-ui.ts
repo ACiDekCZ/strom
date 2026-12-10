@@ -54,10 +54,10 @@ import { eventEditTarget } from './table-events.js';
 import { shareCopiesOf } from '../../shared-events.js';
 import { sharedEventTitle } from '../../shared-event-editor.js';
 import { TableGrid, type CellEditSpec, type GridCellRef, type RowAction } from './table-grid.js';
-import { editChangeOf, editOptionsOf, editTargetOf, editValueOf, type EditTarget } from './table-edit.js';
+import { editChangeOf, editOptionsOf, editTargetOf, editValueOf, type EditChange, type EditTarget, type FillColumn } from './table-edit.js';
 import { cellChoices, copyPlainText } from './table-cell.js';
 import { fanZoomModifier } from '../../fan-zoom.js';
-import { createBar, createStatus, createWindowButton, fitBarRow, updateAgentNote, updateBar, updateNav, updateResearchStatus, updateScope, updateStatus } from './table-bar.js';
+import { createBar, createStatus, createWindowButton, fitBarRow, updateAgentNote, updateBar, updateNav, updateResearchStatus, updateScope, updateSelectionStatus, updateStatus } from './table-bar.js';
 import { JumpHistory, jumpTargetCell, type JumpStep } from './table-jump.js';
 import { PIN_MAX, TablePins, pinRanks, pinSvg } from './table-pins.js';
 import { createNotice, showNotice } from './table-notice.js';
@@ -76,7 +76,9 @@ import {
     canMoveColumn, canPinColumn, catalogColumns, displayColumns, hideColumn, lockedColumn, moveColumnBy, moveColumnRun, moveColumnTo,
     filterChanged, normalizeColumns, pinColumn, resetColumns, setColumnWidth, setGroupCollapsed, setGroupShown, showColumn, sortAdd, sortClick,
     columnSetupOf, shownColumns, sortOnly, sortShiftClick, tableStateFor, unpinColumn, type DisplayColumns, type RowTypeState, type TableState,
+    selectOnlyRow, selectRowRange, selectedRows, toggleRowSelected,
 } from './table-state.js';
+import { FILL_DIALOG_ID, fillChanges, openFillDialog, writeFill, type FillChange, type FillRow } from './table-fill.js';
 import { ColumnPanel } from './table-colpanel.js';
 import {
     anyExpanded, buildLines, coverageUnionsOf, hasMultiUnions, isExpanded, setAllExpanded, setExpanded, sortUnionOf, type UnionPredicate,
@@ -387,6 +389,9 @@ const pins = new TablePins();
 
 /** Records changed (entity keys) whose rows light up at the next draw (§10.3). */
 let flashNext: { tree: string; keys: readonly string[] } | null = null;
+/** The People table's rows as last drawn (spec 178 §16): those shown, and those of the filter (no person shown for now outside it). */
+let shownKeys: readonly string[] = [];
+let filterKeys: readonly string[] = [];
 const BRIDGE_TOAST_MS = 8000;
 let mounted: Mounted | null = null;
 
@@ -1033,13 +1038,27 @@ export const tableMethods = uiModule({
                     s.types[s.rowType].top = top;
                     s.types[s.rowType].left = left;
                 },
-                onSelect: (key, row) => {
+                onSelect: (key, row, keep) => {
                     const s = stateOf(treeKey());
-                    s.types[s.rowType].selected = key;
+                    // A right click on one of the rows selected together keeps them (spec 178 §16); else this row alone.
+                    if (keep) s.types[s.rowType].selected = key;
+                    else selectOnlyRow(s.types[s.rowType], key);
                     // Another window's selection waiting for an edit is older than this one.
                     pendingShared = null;
                     this.renderTableView(container);
                     const person = row ? personOfRow(row) : null;
+                    if (person) selectionShare?.announce(person);
+                },
+                // Shift + click a range, Cmd / Ctrl + click (a tablet's long press) one row in or out (spec 178 §16).
+                onSelectMore: (line, how, order) => {
+                    const s = stateOf(treeKey());
+                    const ts = s.types[s.rowType];
+                    const key = rowKey(line.row);
+                    if (how === 'range') selectRowRange(ts, key, order);
+                    else toggleRowSelected(ts, key);
+                    pendingShared = null;
+                    this.renderTableView(container);
+                    const person = ts.selected === key ? personOfRow(line.row) : null;
                     if (person) selectionShare?.announce(person);
                 },
                 onEditClosed: () => {
@@ -1124,6 +1143,12 @@ export const tableMethods = uiModule({
             }
             const status = createStatus();
             status.querySelector('.tv-status-agent-show')!.addEventListener('click', () => this.tableShowAgentRow());
+            // The rows selected together (spec 178 §16): fill them in, or clear the selection.
+            status.querySelector('.tv-status-sel')!.addEventListener('click', (e) => {
+                const act = (e.target as HTMLElement).closest<HTMLElement>('[data-sel]')?.dataset.sel;
+                if (act === 'fill') this.openTableFill('selected');
+                else if (act === 'clear') this.clearTableSelection();
+            });
             const legendBtn = status.querySelector<HTMLButtonElement>('.tv-legend-btn')!;
             legendBtn.addEventListener('click', () => this.showTableLegend(legendBtn));
             const colsBtn = document.createElement('button');
@@ -1306,6 +1331,18 @@ export const tableMethods = uiModule({
         this.renderTableSplitBar(mounted.bulk, type);
         updateStatus(mounted.status, type, rows.length, counts[type], st.sort, !!checks?.running, tableReadOnly(),
             groups && grouping ? { n: groups.length, distinct: persons && multiValued(grouping.by) && hasRepeats(groups, shownRows.length) ? shownRows.length : null } : null);
+        // Rows selected together (spec 178 §16): only the People table's, wider than a phone; those no longer shown leave it.
+        const multiOn = persons && !phone;
+        if (persons) {
+            shownKeys = shownRows.map(rowKey);
+            filterKeys = rows.map(rowKey);
+        }
+        if (st.selectedRowKeys.size) {
+            const kept = multiOn ? selectedRows(st, shownKeys) : [];
+            if (!st.selected || !kept.includes(st.selected)) st.selectedRowKeys = new Set();
+            else if (kept.length !== st.selectedRowKeys.size) st.selectedRowKeys = new Set(kept);
+        }
+        updateSelectionStatus(mounted.status, st.selectedRowKeys.size, this.tableFillOffered());
         const researchShown = !!research && display.columns.some(c => c.group === 'research');
         updateResearchStatus(mounted.status, !research || !researchShown ? null
             : research.input.live ? { live: true, followed: !!research.input.followed }
@@ -1347,6 +1384,8 @@ export const tableMethods = uiModule({
             coverage: st.coverageRow && !DataManager.isBrowse() ? (col) => (LEAD_COLUMNS.includes(col) ? null : coverageOf(m, rows, col, pass, display.columns.find(c => !LEAD_COLUMNS.includes(c))?.id)) : undefined,
             selected: st.selected,
             selectedShared: !!selectionShare?.active(),
+            multi: st.selectedRowKeys.size ? st.selectedRowKeys : undefined,
+            multiSelect: multiOn,
             label: `${strings.viewModeSwitch.table} – ${strings.table.rows[type]}`,
             // View mode (spec 153 §4, §5): no conflict's ≠, finding's mark or agent's row.
             conflictAt: research && !DataManager.isBrowse() ? (line, col, value) => conflictMarkAt(research, m, line, col, value) : undefined,
@@ -2913,6 +2952,12 @@ export const tableMethods = uiModule({
             entries.push({ id: 'open', label: t.act.open, icon: '▤', hint: 'Enter', run: run('open') });
         }
         if (!tableReadOnly()) entries.push({ id: 'edit', label: t.act.edit, icon: '✎', hint: t.dblClickHint, run: run('edit') });
+        // Fill in for the selected (n)… (spec 178 §16): the row is one of the rows selected together (or of a text across rows).
+        const fillKeys = this.tableFillOffered() ? this.tableFillKeys() : [];
+        if (fillKeys.length >= 2 && fillKeys.includes(rowKey(line.row))) {
+            const column = cell?.col.id ?? null;
+            entries.push(SEP, { id: 'fill', label: t.fillSelectedN(fillKeys.length), icon: '', run: () => this.openTableFill('selected', column) });
+        }
         // Pin or unpin the row (spec 103 3b), after Edit, before the unions.
         const pin = this.tableRowPinEntry(line, area);
         if (pin) entries.push(SEP, pin);
@@ -2955,6 +3000,12 @@ export const tableMethods = uiModule({
             { label: t.act.open, icon: '▤', run: run('open') },
         ];
         if (!ro) rows.push({ label: t.act.edit, icon: '✎', run: run('edit') });
+        // A tablet's sheet of a row selected together with others (a long press, spec 178 §16): Fill in for the selected (n)….
+        const fillKeys = !isPhoneBar() && this.tableFillOffered() ? this.tableFillKeys() : [];
+        if (fillKeys.length >= 2 && fillKeys.includes(rowKey(line.row))) {
+            const column = cell?.col.id ?? null;
+            rows.push({ label: t.fillSelectedN(fillKeys.length), icon: '', run: () => this.openTableFill('selected', column) });
+        }
         // A tablet's sheet pins the row too (spec 103 §3; a phone has no pins).
         const pin = this.tableRowPinEntry(line, []);
         const pinRows = pin ? [{ label: pin.label, icon: '', iconHtml: pin.iconHtml, ...(pin.disabled ? { sub: pin.title } : {}), run: pin.disabled ? () => {} : pin.run }] : [];
@@ -3127,16 +3178,88 @@ export const tableMethods = uiModule({
         } else {
             const id = change.personId;
             watching = { tree: treeKey(), name: personNameOf(id), keys: watchEdit(data, familyKeys(data, id)) };
-            DataManager.runBatch(t2.editPerson(auditPersonName(DataManager.getPerson(id))), () => {
-                if (change.kind === 'person') DataManager.updatePerson(id, change.updates);
-                else if (change.kind === 'occupation') this.syncQuickEvent(id, 'occupation', 'note', change.value);
-                else if (change.eventId) DataManager.updateLifeEvent(id, change.eventId, change.updates);
-                else DataManager.addLifeEvent(id, { ...change.updates, type: change.type });
-            });
+            DataManager.runBatch(t2.editPerson(auditPersonName(DataManager.getPerson(id))), () => this.tableApplyPersonChange(change));
         }
         TreeRenderer.render();
         this.refreshSearch();
         return null;
+    },
+
+    /** A person's change of a cell (or of a fill, spec 178 §16) written, inside the caller's undo step. */
+    tableApplyPersonChange(change: FillChange): void {
+        const id = change.personId;
+        if (change.kind === 'person') DataManager.updatePerson(id, change.updates);
+        else if (change.kind === 'occupation') this.syncQuickEvent(id, 'occupation', 'note', change.value);
+        else if (change.eventId) DataManager.updateLifeEvent(id, change.eventId, change.updates);
+        else DataManager.addLifeEvent(id, { ...change.updates, type: change.type });
+    },
+
+    /** "Fill in for the selected…" is offered (spec 178 §16): the People table, the tree may change here. */
+    tableFillOffered(): boolean {
+        return stateOf(treeKey()).rowType === 'persons' && !tableReadOnly() && !this.activeResearchArchive() && !DataManager.isBrowse();
+    },
+
+    /** The rows a fill of the selected takes (spec 178 §16): those selected together, else a text selected across rows. */
+    tableFillKeys(): string[] {
+        const state = stateOf(treeKey());
+        const multi = selectedRows(state.types[state.rowType], shownKeys);
+        return multi.length ? multi : this.tableAreaRowKeys().filter(k => k.startsWith('p:'));
+    },
+
+    /** "Clear selection" of the status line (spec 178 §16): the selected row alone stays. */
+    clearTableSelection(): void {
+        const state = stateOf(treeKey());
+        const st = state.types[state.rowType];
+        selectOnlyRow(st, st.selected);
+        if (mounted) this.renderTableView(mounted.container);
+    },
+
+    /**
+     * The dialog "Fill in for the selected" (spec 178 §16) for the rows
+     * selected together, or "Fill in for the rows of the filter" (a phone's
+     * ⋯, every row the filter shows). `column`: the one first offered.
+     */
+    openTableFill(mode: 'selected' | 'filtered', column: string | null = null): void {
+        if (!this.tableFillOffered() || !mounted) return;
+        if (TreeEditLock.refuse()) return;
+        const keys = mode === 'selected' ? this.tableFillKeys() : [...filterKeys];
+        const ids = keys.filter(k => k.startsWith('p:')).map(k => k.slice(2) as PersonId);
+        if (!ids.length) return;
+        const state = stateOf(treeKey());
+        const f = strings.table.fill;
+        const filtered = filterKeys.length < rowCounts(model)[state.rowType];
+        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        closeHeadMenu();
+        TreeRenderer.updatePlacesDatalist();
+        openFillDialog({
+            data: DataManager.getData(), ids, mode, column,
+            subtitle: mode === 'selected' ? f.people(ids.length) : filtered ? f.filterRows(ids.length) : f.shownRows(ids.length),
+            locked: id => DataManager.isPersonLocked(id),
+            onApply: (col, value, rows) => this.applyTableFill(col, value, rows),
+            onClose: () => {
+                this.dialogStack = this.dialogStack.filter(id => id !== FILL_DIALOG_ID);
+                if (opener?.isConnected) opener.focus({ preventScroll: true });
+            },
+        });
+        this.pushDialog(FILL_DIALOG_ID);
+    },
+
+    /**
+     * The fill written (spec 178 §16): every changed person through the
+     * cell's own edit, in one undo step ("filling in the birthplace for 2
+     * people"); their rows lit, the selection kept. In a Table window the
+     * step goes to the main window as one edit.
+     */
+    applyTableFill(col: FillColumn, value: string, rows: readonly FillRow[]): void {
+        if (TreeEditLock.refuse()) return;
+        const data = DataManager.getData();
+        const changes = fillChanges(data, rows.filter(r => !DataManager.isPersonLocked(r.personId)), value);
+        const watched = watchEdit(data, changes.map(c => ('personId' in c ? `p:${c.personId}` : `u:${c.unionId}`)));
+        if (!writeFill(col, changes, c => this.tableApplyPersonChange(c))) return;
+        flashNext = { tree: treeKey(), keys: changedKeys(DataManager.getData(), watched) };
+        TreeRenderer.render();
+        this.refreshSearch();
+        if (mounted) this.renderTableView(mounted.container);
     },
 
     /** The dialog or panel opened from the table was saved (§10.3): its changed rows lit, "Saved: {name}". */
@@ -3723,6 +3846,9 @@ export const tableMethods = uiModule({
             const canGroup = hasRows && groupChoices.length > 1;
             if (!anchor || (!saveRule && !onMap && (!hasRows || (!saveList && !canGroup)))) return;
             const entries: MenuEntry[] = [];
+            // Fill in for the selected (n)… (spec 178 §16), first, while rows are selected together.
+            const fillN = hasRows && this.tableFillOffered() ? this.tableFillKeys().length : 0;
+            if (fillN >= 2) entries.push({ id: 'fillSelected', label: t.fillSelectedN(fillN), icon: '', run: () => this.openTableFill('selected') }, SEP);
             // Group by › and Collapse / Expand all groups (spec 084 §10), then the saves.
             if (canGroup) {
                 entries.push({
@@ -3743,7 +3869,9 @@ export const tableMethods = uiModule({
                 if (entries.length) entries.push(SEP);
                 entries.push({ id: 'onMap', label: t.onMap, icon: '', disabled: onMap.disabled, title: onMap.why, run: onMap.run });
             }
-            openHeadMenu(anchor, '', '', entries);
+            // A separator once between parts, none at the end.
+            const tidy = entries.filter((e, i) => e !== SEP || (i > 0 && entries[i - 1] !== SEP && i < entries.length - 1));
+            openHeadMenu(anchor, '', '', tidy);
             return;
         }
         const rows: { label: string; run: () => void; value?: string; active?: boolean; ariaLabel?: string }[] = [
@@ -3780,6 +3908,10 @@ export const tableMethods = uiModule({
         }
         if (saveRule) first.push({ label: saveRule.label, run: saveRule.run });
         if (saveList) first.push({ label: strings.lists.saveAs, run: () => this.saveTableAsList() });
+        // A phone selects no rows together (spec 178 §16): Fill in for the rows of the filter….
+        if (filterKeys.length && this.tableFillOffered() && rowCounts(model)[state.rowType]) {
+            first.push({ id: 'tv-fill-row', label: t.fillFiltered, run: () => this.openTableFill('filtered') });
+        }
         const blocks: { rows: { label: string; run: () => void; disabled?: boolean; why?: string; id?: string }[]; divider?: boolean }[] = first.length ? [{ rows: first }, { rows, divider: true }] : [{ rows }];
         if (onMap) blocks.push({ rows: [{ id: 'tv-onmap-row', label: t.onMap, run: onMap.run, ...(onMap.disabled ? { disabled: true, why: onMap.why } : {}) }], divider: true });
         this.presentMenuSheet(t.moreActions, blocks);

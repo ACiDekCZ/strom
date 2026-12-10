@@ -14008,6 +14008,51 @@
             color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer;
         }
         .tv-status-agent-show:focus-visible { outline: 2px solid var(--follow-c1); outline-offset: 1px; border-radius: 2px; }
+        /* Spec 178 §16: rows selected together, "{n} selected · Fill in for the selected… · Clear selection" before the count. */
+        .tv-status-sel { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--text); }
+        .tv-status-sel[hidden] { display: none; }
+        .tv-status-sel-n { font-weight: 600; margin-right: 4px; }
+        .tv-status-link {
+            flex: none; height: 24px; padding: 0 4px; border: none; background: none; font: inherit; font-weight: 500;
+            color: var(--primary); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer;
+        }
+        .tv-status-link[hidden] { display: none; }
+        .tv-status-link + .tv-status-link::before { content: '·'; display: inline-block; margin-right: 8px; color: var(--text-faint); text-decoration: none; }
+        .tv-status-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-radius: var(--r-sm); }
+        @media (hover: hover) { .tv-status-link:hover { color: var(--primary-dark, var(--primary)); } }
+        /* A tablet: the status line grows to the 44 px of a touch while rows are selected together; the sort gives way. */
+        @media (pointer: coarse) {
+            .tv-status.has-sel { height: 44px; }
+            .tv-status-link { height: 44px; }
+        }
+        @media (max-width: 1024px) { .tv-status.has-sel .tv-status-sort { display: none; } }
+        /* Spec 178 §16: the dialog "Fill in for the selected" (a full-height sheet on a phone, §19). */
+        .modal.modal--sm.tv-fill-dlg { width: 480px; max-width: min(480px, calc(100vw - 32px)); }
+        .tv-fill-head { min-width: 0; }
+        .tv-fill-head h2 { overflow-wrap: anywhere; }
+        .tv-fill-sub { margin-top: 2px; font-size: 13px; color: var(--text-light); overflow-wrap: anywhere; }
+        .modal .tv-fill-label { display: block; font-size: 12px; color: var(--text-light); margin-bottom: 6px; font-weight: 500; }
+        .tv-fill-seg { display: flex; max-width: 100%; }
+        .tv-fill-seg .segment-btn { flex: 1 1 0; min-width: 0; white-space: normal; }
+        .tv-fill-preview { border-top: 1px solid var(--divider); padding-top: 12px; }
+        .tv-fill-count { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+        .tv-fill-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-size: 13px; }
+        .tv-fill-row { padding: 3px 0; overflow-wrap: anywhere; color: var(--text); }
+        .tv-fill-row.is-dim { color: var(--text-faint); }
+        .tv-fill-name { font-weight: 500; }
+        .tv-fill-old { color: var(--text-light); }
+        .tv-fill-new { font-weight: 600; }
+        @media (pointer: coarse) { .tv-fill-seg .segment-btn { min-height: 44px; } }
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .modal.modal--sm.tv-fill-dlg {
+                width: 100%; max-width: 100vw; min-width: 0; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0;
+                padding-bottom: env(safe-area-inset-bottom);
+            }
+            .tv-fill-dlg > .modal-content { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+            .tv-fill-preview { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+            .tv-fill-list { max-height: none; flex: 1 1 auto; min-height: 80px; }
+            .tv-fill-row { padding: 6px 0; }
+        }
         /* The research's state gives way with "…" before the legend leaves the status line (a phone, de). */
         .tv-status-right:has(> .tv-status-res:not([hidden])) { flex: 0 1 auto; min-width: 0; }
         /* Spec 097 §5: the agent's hidden-row note shows only in another window, whose strip already says following and

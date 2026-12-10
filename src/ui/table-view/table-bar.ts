@@ -267,7 +267,11 @@ export function createWindowButton(onClick: () => void): HTMLButtonElement {
 export function createStatus(): HTMLElement {
     const el = document.createElement('div');
     el.className = 'tv-status';
-    el.innerHTML = '<span class="tv-status-count" aria-live="polite"></span>'
+    // Rows selected together (spec 178 §16): "{n} selected · Fill in for the selected… · Clear selection", before the count.
+    el.innerHTML = '<span class="tv-status-sel" hidden><b class="tv-status-sel-n" aria-live="polite"></b>'
+        + `<button type="button" class="tv-status-link" data-sel="fill">${esc(strings.table.fillSelected)}</button>`
+        + `<button type="button" class="tv-status-link" data-sel="clear">${esc(strings.table.clearSelection)}</button></span>`
+        + '<span class="tv-status-count" aria-live="polite"></span>'
         + '<span class="tv-status-sort"></span>'
         + '<span class="tv-status-agent" hidden><svg class="tv-status-agent-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">'
         + '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>'
@@ -296,6 +300,20 @@ export function updateStatus(
     el.querySelector('.tv-status-count')!.textContent = groups ? `${count} · ${strings.table.groupsN(groups.n)}` : count;
     el.querySelector('.tv-status-sort')!.textContent = sortText(type, sort);
     el.querySelector<HTMLElement>('.tv-status-checks')!.hidden = !checking;
+}
+
+/**
+ * The rows selected together in the status line (spec 178 §16): their
+ * number, "Fill in for the selected…" (`fill`: offered here) and "Clear
+ * selection"; hidden under two rows.
+ */
+export function updateSelectionStatus(el: HTMLElement, n: number, fill: boolean): void {
+    const sel = el.querySelector<HTMLElement>('.tv-status-sel')!;
+    sel.hidden = n < 2;
+    el.classList.toggle('has-sel', n >= 2);
+    if (n < 2) return;
+    sel.querySelector('.tv-status-sel-n')!.textContent = strings.table.selectedN(n);
+    sel.querySelector<HTMLElement>('[data-sel="fill"]')!.hidden = !fill;
 }
 
 /**

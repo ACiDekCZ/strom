@@ -74,6 +74,10 @@ export interface GridInput {
     selected: string | null;
     /** The selected row is shared with other windows (spec 079 §2): its own look. */
     selectedShared?: boolean;
+    /** The rows selected together (spec 178 §16; row keys): drawn selected as the selected row. */
+    multi?: ReadonlySet<string>;
+    /** Rows may be selected together here (Shift / Cmd / Ctrl + click; a long press by touch). */
+    multiSelect?: boolean;
     /** The grid's accessible name. */
     label: string;
     /** The lines drawn (§3: rows with their union sub-rows); default one line per row. */
@@ -218,8 +222,18 @@ export interface GridCellRef {
 export interface GridHandlers {
     /** The grid scrolled (the view keeps its position per row type). */
     onScroll?(top: number, left: number): void;
-    /** A row was selected (a click, ↑ ↓; a sub-row selects its person); null: Escape cleared it. */
-    onSelect?(key: string | null, row: TableRow | null): void;
+    /**
+     * A row was selected (a click, ↑ ↓; a sub-row selects its person); null:
+     * Escape cleared it. `keep`: a right click on a row of the rows selected
+     * together (spec 178 §16), which stay selected.
+     */
+    onSelect?(key: string | null, row: TableRow | null, keep?: boolean): void;
+    /**
+     * Rows selected together (spec 178 §16): Shift + click a range to the
+     * line (`order`: the row keys in the order drawn), Cmd / Ctrl + click or a
+     * tablet's long press one row in or out.
+     */
+    onSelectMore?(line: GridLine, how: 'range' | 'toggle', order: readonly string[]): void;
     /** A cell's editor closed (saved, Esc, blur): what waited for the edit may come now. */
     onEditClosed?(): void;
     /**
@@ -666,6 +680,8 @@ export class TableGrid {
     private headFocus: string | null = null;
     /** A drag or a long press just ended: the click that follows is not a click. */
     private swallowClick = false;
+    /** A long press put a row into the selection (spec 178 §16): the tap and the menu after it are not theirs. */
+    private swallowRowTap = false;
     /** The pointer of the body's last pointerdown (`clickPointerType`). */
     private lastPointerDown = '';
     private measureCtx: CanvasRenderingContext2D | null = null;
@@ -773,7 +789,13 @@ export class TableGrid {
             body.addEventListener('pointerdown', (e) => {
                 this.lastPointerDown = e.pointerType;
                 this.downAt = { x: e.clientX, y: e.clientY };
+                if (e.pointerType === 'touch') this.rowLongPress(e);
             }, { passive: true });
+            // Shift / Cmd / Ctrl + click selects rows (spec 178 §16), not the text between two clicks.
+            body.addEventListener('mousedown', (e) => {
+                if (e.button === 0 && (e.shiftKey || e.metaKey || e.ctrlKey) && this.input?.multiSelect
+                    && !(e.target as Element).closest('a.tv-link')) e.preventDefault();
+            });
             body.addEventListener('pointermove', (e) => this.armRowActions(e), { passive: true });
             body.addEventListener('pointerleave', () => this.disarmRowActions(), { passive: true });
             body.addEventListener('click', (e) => {
@@ -803,6 +825,10 @@ export class TableGrid {
                     this.handlers.onToggleUnions?.(line.row.id, !line.expanded);
                     return;
                 }
+                // Rows selected together (spec 178 §16): Shift + click a range, Cmd / Ctrl + click one row in or out.
+                if (this.multiClick(e, line)) return;
+                // A tablet's long press put the row into the selection: the tap that ends it does nothing more.
+                if (this.swallowRowTap) { this.swallowRowTap = false; return; }
                 const nm = t.closest<HTMLElement>('.tv-nm[data-ni]');
                 if (nm && cellEl) {
                     // A person's link (spec 103 K3.3): a plain click of a mouse or a pen (or Enter on it) jumps; a drag,
@@ -898,9 +924,11 @@ export class TableGrid {
                 e.preventDefault();
                 const cellEl = t.closest<HTMLElement>('[aria-colindex]');
                 if (cellEl) this.chooseCell(line, cellEl);
+                // The press that put the row into the selection by touch (spec 178 §16) opens no menu.
+                if (this.swallowRowTap) return;
                 const ref = this.cellRefOf(line, cellEl);
                 const anchor = cellEl ?? t.closest<HTMLElement>('.tv-row')!;
-                this.select(line);
+                this.select(line, true);
                 this.handlers.onRowMenu(line, this.liveAnchor(line, anchor), ref);
             });
             body.addEventListener('keydown', (e) => this.onBodyKey(e));
@@ -1079,10 +1107,64 @@ export class TableGrid {
         return (col ? rowEl.querySelector<HTMLElement>(`[aria-colindex="${col}"]`) : null) ?? rowEl;
     }
 
-    /** Select a line's row (its person for a sub-row) unless it is the selected one. */
-    private select(line: GridLine): void {
+    /**
+     * Select a line's row (its person for a sub-row) unless it is the selected
+     * one; `keep`: rows selected together stay when the line is one of them.
+     * A plain click on the selected row ends a selection of several rows.
+     */
+    private select(line: GridLine, keep = false): void {
         const key = rowKey(line.row);
-        if (this.input?.selected !== key) this.handlers.onSelect?.(key, line.row);
+        const multi = this.input?.multi;
+        if (this.input?.selected !== key || (!keep && multi?.size)) this.handlers.onSelect?.(key, line.row, keep && !!multi?.has(key));
+    }
+
+    /** The row keys in the order drawn (a person once, its sub-rows with it; spec 178 §16). */
+    private rowOrder(): string[] {
+        const seen = new Set<string>();
+        for (const l of this.lines) if (l.kind === 'row' || l.kind === 'sub') seen.add(rowKey(l.row));
+        return [...seen];
+    }
+
+    /**
+     * Shift / Cmd / Ctrl + click on a row (spec 178 §16) where rows may be
+     * selected together: a range or one row in or out. Ctrl + click on a Mac is
+     * the right button's (its menu). True when it was such a click.
+     */
+    private multiClick(e: MouseEvent, line: GridLine): boolean {
+        if (!this.input?.multiSelect || !this.handlers.onSelectMore || line.kind === 'more' || e.button !== 0 || e.altKey) return false;
+        if (!e.shiftKey && !e.metaKey && !e.ctrlKey) return false;
+        this.handlers.onSelectMore(line, e.shiftKey ? 'range' : 'toggle', this.rowOrder());
+        return true;
+    }
+
+    /**
+     * A touch held on a row (a tablet, spec 178 §16): the row into the
+     * selection or out of it; the tap and the menu that would follow do nothing.
+     */
+    private rowLongPress(e: PointerEvent): void {
+        if (!this.input?.multiSelect || !this.handlers.onSelectMore) return;
+        const line = this.lineOf(e.target as Element);
+        if (!line || line.kind === 'more') return;
+        const x0 = e.clientX;
+        const y0 = e.clientY;
+        const timer = setTimeout(() => {
+            stop();
+            this.swallowRowTap = true;
+            setTimeout(() => { this.swallowRowTap = false; }, 700);
+            this.handlers.onSelectMore?.(line, 'toggle', this.rowOrder());
+        }, LONG_PRESS_MS);
+        const onMove = (ev: PointerEvent): void => {
+            if (Math.abs(ev.clientX - x0) > LONG_PRESS_MOVE_PX || Math.abs(ev.clientY - y0) > LONG_PRESS_MOVE_PX) stop();
+        };
+        const stop = (): void => {
+            clearTimeout(timer);
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', stop, true);
+            window.removeEventListener('pointercancel', stop, true);
+        };
+        window.addEventListener('pointermove', onMove, true);
+        window.addEventListener('pointerup', stop, true);
+        window.addEventListener('pointercancel', stop, true);
     }
 
     /**
@@ -1118,6 +1200,7 @@ export class TableGrid {
         this.headKey = '';
         this.bodyKey = '';
         this.el.setAttribute('aria-label', input.label);
+        if (input.multiSelect) this.el.setAttribute('aria-multiselectable', 'true'); else this.el.removeAttribute('aria-multiselectable');
         this.el.setAttribute('aria-rowcount', String(this.lines.length + 3));
         this.el.setAttribute('aria-colcount', String(input.columns.length));
         this.body.style.height = `${this.lineTops(this.rowHeight())[this.lines.length]}px`;
@@ -1823,7 +1906,7 @@ export class TableGrid {
         const key = lineKey(line);
         const home = row.kind === 'person' && row.id === input.homeId ? ' is-home' : '';
         const rk = rowKey(row);
-        const rowSelected = rk === input.selected;
+        const rowSelected = rk === input.selected || !!input.multi?.has(rk);
         const tailAt = this.tailColumn(input);
         const outside = pin && !!input.pinOutside?.has(rk);
         const offList = !!input.outsideList?.has(rk) && (outside || !!input.temp?.has(rk));
@@ -1840,7 +1923,7 @@ export class TableGrid {
         if (line.kind === 'row') {
             cls += ' sel-opt';
             attrs += ` data-sel-form="row" aria-selected="${rowSelected ? 'true' : 'false'}"`;
-            if (rowSelected && input.selectedShared) cls += ' is-shared';
+            if (rk === input.selected && input.selectedShared) cls += ' is-shared';
             if (line.expanded !== null) attrs += ` aria-expanded="${line.expanded}"`;
             if (pin) {
                 const tailCol = input.columns[tailAt];
@@ -2213,7 +2296,7 @@ export class TableGrid {
             if (cellEl) this.chooseCell(line, cellEl);
             const ref = this.cellRefOf(line, cellEl);
             const anchor = cellEl ?? (e.target as HTMLElement);
-            this.select(line);
+            this.select(line, true);
             this.handlers.onRowMenu(line, this.liveAnchor(line, anchor), ref);
             return;
         }

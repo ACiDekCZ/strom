@@ -43,7 +43,9 @@ export type EditField =
     | 'baptismDate' | 'baptismPlace' | 'burialDate' | 'burialPlace'
     | 'occupation' | 'gender' | 'refn' | 'deathCause' | 'deathAge'
     | 'marriageDate' | 'marriagePlace' | 'marriageAge' | 'divorceDate' | 'divorcePlace' | 'unionStatus'
-    | 'eventDate' | 'eventPlace' | 'eventNote';
+    | 'eventDate' | 'eventPlace' | 'eventNote'
+    /** "Fill in for the selected…" only (spec 178 §16): a person's one residence (its place) or religion (its value). */
+    | 'residence' | 'religion';
 
 /** The field's kind: a date is read as the dialog reads it, a place offers the tree's places, a choice offers its values. */
 export type EditInput = 'text' | 'date' | 'place' | 'select';
@@ -115,6 +117,47 @@ const lifeEventOf = (p: Person, t: EditTarget): LifeEvent | undefined => (t.even
 
 const firstEvent = (p: Person, type: 'baptism' | 'burial'): LifeEvent | undefined => (p.events ?? []).find(e => e.type === type);
 
+/** The events a fill-only field writes (spec 178 §16) and the field of the event that holds the value. */
+const QUICK_EVENTS = { residence: { type: 'residence', key: 'place' }, religion: { type: 'religion', key: 'note' } } as const;
+
+/** A person's one event of the type (a fill writes it; several are a history it does not choose from). */
+const onlyEvent = (p: Person, type: 'residence' | 'religion'): LifeEvent | undefined => {
+    const list = (p.events ?? []).filter(e => e.type === type);
+    return list.length === 1 ? list[0] : undefined;
+};
+
+/**
+ * The People table's columns "Fill in for the selected…" writes (spec 178
+ * §16): the simple text facts of a person, in the dialog's order.
+ */
+export const FILL_COLUMNS = ['bPlace', 'dPlace', 'surname', 'birthSurname', 'res', 'rel', 'occ'] as const;
+export type FillColumn = typeof FILL_COLUMNS[number];
+
+/**
+ * The fact a fill of the column writes for this person (spec 178 §16): the
+ * cell's own edit (a place, a surname, the one occupation), the person's one
+ * residence or religion (none yet: one is added). Null: the column is not
+ * filled for this person (several occupations, residences or religions).
+ */
+export function fillTargetOf(p: Person, col: FillColumn): EditTarget | null {
+    if (col === 'res' || col === 'rel') {
+        const field = col === 'res' ? 'residence' : 'religion';
+        if ((p.events ?? []).filter(e => e.type === QUICK_EVENTS[field].type).length > 1) return null;
+        return { field, input: col === 'res' ? 'place' : 'text', personId: p.id, unionId: null };
+    }
+    return personFieldTarget(p, col);
+}
+
+/** A person's fact a People column edits in place (no union's); null: none. */
+function personFieldTarget(p: Person, colId: string): EditTarget | null {
+    const pick = PERSON_FIELDS[colId];
+    if (!pick) return null;
+    const field = typeof pick === 'function' ? pick(p) : pick;
+    // Several occupations are a history: one cell cannot say which of them it edits.
+    if (field === 'occupation' && occupations(p).length > 1) return null;
+    return { field, input: inputOf(field), personId: p.id, unionId: null };
+}
+
 /**
  * The fact a cell edits; null: the cell is not edited in place. `ctx` puts
  * the Unions table's partners in the order its columns show them (Partner 1:
@@ -157,12 +200,7 @@ export function editTargetOf(type: RowType, line: GridLine, col: ColumnDef, ctx?
         return { ...t, agePersonId };
     }
     if (line.kind === 'sub' || col.unionScoped) return null;
-    const pick = PERSON_FIELDS[col.id];
-    if (!pick) return null;
-    const field = typeof pick === 'function' ? pick(row.person) : pick;
-    // Several occupations are a history: one cell cannot say which of them it edits.
-    if (field === 'occupation' && occupations(row.person).length > 1) return null;
-    return { field, input: inputOf(field), personId: row.id, unionId: null };
+    return personFieldTarget(row.person, col.id);
 }
 
 /** The stored value of a target's fact (a date as canonical text); '' for none. */
@@ -202,6 +240,7 @@ function storedOf(data: StromData, t: EditTarget): string {
         case 'eventDate': return lifeEventOf(p, t)?.date ?? '';
         case 'eventPlace': return lifeEventOf(p, t)?.place ?? '';
         case 'eventNote': return lifeEventOf(p, t)?.note ?? '';
+        case 'residence': case 'religion': return onlyEvent(p, t.field)?.[QUICK_EVENTS[t.field].key] ?? '';
         default: return '';
     }
 }
@@ -215,7 +254,7 @@ export function editValueOf(data: StromData, t: EditTarget): string {
 /** What a save changes, through the same calls as the person dialog and the relationships panel. */
 export type EditChange =
     | { kind: 'person'; personId: PersonId; updates: Partial<Person> }
-    | { kind: 'event'; personId: PersonId; type: 'baptism' | 'burial'; eventId: string | null; updates: Partial<Omit<LifeEvent, 'id'>> }
+    | { kind: 'event'; personId: PersonId; type: 'baptism' | 'burial' | 'residence' | 'religion'; eventId: string | null; updates: Partial<Omit<LifeEvent, 'id'>> }
     | { kind: 'occupation'; personId: PersonId; value: string }
     /** An Events table's life event: one common field, written to every copy of a shared event. */
     | { kind: 'lifeEvent'; personId: PersonId; eventId: string; field: 'date' | 'place' | 'note'; value: string | undefined }
@@ -289,6 +328,13 @@ export function editChangeOf(data: StromData, t: EditTarget, text: string, lang?
         case 'refn': return { ok: true, change: { kind: 'person', personId, updates: { refn: value } } };
         case 'deathCause': return { ok: true, change: { kind: 'person', personId, updates: { deathCause: value } } };
         case 'deathAge': return { ok: true, change: { kind: 'person', personId, updates: { deathAge: value } } };
+        case 'residence': case 'religion': {
+            // As the dialog's quick field: the one event gets the value (its other fields kept), else one is added.
+            const { type, key } = QUICK_EVENTS[t.field];
+            const ev = onlyEvent(p, t.field);
+            if (!ev) return { ok: true, change: value ? { kind: 'event', personId, type, eventId: null, updates: { type, [key]: value } } : null };
+            return { ok: true, change: { kind: 'event', personId, type, eventId: ev.id, updates: { [key]: value || undefined } } };
+        }
         case 'eventDate': case 'eventPlace': case 'eventNote':
             if (!t.eventId || !lifeEventOf(p, t)) return { ok: true, change: null };
             return { ok: true, change: { kind: 'lifeEvent', personId, eventId: t.eventId, field: t.field === 'eventDate' ? 'date' : t.field === 'eventPlace' ? 'place' : 'note', value: value || undefined } };

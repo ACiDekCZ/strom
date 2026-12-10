@@ -242,6 +242,8 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         addPartner: (name: string) => `dodanie partnera ${name}`,
         marriageOrder: (name: string) => `Kolejność małżeństw: ${name}`,
         editPerson: (name: string) => `edycja osoby ${name}`,
+        /** "Fill in for the selected…" in the Table (spec 178 §16): one step for every person. */
+        fill: (what: string, n: number) => `wypełnienie ${what} u ${nPl(n, 'osoby', 'osób', 'osób')}`,
         portrait: (name: string) => `portret osoby ${name}`,
         unionPhoto: (a: string, b: string) => `zdjęcie pary ${a} i ${b}`,
         clearedData: 'usunięcie wszystkich danych',

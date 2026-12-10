@@ -21,6 +21,14 @@ export interface RowTypeState {
     top: number;
     left: number;
     selected: string | null;
+    /**
+     * The rows selected together (spec 178 §16): Shift + click a range from
+     * `selAnchor`, Cmd / Ctrl + click (a tablet: a long press) one row in or
+     * out. Empty: only `selected`. Not part of a view, nor of a new window.
+     */
+    selectedRowKeys: Set<string>;
+    /** Where a Shift + click's range starts (the last row clicked without Shift). */
+    selAnchor: string | null;
     /** Groups shown as one narrow band (§4.3). */
     collapsedGroups: string[];
     /** The coverage row under the head is shown (§6.1; switched in the Columns panel). */
@@ -71,7 +79,7 @@ export interface TableState {
 /** A row type's state as its default view gives it. */
 export function defaultTypeState(type: RowType): RowTypeState {
     const v = DEFAULT_VIEWS[type];
-    return { columns: [...v.columns], widths: { ...v.widths }, pinned: v.pinned, sort: v.sort.map(s => ({ ...s })), top: 0, left: 0, selected: null, collapsedGroups: [], coverageRow: true, unions: defaultUnionCollapse(), revealedUnions: [], filter: emptyFilter(), search: '', group: null };
+    return { columns: [...v.columns], widths: { ...v.widths }, pinned: v.pinned, sort: v.sort.map(s => ({ ...s })), top: 0, left: 0, selected: null, selectedRowKeys: new Set(), selAnchor: null, collapsedGroups: [], coverageRow: true, unions: defaultUnionCollapse(), revealedUnions: [], filter: emptyFilter(), search: '', group: null };
 }
 
 export function defaultTableState(): TableState {
@@ -471,4 +479,56 @@ export function sortShiftClick(st: RowTypeState, col: string): void {
 /** After a change of the filter: the unions shown on request are hidden again (§3.3). */
 export function filterChanged(st: RowTypeState): void {
     st.revealedUnions = [];
+}
+
+// ---------------------------------------------------------------------------
+// Rows selected together (spec 178 §16): the selected row and the anchor of a
+// range are kept; the set holds every row of the selection (the selected one too).
+
+/** A plain click (or a move by the keys): this row alone, the anchor of a later range. */
+export function selectOnlyRow(st: RowTypeState, key: string | null): void {
+    st.selected = key;
+    st.selectedRowKeys = new Set();
+    st.selAnchor = key;
+}
+
+/**
+ * Shift + click: the rows from the anchor (else the selected row) to this
+ * one, in the order drawn (`order`: the row keys, each once); the anchor stays.
+ */
+export function selectRowRange(st: RowTypeState, key: string, order: readonly string[]): void {
+    const from = st.selAnchor ?? st.selected ?? key;
+    let a = order.indexOf(from);
+    const b = order.indexOf(key);
+    if (b < 0) return;
+    if (a < 0) a = b;
+    const [lo, hi] = a <= b ? [a, b] : [b, a];
+    st.selectedRowKeys = new Set(order.slice(lo, hi + 1));
+    st.selected = key;
+    if (!st.selAnchor) st.selAnchor = from;
+}
+
+/**
+ * Cmd / Ctrl + click (a tablet's long press): this row into the selection or
+ * out of it. The first such click keeps the row selected before it.
+ */
+export function toggleRowSelected(st: RowTypeState, key: string): void {
+    const set = new Set(st.selectedRowKeys);
+    if (!set.size && st.selected) set.add(st.selected);
+    if (set.has(key) && set.size > 1) {
+        set.delete(key);
+        if (st.selected === key) st.selected = [...set][set.size - 1];
+    } else {
+        set.add(key);
+        st.selected = key;
+    }
+    st.selectedRowKeys = set;
+    st.selAnchor = key;
+}
+
+/** The rows selected together that are among `shown` (in its order); fewer than two: none. */
+export function selectedRows(st: RowTypeState, shown: readonly string[]): string[] {
+    if (st.selectedRowKeys.size < 2) return [];
+    const out = shown.filter(k => st.selectedRowKeys.has(k));
+    return out.length >= 2 ? out : [];
 }
