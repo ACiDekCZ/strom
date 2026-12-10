@@ -198,7 +198,8 @@ for (const wide of [false, true]) {
                     S.UI.pendingChangePacketBase = base;
                     S.UI.showChangePacketPreview(packet, { newPersons: [{ id: 'np1', name: 'Bohumila Vrbecká' }], modifiedPersons: [],
                         removedPersonCount: 0, newPartnershipCount: 0, modifiedPartnershipCount: 0, removedPartnershipCount: 0,
-                        sourceChangeCount: 0, mediaCount: 0, placeCount: 0, surnameGroupCount: 0, hasEffect: true }, 'T');
+                        sourceChangeCount: 0, mediaCount: 0, placeCount: 0, surnameGroupCount: 0, houseCount: 0, lineageCount: 0, listCount: 0,
+                        heldBack: [], hasEffect: true }, 'T');
                 });
                 const preview = page.locator('#share-packet-modal');
                 await expect(preview).toBeVisible();
