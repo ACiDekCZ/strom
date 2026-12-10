@@ -17308,6 +17308,43 @@
         #relation-modal .buttons { flex-wrap: wrap; }
         #relation-modal .link-button.rel-link-toggle { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; margin-right: auto; }
         @media (max-width: 640px) { #relation-modal .link-button.rel-link-toggle { white-space: normal; min-height: 44px; } }
+        /* A phone (spec 178 §3, §19): Add on top, Add and another under it, Link existing and Cancel side by side. */
+        @media (max-width: 640px) {
+            #relation-modal .buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+            #relation-modal .buttons > * { grid-column: 1 / -1; width: 100%; margin: 0; }
+            #relation-modal .buttons > #rel-submit-btn { order: 1; }
+            #relation-modal .buttons > #rel-submit-more { order: 2; }
+            #relation-modal .buttons > #rel-preview-btn { order: 3; }
+            #relation-modal .buttons > .link-button.rel-link-toggle {
+                order: 4; grid-column: auto; align-self: stretch; justify-content: center; text-align: center;
+                margin: 0; border: 1px solid var(--border); border-radius: var(--r-lg); padding: 6px 10px;
+            }
+            #relation-modal .buttons > [data-dismiss] { order: 5; grid-column: auto; }
+        }
+        /* Above the form after Add and another: the given names added (spec 178 §3). */
+        .rel-added-list { margin: 0 0 12px; font-size: 12.5px; }
+        .rel-added-list[hidden] { display: none; }
+        .rel-added-names { font-family: var(--font-serif); color: var(--text); }
+        .rel-twin-row[hidden] { display: none; }
+        .rel-twin-detail { color: var(--text-light); font-size: 12.5px; overflow-wrap: anywhere; }
+        /* Add partner (spec 178 §4): the wedding's date and place side by side (a phone too), then how an
+           earlier marriage ended — a plain sentence and a segment, no frame. */
+        .rel-marriage-group[hidden], .rel-prev-unions[hidden] { display: none; }
+        #rel-marriage-group .form-row { margin-bottom: 0; }
+        @media (max-width: 640px) {
+            #rel-marriage-group .form-row { flex-direction: row; gap: 8px; }
+            #rel-marriage-group .form-group.half { margin-bottom: 0; min-width: 0; }
+        }
+        .rel-prev-union-q { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
+        .rel-prev-name { font-family: var(--font-serif); }
+        .rel-end-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+        .rel-end-row .rel-end-note { margin-top: 0; min-width: 0; overflow-wrap: anywhere; }
+        .rel-prev-more { margin: -8px 0 16px; }
+        @media (max-width: 640px) {
+            .rel-end-segment { display: flex; flex: 1 1 100%; }
+            .rel-end-segment .segment-btn { flex: 1; min-width: 0; min-height: 44px; padding: 6px 8px; }
+        }
+        @media (pointer: coarse) { .rel-end-segment .segment-btn { min-height: 44px; } }
         /* Where a value Add … filled in came from, under its field, with × to empty it (spec 178 §1): one line. */
         .rel-from { display: flex; align-items: center; gap: 2px; min-width: 0; }
         .rel-from[hidden] { display: none; }
@@ -41824,6 +41861,7 @@
                 <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close" onclick="window.Strom.UI.requestCloseRelationModal()">&times;</button>
             </div>
             <div id="rel-view-link-note" class="rel-view-link-note" hidden></div>
+            <p id="rel-added-list" class="pm-date-hint rel-added-list" role="status" hidden></p>
             <div id="rel-other-parent" class="form-group" style="display:none;">
                 <label for="rel-other-parent-select" id="rel-other-parent-label"></label>
                 <select id="rel-other-parent-select"></select>
@@ -41859,9 +41897,28 @@
                     </select>
                 </div>
                 <div id="duplicate-suggest-relation" class="duplicate-suggest" style="display:none;"></div>
+                <div class="form-group rel-marriage-group" id="rel-marriage-group" hidden>
+                    <label for="rel-marriage-date" data-i18n="relationModal.marriage"></label>
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <input type="text" class="flex-date" id="rel-marriage-date" autocomplete="off" inputmode="text" data-i18n-placeholder="relationModal.marriageDatePh" data-i18n-aria-label="relationModal.marriageDate">
+                        </div>
+                        <div class="form-group half">
+                            <input type="text" id="rel-marriage-place" autocapitalize="words" autocomplete="off" list="places-datalist" data-i18n-placeholder="relationModal.marriagePlacePh" data-i18n-aria-label="relationModal.marriagePlace">
+                        </div>
+                    </div>
+                </div>
+                <div id="rel-prev-unions" class="rel-prev-unions" hidden></div>
                 <div class="form-group">
                     <label for="rel-birthdate" data-i18n="labels.birthDate"></label>
                     <input type="text" class="flex-date" id="rel-birthdate" autocomplete="off" data-i18n-placeholder="placeholders.flexDate" inputmode="text">
+                    <div class="pm-date-hint rel-from" id="rel-birthdate-from" hidden><span class="rel-from-text"></span><button type="button" class="rel-from-clear" data-i18n-aria-label="relationModal.clearPrefill" data-i18n-title="relationModal.clearPrefill">&times;</button></div>
+                </div>
+                <div class="form-group rel-twin-row" id="rel-twin-row" hidden>
+                    <label class="settings-checkbox">
+                        <input type="checkbox" id="rel-twin">
+                        <span><span data-i18n="relationModal.twin"></span> <span class="rel-twin-detail" id="rel-twin-detail"></span></span>
+                    </label>
                 </div>
                 <div class="form-group">
                     <label for="rel-birthplace" data-i18n="labels.birthPlace"></label>
@@ -41899,6 +41956,7 @@
             <div class="buttons">
                 <button type="button" class="link-button rel-link-toggle" id="toggle-link-mode" data-i18n-title="relationModal.linkExistingTitle"><svg class="chain-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <span data-i18n="relationModal.linkExisting"></span></button>
                 <button class="secondary merge-btn-preview-wide" id="rel-preview-btn" onclick="window.Strom.UI.previewRelationPerson()" style="display:none;" aria-label="Preview" data-i18n-aria-label="treePreview.preview" data-i18n-title="treePreview.preview" data-i18n="treePreview.preview">Preview</button>
+                <button type="button" class="secondary rel-submit-more" id="rel-submit-more" onclick="window.Strom.UI.saveRelation({ keepOpen: true })" hidden></button>
                 <button class="secondary" data-dismiss onclick="window.Strom.UI.requestCloseRelationModal()" data-i18n="buttons.cancel"></button>
                 <button class="primary" id="rel-submit-btn" onclick="window.Strom.UI.saveRelation()" data-i18n="buttons.add"></button>
             </div>

@@ -9,7 +9,7 @@
  * siblings) — never a pass over the whole tree while typing.
  */
 
-import type { Gender, Person, PersonId, RelationType, StromData } from '../types.js';
+import type { Gender, PartnershipId, Person, PersonId, RelationType, StromData } from '../types.js';
 import { feminineFormIn, masculineFormInTree, isGapOnlyName } from '../surnames.js';
 import { dateSortKey } from '../dates.js';
 
@@ -173,4 +173,56 @@ export function prefillBirthPlace(data: StromData, ctx: PrefillContext): PlacePr
     if (!youngest) return null;
     const name = (youngest.firstName ?? '').trim().split(/\s+/)[0] ?? '';
     return { value: (youngest.birthPlace ?? '').trim(), from: 'sibling', siblingName: name };
+}
+
+/**
+ * The child a new child of the dialog may be the twin of (spec 178 §3,
+ * K2.2): the last one added in this open of the dialog (`addedIds`, in the
+ * order added) that is the couple's, else the couple's child with the latest
+ * birth date. A couple only: with a new unknown other parent, the children
+ * added in this open alone. Null for any other relation.
+ */
+export function twinSource(data: StromData, ctx: PrefillContext, addedIds: readonly PersonId[]): Person | null {
+    if (ctx.relationType !== 'child') return null;
+    const ofCouple = (p: Person): boolean => !ctx.otherParentId || p.parentIds.includes(ctx.otherParentId);
+    for (let i = addedIds.length - 1; i >= 0; i--) {
+        const p = realPerson(data, addedIds[i]);
+        if (p && p.parentIds.includes(ctx.personId) && ofCouple(p)) return p;
+    }
+    if (!ctx.otherParentId) return null;
+    let best: Person | null = null;
+    let bestKey = '';
+    for (const cid of data.persons[ctx.personId]?.childIds ?? []) {
+        const p = realPerson(data, cid);
+        const key = p && ofCouple(p) ? dateSortKey(p.birthDate) : '';
+        if (p && key && key >= bestKey) {
+            best = p;
+            bestKey = key;
+        }
+    }
+    return best;
+}
+
+/** An earlier marriage of the anchor with no end recorded, asked about in Add partner (spec 178 §4, K3.2). */
+export interface OpenMarriage {
+    partnershipId: PartnershipId;
+    partner: Person;
+}
+
+/**
+ * The anchor's marriages without an end: married (not divorced, not a
+ * partnership), no end date, a partner who is somebody (no "?" stand-in),
+ * in the anchor's order of unions.
+ */
+export function openMarriages(data: StromData, anchorId: PersonId): OpenMarriage[] {
+    const anchor = data.persons[anchorId];
+    if (!anchor) return [];
+    const out: OpenMarriage[] = [];
+    for (const uid of anchor.partnerships) {
+        const u = data.partnerships[uid];
+        if (!u || u.status !== 'married' || u.endDate || u.noCouple) continue;
+        const partner = realPerson(data, u.person1Id === anchorId ? u.person2Id : u.person1Id);
+        if (partner) out.push({ partnershipId: u.id, partner });
+    }
+    return out;
 }

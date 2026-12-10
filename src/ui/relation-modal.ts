@@ -23,7 +23,7 @@ import {
 } from '../types.js';
 import { isGender, oppositeGender, LAST_FOCUSED } from '../model-values.js';
 import { strings } from '../strings.js';
-import { normalizeDateInput } from '../dates.js';
+import { normalizeDateInput, formatDateForInput, formatFlexDate, shownYear } from '../dates.js';
 import { bindDeceasedAutoTick } from './deceased-autotick.js';
 import { parseGedcom, convertToStrom, GedcomConversionResult } from '../ged-parser.js';
 import {
@@ -51,12 +51,70 @@ import { viewLinkChildOf } from '../view-links.js';
 import { dialogScopeSource } from './search-scope-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { armGenderGuess, flushGenderGuess, RELATION_GENDER_IDS } from './gender-guess.js';
-import { prefillSurname, prefillBirthPlace, PrefillContext } from './relation-prefill.js';
+import { prefillSurname, prefillBirthPlace, PrefillContext, twinSource, openMarriages } from './relation-prefill.js';
 
-/** The fields Add … fills in itself (spec 178 §1); each has its "from …" note `<id>-from` under it. */
-const PREFILL_FIELDS = ['rel-lastname', 'rel-birthplace'] as const;
+/**
+ * The fields Add … fills in itself (spec 178 §1: the surname and the birth
+ * place; §3: the twin's date and place); each has its "from …" note
+ * `<id>-from` under it.
+ */
+const PREFILL_FIELDS = ['rel-lastname', 'rel-birthplace', 'rel-birthdate'] as const;
 type PrefillField = typeof PREFILL_FIELDS[number];
 const boundPrefill = new WeakSet<HTMLElement>();
+
+/** How an earlier marriage of the anchor ended, as chosen in Add partner (spec 178 §4). */
+type MarriageEnd = 'death' | 'divorce' | 'unknown';
+/** The wedding of a new partner and the ends chosen for earlier marriages: one step with the partner. */
+interface PartnerExtras {
+    startDate?: string;
+    startPlace?: string;
+    ends: { partnershipId: PartnershipId; end: MarriageEnd }[];
+}
+/** At most this many earlier marriages are asked about; the rest are left to Manage relationships. */
+const MAX_PREV_UNIONS = 2;
+
+/**
+ * Add and another (spec 178 §3): who was added in this open of the dialog
+ * (in order), and what the fields that stay (surname, place) held right after
+ * the last save — closing asks only about something typed since.
+ */
+const addMore: { added: { id: PersonId; name: string }[]; kept: Map<string, string> } = { added: [], kept: new Map() };
+
+/** A field as it stands: its value, its "from" note, and whether it is the user's own. */
+interface FieldState { value: string; note: string; shown: boolean; manual: boolean }
+/** What the twin switch replaced in the date and the place, put back when it is switched off. */
+let twinSaved: { date: FieldState; place: FieldState } | null = null;
+
+function readField(id: PrefillField): FieldState {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    const note = document.getElementById(`${id}-from`);
+    return {
+        value: input?.value ?? '',
+        note: note?.querySelector('.rel-from-text')?.textContent ?? '',
+        shown: !!note && !note.hidden,
+        manual: input?.dataset.manual === '1',
+    };
+}
+
+function writeField(id: PrefillField, st: FieldState): void {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    const note = document.getElementById(`${id}-from`);
+    if (!input || !note) return;
+    input.value = st.value;
+    if (st.manual) input.dataset.manual = '1'; else delete input.dataset.manual;
+    const text = note.querySelector('.rel-from-text');
+    if (text) text.textContent = st.note;
+    note.title = st.note;
+    note.hidden = !st.shown;
+    if (input.classList.contains('flex-date')) input.classList.remove('invalid');
+}
+
+/** The keys of Add and another, as the computer writes them (⌘↵ on a Mac). */
+function addMoreKeys(): string {
+    const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
+        || navigator.platform || navigator.userAgent;
+    return /mac|iphone|ipad|ipod/i.test(platform) ? '⌘↵' : strings.relationModal.addMoreKeys;
+}
 
 /**
  * A field filled in by the dialog until the user touches it: typing in it,
@@ -166,45 +224,8 @@ export const relationModalMethods = uiModule({
         const otherParentSelect = document.getElementById('rel-other-parent-select') as HTMLSelectElement;
         if (otherParentGroup && otherParentLabel && otherParentSelect) {
             if (this.relationContext.relationType === 'child') {
-                const { personId } = this.relationContext;
-                const partners = DataManager.getPartners(personId);
                 otherParentLabel.textContent = strings.addChild.selectParent;
-                otherParentSelect.innerHTML = '';
-
-                // Add partner options
-                for (const partner of partners) {
-                    const partnership = DataManager.getPartnerships(personId)
-                        .find(p => p.person1Id === partner.id || p.person2Id === partner.id);
-                    const statusText = partnership ? strings.partnershipStatus[partnership.status] : '';
-                    const birthYear = partner.birthDate?.split('-')[0] || '';
-                    let nameStr: string;
-                    if (partner.isPlaceholder) {
-                        nameStr = strings.addChild.unknownPerson + (statusText ? ` (${statusText})` : '');
-                    } else {
-                        nameStr = shownNameOrEmpty(partner);
-                        const detail = [birthYear ? `*${birthYear}` : '', statusText].filter(Boolean).join(', ');
-                        if (detail) nameStr += ` (${detail})`;
-                    }
-                    const opt = document.createElement('option');
-                    opt.value = partner.id;
-                    opt.textContent = nameStr;
-                    otherParentSelect.appendChild(opt);
-                }
-
-                // Add "New person (unknown)" option
-                const newOpt = document.createElement('option');
-                newOpt.value = '__new_placeholder__';
-                newOpt.textContent = strings.addChild.newPlaceholder;
-                otherParentSelect.appendChild(newOpt);
-
-                // Pre-select: if includePartner was set (1 partner), select it; otherwise select last partner
-                const includePartner = (this.relationContext as RelationContext & { includePartner?: PersonId }).includePartner;
-                if (includePartner) {
-                    otherParentSelect.value = includePartner;
-                } else if (partners.length > 0) {
-                    otherParentSelect.value = partners[partners.length - 1].id;
-                }
-
+                this.fillRelationOtherParents();
                 otherParentGroup.style.display = '';
             } else {
                 otherParentGroup.style.display = 'none';
@@ -256,17 +277,40 @@ export const relationModalMethods = uiModule({
         this.syncRelGenderSegment();
         if (otherParentSelect && !boundPrefill.has(otherParentSelect)) {
             boundPrefill.add(otherParentSelect);
-            otherParentSelect.addEventListener('change', () => this.prefillRelation('all'));
+            otherParentSelect.addEventListener('change', () => {
+                this.prefillRelation('all');
+                this.refreshRelationTwin();
+            });
         }
 
         // Reset date and place fields; the surname and the birth place the family gives are filled in.
-        (document.getElementById('rel-birthdate') as HTMLInputElement).value = '';
         for (const id of PREFILL_FIELDS) {
             bindPrefillField(id);
-            const input = document.getElementById(id) as HTMLInputElement | null;
-            if (input) delete input.dataset.manual;
+            writeField(id, { value: '', note: '', shown: false, manual: false });
         }
         this.prefillRelation('all');
+        // A new open: nobody added yet, no twin (spec 178 §3).
+        addMore.added = [];
+        addMore.kept.clear();
+        twinSaved = null;
+        const twin = document.getElementById('rel-twin') as HTMLInputElement | null;
+        if (twin) {
+            twin.checked = false;
+            if (!boundPrefill.has(twin)) {
+                boundPrefill.add(twin);
+                twin.addEventListener('change', () => this.setRelationTwin(twin.checked));
+            }
+        }
+        this.renderRelationAddedList();
+        this.refreshRelationTwin();
+        // Add partner: the wedding, and how earlier marriages ended (spec 178 §4).
+        const marriageGroup = document.getElementById('rel-marriage-group');
+        if (marriageGroup) marriageGroup.hidden = this.relationContext.relationType !== 'partner';
+        for (const id of ['rel-marriage-date', 'rel-marriage-place']) {
+            const input = document.getElementById(id) as HTMLInputElement | null;
+            if (input) input.value = '';
+        }
+        this.renderRelationPrevUnions();
         (document.getElementById('rel-deathdate') as HTMLInputElement).value = '';
         (document.getElementById('rel-deathplace') as HTMLInputElement).value = '';
         const relDeceased = document.getElementById('rel-is-deceased') as HTMLInputElement | null;
@@ -323,6 +367,7 @@ export const relationModalMethods = uiModule({
                 this.relationPicker?.search(typed);
                 // Hide preview button until selection
                 if (previewBtn) previewBtn.style.display = 'none';
+                this.syncRelationAddMore();
             } else {
                 linkBtn.classList.remove('active');
                 linkBtn.innerHTML = `${chainLinkSvg({ size: 13 })} ${strings.relationModal.linkExisting}`;
@@ -333,8 +378,22 @@ export const relationModalMethods = uiModule({
                 existingField.style.display = 'none';
                 // Hide preview button in create mode
                 if (previewBtn) previewBtn.style.display = 'none';
+                this.syncRelationAddMore();
             }
         };
+        this.syncRelationAddMore();
+        // ⌘/Ctrl+Enter in any field: Add and another (spec 178 §3), before Enter moves on or adds.
+        if (!boundPrefill.has(modal)) {
+            boundPrefill.add(modal);
+            modal.addEventListener('keydown', (e: KeyboardEvent) => {
+                if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+                const more = document.getElementById('rel-submit-more');
+                if (!more || more.hidden || !modal.classList.contains('active')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                this.saveRelation({ keepOpen: true });
+            }, true);
+        }
 
         modal.classList.add('active');
 
@@ -342,8 +401,55 @@ export const relationModalMethods = uiModule({
         this.initDuplicateSuggest('relation');
 
         // Enter as Tab through the form, as in the person dialog: the last visible field adds.
-        this.setupEnterAsTab('relation-modal', ['rel-firstname', 'rel-lastname', 'rel-gender', 'rel-birthdate', 'rel-birthplace',
-            'rel-deathdate', 'rel-deathplace'], () => this.saveRelation());
+        this.setupEnterAsTab('relation-modal', ['rel-firstname', 'rel-lastname', 'rel-gender', 'rel-marriage-date', 'rel-marriage-place',
+            'rel-birthdate', 'rel-birthplace', 'rel-deathdate', 'rel-deathplace'], () => this.saveRelation());
+    },
+
+    /**
+     * The other parent's combo of Add child: the anchor's partners ("?" as an
+     * unknown person) and a new unknown one. `selected` chooses one (after
+     * Add and another made a "?"); else the only partner, or the last one.
+     */
+    fillRelationOtherParents(selected?: PersonId): void {
+        const otherParentSelect = document.getElementById('rel-other-parent-select') as HTMLSelectElement | null;
+        if (!this.relationContext || !otherParentSelect) return;
+        const { personId } = this.relationContext;
+        const partners = DataManager.getPartners(personId);
+        otherParentSelect.innerHTML = '';
+
+        // Add partner options
+        for (const partner of partners) {
+            const partnership = DataManager.getPartnerships(personId)
+                .find(p => p.person1Id === partner.id || p.person2Id === partner.id);
+            const statusText = partnership ? strings.partnershipStatus[partnership.status] : '';
+            const birthYear = partner.birthDate?.split('-')[0] || '';
+            let nameStr: string;
+            if (partner.isPlaceholder) {
+                nameStr = strings.addChild.unknownPerson + (statusText ? ` (${statusText})` : '');
+            } else {
+                nameStr = shownNameOrEmpty(partner);
+                const detail = [birthYear ? `*${birthYear}` : '', statusText].filter(Boolean).join(', ');
+                if (detail) nameStr += ` (${detail})`;
+            }
+            const opt = document.createElement('option');
+            opt.value = partner.id;
+            opt.textContent = nameStr;
+            otherParentSelect.appendChild(opt);
+        }
+
+        // Add "New person (unknown)" option
+        const newOpt = document.createElement('option');
+        newOpt.value = '__new_placeholder__';
+        newOpt.textContent = strings.addChild.newPlaceholder;
+        otherParentSelect.appendChild(newOpt);
+
+        // Pre-select: if includePartner was set (1 partner), select it; otherwise select last partner
+        const includePartner = selected ?? (this.relationContext as RelationContext & { includePartner?: PersonId }).includePartner;
+        if (includePartner && partners.some(p => p.id === includePartner)) {
+            otherParentSelect.value = includePartner;
+        } else if (partners.length > 0) {
+            otherParentSelect.value = partners[partners.length - 1].id;
+        }
     },
 
     /**
@@ -397,6 +503,213 @@ export const relationModalMethods = uiModule({
             btn.classList.toggle('active', on);
             btn.setAttribute('aria-pressed', String(on));
         });
+    },
+
+    /**
+     * Add and another child / sibling (spec 178 §3): for a new child or
+     * sibling only (not a parent or a partner, not when linking an existing
+     * person); its title says its keys.
+     */
+    syncRelationAddMore(): void {
+        const more = document.getElementById('rel-submit-more') as HTMLButtonElement | null;
+        if (!more) return;
+        const type = this.relationContext?.relationType;
+        more.hidden = this.linkMode || (type !== 'child' && type !== 'sibling');
+        if (more.hidden) return;
+        more.textContent = type === 'child' ? strings.relationModal.addMoreChild : strings.relationModal.addMoreSibling;
+        more.title = addMoreKeys();
+        more.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
+    },
+
+    /** "Added: Anežka, Tomáš" above the form, the given names in the order added (spec 178 §3). */
+    renderRelationAddedList(): void {
+        const list = document.getElementById('rel-added-list');
+        if (!list) return;
+        list.replaceChildren();
+        list.hidden = addMore.added.length === 0;
+        if (list.hidden) return;
+        const names = addMore.added.map(a => a.name).join(', ');
+        const text = strings.relationModal.addedList(names);
+        const at = text.indexOf(names);
+        const serif = document.createElement('span');
+        serif.className = 'rel-added-names';
+        serif.textContent = names;
+        list.append(text.slice(0, at), serif, text.slice(at + names.length));
+    },
+
+    /**
+     * The twin switch (spec 178 §3, K2.2): shown when there is a previous
+     * child to be the twin of — one added in this open, or a child of the
+     * couple with a birth date. Another previous child switches it off.
+     */
+    refreshRelationTwin(): void {
+        const row = document.getElementById('rel-twin-row');
+        const detail = document.getElementById('rel-twin-detail');
+        const box = document.getElementById('rel-twin') as HTMLInputElement | null;
+        if (!row || !detail || !box || !this.relationContext) return;
+        const { personId, relationType } = this.relationContext;
+        const source = twinSource(DataManager.getData(), { personId, relationType, otherParentId: this.selectedOtherParent() },
+            addMore.added.map(a => a.id));
+        if (box.checked && box.dataset.source !== source?.id) {
+            box.checked = false;
+            this.setRelationTwin(false);
+        }
+        row.hidden = !source;
+        box.dataset.source = source?.id ?? '';
+        if (!source) return;
+        const name = (source.firstName ?? '').trim().split(/\s+/)[0] || shownNameOrEmpty(source);
+        detail.textContent = strings.relationModal.twinDetail(name, source.birthDate ? formatFlexDate(source.birthDate) : '');
+    },
+
+    /**
+     * Twin on: the previous child's birth date and place, with "as Tomáš
+     * (twin)" under each (a field the user typed in stays); off: what was
+     * there before, unless the user has changed it since.
+     */
+    setRelationTwin(on: boolean): void {
+        const box = document.getElementById('rel-twin') as HTMLInputElement | null;
+        const source = box?.dataset.source ? DataManager.getPerson(box.dataset.source as PersonId) : null;
+        if (on && source) {
+            twinSaved = { date: readField('rel-birthdate'), place: readField('rel-birthplace') };
+            const name = (source.firstName ?? '').trim().split(/\s+/)[0] || shownNameOrEmpty(source);
+            const note = strings.relationModal.twinFrom(name);
+            if (!twinSaved.date.manual) writeField('rel-birthdate', { value: formatDateForInput(source.birthDate), note, shown: !!source.birthDate, manual: false });
+            if (!twinSaved.place.manual && source.birthPlace?.trim()) {
+                writeField('rel-birthplace', { value: source.birthPlace.trim(), note, shown: true, manual: false });
+            }
+            return;
+        }
+        if (!on && twinSaved) {
+            if (!readField('rel-birthdate').manual) writeField('rel-birthdate', twinSaved.date);
+            if (!readField('rel-birthplace').manual) writeField('rel-birthplace', twinSaved.place);
+            twinSaved = null;
+        }
+    },
+
+    /**
+     * Add partner (spec 178 §4, K3.2): for each earlier marriage of the
+     * anchor without an end (at most two), "Previous marriage: Laura Carter
+     * † 1884 – how did it end?" and Death · Divorce · Unknown — Death preset
+     * when the partner has a date of death; more than two leave a sentence
+     * pointing to Manage relationships.
+     */
+    renderRelationPrevUnions(): void {
+        const box = document.getElementById('rel-prev-unions');
+        if (!box || !this.relationContext) return;
+        box.replaceChildren();
+        const open = this.relationContext.relationType === 'partner'
+            ? openMarriages(DataManager.getData(), this.relationContext.personId) : [];
+        box.hidden = open.length === 0;
+        const rm = strings.relationModal;
+        for (const { partnershipId, partner } of open.slice(0, MAX_PREV_UNIONS)) {
+            const group = document.createElement('div');
+            group.className = 'form-group rel-prev-union';
+            group.dataset.partnershipId = partnershipId;
+            const died = shownYear(partner.deathDate);
+            const name = shownNameOrEmpty(partner) + (died ? ` † ${died}` : '');
+            const q = document.createElement('p');
+            q.className = 'rel-prev-union-q';
+            const text = rm.prevUnion(name);
+            const at = text.indexOf(name);
+            const serif = document.createElement('span');
+            serif.className = 'rel-prev-name';
+            serif.textContent = name;
+            q.append(text.slice(0, at), serif, text.slice(at + name.length));
+            const row = document.createElement('div');
+            row.className = 'rel-end-row';
+            const seg = document.createElement('div');
+            seg.className = 'segment sel-seg rel-end-segment';
+            seg.setAttribute('role', 'group');
+            seg.setAttribute('aria-label', rm.prevUnionAria);
+            const note = document.createElement('span');
+            note.className = 'pm-date-hint rel-end-note';
+            const preset: MarriageEnd | '' = partner.deathDate ? 'death' : '';
+            const choose = (end: MarriageEnd | ''): void => {
+                group.dataset.end = end;
+                seg.querySelectorAll<HTMLButtonElement>('.segment-btn').forEach(b => {
+                    const on = b.dataset.end === end;
+                    b.classList.toggle('active', on);
+                    b.setAttribute('aria-pressed', String(on));
+                });
+                note.textContent = end && end === preset && group.dataset.touched !== '1' ? rm.prevPreset : rm.prevOptional;
+            };
+            for (const [end, label] of [['death', rm.endDeath], ['divorce', rm.endDivorce], ['unknown', rm.endUnknown]] as const) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'segment-btn sel-opt';
+                b.dataset.selForm = 'seg';
+                b.dataset.end = end;
+                b.textContent = label;
+                // A second click on the chosen one takes the choice back: nothing changes then.
+                b.addEventListener('click', () => {
+                    group.dataset.touched = '1';
+                    choose(group.dataset.end === end ? '' : end);
+                });
+                seg.appendChild(b);
+            }
+            row.append(seg, note);
+            group.append(q, row);
+            box.appendChild(group);
+            choose(preset);
+        }
+        if (open.length > MAX_PREV_UNIONS) {
+            const more = document.createElement('p');
+            more.className = 'pm-date-hint rel-prev-more';
+            more.textContent = rm.prevMore;
+            box.appendChild(more);
+        }
+    },
+
+    /** The wedding typed in Add partner and the ends chosen; null when the date does not parse. */
+    readRelationPartnerExtras(): PartnerExtras | null {
+        const val = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
+        const date = normalizeDateInput(val('rel-marriage-date'));
+        if (date === null) return null;
+        const ends: PartnerExtras['ends'] = [];
+        document.querySelectorAll<HTMLElement>('#rel-prev-unions .rel-prev-union').forEach(g => {
+            const end = g.dataset.end;
+            if (end === 'death' || end === 'divorce' || end === 'unknown') {
+                ends.push({ partnershipId: g.dataset.partnershipId as PartnershipId, end });
+            }
+        });
+        return { ...(date ? { startDate: date } : {}), ...(val('rel-marriage-place') ? { startPlace: val('rel-marriage-place') } : {}), ends };
+    },
+
+    /**
+     * After Add and another (spec 178 §3): the other parent, the surname (its
+     * note and whether it is the user's own) and the place stay; the given
+     * name, the sex (back to what the relation gives), the date and More
+     * information are emptied, the twin switch is off; the given name has the focus.
+     */
+    resetRelationForNext(): void {
+        if (!this.relationContext) return;
+        const box = document.getElementById('rel-twin') as HTMLInputElement | null;
+        if (box?.checked) {
+            // The switch goes off: the place is again what it was before the twin.
+            box.checked = false;
+            this.setRelationTwin(false);
+        }
+        (document.getElementById('rel-firstname') as HTMLInputElement).value = '';
+        writeField('rel-birthdate', { value: '', note: '', shown: false, manual: false });
+        for (const id of ['rel-deathdate', 'rel-deathplace']) (document.getElementById(id) as HTMLInputElement).value = '';
+        const deceased = document.getElementById('rel-is-deceased') as HTMLInputElement | null;
+        if (deceased) deceased.checked = false;
+        document.getElementById('rel-expand-btn')?.classList.remove('expanded');
+        document.getElementById('rel-extended-fields')?.classList.remove('visible');
+        const genderSelect = document.getElementById('rel-gender') as HTMLSelectElement | null;
+        const presetGender = this.newRelativeGender(this.relationContext);
+        if (genderSelect) genderSelect.value = presetGender;
+        armGenderGuess(RELATION_GENDER_IDS, presetGender === 'unknown');
+        this.syncRelGenderSegment();
+        this.prefillRelation('surname');
+        this.clearDuplicateSuggest('relation');
+        for (const id of ['rel-lastname', 'rel-birthplace']) {
+            addMore.kept.set(id, (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '');
+        }
+        this.renderRelationAddedList();
+        this.refreshRelationTwin();
+        this.setupDateInputs();
+        (document.getElementById('rel-firstname') as HTMLInputElement | null)?.focus();
     },
 
     /**
@@ -519,10 +832,18 @@ export const relationModalMethods = uiModule({
         return val && val !== '__new_placeholder__' ? val as PersonId : undefined;
     },
 
-    saveRelation(): void {
+    /**
+     * Add (or Link). `keepOpen` (Add and another, spec 178 §3): the same save
+     * and undo step, then the dialog stays open for the next child / sibling.
+     */
+    saveRelation(opts?: { keepOpen?: boolean }): void {
         if (!this.relationContext) return;
 
         const { personId, relationType } = this.relationContext;
+        const keepOpen = !!opts?.keepOpen && !this.linkMode && (relationType === 'child' || relationType === 'sibling');
+        let extras: PartnerExtras | undefined;
+        let undoLabel: string | null = null;
+        let addedName = '';
         const person = DataManager.getPerson(personId);
         if (!person) return;
 
@@ -563,6 +884,17 @@ export const relationModalMethods = uiModule({
             // text did not parse — block the save and point the user back.
             const birthDateRaw = normalizeDateInput((document.getElementById('rel-birthdate') as HTMLInputElement)?.value || '');
             const deathDateRaw = normalizeDateInput((document.getElementById('rel-deathdate') as HTMLInputElement)?.value || '');
+            // Add partner: the wedding (spec 178 §4); its date is checked like the others.
+            if (relationType === 'partner') {
+                const read = this.readRelationPartnerExtras();
+                if (!read) {
+                    this.clearDialogStack();
+                    this.pushDialog('relation-modal');
+                    this.showAlert(strings.personModal.invalidDate, 'warning');
+                    return;
+                }
+                extras = read;
+            }
             if (birthDateRaw === null || deathDateRaw === null) {
                 this.clearDialogStack();
                 this.pushDialog('relation-modal');
@@ -588,13 +920,30 @@ export const relationModalMethods = uiModule({
                 isPlaceholder
             );
             newPersonId = newPerson.id;
+            addedName = isPlaceholder ? '?' : (firstName.split(/\s+/)[0] || lastName);
+            // The partner, the wedding and the earlier marriages' ends: one step "adding partner …".
+            if (relationType === 'partner') undoLabel = strings.undo.addPartner(auditPersonName(newPerson));
         }
 
         // Create the relationship (endBatch is called inside)
+        let linked = false;
         try {
-            this.createRelationship(personId, newPersonId, relationType, includePartner);
+            linked = this.createRelationship(personId, newPersonId, relationType, includePartner, extras);
         } finally {
-            if (batchOpen) DataManager.commitBatch(null, false);
+            if (batchOpen) DataManager.commitBatch(undoLabel, false);
+        }
+
+        if (keepOpen && linked) {
+            addMore.added.push({ id: newPersonId, name: addedName });
+            // A new unknown other parent is now the "?" of this child: the next ones share it.
+            if (relationType === 'child' && !includePartner) {
+                const other = DataManager.getPerson(newPersonId)?.parentIds.find(pid => pid !== personId);
+                if (other) this.fillRelationOtherParents(other);
+            }
+            TreeRenderer.render();
+            this.refreshSearch();
+            this.resetRelationForNext();
+            return;
         }
 
         this.closeRelationModal();
@@ -604,6 +953,35 @@ export const relationModalMethods = uiModule({
         // If relationships panel was open, refresh it (closeRelationModal already handled stack)
         if (this.relationshipsPanelPersonId) {
             this.refreshRelationshipsPanel();
+        }
+    },
+
+    /**
+     * The wedding of a new partner and the ends chosen for the anchor's
+     * earlier marriages (spec 178 §4), inside the partner's own step.
+     * Divorce: the marriage becomes Divorced (no date). Death: the marriage
+     * stays as it is — the partner's death ends it, as the life chart and
+     * the relationship names read it (an end date on a marriage is its
+     * divorce); a partner with no date of death is marked deceased. Unknown:
+     * nothing the tree can record.
+     */
+    applyPartnerExtras(unionId: PartnershipId, extras: PartnerExtras): void {
+        if (extras.startDate || extras.startPlace) {
+            DataManager.updatePartnership(unionId, {
+                ...(extras.startDate ? { startDate: extras.startDate } : {}),
+                ...(extras.startPlace ? { startPlace: extras.startPlace } : {}),
+            });
+        }
+        for (const { partnershipId, end } of extras.ends) {
+            const u = DataManager.getData().partnerships[partnershipId];
+            if (!u || u.id === unionId) continue;
+            if (end === 'divorce') {
+                DataManager.updatePartnershipStatus(partnershipId, 'divorced');
+            } else if (end === 'death') {
+                const anchorId = this.relationContext?.personId;
+                const partner = DataManager.getPerson(u.person1Id === anchorId ? u.person2Id : u.person1Id);
+                if (partner && !partner.deathDate && !partner.isDeceased) DataManager.updatePerson(partner.id, { isDeceased: true });
+            }
         }
     },
 
@@ -649,7 +1027,8 @@ export const relationModalMethods = uiModule({
      * batch (a new person created just before joins the same step). Returns
      * false when the link was refused (nothing is changed then).
      */
-    createRelationship(personId: PersonId, newPersonId: PersonId, relationType: RelationType, includePartner?: PersonId): boolean {
+    createRelationship(personId: PersonId, newPersonId: PersonId, relationType: RelationType, includePartner?: PersonId,
+        extras?: PartnerExtras): boolean {
         const person = DataManager.getPerson(personId);
         if (!person) return false;
         if (!this.canLinkRelation(personId, newPersonId, relationType)) {
@@ -657,11 +1036,12 @@ export const relationModalMethods = uiModule({
             this.showLinkRefused();
             return false;
         }
-        DataManager.runBatch(null, () => this.createRelationshipInner(person, personId, newPersonId, relationType, includePartner));
+        DataManager.runBatch(null, () => this.createRelationshipInner(person, personId, newPersonId, relationType, includePartner, extras));
         return true;
     },
 
-    createRelationshipInner(person: Person, personId: PersonId, newPersonId: PersonId, relationType: RelationType, includePartner?: PersonId): void {
+    createRelationshipInner(person: Person, personId: PersonId, newPersonId: PersonId, relationType: RelationType, includePartner?: PersonId,
+        extras?: PartnerExtras): void {
         const treeId = DataManager.getCurrentTreeId();
         // Begin batch if not already started (new person path starts it earlier)
         if (!AuditLogManager.isBatching()) {
@@ -670,7 +1050,8 @@ export const relationModalMethods = uiModule({
 
         switch (relationType) {
             case 'partner': {
-                DataManager.createPartnership(personId, newPersonId);
+                const union = DataManager.createPartnership(personId, newPersonId);
+                if (union && extras) this.applyPartnerExtras(union.id, extras);
                 AuditLogManager.endBatch(treeId, 'partnership.create',
                     strings.auditLog.addedPartner(auditPersonName(person), auditPersonName(DataManager.getPerson(newPersonId))));
                 return;
@@ -787,12 +1168,16 @@ export const relationModalMethods = uiModule({
     hasRelationModalChanges(): boolean {
         if (!document.getElementById('relation-modal')?.classList.contains('active') || !this.relationContext) return false;
         if (this.linkMode) return !!this.relationPicker?.getValue();
-        // A surname or birth place the dialog filled in itself is nothing the user typed (spec 178 §1).
-        const typed = ['rel-firstname', 'rel-lastname', 'rel-birthdate', 'rel-birthplace', 'rel-deathdate', 'rel-deathplace']
+        // A surname or birth place the dialog filled in itself is nothing the user typed (spec 178 §1);
+        // after Add and another, neither is what stayed from the child just added (§3).
+        const typed = ['rel-firstname', 'rel-lastname', 'rel-birthdate', 'rel-birthplace', 'rel-deathdate', 'rel-deathplace',
+            'rel-marriage-date', 'rel-marriage-place']
             .some(id => {
                 const el = document.getElementById(id) as HTMLInputElement | null;
-                if (!el?.value.trim()) return false;
-                return !(PREFILL_FIELDS as readonly string[]).includes(id) || el.dataset.manual === '1';
+                const value = el?.value.trim() ?? '';
+                if (!value || (el?.offsetParent === null && id.startsWith('rel-marriage'))) return false;
+                if (addMore.kept.has(id) && addMore.kept.get(id) === value) return false;
+                return !(PREFILL_FIELDS as readonly string[]).includes(id) || el?.dataset.manual === '1';
             });
         return typed || !!(document.getElementById('rel-is-deceased') as HTMLInputElement | null)?.checked;
     },
@@ -814,6 +1199,11 @@ export const relationModalMethods = uiModule({
 
     closeRelationModal(): void {
         document.getElementById('relation-modal')?.classList.remove('active');
+        // Children / siblings added with Add and another: the dialog under this one shows them (spec 178 §3).
+        const addedMore = addMore.added.length > 0;
+        addMore.added = [];
+        addMore.kept.clear();
+        twinSaved = null;
         this.linkMode = false;  // Reset link mode when closing
         this.relationContext = null;
         // Clean up picker
@@ -834,6 +1224,7 @@ export const relationModalMethods = uiModule({
                 if (parentEl) {
                     parentEl.classList.add('active');
                 }
+                if (addedMore && parentDialog === 'relationships-modal' && this.relationshipsPanelPersonId) this.refreshRelationshipsPanel();
             }
         }
     },
