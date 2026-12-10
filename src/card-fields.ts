@@ -412,13 +412,25 @@ export function cardDateReferences(full: boolean): string[] {
  * The life years under the name (the option "Years under the name"), as the
  * detailed card says them: "1841 – 1922", estimates short ("~1855 –
  * >1919"), "* 1958" for the living, "1841 †" for one presumed dead
- * without a death date; '' without any year (no such row).
+ * without a death date; '' without any year (no such row); a range as
+ * cardLifeYears says it.
  */
 export function cardYears(person: Person, presumedDead = false): string {
     if (person.isPlaceholder) return '';
-    const birth = cardDate(person.birthDate, false);
-    const death = cardDate(person.deathDate, false);
-    if (death) return `${birth || '?'} – ${death}`;
+    return cardLifeYears(cardDate(person.birthDate, false), cardDate(person.deathDate, false), presumedDead);
+}
+
+/**
+ * The life years of a card from the two years as shown ("1841", "~1855",
+ * "1925–1928"): "1841 – 1922", "* 1958" for the living, "1841 †" for one
+ * presumed dead. A year that is a range itself marks both ends ("* 1925–1928
+ * † 2001"): two dashes in a row read as three dates (UX review 1210, Z9).
+ */
+export function cardLifeYears(birth: string, death: string, presumedDead = false): string {
+    if (death) {
+        if (birth.includes('–') || death.includes('–')) return birth ? `* ${birth} † ${death}` : `† ${death}`;
+        return `${birth || '?'} – ${death}`;
+    }
     if (birth) return presumedDead ? `${birth} †` : `* ${birth}`;
     return '';
 }

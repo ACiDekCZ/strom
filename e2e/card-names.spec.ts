@@ -160,13 +160,13 @@ test('B-2: a birth given as a range of years shows the range on the card, not it
     // Born between 1872 and 1875: more than 120 years ago, so presumed dead (the dagger), the range whole.
     await createFirstPerson(page, 'Anna', 'Svobodová', { gender: 'female', birthDate: '1872..1875' });
     await expect(card(page, 'Anna').locator('.birth-date')).toHaveAttribute('data-years', '1872–1875 †');
-    // A death year after it: the life span keeps its spaced dash, the range its own.
+    // A death year after it: both ends marked (* and †), never two dashes in a row (UX review 1210).
     await page.evaluate(() => {
         const dm = window.Strom.DataManager;
         dm.updatePerson(dm.getAllPersons()[0].id, { deathDate: '1940' });
         window.Strom.TreeRenderer.render();
     });
-    await expect(card(page, 'Anna').locator('.birth-date')).toHaveAttribute('data-years', '1872–1875 – 1940');
+    await expect(card(page, 'Anna').locator('.birth-date')).toHaveAttribute('data-years', '* 1872–1875 † 1940');
 });
 
 test('Q2: two ranges of years beside the status mark go short instead of losing the death year to the ellipsis', async ({ page }) => {
@@ -188,17 +188,17 @@ test('Q2: two ranges of years beside the status mark go short instead of losing 
     const a = card(page, 'Otakar');
     await expect(a.locator(':scope > .card-status-mark')).toBeVisible();
     const meta = a.locator('.birth-date');
-    await expect(meta).toHaveAttribute('data-years', '1650–1655 – 1720–1725');
+    await expect(meta).toHaveAttribute('data-years', '* 1650–1655 † 1720–1725');
     // The place shortens with "…" after them or, with no room for that, leaves the row (the tooltip keeps it).
-    await expect(meta.locator('.meta-text')).toHaveText(/^1650–55 – 1720–25( · |$)/);
-    await expect(meta).toHaveAttribute('data-full', '1650–1655 – 1720–1725 · Dolní Bukovina');
+    await expect(meta.locator('.meta-text')).toHaveText(/^\*1650–55 †1720–25( · |$)/);
+    await expect(meta).toHaveAttribute('data-full', '* 1650–1655 † 1720–1725 · Dolní Bukovina');
     // The years show whole: inside the row, and the ellipsis cuts none of them
     // (Chromium reports the visible part of a cut text as a second, narrower rect).
     const yearsWhole = await meta.evaluate((m) => {
         const text = m.querySelector('.meta-text')!.firstChild as Text;
         const range = document.createRange();
         range.setStart(text, 0);
-        range.setEnd(text, '1650–55 – 1720–25'.length);
+        range.setEnd(text, '*1650–55 †1720–25'.length);
         const widths = [...range.getClientRects()].map(r => r.width);
         return Math.max(...widths) <= m.getBoundingClientRect().width + 0.5
             && Math.min(...widths) >= Math.max(...widths) - 0.5;
@@ -206,7 +206,7 @@ test('Q2: two ranges of years beside the status mark go short instead of losing 
     expect(yearsWhole).toBe(true);
     // Years that fit keep their whole form (a range across centuries is never shortened).
     const b = card(page, 'Bertold').locator('.birth-date');
-    await expect(b.locator('.meta-text')).toHaveText(/^1698–1702 – 1760/);
+    await expect(b.locator('.meta-text')).toHaveText(/^\* 1698–1702 † 1760/);
     await expect(b).not.toHaveAttribute('data-years-short', /./);
 });
 

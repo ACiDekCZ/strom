@@ -54,6 +54,7 @@ import {
     SurnameRejection,
     TreeNameDisplay,
 } from './types.js';
+import { readableYear } from './dates.js';
 import { generatePersonId, generateLifeEventId, generateSourceId, generateParticipantId, generateAttachmentId, generatePartnershipId } from './ids.js';
 import { partnershipParticipants, LAST_FOCUSED, PERSON_CITATION_FIELDS, PARTNERSHIP_CITATION_FIELDS, isGender, oppositeGender, isPrimaryName, mergedPrimaryName, isEmbeddedEnvelope } from './model-values.js';
 import { STROM_DATA_VERSION } from './version.js';
@@ -211,7 +212,12 @@ export type ViewModeImportAction = 'new' | 'update' | 'copy';
 /** A person's or a couple's fact (DataManager.confirmFact). */
 export type FactTarget = { personId: PersonId } | { partnershipId: PartnershipId };
 
-/** Format person name for audit log: "FirstName LastName (*year)" or "[unknown]" for placeholders */
+/**
+ * Format person name for the audit log and undo toasts: "FirstName LastName
+ * (*1930)", an uncertain year in words ("(* před 1930)", "(*1925–1928)",
+ * "(* kolem 1957)"), never the stored signs ("<1930", "1925..1928"); "?" with
+ * the gender for placeholders.
+ */
 export function auditPersonName(person: Person | null | undefined): string {
     if (!person) return '?';
     // The unknown person as the tree shows it: "?", its gender beside it ("? (male)").
@@ -219,8 +225,9 @@ export function auditPersonName(person: Person | null | undefined): string {
         return `? (${strings.gender[person.gender].toLowerCase()})`;
     }
     const name = shownName(person);
-    const year = person.birthDate?.split('-')[0];
-    return year ? `${name} (*${year})` : name;
+    const year = readableYear(person.birthDate) || person.birthDate?.split('-')[0].trim() || '';
+    if (!year) return name;
+    return /^\d/.test(year) ? `${name} (*${year})` : `${name} (* ${year})`;
 }
 
 

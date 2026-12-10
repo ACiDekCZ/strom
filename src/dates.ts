@@ -409,6 +409,26 @@ export function shownYear(value?: string): string {
 }
 
 /**
+ * A year in words for running text (the history, an undo toast): 'před 1930',
+ * 'about 1957', a range of years '1925–1928', a period 'od 1871 do 1882',
+ * the year alone '1930'; '' for a value that is no date. The short form with
+ * signs ('<1930', '~1957') is shownYear's, for the places too narrow for words.
+ */
+export function readableYear(value?: string, lang?: 'cs' | 'en' | 'de' | 'pl'): string {
+    const d = parseFlexDate(value);
+    if (!d) return '';
+    const cur = lang ?? getCurrentLanguage();
+    const locale = cur === 'cs' || cur === 'de' || cur === 'pl' ? cur : 'en';
+    if (d.period) {
+        const w = PERIOD_TEXT[locale];
+        if (!d.end) return `${d.qualifier === '<' ? w.to : w.since} ${d.year}`;
+        return `${w.from} ${d.year} ${w.to} ${d.end.year}`;
+    }
+    if (d.end) return d.end.year !== d.year ? `${d.year}–${d.end.year}` : `${d.year}`;
+    return d.qualifier ? `${QUALIFIER_TEXT[locale][d.qualifier]} ${d.year}` : `${d.year}`;
+}
+
+/**
  * A life's years as the short places show them (spec 166 C19): '1824–1890',
  * '~1880–1921', '* <1798' born only, '† 1890' died only, '' without either;
  * a year that is a range itself spaces the dash between them ('1872–1875 –
@@ -483,13 +503,16 @@ export function yearSpanText(span: YearSpan): string {
 
 /**
  * The year ranges of a card's years written short where the century is
- * shared ('1650–1655 – 1720–1725' → '1650–55 – 1720–25'), for a card row too
- * narrow for them whole. A range across centuries ('1698–1702') or running
- * backwards stays as it is.
+ * shared ('1650–1655 – 1720–1725' → '1650–55 – 1720–25', '* 1650–1655 †
+ * 1720–1725' → '*1650–55 †1720–25'), for a card row too narrow for them
+ * whole. A range across centuries ('1698–1702') or running backwards stays
+ * as it is.
  */
 export function shortYearRanges(text: string): string {
-    return text.replace(/\b(\d\d)(\d\d)–(\d\d)(\d\d)\b/g, (whole, c1: string, y1: string, c2: string, y2: string) =>
+    const short = text.replace(/\b(\d\d)(\d\d)–(\d\d)(\d\d)\b/g, (whole, c1: string, y1: string, c2: string, y2: string) =>
         c1 === c2 && y2 > y1 ? `${c1}${y1}–${y2}` : whole);
+    // The marks of a life with a range ("* 1650–1655 † 1720–1725") hold to their years.
+    return short === text ? text : short.replace(/^\* /, '*').replace(/ † /, ' †');
 }
 
 /** Numeric year (qualifier stripped), or null. */

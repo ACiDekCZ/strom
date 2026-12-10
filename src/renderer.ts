@@ -30,7 +30,7 @@ import * as CrossTree from './cross-tree.js';
 import { ViewMode, ResearchEdgeMode, ResearchEdgeHypo, CardPhotoSize, CardPhotoShape } from './types.js';
 import { NORMAL_PHOTO_BOX } from './layout-config.js';
 import { STANDALONE_VIEWS } from './model-values.js';
-import { cardLines, CardLine, cardLineHtml, cardYears, CardLineStyle, cardDateReferences, cardAge, formatAge, isFieldCardDensity } from './card-fields.js';
+import { cardLines, CardLine, cardLineHtml, cardYears, cardLifeYears, CardLineStyle, cardDateReferences, cardAge, formatAge, isFieldCardDensity } from './card-fields.js';
 import {
     CustomCardMetrics, CardLineRows, CardHead, customCardMetrics, customCardRows, customCardViewHeight, customCardSpouseLineY,
     measureCardTexts, cardFontsPending, CARD_HEAD_HEIGHT, CARD_EDGE_PILL_ROOM, CARD_STATUS_MARK_ROOM,
@@ -5815,8 +5815,7 @@ class TreeRendererClass {
             const deathYear = person.deathDate ? displayYear(person.deathDate) : '';
             let metaYears = '';
             const presumedDead = !person.isPlaceholder && presumedDeceased.has(id);
-            if (deathYear) metaYears = `${birthYear || '?'} – ${deathYear}`;
-            else if (birthYear) metaYears = presumedDead ? `${birthYear} †` : `* ${birthYear}`;
+            if (deathYear || birthYear) metaYears = cardLifeYears(birthYear, deathYear, presumedDead);
             else if (presumedDead) metaYears = '†';
             const metaPlace = person.birthPlace?.trim() ?? '';
             // Normal cards pack "years · place" onto one ellipsized meta row.
