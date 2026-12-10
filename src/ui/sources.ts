@@ -1853,7 +1853,7 @@ export const sourcesMethods = uiModule({
 
     /** Chips for the sourceIds: open the viewer, remove (uncite) per chip. */
     renderSourceChips(containerId: string, sourceIds: string[] | undefined, removeHandler: string, ctx?: CitationContext,
-        draft?: DraftCitations): void {
+        draft?: DraftCitations, emptyText: string = strings.sources.empty): void {
         const container = document.getElementById(containerId);
         if (!container) return;
         const data = DataManager.getData();
@@ -1861,7 +1861,7 @@ export const sourcesMethods = uiModule({
         // Each once (trees imported before the parser deduped may repeat an id), in the order shown (spec 095 K1.1).
         const { ids, main } = chipCitations(data, sourceIds, ctx, draft);
         if (ids.length === 0) {
-            container.innerHTML = `<span class="sources-empty">${esc(strings.sources.empty)}</span>`;
+            container.innerHTML = `<span class="sources-empty">${esc(emptyText)}</span>`;
             return;
         }
         container.innerHTML = ids.map(id => `
@@ -1902,7 +1902,11 @@ export const sourcesMethods = uiModule({
     renderPersonSourcesChips(): void {
         if (!this.currentId) return;
         const person = DataManager.getPerson(this.currentId);
-        this.renderSourceChips('person-sources-chips', person?.sourceIds, 'uncitePersonSource', { personId: this.currentId });
+        // Empty while the birth, death or events cite: those are with their entries above (S3 6).
+        const atFacts = (person?.birthSourceIds?.length ?? 0) + (person?.deathSourceIds?.length ?? 0)
+            + (person?.events ?? []).reduce((n, e) => n + (e.sourceIds?.length ?? 0), 0);
+        this.renderSourceChips('person-sources-chips', person?.sourceIds, 'uncitePersonSource', { personId: this.currentId }, undefined,
+            atFacts > 0 ? strings.sources.emptyFactsAbove(atFacts) : strings.sources.empty);
     },
 
     renderEventSourcesChips(): void {

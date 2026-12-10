@@ -1210,6 +1210,8 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         editTitle: 'Edycja źródła',
         empty: 'Brak źródeł',
         sectionTitle: 'Źródła',
+        personOtherTitle: 'Inne źródła dotyczące osoby (poza pojedynczymi danymi)',
+        emptyFactsAbove: (n: number) => `Źródła urodzenia, zgonu i zdarzeń są wyżej, przy tych danych (${n}).`,
         cite: 'Cytuj źródło',
         factRowLabel: 'Źródło',
         citeAdd: '+ źródło',

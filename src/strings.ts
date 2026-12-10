@@ -1528,6 +1528,10 @@ const stringsEN = {
         editTitle: 'Edit source',
         empty: 'No sources yet',
         sectionTitle: 'Sources',
+        /** The person editor's list of the person's own citations (a fact's are at that fact). */
+        personOtherTitle: 'Other sources for the person (beyond single facts)',
+        /** …empty, while facts of the person cite sources: n citations there. */
+        emptyFactsAbove: (n: number) => `The sources of the birth, death and events are with those entries above (${n}).`,
         cite: 'Cite a source',
         factRowLabel: 'Source',
         citeAdd: '+ source',
@@ -16596,6 +16600,8 @@ const stringsCZ: StringsType = {
         editTitle: 'Upravit pramen',
         empty: 'Zatím žádné prameny',
         sectionTitle: 'Prameny',
+        personOtherTitle: 'Další prameny k osobě (mimo jednotlivé údaje)',
+        emptyFactsAbove: (n: number) => `Prameny u narození, úmrtí a událostí jsou u těchto údajů výše (${n}).`,
         cite: 'Citovat pramen',
         factRowLabel: 'Pramen',
         citeAdd: '+ pramen',
@@ -31229,6 +31235,8 @@ const stringsDE: StringsType = {
         editTitle: 'Quelle bearbeiten',
         empty: 'Noch keine Quellen',
         sectionTitle: 'Quellen',
+        personOtherTitle: 'Weitere Quellen zur Person (über einzelne Angaben hinaus)',
+        emptyFactsAbove: (n: number) => `Die Quellen zu Geburt, Tod und Ereignissen stehen oben bei diesen Angaben (${n}).`,
         cite: 'Quelle zitieren',
         factRowLabel: 'Quelle',
         citeAdd: '+ Quelle',

@@ -692,6 +692,17 @@ export const personModalMethods = uiModule({
         setImgState(avatar, state === 'loading' || state === 'refresh' ? state : 'none');
     },
 
+    /** "Photo and notes": the portrait the dialog holds (chosen or removed before Save too), the saved notes and e-mail. */
+    updatePhotoNotesSummary(person: Person): void {
+        const S = strings.personModal;
+        const parts: string[] = [];
+        if (this.photoModel.value) parts.push(S.sumPhoto);
+        if (person.notes?.trim()) parts.push(S.sumNote);
+        if (person.emails?.length) parts.push(S.sumEmail);
+        const el = document.getElementById('pm-sum-photonotes');
+        if (el) el.textContent = `— ${parts.length ? parts.join(', ') : S.sumNone}`;
+    },
+
     /** Fill the small copper section summaries from the person's data. */
     updatePersonSummaries(person: Person): void {
         const S = strings.personModal;
@@ -720,11 +731,7 @@ export const personModalMethods = uiModule({
         if (scanCount) sourceParts.push(S.sumScans(scanCount));
         set('pm-sum-sources', sourceParts);
 
-        const photoNoteParts: string[] = [];
-        if (person.photo) photoNoteParts.push(S.sumPhoto);
-        if (person.notes?.trim()) photoNoteParts.push(S.sumNote);
-        if (person.emails?.length) photoNoteParts.push(S.sumEmail);
-        set('pm-sum-photonotes', photoNoteParts);
+        this.updatePhotoNotesSummary(person);
 
         const storyParts: string[] = [];
         if (person.story?.text?.trim()) {
@@ -1445,6 +1452,8 @@ export const personModalMethods = uiModule({
     /** The dialog's portrait (photoModel) in the preview, in the state the evidence gives it; `arrived`: it just came (fades in). */
     showPhotoModel(arrived = false): void {
         this.setPhotoPreview(this.photoModel.value, arrived ? 'loaded' : photoModelState(this.photoModel));
+        const person = this.currentId ? DataManager.getPerson(this.currentId) : null;
+        if (person) this.updatePhotoNotesSummary(person);
     },
 
     /**
